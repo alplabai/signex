@@ -24,7 +24,6 @@ use crate::keymap::AppCommandId;
 
 const CHANNEL: &str = "is a compiled view";
 const READ_ONLY: &str = "is read-only";
-const NOTHING: &str = "nothing was placed";
 const NO_PART: &str = "Nothing was placed; see the log for details.";
 const BLANKET: Uuid = Uuid::from_u128(0x2704_0055);
 const WIRE: Uuid = Uuid::from_u128(0x2704_0056);
@@ -261,33 +260,56 @@ fn one_undo_takes_back_a_power_or_a_text_click() {
     }
 }
 
-/// The commands on the sheet of these tests, and what each answers on a
-/// channel view.
-fn commands() -> Vec<(&'static str, Vec<String>, &'static str)> {
+/// Whether a command leaves the selection fields of Properties as they are.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fields {
+    Kept,
+    Refreshed,
+}
+
+/// The commands on the sheet of these tests, and what each does to the
+/// selection fields.
+fn commands() -> Vec<(&'static str, Vec<String>, Fields)> {
+    use Fields::{Kept, Refreshed};
     let given = |operands: &[&str]| operands.iter().map(|o| (*o).to_string()).collect();
     vec![
         (
             "place_power_symbol",
             given(&["at=50.8,50.8", "net_name=GND", "lib_id=power:GND"]),
-            NOTHING,
+            Kept,
         ),
-        ("place_no_connect", given(&["at=50.8,50.8"]), NOTHING),
-        ("place_junction", given(&["at=50.8,50.8"]), NOTHING),
-        ("place_no_erc", given(&["at=50.8,50.8"]), NOTHING),
-        ("place_text", given(&["at=50.8,50.8", "text=Note"]), NOTHING),
-        ("place_diff_pair", given(&["at=50.8,50.8"]), CHANNEL),
+        (
+            "place_net_label",
+            given(&["at=50.8,50.8", "text=CLK"]),
+            Kept,
+        ),
+        ("place_no_connect", given(&["at=50.8,50.8"]), Kept),
+        ("place_junction", given(&["at=50.8,50.8"]), Kept),
+        ("place_no_erc", given(&["at=50.8,50.8"]), Kept),
+        ("place_text", given(&["at=50.8,50.8", "text=Note"]), Kept),
+        (
+            "draw_line",
+            given(&["start=25.4,50.8", "end=50.8,76.2"]),
+            Kept,
+        ),
+        (
+            "draw_rectangle",
+            given(&["start=25.4,50.8", "end=50.8,76.2"]),
+            Kept,
+        ),
+        ("place_diff_pair", given(&["at=50.8,50.8"]), Refreshed),
         (
             "place_compile_mask",
             given(&["start=25.4,50.8", "end=50.8,76.2"]),
-            CHANNEL,
+            Refreshed,
         ),
-        ("place_parameter_set", given(&["at=38.1,25.4"]), CHANNEL),
+        ("place_parameter_set", given(&["at=38.1,25.4"]), Refreshed),
         (
             "edit_blanket",
             given(&[&format!("id={BLANKET}"), "class=Slow"]),
-            CHANNEL,
+            Refreshed,
         ),
-        ("place_timing_diagram", given(&["at=50.8,50.8"]), CHANNEL),
+        ("place_timing_diagram", given(&["at=50.8,50.8"]), Refreshed),
     ]
 }
 
@@ -305,9 +327,9 @@ fn answers(on_channel: &'static str) -> [(Bars, &'static str, &'static str); 3] 
 #[test]
 fn a_placing_command_names_read_only_then_the_lease_then_the_channel() {
     let file = "operand-order.snxsch";
-    for (id, operands, on_channel) in commands() {
+    for (id, operands, _) in commands() {
         let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
-        for (bars, answer, line) in answers(on_channel) {
+        for (bars, answer, line) in answers(CHANNEL) {
             let mut app = barred(file, bars);
             let before = document(&app, file);
             let mark = newest_entry_id();
@@ -524,11 +546,11 @@ fn a_placement_leaves_or_refreshes_the_selection_fields_as_its_kind_does() {
         );
         assert_eq!(shown(&app), kept, "{armed:?}");
     }
-    for (id, operands, on_channel) in commands() {
+    for (id, operands, fields) in commands() {
         let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
         let mut app = barred(file, NO_BARS);
         mark(&mut app);
         run(&mut app, id, &operands);
-        assert_eq!(shown(&app), on_channel == NOTHING, "{id}");
+        assert_eq!(shown(&app), fields == Fields::Kept, "{id}");
     }
 }

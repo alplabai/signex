@@ -147,6 +147,7 @@ define_ids! {
     NOTICE_EDIT_LIBRARY_DEVICE = "notice-edit-library-device";
     NOTICE_EDIT_ITEM_LOCKED_ONE = "notice-edit-item-locked-one";
     NOTICE_EDIT_ITEM_LOCKED_MANY = "notice-edit-item-locked-many";
+    NOTICE_EDIT_JUNCTION_ALREADY_THERE = "notice-edit-junction-already-there";
     NOTICE_EDIT_COMMAND_EXECUTION_FAILED = "notice-edit-command-execution-failed";
     NOTICE_EDIT_COMMAND_FAILED = "notice-edit-command-failed";
     NOTICE_EDIT_UNDO_FAILED = "notice-edit-undo-failed";

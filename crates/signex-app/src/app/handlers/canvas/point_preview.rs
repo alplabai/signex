@@ -12,9 +12,9 @@ use uuid::Uuid;
 
 use super::place_directive::{diff_pair_directive, is_on_wire, net_parameters_directive};
 use super::place_harness::harness_entry_at;
-use super::place_point::{junction_at, junction_exists, no_connect_at};
 use super::sheet_tool::sheet_entry_at;
 use crate::app::Tool;
+use crate::app::state::commands::placements::{junction_at, junction_on, no_connect_at};
 
 /// The object a click of `tool` at `at` (snapped) places on `sheet`, alone
 /// in a sheet of its own; a harness or sheet entry comes inside its
@@ -27,7 +27,7 @@ pub(crate) fn point_preview(
 ) -> Option<SchematicSheet> {
     let mut fragment = SchematicSheet::default();
     match tool {
-        Tool::Junction if !junction_exists(sheet, at) => {
+        Tool::Junction if junction_on(sheet, at).is_none() => {
             fragment.junctions.push(junction_at(Uuid::nil(), at));
         }
         Tool::NoConnect => fragment.no_connects.push(no_connect_at(Uuid::nil(), at)),

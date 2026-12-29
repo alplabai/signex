@@ -371,6 +371,9 @@ notice-edit-library-device = Not changed: { $name } is read-only, a library devi
 # would do, in English ("moved"); $names lists the objects ("R1, R2").
 notice-edit-item-locked-one = { $name } is locked and cannot be { $action }; unlock it in Properties first
 notice-edit-item-locked-many = { $names } are locked and cannot be { $action }; unlock them in Properties first
+# `place_junction` where a junction already is (#4059). $id is that junction's
+# id; $x and $y are the point in mm, as text.
+notice-edit-junction-already-there = place_junction: junction { $id } is already at { $x },{ $y }; nothing was added
 notice-edit-command-execution-failed = Engine command execution failed: { $error }
 notice-edit-command-failed = Engine command failed: { $error }
 notice-edit-undo-failed = Engine undo failed: { $error }

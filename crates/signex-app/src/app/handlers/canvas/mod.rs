@@ -70,20 +70,17 @@ pub(crate) use place_directive::{
 pub(crate) use place_directive::{net_parameters_directive, parse_value};
 mod directive_panel;
 mod place_drawing;
-pub(crate) use place_drawing::{
-    arc_drawing, circle_drawing, line_drawing, polyline_drawing, rect_drawing,
+pub(crate) use crate::app::state::commands::placements::{
+    GLOBAL_PORT_SHAPE, default_shape, line_drawing, rect_drawing,
 };
+pub(crate) use place_drawing::{arc_drawing, circle_drawing, polyline_drawing};
 #[cfg(test)]
 mod object_preview_tests;
 mod port_net_params;
 pub(crate) use place_dimension::{AnnotationTool, DimensionToolStyle, dimension_from_clicks};
 mod place_label;
-mod place_table;
-pub(crate) use place_label::{GLOBAL_PORT_SHAPE, label_command};
 mod place_point;
-pub(crate) use place_point::{
-    junction_command, no_connect_command, no_erc_command, power_commands,
-};
+mod place_table;
 mod place_text;
 mod place_wire;
 pub(crate) mod point_preview;
@@ -155,17 +152,6 @@ pub(crate) fn pre_placement_shape(
             (w, pp.shape_fill)
         })
         .unwrap_or((default_mm, default_fill))
-}
-
-/// The project's shape width and fill on the sheet the edit targets: what a
-/// shape placed without the form takes (an agent or CLI run, #2326). An unset
-/// width is written as the project's shape default (#2026), so the placed
-/// shape shows the width it draws at.
-pub(crate) fn default_shape(
-    doc: &super::super::state::DocumentState,
-) -> (f64, signex_types::schematic::FillType) {
-    let defaults = doc.active_schematic_defaults();
-    (defaults.shape_stroke_mm(0.0), defaults.shape_fill)
 }
 
 impl Signex {

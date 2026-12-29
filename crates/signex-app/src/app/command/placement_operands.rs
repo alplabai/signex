@@ -1,11 +1,8 @@
-//! The operand handlers of the 17 placement commands (#2155): a CLI or an
-//! agent names the point(s) and text, and the edit makes the same engine
-//! commands a canvas click makes, so undo, the dirty flag and the Messages
-//! log behave as for a click. A power port, a junction, a no-connect, a
-//! No-ERC flag and a text are planned here and run by the core (#2704); the
-//! others go through the click's `place_*_at`. Nothing click-only follows: no
-//! tool arming or reset, no repeat-placement memory, no wire continuation, no
-//! shape anchor.
+//! How an edit from operands runs on its sheet (#2155), and the operand
+//! handlers of a wire and a bus. The other placements of one object are
+//! planned in the core (`state/commands/placements.rs`). Nothing click-only
+//! follows an edit from operands: no tool arming or reset, no
+//! repeat-placement memory, no wire continuation, no shape anchor.
 //!
 //! The points are explicit input in mm and are not snapped: one the snap would
 //! move is refused, so nothing lands off the grid silently. The snap is the
@@ -13,64 +10,26 @@
 //! the person's view grid or snap settings (#2874). A point
 //! may instead be a pin reference, `R1.2`, which is the pin's tip on the sheet
 //! the edit targets, on or off the grid (#2199). What the operands do not name
-//! (width, fill, wire colour, text size, font, justification) comes from the
-//! project defaults, never from the person's pre-placement form (#2326; a click
-//! passes the form's values to the same commit). The wire draw mode is tool
+//! comes from the project defaults, never from the person's pre-placement form
+//! (#2326). The wire draw mode is tool
 //! state and bends a run as it does a click run; a wire or bus that is still
 //! diagonal after the bend is refused. Wires
 //! and buses are checked before they land and answer with a report
 //! (`wire_runs`); the core runs their commands too, through `row_edit`.
 
-use crate::app::engine_ids::{app_ids, next_app_id};
 use iced::Task;
 use signex_engine::{Command, EngineNotice, StepOrigin};
-use signex_types::schematic::{LabelType, NoErcDirective, Point};
+use signex_types::schematic::Point;
 
-use super::{CommandArgs, CommandOutcome, OperandValue};
+use super::{CommandArgs, CommandOutcome, OperandValue, Ran};
 use crate::app::Signex;
 use crate::app::core::call_context::CallContext;
-use crate::app::handlers::canvas::{
-    GLOBAL_PORT_SHAPE, default_shape, junction_command, label_command, no_connect_command,
-    no_erc_command, power_commands,
-};
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::projector::{RefreshScope, log_notice};
 use crate::app::state::DocumentState;
 pub(crate) use crate::app::state::commands::RunShown;
 use crate::app::state::sheet_change::{CommandsRun, LandedStep, OneCommand, StepEnd};
 use crate::extension::EditKind;
-
-/// What a placement id commits.
-#[derive(Clone, Copy)]
-enum Placement {
-    /// A label of this kind and shape: what the id's armed tool places.
-    Label(LabelType, &'static str),
-    Power,
-    NoConnect,
-    Junction,
-    NoErc,
-    Wire,
-    Bus,
-    Text,
-    Line,
-    Rectangle,
-}
-
-use super::Ran;
-
-fn run(app: &mut Signex, args: &CommandArgs, placement: Placement) -> Ran {
-    let shown = match placement {
-        Placement::NoConnect | Placement::Junction | Placement::NoErc | Placement::Text => {
-            RunShown::PLACED
-        }
-        _ => RunShown::PLACED_BATCH,
-    };
-    run_on_document(app, args, |app| {
-        run_placement(app, shown, NOTHING_PLACED, |app| {
-            app.place_from_operands(placement, args)
-        })
-    })
-}
 
 /// One edit from operands (#2155, #2199) on the sheet the edit targets: the
 /// named `document`, else the active sheet. Refused with the reason when no
@@ -326,70 +285,15 @@ pub(super) fn show_run(
     Ok((run.notices, landed))
 }
 
-/// `place_net_label` / `place_local_net_label at=x,y text=.. [rotation=..]`.
-pub(super) fn net_label(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run(app, args, Placement::Label(LabelType::Net, ""))
-}
-
-/// `place_global_label at=x,y text=.. [rotation=..]`: a bidirectional port.
-pub(super) fn global_label(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run(
-        app,
-        args,
-        Placement::Label(LabelType::Global, GLOBAL_PORT_SHAPE),
-    )
-}
-
-/// `place_hierarchical_label at=x,y text=.. [rotation=..]`.
-pub(super) fn hierarchical_label(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run(app, args, Placement::Label(LabelType::Hierarchical, ""))
-}
-
-/// `place_power_symbol at=x,y net_name=.. lib_id=..`.
-pub(super) fn power(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run(app, args, Placement::Power)
-}
-
-/// `place_no_connect at=x,y`.
-pub(super) fn no_connect(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run(app, args, Placement::NoConnect)
-}
-
-/// `place_junction at=x,y`.
-pub(super) fn junction(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run(app, args, Placement::Junction)
-}
-
-/// `place_no_erc at=x,y [rules=id,id]`: `rules` names the ERC rules it
-/// silences; left out or empty, every rule (#1699).
-pub(super) fn no_erc(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run(app, args, Placement::NoErc)
-}
-
 /// `place_wire` / `draw_wire start=x,y end=x,y`: one click-to-click run, bent
 /// by the current draw mode as a click run is.
 pub(super) fn wire(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run(app, args, Placement::Wire)
+    run_edit(app, args, |app| run_segment(app, args, false))
 }
 
 /// `place_bus` / `draw_bus start=x,y end=x,y`: as [`wire`], for a bus.
 pub(super) fn bus(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run(app, args, Placement::Bus)
-}
-
-/// `place_text` / `place_text_string at=x,y text=..`.
-pub(super) fn text_note(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run(app, args, Placement::Text)
-}
-
-/// `draw_line` / `draw_graphic_line start=x,y end=x,y`.
-pub(super) fn line(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run(app, args, Placement::Line)
-}
-
-/// `draw_rectangle start=x,y end=x,y`: the two opposite corners.
-pub(super) fn rectangle(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run(app, args, Placement::Rectangle)
+    run_edit(app, args, |app| run_segment(app, args, true))
 }
 
 pub(super) fn text(args: &CommandArgs, name: &str) -> Result<String, String> {
@@ -399,48 +303,10 @@ pub(super) fn text(args: &CommandArgs, name: &str) -> Result<String, String> {
     }
 }
 
-/// The answer of a placement that left the sheet as it was.
-const NOTHING_PLACED: &str = "nothing was placed";
-
-/// The answer of a placement that still edits by itself.
-fn placed(was_placed: bool) -> Result<Vec<Command>, String> {
-    if was_placed {
-        Ok(Vec::new())
-    } else {
-        Err(NOTHING_PLACED.to_string())
-    }
-}
-
 impl Signex {
     /// The point operand `name`, refused when off the edited sheet's grid.
     pub(super) fn grid_point(&self, args: &CommandArgs, name: &str) -> Result<Point, String> {
         grid_point(self, args, name)
-    }
-
-    fn place_from_operands(
-        &mut self,
-        placement: Placement,
-        args: &CommandArgs,
-    ) -> Result<Planned<CommandOutcome>, String> {
-        place_from_operands(self, placement, args)
-    }
-
-    /// The placements at one point: the commands the core runs, none for a
-    /// label, which still edits by itself.
-    fn place_at_from_operands(
-        &mut self,
-        placement: Placement,
-        args: &CommandArgs,
-    ) -> Result<Vec<Command>, String> {
-        place_at_from_operands(self, placement, args)
-    }
-
-    fn place_segment_from_operands(
-        &mut self,
-        placement: Placement,
-        args: &CommandArgs,
-    ) -> Result<CommandOutcome, String> {
-        place_segment_from_operands(self, placement, args)
     }
 }
 
@@ -449,132 +315,13 @@ fn grid_point(app: &Signex, args: &CommandArgs, name: &str) -> Result<Point, Str
         .grid_point(&app.call_context(()), &args.operands.values, name)
 }
 
-fn place_from_operands(
+fn run_segment(
     app: &mut Signex,
-    placement: Placement,
     args: &CommandArgs,
-) -> Result<Planned<CommandOutcome>, String> {
-    let (commands, kept) = match placement {
-        Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle => (
-            Vec::new(),
-            app.place_segment_from_operands(placement, args)?,
-        ),
-        _ => (
-            app.place_at_from_operands(placement, args)?,
-            CommandOutcome::Ran,
-        ),
-    };
-    Ok(Planned {
-        commands,
-        kept,
-        step: None,
-    })
-}
-
-fn place_at_from_operands(
-    app: &mut Signex,
-    placement: Placement,
-    args: &CommandArgs,
-) -> Result<Vec<Command>, String> {
-    match placement {
-        Placement::Label(kind, shape) => {
-            let at = app.grid_point(args, "at")?;
-            let mut spec =
-                app.label_spec_from_defaults(kind, shape.to_string(), text(args, "text")?);
-            if let Some(OperandValue::Angle(degrees)) = args.operand("rotation") {
-                spec.rotation = *degrees;
-            }
-            app.document_state.check_placement(
-                &app.call_context(()),
-                &args.operands.values,
-                at,
-                &[label_command(at, spec.clone())],
-                "label",
-            )?;
-            placed(app.place_label_at(at, spec))
-        }
-        Placement::Power => {
-            let at = app.grid_point(args, "at")?;
-            let lib_id = text(args, "lib_id")?;
-            // A click only picks a `power:` style; any other id would turn
-            // a real part's library entry into a power port.
-            if !lib_id.starts_with("power:") {
-                return Err(format!(
-                    "`lib_id` must name a power port style, `power:<name>` (e.g. power:GND, power:VCC), not {lib_id}"
-                ));
-            }
-            let net_name = text(args, "net_name")?;
-            app.document_state
-                .refuse_unconnected_pin(&args.operands.values, at, "power port")?;
-            // A power flag never names a net, so the check finds no rename.
-            let commands = power_commands(at, &net_name, &lib_id, &mut app_ids());
-            app.document_state.check_placement(
-                &app.call_context(()),
-                &args.operands.values,
-                at,
-                &commands,
-                "power port",
-            )?;
-            Ok(commands)
-        }
-        Placement::NoConnect => {
-            let at = app.grid_point(args, "at")?;
-            let commands = vec![no_connect_command(at)];
-            app.document_state.check_placement(
-                &app.call_context(()),
-                &args.operands.values,
-                at,
-                &commands,
-                "no-connect",
-            )?;
-            Ok(commands)
-        }
-        Placement::Junction => {
-            let at = app.grid_point(args, "at")?;
-            // The sheet already is what was asked for (#4059): run without a
-            // change, so an edit list keeps its other items.
-            if let Some(id) = app.junction_already_at(at) {
-                crate::diagnostics::log_info(format!(
-                    "place_junction: junction {id} is already at {},{}; nothing was added",
-                    at.x, at.y
-                ));
-                return Ok(Vec::new());
-            }
-            let commands = vec![junction_command(at)];
-            app.document_state.check_placement(
-                &app.call_context(()),
-                &args.operands.values,
-                at,
-                &commands,
-                "junction",
-            )?;
-            Ok(commands)
-        }
-        Placement::NoErc => {
-            let at = app.grid_point(args, "at")?;
-            let rules = super::directive_operands::rule_ids(args, "rules")?;
-            let mut directive = NoErcDirective::new(next_app_id(), at);
-            directive.rules = rules.unwrap_or_default();
-            Ok(vec![no_erc_command(directive)])
-        }
-        Placement::Text => {
-            let at = app.grid_point(args, "at")?;
-            let text_note = app.text_note_from_defaults(at, text(args, "text")?);
-            Ok(vec![Command::PlaceTextNote { text_note }])
-        }
-        Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle => {
-            Err("a segment placement is not a point placement".to_string())
-        }
-    }
-}
-
-fn place_segment_from_operands(
-    app: &mut Signex,
-    placement: Placement,
-    args: &CommandArgs,
+    is_bus: bool,
 ) -> Result<CommandOutcome, String> {
     // A bus connects to buses, bus entries and labels, never to a pin.
-    if matches!(placement, Placement::Bus)
+    if is_bus
         && ["start", "end"]
             .iter()
             .any(|name| matches!(args.operand(name), Some(OperandValue::PinRef { .. })))
@@ -584,11 +331,12 @@ fn place_segment_from_operands(
         );
     }
     // A wire also pulls onto a nearby pin end, wire end or junction on
-    // the sheet the edit targets (`snap_wire_on_edit_sheet`); a bus, line
-    // or rectangle only snaps to that sheet's grid.
-    let snap = match placement {
-        Placement::Wire => DocumentState::snap_wire_on_edit_sheet,
-        _ => DocumentState::snap_to_edit_sheet_grid,
+    // the sheet the edit targets (`snap_wire_on_edit_sheet`); a bus only
+    // snaps to that sheet's grid.
+    let snap = if is_bus {
+        DocumentState::snap_to_edit_sheet_grid
+    } else {
+        DocumentState::snap_wire_on_edit_sheet
     };
     let (start, end) = (
         app.document_state.point_where_a_click_lands(
@@ -609,13 +357,5 @@ fn place_segment_from_operands(
     if start == end {
         return Err("`start` and `end` are the same point".to_string());
     }
-    if matches!(placement, Placement::Wire | Placement::Bus) {
-        return app.run_segment_operands(args, start, end, matches!(placement, Placement::Bus));
-    }
-    let (width, fill) = default_shape(&app.document_state);
-    match placement {
-        Placement::Line => placed(app.place_line_at(start, end, width)),
-        _ => placed(app.place_rect_at(start, end, width, fill)),
-    }
-    .map(|_| CommandOutcome::Ran)
+    app.run_segment_operands(args, start, end, is_bus)
 }
