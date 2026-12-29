@@ -44,6 +44,7 @@ pub(crate) mod modules;
 pub(crate) mod net_colors;
 pub(crate) mod pin_junctions;
 pub(crate) mod pin_sync;
+pub(crate) mod place_room;
 pub(crate) mod placements;
 pub(crate) mod properties;
 pub(crate) mod room_answer;

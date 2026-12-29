@@ -7,8 +7,6 @@
 //! is refused before the command runs: `state/commands/board_panel.rs` plans
 //! every edit. Rules: `docs/PANELISATION.md`.
 
-mod commands;
-
 #[cfg(test)]
 mod tests;
 
@@ -20,8 +18,6 @@ use signex_i18n::{RenderTranslatable, ids, t};
 use signex_types::measure::parse_length_field_mm;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_panel::{BoardPanel, PanelError, PanelField, PanelFieldKind};
-
-pub(crate) use commands::panelize_board;
 
 use crate::app::state::commands::board_panel as plans;
 use crate::app::state::pcb_edit::CheckedStep;
@@ -84,14 +80,12 @@ impl Signex {
 
     /// The default panel on the board at `path`. A board that already has
     /// one keeps it, said in Messages.
-    pub(crate) fn panelize(&mut self, path: &Path) -> PanelEdit {
-        let board = self.board_to_panel(path)?;
-        if board.options.panel.is_some() {
+    fn panelize(&mut self, path: &Path) -> PanelEdit {
+        let command = plans::panelize(self.board_to_panel(path)?)?;
+        if command.is_none() {
             let line = t!(self.ui_state.i18n, ids::BOARD_PANEL_ALREADY);
             crate::diagnostics::log_info(line.into_string());
-            return Ok(false);
         }
-        let command = plans::set_panel(board, BoardPanel::default())?;
         self.run_panel_step(path, command)
     }
 
