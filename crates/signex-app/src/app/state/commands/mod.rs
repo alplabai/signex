@@ -52,6 +52,7 @@ pub(crate) mod job_profiles;
 pub(crate) mod length_groups;
 mod mechanical_pairs;
 pub(crate) mod modules;
+mod net_class;
 pub(crate) mod net_colors;
 mod pad_shapes;
 pub(crate) mod pin_junctions;
@@ -70,6 +71,7 @@ pub(crate) mod transform;
 pub(crate) mod wires;
 
 pub(crate) use board::{BoardAnswer, BoardPlan};
+pub(crate) use net_class::ClassPickPlan;
 pub(crate) use run_shown::RunShown;
 pub(crate) use sheet_answer::{ReadSheet, SheetAnswer};
 
@@ -85,6 +87,8 @@ pub(crate) enum CommandPlan {
     Board(BoardPlan),
     Project(ProjectPlan),
     Diagram(DiagramPlan),
+    /// A project's class table and a sheet's timeline, as one step.
+    ClassPick(ClassPickPlan),
 }
 
 /// Engine commands for one sheet, run as one undo step.
