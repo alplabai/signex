@@ -2,33 +2,21 @@
 //! placed): the timing skeleton on the cursor, anchored at its top-left
 //! corner, placed by one click as one undo step; Esc cancels. Templates
 //! come from Properties afterwards (Q-S5). The operand form
-//! (`command/timing_operands.rs`) builds the same diagram.
+//! (`state/commands/timing_diagrams.rs`) builds the same diagram.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use signex_engine::PlacementPayload;
 use signex_i18n::{MessageId, ids, t};
 use signex_types::object_id::IdSource;
-use signex_types::schematic::{Point, SchDrawing, SchTimingDiagram, SchematicSheet};
+use signex_types::schematic::{Point, SchDrawing, SchematicSheet};
 use signex_wavedrom::{Template, TemplateGroup, templates};
 
 use crate::app::Signex;
 use crate::app::command::{Planned, RunShown, run_on_target};
+use crate::app::core::schematic::timing_diagrams::{SHEET_TIMING_SKELETON, new_diagram};
 use crate::app::engine_ids::app_ids;
 use crate::app::state::PlacementKind;
-
-/// What a diagram placed on a sheet starts with: the notebook's skeleton,
-/// one lane `clk`, pretty-printed over four lines (Caner, 2026-12-05).
-pub const SHEET_TIMING_SKELETON: &str = r#"{ "signal": [
-  { "name": "clk",
-    "wave": "p......." }
-] }"#;
-
-/// The template `id` of `signex_wavedrom::templates()`.
-#[must_use]
-pub fn template_named(id: &str) -> Option<&'static Template> {
-    templates().iter().find(|template| template.id == id)
-}
 
 /// The template whose source `source` is, unchanged.
 #[must_use]
@@ -78,30 +66,7 @@ pub fn template_label(id: &str) -> Option<MessageId> {
     })
 }
 
-/// Why `id` names no template, with the ids that do.
-#[must_use]
-pub fn unknown_template(id: &str) -> String {
-    let known: Vec<&str> = templates().iter().map(|template| template.id).collect();
-    format!(
-        "no timing template `{id}`; the templates are {}",
-        known.join(", ")
-    )
-}
-
 impl Signex {
-    /// A new upright diagram at 100 % holding `source`, its top-left corner
-    /// at `at`, sized as it draws on the sheet `target`. A source that does
-    /// not read has no drawing yet: it takes the skeleton's size, so it has
-    /// a box to pick and select.
-    pub(crate) fn new_timing_diagram(
-        &self,
-        target: &Path,
-        at: Point,
-        source: String,
-    ) -> SchTimingDiagram {
-        new_timing_diagram(self, target, at, source)
-    }
-
     /// The sheet a new diagram lands on: the active schematic, when it
     /// takes an edit. Says why not in the Messages panel.
     fn timing_target(&mut self) -> Option<PathBuf> {
@@ -113,15 +78,6 @@ impl Signex {
     pub(super) fn timing_place_requested(&mut self) {
         timing_place_requested(self)
     }
-}
-
-fn new_timing_diagram(app: &Signex, target: &Path, at: Point, source: String) -> SchTimingDiagram {
-    let text_mm = app.timing_text_mm(target);
-    let size_of = |text: &str| signex_output::timing::timing_size_mm(text, text_mm);
-    let size = size_of(&source)
-        .or_else(|_| size_of(SHEET_TIMING_SKELETON))
-        .unwrap_or([0.0, 0.0]);
-    SchTimingDiagram::new(app_ids().next_id(), at, source, size)
 }
 
 fn timing_target(app: &mut Signex) -> Option<PathBuf> {
@@ -149,7 +105,13 @@ fn timing_place_requested(app: &mut Signex) {
         return;
     };
     let at = Point::new(0.0, 0.0);
-    let diagram = app.new_timing_diagram(&target, at, SHEET_TIMING_SKELETON.to_string());
+    let source = SHEET_TIMING_SKELETON.to_string();
+    let diagram = new_diagram(
+        app_ids().next_id(),
+        at,
+        source,
+        app.document_state.timing_text_mm(&target),
+    );
     let fragment = SchematicSheet {
         uuid: app_ids().next_id(),
         drawings: vec![SchDrawing::TimingDiagram(diagram)],

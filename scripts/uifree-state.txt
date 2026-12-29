@@ -69,7 +69,7 @@ struct crates/signex-app/src/library/state/preview_history.rs RowHistory
 # answers rest on. ContentHash lives in signex-io, a DOMAIN crate (IO-1, #3655).
 struct crates/signex-app/src/app/core/dirty_documents.rs DirtyDocuments
 enum crates/signex-app/src/persist/disk_baseline.rs DiskDrift
-struct crates/signex-app/src/app/handlers/document_files/disk_poll.rs DiskPoll
+struct crates/signex-app/src/app/state/disk_watch.rs DiskPoll
 # Histories: project rules and undo groups. The project General history is
 # DocumentState::general_history (#2975); ProjectTabState is GUI-only since.
 struct crates/signex-app/src/app/core/rules_history.rs RulesHistory

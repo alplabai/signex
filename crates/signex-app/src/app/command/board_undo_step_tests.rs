@@ -141,6 +141,16 @@ fn board_cases() -> Vec<Case> {
             "Layer Stack",
         ),
         ("set_teardrop_rule", texts(&["pads=false"]), "Teardrop rule"),
+        (
+            "set_length_group",
+            texts(&["name=DDR", "skew=0.1"]),
+            "Length Matching",
+        ),
+        (
+            "set_mechanical_pair",
+            texts(&["layer=1", "partner=2"]),
+            "Board options",
+        ),
     ]
 }
 
@@ -223,6 +233,16 @@ fn a_run_refused_by_a_lease_is_said_in_the_words_of_its_command() {
             on(PART, &["degrees=90"]),
             format!("Footprint not changed: {held}"),
         ),
+        (
+            "set_length_group",
+            texts(&["name=DDR", "skew=0.1"]),
+            held.clone(),
+        ),
+        (
+            "set_mechanical_pair",
+            texts(&["layer=1", "partner=2"]),
+            held.clone(),
+        ),
         ("lock_board_items", on(TRACK, &[]), held),
     ] {
         let outcome = run(&mut app, &path, command, &operands);
@@ -232,4 +252,43 @@ fn a_run_refused_by_a_lease_is_said_in_the_words_of_its_command() {
         assert_eq!(reason.render_en_us(), expected, "{command}");
     }
     assert_eq!(last_step(&app, &path), before, "nothing ran");
+}
+
+/// The length groups and the layer pairs name an operand they cannot read
+/// first, then the read-only board, then what the board refuses.
+#[test]
+fn a_read_only_board_refuses_group_and_pair_edits_after_their_operands() {
+    const READ_ONLY: &str = "This board opened read-only (a newer format), so it cannot be edited.";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    let path = dir.path().join("board.snxpcb");
+    let mut newer = board();
+    newer.unknown.newer_minor_source = Some("snxpcb/1.999".into());
+    app.open_pcb_tab(path.clone(), "board".into(), newer);
+
+    for (command, operands, expected) in [
+        (
+            "set_length_group",
+            texts(&["name=DDR", "topology=ring"]),
+            "`topology` is star, chain, fly_by or t, not `ring`",
+        ),
+        ("set_length_group", texts(&["name=DDR"]), READ_ONLY),
+        ("remove_length_group", texts(&["name=DDR"]), READ_ONLY),
+        (
+            "set_mechanical_pair",
+            texts(&["layer=1", "partner=TopCopper"]),
+            "`partner` is a mechanical layer, 1 to 32 or Mechanical1 to Mechanical32, not `TopCopper`",
+        ),
+        (
+            "set_mechanical_pair",
+            texts(&["layer=4", "partner=4"]),
+            READ_ONLY,
+        ),
+    ] {
+        let outcome = run(&mut app, &path, command, &operands);
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{command} was not refused: {outcome:?}");
+        };
+        assert_eq!(reason.render_en_us(), expected, "{command} {operands:?}");
+    }
 }

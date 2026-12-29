@@ -939,6 +939,35 @@ fn a_command_drops_a_band_only_with_the_target_emptied() {
     assert_eq!(dropped["groups"][0]["skew_mm"], 0.1, "{dropped}");
 }
 
+/// A group made and removed by command is one Length Matching step each,
+/// and the open tab shows it; the same edit again is answered with no step.
+#[test]
+fn a_group_edit_by_command_is_one_step_and_reaches_the_open_tab() {
+    let (mut app, path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let document = format!("document={}", path.display());
+    let steps = |app: &Signex| {
+        let engine = app.document_state.board_engine(&path).expect("board");
+        (engine.undo_len(), engine.undo_label().map(str::to_owned))
+    };
+    let shown = |app: &Signex| {
+        let facts = app.document_view.panel_ctx.length_matching.as_ref();
+        facts.expect("facts").groups.len()
+    };
+    let label = Some("Length Matching".to_string());
+    let make = [document.as_str(), "name=CLK", "skew=0.1", "members=CLK"];
+
+    let made = answered(headless(&mut app, "set_length_group", &make));
+    assert_eq!((steps(&app), shown(&app)), ((1, label.clone()), 1));
+    let again = answered(headless(&mut app, "set_length_group", &make));
+    assert_eq!(again, made);
+    assert_eq!(steps(&app), (1, label.clone()), "nothing changed");
+
+    let remove = [document.as_str(), "name=CLK"];
+    let _ = answered(headless(&mut app, "remove_length_group", &remove));
+    assert_eq!((steps(&app), shown(&app)), ((2, label), 0));
+}
+
 /// The texts of the tab and the dock panel, bidi marks dropped.
 fn view_texts(app: &Signex) -> Vec<String> {
     let ctx = &app.document_view.panel_ctx;

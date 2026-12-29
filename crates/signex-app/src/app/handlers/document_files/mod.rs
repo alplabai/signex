@@ -23,7 +23,6 @@ mod file_store_save;
 #[cfg(test)]
 mod file_store_save_tests;
 pub(crate) use dir_case::FoldAnswer;
-pub(crate) use disk_poll::{DiskPoll, DiskRead};
 pub(crate) use external_change::ReloadedFile;
 pub(crate) use file_store_save::{
     FileContent, FileSave, FileWrite, FileWriteEnd, WaitingFileWrites,
@@ -78,7 +77,6 @@ mod restore_cancel_tests;
 pub(crate) mod restore_commit_tests;
 #[cfg(test)]
 mod restore_epoch_tests;
-mod restore_fingerprint;
 #[cfg(test)]
 mod restore_kinds_tests;
 #[cfg(test)]

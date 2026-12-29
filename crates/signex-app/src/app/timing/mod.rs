@@ -17,7 +17,7 @@ mod state;
 mod sync;
 // #3522 W5: placing a diagram, its Properties and the Source draft.
 mod draft;
-pub(crate) mod edit;
+mod edit;
 // #3578, #3579: a refused draft asks before a close or a quit.
 mod held;
 mod panel;

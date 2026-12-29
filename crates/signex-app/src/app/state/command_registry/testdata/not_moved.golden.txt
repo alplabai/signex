@@ -202,8 +202,6 @@ place_board_fill
 place_board_keepout
 place_board_multi_route
 place_board_pad
-place_board_polygon_pour
-place_board_pour_cutout
 place_board_quick_route
 place_board_region
 place_board_reuse_block
@@ -223,7 +221,6 @@ place_sheet_symbol
 place_signal_harness
 place_snippet
 place_table
-place_timing_diagram
 place_wire_to_bus_entry
 placement_accept
 preview_edits
@@ -289,7 +286,6 @@ regenerate_block_diagram
 relink_image
 remove_from_union
 remove_last_vertex
-remove_length_group
 remove_module_members
 remove_recent_project
 remove_sheet_keepout
@@ -349,7 +345,6 @@ select_gerber_object
 send_to_back
 send_to_back_of
 set_active_layer
-set_board_graphic
 set_board_origin
 set_board_string
 set_diff_pair_width
@@ -366,9 +361,7 @@ set_job_triggers
 set_layer_color
 set_layer_tab_names
 set_layer_visible
-set_length_group
 set_library_document_options
-set_mechanical_pair
 set_module_core
 set_net_class_rules
 set_net_drawing_policy
@@ -378,14 +371,10 @@ set_object_text
 set_object_transparency
 set_object_visible
 set_part_text
-set_pour_corners
-set_pour_fill
-set_pour_properties
 set_selection_filters
 set_sheet_rule
 set_sheet_variable
 set_symbol_parameter
-set_timing_diagram
 show_drc_violation
 show_gerber_drills_on_top
 show_gerber_open_menu
