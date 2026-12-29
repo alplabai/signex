@@ -216,12 +216,14 @@ fab-outputs-note-pocket-image = The { $side ->
 fab-outputs-note-stale-stock-land = Footprint { $designator } { drc-note-stale-stock-land-detail }
 # A board string in a TrueType family that drew no glyphs (#4383): it is
 # written in the stroke font. $id is the string's id, $family the font,
-# $cause why (missing, unreadable, complex, loading), $why the reader's
-# reason when the font could not be read.
+# $cause why (missing, unreadable, complex, loading, lacks), $why the
+# reader's reason when the font could not be read, or the characters it
+# lacks.
 fab-outputs-note-text-stroke-font = Board string { $id } is written in the stroke font: { $cause ->
     [unreadable] its font { $family } could not be read ({ $why }). Add a file of it this build reads to the project's fonts.
     [complex] it is too complex to draw in { $family }. Shorten it.
     [loading] the project's fonts were still being read. Write the outputs again once they are read.
+    [lacks] its font { $family } lacks the characters { $why }. Use a font that has them, or change the text. A character the stroke font lacks too is written as a box.
    *[missing] its font { $family } is not in the project's fonts. Add it to the project's fonts.
 }
 # What the STEP model leaves out (#2489): holes that meet a hole cut

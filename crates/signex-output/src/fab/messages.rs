@@ -245,12 +245,13 @@ pub fn note_message(note: &FabNote) -> FabMessage {
 
 /// The `$cause` selector and the `$why` of a string's stroke-font note.
 fn stroke_font_cause(miss: &signex_types::pcb_text_face::GlyphMiss) -> (&'static str, String) {
-    use signex_types::pcb_text_face::GlyphMiss;
+    use signex_types::pcb_text_face::{GlyphMiss, named_characters};
     match miss {
         GlyphMiss::NotInProject => ("missing", String::new()),
         GlyphMiss::Unreadable(why) => ("unreadable", why.clone()),
         GlyphMiss::TooComplex => ("complex", String::new()),
         GlyphMiss::FontsLoading => ("loading", String::new()),
+        GlyphMiss::MissingCharacters(chars) => ("lacks", named_characters(chars)),
     }
 }
 

@@ -48,6 +48,35 @@ fn a_file_named_by_its_hash_gives_its_face_with_the_names_it_registers() {
     assert_eq!(faces[0].face.id().index, 0);
 }
 
+/// A bold string takes the face nearest 700: Medium over Regular, in
+/// whichever order the files come.
+#[test]
+fn a_bold_string_takes_the_weight_nearest_bold() {
+    let regular: &[u8] = include_bytes!("../../signex-app/assets/fonts/JetBrainsMono-Regular.ttf");
+    let medium: &[u8] = include_bytes!("../../signex-app/assets/fonts/JetBrainsMono-Medium.ttf");
+    let name = |b: &[u8]| format!("assets/fonts/{}.ttf", content_hash(b));
+    let regular_faces = project_faces(&name(regular), Arc::new(regular.to_vec()));
+    let medium_faces = project_faces(&name(medium), Arc::new(medium.to_vec()));
+    let listed = vec![listed_family("JetBrains Mono")];
+    let bold = FaceWanted {
+        bold: true,
+        ..wanted("jetbrains mono")
+    };
+    for order in [
+        [&regular_faces, &medium_faces],
+        [&medium_faces, &regular_faces],
+    ] {
+        let files = order.map(|faces| ListedFile {
+            faces,
+            listed: &listed,
+        });
+        let FaceLookup::Ready(face) = project_face_lookup(files, &bold) else {
+            panic!("a face");
+        };
+        assert_eq!(face.id(), medium_faces[0].face.id());
+    }
+}
+
 #[test]
 fn a_file_not_named_by_its_hash_gives_none() {
     let faces = project_faces("assets/fonts/renamed.ttf", Arc::new(ROBOTO.to_vec()));

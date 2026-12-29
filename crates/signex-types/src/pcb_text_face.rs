@@ -139,6 +139,33 @@ pub enum GlyphMiss {
     TooComplex,
     /// The project's fonts are still being read.
     FontsLoading,
+    /// Its face lacks these characters of the string, the first
+    /// [`MAX_NAMED_MISSING_CHARS`] distinct ones and one more when there
+    /// are others.
+    MissingCharacters(Vec<char>),
+}
+
+/// The most characters a face lacks that a message names.
+pub const MAX_NAMED_MISSING_CHARS: usize = 8;
+
+/// `chars` as a message names them: each with its code point, a character
+/// that would not show as the code point alone, and "..." past
+/// [`MAX_NAMED_MISSING_CHARS`].
+pub fn named_characters(chars: &[char]) -> String {
+    let mut named: Vec<String> = (chars.iter().take(MAX_NAMED_MISSING_CHARS))
+        .map(|&c| {
+            let code = u32::from(c);
+            if c.is_control() || c.is_whitespace() {
+                format!("U+{code:04X}")
+            } else {
+                format!("'{c}' (U+{code:04X})")
+            }
+        })
+        .collect();
+    if chars.len() > MAX_NAMED_MISSING_CHARS {
+        named.push("...".into());
+    }
+    named.join(", ")
 }
 
 /// Derived, never saved: a string's glyphs as its TrueType face draws

@@ -25,8 +25,9 @@ pub struct ProjectFace {
 
 /// The faces of the font file at `path` (relative to the project, as its
 /// font list names it) that board strings may be drawn in. None when the
-/// file is not named by the hash of its `bytes`; a face this build cannot
-/// draw from, or one that registers no family name, is left out. Every
+/// file is not named by the hash of its `bytes`; a face that is no font,
+/// or registers no family name, is left out. One without TrueType outlines
+/// is kept, so a string asking for it is told why it is not drawn. Every
 /// face of a collection is read, each at its own index; a collection whose
 /// header counts more faces than the file holds gives none.
 pub fn project_faces(path: &str, bytes: Arc<Vec<u8>>) -> Vec<ProjectFace> {
@@ -43,7 +44,7 @@ pub fn project_faces(path: &str, bytes: Arc<Vec<u8>>) -> Vec<ProjectFace> {
             if families.is_empty() {
                 return None;
             }
-            let face = FaceBytes::checked(path, Arc::clone(&bytes), index).ok()?;
+            let face = FaceBytes::read(path, Arc::clone(&bytes), index).ok()?;
             Some(ProjectFace { families, face })
         })
         .collect()
@@ -99,7 +100,7 @@ pub struct ListedFile<'a> {
 
 /// The face a `wanted` string is drawn in from the project's `files`: a
 /// face the project lists for its family that registers the family itself,
-/// of the weight and slant asked for, else the regular one, else the first
+/// as [`pick_face`] chooses by slant and weight, between equals the first
 /// by file and index. Missing when no file has one.
 pub fn project_face_lookup<'a>(
     files: impl IntoIterator<Item = ListedFile<'a>>,

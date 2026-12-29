@@ -1186,9 +1186,12 @@ that file and the face itself registers. The app and `signex-batch`
 apply this one rule. Each project's own copy of a file is checked once
 in a run, even when another open project already loaded a file under
 that name; a project whose copy fails the check, or whose copy it never
-read, draws its strings in the stroke font. Bold and italic pick the
-family's face of that weight and slant, else its regular face, else its
-first. The glyphs are filled outlines worked out in `pcb_geom` from the
+read, draws its strings in the stroke font. Of the family's faces, one of
+the string's slant is picked (else an upright one), with the OS/2 weight
+nearest 400, or 700 for bold; between two as near, the lighter for plain
+and the heavier for bold; between faces of one weight, the first by file
+and index. A face with TrueType outlines comes before any without. The
+glyphs are filled outlines worked out in `pcb_geom` from the
 font bytes when the board opens, a font file is read again, or the
 string's text, family, weight, slant or size changes; they are derived
 and never saved. They record the face file they came from and are
@@ -1205,12 +1208,16 @@ in the stroke font, as before. Messages says so once per family ("Board
 strings in <family> are drawn in the stroke font ... Add it to the
 project's fonts"), and the fab outputs note each such string with its
 cause: not in the project's fonts, could not be read (with the reason),
-too complex to draw, or the fonts still being read. A font whose glyphs
-cannot be drawn (not a font, no TrueType outlines, or past the bounds
-below) is said in Messages for the string, which is drawn in the stroke
-font. Strings past one pass's point budget are drawn by the next pass
-(the app asks for another update; `signex-batch` runs passes until none
-is owed), with no note. The work is bounded: a string draws at most 512
+too complex to draw, the characters the font lacks, or the fonts still
+being read. A font whose glyphs cannot be drawn (not a font, no TrueType
+outlines, or past the bounds below) is said in Messages for the string,
+which is drawn in the stroke font. A string with a character its face
+has no glyph for is drawn whole in the stroke font, never with the font's
+missing-glyph box or a gap; Messages and the note name up to 8 such
+characters (a character the stroke font lacks too is its box). Strings
+past one pass's point budget are drawn by the next pass (the app asks for
+another update; `signex-batch` runs passes until none is owed), with no
+note. The work is bounded: a string draws at most 512
 characters and 50 000 outline points, a glyph at most 64 parts, and a
 board at most 400 000 points per pass; each glyph is charged its parts
 and declared points before it is drawn.

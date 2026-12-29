@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use pcb_geom::{FaceLookup, GlyphFault, glyph_work};
 use signex_i18n::{ids, t};
+use signex_types::pcb_text_face::named_characters;
 
 use crate::app::{Message, Signex};
 
@@ -140,15 +141,21 @@ fn say_missing(app: &mut Signex, board: &Path, family: &str) {
 }
 
 /// A string whose face is at hand but drew no glyphs, said once: past the
-/// bounds a string may take, or a font that cannot be drawn from.
+/// bounds a string may take, a font that lacks some of its characters
+/// (said again when others are lacking), or one that cannot be drawn from.
 fn say_failed(app: &mut Signex, board: &Path, id: &str, family: &str, fault: &GlyphFault) {
-    if !app.document_state.first_board_font_note(board, id) {
+    let (cause, why) = match fault {
+        GlyphFault::TooComplex => ("complex", fault.to_string()),
+        GlyphFault::MissingCharacters(chars) => ("lacks", named_characters(chars)),
+        _ => ("unreadable", fault.to_string()),
+    };
+    let key = match fault {
+        GlyphFault::MissingCharacters(_) => format!("{id}:{why}"),
+        _ => id.to_string(),
+    };
+    if !app.document_state.first_board_font_note(board, &key) {
         return;
     }
-    let cause = match fault {
-        GlyphFault::TooComplex => "complex",
-        _ => "unreadable",
-    };
     let i18n = &app.ui_state.i18n;
     let line = t!(
         i18n,
@@ -156,7 +163,7 @@ fn say_failed(app: &mut Signex, board: &Path, id: &str, family: &str, fault: &Gl
         "id" => id.to_string(),
         "family" => family.to_string(),
         "cause" => cause.to_string(),
-        "why" => fault.to_string()
+        "why" => why
     );
     crate::diagnostics::log_warning(line.into_string());
 }

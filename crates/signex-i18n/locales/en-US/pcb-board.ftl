@@ -260,10 +260,12 @@ pcb-board-layout-plan-refused = Layout plan not read or changed: { $why }
 # its strings are drawn in the stroke font. Said once per board and font.
 pcb-board-text-font-missing = Board strings in { $family } are drawn in the stroke font: the font is not in the project's fonts. Add it to the project's fonts to draw them in it.
 # A board string's font is in the project but drew no glyphs (#4383):
-# $cause is complex (past the bounds a string may take) or unreadable,
-# with the reader's reason in $why.
+# $cause is complex (past the bounds a string may take), lacks (the font
+# lacks the characters in $why) or unreadable, with the reader's reason in
+# $why.
 pcb-board-text-font-failed = Board string { $id } is drawn in the stroke font: { $cause ->
     [complex] it is too complex to draw in { $family }. Shorten it.
+    [lacks] its font { $family } lacks the characters { $why }. Use a font that has them, or change the text. A character the stroke font lacks too is drawn as a box.
    *[unreadable] its font { $family } could not be read ({ $why }). Add a file of it this build reads to the project's fonts.
 }
 pcb-board-text-ink-refused = Board string { $id } is not drawn: { $cause ->
