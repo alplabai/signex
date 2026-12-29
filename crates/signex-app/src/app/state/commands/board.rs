@@ -101,6 +101,15 @@ fn check_editable(board: &PcbBoard) -> Result<(), PlanRefusal> {
     Ok(())
 }
 
+/// Refuse a read-only board before what the edit asks of it is looked at.
+pub(super) fn refuse_read_only(board: &PcbBoard) -> Result<(), PlanRefusal> {
+    if is_read_only(board) {
+        let reason = Translatable::new(ids::PCB_PRIM_READ_ONLY);
+        return Err(PlanRefusal::Named(reason));
+    }
+    Ok(())
+}
+
 /// `refusal` as the `$why` of the message `id`.
 pub(super) fn refused_under(id: MessageId, refusal: PlanRefusal) -> PlanRefusal {
     let why: Arg = match refusal {

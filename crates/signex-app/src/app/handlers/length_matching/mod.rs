@@ -1,8 +1,9 @@
 //! The Length Matching tab's and panel's events (#2797, mockup row 107).
 //! View state goes to `PanelContext::length_matching_ui`; every edit is a
 //! length-matching group edit (`signex_engine::pcb::length_match`) landed
-//! as one board undo step, the same path `set_length_group` and
-//! `remove_length_group` take, so both views and an agent see one result.
+//! as one board undo step, planned as `set_length_group` and
+//! `remove_length_group` plan it (`state/commands/length_groups.rs`), so both
+//! views and an agent see one result.
 //! What reaches past the board (the Rules manager, the board tab, the
 //! confirm's rule removal) is in `links`.
 
@@ -11,13 +12,12 @@ mod links;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use commands::{length_matching, remove_length_group, set_length_group};
+pub(crate) use commands::length_matching;
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_drc_dsl::table::RuleTable;
-use signex_engine::pcb::BoardCommand;
 use signex_engine::pcb::length_match::{self, GroupEdit, LengthGroupRefusal};
 use signex_engine::pcb::route::{diff_pair_of, pair_name};
 use signex_i18n::{ids, t};
@@ -26,6 +26,7 @@ use signex_types::pcb::PcbBoard;
 use signex_types::pcb_options::BoardOptions;
 
 use crate::app::core::typed_mm::{parse_number, parse_typed_number};
+use crate::app::state::commands::length_groups::groups_command;
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{Message, Signex, TabKind};
 use crate::panels::PanelKind;
@@ -431,17 +432,13 @@ impl Signex {
             return Err(t!(self.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
         }
         let revision = engine.revision();
-        let options = build(board).map_err(|refusal| refusal.to_string())?;
-        if options == board.options {
+        let Some(command) = groups_command(board, build)? else {
             return Ok(());
-        }
+        };
         let label = t!(self.ui_state.i18n, ids::PANELS_PAIRED_LENGTH_MATCHING).into_string();
         let step = CheckedStep {
             label: &label,
             expected_revision: revision,
-        };
-        let command = BoardCommand::SetBoardOptions {
-            options: Box::new(options),
         };
         self.execute_board_commands(path, vec![command], Some(step))
             .map_err(|error| error.to_string())?;

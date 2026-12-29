@@ -130,7 +130,7 @@ impl DocumentState {
 }
 
 /// The command that gives `board` `options`; `None` when it has them.
-fn options_command(board: &PcbBoard, options: BoardOptions) -> Option<BoardCommand> {
+pub(super) fn options_command(board: &PcbBoard, options: BoardOptions) -> Option<BoardCommand> {
     (board.options != options).then(|| BoardCommand::SetBoardOptions {
         options: Box::new(options),
     })
