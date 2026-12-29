@@ -23,7 +23,7 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -99,7 +99,7 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_REUSE_BLOCK),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -164,7 +164,7 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_TEXT_FRAME),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     // #3522, mockup #m231: the timing skeleton on the cursor, anchored at
@@ -188,7 +188,7 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_NOTE),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     // #1116: an image as a project asset. Without operands it asks for the

@@ -4,13 +4,12 @@
 //! is one undo step and the dirty flag and the Messages log behave as for a
 //! click. Points are refused off the grid, as for any other
 //! placement. Each answers with the directive it left on the sheet, so an
-//! agent can name it in a later `edit_blanket`. `edit_no_erc_rules` (#1699)
-//! sets a No-ERC directive's rule list the way its Properties checkboxes do.
+//! agent can name it in a later `edit_blanket`.
 //! Design note: `docs/SCHEMATIC_DIRECTIVES.md`.
 
 use serde_json::{Value, json};
 use signex_engine::Command;
-use signex_types::schematic::{SchDirective, parse_erc_exclusions};
+use signex_types::schematic::SchDirective;
 
 use super::placement_operands::{Planned, RunShown, run_on_document, run_on_target};
 use super::{CommandArgs, CommandOutcome, OperandValue};
@@ -20,6 +19,7 @@ use crate::app::handlers::canvas::{
     DIRECTIVE_AS_GIVEN, NET_PARAMETERS_OFF_WIRE, blanket_directive, compile_mask_directive,
     diff_pair_directive, edit_target_has_wire_at, net_parameters_directive,
 };
+use crate::app::state::commands::drawing::erc_rule_ids;
 
 use super::Ran;
 
@@ -180,67 +180,12 @@ fn exclusions(args: &CommandArgs) -> Result<Option<Vec<String>>, String> {
     rule_ids(args, "exclude")
 }
 
-/// Operand `name` as comma-separated ERC rule ids, `None` when absent. Each
-/// id must be a built-in rule's, a `user::` rule's or `*` (every rule).
+/// Operand `name` as comma-separated ERC rule ids, `None` when absent.
 pub(super) fn rule_ids(args: &CommandArgs, name: &str) -> Result<Option<Vec<String>>, String> {
-    let Some(OperandValue::Text(text)) = args.operand(name) else {
-        return Ok(None);
-    };
-    let ids = parse_erc_exclusions(text);
-    if let Some(unknown) = ids.iter().find(|id| !is_erc_rule_id(id)) {
-        return Err(format!(
-            "`{name}`: `{unknown}` is not an ERC rule id; give ids such as \
-             builtin::unused_pin, user::<name> or * for every rule"
-        ));
+    match args.operand(name) {
+        Some(OperandValue::Text(listed)) => erc_rule_ids(name, listed).map(Some),
+        _ => Ok(None),
     }
-    Ok(Some(ids))
-}
-
-/// `edit_no_erc_rules id=.. [rules=..] [document=..]` (#1699): set the rules
-/// the No-ERC directive `id` silences; `rules` left out or empty silences
-/// every rule.
-/// One undo step through the same `SetNoErcRules` a Properties checkbox
-/// sends. Answers with the directive as stored (its list sorted).
-pub(super) fn edit_no_erc_rules(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_on_document(app, args, |app| {
-        let landed = run_on_target(app, RunShown::ONE_EDIT, |app| {
-            let id = app.no_erc_named(args)?;
-            let rules = rule_ids(args, "rules")?.unwrap_or_default();
-            Ok(Planned {
-                commands: vec![Command::SetNoErcRules { id, rules }],
-                kept: id,
-                step: None,
-            })
-        })?;
-        Ok(CommandOutcome::Answered(no_erc_answer(app, landed.kept)))
-    })
-}
-
-/// What `edit_no_erc_rules` answers: the directive as stored.
-fn no_erc_answer(app: &Signex, id: uuid::Uuid) -> Value {
-    let stored = app.document_state.edit_engine().and_then(|engine| {
-        engine
-            .document()
-            .no_erc_directives
-            .iter()
-            .find(|d| d.uuid == id)
-            .and_then(|d| serde_json::to_value(d).ok())
-    });
-    json!({
-        "id": id.to_string(),
-        "kind": "no_erc",
-        "directive": stored.unwrap_or(Value::Null),
-    })
-}
-
-fn is_erc_rule_id(id: &str) -> bool {
-    id == signex_types::schematic::ALL_ERC_RULES
-        || id
-            .strip_prefix("user::")
-            .is_some_and(|name| !name.is_empty())
-        || signex_erc::RuleKind::ALL
-            .iter()
-            .any(|kind| signex_erc::RuleId::builtin(*kind).as_str() == id)
 }
 
 /// What a directive command answers: the directive as stored, and for a
@@ -300,11 +245,6 @@ impl Signex {
         region_corners(self, args)
     }
 
-    /// The No-ERC directive the `id` operand names on the edit target.
-    fn no_erc_named(&self, args: &CommandArgs) -> Result<uuid::Uuid, String> {
-        no_erc_named(self, args)
-    }
-
     /// The Blanket the `id` operand names on the edit target.
     fn blanket_named(&self, args: &CommandArgs) -> Result<SchDirective, String> {
         blanket_named(self, args)
@@ -346,25 +286,6 @@ fn place_and_answer(
         })?;
         Ok(CommandOutcome::Answered(answer(app, &directive)))
     })
-}
-
-fn no_erc_named(app: &Signex, args: &CommandArgs) -> Result<uuid::Uuid, String> {
-    let Some(OperandValue::Text(id)) = args.operand("id") else {
-        return Err("operand `id` is missing".to_string());
-    };
-    let id = uuid::Uuid::parse_str(id.trim())
-        .map_err(|_| format!("`id`: `{id}` is not a directive id"))?;
-    let engine = app
-        .document_state
-        .edit_engine()
-        .ok_or_else(|| "no schematic is open".to_string())?;
-    engine
-        .document()
-        .no_erc_directives
-        .iter()
-        .any(|d| d.uuid == id)
-        .then_some(id)
-        .ok_or_else(|| format!("no No-ERC directive {id} is on this sheet"))
 }
 
 fn blanket_named(app: &Signex, args: &CommandArgs) -> Result<SchDirective, String> {

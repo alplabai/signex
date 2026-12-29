@@ -203,7 +203,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_LIBRARY_BROWSER),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         // The browser searches distributors and library servers.
         needs_network: true,
         capability: Some(crate::capability::Capability::Read),
@@ -216,7 +216,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -227,7 +227,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_EDIT_SELECTED_SYMBOL_IN_SYMBOL_EDITOR),
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -238,7 +238,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_COMPONENTS_PANEL),
         group: CommandGroup::Schematic,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -249,7 +249,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::ThreeD,
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -260,7 +260,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::ThreeD,
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -271,7 +271,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::ThreeD,
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

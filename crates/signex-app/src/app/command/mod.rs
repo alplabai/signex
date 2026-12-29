@@ -34,6 +34,8 @@ mod agent_edit_sub_step_tests;
 #[cfg(test)]
 mod agent_edit_tests;
 mod agent_edits;
+#[cfg(test)]
+mod annotation_plan_tests;
 mod args;
 #[cfg(test)]
 mod board_area_operand_tests;
@@ -46,6 +48,8 @@ pub(crate) mod board_layers;
 mod board_operands;
 mod board_route_operands;
 mod board_rule_operands;
+#[cfg(test)]
+mod board_undo_step_tests;
 #[cfg(test)]
 mod board_view_operand_tests;
 mod board_view_operands;
@@ -100,7 +104,6 @@ mod footprint_sketch_operand_tests;
 mod footprint_sketch_operands;
 #[cfg(test)]
 mod footprint_text_operand_tests;
-mod footprint_text_operands;
 #[cfg(test)]
 mod headless_gui_only_tests;
 #[cfg(test)]
@@ -154,7 +157,6 @@ mod operand_error_tests;
 #[cfg(test)]
 mod operand_handler_tests;
 mod operand_handlers;
-pub(crate) mod operand_mm;
 mod operand_reasons;
 mod operands;
 #[cfg(test)]
@@ -214,7 +216,6 @@ mod selection_filter_operand_tests;
 mod selection_filter_operands;
 #[cfg(test)]
 mod selection_operand_tests;
-mod selection_operands;
 #[cfg(test)]
 mod sheet_entry_ref_tests;
 #[cfg(test)]
@@ -246,7 +247,6 @@ mod symbol_shape_operands;
 mod text_note_format_tests;
 #[cfg(test)]
 mod thermal_operand_tests;
-mod thermal_operands;
 // #3522 W5: placing and setting a sheet timing diagram.
 mod timing_operands;
 pub(crate) mod translator;
@@ -266,7 +266,6 @@ pub(crate) use agent_edits::{
 pub use args::CommandArgs;
 pub(crate) use args::InvocationContext;
 pub(crate) use board_edit_operands::mm_points;
-pub(crate) use board_route_operands::storable_point;
 use bridge::core_to_message;
 pub(crate) use component_operand::component_by_uuid;
 pub use copper_findings::CopperChecked;
@@ -277,7 +276,7 @@ pub(crate) use drc_coverage::{answered_row_outcome, checked_row_outcome};
 pub use edit_reads::{EditReads, ReadsLoaded};
 pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};
-pub(crate) use footprint_ids::{footprint_by_designator, footprint_ids};
+pub(crate) use footprint_ids::footprint_ids;
 pub(crate) use opened::answers_with_the_new_document;
 pub(crate) use operand_handlers::{
     OperandHandler, built_in_commands, refused, runs_headless_without_operands,
