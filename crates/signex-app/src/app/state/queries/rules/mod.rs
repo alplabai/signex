@@ -10,11 +10,10 @@ use signex_drc::LimitKind;
 use signex_drc_dsl::table::matrix::{OBJECT_PAIRS, cells};
 use signex_drc_dsl::table::{self, RuleKind};
 
+use super::project_reads::named_project;
 use super::{
     CallContext, DocumentState, OperandValues, QueryAnswer, QueryData, QueryRefusal, flag, text,
 };
-use crate::app::core::operand_value::OperandValue;
-use crate::app::state::ProjectId;
 use crate::app::state::commands::board_layers::board_copper_layer;
 use crate::app::state::commands::drc_rules::cell_json;
 use crate::app::state::commands::rule_sets::set_json;
@@ -31,28 +30,13 @@ use json::{effective_json, flag_json};
 
 const BOARD_NOT_OPEN: &str = "the project's board is not open";
 
-/// The project `document` names, itself or by a document of it.
-fn named_project(
-    docs: &DocumentState,
-    call: &CallContext<()>,
-    operands: &OperandValues,
-) -> Result<ProjectId, String> {
-    let Some(OperandValue::Document(target)) = operands.get("document") else {
-        return Err("needs the operand `document`: the project or one of its documents".into());
-    };
-    let entry = docs.resolve_document_target(call, target)?;
-    docs.project_of_entry(&entry)
-        .map(|project| project.id)
-        .map_err(|why| why.english())
-}
-
 /// `rules_list document= [kind=] [enabled=]`.
 pub(super) fn rules_list(
     docs: &DocumentState,
     call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
-    let project = named_project(docs, call, operands)?;
+    let project = named_project(docs, call, operands)?.id;
     let (src, origin) = (docs.rules_text(project)).ok_or("the project is no longer open")?;
     let rows = table::table(src);
     let kind = text(operands, "kind").and_then(RuleKind::from_keyword);
@@ -98,7 +82,7 @@ pub(super) fn rules_get(
     call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
-    let project = named_project(docs, call, operands)?;
+    let project = named_project(docs, call, operands)?.id;
     let (src, _) = (docs.rules_text(project)).ok_or("the project is no longer open")?;
     let name = text(operands, "id").ok_or("needs the operand `id`")?;
     let rows = table::table(src);
@@ -145,7 +129,7 @@ pub(super) fn rules_effective(
     call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
-    let project = named_project(docs, call, operands)?;
+    let project = named_project(docs, call, operands)?.id;
     let net_name = text(operands, "net").ok_or("needs the operand `net`")?;
     let kind_id = text(operands, "kind").unwrap_or("min_clearance");
     let kind = LimitKind::from_str_id(kind_id).ok_or_else(|| {
@@ -179,7 +163,7 @@ pub(super) fn rules_explain(
     call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
-    let project = named_project(docs, call, operands)?;
+    let project = named_project(docs, call, operands)?.id;
     let index: usize = text(operands, "violation")
         .and_then(|t| t.trim().parse().ok())
         .ok_or("`violation` is the index of a finding of the last DRC run")?;
@@ -220,7 +204,7 @@ pub(super) fn rules_conflicts(
     call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
-    let project = named_project(docs, call, operands)?;
+    let project = named_project(docs, call, operands)?.id;
     // Why the board's rules cannot be read, when they cannot.
     let rules = docs.rules_resolved(project)?;
     let (_, board) = docs.rules_board(project).ok_or(BOARD_NOT_OPEN)?;
@@ -239,7 +223,7 @@ pub(super) fn rules_matrix_get(
     call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
-    let project = named_project(docs, call, operands)?;
+    let project = named_project(docs, call, operands)?.id;
     let (src, _) = (docs.rules_text(project)).ok_or("the project is no longer open")?;
     let written: Vec<Value> = cells(&table::table(src)).iter().map(cell_json).collect();
     let defaults: Vec<Value> = docs

@@ -16,8 +16,9 @@ use crate::app::state::commands::layout_rules::sheet_rules_json;
 use crate::app::state::commands::modules::modules_json;
 use crate::app::state::{LoadedProject, ProjectId};
 
-/// The open project `document` names, or why it names none.
-fn named_project<'docs>(
+/// The open project `document` names, itself or by a document of it, or why
+/// it names none.
+pub(super) fn named_project<'docs>(
     docs: &'docs DocumentState,
     call: &CallContext<()>,
     operands: &OperandValues,
