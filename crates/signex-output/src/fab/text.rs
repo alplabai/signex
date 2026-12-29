@@ -9,7 +9,7 @@ use signex_types::schematic::HAlign;
 
 use super::collect::{Images, board_drawing_function, graphic_function};
 use super::frame::FabFrame;
-use super::layers::FabLayer;
+use super::layers::{CopperStack, FabLayer};
 use super::marks::{Attributes, Function, Mark, Step};
 use super::net_names::NetNames;
 use super::notes::{DrawnCopperItem, Tally};
@@ -35,6 +35,7 @@ struct Line<'a> {
 pub(crate) fn texts(
     images: &mut Images,
     (board, names): (&PcbBoard, &NetNames),
+    stack: &CopperStack,
     frame: FabFrame,
     tally: &mut Tally,
 ) {
@@ -59,7 +60,7 @@ pub(crate) fn texts(
             };
             write(images, FabLayer::of(text.layer), &line, frame, tally);
         }
-        footprint_text_drawings(images, (board, names), footprint, frame, tally);
+        footprint_text_drawings(images, names, footprint, stack, frame, tally);
     }
     for graphic in &board.graphics {
         let Some(layer) = FabLayer::of_token(&graphic.layer) else {
@@ -96,8 +97,29 @@ pub(crate) fn texts(
             && let Err(fault) = pcb_geom::board_text_copper(text)
         {
             let item = DrawnCopperItem::Text { id: text.uuid };
-            tally.skip_drawn_copper(item, (copper, &board.copper_order()), fault);
+            tally.skip_drawn_copper(item, (copper, stack.order()), fault);
             continue;
+        }
+        // TrueType glyphs and an inverted box are regions (#4383); stroke
+        // text is written as before. The regions go out dark and with no
+        // holes: texts are written last, and a hole is clear polarity,
+        // which would erase whatever ink was drawn under it.
+        match pcb_geom::board_text_ink(text) {
+            Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
+                let pieces = pcb_geom::hole_free_pieces(&areas);
+                let marks = pieces.into_iter().map(|piece| Mark::Region {
+                    outline: piece.outer.into_iter().map(|p| frame.point(p)).collect(),
+                    holes: Vec::new(),
+                    attributes: Attributes::default(),
+                });
+                images.entry(layer).or_default().extend(marks);
+                continue;
+            }
+            Ok(pcb_geom::BoardTextInk::Strokes { .. }) => {}
+            Err(_) => {
+                tally.skipped += 1;
+                continue;
+            }
         }
         match pcb_geom::board_text_placement(text) {
             Ok(at) => {
@@ -123,8 +145,9 @@ pub(crate) fn texts(
 /// left out whole.
 fn footprint_text_drawings(
     images: &mut Images,
-    (board, names): (&PcbBoard, &NetNames),
+    names: &NetNames,
     footprint: &Footprint,
+    stack: &CopperStack,
     frame: FabFrame,
     tally: &mut Tally,
 ) {
@@ -138,7 +161,7 @@ fn footprint_text_drawings(
             FabLayer::Copper(on) => match copper.iter().find(|d| d.index == index) {
                 Some(drawing) => names.get(drawing.net),
                 None => {
-                    tally.skip_footprint_copper((footprint, index), (on, &board.copper_order()));
+                    tally.skip_footprint_copper((footprint, index), (on, stack.order()));
                     continue;
                 }
             },

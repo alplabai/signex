@@ -18,6 +18,7 @@ use super::board_graphic_operands as graphic;
 use super::board_operands as board;
 use super::board_route_operands as route;
 use super::board_rule_operands as board_rule;
+use super::board_string_operands as string;
 use super::board_view_operands as board_view;
 use super::core_route::{NOT_RUN, run_route};
 use super::curve_operands as curve;
@@ -349,6 +350,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("add_board_graphic", graphic::add_board_graphic),
     ("set_board_graphic", graphic::set_board_graphic),
+    // #4383: a string's face on the board `document` names.
+    ("set_board_string", string::set_board_string),
     // #2470: the area tools on the board `document` names.
     ("place_board_fill", area::place_fill),
     ("place_board_region", area::place_region),
@@ -489,6 +492,10 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("rules_set_edit", crate::app::rules_tab::rules_set_edit),
     ("rules_set_apply", crate::app::rules_tab::rules_set_apply),
     (
+        "rules_set_unapply",
+        crate::app::rules_tab::rules_set_unapply,
+    ),
+    (
         "rules_preset_apply",
         crate::app::rules_tab::rules_preset_apply,
     ),
@@ -505,6 +512,11 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("length_matching", length::length_matching),
     ("set_length_group", length::set_length_group),
     ("remove_length_group", length::remove_length_group),
+    // #4331: a board's mechanical layer pairs.
+    (
+        "set_mechanical_pair",
+        crate::app::handlers::mechanical_pairs::set_mechanical_pair,
+    ),
     ("panelize_board", crate::app::board_panel::panelize_board),
     // #2942: one stage of the named board's layout plan.
     ("layout_plan_set", crate::app::layout_plan::layout_plan_set),

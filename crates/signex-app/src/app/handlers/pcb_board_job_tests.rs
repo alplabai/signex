@@ -73,9 +73,13 @@ fn land_jobs_where(app: &mut Signex, wanted: impl Fn(&Path) -> bool) {
         let Some((path, revision, job)) = in_flight.find(|(p, ..)| wanted(p)) else {
             return;
         };
-        // A closed board's job lands unused either way.
+        // A closed board's job lands unused either way. Its pours keep the
+        // gaps the job was started with (#4299).
         let result = match app.document_state.pcb_board(&path) {
-            Some(board) => Ok(Arc::new(ratsnest.work_here(board))),
+            Some(board) => {
+                let gaps = app.board_pour_edge_gaps(&path, board);
+                Ok(Arc::new(ratsnest.work_here(board, gaps)))
+            }
             None => Err("the board closed".to_string()),
         };
         let _ = app.update(Message::Pcb(PcbMsg::BoardWorkDone {

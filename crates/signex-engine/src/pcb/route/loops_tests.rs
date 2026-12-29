@@ -545,6 +545,36 @@ fn a_filled_pour_of_the_net_heals_a_split_and_only_it_is_filled() {
     assert_eq!(check.pours_filled, 1, "net A's pour only");
 }
 
+/// #4382: the same split, on a board whose outline is the pour's own, with
+/// a 0.75 mm board-edge gap: the fill shrinks to (4.75, 4.75)..(5.25, 5.25),
+/// which tracks 10 (up to y 4.625) and 12 (from x 5.375) do not reach, so it
+/// heals nothing and the island check says split.
+#[test]
+fn a_pour_cut_back_by_its_edge_gap_heals_no_split() {
+    let mut board = board(
+        Vec::new(),
+        vec![
+            track(10, (4.5, 4.5), (5.0, 4.5), 1),
+            track(11, (5.0, 4.5), (5.5, 4.5), 1),
+            track(12, (5.5, 4.5), (5.5, 5.5), 1),
+        ],
+    );
+    board.zones.push(zone("pour", 1));
+    board.outline = board.zones[0].outline.clone();
+    let graph = pcb_geom::net_graph(&board, &BTreeSet::from([1])).unwrap();
+    let middle = graph
+        .index_of(pcb_geom::ItemRef::Track(Uuid::from_u128(11)))
+        .unwrap();
+    let removed = BTreeSet::from([middle]);
+    assert!(graph.keeps_islands(&board, &removed).kept, "no gap: healed");
+    let gaps = pcb_geom::EdgeGaps::of_pours(&board, |_, _| 750_000);
+    let check = graph.keeps_islands_keeping_edges(&board, &removed, &gaps);
+    assert!(
+        !check.kept,
+        "0.75 mm in from the edge the fill misses both tracks"
+    );
+}
+
 /// Review (2026-12-04): a route that touches pad 1 and crosses the first
 /// old track away from the pad keeps the old run.
 #[test]

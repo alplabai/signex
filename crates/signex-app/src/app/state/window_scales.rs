@@ -3,6 +3,7 @@
 //! of every canvas in that window work in.
 
 use super::UiState;
+use crate::chrome::text_pointer::TextPointerMsg;
 
 impl UiState {
     /// Device pixels per logical pixel in `window`: its OS scale times the
@@ -37,6 +38,30 @@ impl UiState {
     /// Forget a closed window's scale.
     pub fn forget_window_os_scale(&mut self, window: iced::window::Id) {
         self.window_os_scales.remove(&window);
+    }
+
+    /// The text pointer shown in `window` (#4194): the cursor made for its
+    /// OS scale, `None` (the system's) until it is made or while the window
+    /// is not measured.
+    #[must_use]
+    pub fn text_pointer_for(&self, window: iced::window::Id) -> Option<iced::window::cursor::Id> {
+        let scale = self.window_os_scales.get(&window)?;
+        self.text_pointer.cursor_for(*scale)
+    }
+
+    /// Ask for the text pointer of every open window's scale that has none.
+    pub(crate) fn create_text_pointers(&mut self) -> iced::Task<TextPointerMsg> {
+        self.text_pointer
+            .create_for(self.window_os_scales.values().copied())
+    }
+
+    /// Apply a text pointer event, against the open windows' scales.
+    pub(crate) fn update_text_pointer(
+        &mut self,
+        message: TextPointerMsg,
+    ) -> iced::Task<TextPointerMsg> {
+        self.text_pointer
+            .update(message, self.window_os_scales.values().copied())
     }
 }
 

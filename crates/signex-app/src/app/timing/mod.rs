@@ -45,6 +45,8 @@ mod tests_draft_answer;
 #[cfg(test)]
 mod tests_draft_cancel;
 #[cfg(test)]
+mod tests_draft_client;
+#[cfg(test)]
 mod tests_draft_close;
 #[cfg(test)]
 mod tests_draft_nits;

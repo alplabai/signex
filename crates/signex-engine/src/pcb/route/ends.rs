@@ -6,7 +6,7 @@
 use pcb_geom::route::{NewCopper, NewKind, RouteWorld};
 use pcb_geom::{
     PointNm, collect_copper, layer_bit, layer_mask, pad_layers, pad_pieces, pieces_on, via_layers,
-    via_shape,
+    via_pieces, via_shape,
 };
 use signex_types::pcb::{PadNet, PcbBoard, Point, Via};
 use signex_types::pcb_free::free_pad_frame;
@@ -58,15 +58,35 @@ pub enum PadEnd {
 /// where a route started there begins when the active layer has none (a
 /// surface pad on another layer), so its first leg starts with a via.
 pub fn copper_under(board: &PcbBoard, at: Point) -> Option<(CopperLayer, u32)> {
+    copper_under_where(board, at, |net| net != 0)
+}
+
+/// The topmost copper layer holding copper of a net `wanted` takes under
+/// `at`, and that net.
+fn copper_under_where(
+    board: &PcbBoard,
+    at: Point,
+    wanted: impl Fn(u32) -> bool,
+) -> Option<(CopperLayer, u32)> {
     let p = PointNm::from_mm(at, "route start").ok()?;
     let copper = collect_copper(board);
     CopperLayer::all().find_map(|layer| {
         let bit = 1 << layer_bit(layer);
         copper
             .iter()
-            .find(|item| item.net != 0 && item.layers & bit != 0 && item.shape.contains(p, 0))
+            .find(|item| wanted(item.net) && item.layers & bit != 0 && item.shape.contains(p, 0))
             .map(|item| (layer, item.net))
     })
+}
+
+/// Whether copper of `net` lies under `at` on `layer`.
+fn has_copper_of(board: &PcbBoard, at: Point, net: u32, layer: CopperLayer) -> bool {
+    let Ok(p) = PointNm::from_mm(at, "route start") else {
+        return false;
+    };
+    let bit = 1 << layer_bit(layer);
+    (collect_copper(board).iter())
+        .any(|item| item.net == net && item.layers & bit != 0 && item.shape.contains(p, 0))
 }
 
 /// Whether `board` holds copper of any net on any layer: a pad, a track, a
@@ -75,19 +95,30 @@ pub fn has_netted_copper(board: &PcbBoard) -> bool {
     collect_copper(board).iter().any(|item| item.net != 0)
 }
 
-/// `style`, started at `at`: with no net on its layer there and none set by
-/// the caller (`net_set`, the tool's form), it takes the layer and net of the
-/// netted copper under `at` on another copper layer (a surface pad off the
-/// active layer), so the first leg adds a via there and runs on the active
-/// layer (maintainer 2026-11-18). Over bare board it stays as it is, of no
-/// net.
+/// `style`, started at `at`: with no copper of its net on its layer there,
+/// it starts on the layer of the copper under `at` on another copper layer
+/// (a surface pad off the active layer), so the first leg adds a via there
+/// and runs on the active layer (maintainer 2026-11-18). A route of a net
+/// (given by the caller or taken from the active layer) looks for copper of
+/// that net and keeps it (#4240); a route of no net, unless the caller set
+/// it so (`net_set`, the tool's form or `net=`), takes the net of the
+/// netted copper it starts on. Over bare board it stays as it is.
 pub fn start_on_copper(
     board: &PcbBoard,
     at: Point,
     style: TrackStyle,
     net_set: bool,
 ) -> TrackStyle {
-    if style.net != 0 || net_set {
+    if style.net != 0 {
+        if has_copper_of(board, at, style.net, style.layer) {
+            return style;
+        }
+        return match copper_under_where(board, at, |net| net == style.net) {
+            Some((layer, _)) => TrackStyle { layer, ..style },
+            None => style,
+        };
+    }
+    if net_set {
         return style;
     }
     match copper_under(board, at) {
@@ -106,7 +137,8 @@ pub fn start_on_copper(
 /// net yet takes the lowest net among the pads the via reaches, so the
 /// result does not depend on their order; [`pad_end`] then refuses it if
 /// they differ. `new_via` makes the via at `to` (the caller sizes it and
-/// gives it its id).
+/// gives it its id). None either where a via of the leg's net already
+/// joins its layer to the pad at `to` (#4240): the leg ends on that via.
 pub fn end_via(
     board: &PcbBoard,
     to: Point,
@@ -115,6 +147,7 @@ pub fn end_via(
 ) -> Option<Via> {
     if pads_at(board, to, u32::MAX).is_empty()
         || !pads_at(board, to, 1 << layer_bit(style.layer)).is_empty()
+        || via_of_net_at(board, to, style.net, style.layer)
     {
         return None;
     }
@@ -129,6 +162,25 @@ pub fn end_via(
         net: style.net,
         ..via
     })
+}
+
+/// Whether a via of `net` (not 0) joins `layer` to a pad at `at`: its
+/// copper on `layer` (per-layer sizes and removed rings read, as a pad's
+/// are) lies under `at`, and its span reaches the copper of a pad there. A
+/// via of another net, one that stops short of `layer`, or one that does
+/// not reach the pad does not count.
+fn via_of_net_at(board: &PcbBoard, at: Point, net: u32, layer: CopperLayer) -> bool {
+    let Ok(p) = PointNm::from_mm(at, "route point") else {
+        return false;
+    };
+    let bit = 1 << layer_bit(layer);
+    net != 0
+        && board.vias.iter().any(|via| {
+            via.net == net
+                && via_pieces(via)
+                    .is_ok_and(|pieces| pieces_on(pieces, bit).any(|shape| shape.contains(p, 0)))
+                && !pads_at(board, at, via_layers(via)).is_empty()
+        })
 }
 
 /// Every pad under `at` on a copper layer of `layers` (a `layer_bit` mask),

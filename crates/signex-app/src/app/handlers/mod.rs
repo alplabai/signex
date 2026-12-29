@@ -16,6 +16,7 @@ pub(crate) mod board_3d;
 #[cfg(test)]
 pub(crate) mod board_3d_model_tests;
 mod board_3d_screenshot;
+mod board_glyphs;
 pub(crate) mod board_net_classes;
 mod board_sketch;
 mod board_sketch_refusal;
@@ -68,6 +69,9 @@ pub mod library_drift;
 pub mod library_footprint_choice;
 pub mod library_place;
 pub mod library_symbol_choice;
+pub(crate) mod mechanical_pairs;
+#[cfg(test)]
+mod mechanical_pairs_tests;
 pub mod menu;
 pub mod missing_fonts;
 mod mixed_versions;
@@ -98,6 +102,8 @@ pub(crate) mod pcb_board_job_tests;
 pub mod pcb_drc;
 pub(crate) mod pcb_drc_bodies;
 mod pcb_drc_check;
+#[cfg(test)]
+mod pcb_drc_edge_gap_tests;
 pub(crate) mod pcb_drc_fix;
 #[cfg(test)]
 mod pcb_drc_length_tests;

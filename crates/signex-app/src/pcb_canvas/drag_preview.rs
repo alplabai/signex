@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use iced::widget::canvas;
 use iced::{Rectangle, Renderer};
-use pcb_geom::{BoardTextField, TrackEnds, ZoneFills};
+use pcb_geom::{BoardTextField, EdgeGaps, TrackEnds, ZoneFills};
 use signex_gfx::scene::Scene;
 use signex_renderer::pcb::{BoardPaint, FootprintTextInput, PcbSnapshot};
 use signex_types::pcb::{PcbBoard, Point};
@@ -56,13 +56,15 @@ pub(super) struct DragPreview {
 pub struct PourBase {
     board: PcbBoard,
     fills: ZoneFills,
+    /// The board-edge clearance the pours keep (#4299).
+    gaps: EdgeGaps,
 }
 
 impl PourBase {
     /// The fills of `after`, the board as a step leaves it, the same as
-    /// `pcb_geom::zone_fills` gives them.
+    /// `pcb_geom::zone_fills_keeping_edges` gives them.
     pub fn fills_of(&self, after: &PcbBoard) -> ZoneFills {
-        pcb_geom::zone_fills_after(&self.board, &self.fills, after)
+        pcb_geom::zone_fills_after_keeping_edges(&self.board, &self.fills, after, &self.gaps)
     }
 }
 
@@ -133,10 +135,11 @@ impl PcbCanvas {
     }
 
     /// Keep `board`, the board the preview leaves in place, and its pour
-    /// `fills` for [`Self::drag_pour_base`]; nothing without a preview.
-    pub fn keep_drag_pour_base(&mut self, board: PcbBoard, fills: ZoneFills) {
+    /// `fills`, made keeping the edge `gaps`, for [`Self::drag_pour_base`];
+    /// nothing without a preview.
+    pub fn keep_drag_pour_base(&mut self, board: PcbBoard, fills: ZoneFills, gaps: EdgeGaps) {
         if let Some(preview) = self.drag_preview.as_mut() {
-            preview.pours = Some(Arc::new(PourBase { board, fills }));
+            preview.pours = Some(Arc::new(PourBase { board, fills, gaps }));
         }
     }
 

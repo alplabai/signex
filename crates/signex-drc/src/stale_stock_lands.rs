@@ -186,13 +186,9 @@ pub fn stale_stock_lands(board: &PcbBoard) -> Vec<StaleStockLand> {
     (board.footprints.iter())
         .filter_map(|footprint| {
             let land = old_stock_land(footprint)?;
-            let designator = match footprint.reference.trim() {
-                "" => footprint.uuid.to_string(),
-                named => named.to_string(),
-            };
             Some(StaleStockLand {
                 footprint: footprint.uuid,
-                designator,
+                designator: crate::designator_of(footprint),
                 land,
             })
         })

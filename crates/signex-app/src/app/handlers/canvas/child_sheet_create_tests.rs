@@ -1082,7 +1082,8 @@ fn a_descent_parked_on_a_deferred_open_that_fails_to_reopen_does_not_strand() {
     );
 
     // The deferred File > Open runs and is refused: no SchematicOpened follows.
-    let task = app.reopen_deferred(child.clone());
+    let person = app.window_subject();
+    let task = app.reopen_deferred(child.clone(), person);
     crate::app::path_ops::settle_task(&mut app, task);
 
     assert!(

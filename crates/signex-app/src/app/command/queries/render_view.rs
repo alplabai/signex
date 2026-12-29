@@ -91,10 +91,12 @@ enum Drawing {
 }
 
 /// A board as the render draws it: its snapshot without pour fills, the
-/// board the fills are computed from, and the board canvas colours.
+/// board the fills are computed from, the board-edge clearance its pours
+/// keep (#4299), and the board canvas colours.
 struct BoardDrawing {
     snapshot: PcbSnapshot,
     board: PcbBoard,
+    gaps: pcb_geom::EdgeGaps,
     colors: CanvasColors,
 }
 
@@ -121,9 +123,10 @@ impl Drawing {
                 let BoardDrawing {
                     snapshot,
                     board,
+                    gaps,
                     colors,
                 } = *board;
-                let fills = pcb_geom::zone_fills(&board);
+                let fills = pcb_geom::zone_fills_keeping_edges(&board, &gaps);
                 board_scene(snapshot.with_zone_fills(&fills), colors)
             }
         }
@@ -467,6 +470,7 @@ fn render_drawing(
             let drawing = BoardDrawing {
                 snapshot: app.pcb_document_snapshot_for(path, board),
                 board: board.clone(),
+                gaps: app.board_pour_edge_gaps(path, board),
                 colors,
             };
             Ok((

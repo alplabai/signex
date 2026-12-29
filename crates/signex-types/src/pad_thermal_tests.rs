@@ -21,6 +21,7 @@ fn pour(on: bool, gap: f64, width: f64) -> Zone {
         min_island_area: 0.0,
         neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),

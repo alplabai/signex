@@ -370,6 +370,10 @@ file is on disk at once. Undo and Remove only change the list; the file
 stays in the folder. Messages says what was added, its embedding permission
 and the license the font names, if any.
 
+Every change of the list reads the listed files again: an add, a removal
+(the last one too) and an undo or redo of either. A rename of the project
+folder carries what the reads found to the new folder and reads again.
+
 The copy goes through the document store, for the subject that asked. In a
 project folder that is not bound it is refused with Save Project As as the
 way out, and an add asked while the folder is being bound waits for it
@@ -463,10 +467,13 @@ installed ones under On this computer; a text whose family is neither shows
 A family row also offers Use for board text, which makes it the board text
 font (`board_text_font`, #3379) as one Fonts step of the General history;
 that row then wears a Board default badge with Clear board default beside
-it, and a line under the table names the family. Board strings do not
-store a font yet, so the setting changes no board drawing: they stay in the
-built-in stroke font until the board text pipeline places and draws
-project fonts (the line says so).
+it, and a line under the table names the family. A board string stores its
+own font (#4383) and is drawn from the project's fonts; the setting is the
+project's choice only, and new strings still start in the built-in stroke
+font (the line says so). Used by counts the sheet texts and the board
+strings drawn in a family; while the project's board is closed its strings
+are not counted, so a family no counted text uses then shows no line
+instead of Not used.
 
 A missing font (#3401) is reported in Messages once per family across the
 project, with its count ("14 texts on 3 sheets"), counted on the project's
@@ -717,6 +724,27 @@ variant… make the same edits through the same section commands; see
 is `project_set_default_variant`. A part the read does not list, a `scope`
 of `channels` on a part that is not on a repeated sheet, Base and an
 unknown variant are refused with the reason.
+
+A project sheet the parts read cannot take (#4221: damaged, missing, saved
+by a newer version, or placed from outside its folder) leaves its parts,
+and the sheets placed only under it, out of the read. The Variant Manager
+names each such sheet with why under the variant list. While any is,
+Duplicate of a variant and `scope` `channels` (the fit, an alternate or a
+value for every channel's copy) are refused, in the window and as
+commands, naming the sheets: the copy would take Base's fit for the
+unread parts, and the unread channels' copies would differ. Nothing is
+changed and no undo step is added. A refusal in the window starts a new
+parts read, so once the sheet is repaired on disk the next try is allowed
+without closing the tab. A copy of Base takes no sheet fit and
+is still made; an edit of one part the read lists stays allowed. The
+Alternate part picker opened from the Variant Manager then sets only the
+copy shown and offers no every-channel scope. The canvas takes a part's
+channel copies from the last compile, which drops such sheets too: while
+it could not read one, the In variant "All channels" rows are greyed with
+the reason, the fit key on Editor changes nothing and says why in
+Messages, and the Alternate part picker and Edit value popover offer no
+every-channel scope on a channel tab and do not open on Editor. "This
+channel only" still sets the shown copy.
 
 A refused edit changes nothing and says why. The edits are on the agent
 channel and refused inside `apply_edits`: they write the project file, which

@@ -496,6 +496,7 @@ fn execute_close_project(
         // Its project fonts stop resolving (#3358); the canvases redraw
         // below once the project is out of the list.
         crate::fonts::project_fonts::forget(&closed_dir);
+        app.document_state.forget_board_faces(&closed_dir);
     }
 
     crate::app::commit_waits::say_commits_lost_to_move(

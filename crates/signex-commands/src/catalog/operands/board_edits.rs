@@ -67,6 +67,15 @@ pub const REMOVE_LENGTH_GROUP: &[Operand] = &[
     required("document", OperandKind::Document),
     required("name", OperandKind::Text),
 ];
+
+/// A mechanical layer pair of the named board (#4331): `layer` and
+/// `partner` are mechanical layer numbers (`13`) or names (`Mechanical13`);
+/// without `partner`, the pair `layer` is in is cleared.
+pub const MECHANICAL_PAIR: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("layer", OperandKind::Text),
+    optional("partner", OperandKind::Text),
+];
 /// `add_board_graphic` (#2424): a drawing of `kind` (`line`, `arc`,
 /// `circle`, `rectangle`, `text_frame`) on the board `document` names. A
 /// line, rectangle or text frame takes `start` and `end`; an arc its centre
@@ -84,9 +93,22 @@ pub const BOARD_GRAPHIC_ADD: &[Operand] = &[
 ];
 /// `set_board_graphic` (#2424): one `field` (`layer`, `width`, `start_x`,
 /// `start_y`, `end_x`, `end_y`, `center_x`, `center_y`, `radius`, `text`,
-/// `text_height`) of the drawing `id` set to `value`; lengths in mm, X and
-/// Y from the board origin with Y up, as Properties shows them.
+/// `text_height`, `filled`, `end_cap`) of the drawing `id` set to `value`;
+/// lengths in mm, X and Y from the board origin with Y up, as Properties
+/// shows them. `filled` (`true` or `false`) takes a rectangle, circle or
+/// polygon off copper and the board outline, `end_cap` (`round`, `square`
+/// or `flat`) a line (#4342).
 pub const BOARD_GRAPHIC_SET: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("id", OperandKind::Text),
+    required("field", OperandKind::Text),
+    required("value", OperandKind::Text),
+];
+/// `set_board_string` (#4383): one face `field` (`font`, `bold`, `italic`,
+/// `inverted`, `inverted_margin`) of the string `id` set to `value`; a
+/// family name (`stroke` for the stroke font), `true` or `false`, or a
+/// margin in mm.
+pub const BOARD_STRING_SET: &[Operand] = &[
     required("document", OperandKind::Document),
     required("id", OperandKind::Text),
     required("field", OperandKind::Text),

@@ -65,9 +65,13 @@ impl CheckedBoard {
         })
     }
 
-    /// Whether this is the check of `board` at `path` with `rules`.
+    /// Whether this is the check of `board` at `path` with `rules`, its
+    /// strings drawn with the same glyphs (#4383).
     pub(crate) fn is_of(&self, path: &Path, rules: &DrcRules, board: &PcbBoard) -> bool {
-        self.path == path && self.rules == *rules && self.board == *board
+        self.path == path
+            && self.rules == *rules
+            && self.board == *board
+            && self.board.has_same_drawn_glyphs(board)
     }
 
     pub(crate) fn report(&self) -> &CheckReport {
@@ -142,7 +146,10 @@ mod tests {
     }
 
     fn check(path: &str, clearance: f64, warnings: Vec<String>) -> Arc<CheckedBoard> {
-        let board = board(clearance);
+        check_of(path, board(clearance), warnings)
+    }
+
+    fn check_of(path: &str, board: PcbBoard, warnings: Vec<String>) -> Arc<CheckedBoard> {
         let rules = rules(&board);
         let one = &signex_drc::OneWorker;
         let ran =
@@ -163,6 +170,29 @@ mod tests {
         assert!(!kept.is_of(Path::new("a"), &rules(&same), &other));
         assert!(!kept.is_of(Path::new("a"), &rules(&other), &same));
         assert!(!kept.is_of(Path::new("b"), &rules(&same), &same));
+    }
+
+    /// #4383: glyphs are not part of a board's `==`, but they are copper the
+    /// check was made of.
+    #[test]
+    fn a_change_of_glyphs_alone_is_another_board_to_check() {
+        use signex_types::pcb_text_face::{DrawnGlyphs, GlyphMiss, GlyphSource};
+
+        let mut bare = board(0.2);
+        let text = serde_json::from_value(json!({
+            "uuid": uuid::Uuid::from_u128(2), "text": "AB", "font": "GlyphTestSans",
+            "position": {"x": 0.0, "y": 0.0}
+        }));
+        bare.texts.push(text.expect("a string"));
+        let mut drawn = bare.clone();
+        let source = GlyphSource::of(&drawn.texts[0]).expect("a TrueType string");
+        let glyphs = DrawnGlyphs::missed(source, GlyphMiss::NotInProject);
+        drawn.texts[0].drawn_glyphs = Some(Arc::new(glyphs));
+        assert!(bare == drawn, "control: equal without the glyphs");
+
+        let kept = check_of("a", bare.clone(), vec![]);
+        assert!(kept.is_of(Path::new("a"), &rules(&bare), &bare));
+        assert!(!kept.is_of(Path::new("a"), &rules(&drawn), &drawn));
     }
 
     #[test]

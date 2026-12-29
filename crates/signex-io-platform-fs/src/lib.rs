@@ -78,7 +78,7 @@ pub use error::{ConfineError, ConfineKind};
 pub use files::RenameLanding;
 pub use own::OwnName;
 pub use probe::{PlaceKind, Probed};
-pub use root::{Landing, Links, Root, Unwritten, WriteWarning, Written};
+pub use root::{Landing, Links, Root, Unwritten, WriteWarning, Written, is_mark, marked_temp_name};
 
 /// Whether a Windows handle opened as itself (`FILE_FLAG_OPEN_REPARSE_POINT`)
 /// with `attributes` and reparse `tag` is a link: a reparse point whose tag

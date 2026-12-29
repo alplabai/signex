@@ -32,7 +32,7 @@ fn pad(n: u128, x: f64, y: f64, net: (u32, &str)) -> Value {
     })
 }
 
-fn track(n: u128, a: (f64, f64), b: (f64, f64), net: u32) -> Value {
+pub(super) fn track(n: u128, a: (f64, f64), b: (f64, f64), net: u32) -> Value {
     json!({
         "uuid": Uuid::from_u128(n), "start": {"x": a.0, "y": a.1}, "end": {"x": b.0, "y": b.1},
         "width": 0.25, "layer": "TopCopper", "net": net
@@ -41,7 +41,7 @@ fn track(n: u128, a: (f64, f64), b: (f64, f64), net: u32) -> Value {
 
 /// Net A's pads P1 at (0, 0) and P2 at (10, 0), net B's `footprints` and
 /// `segments`; a 0.5 mm grid, 0.25 mm tracks and a 0.2 mm clearance.
-fn around_board(footprints: Vec<Value>, segments: Vec<Value>) -> Value {
+pub(super) fn around_board(footprints: Vec<Value>, segments: Vec<Value>) -> Value {
     let mut all = vec![pad(1, 0.0, 0.0, (1, "A")), pad(2, 10.0, 0.0, (1, "A"))];
     all.extend(footprints);
     json!({
@@ -73,7 +73,7 @@ fn pair_board(names: [&str; 2]) -> Value {
 }
 
 /// `board` open in its tab, listed as the project's board.
-fn open(dir: &Path, board: Value) -> (Signex, PathBuf) {
+pub(super) fn open(dir: &Path, board: Value) -> (Signex, PathBuf) {
     let board: PcbBoard = serde_json::from_value(board).unwrap();
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     list_board(&mut app);
@@ -89,14 +89,14 @@ fn list_board(app: &mut Signex) {
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
 }
 
-fn headless(app: &mut Signex, id: &str, operands: &[String]) -> CommandOutcome {
+pub(super) fn headless(app: &mut Signex, id: &str, operands: &[String]) -> CommandOutcome {
     let command = AppCommandId::new(id).unwrap();
     let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
     app.run_headless_command_in_test(&command, args).0
 }
 
-fn answered(outcome: CommandOutcome) -> Value {
+pub(super) fn answered(outcome: CommandOutcome) -> Value {
     match outcome {
         CommandOutcome::Answered(answer) => answer,
         other => panic!("not answered: {other:?}"),
@@ -110,13 +110,13 @@ fn refusal(outcome: CommandOutcome) -> String {
     }
 }
 
-fn document(path: &Path) -> String {
+pub(super) fn document(path: &Path) -> String {
     format!("document={}", path.display())
 }
 
 /// The point `name=x,y` for the board point (`x`, `y`): from the board
 /// origin with Y up, as the operand reads it.
-fn point(app: &Signex, path: &Path, name: &str, x: f64, y: f64) -> String {
+pub(super) fn point(app: &Signex, path: &Path, name: &str, x: f64, y: f64) -> String {
     let shown = board_of(app, path).options.origin.to_user(Point::new(x, y));
     format!("{name}={},{}", shown.x, shown.y)
 }

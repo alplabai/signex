@@ -289,9 +289,11 @@ fn an_unchecked_board_edge_is_said_and_never_shown_clean() {
         edge_unchecked: Some(pcb_geom::GeomError::Unrepresentable("board outline")),
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     assert!(!report.is_clean());
     assert!(drc.finish(
@@ -338,9 +340,11 @@ fn a_failed_fill_is_an_item_not_checked_and_never_shown_clean() {
             why: pcb_geom::Unfilled::Hatch,
         }],
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     assert!(!report.is_clean());
     let summary = super::pcb_drc::summary_line(&report);
@@ -387,13 +391,15 @@ fn an_old_mirrored_stock_land_is_a_notice_and_never_shown_clean() {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: vec![signex_drc::StaleStockLand {
             footprint: Uuid::from_u128(0x4244),
             designator: "Q1".into(),
             land: "SOT-23",
         }],
+        unknown_layers: Vec::new(),
     };
     assert!(report.is_clean());
     assert!(drc.finish(
@@ -444,9 +450,11 @@ fn a_rule_note_not_checked_is_a_notice_and_never_shown_clean() {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     assert!(drc.finish(
         generation,
@@ -497,9 +505,11 @@ fn one_skipped_rule_is_one_gap_and_one_notice() {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     assert!(drc.finish(
         generation,
@@ -543,9 +553,11 @@ fn a_run_without_rule_gaps_is_still_shown_clean() {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     assert!(drc.finish(
         generation,

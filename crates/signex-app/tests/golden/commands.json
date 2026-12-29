@@ -2520,6 +2520,11 @@
     "category": "design"
   },
   {
+    "id": "rules_set_unapply",
+    "group": "Pcb",
+    "category": "design"
+  },
+  {
     "id": "run_drc",
     "group": "Pcb",
     "category": "pcb"
@@ -2665,6 +2670,11 @@
     "category": "design"
   },
   {
+    "id": "set_board_string",
+    "group": "Pcb",
+    "category": "edit"
+  },
+  {
     "id": "set_diff_pair_width",
     "group": "Pcb",
     "category": "modify"
@@ -2773,6 +2783,11 @@
     "id": "set_library_document_options",
     "group": "General",
     "category": "view"
+  },
+  {
+    "id": "set_mechanical_pair",
+    "group": "Pcb",
+    "category": "pcb"
   },
   {
     "id": "set_module_core",

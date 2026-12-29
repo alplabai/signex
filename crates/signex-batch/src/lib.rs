@@ -22,6 +22,7 @@ mod erc_report;
 mod error;
 mod exit;
 mod files;
+mod fonts;
 mod frames;
 mod gaps;
 mod images;

@@ -12,6 +12,7 @@ mod frame;
 
 use std::collections::HashSet;
 
+use pcb_geom::EdgeGaps;
 use pdf_writer::{Finish, Name, Pdf, Rect, Ref};
 use serde::{Deserialize, Serialize};
 use signex_types::format::parse_pcb_layer;
@@ -298,21 +299,24 @@ pub fn board_pdf(
     options: &BoardPrintOptions,
     text: &BoardPrintText,
 ) -> Result<BoardPdfOutput, BoardPdfError> {
-    board_pdf_marked(board, options, text, &HashSet::new())
+    board_pdf_marked(board, options, text, &HashSet::new(), &EdgeGaps::none())
 }
 
 /// [`board_pdf`] with the footprints `not_fitted` (by uuid) drawn as the
 /// board view draws them (#3376): faint under a cross on a layer page of
-/// their side, crossed out on their side's assembly drawing.
+/// their side, crossed out on their side's assembly drawing. Each pour
+/// keeps the board-edge clearance `gaps` gives it (#4299,
+/// `signex_drc::DrcRules::pour_edge_gaps`), as the fabrication files do.
 pub fn board_pdf_marked(
     board: &PcbBoard,
     options: &BoardPrintOptions,
     text: &BoardPrintText,
     not_fitted: &HashSet<Uuid>,
+    gaps: &EdgeGaps,
 ) -> Result<BoardPdfOutput, BoardPdfError> {
     let (page_w_mm, page_h_mm) = options.page_size.dimensions_mm(options.orientation);
     let mut fonts = FontUsage::new();
-    let (contents, pages) = render_pages(board, options, text, not_fitted, &mut fonts)?;
+    let (contents, pages) = render_pages(board, options, text, not_fitted, gaps, &mut fonts)?;
     let bytes = assemble(&contents, &fonts, page_w_mm, page_h_mm)?;
     Ok(BoardPdfOutput {
         bytes,
@@ -328,6 +332,7 @@ fn render_pages(
     options: &BoardPrintOptions,
     text: &BoardPrintText,
     not_fitted: &HashSet<Uuid>,
+    gaps: &EdgeGaps,
     fonts: &mut FontUsage,
 ) -> Result<(Vec<Vec<u8>>, Vec<BoardPdfPage>), BoardPdfError> {
     let plan = options.page_plan();
@@ -341,7 +346,7 @@ fn render_pages(
     let page_mm = options.page_size.dimensions_mm(options.orientation);
     let mut contents = Vec::with_capacity(plan.len());
     let mut pages = Vec::with_capacity(plan.len());
-    let fills = pcb_geom::zone_fills_for_output(board);
+    let fills = pcb_geom::zone_fills_for_output_keeping_edges(board, gaps);
     let copper = board.copper_order();
     for (index, (sets, mirrored)) in plan.iter().enumerate() {
         let mut surface = PdfSurface::new(fonts);
@@ -436,6 +441,8 @@ pub(crate) fn assemble(
 
 #[cfg(test)]
 mod assembly_tests;
+#[cfg(test)]
+mod edge_gap_tests;
 #[cfg(test)]
 mod not_fitted_tests;
 #[cfg(test)]

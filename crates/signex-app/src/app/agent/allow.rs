@@ -589,6 +589,7 @@ mod tests {
                 "rules_set_apply",
                 "rules_set_create",
                 "rules_set_edit",
+                "rules_set_unapply",
                 // #4123: Run DRC on the named board, kept as its last run.
                 "run_drc",
                 // #2977 (DECISIONS 2026-11-27, Q66): on the named project,
@@ -609,6 +610,8 @@ mod tests {
                 "set_board_panel",
                 // A room moved, reshaped or locked on the named board.
                 "set_board_room",
+                // #4383: a string's face on the named board.
+                "set_board_string",
                 // #2585: a differential pair's track width.
                 "set_diff_pair_width",
                 // #2470: a dock panel opened, closed, collapsed or expanded.
@@ -623,6 +626,8 @@ mod tests {
                 "set_layer_stack",
                 "set_layer_visible",
                 "set_length_group",
+                // #4331: a board's mechanical layer pairs.
+                "set_mechanical_pair",
                 "set_module_core",
                 "set_net_class_rules",
                 "set_net_drawing_policy",

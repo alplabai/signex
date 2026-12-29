@@ -161,6 +161,34 @@ pub fn apply_set(
     Ok((text, out))
 }
 
+/// `src` with set `name`'s use on `scope` (a scope cell's text) removed
+/// (#4329): the rules that use wrote are removed, as applying a set with
+/// no limits would, and the use leaves the set. The set and its other uses
+/// are kept. A scope the set is not applied to is refused. Returns the
+/// text and the set without the use.
+pub fn unapply_set(
+    src: &str,
+    name: &str,
+    set: &NamedRuleSet,
+    scope: &str,
+) -> Result<(String, NamedRuleSet), EditError> {
+    let parsed = parse_scope(scope).map_err(|reason| EditError::BadValue {
+        field: "scope",
+        reason,
+    })?;
+    let written = scope_text(&parsed);
+    let at = (set.uses.iter())
+        .position(|u| u.scope == written)
+        .ok_or_else(|| EditError::BadValue {
+            field: "scope",
+            reason: format!("set '{name}' is not applied to {written}"),
+        })?;
+    let (text, _) = rewrite_use(src, name, &parsed, &set.uses[at], Vec::new())?;
+    let mut out = set.clone();
+    out.uses.remove(at);
+    Ok((text, out))
+}
+
 /// `src` with every rule `set` wrote following its limits and severity
 /// (after the set changed). Returns the text and the set with its uses'
 /// rule names brought up to date.
@@ -194,7 +222,20 @@ fn sync_use(
         field: "scope",
         reason,
     })?;
-    let mut wanted = drafts(set, &scope);
+    rewrite_use(src, name, &scope, current, drafts(set, &scope))
+}
+
+/// One use's rules made `wanted`: each rule it wrote whose kind is wanted
+/// is rewritten (its name, on/off, layer and objects kept), each other one
+/// removed, and each wanted kind it has no rule for added. Applying a set
+/// wants its drafts; removing the use wants none (#4329).
+fn rewrite_use(
+    src: &str,
+    name: &str,
+    scope: &NetScope,
+    current: &RuleSetUse,
+    mut wanted: Vec<RuleDraft>,
+) -> Result<(String, RuleSetUse), EditError> {
     let mut text = src.to_string();
     let mut kept: Vec<String> = Vec::new();
     for rule in &current.rules {
@@ -222,7 +263,7 @@ fn sync_use(
     }
     for mut draft in wanted {
         let rows = table(&text);
-        let base = format!("{name}_{}_{}", scope_slug(&scope), draft.kind.keyword());
+        let base = format!("{name}_{}_{}", scope_slug(scope), draft.kind.keyword());
         draft.name = free_name(&rows, &base);
         let (next, added) = add_rule(&text, &draft)?;
         text = next;

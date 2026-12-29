@@ -5,6 +5,7 @@ use super::TabInfo;
 mod agent_edits;
 mod benches;
 mod board_3d;
+pub(crate) mod board_faces;
 mod board_net_classes;
 mod board_project;
 mod board_sketch;
@@ -77,6 +78,7 @@ mod pcb_board;
 mod pcb_board_job;
 mod pcb_board_job_slot;
 mod pcb_drc;
+mod pcb_edge_gaps;
 pub(crate) mod pcb_edit;
 pub(crate) mod pcb_query;
 mod pcb_ratsnest;
@@ -137,7 +139,7 @@ pub(crate) use crate::app::core::unbound_save::UnboundSave;
 pub use agent_edits::AgentEdits;
 pub(crate) use agent_edits::{CallSteps, PlacedRun};
 pub use benches::Benches;
-pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, MatteBackdrop};
+pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, GapInputs, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;
 pub use board_sketch::{BoardSketchRefusalToast, BoardSketchSession, RefusedGap};
 pub use board_sketch_dxf::{
@@ -186,6 +188,7 @@ pub use placement::{
 };
 pub use preview::{PdfQuality, PreviewState};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
+pub(crate) use project_bodies::Hoisted;
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
@@ -667,6 +670,8 @@ pub struct DocumentState {
     pub(crate) boards: std::collections::HashMap<PathBuf, signex_engine::pcb::BoardEngine>,
     /// The engines of PCB tabs closed while dirty; see `state/pcb_board.rs`.
     pub(crate) parked_pcb_boards: crate::app::core::parked_boards::ParkedBoards,
+    /// The faces board strings are drawn in (#4383); see `state/board_faces.rs`.
+    pub(crate) board_faces: crate::app::core::board_faces::BoardFaces,
     /// The sheets each undo group touched. Undo/redo of a
     /// grouped entry consults this to find the sheets that must move with it.
     pub undo_groups: std::collections::HashMap<

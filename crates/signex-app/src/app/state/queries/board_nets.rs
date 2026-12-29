@@ -88,7 +88,7 @@ pub(super) fn query_board_nets(
     call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
-    let (board, _, name) = named_board(docs, call, operands.get("document"))?;
+    let (board, path, name) = named_board(docs, call, operands.get("document"))?;
     let wanted = match text(operands, "net").map(str::trim) {
         Some(net) => Some(
             pcb_geom::net_named(board, net)
@@ -96,7 +96,9 @@ pub(super) fn query_board_nets(
         ),
         None => None,
     };
-    let nets: Vec<Value> = pcb_geom::net_reports(board)
+    // The pours keep the edge gaps the canvas and the check keep (#4389).
+    let gaps = docs.board_pour_edge_gaps(&path, board);
+    let nets: Vec<Value> = pcb_geom::net_reports_keeping_edges(board, &gaps)
         .iter()
         .filter(|r| wanted.is_none_or(|w| r.net == w))
         .map(net_json)

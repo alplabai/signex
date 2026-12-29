@@ -714,6 +714,8 @@ pub(in crate::format) struct PcbExtras {
     pub(in crate::format) outline: Vec<PcbPoint>,
     pub(in crate::format) graphics: Vec<crate::pcb::BoardGraphic>,
     pub(in crate::format) texts: Vec<crate::pcb::BoardText>,
+    /// The mechanical layer pairs as stored (#4331).
+    pub(in crate::format) mechanical_pairs: Vec<super::mechanical_pairs::MechanicalPairRaw>,
 }
 
 impl PcbExtras {
@@ -738,6 +740,7 @@ impl PcbExtras {
             outline: board.outline.clone(),
             graphics: board.graphics.clone(),
             texts: board.texts.clone(),
+            mechanical_pairs: super::mechanical_pairs::write(&board.options.mechanical_pairs),
         }
     }
 }
@@ -822,6 +825,9 @@ pub(in crate::format) struct BoardExtras {
     pub(in crate::format) graphics: Vec<crate::pcb::BoardGraphic>,
     #[serde(default)]
     pub(in crate::format) texts: Vec<crate::pcb::BoardText>,
+    /// The mechanical layer pairs (#4331), `format::mechanical_pairs`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(in crate::format) mechanical_pairs: Vec<super::mechanical_pairs::MechanicalPairRaw>,
     /// Keys this build does not recognise (`[extras.board]`).
     #[serde(flatten)]
     pub(in crate::format) unknown: UnknownFields,

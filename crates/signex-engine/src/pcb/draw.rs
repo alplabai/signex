@@ -215,6 +215,7 @@ pub fn new_copper_area(
         min_island_area: 0.0,
         neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),
@@ -272,6 +273,7 @@ pub fn new_keepout(id: Uuid, outline: Vec<Point>, layer: PcbLayer) -> Option<Zon
         min_island_area: 0.0,
         neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),
@@ -322,6 +324,8 @@ pub fn new_text(
         font_size: signex_types::pcb::PCB_DEFAULT_TEXT_SIZE_MM,
         rotation: 0.0,
         locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
     })
 }
 

@@ -123,7 +123,7 @@ fn a_flip_leaves_the_mirrored_pad_where_a_physical_turn_puts_it() {
         vec![pad(1, 1.0, (2.0, 1.0), PadShape::Rect, 20.0)],
     );
     let before = pad_shape(&f, &f.pads[0]).unwrap();
-    flip_footprint(&mut f);
+    flip_footprint(&mut f, &Default::default());
     let after = pad_shape(&f, &f.pads[0]).unwrap();
     let (
         Shape::Rect {

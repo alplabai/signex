@@ -9,7 +9,7 @@ use super::save_async_tests::empty_board;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, ProjectTreeAction, Signex, TabKind};
 
-fn write_schematic(path: &Path) {
+pub(super) fn write_schematic(path: &Path) {
     let text = signex_types::format::SnxSchematic::new(signex_types::schematic::SchematicSheet {
         uuid: uuid::Uuid::now_v7(),
         ..Default::default()
@@ -456,14 +456,284 @@ fn a_sheet_and_a_board_asked_for_before_the_folder_is_bound_both_open() {
     }
 }
 
-/// A board or a symbol asked for from the project tree is dropped, as a sheet
-/// is, when its project closes while the file is read.
+/// Ask for `path` from the project tree or by File > Open: the task, unrun.
+fn ask_for(app: &mut Signex, path: &Path, from_tree: bool) -> iced::Task<Message> {
+    if from_tree {
+        let name = path.file_name().expect("a name").to_string_lossy();
+        open_from_tree(app, &name)
+    } else {
+        open_from_dialog(app, path)
+    }
+}
+
+/// A sheet or a board of a bound project that is a link leading out of its
+/// folder is not read, and the open says so; the file itself in its place
+/// opens.
+#[cfg(unix)]
+#[test]
+fn a_sheet_or_a_board_that_links_out_of_the_project_is_refused() {
+    let away = tempfile::tempdir().expect("tempdir");
+    write_schematic(&away.path().join("a.snxsch"));
+    write_pcb(&away.path().join("b.snxpcb"));
+    for name in ["a.snxsch", "b.snxpcb"] {
+        for from_tree in [true, false] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let path = dir.path().join(name);
+            std::os::unix::fs::symlink(away.path().join(name), &path).expect("a link");
+            let mut app = bound_workspace(dir.path());
+
+            let open = ask_for(&mut app, &path, from_tree);
+            run_task(&mut app, open);
+
+            let case = format!("{name}, from the tree: {from_tree}");
+            assert!(app.document_state.tabs.is_empty(), "{case}");
+            // The log line is cut at 160 bytes, a temp folder's path included.
+            assert!(logged(&app, "it lies outside"), "{case}");
+            assert!(!app.document_state.pending_opens.contains(&path), "{case}");
+
+            std::fs::remove_file(&path).expect("unlink");
+            std::fs::copy(away.path().join(name), &path).expect("the file itself");
+            let open = ask_for(&mut app, &path, from_tree);
+            run_task(&mut app, open);
+            assert_eq!(tabs_for(&app, &path), 1, "{case}: a retry opens it");
+        }
+    }
+}
+
+/// A sheet that links to a file elsewhere in its bound project opens: the
+/// document store reads it over the whole project folder, where the read of
+/// a picked file reaches only the file's own folder.
+#[cfg(unix)]
+#[test]
+fn a_sheet_that_links_within_its_bound_project_opens() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_schematic(&dir.path().join("real.snxsch"));
+    std::fs::create_dir(dir.path().join("sub")).expect("a folder");
+    let path = dir.path().join("sub/a.snxsch");
+    std::os::unix::fs::symlink("../real.snxsch", &path).expect("a link");
+    let mut app = bound_workspace(dir.path());
+    let open = open_from_dialog(&mut app, &path);
+    run_task(&mut app, open);
+    assert_eq!(tabs_for(&app, &path), 1);
+}
+
+/// While the project's folder is still being bound, that sheet is read as a
+/// picked file and refused; once the folder is bound it opens.
+#[cfg(unix)]
+#[test]
+fn a_link_within_the_project_waits_for_the_folder_to_be_bound() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_schematic(&dir.path().join("real.snxsch"));
+    std::fs::create_dir(dir.path().join("sub")).expect("a folder");
+    let path = dir.path().join("sub/a.snxsch");
+    std::os::unix::fs::symlink("../real.snxsch", &path).expect("a link");
+    let mut app = workspace(dir.path());
+    app.configure_ports(crate::configure::native::native_ports())
+        .expect("the native set has every required port");
+    let project = app.document_state.projects[0].id;
+    let bind = app.bind_project_root(project, dir.path());
+
+    let early = open_from_dialog(&mut app, &path);
+    run_task(&mut app, early);
+    assert_eq!(
+        tabs_for(&app, &path),
+        0,
+        "refused while the folder is bound"
+    );
+    assert!(app.document_view.error_notice.is_some(), "with a card");
+
+    run_task(&mut app, bind);
+    let later = open_from_dialog(&mut app, &path);
+    run_task(&mut app, later);
+    assert_eq!(tabs_for(&app, &path), 1);
+}
+
+/// The project's folder replaced at its path after it was bound: a sheet of
+/// the new folder is not opened as the project's.
+#[cfg(unix)]
+#[test]
+fn a_sheet_of_a_replaced_project_folder_is_not_opened() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("a.snxsch");
+    write_schematic(&path);
+    let mut app = bound_workspace(dir.path());
+    std::fs::rename(dir.path(), elsewhere.path().join("away")).expect("moved away");
+    std::fs::create_dir(dir.path()).expect("a new folder at the path");
+    write_schematic(&path);
+
+    let open = open_from_dialog(&mut app, &path);
+    run_task(&mut app, open);
+
+    assert_eq!(tabs_for(&app, &path), 0);
+    assert!(app.document_view.error_notice.is_some(), "with a card");
+}
+
+/// A symbol or a footprint of a shared library that is linked into a bound
+/// project opens, as it can be saved there (DECISIONS 2026-12-25).
+#[cfg(unix)]
+#[test]
+fn a_symbol_or_a_footprint_of_a_library_linked_into_a_bound_project_opens() {
+    use signex_library::{Footprint, FootprintFile};
+    let team = tempfile::tempdir().expect("tempdir");
+    write_symbol(&team.path().join("g.snxsym"));
+    let footprint = FootprintFile::from_footprint(Footprint::empty("f"))
+        .to_toml_string()
+        .expect("encode");
+    std::fs::write(team.path().join("f.snxfpt"), footprint).expect("write footprint");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let library = dir.path().join("shared.snxlib");
+    std::os::unix::fs::symlink(team.path(), &library).expect("a link");
+    let mut app = bound_workspace(dir.path());
+    for name in ["g.snxsym", "f.snxfpt"] {
+        let path = library.join(name);
+        let open = open_from_dialog(&mut app, &path);
+        run_task(&mut app, open);
+        assert_eq!(tabs_for(&app, &path), 1, "{name}");
+    }
+}
+
+/// A file the person picks opens from a folder this user may enter but not
+/// list, as macOS may keep Downloads from an app; a file this user may not
+/// read is refused. A bound project's own read never goes by path. Skipped
+/// as root, which lists any folder.
+#[cfg(unix)]
+#[test]
+fn a_picked_file_opens_from_a_folder_that_cannot_be_listed() {
+    use std::os::unix::fs::PermissionsExt;
+    // SAFETY: `geteuid` has no preconditions.
+    if unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+    let set_mode = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("the mode");
+    };
+    let project = tempfile::tempdir().expect("tempdir");
+    let away = tempfile::tempdir().expect("tempdir");
+    let within = project.path().join("sub");
+    std::fs::create_dir(&within).expect("a folder");
+    write_schematic(&within.join("a.snxsch"));
+    for name in ["a.snxsch", "closed.snxsch"] {
+        write_schematic(&away.path().join(name));
+    }
+    write_symbol(&away.path().join("g.snxsym"));
+    set_mode(&away.path().join("closed.snxsch"), 0o000);
+    let mut app = bound_workspace(project.path());
+    for folder in [away.path(), &within] {
+        set_mode(folder, 0o300);
+    }
+
+    let opened = [
+        away.path().join("a.snxsch"),
+        away.path().join("g.snxsym"),
+        away.path().join("closed.snxsch"),
+        within.join("a.snxsch"),
+    ]
+    .map(|path| {
+        let open = open_from_dialog(&mut app, &path);
+        run_task(&mut app, open);
+        tabs_for(&app, &path)
+    });
+
+    for folder in [away.path(), &within] {
+        set_mode(folder, 0o700);
+    }
+    assert_eq!(opened, [1, 1, 0, 0]);
+}
+
+/// What File > Open says of a file it cannot read or parse is the same with
+/// the project's folder bound and without it, and the open can be repeated.
+#[test]
+fn a_file_open_that_fails_says_the_same_on_both_routes_and_can_be_repeated() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let sheet = dir.path().join("a.snxsch");
+    let board = dir.path().join("b.snxpcb");
+    for bound in [true, false] {
+        let mut app = if bound {
+            bound_workspace(dir.path())
+        } else {
+            workspace(dir.path())
+        };
+        for (path, what) in [(&sheet, "schematic"), (&board, "pcb")] {
+            let contents = [None, Some(b"\xff\xfe".to_vec()), Some(b"nothing".to_vec())];
+            for content in contents {
+                match content {
+                    Some(bytes) => std::fs::write(path, bytes).expect("write"),
+                    None => drop(std::fs::remove_file(path)),
+                }
+                let said = match std::fs::read_to_string(path) {
+                    Ok(_) => format!("parse {what} {}: ", path.display()),
+                    Err(why) => format!("read {what} {}: {why}", path.display()),
+                };
+                let open = open_from_dialog(&mut app, path);
+                run_task(&mut app, open);
+                let card = app.document_view.error_notice.take().expect("card");
+                let detail = card.detail.render_en_us();
+                assert!(detail.starts_with(&said), "bound: {bound}: {detail}");
+                assert!(app.document_state.tabs.is_empty(), "{detail}");
+            }
+        }
+        write_schematic(&sheet);
+        write_pcb(&board);
+        for path in [&sheet, &board] {
+            let open = open_from_dialog(&mut app, path);
+            run_task(&mut app, open);
+            assert_eq!(tabs_for(&app, path), 1, "bound: {bound}");
+        }
+    }
+}
+
+/// A second open of a bound project's sheet or board while the first is
+/// being read starts no read and makes no second tab.
+#[test]
+fn a_second_open_of_a_bound_projects_file_starts_no_read() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_schematic(&dir.path().join("a.snxsch"));
+    write_pcb(&dir.path().join("b.snxpcb"));
+    for name in ["a.snxsch", "b.snxpcb"] {
+        let path = dir.path().join(name);
+        for from_tree in [true, false] {
+            let mut app = bound_workspace(dir.path());
+            let first = ask_for(&mut app, &path, from_tree);
+            let read = collect_messages(first);
+            let second = ask_for(&mut app, &path, from_tree);
+            assert_eq!(second.units(), 0, "{name}, from the tree: {from_tree}");
+            apply(&mut app, read);
+            assert_eq!(app.document_state.tabs.len(), 1, "{name}");
+        }
+    }
+}
+
+/// A read through the project's store that ends after the sheet was opened
+/// and edited another way leaves the unsaved edit alone.
+#[test]
+fn a_finished_read_keeps_the_unsaved_edits_of_the_open_sheet() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("a.snxsch");
+    write_schematic(&path);
+    for from_tree in [true, false] {
+        let mut app = bound_workspace(dir.path());
+        let read = collect_messages(ask_for(&mut app, &path, from_tree));
+        app.open_schematic_tab(path.clone(), "a".into(), Default::default());
+        let wire = draw_wire(&mut app);
+
+        apply(&mut app, read);
+
+        assert_eq!(tabs_for(&app, &path), 1, "from the tree: {from_tree}");
+        assert_eq!(wire_ids(&app, &path), vec![wire], "the edit stays");
+        assert!(app.document_state.is_document_dirty(&path));
+    }
+}
+
+/// A sheet, a board or a symbol asked for from the project tree is dropped
+/// when its project closes while the file is read.
 #[test]
 fn closing_the_project_drops_a_board_and_a_symbol_being_read() {
     let dir = tempfile::tempdir().expect("tempdir");
+    write_schematic(&dir.path().join("a.snxsch"));
     write_pcb(&dir.path().join("b.snxpcb"));
     write_symbol(&dir.path().join("g.snxsym"));
-    for name in ["b.snxpcb", "g.snxsym"] {
+    for name in ["a.snxsch", "b.snxpcb", "g.snxsym"] {
         let mut app = bound_workspace(dir.path());
         let messages = collect_messages(open_from_tree(&mut app, name));
         assert!(!messages.is_empty(), "{name}: a read ran");

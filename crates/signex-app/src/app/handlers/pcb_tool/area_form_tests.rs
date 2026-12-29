@@ -181,3 +181,84 @@ fn a_selected_fill_shows_the_area_panel_and_its_edits_are_one_undo_step() {
     undo(&mut app);
     assert_eq!(board_of(&app, &path).zones[0].net, 0, "one undo step");
 }
+
+/// #4380: the pour form keeps the Edge Clearance typed in it for every
+/// pour it places; blank, it reads as following the rule, not "Mixed".
+#[test]
+fn a_pour_form_remembers_its_edge_clearance() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    run(&mut app, "place_board_polygon_pour");
+    assert_eq!(
+        zone_form(&app).edge_clearance,
+        Some(None),
+        "follows the rule"
+    );
+    tab(&mut app);
+    typed(&mut app, &path, PrimitiveField::EdgeClearance, "0.8");
+    enter(&mut app, &path, PrimitiveField::EdgeClearance);
+    assert_eq!(zone_form(&app).edge_clearance, Some(Some(0.8)));
+    draw_square(&mut app);
+    draw_square(&mut app);
+    let own: Vec<_> = (board_of(&app, &path).zones.iter())
+        .map(|z| z.edge_clearance)
+        .collect();
+    assert_eq!(own, vec![Some(0.8), Some(0.8)], "the value stays");
+}
+
+/// Types `text` in `field` of `target` and presses Enter.
+fn type_on(app: &mut Signex, target: &PrimitiveTarget, field: PrimitiveField, text: &str) {
+    panel(
+        app,
+        PcbPrimitiveMsg::FieldTyped {
+            target: target.clone(),
+            field,
+            text: text.into(),
+        },
+    );
+    panel(
+        app,
+        PcbPrimitiveMsg::FieldSubmitted {
+            target: target.clone(),
+            field,
+        },
+    );
+}
+
+/// #4380: a selected pour's Edge Clearance row sets its own value; text
+/// that is not a number changes nothing and says why in Messages; an
+/// empty row gives the pour back to the edge rule.
+#[test]
+fn a_selected_pours_edge_clearance_row_sets_refuses_and_clears() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    run(&mut app, "place_board_polygon_pour");
+    draw_square(&mut app);
+    escape(&mut app);
+    click(&mut app, 22.0, 21.0);
+    let f = zone_form(&app);
+    assert!(
+        f.is_pour && !f.common.target.is_placement(),
+        "the placed pour"
+    );
+    assert_eq!(f.edge_clearance, Some(None));
+    let target = f.common.target.clone();
+    let own = |app: &Signex| board_of(app, &path).zones[0].edge_clearance;
+
+    type_on(&mut app, &target, PrimitiveField::EdgeClearance, "0.6");
+    assert_eq!(own(&app), Some(0.6));
+    assert_eq!(zone_form(&app).edge_clearance, Some(Some(0.6)));
+    let needle = "edge-six";
+    let before = crate::diagnostics::logged_count(needle);
+    type_on(&mut app, &target, PrimitiveField::EdgeClearance, needle);
+    assert_eq!(own(&app), Some(0.6), "not a number: nothing changes");
+    assert_eq!(
+        crate::diagnostics::logged_count(needle),
+        before + 1,
+        "Messages says why"
+    );
+    type_on(&mut app, &target, PrimitiveField::EdgeClearance, "");
+    assert_eq!(own(&app), None, "an empty row follows the rule again");
+    undo(&mut app);
+    assert_eq!(own(&app), Some(0.6), "each edit is one undo step");
+}

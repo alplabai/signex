@@ -269,6 +269,8 @@ fn a_board_text_on_a_bottom_layer_is_mirrored() {
         font_size: 1.5,
         rotation: 90.0,
         locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
     };
     let top = board_text_placement(&text("TopSilkscreen")).unwrap();
     assert_eq!(mm(top.anchor), (5.0, 6.0));

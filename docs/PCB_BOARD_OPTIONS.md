@@ -158,6 +158,58 @@ and Axis Range (default 2 mm) are editor settings in `UiState::pcb_snap`, as
 the preferences, so there is no stored value of the old grid-multiple Distance
 to carry over: a new session starts on the defaults.
 
+## Mechanical layer pairs
+
+A board can pair two mechanical layers (#4331), such as an assembly layer
+for the top with one for the bottom, or a courtyard pair. When a footprint
+changes side, its graphics and property texts on one layer of a pair move to
+the other, and back on the next flip; an unpaired mechanical layer stays,
+and copper and the sided technical layers flip as before. A pair is two
+different layers, and a layer is in at most one pair
+(`signex_types::pcb_mechanical_pairs::MechanicalPairs`, held in
+`BoardOptions::mechanical_pairs`).
+
+Setting or changing the pairs leaves the parts already on the board alone
+(maintainer, 2026-12-28; `signex_engine::pcb::mechanical_pairs`): the pairs
+apply to parts that change side afterwards. A bottom part may hold its
+drawings on the right layer already, as an imported design does, so none is
+moved. The answer names, in `bottom_parts_left`, each bottom part with a
+drawing (a graphic or a property text) on a layer whose partner the change
+alters: a layer paired anew or with another layer, or one left without its
+partner. The same parts are named in one Messages line. A named part may
+be right already (an imported one); if its drawing is on the wrong layer,
+move it to the other layer of the pair it had. Flipping the part does not
+repair it, since two flips bring it back. One undo puts the pairs back.
+
+An older build that edits the file keeps the pairs but flips without them:
+a part it flips keeps its paired drawings on the same layer, so after such
+an edit a part may hold a drawing on the wrong layer of a pair until it is
+moved there by hand.
+
+`set_mechanical_pair document=<board> layer=<n> partner=<n>` pairs two
+layers, by number (`13`) or name (`Mechanical13`); without `partner` it
+clears the pair `layer` is in. Each change is one `SetBoardOptions` undo
+step; a layer already in another pair, or a pair of one layer, is refused
+with nothing changed. It answers the board's pairs and the bottom parts
+left on a layer whose partner changed (`MechanicalPairsReply`: `pairs`,
+`bottom_parts_left` with each part's `id` and `reference`). No panel edits the pairs yet.
+
+In the file the pairs are `[[extras.board.mechanical_pairs]]`, one table per
+pair with `first` and `second` layer numbers, lower first, in layer order,
+written only when the board has one. They need no new format token: an
+older build keeps `[extras.board]` keys it does not recognise and writes
+them back on save, so it does not lose the pairs (it flips without them). A
+number that is not a mechanical layer, a pair of one layer, a layer in two
+pairs or a key in a pair row this build does not know (as for rooms, #4209;
+from a newer minor the board opens read-only instead) refuses the file,
+naming the row.
+
+```toml
+[[extras.board.mechanical_pairs]]
+first = 13
+second = 15
+```
+
 ## File format
 
 `[board_options]`, written after `[board_sketch]` and only when the options

@@ -159,7 +159,9 @@ impl Signex {
             .map_or_else(|| super::file_title(board), |tab| tab.title.clone());
         let text = print_text(&self.ui_state.i18n, &title);
         let not_fitted = self.printed_not_fitted(board);
-        board_pdf_marked(&pcb, options, &text, &not_fitted)
+        // The copper the fabrication files hold (#4299).
+        let gaps = self.output_pour_edge_gaps(board, &pcb);
+        board_pdf_marked(&pcb, options, &text, &not_fitted, &gaps)
             .map_err(|e| Some(Translatable::new(ids::BOARD_PRINT_FAILED).arg("why", e.to_string())))
     }
 

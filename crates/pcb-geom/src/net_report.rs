@@ -8,7 +8,8 @@ use std::collections::BTreeMap;
 use signex_types::pcb::PcbBoard;
 
 use crate::net_length::net_routed_length_mm;
-use crate::ratsnest::ratsnest;
+use crate::ratsnest::ratsnest_with_fills;
+use crate::zone_fill::{EdgeGaps, zone_fills_keeping_edges};
 
 /// A net of a board and how far it is routed.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,10 +32,20 @@ impl NetReport {
     }
 }
 
-/// Every net of `board`'s net table but net 0, by name (then number).
+/// Every net of `board`'s net table but net 0, by name (then number), its
+/// pours filled with no board-edge gap: for a board with no edge rule.
 pub fn net_reports(board: &PcbBoard) -> Vec<NetReport> {
+    net_reports_keeping_edges(board, &EdgeGaps::none())
+}
+
+/// [`net_reports`] with each pour filled keeping the board-edge clearance
+/// `gaps` gives it (#4299, `signex_drc::DrcRules::pour_edge_gaps`), as the
+/// canvas and the check fill it, so a net joined only by copper the gap
+/// takes away counts as open here too (#4389).
+pub fn net_reports_keeping_edges(board: &PcbBoard, gaps: &EdgeGaps) -> Vec<NetReport> {
     let mut unrouted: BTreeMap<u32, usize> = BTreeMap::new();
-    for line in ratsnest(board) {
+    let fills = zone_fills_keeping_edges(board, gaps);
+    for line in ratsnest_with_fills(board, &fills) {
         *unrouted.entry(line.net).or_default() += 1;
     }
     let mut rows: Vec<NetReport> = board

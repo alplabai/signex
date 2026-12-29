@@ -38,6 +38,7 @@ mod header_id;
 mod image_rows;
 mod length_groups;
 mod load_repair;
+mod mechanical_pairs;
 mod net_parameter_repair;
 mod note_format_extras;
 mod note_layout_extras;
@@ -134,6 +135,8 @@ mod integrity_tests;
 mod length_groups_tests;
 #[cfg(test)]
 mod library_link_tests;
+#[cfg(test)]
+mod mechanical_pairs_tests;
 #[cfg(test)]
 mod net_colors_tests;
 #[cfg(test)]
@@ -255,8 +258,9 @@ pub use pcb_token::{
     SNXPCB_FORMAT_V1_9, SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12,
     SNXPCB_FORMAT_V1_13, SNXPCB_FORMAT_V1_15, SNXPCB_FORMAT_V1_16, SNXPCB_FORMAT_V1_17,
     SNXPCB_FORMAT_V1_18, SNXPCB_FORMAT_V1_19, SNXPCB_FORMAT_V1_20, SNXPCB_FORMAT_V1_21,
-    SNXPCB_FORMAT_V1_22, SNXPCB_FORMAT_V1_23, SNXPCB_FORMAT_V1_24, SNXPCB_VERSION,
-    snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save, snxpcb_token,
+    SNXPCB_FORMAT_V1_22, SNXPCB_FORMAT_V1_23, SNXPCB_FORMAT_V1_24, SNXPCB_FORMAT_V1_26,
+    SNXPCB_FORMAT_V1_27, SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save,
+    snxpcb_token,
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
@@ -953,6 +957,7 @@ impl SnxPcb {
         let board_extras = if extras.outline.is_empty()
             && extras.graphics.is_empty()
             && extras.texts.is_empty()
+            && extras.mechanical_pairs.is_empty()
             && self.board.unknown.extras.is_empty()
         {
             None
@@ -961,6 +966,7 @@ impl SnxPcb {
                 outline: extras.outline,
                 graphics: extras.graphics,
                 texts: extras.texts,
+                mechanical_pairs: extras.mechanical_pairs,
                 unknown: self.board.unknown.extras.clone(),
             })
         };
@@ -1050,6 +1056,9 @@ impl SnxPcb {
         };
 
         let (sketch, board_sketch_unknown) = board_sketch::read(raw.board_sketch)?;
+        let newer = snxpcb_opens_read_only(&format);
+        let mut options = board_options::read(raw.board_options, newer)?;
+        mechanical_pairs::read_into(&mut options, board_extras.mechanical_pairs, newer)?;
 
         let mut board = PcbBoard {
             uuid: raw.pcb_id,
@@ -1070,7 +1079,7 @@ impl SnxPcb {
             sketch,
             stackup: stack,
             rooms: pcb_rooms::read(raw.rooms, snxpcb_opens_read_only(&format))?,
-            options: board_options::read(raw.board_options, snxpcb_opens_read_only(&format))?,
+            options,
             unknown: BoardUnknown {
                 manifest: raw.unknown,
                 stackup: stackup_unknown,

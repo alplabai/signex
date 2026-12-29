@@ -62,6 +62,38 @@ fn project_settings_answers_every_section() {
     assert_eq!(value["version_control"]["commit_on_save"], false);
 }
 
+/// #4187: each sheet entry carries the stored `file` and its `path`, the
+/// file resolved against the project folder, so a command client can judge
+/// it by the run's folders.
+#[test]
+fn project_settings_sheets_carry_their_resolved_path() {
+    let (mut app, _) = app();
+    let dir = app.document_state.projects[0].dir().to_path_buf();
+    let value = answer(&mut app, "project_settings", &[]);
+    for (index, file) in ["a.snxsch", "b.snxsch"].iter().enumerate() {
+        let sheet = &value["sheets"][index];
+        assert_eq!(sheet["file"], *file, "{sheet}");
+        let expected = dir.join(file).display().to_string();
+        assert_eq!(sheet["path"], expected.as_str(), "{sheet}");
+    }
+}
+
+/// #4187 review: `path` is the project folder joined with the stored file
+/// as the app opens it, `..` kept: taking `sub/..` out as text would report
+/// a file inside the folder where a link at `sub` leads the app outside.
+/// The command client judges it where the OS takes it.
+#[test]
+fn project_settings_reports_a_sheet_path_with_its_dot_dot_as_stored() {
+    let (mut app, _) = app();
+    let dir = app.document_state.projects[0].dir().to_path_buf();
+    app.document_state.projects[0].data.sheets[0].filename = "sub/../a.snxsch".into();
+    let value = answer(&mut app, "project_settings", &[]);
+    let sheet = &value["sheets"][0];
+    assert_eq!(sheet["file"], "sub/../a.snxsch", "{sheet}");
+    let expected = dir.join("sub/../a.snxsch").display().to_string();
+    assert_eq!(sheet["path"], expected.as_str(), "{sheet}");
+}
+
 /// The command and the Move down button make the same change.
 #[test]
 fn project_move_sheet_matches_the_tab_button() {
