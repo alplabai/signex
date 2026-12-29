@@ -10,8 +10,7 @@ use std::path::PathBuf;
 use iced::Task;
 use signex_engine::pcb::board_tools::{
     StitchArea, ToolEdit, ToolRefusal, add_teardrops, arrange_in_box, default_stitch_pitch_mm,
-    gloss_tracks, keepout_from_selection, outline_from_tracks, remove_teardrops,
-    stitch_vias_keeping_edges,
+    keepout_from_selection, outline_from_tracks, remove_teardrops, stitch_vias_keeping_edges,
 };
 use signex_i18n::{Translatable, ids};
 use signex_types::pcb::{PcbBoard, Point};
@@ -247,16 +246,6 @@ pub(crate) fn remove_teardrops_by_operands(app: &mut Signex, args: &CommandArgs)
     run(app, args, false, |board, _| {
         let nets = nets_of(board, args)?;
         remove_teardrops(board, nets.as_ref()).map_err(|r| r.to_string())
-    })
-}
-
-/// `gloss_selected_routes document=.. ids=<tracks>`.
-pub(crate) fn gloss_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
-    if let Some(refused) = unknown_target(app, args, is_track) {
-        return refused;
-    }
-    run(app, args, true, |board, gap| {
-        gloss_tracks(board, &targets(args), gap).map_err(|r| r.to_string())
     })
 }
 

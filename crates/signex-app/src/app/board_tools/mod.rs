@@ -9,8 +9,10 @@
 //! step through the board's mutation gateway. Gloss, Board Shape, Keepout
 //! and Arrange in Box go one step further: the GUI fills in the board and
 //! the items the person picked and runs the operand handler itself
-//! (`command::translator`, ADR-0006 slice 6). Copper keeps the clearance the
-//! board, its project's net classes and the written DRC rules ask for.
+//! (`command::translator`, ADR-0006 slice 6); Gloss's is in the core
+//! (`state/commands/board_route/selected_gloss.rs`). Copper keeps the
+//! clearance the board, its project's net classes and the written DRC rules
+//! ask for.
 //! Behaviour:
 //! `docs/PCB_TOOLS.md`, "Board Tools".
 
@@ -36,7 +38,7 @@ use uuid::Uuid;
 pub(crate) use arrange_box::ArrangeBox;
 pub(crate) use operands::{
     add_teardrops_by_operands, arrange_in_box_by_operands, board_shape_by_operands,
-    gloss_by_operands, keepout_by_operands, remove_teardrops_by_operands, stitch_by_operands,
+    keepout_by_operands, remove_teardrops_by_operands, stitch_by_operands,
 };
 pub(crate) use pad_shape_operands::{
     remove_unused_pad_shapes_by_operands, restore_pad_shapes_by_operands,

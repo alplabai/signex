@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 pub(crate) mod bus;
 pub(crate) mod gloss;
+mod selected_gloss;
 
 /// Route `leg` after `draft` with the route's rules, in the corner rule and
 /// mode given, expanding at most `budget` lattice points.
