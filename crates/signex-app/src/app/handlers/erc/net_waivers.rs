@@ -39,12 +39,9 @@ impl Signex {
         rules_for_waiver_edit(self)
     }
 
-    /// The rule set "Store ERC rules in this project" would write: this
-    /// machine's preferences and `User Default` DRC section, with the shipped
-    /// profile named as provenance only when that rule set (ERC and DRC) is
-    /// exactly that profile.
+    /// [`crate::app::state::DocumentState::seeded_project_rules`].
     pub(crate) fn seeded_project_rules(&self) -> ProjectRules {
-        seeded_project_rules(self)
+        self.document_state.seeded_project_rules()
     }
 }
 
@@ -116,29 +113,5 @@ fn rules_for_waiver_edit(app: &Signex) -> Option<ProjectRules> {
             ));
             Some(app.seeded_project_rules())
         }
-    }
-}
-
-fn seeded_project_rules(app: &Signex) -> ProjectRules {
-    let erc = signex_erc::project_rules::seed_from_overrides(
-        &app.document_state.machine_rules.severity,
-        &app.document_state.machine_rules.pin_matrix,
-    );
-    let drc = &app.document_state.machine_rules.drc;
-    let shipped = signex_erc::project_rules::profile::builtin_profile();
-    let seeded = signex_types::project::rule_set_sha256(&erc, drc);
-    let profile = (seeded == shipped.content_sha256()).then(|| {
-        signex_erc::project_rules::profile::profile_ref(
-            &shipped,
-            signex_erc::project_rules::profile::SOURCE_BUILTIN,
-        )
-    });
-    // The machine's DRC rules travel too: storing rules switches DRC to
-    // the project layer, which must hold what DRC used until now.
-    ProjectRules {
-        erc,
-        profile,
-        drc: drc.clone(),
-        ..ProjectRules::default()
     }
 }

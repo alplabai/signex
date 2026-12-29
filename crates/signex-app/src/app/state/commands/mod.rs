@@ -4,13 +4,15 @@
 //! ADR-0006 command inventory, question 14).
 //!
 //! Missing on purpose: a plan for effects, and project edits other than
-//! modules in [`ProjectPlan`]. The area that needs one first adds it.
+//! modules ([`ProjectPlan`]) and rules ([`RulesPlan`]). The area that needs
+//! one first adds it.
 
 use std::path::PathBuf;
 
 use serde_json::Value;
 use signex_engine::{Command, ProjectModulesCommand};
 use signex_i18n_ids::Translatable;
+use signex_types::project::ProjectRules;
 use uuid::Uuid;
 
 use super::{DocumentState, ProjectId};
@@ -30,6 +32,7 @@ pub(crate) mod board_areas;
 pub(crate) mod board_graphics;
 pub(crate) mod board_items;
 pub(crate) mod board_layers;
+mod board_layout_plan;
 pub(crate) mod board_origin;
 mod board_outline;
 pub(crate) mod board_panel;
@@ -44,6 +47,7 @@ mod edit_sheet;
 pub(crate) mod footprints;
 pub(crate) mod hierarchy;
 pub(crate) mod images;
+pub(crate) mod layout_rules;
 pub(crate) mod length_groups;
 mod mechanical_pairs;
 pub(crate) mod modules;
@@ -78,6 +82,7 @@ pub(crate) enum CommandPlan {
     Sheet(SheetPlan),
     Board(BoardPlan),
     Project(ProjectPlan),
+    Rules(RulesPlan),
     Diagram(DiagramPlan),
 }
 
@@ -110,6 +115,16 @@ pub(crate) struct ProjectPlan {
     pub(crate) project: ProjectId,
     /// `None` when the edit would change nothing, or on a dry run.
     pub(crate) modules: Option<ProjectModulesCommand>,
+    pub(crate) answer: Value,
+}
+
+/// An edit of a project's rule set, one step of its rule history.
+#[derive(Debug)]
+pub(crate) struct RulesPlan {
+    pub(crate) project: ProjectId,
+    /// The whole rule set to store. `None` when the edit would change
+    /// nothing, or on a dry run.
+    pub(crate) rules: Option<Box<ProjectRules>>,
     pub(crate) answer: Value,
 }
 

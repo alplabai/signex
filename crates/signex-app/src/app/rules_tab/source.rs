@@ -173,7 +173,7 @@ impl Signex {
         &self,
         id: ProjectId,
     ) -> Result<&crate::app::state::LoadedProject, String> {
-        rules_writable(self, id)
+        self.document_state.rules_writable(id)
     }
 
     /// Whether `id`'s text view holds typed text not applied yet.
@@ -345,24 +345,6 @@ fn commit_fab_section(
         router_tool_unread,
     };
     app.replace_rule_state_of(id, state, true)
-}
-
-fn rules_writable(
-    app: &Signex,
-    id: ProjectId,
-) -> Result<&crate::app::state::LoadedProject, String> {
-    let project = app
-        .document_state
-        .project_by_id(id)
-        .ok_or_else(|| "the project is no longer open".to_string())?;
-    if project.data.has_unreadable_rules() {
-        return Err(
-            "this project holds a rule set from a newer Signex, which storing \
-                        rules would replace"
-                .to_string(),
-        );
-    }
-    Ok(project)
 }
 
 fn rules_text_unapplied(app: &Signex, id: ProjectId) -> bool {

@@ -17,20 +17,16 @@ mod ui_edits;
 use iced::Task;
 use serde_json::{Value, json};
 use signex_i18n::{Translatable, ids};
-use signex_types::project::{LayoutRules, ProjectData, SheetRule};
+use signex_types::project::{LayoutRules, ProjectData};
 
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::state::ProjectId;
+use crate::app::state::commands::layout_rules::sheet_rules_json;
 use crate::app::state::commands::modules as plan;
 use crate::app::{Message, Signex};
 
-pub(crate) use modules::{
-    add_module_members, create_module, remove_module_members, rename_module, set_module_core,
-};
-pub(crate) use rules::{
-    add_sheet_keepout, remove_sheet_keepout, resize_sheet_keepout, set_net_drawing_policy,
-    set_sheet_rule,
-};
+pub(crate) use modules::{add_module_members, create_module};
+pub(crate) use rules::set_net_drawing_policy;
 
 type Ran = (CommandOutcome, Task<Message>);
 
@@ -67,19 +63,6 @@ fn edit_answer(changed: bool, dry_run: bool, fields: Value) -> Ran {
     (CommandOutcome::Answered(answer), Task::none())
 }
 
-fn sheet_rule_json(rule: &SheetRule) -> Value {
-    let keepouts: Vec<Value> = rule
-        .keepouts
-        .iter()
-        .map(|k| json!({ "name": k.name, "x": k.x, "y": k.y, "w": k.w, "h": k.h }))
-        .collect();
-    json!({
-        "applies": rule.applies.operand_text(),
-        "min_spacing_mm": rule.min_spacing_mm,
-        "keepouts": keepouts,
-    })
-}
-
 fn policies_json(rules: &LayoutRules) -> Value {
     let policies = &rules.net_policies;
     json!({
@@ -87,10 +70,6 @@ fn policies_json(rules: &LayoutRules) -> Value {
         "classes": policies.classes,
         "nets": policies.nets,
     })
-}
-
-fn sheet_rules_json(rules: &LayoutRules) -> Value {
-    Value::Array(rules.sheet.iter().map(sheet_rule_json).collect())
 }
 
 /// The project's layout rules and modules as stored, and which of the two
