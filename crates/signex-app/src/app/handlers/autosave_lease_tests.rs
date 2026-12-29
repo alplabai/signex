@@ -171,6 +171,47 @@ fn row() -> Case {
     }
 }
 
+/// A held document that was also edited meanwhile: the edits are the reason
+/// given, and the extension that holds it is not asked.
+#[test]
+fn a_copy_for_an_edited_and_held_sheet_is_refused_for_the_edits() {
+    let Case {
+        app,
+        path,
+        held,
+        copy,
+        unchanged,
+    } = schematic();
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    hold(&book, &held);
+    app.document_state.mark_document_dirty(&path);
+    let offer = RecoveryOffer {
+        path: path.clone(),
+        age_secs: 0,
+        older_than_file: false,
+        saved_age_secs: Some(0),
+        checked_at: std::time::SystemTime::UNIX_EPOCH,
+    };
+
+    let _task = app.restore_loaded(RestoreLoaded {
+        path: path.clone(),
+        offer,
+        result: Ok(copy),
+    });
+
+    assert!(unchanged(&app));
+    assert!(app.document_state.is_document_dirty(&path));
+    let notice = app.document_view.error_notice.as_ref().expect("a card");
+    let text = signex_i18n::RenderTranslatable::render_en_us(&notice.detail);
+    assert!(
+        text.contains("was edited while the prompt was open") && !text.contains(HELD_REASON),
+        "{text}"
+    );
+    let offered = app.document_state.autosave.current_offer();
+    assert_eq!(offered.map(|o| o.path.clone()), Some(path));
+}
+
 #[test]
 fn a_copy_is_not_restored_into_a_held_document_of_any_kind() {
     for (kind, case) in [
