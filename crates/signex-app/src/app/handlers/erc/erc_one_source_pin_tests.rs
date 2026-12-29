@@ -1158,9 +1158,9 @@ fn open_a_board_of_q_after_a_clean_run_of_p(
     assert!(rig.app.document_view.panel_ctx.erc_ran, "Q was run");
 }
 
-/// #4387: with P's board in front, opening project Q makes Q the active one
-/// and opens no tab. The report of P's run is still P's: its name, its folder
-/// and its waivers.
+/// #4387: with P's board in front and Q the active project, the report of P's
+/// run has P's name and waivers. The menu row needs a sheet in view, so a
+/// person meets this only when the view moves while the save dialog is open.
 #[test]
 fn the_report_of_a_board_in_front_is_of_the_boards_project() {
     let mut rig = rig();

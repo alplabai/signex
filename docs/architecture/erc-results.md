@@ -49,9 +49,11 @@ another project still says not run after it.
 The ERC report takes its name, folder, waivers and sheet paths from the project
 this answer is about (`DocumentState::erc_project_in_view`), not from the active
 project. The two differ when a project is opened with a board in front: opening
-it makes it the active project and opens no tab. Run ERC follows the active
-project, so until the next tab switch it runs the project just opened, and the
-board still says not run after it.
+it makes it the active project and opens no tab. The report's menu row needs a
+sheet in view, so the report meets this only when the view moves to a board
+while its save dialog is open. Run ERC follows the active project, so until the
+next tab switch it runs the project just opened, and the board still says not
+run after it.
 
 A run of project P also reads the open tabs of project Q, but not the rest of
 Q, so it does not count as a run of Q. Its findings on those tabs stay listed
