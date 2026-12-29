@@ -14,6 +14,7 @@ use signex_i18n_ids::{MessageId, Translatable};
 use super::document_operands::named;
 use super::operand_handlers::refused;
 use super::placement_operands::{CallStep, OwnStep, Planned, RunShown, run_click, run_on_target};
+use super::primitive_runs::{run_footprint, run_symbol};
 use super::queries::run_core_query;
 use super::timing_operands::{lands_timing_drafts_first, leaves_timing_drafts};
 use super::wire_runs::with_corner;
@@ -122,6 +123,8 @@ fn plan_and_run(
     {
         return waiting;
     }
+    // What a run starts in the background; only a footprint's starts any.
+    let mut started = Task::none();
     let ran = planned.and_then(|plan| match plan {
         CommandPlan::Sheet(plan) => {
             run_sheet(app, plan, own_step, args.operand("document").is_some())
@@ -137,9 +140,15 @@ fn plan_and_run(
             app.edit_board_net_classes(&board, *command)?,
         )),
         CommandPlan::DrcRules(plan) => Ok(CommandOutcome::Answered(run_rules_plan(app, plan)?)),
+        CommandPlan::Symbol(plan) => run_symbol(app, plan).map(CommandOutcome::Answered),
+        CommandPlan::Footprint(plan) => {
+            let (answer, task) = run_footprint(app, plan);
+            started = task;
+            Ok(CommandOutcome::Answered(answer))
+        }
     });
     match ran {
-        Ok(outcome) => (outcome, Task::none()),
+        Ok(outcome) => (outcome, started),
         Err(refusal) => refuse(app, refusal),
     }
 }
@@ -156,6 +165,10 @@ fn refuse(app: &mut Signex, refusal: PlanRefusal) -> Ran {
             log_refusal(&refusal);
             refused(reason)
         }
+        PlanRefusal::OnEditor { path, reason } => match app.editor_edit_refusal(&path) {
+            Some(barred) => refused(barred),
+            None => refuse(app, *reason),
+        },
         PlanRefusal::OnSheet { sheet, reason } => {
             let admitted = app.on_edit_target(&sheet, |app| {
                 run_on_target(app, RunShown::COMMAND, |_| Ok(work(Vec::new(), None)))

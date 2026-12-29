@@ -9,44 +9,24 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use iced::Task;
 use serde_json::{Value, json};
+use signex_i18n_ids::{Translatable, ids};
 use signex_library::{Symbol, SymbolPin};
 
-use super::document_operands::named;
-use super::operand_handlers::refused;
-use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::Signex;
+use super::{CommandCall, CommandPlan, PinsEdit, PlanRefusal, SymbolEdit, SymbolPlan, named};
+use crate::app::core::operand_value::OperandValues;
 use crate::app::document::DocumentKey;
-use crate::library::editor::symbol::{
-    PartView, PasteMode, apply_paste, apply_rows, comma_lengths, drop_pin_selection, electrical_id,
-    orientation_id, parse_paste_fields, parse_paste_mode, parse_pin_rows, paste_preview,
+use crate::app::state::DocumentState;
+use crate::app::state::queries::{flag, text};
+use crate::app::symbol_edit::{
+    PartView, PasteMode, apply_paste, apply_rows, comma_lengths, electrical_id, orientation_id,
+    parse_paste_fields, parse_paste_mode, parse_pin_rows, paste_preview, pin_length_ok,
     read_mapped, unescape_paste,
 };
 
-use super::Ran;
-
-/// A refusal with a catalog reason.
-fn refused_with(reason: signex_i18n::Translatable) -> Ran {
-    (CommandOutcome::Disabled { reason }, Task::none())
-}
-
-fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
-    match args.operand(name) {
-        Some(OperandValue::Text(text)) => Some(text.as_str()),
-        _ => None,
-    }
-}
-
-/// Whether a pin length can be stored, by the Properties field's rule, as
-/// the Pin table checks it.
-fn pin_length_ok(value: f64) -> bool {
-    crate::panels::NumericFieldKey::PinLength(0).accepts(value)
-}
-
 /// What the edit did, for the answer.
 #[derive(Debug, Default)]
-struct Edited {
+struct PinsDone {
     updated: usize,
     added: usize,
     /// The pins `pins` removed, by their index before the edit.
@@ -61,11 +41,30 @@ struct Edited {
     lengths_comma: usize,
 }
 
-/// The open symbol file `args` names.
-fn named_symbol_file(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
-    let entry = named(app, args)?;
-    match entry.key {
-        Some(DocumentKey::Symbol(path)) => Ok(path),
+impl DocumentState {
+    /// `edit_symbol_pins document=<.snxsym> [symbol=<name>] pins=<json> |
+    /// paste=<rows> [fields=..] [mode=..] [dry_run=true]`: one undo step on
+    /// the symbol file; nothing when the symbol already reads so.
+    pub(super) fn plan_edit_symbol_pins(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let path = named_symbol_file(call)?;
+        plan_pins(self, &path, operands)
+            .map(CommandPlan::Symbol)
+            .map_err(|reason| PlanRefusal::OnEditor {
+                path,
+                reason: Box::new(reason),
+            })
+    }
+}
+
+/// The symbol file `document` names.
+fn named_symbol_file(call: &CommandCall) -> Result<PathBuf, String> {
+    let entry = named(call)?;
+    match &entry.key {
+        Some(DocumentKey::Symbol(path)) => Ok(path.clone()),
         Some(_) => Err(format!(
             "`edit_symbol_pins` acts on a symbol file (.snxsym), and {} is a {}",
             entry.name,
@@ -73,6 +72,36 @@ fn named_symbol_file(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String
         )),
         None => Err(format!("{} is not loaded; open it first", entry.name)),
     }
+}
+
+fn plan_pins(
+    docs: &DocumentState,
+    path: &Path,
+    operands: &OperandValues,
+) -> Result<SymbolPlan, PlanRefusal> {
+    let editor = (docs.symbol_editors.get(path))
+        .ok_or_else(|| PlanRefusal::Named(Translatable::new(ids::EDITORS_SYMBOL_FILE_NOT_OPEN)))?;
+    let symbols = &editor.draft.file.symbols;
+    let index = symbol_index(symbols, text(operands, "symbol"))?;
+    let before = &symbols[index];
+    let mut after = before.clone();
+    let done = edit(&mut after, operands)?;
+    let changed = after != *before;
+    let dry_run = flag(operands, "dry_run") == Some(true);
+    let answer = answer(path, &after, &done, changed, dry_run);
+    let edit = (changed && !dry_run).then(|| {
+        Box::new(PinsEdit {
+            index,
+            symbol: after,
+            pasted: done.pasted,
+            removed: done.removed,
+        })
+    });
+    Ok(SymbolPlan {
+        symbol: path.to_path_buf(),
+        edit: SymbolEdit::Pins(edit),
+        answer,
+    })
 }
 
 fn symbol_names(symbols: &[Symbol]) -> String {
@@ -98,38 +127,42 @@ fn symbol_index(symbols: &[Symbol], wanted: Option<&str>) -> Result<usize, Strin
     }
 }
 
-/// Apply `args` to `sym`; on a refusal `sym` may be part-edited, so the
-/// caller edits a copy.
-fn edit(sym: &mut Symbol, args: &CommandArgs) -> Result<Edited, String> {
-    match (text(args, "pins"), text(args, "paste")) {
+/// Apply the operands to `sym`; on a refusal `sym` may be part-edited, so
+/// the caller edits a copy.
+fn edit(sym: &mut Symbol, operands: &OperandValues) -> Result<PinsDone, String> {
+    match (text(operands, "pins"), text(operands, "paste")) {
         (Some(_), Some(_)) => Err("give `pins` or `paste`, not both".into()),
         (None, None) => {
             Err("needs `pins` (the fields to set by pin number) or `paste` (pin rows)".into())
         }
         (Some(pins), None) => {
-            if text(args, "fields").is_some() || text(args, "mode").is_some() {
+            if text(operands, "fields").is_some() || text(operands, "mode").is_some() {
                 return Err("`fields` and `mode` go with `paste`, not `pins`".into());
             }
             let rows = parse_pin_rows(pins, pin_length_ok)?;
             let applied = apply_rows(sym, &rows)?;
-            Ok(Edited {
+            Ok(PinsDone {
                 updated: applied.updated,
                 removed: applied.removed,
-                ..Edited::default()
+                ..PinsDone::default()
             })
         }
-        (None, Some(paste)) => edit_by_paste(sym, args, &unescape_paste(paste)),
+        (None, Some(paste)) => edit_by_paste(sym, operands, &unescape_paste(paste)),
     }
 }
 
 /// Apply pasted rows as Apply paste does: new pins on the normal body of
 /// part 1, a length a pin cannot have kept as the pin's own.
-fn edit_by_paste(sym: &mut Symbol, args: &CommandArgs, pasted: &str) -> Result<Edited, String> {
-    let columns = match text(args, "fields") {
+fn edit_by_paste(
+    sym: &mut Symbol,
+    operands: &OperandValues,
+    pasted: &str,
+) -> Result<PinsDone, String> {
+    let columns = match text(operands, "fields") {
         Some(fields) => parse_paste_fields(fields)?,
         None => Vec::new(),
     };
-    let mode = match text(args, "mode") {
+    let mode = match text(operands, "mode") {
         Some(mode) => parse_paste_mode(mode)?,
         None => PasteMode::default(),
     };
@@ -144,14 +177,14 @@ fn edit_by_paste(sym: &mut Symbol, args: &CommandArgs, pasted: &str) -> Result<E
         .filter(|row| row.length.is_some_and(|l| !pin_length_ok(l)))
         .count();
     apply_paste(sym, &rows, mode, PartView::normal(1), pin_length_ok);
-    Ok(Edited {
+    Ok(PinsDone {
         updated: preview.updated,
         added: preview.added,
         replaced: preview.replaced,
         pasted: true,
         lengths_refused,
         lengths_comma: comma_lengths(pasted, &columns),
-        ..Edited::default()
+        ..PinsDone::default()
     })
 }
 
@@ -181,93 +214,23 @@ fn duplicate_numbers(sym: &Symbol) -> Vec<&str> {
         .collect()
 }
 
-fn answer(path: &Path, sym: &Symbol, edited: &Edited, changed: bool, dry_run: bool) -> Value {
+fn answer(path: &Path, sym: &Symbol, done: &PinsDone, changed: bool, dry_run: bool) -> Value {
     json!({
         "document": path.display().to_string(),
         "symbol": sym.name,
         "changed": changed,
         "dry_run": dry_run,
-        "updated": edited.updated,
-        "added": edited.added,
-        "removed": edited.removed.len(),
-        "replaced": edited.replaced,
-        "lengths_refused": edited.lengths_refused,
+        "updated": done.updated,
+        "added": done.added,
+        "removed": done.removed.len(),
+        "replaced": done.replaced,
+        "lengths_refused": done.lengths_refused,
         // The paste's lengths a comma kept out, and why (#2182), as the
         // Pin table tab says it in Messages.
-        "lengths_comma": edited.lengths_comma,
-        "lengths_comma_reason": (edited.lengths_comma > 0)
+        "lengths_comma": done.lengths_comma,
+        "lengths_comma_reason": (done.lengths_comma > 0)
             .then_some(signex_types::measure::COMMA_DECIMAL_REASON),
         "duplicate_numbers": duplicate_numbers(sym),
         "pins": sym.pins.iter().map(pin_answer).collect::<Vec<_>>(),
     })
-}
-
-/// `edit_symbol_pins document=<.snxsym> [symbol=<name>] pins=<json> |
-/// paste=<rows> [fields=..] [mode=..] [dry_run=true]`: one undo step on the
-/// symbol file; nothing when the symbol already reads so.
-pub(super) fn edit_symbol_pins(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let path = match named_symbol_file(app, args) {
-        Ok(path) => path,
-        Err(reason) => return refused(reason),
-    };
-    if let Some(reason) = app.editor_edit_refusal(&path) {
-        return refused(reason);
-    }
-    let Some(editor) = app.document_state.symbol_editors.get(&path) else {
-        return refused_with(signex_i18n::Translatable::new(
-            signex_i18n::ids::EDITORS_SYMBOL_FILE_NOT_OPEN,
-        ));
-    };
-    let idx = match symbol_index(&editor.draft.file.symbols, text(args, "symbol")) {
-        Ok(idx) => idx,
-        Err(reason) => return refused(reason),
-    };
-    let before = &editor.draft.file.symbols[idx];
-    let mut after = before.clone();
-    let edited = match edit(&mut after, args) {
-        Ok(edited) => edited,
-        Err(reason) => return refused(reason),
-    };
-    let changed = after != *before;
-    let dry_run = matches!(args.operand("dry_run"), Some(OperandValue::Bool(true)));
-    let answered = answer(&path, &after, &edited, changed, dry_run);
-    if changed && !dry_run {
-        commit(app, &path, idx, after, &edited);
-    }
-    (CommandOutcome::Answered(answered), Task::none())
-}
-
-/// Write `symbol` over the file's symbol `idx` as one undo step, then keep
-/// the Pin table's ticks and the editor's selection on the pins they named,
-/// as the tab's own Delete selected and Apply paste do.
-fn commit(app: &mut Signex, path: &Path, idx: usize, symbol: Symbol, edited: &Edited) {
-    let Some(editor) = app.document_state.symbol_editors.get_mut(path) else {
-        return;
-    };
-    let shown = idx
-        == editor
-            .draft
-            .active_idx
-            .min(editor.draft.file.symbols.len().saturating_sub(1));
-    let moves_pins = edited.pasted || !edited.removed.is_empty();
-    editor.record_edit(None, |editor| {
-        editor.draft.file.symbols[idx] = symbol;
-        if shown && moves_pins {
-            drop_pin_selection(&mut editor.gui.selected);
-        }
-        editor.mark_dirty();
-        editor.gui.canvas_cache.clear();
-        true
-    });
-    let pins = editor.primitive().pins.len();
-    app.document_state.mark_document_dirty(path);
-    if shown && let Some(props) = app.library.symbol_props.get_mut(path) {
-        if edited.pasted {
-            props.table.checked.clear();
-        } else {
-            props.table.forget_removed(&edited.removed);
-        }
-        props.table.keep_checks_below(pins);
-    }
-    app.refresh_panel_ctx();
 }
