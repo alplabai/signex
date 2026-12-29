@@ -20,6 +20,9 @@ use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::app::state::volume_case::probe_directory_case;
 use crate::app::{FileMsg, Message, ProjectMsg, Signex};
 
+use super::open::open_document_as;
+use super::open_behind::open_behind_as;
+
 pub(crate) use crate::app::core::dir_case::FoldAnswer;
 
 impl Signex {
@@ -112,9 +115,10 @@ impl Signex {
     }
 
     /// Run an open that waited for its directory's rule. One started behind
-    /// the person's tab stays behind it (#3044).
-    pub(crate) fn reopen_deferred(&mut self, request: PathBuf) -> Task<Message> {
-        reopen_deferred(self, request)
+    /// the person's tab stays behind it (#3044). It runs as `asked_by`, who
+    /// asked for it.
+    pub(crate) fn reopen_deferred(&mut self, request: PathBuf, asked_by: Subject) -> Task<Message> {
+        reopen_deferred(self, request, asked_by)
     }
 }
 
@@ -198,7 +202,7 @@ fn handle_dir_case_probed(
         .dir_case
         .take_deferred_opens(&dir)
         .into_iter()
-        .map(|request| app.reopen_deferred(request))
+        .map(|(request, asked_by)| app.reopen_deferred(request, asked_by))
         .collect();
     for (path, asked_by) in app.document_state.dir_case.take_deferred_saves(&dir) {
         tasks.push(app.resume_deferred_save(path, asked_by));
@@ -283,16 +287,16 @@ fn report_dir_case_answer(app: &Signex, dir: &Path, answer: &CaseProbeOutcome) {
     }
 }
 
-fn reopen_deferred(app: &mut Signex, request: PathBuf) -> Task<Message> {
+fn reopen_deferred(app: &mut Signex, request: PathBuf, asked_by: Subject) -> Task<Message> {
     let behind = app.document_state.pending_opens.is_behind(&request);
     let quiet = app.document_state.pending_opens.is_quiet(&request);
     app.document_state.pending_opens.remove_untracked(&request);
     let opened = if behind {
         // A refusal is raised as the Open Failed notice in there, or only
         // logged for a command client's open (#4147).
-        app.open_document_behind(request.clone(), quiet).ok()
+        open_behind_as(app, request.clone(), quiet, &asked_by).ok()
     } else {
-        app.open_document_path(request.clone())
+        open_document_as(app, request.clone(), &asked_by)
             .map_err(|error| app.report_refused_open(&error))
             .ok()
     };

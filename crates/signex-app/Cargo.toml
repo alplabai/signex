@@ -236,6 +236,9 @@ windows-sys = { version = "0.61", features = [
     # The agent journals (#2253): the link count of a journal file and the
     # final path of an opened handle, to refuse a hard link or a swapped folder.
     "Win32_Storage_FileSystem",
+    # The person's text pointer and pointer size, read once at start
+    # (#4194, `src/chrome/text_pointer/source.rs`).
+    "Win32_System_Registry",
 ] }
 
 # NOT `[lints] workspace = true` — cargo rejects mixing inheritance with

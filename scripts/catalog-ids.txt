@@ -505,6 +505,7 @@ rules_set
 rules_set_apply
 rules_set_create
 rules_set_edit
+rules_set_unapply
 run_drc
 run_erc
 run_notebook_cells
@@ -534,6 +535,7 @@ set_board_origin
 set_board_outline
 set_board_panel
 set_board_room
+set_board_string
 set_diff_pair_width
 set_dock_panel
 set_footprint_position
@@ -556,6 +558,7 @@ set_layer_tab_names
 set_layer_visible
 set_length_group
 set_library_document_options
+set_mechanical_pair
 set_module_core
 set_net_class_rules
 set_net_drawing_policy

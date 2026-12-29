@@ -214,7 +214,9 @@ fn run_route_order(
         } else {
             LoopRemoval::default()
         };
-        let (mut commands, removed) = route_commands(board, &made.draft, &made.nets, loops);
+        // The island check reads pours as the board shows them (#4382).
+        let gaps = rules.pour_edge_gaps(board);
+        let (mut commands, removed) = route_commands(board, &made.draft, &made.nets, loops, &gaps);
         let joins: Vec<(Uuid, Uuid, u32)> = (made.joined.iter())
             .map(|(pad, net)| (pad.footprint, pad.pad, *net))
             .collect();

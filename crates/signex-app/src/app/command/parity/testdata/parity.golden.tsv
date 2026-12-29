@@ -1809,6 +1809,9 @@ rules_set_create	headless_missing_operand	needs `document`	core	none	routing
 rules_set_edit	operand_handler	run_operands: named document	core	origin,settings	handler
 rules_set_edit	refusal_needs_operands	needs_operands_reason	gui	none	routing
 rules_set_edit	headless_missing_operand	needs `document`	core	none	routing
+rules_set_unapply	operand_handler	run_operands: named document	core	origin,settings	handler
+rules_set_unapply	refusal_needs_operands	needs_operands_reason	gui	none	routing
+rules_set_unapply	headless_missing_operand	needs `document`	core	none	routing
 run_drc	bridge	Pcb(DrcRequested)	core	active document,settings	handler
 run_drc	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin,settings	handler
 run_drc	in_window_rewrite	document_window	gui	window	routing
@@ -1919,6 +1922,10 @@ set_board_room	operand_handler	run_operands: named document	core	origin	handler
 set_board_room	refusal_needs	Pcb	core	active document,window	routing
 set_board_room	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_board_room	headless_missing_operand	needs `document`	core	none	routing
+set_board_string	operand_handler	run_operands: named document	core	origin	handler
+set_board_string	refusal_needs	Pcb	core	active document,window	routing
+set_board_string	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_board_string	headless_missing_operand	needs `document`	core	none	routing
 set_diff_pair_width	operand_handler	run_operands: named document	core	selection,origin	handler
 set_diff_pair_width	refusal_needs	Pcb	core	active document,window	routing
 set_diff_pair_width	refusal_needs_operands	needs_operands_reason	gui	none	routing
@@ -1998,6 +2005,10 @@ set_length_group	headless_missing_operand	needs `document`	core	none	routing
 set_library_document_options	operand_handler	run_operands: active-tab gate unless a document is named	gui	none	handler
 set_library_document_options	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_library_document_options	headless_missing_operand	needs `library`	gui	none	routing
+set_mechanical_pair	operand_handler	run_operands: named document	core	origin	handler
+set_mechanical_pair	refusal_needs	Pcb	core	active document,window	routing
+set_mechanical_pair	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_mechanical_pair	headless_missing_operand	needs `document`	core	none	routing
 set_module_core	operand_handler	run_operands: named document	core	origin	handler
 set_module_core	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_module_core	headless_missing_operand	needs `document`	core	none	routing

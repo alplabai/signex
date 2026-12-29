@@ -107,7 +107,7 @@ fn drop_closed_loose_sheets(app: &mut Signex) {
                 || docs.document_saves.waits_for_bind(path)
                 || docs.document_saves.is_saving(path);
             let is_done = !is_held || docs.project_owning(path).is_some();
-            is_done && !is_written_into_beside(app, path)
+            is_done && !is_written_into_beside(app, path) && !is_read_beside(app, path)
         })
         .cloned()
         .collect();
@@ -124,6 +124,15 @@ fn is_written_into_beside(app: &Signex, path: &Path) -> bool {
     copy.and_then(|state| state.saving.as_deref())
         .and_then(|project_file| project_file.parent()?.parent())
         .is_some_and(|location| path.parent() == Some(location))
+}
+
+/// Whether a document below the folder `path` stands in is still being read:
+/// its read may be admitted under that folder (the first sheet of a project
+/// just written there), so the folder is held until the read ended.
+fn is_read_beside(app: &Signex, path: &Path) -> bool {
+    let reads = &app.document_state.pending_opens;
+    path.parent()
+        .is_some_and(|folder| reads.find_under(folder).is_some())
 }
 
 fn bind_loose_folder(app: &mut Signex, folder: StoreKey) -> Task<Message> {

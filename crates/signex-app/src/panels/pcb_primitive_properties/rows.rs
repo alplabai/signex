@@ -337,17 +337,56 @@ pub(super) fn input<'a>(
     value: Option<String>,
     look: Look<'a>,
 ) -> iced::widget::TextInput<'a, PanelMsg> {
+    input_hinted(common, field, value, None, look)
+}
+
+/// [`input`] whose empty box reads `hint` in place of the "Mixed" guess:
+/// the caller knows whether the selection differs (a value that follows a
+/// default shows the default, #4383).
+pub(super) fn input_hinted<'a>(
+    common: &PrimitiveCommon,
+    field: PrimitiveField,
+    value: Option<String>,
+    hint: Option<Label<'a>>,
+    look: Look<'a>,
+) -> iced::widget::TextInput<'a, PanelMsg> {
+    let may_mix = common.target.items.len() > 1;
+    input_with(common, field, value, hint, may_mix, look)
+}
+
+/// [`input`] that reads "Mixed" when blank only if `may_mix`: for a value
+/// whose blank the items share (pours that follow the edge rule, #4380).
+fn input_mixing<'a>(
+    common: &PrimitiveCommon,
+    field: PrimitiveField,
+    value: Option<String>,
+    may_mix: bool,
+    look: Look<'a>,
+) -> iced::widget::TextInput<'a, PanelMsg> {
+    input_with(common, field, value, None, may_mix, look)
+}
+
+/// The value input both [`input_hinted`] and [`input_mixing`] build: blank,
+/// it reads `hint`, else "Mixed" when `may_mix`.
+fn input_with<'a>(
+    common: &PrimitiveCommon,
+    field: PrimitiveField,
+    value: Option<String>,
+    hint: Option<Label<'a>>,
+    may_mix: bool,
+    look: Look<'a>,
+) -> iced::widget::TextInput<'a, PanelMsg> {
     let shown = common
         .drafts
         .get(&field)
         .cloned()
         .or(value)
         .unwrap_or_default();
-    let is_mixed = shown.is_empty() && common.target.items.len() > 1;
-    let placeholder = if is_mixed {
-        Label::from(look.t(signex_i18n::ids::PCB_PRIM_MIXED))
-    } else {
-        Label::from(UserText::new(String::new()))
+    let is_mixed = hint.is_none() && shown.is_empty() && may_mix;
+    let placeholder = match hint {
+        Some(hint) => hint,
+        None if is_mixed => Label::from(look.t(signex_i18n::ids::PCB_PRIM_MIXED)),
+        None => Label::from(UserText::new(String::new())),
     };
     let mut input = text_input(placeholder, shown)
         .size(TS.body)
@@ -386,6 +425,21 @@ pub(super) fn mm_field<'a>(
     look: Look<'a>,
 ) -> Element<'a, PanelMsg> {
     field(common, id, value.map(format_number), None, look)
+}
+
+/// A length field in mm the items may leave unset (#4380): blank when
+/// none sets it, "Mixed" only when they differ.
+pub(super) fn optional_mm_field<'a>(
+    common: &PrimitiveCommon,
+    id: PrimitiveField,
+    value: Option<Option<f64>>,
+    look: Look<'a>,
+) -> Element<'a, PanelMsg> {
+    let may_mix = value.is_none() && common.target.items.len() > 1;
+    let shown = value.flatten().map(format_number);
+    (input_mixing(common, id, shown, may_mix, look))
+        .style(form_look::text_input_style)
+        .boxed()
 }
 
 /// Two fields side by side, X then Y.

@@ -4,7 +4,8 @@
 
 use std::sync::Arc;
 
-use crate::region::{Polygon as Area, chord_sag, offset};
+use crate::rect::RectNm;
+use crate::region::{Polygon as Area, chord_sag, intersection, normalised, offset};
 use crate::shape::orientation;
 use crate::shape_overlap::inside_convex;
 use crate::units::PointNm;
@@ -35,28 +36,58 @@ pub(crate) fn polygon_covering_ring(ring: &[PointNm], radius: i64) -> Vec<PointN
         .unwrap_or_else(|| ring.to_vec())
 }
 
-/// The convex pieces of a simple counter-clockwise ring: the ring itself
-/// when it is convex, else the triangles of an ear clipping. Integer nm,
-/// so the pieces cover the ring exactly. Empty for a ring with no area.
+/// The convex pieces of a counter-clockwise ring: the ring itself when it
+/// is convex, else the triangles of an ear clipping. Integer nm, so the
+/// pieces cover the ring exactly. Empty for a ring with no area. A ring
+/// that touches itself (a filled logo's window joined to its outline by a
+/// bridge) is first cut into simple pieces, see [`bridged_pieces`].
 pub(crate) fn convex_pieces(ring: &[PointNm]) -> Vec<Vec<PointNm>> {
-    let mut pts: Vec<PointNm> = ring.to_vec();
-    pts.dedup();
-    if pts.len() > 1 && pts.first() == pts.last() {
-        pts.pop();
-    }
-    drop_straight_corners(&mut pts);
+    let pts = cleaned(ring);
     if pts.len() < 3 {
         return Vec::new();
     }
     if is_convex(&pts) {
         return vec![pts];
     }
-    let mut pieces = Vec::with_capacity(pts.len() - 2);
+    if !has_repeated_corner(&pts) {
+        let (pieces, every_ear) = ear_clipped(pts.clone());
+        if every_ear {
+            return pieces;
+        }
+    }
+    bridged_pieces(&pts).unwrap_or_else(|| ear_clipped(pts).0)
+}
+
+/// `ring` without repeated corners, a repeated closing corner or corners
+/// that lie straight between their neighbours.
+fn cleaned(ring: &[PointNm]) -> Vec<PointNm> {
+    let mut pts: Vec<PointNm> = ring.to_vec();
+    pts.dedup();
+    if pts.len() > 1 && pts.first() == pts.last() {
+        pts.pop();
+    }
+    drop_straight_corners(&mut pts);
+    pts
+}
+
+/// Whether a corner of the ring comes twice: the ring touches itself there.
+fn has_repeated_corner(pts: &[PointNm]) -> bool {
+    let mut sorted = pts.to_vec();
+    sorted.sort_unstable();
+    sorted.windows(2).any(|w| w[0] == w[1])
+}
+
+/// The triangles of an ear clipping of a counter-clockwise ring with no
+/// straight corners, and whether every corner found an ear. Only a ring
+/// that touches itself runs out of ears; the rest is then kept whole, the
+/// last piece, rather than lose its area.
+fn ear_clipped(mut pts: Vec<PointNm>) -> (Vec<Vec<PointNm>>, bool) {
+    let mut pieces = Vec::with_capacity(pts.len().saturating_sub(2));
+    let mut every_ear = true;
     while pts.len() > 3 {
         let n = pts.len();
         let Some(i) = (0..n).find(|&i| is_ear(&pts, i)) else {
-            // Only a ring that touches itself has no ear: keep the rest
-            // whole rather than lose copper.
+            every_ear = false;
             break;
         };
         pieces.push(vec![pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n]]);
@@ -66,7 +97,57 @@ pub(crate) fn convex_pieces(ring: &[PointNm]) -> Vec<Vec<PointNm>> {
     if pts.len() >= 3 {
         pieces.push(pts);
     }
-    pieces
+    (pieces, every_ear)
+}
+
+/// The convex pieces of a ring that touches itself. The area it encloses
+/// (non-zero rule, so a bridge walked both ways encloses nothing) is read
+/// as outlines with holes; each area with a hole is cut in two by an
+/// upright line through the hole's middle, which opens that hole into a
+/// notch, until no area has a hole. The simple outlines left are ear
+/// clipped. `None` when a hole is too thin to cut through.
+fn bridged_pieces(pts: &[PointNm]) -> Option<Vec<Vec<PointNm>>> {
+    let mut todo = normalised(vec![Area::new(pts.to_vec(), Vec::new())]);
+    let mut simple: Vec<Vec<PointNm>> = Vec::new();
+    // Each cut opens at least one hole; the bound only guards the loop.
+    let mut cuts_left = 4 * todo.iter().map(|a| a.holes.len() + 1).sum::<usize>();
+    while let Some(area) = todo.pop() {
+        let Some(hole) = area.holes.first() else {
+            simple.push(area.outer);
+            continue;
+        };
+        let (hole_box, outer_box) = (
+            RectNm::bounding(hole.iter().copied())?,
+            RectNm::bounding(area.outer.iter().copied())?.inflate(1),
+        );
+        let x = hole_box.min.x + (hole_box.max.x - hole_box.min.x) / 2;
+        if x <= hole_box.min.x || cuts_left == 0 {
+            return None;
+        }
+        cuts_left -= 1;
+        let side = |from: i64, to: i64| {
+            let (lo, hi) = (outer_box.min.y, outer_box.max.y);
+            let corners = [(from, lo), (to, lo), (to, hi), (from, hi)];
+            let ring = corners.map(|(cx, cy)| PointNm::new(cx, cy)).to_vec();
+            Area::new(ring, Vec::new())
+        };
+        let whole = [area];
+        todo.extend(intersection(&whole, &[side(outer_box.min.x, x)]));
+        todo.extend(intersection(&whole, &[side(x, outer_box.max.x)]));
+    }
+    let mut pieces = Vec::new();
+    for outer in simple {
+        let pts = cleaned(&ccw_ring(outer));
+        if pts.len() < 3 {
+            continue;
+        }
+        if is_convex(&pts) {
+            pieces.push(pts);
+        } else {
+            pieces.extend(ear_clipped(pts).0);
+        }
+    }
+    Some(pieces)
 }
 
 /// Remove corners that lie straight between their neighbours.

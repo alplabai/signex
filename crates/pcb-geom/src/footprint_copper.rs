@@ -12,11 +12,10 @@ use uuid::Uuid;
 
 use crate::copper::{CopperItem, layer_mask, pad_layers, pad_pieces};
 use crate::drawn_copper::{DrawnCopperFault, pen_strokes};
-use crate::graphic::{GraphicShape, PlacedGraphic, footprint_graphic_placement, is_polygon_token};
+use crate::graphic::{GraphicShape, footprint_graphic_placement, is_polygon_token, solid_area};
 use crate::graphic_index::copper_graphic_strokes;
 use crate::index::ItemRef;
 use crate::shape::Shape;
-use crate::shape_polygon::ccw_ring;
 use crate::stroke_font::text_strokes;
 
 /// The `graphic_type` tokens a footprint drawing on copper can be, besides
@@ -168,27 +167,6 @@ pub fn footprint_graphic_copper(
     let mut shapes = copper_graphic_strokes(&placed);
     shapes.extend(solid_area(&placed));
     Ok(shapes)
-}
-
-/// The area a solid drawing covers besides its stroke, as the Gerber fills
-/// it: a circle as a disc out to the stroke's outer edge, a rectangle or a
-/// polygon of three points or more as its outline grown by half the stroke.
-fn solid_area(placed: &PlacedGraphic) -> Option<Shape> {
-    if !placed.filled {
-        return None;
-    }
-    let half = placed.width / 2;
-    match &placed.shape {
-        GraphicShape::Circle { center, radius } => Some(Shape::Disc {
-            center: *center,
-            radius: radius + half,
-        }),
-        GraphicShape::Polygon { points } if points.len() >= 3 => Some(Shape::Polygon {
-            ring: ccw_ring(points.clone()),
-            radius: half,
-        }),
-        _ => None,
-    }
 }
 
 /// The net of the first pad of `footprint`, in pad order, whose copper on

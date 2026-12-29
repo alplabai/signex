@@ -98,6 +98,7 @@ fn pour(n: u128, shelved: bool, unfilled: bool) -> Zone {
         min_island_area: 0.0,
         neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved,
         unfilled,
         corners: Default::default(),
@@ -184,9 +185,11 @@ fn report(violations: Vec<Violation>) -> DrcReport {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     }
 }
 

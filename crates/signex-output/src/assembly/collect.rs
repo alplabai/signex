@@ -80,6 +80,24 @@ fn board_drawings(
         }
     }
     for text in board.texts.iter().filter(|t| wanted(&t.layer)) {
+        // TrueType glyphs and an inverted box are filled areas (#4383).
+        let drawn = match pcb_geom::board_text_ink(text) {
+            Ok(drawn) => drawn,
+            // Refused: nothing drawn, never stroke text in its place.
+            Err(_) => continue,
+        };
+        if let pcb_geom::BoardTextInk::Filled(areas) = drawn {
+            for area in areas {
+                let ring = |points: Vec<pcb_geom::PointNm>| -> Vec<Point> {
+                    points.into_iter().map(|p| p.to_mm()).collect()
+                };
+                let rings = std::iter::once(ring(area.outer))
+                    .chain(area.holes.into_iter().map(ring))
+                    .collect();
+                out.push(AssemblyMark::Fill { rings, ink });
+            }
+            continue;
+        }
         if let Ok(placement) = pcb_geom::board_text_placement(text) {
             out.push(AssemblyMark::Text {
                 at: placement.anchor.to_mm(),

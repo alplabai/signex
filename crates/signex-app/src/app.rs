@@ -405,6 +405,9 @@ impl Signex {
         // D9).
         self.readmit_owed_solves_before(&message);
         let mut tasks = vec![self.dispatch_update(message)];
+        // The 3D view's pour edge gaps follow the board and its rules here,
+        // never in the view (#4382).
+        self.sync_board_3d_edge_gaps();
         if self.ui_state.command_replay.leave_update() {
             self.expire_replay_pending();
         }
@@ -543,6 +546,9 @@ impl Signex {
         }
         // The admission lines this message's decisions left (ADR-0008 D7).
         tasks.push(self.start_admission_lines());
+        // Board strings in a project font get their glyphs first, so the
+        // board job below works on the copper they draw (#4383).
+        tasks.push(self.sync_board_glyphs());
         // The board in view owes its fills and ratsnest: worked out off
         // this thread, one job per board revision (#3971).
         tasks.push(self.sync_board_work());

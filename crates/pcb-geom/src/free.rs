@@ -116,30 +116,21 @@ pub fn text_shape(text: &BoardText) -> Result<Shape, GeomError> {
     if !text.rotation.is_finite() {
         return Err(GeomError::Unrepresentable("text.rotation"));
     }
-    let height = if text.font_size.is_finite() && text.font_size > 0.0 {
-        text.font_size
+    let height = signex_types::pcb_text_face::board_text_size_mm(text.font_size);
+    let chars = text.text.chars().count().max(1) as f64;
+    // A string in its TrueType face is as wide as its glyphs; an inverted
+    // one fills its box, margin and all (#4383).
+    let width = (text.glyphs()).map_or(height * GLYPH_ADVANCE * chars, |g| g.width_mm);
+    let margin = if text.face.inverted {
+        2.0 * text.face.inverted_margin_mm(height)
     } else {
-        signex_types::pcb::PCB_DEFAULT_TEXT_SIZE_MM
+        0.0
     };
-    text_box_at(
-        text.position,
-        height,
-        text.text.chars().count(),
-        text.rotation,
-    )
-}
-
-fn text_box_at(
-    center: signex_types::pcb::Point,
-    height: f64,
-    chars: usize,
-    rotation_deg: f64,
-) -> Result<Shape, GeomError> {
     text_box(
-        center,
-        height * GLYPH_ADVANCE * chars.max(1) as f64,
-        height,
-        rotation_deg,
+        text.position,
+        width + margin,
+        height + margin,
+        text.rotation,
     )
 }
 

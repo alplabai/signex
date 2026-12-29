@@ -503,6 +503,7 @@ rules_set	-	4e7c417219dca1bf
 rules_set_apply	-	4e7c417219dca1bf
 rules_set_create	-	4e7c417219dca1bf
 rules_set_edit	-	4e7c417219dca1bf
+rules_set_unapply	-	4e7c417219dca1bf
 run_drc	Pcb	119d310e454dd5e4
 run_erc	Sheets	dbabab24e3cbbb45
 run_notebook_cells	-	f2929686b07ef725
@@ -532,6 +533,7 @@ set_board_origin	EditablePcb	22ecd9f10a206528
 set_board_outline	Pcb	0cb63c9a2aad9cbf
 set_board_panel	Pcb	0cb63c9a2aad9cbf
 set_board_room	Pcb	0cb63c9a2aad9cbf
+set_board_string	Pcb	0cb63c9a2aad9cbf
 set_diff_pair_width	Pcb	0cb63c9a2aad9cbf
 set_dock_panel	-	f2929686b07ef725
 set_footprint_position	Pcb	0cb63c9a2aad9cbf
@@ -554,6 +556,7 @@ set_layer_tab_names	Pcb	119d310e454dd5e4
 set_layer_visible	Pcb	119d310e454dd5e4
 set_length_group	Pcb	0cb63c9a2aad9cbf
 set_library_document_options	-	f2929686b07ef725
+set_mechanical_pair	Pcb	0cb63c9a2aad9cbf
 set_module_core	-	4e7c417219dca1bf
 set_net_class_rules	-	4e7c417219dca1bf
 set_net_drawing_policy	-	4e7c417219dca1bf

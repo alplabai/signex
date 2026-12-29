@@ -1,4 +1,5 @@
 mod caps;
+mod eval_stack;
 mod expr_parser;
 mod functions;
 mod resolver;

@@ -7,11 +7,13 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_commands::admission::Subject;
+
 use super::*;
 use crate::app::state::ErrorNotice;
 use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
 use crate::library::refresh::{RefreshFollowUp, refresh_task};
-use crate::library::stock_copy::job::{StockCopyJob, StockCopyOutcome, StockSource};
+use crate::library::stock_copy::job::{OlderCopy, StockCopyJob, StockCopyOutcome, StockSource};
 use crate::library::stock_copy::{CopyTarget, StockCopyMsg, StockCopyState, StockPrimitiveKind};
 
 impl Signex {
@@ -22,8 +24,9 @@ impl Signex {
         &mut self,
         path: PathBuf,
         kind: StockPrimitiveKind,
+        asked_by: &Subject,
     ) -> Task<Message> {
-        request_stock_copy(self, path, kind)
+        request_stock_copy(self, path, kind, asked_by)
     }
 
     pub(super) fn handle_stock_copy(&mut self, msg: StockCopyMsg) -> Task<Message> {
@@ -61,8 +64,13 @@ impl Signex {
     }
 }
 
-fn request_stock_copy(app: &mut Signex, path: PathBuf, kind: StockPrimitiveKind) -> Task<Message> {
-    if app.library.stock_copies_in_flight.contains(&path) {
+fn request_stock_copy(
+    app: &mut Signex,
+    path: PathBuf,
+    kind: StockPrimitiveKind,
+    asked_by: &Subject,
+) -> Task<Message> {
+    if app.library.stock_copies_in_flight.contains_key(&path) {
         return Task::none();
     }
     if let Some(open) = &app.library.stock_copy {
@@ -80,6 +88,8 @@ fn request_stock_copy(app: &mut Signex, path: PathBuf, kind: StockPrimitiveKind)
     }
     if let Some(target) = app.library.usable_stock_copy_target() {
         let target = target.to_path_buf();
+        let in_flight = &mut app.library.stock_copies_in_flight;
+        in_flight.insert(path.clone(), asked_by.clone());
         return app.start_stock_copy(
             path.clone(),
             StockSource::File(path),
@@ -198,7 +208,7 @@ fn copy_again(app: &mut Signex, copy_path: PathBuf) -> Task<Message> {
         );
         return Task::none();
     };
-    if app.library.stock_copies_in_flight.contains(&copy_path) {
+    if app.library.stock_copies_in_flight.contains_key(&copy_path) {
         return Task::none();
     }
     app.start_stock_copy(
@@ -218,13 +228,19 @@ fn start_stock_copy(
     target: CopyTarget,
     copy_again: bool,
 ) -> Task<Message> {
+    // Set already when the open that wants the copy came from someone else
+    // than who runs now (`request_stock_copy`).
+    let running = app.command_subject();
+    let in_flight = &mut app.library.stock_copies_in_flight;
+    let asked_by = in_flight.entry(key.clone()).or_insert(running).clone();
     let source_library_dir = source_library_dir(app, &source);
     let library = match &target {
         CopyTarget::Existing(path) | CopyTarget::New(path) => path.clone(),
     };
-    let permit = match app.admit_library_write(&library, app.command_subject()) {
+    let permit = match app.admit_library_write(&library, asked_by) {
         Ok(permit) => permit,
         Err(error) => {
+            app.library.stock_copies_in_flight.remove(&key);
             show_copy_failure(app, &key, &library, &error);
             return Task::none();
         }
@@ -242,12 +258,12 @@ fn start_stock_copy(
         library_fold: app.listed_path_fold(&library),
         now: chrono::Utc::now(),
     };
-    app.library.stock_copies_in_flight.insert(key.clone());
     let failed = StockCopyOutcome {
         source: key,
         library,
         created_library: false,
         reused: false,
+        older_copy: None,
         result: Err("the copy worker stopped before it finished".to_string()),
         registered_global: None,
     };
@@ -268,7 +284,9 @@ fn start_stock_copy(
 }
 
 fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Message> {
-    app.library.stock_copies_in_flight.remove(&outcome.source);
+    let in_flight = &mut app.library.stock_copies_in_flight;
+    let asked_by = in_flight.remove(&outcome.source);
+    let asked_by = asked_by.unwrap_or_else(|| app.command_subject());
     let mut tasks = Vec::new();
     // A library this copy created is recorded as global so it is
     // mounted again at the next start, whether or not the copy worked.
@@ -310,6 +328,10 @@ fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Messag
             copy_path.display()
         ));
     }
+    if let Some(older) = &outcome.older_copy {
+        // Kept whole: the line names two paths, past a log record's cut.
+        crate::diagnostics::log_worded_info(older_copy_line(older, &copy_path));
+    }
     if app.library.stock_copy_target.as_deref() != Some(outcome.library.as_path()) {
         app.library.stock_copy_target = Some(outcome.library.clone());
         let remembered = outcome.library.clone();
@@ -325,8 +347,20 @@ fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Messag
             RefreshFollowUp::Nothing,
         ));
     }
-    tasks.push(app.handle_open_primitive(copy_path));
+    tasks.push(app.handle_open_primitive_from(copy_path, false, &asked_by));
     Task::batch(tasks)
+}
+
+/// The Messages line for a new copy made because the library's copy was
+/// older than the stock footprint (#4249); the old copy is left as it is.
+fn older_copy_line(older: &OlderCopy, new_copy: &Path) -> String {
+    format!(
+        "Your copy {} is at version {}, older than the stock footprint ({}). Made a new copy, {}; the old copy is left as it is.",
+        older.path.display(),
+        older.version,
+        older.stock_version,
+        new_copy.display()
+    )
 }
 
 fn source_library_dir(app: &Signex, source: &StockSource) -> PathBuf {

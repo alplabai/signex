@@ -28,8 +28,12 @@ mod modals;
 mod net_hover;
 mod notebook_origin;
 mod orientation;
+// The legend keeps clear of the zoom pill and Home (#4191).
+pub(super) use orientation::cluster_rects as zoom_cluster_rects;
+// And of the board's orientation tile (#4350).
 #[cfg(test)]
 pub(crate) use orientation::tile_glyph_insets;
+pub(super) use orientation::tile_size_of as orientation_tile_size;
 pub(crate) use orientation::{footprint_axis_tile, footprint_axis_tile_width};
 mod palette;
 #[cfg(test)]

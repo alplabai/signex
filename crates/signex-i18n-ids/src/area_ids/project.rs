@@ -359,6 +359,12 @@ define_ids! {
     VARIANT_COMMAND_NOT_REPEATED = "variant-command-not-repeated";
     VARIANT_COMMAND_ALTERNATE_NEEDS_MPN = "variant-command-alternate-needs-mpn";
     VARIANT_COMMAND_NO_COPY_NAME = "variant-command-no-copy-name";
+    // #4221: sheets the parts read could not take.
+    VARIANT_SHEETS_UNREAD = "variant-sheets-unread";
+    VARIANT_SHEETS_UNREAD_LISTED = "variant-sheets-unread-listed";
+    VARIANT_SHEET_UNREADABLE = "variant-sheet-unreadable";
+    VARIANT_SHEET_MISSING = "variant-sheet-missing";
+    VARIANT_SHEET_REFUSED = "variant-sheet-refused";
     // A part changed in one variant from the canvas (mockup rows 208, 209).
     VARIANT_EDIT_ALTERNATE_TITLE = "variant-edit-alternate-title";
     VARIANT_EDIT_WHERE = "variant-edit-where";

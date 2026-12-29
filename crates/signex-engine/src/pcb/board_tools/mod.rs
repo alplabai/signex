@@ -31,7 +31,10 @@ pub use pad_rings::{
     unused_pad_shapes_preview,
 };
 pub(crate) use ring_live::restore_touched_rings;
-pub use stitch::{DEFAULT_STITCH_PITCH_MM, StitchArea, default_stitch_pitch_mm, stitch_vias};
+pub use stitch::{
+    DEFAULT_STITCH_PITCH_MM, StitchArea, default_stitch_pitch_mm, stitch_vias,
+    stitch_vias_keeping_edges,
+};
 pub use teardrop::{add_teardrops, remove_teardrops};
 
 use super::command::BoardCommand;

@@ -74,12 +74,22 @@ fn a_click_adds_the_footprint_at_the_point_with_the_next_designator_in_one_step(
 fn turns_and_the_flip_shape_what_lands() {
     let mut part = PartToPlace::new(template("TopCopper"), "D", "").unwrap();
     part.rotate(1);
-    let fp = part.footprint_at(Uuid::from_u128(9), Point::new(0.0, 0.0), "D1");
+    let fp = part.footprint_at(
+        Uuid::from_u128(9),
+        Point::new(0.0, 0.0),
+        "D1",
+        &Default::default(),
+    );
     assert_eq!((fp.rotation, fp.layer.as_str()), (90.0, "TopCopper"));
     part.rotate(-2);
     part.flip();
     assert!(part.is_bottom());
-    let fp = part.footprint_at(Uuid::from_u128(9), Point::new(0.0, 0.0), "D1");
+    let fp = part.footprint_at(
+        Uuid::from_u128(9),
+        Point::new(0.0, 0.0),
+        "D1",
+        &Default::default(),
+    );
     // A flip mirrors the turn: 270° on top reads 90° on the bottom.
     assert_eq!((fp.rotation, fp.layer.as_str()), (90.0, "BottomCopper"));
     assert!(fp.pads.iter().all(|p| p.layers == ["BottomCopper"]));

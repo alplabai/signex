@@ -58,10 +58,6 @@ pub(crate) enum Effect {
     /// Read the whole document at a key.
     ReadDocument(StoreKey),
     /// Read the one file a person picked, in a folder no root is bound for.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "slice 5b's open route issues it first")
-    )]
     ReadPickedFile(StoreKey),
     /// List what one folder holds.
     ListFolder(StoreKey),

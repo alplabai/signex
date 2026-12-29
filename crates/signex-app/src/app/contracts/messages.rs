@@ -150,6 +150,9 @@ pub enum WindowMsg {
     DetachedPanelDockBackPressed(iced::window::Id),
     /// The full-window extension surface (#3070): enter and leave.
     FullWindow(crate::app::FullWindowMsg),
+    /// The text pointer on Windows (#4194): the start-up setting read and
+    /// the cursors made for it.
+    TextPointer(crate::chrome::text_pointer::TextPointerMsg),
 }
 
 /// Command-palette message family (ADR-0001 D3). Namespaced under

@@ -381,6 +381,7 @@ signex_standard	hint	-	-	set_diff_pair_width
 signex_standard	hint	-	-	length_matching
 signex_standard	hint	-	-	set_length_group
 signex_standard	hint	-	-	remove_length_group
+signex_standard	hint	-	-	set_mechanical_pair
 signex_standard	hint	-	-	set_via_span
 signex_standard	hint	-	-	stitch_vias
 signex_standard	hint	-	-	add_teardrops
@@ -425,6 +426,7 @@ signex_standard	hint	-	-	place_board_rectangle
 signex_standard	hint	-	-	place_board_text_frame
 signex_standard	hint	-	-	add_board_graphic
 signex_standard	hint	-	-	set_board_graphic
+signex_standard	hint	-	-	set_board_string
 signex_standard	hint	-	-	set_footprint_text
 signex_standard	hint	-	-	import_dxf
 signex_standard	hint	-	-	import_dxf_outline
@@ -502,6 +504,7 @@ signex_standard	hint	-	-	rules_matrix_set
 signex_standard	hint	-	-	rules_set_create
 signex_standard	hint	-	-	rules_set_edit
 signex_standard	hint	-	-	rules_set_apply
+signex_standard	hint	-	-	rules_set_unapply
 signex_standard	hint	-	-	rules_preset_diff
 signex_standard	hint	-	-	rules_preset_apply
 signex_standard	hint	-	-	update_pcb_from_schematic
@@ -1176,6 +1179,7 @@ classic	hint	-	-	set_diff_pair_width
 classic	hint	-	-	length_matching
 classic	hint	-	-	set_length_group
 classic	hint	-	-	remove_length_group
+classic	hint	-	-	set_mechanical_pair
 classic	hint	-	-	set_via_span
 classic	hint	-	-	stitch_vias
 classic	hint	-	-	add_teardrops
@@ -1220,6 +1224,7 @@ classic	hint	-	-	place_board_rectangle
 classic	hint	-	-	place_board_text_frame
 classic	hint	-	-	add_board_graphic
 classic	hint	-	-	set_board_graphic
+classic	hint	-	-	set_board_string
 classic	hint	-	-	set_footprint_text
 classic	hint	-	-	import_dxf
 classic	hint	-	-	import_dxf_outline
@@ -1297,6 +1302,7 @@ classic	hint	-	-	rules_matrix_set
 classic	hint	-	-	rules_set_create
 classic	hint	-	-	rules_set_edit
 classic	hint	-	-	rules_set_apply
+classic	hint	-	-	rules_set_unapply
 classic	hint	-	-	rules_preset_diff
 classic	hint	-	-	rules_preset_apply
 classic	hint	-	-	update_pcb_from_schematic

@@ -167,6 +167,9 @@ pcb-board-grid-origin-y = Origin Y
 pcb-board-grid-new-name = Grid { $number }
 # The undo step of a guide, grid, sheet or naming edit (#2374).
 pcb-board-options-undo = Board options
+# A change of the mechanical layer pairs left bottom parts with a drawing on
+# a layer whose partner changed (#4331); $parts lists their designators.
+pcb-board-mechanical-pairs-left = Mechanical layer pairs changed; these bottom parts keep a drawing on a layer whose partner changed: { $parts }. Check each: if its drawing is on the wrong layer, move it to the other layer of the pair it had.
 # The undo step of a layout plan change (#2942).
 pcb-board-layout-plan-undo = Layout plan
 # $why says why a board option was not changed.
@@ -256,3 +259,20 @@ pcb-board-health-findings = { $count ->
 # A `layout_plan_get`, `layout_plan_set` or `layout_plan_status` run that
 # answered nothing; $why is the reason in words.
 pcb-board-layout-plan-refused = Layout plan not read or changed: { $why }
+# A board string's TrueType family is not in the project's fonts (#4383):
+# its strings are drawn in the stroke font. Said once per board and font.
+pcb-board-text-font-missing = Board strings in { $family } are drawn in the stroke font: the font is not in the project's fonts. Add it to the project's fonts to draw them in it.
+# A board string's font is in the project but drew no glyphs (#4383):
+# $cause is complex (past the bounds a string may take), lacks (the font
+# lacks the characters in $why) or unreadable, with the reader's reason in
+# $why.
+pcb-board-text-font-failed = Board string { $id } is drawn in the stroke font: { $cause ->
+    [complex] it is too complex to draw in { $family }. Shorten it.
+    [lacks] its font { $family } lacks the characters { $why }. Use a font that has them, or change the text. A character the stroke font lacks too is drawn as a box.
+   *[unreadable] its font { $family } could not be read ({ $why }). Add a file of it this build reads to the project's fonts.
+}
+pcb-board-text-ink-refused = Board string { $id } is not drawn: { $cause ->
+    [margin] its inverted margin is out of bounds (0 to 100 mm). Set its Margin again.
+    [extent] it reaches past the board's coordinate range (1 km from the origin). Move it or make it smaller.
+   *[geometry] its shape cannot be worked out ({ $why }).
+}

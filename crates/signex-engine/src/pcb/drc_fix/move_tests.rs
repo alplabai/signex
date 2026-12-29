@@ -164,8 +164,59 @@ fn a_board_string_on_a_pad_moves_clear_of_it() {
     );
 }
 
+/// #4326: a filled silkscreen block over a whole pad, its outline 1 mm
+/// clear of it: the fix measures its area as the check does, so it moves
+/// the block clear instead of finding the outline already clear.
+#[test]
+fn a_filled_silk_block_over_a_pad_moves_clear_of_it() {
+    let block = json!({
+        "uuid": Uuid::from_u128(42), "graphic_type": "rect", "layer": "TopSilkscreen",
+        "width": 0.1, "start": {"x": -1.5, "y": -1.5}, "end": {"x": 1.5, "y": 1.5},
+        "filled": true
+    });
+    let before = board(json!({
+        "footprints": [part(31, (0.0, 0.0), smd_pad(32))],
+        "graphics": [block],
+    }));
+    let rules = rules(&before, vec![Limit::MinSilkToPad(200_000)]);
+    assert_eq!(
+        signex_drc::run(&before, &rules).count(ViolationKind::SilkToPad),
+        1
+    );
+    let run = fix_every(&before, &rules, FixRule::SilkToPad);
+    assert_clean_fix(&before, &rules, &run);
+}
+
 fn rules_with(board: &signex_types::pcb::PcbBoard, silk_to_pad: i64) -> signex_drc::DrcRules {
     rules(board, vec![Limit::MinSilkToPad(silk_to_pad)])
+}
+
+/// An inverted string's printed box is wider than its glyph box: only the
+/// box's end is too near the pad, and the string moves along its line (#4383).
+#[test]
+fn an_inverted_strings_box_near_a_pad_moves_clear_of_it() {
+    let label = json!({
+        "uuid": Uuid::from_u128(41), "text": "SIGNEX1234",
+        "position": {"x": -4.0, "y": 0.0},
+        "layer": "TopSilkscreen", "font_size": 1.0, "rotation": 0.0
+    });
+    let mut before = board(json!({
+        "footprints": [part(31, (0.0, 0.0), smd_pad(32))],
+        "texts": [label],
+    }));
+    before.texts[0].face.inverted = true;
+    let rules = rules(&before, vec![Limit::MinSilkToPad(200_000)]);
+    assert_eq!(
+        signex_drc::run(&before, &rules).count(ViolationKind::SilkToPad),
+        1
+    );
+    let run = fix_every(&before, &rules, FixRule::SilkToPad);
+    assert_clean_fix(&before, &rules, &run);
+    let moved = run.board.texts[0].position;
+    assert!(
+        moved.x < -4.4 && moved.y.abs() < 0.05,
+        "leftward: {moved:?}"
+    );
 }
 
 /// A part's own silkscreen over its pad is the footprint's to change: the

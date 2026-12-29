@@ -52,6 +52,7 @@ pub const SESSION_WIDE: &[&str] = &[
     "rules_set_create",
     "rules_set_edit",
     "rules_set_apply",
+    "rules_set_unapply",
     "rules_preset_apply",
     // Net classes and their rules.
     "add_net_class",

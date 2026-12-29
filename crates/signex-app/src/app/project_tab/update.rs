@@ -145,6 +145,7 @@ impl Signex {
         let pages_before = project.data.sheet_order();
         let rules_before = project.data.rules.clone();
         let requirements_before = project.data.requirements.clone();
+        let fonts_before = project.data.project_fonts_raw().cloned();
         let moved = history.is_some_and(|history| {
             if undo {
                 history.undo(&mut project.data)
@@ -157,6 +158,7 @@ impl Signex {
             || project.data.sheet_order() != pages_before;
         // A fab tier step (#2311) puts the rules back too.
         let rules_moved = project.data.rules != rules_before;
+        let fonts_moved = project.data.project_fonts_raw() != fonts_before.as_ref();
         // The boxes show the stored values again.
         if let Some(tab) = tab {
             tab.clear_drafts();
@@ -168,6 +170,10 @@ impl Signex {
         if moved {
             // Dirty unless the step landed back on the saved state.
             document.sync_project_history_dirty(project_id, true);
+            // A step of the font list reads the files, as the edit did (#4383).
+            if fonts_moved {
+                document.owe_font_read(project_id);
+            }
             if rules_moved {
                 self.invalidate_pending_profile_update();
             }
@@ -509,7 +515,8 @@ fn apply_project_tab_message(app: &mut Signex, msg: ProjectTabMsg) {
             generation,
             epoch,
             parts,
-        } => app.install_variant_parts(project_id, generation, epoch, parts),
+            unread,
+        } => app.install_variant_parts(project_id, generation, epoch, parts, unread),
         ProjectTabMsg::LibraryMoved {
             project_id,
             path,

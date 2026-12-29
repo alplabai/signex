@@ -482,6 +482,24 @@ variant-command-bad-scope = The scope is part or channels.
 variant-command-not-repeated = { $designator } is not on a repeated sheet, so it has no other channels.
 variant-command-alternate-needs-mpn = An alternate part needs its part number (mpn).
 variant-command-no-copy-name = The project has no free name for the copy; name it with value.
+# An edit of the whole parts list while some sheets could not be read
+# (#4221): nothing is changed. $sheets is the variant-sheet-* items joined.
+variant-sheets-unread = Nothing was changed: { $edit ->
+    [duplicate] Duplicate variant
+   *[channels] an edit of every channel
+} needs the parts of every sheet, and { $count ->
+    [one] one sheet
+   *[other] { $count } sheets
+} could not be read: { $sheets }
+# The Variant Manager's line while some sheets could not be read (#4221).
+variant-sheets-unread-listed = { $count ->
+    [one] The parts of one sheet are not listed, because it could not be read: { $sheets }
+   *[other] The parts of { $count } sheets are not listed, because they could not be read: { $sheets }
+}
+# One unread sheet of those lists.
+variant-sheet-unreadable = { $path } { $why }
+variant-sheet-missing = { $path } is not there
+variant-sheet-refused = { $reference } (placed by { $parent }) is outside its folder, so it is not read
 # The Alternate part picker (mockup row 208). $part is the part as the canvas
 # names it (CH1_C22 on a channel tab), $variant the active variant, $sheet
 # the sheet's file and $channel the channel tab shown.
@@ -646,7 +664,7 @@ project-fonts-used-texts = { $count ->
     [one] 1 text
    *[other] { $count } texts
 }
-# A family no default names and no sheet text is drawn in.
+# A family no default names and no sheet text or board string is drawn in.
 project-fonts-unused = Not used
 # The file count under a family's name.
 project-fonts-files = { $count ->
@@ -786,9 +804,9 @@ project-cross-refs-index-failed = the project's net index could not be built: { 
 project-fonts-board-default = Board default
 project-fonts-use-for-board-text = Use for board text
 project-fonts-clear-board-default = Clear board default
-# $family is the board text font. Board strings are still drawn with the
-# built-in stroke font; only the project setting is stored.
-project-fonts-board-default-note = New board text font: { $family }. Board strings are drawn with the built-in stroke font until project fonts reach the board.
+# $family is the board text font. A board string is drawn in its own font;
+# new strings still start in the built-in stroke font.
+project-fonts-board-default-note = Board text font: { $family }. New board strings still start in the built-in stroke font; set a string's font in its properties.
 project-fonts-board-text-font-unreadable = The project's board text font could not be read. It is kept as it is and cannot be changed.
 
 ## A font file copied into the project for an add the project then refused

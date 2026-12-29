@@ -258,6 +258,7 @@ pub(super) mod fixture {
             min_island_area: Some(0.0),
             neck_width: Some(0.0),
             remove_dead_islands: Some(false),
+            edge_clearance: Some(None),
             copper: None,
             shelved: Some(false),
             corners: Some(PourCorners::Sharp),

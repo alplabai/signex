@@ -200,6 +200,7 @@ fn apply_rules_tab_message(app: &mut Signex, msg: RulesTabMsg) {
         // would then replace.
         RulesTabMsg::SetRedefined { project_id, .. }
         | RulesTabMsg::SetApplied { project_id, .. }
+        | RulesTabMsg::SetUseRemoved { project_id, .. }
         | RulesTabMsg::PresetApplied { project_id }
             if app.rules_text_unapplied(project_id) =>
         {
@@ -214,6 +215,7 @@ fn apply_rules_tab_message(app: &mut Signex, msg: RulesTabMsg) {
         | RulesTabMsg::SetCreated { .. }
         | RulesTabMsg::SetRedefined { .. }
         | RulesTabMsg::SetApplied { .. }
+        | RulesTabMsg::SetUseRemoved { .. }
         | RulesTabMsg::PresetPicked { .. }
         | RulesTabMsg::PresetApplied { .. }
         | RulesTabMsg::PresetDismissed { .. }

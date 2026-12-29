@@ -126,7 +126,8 @@ impl Signex {
     }
 
     /// The part selected in `window` and where an edit of it applies; `None`
-    /// in Base, off a project, before a compile on a repeated sheet, or
+    /// in Base, off a project, before a compile on a repeated sheet, on
+    /// Editor while the last compile could not read a sheet (#4221), or
     /// without one placed part selected.
     fn edited_part(
         &self,
@@ -161,9 +162,18 @@ impl Signex {
                         let last = strip.tabs.last()?.channel.name.clone();
                         Some((first, last))
                     });
+                    // A compile that could not read a sheet may miss
+                    // channels' copies (#4221): only the shown copy is set,
+                    // and Editor, which sets every channel, sets none.
+                    let every = if copies.sheets_unread {
+                        Vec::new()
+                    } else {
+                        copies.all
+                    };
                     match copies.shown {
-                        Some((channel, shown)) => (shown, Some(channel), channels, copies.all),
-                        None => (first, None, channels, copies.all),
+                        Some((channel, shown)) => (shown, Some(channel), channels, every),
+                        None if copies.sheets_unread => return None,
+                        None => (first, None, channels, every),
                     }
                 }
                 None => (

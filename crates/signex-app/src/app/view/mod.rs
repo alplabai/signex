@@ -59,7 +59,8 @@ pub(in crate::app) const TAB_DRAG_THRESHOLD_PX: f32 = 6.0;
 
 impl Signex {
     /// Every window's content; covered by the busy overlay while a branch
-    /// switch's checkout runs (#3076).
+    /// switch's checkout runs (#3076). Text boxes in it, an extension's too,
+    /// show the window's text pointer (#4194).
     pub fn view(&self, window_id: iced::window::Id) -> Element<'_, Message> {
         view(self, window_id)
     }
@@ -117,7 +118,19 @@ impl Signex {
 }
 
 fn view(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
-    app.with_checkout_overlay(app.view_window(window_id))
+    let content = app.with_checkout_overlay(app.view_window(window_id));
+    with_window_text_pointer(app, window_id, content)
+}
+
+/// `content` of the window `window_id`, its text boxes showing that window's
+/// text pointer (#4194).
+pub(crate) fn with_window_text_pointer<'a>(
+    app: &Signex,
+    window_id: iced::window::Id,
+    content: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let cursor = app.ui_state.text_pointer_for(window_id);
+    crate::chrome::text_pointer::with_text_pointer(content, cursor)
 }
 
 fn view_window(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
@@ -661,6 +674,12 @@ fn view_center(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message
         ))
         .width(Length::Fill)
         .height(Length::Fill);
+        // Their group washes under the board (#4189).
+        let washes = crate::pcb_canvas::BoardMarksLayer::washes(
+            pcb_canvas,
+            app.pcb_for_window(window_id),
+            app.board_mark_layer(window_id),
+        );
         // Extension overlays above the marks, under the selection.
         let overlays = canvas(crate::pcb_canvas::BoardOverlaysLayer::new(
             pcb_canvas,
@@ -706,8 +725,11 @@ fn view_center(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message
             let tag = app.variant_corner_tag(window_id);
             let legend = app.board_canvas_legend(window_id);
             let layers = stack![
-                base,
-                content_shader,
+                crate::pcb_canvas::BoardMarksLayer::under_content(
+                    base,
+                    washes,
+                    content_shader.boxed(),
+                ),
                 texts,
                 marks,
                 overlays,
@@ -726,7 +748,13 @@ fn view_center(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message
             let tag = app.variant_corner_tag(window_id);
             let legend = app.board_canvas_legend(window_id);
             let layers = stack![
-                base, content, texts, marks, overlays, highlight, tag, legend
+                crate::pcb_canvas::BoardMarksLayer::under_content(base, washes, content.into()),
+                texts,
+                marks,
+                overlays,
+                highlight,
+                tag,
+                legend
             ];
             pcb_strip::with_strip(layers.boxed(), strip)
         }

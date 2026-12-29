@@ -59,8 +59,9 @@ impl<'a> HoledArea<'a> {
 }
 
 /// Whether `shape` shares a point with `area`; the holes are read only when
-/// the outer ring is met.
-pub(crate) fn shape_meets_area(shape: &Shape, area: &Polygon) -> bool {
+/// the outer ring is met. The keepout check reads a keepout zone's area so
+/// (#4345).
+pub fn shape_meets_area(shape: &Shape, area: &Polygon) -> bool {
     shape.overlaps_polygon(&area.outer) && !HoledArea::new(area).holds_shape_in_a_hole(shape)
 }
 

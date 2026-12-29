@@ -1,11 +1,11 @@
 //! Extension canvas marks (#3068) as the schematic and board canvases draw
 //! them: anchored in document mm, placed in screen px with the canvas's own
 //! camera every frame (so they follow zoom and pan), and drawn in the
-//! Graphite status inks above the content and below the selection. Pure but
-//! for [`draw`]; nothing here reaches a document. Rules: `docs/EXTENSION_API.md`,
-//! "Canvas marks".
+//! Graphite status inks above the content and below the selection; a group
+//! mark's wash alone goes under the content (#4189,
+//! [`crate::canvas_mark_groups`]). Pure but for [`draw`]; nothing here
+//! reaches a document. Rules: `docs/EXTENSION_API.md`, "Canvas marks".
 
-use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
 use iced::widget::canvas::{self, Frame, Path, Stroke};
 use iced::{Color, Point, Rectangle, Size};
 use signex_i18n::I18n;
@@ -442,10 +442,14 @@ fn screen_box(world: WorldBox, to_screen: &impl Fn(f64, f64) -> Point, pad: f32)
     )
 }
 
-/// Draw `marks` in order.
+/// Draw `marks` over the content: the group areas' dashed lines first, once
+/// per area, then every other mark in order. The groups' washes are not
+/// drawn here: the canvas draws them under its content
+/// ([`crate::canvas_mark_groups::draw_group_washes`]).
 pub(crate) fn draw(frame: &mut Frame, marks: &[ScreenMark]) {
     let font = crate::fonts::iced_font_for_family(crate::fonts::DEFAULT_UI_FONT);
     let line = |ink: Color| Stroke::default().with_color(ink).with_width(OUTLINE_PX);
+    crate::canvas_mark_groups::draw_group_outlines(frame, marks);
     for mark in marks {
         match mark {
             ScreenMark::Outline { rect, ink } => {
@@ -456,7 +460,7 @@ pub(crate) fn draw(frame: &mut Frame, marks: &[ScreenMark]) {
                 let path = Path::rectangle(rect.position(), rect.size());
                 frame.stroke(&path, dashed(*ink, OUTLINE_PX));
             }
-            ScreenMark::Group { rect, ink, radius } => draw_group(frame, *rect, *ink, *radius),
+            ScreenMark::Group { .. } => {}
             ScreenMark::Tint { rect, ink } => {
                 let path = Path::rounded_rectangle(rect.position(), rect.size(), RADIUS_PX.into());
                 frame.fill(
@@ -543,17 +547,18 @@ fn draw_ghost(frame: &mut Frame, rect: Rectangle, edge: Color, wash: Color) {
     frame.stroke(&cross, dashed);
 }
 
-/// A group: its faint wash over `rect`, then the thin dashed line around
-/// it, both with corners of `radius`.
-pub(crate) fn draw_group<R: GeometryRenderer>(
+/// A lone group as a canvas draws it: its faint wash over `rect`, then the
+/// thin dashed line around it, both with corners of `radius`.
+#[cfg(test)]
+pub(crate) fn draw_group<R: iced::advanced::graphics::geometry::Renderer>(
     frame: &mut canvas::Frame<R>,
     rect: Rectangle,
     ink: Color,
     radius: f32,
 ) {
-    let path = Path::rounded_rectangle(rect.position(), rect.size(), radius.into());
-    frame.fill(&path, group_wash(ink));
-    frame.stroke(&path, group_line(ink));
+    let marks = [ScreenMark::Group { rect, ink, radius }];
+    crate::canvas_mark_groups::draw_group_washes(frame, &marks);
+    crate::canvas_mark_groups::draw_group_outlines(frame, &marks);
 }
 
 /// A `width` px line of `ink` in the marks' dash ([`DASH_PX`]).
