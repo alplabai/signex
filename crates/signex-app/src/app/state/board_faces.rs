@@ -33,6 +33,30 @@ impl super::DocumentState {
         self.board_faces.forget_project(project_dir);
     }
 
+    /// The folder of the project at `idx` is about to become `to`: its
+    /// board faces follow. Call before the project's own folder is changed.
+    pub(crate) fn rekey_board_faces(&mut self, idx: usize, to: &Path) {
+        if let Some(project) = self.projects.get(idx) {
+            self.board_faces.rekey_project(project.dir(), to);
+        }
+    }
+
+    /// Whether boards of the project at `project_dir` may draw from a file.
+    pub(crate) fn has_board_faces(&self, project_dir: &Path) -> bool {
+        self.board_faces.draws_from_files(project_dir)
+    }
+
+    /// The font list or folder of the project `id` changed: the end of the
+    /// update reads its fonts again.
+    pub(crate) fn owe_font_read(&mut self, id: super::ProjectId) {
+        self.board_faces.owe_read(id);
+    }
+
+    /// The projects owing a font read, no longer owed after this.
+    pub(crate) fn take_owed_font_reads(&mut self) -> Vec<super::ProjectId> {
+        self.board_faces.take_owed_reads()
+    }
+
     /// The board at `board` had its glyph pass at `revision`.
     pub(crate) fn note_board_glyphs_synced(&mut self, board: &Path, revision: u64) {
         self.board_faces.note_synced(board, revision);

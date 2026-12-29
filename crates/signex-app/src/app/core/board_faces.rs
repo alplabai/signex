@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 
 use pcb_geom::{FaceLookup, FaceWanted, ListedFile, ProjectFace};
 
+use super::project_id::ProjectId;
+
 /// How a project's font read saw one listed file on disk, for which files
 /// its board strings may draw from. Fails closed: a file the project's own
 /// read never found good draws nothing.
@@ -57,6 +59,9 @@ pub(crate) struct BoardFaces {
     /// Per board, the revision and face generation its glyphs were last
     /// worked out for, so an update that changed neither does no work.
     synced: BTreeMap<PathBuf, (u64, u64)>,
+    /// Projects whose font list or folder changed with no read started
+    /// yet; the end of the update starts them.
+    reads_owed: Vec<ProjectId>,
 }
 
 impl BoardFaces {
@@ -115,6 +120,45 @@ impl BoardFaces {
         self.said_missing
             .retain(|(board, _)| !board.starts_with(project_dir));
         self.generation += 1;
+    }
+
+    /// The project folder `from` is now `to`: what its reads and its boards
+    /// left under the old folder follows. Its boards are due again.
+    pub(crate) fn rekey_project(&mut self, from: &Path, to: &Path) {
+        if let Some(present) = self.present.remove(from) {
+            self.present.insert(to.to_path_buf(), present);
+        }
+        if let Some(verified) = self.verified.remove(from) {
+            self.verified.insert(to.to_path_buf(), verified);
+        }
+        self.said_missing = std::mem::take(&mut self.said_missing)
+            .into_iter()
+            .map(|(board, key)| match board.strip_prefix(from) {
+                Ok(rest) => (to.join(rest), key),
+                Err(_) => (board, key),
+            })
+            .collect();
+        self.synced.retain(|board, _| !board.starts_with(from));
+        self.generation += 1;
+    }
+
+    /// Whether boards of the project at `project_dir` may draw from a file.
+    pub(crate) fn draws_from_files(&self, project_dir: &Path) -> bool {
+        self.present
+            .get(project_dir)
+            .is_some_and(|files| !files.is_empty())
+    }
+
+    /// The project `id` owes a font read.
+    pub(crate) fn owe_read(&mut self, id: ProjectId) {
+        if !self.reads_owed.contains(&id) {
+            self.reads_owed.push(id);
+        }
+    }
+
+    /// The projects that owe a font read, no longer owed after this.
+    pub(crate) fn take_owed_reads(&mut self) -> Vec<ProjectId> {
+        std::mem::take(&mut self.reads_owed)
     }
 
     /// Whether the board at `board`, at `revision`, owes a glyph pass:

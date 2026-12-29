@@ -158,6 +158,21 @@ impl DocumentState {
             })
     }
 
+    /// Whether `key` is a board that still holds what it held at
+    /// `revision` ([`Self::board_holds_content_of`]): the rule an agent's
+    /// revision is compared by.
+    pub(crate) fn key_holds_content_of(
+        &self,
+        key: Option<&crate::app::core::document_key::DocumentKey>,
+        revision: u64,
+    ) -> bool {
+        matches!(
+            key,
+            Some(crate::app::core::document_key::DocumentKey::Pcb(path))
+                if self.board_holds_content_of(path, revision)
+        )
+    }
+
     /// The bytes on disk at `path` match its document: clear its dirty
     /// markers and release a parked engine nothing holds open; `undocked` are
     /// the documents a window of their own holds open. While a picture the

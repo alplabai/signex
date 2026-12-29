@@ -257,6 +257,7 @@ impl Signex {
             let new = crate::app::state::scope::rebase_under(&old, &job.old_dir, &job.new_dir);
             self.rekey_document(&old, &new);
         }
+        self.document_state.rekey_board_faces(idx, &job.new_dir);
         if let Some(loaded) = self.document_state.projects.get_mut(idx) {
             loaded.path = job.new_project_file();
             loaded.data.dir = job.new_dir.to_string_lossy().into_owned();
@@ -821,6 +822,8 @@ fn handle_project_folder_renamed(
         let fold = app.document_state.projects[idx].case_fold;
         app.rekey_project_folder(idx, job);
         app.record_moved_project_dir(job, fold);
+        // A font read in flight during the move looked in the old folder.
+        app.document_state.owe_font_read(job.project_id);
         app.queue_project_rename_commit(
             &job.new_dir.join(format!("{}.snxprj", job.old_stem)),
             &new_file,

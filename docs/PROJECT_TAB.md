@@ -370,6 +370,10 @@ file is on disk at once. Undo and Remove only change the list; the file
 stays in the folder. Messages says what was added, its embedding permission
 and the license the font names, if any.
 
+Every change of the list reads the listed files again: an add, a removal
+(the last one too) and an undo or redo of either. A rename of the project
+folder carries what the reads found to the new folder and reads again.
+
 The copy goes through the document store, for the subject that asked. In a
 project folder that is not bound it is refused with Save Project As as the
 way out, and an add asked while the folder is being bound waits for it
