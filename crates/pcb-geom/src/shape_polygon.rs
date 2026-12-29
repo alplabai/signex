@@ -56,6 +56,8 @@ pub(crate) fn convex_pieces(ring: &[PointNm]) -> Vec<Vec<PointNm>> {
     {
         return pieces;
     }
+    // A crossing ring bridged_pieces cannot cut over-covers here: findings
+    // that are not real, never missed copper.
     simple_pieces(pts)
 }
 
@@ -104,17 +106,21 @@ fn crosses_itself(pts: &[PointNm]) -> bool {
     })
 }
 
-/// The convex pieces of a simple counter-clockwise ring with no straight
+/// The convex pieces of a counter-clockwise ring read as simple (a crossing
+/// ring only when [`bridged_pieces`] cannot cut it) with no straight
 /// corners: the ring itself when convex, else its ear clipping.
-fn simple_pieces(mut pts: Vec<PointNm>) -> Vec<Vec<PointNm>> {
+fn simple_pieces(pts: Vec<PointNm>) -> Vec<Vec<PointNm>> {
     if is_convex(&pts) {
         return vec![pts];
     }
-    if !has_repeated_corner(&pts) {
-        let (pieces, every_ear) = ear_clipped(pts.clone());
-        if every_ear {
-            return pieces;
-        }
+    // A repeated corner makes the ring touch itself, so bridged_pieces has
+    // already been tried and could not cut it.
+    if has_repeated_corner(&pts) {
+        return ear_clipped(pts).0;
+    }
+    let (pieces, every_ear) = ear_clipped(pts.clone());
+    if every_ear {
+        return pieces;
     }
     bridged_pieces(&pts).unwrap_or_else(|| ear_clipped(pts).0)
 }
@@ -161,9 +167,9 @@ fn ear_clipped(mut pts: Vec<PointNm>) -> (Vec<Vec<PointNm>>, bool) {
     (pieces, every_ear)
 }
 
-/// The convex pieces of a ring that touches itself. The area it encloses
-/// (non-zero rule, so a bridge walked both ways encloses nothing) is read
-/// as outlines with holes; each area with a hole is cut in two by an
+/// The convex pieces of a ring that crosses or touches itself. The area
+/// it encloses (non-zero rule, so a bridge walked both ways encloses
+/// nothing) is read as outlines with holes; each area with a hole is cut in two by an
 /// upright line through the hole's middle, which opens that hole into a
 /// notch, until no area has a hole. The simple outlines left are ear
 /// clipped. `None` when a hole is too thin to cut through.
