@@ -263,6 +263,50 @@ fn a_project_sheet_with_a_style_writes_1_18_with_refs_only() {
     assert_eq!(read.write_string().unwrap(), text, "unhydrated, unchanged");
 }
 
+/// #4403 review: a sheet with a coloured note (1.17) and a bold text writes
+/// the text-style token on both save paths, embedding and refs-only, so a
+/// build that knows 1.17 but not the style opens it read-only.
+#[test]
+fn a_coloured_note_and_a_bold_text_write_the_style_token_on_both_paths() {
+    let body: LibSymbol = serde_json::from_value(serde_json::json!({
+        "id": "L:A",
+        "description": "1",
+        "pin_name_offset": 0.5,
+    }))
+    .unwrap();
+    let mut sheet = empty_sheet();
+    let key = sheet.embed_body(body).unwrap();
+    let mut symbol = part(1);
+    symbol.lib_id = "L:A".into();
+    symbol.body_ref = key;
+    sheet.symbols.push(symbol);
+    let mut coloured = note(5);
+    coloured.fill = Some(crate::theme::Color::new(240, 240, 240, 255));
+    sheet.text_notes.push(coloured);
+    let mut bold = label(3, "SDA");
+    bold.style = BOLD;
+    sheet.labels.push(bold);
+    let embedded = save(&sheet);
+    assert!(
+        starts_with_token(&embedded, SNXSCH_FORMAT_TEXT_STYLE),
+        "{embedded}"
+    );
+    let mut table = ProjectLibSymbols::default();
+    table.hoist_sheets([("A.snxsch", &sheet)]).unwrap();
+    let refs_only = SnxSchematic::new(sheet.clone())
+        .write_string_as(BodyStorage::Project {
+            table: &table,
+            project_file: "Proj.snxprj",
+        })
+        .unwrap();
+    assert!(
+        starts_with_token(&refs_only, SNXSCH_FORMAT_TEXT_STYLE),
+        "{refs_only}"
+    );
+    sheet.labels[0].style = TextStyle::default();
+    assert!(starts_with_token(&save(&sheet), SNXSCH_FORMAT_NOTE_STYLE));
+}
+
 /// A parameter text started like the part's value text takes its style too.
 #[test]
 fn a_new_parameter_text_takes_the_value_texts_style() {

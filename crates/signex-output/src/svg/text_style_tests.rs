@@ -144,3 +144,23 @@ fn a_bold_ports_name_box_is_measured_in_the_bold_cut() {
         "regular {regular} mm, bold {bold} mm"
     );
 }
+
+/// #4403 review: a filled note's box is measured in the face the page prints
+/// its text in, so a bold note's fill is as wide as its bold text and wider
+/// than the same note plain.
+#[test]
+fn a_bold_notes_fill_box_is_as_wide_as_its_bold_text() {
+    let width = |style: TextStyle| {
+        let mut note = sheet(style).text_notes[0].clone();
+        note.text = "WIDE BOLD NOTE".into();
+        note.fill = Some(signex_types::theme::Color::new(255, 255, 150, 255));
+        let alias = crate::svg::family::alias_for_family(None, None, "F1", note.style.face());
+        let b = crate::svg::layout_text::note_box(&note.text, alias, &note);
+        b.max_x - b.min_x
+    };
+    let (regular, bold) = (width(TextStyle::default()), width(BOLD));
+    assert!(
+        bold > regular + 0.05,
+        "regular {regular} mm, bold {bold} mm"
+    );
+}
