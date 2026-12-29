@@ -30,6 +30,7 @@ use uuid::Uuid;
 use super::route_gloss::glosses;
 use super::route_loops::removes_loops;
 use crate::app::Signex;
+use crate::app::engine_ids::next_app_id;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::state::commands::board_route::bus::net_name;
 use crate::app::state::commands::board_route::gloss::{
@@ -409,7 +410,7 @@ fn plan_single(
     let mut start_via = (style.layer != layer).then(|| Via {
         attributes: Default::default(),
         net: style.net,
-        ..draw::new_via(board, Uuid::now_v7(), start)
+        ..draw::new_via(board, next_app_id(), start)
     });
     if tool != BoardPlaceTool::Track {
         start_via = start_via.map(|via| rule_via(via, rules));
@@ -464,7 +465,7 @@ fn track_leg(
     order: &RouteOrder,
 ) -> Result<Vec<RoutedLeg>, Translatable> {
     let end = end_via(board, to, style, |at| {
-        draw::new_via(board, Uuid::now_v7(), at)
+        draw::new_via(board, next_app_id(), at)
     });
     if let Some(refusal) = start_conflict(board, start.as_ref(), style.net, order.tool) {
         return Err(refusal);
@@ -472,7 +473,7 @@ fn track_leg(
     if let PadEnd::OtherNet { pad, route_net } = pad_end(board, to, style, end.as_ref()) {
         return Err(other_net(order.tool, board, &pad, route_net));
     }
-    let tracks = draw::track_run(anchor, to, order.corner, *style, Uuid::now_v7);
+    let tracks = draw::track_run(anchor, to, order.corner, *style, next_app_id);
     if tracks.is_empty() && start.is_none() {
         return Ok(Vec::new());
     }
@@ -500,7 +501,7 @@ fn router_leg(
     order: &RouteOrder,
 ) -> Result<(Vec<RoutedLeg>, Option<PadAt>), Translatable> {
     let tool = order.tool;
-    let new_via = |at| draw::new_via(board, Uuid::now_v7(), at);
+    let new_via = |at| draw::new_via(board, next_app_id(), at);
     let end = end_via(board, to, style, new_via).map(|via| rule_via(via, rules));
     if let Some(refusal) = start_conflict(board, start.as_ref(), style.net, tool) {
         return Err(refusal);
@@ -517,7 +518,7 @@ fn router_leg(
         via: start,
     };
     let modes = (order.corner, order.mode, SEARCH_BUDGET);
-    let legs = route_on(board, draft, rules, leg, modes, Uuid::now_v7)
+    let legs = route_on(board, draft, rules, leg, modes, next_app_id)
         .and_then(|leg| with_end_via(board, draft, rules, leg, end, order.corner))
         .map_err(|refusal| Translatable::new(refusal_line(refusal)))?;
     Ok((legs, joins))
@@ -541,7 +542,7 @@ fn start_conflict(
 /// what a click with an empty form places), then its net, size and span.
 fn plan_via(board: &PcbBoard, order: &ViaOrder) -> Result<Via, Translatable> {
     let tool = BoardPlaceTool::Via;
-    let mut via = draw::new_via(board, Uuid::now_v7(), order.at);
+    let mut via = draw::new_via(board, next_app_id(), order.at);
     if let Some(net) = order.net {
         via.net = net;
     }
