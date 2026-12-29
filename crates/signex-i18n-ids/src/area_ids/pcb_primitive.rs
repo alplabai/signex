@@ -538,4 +538,6 @@ define_ids! {
     // Source is inert.
     PCB_PRIM_MM_UNIT = "pcb-prim-mm-unit";
     PCB_PRIM_PAD_MASK_FREE = "pcb-prim-pad-mask-free";
+    // #4380: a pour's own edge clearance that `set_pour_properties` cannot read.
+    PCB_PRIM_POUR_EDGE_CLEARANCE_UNREAD = "pcb-prim-pour-edge-clearance-unread";
 }

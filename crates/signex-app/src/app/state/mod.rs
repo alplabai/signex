@@ -89,6 +89,7 @@ mod pdf_preview_raster;
 pub(crate) mod pin_refs;
 mod placement;
 pub(crate) mod placement_checks;
+pub(crate) mod pour_report;
 mod preview;
 mod profile_update;
 mod profile_writes;

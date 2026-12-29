@@ -13,7 +13,17 @@ use signex_drc_dsl::hermetic::compile_rules;
 use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 
-use super::{DocumentState, GapInputs};
+use super::{DocumentState, DrcSetup, GapInputs};
+
+impl DrcSetup {
+    /// [`DocumentState::board_pour_edge_gaps`] of a board of this setup: for
+    /// an answer read once an edit has run.
+    pub(crate) fn pour_edge_gaps(&self, board: &PcbBoard) -> EdgeGaps {
+        compile_rules(board, &self.net_classes, &self.layers)
+            .map(|rules| rules.pour_edge_gaps(board))
+            .unwrap_or_default()
+    }
+}
 
 impl DocumentState {
     /// The rules a check of `board` (the open board at `path`) applies, and
@@ -32,9 +42,8 @@ impl DocumentState {
     /// `path`) keeps when it fills: the gaps of the rules a check applies.
     /// None when the rules cannot be compiled; a check refuses to run then.
     pub(crate) fn board_pour_edge_gaps(&self, path: &Path, board: &PcbBoard) -> EdgeGaps {
-        self.board_design_rules(path, board)
-            .map(|(rules, _)| rules.pour_edge_gaps(board))
-            .unwrap_or_default()
+        self.drc_setup(self.board_project(path, None))
+            .pour_edge_gaps(board)
     }
 
     /// Whether `held` are what the gaps of the board at `path`, at
