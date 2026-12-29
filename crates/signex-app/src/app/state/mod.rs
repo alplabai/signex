@@ -28,6 +28,8 @@ mod default_rule_profile;
 mod dirty;
 #[cfg(test)]
 mod dirty_tests;
+mod disk_reload;
+pub(crate) mod disk_watch;
 mod document;
 mod document_close;
 pub(crate) mod document_kinds;
@@ -90,6 +92,7 @@ mod pdf_preview_raster;
 pub(crate) mod pin_refs;
 mod placement;
 pub(crate) mod placement_checks;
+pub(crate) mod pour_report;
 mod preview;
 mod profile_update;
 mod profile_writes;
@@ -105,6 +108,7 @@ mod project_task;
 pub(crate) mod queries;
 mod quit_wait_unsaved;
 mod rail_checks;
+mod recovery_landing;
 mod reference_policy;
 mod revisions;
 mod root_binds;
@@ -155,6 +159,7 @@ pub use bom_columns::{
     stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
+pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
 pub(crate) use document_load::{ReloadInput, SheetInstall};
 pub use document_view::DocumentViewState;
@@ -194,6 +199,7 @@ pub use preview::{PdfQuality, PreviewState};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
 pub(crate) use project_bodies::Hoisted;
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
+pub(crate) use recovery_landing::{CopyRead, RecoveryAnswer};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 pub(crate) use save_landing::{ProjectWriteEnd, SaveEnd};
@@ -548,7 +554,7 @@ pub struct DocumentState {
     /// Disk facts behind the project tree's `(missing)` marks (#111).
     pub project_fs: project_fs::ProjectFsCache,
     /// Idle check of open documents against the disk (#1877).
-    pub disk_poll: crate::app::handlers::document_files::DiskPoll,
+    pub disk_poll: disk_watch::DiskPoll,
     /// Cached sheet-path -> owning-project index, rebuilt when its inputs
     /// change (#1470); see `state/ownership_index.rs`.
     pub(crate) ownership: std::cell::RefCell<Option<ownership_index::OwnershipIndex>>,

@@ -16,10 +16,9 @@ use signex_widgets::{Label, checkbox, text, text_input};
 use super::super::{PanelContext, PanelMsg, form_look};
 use super::annotation::{AnnotationPanelMsg, Rows, SP, TS};
 use super::timing_state::{TimingFacts, TimingField, TimingReadOnly, TimingSource};
+use crate::app::core::schematic::timing_diagrams::SHEET_TIMING_SKELETON;
 use crate::app::timing::TimingPanelMsg;
-use crate::app::timing::place::{
-    SHEET_TIMING_SKELETON, template_group_label, template_label, template_of,
-};
+use crate::app::timing::place::{template_group_label, template_label, template_of};
 use crate::kit::{CodeField, DropdownItem, DropdownMenu};
 
 /// The collapsible key of Lanes and nets (`timing_lanes.rs`, #3522 W6).

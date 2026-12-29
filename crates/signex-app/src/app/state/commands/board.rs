@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use signex_engine::pcb::{BoardCommand, BoardEngine};
-use signex_i18n_ids::{MessageId, Translatable, ids};
+use signex_i18n_ids::{Arg, MessageId, Translatable, ids};
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
@@ -74,9 +74,8 @@ pub(super) fn labelled_edit(
     answer: BoardAnswer,
 ) -> Result<CommandPlan, PlanRefusal> {
     let commands: Vec<BoardCommand> = commands.into_iter().collect();
-    if !commands.is_empty() && is_read_only(board) {
-        let reason = Translatable::new(ids::PCB_PRIM_READ_ONLY);
-        return Err(PlanRefusal::Named(reason));
+    if !commands.is_empty() {
+        refuse_read_only(board)?;
     }
     Ok(CommandPlan::Board(BoardPlan {
         board: path.to_path_buf(),
@@ -92,6 +91,25 @@ pub(super) fn labelled_edit(
 /// Whether the board was written by a newer Signex and takes no edit.
 pub(super) fn is_read_only(board: &PcbBoard) -> bool {
     board.unknown.newer_minor_source.is_some()
+}
+
+/// Refuse a read-only board before what the edit asks of it is looked at.
+pub(super) fn refuse_read_only(board: &PcbBoard) -> Result<(), PlanRefusal> {
+    if is_read_only(board) {
+        let reason = Translatable::new(ids::PCB_PRIM_READ_ONLY);
+        return Err(PlanRefusal::Named(reason));
+    }
+    Ok(())
+}
+
+/// `refusal` as the `$why` of the message `id`.
+pub(super) fn refused_under(id: MessageId, refusal: PlanRefusal) -> PlanRefusal {
+    let why: Arg = match refusal {
+        PlanRefusal::Text(reason) => reason.into(),
+        PlanRefusal::Named(reason) => reason.into(),
+        other => return other,
+    };
+    PlanRefusal::Named(Translatable::new(id).arg("why", why))
 }
 
 /// `ids`: the items an edit acts on.
@@ -144,6 +162,18 @@ impl DocumentState {
         }
         let path = self.output_board_of(named(call)?)?;
         let board = self.pcb_board(&path).ok_or("the board is not open")?;
+        Ok((path, board))
+    }
+
+    /// [`Self::output_board`], when it can be edited: a read-only one is
+    /// refused before any other operand is read.
+    pub(super) fn editable_output_board<'a>(
+        &'a self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<(PathBuf, &'a PcbBoard), PlanRefusal> {
+        let (path, board) = self.output_board(call, operands)?;
+        refuse_read_only(board)?;
         Ok((path, board))
     }
 }

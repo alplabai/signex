@@ -15,7 +15,7 @@ use signex_types::schematic::SchematicSheet;
 use crate::persist::{DiskDrift, SaveClaim};
 
 /// Fingerprint of a document's in-memory content when a restore started,
-/// compared again when it finishes (see `restore_fingerprint`).
+/// compared again when it finishes (see `state/sheet_stamp.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EditStamp(pub u64);
 

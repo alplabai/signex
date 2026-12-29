@@ -122,7 +122,7 @@ impl DocumentState {
 }
 
 /// The `id` operand as a diagram id.
-fn diagram_id(operands: &OperandValues) -> Result<Uuid, String> {
+pub(super) fn diagram_id(operands: &OperandValues) -> Result<Uuid, String> {
     let id = text(operands, "id")?;
     Uuid::parse_str(id.trim())
         .map_err(|_| format!("`id` must be a timing diagram id (a uuid), got `{id}`"))

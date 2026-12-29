@@ -767,3 +767,6 @@ pcb-prim-track-tented-tip = Mask covers the track on this side: no opening.
 pcb-prim-mm-unit = mm
 # #3228: tooltip on a free pad's mask and paste Source.
 pcb-prim-pad-mask-free = A free pad follows the board's mask and paste rule.
+# #4380: `set_pour_properties` got an `edge_clearance` that is not a number.
+# $why is that reason in words. Keep `rule`: it is what the user must type.
+pcb-prim-pour-edge-clearance-unread = { $why }, or `rule` to follow the board's edge rule
