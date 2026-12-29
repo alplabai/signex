@@ -8,7 +8,9 @@ use signex_engine::ProjectModulesCommand;
 use signex_i18n_ids::{Translatable, ids};
 use signex_types::project::{LayoutEditProblem, Module, MovedPart, ProjectLayout};
 
-use super::{CommandCall, CommandPlan, PlanRefusal, ProjectPlan, named};
+use super::{
+    CommandCall, CommandPlan, PlanRefusal, ProjectAnswer, ProjectEdit, ProjectPlan, named,
+};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::state::{DocumentState, ProjectId};
 
@@ -115,8 +117,8 @@ impl DocumentState {
             .map_err(PlanRefusal::Named)?;
         Ok(CommandPlan::Project(ProjectPlan {
             project,
-            modules: edit.command(dry_run),
-            answer: edit.answer(dry_run, None),
+            edit: edit.command(dry_run).map(ProjectEdit::Modules),
+            answer: ProjectAnswer::Planned(edit.answer(dry_run, None)),
         }))
     }
 }

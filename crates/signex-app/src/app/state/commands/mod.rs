@@ -3,13 +3,12 @@
 //! kind of plan through that kind's one commit (`command/core_route.rs`;
 //! ADR-0006 command inventory, question 14).
 //!
-//! Missing on purpose: a plan for effects, and project edits other than
-//! modules in [`ProjectPlan`]. The area that needs one first adds it.
+//! Missing on purpose: a plan for effects, and the project edits that
+//! [`ProjectEdit`] does not name. The area that needs one first adds it.
 
 use std::path::PathBuf;
 
-use serde_json::Value;
-use signex_engine::{Command, ProjectModulesCommand};
+use signex_engine::Command;
 use signex_i18n_ids::Translatable;
 use uuid::Uuid;
 
@@ -52,6 +51,8 @@ pub(crate) mod pin_junctions;
 pub(crate) mod pin_sync;
 pub(crate) mod place_room;
 pub(crate) mod placements;
+pub(crate) mod project_data;
+pub(crate) mod project_requirements;
 pub(crate) mod properties;
 pub(crate) mod room_answer;
 mod run_shown;
@@ -64,6 +65,7 @@ pub(crate) mod transform;
 pub(crate) mod wires;
 
 pub(crate) use board::{BoardAnswer, BoardPlan};
+pub(crate) use project_data::{ProjectAnswer, ProjectEdit};
 pub(crate) use run_shown::RunShown;
 pub(crate) use sheet_answer::{ReadSheet, SheetAnswer};
 
@@ -109,8 +111,8 @@ pub(crate) enum AskedAs {
 pub(crate) struct ProjectPlan {
     pub(crate) project: ProjectId,
     /// `None` when the edit would change nothing, or on a dry run.
-    pub(crate) modules: Option<ProjectModulesCommand>,
-    pub(crate) answer: Value,
+    pub(crate) edit: Option<ProjectEdit>,
+    pub(crate) answer: ProjectAnswer,
 }
 
 /// An edit of a block diagram. The run answers what it changed.
