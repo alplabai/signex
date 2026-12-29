@@ -42,6 +42,7 @@ pub(crate) mod curves;
 pub(crate) mod dimensions;
 pub(crate) mod directives;
 pub(crate) mod drawing;
+pub(crate) mod drc_rules;
 mod edit_sheet;
 pub(crate) mod footprints;
 pub(crate) mod hierarchy;
@@ -53,6 +54,7 @@ pub(crate) mod length_groups;
 mod mechanical_pairs;
 pub(crate) mod modules;
 mod net_class;
+pub(crate) mod net_classes;
 pub(crate) mod net_colors;
 mod pad_shapes;
 pub(crate) mod pin_junctions;
@@ -61,6 +63,7 @@ pub(crate) mod place_room;
 pub(crate) mod placements;
 pub(crate) mod properties;
 pub(crate) mod room_answer;
+pub(crate) mod rule_sets;
 mod run_shown;
 pub(crate) mod selection;
 mod sheet_answer;
@@ -71,7 +74,9 @@ pub(crate) mod transform;
 pub(crate) mod wires;
 
 pub(crate) use board::{BoardAnswer, BoardPlan};
+pub(crate) use drc_rules::{DrcRulesPlan, RuleRefusal, RulesAnswer};
 pub(crate) use net_class::ClassPickPlan;
+pub(crate) use net_classes::NetClassPlan;
 pub(crate) use run_shown::RunShown;
 pub(crate) use sheet_answer::{ReadSheet, SheetAnswer};
 
@@ -89,6 +94,10 @@ pub(crate) enum CommandPlan {
     Diagram(DiagramPlan),
     /// A project's class table and a sheet's timeline, as one step.
     ClassPick(ClassPickPlan),
+    /// The net-class table of a board's project.
+    NetClasses(NetClassPlan),
+    /// The DRC rules of a project.
+    DrcRules(DrcRulesPlan),
 }
 
 /// Engine commands for one sheet, run as one undo step.
@@ -150,6 +159,9 @@ pub(crate) enum PlanRefusal {
         refusal: ChildReferenceRefusal,
         reason: String,
     },
+    /// An edit of the DRC rules is refused; the Rules tab says it as the
+    /// router does.
+    Rules(RuleRefusal),
 }
 
 impl From<String> for PlanRefusal {

@@ -1,23 +1,19 @@
 //! The board commands of the DRC results panel (#2399), the DRC fixes
-//! (#2940), the board Net Classes panel (#2400) and the Interactive Routing
-//! options (#2719), run from their operands. Each names its board with
-//! `document` and runs the same app path as the panel's button or the
-//! routing keys, so a person,
-//! the CLI and an agent get one behaviour; each answers with what it did as
-//! JSON (`CommandOutcome::Answered`).
+//! (#2940) and the Interactive Routing options (#2719), run from their
+//! operands. Each names its board with `document` and runs the same app path
+//! as the panel's button or the routing keys, so a person, the CLI and an
+//! agent get one behaviour; each answers with what it did as JSON
+//! (`CommandOutcome::Answered`).
 
 use std::path::PathBuf;
 
 use iced::Task;
 use serde_json::Value;
-use signex_engine::NetClassCommand;
 use signex_engine::pcb::drc_fix::{FixRule, FixScope};
 use signex_engine::pcb::route::RouteMode;
 use signex_i18n::{RenderTranslatable, ids, t};
 use signex_types::corner::CornerMode;
-use signex_types::net_class::NetClassStyle;
 use signex_types::pcb::PcbBoard;
-use signex_types::theme::Color;
 use signex_types::violation::Severity;
 
 use super::board_layers::board_copper_layer;
@@ -25,10 +21,9 @@ use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::core::operand_mm::operand_mm;
 use crate::app::document::DocumentKey;
-use crate::app::handlers::board_net_classes::{typed_mm, with_rule};
 use crate::app::handlers::pcb_drc_fix::FixTarget;
 use crate::app::handlers::pcb_tool::RouteOptionsEdit;
-use crate::panels::{BoardNetClassField, DrcFilter};
+use crate::panels::DrcFilter;
 
 /// What running one command from its operands did, and any follow-up task.
 use super::Ran;
@@ -238,89 +233,6 @@ fn filter_drc_results_answer(app: &mut Signex, args: &CommandArgs) -> Result<Val
     app.filter_drc_results(&board, filter)
 }
 
-/// `add_net_class document=.. [name=N]`: a class in the board's project.
-fn add_net_class_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
-    let board = named_board(app, args, "`add_net_class`")?;
-    let name = text(args, "name").map(str::to_string);
-    app.add_board_net_class(&board, name)
-}
-
-/// `rename_net_class document=.. class=C name=N`.
-fn rename_net_class_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
-    let what = "`rename_net_class`";
-    let board = named_board(app, args, what)?;
-    let command = NetClassCommand::Rename {
-        from: required_text(args, "class", what)?.to_string(),
-        to: required_text(args, "name", what)?.to_string(),
-    };
-    app.edit_board_net_classes(&board, command)
-}
-
-/// `delete_net_class document=.. class=C`.
-fn delete_net_class_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
-    let what = "`delete_net_class`";
-    let board = named_board(app, args, what)?;
-    let name = required_text(args, "class", what)?.to_string();
-    app.edit_board_net_classes(&board, NetClassCommand::Remove { name })
-}
-
-/// `set_net_class_rules document=.. class=C [color=#rrggbb] [width=..] ..`:
-/// the colour and the board rules given, as one step; an empty length
-/// unsets that rule, one left out keeps its value.
-fn set_net_class_rules_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
-    let what = "`set_net_class_rules`";
-    let board = named_board(app, args, what)?;
-    let name = required_text(args, "class", what)?;
-    let class = app
-        .board_net_classes(&board)
-        .iter()
-        .find(|c| c.name == name)
-        .cloned()
-        .ok_or_else(|| format!("no net class named \"{name}\""))?;
-    let mut rules = class.board_rules();
-    let mut any_rule = false;
-    for field in BoardNetClassField::RULES {
-        if let Some(typed) = text(args, field.operand()) {
-            let mm = typed_mm(typed)
-                .ok_or_else(|| format!("`{}` must be a number of millimetres", field.operand()))?;
-            rules = with_rule(rules, field, mm);
-            any_rule = true;
-        }
-    }
-    let mut commands = Vec::new();
-    if let Some(OperandValue::Color(r, g, b)) = args.operand("color") {
-        commands.push(NetClassCommand::SetStyle {
-            name: class.name.clone(),
-            style: NetClassStyle {
-                color: Some(Color::new(*r, *g, *b, 255)),
-                ..class.style
-            },
-        });
-    }
-    if any_rule {
-        commands.push(NetClassCommand::SetBoardRules {
-            name: class.name.clone(),
-            rules,
-        });
-    }
-    if commands.is_empty() {
-        return Err(format!("{what} needs a colour or a rule to set"));
-    }
-    app.edit_board_net_classes(&board, NetClassCommand::Batch { commands })
-}
-
-/// `assign_board_net_class document=.. net_name=N [class=C]`: the net into
-/// that class (out of every other class's list), or out of its listed one.
-fn assign_board_net_class_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
-    let what = "`assign_board_net_class`";
-    let board = named_board(app, args, what)?;
-    let net = required_text(args, "net_name", what)?.to_string();
-    let class = text(args, "class")
-        .filter(|c| !c.trim().is_empty())
-        .map(str::to_string);
-    app.edit_board_net_classes(&board, NetClassCommand::AssignNet { net, class })
-}
-
 /// `route_options document=.. [conflict_mode=] [corner_mode=] [width=]
 /// [via_diameter=] [via_hole=]` (#2719): set the options given, then answer
 /// with every Interactive Routing option. A token that names no mode
@@ -393,10 +305,5 @@ answering! {
     waive_drc_violation => waive_drc_violation_answer;
     unwaive_drc_violation => unwaive_drc_violation_answer;
     filter_drc_results => filter_drc_results_answer;
-    add_net_class => add_net_class_answer;
-    rename_net_class => rename_net_class_answer;
-    delete_net_class => delete_net_class_answer;
-    set_net_class_rules => set_net_class_rules_answer;
-    assign_board_net_class => assign_board_net_class_answer;
     route_options => route_options_answer;
 }

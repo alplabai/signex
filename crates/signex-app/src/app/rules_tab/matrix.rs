@@ -7,20 +7,22 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
-use signex_drc::{CopperObject, DrcRules, LimitKind, WrittenRuleEdit};
-use signex_drc_dsl::table::matrix::{self, CellChange, CellKey, MatrixCell, OBJECT_PAIRS};
+use signex_drc::{CopperObject, DrcRules, LimitKind};
+use signex_drc_dsl::table::matrix::{self, CellChange, CellKey, OBJECT_PAIRS};
 use signex_drc_dsl::table::{RuleRow, RuleTable};
 use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::pcb::PcbBoard;
 use signex_widgets::constraint_grid::{ClassPair, PairClearance, PairValues};
 
-use super::commands::{Ran, answered, project_text, refused, text};
+use super::commands::project_text;
 use super::drawing::PreviewTarget;
 use super::json::mm;
-use super::{RulesTabState, edit_refusal};
+use super::source::store_drc_rules;
+use super::{RulesTabState, rule_refusal};
 use crate::app::Signex;
 use crate::app::command::CommandArgs;
 use crate::app::state::ProjectId;
+use crate::app::state::commands::drc_rules::cell_json;
 
 /// Where a fallback is kept: the two classes in name order, and the index
 /// of the object pair in [`OBJECT_PAIRS`] (`None` for the whole cell).
@@ -313,25 +315,10 @@ fn set_matrix_cell(
     key: &CellKey,
     value: &str,
 ) -> Result<CellChange, String> {
-    let classes = app.rules_classes(id);
-    for class in [&key.a, &key.b] {
-        if !classes.iter().any(|c| &c.name == class) {
-            return Err(format!("the project has no net class '{class}'"));
-        }
-    }
-    let (src, _) = app
-        .rules_text_of(id)
-        .ok_or_else(|| "the project is no longer open".to_string())?;
-    let (text, change) = matrix::set_cell(&src, key, value).map_err(|e| edit_refusal(&e))?;
-    // A stale severity entry must not speak for a new or removed rule.
-    let follows: Vec<WrittenRuleEdit<'_>> = match &change {
-        CellChange::Added(name) | CellChange::Removed(name) => {
-            vec![WrittenRuleEdit::Dropped(name.as_str())]
-        }
-        CellChange::Changed(_) | CellChange::Unchanged => Vec::new(),
-    };
-    if change != CellChange::Unchanged {
-        app.commit_rules_text(id, text, &follows)?;
+    let (drc, change) =
+        (app.document_state.matrix_cell_set(id, key, value)).map_err(rule_refusal)?;
+    if let Some(drc) = drc {
+        store_drc_rules(app, id, drc)?;
     }
     Ok(change)
 }
@@ -359,59 +346,4 @@ fn rules_matrix_get(app: &mut Signex, args: &CommandArgs) -> Result<Value, Strin
         "defaults": defaults,
         "defaults_from_board": app.rules_board(id).is_some(),
     }))
-}
-
-/// One written cell.
-pub(crate) fn cell_json(cell: &MatrixCell) -> Value {
-    json!({
-        "class_a": cell.key.a,
-        "class_b": cell.key.b,
-        "object_pair": cell.key.pair.as_ref().map(|[x, y]| format!("{x}-{y}")),
-        "layer": cell.key.layer,
-        "value": cell.value,
-        "rule": cell.rule,
-        "enabled": cell.enabled,
-    })
-}
-
-/// The cell `rules_matrix_set` names: `class_a`, `class_b`, and an
-/// optional `object_pair` and `layer`.
-fn named_key(args: &CommandArgs) -> Result<CellKey, String> {
-    let (Some(a), Some(b)) = (text(args, "class_a"), text(args, "class_b")) else {
-        return Err("needs the operands `class_a` and `class_b`".into());
-    };
-    let key = CellKey::new(a.trim(), b.trim())
-        .with_pair(text(args, "object_pair").unwrap_or_default())
-        .map_err(|e| edit_refusal(&e))?;
-    Ok(key.with_layer(text(args, "layer").unwrap_or_default()))
-}
-
-/// `rules_matrix_set {document, class_a, class_b, object_pair?, layer?,
-/// value?}`; no `value` clears the cell back to its fallback.
-pub(crate) fn rules_matrix_set(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let id = match app.rules_project_named(args) {
-        Ok(id) => id,
-        Err(reason) => return refused(reason),
-    };
-    let key = match named_key(args) {
-        Ok(key) => key,
-        Err(reason) => return refused(reason),
-    };
-    let value = text(args, "value").unwrap_or_default();
-    match app.set_matrix_cell(id, &key, value) {
-        Ok(change) => {
-            let src = app.rules_text_of(id).map(|(t, _)| t).unwrap_or_default();
-            let rows = signex_drc_dsl::table::table(&src);
-            let cell = matrix::cells(&rows)
-                .into_iter()
-                .find(|c| key.same_as(&c.key))
-                .map(|c| cell_json(&c));
-            answered(json!({
-                "change": change.as_str(),
-                "rule": change.rule(),
-                "cell": cell,
-            }))
-        }
-        Err(reason) => refused(reason),
-    }
 }

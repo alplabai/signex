@@ -6,9 +6,10 @@ use iced::Task;
 use signex_drc::WrittenRuleEdit;
 use signex_drc_dsl::table::{self, RuleDraft, RuleField, RuleKind};
 
-use super::source::{TEXT_UNAPPLIED, field_follow, rule_name};
+use super::source::TEXT_UNAPPLIED;
 use super::{CellEdit, RulesTabMsg, RulesTabState, RulesText};
 use crate::app::state::ProjectId;
+use crate::app::state::commands::drc_rules::{field_follow, rule_name};
 use crate::app::{Message, Signex};
 
 impl Signex {
