@@ -435,6 +435,9 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("justify_v", OperandKind::Text),
     // A text's height in mm; `size` stays the w,h of a sheet symbol or block.
     ("font_size", OperandKind::Length),
+    // A schematic text's weight and slant (#4394).
+    ("bold", OperandKind::Bool),
+    ("italic", OperandKind::Bool),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design
