@@ -31,7 +31,9 @@ fn a_footprint_opened_headless_takes_the_pad_commands() {
         &["run", project],
         jsonl(&[
             json!({"id": "open_document", "args": {"path": "soic.snxfpt"}}),
-            move_pads("0,0"),
+            // Two real edits: a move by 0,0 changes nothing, and so lists
+            // nothing in `changed` (#4285).
+            move_pads("0,1"),
             move_pads("1,0"),
         ]),
     );

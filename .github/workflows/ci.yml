@@ -168,16 +168,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest]
     # actions: read: the IO census reads trunk's latest Linux facts artifact.
     permissions:
       contents: read
       actions: read
     env:
-      # The IO census lint facts: Linux on every run; macOS and Windows on
-      # the weekly schedule and manual runs only (io-census-os checks them).
-      IO_FACTS_RUN: ${{ matrix.os == 'ubuntu-latest' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
-    steps:
+      # The IO census lint facts: Linux on every run; macOS and Windows
+      # (check-os) weekly and on manual runs only (io-census-os checks them).
+      IO_FACTS_RUN: "true"
+    # check-os runs the same steps; `runner.os` picks the Linux-only ones.
+    steps: &check-steps
       # Depth 2: the IO census compares against the base (HEAD^1).
       - uses: actions/checkout@v5
         with:
@@ -532,6 +533,26 @@ jobs:
       # package outside the workspace, so the default set (`full`) is linted.
       - name: Clippy (vendored iced_aw)
         run: cargo clippy -p iced_aw --all-targets
+
+  # `check` on macOS and Windows. It runs whenever `check` does but is not in
+  # `ci · required`: a macOS job that finds no free runner is cancelled, and
+  # that alone held PRs back (#4236, decision 5). A PR runs macOS only with the
+  # label ci:macos; trunk pushes, the weekly run and manual runs always do.
+  check-os:
+    name: check · ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.macos_tests != 'true' && '["windows-latest"]' || '["windows-latest", "macos-latest"]') }}
+    permissions:
+      contents: read
+      actions: read
+    env:
+      IO_FACTS_RUN: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    steps: *check-steps
 
   # The Linux tests build once and run in parts (#4236), as `test-os-*` below
   # do: one job took 33 to 51 minutes, 20 to 34 of them running tests. This
@@ -1807,7 +1828,7 @@ jobs:
   # Not part of `ci · required`. docs/architecture/io-census.md, "CI".
   io-census-os:
     name: io census · every OS (weekly)
-    needs: [changes, check]
+    needs: [changes, check, check-os]
     if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     permissions:
@@ -1854,10 +1875,11 @@ jobs:
 
   # A red weekly full test or a red trunk run opens (or comments on) one issue
   # with the jobs that did not pass (#4236). io-census-os opens its own.
+  # `abandoned` is the result GitHub gives `needs` for a job that found no runner.
   report-red:
     name: report a red run
-    needs: [changes, check, test-build, test, lint, cell-worker, cell-escapes, test-os-build-windows, test-os-windows, test-os-build-macos, test-os-macos, library-server-pg]
-    if: ${{ always() && github.ref == 'refs/heads/trunk' && (github.event_name == 'schedule' || github.event_name == 'push') && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    needs: [changes, check, check-os, test-build, test, lint, cell-worker, cell-escapes, test-os-build-windows, test-os-windows, test-os-build-macos, test-os-macos, library-server-pg]
+    if: ${{ always() && github.ref == 'refs/heads/trunk' && (github.event_name == 'schedule' || github.event_name == 'push') && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'abandoned')) }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -1895,7 +1917,7 @@ jobs:
     name: ci · required
     if: always()
     # The test-os-* jobs and library-server-pg stay out on purpose: none has
-    # ever been a required check.
+    # ever been a required check. check-os stays out since #4236, decision 5.
     needs: [changes, check, test-build, test, lint, cell-worker, cell-escapes]
     runs-on: ubuntu-latest
     steps:

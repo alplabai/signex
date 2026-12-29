@@ -140,11 +140,14 @@ impl Signex {
                 if !unsaved.iter().any(|(encoded, _)| *encoded == rel) {
                     return None;
                 }
-                let placed = (engine.document().drawings.iter())
-                    .filter_map(|drawing| match drawing {
-                        SchDrawing::Image(image) => Some((image.file.clone(), image.hash.clone())),
-                        _ => None,
-                    })
+                let sheet = engine.document();
+                let drawn = sheet.drawings.iter().filter_map(|drawing| match drawing {
+                    SchDrawing::Image(image) => Some(image),
+                    _ => None,
+                });
+                // The pictures of its library bodies too (#4367).
+                let placed = (drawn.chain(sheet.body_images()))
+                    .map(|image| (image.file.clone(), image.hash.clone()))
                     .collect();
                 Some((rel, placed))
             })

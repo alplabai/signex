@@ -175,6 +175,8 @@ pub(crate) enum PrimitiveEdit {
     Filled(bool),
     /// What a keepout keeps out (#4355).
     KeepoutKinds(signex_types::sketch::attr::KeepoutKinds),
+    /// A pour's own board-edge clearance in mm (#4380); `None` clears it.
+    EdgeClearance(Option<f64>),
 }
 
 impl Signex {
@@ -451,6 +453,18 @@ fn submit_primitive_text(
         PrimitiveEdit::DimensionStyle(words)
     } else if field.is_text() {
         PrimitiveEdit::Designator(text.to_string())
+    } else if field == PrimitiveField::EdgeClearance && text.trim().is_empty() {
+        // An empty Edge Clearance clears it: the pour follows the rule (#4380).
+        PrimitiveEdit::EdgeClearance(None)
+    } else if field == PrimitiveField::EdgeClearance {
+        match app.typed_number(target, field, text) {
+            Some(value) => PrimitiveEdit::EdgeClearance(Some(value)),
+            None => {
+                let line = t!(app.ui_state.i18n, ids::PCB_PRIM_NOT_A_NUMBER, "text" => text);
+                app.refuse_primitive_edit(what, line.into_string());
+                return;
+            }
+        }
     } else if let Some(kind) =
         pad_mask::mask_kind(field).filter(|_| pad_mask::is_pad_target(target))
     {
@@ -598,6 +612,7 @@ fn field_name(field: PrimitiveField) -> MessageId {
         F::SizeY => ids::PCB_PRIM_Y_SIZE,
         F::TuneLength => ids::PCB_PRIM_TUNE_LENGTH,
         F::Clearance => ids::PCB_PRIM_CLEARANCE,
+        F::EdgeClearance => ids::PCB_PRIM_EDGE_CLEARANCE,
         F::MinThickness => ids::PCB_PRIM_MIN_THICKNESS,
         F::LayerSize(_) | F::LayerSizeY(_) => ids::PCB_PRIM_COPPER,
         F::PasteMask => ids::PCB_PRIM_PASTE_MASK,
@@ -614,6 +629,7 @@ fn field_name(field: PrimitiveField) -> MessageId {
         F::Precision => ids::PCB_PRIM_PRECISION,
         F::Priority => ids::PCB_PRIM_PRIORITY,
         F::MinIslandArea => ids::PCB_PRIM_MIN_ISLAND_AREA,
+        F::NeckWidth => ids::PCB_PRIM_NECK_WIDTH,
         F::CornerSize => ids::PCB_PRIM_POUR_CORNER_SIZE,
         F::HatchWidth => ids::PCB_PRIM_POUR_HATCH_WIDTH,
         F::HatchGap => ids::PCB_PRIM_POUR_HATCH_GAP,

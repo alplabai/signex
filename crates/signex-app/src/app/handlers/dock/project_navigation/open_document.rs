@@ -204,7 +204,8 @@ fn open_project_tree_document(
             app.attach_parked_schematic_tab(file_path, title);
             return Ok(Task::none());
         }
-        return Ok(app.begin_document_read(file_path, ReadJob::TreeSchematic { title }));
+        let job = ReadJob::TreeSchematic { title };
+        return Ok(app.begin_document_read(file_path, job, &app.command_subject()));
     }
 
     if filename.ends_with(".snxpcb") {
@@ -214,7 +215,8 @@ fn open_project_tree_document(
         if app.attach_parked_pcb_tab(file_path.clone(), title.clone()) {
             return Ok(Task::none());
         }
-        return Ok(app.begin_document_read(file_path, ReadJob::TreePcb { title }));
+        let job = ReadJob::TreePcb { title };
+        return Ok(app.begin_document_read(file_path, job, &app.command_subject()));
     }
 
     if crate::app::block_diagram::is_block_diagram_path(&file_path) {
@@ -226,7 +228,7 @@ fn open_project_tree_document(
     // `OpenPrimitiveEditor` path used by the Library panel
     // right-click handles project-tree double-clicks too.
     if filename.ends_with(".snxsym") || filename.ends_with(".snxfpt") {
-        return Ok(app.handle_open_primitive_from(file_path, true));
+        return Ok(app.handle_open_primitive_from(file_path, true, &app.command_subject()));
     }
 
     // `.snxlib/` is a directory package, not a document. Open it

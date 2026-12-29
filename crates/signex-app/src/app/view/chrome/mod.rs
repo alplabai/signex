@@ -378,7 +378,7 @@ fn preferences_view_inputs(app: &Signex) -> crate::preferences::PrefsView<'_> {
         profiles_saving: !app.document_state.profile_writes_idle(),
         keymap_saving: ui.preferences_keymap_writing.is_some(),
         machine_rules_issue: app.machine_rules_issue(),
-        default_profile: ui.default_rule_profile.as_deref(),
+        default_profile: app.default_rule_profile(),
         live_erc: ui.live_erc.enabled,
         distributor_settings: &app.library.settings,
         notebook_cells: &ui.notebook_tabs.cells,

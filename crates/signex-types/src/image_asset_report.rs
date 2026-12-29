@@ -39,7 +39,7 @@ pub struct AssetEntry {
     pub bytes: Option<u64>,
     pub width_px: Option<u32>,
     pub height_px: Option<u32>,
-    /// How many placed images name the file.
+    /// How many placed images, and pictures of placed parts, name the file.
     pub uses: usize,
     /// An image names it and it is gone, refused, or holds other content.
     pub missing: bool,
@@ -72,21 +72,25 @@ impl AssetReport {
     }
 }
 
-/// Every placed image of `sheets`.
+/// Every placed image of `sheets`, and every picture a placed part draws
+/// (#4367): one use per part that draws it.
 pub fn image_uses<'a>(
     sheets: impl IntoIterator<Item = (&'a PathBuf, &'a SchematicSheet)>,
 ) -> Vec<ImageUse> {
     let mut uses = Vec::new();
     for (path, sheet) in sheets {
-        for drawing in &sheet.drawings {
-            if let SchDrawing::Image(image) = drawing {
-                uses.push(ImageUse {
-                    sheet: path.clone(),
-                    image: image.uuid,
-                    file: image.file.clone(),
-                    hash: image.hash.clone(),
-                });
-            }
+        let drawn = sheet.drawings.iter().filter_map(|drawing| match drawing {
+            SchDrawing::Image(image) => Some(image),
+            _ => None,
+        });
+        let parts = sheet.placed_symbol_images();
+        for image in drawn.chain(parts.iter().map(|placed| placed.image)) {
+            uses.push(ImageUse {
+                sheet: path.clone(),
+                image: image.uuid,
+                file: image.file.clone(),
+                hash: image.hash.clone(),
+            });
         }
     }
     uses

@@ -113,7 +113,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_NEW_PCB_WITH_DIFFERENT_SETUP),
         group: CommandGroup::Pcb,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -276,7 +276,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PRINT),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -286,7 +286,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_PROJECT_OPTIONS),
         group: CommandGroup::Schematic,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -297,7 +297,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         ..CommandMetadata::DEFAULT
     },
     // #2388: open the Fabrication Outputs dialog on the board in view.
@@ -473,7 +473,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_BOARD_PRINT),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -483,7 +483,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_EXPORT_NET_LENGTHS_CSV),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         ..CommandMetadata::DEFAULT
     },
     // #1299: the pages of the schematic's project as PNG files in a folder

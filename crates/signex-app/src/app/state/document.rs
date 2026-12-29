@@ -309,6 +309,27 @@ impl DocumentState {
         self.sync_block_diagram_dirty(path);
     }
 
+    /// Would renaming the file at `from` to `to` meet a diagram held there,
+    /// its tab open or not? Such a rename is refused before the file moves,
+    /// so the held diagram keeps its edits and its name (#4307).
+    pub(crate) fn block_diagram_path_clash(
+        &self,
+        from: &std::path::Path,
+        to: &std::path::Path,
+    ) -> bool {
+        from != to && self.block_diagrams.editors.contains_key(to)
+    }
+
+    /// Move the diagram held at `from` to `to`, its history with it (#4307).
+    /// `opening` and `saving` stay: the running read or write answers with
+    /// the path it began with.
+    pub(crate) fn rekey_block_diagram(&mut self, from: &std::path::Path, to: &std::path::Path) {
+        let editors = &mut self.block_diagrams.editors;
+        if let Some(editor) = editors.remove(from) {
+            editors.insert(to.to_path_buf(), editor);
+        }
+    }
+
     /// Let go of the diagram at `path` (a restore that could not be read
     /// back): nothing is left for a save to write over the restored file.
     pub(crate) fn drop_block_diagram(&mut self, path: &std::path::Path) {

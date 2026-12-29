@@ -241,16 +241,28 @@ older repository, in `.git/info/attributes`, so nothing tracked changes):
 *.snxfpt diff=snxfpt
 ```
 
-and, only when a `signex-cli` executable is found (an absolute `PATH` entry,
-or next to the running app), the local setting with the absolute path, quoted
-for git's shell:
+and, only when a program that prints this text is found (an absolute `PATH`
+entry, or next to the running app), the local setting with its absolute path,
+quoted for git's shell. The program is `signex-textconv`, which the release
+packages install beside the app (the AppImage does not: its folder exists only
+while it runs). It reads the file on standard input, prints the same text as
+this verb and hosts nothing else of Signex. The setting is a shell function
+that prints the file as it is once the program is gone, because git fails the
+whole diff when it cannot start a driver:
+
+```
+f() { if [ -x '/path/to/signex-textconv' ]; then '/path/to/signex-textconv'; else cat; fi <"$1"; }; f
+```
+
+Where only a `signex-cli` is found, the setting names this verb, as every
+repository set up before `signex-textconv` does; the verb stays for them:
 
 ```
 git config diff.snxfpt.textconv "'/path/to/signex-cli' library textconv"
 ```
 
-An ordinary library's repository keeps a driver it already names. Release
-builds ship the app without `signex-cli`; then the setting is not
+An ordinary library's repository keeps a driver it already names. When neither
+program is found the setting is not
 written (one line goes to the log) and git, given the attribute but no driver,
 shows the full text diff, which is correct, only long. The exit code is `0`, or `2` when the file cannot be read.
 
@@ -465,7 +477,7 @@ another sheet is refused. See [AGENT_EDITS.md](AGENT_EDITS.md), "Previews".
 | `status` | `ran`, `answered` (a query, or a wire or bus run; the answer is in `data`), `refused` (nothing ran; `reason` says why) or `failed` (it ran and did not succeed; `reason`) |
 | `code` | on a `refused` line only, the name of a refusal that has one, for a client to match on (#4132: the `revert` of chosen edits, [AGENT_EDITS.md](AGENT_EDITS.md) "Edits within a call"); absent on every other line |
 | `messages` | what the app logged to its Messages panel during the command |
-| `changed` | documents whose content or unsaved state differs after the command: a sheet, board, symbol or footprint on every edit that changes it, saved or not (#4285). A document with no revision (the project file, a component row) is listed only when its unsaved state flips, so a second edit of one already unsaved is not listed |
+| `changed` | documents whose content or unsaved state differs after the command: every document whose revision the command moved (a sheet, board, symbol, footprint, block diagram or project file), saved or not (#4285); the revision is the one `DocumentState::document_revision` keeps for every kind. A document with no revision yet is listed only when its unsaved state flips. A component row is never listed: it has no file of its own, and the list reads files only (`Signex::change_snapshot`) |
 | `events` | how the sheets among them changed (#2326): the document, the collections and whether it was an edit or an undo step; absent when there is none ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Events") |
 
 `open_document` and `new_document` take a `path` (a new project's `.snxprj`)
@@ -972,8 +984,8 @@ place_component library=<id, path or name> part=<row id or part number> at=x,y
 The row's symbol and the project's closed sheets are read off the UI thread
 before the edit runs, and the answer comes when it has run (see "Edits that
 read the disk" in `docs/AGENT_EDITS.md`); it can be one of an `apply_edits`
-list. The commit is the click's
-(`place_part_at`): one undo step, the same document a pick and click make.
+list. It runs the engine commands a click
+runs: one undo step, the same document a pick and click make.
 The answer is `{"designator", "unit", "lib_id", "at", "pins": [{"number",
 "name", "at"}]}`, the pins of the placed unit (shared pins included), so the
 next edit can wire them.
@@ -1481,7 +1493,12 @@ new_library document=<project> path=<.snxlib> [git=true|false] [lfs=true|false]
   is an open, writable library. The copy is written off the UI thread and
   opens in its editor, as from the dialog. The command is answered once the
   copy is written, the answer then also carrying `copy` (the copy's file),
-  or refused with why the copy failed. It needs `save`.
+  `reused` (`true` when the library already held a current copy, which is
+  opened and nothing written) and `older_copy` (`null`, or the `path`,
+  `version` and `stock_version` of a copy older than the stock footprint:
+  a new copy is made beside it, the old one is left as it is and library
+  rows that use it still point at it, #4249), or refused with why the copy
+  failed. It needs `save`.
 - `recover_library` answers the recovery open for the library (row 138):
   Library Missing's Locate… (`locate`, with `located`), Remove from project
   (`remove`) and Skip for now (`skip`); Git Repository Missing's Re-init
@@ -1711,8 +1728,10 @@ project, at the new file (Relink…), or the one image `id` (Replace…), one
 undo step; it answers `{"relinked", "sheets", "file", "hash", …}`.
 `show_image_in_folder` answers the file's `path` and `folder`; a headless
 run launches nothing. `list_image_assets` is a query: it scans the project's
-`assets/images/` and every file its images name off the UI thread and
-answers each file's facts, use count and whether it is missing. Without
+`assets/images/` and every file its images and its placed parts' pictures
+name off the UI thread and answers each file's facts, use count and whether
+it is missing. A picture of a placed part (#4367) counts one use per part
+that draws it, and its sheet is in `sheets`. Without
 operands, `set_image`, `relink_image` and `show_image_in_folder` say which
 Properties row runs them.
 
@@ -2242,14 +2261,18 @@ The answer is a check report (above), `"check": "drc"`:
   Run DRC's panel shows them), `waiver_key` (`signex_drc::waiver_key`, the
   id `waive_drc_violation` and the DRC panel name the finding by), `keepout`
   (the keepout's uuid) and `rule_source` (`written`, `net_class`,
-  `board_setup` or `default`; for a clearance or a written limit).
+  `board_setup` or `default`; for a clearance or a written limit). A length
+  finding (`builtin::matched_length`, `builtin::matched_length_skew`,
+  `builtin::matched_length_unrouted`, #4365) adds `length_group` (the
+  group's name) and, for one member's finding, `member` (the net name).
 - `key`: a hash of the board path, the rule id (and, for a written rule,
   the kind of limit broken), the items and the keepout, so moving an item
-  keeps it. The board path is the document entry's own: the tab's path when
-  the board is open, the project folder joined with `pcb_file` when it is
-  closed; another spelling of `document=` resolves to the same entry. A
-  finding that names no item (an unconnected link with no pad at either end)
-  is keyed by its message, as ERC keys one. An unconnected link with one pad
+  keeps it; a length finding's key adds its group and member. The board
+  path is the document entry's own: the tab's path when the board is open,
+  the project folder joined with `pcb_file` when it is closed; another
+  spelling of `document=` resolves to the same entry. A finding that names
+  no item (an unconnected link with no pad at either end) is keyed by its
+  message, as ERC keys one. An unconnected link with one pad
   that joins two islands can give two findings on the same items; those are
   told apart by report order (`#2`).
 - `warnings`: a board in no open project (checked with its own setup rules
@@ -3078,6 +3101,29 @@ lists the sheets that could not be read, so their pairs are not listed
 folder, not a regular file, or too large), `too_large`, `not_a_file`,
 `read_failed`, `newer_format` (written by a newer Signex) or `not_a_sheet`.
 It is `[]` when every sheet was read.
+
+## Length matching groups
+
+`length_matching document=<board>` answers the board's groups, and
+`set_length_group document=<board> name=<group>` makes or changes one as
+one undo step ([PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md), "Commands").
+Its operands are `rename`, `target`, `tolerance`, `topology`, `members` and
+`skew` (#4366), the most the longest and shortest member may differ, in mm.
+A `skew` that is a number sets it, `skew=` with nothing after it clears it,
+and leaving `skew` out keeps it. A skew below zero, or not a number the
+board can store, is refused with the board file's own wording, "the skew
+cannot be negative". Each group in the answer carries `skew_mm` (`null`
+with none) and `spread_mm`, the longest minus the shortest measured member
+(`null` while fewer than two members are routed), the spread Run DRC checks
+against the skew.
+
+A new group needs `target` and `tolerance`, or a `skew` (#4365 item 1): a
+skew-only group is checked against its skew only, and its `target_mm` and
+`tolerance_mm` answer `null`. `target=` with nothing after it, alone or
+with `tolerance=` empty, drops the band of a group that keeps a skew; an
+emptied band field beside a value for the other, or `tolerance=` empty
+alone, is refused, and so is an edit that would leave a group with
+neither.
 
 ## Design Notebook
 
@@ -4937,8 +4983,8 @@ in the middle of continues.
 - **Window layout.** The commands that act on the main window rather than a
   document (`tile_windows_horizontally`, `tile_windows_vertically`,
   `untile_documents`, `zoom_to_fit` and `set_dock_panel`) are sent by an
-  attached run though the first four only work in a window, which a
-  headless run refuses ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Allowlist").
+  attached run though they only work in a window, so a headless run refuses
+  them ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Allowlist").
   `set_dock_panel panel=<key> state=open|close|collapse|expand` names a
   panel by its layout key (`messages`, `properties`, `projects`, ...).
 - **Only this run's folders are shown.** The app answers a query across every
@@ -5203,7 +5249,12 @@ is enforced before the app sees a command.
   for that project folder in Signex (for those cells, the helper `.py`
   files under `notebook/` and the results Signex itself cached); otherwise
   it prints the results Signex cached and says why
-  (`docs/NOTEBOOK_CELLS.md`, "Who can run cells"). Whoever passes `--allow
+  (`docs/NOTEBOOK_CELLS.md`, "Who can run cells"). What those cells give goes
+  into the PDF only (#4205): the run writes neither the project's
+  `.signex/notebook-cells.json` nor the person's own record of it, and the
+  answer says so with `"cell_results_saved": false`. From an agent or an
+  attached command line, whose results the window saves, the same `false`
+  means that the save failed; Messages gives the reason. Whoever passes `--allow
   run-cells` is the person (Caner, 2026-11-28): the CLI is the person's own
   program or one they set up to act for them with a shell, and passing the
   flag is their say-so, as running any program is. Preferences ▸ Notebook ▸
@@ -5233,7 +5284,7 @@ is enforced before the app sees a command.
 - **No code execution, no network.** The run uses a throwaway config root,
   never the user's, and writes nothing in the user's config. A run never
   reads or writes the user's keyboard shortcuts: they are set only in
-  Preferences ▸ Keyboard shortcuts (#3451). Two read-only carve-outs: a run
+  Preferences ▸ Keyboard shortcuts (#3451). Three read-only carve-outs: a run
   that holds `run-cells` reads the Python-cell answers kept in the user's
   `prefs.json`, so its export runs only the cells the person allowed for
   that project folder (#2977). The second is used only on explicit request
@@ -5245,7 +5296,16 @@ is enforced before the app sees a command.
   profile reads none, so its checks give the same result on every machine
   (ADR-0006 N11). No command of the run writes, renames or deletes a
   profile, and `--rules` takes a profile name only, never a path, so no file
-  outside the library is read as rules. Nothing else in the run reads the
+  outside the library is read as rules. The third (#4205): at its start a
+  headless run reads the person's record of the one project it opened, which
+  says whether that project's saved cell results are the ones Signex itself
+  wrote on this computer (`cell-results/` in the app's data folder,
+  `docs/NOTEBOOK_CELLS.md`, "Asking before cells run"). It reads it once and
+  keeps the copy in memory; no command of the run writes the person's record.
+  A record it cannot read counts as no trust: the saved results are not used,
+  and the export's answer gives the reason in `"cell_results_unread"`. An
+  attached run uses the open Signex's own record and saves results as the
+  window does. Nothing else in the run reads the
   user's config.
   Launching a browser, viewer or file manager is refused by
   the app's headless ports. Every `library` command is `gui_only` but a
@@ -5258,7 +5318,10 @@ is enforced before the app sees a command.
 - **`gui_only` commands** (their whole effect is window UI, or they need a
   pointer and have no operand form) are `refused` with "`<id>` only works in
   a window"; `commands --json` lists them as `"headless": "gui_only"` with
-  that reason. Every catalog command is one or the other (#2170): window
+  that reason. Five of them take operands and still change only what a
+  window shows, as `highlight_layer` does: a client attached to a window
+  runs those. The commands that show or hide a layer or a kind of object run
+  without a window, because `select_all` leaves out what they hide. Every catalog command is one or the other (#2170): window
   only, or it runs (a document change, operands, or the `runs_headless`
   flag); `every_command_is_classified_for_headless_use` fails otherwise.
 - **Input limits.** A line over `--max-line-bytes` (default 64 KiB), more than

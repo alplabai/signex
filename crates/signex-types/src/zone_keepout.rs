@@ -111,7 +111,7 @@ impl Zone {
     }
 
     /// Whether this keepout zone carries a set of its own, which only
-    /// `snxpcb/1.24` holds (#4355).
+    /// the keepout token (`snxpcb/1.28`) holds (#4355).
     pub fn has_keepout_kinds(&self) -> bool {
         self.fill_type == KEEPOUT_FILL && self.keepout_forbids.is_some()
     }

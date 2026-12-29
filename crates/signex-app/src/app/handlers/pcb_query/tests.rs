@@ -332,8 +332,21 @@ fn find_similar_on_a_board_selects_the_footprints_of_the_same_value() {
         "find_similar_items",
         &[document(&path).as_str(), id.as_str(), "fields=kind,value"],
     );
-    assert_eq!(found["count"], 2);
-    assert_eq!(found["seed"], "Footprint R1");
+    // The whole answer, so no key is added or dropped unseen (#2326).
+    assert_eq!(
+        found,
+        serde_json::json!({
+            "document": "board",
+            "kind": "pcb",
+            "seed": "Footprint R1",
+            "criteria": [
+                {"property": "kind", "value": "Footprint"},
+                {"property": "value", "value": "10k"},
+            ],
+            "count": 2,
+            "ids": [R1.to_string(), R2.to_string()],
+        })
+    );
 }
 
 #[test]

@@ -17,15 +17,15 @@ use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
 use signex_types::pcb_route_attrs::ViaMaskSide;
 
 use pcb_geom::{
-    ItemRef, PickKind, PointNm, Shape, board_graphic_placement, footprint_graphic_placement,
-    layer_bit, layer_mask, mm_to_nm, pad_layers, pad_world_center, solid_area, track_shape,
-    via_layers, via_removed_layers, via_shape,
+    ItemRef, PointNm, Shape, board_graphic_placement, footprint_graphic_placement, layer_bit,
+    layer_mask, mm_to_nm, pad_layers, pad_world_center, solid_area, track_shape, via_layers,
+    via_removed_layers, via_shape,
 };
 
 use crate::grown::GrownOpenings;
 use crate::limits::Object;
-use crate::near::near_pairs;
-use crate::silk::{Piece, mask_openings_in};
+use crate::near::{CutShapes, near_pairs};
+use crate::silk::{Piece, graphic_pick_kind, mask_openings_in};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
 
@@ -53,11 +53,12 @@ fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> 
     // `near_pairs` never pairs an opening with itself.
     let pairs = near_pairs(&shapes, *limit, |i, j| openings[i].side == openings[j].side);
     let mut worst: HashMap<Vec<ItemRef>, Violation> = HashMap::new();
+    let cut = CutShapes::new(&shapes);
     for (i, j) in pairs {
-        if shapes[i].overlaps(&shapes[j]) {
+        if cut.overlaps(i, j) {
             continue;
         }
-        let gap = shapes[i].separation(&shapes[j]);
+        let gap = cut.separation(i, j);
         if !gap.is_under(*limit) {
             continue;
         }
@@ -88,6 +89,7 @@ fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> 
                 required_nm: *limit,
                 keepout: None,
                 rule: Some(rule.clone()),
+                length_group: None,
             },
         );
     }
@@ -196,7 +198,7 @@ fn drawn_openings(board: &PcbBoard) -> Vec<Piece> {
         }
     }
     for graphic in &board.graphics {
-        let (Some(side), Some(kind)) = (mask_side(&graphic.layer), graphic.kind()) else {
+        let Some(side) = mask_side(&graphic.layer) else {
             continue;
         };
         let Ok(Some(placed)) = board_graphic_placement(graphic) else {
@@ -205,7 +207,7 @@ fn drawn_openings(board: &PcbBoard) -> Vec<Piece> {
         out.extend(solid_area(&placed).map(|shape| Piece {
             owner: ItemRef::Graphic {
                 graphic: graphic.uuid,
-                kind: PickKind::of_graphic(kind),
+                kind: graphic_pick_kind(graphic),
             },
             net: 0,
             side,

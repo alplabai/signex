@@ -370,6 +370,13 @@ file is on disk at once. Undo and Remove only change the list; the file
 stays in the folder. Messages says what was added, its embedding permission
 and the license the font names, if any.
 
+The copy goes through the document store, for the subject that asked. In a
+project folder that is not bound it is refused with Save Project As as the
+way out, and an add asked while the folder is being bound waits for it
+(#2326). A copy that the project then does not list is removed the same way,
+and only while it still holds the bytes that were copied; if the project
+closed meanwhile, the file is removed directly.
+
 A project font arrives with someone else's project, so the file is read as
 untrusted: only the pure-Rust font reader opens it, a file over 32 MiB is
 refused before it is read, and one that does not parse is refused. The
@@ -719,7 +726,9 @@ Duplicate of a variant and `scope` `channels` (the fit, an alternate or a
 value for every channel's copy) are refused, in the window and as
 commands, naming the sheets: the copy would take Base's fit for the
 unread parts, and the unread channels' copies would differ. Nothing is
-changed and no undo step is added. A copy of Base takes no sheet fit and
+changed and no undo step is added. A refusal in the window starts a new
+parts read, so once the sheet is repaired on disk the next try is allowed
+without closing the tab. A copy of Base takes no sheet fit and
 is still made; an edit of one part the read lists stays allowed. The
 Alternate part picker opened from the Variant Manager then sets only the
 copy shown and offers no every-channel scope. The canvas takes a part's

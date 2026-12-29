@@ -45,6 +45,7 @@ pub(crate) fn violations(board: &PcbBoard) -> (Vec<Violation>, Vec<Rejected>) {
             required_nm: 0,
             keepout: None,
             rule: None,
+            length_group: None,
         })
         .collect();
     let unmeasured = (found.unmeasured.into_iter())

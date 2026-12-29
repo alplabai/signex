@@ -8,8 +8,10 @@
 //! more, so it is no standing authority. It is not `Clone`: whoever holds
 //! the stamp holds the only one (round 13 of the IO grant series).
 
+use std::collections::BTreeSet;
+
 use signex_commands::capability::Capability;
-use signex_io::{EffectScope, JournalKind, JournalRead, StoreKey};
+use signex_io::{EffectScope, JournalKind, JournalRead, PersonalItem, PersonalKind, StoreKey};
 
 /// What a stamp was made for. A root's lifecycle (bind, release, rebind)
 /// is stamped only by a person's grant (`Admission::admit_bind` and its
@@ -31,8 +33,14 @@ pub(crate) enum Purpose {
     JournalRead,
     /// The write of the one file a person picked in a save dialog: the
     /// stamp `Admission::admit_picked_file` alone makes, which no command
-    /// row gives and which issues no other effect.
+    /// row gives and which issues that write, held or by path, and no other
+    /// effect.
     PickedFile,
+    /// The read of the one file a person picked: the stamp
+    /// `Admission::admit_picked_read` alone makes, for the person in the
+    /// window only, which no command row gives and which issues no other
+    /// effect.
+    PickedRead,
     /// The files of one export into the folder a person picked: the stamp
     /// `Admission::admit_picked_folder` alone makes, which no command row
     /// gives and which issues that write, held or by path, and no other
@@ -40,12 +48,24 @@ pub(crate) enum Purpose {
     PickedFolder,
     /// The files of one command's export into a folder outside every open
     /// project: the stamp `Admission::admit_command_folder` alone makes,
-    /// which issues the folder write by path and no other effect.
+    /// which issues the writes by path, of one file or of several, and no
+    /// other effect.
     CommandFolder,
+    /// The listing of the one folder an export goes into: the stamp
+    /// `Admission::admit_picked_folder_listing` and
+    /// `Admission::admit_command_folder_listing` alone make, for whoever may
+    /// make that export, which issues the folder's listing by path and no
+    /// other effect.
+    FolderListing,
     /// One delete in one project: the stamp `Admission::admit_delete` alone
     /// makes, for the person in the window only, which no command row gives
     /// and which issues a removal and no other effect.
     Delete,
+    /// The files of earlier runs one Export Job clears from its folder: the
+    /// stamp `ClearGrant::for_files` alone makes, for whoever asked for that
+    /// run, which issues the deletion of exactly those files and no other
+    /// effect.
+    ClearOutputs,
     /// One commit in one project's history: the stamp
     /// `Admission::admit_version_record` alone makes, which no command row
     /// gives and which issues the commit, the read of when its document was
@@ -62,6 +82,28 @@ pub(crate) enum Purpose {
     /// repository's changes, the branch switch, what a switch reads first,
     /// and no other effect.
     RepositoryWrite,
+    /// The person's own record of one kind for one project, kept outside
+    /// it: the stamp `Admission::admit_result_record_read` and
+    /// `Admission::admit_result_record_save` alone make, which no command
+    /// row gives and which issues that record's read and, for a save, its
+    /// write, and no other effect.
+    PersonalRecord,
+    /// One library outside every open project: the stamp
+    /// `Admission::admit_library_read` and `Admission::admit_library_save`
+    /// alone make, which issues that library's requests and, for a save, its
+    /// price refresh, and no other effect.
+    Library,
+    /// A key test or a sign-in with a distributor: the stamp
+    /// `Admission::admit_distributor` alone makes, for a person only, which
+    /// reaches no store and issues no other effect.
+    Distributor,
+    /// One converter run: the stamp `Admission::admit_converter` alone
+    /// makes, for a person only, which issues that run and no other effect.
+    Converter,
+    /// A change to the person's stored credentials: the stamp
+    /// `Admission::admit_credentials` alone makes, for a person only, which
+    /// reaches no store and issues no other effect.
+    Credentials,
 }
 
 /// The keys an admitted command's effects may touch: its operation's own
@@ -75,6 +117,9 @@ pub(crate) enum EffectTarget {
     Exact(StoreKey),
     /// Any key under one folder, such as a package run's outputs.
     Under(StoreKey),
+    /// Any key under `folder`, and the one key `file` beside it, such as a
+    /// run's outputs and its zip. Nothing under `file` is held.
+    UnderAnd { folder: StoreKey, file: StoreKey },
 }
 
 impl EffectTarget {
@@ -83,16 +128,20 @@ impl EffectTarget {
         match self {
             Self::Exact(exact) => key == exact,
             Self::Under(folder) => key.starts_with(folder),
+            Self::UnderAnd { folder, file } => key.starts_with(folder) || key == file,
         }
     }
 }
 
 /// What the stamp grants: a command's effects on its target, a root's
 /// lifecycle on the roots its scope names, a journal line in the project
-/// at one root, a read of one journal of one project, the write of one
-/// picked file, one export's files under one folder, picked or named by a
-/// command, one delete or one commit of files below a project's root, a
-/// look at one document's history, or a write to one repository.
+/// at one root, a read of one journal of one project, the write or the read
+/// of one picked file, one export's files under one folder, picked or named by a
+/// command, the listing of that one folder, one delete or one commit of files
+/// below a project's root, the deletion of the named files one run clears, a
+/// look at one document's history, a write to one repository, the person's own
+/// record of one kind for one project, one library, one converter's output
+/// folder, or the person's account with a distributor or the credential vault.
 #[derive(Debug, PartialEq, Eq)]
 enum Grant {
     Command(EffectTarget),
@@ -100,12 +149,20 @@ enum Grant {
     JournalAppend { project: StoreKey },
     JournalRead(JournalRead),
     PickedFile(StoreKey),
+    PickedRead(StoreKey),
     PickedFolder(StoreKey),
     CommandFolder(StoreKey),
+    FolderListing(StoreKey),
     Delete { project: StoreKey },
+    ClearOutputs(BTreeSet<StoreKey>),
     VersionRecord { project: StoreKey },
     HistoryView(StoreKey),
     RepositoryWrite(StoreKey),
+    PersonalRecord(PersonalItem),
+    Library(StoreKey),
+    Distributor,
+    Converter(StoreKey),
+    Credentials,
 }
 
 /// The scope, the row capability and the target admission stamped for one
@@ -174,6 +231,15 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of the read of the picked `file`, and nothing else.
+    pub(super) fn stamp_picked_read(scope: EffectScope, file: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Read,
+            grant: Grant::PickedRead(file),
+        }
+    }
+
     /// Admission's stamp of one export's files under the picked `folder`,
     /// and nothing else.
     pub(super) fn stamp_picked_folder(scope: EffectScope, folder: StoreKey) -> Self {
@@ -198,6 +264,16 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of the listing of the one `folder` an export goes
+    /// into, and nothing else.
+    pub(super) fn stamp_folder_listing(scope: EffectScope, folder: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Read,
+            grant: Grant::FolderListing(folder),
+        }
+    }
+
     /// Admission's stamp of one delete below the root of the project at
     /// `project`, and nothing else.
     pub(super) fn stamp_delete(scope: EffectScope, project: StoreKey) -> Self {
@@ -205,6 +281,16 @@ impl Admitted {
             scope,
             capability: Capability::Delete,
             grant: Grant::Delete { project },
+        }
+    }
+
+    /// Admission's stamp of the deletion of `files`, which one run clears,
+    /// and nothing else.
+    pub(super) fn stamp_clear_outputs(scope: EffectScope, files: BTreeSet<StoreKey>) -> Self {
+        Self {
+            scope,
+            capability: Capability::Delete,
+            grant: Grant::ClearOutputs(files),
         }
     }
 
@@ -238,6 +324,86 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of the read of the personal record `at`, and
+    /// nothing else.
+    pub(super) fn stamp_personal_read(scope: EffectScope, at: PersonalItem) -> Self {
+        Self {
+            scope,
+            capability: Capability::Read,
+            grant: Grant::PersonalRecord(at),
+        }
+    }
+
+    /// Admission's stamp of the read and the write of the personal record
+    /// `at`, and nothing else.
+    pub(super) fn stamp_personal_save(scope: EffectScope, at: PersonalItem) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::PersonalRecord(at),
+        }
+    }
+
+    /// Admission's stamp of the reads of `library`, and nothing else.
+    pub(super) fn stamp_library_read(scope: EffectScope, library: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Read,
+            grant: Grant::Library(library),
+        }
+    }
+
+    /// Admission's stamp of the reads and the writes of `library`, and
+    /// nothing else.
+    pub(super) fn stamp_library_save(scope: EffectScope, library: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::Library(library),
+        }
+    }
+
+    /// Admission's stamp of the person's account with the distributors, and
+    /// nothing else.
+    pub(super) fn stamp_distributor(scope: EffectScope) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::Distributor,
+        }
+    }
+
+    /// Admission's stamp of one converter run into `output`, and nothing
+    /// else.
+    pub(super) fn stamp_converter(scope: EffectScope, output: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::Converter(output),
+        }
+    }
+
+    /// Admission's stamp of the person's credential changes, and nothing
+    /// else.
+    pub(super) fn stamp_credentials(scope: EffectScope) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::Credentials,
+        }
+    }
+
+    /// The kind of personal record a stamp was made for; `None` for any
+    /// other stamp, which the purpose check keeps from the record. The
+    /// project is checked as a key ([`Self::holds`]).
+    pub(crate) fn personal_kind(&self) -> Option<&PersonalKind> {
+        if let Grant::PersonalRecord(at) = &self.grant {
+            Some(&at.kind)
+        } else {
+            None
+        }
+    }
+
     /// The journal a read stamp was made for; `None` for any other stamp,
     /// which the purpose check keeps from reading a journal at all. The
     /// project is checked as a key ([`Self::holds`]).
@@ -248,12 +414,20 @@ impl Admitted {
             | Grant::RootLifecycle
             | Grant::JournalAppend { .. }
             | Grant::PickedFile(_)
+            | Grant::PickedRead(_)
             | Grant::PickedFolder(_)
             | Grant::CommandFolder(_)
+            | Grant::FolderListing(_)
             | Grant::Delete { .. }
+            | Grant::ClearOutputs(_)
             | Grant::VersionRecord { .. }
             | Grant::HistoryView(_)
-            | Grant::RepositoryWrite(_) => None,
+            | Grant::RepositoryWrite(_)
+            | Grant::PersonalRecord(_)
+            | Grant::Library(_)
+            | Grant::Distributor
+            | Grant::Converter(_)
+            | Grant::Credentials => None,
         }
     }
 
@@ -273,32 +447,50 @@ impl Admitted {
             Grant::JournalAppend { .. } => Purpose::JournalAppend,
             Grant::JournalRead(_) => Purpose::JournalRead,
             Grant::PickedFile(_) => Purpose::PickedFile,
+            Grant::PickedRead(_) => Purpose::PickedRead,
             Grant::PickedFolder(_) => Purpose::PickedFolder,
             Grant::CommandFolder(_) => Purpose::CommandFolder,
+            Grant::FolderListing(_) => Purpose::FolderListing,
             Grant::Delete { .. } => Purpose::Delete,
+            Grant::ClearOutputs(_) => Purpose::ClearOutputs,
             Grant::VersionRecord { .. } => Purpose::VersionRecord,
             Grant::HistoryView(_) => Purpose::HistoryView,
             Grant::RepositoryWrite(_) => Purpose::RepositoryWrite,
+            Grant::PersonalRecord(_) => Purpose::PersonalRecord,
+            Grant::Library(_) => Purpose::Library,
+            Grant::Distributor => Purpose::Distributor,
+            Grant::Converter(_) => Purpose::Converter,
+            Grant::Credentials => Purpose::Credentials,
         }
     }
 
     /// Whether an effect under this stamp may touch `key`: a command's
     /// within its target, a root grant's only at a root its scope names, a
-    /// journal stamp's (append or read) only at its project's root, a
-    /// picked file's, a history look's and a repository write's only at that
-    /// file or folder, a picked folder's and a command folder's only under
-    /// it, a delete's and a commit's only below its project's root, never
-    /// the root itself.
+    /// journal stamp's (append or read) and a personal record's only at its
+    /// project's root, a
+    /// picked file's, a folder listing's, a history look's and a repository
+    /// write's only at that file or folder, a picked folder's and a command
+    /// folder's only under it, a clear's only at the files it names, a
+    /// delete's and a commit's only below its project's root, never the root
+    /// itself, a library's and a converter's only at the library or the output
+    /// folder, an account's none.
     pub(crate) fn holds(&self, key: &StoreKey) -> bool {
         match &self.grant {
-            Grant::PickedFile(own) | Grant::HistoryView(own) | Grant::RepositoryWrite(own) => {
-                key == own
-            }
+            Grant::PickedFile(own)
+            | Grant::PickedRead(own)
+            | Grant::FolderListing(own)
+            | Grant::HistoryView(own)
+            | Grant::RepositoryWrite(own)
+            | Grant::Library(own)
+            | Grant::Converter(own) => key == own,
+            Grant::Distributor | Grant::Credentials => false,
             Grant::PickedFolder(folder) | Grant::CommandFolder(folder) => key.starts_with(folder),
+            Grant::ClearOutputs(files) => files.contains(key),
             Grant::Command(target) => target.holds(key),
             Grant::RootLifecycle => self.scope.confine().read().contains(key),
             Grant::JournalAppend { project } => key == project,
             Grant::JournalRead(read) => key == &read.project,
+            Grant::PersonalRecord(at) => key == &at.item,
             Grant::Delete { project } | Grant::VersionRecord { project } => {
                 key != project && key.starts_with(project)
             }

@@ -45,7 +45,11 @@ mod instance_note;
 #[cfg(test)]
 mod lfs_skipped_tests;
 pub(crate) mod new_project;
+#[cfg(test)]
+mod new_project_selection_tests;
 mod open;
+#[cfg(test)]
+mod open_asker_tests;
 mod open_behind;
 mod open_read;
 #[cfg(test)]
@@ -115,6 +119,8 @@ mod undocked_primitive_save_tests;
 pub(crate) use save::{
     begin_sheet_path_save, log_foreign_column_offenders, refuse_tab_save, save_sheet_and_project,
 };
+#[cfg(test)]
+mod save_all_store_tests;
 mod save_as_project;
 #[cfg(test)]
 mod save_as_project_tests;
@@ -135,7 +141,7 @@ mod save_fold_tests;
 #[cfg(test)]
 mod save_loose_tests;
 #[cfg(test)]
-mod save_port_tests;
+pub(crate) mod save_port_tests;
 #[cfg(test)]
 mod save_rest_tests;
 #[cfg(test)]

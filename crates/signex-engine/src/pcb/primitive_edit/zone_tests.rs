@@ -50,6 +50,46 @@ fn a_copper_area_takes_a_net_with_its_name_and_a_copper_layer() {
     );
 }
 
+/// #4380: a pour's own edge clearance is set from 0 and cleared; a
+/// negative or non-finite one is refused, and other areas have none.
+#[test]
+fn a_pours_edge_clearance_is_set_and_cleared() {
+    let mut b = with_fill(POUR_FILL);
+    assert_eq!(edit(&mut b, ZoneEdit::EdgeClearance(Some(0.5))), Ok(true));
+    assert_eq!(b.zones[0].edge_clearance, Some(0.5));
+    assert_eq!(edit(&mut b, ZoneEdit::EdgeClearance(Some(0.0))), Ok(true));
+    assert_eq!(b.zones[0].edge_clearance, Some(0.0), "0 is a value");
+    assert_eq!(
+        edit(&mut b, ZoneEdit::EdgeClearance(Some(-0.1))),
+        Err(PrimitiveEditRefusal::Negative)
+    );
+    for bad in [f64::INFINITY, f64::NAN] {
+        assert_eq!(
+            edit(&mut b, ZoneEdit::EdgeClearance(Some(bad))),
+            Err(PrimitiveEditRefusal::NonFinite),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        edit(&mut b, ZoneEdit::EdgeClearance(Some(2.0e6))),
+        Err(PrimitiveEditRefusal::TooLarge),
+        "2 km: the geometry holds 1 km"
+    );
+    assert_eq!(
+        b.zones[0].edge_clearance,
+        Some(0.0),
+        "a refusal changes nothing"
+    );
+    assert_eq!(edit(&mut b, ZoneEdit::EdgeClearance(None)), Ok(true));
+    assert_eq!(b.zones[0].edge_clearance, None);
+    let mut solid = with_fill("solid");
+    assert_eq!(
+        edit(&mut solid, ZoneEdit::EdgeClearance(Some(0.5))),
+        Ok(false),
+        "only a pour keeps an edge clearance"
+    );
+}
+
 #[test]
 fn a_keepout_has_no_net_and_may_sit_on_a_keep_out_layer() {
     let mut b = with_fill(KEEPOUT_FILL);
@@ -100,6 +140,25 @@ fn a_pour_takes_a_clearance_and_minimum_width_never_below_zero() {
         edit(&mut b, ZoneEdit::MinThickness(f64::NAN)),
         Err(PrimitiveEditRefusal::NonFinite)
     );
+}
+
+/// #4371: a pour takes a neck width in one replace, never below zero; other
+/// areas have none and are left as they are.
+#[test]
+fn a_pour_takes_a_neck_width_in_one_replace() {
+    let mut b = with_fill(POUR_FILL);
+    assert_eq!(edit(&mut b, ZoneEdit::NeckWidth(0.2)), Ok(true));
+    assert_eq!(b.zones[0].neck_width, 0.2);
+    assert_eq!(
+        edit(&mut b, ZoneEdit::NeckWidth(-0.1)),
+        Err(PrimitiveEditRefusal::Negative)
+    );
+    assert_eq!(
+        edit(&mut b, ZoneEdit::NeckWidth(f64::NAN)),
+        Err(PrimitiveEditRefusal::NonFinite)
+    );
+    let mut solid = with_fill("solid");
+    assert_eq!(edit(&mut solid, ZoneEdit::NeckWidth(0.2)), Ok(false));
 }
 
 /// #2216: a pour takes a whole-number priority and its island rules; other

@@ -386,6 +386,7 @@ signex_standard	hint	-	-	set_diff_pair_width
 signex_standard	hint	-	-	length_matching
 signex_standard	hint	-	-	set_length_group
 signex_standard	hint	-	-	remove_length_group
+signex_standard	hint	-	-	set_mechanical_pair
 signex_standard	hint	-	-	set_via_span
 signex_standard	hint	-	-	stitch_vias
 signex_standard	hint	-	-	add_teardrops
@@ -1183,6 +1184,7 @@ classic	hint	-	-	set_diff_pair_width
 classic	hint	-	-	length_matching
 classic	hint	-	-	set_length_group
 classic	hint	-	-	remove_length_group
+classic	hint	-	-	set_mechanical_pair
 classic	hint	-	-	set_via_span
 classic	hint	-	-	stitch_vias
 classic	hint	-	-	add_teardrops

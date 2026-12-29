@@ -24,14 +24,14 @@ use signex_notebook::{
     DEFAULT_NOTEBOOK_FILE, LoadProblem, LoadProblemKind, NOTEBOOK_DIR, NotebookFile,
     NotebookSources, Reference,
 };
-use signex_types::atomic_io::atomic_write;
 
 use super::design::DesignInputs;
 use crate::app::agent::WaitingCommand;
-use crate::app::command_export::{CommandRoute, write_admitted};
+use crate::app::command_export::{CommandRoute, FileRefusal};
 use crate::app::document_ids::{Landing, write_file_in};
 use crate::app::handlers::document_files::{PageExpect, PageFile};
 use crate::app::notebook_project::{because, read_notebook_file};
+use crate::app::notebook_tab::{timing_svg_answer, timing_svg_refused};
 use crate::app::state::ProjectId;
 use crate::persist::ContentHash;
 
@@ -85,8 +85,6 @@ pub(crate) struct Job {
     /// The project folder a headless or agent run reads only inside
     /// (#2172, #3020); `None` for a person.
     pub(crate) confine: Option<PathBuf>,
-    /// How the file an export writes lands; `None` when `ask` writes none.
-    pub(crate) route: Option<CommandRoute>,
     /// The notebook's files are written through the document store once the
     /// job landed; `false` in a shell without ports, whose job writes them.
     pub(crate) plans_writes: bool,
@@ -164,8 +162,9 @@ pub struct NotebookRead {
     pub(crate) answer: Arc<Result<Done, Translatable>>,
 }
 
-/// Do `job`: the command's answer, or why it was refused.
-pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
+/// Do `job`: the command's answer and the file its export writes before the
+/// answer is given, or why it was refused.
+pub(crate) fn run(job: Job) -> Result<(Done, Option<ExportFile>), Translatable> {
     let folder = job.project_dir.join(NOTEBOOK_DIR);
     let (mut sources, problems) =
         load(&folder, job.held.as_deref(), job.confine.as_deref()).map_err(because)?;
@@ -180,6 +179,7 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
     };
     let notebook = format!("{NOTEBOOK_DIR}/{DEFAULT_NOTEBOOK_FILE}");
     let mut edits = Edits::default();
+    let mut export = None;
     let mut answer = match job.ask {
         Ask::Measurements => to_value(&measurements_report(&sources))?,
         Ask::Attachments => to_value(&attachments_report(&sources))?,
@@ -194,19 +194,14 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
             replace,
         } => {
             let report = timeline_report(&sources, &reference, quantity.as_deref());
-            if let Some(CommandRoute::Project(export)) = job.route {
-                write_admitted(export, &path, report.csv.as_bytes(), replace)
-                    .map_err(|refusal| because(refusal.worded(|why| not_written(why, &path))))?;
-            } else {
-                if let Some(parent) = path.parent() {
-                    std::fs::create_dir_all(parent).map_err(|e| {
-                        because(format!("the folder {} was not made: {e}", parent.display()))
-                    })?;
-                }
-                atomic_write(&path, report.csv.as_bytes())
-                    .map_err(|e| because(not_written(e.to_string(), &path)))?;
-            }
-            json!({ "path": path.display().to_string(), "readings": report.timeline.readings })
+            let shown = path.display().to_string();
+            export = Some(ExportFile {
+                of: ExportOf::Timeline,
+                path,
+                bytes: report.csv.into_bytes(),
+                replace,
+            });
+            json!({ "path": shown, "readings": report.timeline.readings })
         }
         Ask::MarkValid(target) => {
             let (value, edited) = mark_valid(&place, &sources, &target, held)?;
@@ -231,20 +226,68 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
             edits = edited;
             value
         }
-        Ask::TimingSvg { label, path } => crate::app::notebook_tab::timing_svg_answer(
-            &sources,
-            &label,
-            path.as_deref().zip(job.route),
-        )?,
+        Ask::TimingSvg { label, path } => {
+            let (value, svg) = timing_svg_answer(&sources, &label, path.as_deref())?;
+            export = path.zip(svg).map(|(path, bytes)| ExportFile {
+                of: ExportOf::TimingSvg(label),
+                path,
+                bytes,
+                replace: true,
+            });
+            value
+        }
     };
     answer["notebook"] = json!(notebook);
     answer["load_problems"] = to_value(&problems)?;
-    Ok(Done { answer, edits })
+    Ok((Done { answer, edits }, export))
 }
 
-/// The failure text of a timeline's write.
-fn not_written(why: String, path: &Path) -> String {
-    format!("the timeline was not written to {}: {why}", path.display())
+/// The file an export command made, still to be written.
+pub(crate) struct ExportFile {
+    of: ExportOf,
+    path: PathBuf,
+    bytes: Vec<u8>,
+    replace: bool,
+}
+
+/// What an [`ExportFile`] holds.
+enum ExportOf {
+    /// A timeline's list.
+    Timeline,
+    /// The drawing of the timing block of this label.
+    TimingSvg(String),
+}
+
+impl ExportFile {
+    /// Write the file as `route` says, before the command is answered.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not written.
+    pub(crate) async fn write(self, route: CommandRoute) -> Result<(), Translatable> {
+        let Self {
+            of,
+            path,
+            bytes,
+            replace,
+        } = self;
+        let written = route.write_file(&path, bytes, replace).await;
+        written.map_err(|refusal| match of {
+            ExportOf::Timeline => timeline_refused(&path, refusal),
+            ExportOf::TimingSvg(label) => timing_svg_refused(&label, &path, refusal),
+        })
+    }
+}
+
+/// Why a timeline was not written to `path`.
+fn timeline_refused(path: &Path, refusal: FileRefusal) -> Translatable {
+    because(match (refusal, path.parent()) {
+        (FileRefusal::FolderNotMade(why), Some(folder)) => {
+            format!("the folder {} was not made: {why}", folder.display())
+        }
+        (refusal, _) => refusal
+            .worded(|why| format!("the timeline was not written to {}: {why}", path.display())),
+    })
 }
 
 /// The notebook file (as the tab holds it, when it does), its chapters and
@@ -397,21 +440,17 @@ fn mark_valid(
 
 /// Where a job writes: the notebook folder, and for a headless or agent run
 /// the project folder every write must land inside (#3080).
-pub(crate) struct NotebookPlace<'a> {
-    pub(crate) folder: &'a Path,
-    pub(crate) confine: Option<&'a Path>,
+struct NotebookPlace<'a> {
+    folder: &'a Path,
+    confine: Option<&'a Path>,
     /// [`Job::plans_writes`].
-    pub(crate) plans_writes: bool,
+    plans_writes: bool,
 }
 
 /// Blocking: write `bytes` as the file `target`, replacing one that is
 /// there; a headless or agent write lands only inside the project, through
-/// no link (#3080). The attachment copy and a timing block's SVG (#3522).
-pub(crate) fn write_bytes(
-    place: &NotebookPlace<'_>,
-    target: PathBuf,
-    bytes: Vec<u8>,
-) -> std::io::Result<()> {
+/// no link (#3080).
+fn write_bytes(place: &NotebookPlace<'_>, target: PathBuf, bytes: Vec<u8>) -> std::io::Result<()> {
     write_file_in(place.confine, &target, &bytes, Landing::Replace)
 }
 

@@ -333,7 +333,7 @@ fn fits_hold(app: &Signex, fits: &BoardFits, path: &Path) -> bool {
     let project = app
         .document_state
         .document_project(path)
-        .filter(|_| app.ui_state.cross_out_not_fitted);
+        .filter(|_| app.document_state.settings.cross_out_not_fitted);
     let (Some(kept), Some(project)) = (kept, project) else {
         return kept.is_none() && project.is_none();
     };
@@ -347,7 +347,7 @@ fn fits_hold(app: &Signex, fits: &BoardFits, path: &Path) -> bool {
 }
 
 fn board_fit_key(app: &Signex, path: &Path) -> Option<BoardFitKey> {
-    if !app.ui_state.cross_out_not_fitted {
+    if !app.document_state.settings.cross_out_not_fitted {
         return None;
     }
     let project = app.document_state.document_project(path)?;

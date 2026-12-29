@@ -92,7 +92,7 @@ pub use state::{
     Load, NotebookTab, NotebookTabs, NotebookText, SidePanel, TimelineTarget, ViewMode,
 };
 pub use timing::TimingMsg;
-pub(crate) use timing::timing_svg_answer;
+pub(crate) use timing::{timing_svg_answer, timing_svg_refused};
 
 use crate::app::state::ProjectId;
 

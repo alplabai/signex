@@ -5,9 +5,12 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{OpenDocumentKind, RecoveryCopies};
+use super::steps::refuse_no_step;
+use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{refuse_tab_save, save_sheet_and_project};
+use crate::app::rules_tab::TEXT_UNAPPLIED;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -31,6 +34,10 @@ impl OpenDocumentKind for ProjectKind {
         )
     }
 
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
+        Ok(())
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -40,8 +47,13 @@ impl OpenDocumentKind for ProjectKind {
         app.begin_project_save_at(path, asked_by).map(Some)
     }
 
-    fn begin_path_save(&self, app: &mut Signex, path: &Path) -> anyhow::Result<Task<Message>> {
-        app.save_project_at_path(path)
+    fn begin_path_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
+        app.begin_project_save_at(path, asked_by)
     }
 
     fn begin_tab_save(
@@ -49,6 +61,7 @@ impl OpenDocumentKind for ProjectKind {
         app: &mut Signex,
         tab: &TabKind,
         path: &Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         let (TabKind::Project(id)
         | TabKind::Rules(id)
@@ -56,10 +69,19 @@ impl OpenDocumentKind for ProjectKind {
         | TabKind::BomStudio(id)
         | TabKind::DesignChecklist(id)) = tab
         else {
-            return save_sheet_and_project(app, path, None);
+            return save_sheet_and_project(app, path, None, asked_by);
         };
         refuse_tab_save(app, path)?;
-        app.begin_project_save(*id)
+        app.begin_project_save_asked(*id, asked_by)
+    }
+
+    fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        Some(&ProjectKind)
+    }
+
+    /// None: `revert` acts on a sheet or a board.
+    fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+        None
     }
 
     fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
@@ -120,7 +142,58 @@ impl OpenDocumentKind for ProjectKind {
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 }
 
+/// Two histories, one timeline to the person: the rules' (the Rules tab,
+/// `rules_*`, the ERC dialog) and the Project tab's. A step goes to the one
+/// holding the nearer edit, or to the only one that can step.
+impl StepHistory for ProjectKind {
+    fn availability(&self, app: &Signex, key: &DocumentKey) -> Option<(bool, bool)> {
+        let DocumentKey::Project(id) = key else {
+            return None;
+        };
+        Some(app.project_history_available(*id))
+    }
+
+    fn step(&self, app: &mut Signex, key: &DocumentKey, undo: bool) -> Option<bool> {
+        let DocumentKey::Project(id) = key else {
+            return None;
+        };
+        Some(if app.project_step_is_rules(*id, undo) {
+            app.step_rules_history(*id, undo)
+        } else {
+            app.step_project_tab_history(*id, undo)
+        })
+    }
+
+    fn step_by_command(
+        &self,
+        app: &mut Signex,
+        key: &DocumentKey,
+        _name: &str,
+        undo: bool,
+    ) -> Option<Ran> {
+        let DocumentKey::Project(id) = key else {
+            return None;
+        };
+        if let Some(refusal) = refuse_no_step(self.availability(app, key)?, undo) {
+            return Some(refusal);
+        }
+        if !app.project_step_is_rules(*id, undo) {
+            app.step_project_tab_history(*id, undo);
+            return Some((CommandOutcome::Ran, Task::none()));
+        }
+        // The step would replace what the person typed in the text view.
+        if app.rules_text_unapplied(*id) {
+            return Some(refused(TEXT_UNAPPLIED));
+        }
+        Some((CommandOutcome::Ran, app.step_rules_tab(*id, undo)))
+    }
+}
+
 impl RecoveryCopies for ProjectKind {
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxprj"]
+    }
+
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         (app.document_state.projects.iter())
             .map(|project| project.path.clone())

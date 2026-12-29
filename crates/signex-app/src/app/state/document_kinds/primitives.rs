@@ -6,7 +6,12 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{OpenDocumentKind, RecoveryCopies};
+use super::steps::{nothing_to_step, refuse_no_step};
+use super::{
+    AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_stepped_by_command,
+};
+use crate::app::command::{CommandOutcome, Ran};
+use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::refuse_tab_save;
 use crate::app::state::DocumentState;
@@ -27,17 +32,26 @@ impl OpenDocumentKind for SymbolKind {
         matches!(tab, TabKind::SymbolEditor(_) | TabKind::PinTable)
     }
 
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
+        Ok(())
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
         path: &Path,
-        _asked_by: Subject,
+        asked_by: Subject,
     ) -> anyhow::Result<Option<Task<Message>>> {
-        app.save_primitive_tab_at(path).map(Some)
+        self.begin_path_save(app, path, asked_by).map(Some)
     }
 
-    fn begin_path_save(&self, app: &mut Signex, path: &Path) -> anyhow::Result<Task<Message>> {
-        app.save_primitive_tab_at(path)
+    fn begin_path_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
+        app.save_primitive_tab_for(path, SaveCause::Other, &asked_by)
     }
 
     fn begin_tab_save(
@@ -45,8 +59,18 @@ impl OpenDocumentKind for SymbolKind {
         app: &mut Signex,
         tab: &TabKind,
         path: &Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        begin_draft_tab_save(app, path, tab.as_symbol_editor())
+        begin_draft_tab_save(app, path, tab.as_symbol_editor(), asked_by)
+    }
+
+    fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        Some(&SymbolKind)
+    }
+
+    /// None: `revert` acts on a sheet or a board.
+    fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+        None
     }
 
     fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
@@ -118,6 +142,10 @@ impl OpenDocumentKind for SymbolKind {
 }
 
 impl RecoveryCopies for SymbolKind {
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxsym"]
+    }
+
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         app.document_state.symbol_editors.keys().cloned().collect()
     }
@@ -149,17 +177,26 @@ impl OpenDocumentKind for FootprintKind {
         matches!(tab, TabKind::FootprintEditor(_))
     }
 
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
+        Ok(())
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
         path: &Path,
-        _asked_by: Subject,
+        asked_by: Subject,
     ) -> anyhow::Result<Option<Task<Message>>> {
-        app.save_primitive_tab_at(path).map(Some)
+        self.begin_path_save(app, path, asked_by).map(Some)
     }
 
-    fn begin_path_save(&self, app: &mut Signex, path: &Path) -> anyhow::Result<Task<Message>> {
-        app.save_primitive_tab_at(path)
+    fn begin_path_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
+        app.save_primitive_tab_for(path, SaveCause::Other, &asked_by)
     }
 
     fn begin_tab_save(
@@ -167,8 +204,18 @@ impl OpenDocumentKind for FootprintKind {
         app: &mut Signex,
         tab: &TabKind,
         path: &Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        begin_draft_tab_save(app, path, tab.as_footprint_editor())
+        begin_draft_tab_save(app, path, tab.as_footprint_editor(), asked_by)
+    }
+
+    fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        Some(&FootprintKind)
+    }
+
+    /// None: `revert` acts on a sheet or a board.
+    fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+        None
     }
 
     fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
@@ -260,6 +307,10 @@ impl DocumentState {
 }
 
 impl RecoveryCopies for FootprintKind {
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxfpt"]
+    }
+
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         (app.document_state.footprint_editors.keys())
             .cloned()
@@ -284,16 +335,104 @@ impl RecoveryCopies for FootprintKind {
     }
 }
 
+impl StepHistory for SymbolKind {
+    fn availability(&self, app: &Signex, key: &DocumentKey) -> Option<(bool, bool)> {
+        let DocumentKey::Symbol(path) = key else {
+            return None;
+        };
+        let editor = app.document_state.symbol_editors.get(path);
+        Some(editor.map_or((false, false), |e| {
+            (e.draft.history.can_undo(), e.draft.history.can_redo())
+        }))
+    }
+
+    fn step(&self, app: &mut Signex, key: &DocumentKey, undo: bool) -> Option<bool> {
+        let DocumentKey::Symbol(path) = key else {
+            return None;
+        };
+        let moved = app.editor_step_allowed(path, undo)
+            && (app.document_state.symbol_editors.get_mut(path))
+                .is_some_and(|e| if undo { e.undo() } else { e.redo() });
+        if moved {
+            app.refresh_panel_ctx();
+        }
+        Some(moved)
+    }
+
+    /// #2817: the symbol file's own history, as Undo on its tab steps it;
+    /// `edit_symbol_pins` is one step of it.
+    fn step_by_command(
+        &self,
+        app: &mut Signex,
+        key: &DocumentKey,
+        _name: &str,
+        undo: bool,
+    ) -> Option<Ran> {
+        if let Some(refusal) = refuse_no_step(self.availability(app, key)?, undo) {
+            return Some(refusal);
+        }
+        Some(if self.step(app, key, undo)? {
+            (CommandOutcome::Ran, Task::none())
+        } else {
+            nothing_to_step(undo)
+        })
+    }
+}
+
+/// No step either way while the Import DXF card holds the sketch, as on a
+/// board (#2818).
+impl StepHistory for FootprintKind {
+    fn availability(&self, app: &Signex, key: &DocumentKey) -> Option<(bool, bool)> {
+        let DocumentKey::Footprint(path) = key else {
+            return None;
+        };
+        if app.footprint_dxf_holds(path) {
+            return Some((false, false));
+        }
+        let editor = app.document_state.footprint_editors.get(path);
+        Some(editor.map_or((false, false), |e| {
+            (e.draft.history.can_undo(), e.draft.history.can_redo())
+        }))
+    }
+
+    fn step(&self, app: &mut Signex, key: &DocumentKey, undo: bool) -> Option<bool> {
+        let DocumentKey::Footprint(path) = key else {
+            return None;
+        };
+        let moved = !app.footprint_dxf_holds(path)
+            && app.editor_step_allowed(path, undo)
+            && (app.document_state.footprint_editors.get_mut(path))
+                .is_some_and(|e| if undo { e.undo() } else { e.redo() });
+        if moved {
+            app.refresh_panel_ctx();
+        }
+        Some(moved)
+    }
+
+    /// Refused, with or without a step to take.
+    fn step_by_command(
+        &self,
+        app: &mut Signex,
+        key: &DocumentKey,
+        name: &str,
+        undo: bool,
+    ) -> Option<Ran> {
+        let refusal = refuse_no_step(self.availability(app, key)?, undo);
+        Some(refusal.unwrap_or_else(|| not_stepped_by_command(key, name)))
+    }
+}
+
 /// Ctrl+S on the tab at `tab_path`: save the draft at `editor`, or at the
 /// tab's own path when the tab is a page of it (the Pin table).
 fn begin_draft_tab_save(
     app: &mut Signex,
     tab_path: &Path,
     editor: Option<&PathBuf>,
+    asked_by: Subject,
 ) -> anyhow::Result<Task<Message>> {
     refuse_tab_save(app, tab_path)?;
     let path = editor.map_or(tab_path, PathBuf::as_path).to_path_buf();
-    Ok(app.save_primitive_document(path))
+    Ok(app.save_primitive_document(path, asked_by))
 }
 
 /// Drop the editor of the closing tab at `path`, unless the user asked to

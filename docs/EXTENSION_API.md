@@ -1894,13 +1894,17 @@ The edit paths that ask, by where they check:
 
 | Path | Where it asks | Kind |
 |---|---|---|
-| Schematic gateway (every canvas, panel and menu edit of the active sheet, an agent's edit list and every agent or command-line operand edit run on its target) | `mutation_gateway.rs`, `apply_engine_commands_reporting` and `apply_engine_command_recording`; for a move, a turn or a lane binding from operands `command/placement_operands.rs`, `run_on_target`; for the Rotation row and the Lanes and nets rows of Properties `run_from_row` there, then `run_on_target` | Edit |
-| Edits made outside an engine command that check the sheet first (field and drawing-field edits, the Parameter Manager, placement extras, Autoplace, sheet sync, the document operands, `apply_edits` for every sheet it names, panel controls) | `read_only_refusal.rs`, `refuse_if_read_only_at` | Edit |
-| By-path edit and step of a sheet (agent socket, command line) | `sheet_on.rs`, `execute_on_sheet` and `step_sheet_on` | Edit, Undo, Redo |
+| Schematic edits of the active sheet or the edit target (every canvas tool, panel, dialog and menu edit, and every agent or command-line operand edit run on its target) | `command/placement_operands.rs`, `run_on_target`; a click, a Properties row, a panel and a dialog ask in `run_click` first. The content of a file, copied attributes, a timing diagram, an image, the editor in place, a drawing field's preview and the dialog of a new sheet symbol or a device sheet ask before there is a command, in `run_on_target` too | Edit |
+| A symbol adopted from its library, the one schematic edit still on the gateway | `mutation_gateway.rs`, `apply_engine_commands_reporting` and `apply_engine_command_recording` | Edit |
+| An agent's edit list, for every sheet it names | `command/agent_edits/group_run.rs`, `run_listed` | Edit |
+| Edits that check the sheet first (a Parameter Manager cell and a pending Page Options or panel edit of a sheet not in view), and the rich text editor before it opens | `read_only_refusal.rs`, `refuse_if_read_only_at` | Edit |
+| Pin and gate swap from the sheet, by menu or from operands | `command/placement_operands.rs`, `run_on_target` | Edit |
+| An edit of another sheet by its path (a Parameter Manager cell, a table's CSV import, a union) | `sheet_on.rs`, `execute_on_sheet` | Edit |
+| Undo and redo of a sheet by its path (agent socket, command line) | `sheet_on.rs`, `step_sheet_on` | Undo, Redo |
 | Undo and redo of the active sheet, its net-class picks and grouped steps | `mutation_gateway.rs`, `apply_engine_step`; `pick_undo.rs`, `step_net_class_pick` | Undo, Redo |
 | Board edits, undo and redo, grouped board steps | `handlers/pcb_edit.rs`, `execute_board_commands`, `execute_board_commands_grouped`, `step_board_once`; `undo_groups.rs`, `step_board_undo_group` | Edit, Undo, Redo |
 | Multi-sheet runs (sheet sync, rail rename, sheet numbering, the Parameter Manager's write, Reset Duplicates' write) | `sheet_write.rs`, `write_sheets_as_group` | Edit |
-| Assign Footprints, Replace All across sheets, a footprint swap's linked parts, pin and gate swap, Clear All Net Colors on a sheet that is not active, a library update of a sheet that is not active, a harness type rename | each run's own check before it changes a sheet | Edit |
+| Assign Footprints, Replace All across sheets, a footprint swap's linked parts, a pin or gate swap from the board, Clear All Net Colors on a sheet that is not active, a library update of a sheet that is not active, a harness type rename | each run's own check before it changes a sheet | Edit |
 | Annotate, Re-prefix and Reset Duplicates | the passes keep a held sheet as they keep a read-only one | Edit |
 | An agent's `revert` | `agent_edits/revert.rs`, every sheet of the group | Undo |
 | A parent sheet's reference to a renamed child: a rename is refused before the file moves; a Save As leaves a held parent's reference as it is | `rename.rs`, `refuse_rename_of_held_parents`; `sheet_references.rs`, `drop_held_parents`, `disk_parent_candidates` and `apply_one_rewrite` | Edit |

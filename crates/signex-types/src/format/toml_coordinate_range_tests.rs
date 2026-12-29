@@ -139,6 +139,7 @@ fn an_out_of_range_length_group_length_is_refused_on_load() {
         tolerance_mm,
         topology: LengthTopology::FlyBy,
         members: vec!["DDR_DQ0".into()],
+        skew_mm: None,
     };
     let mut board = empty_board();
     board.options.length_groups = vec![group(28.123456, 0.25)];

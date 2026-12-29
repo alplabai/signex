@@ -359,6 +359,8 @@ mod tests {
                 },
                 show_on_flag: false,
                 display: Default::default(),
+                color: None,
+                direction: Default::default(),
             });
         }
         sheet

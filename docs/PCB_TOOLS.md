@@ -726,6 +726,12 @@ else the selection, on the board in view only) and for Length Tuning the
 target in mm (`value`); the answer lists each tuned net and its length.
 Coupled (both nets at once) pair meanders are not done yet.
 
+What a set of nets must reach is a length-matching group
+([PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)): a target with its
+tolerance, a skew (how far apart its longest and shortest member may be),
+or both (#4365). A skew-only group gives tuning no target: lengthen its
+shortest members toward the longest, as Length Tuning does.
+
 ### A differential pair in Properties
 
 Selecting a track of a differential pair (the pair the router finds:
@@ -784,7 +790,7 @@ or `forbids` on `place_board_keepout`, narrow it to some kinds (#4355):
 tracks (`routing`), vias, all copper (`copper`), pours, SMD pads, through-hole
 pads, drilling and component bodies; a keepout must keep at least one kind
 out. The set is stored as `keepout_forbids` only when it is not all copper,
-and needs `snxpcb/1.24` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)). The
+and needs `snxpcb/1.28` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)). The
 design rule check reads it through `Zone::as_keepout` as it reads a
 board-sketch keepout with the same set, so a violation names the keepout
 zone's id; the router and stitching honour the same set, and the zone cuts a
@@ -861,10 +867,34 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   cut before the thin parts and islands go, so a sliver the gap leaves is
   removed with them, and spokes and hatch strokes stop at the gap. With no
   such rule the fill reaches the outline and the cutouts, as before. The
-  fill reads the gap from its caller (`pcb_geom::EdgeGaps`); until the
-  callers pass the compiled rules, every fill keeps none;
+  fill reads the gap from its caller (`pcb_geom::EdgeGaps`), built from the
+  rules a check of the board applies (`DrcRules::pour_edge_gaps`) by the
+  canvas, Repour, the design rule check, the fabrication outputs, the board
+  PDF, Compare with board and `signex-batch outjob`, and (#4382) by the 3D
+  view, the glTF export, Via Stitching and route gloss's island check,
+  which reads the pours as the board fills them: pour copper the gap
+  takes away no longer makes it refuse a gloss the filled board allows.
+  Loop removal's island check passes the gaps too,
+  for consistency; the old run it takes off touches only itself and its
+  two ends, so taking it off never splits copper and the gaps change no
+  outcome there. The STEP file holds no copper. On a whole panel each
+  copy's pour keeps the gap from its own copy's outline, not the panel
+  frame (`pcb_geom::panel::panel_edge_gaps`). With no edge rule the panel
+  is as before: a copy's pour drawn past the board outline fills up to the
+  panel frame (#4382). A rule changed with no edit to the board
+  shows on the canvas at the next edit or Repour; the check fills again with
+  the new rule at once;
 - with every part narrower than the zone's `min_thickness` removed, when it
   is set;
+- with every neck narrower than the zone's `neck_width` (mm) cut away, when
+  it is above 0 (#4371): the same opening as `min_thickness`, the pieces
+  shrunk by half the width and grown back, so copper wider than the width
+  keeps its shape up to the rounding of its convex corners. A pour with both
+  set opens by the wider of them. The order is: necks cut, thermal spokes
+  joined, islands removed, dead copper removed. A piece a neck cut leaves
+  small is removed by `min_island_area`; an island a spoke joins is one piece
+  with what the spoke joins it to, so it can survive. Boards made elsewhere
+  remove islands before they join spokes, so that case can differ;
 - hatched, when its Fill Mode is Hatched (#2579, below);
 - with every island (separate piece) smaller than `min_island_area` (mm²)
   removed, when it is above 0; and, with `remove_dead_islands`, every island
@@ -1017,12 +1047,12 @@ the pours are hatched, showing the default for a stored 0), Clearance,
 Minimum Width, Thermal Relief (the switch over Spoke / Gap in mm, live,
 #2580; the illustration draws the gap and spokes while on), Corners (Sharp, Rounded or
 Chamfer, #2578) and Corner Size in mm (greyed at 0 while Sharp), Priority (a
-whole number from 0), Remove Islands (below an area in mm²), Remove Dead
-Copper, and the Copper card. Each edit is one undo step; on a board that
+whole number from 0), Remove Islands (below an area in mm²), Remove Necks
+(below a width in mm, #4371), Remove Dead Copper, and the Copper card. Each edit is one undo step; on a board that
 cannot be edited the Fill Mode and Corners segments send nothing. The same
 rows set the values the Polygon Pour tool places with while it is armed.
-`min_island_area` and `remove_dead_islands` are written to the file only
-when set. Fill Mode's None is the outline-only state, Shelve (#3380): it
+`min_island_area`, `neck_width` and `remove_dead_islands` are written to the
+file only when set; a pour with a `neck_width` makes the board `snxpcb/1.25`. Fill Mode's None is the outline-only state, Shelve (#3380): it
 is on while the pours are shelved (Solid and Hatched are then off),
 picking it shelves them, and picking Solid or Hatched on shelved pours
 unshelves them and sets the mode in one undo step. None is not a stored
@@ -2164,6 +2194,10 @@ in its tooltip; the not-yet ones and presets are tracked in #2480. Every control
 `set_object_transparency` (`value` in percent), next to the layer strip's
 commands above. `set_active_layer` takes only a layer the board has; any
 other name is refused with the board's layers, in its own order (#4120).
+A CLI run with no window is refused the ones that only change what a window
+shows: `highlight_layer`, `set_object_transparency` and
+`show_used_layers_only`. It runs the ones that show or hide, because
+`select_all` leaves out what they hide.
 
 ## Orientation tile and Home View
 
@@ -2408,7 +2442,8 @@ opening shrunk to nothing opens nothing.
 
 The board's value rule (`BoardOptions::mask_expansion`) gives every pad its
 solder and paste expansion; a board without one has none, as before the
-rule existed. A placed pad may set its own (`Pad::mask`).
+rule existed. A placed pad may set its own (`Pad::mask`); placing a library
+footprint sets it from the footprint pad's margins (#4263).
 `PcbBoard::pad_mask_value` is the one resolver: the pad's own value, then
 the rule's, then none. Gerber, ODB++ and IPC-2581 openings, the 3D view's
 mask, the DRC mask sliver check and the Pad panel all read it, so the panel
@@ -2467,10 +2502,28 @@ pours of other nets overlap; Remove Islands drops copper pieces smaller
 than the area given (mm², 0 keeps every piece); Remove Dead Copper drops
 pieces that touch no copper of the pour's net (`pcb_geom::zone_fill`).
 `set_pour_properties document=.. ids=.. [priority=..] [islands_below=..]
-[dead_copper=..]` sets the same fields from operands as one undo step;
-priority is a whole number from 0, the area is not negative, and every id
-must be a polygon pour. It answers with `pours`: `id`, `priority`,
-`islands_below_mm2`, `dead_copper`.
+[neck_width=..] [dead_copper=..] [edge_clearance=..]` sets the same fields
+from operands as one undo step; priority is a whole number from 0, the area
+and the neck width (mm) are not negative or infinite, and every id must be a
+polygon pour. `edge_clearance` is the pour's own board-edge clearance in mm,
+from 0, or `rule` to clear it (#4380, below). It answers with `pours`: `id`,
+`priority`, `islands_below_mm2`, `neck_width_mm`, `dead_copper`,
+`edge_clearance_mm` (`null` when the pour follows the edge rule).
+
+A pour's own Edge Clearance (#4380), the row under Clearance in its
+Properties, is the gap it keeps from the board outline when it fills, in
+place of the gap the board's edge rule sets for it: larger or smaller, and
+0 fills up to the outline. Empty follows the rule again. Every fill that
+keeps the edge gap reads it (`pcb_geom::EdgeGaps::of_zone`): the canvas,
+Repour, the fabrication outputs, the board PDF, Compare with board, the 3D
+view and the glTF export, Via Stitching and route gloss's island check; on
+a panel each copy's pour keeps it from its own copy's outline. The design
+rule check holds the pour to the same value (maintainer decision of
+2026-12-28): smaller or larger than the rule, and with no edge rule on the
+board too, so the fill and the check agree; 0 checks nothing for that
+pour. Tracks, pads and the rest of the board's copper keep the rule. A
+value past 1 km, which the geometry cannot hold, is refused. A board using
+it is saved as `snxpcb/1.26`; one with no pour setting it saves as before.
 
 ### Gloss
 

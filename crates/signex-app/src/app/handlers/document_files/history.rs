@@ -566,6 +566,10 @@ fn start_restore(app: &mut Signex, revision: Revision) -> Task<Message> {
     )
 }
 
+fn refuse_save_while_restoring(app: &Signex, path: &std::path::Path) -> anyhow::Result<()> {
+    app.document_state.refuse_save_while_restoring(path)
+}
+
 fn has_unbound_commit_of(app: &Signex, path: &std::path::Path) -> bool {
     use crate::app::state::scope::path_key_with;
     let Some(project) = app.git_project_for(path) else {
@@ -578,17 +582,6 @@ fn has_unbound_commit_of(app: &Signex, path: &std::path::Path) -> bool {
     let wanted = path_key_with(&rel, project.case_fold);
     (app.document_state.version_queue.files_read_from_disk())
         .any(|file| file.root == root && path_key_with(&file.path, project.case_fold) == wanted)
-}
-
-fn refuse_save_while_restoring(app: &Signex, path: &std::path::Path) -> anyhow::Result<()> {
-    app.refuse_during_branch_switch(path)?;
-    if !app.document_state.pending_restores.contains(path) {
-        return Ok(());
-    }
-    anyhow::bail!(
-        "A History restore of {} is still running, so the save was refused",
-        file_label(path)
-    )
 }
 
 /// Apply a finished restore ([`Signex::handle_history_restore_finished`]);

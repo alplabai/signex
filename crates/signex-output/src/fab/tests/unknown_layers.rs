@@ -254,8 +254,31 @@ fn a_panel_refusal_names_the_zone_of_the_board_once() {
         whole_panel: true,
         designator_standard: None,
         gerber: &gerber,
+        edge_gaps: &pcb_geom::EdgeGaps::none(),
     };
     let refused = build_files(board, &request).err();
     let want = FabError::UnknownLayers(listed);
     assert_eq!(refused, Some(BuildProblem::Refused(want)));
+}
+
+#[test]
+#[ignore = "older than #4369; follow-up #4385"]
+fn rev4369_drill_only_names_unknown_copper_layers() {
+    let (board, listed) = copper_on_unknown_names();
+    let set = generated(&board, &only(|o| o.drill = true)).expect("written");
+    for item in listed {
+        assert!(set.notes.contains(&note(item)), "{:?}", set.notes);
+    }
+}
+
+#[test]
+#[ignore = "older than #4369; follow-up #4385"]
+fn rev4369_footprint_on_an_unknown_layer_is_named() {
+    let mut board = fixture_board();
+    board.footprints[0].layer = "Bottom Copper".into();
+    match generated(&board, &only(|o| o.centroid = true)) {
+        Err(FabError::UnknownLayers(_)) => {}
+        Err(other) => panic!("another refusal: {other:?}"),
+        Ok(set) => assert!(!set.notes.is_empty(), "written on the top with no word"),
+    }
 }

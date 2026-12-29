@@ -253,6 +253,41 @@ fn run_from_the_tab_saves_first_and_ends_on_the_summary() {
     assert_eq!(saved.history[0].zip.as_deref(), Some("rel.zip"));
 }
 
+/// Copy path puts the shown run's folder on the clipboard, and nothing
+/// before the first run; Copy on the command line puts that line there.
+#[test]
+fn the_tabs_copies_reach_the_clipboard() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &profile_job());
+    open(&mut app, &job);
+    let copied = |app: &mut Signex, msg: JobTabMsg| {
+        let mut driver = crate::task_driver::TaskDriver::new();
+        driver
+            .send(app, Message::from(msg))
+            .expect("the copy settled");
+        driver.clipboard_text().map(str::to_owned)
+    };
+    let path = || JobTabMsg::CopyPathPressed { job: job.clone() };
+    assert_eq!(copied(&mut app, path()), None, "no run yet");
+    send(
+        &mut app,
+        JobTabMsg::RunPressed {
+            job: job.clone(),
+            selected: false,
+        },
+    );
+    let run = app.job_run_place(&job, None).expect("the run's folder");
+    assert_eq!(
+        copied(&mut app, path()),
+        Some(run.folder.display().to_string())
+    );
+    let line = app.job_command_line(&job);
+    assert!(line.is_some(), "the job has a command line");
+    let command = JobTabMsg::CopyCommandPressed { job: job.clone() };
+    assert_eq!(copied(&mut app, command), line);
+}
+
 /// Closing a tab with unsaved edits keeps its draft: the dot moves to Save
 /// All, which writes it; a clean tab's draft goes with it.
 #[test]

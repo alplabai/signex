@@ -2780,6 +2780,11 @@
     "category": "view"
   },
   {
+    "id": "set_mechanical_pair",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
     "id": "set_module_core",
     "group": "General",
     "category": "design"

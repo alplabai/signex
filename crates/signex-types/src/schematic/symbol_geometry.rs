@@ -131,6 +131,20 @@ pub fn body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
         .reduce(|a, b| a.union(&b))
 }
 
+/// [`body_bounds`] with the whole box of every picture `sym` draws, border
+/// or not (#4367): the box the not-fitted marks are set on, so a part drawn
+/// only as a picture still gets its cross, outline or badge. Only those
+/// marks read it; wire runs, the border check and placement boxes keep
+/// [`body_bounds`].
+pub fn marked_body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
+    let pictures = (super::symbol_images(lib, sym).into_iter())
+        .filter_map(|picture| points_bounds(&picture.corners()));
+    body_bounds(lib, sym)
+        .into_iter()
+        .chain(pictures)
+        .reduce(|a, b| a.union(&b))
+}
+
 /// Slack for float noise when a wire runs along or ends on a body edge.
 const BODY_EDGE_TOLERANCE_MM: f64 = 1e-6;
 
@@ -370,6 +384,14 @@ fn lower_graphic(
                 HAlign::Left,
                 VAlign::Top,
             ));
+        }
+        // The picture itself is drawn from the image cache
+        // (`symbol_image::symbol_images`); only its border line is a path.
+        Graphic::Image(image) => {
+            if image.border {
+                let (lo, hi) = image.bounds();
+                out.push(path(&rect_corners(lo, hi), true, 0.0, FillType::None));
+            }
         }
     }
 }

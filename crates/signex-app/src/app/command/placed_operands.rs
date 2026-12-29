@@ -1,13 +1,16 @@
 //! The placed-object edits (#2418): `set_object_position`,
-//! `set_object_rotation`, `set_sheet_symbol_size`, `set_symbol_parameter`,
-//! `set_net_tie` (#1277) and `set_text_note_format` (#1114).
-//! A Properties row and an operand run call the same `Signex` method here, so
-//! a typed value, a CLI call and an agent's edit end in one engine command
-//! and one undo step. Coordinates are stored mm (Y down from the paper's
-//! top), as every operand point is; the Properties rows convert the shown
-//! unit and page origin before they call in. Rules: `docs/CLI.md`, "Editing
-//! placed objects". `set_object_text` (#2953) is in `text`.
+//! `set_object_rotation` and `set_symbol_parameter` from operands, and the
+//! Properties rows of every placed object. A row plans the same engine
+//! command as its id, also where the id runs in the core
+//! (`state/commands/properties.rs`, `hierarchy.rs`), so a typed value, a CLI
+//! call and an agent's edit end in one undo step. Coordinates are stored mm
+//! (Y down from the paper's top), as every operand point is; the Properties
+//! rows convert the shown unit and page origin before they call in. Rules:
+//! `docs/CLI.md`, "Editing placed objects". `set_object_text` (#2953) is in
+//! `text`, `set_part_text` (#4070) in `part_text`.
 
+#[cfg(test)]
+mod core_edit_tests;
 pub(crate) mod field_text;
 mod part_text;
 mod text;
@@ -16,19 +19,19 @@ pub(super) use part_text::set_part_text;
 pub(super) use text::set_object_text;
 
 use serde_json::{Value, json};
-use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, TextNoteFormat};
+use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind};
 
 use super::placed_move::{Kept, plan_keeping_wires, plan_move};
 use super::placement_operands::{
-    Planned, run_edit, run_from_row, run_on_document, run_on_target, text,
+    Planned, RunShown, run_edit, run_from_row, run_on_document, run_on_target, text,
 };
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
-use crate::app::mutation_gateway::MutationOutcome as Applied;
+use crate::app::state::commands::{hierarchy, properties};
 
 use super::Ran;
 
-/// Why an edit did not happen. `logged` is set when the gateway already put
+/// Why an edit did not happen. `logged` is set when the run already put
 /// the reason in Messages, so a Properties row does not say it twice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PlacedRefusal {
@@ -53,7 +56,7 @@ type Placed = Result<Value, PlacedRefusal>;
 pub(super) fn set_object_position(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_keeping_wires(app, args, |app| {
         let item = app.placed_item_operand(args)?;
-        let at = coordinate(args, "at")?;
+        let at = properties::coordinate(&args.operands.values, "at")?;
         let wiring = super::placed_move::wiring(args)?;
         let keep_wires = super::placed_move::keep_wires(args);
         if matches!(item.kind, SelectedKind::Wire | SelectedKind::Bus) {
@@ -61,6 +64,7 @@ pub(super) fn set_object_position(app: &mut Signex, args: &CommandArgs) -> Ran {
             return Ok(Planned {
                 commands: Vec::new(),
                 kept: Kept::Answer(answer),
+                step: None,
             });
         }
         plan_move(app, item, at, keep_wires, wiring).map_err(|r| r.reason)
@@ -75,8 +79,8 @@ fn run_keeping_wires(
     plan: impl FnOnce(&mut Signex) -> Result<Planned<Kept>, String>,
 ) -> Ran {
     run_on_document(app, args, |app| {
-        let (kept, notices) = run_on_target(app, plan)?;
-        answered(kept.answer(app, &notices))
+        let landed = run_on_target(app, RunShown::COMMAND, plan)?;
+        answered(landed.kept.answer(app, &landed.notices))
     })
 }
 
@@ -92,15 +96,6 @@ pub(super) fn set_object_rotation(app: &mut Signex, args: &CommandArgs) -> Ran {
     })
 }
 
-/// `set_sheet_symbol_size id=.. size=w,h [document=..]`.
-pub(super) fn set_sheet_symbol_size(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let item = app.placed_item_operand(args)?;
-        let size = coordinate(args, "size")?;
-        answered(app.set_sheet_symbol_size(item, (size.x, size.y)))
-    })
-}
-
 /// `set_symbol_parameter id=.. name=.. [value=..] [document=..]`.
 pub(super) fn set_symbol_parameter(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_edit(app, args, |app| {
@@ -108,37 +103,6 @@ pub(super) fn set_symbol_parameter(app: &mut Signex, args: &CommandArgs) -> Ran 
         let name = text(args, "name")?;
         let value = text(args, "value").unwrap_or_default();
         answered(app.set_symbol_parameter(item, &name, &value))
-    })
-}
-
-/// `set_text_note_format id=.. format=plain|typst [document=..]`: the Format
-/// row of a text note. The text is kept as it is; the answer adds `format`.
-pub(super) fn set_text_note_format(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let item = app.placed_item_operand(args)?;
-        let word = text(args, "format")?;
-        let format = TextNoteFormat::from_word(word.trim())
-            .ok_or_else(|| format!("`format` is `plain` or `typst`, got `{word}`"))?;
-        let props = signex_engine::TextNoteProps {
-            format: Some(format),
-            ..Default::default()
-        };
-        let mut answer = app
-            .set_text_note_props(item, props)
-            .map_err(|refusal| refusal.reason)?;
-        answer["format"] = json!(format.as_str());
-        Ok(CommandOutcome::Answered(answer))
-    })
-}
-
-/// `set_net_tie id=.. on=true|false [document=..]` (#1277).
-pub(super) fn set_net_tie(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let item = app.placed_item_operand(args)?;
-        let Some(OperandValue::Bool(on)) = args.operand("on") else {
-            return Err("operand `on` is missing".to_string());
-        };
-        answered(app.set_net_tie(item, *on))
     })
 }
 
@@ -172,43 +136,6 @@ fn answered(placed: Placed) -> Result<CommandOutcome, String> {
     placed
         .map(CommandOutcome::Answered)
         .map_err(|refusal| refusal.reason)
-}
-
-/// A point operand that must be a coordinate pair, not a pin reference.
-fn coordinate(args: &CommandArgs, name: &str) -> Result<Point, String> {
-    match args.operand(name) {
-        Some(OperandValue::Point(x, y)) => Ok(Point::new(*x, *y)),
-        Some(OperandValue::PinRef { .. }) => Err(format!(
-            "`{name}` is a coordinate here, not a pin reference"
-        )),
-        _ => Err(format!("operand `{name}` is missing")),
-    }
-}
-
-/// The word an answer names a kind with, as `find_items` does.
-fn kind_word(item: &SelectedItem, power: bool) -> &'static str {
-    match item.kind {
-        SelectedKind::Symbol if power => "power_port",
-        SelectedKind::Symbol => "symbol",
-        SelectedKind::Label => "label",
-        SelectedKind::ChildSheet => "sheet_entry",
-        SelectedKind::SheetPin => "sheet_pin",
-        SelectedKind::Wire => "wire",
-        SelectedKind::Bus => "bus",
-        SelectedKind::BusEntry => "bus_entry",
-        SelectedKind::Junction => "junction",
-        SelectedKind::NoConnect => "no_connect",
-        SelectedKind::NoErcDirective => "no_erc",
-        SelectedKind::Directive => "directive",
-        SelectedKind::HarnessConnector => "harness_connector",
-        SelectedKind::HarnessEntry => "harness_entry",
-        SelectedKind::HarnessWire => "harness_wire",
-        SelectedKind::TextNote => "text",
-        SelectedKind::SymbolRefField
-        | SelectedKind::SymbolValField
-        | SelectedKind::SymbolParamField
-        | SelectedKind::Drawing => "other",
-    }
 }
 
 impl Signex {
@@ -304,22 +231,23 @@ impl Signex {
 
     /// Make the placed part `item` a net tie (`on`), joining two named nets
     /// on purpose, or an ordinary part again (#1277). A power port names a
-    /// net and is never a tie. Answers with the part and its `net_tie`.
-    pub(crate) fn set_net_tie(&mut self, item: SelectedItem, on: bool) -> Placed {
+    /// net and is never a tie.
+    pub(crate) fn set_net_tie(
+        &mut self,
+        item: SelectedItem,
+        on: bool,
+    ) -> Result<(), PlacedRefusal> {
         set_net_tie_body(self, item, on)
     }
 }
 
 fn placed_item_operand(app: &Signex, args: &CommandArgs) -> Result<SelectedItem, String> {
-    let id = text(args, "id")?;
-    let uuid = uuid::Uuid::parse_str(id.trim())
-        .map_err(|_| format!("`id` must be an object id (a uuid), got `{id}`"))?;
+    let id = properties::object_id(&args.operands.values)?;
     let engine = app
         .document_state
         .edit_engine()
         .ok_or("no schematic is open")?;
-    signex_engine::placed_item(engine.document(), uuid)
-        .ok_or_else(|| format!("no placed object {uuid} on this sheet"))
+    properties::placed_object(engine.document(), id)
 }
 
 fn apply_placed_edit(
@@ -333,14 +261,25 @@ fn apply_placed_edit(
     if let Some(reason) = engine.lock_refusal(&command) {
         return Err(PlacedRefusal::new(reason));
     }
-    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
-    match outcome {
-        Applied::Changed | Applied::Unchanged => Ok(()),
-        Applied::Failed => Err(PlacedRefusal {
-            reason: reason.unwrap_or_else(|| "the engine refused the edit".into()),
+    run_placed_edits(app, vec![command])
+}
+
+/// Run `commands`, which no lock holds, as one undo step.
+fn run_placed_edits(
+    app: &mut Signex,
+    commands: Vec<signex_engine::Command>,
+) -> Result<(), PlacedRefusal> {
+    let planned = Planned {
+        commands,
+        kept: (),
+        step: None,
+    };
+    run_from_row(app, planned)
+        .map(|_| ())
+        .map_err(|reason| PlacedRefusal {
+            reason,
             logged: true,
-        }),
-    }
+        })
 }
 
 fn end_parameter_typing_run(app: &mut Signex) {
@@ -354,25 +293,7 @@ fn placed_answer(app: &Signex, item: SelectedItem) -> Placed {
         .document_state
         .edit_engine()
         .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
-    let sheet = engine.document();
-    let geometry = signex_engine::placed_geometry(sheet, &item)
-        .ok_or_else(|| PlacedRefusal::new("the object is no longer on this sheet"))?;
-    let power = sheet
-        .symbols
-        .iter()
-        .any(|s| s.uuid == item.uuid && s.is_power);
-    let mut answer = json!({
-        "id": item.uuid.to_string(),
-        "kind": kind_word(&item, power),
-        "position": [geometry.position.x, geometry.position.y],
-    });
-    if let Some(rotation) = geometry.rotation {
-        answer["rotation"] = json!(rotation);
-    }
-    if let Some((w, h)) = geometry.size {
-        answer["size"] = json!([w, h]);
-    }
-    Ok(answer)
+    properties::placed_answer(engine.document(), item).map_err(PlacedRefusal::new)
 }
 
 fn set_placed_position(
@@ -418,11 +339,12 @@ fn set_text_note_props(
     item: SelectedItem,
     props: signex_engine::TextNoteProps,
 ) -> Placed {
-    let command = app
+    let engine = app
         .document_state
         .edit_engine()
-        .and_then(|e| signex_engine::text_note_props_command(e.document(), &item, props))
-        .ok_or_else(|| PlacedRefusal::new("only a text note has this row"))?;
+        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
+    let command =
+        properties::note_command(engine.document(), item, props).map_err(PlacedRefusal::new)?;
     app.apply_placed_edit(command)?;
     app.placed_answer(item)
 }
@@ -457,13 +379,8 @@ fn plan_rotation(
 }
 
 fn set_sheet_symbol_size_body(app: &mut Signex, item: SelectedItem, size: (f64, f64)) -> Placed {
-    if item.kind != SelectedKind::ChildSheet {
-        return Err(PlacedRefusal::new("only a sheet symbol has a size to set"));
-    }
-    app.apply_placed_edit(signex_engine::Command::ResizeChildSheet {
-        sheet_id: item.uuid,
-        size,
-    })?;
+    let command = hierarchy::sheet_symbol_size_command(item, size).map_err(PlacedRefusal::new)?;
+    app.apply_placed_edit(command)?;
     app.placed_answer(item)
 }
 
@@ -500,26 +417,12 @@ fn set_symbol_parameter_body(
     Ok(answer)
 }
 
-fn set_net_tie_body(app: &mut Signex, item: SelectedItem, on: bool) -> Placed {
-    if item.kind != SelectedKind::Symbol {
-        return Err(PlacedRefusal::new("only a placed part can be a net tie"));
-    }
-    let is_power = app
+fn set_net_tie_body(app: &mut Signex, item: SelectedItem, on: bool) -> Result<(), PlacedRefusal> {
+    let engine = app
         .document_state
         .edit_engine()
-        .and_then(|e| e.document().symbols.iter().find(|s| s.uuid == item.uuid))
-        .is_some_and(|s| s.is_power);
-    if is_power {
-        return Err(PlacedRefusal::new(
-            "a power port names its net; it cannot be a net tie",
-        ));
-    }
-    app.apply_placed_edit(signex_engine::Command::SetSymbolFlag {
-        symbol_id: item.uuid,
-        flag: signex_engine::SymbolFlag::NetTie,
-        value: on,
-    })?;
-    let mut answer = app.placed_answer(item)?;
-    answer["net_tie"] = json!(on);
-    Ok(answer)
+        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
+    let command =
+        properties::net_tie_command(engine.document(), item, on).map_err(PlacedRefusal::new)?;
+    app.apply_placed_edit(command)
 }

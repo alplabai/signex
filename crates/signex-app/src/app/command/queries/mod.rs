@@ -33,7 +33,8 @@
 //! the library): no active tab (but the one `render_view` draws when it names
 //! no document), window, selection or panel is looked at, and
 //! none is changed. What it cannot answer yet it refuses with the reason; it
-//! never guesses.
+//! never guesses. The queries that moved into the core answer from its table
+//! (`app::state::queries`), asked first.
 //!
 //! Which ids the commands print, and where each kind stores one, is in
 //! `docs/DOCUMENT_IDS.md`; the answer shapes are in `docs/COMMANDS.md`.
@@ -52,27 +53,21 @@ mod check_requirements;
 mod check_run;
 pub use check_run::CheckFinished;
 mod cross_refs;
-mod describe;
 mod documents;
-mod elements;
-mod find;
 mod holders;
 mod images;
 mod library;
 pub(crate) use library::{library_json, row_json, rows_answer};
-mod net_ties;
 mod off_thread;
 mod pins;
 mod provenance;
 mod provenance_sub_steps;
-pub(in crate::app::command) use pins::pin_id;
+pub(in crate::app::command) use crate::app::state::queries::pins::pin_id;
 mod power_tree;
 mod rail_budget;
 mod read;
 mod render_raster;
 mod render_view;
-mod sheet_view;
-mod similar_items;
 mod transient;
 mod unrouted;
 
@@ -80,6 +75,8 @@ use iced::Task;
 use serde_json::Value;
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
+#[cfg(test)]
+use crate::app::state::queries::sheet_view;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -229,6 +226,10 @@ fn run_query(
     app.read_clock();
     // Ids are made unique before anything is listed or addressed.
     app.reconcile_document_ids();
+    // A query that moved into the core has no arm below.
+    if let Some(answer) = core_answer(app, id, args) {
+        return Some(answered(app, answer));
+    }
     match id {
         "check_erc" => return Some(app.check_erc(command, args)),
         "check_drc" => return Some(app.check_drc(command, args)),
@@ -333,20 +334,11 @@ fn run_query(
         _ => {}
     }
     let answer = match id {
-        "describe" => describe::describe(args),
-        "list_documents" => app.list_documents(args),
         "document_info" => app.document_info(args),
-        "resolve" => app.resolve_id(args),
-        "find_items" => app.find(args),
-        "query_pins" => app.query_pins(args),
-        "query_net_ties" => app.query_net_ties(args),
         "bom_lines" => app.bom_lines(args),
         "measure_board" => app.measure_board(args),
-        "query_board_nets" => app.query_board_nets(args),
-        "find_similar_items" => app.find_similar_items(args),
-        "board_panel" => app.board_panel_query(args),
         "query_footprint_assignments" => app.query_footprint_assignments(args),
-        "layout_plan_get" | "layout_plan_status" => app.layout_plan_query(id, args),
+        "layout_plan_status" => app.layout_plan_status(args),
         "search_parts" => app.search_parts_query(args),
         "query_library" => app.query_library(args),
         "query_provenance" => app.query_provenance(args),
@@ -357,13 +349,23 @@ fn run_query(
         }
         _ => app.read_document(args),
     };
-    // The heads of referenced files that were never read are read now,
-    // so the next answer names them.
+    Some(answered(app, answer))
+}
+
+/// The answer of the core, when `id` is one of its queries.
+fn core_answer(app: &Signex, id: &str, args: &CommandArgs) -> Option<Answer> {
+    app.document_state
+        .query(id, &app.call_context(()), &args.operands.values)
+}
+
+/// `answer` as an outcome. The heads of referenced files that were never
+/// read are read now, so the next answer names them.
+fn answered(app: &Signex, answer: Answer) -> (CommandOutcome, Task<Message>) {
     let task = app.read_all_missing_document_headers();
-    Some(match answer {
+    match answer {
         Ok(value) => (CommandOutcome::Answered(value), task),
         Err(reason) => (CommandOutcome::disabled(reason), task),
-    })
+    }
 }
 
 pub(super) fn refused(reason: String) -> (CommandOutcome, Task<Message>) {
@@ -409,6 +411,8 @@ mod check_erc_tests;
 mod check_erc_unread_tests;
 #[cfg(test)]
 mod check_requirements_tests;
+#[cfg(test)]
+mod core_queries_tests;
 #[cfg(test)]
 mod library_tests;
 #[cfg(test)]

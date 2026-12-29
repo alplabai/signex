@@ -4,10 +4,12 @@
 //! or Stop comparing replaced is dropped.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use iced::Task;
 use signex_i18n::{Translatable, ids};
 
+use super::edge_rules::EdgeRules;
 use super::resolve::{self, ProjectFacts};
 use super::run::{self, BoardSource, CompareFailure, CompareJob, CompareRun};
 use super::state::{CompareState, NeedBoard, Phase, SideTab, file_name};
@@ -107,7 +109,8 @@ impl Signex {
             return Task::none();
         }
         compare.phase = Phase::Running;
-        let to_run = job_of(open, BoardSource::Search(candidates));
+        let edge_rules = Arc::new(EdgeRules::of(&self.document_state, &candidates));
+        let to_run = job_of(open, BoardSource::Search(candidates), edge_rules);
         compare_task(job, to_run)
     }
 
@@ -142,12 +145,14 @@ impl Signex {
             compare.job = job;
         }
         open.revision += 1;
+        let paths = std::slice::from_ref(&board.path);
+        let edge_rules = Arc::new(EdgeRules::of(&self.document_state, paths));
         let source = if reread {
             BoardSource::Search(vec![board.path.clone()])
         } else {
             BoardSource::Loaded(board)
         };
-        let to_run = job_of(open, source);
+        let to_run = job_of(open, source, edge_rules);
         compare_task(job, to_run)
     }
 
@@ -166,6 +171,14 @@ impl Signex {
         open.revision += 1;
         let failure = match result {
             Ok(run) => {
+                // The board side was filled short of its edge gaps: said,
+                // as Fabrication Outputs says it (#4382, #4389).
+                if let Some(line) = &run.no_edge_gaps {
+                    crate::diagnostics::log_warning(format!(
+                        "{}: {line}",
+                        super::state::file_name(&run.board.path),
+                    ));
+                }
                 compare.landed(run);
                 return Task::none();
             }
@@ -326,8 +339,13 @@ fn follow_selection(open: &mut OpenPackage, change: impl FnOnce(&mut CompareStat
     open.revision += 1;
 }
 
-/// The compare of `open`'s package, with its tolerance and matches.
-pub(super) fn job_of(open: &OpenPackage, source: BoardSource) -> CompareJob {
+/// The compare of `open`'s package, with its tolerance and matches, its
+/// pours keeping the board-edge gaps of `edge_rules` (#4299).
+pub(super) fn job_of(
+    open: &OpenPackage,
+    source: BoardSource,
+    edge_rules: Arc<EdgeRules>,
+) -> CompareJob {
     let compare = open.compare.as_ref();
     CompareJob {
         source,
@@ -335,6 +353,7 @@ pub(super) fn job_of(open: &OpenPackage, source: BoardSource) -> CompareJob {
         paths: open.paths.clone(),
         tolerance_nm: compare.map_or(signex_gerber::DEFAULT_TOLERANCE_NM, |c| c.tolerance_nm),
         by_hand: compare.map(|c| c.by_hand.clone()).unwrap_or_default(),
+        edge_rules,
     }
 }
 

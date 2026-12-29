@@ -246,21 +246,30 @@ fn a_pour_takes_its_priority_and_island_rules_in_one_step() {
             ids.as_str(),
             "priority=3",
             "islands_below=2.5",
+            "neck_width=0.25",
             "dead_copper=true",
         ],
     ));
     assert_eq!(
         answered["pours"],
-        json!([{"id": POUR, "priority": 3, "islands_below_mm2": 2.5, "dead_copper": true}])
+        json!([{
+            "id": POUR,
+            "priority": 3,
+            "islands_below_mm2": 2.5,
+            "neck_width_mm": 0.25,
+            "dead_copper": true,
+            "edge_clearance_mm": null
+        }])
     );
     let pour = &board_of(&app, &path).zones[0];
     assert_eq!(
         (
             pour.priority,
             pour.min_island_area,
+            pour.neck_width,
             pour.remove_dead_islands
         ),
-        (3, 2.5, true)
+        (3, 2.5, 0.25, true)
     );
     undo(&mut app);
     assert_eq!(live(&app, &path), before, "one step");
@@ -268,6 +277,8 @@ fn a_pour_takes_its_priority_and_island_rules_in_one_step() {
     for operands in [
         vec![ids.as_str(), "priority=1.5"],
         vec![ids.as_str(), "islands_below=-1"],
+        vec![ids.as_str(), "neck_width=-0.1"],
+        vec![ids.as_str(), "neck_width=nan"],
         vec![ids.as_str()],
     ] {
         let outcome = agent(&mut app, &path, "set_pour_properties", &operands);
@@ -282,6 +293,57 @@ fn a_pour_takes_its_priority_and_island_rules_in_one_step() {
     );
     assert!(is_refused(&not_a_pour), "{not_a_pour:?}");
     assert_eq!(live(&app, &path), before);
+}
+
+/// #4380: `edge_clearance` sets a pour's own board-edge clearance and
+/// `edge_clearance=rule` clears it, so the pour follows the edge rule
+/// again and the board is as it was; a negative value is refused.
+#[test]
+fn a_pour_takes_its_own_edge_clearance_and_gives_it_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let before = live(&app, &path);
+    let ids = format!("ids={POUR}");
+    let set = answer(agent(
+        &mut app,
+        &path,
+        "set_pour_properties",
+        &[ids.as_str(), "edge_clearance=0.8"],
+    ));
+    assert_eq!(set["pours"][0]["edge_clearance_mm"], json!(0.8));
+    assert_eq!(board_of(&app, &path).zones[0].edge_clearance, Some(0.8));
+    let negative = agent(
+        &mut app,
+        &path,
+        "set_pour_properties",
+        &[ids.as_str(), "edge_clearance=-1"],
+    );
+    assert!(is_refused(&negative), "{negative:?}");
+    for (bad, says) in [
+        ("edge_clearance=NaN", "rule"),
+        ("edge_clearance=Rule", "`rule`"),
+        ("edge_clearance=2000000", "1 km"),
+    ] {
+        let outcome = agent(&mut app, &path, "set_pour_properties", &[ids.as_str(), bad]);
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{bad} refused: {outcome:?}");
+        };
+        let reason = reason.render_en_us();
+        assert!(reason.contains(says), "{bad}: {reason}");
+        assert_eq!(
+            board_of(&app, &path).zones[0].edge_clearance,
+            Some(0.8),
+            "{bad}"
+        );
+    }
+    let cleared = answer(agent(
+        &mut app,
+        &path,
+        "set_pour_properties",
+        &[ids.as_str(), "edge_clearance=rule"],
+    ));
+    assert_eq!(cleared["pours"][0]["edge_clearance_mm"], json!(null));
+    assert_eq!(live(&app, &path), before, "cleared: as it was");
 }
 
 #[test]

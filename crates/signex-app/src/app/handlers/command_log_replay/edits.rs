@@ -17,8 +17,8 @@ use super::run::{
     tool_active,
 };
 use super::selection::Shown;
-use crate::app::command::CommandOutcome;
-use crate::app::core::mutation_outcome::MutationOutcome;
+use crate::app::command::{CommandOutcome, RunShown};
+use crate::app::handlers::dock::row_edit::row_batch_reporting;
 use crate::app::handlers::pcb_item_move::{carry_of_drop, drag_commands};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -376,12 +376,10 @@ fn run_sheet_in_window(
 }
 
 fn apply_recorded_sheet(app: &mut Signex, commands: Vec<Command>) -> CommandOutcome {
-    let (outcome, refusal) = app.apply_engine_commands_reporting(commands, true, true);
-    match outcome {
-        MutationOutcome::Changed => CommandOutcome::Ran,
-        MutationOutcome::Unchanged | MutationOutcome::Failed => {
-            refusal.map_or_else(|| refused(no_change()), refused_with)
-        }
+    match row_batch_reporting(app, RunShown::COMMAND, commands) {
+        Ok(true) => CommandOutcome::Ran,
+        Ok(false) => refused(no_change()),
+        Err(reason) => refused_with(reason),
     }
 }
 

@@ -54,6 +54,8 @@ fn delete_the_diagram(app: &mut Signex, sheet: &Path) -> RequestOutcome {
 fn a_client_save_reports_no_group_for_the_typed_source() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = project_with_diagram(dir.path());
+    // A save writes through the document store, as in the app.
+    crate::test_adapter::saves_to_disk(&mut app);
     type_source(&mut app, TYPED);
     let outcome = as_client(&mut app, "save_document", &[document(&path)]);
     assert!(

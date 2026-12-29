@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use signex_types::format::parse_pcb_layer;
-use signex_types::pcb::{Footprint, Pad, PcbBoard};
+use signex_types::pcb::{BoardGraphic, Footprint, Pad, PcbBoard};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
 
@@ -19,7 +19,7 @@ use pcb_geom::{
 };
 
 use crate::grown::GrownOpenings;
-use crate::near::{gap_under, near_pairs};
+use crate::near::{CutShapes, near_pairs, near_pairs_across};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
 
@@ -64,18 +64,25 @@ fn between(
     }
     let n = a.len();
     let piece = |i: usize| if same || i < n { &a[i] } else { &b[i - n] };
-    let pairs = near_pairs(&shapes, *limit, |i, j| {
+    let wanted = |i: usize, j: usize| {
         let (p, q) = (piece(i), piece(j));
-        let sides = same || (i < n && j >= n);
         // Board drawings and strings are not checked against each other:
         // a frame drawn line by line touches itself at every corner.
         let part = |o: ItemRef| matches!(o, ItemRef::Footprint(_));
         let owners = !same || part(p.owner) || part(q.owner);
-        sides && owners && p.side == q.side && p.owner != q.owner
-    });
+        owners && p.side == q.side && p.owner != q.owner
+    };
+    // Two lists are swept one against the other only: silk against silk
+    // is never asked for when the check is silk to pad.
+    let pairs = if same {
+        near_pairs(&shapes, *limit, wanted)
+    } else {
+        near_pairs_across(&shapes, n, *limit, wanted)
+    };
     let mut worst: HashMap<Vec<ItemRef>, Violation> = HashMap::new();
+    let cut = CutShapes::new(&shapes);
     for (i, j) in pairs {
-        let Some((gap, at)) = gap_under(&shapes[i], &shapes[j], *limit) else {
+        let Some((gap, at)) = cut.gap_under(i, j, *limit) else {
             continue;
         };
         let (p, q) = (piece(i), piece(j));
@@ -97,10 +104,17 @@ fn between(
                 required_nm: *limit,
                 keepout: None,
                 rule: Some(rule.clone()),
+                length_group: None,
             },
         );
     }
     worst.into_values().collect()
+}
+
+/// How a board drawing picks: a polygon is no kind the Graphics tools
+/// draw, so it picks as other, as in the copper index.
+pub(crate) fn graphic_pick_kind(graphic: &BoardGraphic) -> PickKind {
+    graphic.kind().map_or(PickKind::Other, PickKind::of_graphic)
 }
 
 /// The overlay side `layer` names; `None` for any other layer.
@@ -132,7 +146,7 @@ pub(crate) fn silk_pieces(board: &PcbBoard) -> Vec<Piece> {
         }
     }
     for graphic in &board.graphics {
-        let (Some(side), Some(kind)) = (overlay_side(&graphic.layer), graphic.kind()) else {
+        let Some(side) = overlay_side(&graphic.layer) else {
             continue;
         };
         let Ok(Some(placed)) = board_graphic_placement(graphic) else {
@@ -140,7 +154,7 @@ pub(crate) fn silk_pieces(board: &PcbBoard) -> Vec<Piece> {
         };
         let owner = ItemRef::Graphic {
             graphic: graphic.uuid,
-            kind: PickKind::of_graphic(kind),
+            kind: graphic_pick_kind(graphic),
         };
         let mut shapes = board_graphic_strokes(graphic, &placed, graphic_strokes(&placed));
         shapes.extend(solid_area(&placed));

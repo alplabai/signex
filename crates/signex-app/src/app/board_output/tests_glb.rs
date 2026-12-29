@@ -253,7 +253,7 @@ fn the_fit_does_not_follow_the_cross_out_preference() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, board) = app_with_board(dir.path());
     lite_leaves_out_r1_on_a_closed_sheet(&mut app, dir.path());
-    app.ui_state.cross_out_not_fitted = false;
+    app.document_state.settings.cross_out_not_fitted = false;
     let file = dir.path().join("preference-off.glb");
     export(&mut app, &board, &file, &[]);
     let json = glb_json(&file);
@@ -628,6 +628,7 @@ fn the_scene_and_the_copper_gerber_agree_on_a_self_crossing_solid_zone() {
         models: &HashMap::new(),
         colors: crate::pcb_canvas::layer_style::board_3d_colors(),
         include_vias: false,
+        edge_gaps: &pcb_geom::EdgeGaps::none(),
     });
     let in_scene = |x: f64, y: f64| {
         let origin = [x as f32, -y as f32, scene.thickness_mm + 1.0];
@@ -818,7 +819,7 @@ impl signex_io::ArtifactSink for RecordingSink {
     fn write_picked(
         &self,
         scope: &signex_io::EffectScope,
-        write: signex_io::ArtifactWrite,
+        write: signex_io::PickedFileWrite,
         reply: signex_io::Reply<signex_io::ArtifactOutcome>,
     ) {
         self.inner.write_picked(scope, write, reply);
@@ -885,6 +886,7 @@ fn the_glb_file_is_written_through_the_installed_sink() {
         .with_artifact_sink(Box::new(sink))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
+        .with_personal_store(Box::new(signex_io_memory::MemoryPersonalStore::new()))
         .with_store_roots(Box::new(NativeRoots::new(held)));
     let mut app = crate::app::handlers::menu::export::tests::app_workspace(
         &dir.path().to_string_lossy(),

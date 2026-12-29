@@ -253,8 +253,9 @@ tune_net_length	pcb	Lengthen the selected tracks' nets with meanders to a target
 tune_diff_pair	pcb	Lengthen the shorter net of a differential pair with meanders to match the longer one	Differential Pair Length Tuning	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?	edit
 set_diff_pair_width	modify	Set the width of a differential pair's tracks, both nets at once	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?,width:text	edit
 length_matching	pcb	Open the Length Matching tab of the board: each length-matching group with its members' routed lengths against the target band	Length Matching…	PCB	-	-	RequiresDocument(Pcb)	-	document:document	read
-set_length_group	pcb	Make or change a length-matching group of a board: its target, tolerance, topology and member nets	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text,rename:text?,target:text?,tolerance:text?,topology:text?,members:text?	edit
+set_length_group	pcb	Make or change a length-matching group of a board: its target, tolerance, topology and member nets	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text,rename:text?,target:text?,tolerance:text?,skew:text?,topology:text?,members:text?	edit
 remove_length_group	pcb	Remove a length-matching group of a board; its nets stay	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text	edit
+set_mechanical_pair	pcb	Pair two mechanical layers of a board, or clear a layer's pair: a footprint's graphics on one layer of a pair move to the other when it changes side	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,partner:text?	edit
 set_via_span	modify	Set the copper layers vias span	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,layers:text	edit
 stitch_vias	pcb	Fill the selected areas, or every pour, with vias of their net on a grid, clear of other nets	Via Stitching	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,start:point/mm?,end:point/mm?,net:text?,pitch:length/mm?	edit
 add_teardrops	pcb	Add teardrops where tracks of the selected nets, or of every net, enter a pad or via	Add Teardrops	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?	edit
@@ -399,7 +400,7 @@ place_board_pour_cutout	place	Place a cutout region the polygon pours on the act
 place_board_slice_pour	place	Slice the polygon pours on the active copper layer along a line	Slice Pour	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
 repour_selected	pcb	Fill the selected polygon pours again and report their copper	Repour Selected	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 repour_all	pcb	Fill every polygon pour of the board again and report their copper	Repour All	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document	edit
-set_pour_properties	modify	Set the fill priority and island removal of polygon pours	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,priority:text?,islands_below:text?,dead_copper:bool?	edit
+set_pour_properties	modify	Set the fill priority, island and neck removal of polygon pours	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,priority:text?,islands_below:text?,neck_width:text?,dead_copper:bool?,edge_clearance:text?	edit
 unfill_selected	pcb	Clear the copper of the selected polygon pours until the next repour	Unfill Selected	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
 polygon_manager	pcb	Open the Polygon Manager of the board	Polygon Manager…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 board_shape_from_selection	design	Make the selected closed lines the board outline	Board Shape from Selection	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets	edit
@@ -429,7 +430,7 @@ show_layer_set	view	Show a layer set on the board view	Show Layer Set	PCB	-	-	Re
 save_layer_set	view	Save the shown layers as a layer set	Save Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text,document:document	save
 delete_layer_set	view	Delete a saved layer set	Delete Layer Set	PCB	-	-	RequiresDocument(Pcb)	writes_user_config	name:text	read
 hide_layer	view	Hide one layer of the board view	Hide Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
-highlight_layer	view	Highlight one layer and dim the others	Highlight Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
+highlight_layer	view	Highlight one layer and dim the others	Highlight Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	layer:text,document:document	read
 hide_layer_group	view	Hide every layer of one kind	Hide Layers	PCB	-	-	RequiresDocument(Pcb)	-	group:text,document:document	read
 show_layer_group	view	Show every layer of one kind	Show Layers	PCB	-	-	RequiresDocument(Pcb)	-	group:text,document:document	read
 set_layer_tab_names	view	Name the layer tabs short, medium or long	Layer Tab Names	PCB	-	-	RequiresDocument(Pcb)	writes_user_config	style:text	read
@@ -447,9 +448,9 @@ set_active_layer	view	Make one layer the active layer	Set Active Layer	PCB	-	-	R
 set_layer_color	view	Give one layer its own color, saved with the board, or the palette color again	Set Layer Color	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	layer:text,color:color?,document:document	edit
 edit_layer_color	view	Open the color picker of one layer in the Layers panel	Layer Color…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 reset_layer_colors	view	Give every layer the board palette color again	Reset All Layer Colors	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document	edit
-show_used_layers_only	view	List only the layers the board uses in the Layers panel	Show Used Layers Only	PCB	-	-	RequiresDocument(Pcb)	-	on:bool,document:document	read
+show_used_layers_only	view	List only the layers the board uses in the Layers panel	Show Used Layers Only	PCB	-	-	RequiresDocument(Pcb)	gui_only	on:bool,document:document	read
 set_object_visible	view	Show or hide one kind of object in the board view	Set Object Visible	PCB	-	-	RequiresDocument(Pcb)	-	kind:text,on:bool,document:document	read
-set_object_transparency	view	Set how transparent one kind of object is drawn	Set Object Transparency	PCB	-	-	RequiresDocument(Pcb)	-	kind:text,value:text,document:document	read
+set_object_transparency	view	Set how transparent one kind of object is drawn	Set Object Transparency	PCB	-	-	RequiresDocument(Pcb)	gui_only	kind:text,value:text,document:document	read
 highlight_net_under_cursor	select	Highlight net under cursor	Highlight Net	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 highlight_related_net_objects	select	Highlight/select related net objects across sheets	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 clear_net_highlighting	select	Clear net highlighting	Clear Filter	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
@@ -590,7 +591,7 @@ move_tab_to_other_pane	window	Move the active tab to the other pane	Move Tab to 
 close_pane	window	Close the focused pane; its tabs join the next pane	Close Pane	General	-	-	Always	gui_only	-	read
 sync_pane_zoom	window	Give the other panes the focused pane's zoom	Sync Zoom with Other Pane	General	-	-	Always	gui_only	-	read
 equalize_panes	window	Make the panes the same size	Equal Pane Sizes	General	-	-	Always	gui_only	-	read
-set_dock_panel	panels	Open, close, collapse or expand a dock panel	-	General	-	-	Always	-	panel:text,state:text	read
+set_dock_panel	panels	Open, close, collapse or expand a dock panel	-	General	-	-	Always	gui_only	panel:text,state:text	read
 toggle_floating_panels	window	Toggle floating panels	-	General	-	-	Always	gui_only	-	read
 toggle_properties_panel	panels	Toggle Properties panel	-	General	-	-	Always	gui_only	-	read
 toggle_schematic_filter_panel	panels	Toggle schematic filter panel	-	General	-	-	Always	gui_only	-	read
@@ -637,7 +638,7 @@ notebook_fix_reference	design	Fix a stale notebook reference	-	General	-	-	Alway
 toggle_notebook_badges	view	Show or hide the Notebook badges on the schematic	Notebook Badges	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 notebook_compile	reports	Compile the project's Design Notebook and report its pages and problems	-	General	-	-	Always	-	document:document	read
 notebook_insert	edit	Insert a reference or a block into the open Design Notebook	-	General	-	-	Always	mutates_doc,undoable	document:document,kind:text,name:text?,line:text?	edit
-notebook_view	view	Set the view, the side panel or the next problem of the Design Notebook tab	-	General	-	-	Always	-	document:document,view:text?,panel:text?,next_problem:bool?	read
+notebook_view	view	Set the view, the side panel or the next problem of the Design Notebook tab	-	General	-	-	Always	gui_only	document:document,view:text?,panel:text?,next_problem:bool?	read
 run_notebook_cells	design	Run the Python cells of the Design Notebook, one by its label or all, or stop them	-	General	-	-	Always	-	document:document,cell:text?,stop:text?	run-cells
 notebook_measurements	design	List the notebook's measurements with their results	-	General	-	-	Always	-	document:document	read
 notebook_timeline	design	Show the measurement timeline of a net, part or pin	-	General	-	-	Always	-	document:document,net:text?,part:text?,pin:text?,quantity:text?	read

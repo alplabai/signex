@@ -131,6 +131,8 @@ fn reloading_the_active_sheet_installs_the_file_and_leaves_it_saved() {
         "the next save compares with the file just read"
     );
     assert!(app.document_view.error_notice.is_none(), "the card is gone");
+    let told = "[reload] Reloaded reload_active.snxsch from disk";
+    assert_eq!(crate::diagnostics::logged_count(told), 1);
     assert_disk_poll_resumes(&mut app);
 }
 
@@ -173,6 +175,7 @@ fn reloading_a_background_sheet_replaces_only_its_engine() {
 /// engine, its edits and the failed save.
 #[test]
 fn a_reload_that_cannot_read_the_file_keeps_the_sheet_and_its_edits() {
+    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("reload_unreadable.snxsch");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
@@ -186,6 +189,67 @@ fn a_reload_that_cannot_read_the_file_keeps_the_sheet_and_its_edits() {
     assert_eq!(app.document_state.engines[&path].revision(), revision);
     assert!(app.document_state.is_document_dirty(&path));
     assert!(app.document_state.document_saves.failure(&path).is_some());
+    let why = std::fs::read_to_string(&path).expect_err("the file is missing");
+    let told = format!(
+        "[reload] reload_unreadable.snxsch could not be read: {why}; the document keeps its edits"
+    );
+    assert_eq!(crate::diagnostics::logged_count(&told), 1);
+}
+
+/// The file holds something that is not a schematic any more.
+#[test]
+fn a_reload_that_cannot_parse_the_file_says_so_and_keeps_the_edits() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("reload_unparsed.snxsch");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    open(&mut app, &path, IN_MEMORY);
+    std::fs::write(&path, "not a schematic").expect("write");
+    save_found_drift(&mut app, &path);
+
+    let messages = click_reload(&mut app);
+    deliver(&mut app, messages);
+
+    // Only the start: Messages cuts a line, and the parser's words are long.
+    let told = "[reload] reload_unparsed.snxsch could not be parsed: ";
+    assert_eq!(crate::diagnostics::logged_count(told), 1);
+    assert_eq!(
+        wire_ids(&app, &path),
+        vec![uuid::Uuid::from_u128(IN_MEMORY)]
+    );
+    assert!(app.document_state.is_document_dirty(&path));
+    assert!(app.document_state.document_saves.failure(&path).is_some());
+}
+
+/// The person closes the tab while Reload reads the file: nothing is
+/// reloaded, and the unsaved edits stay parked as after any other close.
+#[test]
+fn a_reload_whose_tab_closed_meanwhile_says_so_and_keeps_the_parked_edits() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("reload_tab_closed.snxsch");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    open(&mut app, &path, IN_MEMORY);
+    write_disk_revision(&path);
+    save_found_drift(&mut app, &path);
+
+    let messages = click_reload(&mut app);
+    let close = crate::app::TabContextAction::Close(app.document_state.active_tab);
+    let closed = app.update(Message::ContextMenu(crate::app::ContextMenuMsg::TabAction(
+        close,
+    )));
+    crate::app::path_ops::settle_task(&mut app, closed);
+    assert!(app.document_state.tabs.is_empty(), "the tab closed");
+    deliver(&mut app, messages);
+
+    let told = "[reload] reload_tab_closed.snxsch is no longer open; nothing was reloaded";
+    assert_eq!(crate::diagnostics::logged_count(told), 1);
+    assert!(app.document_state.tabs.is_empty(), "no tab comes back");
+    assert_eq!(
+        wire_ids(&app, &path),
+        vec![uuid::Uuid::from_u128(IN_MEMORY)]
+    );
+    assert!(app.document_state.is_document_dirty(&path));
 }
 
 /// An edit of a sheet behind another tab counts as one in view does.

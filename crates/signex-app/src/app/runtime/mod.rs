@@ -338,9 +338,7 @@ fn sync_diagnostics_panel_ctx(app: &mut Signex) {
 fn sync_active_tab(app: &mut Signex) {
     // A tab switch ends every Project tab's typing run: what is typed
     // after coming back is its own undo step.
-    for history in app.document_state.general_history.values_mut() {
-        history.close_run();
-    }
+    app.document_state.end_project_typing_runs();
     // Follow the focused tab into its project: the Projects-panel
     // accent and active_project-scoped handlers (ERC / annotate /
     // save-all) should track the user's tab focus, not the most
@@ -357,6 +355,10 @@ fn sync_active_tab(app: &mut Signex) {
         if app.document_state.active_project != Some(pid) {
             // A Re-prefix request is for one project (#1315).
             app.invalidate_reprefix();
+            // A live ERC wait or check from before is invalidated on a
+            // project switch, as Hakan asked on #4198; the edit is owed a new
+            // one, which reads the project the edit was made in (#4363).
+            app.ui_state.live_erc.restart_owed();
         }
         app.document_state.active_project = Some(pid);
         app.drop_pending_profile_update_for_other_project();

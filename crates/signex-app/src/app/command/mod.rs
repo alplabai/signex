@@ -34,6 +34,8 @@ mod agent_edit_sub_step_tests;
 #[cfg(test)]
 mod agent_edit_tests;
 mod agent_edits;
+#[cfg(test)]
+mod annotation_plan_tests;
 mod args;
 #[cfg(test)]
 mod board_area_operand_tests;
@@ -46,6 +48,8 @@ pub(crate) mod board_layers;
 mod board_operands;
 mod board_route_operands;
 mod board_rule_operands;
+#[cfg(test)]
+mod board_undo_step_tests;
 #[cfg(test)]
 mod board_view_operand_tests;
 mod board_view_operands;
@@ -100,7 +104,6 @@ mod footprint_sketch_operand_tests;
 mod footprint_sketch_operands;
 #[cfg(test)]
 mod footprint_text_operand_tests;
-mod footprint_text_operands;
 #[cfg(test)]
 mod headless_gui_only_tests;
 #[cfg(test)]
@@ -141,6 +144,8 @@ mod timing_lane_tests;
 #[cfg(test)]
 pub(crate) use needs::needs as enablement_gate;
 #[cfg(test)]
+mod net_color_operand_tests;
+#[cfg(test)]
 mod net_tie_operand_tests;
 #[cfg(test)]
 mod no_erc_operand_tests;
@@ -152,7 +157,6 @@ mod operand_error_tests;
 #[cfg(test)]
 mod operand_handler_tests;
 mod operand_handlers;
-pub(crate) mod operand_mm;
 mod operand_reasons;
 #[cfg(test)]
 mod operand_reasons_tests;
@@ -190,6 +194,8 @@ mod placement_operand_tests;
 mod placement_operands;
 #[cfg(test)]
 mod placement_refusal_tests;
+#[cfg(test)]
+mod placement_run_order_tests;
 mod pour_operands;
 #[cfg(test)]
 pub(crate) mod project_name_tests;
@@ -212,7 +218,6 @@ mod selection_filter_operand_tests;
 mod selection_filter_operands;
 #[cfg(test)]
 mod selection_operand_tests;
-mod selection_operands;
 #[cfg(test)]
 mod sheet_entry_ref_tests;
 #[cfg(test)]
@@ -243,8 +248,9 @@ mod symbol_shape_operands;
 #[cfg(test)]
 mod text_note_format_tests;
 #[cfg(test)]
+mod text_note_style_tests;
+#[cfg(test)]
 mod thermal_operand_tests;
-mod thermal_operands;
 // #3522 W5: placing and setting a sheet timing diagram.
 mod timing_operands;
 pub(crate) mod translator;
@@ -258,10 +264,12 @@ mod wire_runs;
 mod wire_snap_sheet_tests;
 
 pub use agent_edits::edit_refusal;
+pub(crate) use agent_edits::{
+    TakenBack, board_step_refusal, sheet_step_refusal, take_back_on_board, take_back_on_sheet,
+};
 pub use args::CommandArgs;
 pub(crate) use args::InvocationContext;
 pub(crate) use board_edit_operands::mm_points;
-pub(crate) use board_route_operands::storable_point;
 use bridge::core_to_message;
 pub(crate) use component_operand::component_by_uuid;
 pub use copper_findings::CopperChecked;
@@ -272,17 +280,19 @@ pub(crate) use drc_coverage::{answered_row_outcome, checked_row_outcome};
 pub use edit_reads::{EditReads, ReadsLoaded};
 pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};
-pub(crate) use footprint_ids::{footprint_by_designator, footprint_ids};
+pub(crate) use footprint_ids::footprint_ids;
 pub(crate) use opened::answers_with_the_new_document;
 pub(crate) use operand_handlers::{
-    OperandHandler, built_in_commands, runs_headless_without_operands,
+    OperandHandler, built_in_commands, refused, runs_headless_without_operands,
 };
 pub use operands::{OperandError, OperandValue};
 pub(crate) use operands::{missing_headless_operand, operand_str, parse_targets};
 pub(crate) use part_operands::library_row;
 pub(crate) use placed_operands::PlacedRefusal;
 pub(crate) use placed_operands::field_text::{set_parameter_font, set_parameter_shown};
-pub(crate) use placement_operands::{Planned, run_from_row};
+pub(crate) use placement_operands::{
+    OwnStep, Planned, RunShown, run_click, run_from_row, run_on_target,
+};
 pub use request::{AgentGatePassed, CommandRequest, RefusalCause, RequestOutcome, RequestSurface};
 pub use signex_commands::CommandOutcome;
 

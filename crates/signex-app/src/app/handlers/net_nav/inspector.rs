@@ -140,9 +140,10 @@ impl Signex {
 
     /// What the panel's list depends on besides the index cache (whose
     /// landings clear the stored stamp): connectivity and the project list,
-    /// the active document, and the filter and expanded nets.
-    fn net_inspector_stamp(&self) -> u64 {
-        net_inspector_stamp(self)
+    /// the active document, the filter and expanded nets, and the edge
+    /// `gaps` the board in view keeps (#4389).
+    fn net_inspector_stamp(&self, gaps: Option<&pcb_geom::EdgeGaps>) -> u64 {
+        net_inspector_stamp(self, gaps)
     }
 
     /// Keep the panel's list in step with the index, and start a build of the
@@ -236,18 +237,19 @@ fn net_inspector_source(app: &Signex) -> (NetListStatus, Option<Arc<ProjectNetDa
     }
 }
 
-fn net_inspector_stamp(app: &Signex) -> u64 {
+fn net_inspector_stamp(app: &Signex, gaps: Option<&pcb_geom::EdgeGaps>) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     app.net_nav_stamp().hash(&mut hasher);
     app.document_state.active_path.hash(&mut hasher);
     app.ui_state.net_inspector.hash(&mut hasher);
-    // A board in view lists its own nets, read again at each edit.
+    // A board in view lists its own nets, read again at each edit and
+    // each change of the edge gaps its pours keep.
     let board = app.active_tab_path().filter(|_| app.has_active_pcb());
     let revision = board
         .as_ref()
         .and_then(|path| app.document_state.pcb_revisions.get(path).copied());
-    (board, revision).hash(&mut hasher);
+    (board, revision, gaps).hash(&mut hasher);
     hasher.finish()
 }
 
@@ -261,15 +263,22 @@ fn sync_net_inspector(app: &mut Signex) -> Task<Message> {
         }
         return Task::none();
     }
-    let stamp = app.net_inspector_stamp();
+    // The edge gaps of the board in view, as the canvas keeps them (#4389).
+    let gaps = match app.active_board_work_key() {
+        Some(key) => app.follow_edge_gaps(&key),
+        None => None,
+    };
+    let stamp = app.net_inspector_stamp(gaps.as_deref());
     if app.document_view.net_nav.inspector_stamp == Some(stamp) {
         return Task::none();
     }
     app.document_view.net_nav.inspector_stamp = Some(stamp);
     // With a board in view the panel lists the board's nets (#2403).
     if let Some(board) = app.active_pcb() {
-        let rows =
-            crate::app::handlers::pcb_query::board_net_rows(board, &app.ui_state.net_inspector);
+        let none = pcb_geom::EdgeGaps::none();
+        let gaps = gaps.as_deref().unwrap_or(&none);
+        let state = &app.ui_state.net_inspector;
+        let rows = crate::app::handlers::pcb_query::board_net_rows(board, gaps, state);
         app.document_view.net_nav.inspector_source = None;
         app.document_view.panel_ctx.net_inspector = NetInspectorView {
             filter: app.ui_state.net_inspector.filter.clone(),

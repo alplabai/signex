@@ -160,7 +160,7 @@ fn candidate_names(sheets: &HashMap<SheetKey, SchematicSheet>) -> HashSet<&str> 
 
 /// Whether a No-ERC directive at `at`, a Compile Mask or a Blanket that
 /// excludes the rule silences the finding there, as on a sheet's own run.
-fn silenced(sheet: &SchematicSheet, at: Point, rule: &str) -> bool {
+pub(crate) fn silenced(sheet: &SchematicSheet, at: Point, rule: &str) -> bool {
     let directives = (sheet.no_erc_directives.iter()).map(|d| (&d.position, d.rules.as_slice()));
     no_erc_directive_at(directives, &at, rule)
         || crate::engine::directives_suppress(&sheet.directives, at, rule)

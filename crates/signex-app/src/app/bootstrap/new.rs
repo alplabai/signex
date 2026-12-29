@@ -261,14 +261,9 @@ impl Signex {
         // the OS config dir, else fall back to the bundled Signex Standard /
         // Classic built-ins (which must always parse). The active
         // profile is compiled once here into a fast lookup table.
-        //
-        // An `Err` here never means "no shortcuts file" — `load_profile_set`
-        // returns `Ok` when the path does not exist. It always means a file
-        // IS there and could not be honoured, so the fallback set is missing
-        // custom profiles the user still has on disk. Booting with working
-        // keys is right, but the reason has to survive: it raises the
-        // Preferences banner and arms the backup-before-save guard that stops
-        // the next Apply from writing the fallback over their file (#595).
+        // An `Err` means a shortcuts file is there and could not be honoured
+        // (a missing file is `Ok`): boot on the built-ins, but keep the reason
+        // for the Preferences banner and the backup-before-save guard (#595).
         let (keymap_profiles, keymap_load_error) = match crate::keymap::load_profile_set() {
             Ok(set) => (set, None),
             Err(error) => (
@@ -451,7 +446,6 @@ impl Signex {
                 preferences_draft_pcb_dim_others_percent: pcb_dim_others_percent,
                 pcb_ratsnest_tenth_px,
                 preferences_draft_pcb_ratsnest_tenth_px: pcb_ratsnest_tenth_px,
-                annotate_undo,
                 preferences_draft_annotate_undo: annotate_undo,
                 move_keeps_wires,
                 preferences_draft_move_keeps_wires: move_keeps_wires,
@@ -461,12 +455,10 @@ impl Signex {
                 preferences_draft_edge_pan: edge_pan,
                 symbol_body_fill,
                 preferences_draft_symbol_body_fill: symbol_body_fill,
-                cross_out_not_fitted,
                 preferences_draft_cross_out_not_fitted: cross_out_not_fitted,
                 preferences_pcb_defaults: Box::new(
                     crate::pcb_defaults_prefs::PcbDefaultsDraft::of(&pcb_dimension_defaults),
                 ),
-                pcb_dimension_defaults,
                 preferences_body_fill_palette_open: false,
                 preferences_body_fill_picker_open: false,
                 trackpad_pan,
@@ -494,7 +486,6 @@ impl Signex {
                 preferences_draft_drag_direction_select: drag_direction_select,
                 increment_step,
                 preferences_draft_increment_step: increment_step,
-                paste_designators,
                 preferences_draft_paste_designators: paste_designators,
                 window_controls_placement,
                 preferences_draft_window_controls_placement: window_controls_placement,
@@ -542,6 +533,7 @@ impl Signex {
                 preferences_keymap_recorder: None,
                 preferences_keymap_writing: None,
                 quit_wait_unsaved: None,
+                running_exports: Default::default(),
                 quit_prompt_unsaved: None,
                 preferences_dirty: false,
                 rename_dialog: None,
@@ -602,14 +594,12 @@ impl Signex {
                 rich_notes: Default::default(),
                 timing: Default::default(),
                 selection_filter_custom: None,
-                erc_violations: Vec::new(),
                 erc_waive_draft: None,
                 validation_panels: Default::default(),
                 erc_focus_global_index: None,
                 pending_profile_update: None,
                 live_erc: Box::new(crate::app::handlers::erc::LiveErc::new(live_erc)),
                 profile_manager: Default::default(),
-                default_rule_profile,
                 machine_rules_problem: None,
                 save_profile_dialog: None,
                 net_colors: std::collections::HashMap::new(),
@@ -705,7 +695,17 @@ impl Signex {
                 sheet_edit_epoch: 0,
                 sheet_content_epoch: 0,
                 symbol_editors_opened: 0,
-                undo_depth,
+                settings: crate::app::core::settings::CoreSettings {
+                    undo_depth,
+                    // No preference yet (#4202): today's fixed timings.
+                    live_erc_debounce: crate::app::core::settings::DEFAULT_LIVE_ERC_DEBOUNCE,
+                    autosave_interval: crate::app::core::settings::DEFAULT_AUTOSAVE_INTERVAL,
+                    default_rule_profile,
+                    annotate_undo,
+                    cross_out_not_fitted,
+                    pcb_dimension_defaults,
+                    paste_designators,
+                },
                 dirty_docs: Default::default(),
                 net_class_history: std::collections::HashMap::new(),
                 next_project_id: 0,
@@ -752,6 +752,7 @@ impl Signex {
                 generated_reports: std::collections::HashMap::new(),
                 output_jobs: Default::default(),
                 image_copies: Vec::new(),
+                pasted_pictures: Vec::new(),
                 save_as_landed_copies: Vec::new(),
             },
             document_view: DocumentViewState {
@@ -1016,6 +1017,7 @@ impl Signex {
                 pcb_layer_tab_menu: None,
                 pcb_layer_set_menu: None,
                 acting_window: None,
+                main_window_project: None,
                 pointer_window: None,
                 selection_filters: crate::active_bar::SelectionFilter::ALL
                     .iter()
@@ -1087,7 +1089,7 @@ impl Signex {
         );
         // Read once here, not in `DistributorSettings::default` or a view.
         app.library.settings.set_start_environment(
-            crate::library::settings::digikey_oauth::client_configured(),
+            crate::configure::native::digikey_client_configured(),
             crate::library::settings::persistence::config_path().as_deref(),
         );
         // v0.9 Stage 9: the globally-configured libraries and the bundled

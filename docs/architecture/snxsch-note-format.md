@@ -71,6 +71,74 @@ note and written back in place; a length that is not a finite number at or
 above zero reads as unset. The sections are kept when the note goes back to
 plain, which ignores them (`format::note_layout_tests`).
 
+## Colours and author
+
+A note of either format may have colours and an author of its own (#4368).
+They are optional keys of the note's row in `[[extras.sheet.text_notes]]`,
+written only when set:
+
+| Key | Value | Unset means |
+|---|---|---|
+| `fill` | `#rrggbbaa`, the box fill | no fill (a Filled frame keeps the paper tone) |
+| `border_color` | `#rrggbbaa`, the frame line | the theme's note colour |
+| `text_color` | `#rrggbbaa`, the text | the theme's text colour |
+| `author` | plain text | no author |
+
+A sheet whose notes set none keeps its token and its bytes; a note that sets
+one writes `snxsch/1.17` (`docs/FORMAT_VERSIONS.md`), which a 1.16 build opens
+read-only because it would drop these keys on save. A blank `author` (empty
+or spaces) read from a file is kept and written back byte for byte, but it
+does not count: a sheet whose only one is a blank author keeps its lower
+token (`TextNote::has_own_style`). The colour codec is the
+bus colour's: a value that is not `#RRGGBB` or `#RRGGBBAA` refuses the file.
+
+**Where each applies.** A set colour draws what it colours whatever the
+frame, on the canvas, in the SVG export and in the PDF export:
+
+- `text_color` replaces the theme's text colour for the note (a rich note's
+  glyphs drawn in the note's ink, a plain note's text).
+- `fill` fills the note's box. A rich note's box is its frame box; a plain
+  note's box is its text box with 0.5 mm around it. A set fill wins over a
+  Filled frame's paper tone.
+- `border_color` strokes the box in that colour. A rich note with frame
+  None and a set border colour or fill draws the box too (the line only when
+  a border colour is set); a plain note has no frame, so a set border colour
+  draws an outline around its text box.
+- The exports have no alpha for a fill or a line. A fill at alpha 0 prints
+  no fill (and so no Filled frame paper either: the set fill wins). A fill
+  between alpha 1 and 254 prints as its colour laid over the paper by its
+  alpha, at the back under the circuit, so the circuit over it stays
+  visible; this holds for a rich note's box too. A solid fill (alpha 255)
+  prints as before. A line's alpha is not printed.
+- In a Black & White export a note's own fill prints as paper, never black,
+  so the black text over it stays readable; its border line and text print
+  black as every line and text does.
+
+**Stacking.** One rule for the canvas and the SVG and PDF export: a plain
+note's own box (fill and border) is at the back, under the circuit, with
+the drawings placed Behind (on the canvas the `SceneBucket::Drawings`
+bucket); its text is above the circuit. A rich note, its frame box with
+it, draws above the circuit, as a rich note always has; in the exports
+only the box of a see-through fill of its own goes at the back, as above.
+The export decides how each note prints (rich drawing or text) before it draws the circuit, so
+a rich note that does not compile gets its box at the back as a plain note
+does.
+
+**Box size.** A plain note's box is measured on the text it draws, with
+`${...}` special strings resolved, on the canvas as in the export; its
+hit and selection box is measured on the same text. A text with no `${`
+that does not start with `=` is drawn as stored and is not resolved.
+
+`author` is not drawn on the canvas or in an export; it is shown and edited
+in Properties.
+
+**Editing.** Properties shows an Appearance section for a selected note: Fill,
+Border color and Text color (each a colour field with its preset popover, a
+typed hex code and Default, which sends the colour back to the theme's) and
+Author. Each change is one undo step through `Command::UpdateTextNoteProps`
+(`TextNoteProps::fill`, `border_color`, `text_color`, `author`; a blank author
+clears it). A locked note refuses the change.
+
 ## Drawing
 
 A rich note compiles in the Design Notebook's Typst world

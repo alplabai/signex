@@ -1,6 +1,8 @@
 use iced::Task;
 
 use super::super::super::*;
+use super::super::editing_commands::run_one_edit;
+use crate::app::command::RunShown;
 
 impl Signex {
     pub(crate) fn handle_active_bar_action(
@@ -89,6 +91,10 @@ fn handle_active_bar_action(
                     locked: false,
                     format: Default::default(),
                     rich: Default::default(),
+                    fill: None,
+                    border_color: None,
+                    text_color: None,
+                    author: None,
                 });
             task
         }
@@ -175,14 +181,11 @@ fn handle_active_bar_action(
                 .is_empty()
             {
                 let items = app.interaction_state.active_canvas_mut().selected.clone();
-                app.apply_engine_command(
-                    signex_engine::Command::ReorderObjects {
-                        items,
-                        direction: signex_engine::ReorderDirection::ToFront,
-                    },
-                    false,
-                    true,
-                );
+                let command = signex_engine::Command::ReorderObjects {
+                    items,
+                    direction: signex_engine::ReorderDirection::ToFront,
+                };
+                run_one_edit(app, RunShown::ONE_EDIT_OVERLAY_KEPT, command);
             }
             Task::none()
         }
@@ -194,14 +197,11 @@ fn handle_active_bar_action(
                 .is_empty()
             {
                 let items = app.interaction_state.active_canvas_mut().selected.clone();
-                app.apply_engine_command(
-                    signex_engine::Command::ReorderObjects {
-                        items,
-                        direction: signex_engine::ReorderDirection::ToBack,
-                    },
-                    false,
-                    true,
-                );
+                let command = signex_engine::Command::ReorderObjects {
+                    items,
+                    direction: signex_engine::ReorderDirection::ToBack,
+                };
+                run_one_edit(app, RunShown::ONE_EDIT_OVERLAY_KEPT, command);
             }
             Task::none()
         }

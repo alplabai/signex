@@ -3,13 +3,15 @@
 //! what a refused, failed or unanswered creation leaves; and a creation asked
 //! while the folder's bind runs. Save Project As is in `save_unbound_tests`.
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_erc::Severity;
 use signex_io::{BindOutcome, BindRefusal};
 
-use super::save_port_tests::{Scene, scene, unbound_scene};
+use super::restore_commit_tests::collect_messages;
+use super::save_port_tests::{Scene, edit, scene, unbound_scene};
 use super::save_unbound_tests::refused_scene;
 use super::store_create::{CreatePlace, Creation, CreationFailed, NotCreated, StoreFiles};
 use crate::app::agent::Origin;
@@ -18,7 +20,7 @@ use crate::app::handlers::menu::export::settle;
 use crate::app::root_binding::folder_key;
 use crate::app::state::NoticeAction;
 use crate::app::state::rule_profile_ui::QueuedWrite;
-use crate::app::{Message, ProjectMsg, TablesMsg};
+use crate::app::{Message, ProjectMsg, SaveProjectAsMsg, Signex, TablesMsg};
 use crate::rule_profiles::RuleEdit;
 
 /// Write the scene's project file, which the fixture leaves out.
@@ -269,6 +271,146 @@ fn a_new_project_is_written_through_the_store_and_opens() {
     assert_eq!(s.writes(), 3, "the sheet, the project and .gitignore");
     let projects = &s.app.document_state.projects;
     assert!(projects.iter().any(|p| p.path == project_file), "opened");
+}
+
+/// The read of a new project's first sheet is admitted under the picked
+/// location, so its bind is not released before that read ended.
+#[test]
+fn a_new_projects_location_stays_bound_until_its_first_sheet_is_read() {
+    let mut s = scene();
+    let location = tempfile::tempdir().expect("a temp folder");
+    let sheet = location.path().join("Demo").join("Demo.snxsch");
+    let root = folder_key(location.path()).expect("a store key");
+    let holds_location =
+        |app: &Signex| (app.document_state.admission.loose_folders()).any(|held| *held == root);
+    let chosen = location.path().join("Demo.snxprj");
+    let task = s.app.start_new_project(chosen, Default::default());
+    let bind = s.app.update(Message::noop());
+
+    let mut was_reading = false;
+    let mut queue = VecDeque::from([Task::batch([task.expect("started"), bind])]);
+    while let Some(task) = queue.pop_front() {
+        for message in collect_messages(task) {
+            queue.push_back(s.app.update(message));
+            if s.app.document_state.pending_opens.contains(&sheet) {
+                was_reading = true;
+                assert!(holds_location(&s.app), "released under a running read");
+            }
+        }
+    }
+
+    assert!(was_reading);
+    assert!(s.app.document_state.tabs.iter().any(|t| t.path == sheet));
+    assert_eq!(s.app.document_view.error_notice, None);
+    assert!(!holds_location(&s.app), "released once it was read");
+}
+
+/// The first write lands and the second does not.
+fn the_second_write_fails(s: &Scene) {
+    let order = std::sync::atomic::Ordering::SeqCst;
+    s.watch.passes.store(1, order);
+    s.watch.drops.store(1, order);
+}
+
+/// New Project of `Demo` in `location`, its sheet written and its project
+/// file not; nothing of it is opened.
+fn a_new_project_that_fails_partway(location: &Path) {
+    let mut s = scene();
+    let open_before: Vec<PathBuf> = open_projects(&s);
+    the_second_write_fails(&s);
+    let chosen = location.join("Demo.snxprj");
+    let task = s.app.start_new_project(chosen, Default::default());
+    let bind = s.app.update(Message::noop());
+    settle(&mut s.app, Task::batch([task.expect("started"), bind]));
+
+    assert_eq!(s.writes(), 2, "it failed at the second write");
+    assert!(s.app.document_view.error_notice.is_some(), "said");
+    assert_eq!(open_projects(&s), open_before);
+}
+
+fn open_projects(s: &Scene) -> Vec<PathBuf> {
+    let projects = &s.app.document_state.projects;
+    projects.iter().map(|p| p.path.clone()).collect()
+}
+
+#[test]
+fn a_new_project_that_fails_partway_takes_back_its_sheet_and_folder() {
+    let location = tempfile::tempdir().expect("a temp folder");
+    std::fs::write(location.path().join("notes.txt"), b"theirs").expect("a user's file");
+    a_new_project_that_fails_partway(location.path());
+    assert_eq!(names_in(location.path()), ["notes.txt"]);
+}
+
+#[test]
+fn a_new_project_that_fails_partway_keeps_the_empty_folder_the_user_made() {
+    let location = tempfile::tempdir().expect("a temp folder");
+    let folder = location.path().join("Demo");
+    std::fs::create_dir(&folder).expect("the user's folder");
+    a_new_project_that_fails_partway(location.path());
+    assert!(names_in(&folder).is_empty(), "only the run's sheet is gone");
+}
+
+/// The copy's sheet landed and its project file did not: the picked location
+/// is as it was, the source keeps its files and its unsaved edit, and the
+/// dialog stays open with the reason.
+#[test]
+fn a_save_project_as_that_fails_partway_leaves_the_source_and_the_location() {
+    let mut s = scene();
+    let project_file = saved_project(&s);
+    edit(&mut s.app, &s.sheet, 1);
+    let source = |s: &Scene| (s.on_disk(), std::fs::read(&project_file).expect("reads"));
+    let (before, open_before) = (source(&s), open_projects(&s));
+    let location = tempfile::tempdir().expect("a temp folder");
+    the_second_write_fails(&s);
+    let requested = SaveProjectAsMsg::Requested {
+        project: Some(s.project),
+    };
+    let at = SaveProjectAsMsg::LocationEdited(location.path().display().to_string());
+    for msg in [requested, at, SaveProjectAsMsg::SubmitRequested] {
+        let task = s.app.update(Message::from(msg));
+        settle(&mut s.app, task);
+    }
+
+    assert_eq!(s.writes(), 2, "it failed at the second write");
+    assert!(names_in(location.path()).is_empty());
+    assert_eq!(source(&s), before);
+    assert!(s.is_dirty(), "the edit is still unsaved");
+    assert_eq!(open_projects(&s), open_before);
+    let dialog = s.app.ui_state.save_project_as.as_ref().expect("open");
+    assert!(dialog.saving.is_none());
+    assert!(dialog.error.is_some(), "the reason is shown");
+}
+
+/// Two picked files, the second copy failing: each file stands on its own,
+/// so the first stays and is listed, and both picks are untouched.
+#[test]
+fn an_add_existing_that_fails_partway_keeps_and_lists_what_landed() {
+    let mut s = scene();
+    let outside = tempfile::tempdir().expect("a temp folder");
+    let picked = ["one.snxsch", "two.snxsch"].map(|name| outside.path().join(name));
+    for pick in &picked {
+        std::fs::copy(&s.sheet, pick).expect("the picked file");
+    }
+    the_second_write_fails(&s);
+    let task = s
+        .app
+        .update(Message::Project(ProjectMsg::AddExistingFilePicked {
+            project_id: s.project,
+            paths: Some(picked.to_vec()),
+        }));
+    settle(&mut s.app, task);
+
+    assert!(s.dir.path().join("one.snxsch").is_file());
+    assert!(!s.dir.path().join("two.snxsch").exists());
+    let listed = |name: &str| {
+        let open = &s.app.document_state.projects[0].data;
+        open.sheets.iter().any(|e| e.filename == name)
+    };
+    assert!(listed("one.snxsch"));
+    assert!(!listed("two.snxsch"));
+    for pick in &picked {
+        assert_eq!(std::fs::read(pick).expect("still there"), s.on_disk());
+    }
 }
 
 /// A queued profile write that fails while New Project runs it is shown

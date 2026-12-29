@@ -5,14 +5,14 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use signex_app::command::catalog::OperandKind;
 use signex_commands::agent::{
     edit_list_text, parse_documents, parse_edit_list, parse_expect_revisions, parse_revisions,
 };
+use signex_commands::catalog::OperandKind;
 
 use crate::policy::{Approved, Policy};
 use crate::protocol::Request;
-use signex_app::keymap::capability::capability_of;
+use signex_commands::capability::capability_of;
 
 /// The files the `document` operands of `approved` name, resolved by the app
 /// (`resolve`: an id or a path to the file it is held as, or the app's reason)
@@ -177,11 +177,11 @@ mod tests {
     use crate::input::Limits;
     use crate::protocol::request_from_args;
     use serde_json::json;
-    use signex_app::keymap::capability::Capability;
+    use signex_commands::capability::Capability;
 
     fn policy() -> Policy {
         Policy {
-            mode: signex_app::keymap::permission::AgentPermissionMode::AutoEdit,
+            mode: signex_commands::permission::AgentPermissionMode::AutoEdit,
             capabilities: Capability::DEFAULT.into_iter().collect(),
             allow_paths: Vec::new(),
             limits: Limits::default(),

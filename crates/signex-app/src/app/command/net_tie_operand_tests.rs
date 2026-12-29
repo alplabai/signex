@@ -201,6 +201,28 @@ fn the_query_lists_a_sheets_ties_with_the_nets_each_joins() {
     );
 }
 
+/// #2326: the whole answer, so no key is added or dropped unseen.
+#[test]
+fn the_query_answers_every_key_of_a_sheets_tie() {
+    let mut app = app();
+    run(&mut app, &[&format!("id={}", id(TIE)), "on=true"]);
+    assert_eq!(
+        ties_of(&mut app, &sheet_path()),
+        serde_json::json!({
+            "document": "tie",
+            "kind": "schematic",
+            "count": 1,
+            "ties": [{
+                "id": id(TIE).to_string(),
+                "designator": "NT1",
+                "nets": ["AGND", "GND"],
+                "pins": [{"pin": "1", "net": "GND"}, {"pin": "2", "net": "AGND"}],
+                "status": "joins",
+            }],
+        })
+    );
+}
+
 /// The headless path (the CLI): a project sheet that is not open is read
 /// for the answer, as `query_pins` reads one, and dropped after it.
 #[test]

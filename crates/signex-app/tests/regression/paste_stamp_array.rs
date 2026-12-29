@@ -61,7 +61,7 @@ fn a_rubber_stamp_places_a_copy_per_click_until_escape_with_one_undo_each() {
 #[test]
 fn stamped_parts_are_numbered_per_click_by_the_preference() {
     let mut app = app_with_sheet(populated_sheet());
-    app.ui_state.paste_designators = PasteDesignators::NextFree;
+    app.document_state.settings.paste_designators = PasteDesignators::NextFree;
     select(&mut app, &[("R1", 1)], false);
     send_and_settle(&mut app, EditMsg::RubberStampCopy, PasteIntent::Stamp);
     for x in [60.96, 76.2, 91.44] {
@@ -101,7 +101,7 @@ fn app_with_copied_part_and_label() -> Signex {
 #[test]
 fn paste_array_places_counted_spaced_copies_as_one_undo_step() {
     let mut app = app_with_copied_part_and_label();
-    app.ui_state.paste_designators = PasteDesignators::NextFree;
+    app.document_state.settings.paste_designators = PasteDesignators::NextFree;
     open_array(&mut app);
     assert!(app.ui_state.paste_array.is_some(), "the dialog is open");
     // Copies leaves out the original (#3157): 3 new copies, 4 positions.

@@ -98,6 +98,34 @@ fn stitching_a_zone_adds_its_nets_vias_at_the_board_via_size() {
     assert!(new.iter().all(|v| v.net == 1 && v.diameter == 0.6));
 }
 
+/// #4382: stitching a pour places its vias on the pour as filled: with a
+/// board-edge gap none lands within it of the outline, and fewer land than
+/// with no gap, which fills the pour up to the outline.
+#[test]
+fn stitching_a_pour_keeps_off_its_edge_gap() {
+    let mut value = json(&board());
+    value["zones"][0]["fill_type"] = json!("pour");
+    value["outline"] = json!([{"x": -5.0, "y": -5.0}, {"x": 5.0, "y": -5.0},
+                              {"x": 5.0, "y": 5.0}, {"x": -5.0, "y": 5.0}]);
+    let board: PcbBoard = serde_json::from_value(value).expect("a board");
+    let pour = StitchArea::Zone(id(10));
+    let plain = stitch_vias(&board, pour, None, 1.0, gap, ids(500)).expect("stitched");
+    let edge_gaps = pcb_geom::EdgeGaps::of_pours(&board, |_, _| 1_500_000);
+    let kept = stitch_vias_keeping_edges(&board, pour, None, 1.0, gap, &edge_gaps, ids(500))
+        .expect("stitched inside the gap");
+    assert!(kept.report.added.len() < plain.report.added.len());
+    let after = one_step(kept);
+    let new = after.vias.iter().filter(|v| v.uuid != id(20));
+    for via in new {
+        // The via's whole disc (0.6 mm across) stays inside the fill.
+        let reach = via.position.x.abs().max(via.position.y.abs()) + via.diameter / 2.0;
+        assert!(
+            reach <= 3.5 + 1e-9,
+            "a via reaching {reach} mm from the centre"
+        );
+    }
+}
+
 #[test]
 fn stitching_refuses_an_area_with_no_net_and_a_grid_under_the_via() {
     let board = board();

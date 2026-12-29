@@ -748,7 +748,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_pad_thermal_relief` | Set a pad's own thermal relief air gap, spoke width and spokes, or follow the pour | modify | — | — |
 | `set_pour_corners` | Set how polygon pours shape the corners of their outline: sharp, rounded or chamfered, with a size | modify | — | — |
 | `set_pour_fill` | Set whether polygon pours fill with solid copper or a hatch, with the hatch width and gap | modify | — | — |
-| `set_pour_properties` | Set the fill priority and island removal of polygon pours | modify | — | — |
+| `set_pour_properties` | Set the fill priority, island and neck removal of polygon pours | modify | — | — |
 | `set_pour_thermal_relief` | Set the thermal relief of polygon pours: on or off, spoke width and air gap | modify | — | — |
 | `set_teardrop_rule` | Set the board's teardrop rule: which pads and vias take teardrops, and how wide and long they are | pcb | — | — |
 | `set_via_span` | Set the copper layers vias span | modify | — | — |

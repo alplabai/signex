@@ -1,7 +1,7 @@
 //! `place_component` from operands (#2199, decision comment 6769277106): a
 //! library row (symbol, footprint and parameters together) placed at a point,
-//! committed through the click's `place_part_at`, so undo, the dirty flag and
-//! the Messages log behave as for a click. Rules and refusals: `docs/CLI.md`,
+//! by the commands a click makes, run by the core (#2704), so undo, the dirty
+//! flag and the Messages log behave as for a click. Rules and refusals: `docs/CLI.md`,
 //! "Placing parts and hierarchy".
 //!
 //! The library must already be open (a project's libraries mount when the
@@ -14,16 +14,19 @@ use std::path::Path;
 
 use crate::app::engine_ids::app_ids;
 use serde_json::{Value, json};
-use signex_engine::MirrorAxis;
+use signex_engine::{Command, MirrorAxis};
 use signex_types::schematic::{Point, Symbol, pin_tips};
 use uuid::Uuid;
 
-use super::placement_operands::{run_edit, text};
+use super::placement_operands::{Planned, RunShown, run_on_document, run_placement, text};
 use super::queries::pin_id;
 use super::wire_runs::describe;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::handlers::library_place::part_payload;
+use crate::app::handlers::placement_session::{
+    NO_PART_PLACED, placed_symbols, warn_of_placed_versions,
+};
 use crate::app::project_sheets::ProjectSheetSet;
 use crate::library::messages::ResolvedPlacement;
 use crate::library::state::OpenLibrary;
@@ -36,7 +39,27 @@ const NAMED_CONTACTS: usize = 3;
 /// `place_component library=.. part=.. at=x,y [unit=..] [designator=..]
 /// [value=..] [rotation=..] [mirror=x|y] [document=..]`.
 pub(super) fn place_component(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| app.place_component_from_operands(args))
+    run_on_document(app, args, |app| app.place_component_from_operands(args))
+}
+
+/// Run what `plan` makes to place a part or the content of a file, as one
+/// undo step on the edit target. Answers the placed symbols and what `plan`
+/// kept.
+pub(super) fn place_from_payload<T>(
+    app: &mut Signex,
+    plan: impl FnOnce(&mut Signex) -> Result<(Vec<Command>, T), String>,
+) -> Result<(HashSet<Uuid>, T), String> {
+    let (placed, kept) = run_placement(app, RunShown::PLACED_BATCH, NO_PART_PLACED, |app| {
+        let (commands, kept) = plan(app)?;
+        let kept = (placed_symbols(&commands), kept);
+        Ok(Planned {
+            commands,
+            kept,
+            step: None,
+        })
+    })?;
+    warn_of_placed_versions(app, &placed);
+    Ok((placed, kept))
 }
 
 /// The library row `part` names in `library`: a row id, else a part number
@@ -290,6 +313,44 @@ fn place_component_from_operands(
     app: &mut Signex,
     args: &CommandArgs,
 ) -> Result<CommandOutcome, String> {
+    // The pictures are taken with the plan, so a failure refuses the edit
+    // before anything is placed.
+    let (placed, (part, pictures)) = place_from_payload(app, |app| {
+        let commands = component_commands(app, args)?;
+        Ok((commands, part_pictures(app, args)?))
+    })?;
+    // The symbol's pictures wait to be copied into the project (#4367).
+    if let Some(sheet) = app.document_state.edit_path().map(Path::to_path_buf) {
+        app.note_library_pictures(&sheet, &part, &pictures);
+    }
+    let sheet = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?
+        .document();
+    let symbol = sheet
+        .symbols
+        .iter()
+        .find(|s| placed.contains(&s.uuid))
+        .ok_or("the part was placed but is not on the sheet")?;
+    Ok(CommandOutcome::Answered(placed_answer(sheet, symbol)))
+}
+
+/// The part number and the library pictures of the part `args` name, as the
+/// edit's reads found them.
+fn part_pictures(
+    app: &Signex,
+    args: &CommandArgs,
+) -> Result<(String, Vec<crate::library::messages::LibraryPicture>), String> {
+    let library = app.open_library_scoped(&text(args, "library")?, args)?;
+    let (table, row_id) = library_row(library, &text(args, "part")?)?;
+    let resolved = app.prefetched_part(&(library.root.clone(), table, row_id))?;
+    Ok((resolved.internal_pn, resolved.pictures))
+}
+
+/// The commands that place the part `args` name, refused when it would touch
+/// what is on the sheet.
+fn component_commands(app: &Signex, args: &CommandArgs) -> Result<Vec<Command>, String> {
     if let Some(OperandValue::PinRef { .. }) = args.operand("at") {
         return Err("`at` of a part is a coordinate, not a pin reference".to_string());
     }
@@ -321,16 +382,5 @@ fn place_component_from_operands(
         .place_commands(at, &mut app_ids())
         .map_err(|e| e.to_string())?;
     app.refuse_contacts(&commands, "part")?;
-    let placed: HashSet<Uuid> = app.place_part_at(&payload, at)?;
-    let sheet = app
-        .document_state
-        .edit_engine()
-        .ok_or("no schematic is open")?
-        .document();
-    let symbol = sheet
-        .symbols
-        .iter()
-        .find(|s| placed.contains(&s.uuid))
-        .ok_or("the part was placed but is not on the sheet")?;
-    Ok(CommandOutcome::Answered(placed_answer(sheet, symbol)))
+    Ok(commands)
 }

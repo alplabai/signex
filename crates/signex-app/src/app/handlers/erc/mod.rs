@@ -32,10 +32,13 @@ mod annotate_tests;
 mod erc_check;
 mod erc_job;
 #[cfg(test)]
+mod erc_one_source_pin_tests;
+#[cfg(test)]
 mod erc_page_frame_tests;
 mod erc_run;
 #[cfg(test)]
 mod erc_run_tests;
+mod erc_views;
 mod live;
 mod reprefix;
 mod reprefix_confirm;

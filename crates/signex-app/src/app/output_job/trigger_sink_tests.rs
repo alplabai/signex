@@ -8,13 +8,16 @@ use std::sync::{Arc, Mutex};
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, BindOutcome, EffectScope, OriginClass,
-    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey, StoreRoots,
+    PackageWrite, PackageWritten, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite,
+    ProbeOutcome, Reply, StoreKey, StoreRoots,
 };
 use signex_io_native::{NativeArtifactSink, NativeRoots, ScopedFs};
 use signex_types::output_job::{BeforeClose, JobOutput, JobProfile, OutputJob, OutputKind};
 
 use super::pipeline_tests::write_job;
-use super::sink_package_tests::{ports_over, run_from_tab, stopped_because};
+use super::sink_package_tests::{
+    notice_text, ports_over, run_by_person, run_from_tab, stopped_because,
+};
 use super::tests::{headless, project_app_with, refusal, unbound_project_app};
 use crate::app::Signex;
 use crate::app::agent::journal::Journal;
@@ -26,7 +29,7 @@ use crate::configure::PortSet;
 /// What the ports were asked, in order.
 #[derive(Debug, Clone, PartialEq)]
 enum Asked {
-    /// An output was written, for this origin.
+    /// An output file or a whole package was written, for this origin.
     Wrote(OriginClass),
     /// A root was released.
     Released,
@@ -42,6 +45,8 @@ fn note(log: &Log, asked: Asked) {
 struct NotingSink {
     inner: NativeArtifactSink,
     log: Log,
+    /// The answer to a package never comes back.
+    loses_package: bool,
 }
 
 impl ArtifactSink for NotingSink {
@@ -50,10 +55,29 @@ impl ArtifactSink for NotingSink {
         self.inner.write(scope, write, reply);
     }
 
+    fn write_package(
+        &self,
+        scope: &EffectScope,
+        write: PackageWrite,
+        reply: Reply<PackageWritten>,
+    ) {
+        if self.loses_package {
+            return drop(reply);
+        }
+        let (origin, log) = (scope.origin().clone(), Arc::clone(&self.log));
+        let noted = reply.map(move |done: PackageWritten| {
+            if done.landed > 0 {
+                note(&log, Asked::Wrote(origin));
+            }
+            done
+        });
+        self.inner.write_package(scope, write, noted);
+    }
+
     fn write_picked(
         &self,
         scope: &EffectScope,
-        write: ArtifactWrite,
+        write: PickedFileWrite,
         reply: Reply<ArtifactOutcome>,
     ) {
         self.inner.write_picked(scope, write, reply);
@@ -107,11 +131,12 @@ impl StoreRoots for NotingRoots {
     }
 }
 
-fn noting_ports(log: &Log) -> PortSet {
+fn noting_ports(log: &Log, loses_package: bool) -> PortSet {
     let held = Arc::new(ScopedFs::default());
     let sink = NotingSink {
         inner: NativeArtifactSink::new(Arc::clone(&held)),
         log: Arc::clone(log),
+        loses_package,
     };
     let roots = NotingRoots {
         inner: NativeRoots::new(Arc::clone(&held)),
@@ -123,8 +148,29 @@ fn noting_ports(log: &Log) -> PortSet {
 /// A project in `dir` over [`noting_ports`], and their log.
 fn noting_app(dir: &Path) -> (Signex, Log) {
     let log = Log::default();
-    let app = project_app_with(dir, noting_ports(&log));
+    let app = project_app_with(dir, noting_ports(&log, false));
     (app, log)
+}
+
+/// The store was asked for the package and its answer was lost: neither the
+/// person nor a command is told that nothing was written.
+#[test]
+fn a_package_whose_answer_was_lost_may_be_unfinished() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let mut app = project_app_with(dir.path(), noting_ports(&Log::default(), true));
+    let job = write_job(dir.path(), &bom_job(|_| {}));
+
+    run_by_person(&mut app, &job);
+    let to_the_person = notice_text(&app);
+    let operand = format!("path={}", job.display());
+    let to_a_command = refusal(&headless(&mut app, "run_output_job", &[&operand]));
+
+    for said in [to_the_person, to_a_command] {
+        assert!(said.contains("the package may be unfinished"), "{said}");
+        assert!(!said.contains("wrote nothing"), "{said}");
+    }
+    let run = app.output_jobs().runs.latest(&job).expect("the run");
+    assert!(run.is_package_unknown, "the tab says it too");
 }
 
 fn asked(log: &Log) -> Vec<Asked> {
@@ -285,7 +331,7 @@ fn two_runs_before_close_both_write_before_the_folder_is_released() {
 
     assert!(app.document_state.projects.is_empty(), "closed");
     let person = Asked::Wrote(OriginClass::Person);
-    let mut every_write = vec![person; 4];
+    let mut every_write = vec![person; 2];
     every_write.push(Asked::Released);
     assert_eq!(asked(&log), every_write);
     let second = dir.path().join("out2").join("ProjectA-bom.csv");

@@ -181,20 +181,7 @@ fn discard_board_group(
     path: &Path,
     group: signex_engine::UndoGroupId,
 ) -> Result<bool, BoardEditError> {
-    let mut taken = false;
-    let mut failure = None;
-    while (app.document_state.board_engine(path))
-        .is_some_and(|engine| engine.next_undo_group() == Some(group))
-    {
-        match app.document_state.discard_board_group_top(path, group) {
-            Ok(true) => taken = true,
-            Ok(false) => break,
-            Err(error) => {
-                failure = Some(error);
-                break;
-            }
-        }
-    }
+    let (taken, failure) = (app.document_state).discard_board_group_steps(path, group);
     if taken {
         // As after an undo: draft state of the old board goes with it.
         app.drop_pcb_footprint_draft_of(path);

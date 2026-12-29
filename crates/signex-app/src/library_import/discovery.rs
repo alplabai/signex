@@ -16,6 +16,8 @@ use std::time::Duration;
 use super::describe::ConverterDescription;
 use super::error::ImportError;
 use super::run::{ConverterCommand, run_describe};
+use crate::app::converter_port::ConverterAccess;
+use crate::io_ports::worker::with_side_jobs;
 
 /// A path list (`PATH` syntax) of converter programs to offer.
 pub const CONVERTER_LIST_ENV: &str = "SIGNEX_LIBRARY_CONVERTERS";
@@ -217,20 +219,13 @@ pub struct DiscoveryCache {
     pub discovery: Discovery,
 }
 
-/// Run `describe` on every candidate, [`PARALLEL_DESCRIBES`] at a time, and
-/// keep those that answer with a supported contract, in candidate order.
-/// `command_for` builds how a candidate is run.
-pub fn discover_with(
-    env: &DiscoveryEnv,
-    timeout: Duration,
-    command_for: impl Fn(&Path) -> ConverterCommand + Sync,
-) -> Discovery {
-    discover_cached(None, env, timeout, command_for).discovery
-}
-
-/// [`discover_with`], answered from `cache` when nothing it depends on
+/// Run `describe` on every candidate through `access`,
+/// [`PARALLEL_DESCRIBES`] at a time, and keep those that answer with a
+/// supported contract, in candidate order. `command_for` builds how a
+/// candidate is run. Answered from `cache` when nothing it depends on
 /// changed.
-pub fn discover_cached(
+pub(crate) fn discover_cached(
+    access: &ConverterAccess,
     cache: Option<&DiscoveryCache>,
     env: &DiscoveryEnv,
     timeout: Duration,
@@ -241,7 +236,7 @@ pub fn discover_cached(
     if let Some(cache) = cache.filter(|c| c.fingerprint == fingerprint) {
         return cache.clone();
     }
-    let answers = describe_all(&paths, timeout, &command_for);
+    let answers = describe_all(access, &paths, timeout, &command_for);
     let mut converters = Vec::new();
     for (path, command, answer) in answers {
         match answer {
@@ -274,9 +269,10 @@ type Answer = (
     Result<ConverterDescription, ImportError>,
 );
 
-/// `describe` every path on [`PARALLEL_DESCRIBES`] scoped threads; the
-/// answers come back in `paths` order.
+/// `describe` every path on [`PARALLEL_DESCRIBES`] threads; the answers come
+/// back in `paths` order.
 fn describe_all(
+    access: &ConverterAccess,
     paths: &[PathBuf],
     timeout: Duration,
     command_for: &(impl Fn(&Path) -> ConverterCommand + Sync),
@@ -285,9 +281,10 @@ fn describe_all(
     use std::sync::{Mutex, PoisonError};
     let next = AtomicUsize::new(0);
     let answers: Mutex<Vec<Option<Answer>>> = Mutex::new(vec![None; paths.len()]);
-    std::thread::scope(|scope| {
+    let ended = Mutex::new(Vec::new());
+    with_side_jobs(|side| {
         for _ in 0..PARALLEL_DESCRIBES.min(paths.len()) {
-            scope.spawn(|| {
+            side.spawn(&ended, || {
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(path) = paths.get(i) else { break };
@@ -296,13 +293,17 @@ fn describe_all(
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    let answer = run_describe(&command, &label, timeout);
+                    let answer = run_describe(access, &command, &label, timeout);
                     answers.lock().unwrap_or_else(PoisonError::into_inner)[i] =
                         Some((path.clone(), command, answer));
                 }
             });
         }
     });
+    let ended = ended.into_inner().unwrap_or_else(PoisonError::into_inner);
+    for why in ended.into_iter().filter_map(Result::err) {
+        log::warn!("Library import: the converter search failed: {why}");
+    }
     answers
         .into_inner()
         .unwrap_or_else(PoisonError::into_inner)
@@ -312,8 +313,9 @@ fn describe_all(
 }
 
 /// [`discover_cached`] over this process's environment.
-pub fn discover(cache: Option<&DiscoveryCache>) -> DiscoveryCache {
+pub(crate) fn discover(access: &ConverterAccess, cache: Option<&DiscoveryCache>) -> DiscoveryCache {
     discover_cached(
+        access,
         cache,
         &DiscoveryEnv::from_process(),
         DISCOVERY_DESCRIBE_TIMEOUT,

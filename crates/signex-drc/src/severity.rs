@@ -12,7 +12,7 @@ use crate::{LimitKind, UserRule, ViolationKind};
 
 impl ViolationKind {
     /// Every kind, most severe first (the report order).
-    pub const ALL: [ViolationKind; 24] = [
+    pub const ALL: [ViolationKind; 27] = [
         ViolationKind::Short,
         ViolationKind::Clearance,
         ViolationKind::Unconnected,
@@ -37,6 +37,9 @@ impl ViolationKind {
         ViolationKind::PocketOverlap,
         ViolationKind::PocketCopper,
         ViolationKind::PartOutsideBoard,
+        ViolationKind::MatchedLength,
+        ViolationKind::MatchedLengthSkew,
+        ViolationKind::MatchedLengthUnrouted,
     ];
 
     /// Stable rule id, stored in profiles and projects; never renamed.
@@ -66,6 +69,9 @@ impl ViolationKind {
             ViolationKind::PocketOverlap => "builtin::pocket_overlap",
             ViolationKind::PocketCopper => "builtin::pocket_copper",
             ViolationKind::PartOutsideBoard => "builtin::part_outside_board",
+            ViolationKind::MatchedLength => "builtin::matched_length",
+            ViolationKind::MatchedLengthSkew => "builtin::matched_length_skew",
+            ViolationKind::MatchedLengthUnrouted => "builtin::matched_length_unrouted",
         }
     }
 
@@ -80,7 +86,8 @@ impl ViolationKind {
             ViolationKind::Unconnected
             | ViolationKind::SilkToPad
             | ViolationKind::SilkToSilk
-            | ViolationKind::MaskSliver => Severity::Warning,
+            | ViolationKind::MaskSliver
+            | ViolationKind::MatchedLengthUnrouted => Severity::Warning,
             ViolationKind::Short
             | ViolationKind::Clearance
             | ViolationKind::Keepout
@@ -100,7 +107,9 @@ impl ViolationKind {
             | ViolationKind::BodyClearance
             | ViolationKind::PocketOverlap
             | ViolationKind::PocketCopper
-            | ViolationKind::PartOutsideBoard => Severity::Error,
+            | ViolationKind::PartOutsideBoard
+            | ViolationKind::MatchedLength
+            | ViolationKind::MatchedLengthSkew => Severity::Error,
         }
     }
 
@@ -114,7 +123,10 @@ impl ViolationKind {
             | ViolationKind::PartOutsideRoom
             | ViolationKind::PocketOverlap
             | ViolationKind::PocketCopper
-            | ViolationKind::PartOutsideBoard => &[],
+            | ViolationKind::PartOutsideBoard
+            | ViolationKind::MatchedLength
+            | ViolationKind::MatchedLengthSkew
+            | ViolationKind::MatchedLengthUnrouted => &[],
             ViolationKind::TrackWidth => &[LimitKind::MinTrackWidth, LimitKind::MaxTrackWidth],
             ViolationKind::ViaDiameter => &[LimitKind::MinViaDiameter],
             ViolationKind::ViaDrill => &[LimitKind::MinViaDrill],
@@ -253,10 +265,8 @@ pub enum WrittenRuleEdit<'a> {
     SeveritySet(&'a str),
     /// Switched on: an `off` entry would keep it off.
     SwitchedOn(&'a str),
-    Renamed {
-        from: &'a str,
-        to: &'a str,
-    },
+    /// Renamed: its entry, and a rule set's record of it, take the new name.
+    Renamed { from: &'a str, to: &'a str },
     /// Removed, or newly added: no entry speaks for it.
     Dropped(&'a str),
 }
@@ -282,8 +292,20 @@ pub fn follow_written_rule_edit(layer: &mut DrcRuleSet, edit: WrittenRuleEdit<'_
             if let Some(word) = map.remove(&written_id(from)) {
                 map.insert(written_id(to), word);
             }
+            rename_in_set_uses(layer, from, to);
         }
         WrittenRuleEdit::Renamed { .. } => {}
+    }
+}
+
+/// A renamed rule a rule set wrote stays that set's (#4329): each use that
+/// records `from` records `to`, so removing the use removes the rule.
+fn rename_in_set_uses(layer: &mut DrcRuleSet, from: &str, to: &str) {
+    let uses = layer.sets.values_mut().flat_map(|set| set.uses.iter_mut());
+    for rule in uses.flat_map(|u| u.rules.iter_mut()) {
+        if *rule == from {
+            *rule = to.to_string();
+        }
     }
 }
 

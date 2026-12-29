@@ -5,14 +5,11 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use signex_app::command::catalog::{CatalogTextExt, CommandMetadata, OperandKind, metadata_for};
 use signex_app::headless::is_agent_window_command;
-use signex_app::keymap::AppCommandId;
-
-use signex_app::keymap::capability::{
-    Capability, capability_of, reaches_network, user_config_grant,
-};
-use signex_app::keymap::permission::AgentPermissionMode;
+use signex_commands::AppCommandId;
+use signex_commands::capability::{Capability, capability_of, reaches_network, user_config_grant};
+use signex_commands::catalog::{CommandMetadata, OperandKind, metadata_for};
+use signex_commands::permission::AgentPermissionMode;
 
 use crate::confine::confine;
 use crate::input::Limits;
@@ -85,8 +82,8 @@ impl Policy {
     }
 
     /// [`Self::authorize`] for a run attached to a window: the window-layout
-    /// commands the agent channel takes pass though they only work in a
-    /// window (#2470).
+    /// commands the agent channel takes (#2470), and the commands that change
+    /// only what a window shows, pass though they only work in a window.
     pub fn authorize_attached(
         &self,
         request: &Request,
@@ -106,8 +103,9 @@ impl Policy {
         let command = AppCommandId::new(request.id.as_str())?;
         let meta = metadata_for(&command)
             .ok_or_else(|| format!("unknown command `{}`", command.as_str()))?;
-        let window_command = attached && is_agent_window_command(command.as_str());
-        if let Some(reason) = meta.headless_refusal()
+        let window_command =
+            attached && (is_agent_window_command(command.as_str()) || meta.is_shown_in_a_window());
+        if let Some(reason) = meta.window_only_refusal()
             && !window_command
         {
             return Err(reason);
@@ -428,7 +426,7 @@ mod tests {
     /// run names `network-read`; one that also edits needs both.
     #[test]
     fn a_network_command_is_refused_without_the_network_read_grant() {
-        use signex_app::command::catalog::CommandFlags;
+        use signex_commands::catalog::CommandFlags;
         let query = CommandMetadata {
             id: "network_query",
             category: "library",
@@ -565,7 +563,7 @@ mod tests {
         ] {
             let meta = metadata_for(&AppCommandId::new(id).unwrap()).unwrap();
             assert_eq!(user_config_grant(meta), Some(Capability::Save), "{id}");
-            if meta.headless_refusal().is_none() {
+            if meta.window_only_refusal().is_none() {
                 let why = authorize(&policy(&DEFAULT), &fx, &request(id, args)).unwrap_err();
                 assert!(why.contains("the person's own config"), "{id}: {why}");
                 assert!(authorize(&granted, &fx, &request(id, args)).is_ok(), "{id}");
@@ -589,8 +587,8 @@ mod tests {
     }
 
     /// #2470: an attached run lets the window-layout commands through, which
-    /// only work in a window; a headless run and any other window-only
-    /// command still refuse.
+    /// only work in a window; a headless run and any other command of the
+    /// window alone still refuse.
     #[test]
     fn an_attached_run_passes_the_window_layout_commands_only() {
         let fx = fixture();
@@ -611,6 +609,20 @@ mod tests {
             gui.unwrap_err(),
             "`toggle_properties_panel` only works in a window"
         );
+    }
+
+    /// A command that only changes what a window shows is refused with no
+    /// window and passes on an attached run.
+    #[test]
+    fn a_command_shown_in_a_window_needs_an_attached_run() {
+        let fx = fixture();
+        let read = policy(&[Capability::Read]);
+        let roots = std::slice::from_ref(&fx.root);
+        let highlight = request("highlight_layer", &["layer=TopCopper", "document=b.snxpcb"]);
+        let refused = authorize(&read, &fx, &highlight).unwrap_err();
+        assert_eq!(refused, "`highlight_layer` only works in a window");
+        let attached = read.authorize_attached(&highlight, &fx.root, roots);
+        assert!(attached.is_ok(), "{attached:?}");
     }
 
     /// `signex-cli` installs no extension (#2495), so an extension's command

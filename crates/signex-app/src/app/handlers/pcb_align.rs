@@ -9,8 +9,8 @@ use signex_engine::pcb::align::{AlignTo, align_commands};
 use crate::active_bar::ActiveBarAction;
 use crate::app::Signex;
 
-/// The board alignment an Align action asks for.
-fn align_to(action: &ActiveBarAction) -> Option<AlignTo> {
+/// The alignment an Align action asks for, on a board and on a sheet.
+pub(super) fn align_to(action: &ActiveBarAction) -> Option<AlignTo> {
     Some(match action {
         ActiveBarAction::AlignLeft => AlignTo::Left,
         ActiveBarAction::AlignRight => AlignTo::Right,

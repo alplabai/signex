@@ -481,7 +481,11 @@ fn land_route(app: &mut Signex) -> Result<(), String> {
     };
     let loops = app.landing_loop_removal(session.tool);
     let (mut commands, removed) = match app.document_state.pcb_board(&path) {
-        Some(board) => route_commands(board, landing, &nets, loops),
+        Some(board) => {
+            // The island check reads pours as the board shows them (#4382).
+            let gaps = app.board_pour_edge_gaps(&path, board);
+            route_commands(board, landing, &nets, loops, &gaps)
+        }
         None => (landing.commands(), Vec::new()),
     };
     if !router.joined.is_empty() {

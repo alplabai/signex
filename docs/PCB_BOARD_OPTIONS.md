@@ -169,12 +169,17 @@ different layers, and a layer is in at most one pair
 (`signex_types::pcb_mechanical_pairs::MechanicalPairs`, held in
 `BoardOptions::mechanical_pairs`).
 
-A change of the pairs moves the parts already on the bottom with it, in the
-same undo step (`signex_engine::pcb::mechanical_pairs`): the board ends as
-if every bottom part had been flipped under the new pairs, as a library
-update of the part would re-flip it. Adding a pair moves a bottom part's
-drawing from the layer to its partner; clearing one moves it back. Top-side
-parts never move. One undo puts the pairs and the parts back.
+Setting or changing the pairs leaves the parts already on the board alone
+(maintainer, 2026-12-28; `signex_engine::pcb::mechanical_pairs`): the pairs
+apply to parts that change side afterwards. A bottom part may hold its
+drawings on the right layer already, as an imported design does, so none is
+moved. The answer names, in `bottom_parts_left`, each bottom part with a
+drawing (a graphic or a property text) on a layer whose partner the change
+alters: a layer paired anew or with another layer, or one left without its
+partner. The same parts are named in one Messages line. A named part may
+be right already (an imported one); if its drawing is on the wrong layer,
+move it to the other layer of the pair it had. Flipping the part does not
+repair it, since two flips bring it back. One undo puts the pairs back.
 
 An older build that edits the file keeps the pairs but flips without them:
 a part it flips keeps its paired drawings on the same layer, so after such
@@ -185,8 +190,9 @@ moved there by hand.
 layers, by number (`13`) or name (`Mechanical13`); without `partner` it
 clears the pair `layer` is in. Each change is one `SetBoardOptions` undo
 step; a layer already in another pair, or a pair of one layer, is refused
-with nothing changed. It answers the board's pairs
-(`MechanicalPairsReply`). No panel edits the pairs yet.
+with nothing changed. It answers the board's pairs and the bottom parts
+left on a layer whose partner changed (`MechanicalPairsReply`: `pairs`,
+`bottom_parts_left` with each part's `id` and `reference`). No panel edits the pairs yet.
 
 In the file the pairs are `[[extras.board.mechanical_pairs]]`, one table per
 pair with `first` and `second` layer numbers, lower first, in layer order,
@@ -260,7 +266,9 @@ of a layer tab, the Layers panel's colour chips and `set_layer_color` /
 `reset_layer_colors` set them, each as one `SetBoardOptions` undo step.
 
 Length-matching groups (#2797) are `[[board_options.length_groups]]`, written
-only when the board has one, and then the board writes `snxpcb/1.12`. The
+only when the board has one, and then the board writes `snxpcb/1.12`; a
+group's `skew` (#4365) is written only when set and raises it to
+`snxpcb/1.24`; a skew-only group leaves out `target` and `tolerance`. The
 Length Matching tab and `set_length_group` / `remove_length_group` set them,
 each as one `SetBoardOptions` undo step ([PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)).
 

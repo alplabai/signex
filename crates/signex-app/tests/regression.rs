@@ -207,6 +207,10 @@ mod fab_outputs;
 // copper Gerber: pin numbers run counter-clockwise seen from above.
 #[path = "regression/stock_land_orientation.rs"]
 mod stock_land_orientation;
+// #4263: a placed pad keeps its footprint's mask and paste margins through
+// saving and into the Gerbers.
+#[path = "regression/footprint_margins.rs"]
+mod footprint_margins;
 // #2354: the board Component Properties view.
 #[path = "regression/pcb_component_properties.rs"]
 mod pcb_component_properties;
@@ -659,6 +663,9 @@ mod library_row_documents;
 mod library_link_reopen;
 #[path = "regression/library_update_apply.rs"]
 mod library_update_apply;
+// #4367 — the open-time Personal update leaves a body with a picture pending.
+#[path = "regression/library_update_picture_skip.rs"]
+mod library_update_picture_skip;
 // #1234 — pick a row's footprint when placing and on a placed part.
 #[path = "regression/assign_footprints.rs"]
 mod assign_footprints;
@@ -691,9 +698,17 @@ mod canvas_editing_correctness;
 #[path = "regression/schematic_field_drag.rs"]
 mod schematic_field_drag;
 
+// #4359: sheet directives ride Copy, Cut, Paste and Duplicate.
+#[path = "regression/directive_clipboard.rs"]
+mod directive_clipboard;
+
 // #3397 — a directive's Display style: undo, dirty, read-only, save.
 #[path = "regression/directive_display.rs"]
 mod directive_display;
+
+// #4358: a directive flag's own colour and direction: undo, dirty, save.
+#[path = "regression/directive_look.rs"]
+mod directive_look;
 
 // #2420 — Blanket, Compile Mask and Differential Pair directives.
 #[path = "regression/schematic_directives.rs"]
@@ -1016,3 +1031,6 @@ mod sample_layout_erc;
 // #3665: the layout measurement timed on the sample (ignored; run by hand).
 #[path = "regression/layout_timing.rs"]
 mod layout_timing;
+// #4201: Apply and Cancel of the editing and placement values slice 4c classifies.
+#[path = "regression/core_settings_candidates.rs"]
+mod core_settings_candidates;

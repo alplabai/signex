@@ -450,6 +450,14 @@ define_ids! {
     PANELS_DIRECTIVE_DISPLAY_BOX_GLYPH = "panels-directive-display-box-glyph";
     PANELS_DIRECTIVE_DISPLAY_TAG = "panels-directive-display-tag";
     PANELS_DIRECTIVE_DISPLAY_GLYPH = "panels-directive-display-glyph";
+    PANELS_DIRECTIVE_COLOR = "panels-directive-color";
+    PANELS_DIRECTIVE_COLOR_THEME = "panels-directive-color-theme";
+    PANELS_DIRECTIVE_DIRECTION = "panels-directive-direction";
+    PANELS_DIRECTIVE_DIRECTION_UP = "panels-directive-direction-up";
+    PANELS_DIRECTIVE_DIRECTION_RIGHT = "panels-directive-direction-right";
+    PANELS_DIRECTIVE_DIRECTION_LEFT = "panels-directive-direction-left";
+    PANELS_DIRECTIVE_DIRECTION_DOWN = "panels-directive-direction-down";
+    PANELS_DIRECTIVE_DIRECTION_BOX_ONLY = "panels-directive-direction-box-only";
     PANELS_NP_FLAG_CLASS = "panels-np-flag-class";
     PANELS_NP_FLAG_NO_CLASS = "panels-np-flag-no-class";
     PANELS_NP_FLAG_HIDDEN = "panels-np-flag-hidden";

@@ -10,8 +10,9 @@ use super::rows::{
     ContentsEntry, UnreadSheets, contents_table_rows, keeping_unreached_rows, pin_table_rows,
 };
 use crate::app::Signex;
+use crate::app::command::RunShown;
 use crate::app::handlers::canvas::link_from;
-use crate::app::mutation_gateway::MutationOutcome;
+use crate::app::handlers::dock::row_edit::row_batch_reporting;
 use crate::app::state::ProjectId;
 use crate::app::state::project_case::fold_of;
 
@@ -80,7 +81,7 @@ impl Signex {
     /// with the compiled project, so another project's sheets are never
     /// touched.
     ///
-    /// Each sheet goes through the normal edit path (the mutation gateway on
+    /// Each sheet goes through the normal edit path (a row's batch with
     /// that sheet as the edit target), so a read-only sheet and a sheet
     /// showing a channel tab (a compiled view) refuse the refresh and say so
     /// in Messages. See `docs/MULTI_CHANNEL.md`, "Bound tables".
@@ -133,22 +134,18 @@ impl Signex {
             Some((id, result.stale.clone()))
         });
         for (path, commands) in edits {
-            let (outcome, reason) = self.on_edit_target(&path, |app| {
-                app.apply_engine_commands_reporting(commands, true, false)
+            let ran = self.on_edit_target(&path, |app| {
+                row_batch_reporting(app, RunShown::COMMAND_PROPERTIES_KEPT, commands)
             });
-            match outcome {
-                MutationOutcome::Changed => self.refresh_selection_on(&path),
-                MutationOutcome::Unchanged => {}
-                MutationOutcome::Failed => crate::diagnostics::log_warning(
+            match ran {
+                Ok(true) => self.refresh_selection_on(&path),
+                Ok(false) => {}
+                Err(reason) => crate::diagnostics::log_warning(
                     signex_i18n::t!(
                         self.ui_state.i18n,
                         signex_i18n::ids::TABLE_REFRESH_FAILED,
                         "file" => path.display().to_string(),
-                        "reason" => reason.unwrap_or_else(|| signex_i18n::t!(
-                            self.ui_state.i18n,
-                            signex_i18n::ids::TABLE_REFRESH_NO_REASON
-                        )
-                        .into_string())
+                        "reason" => reason
                     )
                     .into_string(),
                 ),

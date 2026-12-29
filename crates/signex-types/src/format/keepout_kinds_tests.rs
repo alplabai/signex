@@ -2,12 +2,13 @@
 //! its `[[zones]]` table), a board sketch keepout may forbid surface or
 //! drilled pads alone, and a placed footprint may own keepouts (a
 //! `keepouts` array under `[extras.footprints.<uuid>]`). Each needs
-//! `snxpcb/1.24`, which an older build opens read-only; a board with none
-//! keeps its lower token and its bytes. Policy: `docs/FORMAT_VERSIONS.md`.
+//! the keepout token (`SNXPCB_FORMAT_KEEPOUT_KINDS`), which an older build
+//! opens read-only; a board with none keeps its lower token and its bytes.
+//! Policy: `docs/FORMAT_VERSIONS.md`.
 
 use uuid::Uuid;
 
-use super::{SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_23, SNXPCB_FORMAT_V1_24};
+use super::{SNXPCB_FORMAT_KEEPOUT_KINDS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_26};
 use crate::format::tests::empty_board;
 use crate::format::*;
 use crate::format_version::FormatVersion;
@@ -123,21 +124,21 @@ fn a_board_without_partial_or_owned_keepouts_keeps_its_token_byte_for_byte() {
     let text = save(&board);
     assert!(!text.contains("keepout_forbids"), "{text}");
     assert!(!text.contains("keepouts"), "{text}");
-    assert_ne!(token_of(&text), SNXPCB_FORMAT_V1_24, "{text}");
+    assert_ne!(token_of(&text), SNXPCB_FORMAT_KEEPOUT_KINDS, "{text}");
     let read = load(&text);
     assert_eq!(read.zones[0].keepout_kinds(), KeepoutKinds::ALL_COPPER);
     assert_eq!(save(&read), text);
 }
 
-/// A keepout zone with a set of its own writes it, needs 1.24 and reads
-/// back the same set.
+/// A keepout zone with a set of its own writes it, needs the keepout token
+/// and reads back the same set.
 #[test]
-fn a_keepout_zone_with_kinds_round_trips_and_needs_1_24() {
+fn a_keepout_zone_with_kinds_round_trips_and_needs_the_keepout_token() {
     let mut board = empty_board();
     board.zones.push(keepout_zone(Some(vias_only())));
     let text = save(&board);
     assert!(text.contains("keepout_forbids"), "{text}");
-    assert_eq!(token_of(&text), SNXPCB_FORMAT_V1_24, "{text}");
+    assert_eq!(token_of(&text), SNXPCB_FORMAT_KEEPOUT_KINDS, "{text}");
     let read = load(&text);
     assert_eq!(read.zones[0].keepout_forbids, Some(vias_only()));
     assert_eq!(
@@ -146,24 +147,25 @@ fn a_keepout_zone_with_kinds_round_trips_and_needs_1_24() {
     );
 }
 
-/// A set on a zone that is not a keepout does not need 1.24.
+/// A set on a zone that is not a keepout does not need the keepout token.
 #[test]
 fn a_set_on_a_zone_that_is_not_a_keepout_needs_nothing() {
     let mut zone = keepout_zone(Some(vias_only()));
     zone.fill_type = "solid".into();
     let mut board = empty_board();
     board.zones.push(zone);
-    assert_ne!(snxpcb_token(&board), SNXPCB_FORMAT_V1_24);
+    assert_ne!(snxpcb_token(&board), SNXPCB_FORMAT_KEEPOUT_KINDS);
 }
 
 /// A footprint's keepouts are written in its extras table, in its frame,
-/// need 1.24 and read back as stored; placed, they follow the footprint.
+/// need the keepout token and read back as stored; placed, they follow the
+/// footprint.
 #[test]
-fn owned_keepouts_round_trip_under_footprint_extras_and_need_1_24() {
+fn owned_keepouts_round_trip_under_footprint_extras_and_need_the_keepout_token() {
     let mut board = empty_board();
     board.footprints.push(part(vec![owned_keepout()]));
     let text = save(&board);
-    assert_eq!(token_of(&text), SNXPCB_FORMAT_V1_24, "{text}");
+    assert_eq!(token_of(&text), SNXPCB_FORMAT_KEEPOUT_KINDS, "{text}");
     assert!(text.contains("no_smd_pads = true"), "{text}");
     let read = load(&text);
     assert_eq!(read.footprints[0].keepouts, vec![owned_keepout()]);
@@ -178,7 +180,7 @@ fn owned_keepouts_round_trip_under_footprint_extras_and_need_1_24() {
 }
 
 /// The two pad kinds are off by default and not written when off; a board
-/// sketch keepout that sets one needs 1.24.
+/// sketch keepout that sets one needs the keepout token.
 #[test]
 fn keepout_kinds_new_bools_default_off_and_round_trip() {
     let all = toml::to_string(&KeepoutKinds::ALL_COPPER).expect("toml");
@@ -198,22 +200,22 @@ fn keepout_kinds_new_bools_default_off_and_round_trip() {
     assert!(!th.is_empty());
 }
 
-/// A build that knows only 1.23 opens a 1.24 board read-only and refuses
-/// its save.
+/// A build that knows only 1.26 opens a keepout-token board read-only and
+/// refuses its save.
 #[test]
-fn a_1_24_board_opens_read_only_in_a_1_23_reader() {
+fn a_keepout_token_board_opens_read_only_in_a_1_26_reader() {
     let mut board = empty_board();
     board.zones.push(keepout_zone(Some(vias_only())));
     let text = save(&board);
     let older = FormatVersion {
-        current: SNXPCB_FORMAT_V1_23,
+        current: SNXPCB_FORMAT_V1_26,
         readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 1],
         ..SNXPCB_VERSION
     };
     let token = token_of(&text);
     assert!(older.read(Some(token)).is_ok());
     assert!(older.is_newer_minor(token));
-    assert!(older.refuse_save(SNXPCB_FORMAT_V1_24).is_err());
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_24);
+    assert!(older.refuse_save(SNXPCB_FORMAT_KEEPOUT_KINDS).is_err());
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_KEEPOUT_KINDS);
     assert_eq!(token_of(&save(&empty_board())), SNXPCB_FORMAT_V1);
 }

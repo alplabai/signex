@@ -72,7 +72,12 @@ fn change_lane(
     if commands.is_empty() {
         return Ok(());
     }
-    run_from_row(app, Planned { commands, kept: () }).map(|_| ())
+    let planned = Planned {
+        commands,
+        kept: (),
+        step: None,
+    };
+    run_from_row(app, planned).map(|_| ())
 }
 
 /// A refused edit is said in Messages.

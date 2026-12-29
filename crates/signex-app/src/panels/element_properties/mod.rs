@@ -41,6 +41,7 @@ mod library_rows;
 mod narrow_dock_tests;
 mod net_tie;
 mod no_erc;
+mod note_style;
 mod parameter_field;
 mod part_panel;
 mod pins;

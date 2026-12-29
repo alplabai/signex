@@ -150,6 +150,9 @@ pub struct SymbolCanvas<'a> {
     pub tool_epoch: u64,
     /// The editor's edge pan link (#2872). Set with [`Self::with_edge_pan`].
     pub edge_pan: Option<&'a crate::canvas::EdgePanLink>,
+    /// The pictures read so far, a missing one's ink and their library
+    /// (#4367). Set with [`Self::with_pictures`].
+    pub pictures: Option<crate::app::images::EditorPictures<'a>>,
     /// Snap ▾ targets and the snap mark (#3506). Set with `with_snap_targets`.
     snap: snap::CanvasSnap<'a>,
 }
@@ -218,6 +221,7 @@ impl<'a> SymbolCanvas<'a> {
                 crate::canvas::Camera::ZOOM_STEP_PERCENT_DEFAULT,
             ),
             edge_pan: None,
+            pictures: None,
             snap: snap::CanvasSnap::default(),
         }
     }
@@ -225,6 +229,12 @@ impl<'a> SymbolCanvas<'a> {
     /// Report the pointer to `link` and replay it after an edge pan.
     pub fn with_edge_pan(mut self, link: &'a crate::canvas::EdgePanLink) -> Self {
         self.edge_pan = Some(link);
+        self
+    }
+
+    /// Draw the symbol's pictures as `pictures` holds them.
+    pub fn with_pictures(mut self, pictures: crate::app::images::EditorPictures<'a>) -> Self {
+        self.pictures = Some(pictures);
         self
     }
 
@@ -522,6 +532,7 @@ impl<'a> canvas::Program<CanvasAction> for SymbolCanvas<'a> {
         self.draw_grid(&mut frame, bounds);
         self.draw_origin_marker(&mut frame, bounds);
         self.draw_symbol_with_renderer(&mut frame, state, self.camera.scale);
+        self.draw_pictures(&mut frame);
         self.draw_resize_handles(&mut frame);
         self.draw_box_select_overlay(&mut frame, state);
         // A gesture from before a tool change is dropped on the next event;
@@ -708,6 +719,18 @@ impl<'a> SymbolCanvas<'a> {
                         width_mm: stroke_mm,
                         explicit_color: Some(to_rgba(stroke_color)),
                     }));
+                }
+                // The picture's box (#4367); `draw_pictures` puts the picture
+                // in it.
+                SymbolGraphicKind::Image(image) => {
+                    let (lo, hi) = image.bounds();
+                    let (x0, y0, x1, y1) = (lo.x as f32, lo.y as f32, hi.x as f32, hi.y as f32);
+                    polygons.push(PolygonInput {
+                        vertices: vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+                        fill_color: [0.0, 0.0, 0.0, 0.0],
+                        stroke_color: Some(to_rgba(stroke_color)),
+                        stroke_width_mm: stroke_mm,
+                    });
                 }
                 SymbolGraphicKind::Pie { .. } | SymbolGraphicKind::RoundRectangle { .. } => {
                     let fill = g.fill.map_or([0.0, 0.0, 0.0, 0.0], |[fr, fg, fb, fa]| {

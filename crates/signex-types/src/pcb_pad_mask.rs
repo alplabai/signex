@@ -9,8 +9,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::pcb::{LayerSizes, Pad, PcbBoard, Point};
-use crate::pcb_layer::CopperLayer;
+use crate::format::parse_pcb_layer;
+use crate::pcb::{LayerSizes, Pad, PadType, PcbBoard, Point};
+use crate::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
 
 /// The smallest percentage: an opening of no size.
 pub const MIN_PERCENT: f64 = -100.0;
@@ -187,6 +188,39 @@ pub fn resolve(rule: &MaskExpansionRule, own: &PadMask, kind: MaskKind) -> MaskV
         value
     } else {
         MaskValue::ZERO
+    }
+}
+
+impl Pad {
+    /// The solder mask and paste layers the pad opens on: those it lists,
+    /// or, when it lists none, its type's default (a surface pad opens the
+    /// mask and takes paste on `side`, its footprint's; a connector pad only
+    /// opens the mask there; a hole opens the mask on both faces). The one
+    /// rule fabrication output and footprint placement (#4263) read.
+    pub fn opening_layers(&self, side: BoardSide) -> Vec<TechnicalLayer> {
+        use TechnicalLayer::{PasteBottom, PasteTop, SolderMaskBottom, SolderMaskTop};
+        let listed: Vec<TechnicalLayer> = self
+            .layers
+            .iter()
+            .filter_map(|token| match parse_pcb_layer(token) {
+                Some(PcbLayer::Technical(
+                    layer @ (SolderMaskTop | SolderMaskBottom | PasteTop | PasteBottom),
+                )) => Some(layer),
+                _ => None,
+            })
+            .collect();
+        if !listed.is_empty() {
+            return listed;
+        }
+        let (mask, paste) = match side {
+            BoardSide::Top => (SolderMaskTop, PasteTop),
+            BoardSide::Bottom => (SolderMaskBottom, PasteBottom),
+        };
+        match self.pad_type {
+            PadType::Smd => vec![mask, paste],
+            PadType::Connect => vec![mask],
+            PadType::Thru | PadType::NpThru => vec![SolderMaskTop, SolderMaskBottom],
+        }
     }
 }
 

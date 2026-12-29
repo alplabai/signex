@@ -23,6 +23,7 @@ fn outcome_for(path: &str) -> ErcRunOutcome {
         lapsed_waivers: Default::default(),
         page_frames: Default::default(),
         checked: [1, 0, 0],
+        covered: [PathBuf::from(path)].into(),
     }
 }
 

@@ -10,7 +10,12 @@ mod expect;
 mod extension_id;
 mod journal_reader;
 mod journal_sink;
+mod package_write;
 mod path_operation;
+mod personal_store;
+#[cfg(feature = "test-support")]
+pub mod personal_store_conformance;
+mod picked_file_reader;
 mod project_lease;
 mod reply;
 mod scope;
@@ -20,8 +25,9 @@ mod version_token;
 mod write_outcome;
 
 pub use artifact_sink::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, NotLanded, PickedFolderOutcome,
-    PickedFolderWrite, PlaceKind, Placement, ProbeOutcome,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, FileByPathOutcome, FileByPathWrite,
+    FileNotWritten, NotLanded, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, PlaceKind,
+    Placement, ProbeOutcome,
 };
 pub use content_hash::ContentHash;
 pub use document_store::{
@@ -35,10 +41,19 @@ pub use journal_sink::{
     AppendCutoff, Appended, JOURNAL_FOLDER, JOURNAL_LOCK_FILE, JOURNAL_MAX_LINE_BYTES,
     JOURNAL_MIN_LINE_BYTES, JournalAppend, JournalKind, JournalOutcome, JournalSink, NotAppended,
 };
+pub use package_write::{
+    ClearOutputs, ClearRefusal, NotCleared, OldFile, OutputsCleared, PackageClear, PackageFile,
+    PackageStep, PackageStop, PackageWrite, PackageWritten, PackageZip,
+};
 pub use path_operation::{
     Destination, DiskState, EndReason, MoveIntent, NotDone, Observed, OperationOutcome,
     RemoveEntry, RetargetEntry, Rewrite, ToBin,
 };
+pub use personal_store::{
+    Locality, PersonalItem, PersonalKind, PersonalReadOutcome, PersonalRecord, PersonalStore,
+    PersonalWrite,
+};
+pub use picked_file_reader::PickedFileReader;
 pub use project_lease::{
     ChannelAccess, ChannelToken, LeaseFence, OpenProjects, ProjectClaim, ProjectHold,
     ProjectHolder, ProjectLease, RunningApp,

@@ -710,7 +710,7 @@ pub(in crate::format) struct FootprintExtras {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(in crate::format) cutouts: Vec<crate::pcb_sketch::PcbCutout>,
     /// The part's own keepouts, in its frame (#4355); written only when it
-    /// has any, and then the board writes `snxpcb/1.24`.
+    /// has any, and then the board writes the keepout token (`snxpcb/1.28`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(in crate::format) keepouts: Vec<crate::pcb_sketch::PcbKeepout>,
     /// The component settings (#2365); no table when all are defaults.

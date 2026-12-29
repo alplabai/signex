@@ -1,7 +1,5 @@
 //! Applying the `undo_depth` setting to every undo history of the app.
 
-use signex_history::undo_depth_in_range;
-
 use super::Signex;
 
 impl Signex {
@@ -13,10 +11,9 @@ impl Signex {
     // pending: `UnsolvedEdits.history_len_before` / `evictions` (footprint
     // `updates/sketch/solved.rs`) would go stale. Matters for a future Preferences row.
     pub fn set_undo_depth(&mut self, depth: usize) -> bool {
-        if !undo_depth_in_range(depth) {
+        if !self.document_state.settings.set_undo_depth(depth) {
             return false;
         }
-        self.document_state.undo_depth = depth;
         self.sync_undo_depth();
         true
     }
@@ -25,7 +22,7 @@ impl Signex {
     /// since the last call included. A history already at the depth is not
     /// touched, so this runs after every update.
     pub(crate) fn sync_undo_depth(&mut self) {
-        let depth = self.document_state.undo_depth;
+        let depth = self.document_state.settings.undo_depth;
         let docs = &mut self.document_state;
         for engine in docs.engines.values_mut() {
             engine.set_undo_depth(depth);
@@ -144,6 +141,101 @@ mod tests {
         assert_eq!(depths(&app), vec![7; 9], "a refused depth changes nothing");
     }
 
+    const STEPS: usize = 10;
+
+    /// Ten undo steps in the sheet engine, both board engines, the symbol
+    /// editor and the footprint editor of `app_with_every_history`.
+    fn app_with_steps() -> Signex {
+        let mut app = app_with_every_history();
+        let docs = &mut app.document_state;
+        let engine = docs.engines.values_mut().next().expect("a sheet engine");
+        for i in 0..STEPS {
+            let wire = signex_types::schematic::Wire {
+                color: None,
+                uuid: uuid::Uuid::now_v7(),
+                start: signex_types::schematic::Point::new(i as f64, 0.0),
+                end: signex_types::schematic::Point::new(i as f64, 5.0),
+                stroke_width: 0.0,
+                unknown_columns: Default::default(),
+                locked: false,
+            };
+            engine
+                .execute(signex_engine::Command::PlaceWireSegment { wire })
+                .expect("the wire is placed");
+        }
+        for engine in docs.board_engines_mut() {
+            for i in 0..STEPS {
+                let corner = |x: f64, y: f64| signex_types::pcb::Point { x, y };
+                let outline = vec![
+                    corner(0.0, 0.0),
+                    corner(i as f64 + 1.0, 0.0),
+                    corner(0.0, 5.0),
+                ];
+                engine
+                    .execute(signex_engine::pcb::BoardCommand::SetBoardOutline { outline })
+                    .expect("the outline is set");
+            }
+        }
+        for editor in docs.symbol_editors.values_mut() {
+            for _ in 0..STEPS {
+                let snap = editor.snapshot();
+                editor.commit_history(snap);
+            }
+        }
+        for editor in docs.footprint_editors.values_mut() {
+            for _ in 0..STEPS {
+                let snap = editor.snapshot();
+                editor.commit_history(snap);
+            }
+        }
+        app
+    }
+
+    /// Undo steps held by the sheet engine, the open board, the parked
+    /// board, the symbol and the footprint editor, in that order. Undoes the
+    /// sheet engine to count it.
+    fn steps_held(app: &mut Signex) -> [usize; 5] {
+        let docs = &mut app.document_state;
+        let engine = docs.engines.values_mut().next().expect("a sheet engine");
+        let mut sheet = 0;
+        while engine.undo().expect("undo").is_some() {
+            sheet += 1;
+        }
+        let open = docs.boards.values().next().expect("an open board");
+        let parked = docs
+            .parked_pcb_boards
+            .values()
+            .next()
+            .expect("a parked board");
+        let symbol = docs.symbol_editors.values().next().expect("a symbol");
+        let footprint = docs.footprint_editors.values().next().expect("a footprint");
+        [
+            sheet,
+            open.undo_len(),
+            parked.undo_len(),
+            symbol.draft.history.undo_len(),
+            footprint.draft.history.undo_len(),
+        ]
+    }
+
+    #[test]
+    fn a_refused_depth_leaves_every_recorded_step_in_place() {
+        let mut app = app_with_steps();
+        for bad in [0, 1001, usize::MAX] {
+            assert!(!app.set_undo_depth(bad), "{bad}");
+        }
+        assert_eq!(app.document_state.settings.undo_depth, 100);
+        assert_eq!(steps_held(&mut app), [STEPS; 5], "no history was trimmed");
+    }
+
+    #[test]
+    fn a_reduction_at_run_time_drops_the_oldest_steps_of_every_history() {
+        let mut app = app_with_steps();
+        assert!(app.set_undo_depth(4));
+        assert_eq!(depths(&app), vec![4; 9]);
+        assert_eq!(steps_held(&mut app), [4; 5], "four steps stay in each");
+    }
+
     #[test]
     fn a_document_opened_later_gets_the_depth_on_the_next_update() {
         let mut app = app_with_every_history();
@@ -160,5 +252,34 @@ mod tests {
                 .all(|e| e.undo_depth() == 5),
             "every engine follows the setting"
         );
+    }
+
+    #[test]
+    fn settings_the_shell_sets_reach_every_history() {
+        let mut app = app_with_every_history();
+        // Changed only to fill the new field (#4200); the depth is as it was.
+        app.document_state.settings = crate::app::core::settings::CoreSettings {
+            undo_depth: 3,
+            ..Default::default()
+        };
+        app.sync_undo_depth();
+        assert_eq!(depths(&app), vec![3; 9]);
+    }
+
+    #[test]
+    fn two_apps_keep_their_own_depth() {
+        let (mut first, _boot) = Signex::new();
+        let (mut second, _boot) = Signex::new();
+        let before = second.document_state.settings.undo_depth;
+        second.document_state.engines.insert(
+            PathBuf::from("/p/a.snxsch"),
+            signex_engine::Engine::new(SchematicSheet::default()).unwrap(),
+        );
+        assert!(first.set_undo_depth(7));
+        second.sync_undo_depth();
+        assert_eq!(first.document_state.settings.undo_depth, 7);
+        assert_eq!(second.document_state.settings.undo_depth, before);
+        let engine = second.document_state.engines.values().next().unwrap();
+        assert_eq!(engine.undo_depth(), before, "the other app is not touched");
     }
 }

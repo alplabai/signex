@@ -67,9 +67,9 @@ impl DocumentState {
             .admit(subject, action, None, project, target, on)
     }
 
-    /// Admit `asked_by`'s save as `action`, a document of `project`, over the
-    /// roots bound now.
-    pub(crate) fn admit_document_save(
+    /// Admit `asked_by`'s `action`, an open or a save of a document of
+    /// `project`, over the roots bound now.
+    pub(crate) fn admit_document_command(
         &self,
         asked_by: &Subject,
         action: &Action,

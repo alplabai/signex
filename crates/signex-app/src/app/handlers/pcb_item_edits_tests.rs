@@ -452,6 +452,35 @@ fn an_agent_makes_a_pad_a_trapezoid_then_a_custom_pad_in_one_step_each() {
     assert_eq!(pad(&app).shape, PadShape::Trapezoid);
 }
 
+/// The number of steps to undo and the name of the last one.
+fn last_step(app: &Signex, path: &Path) -> (usize, Option<String>) {
+    let engine = app.document_state.board_engine(path).expect("board");
+    (engine.undo_len(), engine.undo_label().map(str::to_owned))
+}
+
+#[test]
+fn an_agents_lock_is_the_one_step_the_lock_box_makes_and_none_when_it_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    panel(
+        &mut app,
+        PcbPrimitiveMsg::LockToggled {
+            target: target(&path, ItemRef::Via(VIA)),
+            locked: true,
+        },
+    );
+    let clicked = last_step(&app, &path);
+    assert!(clicked.1.is_some(), "the click's step has a name");
+    undo(&mut app);
+    assert!(!board_of(&app, &path).vias[0].locked);
+
+    let ids = format!("ids={VIA}");
+    agent(&mut app, &path, "lock_board_items", &[ids.as_str()]);
+    assert_eq!(last_step(&app, &path), clicked);
+    agent(&mut app, &path, "lock_board_items", &[ids.as_str()]);
+    assert_eq!(last_step(&app, &path), clicked, "it was locked already");
+}
+
 /// #2326: an item named twice is locked once and answered once, in the
 /// order first given.
 #[test]

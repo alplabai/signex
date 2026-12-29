@@ -12,6 +12,23 @@ pub struct MechanicalPairsReply {
     pub document: String,
     /// Every pair, in layer order.
     pub pairs: Vec<MechanicalPairRow>,
+    /// The parts on the bottom with a drawing on a layer whose partner this
+    /// edit changed (paired anew, paired with another layer, or left
+    /// without its partner), in board order. They are left as they are (the
+    /// pairs apply to parts flipped afterwards). One may be right already;
+    /// if its drawing is on the wrong layer, move it to the other layer of
+    /// the pair it had. Flipping it does not repair it: two flips bring it
+    /// back.
+    pub bottom_parts_left: Vec<MechanicalPairPart>,
+}
+
+/// A part a change of the pairs left alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct MechanicalPairPart {
+    /// The footprint's id.
+    pub id: String,
+    /// Its designator.
+    pub reference: String,
 }
 
 /// One pair, as mechanical layer numbers.
@@ -34,6 +51,14 @@ impl MechanicalPairsReply {
                     second: pair.second().index(),
                 })
                 .collect(),
+            bottom_parts_left: Vec::new(),
         }
+    }
+
+    /// This reply naming `parts` as the bottom parts left alone.
+    #[must_use]
+    pub fn with_bottom_parts_left(mut self, parts: Vec<MechanicalPairPart>) -> Self {
+        self.bottom_parts_left = parts;
+        self
     }
 }

@@ -11,7 +11,8 @@ use std::sync::Arc;
 
 use serde_json::json;
 
-use super::placement_operands::{run_edit, text};
+use super::part_operands::place_from_payload;
+use super::placement_operands::{run_edit, run_on_document, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 
@@ -50,43 +51,47 @@ pub(super) fn autoplace_fields(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// `place_design_block path=<.snxsch> at=x,y [document=..]`: answers with
 /// how many objects were placed and how many sheet symbols were left out.
 pub(super) fn place_design_block(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let path = path_operand(args)?;
-        let at = app.grid_point(args, "at")?;
-        let sheet = app
-            .prefetched_sheet(&path)?
-            .ok_or_else(|| format!("there is no file at {}", path.display()))?;
-        let block = app.design_block_from(&path, Ok(Arc::new(sheet)))?;
-        let placed = block.copied.payload.item_count();
-        app.place_fragment_at(&block.copied, at)?;
-        Ok(CommandOutcome::Answered(json!({
-            "placed": placed,
-            "skipped_sheet_symbols": block.skipped_sheet_symbols,
-        })))
+    run_on_document(app, args, |app| {
+        let (_, answer) = place_from_payload(app, |app| {
+            let path = path_operand(args)?;
+            let at = app.grid_point(args, "at")?;
+            let sheet = app
+                .prefetched_sheet(&path)?
+                .ok_or_else(|| format!("there is no file at {}", path.display()))?;
+            let block = app.design_block_from(&path, Ok(Arc::new(sheet)))?;
+            let answer = json!({
+                "placed": block.copied.payload.item_count(),
+                "skipped_sheet_symbols": block.skipped_sheet_symbols,
+            });
+            Ok((app.fragment_commands(&block.copied, at)?, answer))
+        })?;
+        Ok(CommandOutcome::Answered(answer))
     })
 }
 
 /// `import_graphics path=<.dxf> at=x,y [document=..]`: answers with how
 /// many drawings were placed and how many entities were skipped.
 pub(super) fn import_graphics(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let path = path_operand(args)?;
-        let at = app.grid_point(args, "at")?;
-        let dxf = app.prefetched_text(&path)?;
-        let graphics = signex_engine::drawings_from_dxf(
-            &dxf,
-            app.imported_graphics_width_mm(),
-            &mut crate::app::engine_ids::app_ids(),
-        )
-        .map(Arc::new)
-        .map_err(|error| format!("{}: {error}", path.display()));
-        let skipped = graphics.as_ref().map_or(0, |g| g.skipped);
-        let copied = app.graphics_from(&path, graphics)?;
-        let placed = copied.payload.item_count();
-        app.place_fragment_at(&copied, at)?;
-        Ok(CommandOutcome::Answered(json!({
-            "placed": placed,
-            "skipped": skipped,
-        })))
+    run_on_document(app, args, |app| {
+        let (_, answer) = place_from_payload(app, |app| {
+            let path = path_operand(args)?;
+            let at = app.grid_point(args, "at")?;
+            let dxf = app.prefetched_text(&path)?;
+            let graphics = signex_engine::drawings_from_dxf(
+                &dxf,
+                app.imported_graphics_width_mm(),
+                &mut crate::app::engine_ids::app_ids(),
+            )
+            .map(Arc::new)
+            .map_err(|error| format!("{}: {error}", path.display()));
+            let skipped = graphics.as_ref().map_or(0, |g| g.skipped);
+            let copied = app.graphics_from(&path, graphics)?;
+            let answer = json!({
+                "placed": copied.payload.item_count(),
+                "skipped": skipped,
+            });
+            Ok((app.fragment_commands(&copied, at)?, answer))
+        })?;
+        Ok(CommandOutcome::Answered(answer))
     })
 }

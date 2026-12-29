@@ -13,7 +13,7 @@ use signex_i18n::RenderTranslatable;
 #[cfg(test)]
 use signex_types::project::DrcRuleSet;
 
-use crate::app::state::DrcInput;
+use crate::app::state::{DrcAsker, DrcStart};
 use crate::app::{DrcRunResult, Message, PcbMsg, Signex};
 use crate::panels::DrcCategory;
 
@@ -53,17 +53,6 @@ impl Signex {
         start_pcb_drc(self, path, board)
     }
 
-    /// What a check of the board at `path` reads: whether the board is in
-    /// no open project, its net classes and its rule layers. The board's
-    /// own project, as `check_drc` takes it (#2332): a loose board gets this
-    /// machine's layer and no net classes, and says so.
-    fn drc_inputs(
-        &self,
-        path: &std::path::Path,
-    ) -> (bool, Vec<signex_types::net_class::NetClass>, Layers) {
-        drc_inputs(self, path)
-    }
-
     /// The rules a check of `board` (the board at `path`) applies, and its
     /// project's net classes: what Interactive Routing keeps (#2389).
     pub(crate) fn board_design_rules(
@@ -72,6 +61,31 @@ impl Signex {
         board: &signex_types::pcb::PcbBoard,
     ) -> Result<(DrcRules, Vec<signex_types::net_class::NetClass>), String> {
         board_design_rules(self, path, board)
+    }
+
+    /// The board-edge clearance each pour of `board` (the board at `path`)
+    /// keeps when it fills (#4299): the gaps of the rules a check applies,
+    /// so the check finds no edge breach in the copper drawn. None when the
+    /// rules cannot be compiled; a check refuses to run then.
+    pub(crate) fn board_pour_edge_gaps(
+        &self,
+        path: &std::path::Path,
+        board: &signex_types::pcb::PcbBoard,
+    ) -> pcb_geom::EdgeGaps {
+        board_pour_edge_gaps(self, path, board)
+    }
+
+    /// [`Self::board_pour_edge_gaps`] for an output written from `board`
+    /// (the fabrication files, Export Job, Board Print): when the rules do
+    /// not compile, or some rule text or rules are not applied, one Messages
+    /// line says the pours keep less board-edge gap than the text asks, so
+    /// the copper is never written gapless unsaid (#4389).
+    pub(crate) fn output_pour_edge_gaps(
+        &self,
+        path: &std::path::Path,
+        board: &signex_types::pcb::PcbBoard,
+    ) -> pcb_geom::EdgeGaps {
+        output_pour_edge_gaps(self, path, board)
     }
 
     /// Apply a finished run, unless a newer one superseded it. A `loose`
@@ -188,27 +202,18 @@ fn start_pcb_drc(
     path: std::path::PathBuf,
     board: signex_types::pcb::PcbBoard,
 ) -> Task<Message> {
-    let revision = app
-        .document_state
-        .pcb_revisions
-        .get(&path)
-        .copied()
-        .unwrap_or(0);
     if app.pcb_drc_running(&path) {
         return Task::none();
     }
-    let (loose, classes, layers) = app.drc_inputs(&path);
-    let generation = app.document_state.begin_pcb_drc(DrcInput {
-        path,
-        revision,
-        net_classes: classes.clone(),
-    });
+    let DrcStart { generation, setup } =
+        app.document_state.start_drc(&path, None, DrcAsker::RunDrc);
+    let loose = setup.is_loose;
     app.refresh_panel_ctx();
     let libraries = app.session_library_roots();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                run_check_with(&board, &classes, &layers, &libraries)
+                run_check_with(&board, &setup.net_classes, &setup.layers, &libraries)
             })
             .await
             .unwrap_or_else(|e| Err(format!("DRC worker failed: {e}")))
@@ -223,44 +228,41 @@ fn start_pcb_drc(
     )
 }
 
-fn drc_inputs(
-    app: &Signex,
-    path: &std::path::Path,
-) -> (bool, Vec<signex_types::net_class::NetClass>, Layers) {
-    let project = app.document_state.board_project(path, None);
-    let (classes, layers) = drc_inputs_in(app, project);
-    (project.is_none(), classes, layers)
-}
-
-/// The net classes and rule layers a check in `project` (`None`: a loose
-/// board) reads: the one reading `check_drc`, `fix_drc` and Run DRC share
-/// (#4332).
-pub(crate) fn drc_inputs_in(
-    app: &Signex,
-    project: Option<&crate::app::state::LoadedProject>,
-) -> (Vec<signex_types::net_class::NetClass>, Layers) {
-    let classes = project
-        .map(|p| p.data.net_classes.clone())
-        .unwrap_or_default();
-    let (profile, project_layer) = drc_layers(
-        project.and_then(|p| p.data.rules.as_ref()),
-        &app.document_state.machine_rules.drc,
-    );
-    let layers = Layers {
-        profile: profile.cloned(),
-        project: project_layer.cloned(),
-    };
-    (classes, layers)
-}
-
 fn board_design_rules(
     app: &Signex,
     path: &std::path::Path,
     board: &signex_types::pcb::PcbBoard,
 ) -> Result<(DrcRules, Vec<signex_types::net_class::NetClass>), String> {
-    let (_, classes, layers) = app.drc_inputs(path);
-    let rules = compile_rules(board, &classes, &layers)?;
-    Ok((rules, classes))
+    app.document_state.board_design_rules(path, board)
+}
+
+fn board_pour_edge_gaps(
+    app: &Signex,
+    path: &std::path::Path,
+    board: &signex_types::pcb::PcbBoard,
+) -> pcb_geom::EdgeGaps {
+    app.document_state.board_pour_edge_gaps(path, board)
+}
+
+fn output_pour_edge_gaps(
+    app: &Signex,
+    path: &std::path::Path,
+    board: &signex_types::pcb::PcbBoard,
+) -> pcb_geom::EdgeGaps {
+    let compiled = board_design_rules(app, path, board);
+    let (gaps, short) = signex_output::fab::pour_edge_gaps(
+        board,
+        compiled
+            .as_ref()
+            .map(|(rules, _)| rules)
+            .map_err(String::as_str),
+        signex_output::fab::GaplessPours::Written,
+    );
+    if let Some(line) = short {
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        crate::diagnostics::log_warning(format!("{}: {line}", name.to_string_lossy()));
+    }
+    gaps
 }
 
 /// The rules a check of `board` in `project` applies (#4332): as
@@ -271,8 +273,27 @@ pub(crate) fn board_design_rules_in(
     project: Option<&crate::app::state::LoadedProject>,
     board: &signex_types::pcb::PcbBoard,
 ) -> Result<DrcRules, String> {
-    let (classes, layers) = drc_inputs_in(app, project);
-    compile_rules(board, &classes, &layers)
+    let setup = app.document_state.drc_setup(project);
+    compile_rules(board, &setup.net_classes, &setup.layers)
+}
+
+/// Run `generation` landed with what it `found` (`None`: no report), from
+/// Run DRC or `check_drc`. False when a newer run superseded it.
+pub(super) fn land_drc(
+    app: &mut Signex,
+    generation: u64,
+    found: Option<super::DrcRunOutput>,
+) -> bool {
+    // The clock is read here, once: the status bar and its DRC popover say
+    // how long ago this was (#2460). Read through the app's clock port, so
+    // this handler does no IO (ADR-0006).
+    let now = std::time::SystemTime::from(app.ui_state.io.clock.now());
+    let has_report = found.is_some();
+    let is_current = app.document_state.land_pcb_drc(generation, found, now);
+    if is_current && has_report {
+        app.ui_state.board_status.now = Some(now);
+    }
+    is_current
 }
 
 fn handle_pcb_drc_finished(
@@ -283,20 +304,12 @@ fn handle_pcb_drc_finished(
 ) {
     match Arc::unwrap_or_clone(result) {
         Err(reason) => {
-            if app.document_state.abandon_pcb_drc(generation) {
+            if land_drc(app, generation, None) {
                 crate::diagnostics::log_warning(format!("DRC could not run: {reason}"));
             }
         }
-        Ok((report, net_names)) => {
-            // The clock is read here, once: the status bar and its DRC
-            // popover say how long ago this was (#2460). Read through the
-            // app's clock port, so this handler does no IO (ADR-0006).
-            let now = std::time::SystemTime::from(app.ui_state.io.clock.now());
-            if app
-                .document_state
-                .finish_pcb_drc(generation, report, net_names, now)
-            {
-                app.ui_state.board_status.now = Some(now);
+        Ok(found) => {
+            if land_drc(app, generation, Some(found)) {
                 if loose {
                     // As `check_drc` words it in its report's warnings.
                     crate::diagnostics::log_warning(super::LOOSE_BOARD_WARNING);
@@ -561,6 +574,11 @@ pub(super) fn summary_line(report: &signex_drc::DrcReport) -> String {
     if report.edge_unchecked.is_some() {
         tail.push_str(&notes::summary_edge_not_checked().render_en_us());
     }
+    // Counted among the items above too; this names which kind they are.
+    if !report.unmeasured_lengths.is_empty() {
+        let note = notes::summary_lengths_not_measured(report.unmeasured_lengths.len());
+        tail.push_str(&note.render_en_us());
+    }
     format!(
         "DRC: {} clearance, {} short, {} unconnected, {} keepout ({clearance}){tail}",
         count(ViolationKind::Clearance),
@@ -677,6 +695,11 @@ fn log_report(
     }
     for note in signex_drc::unknown_layer_notes(&report.unknown_layers) {
         crate::diagnostics::log_warning(note.render_en_us());
+    }
+    for member in &report.unmeasured_lengths {
+        crate::diagnostics::log_warning(
+            signex_drc::unmeasured_member_warning(member).render_en_us(),
+        );
     }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));

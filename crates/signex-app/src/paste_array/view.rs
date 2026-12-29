@@ -18,7 +18,7 @@ use signex_widgets::{raw, text, text_input};
 use crate::choice::{Choice, chosen};
 use crate::kit::form::frameless_input;
 use crate::kit::{inset, surface};
-use crate::paste_prefs::PasteDesignators;
+use crate::paste_prefs::{PasteDesignators, paste_designators_label};
 use crate::styles::{
     DialogButtonKind, Radii, Spacing, TypeScale, chrome_px, dialog_body, dialog_button,
     dialog_footer_split, ti, tokens,
@@ -496,7 +496,7 @@ fn numbering_group<'a>(
             step_rows.boxed(),
         );
 
-    let modes = Choice::named(PasteDesignators::ALL, PasteDesignators::label, i18n);
+    let modes = Choice::named(PasteDesignators::ALL, paste_designators_label, i18n);
     let designators = pick_list(
         chosen(&modes, &state.designators),
         modes,

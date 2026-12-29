@@ -8,6 +8,7 @@ use super::*;
 use crate::tool_fixture::{empty_board, pad_part, track, zone};
 use crate::zone_fill::affected::{by_net, by_overlap, close_over_fill_order};
 use crate::zone_fill::changes::changes;
+use crate::zone_fill::zone_fills;
 use signex_types::pcb::{Point, Zone};
 use signex_types::zone_pour::POUR_FILL;
 
@@ -50,7 +51,15 @@ fn refill(
     after: &PcbBoard,
     set: &BTreeSet<usize>,
 ) -> Option<ZoneFills> {
-    refill_on(before, before_fills, after, set, &OneWorker)?.ok()
+    refill_on(
+        before,
+        before_fills,
+        after,
+        set,
+        &EdgeGaps::none(),
+        &OneWorker,
+    )?
+    .ok()
 }
 
 /// A net-1 pour over (0,0)..(10,10) and a net-3 part far off it.
@@ -131,6 +140,7 @@ fn island_case() -> (PcbBoard, PcbBoard) {
     let mut board = empty_board();
     board.zones.push(Zone {
         min_island_area: 3.0,
+        neck_width: 0.0,
         ..pour(1, 1, 1, (0.0, 0.0, 20.0, 1.0))
     });
     board.zones.push(pour(2, 2, 0, (-5.0, 0.0, 0.5, 1.0)));

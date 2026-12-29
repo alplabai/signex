@@ -288,6 +288,7 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
         stale_stock_lands: Vec::new(),
         unknown_layers: Vec::new(),
     };
@@ -365,6 +366,7 @@ fn empty_drc_report() -> signex_drc::DrcReport {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
         stale_stock_lands: Vec::new(),
         unknown_layers: Vec::new(),
     }
@@ -803,7 +805,10 @@ fn under_dropdown_the_pill_opens_the_list_and_a_pick_sets_the_layer() {
     app.ui_state.layer_switcher = LayerSwitcher::Strip;
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
     let _ = app.update(prefs(PrefMsg::DraftLayerSwitcher(LayerSwitcher::Dropdown)));
-    assert!(app.ui_state.preferences_draft_differs());
+    assert!(
+        app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
     assert!(app.shows_pcb_layer_strip(), "a draft changes nothing");
     let _ = app.update(prefs(PrefMsg::Save));
     let _ = app.update(prefs(PrefMsg::DiscardAndClose));

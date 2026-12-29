@@ -7,6 +7,7 @@
 use super::DocumentKey;
 use crate::app::Signex;
 use crate::app::state::ProjectId;
+use crate::app::state::document_kinds::step_histories;
 
 /// What Ctrl+Z steps in one window.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,44 +73,15 @@ impl Signex {
                 .rules_history
                 .get(id)
                 .map_or((false, false), |h| (h.can_undo(), h.can_redo())),
-            UndoTarget::Document(key) => match key {
-                DocumentKey::Symbol(path) => {
-                    docs.symbol_editors.get(path).map_or((false, false), |e| {
-                        (e.draft.history.can_undo(), e.draft.history.can_redo())
-                    })
-                }
-                // Neither while the Import DXF card holds the sketch, as on
-                // a board (#2818).
-                DocumentKey::Footprint(path) if self.footprint_dxf_holds(path) => (false, false),
-                DocumentKey::Footprint(path) => docs
-                    .footprint_editors
-                    .get(path)
-                    .map_or((false, false), |e| {
-                        (e.draft.history.can_undo(), e.draft.history.can_redo())
-                    }),
-                // A diagram from a newer minor is read-only: no step runs.
-                DocumentKey::BlockDiagram(path) => docs
-                    .block_diagrams
-                    .editors
-                    .get(path)
-                    .filter(|editor| !editor.is_read_only())
-                    .map_or((false, false), |editor| {
-                        (!editor.undo.is_empty(), !editor.redo.is_empty())
-                    }),
-                DocumentKey::Row(address) => self.component_history_of(address),
-                DocumentKey::Project(id) => self.project_history_available(*id),
-                DocumentKey::Schematic(path) => self.sheet_history_available(path),
-                // In sketch mode Undo steps the sketch, not the board (#2234).
-                DocumentKey::Pcb(path) => self
-                    .board_sketch_history(path)
-                    .unwrap_or_else(|| docs.board_history_available(path)),
-            },
+            UndoTarget::Document(key) => step_histories()
+                .find_map(|history| history.availability(self, key))
+                .unwrap_or((false, false)),
         }
     }
 
     /// `(can_undo, can_redo)` of a project: its General and rule histories
     /// are one timeline to the person in its Project tab.
-    fn project_history_available(&self, id: ProjectId) -> (bool, bool) {
+    pub(crate) fn project_history_available(&self, id: ProjectId) -> (bool, bool) {
         let (general_undo, general_redo) = self.project_tab_history_available(id);
         let (rules_undo, rules_redo) = self.undo_availability(&UndoTarget::RulesTab(id));
         (general_undo || rules_undo, general_redo || rules_redo)
@@ -136,15 +108,6 @@ impl Signex {
         can_rules && (!can_general || rules.steps_before_general(undo, position))
     }
 
-    /// `(can_undo, can_redo)` of the sheet at `path`: its one timeline, whose
-    /// steps are edits, net colours and net-class picks.
-    fn sheet_history_available(&self, path: &std::path::Path) -> (bool, bool) {
-        (
-            self.sheet_has_step(path, true),
-            self.sheet_has_step(path, false),
-        )
-    }
-
     /// Step `target` back (`undo`) or forward. Whether a history moved. A
     /// sheet is stepped through the active sheet: a window that shows one is
     /// made the active one first (`run_in_window`).
@@ -156,51 +119,8 @@ impl Signex {
         let UndoTarget::Document(key) = target else {
             return false;
         };
-        match key {
-            DocumentKey::Project(id) if self.project_step_is_rules(*id, undo) => {
-                self.step_rules_history(*id, undo)
-            }
-            DocumentKey::Project(id) => self.step_project_tab_history(*id, undo),
-            DocumentKey::Row(address) => self.step_component_editor_at(address, undo),
-            DocumentKey::Symbol(path) => {
-                let moved = self.editor_step_allowed(path, undo)
-                    && self
-                        .document_state
-                        .symbol_editors
-                        .get_mut(path)
-                        .is_some_and(|e| if undo { e.undo() } else { e.redo() });
-                if moved {
-                    self.refresh_panel_ctx();
-                }
-                moved
-            }
-            DocumentKey::Footprint(path) => {
-                // The Import DXF card holds the sketch, as on a board (#2818).
-                let moved = !self.footprint_dxf_holds(path)
-                    && self.editor_step_allowed(path, undo)
-                    && self
-                        .document_state
-                        .footprint_editors
-                        .get_mut(path)
-                        .is_some_and(|e| if undo { e.undo() } else { e.redo() });
-                if moved {
-                    self.refresh_panel_ctx();
-                }
-                moved
-            }
-            DocumentKey::BlockDiagram(path) => {
-                let moved = self.step_block_diagram(path, undo);
-                if moved {
-                    self.refresh_panel_ctx();
-                }
-                moved
-            }
-            DocumentKey::Pcb(path) => match self.step_board_sketch_history(path, undo) {
-                Some(moved) => moved,
-                None => self.step_board_history(path, undo),
-            },
-            DocumentKey::Schematic(_) if undo => self.undo_active_sheet(),
-            DocumentKey::Schematic(_) => self.redo_active_sheet(),
-        }
+        step_histories()
+            .find_map(|history| history.step(self, key, undo))
+            .unwrap_or(false)
     }
 }

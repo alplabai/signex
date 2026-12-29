@@ -69,3 +69,25 @@ fn every_edit_of_an_unsaved_sheet_still_lists_it() {
         assert_eq!(reply["changed"], json!([doc]), "{reply}");
     }
 }
+
+#[test]
+fn rev4369_every_edit_of_an_unsaved_block_diagram_lists_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    let project = app.document_state.projects[0].id;
+    let Ok(path) = app.new_block_diagram_in(project, Some("System")) else {
+        panic!("no diagram");
+    };
+    let doc = path.display().to_string();
+    for name in ["A", "B"] {
+        let reply = super::call_settled(
+            &mut app,
+            "block_add",
+            json!({"document": doc, "name": name}),
+        );
+        assert_eq!(reply["status"], "answered", "{reply}");
+        let revision = app.document_state.document_revision(&path);
+        println!("{name}: {reply} revision {revision:?}");
+        assert_eq!(reply["changed"], json!([doc]), "{name}: {reply}");
+    }
+}

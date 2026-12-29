@@ -24,8 +24,13 @@ signex-types.workspace = true
 signex-vcs.workspace = true
 git2 = { workspace = true }
 # The project git adapter the recorder commits through: its guard, author and
-# LFS rules stay the ones a library's commits follow (ADR-0006, 5c).
-signex-library = { workspace = true, features = ["local-git"] }
+# LFS rules stay the ones a library's commits follow (ADR-0006, 5c). And the
+# library slice's port contracts, with the adapters and the keychain code its
+# ports are implemented over (ADR-0006, port table, S-L).
+signex-library = { workspace = true, features = ["local-git", "database", "distributors-community"] }
+# The distributor HTTP port's adapter (`http_transport`, #3329). Moved here
+# with the code from signex-app, at its version.
+reqwest = { workspace = true, features = ["blocking"] }
 # A delete moves files to the OS bin (#2652), through `OsBin`.
 trash = { workspace = true }
 # An IO crate logs what it cannot return: cleanup that failed after a write
@@ -50,11 +55,18 @@ dirs = "6"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Security",
     "Win32_System_Threading",
+    # The Job object a library converter runs in, so a stop or an exit kills
+    # what it started (#3134, `src/converter/job.rs`).
+    "Win32_System_JobObjects",
+    # Resuming the converter started suspended once it is in its job.
+    "Win32_System_Diagnostics_ToolHelp",
 ] }
 
 [dev-dependencies]
-signex-library = { workspace = true, features = ["test-identity"] }
+signex-io = { workspace = true, features = ["test-support"] }
+signex-library = { workspace = true, features = ["test-identity", "test-support"] }
 tempfile = "3"
 
 [lints]

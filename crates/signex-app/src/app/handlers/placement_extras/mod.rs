@@ -11,15 +11,19 @@ mod autoplace;
 mod copy_attributes;
 mod design_block;
 mod import_graphics;
+#[cfg(test)]
+mod target_tests;
 
 pub(crate) use import_graphics::read_import_text;
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_engine::CopiedSelection;
+use signex_engine::{Command, CopiedSelection};
 use signex_types::schematic::Point;
 
+use super::placement_session::payload_commands;
+use crate::app::command::{Planned, RunShown, run_on_target};
 use crate::app::state::PlacementKind;
 use crate::app::{Message, PlacementExtrasMsg, Signex};
 
@@ -85,7 +89,13 @@ impl Signex {
             crate::diagnostics::log_warning(format!("{what} works on a schematic sheet."));
             return None;
         }
-        if let Some(reason) = self.refuse_if_active_read_only() {
+        // Nothing is edited yet: the run only says whether an edit may start.
+        let nothing = Planned {
+            commands: Vec::new(),
+            kept: (),
+            step: None,
+        };
+        if let Err(reason) = run_on_target(self, RunShown::PLACED_BATCH, |_| Ok(nothing)) {
             crate::diagnostics::log_warning(format!("{what}: {reason}"));
             return None;
         }
@@ -119,19 +129,19 @@ impl Signex {
         self.refresh_paste_ghost();
     }
 
-    /// Place `copied` with its anchor at `at` on the sheet the edit acts on,
-    /// as one undo step: the operand form of a click on the cursor content.
-    pub(crate) fn place_fragment_at(
-        &mut self,
+    /// The commands that place `copied` with its anchor at `at` on the sheet
+    /// the edit acts on: the operand form of a click on the cursor content.
+    pub(crate) fn fragment_commands(
+        &self,
         copied: &CopiedSelection,
         at: Point,
-    ) -> Result<(), String> {
+    ) -> Result<Vec<Command>, String> {
         let target = self
             .document_state
             .edit_path()
             .map(Path::to_path_buf)
             .ok_or_else(|| "no schematic is open".to_string())?;
         let payload = self.paste_numbering(&target).apply(&copied.payload);
-        self.place_part_at(&payload, at).map(|_| ())
+        payload_commands(&payload, at)
     }
 }

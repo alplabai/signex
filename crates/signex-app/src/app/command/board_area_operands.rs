@@ -112,8 +112,16 @@ fn new_zone(board: &PcbBoard, kind: AreaKind, args: &CommandArgs) -> Result<Zone
     Ok(zone)
 }
 
-/// The area `id` as an answer carries it, with a pour's fill.
-fn answer(board: &PcbBoard, path: &Path, kind: AreaKind, id: Uuid, revision: u64) -> Value {
+/// The area `id` as an answer carries it, with a pour's fill kept the edge
+/// `gaps` (#4299).
+fn answer(
+    board: &PcbBoard,
+    gaps: &pcb_geom::EdgeGaps,
+    path: &Path,
+    kind: AreaKind,
+    id: Uuid,
+    revision: u64,
+) -> Value {
     let zone = board.zones.iter().find(|zone| zone.uuid == id);
     let mut answer = json!({
         "document": path.display().to_string(),
@@ -130,7 +138,7 @@ fn answer(board: &PcbBoard, path: &Path, kind: AreaKind, id: Uuid, revision: u64
         answer["forbids"] = json!(keepout_kind_names(zone.keepout_kinds()));
     }
     if zone.is_some_and(Zone::is_pour) {
-        let fills = pcb_geom::zone_fills(board);
+        let fills = pcb_geom::zone_fills_keeping_edges(board, gaps);
         let report = pour_report(board, &fills, Some(&BTreeSet::from([id])));
         answer["fill"] = report.into_iter().next().unwrap_or(Value::Null);
     }
@@ -168,7 +176,8 @@ fn place_area(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran
     let Some(engine) = app.document_state.board_engine(&path) else {
         return refused("the board is not open");
     };
-    let answer = answer(engine.board(), &path, kind, id, engine.revision());
+    let gaps = app.board_pour_edge_gaps(&path, engine.board());
+    let answer = answer(engine.board(), &gaps, &path, kind, id, engine.revision());
     (CommandOutcome::Answered(answer), Task::none())
 }
 

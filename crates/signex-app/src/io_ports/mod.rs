@@ -21,7 +21,9 @@ mod recycle_bin;
 
 pub(crate) mod worker;
 
-pub(crate) use capped_read::{FileHead, LocalRegularFiles, RegularFileRead, read_capped};
+pub(crate) use capped_read::{
+    FileHead, LocalRegularFiles, RegularFileRead, is_nothing_at, read_capped,
+};
 pub use clock::Clock;
 pub(crate) use clock::{TimeLimit, sleep};
 pub(crate) use new_file::{
@@ -44,10 +46,22 @@ pub(crate) async fn ask_two(title: &str, description: &str, yes: &str, no: &str)
 }
 
 /// Put `text` on the clipboard: the shell's clipboard, a task iced runs
-/// (ADR-0006: dialogs and clipboard are shell-own). The notebook's Copy as
-/// SVG (#3522) goes through it.
+/// (ADR-0006: dialogs and clipboard are shell-own). Every copy of text goes
+/// through it.
 pub(crate) fn copy_text<T: Send + 'static>(text: String) -> iced::Task<T> {
     iced::clipboard::write(text).discard()
+}
+
+/// Put `image` on the clipboard, answering whether it was taken.
+pub(crate) fn copy_image(
+    image: iced::clipboard::Image,
+) -> iced::Task<Result<(), iced::clipboard::Error>> {
+    iced::clipboard::write(image)
+}
+
+/// The text on the clipboard; `None` when it holds none or cannot be read.
+pub(crate) fn clipboard_text() -> iced::Task<Option<String>> {
+    iced::clipboard::read_text().map(|text| text.ok().map(|text| (*text).clone()))
 }
 
 /// The ports `update` hands to the tasks it returns.

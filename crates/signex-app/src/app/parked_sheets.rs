@@ -28,19 +28,11 @@ impl Signex {
         self.document_state.abandon_parked_sheet(path);
     }
 
-    /// A save outside the async path wrote `path`: as `finish_clean_save`
-    /// does, end its parked mark and release an engine nothing holds open,
-    /// so a group undo that needs it is refused whole.
+    /// [`DocumentState::release_saved_sheet`], with the windows' documents.
+    #[cfg(test)]
     pub(crate) fn release_saved_sheet(&mut self, path: &Path) {
-        self.document_state.forget_parked_mark(path);
-        let docs = &self.document_state;
-        if docs.engines.contains_key(path)
-            && !docs.is_document_dirty(path)
-            && !self.document_is_held_open(path)
-        {
-            self.document_state.remove_engine(path);
-            self.document_state.document_saves.forget_disk_records(path);
-        }
+        let undocked = self.undocked_sheet_paths();
+        self.document_state.release_saved_sheet(path, &undocked);
     }
 }
 

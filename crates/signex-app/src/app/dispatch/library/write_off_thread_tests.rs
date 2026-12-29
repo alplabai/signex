@@ -806,7 +806,7 @@ fn a_save_all_ahead_of_a_cell_edit_loses_neither() {
     let address = description_dirty_preview(&mut f, 0, "from the preview");
     let save = f
         .app
-        .begin_save_row_in_batch(&address, 1)
+        .begin_save_row_in_batch(&address, &f.app.window_subject(), 1)
         .expect("starts")
         .expect("a task");
     let cell = commit_cell(&mut f, 0, "mpn", "CELL-MPN");
@@ -827,7 +827,7 @@ fn a_save_all_behind_a_cell_edit_is_refused_visibly_and_keeps_the_draft() {
     let cell = commit_cell(&mut f, 0, "mpn", "CELL-MPN");
     let save = f
         .app
-        .begin_save_row_in_batch(&address, 1)
+        .begin_save_row_in_batch(&address, &f.app.window_subject(), 1)
         .expect("starts")
         .expect("a task");
     run_write(&mut f.app, Task::batch([cell, save]));
@@ -852,11 +852,13 @@ fn a_bind_and_a_save_all_of_one_preview_end_up_consistent() {
         f.app
             .apply_primitive_pick_to_preview(address.clone(), PrimitiveKind::Footprint, primitive);
     // A Save All while the bind is in flight is refused, not raced.
-    assert!(f.app.begin_save_row_in_batch(&address, 1).is_err());
+    let asked_by = f.app.window_subject();
+    let refused = f.app.begin_save_row_in_batch(&address, &asked_by, 1);
+    assert!(refused.is_err());
     run_write(&mut f.app, bind);
     let save = f
         .app
-        .begin_save_row_in_batch(&address, 2)
+        .begin_save_row_in_batch(&address, &f.app.window_subject(), 2)
         .expect("starts")
         .expect("a task");
     run_write(&mut f.app, save);

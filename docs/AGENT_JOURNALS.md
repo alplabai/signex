@@ -463,7 +463,10 @@ A connection still open at quit gets its `closed` line (reason `app quit`):
 queued after the lines are taken, so it goes to the flush and is bounded by
 the same 10 s. What a project's close could not write is kept in the gate
 until said: by the close's own answer, or, when the app quits before that
-answer is handled, by the quit; each line once.
+answer is handled, by the quit; each line once. Project commits still
+queued or running have up to 10 s of their own before the flush, or share the
+flush's when no window is left (`docs/DECISIONS.md`, "Commits waiting at
+quit").
 
 ## Settings
 

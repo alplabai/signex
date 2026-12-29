@@ -5,6 +5,8 @@ use iced::Task;
 use signex_engine::{Command, replace_commands};
 
 use super::super::super::*;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_batch;
 
 impl Signex {
     /// The commands replacing the query by the replacement at `matches`, all
@@ -70,7 +72,7 @@ fn replace_current_find_match(app: &mut Signex) -> Task<Message> {
         return app.start_project_replace(vec![hit]);
     }
     let commands = app.active_sheet_replace_commands([hit]);
-    app.apply_engine_commands(commands, true, true);
+    row_batch(app, RunShown::COMMAND, commands);
     app.refresh_find_matches()
 }
 
@@ -91,6 +93,6 @@ fn replace_all_find_matches(app: &mut Signex) -> Task<Message> {
     }
     // One batch: the whole Replace All is one undo step.
     let commands = app.active_sheet_replace_commands(matches.iter());
-    app.apply_engine_commands(commands, true, true);
+    row_batch(app, RunShown::COMMAND, commands);
     app.refresh_find_matches()
 }

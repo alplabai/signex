@@ -100,7 +100,7 @@ fn handle_messages_panel(app: &mut Signex, msg: MessagesPanelMsg) -> Task<Messag
                 &app.ui_state.i18n,
             );
             let text = crate::panels::messages_copy_text(&rows, &app.ui_state.i18n);
-            iced::clipboard::write(text).discard()
+            crate::io_ports::copy_text(text)
         }
         _ => Task::none(),
     };
@@ -235,6 +235,34 @@ mod tests {
                 .cleared_through,
             newest
         );
+    }
+
+    /// Copy puts the rows the panel shows on the clipboard, and only those.
+    #[test]
+    fn copy_puts_the_shown_messages_on_the_clipboard() {
+        use crate::diagnostics::{DiagnosticEntry, DiagnosticLevel};
+        let entry = |id, level, message: &str| DiagnosticEntry {
+            id,
+            level,
+            code: "SIGNEX-ERC".into(),
+            message: message.into(),
+            at: chrono::Utc::now(),
+            link: None,
+            document: None,
+            object: None,
+        };
+        let (mut app, _boot) = Signex::new();
+        app.ui_state.validation_panels.messages.level = crate::panels::MessageLevel::Error;
+        app.document_view.panel_ctx.diagnostics = vec![
+            entry(1, DiagnosticLevel::Info, "report written"),
+            entry(2, DiagnosticLevel::Error, "report not written"),
+        ];
+        let task = app.handle_messages_panel(MessagesPanelMsg::Copied);
+        let mut driver = crate::task_driver::TaskDriver::new();
+        driver.outputs(task).expect("the copy settled");
+        let text = driver.clipboard_text().expect("text on the clipboard");
+        assert_eq!(text.lines().count(), 1, "{text}");
+        assert!(text.ends_with("\treport not written"), "{text}");
     }
 
     /// Mockup row 86: a row's Show goes to the sheet it names and selects

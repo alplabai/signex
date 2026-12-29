@@ -176,6 +176,12 @@ crates/signex-cli/src/channel.rs
 #   signex-batch is the argument model and holds no IO.
 crates/signex-batch/src/main.rs
 
+# what: the footprint diff filter's entry point.
+# evidence: main.rs reads standard input and its argument count and writes
+#   standard output and errors; it opens no file.
+# principle: launch arguments and standard streams are shell-own.
+crates/signex-textconv/src/main.rs
+
 # what: the library server.
 # evidence: its own Postgres database, TCP listener, environment configuration,
 #   API token file, and the clock, threads and ids of that service.
@@ -202,13 +208,20 @@ crates/signex-library-server
 #   crates/signex-library/src/io_ports/new_file.rs (LocalNewFile::write_new:
 #   the create-never-replace write of a library init, #3750), and
 #   crates/signex-library/src/io_ports/part_files.rs (LocalPartFiles: the
-#   folder probe, the missing folder made, the inside-the-library check and
-#   the removal of what a failed new part's write made, #4126), and
+#   folder probe, the missing folder made, the inside-the-library check,
+#   the same check on the nearest existing part of a symbol picture's path,
+#   #4381, and the removal of what a failed new part's write made, #4126),
+#   and
 #   crates/signex-library/src/io_ports/working_files.rs
 #   (LocalWorkingFiles::prepare: each extra file of a commit read, hashed
-#   and stored once, through the repository index, before index.lock).
+#   and stored once, through the repository index, before index.lock), and
+#   crates/signex-library/src/io_ports/asset_files.rs
+#   (LocalAssetFiles::read_asset: the read of a library asset file, moved
+#   here from primitive/footprint/models.rs, #4381, with a cap argument it
+#   gained there: a footprint's STEP model reads up to MAX_MODEL_BYTES, a
+#   symbol's picture up to MAX_IMAGE_BYTES).
 # principle: an adapter is where IO lives. It is held here only until the
 #   configurators pass signex-io-fs as a port (a follow-up issue); callers
-#   reach it through the AttributesFile, SkipStamp, LibraryLocks, NewFile,
-#   PartFiles and WorkingFiles traits.
+#   reach it through the AssetFiles, AttributesFile, SkipStamp, LibraryLocks,
+#   NewFile, PartFiles and WorkingFiles traits.
 crates/signex-library/src/io_ports

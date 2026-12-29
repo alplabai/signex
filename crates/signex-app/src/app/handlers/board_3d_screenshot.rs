@@ -209,7 +209,7 @@ fn take_board_3d_shot(
         return Task::none();
     };
     match save_to {
-        None => iced::clipboard::write(iced::clipboard::Image {
+        None => crate::io_ports::copy_image(iced::clipboard::Image {
             rgba: shot.rgba.clone().into(),
             size: iced::Size::new(shot.size[0], shot.size[1]),
         })
@@ -219,13 +219,8 @@ fn take_board_3d_shot(
             let path = path.into_path();
             Task::perform(
                 async move {
-                    let error = crate::io_ports::worker::run_job(move || {
-                        encode_png(&shot).and_then(|bytes| file.write(&bytes))
-                    })
-                    .await
-                    .unwrap_or_else(|e| Err(e.to_string()))
-                    .err();
-                    (path, error)
+                    let written = file.write_made(move || encode_png(&shot)).await;
+                    (path, written.err())
                 },
                 |(path, error)| board_3d_message(Board3dMsg::ScreenshotSaved { path, error }),
             )

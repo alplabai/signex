@@ -306,16 +306,59 @@ fn needs_1_23(board: &PcbBoard) -> bool {
     board.graphics.iter().any(|g| g.filled)
 }
 
-/// Written while a keepout says what it keeps out (#4355): a keepout zone
-/// with a set of its own, a keepout that forbids surface or drilled pads
-/// alone, or a keepout a footprint owns. A build that knows only 1.23 would
-/// read a partial keepout as all copper and would not see an owned one at
-/// all, so it opens the board read-only. A board without any keeps its
-/// token, byte for byte.
+/// Written while a length-matching group sets a skew (`skew`, #4365). A
+/// build that knows only 1.23 would drop the key on save and check no skew,
+/// so it opens the board read-only. A board without one keeps its token,
+/// byte for byte.
 pub const SNXPCB_FORMAT_V1_24: &str = "snxpcb/1.24";
 
 /// Whether `board` holds content only [`SNXPCB_FORMAT_V1_24`] carries.
 fn needs_1_24(board: &PcbBoard) -> bool {
+    (board.options.length_groups.iter()).any(|g| g.skew_mm.is_some())
+}
+
+/// Written while a pour sets a neck width (`neck_width`, #4371). A build
+/// that knows only 1.24 would drop the key on save and fill the pour with
+/// its necks, so it opens the board read-only. A board without one keeps
+/// its token, byte for byte. Code and tests name the token only through
+/// this constant, so a renumber is this line and the docs.
+pub const SNXPCB_FORMAT_POUR_NECKS: &str = "snxpcb/1.25";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_POUR_NECKS`] carries:
+/// a pour with a neck width above 0 (a negative or non-finite width cuts
+/// nothing and does not need it).
+fn needs_pour_necks(board: &PcbBoard) -> bool {
+    board
+        .zones
+        .iter()
+        .any(|zone| zone.pour_neck_width_mm().is_some())
+}
+
+/// Written while a zone carries its own board-edge clearance
+/// (`edge_clearance`, #4380). A build that knows only 1.25 would drop the
+/// key on save and fill the pour to the board rule's gap, so it opens the
+/// board read-only. A board without one keeps its token, byte for byte.
+/// Code and tests name the token only through this constant.
+pub const SNXPCB_FORMAT_V1_26: &str = "snxpcb/1.26";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_V1_26`] carries: a
+/// zone with an edge clearance set, whatever its kind, as the key is saved.
+fn needs_1_26(board: &PcbBoard) -> bool {
+    board.zones.iter().any(|z| z.edge_clearance.is_some())
+}
+
+/// Written while a keepout says what it keeps out (#4355): a keepout zone
+/// with a set of its own, a keepout that forbids surface or drilled pads
+/// alone, or a keepout a footprint owns. A build that knows only 1.26 would
+/// read a partial keepout as all copper and would not see an owned one at
+/// all, so it opens the board read-only. A board without any keeps its
+/// token, byte for byte. Code and tests name the token only through this
+/// constant; the number is the lowest free one and is settled at merge.
+pub const SNXPCB_FORMAT_KEEPOUT_KINDS: &str = "snxpcb/1.28";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_KEEPOUT_KINDS`]
+/// carries.
+fn needs_keepout_kinds(board: &PcbBoard) -> bool {
     let pad_kinds = |k: &crate::sketch::attr::KeepoutKinds| k.no_smd_pads || k.no_th_pads;
     let sketch = (board.sketch.iter())
         .flat_map(|stored| stored.keepouts.iter())
@@ -327,8 +370,11 @@ fn needs_1_24(board: &PcbBoard) -> bool {
 
 /// The token a save of `board` writes, from its content, highest need
 /// first: a keepout with a set of its own or a footprint's keepout needs
-/// [`SNXPCB_FORMAT_V1_24`]; a filled drawing needs
-/// [`SNXPCB_FORMAT_V1_23`]; a board angle
+/// [`SNXPCB_FORMAT_KEEPOUT_KINDS`]; a zone's own edge clearance needs
+/// [`SNXPCB_FORMAT_V1_26`]; a pour neck width needs
+/// [`SNXPCB_FORMAT_POUR_NECKS`]; a length group's skew needs
+/// [`SNXPCB_FORMAT_V1_24`]; a filled
+/// drawing needs [`SNXPCB_FORMAT_V1_23`]; a board angle
 /// step needs [`SNXPCB_FORMAT_V1_22`]; a removed via
 /// or pad ring needs [`SNXPCB_FORMAT_V1_21`]; a
 /// #2906 dimension kind or key needs [`SNXPCB_FORMAT_V1_20`]; a
@@ -363,7 +409,13 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if needs_1_24(board) {
+    if needs_keepout_kinds(board) {
+        SNXPCB_FORMAT_KEEPOUT_KINDS
+    } else if needs_1_26(board) {
+        SNXPCB_FORMAT_V1_26
+    } else if needs_pour_necks(board) {
+        SNXPCB_FORMAT_POUR_NECKS
+    } else if needs_1_24(board) {
         SNXPCB_FORMAT_V1_24
     } else if needs_1_23(board) {
         SNXPCB_FORMAT_V1_23
@@ -415,7 +467,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_V1_24,
+    current: SNXPCB_FORMAT_KEEPOUT_KINDS,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -442,6 +494,9 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_V1_22,
         SNXPCB_FORMAT_V1_23,
         SNXPCB_FORMAT_V1_24,
+        SNXPCB_FORMAT_POUR_NECKS,
+        SNXPCB_FORMAT_V1_26,
+        SNXPCB_FORMAT_KEEPOUT_KINDS,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -466,6 +521,9 @@ pub fn snxpcb_refuse_save(source: &str) -> Result<(), FormatVersionError> {
 #[path = "angle_step_token_tests.rs"]
 mod angle_step_token_tests;
 #[cfg(test)]
+#[path = "edge_clearance_token_tests.rs"]
+mod edge_clearance_token_tests;
+#[cfg(test)]
 #[path = "end_cap_format_tests.rs"]
 mod end_cap_format_tests;
 #[cfg(test)]
@@ -477,6 +535,9 @@ mod item_lock_token_tests;
 #[cfg(test)]
 #[path = "keepout_kinds_tests.rs"]
 mod keepout_kinds_tests;
+#[cfg(test)]
+#[path = "pour_neck_token_tests.rs"]
+mod pour_neck_token_tests;
 #[cfg(test)]
 #[path = "track_tenting_tests.rs"]
 mod track_tenting_tests;

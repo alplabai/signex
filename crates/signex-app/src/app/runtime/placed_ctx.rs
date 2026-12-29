@@ -46,7 +46,13 @@ fn sync_placed_panel(app: &mut Signex) {
                         let other = (!n.format.is_plain())
                             .then(|| sheet.other_typst_release().map(str::to_string))
                             .flatten();
-                        (item, n.text.clone(), n.font_size, n.rich, other)
+                        let style = crate::panels::NoteOwnStyle {
+                            fill: n.fill,
+                            border_color: n.border_color,
+                            text_color: n.text_color,
+                            author: n.author.clone(),
+                        };
+                        (item, n.text.clone(), n.font_size, n.rich, other, style)
                     });
                 (geometry.map(|_| item), geometry, locked, end, note)
             }
@@ -70,15 +76,23 @@ fn sync_placed_panel(app: &mut Signex) {
     if placed.draft.as_ref().is_some_and(|d| Some(d.item) != item) {
         placed.draft = None;
     }
+    // A note's colour popover belongs to that note: switching to another
+    // item closes it.
+    if placed.item != item || note.is_none() {
+        placed.note_color_picker = None;
+    }
     placed.item = item;
     placed.geometry = geometry;
     placed.end = end;
     placed.locked = locked;
-    placed.note_size_mm = note.as_ref().map(|(_, _, size, _, _)| *size);
-    placed.note_rich = note.as_ref().map(|(_, _, _, rich, _)| *rich);
-    placed.other_typst_release = note.as_ref().and_then(|(_, _, _, _, other)| other.clone());
+    placed.note_size_mm = note.as_ref().map(|(_, _, size, ..)| *size);
+    placed.note_rich = note.as_ref().map(|(_, _, _, rich, ..)| *rich);
+    placed.other_typst_release = note
+        .as_ref()
+        .and_then(|(_, _, _, _, other, _)| other.clone());
+    placed.note_style = note.as_ref().map(|(.., style)| style.clone());
     let selected_note = match (&note, sheet_path.as_deref()) {
-        (Some((item, text, _, _, _)), Some(sheet)) => Some((sheet, *item, text.as_str())),
+        (Some((item, text, ..)), Some(sheet)) => Some((sheet, *item, text.as_str())),
         _ => None,
     };
     placed.sync_note(selected_note);

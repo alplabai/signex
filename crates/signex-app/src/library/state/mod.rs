@@ -27,6 +27,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use signex_commands::admission::Subject;
 use signex_library::{
     ComponentRow, ComponentSummary, DistributorSource, Footprint, LibraryAdapter, LibraryError,
     LibrarySet, LocalGitAdapter, PrimitiveKind, PrimitiveSummary, RowId, Symbol, TemplateRegistry,
@@ -773,8 +774,9 @@ pub struct LibraryState {
     /// checked with [`LibraryState::usable_stock_copy_target`] on use.
     pub stock_copy_target: Option<PathBuf>,
     /// Stock files whose copy is being written, so a second open of the
-    /// same file does not start a second copy.
-    pub stock_copies_in_flight: std::collections::HashSet<PathBuf>,
+    /// same file does not start a second copy, each with who asked for it:
+    /// the copy is opened for them when it ends.
+    pub stock_copies_in_flight: HashMap<PathBuf, Subject>,
     /// The library import running, and the last one finished (#3114).
     pub import: crate::library_import::run_state::ImportState,
     /// The open Import Library dialog (mockup row 211).

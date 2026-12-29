@@ -34,7 +34,7 @@ impl Footprint {
 
 impl PcbBoard {
     /// Whether any placed footprint owns a keepout: content only
-    /// `snxpcb/1.24` holds.
+    /// the keepout token (`snxpcb/1.28`) holds.
     pub fn has_footprint_keepouts(&self) -> bool {
         self.footprints.iter().any(|fp| !fp.keepouts.is_empty())
     }

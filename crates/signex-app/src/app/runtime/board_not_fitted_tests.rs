@@ -81,7 +81,7 @@ fn app() -> (Signex, PathBuf, PcbBoard, tempfile::TempDir) {
         }],
         ..VariantSettings::default()
     };
-    app.ui_state.cross_out_not_fitted = true;
+    app.document_state.settings.cross_out_not_fitted = true;
     let path = dir.path().join("board.snxpcb");
     (app, path, board(unit), dir)
 }
@@ -132,7 +132,7 @@ fn a_footprint_without_a_link_is_found_by_its_designator() {
 fn the_preference_off_crosses_out_nothing() {
     let (mut app, path, board, _dir) = app();
     set_active(&mut app, Some("Lite"));
-    app.ui_state.cross_out_not_fitted = false;
+    app.document_state.settings.cross_out_not_fitted = false;
     assert!(app.board_not_fitted(&path, &board).is_empty());
 }
 
@@ -266,10 +266,10 @@ fn an_undocked_board_follows_the_cross_out_preference() {
     set_active(&mut app, Some("Lite"));
     let window = undocked(&mut app, &path, board);
     assert_eq!(crosses_in(&app, window), 1, "Lite leaves R1 out");
-    app.ui_state.cross_out_not_fitted = false;
+    app.document_state.settings.cross_out_not_fitted = false;
     app.refresh_all_not_fitted();
     assert_eq!(crosses_in(&app, window), 0, "the preference is off");
-    app.ui_state.cross_out_not_fitted = true;
+    app.document_state.settings.cross_out_not_fitted = true;
     app.refresh_all_not_fitted();
     assert_eq!(crosses_in(&app, window), 1, "and on again");
 }

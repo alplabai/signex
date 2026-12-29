@@ -3,6 +3,7 @@
 //! runs it through [`Signex::edit_block_diagram`], so a command and the
 //! click it stands for change the diagram alike. Each answers with JSON
 //! naming what it made or changed, or is refused with the reason.
+//! `block_remove` is planned by the core (`state/commands/block_diagram.rs`).
 
 use std::path::{Path, PathBuf};
 
@@ -23,7 +24,7 @@ use super::refusal::Refusal;
 use super::state::BlockDiagramEditor;
 use super::{BLOCK_DIAGRAM_EXTENSION, file_name};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::document_ids::DocumentKind;
+use crate::app::state::commands::block_diagram::parse_id;
 use crate::app::{Message, Signex};
 
 /// What running one command did, and any follow-up task.
@@ -65,13 +66,6 @@ fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
 
 fn required_text<'a>(args: &'a CommandArgs, name: &'static str) -> Result<&'a str, Refusal> {
     text(args, name).ok_or(Refusal::Needs { operand: name })
-}
-
-fn parse_id(text: &str, operand: &'static str) -> Result<Uuid, Refusal> {
-    Uuid::parse_str(text.trim()).map_err(|_| Refusal::BadId {
-        operand,
-        text: text.to_string(),
-    })
 }
 
 fn uuid_of(args: &CommandArgs, name: &'static str) -> Result<Uuid, Refusal> {
@@ -172,22 +166,8 @@ fn named_block_diagram(app: &Signex, args: &CommandArgs) -> Result<PathBuf, Refu
     let Some(OperandValue::Document(target)) = args.operand("document") else {
         return Err(Refusal::NoDocument);
     };
-    let entry = app
-        .resolve_document_target(target)
-        .map_err(|_| Refusal::NotOpen {
-            file: target.to_string(),
-        })?;
-    if entry.kind != DocumentKind::BlockDiagram {
-        return Err(Refusal::NotADiagram {
-            name: entry.name,
-            kind: entry.kind.as_str(),
-        });
-    }
-    let name = entry.name;
-    entry
-        .path
-        .filter(|path| app.document_state.block_diagrams.editors.contains_key(path))
-        .ok_or(Refusal::NotOpen { file: name })
+    let entry = app.resolve_document_target(target).ok();
+    (app.document_state).diagram_named(target, entry.as_ref())
 }
 
 fn diagram_at<'app>(app: &'app Signex, path: &Path) -> Option<&'app BlockDiagram> {
@@ -376,13 +356,6 @@ fn set_block(app: &mut Signex, args: &CommandArgs) -> Result<Value, Refusal> {
         }
     }
     app.edit_block_diagram(&path, DiagramEdit::SetBlock(id, patch))
-}
-
-/// `block_remove document= id=`: the block, its ports and connections.
-pub(crate) fn block_remove(app: &mut Signex, args: &CommandArgs) -> Ran {
-    edited(app, "block_remove", args, |app, args| {
-        one_object(app, args, DiagramEdit::RemoveBlock)
-    })
 }
 
 /// `block_port_remove document= id=`: the port and its connections.

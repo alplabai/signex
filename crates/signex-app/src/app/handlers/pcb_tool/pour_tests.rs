@@ -148,6 +148,29 @@ fn the_area_panel_sets_a_pours_priority_and_island_rules_one_step_each() {
 }
 
 #[test]
+fn the_area_panel_sets_a_pours_neck_width_in_one_undo_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let target = picked_pour(&mut app);
+    let at_start = steps(&app, &path);
+
+    typed_and_entered(&mut app, &target, PrimitiveField::NeckWidth, "0.2");
+    assert_eq!(board_of(&app, &path).zones[0].neck_width, 0.2);
+    assert_eq!(area_panel(&app).neck_width, Some(0.2));
+    assert_eq!(steps(&app, &path), at_start + 1, "one undo step");
+
+    typed_and_entered(&mut app, &target, PrimitiveField::NeckWidth, "-1");
+    assert_eq!(
+        board_of(&app, &path).zones[0].neck_width,
+        0.2,
+        "a width is never negative"
+    );
+
+    undo(&mut app);
+    assert_eq!(board_of(&app, &path).zones[0].neck_width, 0.0);
+}
+
+#[test]
 fn repour_selected_needs_a_selected_pour_and_reports_it() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());

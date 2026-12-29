@@ -5,7 +5,7 @@ use crate::{AppCommandId, Modifiers, ShortcutContext};
 use signex_i18n_ids::{MessageId, command_ids};
 
 pub use categories::{category_title_id, title_words};
-pub use closest::closest_command_ids;
+pub use closest::{closest_command_ids, did_you_mean};
 pub use footprint_operands::{
     IDS_TAKE_DESIGNATORS, IDS_TAKE_ITEM_REFS, ids_take_designators, ids_take_item_refs,
 };
@@ -56,6 +56,7 @@ mod tool;
 mod transform;
 mod variant_operands;
 mod view;
+pub mod window_only;
 mod wiring;
 mod workspace;
 
@@ -158,7 +159,8 @@ pub enum Enablement {
 pub struct CommandFlags {
     /// Window UI only: a modal, a panel, the view, an armed tool or a pointer
     /// gesture. It has no operand form and a headless caller is refused it
-    /// (#1934, #2170).
+    /// (#1934, #2170). A built-in row keeps it only while its edit has no
+    /// command; the others are in [`window_only::GUI_ONLY`].
     pub gui_only: bool,
     /// Acts without a window although it neither mutates the document nor
     /// takes operands (a selection step, a copy, a check). Only a headless
@@ -331,12 +333,14 @@ impl CommandMetadata {
     };
 
     /// How a headless caller may use this command, or `None` while nobody
-    /// decided (#2170): window only, or runs (a document mutation, an operand
-    /// form, or [`CommandFlags::runs_headless`]). A row both `gui_only` and
+    /// decided (#2170): window only (the lists of [`window_only`], or the
+    /// flag), or runs (a document mutation, an operand form, or
+    /// [`CommandFlags::runs_headless`]). A row both window only and
     /// `runs_headless` is `None` too. Read on the headless path only.
     pub fn headless_use(&self) -> Option<HeadlessUse> {
         let f = self.flags;
-        match (f.gui_only, f.runs_headless) {
+        let needs_a_window = self.is_gui_only() || self.is_shown_in_a_window();
+        match (needs_a_window, f.runs_headless) {
             (true, true) => None,
             (true, false) => Some(HeadlessUse::WindowOnly),
             (false, true) => Some(HeadlessUse::Runs),
@@ -344,6 +348,14 @@ impl CommandMetadata {
                 (f.mutates_doc || !self.operands.is_empty()).then_some(HeadlessUse::Runs)
             }
         }
+    }
+
+    /// Why a headless caller is refused this command: `Some` for a command
+    /// that only works in a window, with the one wording every headless
+    /// surface reports (#2170). English by contract, like the agent wire.
+    pub fn window_only_refusal(&self) -> Option<String> {
+        (self.headless_use() == Some(HeadlessUse::WindowOnly))
+            .then(|| format!("`{}` only works in a window", self.id))
     }
 
     /// The message a menu surface displays: the terse `menu_label` override

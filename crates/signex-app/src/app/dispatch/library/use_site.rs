@@ -64,7 +64,8 @@ mod tests {
     use signex_types::schematic::{Point, SchematicSheet, SelectedKind, Symbol};
 
     use crate::app::Signex;
-    use crate::app::handlers::menu::export::tests::app_workspace;
+    use crate::app::handlers::menu::export::tests::{app_workspace, sheet_with_net};
+    use crate::app::path_ops::settle_task;
 
     fn site(sheet: &Path, instance: &str) -> UseSite {
         UseSite {
@@ -93,6 +94,18 @@ mod tests {
         (app, path, id)
     }
 
+    /// Writes a sheet that places R2 at (`x`, `y`) and returns R2's id.
+    fn write_sheet_with_r2_at(path: &Path, x: f64, y: f64) -> uuid::Uuid {
+        let mut sheet = sheet_with_net("R2", "NET", &[]);
+        sheet.symbols[0].position = Point::new(x, y);
+        let part = sheet.symbols[0].uuid;
+        let text = signex_types::format::SnxSchematic::new(sheet)
+            .write_string()
+            .expect("encode");
+        std::fs::write(path, text).expect("write");
+        part
+    }
+
     #[test]
     fn jump_selects_the_placed_symbol_and_fits_the_view() {
         let (mut app, path, id) = app_with_r1_at(50.0, 40.0);
@@ -108,6 +121,50 @@ mod tests {
         let fit = app.interaction_state.canvas.pending_fit.get().expect("fit");
         assert!(fit.x < 50.0 && 50.0 < fit.x + fit.width);
         assert!(fit.y < 40.0 && 40.0 < fit.y + fit.height);
+    }
+
+    /// The part's sheet is only on disk and another one is in view: the jump
+    /// opens it and shows the part there.
+    #[test]
+    fn jump_opens_a_closed_sheet_and_selects_the_part_on_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let closed = dir.path().join("closed.snxsch");
+        let part = write_sheet_with_r2_at(&closed, 50.0, 40.0);
+        let (mut app, in_view, _) = app_with_r1_at(0.0, 0.0);
+        app.interaction_state.canvas.pending_fit.set(None);
+
+        let jump = app.handle_jump_to_use_site(site(&closed, "R2"));
+        settle_task(&mut app, jump);
+
+        assert_eq!(app.document_state.active_path.as_ref(), Some(&closed));
+        let tabs = &app.document_state.tabs;
+        let paths: Vec<&PathBuf> = tabs.iter().map(|tab| &tab.path).collect();
+        assert_eq!(paths, [&in_view, &closed]);
+        let selected = &app.interaction_state.active_canvas().selected;
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].uuid, part);
+        let fit = app.interaction_state.canvas.pending_fit.get().expect("fit");
+        assert!(fit.contains(iced::Point::new(50.0, 40.0)), "{fit:?}");
+    }
+
+    #[test]
+    fn jump_to_a_sheet_that_is_gone_says_so_and_keeps_the_view() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let gone = dir.path().join("gone.snxsch");
+        let (mut app, in_view, _) = app_with_r1_at(0.0, 0.0);
+        app.interaction_state.canvas.pending_fit.set(None);
+        let _ = crate::diagnostics::init_logging();
+
+        let jump = app.handle_jump_to_use_site(site(&gone, "R2"));
+        settle_task(&mut app, jump);
+
+        assert_eq!(app.document_state.active_path.as_ref(), Some(&in_view));
+        assert_eq!(app.document_state.tabs.len(), 1);
+        assert!(app.interaction_state.canvas.pending_fit.get().is_none());
+        assert!(crate::diagnostics::said_whole(
+            &gone,
+            "Where-Used: could not open sheet ",
+        ));
     }
 
     #[test]

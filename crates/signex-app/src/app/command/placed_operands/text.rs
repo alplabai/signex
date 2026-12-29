@@ -12,9 +12,8 @@ use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind};
 use super::super::placement_operands::{run_edit, text};
 use super::super::{CommandArgs, CommandOutcome, OperandValue};
 use super::text_nets::{regroup_json, regroup_refusal};
-use super::{Placed, PlacedRefusal, Ran};
+use super::{Placed, PlacedRefusal, Ran, run_placed_edits};
 use crate::app::Signex;
-use crate::app::mutation_gateway::MutationOutcome as Applied;
 
 /// The `field` operand's words, in the order the docs list them.
 pub(crate) const TEXT_FIELDS: [&str; 3] = ["designator", "value", "text"];
@@ -183,14 +182,7 @@ fn apply_placed_edits(
     if let Some(reason) = commands.iter().find_map(|c| engine.lock_refusal(c)) {
         return Err(PlacedRefusal::new(reason));
     }
-    let (outcome, reason) = app.apply_engine_commands_reporting(commands, true, true);
-    match outcome {
-        Applied::Changed | Applied::Unchanged => Ok(()),
-        Applied::Failed => Err(PlacedRefusal {
-            reason: reason.unwrap_or_else(|| "the engine refused the edit".into()),
-            logged: true,
-        }),
-    }
+    run_placed_edits(app, commands)
 }
 
 #[cfg(test)]

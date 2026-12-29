@@ -34,16 +34,21 @@ use crate::persist::{ContentHash, DiskDrift};
 
 /// What the watched store saw, and the writes it is still to drop.
 #[derive(Default)]
-pub(super) struct Watch {
+pub(crate) struct Watch {
     pub(super) writes: AtomicUsize,
     pub(super) reads: AtomicUsize,
     pub(super) drops: AtomicUsize,
+    /// Writes that go through before `drops` counts: a run that fails
+    /// part-way.
+    pub(super) passes: AtomicUsize,
     /// Writes still to land on disk whose answer is then dropped.
     pub(super) lands_then_drops: AtomicUsize,
     /// While set, a write waits inside the store before it lands.
     pub(super) held: AtomicBool,
     /// Who each write's scope was stamped for.
-    pub(super) writers: Mutex<Vec<OriginClass>>,
+    pub(crate) writers: Mutex<Vec<OriginClass>>,
+    /// Who each take-back's scope was stamped for.
+    pub(crate) takers: Mutex<Vec<OriginClass>>,
 }
 
 struct Watched {
@@ -61,8 +66,10 @@ impl DocumentStore for Watched {
         let mut writers = self.watch.writers.lock().expect("the writers");
         writers.push(scope.origin().clone());
         drop(writers);
-        let drops = &self.watch.drops;
-        if drops.load(Ordering::SeqCst) > 0 {
+        let (passes, drops) = (&self.watch.passes, &self.watch.drops);
+        if passes.load(Ordering::SeqCst) > 0 {
+            passes.fetch_sub(1, Ordering::SeqCst);
+        } else if drops.load(Ordering::SeqCst) > 0 {
             drops.fetch_sub(1, Ordering::SeqCst);
             return drop(reply);
         }
@@ -92,6 +99,9 @@ impl DocumentStore for Watched {
     }
 
     fn take_back(&self, scope: &EffectScope, made: Made, reply: Reply<ChangeOutcome>) {
+        let mut takers = self.watch.takers.lock().expect("the takers");
+        takers.push(scope.origin().clone());
+        drop(takers);
         self.inner.take_back(scope, made, reply);
     }
 
@@ -176,7 +186,7 @@ pub(super) fn with_tab(app: &mut Signex, sheet: &Path) {
     app.document_state.active_tab = app.document_state.tabs.len() - 1;
 }
 
-pub(super) fn watched_ports(watch: &Arc<Watch>) -> PortSet {
+pub(crate) fn watched_ports(watch: &Arc<Watch>) -> PortSet {
     let held = Arc::new(ScopedFs::default());
     let store = Watched {
         inner: NativeDocumentStore::new(Arc::clone(&held)),
@@ -187,6 +197,7 @@ pub(super) fn watched_ports(watch: &Arc<Watch>) -> PortSet {
         .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
+        .with_personal_store(Box::new(signex_io_memory::MemoryPersonalStore::new()))
         .with_version_history(Box::new(NativeVersionHistory::new(Arc::clone(&held))))
         .with_version_recorder(Box::new(NativeVersionRecorder::new(Arc::clone(&held))))
         .with_store_roots(Box::new(NativeRoots::new(held)))

@@ -495,7 +495,7 @@ pub(super) fn step_refusal(command: &AppCommandId) -> Option<String> {
 /// per step.
 fn flag_refusal(meta: &CommandMetadata) -> Option<String> {
     let id = meta.id;
-    if meta.flags.gui_only {
+    if meta.is_gui_only() {
         return Some(format!("`{id}` is not runnable headless"));
     }
     if signex_commands::capability::reaches_network(meta) {

@@ -360,7 +360,7 @@ fn project_section_json(app: &Signex, id: ProjectId, section: Section) -> Value 
         }
         Section::Annotation => {
             let own = data.annotate_undo();
-            let effective = own.unwrap_or(app.ui_state.annotate_undo);
+            let effective = app.document_state.settings.effective_annotate_undo(own);
             json!({
                 "annotation": {
                     "annotate_undo": own.map(AnnotateUndo::token),

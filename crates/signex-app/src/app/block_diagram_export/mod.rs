@@ -22,7 +22,7 @@ use signex_types::block_diagram::BLOCK_DIAGRAM_EXTENSION;
 use crate::app::agent::WaitingCommand;
 use crate::app::block_diagram::{PowerTreeRun, is_block_diagram_path};
 use crate::app::command::CommandOutcome;
-use crate::app::command_export::{CommandRoute, write_admitted};
+use crate::app::command_export::CommandRoute;
 use crate::app::contracts::ExportWriteOutcome;
 use crate::app::handlers::menu::export::uncovered_chars_warning;
 use crate::app::picked_file::PickedFile;
@@ -75,16 +75,13 @@ enum Landing {
 }
 
 impl Landing {
-    /// Blocking: land `bytes` at `path`, or why not.
-    fn write(self, path: &Path, bytes: &[u8]) -> Result<(), String> {
+    /// Land `bytes` at `path`, or why not.
+    async fn write(self, path: &Path, bytes: Vec<u8>) -> Result<(), String> {
         match self {
-            Self::Picked(file) => file.write(bytes),
-            Self::Command(CommandRoute::Project(export)) => {
-                write_admitted(export, path, bytes, true)
-                    .map_err(|refusal| refusal.worded(|why| why))
-            }
-            Self::Command(CommandRoute::Direct { .. }) => {
-                signex_types::atomic_io::atomic_write(path, bytes).map_err(|e| e.to_string())
+            Self::Picked(file) => file.write(bytes).await,
+            Self::Command(route) => {
+                let written = route.write_file(path, bytes, true).await;
+                written.map_err(|refusal| refusal.worded(|why| why))
             }
         }
     }
@@ -193,9 +190,10 @@ impl Signex {
         self.start_block_diagram_export(job, Landing::Picked(file), None, None)
     }
 
-    /// Run `job` on the blocking pool, held as a project write so a folder
-    /// rename waits for it; `power` reads the power tree its pages need
-    /// first, on the same worker. The caller checked the rename guard.
+    /// Run `job` on the blocking pool and land its file, held as a project
+    /// write so a folder rename waits for it; `power` reads the power tree
+    /// its pages need first, on the same worker. The caller checked the
+    /// rename guard.
     fn start_block_diagram_export(
         &mut self,
         job: ExportJob,
@@ -206,14 +204,18 @@ impl Signex {
         self.begin_project_write(&job.path);
         let work = job.clone();
         Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || {
-                job::run(&work, power.map(|read| read()))
-                    .and_then(|(done, file)| landing.write(&work.path, &file).map(|()| done))
-            }),
+            async move {
+                let path = work.path.clone();
+                let made = crate::app::path_op_jobs::run_blocking(move || {
+                    job::run(&work, power.map(|read| read()))
+                });
+                let (done, file) = made.await??;
+                landing.write(&path, file).await.map(|()| done)
+            },
             move |result| {
                 Message::from(BlockDiagramExportMsg::Written(Box::new(ExportWritten {
                     job,
-                    result: result.and_then(|written| written),
+                    result,
                     waiting,
                 })))
             },

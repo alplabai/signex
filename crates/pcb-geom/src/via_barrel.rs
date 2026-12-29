@@ -89,6 +89,15 @@ pub fn net_via_barrels_mm(board: &PcbBoard, net: u32) -> f64 {
     nm_to_mm(total)
 }
 
+/// Whether [`net_via_barrels_mm`] measures net `net`'s vias: it has none,
+/// or the board's stack can place its copper layers. `false` means the
+/// barrels count as 0 mm for want of a stack, not because they are short.
+pub fn net_via_barrels_measurable(board: &PcbBoard, net: u32) -> bool {
+    net == 0
+        || !board.vias.iter().any(|v| v.net == net)
+        || copper_spans(&shown_stack(board)).is_some()
+}
+
 /// The length Length Matching reads for net `net`, in mm: its routed
 /// length ([`net_routed_length_mm`]) plus its via barrels. `None` where
 /// the routed length is `None`.

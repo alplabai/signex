@@ -4,6 +4,8 @@ use iced::Task;
 
 use super::super::super::state::ModalId;
 use super::super::super::*;
+use super::super::editing_commands;
+use crate::app::command::RunShown;
 
 use crate::library::messages::LibraryMessage;
 
@@ -502,23 +504,16 @@ fn handle_move_selection_apply(app: &mut Signex) -> Task<Message> {
         return app.finish_move_selection();
     }
     let closed = app.finish_move_selection();
-    // Through the mutation gateway, not `engine.execute` directly: the
-    // gateway consumes the `CommandResult` this used to discard, so the
-    // sheet is marked dirty — without it the quit guard sees a
-    // clean workspace and the move goes out with the process (#585) —
-    // and it re-derives the project netlist and invalidates only what
-    // the move touched instead of the whole canvas.
-    app.apply_engine_command(
-        signex_engine::Command::MoveSelection {
-            items,
-            dx,
-            dy: crate::app::handlers::editing_commands::move_selection_dialog::stored_dy(dy),
-            keep_wires: app.ui_state.move_keeps_wires,
-            wiring: signex_types::corner::DragWiringMode::Auto,
-        },
-        true,
-        true,
-    );
+    // Through the core's operation, not `engine.execute` directly, so the
+    // sheet is marked dirty (#585) and only what moved is redrawn.
+    let command = signex_engine::Command::MoveSelection {
+        items,
+        dx,
+        dy: editing_commands::move_selection_dialog::stored_dy(dy),
+        keep_wires: app.ui_state.move_keeps_wires,
+        wiring: signex_types::corner::DragWiringMode::Auto,
+    };
+    editing_commands::run_one_edit(app, RunShown::ONE_EDIT, command);
     closed
 }
 

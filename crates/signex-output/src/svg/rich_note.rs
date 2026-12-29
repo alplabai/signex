@@ -11,6 +11,7 @@ use signex_notebook::note::{
 use signex_types::schematic::{NoteFrame, SchematicDefaults, TextNote};
 
 use super::{SvgElement, SvgPathCommand, SvgPoint, SvgStyle};
+use crate::pdf::ColourMode;
 use crate::pdf::layout::PageTransform;
 
 /// Why a rich note is not drawn as paths.
@@ -23,27 +24,37 @@ pub(super) enum NotDrawn {
     Unfinished,
 }
 
-/// The rich note's elements, compiled with `compiler`, or why there are
-/// none.
-pub(super) fn rich_note_elements(
+/// A compiled rich note as the page prints it.
+pub(super) struct RichPrint {
+    /// A see-through fill of its own (#4368, alpha 1 to 254): its box, at
+    /// the back under the circuit, so the circuit shows through it.
+    pub(super) back: Option<SvgElement>,
+    /// Its frame, then its shapes, above the circuit.
+    pub(super) front: Vec<SvgElement>,
+}
+
+/// The rich note compiled with `compiler` and drawn, or why it is not.
+pub(super) fn rich_note_print(
     note: &TextNote,
     compiler: &NoteCompiler,
     xform: &PageTransform,
     ink: (f32, f32, f32),
     paper: (f32, f32, f32),
     defaults: &SchematicDefaults,
-) -> Result<Vec<SvgElement>, NotDrawn> {
+    mode: ColourMode,
+) -> Result<RichPrint, NotDrawn> {
     let compiled = compiler.compile(&NoteInput::of(note));
     if compiled.unfinished.is_some() {
         return Err(NotDrawn::Unfinished);
     }
     let drawing = compiled.drawing.ok_or(NotDrawn::DoesNotCompile)?;
     Ok(drawing_elements(
-        note, &drawing, xform, ink, paper, defaults,
+        note, &drawing, xform, ink, paper, defaults, mode,
     ))
 }
 
-/// The elements of `note` drawn as `drawing`: its frame, then its shapes.
+/// `note` drawn as `drawing`: its frame, then its shapes, and the back box
+/// of a see-through fill.
 pub(super) fn drawing_elements(
     note: &TextNote,
     drawing: &NoteDrawing,
@@ -51,14 +62,27 @@ pub(super) fn drawing_elements(
     ink: (f32, f32, f32),
     paper: (f32, f32, f32),
     defaults: &SchematicDefaults,
-) -> Vec<SvgElement> {
+    mode: ColourMode,
+) -> RichPrint {
     let placed = PlacedNote::of(note, Some(drawing));
     let point = |p: [f64; 2]| SvgPoint {
         x: xform.x(p[0]),
         y: xform.px_y(p[1]),
     };
     let mut out = Vec::with_capacity(drawing.shapes.len() + 1);
-    if note.rich.frame != NoteFrame::None {
+    let mut back = None;
+    // The note's own colours replace the page's; a colour of its own draws
+    // what it colours whatever the frame (#4368). A set fill wins over the
+    // Filled frame's paper, a fully clear one too.
+    let frame_rgb = super::note_style::frame_ink(note, ink);
+    let ink = super::note_style::text_ink(note, ink);
+    let framed = note.rich.frame != NoteFrame::None;
+    let fill = match note.fill {
+        Some(_) => super::note_style::own_fill(note, mode, paper),
+        None => (note.rich.frame == NoteFrame::Filled).then_some(paper),
+    };
+    let see_through = super::note_style::is_see_through(note);
+    if framed || note.fill.is_some() || note.border_color.is_some() {
         let border = note
             .rich
             .border_mm
@@ -71,15 +95,30 @@ pub(super) fn drawing_elements(
                 .map(|c| SvgPathCommand::LineTo(point(*c))),
         );
         commands.push(SvgPathCommand::Close);
-        out.push(SvgElement::Path {
-            commands,
-            style: SvgStyle {
-                stroke_alpha: 1.0,
-                stroke_rgb: Some(ink),
-                fill_rgb: (note.rich.frame == NoteFrame::Filled).then_some(paper),
-                stroke_width: (border * xform.mm_to_unit) as f32,
-            },
-        });
+        if see_through {
+            back = fill.map(|fill_rgb| SvgElement::Path {
+                commands: commands.clone(),
+                style: SvgStyle {
+                    stroke_alpha: 1.0,
+                    stroke_rgb: None,
+                    fill_rgb: Some(fill_rgb),
+                    stroke_width: 0.0,
+                },
+            });
+        }
+        let stroke_rgb = (framed || note.border_color.is_some()).then_some(frame_rgb);
+        let fill_rgb = fill.filter(|_| !see_through);
+        if stroke_rgb.is_some() || fill_rgb.is_some() {
+            out.push(SvgElement::Path {
+                commands,
+                style: SvgStyle {
+                    stroke_alpha: 1.0,
+                    stroke_rgb,
+                    fill_rgb,
+                    stroke_width: (border * xform.mm_to_unit) as f32,
+                },
+            });
+        }
     }
     for shape in &drawing.shapes {
         if !shape.bounds().is_some_and(|b| placed.keeps(b)) {
@@ -110,7 +149,7 @@ pub(super) fn drawing_elements(
         };
         out.push(SvgElement::Path { commands, style });
     }
-    out
+    RichPrint { back, front: out }
 }
 
 /// The commands of a lowered path, each point mapped by `at`; a quadratic
@@ -166,6 +205,21 @@ mod tests {
         HAlign, NoteSize, Point, RichNoteLayout, TextNoteFormat, VAlign,
     };
 
+    /// The rich note's elements, compiled with `compiler`, or why there are
+    /// none: [`rich_note_print`] in page order, the back box first.
+    fn rich_note_elements(
+        note: &TextNote,
+        compiler: &NoteCompiler,
+        xform: &PageTransform,
+        ink: (f32, f32, f32),
+        paper: (f32, f32, f32),
+        defaults: &SchematicDefaults,
+        mode: ColourMode,
+    ) -> Result<Vec<SvgElement>, NotDrawn> {
+        let print = rich_note_print(note, compiler, xform, ink, paper, defaults, mode)?;
+        Ok(print.back.into_iter().chain(print.front).collect())
+    }
+
     /// The note exported with the shared compiler.
     fn export(note: &TextNote) -> Result<Vec<SvgElement>, NotDrawn> {
         rich_note_elements(
@@ -175,6 +229,7 @@ mod tests {
             INK,
             PAPER,
             &SchematicDefaults::BUILT_IN,
+            ColourMode::Colour,
         )
     }
 
@@ -196,6 +251,10 @@ mod tests {
                 width_mm: 40.0,
                 ..RichNoteLayout::default()
             },
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         }
     }
 
@@ -243,6 +302,63 @@ mod tests {
         assert!(
             (right.x - 50.0).abs() < 1e-4,
             "40 mm wide from x 10: {right:?}"
+        );
+    }
+
+    /// How many pixels of a blue wire show on the page where a rich note
+    /// filled in `fill` lies over it.
+    fn rev4381_wire_pixels_under_a_note(fill: Option<signex_types::theme::Color>) -> usize {
+        use signex_types::theme::Color;
+
+        let mut note = rich_note("Notes\n\nMore\n\nMore", NoteFrame::None);
+        note.fill = fill;
+        note.text_color = Some(Color::new(0, 0, 0, 255));
+        let mut ctx = crate::pdf::tests::sample_ctx(1);
+        let snapshot = &mut ctx.sheets[0];
+        snapshot.schematic = signex_types::schematic::SchematicSheet {
+            paper_size: "A4".to_string(),
+            text_notes: vec![note],
+            wires: vec![signex_types::schematic::Wire {
+                uuid: uuid::Uuid::from_u128(1),
+                start: Point::new(30.0, 13.0),
+                end: Point::new(45.0, 13.0),
+                color: Some(Color::new(0, 0, 255, 255)),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let opts = crate::pdf::PdfOptions {
+            note_compiler: NoteCompiler::shared(),
+            ..Default::default()
+        };
+        let (w_mm, h_mm) = opts.page_size.dimensions_mm(opts.orientation);
+        let scale = 4.0;
+        let page =
+            super::super::SvgRenderContext::from_sheet(snapshot, &opts, w_mm, h_mm, scale, None);
+        let xform = PageTransform::new(snapshot, w_mm, h_mm, &opts, scale);
+        let (w, h) = (page.width.ceil() as usize, page.height.ceil() as usize);
+        let rgba = page.rasterize_rgba(w as u32, h as u32).expect("a raster");
+        let columns = xform.x(31.0) as usize..xform.x(44.0) as usize;
+        let rows = xform.px_y(12.0) as usize..xform.px_y(14.0) as usize;
+        rows.flat_map(|y| columns.clone().map(move |x| (y * w + x) * 4))
+            .filter(|&at| u16::from(rgba[at + 2]) > u16::from(rgba[at]) + 60)
+            .count()
+    }
+
+    #[test]
+    fn rev4381_a_see_through_rich_note_fill_leaves_the_wire_under_it_visible() {
+        use signex_types::theme::Color;
+
+        let yellow = |alpha| Some(Color::new(255, 255, 0, alpha));
+        let bare = rev4381_wire_pixels_under_a_note(None);
+        assert!(bare > 0, "control: the wire shows with no fill");
+        let solid = rev4381_wire_pixels_under_a_note(yellow(255));
+        assert_eq!(solid, 0, "control: a solid fill covers the wire");
+        let clear = rev4381_wire_pixels_under_a_note(yellow(0));
+        let see_through = rev4381_wire_pixels_under_a_note(yellow(64));
+        assert!(
+            clear > 0 && see_through > 0,
+            "wire pixels: no fill {bare}, alpha 0 {clear}, alpha 64 {see_through}, solid {solid}"
         );
     }
 
@@ -301,6 +417,7 @@ mod tests {
             INK,
             PAPER,
             &SchematicDefaults::BUILT_IN,
+            ColourMode::Colour,
         );
         assert!(matches!(unfinished, Err(NotDrawn::Unfinished)));
         let out = crate::pdf::PdfExporter.export(&ctx, &opts).expect("export");

@@ -12,9 +12,7 @@ use signex_commands::admission::Subject;
 use signex_io::{DocumentWrite, Expect, Failure, Made, StoreKey, WriteOutcome};
 use signex_types::project::{encode_project, parse_project_bytes};
 
-use super::save_port::{
-    SavePlace, StoreSave, UnboundSave, admit_save, is_loose_refused, waits_for_bind,
-};
+use super::save_port::{SavePlace, StoreSave, UnboundSave, admit_save};
 use super::store_write::version_of;
 use crate::app::core::ports::admission::{Admitted, EffectTarget};
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, SAVE_OVERDUE_AFTER};
@@ -104,8 +102,16 @@ impl<T: Send + 'static> Creation<T> {
             is_save_as: false,
         };
         // Refused after it waited: it does not ask for the same bind again.
-        let is_refused = self.has_waited && is_loose_refused(app, &place);
-        if !is_refused && waits_for_bind(app, &self.place.beside, &place, &self.asked_by) {
+        let is_refused = self.has_waited && app.document_state.is_loose_place_refused(&place);
+        let binds = &app.agent.journal_binds_running;
+        if !is_refused
+            && (app.document_state).save_waits_for_bind(
+                &self.place.beside,
+                &place,
+                &self.asked_by,
+                |project| binds.contains(&project),
+            )
+        {
             crate::diagnostics::log_info(format!(
                 "{} is created once its folder is bound",
                 self.place.file.display()
@@ -283,11 +289,14 @@ impl StoreFiles {
         Ok(())
     }
 
-    /// What the file at `path` holds; `None` when there is none.
+    /// What the file at `path` holds; `None` when there is none, or no folder
+    /// for it yet.
     pub(crate) fn read(&self, path: &Path) -> Result<Option<Vec<u8>>, String> {
         match self.ask(Effect::ReadDocument(key_of(path)?))? {
             EffectResult::ReadDocument(Ok(bytes)) => Ok(Some(bytes)),
-            EffectResult::ReadDocument(Err(Failure::NotFound)) => Ok(None),
+            EffectResult::ReadDocument(Err(Failure::NotFound | Failure::MissingParentDir)) => {
+                Ok(None)
+            }
             EffectResult::ReadDocument(Err(failure)) => Err(words(&failure)),
             _ => Err(OTHER_ANSWER.into()),
         }
@@ -312,6 +321,19 @@ impl StoreFiles {
             return Ok(true);
         }
         Err(why)
+    }
+
+    /// Remove the file `path` an earlier creation wrote as `written`.
+    /// `false`: it is gone, or holds something else by now and was left alone.
+    pub(crate) fn take_back(&self, path: &Path, written: ContentHash) -> Result<bool, String> {
+        let made = Made::Document {
+            key: key_of(path)?,
+            version: version_of(written),
+        };
+        match self.ask(Effect::TakeBack(made))? {
+            EffectResult::DocumentsChanged(taken) => taken.map_err(|failure| words(&failure)),
+            _ => Err(OTHER_ANSWER.into()),
+        }
     }
 
     /// Create the sheet `path` holding `text` and list it as `entry` in the

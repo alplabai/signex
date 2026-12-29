@@ -395,10 +395,7 @@ fn handle_keymap_pref_message(app: &mut Signex, msg: crate::preferences::PrefMsg
             let file = app.admit_picked_file(&path);
             let path = path.into_path();
             return Task::future(async move {
-                let written = crate::io_ports::worker::run_job(move || file.write(text.as_bytes()))
-                    .await
-                    .unwrap_or_else(|error| Err(error.to_string()));
-                let outcome = match written {
+                let outcome = match file.write(text.into_bytes()).await {
                     Ok(()) => Ok(path),
                     Err(error) => Err(format!("{path}: {error}", path = path.display())),
                 };

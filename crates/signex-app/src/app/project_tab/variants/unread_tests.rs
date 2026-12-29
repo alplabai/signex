@@ -122,7 +122,10 @@ fn a_missing_sheet_is_named_with_why() {
 
 #[test]
 fn a_newer_format_sheet_is_named_with_why() {
-    names_the_sheet(Some(b"format = \"snxsch/9\"\n"), "newer Signex");
+    // The header is whole but for its token, so the version check is what
+    // refuses it.
+    let sheet = b"format = \"snxsch/9\"\nschematic_id = \"00000000-0000-0000-0000-000000000000\"\n";
+    names_the_sheet(Some(sheet), "newer Signex");
 }
 
 /// A project whose sheets all read shows no such line.
@@ -292,4 +295,33 @@ fn every_channel_commands_are_refused_while_a_sheet_is_unread() {
         true
     );
     assert_eq!(settings(&app).parts.len(), 2);
+}
+
+#[test]
+fn rev4369_duplicate_works_again_once_the_sheet_is_repaired_on_disk() {
+    let (mut app, id, dir) = project_with(None, false);
+    open_manager(&mut app, id);
+    let ask = |app: &mut Signex| {
+        let from = Some("Lite".to_string());
+        let task = manage(app, id, VariantManagerMsg::DuplicateRequested { from });
+        settle(app, task);
+    };
+    ask(&mut app);
+    assert_eq!(
+        data(&app).variant_definitions,
+        ["Lite"],
+        "refused while missing"
+    );
+    let text = signex_types::format::SnxSchematic::new(SchematicSheet::default())
+        .write_string()
+        .expect("the sheet encodes");
+    std::fs::write(dir.path().join("unread.snxsch"), text).expect("restored");
+    ask(&mut app);
+    ask(&mut app);
+    assert_eq!(
+        data(&app).variant_definitions.len(),
+        2,
+        "{:?}",
+        lines(&app, id)
+    );
 }

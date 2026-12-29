@@ -243,8 +243,11 @@ impl FillChain<'_> {
                     earlier: &fills.iter().collect::<Vec<_>>(),
                     grown: &grown,
                 };
-                let gap = self.plan.edge_gaps.of(zone.net, run.layers());
-                let own_area = (gap > 0).then(|| edge::pour_area(board, zone, gap));
+                let gap = self.plan.edge_gaps.of_zone(zone, run.layers());
+                let gaps = &self.plan.edge_gaps;
+                // A panel copy keeps even a gap of 0 from its own outline.
+                let own_area = (gap > 0 || gaps.has_own_edge(zone.uuid))
+                    .then(|| edge::pour_area(board, zone, gaps, gap));
                 let inside = match &own_area {
                     Some(area) => area.as_deref(),
                     None => inside,

@@ -13,6 +13,7 @@ use signex_types::image_asset::{IMAGE_ASSET_DIR, ImageReadError, PendingImageCop
 use signex_types::schematic::{Point, SchDrawing, SchImage, first_size_mm, free_area_mm};
 
 use super::ImagesMsg;
+use crate::app::handlers::dock::row_edit::refuse_early;
 use crate::app::{Message, Signex};
 
 /// The file kinds the dialog offers.
@@ -81,7 +82,7 @@ fn image_target(app: &mut Signex) -> Option<PathBuf> {
         );
         return None;
     }
-    if let Some(reason) = app.refuse_if_active_read_only() {
+    if let Some(reason) = refuse_early(app) {
         crate::diagnostics::log_warning(reason);
         return None;
     }
@@ -234,16 +235,24 @@ fn note_image_copy(app: &mut Signex, picked: &PickedImage) {
     if !picked.needs_copy {
         return;
     }
-    let copies = &mut app.document_state.image_copies;
-    let known = copies
-        .iter()
-        .any(|copy| copy.writes(&picked.root, &picked.file, &picked.facts.hash));
-    if !known {
-        copies.push(PendingImageCopy {
+    queue_image_copy(
+        app,
+        PendingImageCopy {
             root: picked.root.clone(),
             file: picked.file.clone(),
             hash: picked.facts.hash.clone(),
             bytes: Arc::clone(&picked.bytes),
-        });
+        },
+    );
+}
+
+/// Wait `copy` for the next save, unless the same file is already waiting.
+pub(super) fn queue_image_copy(app: &mut Signex, copy: PendingImageCopy) {
+    let copies = &mut app.document_state.image_copies;
+    if !copies
+        .iter()
+        .any(|known| known.writes(&copy.root, &copy.file, &copy.hash))
+    {
+        copies.push(copy);
     }
 }

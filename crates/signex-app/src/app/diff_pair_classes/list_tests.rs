@@ -104,6 +104,7 @@ fn app(dir: &std::path::Path) -> Signex {
         position: Point::new(5.0, 0.0),
         class: Some("USB90".to_string()),
         display: Default::default(),
+        color: None,
     });
     open_with(&mut app.document_state, &dir.join("a.snxsch"), a);
     app
@@ -209,6 +210,7 @@ fn the_pairs_of_sheets_that_are_not_open_are_listed() {
         position: Point::new(5.0, 0.0),
         class: Some("USB90".to_string()),
         display: Default::default(),
+        color: None,
     });
     save(dir.path(), "a.snxsch", a);
     save(dir.path(), "b.snxsch", nets(&["D+", "D-"]));

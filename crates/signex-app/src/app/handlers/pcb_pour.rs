@@ -218,7 +218,8 @@ fn report_pours(app: &mut Signex, path: &Path, only: Option<&BTreeSet<Uuid>>) {
     let fills = match app.current_pour_fills(path) {
         Some(fills) => fills,
         None => {
-            computed = pcb_geom::zone_fills(board);
+            let gaps = app.board_pour_edge_gaps(path, board);
+            computed = pcb_geom::zone_fills_keeping_edges(board, &gaps);
             &computed
         }
     };
@@ -291,7 +292,7 @@ pub(crate) fn repour_all(app: &mut Signex, args: &CommandArgs) -> (CommandOutcom
     let Some(board) = app.document_state.pcb_board(&path) else {
         return refused(format!("{} is not open: open the board first", entry.name));
     };
-    let fills = pcb_geom::zone_fills(board);
+    let fills = pcb_geom::zone_fills_keeping_edges(board, &app.board_pour_edge_gaps(&path, board));
     let pours = pour_report(board, &fills, None);
     let answer = json!({
         "document": path.display().to_string(),

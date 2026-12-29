@@ -10,8 +10,8 @@ use signex_types::schematic::Point;
 
 use super::PasteSeed;
 use crate::app::Signex;
+use crate::app::command::{Planned, RunShown, run_click};
 use crate::app::handlers::clipboard_workflows::{designator_rule, paste_target_power};
-use crate::app::mutation_gateway::MutationOutcome;
 use crate::smart_paste::SmartPasteState;
 use crate::smart_paste::plan::{self, NetAfter};
 
@@ -92,10 +92,14 @@ impl Signex {
         let commands = numbered
             .place_commands(anchor, &mut app_ids())
             .map_err(|error| not_placed(error.to_string()))?;
-        let (outcome, reason) = self.apply_engine_commands_reporting(commands, true, true);
-        if outcome == MutationOutcome::Failed {
-            return Err(not_placed(reason.unwrap_or_default()));
-        }
+        let planned = Planned {
+            commands,
+            kept: (),
+            step: None,
+        };
+        run_click(self, RunShown::COMMAND, planned).map_err(not_placed)?;
+        // A part from another project brings its picture (#4367).
+        self.note_pasted_pictures(numbered.fragment(), &target);
         Ok(PlacedPaste {
             at: anchor,
             copies: input.copies,
