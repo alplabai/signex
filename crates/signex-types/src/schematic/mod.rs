@@ -594,7 +594,7 @@ pub enum Graphic {
         #[serde(default)]
         italic: bool,
         /// The text's own font family (#4401); `None` is the default face.
-        /// Makes the sheet `snxsch/1.17` (`format::sch_token`).
+        /// Makes the sheet `snxsch/1.20` (`format::sch_token`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         font_family: Option<String>,
         #[serde(default)]
