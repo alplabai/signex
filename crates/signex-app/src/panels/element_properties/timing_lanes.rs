@@ -15,6 +15,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, text};
 use uuid::Uuid;
 
+use crate::app::state::queries::timing::not_checked;
 use crate::app::timing::TimingLaneMsg;
 use crate::kit::dropdown::{DropdownItem, DropdownMenu, dropdown_menu};
 use crate::kit::section::{Section, section_in};
@@ -58,7 +59,7 @@ impl TimingLanesView {
     /// The line under `row` when it is bound to a net no open sheet names
     /// while sheets of the project are closed (#3575 S4).
     pub fn not_checked(&self, row: &LaneRowView) -> Option<Translatable> {
-        (row.link.unchecked).then(|| crate::app::timing::not_checked(self.closed_sheets))
+        (row.link.unchecked).then(|| not_checked(self.closed_sheets))
     }
 }
 

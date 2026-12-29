@@ -130,7 +130,7 @@ fn design_checklist_tab_at(
     let me = app.checklist_user();
     // The picker's rows read the open documents: only while it is open.
     let choices = if picker_open(state) {
-        app.checklist_link_choices(project_id)
+        app.document_state.checklist_link_choices(project_id)
     } else {
         Vec::new()
     };

@@ -14,6 +14,7 @@ use crate::app::core::call_context::CallContext;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 
+mod block_diagram;
 mod board_nets;
 mod board_panel;
 mod describe;
@@ -24,8 +25,12 @@ mod layout_plan;
 mod length_groups;
 mod net_ties;
 pub(crate) mod pins;
+pub(crate) mod project_reads;
+#[cfg(test)]
+mod project_reads_tests;
 pub(crate) mod sheet_view;
 mod similar_items;
+pub(crate) mod timing;
 
 pub(crate) use board_nets::{item_by_uuid, item_id, named_board};
 pub(crate) use board_panel::panel_state;

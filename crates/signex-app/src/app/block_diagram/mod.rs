@@ -21,7 +21,6 @@ mod io;
 mod on_demand;
 mod panes;
 mod power;
-mod query;
 mod refusal;
 mod restore;
 mod review;
