@@ -15,6 +15,7 @@ use crate::app::Signex;
 use crate::app::handlers::canvas::placement_tests::grid;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::sheet_hierarchy::{SheetHierarchy, SheetNode, SheetNodeKind};
+use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::keymap::AppCommandId;
 
 /// A grid-snapping app with `sheet` active as `main.snxsch` in `dir`.
@@ -432,4 +433,33 @@ fn sync_sheet_pins_of_a_missing_child_file_is_refused() {
     assert!(reason.contains("child schematic not found"), "{reason}");
     let unknown = refusal(run(&mut app, "sync_sheet_pins", &["sheet=Nope".into()]));
     assert!(unknown.contains("no sheet symbol `Nope`"));
+}
+
+/// A sheet symbol whose file leaves the folder: the sync is refused and
+/// Messages names the file. A read-only sheet says only that it is read-only.
+#[test]
+fn a_sync_of_a_file_outside_the_folder_is_said_only_on_a_sheet_that_takes_edits() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path(), SchematicSheet::default());
+    answered(sheet_symbol(&mut app, "Charger", "charger.snxsch"));
+    let main = dir.path().join("main.snxsch");
+    let mut outside = doc(&app).clone();
+    outside.child_sheets[0].filename = "../outside.snxsch".into();
+    for (newer, reason, lines) in [
+        (None, "references no file ('../outside.snxsch')", 1),
+        (Some("snxsch/9.9".to_string()), "read-only", 0),
+    ] {
+        let mut sheet = outside.clone();
+        sheet.unknown.newer_minor_source = newer;
+        let engine = signex_engine::Engine::new(sheet).expect("engine");
+        app.document_state.engines.insert(main.clone(), engine);
+        let mark = newest_entry_id();
+
+        let refused = refusal(sync(&mut app));
+
+        assert!(refused.contains(reason), "{refused}");
+        let said = entries_since(mark).entries;
+        let named = (said.iter()).filter(|line| line.message.contains("outside.snxsch"));
+        assert_eq!(named.count(), lines, "{said:?}");
+    }
 }

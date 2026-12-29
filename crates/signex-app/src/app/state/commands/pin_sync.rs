@@ -18,7 +18,7 @@ use super::{
 };
 use crate::app::core::event::{Notice, NoticeLevel};
 use crate::app::core::operand_value::OperandValues;
-use crate::app::project_sheets::resolve_child_reference;
+use crate::app::project_sheets::resolve_child_reference_quiet;
 use crate::app::state::DocumentState;
 use crate::app::state::placement_checks::sheet_after;
 
@@ -35,10 +35,15 @@ impl DocumentState {
             let parent = engine.document();
             let filename = &sheet_symbol_named(parent, sheet_name)?.filename;
             let dir = path.parent().unwrap_or_else(|| Path::new(""));
-            let child = resolve_child_reference(dir, filename);
+            let child = resolve_child_reference_quiet(dir, filename).map_err(|refusal| {
+                PlanRefusal::ChildReference {
+                    refusal,
+                    reason: names_no_file(filename),
+                }
+            })?;
             // The child file was read before the command ran.
             let load = |path: &Path| self.prefetched_sheet(path);
-            let sync = PendingFileSync::prepare(parent, filename, child.as_deref(), &load)?;
+            let sync = PendingFileSync::prepare(parent, filename, Some(&child), &load)?;
             let command = sync.command();
             self.refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
             let after = sheet_after(parent, std::slice::from_ref(&command))?;
@@ -65,6 +70,10 @@ impl DocumentState {
     }
 }
 
+fn names_no_file(filename: &str) -> String {
+    format!("sheet symbol references no file ('{filename}')")
+}
+
 /// One child file ready to reconcile, with what the lines about its result
 /// compare against.
 pub(crate) struct PendingFileSync {
@@ -85,7 +94,7 @@ impl PendingFileSync {
         load: &dyn Fn(&Path) -> Result<Option<SchematicSheet>, String>,
     ) -> Result<Self, String> {
         let Some(path) = child else {
-            return Err(format!("sheet symbol references no file ('{filename}')"));
+            return Err(names_no_file(filename));
         };
         let child = match load(path) {
             Ok(Some(child)) => child,

@@ -77,8 +77,9 @@ impl Signex {
     /// Repair Pin Junctions for the menu; the `repair_pin_junctions` command
     /// plans the same dots (#2684, `state/commands/pin_junctions.rs`): one on
     /// every bare contact of the sheet an edit acts on, one undo step.
-    /// Refused on a read-only sheet before anything is computed. Says in Messages how many dots it added, or that there was nothing to
-    /// repair; the count added.
+    /// Refused on a read-only sheet before anything is computed. Says in
+    /// Messages how many dots it added, or that there was nothing to repair;
+    /// the count added.
     pub(crate) fn repair_pin_junctions_on_target(&mut self) -> Result<usize, String> {
         let landed = run_on_target(self, RunShown::COMMAND, |app| {
             let engine = (app.document_state.edit_engine()).ok_or("no schematic is open")?;

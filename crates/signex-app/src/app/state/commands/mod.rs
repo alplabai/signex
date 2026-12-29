@@ -19,6 +19,7 @@ use crate::app::core::call_context::CallContext;
 use crate::app::core::event::Notice;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::DocumentEntry;
+use crate::app::project_sheets::ChildReferenceRefusal;
 
 pub(crate) mod arrange;
 mod auto_place;
@@ -127,6 +128,12 @@ pub(crate) enum PlanRefusal {
     /// The block diagram named is not open. The router reads it first where
     /// it can, and the command is planned again.
     DiagramNotOpen(Translatable),
+    /// A sheet symbol's file is refused. The router says `refusal` in
+    /// Messages and answers `reason`.
+    ChildReference {
+        refusal: ChildReferenceRefusal,
+        reason: String,
+    },
 }
 
 impl From<String> for PlanRefusal {

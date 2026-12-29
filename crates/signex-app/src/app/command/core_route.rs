@@ -21,6 +21,7 @@ use crate::app::Signex;
 use crate::app::core::event::{Notice, NoticeLevel};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentEntry;
+use crate::app::project_sheets::log_refusal;
 use crate::app::projector::{log_notice, log_notices};
 use crate::app::state::command_registry::CommandRoute;
 use crate::app::state::commands::board::ReadBoard;
@@ -134,6 +135,10 @@ fn refuse(app: &mut Signex, refusal: PlanRefusal) -> Ran {
         PlanRefusal::Text(reason) => refused(reason),
         PlanRefusal::Named(reason) | PlanRefusal::DiagramNotOpen(reason) => {
             (CommandOutcome::Disabled { reason }, Task::none())
+        }
+        PlanRefusal::ChildReference { refusal, reason } => {
+            log_refusal(&refusal);
+            refused(reason)
         }
         PlanRefusal::OnSheet { sheet, reason } => {
             let admitted = app.on_edit_target(&sheet, |app| {

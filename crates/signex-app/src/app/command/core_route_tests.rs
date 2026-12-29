@@ -1,5 +1,5 @@
 //! What the router does with a sheet plan's answer and notices, by plans made
-//! here: no command of the core uses these yet (#2326).
+//! here (#2326).
 
 use serde_json::json;
 use signex_engine::{Command, SymbolFlag};
