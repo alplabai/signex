@@ -39,7 +39,6 @@ mod annotation_plan_tests;
 mod args;
 #[cfg(test)]
 mod board_area_operand_tests;
-mod board_area_operands;
 #[cfg(test)]
 mod board_call_id_tests;
 #[cfg(test)]
