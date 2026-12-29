@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use signex_engine::Engine;
 use signex_i18n::RenderTranslatable;
 use signex_types::schematic::{
-    ChildSheet, FillType, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol,
+    ChildSheet, FillType, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol, TextNote,
 };
 use uuid::Uuid;
 
@@ -23,6 +23,7 @@ use crate::keymap::AppCommandId;
 
 const PART: Uuid = Uuid::from_u128(0x2326_0001);
 const SHEET: Uuid = Uuid::from_u128(0x2326_0002);
+const NOTE: Uuid = Uuid::from_u128(0x2326_0003);
 const FILE: &str = "edited.snxsch";
 
 /// R1 and the sheet symbol Power, 20 x 20 mm.
@@ -72,6 +73,19 @@ fn barred(bars: Bars) -> Signex {
     add_sheet_with(&mut app, &path(FILE), sheet(1));
     let mut barred = sheet(1);
     barred.symbols[0].locked = bars.locked;
+    barred.text_notes = vec![TextNote {
+        uuid: NOTE,
+        text: "a note".into(),
+        position: Point::new(30.0, 10.0),
+        rotation: 0.0,
+        font_size: 1.27,
+        font_family: None,
+        justify_h: Default::default(),
+        justify_v: Default::default(),
+        locked: bars.locked,
+        format: Default::default(),
+        rich: Default::default(),
+    }];
     if bars.read_only {
         barred.unknown.newer_minor_source = Some("snxsch/9.9".into());
     }
@@ -144,6 +158,7 @@ fn an_edit_names_what_bars_the_sheet_then_the_operands_then_the_lock_then_the_ch
         ..locked
     };
     let (part, sheet) = (format!("id={PART}"), format!("id={SHEET}"));
+    let note = format!("id={NOTE}");
     let missing = format!("id={}", Uuid::from_u128(9));
     let cases: [(Bars, &str, [&str; 2], &str); 7] = [
         (all, "set_net_tie", ["id=x", "on=true"], "is read-only"),
@@ -166,7 +181,13 @@ fn an_edit_names_what_bars_the_sheet_then_the_operands_then_the_lock_then_the_ch
             [&sheet, "text=nothing"],
             "only a placed part has these texts",
         ),
-        (locked, "set_net_tie", [&part, "on=true"], "is locked"),
+        // The lock leaves a net tie open, so a locked note stands for it.
+        (
+            locked,
+            "set_text_note_format",
+            [&note, "format=typst"],
+            "is locked",
+        ),
         (
             channel,
             "set_net_tie",
