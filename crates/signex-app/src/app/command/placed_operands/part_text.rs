@@ -57,6 +57,12 @@ pub(crate) struct PartTextChange {
 }
 
 impl PartTextChange {
+    /// Whether the change names the family, bold or italic: a missing family
+    /// or a bold it has no face for is then said in Messages at once.
+    pub(crate) fn changes_face(&self) -> bool {
+        self.font.is_some() || self.bold.is_some() || self.italic.is_some()
+    }
+
     /// `prop` with this change made.
     fn apply_to(&self, prop: &mut TextProp) {
         if let Some(shown) = self.shown {
@@ -281,6 +287,9 @@ fn set_part_text_body(
     let id = crate::app::engine_ids::app_ids().next_id();
     let command = part_text_command(symbol, which, change, id).map_err(PlacedRefusal::new)?;
     app.apply_placed_edit(command)?;
+    if change.changes_face() {
+        app.report_missing_fonts_for_active_document();
+    }
     let mut answer = app.placed_answer(item)?;
     answer["part_text"] = stored_part_text(app, item, which);
     Ok(answer)

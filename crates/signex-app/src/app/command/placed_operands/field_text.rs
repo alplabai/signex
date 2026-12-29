@@ -104,7 +104,9 @@ pub(crate) fn set_parameter_style(
     let which = PartText::Parameter(field.name.clone());
     let command =
         part_text_command(symbol, &which, &change, text_id).map_err(PlacedRefusal::new)?;
-    app.apply_placed_edit(command)
+    app.apply_placed_edit(command)?;
+    app.report_missing_fonts_for_active_document();
+    Ok(())
 }
 
 #[cfg(test)]

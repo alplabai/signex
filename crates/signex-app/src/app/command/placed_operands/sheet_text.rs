@@ -61,6 +61,7 @@ pub(super) fn set_sheet_text(
         size,
         style,
     } = change_of(args, style)?;
+    let face_changed = family.is_some() || style.is_some();
     let mut commands = Vec::new();
     commands.extend(family.map(|font_family| Command::SetTextFontFamily {
         target,
@@ -72,6 +73,10 @@ pub(super) fn set_sheet_text(
         size: Some(size),
     }));
     apply(app, commands).map_err(|refusal| refusal.reason)?;
+    if face_changed {
+        // A missing family or a bold it has no face for is said now.
+        app.report_missing_fonts_for_active_document();
+    }
     let mut answer = app.placed_answer(item).map_err(|refusal| refusal.reason)?;
     answer["text"] = stored_font_json(app, target);
     Ok(CommandOutcome::Answered(answer))

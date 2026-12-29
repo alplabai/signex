@@ -180,6 +180,9 @@ fn set_object_text_body(
     let applied = app.apply_placed_edits(commands);
     app.end_parameter_typing_run();
     applied?;
+    if style.is_some() {
+        app.report_missing_fonts_for_active_document();
+    }
     let mut answer = app.placed_answer(item)?;
     let stored = app.stored_object_text(target);
     answer["text"] = json!({ "field": field_word(target), "value": stored });
@@ -248,7 +251,10 @@ pub(crate) fn set_text_style(
     let applied =
         app.apply_placed_edits(vec![signex_engine::Command::SetTextStyle { target, style }]);
     app.end_parameter_typing_run();
-    applied
+    applied?;
+    // A bold the family has no face for is said now, as a family pick is.
+    app.report_missing_fonts_for_active_document();
+    Ok(())
 }
 
 /// Only the style of the text `target`, answered.

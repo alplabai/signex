@@ -379,3 +379,35 @@ fn a_power_port_with_no_stored_name_text_is_refused_in_messages() {
         "{said:?}"
     );
 }
+
+/// #4403 review: ticking Bold on a text whose family has no bold face (the
+/// bundled JetBrains Mono has Regular and Medium only) says so in Messages at
+/// once, as a family pick does, and only once: Italic after it adds nothing.
+#[test]
+fn ticking_bold_in_a_family_with_no_bold_face_is_said_once_at_once() {
+    crate::fonts::measure::install_hermetic();
+    let mut sheet = sheet();
+    sheet.labels[0].font_family = Some("JetBrains Mono".into());
+    let (mut app, _dir) = app_of(sheet);
+    let mark = crate::diagnostics::newest_entry_id();
+    let no_bold = |mark| {
+        (crate::diagnostics::entries_since(mark).entries.into_iter())
+            .filter(|e| e.message.contains("JetBrains Mono") && e.message.contains("no bold face"))
+            .count()
+    };
+
+    let target = TextTarget::Label(LABEL);
+    send(
+        &mut app,
+        PlacedEditMsg::TextStylePicked {
+            target,
+            style: BOLD,
+        },
+    );
+    assert_eq!(doc(&app).labels[0].style, BOLD);
+    assert_eq!(no_bold(mark), 1);
+
+    let style = BOLD_ITALIC;
+    send(&mut app, PlacedEditMsg::TextStylePicked { target, style });
+    assert_eq!(no_bold(mark), 1);
+}
