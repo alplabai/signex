@@ -63,6 +63,14 @@ pub const NET_PARAMETERS: &[Operand] = &[
     optional("via_diameter", OperandKind::Text),
     optional("via_hole", OperandKind::Text),
     optional("current", OperandKind::Text),
+    optional("color", OperandKind::Color),
+    optional("document", OperandKind::Document),
+];
+/// A Differential Pair directive at a point, with its own flag colour
+/// (#4405; left out, the theme's directive colour).
+pub const DIFF_PAIR: &[Operand] = &[
+    required("at", OperandKind::Point),
+    optional("color", OperandKind::Color),
     optional("document", OperandKind::Document),
 ];
 /// A wire run, checked against the sheet before it lands (#2199): `allow_merge`

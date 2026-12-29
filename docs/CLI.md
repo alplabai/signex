@@ -543,7 +543,9 @@ below), `place_linear_dimension` and `place_aligned_dimension` (#2836, see
 `place_compile_mask`, `place_diff_pair` and `edit_blanket` (#2420) and
 `place_parameter_set` (#1489: `at` on a wire, refused off one; optional
 `class`, `diff_pair_class`, `width`, `clearance`, `via_diameter` and
-`via_hole` in mm, and `current` in A, information only), and
+`via_hole` in mm, and `current` in A, information only; `place_diff_pair`
+and `place_parameter_set` also take `color=#rrggbb`, the flag's own colour,
+#4405), and
 `edit_no_erc_rules` (#1699, see
 [SCHEMATIC_DIRECTIVES.md](SCHEMATIC_DIRECTIVES.md))) take an optional
 `document`, an id or a path as for `apply_edits`. Given, the command runs on that sheet and never on

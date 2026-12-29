@@ -10,6 +10,7 @@
 use serde_json::{Value, json};
 use signex_engine::Command;
 use signex_types::schematic::SchDirective;
+use signex_types::theme::Color;
 
 use super::placement_operands::{Planned, RunShown, run_on_document, run_on_target};
 use super::{CommandArgs, CommandOutcome, OperandValue};
@@ -47,18 +48,22 @@ pub(super) fn compile_mask(app: &mut Signex, args: &CommandArgs) -> Ran {
     })
 }
 
-/// `place_diff_pair at=x,y [document=..]`.
+/// `place_diff_pair at=x,y [color=#rrggbb] [document=..]`.
 pub(super) fn diff_pair(app: &mut Signex, args: &CommandArgs) -> Ran {
     place_and_answer(app, args, |app| {
         let at = app.grid_point(args, "at")?;
-        Ok(diff_pair_directive(next_app_id(), at))
+        let mut directive = diff_pair_directive(next_app_id(), at);
+        if let SchDirective::DiffPair { color, .. } = &mut directive {
+            *color = own_color(args);
+        }
+        Ok(directive)
     })
 }
 
 /// `place_parameter_set at=x,y [class=..] [diff_pair_class=..] [width=..]
 /// [clearance=..] [via_diameter=..] [via_hole=..] [current=..]
-/// [document=..]` (#1489): a Net Parameters flag on the wire under `at`;
-/// refused off a wire. Lengths are mm, `current` is A.
+/// [color=#rrggbb] [document=..]` (#1489): a Net Parameters flag on the
+/// wire under `at`; refused off a wire. Lengths are mm, `current` is A.
 pub(super) fn net_parameters(app: &mut Signex, args: &CommandArgs) -> Ran {
     place_and_answer(app, args, |app| {
         let at = app.grid_point(args, "at")?;
@@ -67,9 +72,11 @@ pub(super) fn net_parameters(app: &mut Signex, args: &CommandArgs) -> Ran {
             net_class,
             diff_pair_class,
             rules,
+            color,
             ..
         } = &mut directive
         {
+            *color = own_color(args);
             *net_class = optional_text(args, "class");
             *diff_pair_class = optional_text(args, "diff_pair_class");
             rules.width_mm = number(args, "width")?;
@@ -84,6 +91,16 @@ pub(super) fn net_parameters(app: &mut Signex, args: &CommandArgs) -> Ran {
             Err(NET_PARAMETERS_OFF_WIRE.to_string())
         }
     })
+}
+
+/// The directive's own flag colour from `color` (#4405), opaque as the
+/// Properties colour field sets it; `None` (the theme's directive colour)
+/// when absent.
+fn own_color(args: &CommandArgs) -> Option<Color> {
+    match args.operand("color") {
+        Some(OperandValue::Color(r, g, b)) => Some(Color::new(*r, *g, *b, 255)),
+        _ => None,
+    }
 }
 
 /// A number operand (`0.8`, not below zero), `None` when absent or blank.
