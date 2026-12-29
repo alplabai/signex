@@ -270,7 +270,7 @@ pub(super) fn copy_stock_to_library(app: &mut Signex, args: &CommandArgs) -> Ran
             Translatable::new(ids::LIBRARY_COMMAND_STOCK_BUSY).arg("name", open.label.clone()),
         );
     }
-    if app.library.stock_copies_in_flight.contains(&source) {
+    if app.library.stock_copies_in_flight.contains_key(&source) {
         return refuse(Translatable::new(ids::LIBRARY_COMMAND_STOCK_RUNNING).arg("name", name));
     }
     // The dialog an open of the stock primitive raises, `path` selected.
@@ -299,7 +299,7 @@ pub(super) fn copy_stock_to_library(app: &mut Signex, args: &CommandArgs) -> Ran
         "source": source.display().to_string(),
         "library": target.display().to_string(),
     });
-    if !app.library.stock_copies_in_flight.contains(&source) {
+    if !app.library.stock_copies_in_flight.contains_key(&source) {
         return (CommandOutcome::Answered(answer), task);
     }
     let Ok(command) = AppCommandId::new("copy_stock_to_library") else {

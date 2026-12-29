@@ -313,9 +313,10 @@ fn a_switch_does_not_start_while_a_write_is_running() {
     let root = tmp.path().join("work");
     let mut app = app_workspace(&root.to_string_lossy(), &["a.snxsch"]);
     let id = app.document_state.projects[0].id;
+    let asked_by = app.command_subject();
     app.library
         .stock_copies_in_flight
-        .insert(root.join("lib/parts.snxlib"));
+        .insert(root.join("lib/parts.snxlib"), asked_by);
 
     let _ = app.request_branch_switch(SwitchRequest {
         surface: SwitchSurface::ProjectTab(id),

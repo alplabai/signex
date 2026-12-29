@@ -321,10 +321,11 @@ fn a_library_delete_waits_for_a_library_copy_in_flight() {
     let mut fx = fixture(root.path(), "Foo", false);
     let library = fx.folder.join("parts.snxlib");
     std::fs::create_dir_all(library.join("symbols")).expect("library dir");
+    let asked_by = fx.app.command_subject();
     fx.app
         .library
         .stock_copies_in_flight
-        .insert(root.path().join("stock/r.snxsym"));
+        .insert(root.path().join("stock/r.snxsym"), asked_by);
     fx.app.ui_state.remove_dialog = Some(RemoveDialogState {
         target_path: library.clone(),
         display_name: "parts.snxlib".to_string(),
