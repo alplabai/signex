@@ -24,6 +24,7 @@ use crate::app::core::event::{Notice, NoticeLevel};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentEntry;
 use crate::app::project_sheets::log_refusal;
+use crate::app::project_tab::font_problem_words;
 use crate::app::projector::{log_notice, log_notices};
 use crate::app::rules_tab::{rule_refusal, run_rules_plan};
 use crate::app::state::ProjectId;
@@ -169,6 +170,12 @@ fn refuse(app: &mut Signex, refusal: PlanRefusal) -> Ran {
             Some(barred) => refused(barred),
             None => refuse(app, *reason),
         },
+        PlanRefusal::OnProject { project, reason } => {
+            match app.refuse_if_project_leased(project, EditKind::Edit) {
+                Some(held) => refused(held),
+                None => refuse(app, *reason),
+            }
+        }
         PlanRefusal::OnSheet { sheet, reason } => {
             let admitted = app.on_edit_target(&sheet, |app| {
                 run_on_target(app, RunShown::COMMAND, |_| Ok(work(Vec::new(), None)))
@@ -379,6 +386,8 @@ fn run_project_edit(
             .map_err(|problem| problem.to_string().into()),
         ProjectEdit::Rail(command) => (app.apply_project_rail(project, &command))
             .map_err(|problem| rail_refused(problem.to_string())),
+        ProjectEdit::Font(command) => (app.apply_project_font(project, &command))
+            .map_err(|problem| PlanRefusal::Named(font_problem_words(&problem))),
     }
 }
 

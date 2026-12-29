@@ -81,7 +81,7 @@ fn view_project_tab(app: &Signex, project_id: ProjectId) -> Element<'_, Message>
             erc_annotation::view(project, &facts, i18n, tokens)
         }
         ProjectSection::VersionControl => {
-            let facts = app.version_control_facts(project);
+            let facts = app.document_state.version_control_facts(project);
             let git = version_control::GitView {
                 state: &app.ui_state.project_git,
                 now: app.library.clock,

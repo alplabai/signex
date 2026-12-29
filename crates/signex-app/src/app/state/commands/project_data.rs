@@ -5,7 +5,8 @@
 
 use serde_json::{Value, json};
 use signex_engine::{
-    ProjectModulesCommand, ProjectRailCommand, ProjectRequirementCommand, ProjectSectionCommand,
+    ProjectFontCommand, ProjectModulesCommand, ProjectRailCommand, ProjectRequirementCommand,
+    ProjectSectionCommand,
 };
 use signex_i18n_ids::{Translatable, ids};
 use signex_types::designator::NumberingScheme;
@@ -22,6 +23,7 @@ pub(crate) enum ProjectEdit {
     Section(ProjectSectionCommand),
     Requirement(ProjectRequirementCommand),
     Rail(ProjectRailCommand),
+    Font(ProjectFontCommand),
 }
 
 /// What a project command answers.
@@ -132,7 +134,7 @@ impl DocumentState {
             .map_err(|why| why.english())
     }
 
-    fn plan_section(
+    pub(super) fn plan_section(
         &self,
         call: &CommandCall,
         operands: &OperandValues,
