@@ -12,7 +12,9 @@ use signex_types::block_diagram::{Interface, read_block_diagram};
 use uuid::Uuid;
 
 use super::TabEvent;
+use super::refusal::Refusal;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::core::block_diagram_fields::parse_mm;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -257,6 +259,88 @@ fn a_refused_command_says_why_and_changes_nothing() {
     let missing = document(&dir.path().join("missing.snxblk"));
     refused(&mut app, "block_add", &[&missing, "name=A"]);
     assert_eq!(query(&mut app, &path), before);
+}
+
+/// With two operands wrong, the refusal names the one read first.
+#[test]
+fn the_first_operand_read_is_the_one_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(&dir);
+    let path = new_diagram(&mut app);
+    let doc = document(&path);
+    let a = id_of(&answer(&mut app, "block_add", &[&doc, "name=A"]));
+    let block = format!("block={a}");
+    let id = format!("id={a}");
+    let cases: [(&str, Vec<&str>, Refusal); 6] = [
+        (
+            "block_group_set",
+            vec!["id=x", "clear=name"],
+            Refusal::BadClear {
+                text: "name".into(),
+            },
+        ),
+        (
+            "block_set",
+            vec![id.as_str(), "clear=name", "shape=circle"],
+            Refusal::BadShape {
+                text: "circle".into(),
+            },
+        ),
+        (
+            "block_add",
+            vec!["name=B", "group=x", "specs=Vout"],
+            Refusal::BadId {
+                operand: "group",
+                text: "x".into(),
+            },
+        ),
+        (
+            "block_port_add",
+            vec![block.as_str(), "name=P", "side=middle", "offset=1,27"],
+            Refusal::BadSide {
+                text: "middle".into(),
+            },
+        ),
+        (
+            "block_port_add",
+            vec![block.as_str(), "name=P", "offset=1,27"],
+            Refusal::CommaDecimal,
+        ),
+        (
+            "block_link",
+            vec!["from=x", "to=y"],
+            Refusal::BadId {
+                operand: "from",
+                text: "x".into(),
+            },
+        ),
+    ];
+    for (command, operands, expected) in cases {
+        let mut all = vec![doc.as_str()];
+        all.extend(operands);
+        let CommandOutcome::Disabled { reason } = run(&mut app, command, &all) else {
+            panic!("{command} {all:?} was not refused");
+        };
+        assert_eq!(
+            reason.render_en_us(),
+            expected.translatable().render_en_us(),
+            "{command} {all:?}"
+        );
+    }
+}
+
+/// #2182: a length typed with a comma is refused with the reason.
+#[test]
+fn a_comma_length_is_refused_with_the_reason() {
+    for typed in ["1,27", "1,000"] {
+        let refused = parse_mm(typed).unwrap_err();
+        assert_eq!(refused, Refusal::CommaDecimal);
+        assert_eq!(
+            refused.translatable().render_en_us(),
+            "Use '.' as the decimal separator."
+        );
+    }
+    assert_eq!(parse_mm("1.27").unwrap(), 1.27);
 }
 
 #[test]

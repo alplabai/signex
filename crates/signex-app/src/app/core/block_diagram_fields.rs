@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use super::refusal::Refusal;
+use super::block_diagram_refusal::Refusal;
 
 /// The rails a comma-separated list names; blanks are dropped by the
 /// model's own cleaning.
@@ -99,20 +99,5 @@ mod tests {
         assert_eq!(mm_text(12.5), "12.5");
         assert_eq!(mm_text(40.0), "40");
         assert_eq!(mm_text(-0.0001), "0");
-    }
-
-    /// #2182: a length typed with a comma is refused with the reason.
-    #[test]
-    fn a_comma_length_is_refused_with_the_reason() {
-        use signex_i18n::RenderTranslatable;
-        for typed in ["1,27", "1,000"] {
-            let refused = parse_mm(typed).unwrap_err();
-            assert_eq!(refused, Refusal::CommaDecimal);
-            assert_eq!(
-                refused.translatable().render_en_us(),
-                "Use '.' as the decimal separator."
-            );
-        }
-        assert_eq!(parse_mm("1.27").unwrap(), 1.27);
     }
 }

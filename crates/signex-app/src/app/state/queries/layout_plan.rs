@@ -6,6 +6,8 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 use signex_drc::DrcReport;
 use signex_drc::layout_plan::{PlanInput, missing_references};
+use signex_engine::pcb::BoardEngine;
+use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layout_plan::{LayoutPlan, LayoutSetting, LayoutStage};
 
@@ -47,12 +49,24 @@ fn settings_json(plan: &LayoutPlan, stage: LayoutStage) -> Value {
     Value::Object(out)
 }
 
-/// The board's plan, its revision and what the plan names that the
-/// board or its project does not have.
-pub(crate) fn plan_answer(docs: &DocumentState, path: &Path) -> QueryAnswer {
+fn plan_answer(docs: &DocumentState, path: &Path) -> QueryAnswer {
     let engine = docs
         .board_engine(path)
         .ok_or_else(|| format!("no PCB is open at {}", path.display()))?;
+    let requirements = requirement_ids(docs, path);
+    let net_classes = plan_net_classes(docs, path);
+    Ok(plan_answer_of(path, engine, net_classes, &requirements))
+}
+
+/// The plan of the board at `path`, its revision and what the plan names
+/// that the board or its project (its net classes and `requirements`) does
+/// not have.
+pub(crate) fn plan_answer_of(
+    path: &Path,
+    engine: &BoardEngine,
+    net_classes: &[NetClass],
+    requirements: &[String],
+) -> Value {
     let plan = &engine.board().options.layout_plan;
     let stages: Vec<Value> = LayoutStage::ALL
         .into_iter()
@@ -64,15 +78,25 @@ pub(crate) fn plan_answer(docs: &DocumentState, path: &Path) -> QueryAnswer {
             })
         })
         .collect();
-    let requirements = requirement_ids(docs, path);
-    let input = plan_input(docs, path, engine.board(), &requirements, None);
-    Ok(json!({
+    let input = PlanInput {
+        board: engine.board(),
+        net_classes,
+        requirements,
+        drc: None,
+    };
+    json!({
         "document": path.display().to_string(),
         "revision": engine.revision(),
         "empty": plan.is_empty(),
         "stages": stages,
         "warnings": missing_references(plan, &input),
-    }))
+    })
+}
+
+/// The net classes of the project of the board at `path`.
+pub(crate) fn plan_net_classes<'a>(docs: &'a DocumentState, path: &Path) -> &'a [NetClass] {
+    docs.board_project(path, None)
+        .map_or(&[], |project| project.data.net_classes.as_slice())
 }
 
 /// The ids of the requirements of the project of the board at `path`.
@@ -100,9 +124,7 @@ pub(crate) fn plan_input<'a>(
 ) -> PlanInput<'a> {
     PlanInput {
         board,
-        net_classes: docs
-            .board_project(path, None)
-            .map_or(&[], |project| project.data.net_classes.as_slice()),
+        net_classes: plan_net_classes(docs, path),
         requirements,
         drc,
     }

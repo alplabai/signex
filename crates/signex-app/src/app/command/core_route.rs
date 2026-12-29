@@ -29,7 +29,7 @@ use crate::app::state::commands::board::ReadBoard;
 use crate::app::state::commands::modules::refused_why;
 use crate::app::state::commands::{
     AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, CoreHandler, DiagramPlan,
-    NetClassPlan, PlanRefusal, ProjectPlan, ReadSheet, SheetAnswer, SheetPlan,
+    LayoutRulesPlan, NetClassPlan, PlanRefusal, ProjectPlan, ReadSheet, SheetAnswer, SheetPlan,
 };
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::keymap::AppCommandId;
@@ -122,6 +122,7 @@ fn plan_and_run(
         }
         CommandPlan::Board(plan) => run_board(app, plan).map(CommandOutcome::Answered),
         CommandPlan::Project(plan) => run_project(app, plan).map(CommandOutcome::Answered),
+        CommandPlan::LayoutRules(plan) => run_layout_rules(app, plan).map(CommandOutcome::Answered),
         CommandPlan::Diagram(plan) => run_diagram(app, plan).map(CommandOutcome::Answered),
         CommandPlan::ClassPick(plan) => (app.run_class_pick(plan))
             .map(|()| CommandOutcome::Ran)
@@ -291,9 +292,13 @@ fn commit_board(
         }
         None => None,
     };
+    let before = app.drc_waiver_step_start(board);
     let patches = app
         .execute_board_commands(board, commands, step)
         .map_err(|error| error.to_string())?;
+    // A step of the layout plan alone leaves the DRC run current, as its undo
+    // does.
+    app.carry_drc_over_waiver_step(board, before);
     if app.active_tab_path().as_deref() == Some(board) {
         app.refresh_pcb_highlight();
     }
@@ -303,6 +308,14 @@ fn commit_board(
 fn run_project(app: &mut Signex, plan: ProjectPlan) -> Result<Value, PlanRefusal> {
     if let Some(modules) = plan.modules {
         app.apply_project_modules(plan.project, &modules)
+            .map_err(|why| PlanRefusal::Named(refused_why(why)))?;
+    }
+    Ok(plan.answer)
+}
+
+fn run_layout_rules(app: &mut Signex, plan: LayoutRulesPlan) -> Result<Value, PlanRefusal> {
+    if let Some(rules) = plan.rules {
+        app.replace_rules_of(plan.project, Some(*rules), true)
             .map_err(|why| PlanRefusal::Named(refused_why(why)))?;
     }
     Ok(plan.answer)

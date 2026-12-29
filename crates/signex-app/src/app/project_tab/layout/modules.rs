@@ -1,11 +1,10 @@
-//! The module edits (#3666): `create_module`, `rename_module`,
-//! `set_module_core`, `add_module_members` and `remove_module_members`;
-//! `delete_module` is planned by the core (`state/commands/modules.rs`).
-//! Each is one step of the project's General history. A part belongs to one
-//! module: adding it elsewhere moves it, and the answer lists each part that
-//! moved and the module it left. The parts an edit names are looked up in
-//! memory only (`names`); one not found is taken, and listed as
-//! `not_found_in_open_sheets`.
+//! The module edits that name parts to add (#3666): `create_module` and
+//! `add_module_members`; the other module commands are planned by the core
+//! (`state/commands/modules.rs`). Each is one step of the project's General
+//! history. A part belongs to one module: adding it elsewhere moves it, and
+//! the answer lists each part that moved and the module it left. The parts
+//! an edit names are looked up in memory only (`names`); one not found is
+//! taken, and listed as `not_found_in_open_sheets`.
 
 use iced::Task;
 use signex_engine::ProjectModulesCommand;
@@ -35,28 +34,25 @@ pub(super) fn edit_modules(
     Ok(done)
 }
 
-/// [`edit_modules`], answered as a command answers.
-/// `not_found` is the note of an edit that names parts, `None` otherwise.
+/// [`edit_modules`] of an edit that names the parts `members`, answered as a
+/// command answers.
 fn commit_modules(
     app: &mut Signex,
     id: ProjectId,
     args: &CommandArgs,
-    not_found: Option<Vec<String>>,
+    members: &[String],
     edit: impl FnOnce(&mut ProjectLayout) -> Result<Edited, LayoutEditProblem>,
 ) -> Ran {
+    // The parts the app holds no part for, looked up before the edit.
+    let not_found = KnownNames::missing(&app.layout_known_names(id).parts, members);
     let dry_run = dry_run(args);
     match edit_modules(app, id, dry_run, edit) {
         Ok(done) => {
-            let answer = done.answer(dry_run, not_found);
+            let answer = done.answer(dry_run, Some(not_found));
             (CommandOutcome::Answered(answer), Task::none())
         }
         Err(ran) => ran,
     }
-}
-
-/// The parts of `members` the app holds no part for (`names`).
-fn parts_not_found(app: &Signex, id: ProjectId, members: &[String]) -> Vec<String> {
-    KnownNames::missing(&app.layout_known_names(id).parts, members)
 }
 
 /// `create_module {document, title, members, core?, dry_run?}`.
@@ -66,41 +62,13 @@ pub(crate) fn create_module(app: &mut Signex, args: &CommandArgs) -> Ran {
         Err(ran) => return ran,
     };
     let members = member_list(text(args, "members"));
-    let not_found = parts_not_found(app, id, &members);
     let core = Some(text(args, "core")).filter(|core| !core.is_empty() && *core != "none");
-    commit_modules(app, id, args, Some(not_found), |layout| {
+    commit_modules(app, id, args, &members, |layout| {
         let (module, moved) = layout.create_module(text(args, "title"), &members, core)?;
         Ok(Edited {
             module: Some(module),
             moved,
         })
-    })
-}
-
-/// `rename_module {document, id, title, dry_run?}`: the id stays.
-pub(crate) fn rename_module(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let id = match named_project(app, args) {
-        Ok(id) => id,
-        Err(ran) => return ran,
-    };
-    let module = text(args, "id");
-    commit_modules(app, id, args, None, |layout| {
-        layout.rename_module(module, text(args, "title"))?;
-        Ok(Edited::module(module))
-    })
-}
-
-/// `set_module_core {document, id, core, dry_run?}`; `core=none` clears it.
-pub(crate) fn set_module_core(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let id = match named_project(app, args) {
-        Ok(id) => id,
-        Err(ran) => return ran,
-    };
-    let module = text(args, "id");
-    let core = Some(text(args, "core")).filter(|core| !core.is_empty() && *core != "none");
-    commit_modules(app, id, args, None, |layout| {
-        layout.set_module_core(module, core)?;
-        Ok(Edited::module(module))
     })
 }
 
@@ -113,27 +81,12 @@ pub(crate) fn add_module_members(app: &mut Signex, args: &CommandArgs) -> Ran {
     };
     let module = text(args, "id");
     let members = member_list(text(args, "members"));
-    let not_found = parts_not_found(app, id, &members);
-    commit_modules(app, id, args, Some(not_found), |layout| {
+    commit_modules(app, id, args, &members, |layout| {
         let moved = layout.add_module_members(module, &members)?;
         Ok(Edited {
             module: Some(module.to_string()),
             moved,
         })
-    })
-}
-
-/// `remove_module_members {document, id, members, dry_run?}`.
-pub(crate) fn remove_module_members(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let id = match named_project(app, args) {
-        Ok(id) => id,
-        Err(ran) => return ran,
-    };
-    let module = text(args, "id");
-    let members = member_list(text(args, "members"));
-    commit_modules(app, id, args, None, |layout| {
-        layout.remove_module_members(module, &members)?;
-        Ok(Edited::module(module))
     })
 }
 
