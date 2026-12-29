@@ -140,9 +140,7 @@ pub fn best_alias_for_text(preferred_alias: &str, text: &str) -> &'static str {
 
     let mut best = preferred;
     let mut best_cov = glyph_coverage(preferred, text);
-    // Only the reserved faces stand in: an italic cut is used only when a
-    // text asks for it, so text with no italic never takes one (#4394).
-    for candidate in &PdfFont::ALL[..RESERVED_FACES] {
+    for candidate in fallback_faces() {
         let candidate = *candidate;
         let cov = glyph_coverage(candidate, text);
         if cov > best_cov {
@@ -152,6 +150,13 @@ pub fn best_alias_for_text(preferred_alias: &str, text: &str) -> &'static str {
     }
 
     best.alias()
+}
+
+/// The faces [`best_alias_for_text`] may fall back to: the reserved ones
+/// only. An italic cut is used only when a text asks for it, so text with no
+/// italic never takes one (#4394).
+fn fallback_faces() -> &'static [PdfFont] {
+    &PdfFont::ALL[..RESERVED_FACES]
 }
 
 /// Replace control whitespace (newline, CR, tab) with a space. Everything else
@@ -254,6 +259,17 @@ mod tests {
     #[test]
     fn the_glyph_fallback_never_selects_an_italic_face() {
         let italic = [PdfFont::IosevkaItalic, PdfFont::IosevkaBoldItalic];
+        // The bundled italic cuts cover the same characters as the upright
+        // ones, so no text tells the two loops apart: pin the candidates.
+        assert_eq!(
+            fallback_faces(),
+            [
+                PdfFont::RobotoRegular,
+                PdfFont::RobotoBold,
+                PdfFont::IosevkaRegular,
+                PdfFont::IosevkaBold,
+            ]
+        );
         // Every character an italic cut draws, plus some no face has.
         let chars = (0..=0x2_FFFF_u32)
             .filter_map(char::from_u32)
