@@ -165,10 +165,10 @@ fn status_json(plan: &LayoutPlan, status: &StageStatus) -> Value {
         "stage": status.stage.token(),
         "state": status.state.token(),
         "reasons": status.reasons,
-        "set": !plan.stage_is_empty(status.stage),
     });
     for (name, count) in &status.counts {
         out[*name] = json!(count);
     }
+    out["set"] = json!(!plan.stage_is_empty(status.stage));
     out
 }
