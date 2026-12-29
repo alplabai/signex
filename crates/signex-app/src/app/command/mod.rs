@@ -64,13 +64,10 @@ mod core_route;
 mod core_route_tests;
 #[cfg(test)]
 mod curve_operand_tests;
-mod curve_operands;
 #[cfg(test)]
 mod dimension_operand_tests;
-mod dimension_operands;
 #[cfg(test)]
 mod directive_operand_tests;
-mod directive_operands;
 #[cfg(test)]
 mod document_operand_tests;
 mod document_operands;

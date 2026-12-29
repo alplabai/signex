@@ -10,18 +10,10 @@ use signex_types::schematic::SchematicSheet;
 #[derive(Debug)]
 pub(crate) enum SheetAnswer {
     /// Only that it ran.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the placements answer it when they move (#2326)")
-    )]
     Ran,
     /// Known before the run, which fills in `changed` where the answer has it.
     Planned(Value),
     /// Read from the sheet as the run left it.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the first command that reads its answer (#2326)")
-    )]
     Read(ReadSheet),
 }
 

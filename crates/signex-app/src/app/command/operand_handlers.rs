@@ -20,9 +20,6 @@ use super::board_route_operands as route;
 use super::board_rule_operands as board_rule;
 use super::board_view_operands as board_view;
 use super::core_route::{NOT_RUN, run_route};
-use super::curve_operands as curve;
-use super::dimension_operands as dimension;
-use super::directive_operands as directive;
 use super::document_operands as doc;
 use super::file_operands as file;
 use super::footprint_assign_operands as fp_assign;
@@ -89,8 +86,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "new_project_with_profile",
         crate::app::new_project::new_project_with_profile,
     ),
-    ("color_net", doc::color_net),
-    ("clear_all_net_colors", doc::clear_all_net_colors),
     ("undo", doc::undo),
     ("redo", doc::redo),
     ("save_document", doc::save),
@@ -159,36 +154,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("clear_preview", agent::clear_preview),
     ("revert", agent::revert),
     ("restore_revisions", agent::restore_revisions),
-    ("place_net_label", place::net_label),
-    ("place_local_net_label", place::net_label),
-    ("place_global_label", place::global_label),
-    ("place_hierarchical_label", place::hierarchical_label),
-    ("place_power_symbol", place::power),
-    ("place_no_connect", place::no_connect),
-    ("place_junction", place::junction),
-    ("place_no_erc", place::no_erc),
-    ("place_wire", place::wire),
-    ("draw_wire", place::wire),
-    ("place_bus", place::bus),
-    ("draw_bus", place::bus),
-    ("place_text", place::text_note),
-    ("place_text_string", place::text_note),
-    ("draw_line", place::line),
-    ("draw_graphic_line", place::line),
-    ("draw_rectangle", place::rectangle),
-    // #1267: the curve drawings.
-    ("draw_ellipse", curve::ellipse),
-    ("draw_elliptical_arc", curve::elliptical_arc),
-    ("draw_round_rectangle", curve::round_rectangle),
-    // #2836: the dimension tools' three clicks and form.
-    ("place_linear_dimension", dimension::linear),
-    ("place_aligned_dimension", dimension::aligned),
-    ("place_blanket", directive::blanket),
-    ("edit_blanket", directive::edit_blanket),
-    ("place_compile_mask", directive::compile_mask),
-    ("place_diff_pair", directive::diff_pair),
-    ("place_parameter_set", directive::net_parameters),
-    ("autoplace_fields", extras::autoplace_fields),
     ("place_design_block", extras::place_design_block),
     // #1283: snippets, kept per project and in the user's library.
     ("save_snippet", snippet::save_snippet),
@@ -214,8 +179,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("smart_paste", smart_paste::smart_paste),
     ("place_component", part::place_component),
     ("place_sheet_symbol", hierarchy::place_sheet_symbol),
-    ("place_sheet_entry", hierarchy::place_sheet_entry),
-    ("sync_sheet_pins", hierarchy::sync_sheet_pins),
     // #1276: bottom-up hierarchy.
     (
         "create_sheet_symbol_from_sheet",
@@ -257,10 +220,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "compile_rich_note",
         crate::app::rich_note::compile_rich_note,
     ),
-    ("repair_pin_junctions", repair_reset::repair_pin_junctions),
     // #1288: the live ERC preference.
     ("toggle_live_erc", live_erc::toggle_live_erc),
-    ("reset_board_origin", repair_reset::reset_board_origin),
     ("reset_layer_colors", repair_reset::reset_layer_colors),
     ("view_rotate", view_rotate),
     ("show_layer_set", strip::show_layer_set),
@@ -450,7 +411,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("place_board_quick_route", route::place_board_quick_route),
     ("place_board_multi_route", route::place_board_multi_route),
     // #2457, #2941, #2935: rooms on the board `document` names.
-    ("place_board_room", rooms::place_room_by_operands),
     ("create_rooms_from_sheets", rooms::create_rooms_by_operands),
     (
         "import_dxf",
@@ -505,7 +465,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("length_matching", length::length_matching),
     ("set_length_group", length::set_length_group),
     ("remove_length_group", length::remove_length_group),
-    ("panelize_board", crate::app::board_panel::panelize_board),
     // #2942: one stage of the named board's layout plan.
     ("layout_plan_set", crate::app::layout_plan::layout_plan_set),
     ("swap_pins", swap::swap_pins),

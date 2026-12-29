@@ -1,6 +1,6 @@
-//! How an edit from operands runs on its sheet (#2155), and the operand
-//! handlers of a wire and a bus. The other placements of one object are
-//! planned in the core (`state/commands/placements.rs`). Nothing click-only
+//! How an edit from operands runs on its sheet (#2155). The placements of one
+//! object, a wire run and a bus run are planned in the core
+//! (`state/commands/placements.rs`, `wires.rs`). Nothing click-only
 //! follows an edit from operands: no tool arming or reset, no
 //! repeat-placement memory, no wire continuation, no shape anchor.
 //!
@@ -11,11 +11,8 @@
 //! may instead be a pin reference, `R1.2`, which is the pin's tip on the sheet
 //! the edit targets, on or off the grid (#2199). What the operands do not name
 //! comes from the project defaults, never from the person's pre-placement form
-//! (#2326). The wire draw mode is tool
-//! state and bends a run as it does a click run; a wire or bus that is still
-//! diagonal after the bend is refused. Wires
-//! and buses are checked before they land and answer with a report
-//! (`wire_runs`); the core runs their commands too, through `row_edit`.
+//! (#2326). A wire or bus run bends by its `corner`; left out, `wire_runs`
+//! fills in the window's draw mode.
 
 use iced::Task;
 use signex_engine::{Command, EngineNotice, StepOrigin};
@@ -24,9 +21,9 @@ use signex_types::schematic::Point;
 use super::{CommandArgs, CommandOutcome, OperandValue, Ran};
 use crate::app::Signex;
 use crate::app::core::call_context::CallContext;
+use crate::app::core::event::Notice;
 use crate::app::mutation_gateway::MutationOutcome;
-use crate::app::projector::{RefreshScope, log_notice};
-use crate::app::state::DocumentState;
+use crate::app::projector::{RefreshScope, log_notice, log_notices};
 pub(crate) use crate::app::state::commands::RunShown;
 use crate::app::state::sheet_change::{CommandsRun, LandedStep, OneCommand, StepEnd};
 use crate::extension::EditKind;
@@ -127,6 +124,8 @@ pub(crate) struct CallStep {
     pub call: CallContext,
     pub transport: StepOrigin,
     pub label: String,
+    /// Said before the step's own line; not when the run changed nothing.
+    pub notices: Vec<Notice>,
 }
 
 /// What a run left: what the handler kept, what the engine said, and whether
@@ -225,6 +224,7 @@ pub(crate) fn run_on_target<T>(
         return Err(reason);
     }
     let recorded = app.sheet_edit_to_record(&commands);
+    let asked_nothing = commands.is_empty();
     let failure = shown.failure;
     let (run, end) = match &step {
         Some(OwnStep::Request(CallStep {
@@ -244,8 +244,13 @@ pub(crate) fn run_on_target<T>(
     if changed && let Some(commands) = recorded {
         app.note_sheet_edit(commands);
     }
-    if let (Some(OwnStep::Request(step)), Some(landed)) = (step, landed_step) {
-        super::agent_edits::show_landed_step(app, landed, step.label);
+    if let Some(OwnStep::Request(step)) = step {
+        if changed || asked_nothing {
+            log_notices(&app.ui_state.i18n, &step.notices);
+        }
+        if let Some(landed) = landed_step {
+            super::agent_edits::show_landed_step(app, landed, step.label);
+        }
     }
     Ok(Landed {
         kept,
@@ -285,17 +290,6 @@ pub(super) fn show_run(
     Ok((run.notices, landed))
 }
 
-/// `place_wire` / `draw_wire start=x,y end=x,y`: one click-to-click run, bent
-/// by the current draw mode as a click run is.
-pub(super) fn wire(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| run_segment(app, args, false))
-}
-
-/// `place_bus` / `draw_bus start=x,y end=x,y`: as [`wire`], for a bus.
-pub(super) fn bus(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| run_segment(app, args, true))
-}
-
 pub(super) fn text(args: &CommandArgs, name: &str) -> Result<String, String> {
     match args.operand(name) {
         Some(OperandValue::Text(value)) => Ok(value.clone()),
@@ -313,49 +307,4 @@ impl Signex {
 fn grid_point(app: &Signex, args: &CommandArgs, name: &str) -> Result<Point, String> {
     app.document_state
         .grid_point(&app.call_context(()), &args.operands.values, name)
-}
-
-fn run_segment(
-    app: &mut Signex,
-    args: &CommandArgs,
-    is_bus: bool,
-) -> Result<CommandOutcome, String> {
-    // A bus connects to buses, bus entries and labels, never to a pin.
-    if is_bus
-        && ["start", "end"]
-            .iter()
-            .any(|name| matches!(args.operand(name), Some(OperandValue::PinRef { .. })))
-    {
-        return Err(
-            "a bus does not connect to pins; give `start` and `end` as coordinates".to_string(),
-        );
-    }
-    // A wire also pulls onto a nearby pin end, wire end or junction on
-    // the sheet the edit targets (`snap_wire_on_edit_sheet`); a bus only
-    // snaps to that sheet's grid.
-    let snap = if is_bus {
-        DocumentState::snap_to_edit_sheet_grid
-    } else {
-        DocumentState::snap_wire_on_edit_sheet
-    };
-    let (start, end) = (
-        app.document_state.point_where_a_click_lands(
-            &app.call_context(()),
-            &args.operands.values,
-            "start",
-            snap,
-        )?,
-        app.document_state.point_where_a_click_lands(
-            &app.call_context(()),
-            &args.operands.values,
-            "end",
-            snap,
-        )?,
-    );
-    // A zero-length segment places nothing; say so rather than report
-    // a run.
-    if start == end {
-        return Err("`start` and `end` are the same point".to_string());
-    }
-    app.run_segment_operands(args, start, end, is_bus)
 }

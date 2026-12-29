@@ -14,7 +14,7 @@ use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::pin_junction_repair::tests::sheet_with_bare_tap;
-use crate::diagnostics::logged_count;
+use crate::diagnostics::{entries_since, logged_count, newest_entry_id};
 use crate::keymap::AppCommandId;
 
 fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
@@ -64,6 +64,33 @@ fn repair_adds_the_dots_on_the_named_sheet() {
     let engine = app.document_state.engines.get_mut(&bare).expect("open");
     engine.undo().expect("undo");
     assert_eq!(junctions(&app), 0, "one undo step");
+}
+
+/// A request that is an undo step of its own: what it did is in Messages
+/// before the step's line.
+#[test]
+fn a_requests_result_is_said_before_its_undo_group() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["bare.snxsch"]);
+    let bare = dir.path().join("bare.snxsch");
+    add_sheet_with(&mut app, &bare, sheet_with_bare_tap());
+    app.document_state.mark_document_clean(&bare);
+    app.agent.serving = true;
+    let mark = newest_entry_id();
+    let document = format!("document={}", bare.display());
+
+    let answer = answered(run(&mut app, "repair_pin_junctions", &[&document]));
+
+    assert_eq!(answer["added"], 1);
+    let lines: Vec<String> = (entries_since(mark).entries.into_iter())
+        .map(|entry| entry.message)
+        .collect();
+    let place = |part: &str| lines.iter().position(|line| line.contains(part));
+    let (said, step) = (
+        place("Added 1 pin junction(s)"),
+        place("Command client: repair_pin_junctions on bare.snxsch"),
+    );
+    assert!(said.is_some() && said < step, "{lines:?}");
 }
 
 /// An outline from (10, 20) to (60, 50), origin at the model's zero.

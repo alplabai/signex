@@ -13,6 +13,8 @@ use crate::app::state::document_kinds::{
     agent_steps_at, document_kind_at, document_kind_shown, in_reverse_order, step_histories,
 };
 use crate::app::{FileMsg, Message, Signex};
+#[cfg(unix)]
+use crate::diagnostics::{DiagnosticLevel, entries_since, newest_entry_id};
 use crate::io_ports::HeadlessAnswers;
 use crate::keymap::AppCommandId;
 use crate::library::messages::{LibraryMessage, PrimitiveEdit};

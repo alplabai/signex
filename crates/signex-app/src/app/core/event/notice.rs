@@ -7,10 +7,6 @@ use signex_i18n_ids::{Arg, Translatable, ids};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NoticeLevel {
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the first plan that says such a line (#2326)")
-    )]
     Info,
     Warning,
     Error,

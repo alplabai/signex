@@ -15,6 +15,7 @@ use super::document_operands::named;
 use super::operand_handlers::refused;
 use super::placement_operands::{CallStep, OwnStep, Planned, RunShown, run_click, run_on_target};
 use super::timing_operands::lands_timing_drafts_first;
+use super::wire_runs::with_corner;
 use super::{CommandArgs, CommandOutcome, OperandHandler, Ran};
 use crate::app::Signex;
 use crate::app::document::DocumentKey;
@@ -57,6 +58,7 @@ pub(super) fn run_core(
     args: &CommandArgs,
     own_step: Option<(StepOrigin, String)>,
 ) -> Ran {
+    let args = &*with_corner(app, command, args);
     let target = named(app, args);
     let sheet = command_sheet(app, args, &target);
     if let Some(sheet) = &sheet {
@@ -98,7 +100,14 @@ fn plan_and_run(
     args: &CommandArgs,
     own_step: Option<(StepOrigin, String)>,
 ) -> Ran {
-    let planned = handler(&app.document_state, call, &args.operands.values);
+    let values = &args.operands.values;
+    // The shared checks read the sheet edits go to.
+    let named_sheet =
+        (args.operand("document")).and_then(|_| command_sheet(app, args, &call.target));
+    let planned = match &named_sheet {
+        Some(sheet) => app.on_edit_target(sheet, |app| handler(&app.document_state, call, values)),
+        None => handler(&app.document_state, call, values),
+    };
     if matches!(planned, Err(PlanRefusal::DiagramNotOpen(_)))
         && let Some(waiting) = app.open_diagram_first(command.as_str(), args)
     {
@@ -157,7 +166,7 @@ fn run_sheet(
         answer,
         shown,
         asked,
-        notices,
+        mut notices,
     } = plan;
     let has_commands = !commands.is_empty();
     let step = own_step.map(|(transport, label)| {
@@ -165,6 +174,7 @@ fn run_sheet(
             call: app.call_context(sheet.clone()),
             transport,
             label,
+            notices: std::mem::take(&mut notices),
         })
     });
     let work = work(commands, step);
