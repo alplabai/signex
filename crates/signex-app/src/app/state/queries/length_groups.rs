@@ -9,14 +9,14 @@ use serde_json::{Value, json};
 use signex_engine::pcb::length_match::{self, GroupReport};
 use signex_types::pcb::PcbBoard;
 
-use super::{CallContext, DocumentState, OperandValues, QueryAnswer};
+use super::{CallContext, DocumentState, OperandValues};
 
 /// Every group with its members' routed lengths against the band.
 pub(crate) fn length_matching(
     docs: &DocumentState,
     call: &CallContext<()>,
     operands: &OperandValues,
-) -> QueryAnswer {
+) -> Result<Value, String> {
     let path = docs.named_output_board(call, operands.get("document"))?;
     let board = docs.pcb_board(&path).ok_or("the board is not open")?;
     Ok(groups_answer(&path, board, None))

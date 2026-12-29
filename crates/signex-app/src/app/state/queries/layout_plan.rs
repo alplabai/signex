@@ -55,7 +55,7 @@ fn plan_answer(docs: &DocumentState, path: &Path) -> QueryAnswer {
         .ok_or_else(|| format!("no PCB is open at {}", path.display()))?;
     let requirements = requirement_ids(docs, path);
     let net_classes = plan_net_classes(docs, path);
-    Ok(plan_answer_of(path, engine, net_classes, &requirements))
+    Ok(plan_answer_of(path, engine, net_classes, &requirements).into())
 }
 
 /// The plan of the board at `path`, its revision and what the plan names

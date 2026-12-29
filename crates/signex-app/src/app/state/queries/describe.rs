@@ -14,5 +14,5 @@ pub(super) fn describe(
     let id = text(operands, "command").unwrap_or_default();
     let command = metadata_for_str(id)
         .ok_or_else(|| format!("unknown command `{id}`{}", did_you_mean(id)))?;
-    reply_data(&reply::describe(command))
+    Ok(reply_data(&reply::describe(command))?.into())
 }

@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 
 use serde_json::Value;
+use signex_i18n_ids::Translatable;
 
 use super::DocumentState;
 use crate::app::core::call_context::CallContext;
@@ -32,40 +33,120 @@ pub(crate) use elements::placements_of;
 pub(crate) use layout_plan::{plan_answer_of, plan_input, plan_net_classes, requirement_ids};
 pub(crate) use length_groups::{groups_answer, length_matching};
 
-/// What a query answers: its data, or why it has none. The reason is English
-/// without a catalog id yet (#2644).
-pub(crate) type QueryAnswer = Result<Value, String>;
+/// What a query answers: its data, or why it has none.
+pub(crate) type QueryAnswer = Result<QueryData, QueryRefusal>;
 
-/// Answers one query from its operands.
-pub(crate) type CoreQuery = fn(&DocumentState, &CallContext<()>, &OperandValues) -> QueryAnswer;
+/// The data of an answer.
+#[derive(Debug, PartialEq)]
+pub(crate) struct QueryData {
+    pub(crate) data: Value,
+    /// The catalog texts inside `data`, each with the JSON pointer of the
+    /// slot it goes to, which `data` holds as `null`. The router writes them.
+    pub(crate) texts: Vec<(String, Translatable)>,
+}
+
+impl From<Value> for QueryData {
+    fn from(data: Value) -> Self {
+        Self {
+            data,
+            texts: Vec::new(),
+        }
+    }
+}
+
+/// Why a query has no answer.
+#[derive(Debug, PartialEq)]
+pub(crate) enum QueryRefusal {
+    /// English without a catalog id yet (#2644).
+    Text(String),
+    Named(Translatable),
+    /// The block diagram named is not open. The router reads it first where
+    /// it can, and the query is asked again.
+    DiagramNotOpen(Translatable),
+}
+
+impl From<String> for QueryRefusal {
+    fn from(reason: String) -> Self {
+        Self::Text(reason)
+    }
+}
+
+impl From<&str> for QueryRefusal {
+    fn from(reason: &str) -> Self {
+        Self::Text(reason.to_string())
+    }
+}
+
+/// Answers one query from its operands. Who may ask was settled before the
+/// call (`command/request`).
+type QueryHandler = fn(&DocumentState, &CallContext<()>, &OperandValues) -> QueryAnswer;
+
+/// One query of the core.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CoreQuery {
+    pub(crate) answer: QueryHandler,
+    /// Whether the router reads the heads of referenced files that were never
+    /// read once it answered, so the next answer names them.
+    pub(crate) reads_heads: bool,
+}
+
+impl CoreQuery {
+    /// A query that starts no work.
+    pub(crate) const fn new(answer: QueryHandler) -> Self {
+        Self {
+            answer,
+            reads_heads: false,
+        }
+    }
+
+    /// A query whose answer is followed by the read of missing heads.
+    pub(crate) const fn reading_heads(answer: QueryHandler) -> Self {
+        Self {
+            answer,
+            reads_heads: true,
+        }
+    }
+}
 
 /// The queries of the core, by id.
 pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[
-    ("describe", describe::describe),
-    ("list_documents", documents::list_documents),
-    ("resolve", find::resolve_id),
-    ("find_items", find::find_items),
-    ("query_pins", pins::query_pins),
-    ("query_net_ties", net_ties::query_net_ties),
-    ("query_board_nets", board_nets::query_board_nets),
-    ("find_similar_items", similar_items::find_similar_items),
-    ("board_panel", board_panel::board_panel),
-    ("layout_plan_get", layout_plan::layout_plan_get),
+    ("describe", CoreQuery::reading_heads(describe::describe)),
+    (
+        "list_documents",
+        CoreQuery::reading_heads(documents::list_documents),
+    ),
+    ("resolve", CoreQuery::reading_heads(find::resolve_id)),
+    ("find_items", CoreQuery::reading_heads(find::find_items)),
+    ("query_pins", CoreQuery::reading_heads(pins::query_pins)),
+    (
+        "query_net_ties",
+        CoreQuery::reading_heads(net_ties::query_net_ties),
+    ),
+    (
+        "query_board_nets",
+        CoreQuery::reading_heads(board_nets::query_board_nets),
+    ),
+    (
+        "find_similar_items",
+        CoreQuery::reading_heads(similar_items::find_similar_items),
+    ),
+    (
+        "board_panel",
+        CoreQuery::reading_heads(board_panel::board_panel),
+    ),
+    (
+        "layout_plan_get",
+        CoreQuery::reading_heads(layout_plan::layout_plan_get),
+    ),
 ];
 
-impl DocumentState {
-    /// The answer of the query `id`; `None` when the core has no such query.
-    /// Who may ask was settled before the call (`command/request`).
-    pub(crate) fn query(
-        &self,
-        id: &str,
-        call: &CallContext<()>,
-        operands: &OperandValues,
-    ) -> Option<QueryAnswer> {
-        let (_, answer) = CORE_QUERIES.iter().find(|(query, _)| *query == id)?;
-        Some(answer(self, call, operands))
-    }
+/// The query `id`; `None` when the core has no such query.
+pub(crate) fn core_query(id: &str) -> Option<CoreQuery> {
+    let (_, query) = CORE_QUERIES.iter().find(|(query, _)| *query == id)?;
+    Some(*query)
+}
 
+impl DocumentState {
     /// The document the required `document` operand names.
     pub(crate) fn document_operand(
         &self,

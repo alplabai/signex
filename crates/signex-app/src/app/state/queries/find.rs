@@ -96,11 +96,13 @@ pub(super) fn resolve_id(
         .iter()
         .find(|e| e.id.map(|id| id.as_uuid()) == Some(uuid))
     {
-        return Ok(json!({ "found": true, "what": "document", "document": entry.to_json() }));
+        return Ok(
+            json!({ "found": true, "what": "document", "document": entry.to_json() }).into(),
+        );
     }
     let (located, _) = located_elements(docs, call, |_| true);
     let Some(hit) = located.iter().find(|l| l.element.id == uuid) else {
-        return Ok(json!({ "found": false, "what": "unknown", "id": uuid.to_string() }));
+        return Ok(json!({ "found": false, "what": "unknown", "id": uuid.to_string() }).into());
     };
     let mut element = hit.to_json(docs);
     // A wire has no name of its own: the net it is on does.
@@ -112,7 +114,7 @@ pub(super) fn resolve_id(
     {
         map.insert("net".into(), json!(net));
     }
-    Ok(json!({ "found": true, "what": "element", "element": element }))
+    Ok(json!({ "found": true, "what": "element", "element": element }).into())
 }
 
 /// `find_items`: documents by `kind`, `project`, `name`, `dirty`; elements by
@@ -156,7 +158,7 @@ pub(super) fn find_items(
         .iter()
         .filter_map(|e| e.path.as_ref().map(|p| p.display().to_string()))
         .collect();
-    Ok(json!({ "count": hits.len(), "elements": hits, "not_loaded": not_loaded }))
+    Ok(json!({ "count": hits.len(), "elements": hits, "not_loaded": not_loaded }).into())
 }
 
 /// For each loaded sheet in `located`, the element ids on the net `net`.
@@ -192,5 +194,5 @@ fn find_documents(
         .filter(|entry| filter.matches(entry))
         .map(DocumentEntry::to_json)
         .collect();
-    Ok(json!({ "count": documents.len(), "documents": documents }))
+    Ok(json!({ "count": documents.len(), "documents": documents }).into())
 }
