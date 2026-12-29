@@ -35,7 +35,7 @@ drc-note-filled-drawing-not-checked = DRC: the area of { $count ->
 } on { $layer } was not checked
 # Board strings in a TrueType font (#4383) whose glyphs are not worked out,
 # so what they print as was not checked. $count is digits.
-drc-note-strings-not-checked = DRC: board strings in a TrueType font were not checked ({ $count }): the project's fonts are not read yet, or the outlines are not drawn yet. Run the check again.
+drc-note-strings-not-checked = DRC: board strings in a TrueType font were not checked ({ $count }): their outlines are not drawn yet.
 # A footprint that still has a stock land drawn mirrored before 0.0.2
 # (#4244): a caution, the run stays clean. $land is the land's name.
 drc-note-stale-stock-land = DRC: footprint { $designator } { drc-note-stale-stock-land-detail }

@@ -290,6 +290,7 @@ fn an_unchecked_board_edge_is_said_and_never_shown_clean() {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
     };
     assert!(!report.is_clean());
@@ -338,6 +339,7 @@ fn a_failed_fill_is_an_item_not_checked_and_never_shown_clean() {
         }],
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
     };
     assert!(!report.is_clean());
@@ -386,6 +388,7 @@ fn an_old_mirrored_stock_land_is_a_notice_and_never_shown_clean() {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: vec![signex_drc::StaleStockLand {
             footprint: Uuid::from_u128(0x4244),
             designator: "Q1".into(),
@@ -442,6 +445,7 @@ fn a_rule_note_not_checked_is_a_notice_and_never_shown_clean() {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
     };
     assert!(drc.finish(
@@ -494,6 +498,7 @@ fn one_skipped_rule_is_one_gap_and_one_notice() {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
     };
     assert!(drc.finish(
@@ -539,6 +544,7 @@ fn a_run_without_rule_gaps_is_still_shown_clean() {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
     };
     assert!(drc.finish(

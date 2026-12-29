@@ -345,6 +345,7 @@ fn findings_that_name_no_item_are_keyed_by_their_message() {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
     };
     let empty = board(vec![], vec![], vec![]);
