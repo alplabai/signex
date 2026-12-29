@@ -88,12 +88,44 @@ fn font_of(tables: &[([u8; 4], Vec<u8>)]) -> Vec<u8> {
     font
 }
 
-/// A face with `glyphs` as its glyph descriptions, records sorted by tag.
-fn face_bytes(glyphs: &[Vec<u8>]) -> Vec<u8> {
+/// The tables of a face with `glyphs` as its glyph descriptions, records
+/// sorted by tag.
+fn face_tables(glyphs: &[Vec<u8>]) -> Vec<([u8; 4], Vec<u8>)> {
     let (glyf, loca) = glyf_loca(glyphs);
     let mut tables = base_tables(glyphs.len());
     tables.insert(0, (*b"glyf", glyf));
     tables.insert(3, (*b"loca", loca));
+    tables
+}
+
+/// A face with `glyphs` as its glyph descriptions and no character map.
+fn face_bytes(glyphs: &[Vec<u8>]) -> Vec<u8> {
+    font_of(&face_tables(glyphs))
+}
+
+/// A cmap table mapping only 'A', to glyph `id`: one Windows Unicode BMP
+/// subtable of format 4.
+fn cmap_of_a(id: u16) -> ([u8; 4], Vec<u8>) {
+    // Version, one record: platform 3, encoding 1, subtable at byte 12.
+    let header: [u16; 6] = [0, 1, 3, 1, 0, 12];
+    // Format, length, language, segCountX2, searchRange, entrySelector,
+    // rangeShift.
+    let format4: [u16; 7] = [4, 32, 0, 4, 4, 1, 0];
+    // End codes, the pad, start codes, id deltas, id range offsets; the
+    // last segment is the 0xFFFF terminator.
+    let delta = id.wrapping_sub(0x41);
+    let segments: [u16; 9] = [0x41, 0xFFFF, 0, 0x41, 0xFFFF, delta, 1, 0, 0];
+    let words = header.iter().chain(&format4).chain(&segments);
+    (
+        *b"cmap",
+        words.flat_map(|word| word.to_be_bytes()).collect(),
+    )
+}
+
+/// [`face_bytes`] whose 'A' is glyph `id`, so a drawn "A" reaches it.
+fn face_bytes_with_a(glyphs: &[Vec<u8>], id: u16) -> Vec<u8> {
+    let mut tables = face_tables(glyphs);
+    tables.insert(0, cmap_of_a(id));
     font_of(&tables)
 }
 
@@ -128,10 +160,11 @@ fn records_are_read_as_the_reader_reads_them() {
     assert_eq!(glyphs.parts(GlyphId(0), 64), Some(3));
 }
 
-/// Glyph 0 names itself twice: followed down, it doubles at every level.
+/// Glyphs 0 and 1 each name themselves twice: followed down, they double
+/// at every level. "A" is glyph 1.
 #[test]
 fn a_glyph_that_names_itself_is_refused_not_followed() {
-    let bytes = face_bytes(&[composite(&[0, 0])]);
+    let bytes = face_bytes_with_a(&[composite(&[0, 0]), composite(&[1, 1])], 1);
     let face = Face::parse(&bytes, 0).expect("the built face parses");
     let glyphs = Glyphs::of(&face).expect("TrueType outlines");
     assert_eq!(glyphs.parts(GlyphId(0), 64), None);
@@ -144,9 +177,9 @@ fn a_glyph_that_names_itself_is_refused_not_followed() {
 #[test]
 fn the_count_reads_the_table_the_reader_reads() {
     let (benign, _) = glyf_loca(&[empty_simple()]);
-    let (hostile, loca) = glyf_loca(&[composite(&[0, 0])]);
-    let mut tables = vec![(*b"glyf", benign), (*b"glyf", hostile)];
-    tables.extend(base_tables(1));
+    let (hostile, loca) = glyf_loca(&[empty_simple(), composite(&[1, 1])]);
+    let mut tables = vec![cmap_of_a(1), (*b"glyf", benign), (*b"glyf", hostile)];
+    tables.extend(base_tables(2));
     tables.push((*b"loca", loca));
     let bytes = font_of(&tables);
     let drawn = draw_glyphs(&bytes, 0, source("A"));
@@ -159,7 +192,8 @@ fn the_count_reads_the_table_the_reader_reads() {
 fn a_glyph_is_charged_its_declared_points_before_it_is_walked() {
     let mut simple = vec![0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
     simple.extend_from_slice(&59_999u16.to_be_bytes());
-    let bytes = face_bytes(&[composite(&[1, 1]), simple]);
+    // "A" is glyph 1: its 60 001 is over the drawing budget by itself.
+    let bytes = face_bytes_with_a(&[composite(&[1, 1]), simple], 1);
     let face = Face::parse(&bytes, 0).expect("the built face parses");
     let glyphs = Glyphs::of(&face).expect("TrueType outlines");
     assert_eq!(glyphs.cost(GlyphId(1), usize::MAX), Some(60_001));
