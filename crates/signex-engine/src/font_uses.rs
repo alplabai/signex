@@ -53,8 +53,9 @@ fn text_use<'a>(
 /// Every drawn text of `sheet` that asks for a family, in sheet order:
 /// labels, text notes, the shown reference and value of each symbol (a
 /// symbol with no stored text property still draws a non-empty field in the
-/// sheet default), its shown parameter texts (selecting one selects the part)
-/// and the sheet symbols' names, which use the sheet default.
+/// sheet default), its shown parameter texts (selecting one selects the part),
+/// each sheet symbol's name (its own family, else the sheet default) and the
+/// file names and sheet entries that name a family of their own (#4400).
 /// A text that asks for nothing draws in the bundled default and is left out.
 pub fn text_uses(sheet: &SchematicSheet) -> Vec<TextUse<'_>> {
     let document = sheet.font_family.as_deref();
