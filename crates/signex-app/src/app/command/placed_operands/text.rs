@@ -7,7 +7,9 @@
 
 use serde_json::json;
 use signex_engine::TextTarget;
-use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind, TextStyle};
+use signex_types::schematic::{
+    SchematicSheet, SelectedItem, SelectedKind, TextNoteFormat, TextStyle,
+};
 
 use super::super::placement_operands::{run_edit, text};
 use super::super::{CommandArgs, CommandOutcome, OperandValue};
@@ -183,8 +185,29 @@ fn set_object_text_body(
     answer["text"] = json!({ "field": field_word(target), "value": stored });
     if style.is_some() {
         answer["text"]["style"] = stored_style_json(app, target);
+        say_style_not_drawn(app, target, &mut answer);
     }
     Ok(answer)
+}
+
+/// A rich (Typst) note draws its own markup, so a bold or italic stored on
+/// it shows only when it is drawn as plain text: the answer says so rather
+/// than let a client think the note is drawn bold (#4403 review).
+fn say_style_not_drawn(app: &Signex, target: TextTarget, answer: &mut serde_json::Value) {
+    let TextTarget::TextNote(id) = target else {
+        return;
+    };
+    let rich = (app.document_state.edit_engine()).is_some_and(|engine| {
+        (engine.document().text_notes.iter())
+            .any(|note| note.uuid == id && note.format == TextNoteFormat::Typst)
+    });
+    if rich {
+        answer["text"]["style_drawn"] = json!(false);
+        answer["text"]["style_why"] = json!(
+            "a rich note is drawn from its own markup; its bold and italic show only \
+             when it is drawn as plain text"
+        );
+    }
 }
 
 /// The style the `bold` / `italic` operands give the text `target` on
@@ -241,6 +264,7 @@ fn set_text_style_only(
         "field": field_word(target),
         "style": stored_style_json(app, target),
     });
+    say_style_not_drawn(app, target, &mut answer);
     Ok(CommandOutcome::Answered(answer))
 }
 

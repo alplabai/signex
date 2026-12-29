@@ -1312,7 +1312,10 @@ text. With either and no `value`, only the style is set and the text is
 kept; the answer's `"text"` is then `{"field", "style"}`, and with a `value`
 it gains `"style"`: `{"bold", "italic"}` as stored. A part whose designator
 or value has no stored text of its own is refused. As the font family, the
-style stays open on a locked label or text note.
+style stays open on a locked label or text note. A rich (Typst) note is
+drawn from its own markup, so its stored style shows only when it is drawn
+as plain text: its answer's `"text"` also has `"style_drawn": false` and a
+`"style_why"` line.
 
 A sheet symbol's `field=name` or `field=file_name`, and a sheet entry's
 `field=text`, take their font only (#4400): `[font=..]` (empty: the sheet's

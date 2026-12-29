@@ -367,6 +367,34 @@ fn a_value_and_a_style_go_in_one_undo_step() {
     );
 }
 
+/// #4403 review: bold on a rich (Typst) note is stored, but the answer says
+/// it is not drawn, since the note draws its own markup. A plain note's
+/// answer says nothing of the kind.
+#[test]
+fn bold_on_a_rich_note_is_answered_as_not_drawn() {
+    use signex_types::schematic::TextNoteFormat;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut rich = sheet();
+    rich.text_notes[0].format = TextNoteFormat::Typst;
+    let mut app = app_with(dir.path(), rich);
+    let note = format!("id={}", id(NOTE));
+    let answer = answered(run(
+        &mut app,
+        &[note.clone(), "field=text".into(), "bold=true".into()],
+    ));
+    assert!(doc(&app).text_notes[0].style.bold, "stored");
+    assert_eq!(answer["text"]["style_drawn"], false, "{answer}");
+    assert!(answer["text"]["style_why"].is_string(), "{answer}");
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), sheet());
+    let answer = answered(run(
+        &mut app,
+        &[note, "field=text".into(), "bold=true".into()],
+    ));
+    assert!(answer["text"].get("style_drawn").is_none(), "{answer}");
+}
+
 /// A part whose designator has no stored text of its own has nowhere to keep
 /// a style: refused with the reason, nothing changed. A locked label still
 /// takes one, as it takes a font family.
