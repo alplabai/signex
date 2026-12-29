@@ -122,6 +122,14 @@ fn report_missing_fonts(app: &mut Signex, path: &Path) {
     let Some(engine) = app.document_state.engines.get(path) else {
         return;
     };
+    let unheld = (app.document_view.missing_fonts).claim_unheld_bold(
+        &scope,
+        engine.document(),
+        crate::fonts::measure::held_bold_weight,
+    );
+    for family in &unheld {
+        log_unheld_bold(app, family);
+    }
     let families = (app.document_view.missing_fonts).claim(&scope, engine.document(), catalog);
     if families.is_empty() {
         return;
@@ -137,6 +145,18 @@ fn report_missing_fonts(app: &mut Signex, path: &Path) {
     for missing in &families {
         app.log_missing_font(path, missing);
     }
+}
+
+/// Say once that `unheld`'s bold text draws in a lighter weight of its own
+/// family (#4403 review).
+fn log_unheld_bold(app: &Signex, unheld: &crate::fonts::unheld_bold::UnheldBold) {
+    let message = t!(
+        &app.ui_state.i18n,
+        ids::PROJECT_FONTS_NO_BOLD_FACE,
+        "family" => unheld.family.as_str(),
+        "weight" => u32::from(unheld.weight)
+    );
+    crate::diagnostics::log_worded_warning(message.into_string());
 }
 
 fn font_scope(app: &Signex, path: &Path) -> String {

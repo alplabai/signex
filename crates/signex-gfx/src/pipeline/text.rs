@@ -343,9 +343,11 @@ fn stage_text(
         return None;
     }
     let metrics = cryoglyph::Metrics::new(font_px, line_height_px);
-    let attrs = attrs_for_item(text, family);
     let key = ShapedKey::new(text, family, font_px, line_height_px, SHEET_TEXT_WRAP_PX);
+    // The held weight is looked up on a cache miss only: the cache is
+    // cleared whenever the font database gains a face.
     let buffer = shaped.get_or_shape(font_system, key, |font_system| {
+        let attrs = super::held_weight::held_attrs(font_system.db(), text, family);
         shaped_sheet_text(font_system, text, metrics, &attrs)
     });
 

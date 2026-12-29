@@ -570,6 +570,8 @@ define_ids! {
     // One missing-font notice per family across the project, and a Replace
     // across it that changed nothing (#3401 Q1, Q6)
     PROJECT_FONTS_MISSING_NOTICE = "project-fonts-missing-notice";
+    // A family whose bold text draws in a lighter weight it holds (#4403)
+    PROJECT_FONTS_NO_BOLD_FACE = "project-fonts-no-bold-face";
     PROJECT_FONTS_NO_TEXTS_IN_PROJECT = "project-fonts-no-texts-in-project";
     PROJECT_FONTS_REPLACE_REFUSED = "project-fonts-replace-refused";
     PROJECT_FONTS_REPLACE_WHY_STALE = "project-fonts-replace-why-stale";

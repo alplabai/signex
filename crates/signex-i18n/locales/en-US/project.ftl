@@ -847,6 +847,10 @@ project-fonts-missing-notice = Font “{ $family }” is missing: it is not inst
    *[other] are
 } drawn with { $standin } until it is found; the files keep the name, and PDF and SVG export use { $standin } too.
 
+## Bold text in a family that has no bold face draws in the family's weight
+## nearest bold, $weight (100 to 900), so it keeps its typeface (#4403).
+project-fonts-no-bold-face = Font “{ $family }” has no bold face: its bold text is drawn in the family's weight { $weight }, so it looks lighter than bold. Add a bold file of { $family } to the project's fonts to draw it bold.
+
 ## A Replace that changed nothing, and why. $why is one of the lines below;
 ## $path is a sheet, or the system's reason when the sheets could not be read.
 project-fonts-no-texts-in-project = No text in the project uses { $family } now

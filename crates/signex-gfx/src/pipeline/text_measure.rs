@@ -4,10 +4,10 @@
 //! Selection boxes and label flags are sized in the app, but the text inside
 //! them is shaped in whatever family the document names. A proportional face
 //! is not `chars x advance`, so the width has to come from the shaper: this
-//! runs the pipeline's own `shaped_buffer` / `attrs_for_item` for the
+//! runs the pipeline's own `shaped_buffer` / `held_attrs` for the
 //! family and reads the laid-out width.
 
-use super::text::{attrs_for_item, measure_text_bounds_px, shaped_buffer};
+use super::text::{measure_text_bounds_px, shaped_buffer};
 use crate::primitive::text::TextItem;
 
 /// Size the measurement shapes at. Widths scale linearly with size, so this
@@ -63,13 +63,21 @@ impl TextMeasurer {
         })?
     }
 
+    /// The weight a bold text in `family` draws in: the family's face
+    /// nearest bold (#4403 review). `None` when no face of `family` is held.
+    pub fn held_bold_weight(&self, family: &str, italic: bool) -> Option<u16> {
+        let bold = cryoglyph::fontdb::Weight::BOLD;
+        super::held_weight::held_weight(self.font_system.db(), family, italic, bold)
+            .map(|weight| weight.0)
+    }
+
     /// Width of `text` in em, single line, shaped in `family`.
     pub fn advance_em(&mut self, text: &str, family: &str) -> f32 {
         self.advance_em_styled(text, family, false, false)
     }
 
     /// [`Self::advance_em`] in the bold and/or italic cut, the face
-    /// `attrs_for_item` draws such text in.
+    /// `held_attrs` draws such text in.
     pub fn advance_em_styled(&mut self, text: &str, family: &str, bold: bool, italic: bool) -> f32 {
         let item = TextItem {
             content: text.to_string(),
@@ -78,7 +86,7 @@ impl TextMeasurer {
             italic,
             ..Default::default()
         };
-        let attrs = attrs_for_item(&item, family);
+        let attrs = super::held_weight::held_attrs(self.font_system.db(), &item, family);
         let metrics = cryoglyph::Metrics::new(PROBE_PX, PROBE_PX * 1.2);
         let buffer = shaped_buffer(
             &mut self.font_system,
@@ -149,6 +157,35 @@ mod tests {
         let regular = m.advance_em("Bold body text", "Roboto");
         let bold = m.advance_em_styled("Bold body text", "Roboto", true, false);
         assert!(bold > regular + 0.02, "{regular} em vs {bold} em");
+    }
+
+    /// #4403 review: bold in a family with no bold face stays in the family,
+    /// in its nearest weight, with the machine's fonts loaded and any
+    /// installed copy of the family removed, so a system bold cannot stand
+    /// in. In a monospace family eight `i` and eight `W` are equally wide.
+    #[test]
+    fn bold_in_a_family_with_no_bold_face_stays_in_the_family() {
+        let mut m = TextMeasurer::new(&[], true);
+        let named = |face: &cryoglyph::fontdb::FaceInfo| {
+            (face.families.iter()).any(|(name, _)| name.eq_ignore_ascii_case("JetBrains Mono"))
+        };
+        let installed: Vec<_> = (m.font_system.db().faces())
+            .filter(|face| named(face))
+            .map(|face| face.id)
+            .collect();
+        for id in installed {
+            m.font_system.db_mut().remove_face(id);
+        }
+        for font in [
+            &include_bytes!("../../../signex-app/assets/fonts/JetBrainsMono-Regular.ttf")[..],
+            &include_bytes!("../../../signex-app/assets/fonts/JetBrainsMono-Medium.ttf")[..],
+        ] {
+            m.add_font(std::sync::Arc::new(font.to_vec()));
+        }
+        assert_eq!(m.held_bold_weight("JetBrains Mono", false), Some(500));
+        let narrow = m.advance_em_styled("iiiiiiii", "JetBrains Mono", true, false);
+        let wide = m.advance_em_styled("WWWWWWWW", "JetBrains Mono", true, false);
+        assert!((narrow - wide).abs() < 1e-3, "bold: {narrow} vs {wide}");
     }
 
     static SYSTEM: std::sync::OnceLock<std::sync::Mutex<TextMeasurer>> = std::sync::OnceLock::new();

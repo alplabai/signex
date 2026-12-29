@@ -14,6 +14,8 @@ use signex_types::font::FaceStyle;
 
 static MEASURER: OnceLock<Mutex<TextMeasurer>> = OnceLock::new();
 static CAP_HEIGHTS: Mutex<Option<HashMap<String, Option<f32>>>> = Mutex::new(None);
+/// Per (family, italic): the weight a bold text there draws in.
+static HELD_WEIGHTS: Mutex<Option<HashMap<(String, bool), Option<u16>>>> = Mutex::new(None);
 /// Per family, then per text: a hit looks both up by `&str`, no allocation.
 type AdvanceCache = HashMap<String, HashMap<String, f32>>;
 /// One [`AdvanceCache`] per cut, by [`FaceStyle::index`].
@@ -53,6 +55,26 @@ pub fn cap_height_per_em(family: &str) -> Option<f32> {
 /// The face the canvas draws a text in, as the exports pick it too.
 fn resolve_for_export(item: Option<&str>, document: Option<&str>) -> Option<String> {
     super::resolve::resolve_installed(item, document).map(|family| family.to_string())
+}
+
+/// The weight a bold text in `family` draws in: the family's face nearest
+/// bold, from the measurer's font database (#4403 review). `None` before the
+/// measurer exists and for a family with no face there.
+/// Read once per family and slant: the canvas asks for every bold text it
+/// draws.
+pub fn held_bold_weight(family: &str, italic: bool) -> Option<u16> {
+    let measurer = MEASURER.get()?;
+    let mut cache = HELD_WEIGHTS.lock().unwrap_or_else(|e| e.into_inner());
+    let map = cache.get_or_insert_with(HashMap::new);
+    if let Some(&weight) = map.get(&(family.to_string(), italic)) {
+        return weight;
+    }
+    let weight = measurer
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .held_bold_weight(family, italic);
+    map.insert((family.to_string(), italic), weight);
+    weight
 }
 
 /// Whether the measurer exists yet.
@@ -104,6 +126,7 @@ pub fn add_font(bytes: std::sync::Arc<Vec<u8>>) {
         .add_font(bytes);
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *CAP_HEIGHTS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *HELD_WEIGHTS.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 /// The bundled faces only, so tests and headless runs do not depend on the

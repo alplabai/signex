@@ -786,6 +786,7 @@ pub mod project_fonts;
 mod recent;
 pub mod resolve;
 mod routing;
+pub mod unheld_bold;
 mod setup_profiles;
 mod text_size;
 
