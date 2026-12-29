@@ -289,6 +289,7 @@ fn a_board_with_an_opening_that_cannot_be_built_is_refused_and_the_bar_names_it(
         paths: open(&app).paths.clone(),
         tolerance_nm: 10_000,
         by_hand: Vec::new(),
+        faces: Vec::new(),
         edge_rules: Default::default(),
     });
     let Err(CompareFailure::OpeningsUnbuildable { openings, .. }) = &result else {
@@ -791,6 +792,7 @@ fn a_compare_whose_rules_do_not_compile_says_so_in_messages() {
         paths: opened.paths.clone(),
         tolerance_nm: 10_000,
         by_hand: Vec::new(),
+        faces: Vec::new(),
         edge_rules: std::sync::Arc::new(edge_rules),
     });
     assert!(
