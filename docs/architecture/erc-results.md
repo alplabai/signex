@@ -26,6 +26,41 @@ shows (Hakan, #4198):
 An edit in an undocked window changes only that window's markers; the main
 window's markers, Harness rows and ERC row navigation stay on its own sheet.
 
+## Whether ERC was run
+
+An empty list reads as "clean" only when ERC was run for what is in view.
+`ErcRun::was_run_for`, asked through `DocumentState::erc_was_run_here`, is the
+one answer (#4387). The ERC panel, the board's health card and the ERC report
+read it, and an undocked window asks it for its own sheet.
+
+| In view | ERC was run when |
+|---|---|
+| A document of a project | the kept run is of that project (`kept_project`) |
+| A sheet of no project | the kept run read that sheet (`covered_sheets`) |
+| A board or editor tab of no project, or nothing | the kept run is of the project last active, the one Run ERC would run; with no such project, any result is held |
+
+A board or editor tab counts for its own project from the moment it opens
+(`DocumentState::project_of_tab`). A board that opens in front also makes that
+project the active one, as a tab switch does, so Run ERC runs it. An editor tab
+does that only on a tab switch. The Run button of an undocked window's ERC panel
+runs the main window's project (`PanelMsg::runs_in_window`), so a window of
+another project still says not run after it.
+
+The ERC report takes its name, folder, waivers and sheet paths from the project
+this answer is about (`DocumentState::erc_project_in_view`), not from the active
+project. The two differ when a project is opened with a board in front: opening
+it makes it the active project and opens no tab. The report's menu row needs a
+sheet in view, so the report meets this only when the view moves to a board
+while its save dialog is open. Run ERC follows the active project, so until the
+next tab switch it runs the project just opened, and the board still says not
+run after it.
+
+A run of project P also reads the open tabs of project Q, but not the rest of
+Q, so it does not count as a run of Q. Its findings on those tabs stay listed
+in the panel, and P's result stands again when P comes back into view. With no
+run kept, what a live check filed counts for the project of that sheet, or for
+that loose sheet.
+
 ## GUI copies and when they are rebuilt
 
 Three copies stay in the GUI because a view reads them every frame. They are

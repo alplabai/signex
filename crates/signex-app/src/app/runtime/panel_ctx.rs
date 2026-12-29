@@ -595,7 +595,7 @@ impl Signex {
             erc_focus_index: self.ui_state.erc_focus_global_index,
             erc_running: self.document_state.erc.running,
             erc_results_stale: self.erc_results_stale(),
-            erc_ran: !self.document_state.erc.violations_by_path.is_empty(),
+            erc_ran: self.document_state.erc_was_run_here(),
             validation: self.validation_panels_view(),
             diagnostics_level: crate::diagnostics::configured_level_label().to_string(),
             diagnostics: kept_diagnostics,

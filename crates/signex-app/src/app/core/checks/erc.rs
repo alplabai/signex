@@ -3,7 +3,7 @@
 //! core state (#2448, ADR-0006 slice 4b).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::app::core::project_id::ProjectId;
 
@@ -129,6 +129,29 @@ impl ErcRun {
         };
         let shown = |id: ProjectId| id == run || Some(id) == self.run_view;
         is_open(run) && in_view.is_none_or(shown)
+    }
+
+    /// Whether the held results are a result for `sheet` of `project`
+    /// (#4387): only then may an empty list read as clean. `owner` names the
+    /// project of a filed sheet. A kept run counts for its own project and
+    /// for the loose sheets it read; without one, what a live check filed
+    /// counts for the project of its sheet.
+    pub fn was_run_for(
+        &self,
+        project: Option<ProjectId>,
+        sheet: Option<&Path>,
+        owner: impl Fn(&Path) -> Option<ProjectId>,
+    ) -> bool {
+        if self.violations_by_path.is_empty() {
+            return false;
+        }
+        let kept_run = !self.covered_sheets.is_empty();
+        match project {
+            Some(_) if kept_run => self.kept_project == project,
+            Some(_) => (self.violations_by_path.keys()).any(|filed| owner(filed) == project),
+            None if kept_run => sheet.is_none_or(|sheet| self.covered_sheets.contains(sheet)),
+            None => sheet.is_none_or(|sheet| self.violations_by_path.contains_key(sheet)),
+        }
     }
 
     /// Run `generation` ended, with or without an outcome. False when a newer
@@ -375,6 +398,42 @@ mod tests {
         assert!(
             moved(&erc),
             "every Clear, so a copy built before it is refused"
+        );
+    }
+
+    /// #4387: whose results the held ones are, for a kept run of P that also
+    /// read a loose sheet, and for a live check of P's sheet and a loose one.
+    #[test]
+    fn held_results_count_only_for_their_project_and_their_loose_sheets() {
+        let (p, q) = (ProjectId::test_id(1), ProjectId::test_id(2));
+        let [of_p, loose, unread] =
+            ["p.snxsch", "loose.snxsch", "unread.snxsch"].map(PathBuf::from);
+        let owner = |sheet: &Path| (sheet == of_p).then_some(p);
+
+        let mut kept = ErcRun::default();
+        assert!(!kept.was_run_for(Some(p), None, owner), "nothing held");
+        assert!(!kept.was_run_for(None, None, owner), "nothing held");
+        let run = kept.begin(1, Some(p), Some(p));
+        assert!(kept.end(run));
+        kept.keep(&outcome_on(&[&of_p, &loose]));
+        let mut live = ErcRun::default();
+        live.file_sheet(of_p.clone(), Vec::new());
+        live.file_sheet(loose.clone(), Vec::new());
+
+        for (held, erc) in [("a kept run", &kept), ("a live check", &live)] {
+            let counts = |project, sheet| erc.was_run_for(project, sheet, owner);
+            assert!(counts(Some(p), Some(of_p.as_path())), "{held}: P");
+            assert!(!counts(Some(q), None), "{held}: Q");
+            assert!(counts(None, Some(loose.as_path())), "{held}: read");
+            assert!(!counts(None, Some(unread.as_path())), "{held}: not read");
+            assert!(counts(None, None), "{held}: no project, no sheet in view");
+        }
+
+        kept.file_sheet(unread.clone(), Vec::new());
+        let of_q = |sheet: &Path| (sheet == unread).then_some(q);
+        assert!(
+            !kept.was_run_for(Some(q), None, of_q),
+            "a live check of Q beside P's kept run"
         );
     }
 
