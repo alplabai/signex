@@ -377,28 +377,37 @@ fn a_refused_place_timing_diagram_lands_the_typed_source() {
     assert_eq!(stored_on(&app, &path), TYPED);
 }
 
-/// On a sheet another editor holds, a timing command is refused before the
-/// typed text is touched: the text is not marked refused.
+/// On a read-only sheet and on one another editor holds, a timing command is
+/// refused before the typed text is touched: it is not marked refused.
 #[test]
-fn a_timing_command_on_a_held_sheet_leaves_the_typed_source_waiting() {
-    use crate::app::document_lease::tests::{hold, holder_host, release};
-    for (name, operands) in [
-        ("place_timing_diagram", vec!["at=50.8,50.8".to_string()]),
-        ("set_timing_diagram", vec![format!("id={}", diagram_id())]),
+fn a_timing_command_on_a_barred_sheet_leaves_the_typed_source_waiting() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let id = format!("id={}", diagram_id());
+    for (name, operand, expected) in [
+        ("place_timing_diagram", "at=50.8,50.8", HELD_REASON),
+        ("set_timing_diagram", id.as_str(), HELD_REASON),
+        ("place_timing_diagram", "at=50.8,50.8", "is read-only"),
+        ("set_timing_diagram", id.as_str(), "is read-only"),
     ] {
         let dir = tempfile::tempdir().expect("tempdir");
         let (app, path) = app_with_diagram(dir.path());
         let (host, book) = holder_host();
         let mut app = app.with_extensions(host);
         type_source(&mut app, TYPED);
-        hold(&book, &path);
-        let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
-        let outcome = super::tests_place::run_id(&mut app, name, &operands);
+        if expected == HELD_REASON {
+            hold(&book, &path);
+        } else {
+            let mut newer = app.document_state.engines[&path].document().clone();
+            newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
+            let engine = signex_engine::Engine::new(newer).expect("engine");
+            app.document_state.engines.insert(path.clone(), engine);
+        }
+        let outcome = super::tests_place::run_id(&mut app, name, &[operand]);
         assert!(
-            matches!(outcome, CommandOutcome::Disabled { .. }),
+            matches!(&outcome, CommandOutcome::Disabled { .. })
+                && format!("{outcome:?}").contains(expected),
             "{name}: {outcome:?}"
         );
-        release(&book);
         assert_eq!(app.writable_timing_draft_sheets(), [path], "{name}");
     }
 }
