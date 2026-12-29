@@ -1,6 +1,6 @@
-//! The commands that act on a document an agent names (#2172): `color_net`,
-//! `clear_all_net_colors`, `undo`, `redo`, `save_document`,
-//! `save_document_as` and `close_active_document`.
+//! The commands that act on a document an agent names (#2172): `undo`,
+//! `redo`, `save_document`, `save_document_as`, `close_active_document` and
+//! `assign_net_class`.
 //!
 //! Run from operands, each needs the `document` operand (an id or a path) and
 //! acts on exactly that document, never on the active one: nothing is looked
@@ -10,19 +10,13 @@
 //! read-only) is refused with the reason; nothing is reported as run that did
 //! not run.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_types::schematic::SchematicSheet;
-use signex_types::theme::Color;
-use uuid::Uuid;
 
-use super::placement_operands::{Planned, RunShown, run_on_target};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
-use crate::app::handlers::canvas::net_color_click::net_elements_in;
 use crate::app::state::document_kinds::{
     SettleFor, document_kind_at, not_stepped_by_command, step_histories,
 };
@@ -53,96 +47,6 @@ pub(super) fn named_sheet(app: &Signex, args: &CommandArgs, what: &str) -> Resul
 fn file_name(path: &Path) -> String {
     path.file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-}
-
-/// `color_net at=x,y color=#rrggbb document=..`: colour the net whose wire is
-/// under the point, on that sheet, as a pen click does on the active one.
-pub(super) fn color_net(app: &mut Signex, args: &CommandArgs) -> Ran {
-    if matches!(args.operand("at"), Some(OperandValue::PinRef { .. })) {
-        return refused("`color_net` takes `at` as a coordinate, not a pin reference");
-    }
-    let (Some(OperandValue::Point(x, y)), Some(OperandValue::Color(r, g, b))) =
-        (args.operand("at"), args.operand("color"))
-    else {
-        return refused("`color_net` needs the operands `at` and `color`");
-    };
-    let path = match named_sheet(app, args, "`color_net`") {
-        Ok(path) => path,
-        Err(reason) => return refused(reason),
-    };
-    let color = Color::new(*r, *g, *b, 255);
-    let coloured = set_net_colors(app, &path, |sheet| {
-        let net = net_elements_in(sheet, *x, *y);
-        if net.is_empty() {
-            return Err(format!("there is no wire at {x},{y}"));
-        }
-        let mut colors = sheet.net_colors.clone();
-        colors.extend(net.into_iter().map(|id| (id, color)));
-        Ok(colors)
-    });
-    match coloured {
-        Ok(true) => ran(Task::none()),
-        Ok(false) => refused("the net already has that colour"),
-        Err(reason) => refused(reason),
-    }
-}
-
-/// `clear_all_net_colors document=..`: clear the net colours of that sheet.
-pub(super) fn clear_all_net_colors(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let path = match named_sheet(app, args, "`clear_all_net_colors`") {
-        Ok(path) => path,
-        Err(reason) => return refused(reason),
-    };
-    let mut is_admitted = false;
-    let cleared = set_net_colors(app, &path, |sheet| {
-        is_admitted = true;
-        let is_painted = sheet
-            .wires
-            .iter()
-            .map(|w| w.uuid)
-            .chain(sheet.junctions.iter().map(|j| j.uuid))
-            .any(|id| sheet.net_colors.contains_key(&id));
-        if is_painted {
-            Ok(HashMap::new())
-        } else {
-            Err("there are no net colours to clear".to_string())
-        }
-    });
-    match cleared {
-        Ok(true) => {
-            crate::diagnostics::log_info(format!(
-                "Cleared net-color overrides on {}",
-                file_name(&path)
-            ));
-            ran(Task::none())
-        }
-        Ok(false) => refused("there are no net colours to clear"),
-        Err(reason) if !is_admitted => refused(format!(
-            "the sheet is read-only: its net colours were kept ({reason})"
-        )),
-        Err(reason) => refused(reason),
-    }
-}
-
-/// Give the sheet at `path` the net colours `plan` makes from it, as one undo
-/// step, and whether they changed. `plan` is asked once the sheet takes edits.
-fn set_net_colors(
-    app: &mut Signex,
-    path: &Path,
-    plan: impl FnOnce(&SchematicSheet) -> Result<HashMap<Uuid, Color>, String>,
-) -> Result<bool, String> {
-    let landed = app.on_edit_target(path, |app| {
-        run_on_target(app, RunShown::ONE_EDIT, |app| {
-            let engine = (app.document_state.edit_engine()).ok_or("no schematic is open")?;
-            let colors = plan(engine.document())?;
-            Ok(Planned {
-                commands: vec![signex_engine::Command::SetNetColors { colors }],
-                kept: (),
-                step: None,
-            })
-        })
-    })?;
-    Ok(landed.changed)
 }
 
 /// `undo document=..` / `redo document=..`: one step of that document's own

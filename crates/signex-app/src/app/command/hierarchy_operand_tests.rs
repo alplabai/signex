@@ -15,6 +15,7 @@ use crate::app::Signex;
 use crate::app::handlers::canvas::placement_tests::grid;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::sheet_hierarchy::{SheetHierarchy, SheetNode, SheetNodeKind};
+use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::keymap::AppCommandId;
 
 /// A grid-snapping app with `sheet` active as `main.snxsch` in `dir`.
@@ -359,6 +360,70 @@ fn sync_sheet_pins_adds_removes_and_keeps_entries_by_the_child_file() {
     assert_eq!(names, ["SCL", "SDA"]);
 }
 
+/// The second sync finds nothing to do: it answers and says so, and adds no
+/// undo step.
+#[test]
+fn sync_sheet_pins_of_matching_entries_says_so_and_is_no_undo_step() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_child(dir.path(), "matching_b7.snxsch", &["SDA"]);
+    let mut app = app_in(dir.path(), SchematicSheet::default());
+    answered(sheet_symbol(&mut app, "Charger", "matching_b7.snxsch"));
+    answered(sync(&mut app));
+    let again = answered(sync(&mut app));
+    assert_eq!(again["added"], json!([]));
+    assert_eq!(again["kept"], json!(["SDA"]));
+    let line = "Sync Sheet Pins: pins for 'matching_b7.snxsch' already match its labels";
+    assert!(
+        crate::diagnostics::recent_entries()
+            .iter()
+            .any(|entry| entry.message == line)
+    );
+    let undo = AppCommandId::new("undo").expect("id");
+    let _ = app.dispatch_command_reporting(&undo, CommandArgs::none(), None);
+    assert!(doc(&app).child_sheets[0].pins.is_empty(), "the first sync");
+}
+
+/// `document` names a sheet behind the one in view: the grid, the sheet
+/// symbol, the contacts and the child file are that sheet's.
+#[test]
+fn an_entry_and_a_sync_on_a_named_sheet_are_judged_on_that_sheet() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_child(dir.path(), "charger.snxsch", &["SDA", "SCL"]);
+    let mut app = app_in(dir.path(), SchematicSheet::default());
+    answered(sheet_symbol(&mut app, "Charger", "charger.snxsch"));
+    let main = dir.path().join("main.snxsch");
+    // The sheet in view has a coarser grid and a wire end where the entry goes.
+    let front = SchematicSheet {
+        grid_mm: 2.54,
+        wires: vec![Wire {
+            uuid: Uuid::now_v7(),
+            start: grid(10.0, 25.0),
+            end: left(5.0),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    add_sheet_with(&mut app, &dir.path().join("front.snxsch"), front);
+
+    let document = format!("document={}", main.display());
+    let operands = [
+        "sheet=Charger".to_string(),
+        format!("at={}", pt(left(5.0))),
+        "name=SDA".to_string(),
+        document.clone(),
+    ];
+    answered(run(&mut app, "place_sheet_entry", &operands));
+    let operands = ["sheet=Charger".to_string(), document];
+    let synced = answered(run(&mut app, "sync_sheet_pins", &operands));
+
+    assert_eq!(synced["added"], json!(["SCL"]));
+    assert_eq!(synced["kept"], json!(["SDA"]));
+    let named = app.document_state.engines[&main].document();
+    assert_eq!(named.child_sheets[0].pins.len(), 2);
+    assert!(doc(&app).child_sheets.is_empty(), "the sheet in view");
+}
+
 #[test]
 fn sync_sheet_pins_of_a_missing_child_file_is_refused() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -368,4 +433,34 @@ fn sync_sheet_pins_of_a_missing_child_file_is_refused() {
     assert!(reason.contains("child schematic not found"), "{reason}");
     let unknown = refusal(run(&mut app, "sync_sheet_pins", &["sheet=Nope".into()]));
     assert!(unknown.contains("no sheet symbol `Nope`"));
+}
+
+/// A sheet symbol whose file leaves the folder: the sync is refused and
+/// Messages names the file. A read-only sheet says only that it is read-only.
+#[test]
+fn a_sync_of_a_file_outside_the_folder_is_said_only_on_a_sheet_that_takes_edits() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path(), SchematicSheet::default());
+    answered(sheet_symbol(&mut app, "Charger", "charger.snxsch"));
+    let main = dir.path().join("main.snxsch");
+    let mut outside = doc(&app).clone();
+    outside.child_sheets[0].filename = "../outside.snxsch".into();
+    for (newer, reason, lines) in [
+        (None, "references no file ('../outside.snxsch')", 1),
+        (Some("snxsch/9.9".to_string()), "read-only", 0),
+    ] {
+        let mut sheet = outside.clone();
+        sheet.unknown.newer_minor_source = newer;
+        let engine = signex_engine::Engine::new(sheet).expect("engine");
+        app.document_state.engines.insert(main.clone(), engine);
+        let mark = newest_entry_id();
+
+        let refused = refusal(sync(&mut app));
+
+        assert!(refused.contains(reason), "{refused}");
+        let said = entries_since(mark).entries;
+        let named = (said.iter()).filter(|line| line.message.contains("outside.snxsch"));
+        assert_eq!(named.count(), lines, "{said:?}");
+    }
 }

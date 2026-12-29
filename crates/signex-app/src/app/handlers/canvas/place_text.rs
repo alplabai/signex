@@ -1,9 +1,10 @@
 //! The Text tool's commit as a plain-value method (#1930).
 
-use signex_types::schematic::{HAlign, Point, SCHEMATIC_PT_TO_MM, TextNote, VAlign};
+use signex_types::schematic::{Point, SCHEMATIC_PT_TO_MM, TextNote};
 
 use super::super::super::*;
 use crate::app::command::RunShown;
+use crate::app::engine_ids::next_app_id;
 use crate::app::handlers::dock::row_edit::row_edit;
 
 impl Signex {
@@ -14,14 +15,6 @@ impl Signex {
         text_note_from_form(self, at, text)
     }
 
-    /// A note reading `text` at `at` in the look the project defaults give
-    /// the sheet the edit targets: unrotated, the default text size and font
-    /// (#2026), left justified. What an agent or CLI run places; it never
-    /// reads the form (#2326).
-    pub(crate) fn text_note_from_defaults(&self, at: Point, text: String) -> TextNote {
-        text_note_from_defaults(self, at, text)
-    }
-
     /// Place `text_note`, already snapped, by a click. Whether it was placed.
     pub(crate) fn place_text_note(&mut self, text_note: TextNote) -> bool {
         place_text_note(self, text_note)
@@ -29,7 +22,9 @@ impl Signex {
 }
 
 fn text_note_from_form(app: &Signex, at: Point, text: String) -> TextNote {
-    let note = app.text_note_from_defaults(at, text);
+    let note = app
+        .document_state
+        .text_note_from_defaults(next_app_id(), at, text);
     let note = with_ghost_colours(app, note);
     match app.document_view.panel_ctx.pre_placement.as_ref() {
         Some(pp) => TextNote {
@@ -53,29 +48,6 @@ fn with_ghost_colours(app: &Signex, mut note: TextNote) -> TextNote {
         note.text_color = ghost.text_color;
     }
     note
-}
-
-fn text_note_from_defaults(app: &Signex, at: Point, text: String) -> TextNote {
-    TextNote {
-        uuid: crate::app::engine_ids::next_app_id(),
-        text,
-        position: at,
-        rotation: 0.0,
-        font_size: app
-            .document_state
-            .active_schematic_defaults()
-            .placed_text_mm(),
-        justify_h: HAlign::Left,
-        justify_v: VAlign::default(),
-        font_family: app.document_state.placed_font_family(),
-        locked: false,
-        format: Default::default(),
-        rich: Default::default(),
-        fill: None,
-        border_color: None,
-        text_color: None,
-        author: None,
-    }
 }
 
 fn place_text_note(app: &mut Signex, text_note: TextNote) -> bool {

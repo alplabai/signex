@@ -160,6 +160,7 @@ fn diagram_from(app: &Signex, args: &CommandArgs) -> Result<SchTimingDiagram, St
 /// [document]`.
 pub(super) fn set_timing_diagram(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_edit(app, args, |app| {
+        land_drafts_of_target(app);
         let raw = text(args, "id")?;
         let id = Uuid::parse_str(raw.trim())
             .map_err(|_| format!("`id` must be a timing diagram id (a uuid), got `{raw}`"))?;
@@ -176,7 +177,6 @@ pub(super) fn set_timing_diagram(app: &mut Signex, args: &CommandArgs) -> Ran {
                     .to_string(),
             );
         }
-        land_drafts_of_target(app);
         app.edit_timing_diagram(id, &edit).map(answered)
     })
 }

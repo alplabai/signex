@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::command::{Planned, RunShown, run_on_target};
+use crate::app::state::commands::autoplace_fields::autoplace_command;
 
 impl Signex {
     /// The parts in the active selection; a selected reference or value field
@@ -42,9 +43,7 @@ impl Signex {
         let free = ids
             .into_iter()
             .filter(|id| {
-                let probe = signex_engine::Command::AutoplaceFields {
-                    symbol_ids: vec![*id],
-                };
+                let probe = autoplace_command(vec![*id]);
                 if engine.lock_refusal(&probe).is_none() {
                     return true;
                 }
@@ -82,13 +81,11 @@ impl Signex {
         }
     }
 
-    /// Autoplace the fields of the parts `ids` on the sheet the edit acts on:
-    /// the commit the key and the operand form share. `Ok(false)` when no
-    /// field moved.
+    /// Autoplace the fields of the parts `ids` on the sheet the edit acts on.
+    /// `Ok(false)` when no field moved.
     pub(crate) fn autoplace_fields_of(&mut self, ids: Vec<Uuid>) -> Result<bool, String> {
-        let command = signex_engine::Command::AutoplaceFields { symbol_ids: ids };
         let planned = Planned {
-            commands: vec![command],
+            commands: vec![autoplace_command(ids)],
             kept: (),
             step: None,
         };

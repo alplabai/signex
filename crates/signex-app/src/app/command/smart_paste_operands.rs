@@ -72,7 +72,9 @@ fn paste_seed_of(app: &Signex, target: &std::path::Path) -> Result<PasteSeed, St
     if app.document_state.document_project(target).is_none() {
         return Ok(PasteSeed::default());
     }
-    app.edit_project_set(target).map(|set| PasteSeed::of(&set))
+    app.document_state
+        .edit_project_set(target)
+        .map(|set| PasteSeed::of(&set))
 }
 
 /// The dialog's fields as the operands set them; a choice left out keeps the

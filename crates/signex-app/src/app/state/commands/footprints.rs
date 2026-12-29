@@ -21,7 +21,7 @@ use signex_types::pcb_layer::BoardSide;
 use signex_types::schematic::HAlign;
 use uuid::Uuid;
 
-use super::board::{BoardAnswer, BoardPlan, BoardRead, is_read_only};
+use super::board::{BoardAnswer, BoardPlan, is_read_only};
 use super::{CommandCall, CommandPlan, PlanRefusal};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::core::typed_mm::parse_number;
@@ -108,10 +108,11 @@ impl DocumentState {
             board: path,
             label: None,
             refused_as: None,
-            answer: BoardAnswer::Read(BoardRead::FootprintText {
-                footprint,
-                which,
-                designator,
+            logs_refusal: false,
+            notices: Vec::new(),
+            answer: BoardAnswer::read(move |path, engine, changed| {
+                let text = text_answer(engine.board(), footprint, which, &designator);
+                edited(path, text, changed)
             }),
         }))
     }
@@ -139,17 +140,23 @@ fn plan_footprints(
     let (path, board) = editable_board(docs, call, operands)?;
     let footprints = named_footprints(docs, &path, operands)?;
     let commands = build(board, &footprints.iter().copied().collect())?;
-    let read = if operands.contains_key("ids") {
-        BoardRead::Footprints(footprints)
-    } else {
-        BoardRead::Footprint(footprints[0])
-    };
+    let is_list = operands.contains_key("ids");
     Ok(CommandPlan::Board(BoardPlan {
         board: path,
         commands,
         label: Some(label),
         refused_as: Some(ids::PCB_FOOTPRINT_COMMAND_REFUSED),
-        answer: BoardAnswer::Read(read),
+        logs_refusal: false,
+        notices: Vec::new(),
+        answer: BoardAnswer::read(move |path, engine, changed| {
+            let board = engine.board();
+            let held = if is_list {
+                listed(board, &footprints)
+            } else {
+                footprint_answer(board, footprints[0])
+            };
+            edited(path, held, changed)
+        }),
     }))
 }
 
@@ -255,15 +262,15 @@ fn side_of_id(text: &str) -> Option<BoardSide> {
         .find(|side| side_id(*side) == text.trim())
 }
 
-/// `answer` with the board's path and the `changed` the run fills in.
-pub(super) fn edited(path: &Path, mut answer: Value) -> Value {
+/// `answer` with the board's path and whether the run changed it.
+fn edited(path: &Path, mut answer: Value, changed: bool) -> Value {
     answer["document"] = json!(path.display().to_string());
-    answer["changed"] = json!(false);
+    answer["changed"] = json!(changed);
     answer
 }
 
 /// The footprints `ids` names, as an answer lists them.
-pub(super) fn listed(board: &PcbBoard, ids: &[Uuid]) -> Value {
+fn listed(board: &PcbBoard, ids: &[Uuid]) -> Value {
     let footprints: Vec<Value> = ids.iter().map(|id| footprint_answer(board, *id)).collect();
     json!({ "footprints": footprints })
 }
@@ -325,7 +332,7 @@ fn text_edit(
 }
 
 /// The text as an answer carries it, with the footprint's `designator`.
-pub(super) fn text_answer(
+fn text_answer(
     board: &PcbBoard,
     footprint: Uuid,
     which: BoardTextField,

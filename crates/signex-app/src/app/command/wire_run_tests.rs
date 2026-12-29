@@ -164,8 +164,14 @@ fn a_wire_between_two_pin_references_equals_two_clicks_on_the_tips() {
         let mut clicked = app_with(two_parts());
         clicked.ui_state.snap_hotspots = true;
         let (a, b) = (
-            clicked.pin_ref_tip("R1", "2").unwrap(),
-            clicked.pin_ref_tip("C1", "1").unwrap(),
+            clicked
+                .document_state
+                .pin_ref_tip(&clicked.call_context(()), "R1", "2")
+                .unwrap(),
+            clicked
+                .document_state
+                .pin_ref_tip(&clicked.call_context(()), "C1", "1")
+                .unwrap(),
         );
         let _ = clicked.dispatch_command_reporting(
             &AppCommandId::new(id).unwrap(),
@@ -1163,6 +1169,38 @@ fn only_horizontal_and_vertical_segments_are_placed() {
         &["start=R1.2", "end=31.75,17.78", "allow_open=true"],
     ));
     assert_eq!(report["segments"].as_array().map(Vec::len), Some(2));
+}
+
+/// `corner` bends the run whatever the window's draw mode is; left out, the
+/// draw mode does, its flip included.
+#[test]
+fn a_run_bends_by_its_corner_or_else_by_the_draw_mode() {
+    let ends = ["start=25.4,25.4", "end=38.1,38.1", "allow_open=true"];
+    // The grid points `ends` snap to.
+    let (a, b) = (grid(20.0, 20.0), grid(30.0, 30.0));
+    let vertical = json!([[a.x, a.y, a.x, b.y], [a.x, b.y, b.x, b.y]]);
+    let horizontal = json!([[a.x, a.y, b.x, a.y], [b.x, a.y, b.x, b.y]]);
+    for id in ["place_wire", "draw_wire", "place_bus", "draw_bus"] {
+        for (corner, segments) in [
+            (None, &vertical),
+            (Some("corner=90"), &horizontal),
+            (Some("corner=90_vertical"), &vertical),
+        ] {
+            let mut app = app_with(two_parts());
+            app.interaction_state.corner_rule.is_flipped = true;
+            let operands: Vec<&str> = ends.into_iter().chain(corner).collect();
+            let report = answered(run(&mut app, id, &operands));
+            assert_eq!(&report["segments"], segments, "{id} {corner:?}");
+        }
+        let mut app = app_with(two_parts());
+        for (corner, reason) in [
+            ("corner=any_angle", "only horizontal and vertical"),
+            ("corner=sideways", "`corner` is one of 90, 45_start"),
+        ] {
+            let operands: Vec<&str> = ends.into_iter().chain([corner]).collect();
+            refused_with(&mut app, id, &operands, reason);
+        }
+    }
 }
 
 #[test]

@@ -6,6 +6,7 @@ use super::super::super::*;
 use super::run_one_edit;
 use crate::app::command::{Planned, RunShown, run_click};
 use crate::app::mutation_gateway::MutationOutcome;
+use crate::app::state::commands::net_colors::{has_painted_element, net_colors_with};
 use signex_types::theme::Color;
 
 /// What [`Signex::clear_net_colors`] did.
@@ -31,14 +32,7 @@ impl Signex {
         let Some(engine) = self.document_state.active_engine() else {
             return (MutationOutcome::Failed, None);
         };
-        let mut colors = engine.document().net_colors.clone();
-        for id in elements {
-            if color.a == 0 {
-                colors.remove(id);
-            } else {
-                colors.insert(*id, color);
-            }
-        }
+        let colors = net_colors_with(engine.document(), elements, color);
         self.end_parameter_edit_runs();
         let planned = Planned {
             commands: vec![signex_engine::Command::SetNetColors { colors }],
@@ -168,15 +162,4 @@ impl Signex {
             }
         }
     }
-}
-
-/// Does the sheet hold a colour for a wire or junction it has? (A colour kept
-/// for a deleted element is not on screen, so clearing it is no visible edit.)
-fn has_painted_element(sheet: &signex_types::schematic::SchematicSheet) -> bool {
-    sheet
-        .wires
-        .iter()
-        .map(|w| w.uuid)
-        .chain(sheet.junctions.iter().map(|j| j.uuid))
-        .any(|id| sheet.net_colors.contains_key(&id))
 }
