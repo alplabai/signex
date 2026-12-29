@@ -23,6 +23,7 @@ mod consent;
 #[cfg(test)]
 mod consent_tests;
 pub(crate) mod cross_select;
+mod default_rule_profile;
 mod dirty;
 #[cfg(test)]
 mod dirty_tests;
@@ -36,6 +37,9 @@ mod document_view;
 mod draft_ownership_tests;
 mod edit_checks;
 mod edit_preview;
+pub(crate) mod editing_settings;
+#[cfg(test)]
+mod editing_settings_tests;
 mod effect_admission;
 mod erc_run;
 mod error_notice;
@@ -106,6 +110,7 @@ mod save_plan;
 pub(crate) mod scope;
 mod setup_profile_names;
 pub(crate) mod sheet_change;
+pub(crate) mod sheet_group;
 mod sheet_read;
 pub(crate) mod sheet_refs;
 pub(crate) mod sheet_stamp;
@@ -127,6 +132,7 @@ mod window_tab;
 pub(crate) use crate::app::core::checks::drc::{DrcDone, DrcInput};
 pub use crate::app::core::document_times::DocumentTimes;
 pub(crate) use crate::app::core::edit_preview::EditPreview;
+pub(crate) use crate::app::core::unbound_save::UnboundSave;
 pub use agent_edits::AgentEdits;
 pub(crate) use agent_edits::{CallSteps, PlacedRun};
 pub use benches::Benches;
@@ -183,7 +189,7 @@ pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 pub(crate) use save_landing::{ProjectWriteEnd, SaveEnd};
-pub(crate) use save_plan::{AdmittedSave, DiskCheck, SaveExpect, SavePlace, SavePlan, UnboundSave};
+pub(crate) use save_plan::{AdmittedSave, DiskCheck, SaveExpect, SavePlace, SavePlan};
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
 pub use signex_types::path_key::CaseFold;
@@ -555,9 +561,15 @@ pub struct DocumentState {
         std::collections::HashMap<ProjectId, crate::app::core::rules_history::RulesHistory>,
     /// Undo / redo of each project's General settings (engine-owned).
     pub general_history: std::collections::HashMap<ProjectId, signex_engine::ProjectGeneralHistory>,
-    /// How many undo steps every history keeps (`undo_depth`); see
+    /// The settings the core runs on, supplied by the shell. `undo_depth` is how
+    /// many undo steps every history keeps; see
     /// [`Signex::set_undo_depth`](crate::app::Signex::set_undo_depth).
-    pub undo_depth: usize,
+    /// `default_rule_profile` names the profile new projects start from; see
+    /// [`Signex::set_default_rule_profile`](crate::app::Signex::set_default_rule_profile).
+    /// The annotate scope, the not-fitted cross-out, the PCB dimension
+    /// defaults and the paste designators default change only through
+    /// `DocumentState::commit_editing_settings` (#4201).
+    pub settings: crate::app::core::settings::CoreSettings,
     /// Engines (`Engine::instance_id`) already told, once per open, that an
     /// edit was refused because the sheet is read-only (#1402).
     pub read_only_refusal_noted: std::collections::HashSet<u64>,

@@ -12,7 +12,7 @@ pub(super) const GRID: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -23,7 +23,7 @@ pub(super) const GRID: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -35,7 +35,7 @@ pub(super) const GRID: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -46,7 +46,7 @@ pub(super) const GRID: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -57,7 +57,7 @@ pub(super) const GRID: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -68,7 +68,7 @@ pub(super) const GRID: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_NEXT_GRID),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -79,7 +79,7 @@ pub(super) const GRID: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -90,7 +90,7 @@ pub(super) const GRID: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -101,7 +101,7 @@ pub(super) const GRID: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -112,7 +112,7 @@ pub(super) const GRID: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -124,7 +124,7 @@ pub(super) const GRID: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -135,7 +135,7 @@ pub(super) const GRID: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TOGGLE_VISIBLE_GRID),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

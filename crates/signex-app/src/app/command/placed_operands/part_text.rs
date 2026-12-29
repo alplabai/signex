@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use super::super::placement_operands::{run_edit, text};
 use super::super::{CommandArgs, OperandValue};
-use super::{Placed, PlacedRefusal, Ran, answered};
+use super::{Placed, PlacedRefusal, Ran, answered, properties};
 use crate::app::Signex;
 
 /// Which text of a part the `text` operand names.
@@ -195,7 +195,7 @@ fn change_of(args: &CommandArgs) -> Result<PartTextChange, String> {
         _ => None,
     };
     let at = match args.operand("at") {
-        Some(_) => Some(super::coordinate(args, "at")?),
+        Some(_) => Some(properties::coordinate(&args.operands.values, "at")?),
         None => None,
     };
     let font = match args.operand("font") {

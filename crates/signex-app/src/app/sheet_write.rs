@@ -1,5 +1,7 @@
 //! Edits written into several sheets of a project as ONE undo group in ONE
-//! `update`: Number Schematic Sheets and Back Annotate.
+//! `update`: Number Schematic Sheets and Back Annotate. The group itself is
+//! the core's (`state/sheet_group.rs`); `run_group_sheet`, `put_group_back`
+//! and `land_group` are its shell half, shared by every run over sheets.
 //!
 //! Data-loss rules (the project Replace's, `handlers/find_replace`):
 //! - a sheet no engine holds is loaded into a tabless engine from the copy
@@ -12,12 +14,14 @@
 //! still what the copy was read from, before calling.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use signex_engine::Command;
 use signex_types::schematic::SchematicSheet;
 
-use crate::app::{Signex, UndoGroupKind};
+use crate::app::projector::log_notices;
+use crate::app::state::sheet_group::{GroupRules, OnRefusal, PutBack, SheetGroupRun};
+use crate::app::{Signex, UndoGroupKind, UndoGroupSheets};
 use crate::library::closed_sheets::FileStamp;
 
 /// Why a grouped write changed nothing.
@@ -43,14 +47,18 @@ pub(crate) struct SheetWrite<'a> {
     pub loaded: &'a HashMap<PathBuf, SchematicSheet>,
 }
 
-/// A sheet the run changed, before the run is committed.
-struct Changed {
-    path: PathBuf,
-    tabless: bool,
-    /// No unsaved edits before this run.
-    clean_before: bool,
-    patch: Option<signex_engine::DocumentPatch>,
+/// A sheet of a run refused its commands; Messages says why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SheetRefused {
+    /// The sheets changed before it that were put back.
+    pub(crate) put_back: usize,
 }
+
+const WRITE_RULES: GroupRules = GroupRules {
+    on_refusal: OnRefusal::PutAllBack,
+    says_notices: false,
+    records_clean: true,
+};
 
 impl Signex {
     /// Run, per sheet of `edits` (by listed path), the commands `commands`
@@ -117,104 +125,93 @@ impl Signex {
             targets.push((listed, path, tabless, edit));
         }
         let group = group.unwrap_or_else(|| self.mint_undo_group());
-        let mut changed: Vec<Changed> = Vec::new();
+        let mut run = SheetGroupRun::new(group, WRITE_RULES);
         for (listed, path, tabless, edit) in targets {
             if tabless
                 && !self.install_tabless_engine(write.label, &path, write.loaded.get(&listed))
             {
-                self.roll_back_sheet_write(write.label, group, &changed);
+                self.put_group_back(run, write.label);
                 return Err(SheetWriteRefusal::NotLoaded(path));
             }
-            let clean_before = !self.document_state.is_document_dirty(&path);
-            let Some(engine) = self.document_state.engines.get_mut(&path) else {
+            let Some(engine) = self.document_state.engines.get(&path) else {
                 continue;
             };
             let batch = commands(engine.document(), &edit);
-            match engine.execute_batch_grouped(batch, Some(group)) {
-                Ok(result) if result.changed => changed.push(Changed {
-                    path,
-                    tabless,
-                    clean_before,
-                    patch: result.patch_pair.map(|pair| pair.document),
-                }),
-                Ok(_) => self.drop_unchanged_tabless(&path, tabless),
-                Err(error) => {
-                    crate::diagnostics::log_error(
-                        &format!("{} failed on '{}'", write.label, path.display()),
-                        &anyhow::Error::new(error),
-                    );
-                    self.drop_unchanged_tabless(&path, tabless);
-                    self.roll_back_sheet_write(write.label, group, &changed);
-                    return Err(SheetWriteRefusal::NotChanged(path));
-                }
+            let ran = self.run_group_sheet(&mut run, write.label, &path, tabless, batch);
+            if ran.is_err() {
+                return Err(SheetWriteRefusal::NotChanged(path));
             }
         }
-        let count = changed.len();
-        self.commit_sheet_write(write.kind, group, changed);
+        let count = run.paths().len();
+        let recorded = UndoGroupSheets {
+            kind: write.kind,
+            ..Default::default()
+        };
+        self.land_group(run, recorded, false);
+        self.refresh_panel_ctx();
         Ok(count)
     }
 
-    /// Put back every sheet already changed: pop the group's entry and drop
-    /// the engines this run loaded.
-    fn roll_back_sheet_write(
+    /// Run `commands` on one sheet of `run` and say in Messages, under
+    /// `label`, what the engines said and why the sheet refused. Whether the
+    /// sheet changed. `tabless`: the run loaded the sheet.
+    pub(crate) fn run_group_sheet(
         &mut self,
+        run: &mut SheetGroupRun,
         label: &str,
-        group: signex_engine::UndoGroupId,
-        changed: &[Changed],
-    ) {
-        for done in changed {
-            if let Some(engine) = self.document_state.engines.get_mut(&done.path) {
-                let discarded = engine.discard_undo_group_top(group);
-                // A discard can leave a notice (typed drawing edit dropped).
-                Signex::report_engine_warnings(engine, &self.ui_state.i18n);
-                if let Err(error) = discarded {
-                    crate::diagnostics::log_error(
-                        &format!("{label}: could not put back '{}'", done.path.display()),
-                        &anyhow::Error::new(error),
-                    );
-                }
-            }
-            self.drop_unchanged_tabless(&done.path, done.tabless);
-        }
+        path: &Path,
+        tabless: bool,
+        commands: Vec<Command>,
+    ) -> Result<bool, SheetRefused> {
+        let ran = self
+            .document_state
+            .run_sheet_of_group(run, path, tabless, commands);
+        log_notices(&self.ui_state.i18n, &ran.notices);
+        let error = match ran.outcome {
+            Ok(changed) => return Ok(changed),
+            Err(error) => anyhow::Error::new(error),
+        };
+        let shown = path.display();
+        let line = match run.rules().on_refusal {
+            OnRefusal::PutAllBack => format!("{label} failed on '{shown}'"),
+            OnRefusal::LeaveSheet => format!("{label}: '{shown}' was not updated"),
+        };
+        crate::diagnostics::log_error(&line, &error);
+        let put_back = ran.put_back.len();
+        say_put_back(&self.ui_state.i18n, label, ran.put_back);
+        Err(SheetRefused { put_back })
     }
 
-    /// Every sheet changed: mark them unsaved, register the group and
-    /// refresh the canvas.
-    fn commit_sheet_write(
+    /// Put back every sheet `run` changed, and let go of those it loaded.
+    pub(crate) fn put_group_back(&mut self, run: SheetGroupRun, label: &str) {
+        let put_back = self.document_state.put_sheet_group_back(run);
+        say_put_back(&self.ui_state.i18n, label, put_back);
+    }
+
+    /// Every sheet of `run` is done: the changed ones read unsaved and are
+    /// redrawn, and the group is recorded as `recorded` names it. `notes_edit`
+    /// as in `SheetRun`.
+    pub(crate) fn land_group(
         &mut self,
-        kind: UndoGroupKind,
-        group: signex_engine::UndoGroupId,
-        changed: Vec<Changed>,
+        run: SheetGroupRun,
+        recorded: UndoGroupSheets,
+        notes_edit: bool,
     ) {
-        let active = self.document_state.active_path.clone();
-        let mut recorded = crate::app::UndoGroupSheets {
-            kind,
-            ..Default::default()
-        };
-        let (mut active_patch, mut members) = (None, Vec::new());
-        for done in &changed {
-            recorded.live.push(done.path.clone());
-            if done.tabless {
-                recorded.parked.push(done.path.clone());
-            }
-            if done.clean_before {
-                recorded.clean_before.push(done.path.clone());
-            }
-            if active.as_deref() == Some(done.path.as_path()) {
-                active_patch = done.patch;
-            } else {
-                let patch = done.patch.unwrap_or(signex_engine::DocumentPatch::FULL);
-                members.push((done.path.clone(), patch));
-            }
+        let docs = &self.document_state;
+        let (active, run) = docs.end_sheet_group(run, recorded, notes_edit);
+        self.finish_schematic_mutation(active, Some(run), true, true);
+    }
+}
+
+fn say_put_back(i18n: &signex_i18n::I18n, label: &str, put_back: Vec<PutBack>) {
+    for PutBack { path, discard } in put_back {
+        log_notices(i18n, &discard.notices);
+        if let Some(error) = discard.error {
+            crate::diagnostics::log_error(
+                &format!("{label}: could not put back '{}'", path.display()),
+                &anyhow::Error::new(error),
+            );
         }
-        let run = crate::app::state::sheet_change::SheetRun {
-            group,
-            recorded,
-            members,
-            notes_edit: false,
-        };
-        self.finish_schematic_mutation(active_patch, Some(run), true, true);
-        self.refresh_panel_ctx();
     }
 }
 
@@ -246,3 +243,6 @@ pub(crate) fn disk_changed(stamps: &[(PathBuf, Option<FileStamp>)]) -> Vec<PathB
         .map(|(path, _)| path.clone())
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

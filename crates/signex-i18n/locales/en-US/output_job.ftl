@@ -187,6 +187,7 @@ output-job-ask = { $summary }. Continue anyway, or stop with nothing written?
 output-job-ask-continue = Continue anyway
 output-job-ask-stop = Stop
 output-job-stopped-banner = Run stopped at { $at }: { $reason }. No files were written.
+output-job-unfinished-banner = Run stopped at { $at }: { $reason }. The package may be unfinished.
 output-job-show-in-check = Show the findings
 output-job-run-again = Run again
 output-job-ask-next-time = Ask instead of stopping next time (this profile)

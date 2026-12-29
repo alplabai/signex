@@ -100,7 +100,7 @@ pub(super) const CHECKLIST: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_DESIGN_CHECKLIST),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

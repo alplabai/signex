@@ -241,16 +241,28 @@ older repository, in `.git/info/attributes`, so nothing tracked changes):
 *.snxfpt diff=snxfpt
 ```
 
-and, only when a `signex-cli` executable is found (an absolute `PATH` entry,
-or next to the running app), the local setting with the absolute path, quoted
-for git's shell:
+and, only when a program that prints this text is found (an absolute `PATH`
+entry, or next to the running app), the local setting with its absolute path,
+quoted for git's shell. The program is `signex-textconv`, which the release
+packages install beside the app (the AppImage does not: its folder exists only
+while it runs). It reads the file on standard input, prints the same text as
+this verb and hosts nothing else of Signex. The setting is a shell function
+that prints the file as it is once the program is gone, because git fails the
+whole diff when it cannot start a driver:
+
+```
+f() { if [ -x '/path/to/signex-textconv' ]; then '/path/to/signex-textconv'; else cat; fi <"$1"; }; f
+```
+
+Where only a `signex-cli` is found, the setting names this verb, as every
+repository set up before `signex-textconv` does; the verb stays for them:
 
 ```
 git config diff.snxfpt.textconv "'/path/to/signex-cli' library textconv"
 ```
 
-An ordinary library's repository keeps a driver it already names. Release
-builds ship the app without `signex-cli`; then the setting is not
+An ordinary library's repository keeps a driver it already names. When neither
+program is found the setting is not
 written (one line goes to the log) and git, given the attribute but no driver,
 shows the full text diff, which is correct, only long. The exit code is `0`, or `2` when the file cannot be read.
 
@@ -4938,8 +4950,8 @@ in the middle of continues.
 - **Window layout.** The commands that act on the main window rather than a
   document (`tile_windows_horizontally`, `tile_windows_vertically`,
   `untile_documents`, `zoom_to_fit` and `set_dock_panel`) are sent by an
-  attached run though the first four only work in a window, which a
-  headless run refuses ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Allowlist").
+  attached run though they only work in a window, so a headless run refuses
+  them ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Allowlist").
   `set_dock_panel panel=<key> state=open|close|collapse|expand` names a
   panel by its layout key (`messages`, `properties`, `projects`, ...).
 - **Only this run's folders are shown.** The app answers a query across every
@@ -5262,7 +5274,10 @@ is enforced before the app sees a command.
 - **`gui_only` commands** (their whole effect is window UI, or they need a
   pointer and have no operand form) are `refused` with "`<id>` only works in
   a window"; `commands --json` lists them as `"headless": "gui_only"` with
-  that reason. Every catalog command is one or the other (#2170): window
+  that reason. Five of them take operands and still change only what a
+  window shows, as `highlight_layer` does: a client attached to a window
+  runs those. The commands that show or hide a layer or a kind of object run
+  without a window, because `select_all` leaves out what they hide. Every catalog command is one or the other (#2170): window
   only, or it runs (a document change, operands, or the `runs_headless`
   flag); `every_command_is_classified_for_headless_use` fails otherwise.
 - **Input limits.** A line over `--max-line-bytes` (default 64 KiB), more than

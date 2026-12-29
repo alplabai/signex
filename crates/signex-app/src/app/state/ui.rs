@@ -92,10 +92,6 @@ pub struct UiState {
     /// could not be read or written), shown in the ERC dialog and on the Rule
     /// Profiles page. `None` when they are.
     pub machine_rules_problem: Option<String>,
-    /// The profile new projects start from; `None` means "User Default if
-    /// the machine has one, else Signex Default" (#1608). Persisted in
-    /// `prefs.json`.
-    pub default_rule_profile: Option<String>,
     /// The open "Save as profile" dialog of the ERC dialog (#1608). Boxed:
     /// a closed dialog is one pointer of `UiState`.
     pub save_profile_dialog: Option<Box<crate::app::state::rule_profile_ui::SaveProfileDialog>>,
@@ -203,14 +199,16 @@ pub struct UiState {
     pub preferences_draft_font: String,
     pub grid_style: GridStyle,
     pub preferences_draft_grid_style: GridStyle,
-    /// Saved "Annotate undo" preference: one undo step per annotate run for
-    /// the whole project, or one per sheet. Read when an annotate run starts.
-    pub annotate_undo: crate::annotate_undo::AnnotateUndo,
-    /// Draft mirror of [`Self::annotate_undo`] for the Preferences dialog.
+    /// Draft of the "Annotate undo" preference for the Preferences dialog:
+    /// one undo step per annotate run for the whole project, or one per
+    /// sheet. The saved value is `CoreSettings::annotate_undo` (#4201).
     pub preferences_draft_annotate_undo: crate::annotate_undo::AnnotateUndo,
     /// Saved "Keep wires connected when moving" preference: a schematic move
     /// (drag, Move, Move By, align) drags the wires attached to the moved
-    /// symbols' pins along with them. Default on.
+    /// symbols' pins along with them. Default on. Stays in the shell: every
+    /// reader is a gesture that passes it as the `keep_wires` operand of the
+    /// command, and a command that omits it keeps wires (DECISIONS.md, the
+    /// 2026-11-19 move operand row, #2552; ADR-0006, "Core and adapter state").
     pub move_keeps_wires: bool,
     /// Draft mirror of [`Self::move_keeps_wires`] for the Preferences dialog.
     pub preferences_draft_move_keeps_wires: bool,
@@ -229,17 +227,16 @@ pub struct UiState {
     pub symbol_body_fill: crate::symbol_fill_prefs::SymbolBodyFill,
     /// Draft mirror of [`Self::symbol_body_fill`] for the Preferences dialog.
     pub preferences_draft_symbol_body_fill: crate::symbol_fill_prefs::SymbolBodyFill,
-    /// Saved "Cross out not-fitted parts" (#1294): a part that is DNP or not
-    /// fitted in the active variant draws greyed with a cross, on the canvas
-    /// and in PDF and SVG. On by default.
-    pub cross_out_not_fitted: bool,
-    /// Draft mirror of [`Self::cross_out_not_fitted`] for the Preferences
-    /// dialog.
+    /// Draft of "Cross out not-fitted parts" (#1294) for the Preferences
+    /// dialog: a part that is DNP or not fitted in the active variant draws
+    /// greyed with a cross, on the canvas and in the output that follows the
+    /// preference. The saved value is `CoreSettings::cross_out_not_fitted`
+    /// (#4201).
     pub preferences_draft_cross_out_not_fitted: bool,
-    /// Saved PCB Defaults: what each new board dimension starts from (#2868).
-    pub pcb_dimension_defaults: signex_types::pcb_dimension_style::DimensionDefaults,
-    /// Draft of [`Self::pcb_dimension_defaults`] for the Preferences dialog,
-    /// boxed like the other dialog drafts (#2412).
+    /// Draft of the PCB Defaults (#2868) for the Preferences dialog, boxed
+    /// like the other dialog drafts (#2412). The saved value, what each new
+    /// board dimension starts from, is
+    /// `CoreSettings::pcb_dimension_defaults` (#4201).
     pub preferences_pcb_defaults: Box<crate::pcb_defaults_prefs::PcbDefaultsDraft>,
     /// The fill colour field's preset palette is open (view state only).
     pub preferences_body_fill_palette_open: bool,
@@ -289,13 +286,14 @@ pub struct UiState {
     /// Draft mirror of [`Self::drag_direction_select`] for Preferences.
     pub preferences_draft_drag_direction_select: bool,
     /// Saved "Increment step" (#1253): how far a repeated label placement and
-    /// Paste Array move the trailing number of a text. Never zero.
+    /// Paste Array move the trailing number of a text. Never zero. Stays in
+    /// the shell: it only seeds the Paste Array dialog and prepares the next
+    /// label or note text; the commands carry the resolved text and step.
     pub increment_step: i32,
     /// Draft mirror of [`Self::increment_step`] for Preferences.
     pub preferences_draft_increment_step: i32,
-    /// Saved "Designators on paste" (#1263).
-    pub paste_designators: crate::paste_prefs::PasteDesignators,
-    /// Draft mirror of [`Self::paste_designators`] for Preferences.
+    /// Draft of "Designators on paste" (#1263) for Preferences. The saved
+    /// value is `CoreSettings::paste_designators` (#4201).
     pub preferences_draft_paste_designators: crate::paste_prefs::PasteDesignators,
     /// Saved "Window controls" placement (where min/max/close go).
     pub window_controls_placement: crate::chrome::controls::WindowControlsPlacement,
@@ -527,6 +525,8 @@ pub struct UiState {
     /// What was unsaved when the last quit started waiting for that write;
     /// a saved wait asks again only for edits made since (#3991).
     pub quit_wait_unsaved: Option<super::QuitWaitUnsaved>,
+    /// The exports under way, and the quit that waits for them.
+    pub(crate) running_exports: crate::app::running_exports::RunningExports,
     /// What was unsaved when the open Exit confirm was shown; its Discard
     /// All asks again for an edit made since, to a listed item too (#3996).
     /// Boxed: no mark is one pointer of `UiState` (#2412 ceiling).
@@ -706,11 +706,6 @@ pub struct UiState {
     /// while the dialog is visible; the eight-bool draft mirror
     /// commits on Apply, discards on Cancel. Boxed as `find_similar`.
     pub selection_filter_custom: Option<Box<crate::app::SelectionFilterCustomState>>,
-    /// ERC results for the currently-visible sheet: a projection of the
-    /// per-sheet results (`DocumentState::erc`) — switching tabs repoints
-    /// this at that sheet's findings, so markers and the Messages panel
-    /// always match what's on the canvas.
-    pub erc_violations: Vec<signex_erc::Violation>,
     /// The waiver being written in the ERC panel, if any (#1285).
     pub erc_waive_draft: Option<crate::panels::ErcWaiveDraft>,
     /// What the ERC and Messages panels show, the cached user identity and

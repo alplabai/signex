@@ -157,9 +157,9 @@ class Context:
         return self.cli.ask(command, **args)
 
     def window(self, command: str, **args) -> dict | None:
-        """A window-layout command (`zoom_to_fit`, `set_dock_panel`, the
-        tiling): sent to the recorded window, skipped in a headless check,
-        which has no window to lay out."""
+        """A command that only works in a window (`zoom_to_fit`,
+        `set_dock_panel`, the tiling, `highlight_layer`): sent to the recorded
+        window, skipped in a headless check, which has none."""
         if not self.attach:
             print(f"  (window only, skipped headless) {command}", file=sys.stderr)
             return None

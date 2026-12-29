@@ -26,9 +26,11 @@ apply_engine_commands_reporting 1
 apply_engine_command_recording 2
 
 # what: calls of finish_schematic_mutation.
-# evidence: 5 on trunk e33264217 (inventory 1.2).
+# evidence: 5 on trunk e33264217 (inventory 1.2); 2 once the runs over several
+# sheets land through `Signex::land_group` (#2326): sheet_write.rs and
+# undo_groups.rs.
 # principle: each goes with its area's handlers in slice 6.
-finish_schematic_mutation 5
+finish_schematic_mutation 2
 
 # what: calls of apply_engine_undo (2) and apply_engine_redo (1).
 # evidence: 3 on trunk e33264217 (inventory 1.2).

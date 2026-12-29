@@ -1,17 +1,21 @@
-//! Rotate / mirror the selection (Space / Shift+Space, R / Shift+R, X / Y,
-//! Active Bar). On a PCB tab the board path in `pcb_placement` takes the
-//! request instead. A lone symbol (with or without its own ref/value fields)
-//! turns in place about its own origin; any other
-//! selection turns about its centre, snapped to the grid, as one engine
-//! command (`Command::TransformSelection`).
+//! Rotate / mirror / align the selection (Space / Shift+Space, R / Shift+R,
+//! X / Y, Active Bar). On a PCB tab the board path in `pcb_placement` takes
+//! the request instead. What a sheet's selection does is planned in
+//! `state/commands/transform.rs` and `state/commands/arrange.rs`; here the
+//! window gives its selection, its grid and the person's "keep wires" choice.
 
 use signex_engine::pcb::placement::PlacementTransform;
 use signex_engine::{Command, MirrorAxis, SelectionTransform};
 
 use signex_types::schematic::BusEntry;
 
+use super::dock::row_edit::row_batch;
 use super::editing_commands::run_one_edit;
+use super::pcb_align::align_to;
+use crate::active_bar::ActiveBarAction;
 use crate::app::command::RunShown;
+use crate::app::state::commands::arrange::align_command;
+use crate::app::state::commands::transform::{placed_texts_command, transform_command};
 use crate::app::{Signex, Tool};
 
 impl Signex {
@@ -26,11 +30,9 @@ impl Signex {
         has_open_run_in(self, window)
     }
 
-    /// Rotate the selection 90 degrees on screen. The engine's
-    /// `RotateSelection` delta is counter-clockwise on screen for every
-    /// symbol (it compensates for mirroring), so clockwise is -90.
-    /// With the Bus Entry tool armed the turn applies to the entry about to
-    /// be placed instead, and a part on the cursor turns before either.
+    /// Rotate the selection 90 degrees on screen. With the Bus Entry tool
+    /// armed the turn applies to the entry about to be placed instead, and a
+    /// part on the cursor turns before either.
     pub(crate) fn handle_selection_rotate_requested(&mut self, clockwise: bool) {
         handle_selection_rotate_requested(self, clockwise)
     }
@@ -45,60 +47,20 @@ impl Signex {
         handle_selection_mirror_y_requested(self)
     }
 
-    fn mirror_selection(&mut self, axis: MirrorAxis) {
-        mirror_selection(self, axis)
-    }
-
-    /// The selection as one bus entry. An entry turns about its bus end, so
-    /// it stays on its bus (`position` never moves), rather than about a
-    /// grid-snapped centre.
-    fn lone_bus_entry(
-        &self,
-        selected: &[signex_types::schematic::SelectedItem],
-    ) -> Option<Vec<signex_types::schematic::SelectedItem>> {
-        lone_bus_entry(self, selected)
-    }
-
     /// Re-orient the bus entry about to be placed and refresh its ghost.
     fn set_pending_bus_entry_size(&mut self, turn: impl FnOnce((f64, f64)) -> (f64, f64)) {
         set_pending_bus_entry_size(self, turn)
     }
 
-    /// The selection as a lone symbol, if that is what it is: one symbol,
-    /// optionally with its own reference / value fields (box-select and
-    /// lasso pick those up with it). Such a selection turns in place about
-    /// the symbol's origin rather than about a grid-snapped centre, which
-    /// would shift an off-grid symbol.
-    fn lone_symbol(
-        &self,
-        selected: &[signex_types::schematic::SelectedItem],
-    ) -> Option<Vec<signex_types::schematic::SelectedItem>> {
-        lone_symbol(self, selected)
-    }
-
     /// Turn or mirror the one part `item` about its own origin when its texts
-    /// stand where the user put them (#4070), so they go round with it as a
-    /// selection's do; false, with nothing done, for any other part, whose
-    /// texts the engine autoplaces. A power port's text is fixed to the port.
+    /// stand where the user put them (#4070); false, with nothing done, for
+    /// any other part ([`placed_texts_command`]).
     pub(crate) fn transform_part_with_placed_texts(
         &mut self,
         item: signex_types::schematic::SelectedItem,
         transform: SelectionTransform,
     ) -> bool {
         transform_part_with_placed_texts(self, item, transform)
-    }
-
-    /// Turn `selected` about its bounding-box centre, moved to a pivot
-    /// ([`grid_pivot`]) that keeps on-grid pins, wire ends and labels on the
-    /// grid; a single-anchor selection turns in place. An
-    /// unsupported item refuses the whole action; the engine's reason is
-    /// logged to the Messages panel and nothing changes.
-    fn transform_selection_about_centre(
-        &mut self,
-        selected: Vec<signex_types::schematic::SelectedItem>,
-        transform: SelectionTransform,
-    ) {
-        transform_selection_about_centre(self, selected, transform)
     }
 }
 
@@ -144,31 +106,12 @@ fn handle_selection_rotate_requested(app: &mut Signex, clockwise: bool) {
         app.set_pending_bus_entry_size(|size| BusEntry::rotated_size(size, quarter_turns));
         return;
     }
-    let selected = app.interaction_state.active_canvas().selected.clone();
     let transform = if clockwise {
         SelectionTransform::RotateClockwise
     } else {
         SelectionTransform::RotateCounterclockwise
     };
-    if let Some([part]) = app.lone_symbol(&selected).as_deref()
-        && app.transform_part_with_placed_texts(*part, transform)
-    {
-        return;
-    }
-    if let Some(item) = app
-        .lone_symbol(&selected)
-        .or_else(|| app.lone_bus_entry(&selected))
-        .or_else(|| only_part_texts(app, &selected))
-    {
-        let command = Command::RotateSelection {
-            items: item,
-            angle_degrees: if clockwise { -90.0 } else { 90.0 },
-            keep_wires: app.ui_state.move_keeps_wires,
-        };
-        run_one_edit(app, RunShown::ONE_EDIT, command);
-        return;
-    }
-    app.transform_selection_about_centre(selected, transform);
+    transform_sheet_selection(app, transform);
 }
 
 fn handle_selection_mirror_x_requested(app: &mut Signex) {
@@ -184,7 +127,7 @@ fn handle_selection_mirror_x_requested(app: &mut Signex) {
         app.set_pending_bus_entry_size(BusEntry::flipped_vertical);
         return;
     }
-    app.mirror_selection(MirrorAxis::Vertical);
+    transform_sheet_selection(app, SelectionTransform::Mirror(MirrorAxis::Vertical));
 }
 
 fn handle_selection_mirror_y_requested(app: &mut Signex) {
@@ -198,59 +141,7 @@ fn handle_selection_mirror_y_requested(app: &mut Signex) {
         app.set_pending_bus_entry_size(BusEntry::flipped_horizontal);
         return;
     }
-    app.mirror_selection(MirrorAxis::Horizontal);
-}
-
-fn mirror_selection(app: &mut Signex, axis: MirrorAxis) {
-    let selected = app.interaction_state.active_canvas().selected.clone();
-    if let Some([part]) = app.lone_symbol(&selected).as_deref()
-        && app.transform_part_with_placed_texts(*part, SelectionTransform::Mirror(axis))
-    {
-        return;
-    }
-    if let Some(item) = app
-        .lone_symbol(&selected)
-        .or_else(|| app.lone_bus_entry(&selected))
-    {
-        let command = Command::MirrorSelection {
-            items: item,
-            axis,
-            keep_wires: app.ui_state.move_keeps_wires,
-        };
-        run_one_edit(app, RunShown::ONE_EDIT, command);
-        return;
-    }
-    app.transform_selection_about_centre(selected, SelectionTransform::Mirror(axis));
-}
-
-/// The selection when it is only part texts (designators, values, parameter
-/// texts, #4070): each turns on its own, in place, as the text's own turn,
-/// not about a centre (`TransformSelection` leaves a text alone). A power
-/// port's text is fixed to the port, so a selection holding one is not.
-fn only_part_texts(
-    app: &Signex,
-    selected: &[signex_types::schematic::SelectedItem],
-) -> Option<Vec<signex_types::schematic::SelectedItem>> {
-    use signex_types::schematic::SelectedKind;
-    let sheet = app.document_state.active_engine()?.document();
-    let is_port = |id: uuid::Uuid| (sheet.symbols.iter()).any(|s| s.uuid == id && s.is_power);
-    let texts = !selected.is_empty()
-        && selected.iter().all(|i| match i.kind {
-            SelectedKind::SymbolRefField | SelectedKind::SymbolValField => !is_port(i.uuid),
-            SelectedKind::SymbolParamField => true,
-            _ => false,
-        });
-    texts.then(|| selected.to_vec())
-}
-
-fn lone_bus_entry(
-    app: &Signex,
-    selected: &[signex_types::schematic::SelectedItem],
-) -> Option<Vec<signex_types::schematic::SelectedItem>> {
-    let engine = app.document_state.active_engine()?;
-    engine
-        .selection_is_single_bus_entry(selected)
-        .then(|| selected.to_vec())
+    transform_sheet_selection(app, SelectionTransform::Mirror(MirrorAxis::Horizontal));
 }
 
 fn set_pending_bus_entry_size(app: &mut Signex, turn: impl FnOnce((f64, f64)) -> (f64, f64)) {
@@ -259,120 +150,51 @@ fn set_pending_bus_entry_size(app: &mut Signex, turn: impl FnOnce((f64, f64)) ->
     app.interaction_state.active_canvas_mut().ghost_bus_entry = Some(size);
 }
 
-fn lone_symbol(
-    app: &Signex,
-    selected: &[signex_types::schematic::SelectedItem],
-) -> Option<Vec<signex_types::schematic::SelectedItem>> {
-    use signex_types::schematic::SelectedKind;
-    let mut symbols = selected.iter().filter(|i| i.kind == SelectedKind::Symbol);
-    let symbol = *symbols.next()?;
-    if symbols.next().is_some() {
-        return None;
-    }
-    let engine = app.document_state.active_engine()?;
-    // The part and its own designator, value and parameter texts (#4070).
-    let sheet = engine.document();
-    let only_own_fields = (selected.iter()).all(|i| sheet.part_of_item(i) == Some(symbol.uuid));
-    (only_own_fields && engine.selection_is_single_symbol(&[symbol])).then(|| vec![symbol])
-}
-
 fn transform_part_with_placed_texts(
     app: &mut Signex,
     item: signex_types::schematic::SelectedItem,
     transform: SelectionTransform,
 ) -> bool {
-    let Some(engine) = app.document_state.active_engine() else {
+    let keep_wires = app.ui_state.move_keeps_wires;
+    let command = (app.document_state.active_engine())
+        .and_then(|engine| placed_texts_command(engine, item, transform, keep_wires));
+    let Some(command) = command else {
         return false;
-    };
-    let part = (engine.document().symbols.iter())
-        .find(|s| s.uuid == item.uuid && s.fields_user_placed && !s.is_power);
-    let Some(centre) = part.map(|s| s.position) else {
-        return false;
-    };
-    let command = Command::TransformSelection {
-        items: vec![item],
-        centre,
-        transform,
-        keep_wires: app.ui_state.move_keeps_wires,
     };
     run_one_edit(app, RunShown::ONE_EDIT, command);
     true
 }
 
-fn transform_selection_about_centre(
-    app: &mut Signex,
-    selected: Vec<signex_types::schematic::SelectedItem>,
-    transform: SelectionTransform,
-) {
-    let Some(engine) = app.document_state.active_engine() else {
-        return;
-    };
-    let Some(centre) = engine.selection_centre(&selected) else {
-        // Nothing transformable is selected; let the engine name a
-        // sheet symbol / pin / field if that is what blocked it.
-        if !selected.is_empty() {
-            let command = Command::TransformSelection {
-                items: selected,
-                centre: signex_types::schematic::Point::new(0.0, 0.0),
-                transform,
-                keep_wires: app.ui_state.move_keeps_wires,
-            };
-            run_one_edit(app, RunShown::ONE_EDIT, command);
-        }
-        return;
-    };
-    let lone_anchor = engine.selection_anchor_count(&selected) == 1;
-    let centre = if lone_anchor {
-        // One anchor (a lone label, note, junction...): turn it in place.
-        centre
-    } else {
-        grid_pivot(centre, transform, f64::from(app.ui_state.grid_size_mm))
-    };
-    let command = Command::TransformSelection {
-        items: selected,
-        centre,
-        transform,
-        keep_wires: app.ui_state.move_keeps_wires,
-    };
-    run_one_edit(app, RunShown::ONE_EDIT, command);
+/// Turn or mirror the selection of the sheet in view, one undo step.
+fn transform_sheet_selection(app: &mut Signex, transform: SelectionTransform) {
+    let grid_mm = f64::from(app.ui_state.grid_size_mm);
+    if let Some(command) = selection_transform(app, transform, grid_mm) {
+        run_one_edit(app, RunShown::ONE_EDIT, command);
+    }
 }
 
-/// A pivot near `centre` about which `transform` maps grid points to grid
-/// points, so an on-grid selection stays on the grid without drifting.
-///
-/// The bounding-box centre of on-grid points lies on the half-grid lattice.
-/// A mirror about a half-grid line keeps grid points on the grid, so the
-/// mirrored coordinate is only snapped to the half grid (exact for on-grid
-/// selections, so repeated mirrors cancel). A quarter turn keeps grid
-/// points on the grid when both pivot coordinates are whole grid steps or
-/// both are half steps; a centre that mixes the two (an odd-by-even box) has
-/// no drift-free pivot, so its y is moved half a step down.
-pub(crate) fn grid_pivot(
-    centre: signex_types::schematic::Point,
+fn selection_transform(
+    app: &Signex,
     transform: SelectionTransform,
-    grid: f64,
-) -> signex_types::schematic::Point {
-    use signex_types::schematic::Point;
-    if !grid.is_finite() || grid <= 0.0 {
-        return centre;
-    }
-    let half = grid / 2.0;
-    let steps = |v: f64| (v / half).round();
-    match transform {
-        // `Vertical` flips y (top-bottom), `Horizontal` flips x.
-        SelectionTransform::Mirror(MirrorAxis::Vertical) => {
-            Point::new(centre.x, steps(centre.y) * half)
-        }
-        SelectionTransform::Mirror(MirrorAxis::Horizontal) => {
-            Point::new(steps(centre.x) * half, centre.y)
-        }
-        SelectionTransform::RotateClockwise | SelectionTransform::RotateCounterclockwise => {
-            let (u, mut v) = (steps(centre.x), steps(centre.y));
-            if (u + v).rem_euclid(2.0) != 0.0 {
-                v += 1.0;
-            }
-            Point::new(u * half, v * half)
-        }
+    grid_mm: f64,
+) -> Option<Command> {
+    let engine = app.document_state.active_engine()?;
+    let selected = &app.interaction_state.active_canvas().selected;
+    let keep_wires = app.ui_state.move_keeps_wires;
+    transform_command(engine, selected, transform, keep_wires, grid_mm)
+}
+
+/// Line the selection of the sheet in view up as `action` says. A batch, so a
+/// locked object is skipped and named.
+pub(crate) fn align_sheet_selection(app: &mut Signex, action: &ActiveBarAction) {
+    let grid_mm = crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm);
+    let keep_wires = app.ui_state.move_keeps_wires;
+    let selected = &app.interaction_state.active_canvas().selected;
+    let command = align_to(action)
+        .zip(app.document_state.active_engine())
+        .and_then(|(to, engine)| align_command(engine, selected, to, keep_wires, grid_mm));
+    if let Some(command) = command {
+        row_batch(app, RunShown::COMMAND_PROPERTIES_KEPT, vec![command]);
     }
 }
 

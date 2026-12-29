@@ -45,6 +45,8 @@ mod instance_note;
 #[cfg(test)]
 mod lfs_skipped_tests;
 pub(crate) mod new_project;
+#[cfg(test)]
+mod new_project_selection_tests;
 mod open;
 mod open_behind;
 mod open_read;
@@ -137,7 +139,7 @@ mod save_fold_tests;
 #[cfg(test)]
 mod save_loose_tests;
 #[cfg(test)]
-mod save_port_tests;
+pub(crate) mod save_port_tests;
 #[cfg(test)]
 mod save_rest_tests;
 #[cfg(test)]

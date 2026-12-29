@@ -794,14 +794,18 @@ fn write_layouts_export(app: &Signex, path: crate::io_ports::SavePick) -> Task<M
     let file = app.admit_picked_file(&path);
     let path = path.into_path();
     Task::perform(
-        on_blocking_pool(move || {
+        async move {
             // The store's or serialiser's reason; the Messages line
             // around it comes from the catalog.
-            let text = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
-            file.write(text.as_bytes())
-                .map_err(|why| format!("{}: {why}", path.display()))?;
-            Ok(path)
-        }),
+            let text = on_blocking_pool(move || {
+                serde_json::to_string_pretty(&value).map_err(|e| e.to_string())
+            })
+            .await?;
+            match file.write(text.into_bytes()).await {
+                Ok(()) => Ok(path),
+                Err(why) => Err(format!("{}: {why}", path.display())),
+            }
+        },
         |result| ManageLayoutsMsg::ExportWritten(result).into(),
     )
 }

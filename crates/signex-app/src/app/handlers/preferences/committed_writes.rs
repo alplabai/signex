@@ -7,18 +7,20 @@ use super::super::super::*;
 
 impl Signex {
     /// One background write per preference the Save arm commits, each
-    /// snapshotting its value from `ui_state` now, at dispatch time. Call
-    /// after the draft has been committed into `ui_state`.
+    /// snapshotting its value from `ui_state`, or from the core settings for
+    /// the four values they hold (#4201), now, at dispatch time. Call after
+    /// the draft has been committed there.
     pub(in crate::app::handlers) fn committed_pref_writes(&self) -> Vec<Task<Message>> {
         let ui = &self.ui_state;
+        let core = &self.document_state.settings;
         let font = ui.ui_font_name.clone();
         let classes = ui.component_classes.clone();
         let drag_direction = ui.drag_direction_select;
         let net_hover = ui.net_hover_enabled;
         let edge_pan = ui.edge_pan;
         let body_fill = ui.symbol_body_fill;
-        let cross_out_not_fitted = ui.cross_out_not_fitted;
-        let pcb_defaults = ui.pcb_dimension_defaults.clone();
+        let cross_out_not_fitted = core.cross_out_not_fitted;
+        let pcb_defaults = core.pcb_dimension_defaults.clone();
         let pcb_dim_others = ui.pcb_dim_others_percent;
         let ratsnest_tenth_px = ui.pcb_ratsnest_tenth_px;
         let (trackpad_pan, remember_geometry) = (ui.trackpad_pan, ui.remember_window_geometry);
@@ -26,14 +28,14 @@ impl Signex {
         let layer_switcher = ui.layer_switcher;
         let selected_segment = ui.selected_segment;
         let active_bar_size = ui.active_bar_size;
-        let (increment_step, paste_designators) = (ui.increment_step, ui.paste_designators);
+        let (increment_step, paste_designators) = (ui.increment_step, core.paste_designators);
         let antialiasing = ui.antialiasing;
         let fast_grids = ui.fast_grids_mm;
         let agent_connections = ui.agent_connections_enabled;
         let check_cores = ui.preferences_pages.check_cores.saved;
         let (grid_style, annotate_undo, keeps_wires, placement, autosave, gpu, theme) = (
             ui.grid_style,
-            ui.annotate_undo,
+            core.annotate_undo,
             ui.move_keeps_wires,
             ui.window_controls_placement,
             ui.autosave_enabled,

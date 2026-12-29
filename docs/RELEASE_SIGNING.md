@@ -57,8 +57,8 @@ version the READMEs give users (`README.md`, `README.zh-CN.md`), together. They 
 nothing; `SHA256SUMS.txt` is the only integrity artifact.
 
 `build` compiles (every dependency `build.rs` runs there) and only hands the
-unsigned `signex.exe` / `signex` to the `package-*` jobs as `unsigned-*`
-artifacts. The `package-*` jobs hold the secrets, run no cargo, use only
+unsigned `signex.exe` / `signex` and `signex-textconv` (the footprint diff
+program git runs) to the `package-*` jobs as `unsigned-*` artifacts. The `package-*` jobs hold the secrets, run no cargo, use only
 SHA-pinned `actions/checkout`, `download-artifact` and `upload-artifact`, and
 have `permissions: contents: read`. The `unsigned-*` artifacts are not
 published. Order on Windows is exe -> installer (+ uninstaller) -> ZIP.
@@ -146,8 +146,9 @@ app-specific password at appleid.apple.com > Sign-In and Security.
 ## What the workflow does
 
 - Windows (`installer/windows/sign.ps1`): `signtool sign /fd SHA256 /tr
-  http://timestamp.digicert.com /td SHA256` on `signex.exe` (before the
-  installer and the portable ZIP are built, so both carry the signed exe).
+  http://timestamp.digicert.com /td SHA256` on `signex.exe` and
+  `signex-textconv.exe` (before the installer and the portable ZIP are built,
+  so both carry the signed files).
   ISCC then signs the installer and the uninstaller stub itself through the
   `SignTool=signex` / `SignedUninstaller=yes` directives in `signex.iss`
   (defined only when a certificate exists). The final installer is checked

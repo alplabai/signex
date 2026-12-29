@@ -924,6 +924,27 @@ fn a_folder_move_carries_the_copies_of_closed_documents() {
 }
 
 #[test]
+fn a_folder_move_carries_the_copy_of_a_closed_board() {
+    use crate::autosave::sidecar::sidecar_path;
+    let root = tempfile::tempdir().expect("tempdir");
+    let mut fx = fixture(root.path(), "Foo", false);
+    let recovery = set_recovery(&mut fx, root.path());
+    let closed = fx.folder.join("board.snxpcb");
+    std::fs::write(&closed, b"board").expect("closed board");
+    crate::autosave::sidecar::write(&recovery, &closed, b"crash edits").expect("copy");
+
+    let task = rename_foo_to_bar(&mut fx);
+    run_task(&mut fx.app, task);
+    let moved = root.path().join("Bar").join("board.snxpcb");
+    assert!(moved.is_file(), "the folder moved");
+    assert_eq!(
+        std::fs::read(sidecar_path(&recovery, &moved)).expect("copy under the new key"),
+        b"crash edits"
+    );
+    assert!(!sidecar_path(&recovery, &closed).exists());
+}
+
+#[test]
 fn the_stale_dialog_guard_holds_with_an_enclosing_open_project() {
     let root = tempfile::tempdir().expect("tempdir");
     let mut fx = fixture(root.path(), "Foo", false);

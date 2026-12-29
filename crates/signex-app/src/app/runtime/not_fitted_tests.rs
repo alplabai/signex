@@ -91,7 +91,10 @@ fn the_preference_is_on_by_default_and_reads_a_saved_off() {
 #[test]
 fn base_crosses_out_the_dnp_part_and_the_active_variant_its_own() {
     let (mut app, _dir) = app();
-    assert!(app.ui_state.cross_out_not_fitted, "on by default");
+    assert!(
+        app.document_state.settings.cross_out_not_fitted,
+        "on by default"
+    );
     assert_eq!(crossed_out(&mut app), HashSet::from([U1]));
     set_active(&mut app, Some("Lite"));
     assert_eq!(crossed_out(&mut app), HashSet::from([U1, U2]));
@@ -123,10 +126,16 @@ fn turning_the_preference_off_and_saving_draws_every_part_as_fitted() {
     app.ui_state.preferences_open = true;
     assert_eq!(crossed_out(&mut app), HashSet::from([U1]));
     send(&mut app, PrefMsg::DraftCrossOutNotFitted(false));
-    assert!(app.ui_state.cross_out_not_fitted, "a draft until Save");
-    assert!(app.ui_state.preferences_draft_differs());
+    assert!(
+        app.document_state.settings.cross_out_not_fitted,
+        "a draft until Save"
+    );
+    assert!(
+        app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
     send(&mut app, PrefMsg::Save);
-    assert!(!app.ui_state.cross_out_not_fitted);
+    assert!(!app.document_state.settings.cross_out_not_fitted);
     assert!(crossed_out(&mut app).is_empty());
     send(&mut app, PrefMsg::DraftCrossOutNotFitted(true));
     send(&mut app, PrefMsg::Save);

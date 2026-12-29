@@ -90,6 +90,23 @@ fn an_edit_on_a_diagram_not_open_reads_it_first_and_holds_it_without_a_tab() {
     assert!(read.blocks.iter().any(|b| b.id.to_string() == id));
 }
 
+/// `block_remove`, planned by the core, waits for the read as the others do.
+#[test]
+fn a_block_of_a_diagram_not_open_is_removed_once_it_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(&dir);
+    let path = on_disk(&dir);
+    let blocks = read_block_diagram(&path).expect("reads").diagram.blocks;
+    let first = blocks[0].id;
+
+    let id = format!("id={first}");
+    let _ = answer(&mut app, "block_remove", &[&document(&path), &id]);
+
+    let left = &app.open_diagram(&path).expect("open").doc.diagram.blocks;
+    assert_eq!(left.len(), blocks.len() - 1);
+    assert!(left.iter().all(|block| block.id != first));
+}
+
 /// #3792: a command run again after its read that waits once more answers
 /// its caller with the outcome of that second wait, not `Deferred`. Here the
 /// command, run again, names a second diagram that is not open either, so it

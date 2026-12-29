@@ -2,7 +2,7 @@
 //!
 //! Two columns: one card per distributor account (`cards`) and the order of
 //! preference with drag handles (`order`). DigiKey connects through OAuth2
-//! PKCE (`digikey_oauth`), Mouser takes an API key and a Test, LCSC and
+//! PKCE (`signex-io-native`), Mouser takes an API key and a Test, LCSC and
 //! JLCPCB need nothing. Tokens and keys live in the OS keyring; the order is
 //! saved to `distributors.toml` (`persistence`).
 

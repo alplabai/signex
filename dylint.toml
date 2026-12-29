@@ -25,7 +25,7 @@
 [signex_arch.roles]
 adapter = ["signex_io_fs", "signex_io_memory", "signex_io_native"]
 io-block = ["signex_io_platform_fs"]
-app = ["signex_app", "signex_cli", "signex_batch", "chrome_catalog"]
+app = ["signex_app", "signex_cli", "signex_batch", "signex_textconv", "chrome_catalog"]
 view = ["signex_app::app::view"]
 
 [signex_arch.type_uses]

@@ -276,7 +276,7 @@ fn a_cancelled_move_tool_has_nothing_to_replay() {
 fn a_duplicate_replays_on_its_target_and_keeps_the_clipboard() {
     let (mut app, path) = app_with_parts();
     // Keep reads no project numbers, so the first copy lands within `run`.
-    app.ui_state.paste_designators = crate::paste_prefs::PasteDesignators::Keep;
+    app.document_state.settings.paste_designators = crate::paste_prefs::PasteDesignators::Keep;
     select(&mut app, &[1]);
     run(&mut app, "duplicate");
     let seq = newest(&app).seq;
@@ -318,7 +318,7 @@ fn a_duplicate_replays_on_its_target_and_keeps_the_clipboard() {
 fn a_duplicate_replay_onto_its_own_copy_is_refused() {
     let (mut app, path) = app_with_parts();
     // Keep reads no project numbers, so the first copy lands within `run`.
-    app.ui_state.paste_designators = crate::paste_prefs::PasteDesignators::Keep;
+    app.document_state.settings.paste_designators = crate::paste_prefs::PasteDesignators::Keep;
     select(&mut app, &[1]);
     let (x, y) = position(&app, &path, 1);
     run(&mut app, "duplicate");
@@ -721,7 +721,7 @@ fn a_cancelled_dialog_leaves_no_row_waiting_for_a_later_edit() {
 #[test]
 fn a_duplicate_is_refused_while_a_project_sheet_is_not_open() {
     let (mut app, path) = app_with_parts();
-    app.ui_state.paste_designators = crate::paste_prefs::PasteDesignators::NextFree;
+    app.document_state.settings.paste_designators = crate::paste_prefs::PasteDesignators::NextFree;
     select(&mut app, &[1]);
     run(&mut app, "duplicate");
     let seq = newest(&app).seq;

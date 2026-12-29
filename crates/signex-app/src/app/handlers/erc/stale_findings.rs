@@ -76,6 +76,14 @@ impl Signex {
         findings_present_in(self, path, list)
     }
 
+    /// The findings the core holds for the sheet at `path` that are still
+    /// there ([`Self::findings_present_in`]), in filing order: what the
+    /// canvas markers and the harness rows of that sheet show. Read per
+    /// event, never per frame.
+    pub(crate) fn erc_findings_shown_on(&self, path: &Path) -> Vec<&Violation> {
+        erc_findings_shown_on(self, path)
+    }
+
     /// Whether the cached ERC results come from before the latest sheet edit.
     /// While a run is in flight the cache is still the previous run's, so it is
     /// judged against that run's epoch, not the new one's.
@@ -83,8 +91,8 @@ impl Signex {
         erc_results_stale(self)
     }
 
-    /// After an edit to the active sheet: its markers and list follow the
-    /// document again.
+    /// After an edit to the active sheet: its markers follow the document
+    /// again.
     pub(crate) fn refresh_erc_after_edit(&mut self) {
         refresh_erc_after_edit(self)
     }
@@ -105,6 +113,16 @@ fn findings_present_in(app: &Signex, path: &Path, list: &[Violation]) -> Vec<boo
                 .flatten()
                 .all(|item| objects.holds(item, v.location))
         })
+        .collect()
+}
+
+fn erc_findings_shown_on<'a>(app: &'a Signex, path: &Path) -> Vec<&'a Violation> {
+    let Some(cached) = app.document_state.erc.violations_by_path.get(path) else {
+        return Vec::new();
+    };
+    let present = app.findings_present_in(path, cached);
+    (cached.iter().zip(present))
+        .filter_map(|(v, present)| present.then_some(v))
         .collect()
 }
 

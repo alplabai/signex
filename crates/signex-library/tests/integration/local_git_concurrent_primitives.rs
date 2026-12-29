@@ -294,3 +294,52 @@ fn rewriting_a_file_outside_the_library_is_refused() {
     assert!(error.to_string().contains("is not under"), "got {error}");
     assert!(!outside.exists());
 }
+
+/// `rel` is refused for a rewrite, before the rewrite is asked for anything,
+/// and for a commit.
+fn assert_not_a_library_path(adapter: &LocalGitAdapter, rel: &str) {
+    let path = adapter.root().join(rel);
+
+    let rewritten = adapter.rewrite_file_locked(&path, "x", &mut |_| unreachable!("{rel}"));
+    let committed = adapter.commit_external_change(&path, "x");
+
+    for error in [rewritten.map(drop), committed.map(drop)] {
+        let error = error.expect_err(rel).to_string();
+        assert!(error.contains("is not a plain path"), "{rel}: {error}");
+    }
+}
+
+/// The rule of the branch switch (`tree_path`) holds for every file a
+/// library writes or commits by its path.
+#[test]
+fn only_a_plain_path_in_the_library_is_written_or_committed() {
+    let dir = tempfile::tempdir().unwrap();
+    let adapter = LocalGitAdapter::open(versioned_library(dir.path())).unwrap();
+    for rel in [
+        "../x",
+        "a/../../x",
+        "",
+        ".git/hooks/x",
+        ".GIT/hooks/x",
+        "a/.git/x",
+        "git~1/hooks/x",
+        ".git./hooks/x",
+        ".git /hooks/x",
+        ".git::$INDEX_ALLOCATION/x",
+        ".g\u{200C}it/hooks/x",
+    ] {
+        assert_not_a_library_path(&adapter, rel);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_through_a_linked_folder_is_not_written_or_committed() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let adapter = LocalGitAdapter::open(versioned_library(dir.path())).unwrap();
+    std::os::unix::fs::symlink(outside.path(), adapter.root().join("link")).unwrap();
+
+    assert_not_a_library_path(&adapter, "link/x");
+    assert_not_a_library_path(&adapter, "link/deep/x");
+}

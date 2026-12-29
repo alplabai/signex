@@ -112,3 +112,7 @@ pub(crate) fn live_extent_measure() -> impl FnMut(&TextProbe<'_>) -> Option<f64>
         is_final.then_some(width_mm)
     }
 }
+
+#[cfg(test)]
+#[path = "bundled_width_tests.rs"]
+mod tests;

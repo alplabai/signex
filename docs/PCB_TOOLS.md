@@ -2128,6 +2128,10 @@ in its tooltip; the not-yet ones and presets are tracked in #2480. Every control
 `set_object_transparency` (`value` in percent), next to the layer strip's
 commands above. `set_active_layer` takes only a layer the board has; any
 other name is refused with the board's layers, in its own order (#4120).
+A CLI run with no window is refused the ones that only change what a window
+shows: `highlight_layer`, `set_object_transparency` and
+`show_used_layers_only`. It runs the ones that show or hide, because
+`select_all` leaves out what they hide.
 
 ## Orientation tile and Home View
 
@@ -2372,7 +2376,8 @@ opening shrunk to nothing opens nothing.
 
 The board's value rule (`BoardOptions::mask_expansion`) gives every pad its
 solder and paste expansion; a board without one has none, as before the
-rule existed. A placed pad may set its own (`Pad::mask`).
+rule existed. A placed pad may set its own (`Pad::mask`); placing a library
+footprint sets it from the footprint pad's margins (#4263).
 `PcbBoard::pad_mask_value` is the one resolver: the pad's own value, then
 the rule's, then none. Gerber, ODB++ and IPC-2581 openings, the 3D view's
 mask, the DRC mask sliver check and the Pad panel all read it, so the panel

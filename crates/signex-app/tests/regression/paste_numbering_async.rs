@@ -81,7 +81,7 @@ fn paste_one_resistor(app: &mut Signex) -> String {
 #[test]
 fn next_free_counts_a_project_sheet_that_is_not_open() {
     let (mut app, _dir) = app_with_child_on_disk("child.snxsch", child_with_r9);
-    app.ui_state.paste_designators = PasteDesignators::NextFree;
+    app.document_state.settings.paste_designators = PasteDesignators::NextFree;
     assert_eq!(paste_one_resistor(&mut app), "R10");
 }
 
@@ -91,7 +91,7 @@ fn an_unreadable_project_sheet_is_named_in_the_messages_panel() {
     let (mut app, _dir) = app_with_child_on_disk("unreadable-child-1263.snxsch", || {
         "this is not a schematic".to_owned()
     });
-    app.ui_state.paste_designators = PasteDesignators::NextFree;
+    app.document_state.settings.paste_designators = PasteDesignators::NextFree;
     paste_one_resistor(&mut app);
     assert!(
         signex_app::diagnostics::recent_entries().iter().any(|e| {
@@ -106,7 +106,7 @@ fn an_unreadable_project_sheet_is_named_in_the_messages_panel() {
 #[test]
 fn an_edit_made_after_the_numbers_were_read_is_still_counted() {
     let mut app = app_with_sheet(populated_sheet());
-    app.ui_state.paste_designators = PasteDesignators::NextFree;
+    app.document_state.settings.paste_designators = PasteDesignators::NextFree;
     select(&mut app, &[("R2", 1)], false);
     let _ = app.update(Message::Edit(EditMsg::Copy));
     let task = app.update(Message::Edit(EditMsg::Paste));
@@ -126,7 +126,7 @@ fn an_edit_made_after_the_numbers_were_read_is_still_counted() {
 #[test]
 fn a_stamp_advances_the_numbers_in_memory_click_after_click() {
     let (mut app, _dir) = app_with_child_on_disk("child.snxsch", child_with_r9);
-    app.ui_state.paste_designators = PasteDesignators::NextFree;
+    app.document_state.settings.paste_designators = PasteDesignators::NextFree;
     select(&mut app, &[("R2", 1)], false);
     send_and_settle(&mut app, EditMsg::RubberStampCopy, PasteIntent::Stamp);
     for x in [60.0, 70.0, 80.0] {
@@ -192,7 +192,7 @@ fn the_paste_array_dialog_closes_when_the_sheet_changes() {
 
 fn array_with_choice(global: PasteDesignators, chosen: PasteDesignators) -> Vec<String> {
     let mut app = app_with_sheet(populated_sheet());
-    app.ui_state.paste_designators = global;
+    app.document_state.settings.paste_designators = global;
     select(&mut app, &[("R2", 1)], false);
     let _ = app.update(Message::Edit(EditMsg::Copy));
     send_and_settle(&mut app, EditMsg::PasteArrayRequested, PasteIntent::Array);
@@ -283,7 +283,7 @@ fn an_open_project_sheet_counts_with_its_unsaved_edits() {
         dir.path().join("child.snxsch"),
         signex_engine::Engine::new(unsaved).expect("engine"),
     );
-    app.ui_state.paste_designators = PasteDesignators::NextFree;
+    app.document_state.settings.paste_designators = PasteDesignators::NextFree;
     assert_eq!(paste_one_resistor(&mut app), "R16");
 }
 
@@ -332,7 +332,7 @@ fn a_new_request_does_not_strip_an_armed_stamps_project_numbers() {
             .write_string()
             .unwrap()
     });
-    app.ui_state.paste_designators = PasteDesignators::NextFree;
+    app.document_state.settings.paste_designators = PasteDesignators::NextFree;
     select(&mut app, &[("R2", 1)], false);
     send_and_settle(&mut app, EditMsg::RubberStampCopy, PasteIntent::Stamp);
     // A second request starts, and its numbers have not landed yet.

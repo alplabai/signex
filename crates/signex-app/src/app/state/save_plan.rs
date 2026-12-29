@@ -9,12 +9,13 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
-use signex_io::{BindRefusal, OriginClass, StoreKey};
+use signex_io::{OriginClass, StoreKey};
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use super::DocumentState;
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
+use crate::app::core::unbound_save::UnboundSave;
 use crate::app::path_ops::PathOpId;
 use crate::app::read_only_project::ReadOnlyProjectSave;
 use crate::app::root_binding::folder_key;
@@ -97,56 +98,6 @@ pub(crate) struct SavePlace {
     /// The open sheet the save is of: under a Save As, not the file.
     pub(crate) sheet: PathBuf,
     pub(crate) is_save_as: bool,
-}
-
-/// A save of a project sheet refused because the project's folder is not
-/// bound: it is never written another way. The card offers Save Project As.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct UnboundSave {
-    /// The project whose folder it is; `None` for a sheet of no project.
-    pub project: Option<ProjectId>,
-    pub sheet: PathBuf,
-    pub folder: PathBuf,
-    /// Why the store refused the folder; `None` when it gave no answer.
-    pub reason: Option<BindRefusal>,
-}
-
-impl std::fmt::Display for UnboundSave {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let reason = self.reason.as_ref().map_or_else(
-            || "Messages says why the folder was not bound".to_string(),
-            ToString::to_string,
-        );
-        let (whose, way_out) = if self.project.is_some() {
-            (
-                "its project folder",
-                "Save Project As copies the project to a folder you pick, on a local drive if \
-                 this one cannot be bound, and opens the copy",
-            )
-        } else {
-            (
-                "the folder",
-                "Save As writes it to a folder you pick, on a local drive if this one cannot \
-                 be bound, and goes on there. Or give this folder write access and save again",
-            )
-        };
-        write!(
-            f,
-            "{} was not saved: {whose} {} is not bound for writing ({reason}), so the save is \
-             refused rather than written another way. Your edits are kept. {way_out}",
-            self.sheet.display(),
-            self.folder.display()
-        )
-    }
-}
-
-impl std::error::Error for UnboundSave {}
-
-impl UnboundSave {
-    /// The refusal inside `error`'s chain, if the save failed on one.
-    pub(crate) fn find(error: &anyhow::Error) -> Option<&Self> {
-        error.chain().find_map(|cause| cause.downcast_ref::<Self>())
-    }
 }
 
 impl DocumentState {

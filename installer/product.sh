@@ -11,6 +11,7 @@
 #   PRODUCT_ICON_DIR     folder with <bin>-128.png, <bin>-256.png,
 #                        <bin>-512.png and <bin>.icns      (Signex's own icons)
 #   PRODUCT_LICENSE_DIR  folder of more licence files to ship (none)
+#   TEXTCONV_PATH        compiled signex-textconv, put beside the binary (none)
 # shellcheck shell=bash
 
 PRODUCT_NAME="${PRODUCT_NAME:-Signex}"
@@ -20,6 +21,7 @@ PRODUCT_URL="${PRODUCT_URL:-https://github.com/alplabai/signex}"
 PRODUCT_SUPPORT_URL="${PRODUCT_SUPPORT_URL:-https://github.com/alplabai/signex/issues}"
 PRODUCT_ICON_DIR="${PRODUCT_ICON_DIR:-}"
 PRODUCT_LICENSE_DIR="${PRODUCT_LICENSE_DIR:-}"
+TEXTCONV_PATH="${TEXTCONV_PATH:-}"
 
 # The values go into file names, a control file, a .desktop entry and a plist.
 if [[ ! "$PRODUCT_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9\ ]*$ ]]; then
@@ -52,6 +54,16 @@ copy_product_licenses() {
     if [[ -n "$PRODUCT_LICENSE_DIR" ]]; then
         mkdir -p "$1/$PRODUCT_BIN"
         cp -R "$PRODUCT_LICENSE_DIR/." "$1/$PRODUCT_BIN/"
+    fi
+}
+
+# The footprint diff program git runs, into the binary's folder: the app looks
+# for it there and names its path in a library's git settings. Not for an
+# AppImage, whose folder exists only while it runs.
+copy_textconv() {
+    if [[ -n "$TEXTCONV_PATH" ]]; then
+        cp "$TEXTCONV_PATH" "$1/signex-textconv"
+        chmod 755 "$1/signex-textconv"
     fi
 }
 

@@ -42,6 +42,7 @@ pub(crate) mod commit_waits;
 pub(crate) mod compare_board;
 pub(crate) mod compiled_design;
 pub mod contracts;
+pub(crate) mod converter_port;
 pub(crate) mod core;
 mod dir_listing;
 pub(crate) mod dispatch;
@@ -61,10 +62,12 @@ pub(crate) mod diff_pair_classes;
 pub use diff_pair_classes::{
     DiffPairClassesMsg, DiffPairClassesState, PairClassField, PairClassProblem, PairMemberRow,
 };
+mod export_stamp;
 pub(crate) mod file_extension;
 pub(crate) mod folder_export;
 #[cfg(test)]
 mod folder_export_tests;
+pub(crate) mod folder_listing;
 // #3401: a missing font's notice and Replace across the project.
 pub(crate) mod font_notices;
 pub use font_notices::{FontReplaces, MissingFontMsg};
@@ -132,6 +135,7 @@ mod project_tab;
 pub(crate) mod projector;
 pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
+pub(crate) mod distributor_port;
 mod history_port;
 mod repository_port;
 #[cfg(test)]
@@ -153,6 +157,7 @@ pub use timing::TimingMsg;
 pub(crate) mod rooms;
 mod row_editors;
 mod rules_tab;
+pub(crate) mod running_exports;
 pub(crate) mod sch_tables;
 // #3666: the Layout page of the ERC dialog, the Modules panel, keepouts.
 pub mod schematic_layout;
@@ -265,6 +270,7 @@ mod symbol_split_tests;
 // The shared toast surface (#3350).
 pub(crate) mod toast;
 pub use toast::ToastMsg;
+mod default_rule_profile;
 mod undo_depth;
 mod undo_groups;
 pub(crate) mod unread_sheets;

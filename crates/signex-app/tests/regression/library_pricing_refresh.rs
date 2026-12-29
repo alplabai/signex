@@ -2,20 +2,22 @@
 //! library shows them.
 //!
 //! The background walk runs off `update`; this drives its two ends with a
-//! fake distributor client and a really mounted library: the job writes the
-//! cached price through the adapter, and the finished message reloads the
-//! open library's caches and reports to the Messages panel.
+//! fake distributor client and a really mounted library: the distributor
+//! service writes the cached price through the adapter, and the finished
+//! message reloads the open library's caches and reports to the Messages
+//! panel.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use signex_app::app::{Message, Signex};
+use signex_app::configure::native::project_key;
 use signex_app::diagnostics;
 use signex_app::library::messages::LibraryMessage;
-use signex_app::library::pricing::run_job_with;
-use signex_library::ComponentRow;
+use signex_io::answer_inline;
+use signex_io_native::{DistributorHost, NativeDistributors};
 use signex_library::adapter::LibraryAdapter;
 use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
 use signex_library::component::{DatasheetRef, PlmReserved};
@@ -29,8 +31,31 @@ use signex_library::lifecycle::LifecycleState;
 use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
 use signex_library::manufacturer::{DistributorListing, ManufacturerPart};
 use signex_library::param::ParamMap;
+use signex_library::ports::conformance::scope_of;
+use signex_library::ports::{
+    DistributorAnswer, DistributorRequest, DistributorService, RowsToRefresh, Secret,
+};
 use signex_library::primitive::PrimitiveRef;
+use signex_library::{ClientResult, ComponentRow, LibraryError};
 use uuid::Uuid;
+
+/// The native service's host, with [`Lcsc`] for every client.
+struct Host;
+
+impl DistributorHost for Host {
+    fn open(&self, path: &Path) -> Result<LocalGitAdapter, LibraryError> {
+        LocalGitAdapter::open(path)
+    }
+    fn client(&self, _: &str, _: &[DistributorSource]) -> ClientResult {
+        Ok(Arc::new(Lcsc))
+    }
+    fn test_key(&self, _: DistributorSource, _: &Secret) -> Result<(), String> {
+        Err("no key is tested here".into())
+    }
+    fn sign_in(&self, _: DistributorSource, _: Arc<AtomicBool>) -> Result<Option<String>, String> {
+        Err("nobody signs in here".into())
+    }
+}
 
 struct Lcsc;
 
@@ -152,19 +177,26 @@ fn refreshed_prices_are_saved_in_the_library_and_shown_by_the_open_library() {
     );
 
     // The blocking half, as `spawn_blocking` would run it.
-    let report = run_job_with(
-        &snxlib,
-        &mut |_| Ok(Arc::new(Lcsc) as Arc<dyn DistributorAdapter>),
-        &AtomicBool::new(false),
-    )
-    .expect("job runs");
+    let library = project_key(&snxlib).expect("a key");
+    let scope = scope_of(&library);
+    let refresh = DistributorRequest::Refresh {
+        library,
+        rows: RowsToRefresh::All,
+        enabled: vec![DistributorSource::Lcsc],
+        cancel: Arc::default(),
+    };
+    let service = NativeDistributors::new(Box::new(Host));
+    let answer = answer_inline(|reply| service.run(&scope, refresh, reply)).expect("an answer");
+    let Ok(DistributorAnswer::Refreshed { report, .. }) = answer else {
+        panic!("the prices are refreshed: {answer:?}");
+    };
     assert_eq!(report.store.stored, 1);
 
     // The message half, back on the UI thread.
     let before = diagnostics::newest_entry_id();
     let _ = app.update(Message::Library(LibraryMessage::PricingRefreshFinished {
         library_path: snxlib.clone(),
-        outcome: Arc::new(Ok(report)),
+        outcome: Arc::new(Ok(*report)),
     }));
     // The re-read the handler started, landing as the runtime would.
     drop(app.land_pending_refresh(&snxlib));

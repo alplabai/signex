@@ -192,14 +192,12 @@ fn timing_svg_path_picked(
         async move {
             let shown = path.display().to_string();
             let (block, words) = (label.clone(), i18n.clone());
-            let written = crate::io_ports::worker::run_job(move || {
+            let written = file.write_made(move || {
                 svg_of(&sources, &block)
+                    .map(String::into_bytes)
                     .map_err(|why| why.localized(&words).into_string())
-                    .and_then(|svg| file.write(svg.as_bytes()))
-            })
-            .await
-            .unwrap_or_else(|error| Err(error.to_string()));
-            match written {
+            });
+            match written.await {
                 Ok(()) => t!(
                     i18n, ids::NOTEBOOK_TAB_TIMING_SVG_SAVED,
                     "label" => label, "path" => shown
