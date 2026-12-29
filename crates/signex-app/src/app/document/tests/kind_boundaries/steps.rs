@@ -415,6 +415,17 @@ fn a_draft_whose_path_cannot_be_followed_fails_its_save_and_stays_unsaved() {
         std::os::unix::fs::symlink(&path, &path).unwrap();
         let app = &mut world.app;
         assert!(!asks_where_to_save(app, &path), "{doc:?}");
+        let mark = newest_entry_id();
+        let task = app.save_active_document().expect("it starts");
+        for message in crate::persist::run_task::outputs(task) {
+            drop(app.update(message));
+        }
+        let name = path.file_name().unwrap().to_string_lossy();
+        let said = entries_since(mark).entries;
+        assert!(
+            (said.iter()).any(|e| e.level == DiagnosticLevel::Error && e.message.contains(&*name)),
+            "{doc:?}: the person is told: {said:?}"
+        );
         assert!(app.document_state.is_document_dirty(&path), "{doc:?}");
         let there = std::fs::symlink_metadata(&path).unwrap();
         assert!(there.is_symlink(), "{doc:?}: the link is not replaced");
