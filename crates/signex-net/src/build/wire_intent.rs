@@ -357,7 +357,8 @@ pub fn wire_intent(
 /// The ends of a wire `start`..`end` that would meet nothing on `sheet`, as
 /// [`WireIntent::open`] lists them.
 pub fn open_wire_ends(sheet: &SchematicSheet, start: Point, end: Point) -> Vec<RunEnd> {
-    let index = SegmentIndex::new(&segments(sheet));
+    let wires: Vec<(Point, Point)> = sheet.wires.iter().map(|w| (w.start, w.end)).collect();
+    let index = SegmentIndex::new(&wires);
     open_ends(sheet, &index, &pin_tip_keys(sheet), start, end)
 }
 
