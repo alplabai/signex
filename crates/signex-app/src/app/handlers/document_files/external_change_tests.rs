@@ -413,7 +413,7 @@ fn a_repaired_reload_behind_a_tab_stays_modified() {
         )),
         hash,
     };
-    let stamp = app.edit_stamp(&path);
+    let stamp = app.document_state.edit_stamp(&path);
 
     let _ = app.handle_disk_reload_finished(path.clone(), stamp, Ok(Box::new(reloaded)));
 

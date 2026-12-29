@@ -78,7 +78,9 @@ stays active_tab
 #   counted once, where it starts.
 #   35 (evidence): the direct save route beside the document store is gone
 #   (#2326). 34: `abandon_parked_sheet` is a DocumentState op (#2704).
-group whole_struct 34
+#   31: the disk poll's bookkeeping is DocumentState ops of
+#   app/state/disk_watch.rs (#2326).
+group whole_struct 31
 
 # what: a call on the whole document_state of an accessor that hands a `&mut`
 #   out: an `impl DocumentState` fn whose return type holds `&mut`
@@ -281,9 +283,11 @@ field projects open_library_files
 
 # what: the once-per-open notice ledgers and due flags.
 # evidence: 11 on e72fe7d47. 10 once app/state/document_close.rs forgets a
-#   closed loose sheet's designator note (#2326).
+#   closed loose sheet's designator note (#2326). 9 once
+#   DocumentState::take_due_recovery_checks takes the due recovery checks
+#   (#2326).
 # principle: ledgers are core state (ADR-0006 slice table).
-group ledgers 10
+group ledgers 9
 field ledgers erc_fallback_noted
 field ledgers profile_drift_noted
 field ledgers read_only_refusal_noted
@@ -293,7 +297,10 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 153: app/state/document_close.rs cancels a closing document's
+# evidence: 127: what a recovery copy, a finished reload and a disk poll mean
+#   is decided in app/state/recovery_landing.rs, disk_reload.rs and
+#   disk_watch.rs (#2326).
+#   153: app/state/document_close.rs cancels a closing document's
 #   restore and forgets its save records (#2326).
 #   156: a save and a Save All end in the core (#2326).
 #   173: a library rename ends in two places fewer (#2326).
@@ -304,7 +311,7 @@ field ledgers recovery_check_due
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 153
+group owed_work 127
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

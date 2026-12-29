@@ -689,7 +689,7 @@ mod repair_tests {
         let path = std::path::PathBuf::from("/w/proj/disk_reload_repair.snxsch");
         app.open_schematic_tab(path.clone(), "disk_reload_repair".into(), repaired_sheet());
         app.document_state.mark_document_clean(&path);
-        let stamp = app.edit_stamp(&path);
+        let stamp = app.document_state.edit_stamp(&path);
         let reloaded = ReloadedFile {
             document: RestoreJobDocument::Schematic(Box::new(repaired_sheet())),
             hash: crate::persist::ContentHash::of(b""),
@@ -725,7 +725,7 @@ pcb_id = \"00000000-0000-0000-0000-000000000009\"
         let path = std::path::PathBuf::from("/w/proj/disk_reload_repair.snxpcb");
         app.open_pcb_tab(path.clone(), "disk_reload_repair".into(), repaired_board());
         app.document_state.mark_document_clean(&path);
-        let stamp = app.edit_stamp(&path);
+        let stamp = app.document_state.edit_stamp(&path);
         let reloaded = ReloadedFile {
             document: RestoreJobDocument::Pcb(Box::new(repaired_board())),
             hash: crate::persist::ContentHash::of(b""),

@@ -75,7 +75,7 @@ pub(super) fn labelled_edit(
 ) -> Result<CommandPlan, PlanRefusal> {
     let commands: Vec<BoardCommand> = commands.into_iter().collect();
     if !commands.is_empty() {
-        check_editable(board)?;
+        refuse_read_only(board)?;
     }
     Ok(CommandPlan::Board(BoardPlan {
         board: path.to_path_buf(),
@@ -91,14 +91,6 @@ pub(super) fn labelled_edit(
 /// Whether the board was written by a newer Signex and takes no edit.
 pub(super) fn is_read_only(board: &PcbBoard) -> bool {
     board.unknown.newer_minor_source.is_some()
-}
-
-fn check_editable(board: &PcbBoard) -> Result<(), PlanRefusal> {
-    if is_read_only(board) {
-        let reason = Translatable::new(ids::PCB_PRIM_READ_ONLY);
-        return Err(PlanRefusal::Named(reason));
-    }
-    Ok(())
 }
 
 /// Refuse a read-only board before what the edit asks of it is looked at.
@@ -181,7 +173,7 @@ impl DocumentState {
         operands: &OperandValues,
     ) -> Result<(PathBuf, &'a PcbBoard), PlanRefusal> {
         let (path, board) = self.output_board(call, operands)?;
-        check_editable(board)?;
+        refuse_read_only(board)?;
         Ok((path, board))
     }
 }

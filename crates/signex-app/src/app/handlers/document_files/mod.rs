@@ -78,7 +78,6 @@ mod restore_cancel_tests;
 pub(crate) mod restore_commit_tests;
 #[cfg(test)]
 mod restore_epoch_tests;
-mod restore_fingerprint;
 #[cfg(test)]
 mod restore_kinds_tests;
 #[cfg(test)]

@@ -41,6 +41,8 @@ mod args;
 mod board_area_operand_tests;
 mod board_area_operands;
 #[cfg(test)]
+mod board_call_id_tests;
+#[cfg(test)]
 mod board_graphic_operand_tests;
 mod board_graphic_operands;
 pub(crate) mod board_layers;

@@ -106,7 +106,12 @@ fn timing_place_requested(app: &mut Signex) {
     };
     let at = Point::new(0.0, 0.0);
     let source = SHEET_TIMING_SKELETON.to_string();
-    let diagram = new_diagram(app_ids().next_id(), at, source, app.timing_text_mm(&target));
+    let diagram = new_diagram(
+        app_ids().next_id(),
+        at,
+        source,
+        app.document_state.timing_text_mm(&target),
+    );
     let fragment = SchematicSheet {
         uuid: app_ids().next_id(),
         drawings: vec![SchDrawing::TimingDiagram(diagram)],

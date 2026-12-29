@@ -68,7 +68,7 @@ pub(super) fn undo(app: &mut Signex) {
 /// The text em diagrams are drawn with on the active sheet.
 fn text_mm(app: &Signex) -> f64 {
     let path = app.document_state.active_path.clone().expect("a sheet");
-    app.timing_text_mm(&path)
+    app.document_state.timing_text_mm(&path)
 }
 
 /// Decision 2026-12-05 #2: the skeleton on a sheet is the notebook's, one

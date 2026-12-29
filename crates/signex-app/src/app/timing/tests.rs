@@ -255,7 +255,7 @@ fn the_scale_grip_drop_reads_the_size_again() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_with(dir.path(), GOOD);
     send(&mut app, Message::noop());
-    let text_mm = app.timing_text_mm(&active_sheet(&app));
+    let text_mm = app.document_state.timing_text_mm(&active_sheet(&app));
     let size = signex_output::timing::timing_size_mm(GOOD, text_mm).expect("GOOD draws");
     assert_eq!(
         diagram(&app).size_mm,

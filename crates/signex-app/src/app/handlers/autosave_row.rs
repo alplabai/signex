@@ -12,7 +12,7 @@ use std::path::Path;
 use signex_library::ComponentRow;
 
 use crate::app::Signex;
-use crate::library::state::{EditorAddress, RowDraft};
+use crate::library::state::EditorAddress;
 
 /// The bytes of `row` as a recovery copy holds them.
 pub(crate) fn row_snapshot_bytes(row: &ComponentRow) -> Result<Vec<u8>, String> {
@@ -20,20 +20,10 @@ pub(crate) fn row_snapshot_bytes(row: &ComponentRow) -> Result<Vec<u8>, String> 
 }
 
 impl Signex {
-    /// See [`crate::app::state::DocumentState::row_draft_at`].
-    pub(super) fn row_draft_at(&self, path: &Path) -> Option<&RowDraft> {
-        self.document_state.row_draft_at(path)
-    }
-
     /// The library holding the row of the open Component Preview whose tab
     /// path is `path`.
     pub(super) fn row_library_at(&self, path: &Path) -> Option<std::path::PathBuf> {
         row_library_at(self, path)
-    }
-
-    /// See [`crate::app::state::DocumentState::is_row_unsaved`].
-    pub(in crate::app) fn is_dirty_row(&self, path: &Path) -> bool {
-        self.document_state.is_row_unsaved(path)
     }
 
     /// The snapshot of the row editor at `path`. `None` when none is open.
@@ -41,7 +31,9 @@ impl Signex {
         &self,
         path: &Path,
     ) -> Option<Result<Vec<u8>, String>> {
-        Some(row_snapshot_bytes(&self.row_draft_at(path)?.row))
+        Some(row_snapshot_bytes(
+            &self.document_state.row_draft_at(path)?.row,
+        ))
     }
 
     /// The snapshot a clean row editor at `path` has, to judge an earlier
@@ -73,7 +65,7 @@ fn row_library_at(app: &Signex, path: &Path) -> Option<std::path::PathBuf> {
 }
 
 fn row_baseline_bytes(app: &Signex, path: &Path) -> Option<Result<Vec<u8>, String>> {
-    let draft = app.row_draft_at(path)?;
+    let draft = app.document_state.row_draft_at(path)?;
     (!draft.dirty && draft.saving_row.is_none()).then(|| row_snapshot_bytes(&draft.row))
 }
 

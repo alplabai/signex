@@ -130,7 +130,7 @@ fn one_editing_session_is_one_undo_step() {
     type_source(&mut app, TYPED);
     panel(&mut app, TimingPanelMsg::SourceCommitted);
     assert_eq!(stored_on(&app, &path), TYPED);
-    let text_mm = app.timing_text_mm(&path);
+    let text_mm = app.document_state.timing_text_mm(&path);
     let drawn = signex_output::timing::timing_size_mm(TYPED, text_mm).expect("it reads");
     assert_eq!(diagram_on(&app, &path).size_mm, drawn);
     send(&mut app, Message::Edit(EditMsg::Undo));
@@ -249,7 +249,7 @@ fn a_draft_that_does_not_read_is_still_committed() {
     assert_eq!(stored_on(&app, &path), BROKEN);
     let size = diagram_on(&app, &path).size_mm;
     // The stored [40, 10] was laid out again from STORED on open (#3623).
-    let text_mm = app.timing_text_mm(&path);
+    let text_mm = app.document_state.timing_text_mm(&path);
     let good = signex_output::timing::timing_size_mm(STORED, text_mm).expect("it reads");
     assert_eq!(size, good, "the last good size");
 }
@@ -375,4 +375,30 @@ fn a_refused_place_timing_diagram_lands_the_typed_source() {
     );
     assert_eq!(diagram_count(&app, &path), 1, "nothing was placed");
     assert_eq!(stored_on(&app, &path), TYPED);
+}
+
+/// On a sheet another editor holds, a timing command is refused before the
+/// typed text is touched: the text is not marked refused.
+#[test]
+fn a_timing_command_on_a_held_sheet_leaves_the_typed_source_waiting() {
+    use crate::app::document_lease::tests::{hold, holder_host, release};
+    for (name, operands) in [
+        ("place_timing_diagram", vec!["at=50.8,50.8".to_string()]),
+        ("set_timing_diagram", vec![format!("id={}", diagram_id())]),
+    ] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (app, path) = app_with_diagram(dir.path());
+        let (host, book) = holder_host();
+        let mut app = app.with_extensions(host);
+        type_source(&mut app, TYPED);
+        hold(&book, &path);
+        let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
+        let outcome = super::tests_place::run_id(&mut app, name, &operands);
+        assert!(
+            matches!(outcome, CommandOutcome::Disabled { .. }),
+            "{name}: {outcome:?}"
+        );
+        release(&book);
+        assert_eq!(app.writable_timing_draft_sheets(), [path], "{name}");
+    }
 }
