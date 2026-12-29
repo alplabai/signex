@@ -1,10 +1,9 @@
-//! The operand forms of the placement extras (#1667):
-//! `autoplace_fields id=<part>`, `place_design_block path=.. at=x,y` and
-//! `import_graphics path=.. at=x,y`. Each ends in the commit its key and its
-//! click end in, as one undo step. The file is read off the UI thread before
-//! the edit runs (`edit_reads`). The anchor is the grid-snapped centre of
-//! the content, as the cursor holds it, and `at` is refused off the grid as
-//! for any placement.
+//! The operand forms of the placement extras that read a file (#1667):
+//! `place_design_block path=.. at=x,y` and `import_graphics path=.. at=x,y`.
+//! Each ends in the commit its click ends in, as one undo step. The file is
+//! read off the UI thread before the edit runs (`edit_reads`). The anchor is
+//! the grid-snapped centre of the content, as the cursor holds it, and `at` is
+//! refused off the grid as for any placement.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,7 +11,7 @@ use std::sync::Arc;
 use serde_json::json;
 
 use super::part_operands::place_from_payload;
-use super::placement_operands::{run_edit, run_on_document, text};
+use super::placement_operands::run_on_document;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 
@@ -24,28 +23,6 @@ pub(super) fn path_operand(args: &CommandArgs) -> Result<PathBuf, String> {
         Some(OperandValue::Path(path)) => Ok(PathBuf::from(path)),
         _ => Err("operand `path` is missing".to_string()),
     }
-}
-
-/// `autoplace_fields id=<part uuid> [document=..]`: answers with whether a
-/// field moved.
-pub(super) fn autoplace_fields(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let id = text(args, "id")?;
-        let uuid = uuid::Uuid::parse_str(id.trim())
-            .map_err(|_| format!("`id` must be a part id (a uuid), got `{id}`"))?;
-        let is_part = app
-            .document_state
-            .edit_engine()
-            .is_some_and(|engine| engine.document().symbols.iter().any(|s| s.uuid == uuid));
-        if !is_part {
-            return Err(format!("no part {uuid} on this sheet"));
-        }
-        let moved = app.autoplace_fields_of(vec![uuid])?;
-        Ok(CommandOutcome::Answered(json!({
-            "id": uuid.to_string(),
-            "moved": moved,
-        })))
-    })
 }
 
 /// `place_design_block path=<.snxsch> at=x,y [document=..]`: answers with

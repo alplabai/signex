@@ -22,6 +22,7 @@ use crate::app::document_ids::DocumentEntry;
 
 pub(crate) mod arrange;
 mod auto_place;
+pub(crate) mod autoplace_fields;
 pub(crate) mod block_diagram;
 pub(crate) mod board;
 pub(crate) mod board_items;
