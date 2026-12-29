@@ -16,12 +16,12 @@ use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::CopperLayer;
 use uuid::Uuid;
 
-use super::super::router::{rule_via, rule_width};
-use super::super::side_by_side::{BusAsk, bus_style, net_name};
 use super::RouteField;
 use crate::app::Signex;
 use crate::app::handlers::pcb_primitive::{stack_section, type_choice};
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_route::bus::{BusAsk, bus_style, net_name};
+use crate::app::state::commands::board_route::{rule_via, rule_width};
 use crate::panels::route_page::{
     CornerStyle, FieldFacts, ModeChoice, RouteKeys, RoutePageFacts, RuleFacts, RuleKind,
     RuleSource, SectionFacts, ViaStyleChoice, mode_name,
@@ -231,11 +231,12 @@ fn route_sizes(
     let pair_styles = pair.map(|pair| {
         let nets = pair.nets();
         let ask = |overrides: super::RouteOverrides| BusAsk {
-            tool: BoardPlaceTool::DiffPairRouting,
+            is_pair: true,
             nets: &nets,
             layer,
             width_mm: style.width_mm,
-            overrides,
+            route_width_mm: overrides.width_mm,
+            route_gap_mm: overrides.gap_mm,
         };
         let rule = bus_style(board, classes, rules, &ask(Default::default()));
         let used = bus_style(board, classes, rules, &ask(*page));

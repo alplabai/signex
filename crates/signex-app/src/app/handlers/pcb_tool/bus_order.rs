@@ -1,7 +1,8 @@
 //! Differential Pair Routing and Multi-Route asked for in full (#2470):
 //! the nets, where they start and the centre line's points, planned with
-//! the calls a pair or bus route's clicks make (`side_by_side`), from the
-//! board's own defaults and rules. Landed by `route_order`.
+//! the calls a pair or bus route's clicks make
+//! (`state/commands/board_route/bus.rs`), from the board's own defaults and
+//! rules. Landed by `route_order`.
 
 use pcb_geom::CopperItem;
 use signex_drc::DrcRules;
@@ -16,8 +17,10 @@ use signex_types::pcb_layer::CopperLayer;
 use uuid::Uuid;
 
 use super::route_order::{RouteMade, RouteOrder, order_layer, tool_refusal};
-use super::side_by_side::{BusAsk, bus_style, fit_bus_leg, member_starts, net_name};
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_route::bus::{
+    BusAsk, bus_style, fit_bus_leg, member_starts, net_name,
+};
 
 /// The nets an order routes side by side: the pair of its `net`, or the
 /// Multi-Route's nets; two or more.
@@ -92,12 +95,13 @@ pub(super) fn plan_bus(
         ));
     };
     let ask = BusAsk {
-        tool,
+        is_pair: tool == BoardPlaceTool::DiffPairRouting,
         nets: &nets,
         layer,
         width_mm: TrackStyle::starting_at(board, start, layer).width_mm,
         // A route from operands sets no page override (#3497).
-        overrides: Default::default(),
+        route_width_mm: None,
+        route_gap_mm: None,
     };
     let style = bus_style(board, classes, rules, &ask);
     // Leg by leg, as the clicks plan them (`fit_bus_leg`, #3495).
@@ -105,7 +109,8 @@ pub(super) fn plan_bus(
     let mut fitted = None;
     for &to in rest {
         let bus = (&members[..], &style, &start_vias[..]);
-        let (line, draft) = fit_bus_leg(board, rules, bus, &centre, (to, order.corner))
+        let leg = (to, order.corner);
+        let (line, draft) = fit_bus_leg(board, rules, bus, &centre, leg, Uuid::now_v7)
             .map_err(|refusal| refused(refusal.to_string()))?;
         centre = line;
         fitted = Some(draft);

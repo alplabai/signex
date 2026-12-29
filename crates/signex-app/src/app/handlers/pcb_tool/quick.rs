@@ -12,9 +12,9 @@ use uuid::Uuid;
 
 use super::BoardToolSession;
 use super::route::next_leg_style;
-use super::router::rule_via;
 use crate::app::Signex;
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_route::rule_via;
 
 impl Signex {
     /// A Quick Route click at `at` (already on the grid or an object point).

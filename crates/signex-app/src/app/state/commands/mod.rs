@@ -35,6 +35,7 @@ mod board_outline;
 pub(crate) mod board_panel;
 mod board_pours;
 pub(crate) mod board_rooms;
+pub(crate) mod board_route;
 mod board_rules;
 pub(crate) mod curves;
 pub(crate) mod dimensions;
