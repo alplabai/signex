@@ -40,14 +40,14 @@ mod args;
 #[cfg(test)]
 mod board_area_operand_tests;
 mod board_area_operands;
-mod board_edit_operands;
 #[cfg(test)]
 mod board_graphic_operand_tests;
 mod board_graphic_operands;
 pub(crate) mod board_layers;
 mod board_operands;
 mod board_route_operands;
-mod board_rule_operands;
+#[cfg(test)]
+mod board_rule_operand_tests;
 #[cfg(test)]
 mod board_undo_step_tests;
 #[cfg(test)]
@@ -195,7 +195,6 @@ mod placement_operands;
 mod placement_refusal_tests;
 #[cfg(test)]
 mod placement_run_order_tests;
-mod pour_operands;
 #[cfg(test)]
 pub(crate) mod project_name_tests;
 pub(crate) mod queries;
@@ -261,13 +260,13 @@ mod wire_runs;
 #[cfg(test)]
 mod wire_snap_sheet_tests;
 
+pub(crate) use crate::app::core::typed_mm::mm_points;
 pub use agent_edits::edit_refusal;
 pub(crate) use agent_edits::{
     TakenBack, board_step_refusal, sheet_step_refusal, take_back_on_board, take_back_on_sheet,
 };
 pub use args::CommandArgs;
 pub(crate) use args::InvocationContext;
-pub(crate) use board_edit_operands::mm_points;
 use bridge::core_to_message;
 pub(crate) use component_operand::component_by_uuid;
 pub use copper_findings::CopperChecked;

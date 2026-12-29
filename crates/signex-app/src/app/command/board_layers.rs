@@ -11,20 +11,13 @@ use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 
+pub(crate) use crate::app::state::commands::board_layers::board_copper_names;
+
 /// The layers of `board` as a command names them, in its own order (the
 /// layer tabs'), comma separated: `TopCopper, BottomCopper, TopSilkscreen`.
 pub(crate) fn board_layer_names(board: &PcbBoard) -> String {
     (board_layers(&board.layers).into_iter())
         .map(pcb_layer_token)
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// The board's copper layer names as a command takes them, in stack order,
-/// comma separated: `TopCopper, BottomCopper`.
-pub(crate) fn board_copper_names(board: &PcbBoard) -> String {
-    (board_copper_layers(&board.layers).into_iter())
-        .map(|layer| pcb_layer_token(PcbLayer::Copper(layer)))
         .collect::<Vec<_>>()
         .join(", ")
 }

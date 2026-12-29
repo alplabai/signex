@@ -41,11 +41,7 @@ impl DocumentState {
             let needed = "needs at least one of `on`, `spoke_width` and `air_gap`";
             return Err(format!("{WHAT} {needed}").into());
         }
-        let is_pour = |id: &Uuid| (board.zones.iter()).any(|z| z.uuid == *id && z.is_pour());
-        if !pours.iter().all(is_pour) {
-            let reason = "`ids` names polygon pours of the board and nothing else";
-            return Err(reason.to_string().into());
-        }
+        check_pours(board, pours)?;
         let command =
             zone_edits_command(board, pours, &edits).map_err(|refusal| refusal.to_string())?;
         let held = pours.to_vec();
@@ -140,9 +136,21 @@ fn options_command(board: &PcbBoard, options: BoardOptions) -> Option<BoardComma
     })
 }
 
+pub(super) fn is_pour(board: &PcbBoard, id: Uuid) -> bool {
+    board.zones.iter().any(|z| z.uuid == id && z.is_pour())
+}
+
+/// Refused when `ids` names anything but polygon pours of `board`.
+pub(super) fn check_pours(board: &PcbBoard, ids: &[Uuid]) -> Result<(), String> {
+    if ids.iter().all(|id| is_pour(board, *id)) {
+        return Ok(());
+    }
+    Err("`ids` names polygon pours of the board and nothing else".to_string())
+}
+
 /// The plain number operand `name`, `Ok(None)` when not given. A comma is
 /// refused with its own reason (#2182).
-fn number(operands: &OperandValues, name: &str) -> Result<Option<f64>, PlanRefusal> {
+pub(super) fn number(operands: &OperandValues, name: &str) -> Result<Option<f64>, PlanRefusal> {
     let Some(raw) = text(operands, name) else {
         return Ok(None);
     };

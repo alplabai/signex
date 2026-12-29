@@ -7,7 +7,7 @@
 //! it.
 
 use std::collections::{BTreeSet, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use pcb_geom::{BoardTextField, FootprintText};
 use serde_json::{Value, json};
@@ -15,13 +15,13 @@ use signex_engine::pcb::BoardCommand;
 use signex_engine::pcb::component::{self, LocationField, RotationSnap};
 use signex_engine::pcb::footprint_text_edit::{FootprintTextEdit, footprint_text_command};
 use signex_engine::pcb::placement;
-use signex_i18n_ids::{Arg, MessageId, Translatable, ids};
+use signex_i18n_ids::{MessageId, ids};
 use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_layer::BoardSide;
 use signex_types::schematic::HAlign;
 use uuid::Uuid;
 
-use super::board::{BoardAnswer, BoardPlan, is_read_only};
+use super::board::{BoardAnswer, BoardPlan, refused_under};
 use super::{CommandCall, CommandPlan, PlanRefusal};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::core::typed_mm::parse_number;
@@ -84,7 +84,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        let (path, board) = editable_board(self, call, operands)?;
+        let (path, board) = self.editable_output_board(call, operands)?;
         let which = text(operands, "text")
             .and_then(|t| BoardTextField::of_id(t.trim()))
             .ok_or_else(|| "`text` is `designator` or `comment`".to_string())?;
@@ -120,12 +120,7 @@ impl DocumentState {
 
 /// `refusal` under the footprint commands' "not changed" line.
 fn not_changed(refusal: PlanRefusal) -> PlanRefusal {
-    let why: Arg = match refusal {
-        PlanRefusal::Text(reason) => reason.into(),
-        PlanRefusal::Named(reason) => reason.into(),
-        other => return other,
-    };
-    PlanRefusal::Named(Translatable::new(ids::PCB_FOOTPRINT_COMMAND_REFUSED).arg("why", why))
+    refused_under(ids::PCB_FOOTPRINT_COMMAND_REFUSED, refusal)
 }
 
 /// Plan the edit `build` makes of the named footprints, in an undo step
@@ -137,7 +132,7 @@ fn plan_footprints(
     label: MessageId,
     build: impl FnOnce(&PcbBoard, &BTreeSet<Uuid>) -> Result<Vec<BoardCommand>, String>,
 ) -> Result<CommandPlan, PlanRefusal> {
-    let (path, board) = editable_board(docs, call, operands)?;
+    let (path, board) = docs.editable_output_board(call, operands)?;
     let footprints = named_footprints(docs, &path, operands)?;
     let commands = build(board, &footprints.iter().copied().collect())?;
     let is_list = operands.contains_key("ids");
@@ -158,21 +153,6 @@ fn plan_footprints(
             edited(path, held, changed)
         }),
     }))
-}
-
-/// The open board the call names, when it can be edited: a read-only one is
-/// refused before any other operand is read.
-fn editable_board<'a>(
-    docs: &'a DocumentState,
-    call: &CommandCall,
-    operands: &OperandValues,
-) -> Result<(PathBuf, &'a PcbBoard), PlanRefusal> {
-    let (path, board) = docs.output_board(call, operands)?;
-    if is_read_only(board) {
-        let reason = Translatable::new(ids::PCB_PRIM_READ_ONLY);
-        return Err(PlanRefusal::Named(reason));
-    }
-    Ok((path, board))
 }
 
 /// The footprints the edit names: `ids` (uuids or designators), `id` (a
