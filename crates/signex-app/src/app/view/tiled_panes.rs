@@ -257,6 +257,12 @@ fn pane_board<'a>(
     ))
     .width(Length::Fill)
     .height(Length::Fill);
+    // Their group washes under the board (#4189).
+    let washes = crate::pcb_canvas::BoardMarksLayer::washes(
+        board,
+        app.document_state.pcb_board(path),
+        app.canvas_mark_layer(Some(path)),
+    );
     let overlays = canvas(crate::pcb_canvas::BoardOverlaysLayer::new(
         board,
         app.document_state.pcb_board(path),
@@ -268,7 +274,9 @@ fn pane_board<'a>(
         .width(Length::Fill)
         .height(Length::Fill);
     let legend = app.canvas_legend(Some(path));
-    stack![base, content, texts, marks, overlays, outline, legend].boxed()
+    let under =
+        crate::pcb_canvas::BoardMarksLayer::under_content(base.boxed(), washes, content.into());
+    stack![under, texts, marks, overlays, outline, legend].boxed()
 }
 
 #[cfg(test)]

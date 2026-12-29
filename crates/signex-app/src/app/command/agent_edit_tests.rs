@@ -556,6 +556,25 @@ fn an_empty_list_and_a_malformed_one_change_nothing() {
     assert!(app.document_state.agent_edits.labels.is_empty());
 }
 
+/// #4208: a call with an empty list changed nothing and answers
+/// `edit_steps: []`, as docs/AGENT_EDITS.md says of every such call. Before,
+/// the key was missing.
+#[test]
+fn an_empty_list_answers_no_edit_steps() {
+    let mut app = app_at_work();
+    let revision = revision(&app, "b.snxsch");
+    let CommandOutcome::Answered(none) = apply(&mut app, "b.snxsch", json!([])) else {
+        panic!("an empty list is answered");
+    };
+    assert_eq!(none["edit_steps"], json!([]), "{none}");
+    assert_eq!(
+        none.to_string(),
+        format!(
+            r#"{{"changed":false,"edit_steps":[],"edits":0,"group":null,"results":[],"revision":{revision}}}"#
+        )
+    );
+}
+
 /// Noon plus `minute` minutes on a fixed day, in the local zone.
 fn clock_at(minute: u32) -> crate::io_ports::Clock {
     use chrono::TimeZone;

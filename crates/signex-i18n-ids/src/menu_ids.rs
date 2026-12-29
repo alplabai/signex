@@ -265,6 +265,7 @@ define_ids! {
         CTX_IN_VARIANT_THIS_CHANNEL = "ctx-in-variant-this-channel";
         CTX_IN_VARIANT_ALL_CHANNELS = "ctx-in-variant-all-channels";
         CTX_IN_VARIANT_COMPILE_FIRST = "ctx-in-variant-compile-first";
+        CTX_IN_VARIANT_SHEETS_UNREAD = "ctx-in-variant-sheets-unread";
         CTX_IN_VARIANT_IN_BASE = "ctx-in-variant-in-base";
         CTX_IN_VARIANT_EDIT_IN_BASE = "ctx-in-variant-edit-in-base";
         CTX_IN_VARIANT_ONE_PART = "ctx-in-variant-one-part";

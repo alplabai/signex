@@ -34,20 +34,19 @@ mod naming;
 mod net_names;
 mod notes;
 mod odb;
-mod opening_faults;
 mod parts;
 mod pockets;
 mod roles;
 mod text;
+mod unknown_layers;
 
 #[cfg(test)]
 mod build_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
-pub use opening_faults::UnbuildableOpening;
 use pcb_geom::{FailedFill, PointNm};
-pub use signex_drc::UnbuildablePad;
+pub use signex_drc::{UnbuildableOpening, UnbuildablePad};
 use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
 use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -62,10 +61,11 @@ pub use build::{
 pub use frame::FabFrame;
 pub use messages::{
     FabMessage, failed_fills_list, failed_zones_list, note_message, panel_refused_message,
-    refused_message, unbuildable_openings_list, unbuildable_pads_list,
+    refused_message, unbuildable_openings_list, unbuildable_pads_list, unknown_layers_list,
 };
 pub use notes::{DrawnCopperItem, FabNote, stale_stock_land_notes};
 pub use pcb_geom::DrawnCopperFault;
+pub use unknown_layers::{UnknownLayerItem, UnknownLayerKind, unknown_layer_items};
 
 use layers::{CopperStack, FabLayer, file_function, file_polarity, file_suffix, layer_id};
 use notes::Tally;
@@ -168,7 +168,8 @@ pub struct FabExtras {
 pub struct FailedZone {
     pub zone: Uuid,
     pub copper: CopperLayer,
-    /// The stack number of `copper` on the board (#2569).
+    /// The number of `copper` in the stack the set is built with, the one
+    /// in its file names (#2569, #4232).
     pub number: u32,
 }
 
@@ -260,6 +261,11 @@ pub enum FabError {
     /// would leave the opening out. Each pad's copper can be built.
     #[error("{} mask or paste opening(s) cannot be built", .0.len())]
     OpeningsUnbuildable(Vec<UnbuildableOpening>),
+    /// Copper items on a layer name this build does not know (#4216):
+    /// Gerber, IPC-2581 and ODB++ would leave them out, and the name could
+    /// be copper. Listed as [`unknown_layer_items`] lists them.
+    #[error("{} copper item(s) are on a layer name this build does not know", .0.len())]
+    UnknownLayers(Vec<UnknownLayerItem>),
 }
 
 /// Characters a file-name stem may not hold on any platform.
@@ -282,10 +288,12 @@ pub fn check_job<'a>(board: &PcbBoard, name: &'a str) -> Result<&'a str, FabErro
 /// solid zone the geometry cannot hold (#4211), is on copper it writes:
 /// IPC-2581 and ODB++ write every copper layer, the Gerber images the copper
 /// its layer list names. Neither clears anything, so the other layers hold
-/// what they would hold anyway.
+/// what they would hold anyway, and their numbers too: the layer of such
+/// copper still counts toward the stack (`collect::used_copper`, #4232).
 fn check_failed_copper(
     board: &PcbBoard,
     extras: &FabExtras,
+    stack: &CopperStack,
     options: &FabOptions,
 ) -> Result<(), FabError> {
     let every_copper = options.ipc2581 || options.odb.is_some();
@@ -311,9 +319,14 @@ fn check_failed_copper(
     if !refused.is_empty() {
         return Err(FabError::PourFillsFailed(refused));
     }
+    // Each zone is named by its layer's number in the stack the set is
+    // built with, so the refusal and the file names agree (#4232).
     let refused: Vec<FailedZone> = (extras.failed_zones.iter())
         .filter(|failed| written(failed.copper))
-        .cloned()
+        .map(|failed| FailedZone {
+            number: stack.name_number(failed.copper),
+            ..failed.clone()
+        })
         .collect();
     match refused.is_empty() {
         true => Ok(()),
@@ -336,7 +349,8 @@ fn check_pad_shapes(board: &PcbBoard, options: &FabOptions) -> Result<(), FabErr
     if !unbuildable.is_empty() {
         return Err(FabError::PadsUnbuildable(unbuildable));
     }
-    let openings = opening_faults::opening_faults(board);
+    // The one judgement Run DRC reads too (#4335).
+    let openings = signex_drc::unbuildable_openings(board);
     match openings.is_empty() {
         true => Ok(()),
         false => Err(FabError::OpeningsUnbuildable(openings)),
@@ -354,9 +368,12 @@ pub fn generate(
     }
     let name = check_job(board, &options.name)?;
     let pours = options.gerber || options.ipc2581 || options.odb.is_some();
-    check_failed_copper(board, extras, options)?;
-    check_pad_shapes(board, options)?;
+    // Refusal order when both apply: failed copper, then unknown layers.
     let stack = CopperStack::of(board, collect::used_copper(board, extras).into_iter());
+    check_failed_copper(board, extras, &stack, options)?;
+    let unknown = unknown_layer_items(board);
+    unknown_layers::check(&stack, &unknown, options)?;
+    check_pad_shapes(board, options)?;
     let mut tally = Tally::default();
     let mut skipped = 0;
     let mut files = Vec::new();
@@ -453,10 +470,9 @@ pub fn generate(
         (true, false) => unfilled_pours,
         (false, _) => 0,
     };
-    Ok(FabSet {
-        files,
-        notes: tally.notes(zones_not_filled),
-    })
+    let mut notes = tally.notes(zones_not_filled);
+    notes.extend(unknown_layers::notes(&unknown, options));
+    Ok(FabSet { files, notes })
 }
 
 /// The id of every Gerber image a board can have but its inner copper

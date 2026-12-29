@@ -157,6 +157,8 @@ mod operand_error_tests;
 mod operand_handler_tests;
 mod operand_handlers;
 mod operand_reasons;
+#[cfg(test)]
+mod operand_reasons_tests;
 mod operands;
 #[cfg(test)]
 mod parity;

@@ -14,9 +14,12 @@ use signex_types::pcb::PcbBoard;
 use signex_types::pcb_sketch::PcbKeepout;
 use uuid::Uuid;
 
+use crate::area_touch::shape_meets_area;
 use crate::copper::{CopperItem, collect_copper, layer_bit, no_net_copper};
 use crate::index::{ItemRef, envelope_of};
+use crate::keepout_area::board_keepouts;
 use crate::rect::RectNm;
+use crate::region::Polygon;
 use crate::shape::Shape;
 use crate::units::PointNm;
 
@@ -68,9 +71,11 @@ impl NewCopper {
     }
 }
 
-/// A keepout in nm with what it forbids new copper.
+/// A keepout in nm with what it forbids new copper. Its areas
+/// ([`board_keepouts`]: a keepout zone's area with its holes open, #4349)
+/// are made once, when the world is built.
 struct KeepoutArea {
-    polygon: Vec<PointNm>,
+    areas: Vec<Polygon>,
     bounds: RectNm,
     layers: u32,
     tracks: bool,
@@ -79,24 +84,17 @@ struct KeepoutArea {
 }
 
 impl KeepoutArea {
-    /// `None` for a keepout with no copper layer, no corner, or a corner
-    /// the geometry cannot hold.
-    fn of(keepout: &PcbKeepout) -> Option<Self> {
+    /// `None` for a keepout with no copper layer or no area.
+    fn of(keepout: &PcbKeepout, areas: Vec<Polygon>) -> Option<Self> {
         let layers = keepout
             .layers
             .iter()
             .filter_map(|layer| layer.copper())
             .fold(0, |mask, layer| mask | 1 << layer_bit(layer));
-        let polygon = keepout
-            .boundary
-            .iter()
-            .map(|&p| PointNm::from_mm(p, "keepout.boundary"))
-            .collect::<Result<Vec<_>, _>>()
-            .ok()?;
-        let bounds = RectNm::bounding(polygon.iter().copied())?;
+        let bounds = RectNm::bounding(areas.iter().flat_map(|area| area.outer.iter().copied()))?;
         let forbids = keepout.forbids;
         (layers != 0).then_some(KeepoutArea {
-            polygon,
+            areas,
             bounds,
             layers,
             tracks: forbids.no_routing || forbids.no_copper,
@@ -114,7 +112,7 @@ impl KeepoutArea {
         forbidden
             && layers & self.layers != 0
             && new.shape.aabb().intersects(&self.bounds)
-            && new.shape.overlaps_polygon(&self.polygon)
+            && (self.areas.iter()).any(|area| shape_meets_area(&new.shape, area))
     }
 }
 
@@ -178,9 +176,9 @@ impl<'a> RouteWorld<'a> {
             .iter()
             .map(|item| rule(item, item))
             .fold(reach, i64::max);
-        let drawn: Vec<PcbKeepout> = board.zones.iter().filter_map(|z| z.as_keepout()).collect();
-        let sketch = board.sketch.iter().flat_map(|s| s.keepouts.iter());
-        let keepouts = sketch.chain(&drawn).filter_map(KeepoutArea::of).collect();
+        let keepouts = (board_keepouts(board).into_iter())
+            .filter_map(|(keepout, areas)| KeepoutArea::of(&keepout, areas.ok()?))
+            .collect();
         RouteWorld {
             items,
             tree: RTree::bulk_load(slots),
@@ -463,5 +461,49 @@ mod tests {
             world.joined_at(first, PointNm::new(5_000_000, 0)),
             vec![second]
         );
+    }
+
+    /// #4349: the router reads a keepout zone as the check does. A track
+    /// wholly inside its hole is clear; one on the keepout is not. Before,
+    /// the hole was dropped and the track in it was refused.
+    #[test]
+    fn a_track_in_a_keepout_zones_hole_is_clear() {
+        use signex_types::pcb::Point;
+        use signex_types::zone_keepout::KEEPOUT_FILL;
+
+        let mut holed = crate::tool_fixture::zone(9, 0, KEEPOUT_FILL, (0.0, -5.0, 10.0, 5.0));
+        holed.holes = vec![vec![
+            Point::new(3.0, -2.0),
+            Point::new(7.0, -2.0),
+            Point::new(7.0, 2.0),
+            Point::new(3.0, 2.0),
+        ]];
+        let mut board = board(vec![], vec![]);
+        board.zones.push(holed);
+        let world = RouteWorld::new(&board, &rule);
+        let track = |x0: f64, x1: f64| NewCopper::track(at(x0, 0.0), at(x1, 0.0), nm(0.15), 1, 1);
+        assert!(world.is_clear(&track(4.0, 6.0)), "inside the hole");
+        assert!(!world.is_clear(&track(1.0, 2.0)), "on the keepout");
+    }
+
+    /// #4349: the overlap of a self-crossing keepout zone's lobes is kept
+    /// out. Before, the outline was read even-odd and the overlap was open.
+    #[test]
+    fn a_track_in_a_self_crossing_keepouts_overlap_is_refused() {
+        use signex_types::pcb::Point;
+        use signex_types::zone_keepout::KEEPOUT_FILL;
+
+        let mut star = crate::tool_fixture::zone(9, 0, KEEPOUT_FILL, (0.0, 0.0, 1.0, 1.0));
+        star.outline = (0..5)
+            .map(|k: usize| {
+                let angle = (90.0 + 144.0 * k as f64).to_radians();
+                Point::new(20.0 + 10.0 * angle.cos(), 20.0 + 10.0 * angle.sin())
+            })
+            .collect();
+        let mut board = board(vec![], vec![]);
+        board.zones.push(star);
+        let world = RouteWorld::new(&board, &rule);
+        let centre = NewCopper::track(at(19.8, 20.0), at(20.2, 20.0), nm(0.15), 1, 1);
+        assert!(!world.is_clear(&centre), "the lobes' overlap");
     }
 }

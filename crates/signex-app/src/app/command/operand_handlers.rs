@@ -448,6 +448,10 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("rules_set_edit", crate::app::rules_tab::rules_set_edit),
     ("rules_set_apply", crate::app::rules_tab::rules_set_apply),
     (
+        "rules_set_unapply",
+        crate::app::rules_tab::rules_set_unapply,
+    ),
+    (
         "rules_preset_apply",
         crate::app::rules_tab::rules_preset_apply,
     ),
@@ -464,6 +468,11 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("length_matching", length::length_matching),
     ("set_length_group", length::set_length_group),
     ("remove_length_group", length::remove_length_group),
+    // #4331: a board's mechanical layer pairs.
+    (
+        "set_mechanical_pair",
+        crate::app::handlers::mechanical_pairs::set_mechanical_pair,
+    ),
     // #2942: one stage of the named board's layout plan.
     ("layout_plan_set", crate::app::layout_plan::layout_plan_set),
     ("swap_pins", swap::swap_pins),

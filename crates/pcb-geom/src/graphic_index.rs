@@ -55,7 +55,7 @@ pub(crate) fn add_graphic(
         return;
     }
     let entries = outline(graphic).and_then(|found| {
-        let Some((outline, radius)) = found else {
+        let Some((outline, radius, filled)) = found else {
             return Ok(None);
         };
         let pieces = pieces(&outline);
@@ -63,19 +63,22 @@ pub(crate) fn add_graphic(
             .into_iter()
             .map(|(a, b)| IndexedItem::new(item, Shape::Capsule { a, b, radius }))
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(Some((outline, entries)))
+        Ok(Some((outline, entries, filled)))
     });
     match entries {
-        Ok(Some((outline, entries))) => {
+        Ok(Some((outline, entries, filled))) => {
             let Some(bounds) = RectNm::bounding(outline.points.iter().copied()) else {
                 return;
             };
             areas.push(Area {
                 item,
                 edges: entries.len(),
-                inside: kind == BoardGraphicKind::TextFrame,
+                // A filled drawing is picked inside too, as it is drawn
+                // (#4326); an unfilled one by its stroke only.
+                inside: kind == BoardGraphicKind::TextFrame || filled,
                 region: Polygon::new(outline.points, Vec::new()),
                 bounds,
+                copper: None,
             });
             items.extend(entries);
         }
@@ -98,19 +101,22 @@ fn pieces(outline: &Outline) -> Vec<(PointNm, PointNm)> {
     pieces
 }
 
-/// The outline of `graphic` and its stroke's half width; `None` for a
-/// drawing missing the points its kind needs.
-fn outline(graphic: &BoardGraphic) -> Result<Option<(Outline, i64)>, GeomError> {
+/// The outline of `graphic`, its stroke's half width and whether it is
+/// drawn filled with an area ([`crate::solid_area`]); `None` for a drawing
+/// missing the points its kind needs.
+fn outline(graphic: &BoardGraphic) -> Result<Option<(Outline, i64, bool)>, GeomError> {
     let Some(placed) = board_graphic_placement(graphic)? else {
         return Ok(None);
     };
-    Ok(placed_outline(&placed, |_| CHORD_DEG).map(|outline| (outline, placed.width / 2)))
+    let filled = crate::graphic::solid_area(&placed).is_some();
+    Ok(placed_outline(&placed, |_| CHORD_DEG).map(|outline| (outline, placed.width / 2, filled)))
 }
 
 /// The stroke of a placed drawing as capsules, one per piece of its
 /// outline (an arc or circle in chords): what the design-rule check
-/// measures a silkscreen drawing by. A filled drawing is measured by its
-/// outline too. Empty for a text, which has no outline here.
+/// measures a silkscreen drawing's stroke by; a filled drawing's area is
+/// [`crate::solid_area`] besides (#4326). Empty for a text, which has no
+/// outline here.
 pub fn graphic_strokes(placed: &PlacedGraphic) -> Vec<Shape> {
     strokes(placed, |_| CHORD_DEG)
 }

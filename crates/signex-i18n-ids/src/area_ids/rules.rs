@@ -72,6 +72,7 @@ define_ids! {
     RULES_SETS_SCOPE = "rules-sets-scope";
     RULES_SETS_CREATE = "rules-sets-create";
     RULES_SETS_APPLY = "rules-sets-apply";
+    RULES_SETS_REMOVE_USE = "rules-sets-remove-use";
     RULES_SETS_REDEFINE = "rules-sets-redefine";
     RULES_SETS_EMPTY = "rules-sets-empty";
     RULES_SETS_UNUSED = "rules-sets-unused";

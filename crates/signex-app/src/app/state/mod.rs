@@ -191,6 +191,7 @@ pub use placement::{
 };
 pub use preview::{PdfQuality, PreviewState};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
+pub(crate) use project_bodies::Hoisted;
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};

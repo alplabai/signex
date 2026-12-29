@@ -12,6 +12,7 @@ use signex_types::project::ProjectLibSymbols;
 use signex_types::schematic::SchematicSheet;
 
 use crate::app::file_extension::has_extension;
+use crate::app::state::Hoisted;
 use crate::app::{ProjectId, Signex};
 
 /// Largest `.snxprj` a sheet's `body_table` makes the reader parse; a real
@@ -179,12 +180,19 @@ impl Signex {
                 crate::diagnostics::log_warning(text);
                 None
             }
-            Ok(true) => Some(RefsOnlySave {
+            Ok(Hoisted { on_disk: true, .. }) => Some(RefsOnlySave {
                 project: id,
                 pointer,
             }),
-            Ok(false) => {
-                self.document_state.mark_document_dirty(&project_path);
+            // New bodies are a change of the project (ADR-0008 D7). Bodies
+            // the table already held are not: the project only has to stay
+            // unsaved until its file holds them.
+            Ok(Hoisted { added, .. }) => {
+                if added > 0 {
+                    self.document_state.mark_document_dirty(&project_path);
+                } else if !self.document_state.is_document_dirty(&project_path) {
+                    self.document_state.hold_document_dirty(&project_path);
+                }
                 None
             }
         }

@@ -243,6 +243,40 @@ impl Root {
         landing: Landing,
         links: Links,
     ) -> Result<Written, Unwritten> {
+        self.write_from_named(target, bytes, landing, links, TempName::Fresh)
+    }
+
+    /// [`Root::write_from`] through a temporary file named
+    /// [`marked_temp_name`] of the target's name and `mark` (#4173): a
+    /// caller that records `mark` before the write can tell a temporary file
+    /// a crash left behind from any other file. `mark` is 32 lowercase hex
+    /// digits; a temporary file already at that name stops the write.
+    ///
+    /// # Errors
+    ///
+    /// As [`Root::write_from`]; another `mark` is `UnsupportedName`.
+    pub fn write_from_marked(
+        &self,
+        target: &Path,
+        bytes: &mut dyn io::Read,
+        landing: Landing,
+        links: Links,
+        mark: &str,
+    ) -> Result<Written, Unwritten> {
+        if !is_mark(mark) {
+            return Err(ConfineError::UnsupportedName.into());
+        }
+        self.write_from_named(target, bytes, landing, links, TempName::Marked(mark))
+    }
+
+    fn write_from_named(
+        &self,
+        target: &Path,
+        bytes: &mut dyn io::Read,
+        landing: Landing,
+        links: Links,
+        temp: TempName<'_>,
+    ) -> Result<Written, Unwritten> {
         require_plain_names(target)?;
         imp::root_in_place(self)?;
         let Parent { folder, name, held } = self.hold_parent(target)?;
@@ -260,7 +294,7 @@ impl Root {
                 // a link found there again is refused, so this recurses once.
                 let lead = self.resolve_inside(&folder.join(name), ConfineError::NotFound)?;
                 drop(held);
-                return self.write_from(&lead, bytes, landing, Links::Refuse);
+                return self.write_from_named(&lead, bytes, landing, Links::Refuse, temp);
             }
             Entry::Other => return Err(ConfineError::NotAFile.into()),
             Entry::File { read_only: true } => {
@@ -272,7 +306,7 @@ impl Root {
             }
             Entry::File { read_only: false } => {}
         }
-        imp::write(self, &held, &folder, name, bytes, landing)
+        imp::write(self, &held, &folder, name, bytes, landing, temp)
     }
 
     /// The folder `target` names, links followed and found inside the root,
@@ -442,6 +476,42 @@ pub(crate) fn temp_name(name: &OsStr) -> OsString {
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     temp
+}
+
+/// How a write names its temporary file.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum TempName<'a> {
+    /// [`temp_name`]: fresh per call in this process.
+    Fresh,
+    /// [`marked_temp_name`] with the caller's mark (#4173).
+    Marked(&'a str),
+}
+
+impl TempName<'_> {
+    /// The temporary name for a write to `name`.
+    pub(crate) fn for_target(self, name: &OsStr) -> OsString {
+        match self {
+            Self::Fresh => temp_name(name),
+            Self::Marked(mark) => marked_temp_name(name, mark),
+        }
+    }
+}
+
+/// The temporary name [`Root::write_from_marked`] gives a write to `name`
+/// with `mark`: `<name>.<mark>.tmp`.
+pub fn marked_temp_name(name: &OsStr, mark: &str) -> OsString {
+    let mut temp = name.to_os_string();
+    temp.push(format!(".{mark}.tmp"));
+    temp
+}
+
+/// Whether `mark` is 32 lowercase hex digits, a mark a temporary name may
+/// carry.
+pub fn is_mark(mark: &str) -> bool {
+    mark.len() == 32
+        && mark
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// How many temporary names a write tries before giving up.

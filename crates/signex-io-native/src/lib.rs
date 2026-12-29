@@ -36,6 +36,7 @@ mod file_by_path;
 mod folder_by_path;
 mod history_view;
 mod http_transport;
+mod journal_leftover;
 mod journal_reader;
 mod journal_sink;
 mod library_store;
@@ -67,6 +68,8 @@ mod tests_history_view;
 mod tests_holders;
 #[cfg(test)]
 mod tests_journal;
+#[cfg(test)]
+mod tests_journal_leftover;
 #[cfg(test)]
 mod tests_journal_reader;
 #[cfg(test)]

@@ -17,7 +17,7 @@ pub struct ZoneFillPiece {
 }
 
 impl ZoneFillPiece {
-    fn of(polygon: &Polygon) -> Self {
+    pub(super) fn of(polygon: &Polygon) -> Self {
         let ring = |points: &[pcb_geom::PointNm]| {
             points
                 .iter()

@@ -235,6 +235,18 @@ impl ScopedRule {
         (a, b) == (x, y) || (a, b) == (y, x)
     }
 
+    /// Whether an item of `object` can be a side [`Self::pairs_with`]
+    /// takes: any item for a rule with no object pair, and for one with a
+    /// pair only an item of a kind it names; an item of no kind (a zone, a
+    /// copper drawing or string) never. What a rule's object count lists
+    /// (#4325).
+    pub(crate) fn may_pair(&self, object: Option<CopperObject>) -> bool {
+        match self.rule.pair {
+            None => true,
+            Some(pair) => object.is_some_and(|o| pair.contains(&o)),
+        }
+    }
+
     /// Whether some object could fall under both rules: they share a net
     /// and a layer, and any object pairs they name are the same.
     pub(crate) fn overlaps(&self, other: &ScopedRule) -> bool {

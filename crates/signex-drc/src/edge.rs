@@ -13,7 +13,7 @@ use signex_types::pcb::PcbBoard;
 
 use pcb_geom::{CopperItem, FillGap, FillIndex, GeomError, ItemRef, PointNm, Shape, Workers};
 
-use crate::near::{gap_under, near_pairs};
+use crate::near::{CutShapes, near_pairs};
 use crate::pours::PourCopper;
 use crate::solid_zones::Solid;
 use crate::user_rules::LimitKind;
@@ -76,12 +76,14 @@ pub(crate) fn violations(
     let pairs = near_pairs(&shapes, reach, |i, j| i < n && j >= n);
     // The closest edge of each item (an arc's chords are one item).
     let mut worst: HashMap<ItemRef, Violation> = HashMap::new();
+    let cut = CutShapes::new(&shapes);
     for (edge, slot) in pairs {
         let item = &copper[slot - n];
         let Some((limit, rule)) = &limits[slot - n] else {
             continue;
         };
-        let Some((gap, at)) = gap_under(&shapes[edge], &item.shape, *limit) else {
+        // `shapes[slot]` is `item.shape`: the copper follows the edges.
+        let Some((gap, at)) = cut.gap_under(edge, slot, *limit) else {
             continue;
         };
         let held = worst.get(&item.item);
@@ -200,7 +202,7 @@ fn is_nearer(new: &FillGap, old: &FillGap) -> bool {
     }
 }
 
-/// [`gap_under`] of a zone's `gap` to an edge.
+/// [`crate::near::gap_under`] of a zone's `gap` to an edge.
 fn zone_gap_under(gap: &FillGap, limit: i64) -> Option<(i64, PointNm)> {
     if gap.touches {
         return Some((0, gap.at));

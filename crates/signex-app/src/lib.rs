@@ -36,6 +36,7 @@ pub mod board_view_prefs;
 pub mod bom_overage;
 pub mod branding;
 pub mod canvas;
+pub(crate) mod canvas_mark_groups;
 pub(crate) mod canvas_marks;
 pub(crate) mod canvas_overlays;
 pub(crate) mod choice;

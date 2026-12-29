@@ -54,7 +54,13 @@ Decided by Caner on 2026-11-25 (`docs/DECISIONS.md`).
   drawn by the board renderer and dimmed. Space turns it a quarter
   counter-clockwise, Shift+Space clockwise; L (Flip Selection) moves it to
   the other side, pads and graphics with it, and so do `mirror_x` and
-  `mirror_y` (the latter with a half turn). Each click places a copy as one board undo step
+  `mirror_y` (the latter with a half turn). A graphic on a paired
+  mechanical layer moves to the other layer of the pair, an unpaired one
+  stays (#4331; see "Mechanical layer pairs" in
+  [PCB_BOARD_OPTIONS.md](PCB_BOARD_OPTIONS.md)). Every side change (this
+  flip, the Component view's side, `set_footprint_side`, a reuse block, a
+  library update of a bottom part) goes through `pcb_geom::flip_footprint`
+  with the board's pairs. Each click places a copy as one board undo step
   (`BoardCommand::AddItems`) with the next designator of its prefix on the
   board, and the part stays on the cursor for the next copy. Esc, a
   right-click, a tab switch or a newer pick ends it.
@@ -315,7 +321,13 @@ board".
   (`signex_engine::pcb::route::pad_end`, `join_pads`). A leg ending on a
   pad that does not reach its layer (a Top pad while routing on an inner
   layer) ends with a via there, checked like a layer change's via. Track
-  runs end on such a pad with a via too.
+  runs end on such a pad with a via too. Where a via of the route's net
+  already joins its layer to the pad there, the leg ends on that via and
+  adds none; a via of another net, or one that stops short of the layer
+  or of the pad, does not count (#4240). A route of a given net (`net=`,
+  or the tool's form) started on copper of that net off the active layer
+  (a pad or a track) starts with a via there, as one of no net does
+  (#4240).
 - **Rules.** The route reads the rules the Design Rule Check of this board
   reads (`DrcRules`, the same project layers and net classes, compiled once
   when the route starts): the clearance between each pair of items
@@ -1524,13 +1536,12 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   the board outline is no longer filled (the Layer edit clears it): on
   copper a drawing is copper along its stroke only. A sketch-owned drawing
   keeps Filled across a re-bake. A board with a filled drawing is saved
-  as `snxpcb/1.23` (`docs/FORMAT_VERSIONS.md`). For now picking uses a
-  filled drawing's outline, not its area (#4326). The design rule check
-  does not measure its area either: the silkscreen checks measure its
-  outline only, and the solder mask check reads no board drawing, neither
-  its outline nor its area. A run with a silkscreen or mask limit on and a
-  filled drawing on that layer says so and is not complete
-  (`docs/architecture/pcb-drc.md`, "Not checked yet").
+  as `snxpcb/1.23` (`docs/FORMAT_VERSIONS.md`). A filled drawing is
+  measured by its area (#4326): the silkscreen checks measure the area the
+  Gerber fills as well as its stroke, and the solder mask sliver check
+  reads a filled drawing on a mask layer as an opening over that area
+  (`docs/DRC_RULES.md`). A click inside a filled rectangle or circle picks
+  it.
 - **Copper of no net (#2883, #2515).** A drawing on copper (along its
   stroke, a text frame's lines included) and a string on copper (along its
   glyph strokes, in the board stroke font) are copper of no net, listed by
@@ -1576,8 +1587,9 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   active layer), Width (`PCB_DEFAULT_GRAPHIC_WIDTH_MM` until set), and for a
   text frame its text and text height. Tab pauses placing to edit them.
 - **Placed drawings.** A drawing is picked on its stroke (a text frame also
-  inside its box) under the selection filter's Other kind (Texts for a text
-  frame); Properties edits its layer, width, corners (line, rectangle, text
+  inside its box; a filled rectangle or circle inside its area, under any
+  part body on it, #4326) under the selection filter's Other kind (Texts
+  for a text frame); Properties edits its layer, width, corners (line, rectangle, text
   frame) or centre and radius (arc, circle), and a text frame's text and
   text height, one undo step per field
   (`signex_engine::pcb::primitive_edit::GraphicEdit`). Delete removes it.
@@ -1609,8 +1621,16 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   circle's centre `at`; optional `layer` and `text`) and `set_board_graphic`
   (`document`, `id`, `field`, `value`) take points and X/Y from the board
   origin with Y up, are one undo step each and answer with the drawing as
-  JSON. An added drawing's line width and a text frame's text height are
-  the project's board drawing defaults (`project_defaults.pcb.drawing`,
+  JSON. `set_board_graphic`'s fields are the drawing's Properties rows:
+  `layer`, `width`, `start_x`, `start_y`, `end_x`, `end_y`, `center_x`,
+  `center_y`, `radius`, `text`, `text_height`, and (#4342) `filled`
+  (`true` or `false`) and `end_cap` (`round`, `square` or `flat`), through
+  the same edit as Properties. `filled` is refused on a drawing that is not
+  a rectangle, circle or polygon, and on copper or the board outline, where
+  Properties shows no Filled row; `end_cap` is refused on anything but a
+  line, which alone has an Ends row. Each refusal names the drawing. An
+  added drawing's line width and a text frame's text height are the
+  project's board drawing defaults (`project_defaults.pcb.drawing`,
   [PROJECT_SETUP.md](PROJECT_SETUP.md)), not the tool form (#2876).
 
 ## Pad
@@ -2415,8 +2435,10 @@ shows what is fabricated. The DRC expansion range check measures a pad's
 own value as its opening's edges move: a box pad by its smaller per-edge
 growth (it opens per axis); a custom pad by the edge movement its outline
 is offset by (`MaskValue::edge_mm`, #4327: a length itself, a percentage
-its per-axis movement nearest zero over the pad's size on its face). A pad
-that follows the rule has no value of its own to check. A grown pad keeps
+its per-axis movement nearest zero over the pad's size on each outer face
+it has copper on, #4335: a pad with no copper token on its footprint's
+side, a drilled pad on both). A pad that follows the rule has no value of
+its own to check. A grown pad keeps
 its shape.
 
 A custom pad's opening is its outline offset by the expansion, on each

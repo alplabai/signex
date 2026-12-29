@@ -20,7 +20,8 @@ use signex_types::project::{
 
 use super::super::commands::{Ran, refused, variants_edit, variants_unchanged};
 use super::cells::{copy_name, fit_repeats_sheets, sheet_fits_in};
-use super::read_failed;
+use super::unread::{self, UnreadEdit};
+use super::{WholeReadError, read_failed};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::state::ProjectId;
@@ -51,6 +52,8 @@ struct NamedPart {
     variant: String,
     matrix: VariantMatrix,
     row: usize,
+    /// The sheets the read could not take (#4221).
+    unread: Vec<WholeReadError>,
 }
 
 impl NamedPart {
@@ -73,7 +76,7 @@ fn named_part(app: &mut Signex, args: &CommandArgs) -> Result<NamedPart, Ran> {
     let Some(loaded) = app.document_state.project_by_id(project) else {
         return Err(refused("the project is no longer open"));
     };
-    let matrix = app
+    let (matrix, unread) = app
         .read_variant_parts_now(loaded)
         .map_err(|why| refused(read_failed(&I18n::en_us(), &why).to_string()))?;
     let Some(row) = matrix
@@ -89,6 +92,7 @@ fn named_part(app: &mut Signex, args: &CommandArgs) -> Result<NamedPart, Ran> {
         variant,
         matrix,
         row,
+        unread,
     })
 }
 
@@ -133,10 +137,14 @@ fn every_channel(args: &CommandArgs) -> Result<bool, Ran> {
 
 /// The parts an edit names: the copy `named` lists, or every channel's copy
 /// of it; refused for every channel of a part on a sheet that is not
-/// repeated.
+/// repeated, or while a sheet could not be read (#4221): its copies would
+/// be left out.
 fn edited_parts(named: &NamedPart, every_channel: bool) -> Result<Vec<PartRef>, Ran> {
     if !every_channel {
         return Ok(vec![named.part_ref()]);
+    }
+    if let Some(reason) = unread::refusal(UnreadEdit::Channels, &named.unread) {
+        return Err(declined(reason));
     }
     let Some(channel) = &named.row().channel else {
         let reason = Translatable::new(ids::VARIANT_COMMAND_NOT_REPEATED);
@@ -357,7 +365,12 @@ pub(crate) fn project_duplicate_variant(app: &mut Signex, args: &CommandArgs) ->
         (BASE_VARIANT.to_string(), Vec::new())
     } else {
         match app.read_variant_parts_now(project) {
-            Ok(matrix) => (from.to_string(), sheet_fits_in(&matrix, Some(from))),
+            Ok((matrix, unread)) => {
+                if let Some(reason) = unread::refusal(UnreadEdit::Duplicate, &unread) {
+                    return declined(reason);
+                }
+                (from.to_string(), sheet_fits_in(&matrix, Some(from)))
+            }
             Err(why) => return refused(read_failed(&I18n::en_us(), &why).to_string()),
         }
     };

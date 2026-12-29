@@ -4,7 +4,7 @@
 
 use signex_i18n::RenderTranslatable;
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use signex_app::app::Signex;
@@ -258,7 +258,10 @@ impl Session {
         }
         let (status, reason, mut data) = outcome.after_notice(notice).into_verdict();
         if let Some(data) = data.as_mut() {
-            scrub_sheets(data, &named_by_call);
+            // A project's sheet list is judged by the run's folders (#4186).
+            let (policy, roots) = (&self.policy, &self.roots);
+            let inside = |path: &str| policy.check_resolved(Path::new(path), roots, false).is_ok();
+            scrub_sheets(approved.command.as_str(), data, &named_by_call, &inside);
         }
         (status, reason, data)
     }

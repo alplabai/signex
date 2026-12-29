@@ -247,6 +247,34 @@ fn a_solid_zone_still_prints_filled() {
     assert_eq!(ops.matches("f*\n").count(), 1, "{ops}");
 }
 
+/// #4266: a solid zone drawn as a five-pointed star (one self-crossing
+/// ring) prints the area the Gerbers write: its ten-cornered outline, so
+/// the even-odd fill covers the centre the ring encloses twice.
+#[test]
+fn a_self_crossing_solid_zone_prints_its_outline_as_drawn_copper() {
+    let mut board = fixture();
+    let mut star = zone("solid", 1, (0.0, 0.0), (1.0, 1.0));
+    star.outline = (0..5)
+        .map(|k| {
+            let angle = (90.0 + 144.0 * f64::from(k)).to_radians();
+            signex_types::pcb::Point::new(42.0 + 3.0 * angle.cos(), 22.0 + 3.0 * angle.sin())
+        })
+        .collect();
+    board.zones.push(star);
+    let ops = zone_ops(&board);
+    assert_eq!(ops.matches("f*\n").count(), 1, "{ops}");
+    assert_eq!(
+        ops.lines().filter(|l| l.ends_with(" m")).count(),
+        1,
+        "{ops}"
+    );
+    assert_eq!(
+        ops.lines().filter(|l| l.ends_with(" l")).count(),
+        9,
+        "ten corners: {ops}"
+    );
+}
+
 /// The operators a top-set page of `board` draws.
 fn top_page_ops(board: &PcbBoard) -> String {
     let print = options(&[BoardLayerSet::Top], BoardPrintPages::PerSet);

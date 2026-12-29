@@ -21,6 +21,9 @@ pub struct ChannelCopies {
     /// The repeated sheet is shown outside the main window, whose channel
     /// strip alone lists the copies: none are listed here (#3137).
     pub elsewhere: bool,
+    /// The last compile could not read a project sheet (#4221): `all` may
+    /// miss channels' copies, so every channel is not set from it.
+    pub sheets_unread: bool,
 }
 
 impl ChannelStripView {
@@ -45,6 +48,7 @@ impl ChannelStripView {
             shown,
             all: self.tabs.iter().filter_map(copy_of).collect(),
             elsewhere: false,
+            sheets_unread: false,
         }
     }
 }

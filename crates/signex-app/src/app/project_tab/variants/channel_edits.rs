@@ -8,6 +8,7 @@ use signex_engine::ProjectSectionCommand;
 use signex_types::pcb::SymbolLink;
 use signex_types::project::PartRef;
 
+use super::unread::{UnreadEdit, refused_for_unread};
 use crate::app::Signex;
 use crate::app::state::ProjectId;
 
@@ -20,14 +21,14 @@ impl Signex {
 
     /// Fit or leave out every channel's copy of `part` in `variant`, or let
     /// the sheets decide for each again (`None`): one step, however many
-    /// channels.
+    /// channels. True when refused for an unread sheet.
     pub(super) fn pick_channel_part_fit(
         &mut self,
         project_id: ProjectId,
         variant: String,
         part: &SymbolLink,
         fitted: Option<bool>,
-    ) {
+    ) -> bool {
         pick_channel_part_fit(self, project_id, variant, part, fitted)
     }
 }
@@ -47,9 +48,12 @@ fn pick_channel_part_fit(
     variant: String,
     part: &SymbolLink,
     fitted: Option<bool>,
-) {
+) -> bool {
+    if refused_for_unread(app, project_id, UnreadEdit::Channels) {
+        return true;
+    }
     let Some(matrix) = app.variant_read(project_id) else {
-        return;
+        return false;
     };
     let parts: Vec<PartRef> = matrix
         .channel_copies(part)
@@ -57,7 +61,7 @@ fn pick_channel_part_fit(
         .map(|row| PartRef::new(row.designator.clone(), row.link.clone()))
         .collect();
     if parts.is_empty() {
-        return;
+        return false;
     }
     let command = ProjectSectionCommand::SetVariantPartsFit {
         variant,
@@ -65,4 +69,5 @@ fn pick_channel_part_fit(
         fitted,
     };
     app.apply_variant_manager_edit(project_id, &command);
+    false
 }

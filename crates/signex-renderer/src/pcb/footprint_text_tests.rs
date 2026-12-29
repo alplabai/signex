@@ -97,7 +97,7 @@ fn single_layer_mode_draws_only_the_active_layers_text() {
 #[test]
 fn a_flip_mirrors_the_text_onto_the_bottom_overlay() {
     let mut board = board();
-    pcb_geom::flip_footprint(&mut board.footprints[0]);
+    pcb_geom::flip_footprint(&mut board.footprints[0], &Default::default());
     let shown = texts(&board, &PcbLayerView::default());
     let r1 = designator(&shown).expect("the designator is drawn");
     assert_eq!(r1.layer, BOTTOM_OVERLAY);

@@ -164,6 +164,29 @@ fn a_board_string_on_a_pad_moves_clear_of_it() {
     );
 }
 
+/// #4326: a filled silkscreen block over a whole pad, its outline 1 mm
+/// clear of it: the fix measures its area as the check does, so it moves
+/// the block clear instead of finding the outline already clear.
+#[test]
+fn a_filled_silk_block_over_a_pad_moves_clear_of_it() {
+    let block = json!({
+        "uuid": Uuid::from_u128(42), "graphic_type": "rect", "layer": "TopSilkscreen",
+        "width": 0.1, "start": {"x": -1.5, "y": -1.5}, "end": {"x": 1.5, "y": 1.5},
+        "filled": true
+    });
+    let before = board(json!({
+        "footprints": [part(31, (0.0, 0.0), smd_pad(32))],
+        "graphics": [block],
+    }));
+    let rules = rules(&before, vec![Limit::MinSilkToPad(200_000)]);
+    assert_eq!(
+        signex_drc::run(&before, &rules).count(ViolationKind::SilkToPad),
+        1
+    );
+    let run = fix_every(&before, &rules, FixRule::SilkToPad);
+    assert_clean_fix(&before, &rules, &run);
+}
+
 fn rules_with(board: &signex_types::pcb::PcbBoard, silk_to_pad: i64) -> signex_drc::DrcRules {
     rules(board, vec![Limit::MinSilkToPad(silk_to_pad)])
 }

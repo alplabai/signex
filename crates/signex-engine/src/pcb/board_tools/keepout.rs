@@ -83,16 +83,18 @@ pub fn keepout_from_selection(
     })
 }
 
-/// Each zone as a keepout over its outline on its layer, in place.
+/// Each zone as a keepout over its outline on its layer, in place. Its
+/// holes stay holes: a keepout keeps nothing out of them (#4349).
 fn zones_to_keepouts(picked: &[&Zone]) -> Result<ToolEdit, ToolRefusal> {
     let mut replaced = Vec::with_capacity(picked.len());
     for zone in picked {
         if zone.as_keepout().is_some() {
             return Err(ToolRefusal::AlreadyKeepout(area_name(zone)));
         }
-        let keepout = parse_pcb_layer(&zone.layer)
+        let mut keepout = parse_pcb_layer(&zone.layer)
             .and_then(|layer| new_keepout(zone.uuid, zone.outline.clone(), layer))
             .ok_or_else(|| ToolRefusal::NoKeepoutLayer(area_name(zone)))?;
+        keepout.holes = zone.holes.clone();
         replaced.push(keepout);
     }
     Ok(ToolEdit {

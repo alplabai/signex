@@ -274,6 +274,7 @@ fn land_parts_read(app: &mut Signex) {
             generation,
             epoch,
             parts: Arc::new(Ok(matrix)),
+            unread: Default::default(),
         },
     )));
 }

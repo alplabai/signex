@@ -18,7 +18,7 @@ use pcb_geom::{
 };
 
 use crate::limits::Object;
-use crate::near::{gap_under, near_pairs};
+use crate::near::{CutShapes, gap_under, near_pairs};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
 
@@ -376,15 +376,17 @@ fn vias_in_pads(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) 
     let reach = rules.widest_limit(LimitKind::MinViaPadGap);
     // The closest piece of each via to each pad, the first piece on a tie.
     let mut closest: BTreeMap<(usize, usize), (i64, usize, PointNm)> = BTreeMap::new();
+    let cut = CutShapes::new(&shapes);
     for (p, s) in near_pairs(&shapes, reach, |i, j| i < n && j >= n) {
         let piece = &pieces[s - n];
         let via = &board.vias[piece.via];
-        let (owner, on, shape) = &pads[p];
+        let (owner, on, _) = &pads[p];
         let net = owners[*owner].1;
         if via_layers(via) & on == 0 || (net != 0 && net != via.net) || piece.on & on == 0 {
             continue;
         }
-        let Some((gap, at)) = gap_under(&shapes[s], shape, piece.limit) else {
+        // `shapes[p]` is the pad's shape: the pads come first.
+        let Some((gap, at)) = cut.gap_under(s, p, piece.limit) else {
             continue;
         };
         let held = closest.entry((piece.via, *owner)).or_insert((gap, s, at));

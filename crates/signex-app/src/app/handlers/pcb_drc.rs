@@ -689,8 +689,12 @@ fn log_report(
     for pad in &report.unbuildable_pads {
         crate::diagnostics::log_warning(findings::unbuildable_pad_warning(pad).render_en_us());
     }
-    for fills in &report.unchecked_fills {
-        crate::diagnostics::log_warning(signex_drc::unchecked_fills_warning(fills).render_en_us());
+    for opening in &report.unbuildable_openings {
+        let line = findings::unbuildable_opening_warning(opening).render_en_us();
+        crate::diagnostics::log_warning(line);
+    }
+    for note in signex_drc::unknown_layer_notes(&report.unknown_layers) {
+        crate::diagnostics::log_warning(note.render_en_us());
     }
     for member in &report.unmeasured_lengths {
         crate::diagnostics::log_warning(

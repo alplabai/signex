@@ -98,10 +98,14 @@ impl Eq for AppendCutoff {}
 pub type JournalOutcome = Result<Appended, NotAppended>;
 
 /// The line is in its journal. `rotation` is why the journal was then not
-/// kept to its cap, when it was not: the line stays written.
+/// kept to its cap, when it was not: the line stays written. `cleanup` is
+/// why the temporary file an interrupted rotation left was not removed,
+/// when its removal was tried and failed (#4173): it stays, and the line
+/// stays written too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Appended {
     pub rotation: Option<Failure>,
+    pub cleanup: Option<Failure>,
 }
 
 /// Why a line is not known to be in its journal.

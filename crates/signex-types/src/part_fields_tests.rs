@@ -219,6 +219,37 @@ fn a_deep_part_field_body_at_the_end_of_two_full_chain_links_is_too_deep() {
     }
 }
 
+/// #4302: the same walk fits a 256 KiB thread, a quarter of the stack the
+/// test above allows: the evaluator keeps its tree levels on the heap, so a
+/// return to per-level recursion fails here on Linux, not only on a Windows
+/// debug build.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_deep_part_field_walk_fits_a_256_kib_thread() {
+    let tail = "+0".repeat(signex_expr::MAX_EXPR_CHAIN - 1);
+    let ends = [
+        format!("= {}1{}", "(".repeat(31), ")".repeat(31)),
+        format!("= 1{tail}"),
+    ];
+    for end in ends {
+        let symbols = vec![
+            part("R0", &format!("= R1.Value{tail}")),
+            part("R1", &format!("= R2.Value{tail}")),
+            part("R2", &end),
+        ];
+        let result = std::thread::Builder::new()
+            .stack_size(256 << 10)
+            .spawn(move || value_of(&symbols, 0))
+            .unwrap()
+            .join()
+            .expect("the evaluation returned instead of overflowing");
+        assert!(
+            matches!(result, Some(Err(ExprError::TooDeep { .. }))),
+            "{end}: {result:?}"
+        );
+    }
+}
+
 /// #2897: an issue names the unit it is reported on, the part's first unit,
 /// so its Messages row can select it.
 #[test]

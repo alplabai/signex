@@ -174,6 +174,53 @@ pub fn normalised(polygons: Vec<Polygon>) -> Vec<Polygon> {
     }
 }
 
+/// The copper one drawn polygon holds, as [`normalised`] reads it, for a
+/// reader that must keep a plain outline exactly as drawn (#4266): the
+/// polygon itself when [`changed_area`] finds it unchanged (a plain
+/// outline, collinear corners and all, so files and hit tests built from it
+/// do not change), else the pieces [`normalised`] gives (a self-crossing
+/// outline as all it encloses; an outline with no area as nothing). Every
+/// reader of a drawn copper outline takes it through here, so all read it
+/// as the design rule check and the Gerber writer do.
+pub fn drawn_or_normalised(polygon: Polygon) -> Vec<Polygon> {
+    match changed_area(&polygon) {
+        Some(pieces) => pieces,
+        None => vec![polygon],
+    }
+}
+
+/// The pieces [`drawn_or_normalised`] gives for `polygon` when they are not
+/// the polygon as drawn; `None` when it keeps the polygon. It is kept when
+/// [`normalised`] gives one piece with as many holes, the same area, and
+/// no corner the drawn rings lack: a plain outline only loses repeated or
+/// collinear corners, while the outline of a crossing ring gains its
+/// crossing points, even where its winding-weighted area matches the
+/// union's (#4339).
+pub fn changed_area(polygon: &Polygon) -> Option<Vec<Polygon>> {
+    let pieces = normalised(vec![polygon.clone()]);
+    let kept = match pieces.as_slice() {
+        [one] => {
+            one.holes.len() == polygon.holes.len()
+                && one.twice_area() == polygon.twice_area()
+                && corners_within(one, polygon)
+        }
+        _ => false,
+    };
+    (!kept).then_some(pieces)
+}
+
+/// Whether every corner of `piece`'s rings is a corner of `drawn`'s.
+fn corners_within(piece: &Polygon, drawn: &Polygon) -> bool {
+    let corners = |polygon: &Polygon| -> std::collections::BTreeSet<PointNm> {
+        std::iter::once(&polygon.outer)
+            .chain(&polygon.holes)
+            .flatten()
+            .copied()
+            .collect()
+    };
+    corners(piece).is_subset(&corners(drawn))
+}
+
 /// The copper one polygon holds: all its outer ring encloses under the
 /// non-zero rule, less all its holes enclose, each ring taken as an outer
 /// ring on its own. The engine winds a ring by its total area, so in an

@@ -126,7 +126,11 @@ fn area_pieces(
                     .map(|fill| fill.pieces.clone())
                     .unwrap_or_default()
             } else {
-                zone_area(zone).into_iter().collect()
+                // #4266: the copper the design rule check sees; an outline
+                // with no area has none to stitch.
+                zone_area(zone)
+                    .map(pcb_geom::drawn_or_normalised)
+                    .unwrap_or_default()
             };
             if pieces.is_empty() {
                 return Err(ToolRefusal::NoArea);

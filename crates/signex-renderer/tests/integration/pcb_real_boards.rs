@@ -183,7 +183,8 @@ fn pad_drills(snapshot: &PcbSnapshot) -> usize {
 
 fn draw(name: &str) -> Drawn {
     let board = load(name);
-    let snapshot = PcbSnapshot::from_board(&board);
+    // Pours draw their computed copper, as the app does once the fill lands.
+    let snapshot = PcbSnapshot::from_board(&board).with_zone_fills(&pcb_geom::zone_fills(&board));
     let mut scene = Scene::default();
     PcbRenderer::build_scene(
         &snapshot,
@@ -203,9 +204,20 @@ fn draw(name: &str) -> Drawn {
         "{name}"
     );
     let board_area = usize::from(snapshot.board_features.outline.len() >= 3);
+    // Every pour fills: a golden of an empty pour would pin no copper.
+    assert!(
+        (snapshot.zones.iter()).all(|z| z.fill.as_ref().is_none_or(|f| !f.is_empty())),
+        "{name}: a pour with no fill"
+    );
+    // Each zone draws its outline, and a pour also each piece of its fill.
+    let fill_pieces: usize = snapshot
+        .zones
+        .iter()
+        .map(|z| z.fill.as_ref().map_or(0, Vec::len))
+        .sum();
     assert_eq!(
         scene.polygons.len(),
-        snapshot.zones.len() + board_area,
+        snapshot.zones.len() + fill_pieces + board_area,
         "{name}"
     );
     let fill_triangles = scene

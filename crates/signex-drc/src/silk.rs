@@ -1,24 +1,25 @@
 //! Silkscreen checks (#2435): silkscreen over or too near an exposed pad,
 //! and the silkscreen of two owners (two parts, or a part and a board
 //! drawing or string) too near each other. A part's silkscreen is measured
-//! by the strokes of its drawings; a board string by the box its glyphs
-//! fill. A part's own texts are not measured yet. Board-wide rules only.
+//! by the strokes of its drawings, and a filled drawing's area (#4326); a
+//! board string by the box its glyphs fill. A part's own texts are not
+//! measured yet. Board-wide rules only.
 
 use std::collections::HashMap;
 
 use signex_types::format::parse_pcb_layer;
-use signex_types::pcb::PcbBoard;
+use signex_types::pcb::{BoardGraphic, Footprint, Pad, PcbBoard};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
-use signex_types::pcb_pad_mask::MaskKind;
 
 use pcb_geom::{
-    ItemRef, PickKind, Shape, board_graphic_placement, board_graphic_strokes,
-    footprint_graphic_placement, graphic_strokes, layer_bit, pad_layers, pad_openings_on,
-    pad_shape, text_shape,
+    ItemRef, PickKind, Rejected, Shape, board_graphic_placement, board_graphic_strokes,
+    footprint_graphic_placement, graphic_strokes, layer_bit, pad_layers, pad_shape, solid_area,
+    text_shape,
 };
 
-use crate::near::{gap_under, near_pairs};
+use crate::grown::GrownOpenings;
+use crate::near::{CutShapes, near_pairs, near_pairs_across};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
 
@@ -63,18 +64,25 @@ fn between(
     }
     let n = a.len();
     let piece = |i: usize| if same || i < n { &a[i] } else { &b[i - n] };
-    let pairs = near_pairs(&shapes, *limit, |i, j| {
+    let wanted = |i: usize, j: usize| {
         let (p, q) = (piece(i), piece(j));
-        let sides = same || (i < n && j >= n);
         // Board drawings and strings are not checked against each other:
         // a frame drawn line by line touches itself at every corner.
         let part = |o: ItemRef| matches!(o, ItemRef::Footprint(_));
         let owners = !same || part(p.owner) || part(q.owner);
-        sides && owners && p.side == q.side && p.owner != q.owner
-    });
+        owners && p.side == q.side && p.owner != q.owner
+    };
+    // Two lists are swept one against the other only: silk against silk
+    // is never asked for when the check is silk to pad.
+    let pairs = if same {
+        near_pairs(&shapes, *limit, wanted)
+    } else {
+        near_pairs_across(&shapes, n, *limit, wanted)
+    };
     let mut worst: HashMap<Vec<ItemRef>, Violation> = HashMap::new();
+    let cut = CutShapes::new(&shapes);
     for (i, j) in pairs {
-        let Some((gap, at)) = gap_under(&shapes[i], &shapes[j], *limit) else {
+        let Some((gap, at)) = cut.gap_under(i, j, *limit) else {
             continue;
         };
         let (p, q) = (piece(i), piece(j));
@@ -103,6 +111,12 @@ fn between(
     worst.into_values().collect()
 }
 
+/// How a board drawing picks: a polygon is no kind the Graphics tools
+/// draw, so it picks as other, as in the copper index.
+pub(crate) fn graphic_pick_kind(graphic: &BoardGraphic) -> PickKind {
+    graphic.kind().map_or(PickKind::Other, PickKind::of_graphic)
+}
+
 /// The overlay side `layer` names; `None` for any other layer.
 fn overlay_side(layer: &str) -> Option<BoardSide> {
     parse_pcb_layer(layer)
@@ -120,7 +134,10 @@ pub(crate) fn silk_pieces(board: &PcbBoard) -> Vec<Piece> {
             let Ok(Some(placed)) = footprint_graphic_placement(footprint, graphic) else {
                 continue;
             };
-            out.extend(graphic_strokes(&placed).into_iter().map(|shape| Piece {
+            // A filled drawing is measured by its area too (#4326).
+            let mut shapes = graphic_strokes(&placed);
+            shapes.extend(solid_area(&placed));
+            out.extend(shapes.into_iter().map(|shape| Piece {
                 owner: ItemRef::Footprint(footprint.uuid),
                 net: 0,
                 side,
@@ -129,7 +146,7 @@ pub(crate) fn silk_pieces(board: &PcbBoard) -> Vec<Piece> {
         }
     }
     for graphic in &board.graphics {
-        let (Some(side), Some(kind)) = (overlay_side(&graphic.layer), graphic.kind()) else {
+        let Some(side) = overlay_side(&graphic.layer) else {
             continue;
         };
         let Ok(Some(placed)) = board_graphic_placement(graphic) else {
@@ -137,10 +154,11 @@ pub(crate) fn silk_pieces(board: &PcbBoard) -> Vec<Piece> {
         };
         let owner = ItemRef::Graphic {
             graphic: graphic.uuid,
-            kind: PickKind::of_graphic(kind),
+            kind: graphic_pick_kind(graphic),
         };
-        let strokes = board_graphic_strokes(graphic, &placed, graphic_strokes(&placed));
-        out.extend(strokes.into_iter().map(|shape| Piece {
+        let mut shapes = board_graphic_strokes(graphic, &placed, graphic_strokes(&placed));
+        shapes.extend(solid_area(&placed));
+        out.extend(shapes.into_iter().map(|shape| Piece {
             owner,
             net: 0,
             side,
@@ -164,53 +182,29 @@ pub(crate) fn silk_pieces(board: &PcbBoard) -> Vec<Piece> {
 /// Every pad with copper on an outer layer, on that side: what a mask
 /// opening exposes.
 pub(crate) fn exposed_pads(board: &PcbBoard) -> Vec<Piece> {
-    outer_pads(board, false)
-}
-
-/// Every pad's solder mask opening on each outer side it has copper on:
-/// the copper grown by the pad's resolved expansion (#3228).
-pub(crate) fn pad_mask_openings(board: &PcbBoard) -> Vec<Piece> {
-    outer_pads(board, true)
-}
-
-fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
-    let top = 1 << layer_bit(CopperLayer::Top);
-    let bottom = 1 << layer_bit(CopperLayer::Bottom);
     let mut out = Vec::new();
-    let mut add =
-        |footprint: &signex_types::pcb::Footprint, pad: &signex_types::pcb::Pad, owner: ItemRef| {
-            let layers = pad_layers(footprint, pad);
-            let net = pad.net_number();
-            let faces = [
-                (top, BoardSide::Top, CopperLayer::Top),
-                (bottom, BoardSide::Bottom, CopperLayer::Bottom),
-            ];
-            for (bit, side, copper) in faces {
-                if layers & bit == 0 {
-                    continue;
-                }
-                // Each face's shape at that face's size (#4308), as the mask
-                // image and the 3D view draw it: grown, the openings of
-                // that face, none where the expansion closes it (#4298),
-                // each piece of a custom pad's offset outline (#4311).
-                let pads = if grown {
-                    pad_openings_on(board, pad, MaskKind::Solder, copper)
-                } else {
-                    vec![pad.clone()]
-                };
-                for opening in pads {
-                    let Ok(shape) = pad_shape(footprint, &opening.sized_on(copper)) else {
-                        continue;
-                    };
-                    out.push(Piece {
-                        owner,
-                        net,
-                        side,
-                        shape,
-                    });
-                }
+    let mut add = |footprint: &Footprint, pad: &Pad, owner: ItemRef| {
+        let layers = pad_layers(footprint, pad);
+        let faces = [
+            (BoardSide::Top, CopperLayer::Top),
+            (BoardSide::Bottom, CopperLayer::Bottom),
+        ];
+        for (side, copper) in faces {
+            if layers & (1 << layer_bit(copper)) == 0 {
+                continue;
             }
-        };
+            // Each face's shape at that face's size (#4308).
+            let Ok(shape) = pad_shape(footprint, &pad.sized_on(copper)) else {
+                continue;
+            };
+            out.push(Piece {
+                owner,
+                net: pad.net_number(),
+                side,
+                shape,
+            });
+        }
+    };
     for footprint in &board.footprints {
         for pad in &footprint.pads {
             let owner = ItemRef::Pad {
@@ -225,4 +219,54 @@ fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
         add(&frame, pad, ItemRef::FreePad(pad.uuid));
     }
     out
+}
+
+/// Every pad's solder mask opening on each side the fabrication images open
+/// it (#4335): the copper grown by the pad's resolved expansion (#3228), at
+/// that face's size (#4308), as the mask image and the 3D view draw it;
+/// none where the expansion closes it (#4298), each piece of a custom pad's
+/// offset outline (#4311). From the run's one sweep.
+pub(crate) fn mask_openings_in(grown: &GrownOpenings) -> Vec<Piece> {
+    let mut out = Vec::new();
+    for at in &grown.pads {
+        for piece in &at.openings {
+            let Some(Ok(shape)) = &piece.shape else {
+                continue;
+            };
+            out.push(Piece {
+                owner: at.owner,
+                net: at.net,
+                side: piece.grown.side,
+                shape: shape.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// [`mask_openings_in`] of a sweep of `board` alone.
+#[cfg(test)]
+pub(crate) fn pad_mask_openings(board: &PcbBoard) -> Vec<Piece> {
+    mask_openings_in(&GrownOpenings::of(board))
+}
+
+/// The pads whose solder mask opening the mask and silkscreen checks could
+/// not build, so could not measure (#4335): each named once, with why.
+pub(crate) fn unmeasured_mask_openings(grown: &GrownOpenings) -> Vec<Rejected> {
+    let mut unmeasured: Vec<Rejected> = Vec::new();
+    for at in &grown.pads {
+        let failed = (at.openings.iter()).find_map(|piece| match &piece.shape {
+            Some(Err(error)) => Some(*error),
+            _ => None,
+        });
+        if let Some(error) = failed
+            && !unmeasured.iter().any(|r| r.item == at.owner)
+        {
+            unmeasured.push(Rejected {
+                item: at.owner,
+                error,
+            });
+        }
+    }
+    unmeasured
 }

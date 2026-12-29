@@ -16,11 +16,13 @@ use signex_types::pcb::PcbBoard;
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_sketch::PcbKeepout;
 
+use crate::area_touch::{areas_meet, shape_meets_area};
 use crate::copper::{layer_bit, layer_mask, pad_pieces, via_pieces};
 use crate::drawn_copper::drawn_copper;
 use crate::footprint_copper::footprint_drawn_copper;
 use crate::free::arc_shapes;
 use crate::index::{ItemRef, track_shape};
+use crate::keepout_area::board_keepouts;
 use crate::pick_filter::PickKind;
 use crate::rect::RectNm;
 use crate::region::Polygon;
@@ -205,15 +207,21 @@ pub(crate) fn copper_obstacles(board: &PcbBoard) -> Vec<Obstacle> {
             continue;
         }
         if let Some(area) = zone_area(zone).filter(|a| a.outer.len() >= 3) {
-            out.push(Obstacle {
-                item: ItemRef::Zone {
-                    zone: zone.uuid,
-                    kind: PickKind::of_zone(zone).unwrap_or(PickKind::Regions),
-                },
-                net: zone.net,
-                layers,
-                copper: Copper::Area(area),
-            });
+            // #4266: the copper the design rule check sees.
+            let item = ItemRef::Zone {
+                zone: zone.uuid,
+                kind: PickKind::of_zone(zone).unwrap_or(PickKind::Regions),
+            };
+            out.extend(
+                crate::region::drawn_or_normalised(area)
+                    .into_iter()
+                    .map(|area| Obstacle {
+                        item,
+                        net: zone.net,
+                        layers,
+                        copper: Copper::Area(area),
+                    }),
+            );
         }
     }
     out
@@ -291,32 +299,28 @@ pub(crate) fn ring_clashes<F: Fn(u32, u32) -> i64>(
     })
 }
 
-/// A keepout boundary in nm with the copper layers it covers and what it
-/// forbids of new copper.
+/// What a keepout keeps copper out of, in nm ([`board_keepouts`]: a
+/// keepout zone's area with its holes open, #4349), with the copper layers
+/// it covers and what it forbids of new copper.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct KeepoutArea {
-    pub polygon: Vec<PointNm>,
+    pub areas: Vec<Polygon>,
     pub layers: u32,
     pub forbids_vias: bool,
     pub forbids_routes: bool,
 }
 
 impl KeepoutArea {
-    fn of(keepout: &PcbKeepout) -> Option<Self> {
+    fn of(keepout: &PcbKeepout, areas: Vec<Polygon>) -> Option<Self> {
         let layers = keepout
             .layers
             .iter()
             .filter_map(|layer| layer.copper())
             .fold(0, |mask, layer| mask | 1 << layer_bit(layer));
-        let polygon = keepout
-            .boundary
-            .iter()
-            .map(|&p| PointNm::from_mm(p, "keepout.boundary"))
-            .collect::<Result<Vec<_>, _>>()
-            .ok()?;
+        let areas: Vec<Polygon> = areas.into_iter().filter(|a| a.outer.len() >= 3).collect();
         let kinds = keepout.forbids;
-        (layers != 0 && polygon.len() >= 3).then_some(KeepoutArea {
-            polygon,
+        (layers != 0 && !areas.is_empty()).then_some(KeepoutArea {
+            areas,
             layers,
             forbids_vias: kinds.no_copper || kinds.no_vias || kinds.no_drilling,
             forbids_routes: kinds.no_copper || kinds.no_routing,
@@ -325,12 +329,18 @@ impl KeepoutArea {
 
     /// Whether the keepout forbids `new` and meets `shape` on `layers`.
     pub fn bars(&self, new: NewCopper, layers: u32, shape: &Shape) -> bool {
-        self.forbids(new) && self.layers & layers != 0 && shape.overlaps_polygon(&self.polygon)
+        self.forbids(new)
+            && self.layers & layers != 0
+            && (self.areas.iter()).any(|area| shape_meets_area(shape, area))
     }
 
     /// Whether the keepout forbids `new` and meets the polygon `ring`.
     pub fn bars_ring(&self, new: NewCopper, layers: u32, ring: &[PointNm]) -> bool {
-        self.forbids(new) && self.layers & layers != 0 && polygons_meet(&self.polygon, ring)
+        if !self.forbids(new) || self.layers & layers == 0 {
+            return false;
+        }
+        let ring = Polygon::new(ring.to_vec(), Vec::new());
+        (self.areas.iter()).any(|area| areas_meet(area, &ring))
     }
 
     fn forbids(&self, new: NewCopper) -> bool {
@@ -342,15 +352,11 @@ impl KeepoutArea {
 }
 
 /// The board-sketch keepouts and the keepouts drawn on the board, as the
-/// design rule check reads them.
+/// design rule check reads them ([`board_keepouts`]). One that does not
+/// convert keeps nothing out here.
 pub(crate) fn keepout_areas(board: &PcbBoard) -> Vec<KeepoutArea> {
-    let drawn: Vec<PcbKeepout> = board.zones.iter().filter_map(|z| z.as_keepout()).collect();
-    board
-        .sketch
-        .iter()
-        .flat_map(|stored| stored.keepouts.iter())
-        .chain(&drawn)
-        .filter_map(KeepoutArea::of)
+    (board_keepouts(board).into_iter())
+        .filter_map(|(keepout, areas)| KeepoutArea::of(&keepout, areas.ok()?))
         .collect()
 }
 

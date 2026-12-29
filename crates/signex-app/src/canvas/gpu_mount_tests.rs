@@ -1051,4 +1051,6 @@ mod fills;
 #[cfg(test)]
 mod glyphs;
 #[cfg(test)]
+mod group_wash_tests;
+#[cfg(test)]
 mod order;

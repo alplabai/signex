@@ -220,26 +220,96 @@ pub fn draw_grid<R: GeometryRenderer>(
 ) {
     // #1940 - every glyph and line stays inside the paper in this window's
     // device pixels, so none straddles the edge onto the canvas.
-    let Some(paper_bounds) = paper_clip(camera, bounds, page_w, page_h, device_px_per_logical_px)
+    let Some(area) = paper_grid_area(camera, bounds, page_w, page_h, device_px_per_logical_px)
     else {
         return;
     };
     // No `Frame::with_clip` here: iced_wgpu pastes a clipped draft's meshes
     // ahead of the parent's pending buffer, which put the grid under the
-    // paper fill (#1993). Every glyph and line stays inside `paper_bounds`.
-    draw_grid_within(
-        frame,
-        camera,
-        grid_mm,
-        bounds,
-        paper_bounds,
-        color,
-        page_w,
-        page_h,
+    // paper fill (#1993). Every glyph and line stays inside `area.screen`.
+    let glyphs = GridGlyphs {
         style,
+        color,
         device_px_per_logical_px,
         fine_dots,
+    };
+    draw_grid_within(frame, camera, grid_mm, bounds, area, glyphs);
+}
+
+/// [`draw_grid`] over the whole canvas, for a plain sheet that shows no
+/// paper (#4188): the stops keep the paper origin's pitch, so one on the
+/// paper is where the paper-clipped grid puts it, and the rest continue it.
+pub fn draw_grid_over_canvas<R: GeometryRenderer>(
+    frame: &mut canvas::Frame<R>,
+    camera: &Camera,
+    grid_mm: f32,
+    bounds: iced::Rectangle,
+    glyphs: GridGlyphs,
+) {
+    let Some(area) = canvas_grid_area(camera, bounds, glyphs.device_px_per_logical_px) else {
+        return;
+    };
+    draw_grid_within(frame, camera, grid_mm, bounds, area, glyphs);
+}
+
+/// How a grid's glyphs look: their style and colour, the window's device
+/// px per logical px, and whether dots stay one px wide.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GridGlyphs {
+    pub style: GridStyle,
+    pub color: Color,
+    pub device_px_per_logical_px: f32,
+    pub fine_dots: bool,
+}
+
+/// Where a grid is drawn: the world range of its stops, `[x0, y0, x1, y1]`
+/// mm, and the screen rectangle every glyph and line stays inside.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct GridArea {
+    pub(crate) world: [f32; 4],
+    pub(crate) screen: iced::Rectangle,
+}
+
+/// The grid of a sheet's paper (#1940): the stops on the paper that the
+/// canvas shows, inside [`paper_clip`]. `None` when none is visible.
+pub(crate) fn paper_grid_area(
+    camera: &Camera,
+    bounds: iced::Rectangle,
+    page_w: f32,
+    page_h: f32,
+    device_px_per_logical_px: f32,
+) -> Option<GridArea> {
+    let screen = paper_clip(camera, bounds, page_w, page_h, device_px_per_logical_px)?;
+    let tl = camera.screen_to_world(Point::new(0.0, 0.0), bounds);
+    let br = camera.screen_to_world(Point::new(bounds.width, bounds.height), bounds);
+    let world = [
+        tl.x.max(0.0),
+        tl.y.max(0.0),
+        br.x.min(page_w),
+        br.y.min(page_h),
+    ];
+    (world[0] < world[2] && world[1] < world[3]).then_some(GridArea { world, screen })
+}
+
+/// The grid over the whole canvas (#4188): the stops the canvas shows,
+/// inside the canvas shrunk inward to whole device pixels. `None` for a
+/// canvas with no area.
+pub(crate) fn canvas_grid_area(
+    camera: &Camera,
+    bounds: iced::Rectangle,
+    device_px_per_logical_px: f32,
+) -> Option<GridArea> {
+    let k = sanitised_device_scale(device_px_per_logical_px);
+    let (width, height) = (
+        (bounds.width * k).floor() / k,
+        (bounds.height * k).floor() / k,
     );
+    let tl = camera.screen_to_world(Point::new(0.0, 0.0), bounds);
+    let br = camera.screen_to_world(Point::new(bounds.width, bounds.height), bounds);
+    let world = [tl.x, tl.y, br.x, br.y];
+    let screen = iced::Rectangle::new(Point::ORIGIN, iced::Size::new(width, height));
+    (width > 0.0 && height > 0.0 && world[0] < world[2] && world[1] < world[3])
+        .then_some(GridArea { world, screen })
 }
 
 /// A grid line between two screen points, snapped to whole device pixels by
@@ -330,38 +400,28 @@ pub(crate) fn axis_stops(lo: f32, hi: f32, step: f32) -> impl Iterator<Item = f3
     (first..=last).map(move |k| k as f32 * step)
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the draw inputs of `draw_grid`, with the paper already clipped to whole device pixels"
-)]
+/// The grid's stops in `area`, every glyph and line inside `area.screen`.
 fn draw_grid_within<R: GeometryRenderer>(
     frame: &mut canvas::Frame<R>,
     camera: &Camera,
     grid_mm: f32,
     bounds: iced::Rectangle,
-    paper_bounds: iced::Rectangle,
-    color: Color,
-    page_w: f32,
-    page_h: f32,
-    style: GridStyle,
-    device_px_per_logical_px: f32,
-    fine_dots: bool,
+    area: GridArea,
+    glyphs: GridGlyphs,
 ) {
-    let dpr = device_px_per_logical_px;
+    let GridGlyphs {
+        style,
+        color,
+        device_px_per_logical_px: dpr,
+        fine_dots,
+    } = glyphs;
+    let paper_bounds = area.screen;
     if grid_mm <= 0.0 || camera.scale <= 0.0 {
         return;
     }
 
     // --- 1. Pick the minor step: a multiple of the grid, never under the minimum pitch. ---
-    let tl = camera.screen_to_world(Point::new(0.0, 0.0), bounds);
-    let br = camera.screen_to_world(Point::new(bounds.width, bounds.height), bounds);
-    let wx_min = tl.x.max(0.0);
-    let wy_min = tl.y.max(0.0);
-    let wx_max = br.x.min(page_w);
-    let wy_max = br.y.min(page_h);
-    if wx_min >= wx_max || wy_min >= wy_max {
-        return;
-    }
+    let [wx_min, wy_min, wx_max, wy_max] = area.world;
     let Some(minor_mm) = visible_pitch_mm(
         grid_mm,
         camera.scale,
@@ -724,3 +784,7 @@ mod pitch_tests {
         assert_ne!(super::FAST_GRIDS_MM[0], super::FAST_GRIDS_MM[1]);
     }
 }
+
+#[cfg(test)]
+#[path = "grid_area_tests.rs"]
+mod grid_area_tests;

@@ -16,8 +16,8 @@
 //!    records it, so Undo moves those steps as one, in the window too. The
 //!    window surface keeps its plain steps: Ctrl+Z on the person's own edits
 //!    is unchanged, and nothing there reads the outcome. The steps of the
-//!    person's typed drafts an edit list lands first are not the run's, so
-//!    they are left out (#3615).
+//!    person's typed drafts a request lands first (an edit list, #3615, or a
+//!    single command, #4218) are not the run's, so they are left out.
 //!
 //! Only sheet and board histories carry groups. A run whose only effect is a
 //! net-class pick, a project setting or a library row steps another history
@@ -49,10 +49,18 @@ impl Signex {
         with_landed_group(self, outcome, watch, surface)
     }
 
-    /// `watch` past the person's drafts an edit list landed in the run: those
-    /// steps are the person's own, never the run's group (#3615).
+    /// `watch` past the person's drafts the request landed before its own
+    /// work: those steps are the person's, never the run's group (#3615).
     fn past_person_drafts(&mut self, watch: RunWatch) -> RunWatch {
         past_person_drafts(self, watch)
+    }
+
+    /// Mark where the person's drafts a request just settled end: the
+    /// request's undo group is looked for only after this. Every path that
+    /// settles the person's drafts before a request's work calls it, the
+    /// edit list (#3615) and a single command (#4218).
+    pub(crate) fn mark_person_drafts_landed(&mut self) {
+        mark_person_drafts_landed(self)
     }
 
     fn landed_group(
@@ -72,6 +80,10 @@ impl Signex {
     ) -> Option<signex_engine::UndoGroupId> {
         group_plain_steps(self, mark)
     }
+}
+
+fn mark_person_drafts_landed(app: &mut Signex) {
+    app.agent.drafts_landed = Some(signex_engine::step_mark());
 }
 
 impl Signex {

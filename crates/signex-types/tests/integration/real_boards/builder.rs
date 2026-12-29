@@ -378,13 +378,33 @@ impl Builder {
         });
     }
 
-    /// A copper pour with thermal reliefs.
+    /// A solid copper zone: the Gerbers write it whole, over any other
+    /// net's copper inside it, so it needs an antipad round each (as the
+    /// sensor board's planes have).
     pub fn zone(
         &mut self,
         net: &str,
         layer: &str,
         outline: Vec<Point>,
         holes: Vec<Vec<Point>>,
+        priority: u32,
+    ) {
+        self.zone_filled("solid", net, layer, (outline, holes), priority);
+    }
+
+    /// A polygon pour with thermal reliefs (#4258): its fill keeps its
+    /// 0.3 mm clearance from other nets' copper.
+    pub fn pour(&mut self, net: &str, layer: &str, outline: Vec<Point>, priority: u32) {
+        let fill = signex_types::zone_pour::POUR_FILL;
+        self.zone_filled(fill, net, layer, (outline, Vec::new()), priority);
+    }
+
+    fn zone_filled(
+        &mut self,
+        fill_type: &str,
+        net: &str,
+        layer: &str,
+        (outline, holes): (Vec<Point>, Vec<Vec<Point>>),
         priority: u32,
     ) {
         let number = self.net(net);
@@ -397,7 +417,7 @@ impl Builder {
             outline,
             holes,
             priority,
-            fill_type: "solid".into(),
+            fill_type: fill_type.into(),
             thermal_relief: true,
             thermal_gap: 0.5,
             thermal_width: 0.3,

@@ -428,7 +428,7 @@ fn silk_layer(face: Face) -> PcbLayer {
 
 /// Whether `pad` opens the mask on `face`: the mask layers it lists, or,
 /// when it lists no mask or paste layer, its type's default. The rule the
-/// fabrication images use (`signex_output::fab::collect::pad_openings`).
+/// fabrication images use (`Pad::opening_layers`).
 fn pad_opens(footprint: &Footprint, pad: &Pad, face: Face) -> bool {
     use TechnicalLayer as T;
     let listed: Vec<TechnicalLayer> = pad

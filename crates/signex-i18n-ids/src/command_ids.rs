@@ -309,6 +309,7 @@ define_ids! {
         CMD_RULES_SET_CREATE = "cmd-rules-set-create";
         CMD_RULES_SET_EDIT = "cmd-rules-set-edit";
         CMD_RULES_SET_APPLY = "cmd-rules-set-apply";
+        CMD_RULES_SET_UNAPPLY = "cmd-rules-set-unapply";
         CMD_RULES_PRESET_DIFF = "cmd-rules-preset-diff";
         CMD_RULES_PRESET_APPLY = "cmd-rules-preset-apply";
         CMD_PANELIZE_BOARD = "cmd-panelize-board";
@@ -777,6 +778,8 @@ define_ids! {
         CMD_MENU_LENGTH_MATCHING = "cmd-menu-length-matching";
         CMD_SET_LENGTH_GROUP = "cmd-set-length-group";
         CMD_REMOVE_LENGTH_GROUP = "cmd-remove-length-group";
+        // #4331: a board's mechanical layer pairs.
+        CMD_SET_MECHANICAL_PAIR = "cmd-set-mechanical-pair";
         CMD_CHANGE_FOOTPRINT = "cmd-change-footprint";
         CMD_MENU_CHANGE_FOOTPRINT = "cmd-menu-change-footprint";
         CMD_BOARD_REPORT_BOM = "cmd-board-report-bom";

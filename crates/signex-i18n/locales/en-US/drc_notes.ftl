@@ -26,13 +26,6 @@ drc-note-pour-not-filled = DRC: pour { $pour } was not checked, its fill could n
     [clearance] { pcb-pour-unfilled-clearance }
    *[hatch] { pcb-pour-unfilled-hatch }
 }
-# Filled board drawings (#4324) on a silkscreen or solder mask layer whose
-# check is on: it reads no drawing's area. $count is digits, $layer the
-# layer's name.
-drc-note-filled-drawing-not-checked = DRC: the area of { $count ->
-    [one] { $count } filled board drawing
-   *[other] { $count } filled board drawings
-} on { $layer } was not checked
 # A length-group member (#4381 review) with a via whose barrel the layer
 # stack cannot place, so its length was not checked; $group is the group's
 # name, $net the member's. No cause is named: several stack faults lead here.
@@ -52,6 +45,10 @@ drc-note-stale-stock-land-detail = has the mirrored stock land { $land }, footpr
 # A pad whose shape cannot be built (#4288), so its copper was not checked;
 # $pad is one drc-note-pad-unbuildable-item or free-pad item.
 drc-note-pad-unbuildable = DRC: { $pad } was not checked, its shape cannot be built
+# A mask or paste opening that cannot be built (#4335), which the
+# fabrication outputs refuse; $opening is one fab-outputs-opening-unbuildable-item
+# or free-pad item.
+drc-note-opening-unbuildable = DRC: { $opening } cannot be built, and the fabrication outputs refuse it. Reduce the shrink of its expansion.
 # One pad of that kind, also listed in the fabrication refusal: its number,
 # its footprint's designator and what is wrong ($fault, a sketch warning
 # fault). The -then forms are followed by the next pads, $rest.
@@ -87,3 +84,44 @@ drc-note-lowers-setup = DRC rule '{ $rule }' lowers the board setup clearance fo
 # A written rule looser than the fab floor; $limit is the limit's answer
 # name (`min_clearance`), $value and $floor_value are in mm.
 drc-note-below-fab-floor = DRC rule '{ $rule }' asks { $limit } { $value } mm, past the fab floor '{ $floor }' of { $floor_value } mm
+# The items on one layer name this build does not know (#4341), which no
+# check ran for on that layer: $items is the drc-note-unknown-layer-kind
+# list, $count all of them, $pads the pads among them (a surface pad with no
+# known copper name, or a netted unplated one, may have been checked on its
+# footprint's side), $layer the name as the board file has it.
+drc-note-unknown-layer = DRC: { $items } on layer "{ $layer }" { $count ->
+    [one] was
+   *[other] were
+} not checked on that layer, a name this build does not know{ $pads ->
+    [0] {""}
+    [one] ; the pad may have been checked on its footprint's side
+   *[other] ; the pads may have been checked on their footprint's side
+}
+# One kind of those items with its count; the -then form is followed by
+# the next kinds, $rest.
+drc-note-unknown-layer-kind = { $count ->
+    [one] { $kind ->
+        [track] one track
+        [arc] one arc
+        [via] one via
+        [pad] one pad
+        [zone] one copper zone
+        [keepout] one keepout
+        [drawing] one drawing
+        [string] one string
+       *[footprint-drawing] one footprint drawing
+    }
+   *[other] { $count } { $kind ->
+        [track] tracks
+        [arc] arcs
+        [via] vias
+        [pad] pads
+        [zone] copper zones
+        [keepout] keepouts
+        [drawing] drawings
+        [string] strings
+       *[footprint-drawing] footprint drawings
+    }
+}
+# A message reference, not a term: it reads this message's $count and $kind.
+drc-note-unknown-layer-kind-then ={ drc-note-unknown-layer-kind }, { $rest }
