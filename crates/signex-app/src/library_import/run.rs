@@ -483,7 +483,9 @@ pub(crate) fn run_describe(
             other => other,
         })?;
     if end.output_held {
-        return Err(no_answer());
+        return Err(failed(
+            "it ended, but a process it started still holds its output".into(),
+        ));
     }
     if end.code != Some(0) {
         let said = format!("{} {}", end.status, end.stderr_tail.trim());

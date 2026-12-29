@@ -241,7 +241,7 @@ fn a_describe_that_leaves_its_output_held_is_skipped() {
     let found = discover(&env);
     assert!(found.converters.is_empty());
     let why = found.skipped[0].1.to_string();
-    assert!(why.contains("no answer after 5 s"), "{why}");
+    assert!(why.contains("still holds its output"), "{why}");
 }
 
 #[cfg(target_os = "linux")]
