@@ -191,8 +191,10 @@ pub(super) fn push_power_port_sections<'a>(
                     i18n,
                 ));
                 // Bold and Italic of the port's name (#4394, maintainer's OK
-                // of 2026-12-29 for the rows as built), as a value's row.
-                c = c.push(super::font_row::text_style_row(
+                // of 2026-12-29 for the rows as built), as a value's row,
+                // under "Text Style": the port's "Style" is its shape.
+                c = c.push(super::font_row::text_style_row_labelled(
+                    t!(i18n, ids::PROPERTIES_TEXT_STYLE),
                     i18n,
                     super::font_row::info_text_style(&ctx.selection_info),
                     move |style| {

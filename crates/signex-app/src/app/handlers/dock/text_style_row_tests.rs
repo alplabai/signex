@@ -330,6 +330,18 @@ fn a_power_ports_style_row_sets_its_names_bold_then_italic() {
     select(&mut app, item);
     let before = value(doc(&app));
 
+    // The name's row reads "Text Style"; "Style" stays the shape tiles.
+    let view = crate::panels::view_panel(PanelKind::Properties, &app.document_view.panel_ctx);
+    let texts: Vec<String> = (crate::layout_probe::lay_out_texts(view, WINDOW).into_iter())
+        .map(|t| t.text)
+        .collect();
+    assert_eq!(
+        texts.iter().filter(|t| *t == "Text Style").count(),
+        1,
+        "{texts:?}"
+    );
+    assert!(texts.iter().any(|t| t == "Style"), "{texts:?}");
+
     let sent = click(&app, "Bold");
     let bold = PlacedEditMsg::TextStylePicked {
         target,

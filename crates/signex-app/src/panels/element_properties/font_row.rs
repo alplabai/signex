@@ -395,6 +395,19 @@ pub(in crate::panels) fn text_style_row<'a>(
     on_pick: impl Fn(signex_types::schematic::TextStyle) -> PanelMsg,
 ) -> Element<'a, PanelMsg> {
     use signex_i18n::{ids, t};
+    let label = t!(i18n, ids::PROPERTIES_STYLE);
+    text_style_row_labelled(label, i18n, style, on_pick)
+}
+
+/// [`text_style_row`] under `label`: a power port's row reads "Text Style",
+/// its "Style" row being the power symbol's shape (#4394).
+pub(in crate::panels) fn text_style_row_labelled<'a>(
+    label: signex_i18n::Localized,
+    i18n: &signex_i18n::I18n,
+    style: signex_types::schematic::TextStyle,
+    on_pick: impl Fn(signex_types::schematic::TextStyle) -> PanelMsg,
+) -> Element<'a, PanelMsg> {
+    use signex_i18n::{ids, t};
     let bold = signex_types::schematic::TextStyle {
         bold: !style.bold,
         ..style
@@ -404,7 +417,7 @@ pub(in crate::panels) fn text_style_row<'a>(
         ..style
     };
     super::rows::labelled_row(
-        t!(i18n, ids::PROPERTIES_STYLE),
+        label,
         super::rows::pair_controls(
             super::rows::check_item(
                 t!(i18n, ids::PROPERTIES_STYLE_BOLD),

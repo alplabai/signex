@@ -79,6 +79,9 @@ properties-font-size = Font Size
 properties-width-mm = Width (mm)
 properties-net-class = Net Class
 properties-style = Style
+# The Bold / Italic row of a power port's name: the port's own Style row is
+# the power symbol's shape tiles (#4394).
+properties-text-style = Text Style
 properties-locked = Locked
 properties-mirror-x = Mirror X
 properties-mirror-y = Mirror Y
