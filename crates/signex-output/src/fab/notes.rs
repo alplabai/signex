@@ -70,6 +70,10 @@ pub enum FabNote {
         /// The stock land's name.
         land: &'static str,
     },
+    /// A board drawing, string or footprint drawing on a layer name this
+    /// build does not know (#4216): no image takes it, so the files leave
+    /// it out.
+    UnknownLayer { item: super::UnknownLayerItem },
 }
 
 /// A [`FabNote::StaleStockLand`] for each footprint of `board` that still
@@ -221,7 +225,8 @@ impl FabNote {
             | FabNote::FootprintCopperSkipped { .. }
             | FabNote::PocketSkipped { .. }
             | FabNote::PocketImageNotListed { .. }
-            | FabNote::StaleStockLand { .. } => 1,
+            | FabNote::StaleStockLand { .. }
+            | FabNote::UnknownLayer { .. } => 1,
         }
     }
 }

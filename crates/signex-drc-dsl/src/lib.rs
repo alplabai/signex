@@ -267,20 +267,33 @@ fn set_limits_not_checked(layer: RuleLayer, set: &DrcRuleSet) -> Vec<Translatabl
         .collect();
     for (name, named) in &set.sets {
         for set_use in &named.uses {
-            let Ok(signex_drc::NetScope::ClassPair(a, b)) = table::parse_scope(&set_use.scope)
-            else {
-                continue;
-            };
-            let skipped = (named.limits.keys()).filter(|key| {
-                table::LimitField::from_id(key)
-                    .is_some_and(|f| f.kind().is_scoped() && f.kind() != table::RuleKind::Clearance)
-            });
-            out.extend(
-                skipped.map(|key| messages::set_limit_not_between(layer, name, key, &a, &b)),
-            );
+            out.extend(pair_use_notes(layer, name, named, &set_use.scope));
         }
     }
     out
+}
+
+/// For set `name`'s use on `scope` (a scope cell's text), when that scope
+/// is a class pair: one line per scoped limit but the clearance, which a
+/// pair use does not apply (#4310). Nothing for any other scope. The run
+/// says it on every check, and `rules_set_apply` as soon as the set is
+/// applied (#4329).
+pub fn pair_use_notes(
+    layer: RuleLayer,
+    name: &str,
+    set: &signex_types::project::NamedRuleSet,
+    scope: &str,
+) -> Vec<Translatable> {
+    let Ok(signex_drc::NetScope::ClassPair(a, b)) = table::parse_scope(scope) else {
+        return Vec::new();
+    };
+    (set.limits.keys())
+        .filter(|key| {
+            table::LimitField::from_id(key)
+                .is_some_and(|f| f.kind().is_scoped() && f.kind() != table::RuleKind::Clearance)
+        })
+        .map(|key| messages::set_limit_not_between(layer, name, key, &a, &b))
+        .collect()
 }
 
 #[cfg(test)]

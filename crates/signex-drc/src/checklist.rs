@@ -80,18 +80,22 @@ impl DrcRules {
     /// The copper items written rule `name` applies to on `board`: tracks
     /// for a width rule, vias for a via rule, pads and vias for a hole rule,
     /// all copper for an edge rule (zones, drawings, strings and copper of
-    /// no net among it, #4314), and the tracks, pads and vias of
-    /// its object pair (all three without one) for a clearance rule, on its
-    /// nets and layers; for a board-wide silkscreen, mask, paste or
+    /// no net among it, #4314), and for a clearance rule what the check
+    /// holds to it (#4325): without an object pair the tracks, pads, vias,
+    /// copper drawings, solid zones and copper of no net (drawings and
+    /// strings among it),
+    /// with one only the items of the kinds it names (a zone is none), on
+    /// its nets and layers; a pour is held to its own clearance and is not
+    /// listed. For a board-wide silkscreen, mask, paste or
     /// courtyard rule, the items that rule measures. `None` when no rule has
     /// that name.
     pub fn scope_items(&self, board: &PcbBoard, name: &str) -> Option<Vec<ItemRef>> {
         let scoped = self.user.iter().find(|s| s.rule.name == name)?;
         let rule = &scoped.rule;
         let sets = |kinds: &[LimitKind]| kinds.iter().any(|&k| rule.limit(k).is_some());
+        let clearance = rule.limit(LimitKind::MinClearance).is_some();
         let wants = |object: CopperObject| {
-            let clearance = rule.limit(LimitKind::MinClearance).is_some()
-                && rule.pair.is_none_or(|pair| pair.contains(&object));
+            let clearance = clearance && scoped.may_pair(Some(object));
             let width = object == CopperObject::Track
                 && sets(&[LimitKind::MinTrackWidth, LimitKind::MaxTrackWidth]);
             let via = object == CopperObject::Via
@@ -113,14 +117,23 @@ impl DrcRules {
         let covers = |net, layers| scoped.covers(net, self.on_board(layers));
         let mut items: Vec<ItemRef> = collect_copper(board)
             .into_iter()
-            .filter(|c| edge || CopperObject::of(&c.item).is_some_and(wants))
+            // An item of no object kind (a footprint's copper drawing on a
+            // net, #2912) falls under a clearance rule with no pair.
+            .filter(|c| {
+                edge || CopperObject::of(&c.item).map_or(clearance && scoped.may_pair(None), wants)
+            })
             .filter(|c| covers(c.net, c.layers))
             .map(|c| c.item)
             .collect();
-        if edge {
-            let more = edge_only_copper(board).into_iter();
+        if edge || clearance {
+            // A clearance rule measures copper of no net and solid zones
+            // too (#2515, #4155), by the same object matching (#4325); a
+            // pour is held to its own clearance, so only an edge rule lists
+            // it.
+            let more = beyond_netted_copper(board, edge).into_iter();
             items.extend(
-                more.filter(|&(_, net, layers)| covers(net, layers))
+                more.filter(|(item, ..)| edge || scoped.may_pair(CopperObject::of(item)))
+                    .filter(|&(_, net, layers)| covers(net, layers))
                     .map(|(item, ..)| item),
             );
         }
@@ -131,16 +144,17 @@ impl DrcRules {
     }
 }
 
-/// The copper the edge check measures besides the netted items (#4314), each
-/// with its net and layers: copper of no net, solid zones and filling pours.
+/// The copper the edge and clearance checks measure besides the netted
+/// items (#4314, #4325), each with its net and layers: copper of no net and
+/// solid zones, and with `pours` the filling pours (the edge check's only).
 /// A pour is listed without computing its fill, which is too slow for a
 /// preview, so one whose fill comes out empty is listed too. A pour with its
 /// own edge clearance is held to that, not to the rule (#4380), so it is out.
-fn edge_only_copper(board: &PcbBoard) -> Vec<(ItemRef, u32, u32)> {
+fn beyond_netted_copper(board: &PcbBoard, pours: bool) -> Vec<(ItemRef, u32, u32)> {
     let no_net = no_net_copper(board).into_iter();
     let solids = solids(board).0.into_iter();
     let pours = (board.zones.iter())
-        .filter(|zone| zone.is_filling_pour() && zone.pour_edge_clearance_mm().is_none());
+        .filter(|zone| pours && zone.is_filling_pour() && zone.pour_edge_clearance_mm().is_none());
     no_net
         .map(|c| (c.item, c.net, c.layers))
         .chain(solids.map(|s| (s.item, s.net, s.layers)))
@@ -170,7 +184,12 @@ fn off_copper_items(board: &PcbBoard, sets: &dyn Fn(&[LimitKind]) -> bool) -> Ve
         LimitKind::MaxMaskExpansion,
     ];
     if sets(&mask) {
-        out.extend(crate::mask::openings(board).into_iter().map(|p| p.owner));
+        let grown = crate::grown::GrownOpenings::of(board);
+        out.extend(
+            crate::mask::openings(board, &grown)
+                .into_iter()
+                .map(|p| p.owner),
+        );
     }
     if sets(&[LimitKind::MinPasteExpansion, LimitKind::MaxPasteExpansion]) {
         let manual =

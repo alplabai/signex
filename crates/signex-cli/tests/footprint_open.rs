@@ -31,7 +31,9 @@ fn a_footprint_opened_headless_takes_the_pad_commands() {
         &["run", project],
         jsonl(&[
             json!({"id": "open_document", "args": {"path": "soic.snxfpt"}}),
-            move_pads("0,0"),
+            // Two real edits: a move by 0,0 changes nothing, and so lists
+            // nothing in `changed` (#4285).
+            move_pads("0,1"),
             move_pads("1,0"),
         ]),
     );
@@ -40,6 +42,16 @@ fn a_footprint_opened_headless_takes_the_pad_commands() {
     assert_eq!(out.lines[0]["data"]["kind"], "footprint", "{}", out.stdout);
     for line in &out.lines[1..] {
         assert_eq!(line["status"], "answered", "{}", out.stdout);
+    }
+    // #4285: both edits list the footprint in `changed`, the second one
+    // though the footprint was already unsaved.
+    for line in &out.lines[1..] {
+        let changed = line["changed"].as_array().expect("changed");
+        assert!(
+            (changed.iter()).any(|doc| doc.as_str().is_some_and(|d| d.ends_with("soic.snxfpt"))),
+            "{}",
+            out.stdout
+        );
     }
     let (before, after) = (&out.lines[1]["data"], &out.lines[2]["data"]);
     assert_eq!(after["changed"], true, "{}", out.stdout);

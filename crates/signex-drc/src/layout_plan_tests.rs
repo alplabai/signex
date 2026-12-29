@@ -185,9 +185,10 @@ fn report(violations: Vec<Violation>) -> DrcReport {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     }
 }
 

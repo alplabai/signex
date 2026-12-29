@@ -30,7 +30,11 @@ impl Class {
 pub(crate) fn windows(code: i32) -> Class {
     use win::*;
     match code {
-        ERROR_ACCESS_DENIED | ERROR_CLOUD_FILE_ACCESS_DENIED => Class::Permission,
+        // A file being deleted is refused as access is (#4264): kept a
+        // permission, so a refusal that lasts reads as before.
+        ERROR_ACCESS_DENIED | ERROR_DELETE_PENDING | ERROR_CLOUD_FILE_ACCESS_DENIED => {
+            Class::Permission
+        }
         ERROR_WRITE_PROTECT | ERROR_CLOUD_FILE_READ_ONLY_VOLUME => Class::ReadOnly,
         ERROR_SHARING_VIOLATION
         | ERROR_LOCK_VIOLATION
@@ -87,6 +91,7 @@ pub(crate) mod win {
     pub(crate) const ERROR_BAD_NET_NAME: i32 = 67;
     pub(crate) const ERROR_INVALID_NAME: i32 = 123;
     pub(crate) const ERROR_FILENAME_EXCED_RANGE: i32 = 206;
+    pub(crate) const ERROR_DELETE_PENDING: i32 = 303;
     pub(crate) const ERROR_CLOUD_FILE_PROVIDER_NOT_RUNNING: i32 = 362;
     pub(crate) const ERROR_CLOUD_FILE_METADATA_CORRUPT: i32 = 363;
     pub(crate) const ERROR_CLOUD_FILE_PROPERTY_BLOB_CHECKSUM_MISMATCH: i32 = 366;

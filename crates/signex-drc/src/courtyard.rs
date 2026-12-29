@@ -13,7 +13,7 @@ use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 use pcb_geom::{ItemRef, Polygon, Shape, Side, courtyard_outline, intersection};
 
 use crate::findings::mm;
-use crate::near::{gap_under, near_pairs};
+use crate::near::{CutShapes, near_pairs};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation, ViolationKind};
 
@@ -31,8 +31,9 @@ pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
     let shapes: Vec<Shape> = parts.iter().map(|p| p.2.clone()).collect();
     let pairs = near_pairs(&shapes, limit, |i, j| parts[i].1 == parts[j].1);
     let mut found = Vec::new();
+    let cut = CutShapes::new(&shapes);
     for (i, j) in pairs {
-        let Some((gap, at)) = gap_under(&shapes[i], &shapes[j], limit) else {
+        let Some((gap, at)) = cut.gap_under(i, j, limit) else {
             continue;
         };
         // At a gap of 0 courtyards may touch; only shared area is a finding.

@@ -138,6 +138,7 @@ fn the_open_panel_reads_the_parts_and_follows_the_active_variant() {
             generation,
             epoch,
             parts: Arc::new(Ok(matrix)),
+            unread: Default::default(),
         },
     )));
     let _ = app.finish_update();
@@ -172,6 +173,7 @@ fn land_read(app: &mut Signex, id: ProjectId) {
             generation,
             epoch,
             parts: Arc::new(Ok(matrix)),
+            unread: Default::default(),
         },
     )));
     let _ = app.finish_update();

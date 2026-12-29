@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::pcb::Point;
 use crate::pcb_layer::PcbLayer;
 use crate::pcb_layout_plan::LayoutPlan;
+use crate::pcb_mechanical_pairs::MechanicalPairs;
 pub use crate::pcb_origin::BoardOrigin;
 use crate::pcb_pad_mask::MaskExpansionRule;
 use crate::pcb_teardrop_rule::TeardropRule;
@@ -91,6 +92,11 @@ pub struct BoardOptions {
     /// `[board_options] angle_step` (`snxpcb/1.22`) when not Off.
     #[serde(default, skip_serializing_if = "AngleStep::is_off")]
     pub angle_step: AngleStep,
+    /// The mechanical layer pairs a footprint's graphics swap between when
+    /// it changes side (#4331). Saved as `[[extras.board.mechanical_pairs]]`
+    /// when there is one, with no new format token.
+    #[serde(default, skip_serializing_if = "MechanicalPairs::is_empty")]
+    pub mechanical_pairs: MechanicalPairs,
 }
 
 /// The board angle step (#3672): a typed footprint rotation, and

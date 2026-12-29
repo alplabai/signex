@@ -25,12 +25,13 @@ fn an_unmeasured_length_is_an_item_not_checked_and_never_shown_clean() {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
         unmeasured_lengths: vec![signex_drc::UnmeasuredMember {
             group: "DDR_DQ".into(),
             net: "DQ6".into(),
         }],
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     assert!(!report.is_clean());
     assert_eq!(report.items_not_checked(), 1);

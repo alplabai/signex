@@ -259,7 +259,7 @@ fn replace_on_the_bottom_flips_the_template_and_keeps_the_rotation() {
     .unwrap();
     let new = &b.footprints[1];
     let mut flipped = template(NEW_FP);
-    pcb_geom::flip_footprint(&mut flipped);
+    pcb_geom::flip_footprint(&mut flipped, &Default::default());
     assert_eq!(new.layer, "BottomCopper");
     assert_eq!(new.rotation, 33.3);
     assert_eq!(new.position, board().footprints[1].position);

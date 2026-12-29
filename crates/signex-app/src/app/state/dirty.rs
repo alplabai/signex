@@ -110,7 +110,9 @@ impl DocumentState {
 
     /// Hold the notebook or block diagram at `path` dirty without counting a
     /// change (ADR-0008 D7): a save of it landed while it still differs from
-    /// what was written, or the caller already noted the change itself.
+    /// what was written, or the caller already noted the change itself. A
+    /// project file is held so too when its body table holds bodies its file
+    /// does not yet (`app/project_bodies.rs`).
     pub(crate) fn hold_document_dirty(&mut self, path: &Path) {
         self.dirty_docs.paths.insert(path.to_path_buf());
         self.dirty_docs.external.insert(path.to_path_buf());

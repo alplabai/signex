@@ -11,25 +11,34 @@ use signex_types::schematic::{BodyRefCollision, LibSymbol};
 
 use super::{DocumentState, ProjectId};
 
+/// What holding a sheet's bodies in its project's table did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Hoisted {
+    /// How many bodies the table did not hold before: the project changed
+    /// only when this is not 0.
+    pub(crate) added: usize,
+    /// The project file on disk holds every body of the sheet, so the
+    /// sheet may leave them out.
+    pub(crate) on_disk: bool,
+}
+
 impl DocumentState {
     /// Hold the bodies of the open sheet at `path` (saved as `name`) in
-    /// project `id`'s table. `Ok(true)` when the project file on disk
-    /// already holds every one of them, so the sheet may leave them out;
-    /// `None` when the sheet is not open or the project is not loaded.
+    /// project `id`'s table; `None` when the sheet is not open or the
+    /// project is not loaded.
     pub(crate) fn hoist_sheet_bodies(
         &mut self,
         id: ProjectId,
         path: &Path,
         name: &str,
-    ) -> Option<Result<bool, HoistCollision>> {
+    ) -> Option<Result<Hoisted, HoistCollision>> {
         let sheet = self.engines.get(path)?.document();
         let project = self.projects.iter_mut().find(|p| p.id == id)?;
         let table = &mut project.data.lib_symbols;
-        Some(
-            table
-                .hoist_sheets([(name, sheet)])
-                .map(|_| table.on_disk_holds_every_body_of(sheet)),
-        )
+        Some(table.hoist_sheets([(name, sheet)]).map(|added| Hoisted {
+            added,
+            on_disk: table.on_disk_holds_every_body_of(sheet),
+        }))
     }
 
     /// A save of project `id`'s file `path` wrote the bodies `written`.

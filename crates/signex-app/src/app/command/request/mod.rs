@@ -272,6 +272,9 @@ fn run_agent_request(
     }
     app.settle_person_edit_before_save(command, args);
     app.settle_person_timing_drafts(command, args);
+    // What those settles recorded is the person's, not this request's
+    // group (#4218), as for an edit list.
+    app.mark_person_drafts_landed();
     app.agent.serving = true;
     let ran = if is_query(command) {
         app.run_query_headless(command, args)

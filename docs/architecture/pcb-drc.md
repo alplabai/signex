@@ -680,7 +680,17 @@ such a finding selects its other party only. Its area is its outline less
 its usable holes (`pcb_geom::zone_area`), on its layer, under the non-zero
 rule (`pcb_geom::normalised`): the outline taken alone, so a self-crossing
 outline holds all it encloses whatever the winding of each lobe, less each
-hole taken alone, the area the Gerbers write. A zone whose area holds no
+hole taken alone, the area the Gerbers write. These readers of a solid
+zone's outline read the same area through `pcb_geom::drawn_or_normalised`
+(#4266), which keeps a plain outline as drawn: the ratsnest (so a zone with
+no area joins nothing), the net graph of loop removal and unused pad-ring
+removal (`net_graph.rs`), the copper obstacles of gloss, teardrops and
+via stitching (`copper_obstacles`), the stitch tool's zone area, the
+selection index's inside test, the obstacle a pour grows round a solid zone
+of another net (so the pour keeps its clearance from both lobes of a
+figure-eight), and the board PDF's solid-zone fill (`signex-output`
+`fill_area`). The schematic and PCB canvas still draw the outline as given.
+A zone whose area holds no
 copper (corners on one line) converts, so it is no finding and is not
 listed as not checked; the Gerbers write no region for it. A solid zone whose
 outline or a usable hole does not convert is an item not checked, listed
@@ -812,15 +822,27 @@ setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a
 courtyard as a box). Each is its own follow-up.
 
-The area of a filled drawing (#4324). The silkscreen checks measure a board
-drawing by its strokes, and the mask sliver check reads pads, vias and
-tracks, no board drawing. A run whose silkscreen limit (`min_silk_to_pad`,
-`min_silk_to_silk`) or `min_mask_sliver` is on, on a board with a filled
-board drawing on that silkscreen or solder mask layer, lists the layer in
-`DrcReport::unchecked_fills`: one incomplete note per layer
-(`drc-note-filled-drawing-not-checked`) and each drawing an item not
-checked, so the run is neither clean nor complete. A footprint's filled
-drawings are not noted yet (#4326).
+A filled drawing (#4324), a board's or a footprint's, is measured by its
+area (#4326): the silkscreen checks and the mask sliver check read the area
+the Gerber fills (`docs/DRC_RULES.md`), so it is not a gap of this list.
+A polygon of more than 32 corners is not cut into convex pieces (a logo
+of tens of thousands of corners took seconds to cut on every check,
+review of #4369). It is measured by the area its ring encloses,
+`pcb_geom::normalised` (outlines with holes), which is the area the pieces
+cover: it meets a shape that meets an edge of that area or lies inside it,
+and its gap is that of the nearest edge (`signex_drc` `near::CutShapes`). A
+bridge, spike or doubled-back edge encloses nothing and is measured by
+neither. The two differ only where the cut gives up: a ring whose hole is
+too thin to cut through is ear clipped as far as it goes, so its pieces
+leave part of the area out, while the large path measures the whole area;
+and a ring that crosses itself (a bowtie) can be ear clipped whole into
+pieces that cover area the ring does not enclose, while the large path
+measures the two areas it encloses, as the Gerber region prints them.
+Of equally near places along an edge parallel to the other shape, the
+reported place can differ from the pieces' (one of 1,419 findings on
+open64 moved along such an edge, with the same gap). An outline that
+encloses nothing is cut as before. Silkscreen to pad sweeps pads against
+silkscreen only.
 
 From the board sketch (#2234): `no_pours` keepouts (zones are not tested
 against keepouts), board mounting holes in a `no_drilling` keepout, and

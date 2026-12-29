@@ -16,6 +16,7 @@ use super::super::look::with_tip;
 use super::super::table::{SP, TS, problem};
 use super::super::{ProjectTabMsg, VariantRenameDraft};
 use super::edits::problem_words;
+use super::unread::unread_lines;
 use super::{GLYPH_PLUS, GLYPH_STAR, Manager, VariantManagerMsg, glyph, medium, pill, semibold};
 use crate::app::Message;
 use crate::kit::tab_faces;
@@ -37,9 +38,12 @@ pub(super) fn view<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     for variant in m.variants() {
         rows = rows.push(variant_row(m, variant));
     }
-    if let Some(refused) = m.tab.and_then(|tab| tab.variant_problem.as_ref()) {
+    let refused = (m.tab.and_then(|tab| tab.variant_problem.as_ref()))
+        .map(|refused| problem_words(refused, m.i18n));
+    let unread = (m.tab.map(|tab| unread_lines(tab, m.i18n))).unwrap_or_default();
+    for words in refused.into_iter().chain(unread) {
         rows = rows.push(
-            container(problem(problem_words(refused, m.i18n), m.tokens))
+            container(problem(words, m.tokens))
                 .padding([SP.xs, SP.m])
                 .boxed(),
         );

@@ -57,12 +57,16 @@ pub struct NetNode {
     bounds: RectNm,
 }
 
-/// A netted zone: its layers, outline area and place on the board.
+/// A netted zone: its layers, the copper its outline holds and its place on
+/// the board.
 struct NetZone {
     index: usize,
     net: u32,
     layers: u32,
-    outline: Polygon,
+    /// The outline less its holes as the design rule check reads it
+    /// (`region::drawn_or_normalised`, #4266): a crossing outline is all it
+    /// encloses, one with no area holds nothing.
+    copper: Vec<Polygon>,
 }
 
 /// The copper of some nets and which items touch.
@@ -211,7 +215,7 @@ fn graph(board: &PcbBoard, nets: &BTreeSet<u32>, rings: Rings) -> Option<NetGrap
             index,
             net: zone.net,
             layers,
-            outline,
+            copper: crate::region::drawn_or_normalised(outline),
         });
     }
     Some(NetGraph::new(nodes, zones, nets.clone()))
@@ -513,7 +517,10 @@ impl NetGraph {
             }
         }
         let on_zone = (nodes.iter())
-            .map(|n| (zones.iter()).any(|z| meets_area(n, z.net, z.layers, &z.outline)))
+            .map(|n| {
+                (zones.iter())
+                    .any(|z| (z.copper.iter()).any(|area| meets_area(n, z.net, z.layers, area)))
+            })
             .collect();
         let by_item = (nodes.iter().enumerate())
             .map(|(i, n)| (n.item, i))
@@ -637,7 +644,8 @@ impl NetGraph {
                     areas.push((zone.net, zone.layers, piece.clone()));
                 }
             } else {
-                areas.push((zone.net, zone.layers, zone.outline.clone()));
+                let pieces = zone.copper.iter().cloned();
+                areas.extend(pieces.map(|piece| (zone.net, zone.layers, piece)));
             }
         }
         (areas, pours_filled)

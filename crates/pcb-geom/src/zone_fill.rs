@@ -276,6 +276,16 @@ pub fn zone_area(zone: &Zone) -> Option<Polygon> {
     Some(Polygon::new(outer, holes))
 }
 
+/// The area a zone's outline and usable holes hold, as picking and the
+/// checks read it ([`zone_area`] through
+/// [`drawn_or_normalised`](crate::region::drawn_or_normalised)): a plain
+/// outline as drawn, a self-crossing one as all it encloses, its holes left
+/// open, none for an outline with no area. `None` as [`zone_area`]. A
+/// keepout zone keeps copper out of this area only (#4345).
+pub fn zone_area_pieces(zone: &Zone) -> Option<Vec<Polygon>> {
+    zone_area(zone).map(crate::region::drawn_or_normalised)
+}
+
 /// The area the board outline encloses less the through cutouts, the
 /// sketch's and the placed parts' (#3201), with no edge gap; `None` for a
 /// board with no outline (or one the geometry cannot hold), whose pours are

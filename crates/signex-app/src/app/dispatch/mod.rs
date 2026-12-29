@@ -211,7 +211,10 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                 slot.clear_bg_cache();
                 slot.clear_content_cache();
             }
-            Task::none()
+            // A scale with no text pointer yet gets one (#4194).
+            app.ui_state
+                .create_text_pointers()
+                .map(|msg| Message::Window(WindowMsg::TextPointer(msg)))
         }
         WindowMsg::MainWindowOpened(id) => {
             app.ui_state.main_window_id = Some(id);
@@ -594,6 +597,10 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
             Task::batch([iced::window::gain_focus(id), window_scale_task(id)])
         }
         WindowMsg::FullWindow(msg) => app.dispatch_full_window_message(msg),
+        WindowMsg::TextPointer(msg) => app
+            .ui_state
+            .update_text_pointer(msg)
+            .map(|msg| Message::Window(WindowMsg::TextPointer(msg))),
         // Dock back closes the panel's window; `SecondaryWindowClosed`
         // then re-docks the panel in its home region, as the close does.
         WindowMsg::DetachedPanelDockBackPressed(id) => {

@@ -45,6 +45,8 @@ mod tessellate;
 #[cfg(test)]
 mod tessellate_width_tests;
 mod viewport_resize;
+#[cfg(test)]
+mod wash_order_tests;
 
 pub use board_text::BoardTextLayer;
 pub use camera::BoardCamera;

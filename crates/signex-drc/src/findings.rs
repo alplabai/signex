@@ -17,7 +17,6 @@ use signex_types::pcb_layer::PcbLayer;
 use signex_types::pcb_origin::BoardOrigin;
 
 use crate::drawings::skipped_drawing_warning;
-use crate::filled_drawings::unchecked_fills_warning;
 use crate::notes;
 use crate::waiver::{WaiverState, hash_identity, short_hex, waiver_json, waiver_key, waiver_state};
 use crate::{
@@ -119,10 +118,10 @@ fn coverage_gap<R: MessageRenderer + ?Sized>(note: &Translatable, i18n: &R) -> C
 /// then each footprint copper drawing left out (#2912), then the
 /// board-edge check when it was skipped (#3764), then each pour whose fill
 /// could not be computed (#4013), then each pad whose shape cannot be built
-/// (#4288), then each layer whose filled board drawings' area was not
-/// checked (#4324), then each length-group member whose via barrels could
-/// not be measured (#4381 review), then each footprint that still has a
-/// mirrored stock land (#4244). The remarks included:
+/// (#4288), then each unknown layer name with its items (#4341), then each
+/// length-group member whose via barrels could not be measured (#4381
+/// review), then each footprint that still has a mirrored stock land
+/// (#4244). The remarks included:
 /// `signex-batch`'s Validate says the same notes (#3675).
 pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
     (run_notes_by_level(report).into_iter())
@@ -162,8 +161,13 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
             .map(incomplete),
     );
     out.extend(
-        (report.unchecked_fills.iter())
-            .map(unchecked_fills_warning)
+        (report.unbuildable_openings.iter())
+            .map(unbuildable_opening_warning)
+            .map(incomplete),
+    );
+    out.extend(
+        crate::unknown_layer_notes(&report.unknown_layers)
+            .into_iter()
             .map(incomplete),
     );
     out.extend(
@@ -182,10 +186,9 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
 /// Whether `report`'s run checked everything it says: no
 /// [`NoteLevel::Incomplete`] note in [`run_notes_by_level`] (a rule gap, a
 /// clearance taken from the default, a keepout, item or drawing skipped,
-/// the board edge, a fill, a pad, a filled drawing's area or a length
-/// member's via barrels not checked).
-/// The answer `check_drc`'s `incomplete` gives (#4313 review); `fix_drc`'s
-/// `complete` reads it too.
+/// the board edge, a fill, a pad or a length member's via barrels not
+/// checked). The answer `check_drc`'s `incomplete` gives (#4313 review);
+/// `fix_drc`'s `complete` reads it too.
 pub fn run_is_complete(report: &DrcReport) -> bool {
     !(run_notes_by_level(report).iter()).any(|(level, _)| *level == NoteLevel::Incomplete)
 }
@@ -200,6 +203,12 @@ pub fn stale_stock_land_caution(stale: &StaleStockLand) -> Translatable {
 /// Messages.
 pub fn unbuildable_pad_warning(pad: &UnbuildablePad) -> Translatable {
     notes::pad_not_checked(crate::unbuildable_pad_item(pad, None))
+}
+
+/// A mask or paste opening that cannot be built (#4335); shared with Run
+/// DRC's Messages.
+pub fn unbuildable_opening_warning(opening: &crate::UnbuildableOpening) -> Translatable {
+    notes::opening_not_built(crate::unbuildable_opening_item(opening, None))
 }
 
 /// A pour whose fill could not be computed (#4013); shared with Run DRC's

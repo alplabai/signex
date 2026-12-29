@@ -793,3 +793,128 @@ fn a_confined_export_does_not_write_a_model_a_library_links_out_of_its_folder() 
         "R1 is its plain body, not the linked model"
     );
 }
+
+/// Each key an artifact sink wrote, with its bytes, shared with the test.
+type SinkWrites = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
+
+/// The writes an artifact sink was asked for, each key with its bytes;
+/// every call goes on to the native sink.
+struct RecordingSink {
+    inner: signex_io_native::NativeArtifactSink,
+    written: SinkWrites,
+}
+
+impl signex_io::ArtifactSink for RecordingSink {
+    fn write(
+        &self,
+        scope: &signex_io::EffectScope,
+        write: signex_io::ArtifactWrite,
+        reply: signex_io::Reply<signex_io::ArtifactOutcome>,
+    ) {
+        let seen = (write.key.to_string(), write.bytes.clone());
+        self.written.lock().expect("the record").push(seen);
+        self.inner.write(scope, write, reply);
+    }
+
+    fn write_picked(
+        &self,
+        scope: &signex_io::EffectScope,
+        write: signex_io::PickedFileWrite,
+        reply: signex_io::Reply<signex_io::ArtifactOutcome>,
+    ) {
+        self.inner.write_picked(scope, write, reply);
+    }
+
+    fn write_picked_folder(
+        &self,
+        scope: &signex_io::EffectScope,
+        write: signex_io::PickedFolderWrite,
+        reply: signex_io::Reply<signex_io::PickedFolderOutcome>,
+    ) {
+        self.inner.write_picked_folder(scope, write, reply);
+    }
+
+    fn write_folder_by_path(
+        &self,
+        scope: &signex_io::EffectScope,
+        write: signex_io::PickedFolderWrite,
+        reply: signex_io::Reply<signex_io::PickedFolderOutcome>,
+    ) {
+        self.inner.write_folder_by_path(scope, write, reply);
+    }
+
+    fn make_folder(
+        &self,
+        scope: &signex_io::EffectScope,
+        folder: signex_io::StoreKey,
+        reply: signex_io::Reply<signex_io::ArtifactOutcome>,
+    ) {
+        self.inner.make_folder(scope, folder, reply);
+    }
+
+    fn probe(
+        &self,
+        scope: &signex_io::EffectScope,
+        key: signex_io::StoreKey,
+        reply: signex_io::Reply<signex_io::ProbeOutcome>,
+    ) {
+        self.inner.probe(scope, key, reply);
+    }
+}
+
+/// #4265: `export_board_glb` into its open project writes through the
+/// installed `ArtifactSink`: one write of the file's key, holding exactly the
+/// file's bytes, and the answer the native write gives.
+#[test]
+fn the_glb_file_is_written_through_the_installed_sink() {
+    use std::sync::{Arc, Mutex};
+
+    use signex_io_native::{
+        NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
+        NativeRoots, ScopedFs,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let held = Arc::new(ScopedFs::default());
+    let written = Arc::new(Mutex::new(Vec::new()));
+    let sink = RecordingSink {
+        inner: NativeArtifactSink::new(Arc::clone(&held)),
+        written: Arc::clone(&written),
+    };
+    let ports = crate::configure::PortSet::default()
+        .with_document_store(Box::new(NativeDocumentStore::new(Arc::clone(&held))))
+        .with_artifact_sink(Box::new(sink))
+        .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
+        .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
+        .with_personal_store(Box::new(signex_io_memory::MemoryPersonalStore::new()))
+        .with_store_roots(Box::new(NativeRoots::new(held)));
+    let mut app = crate::app::handlers::menu::export::tests::app_workspace(
+        &dir.path().to_string_lossy(),
+        &[],
+    );
+    app.ui_state.first_run_tour_open = false;
+    app.configure_ports(ports)
+        .expect("the set has every required port");
+    let (project, folder) = {
+        let project = &app.document_state.projects[0];
+        (project.id, project.dir().to_path_buf())
+    };
+    let bind = app.bind_project_root(project, &folder);
+    settle(&mut app, bind);
+    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
+    let path = dir.path().join("board.snxpcb");
+    app.open_pcb_tab(path.clone(), "board".into(), board());
+
+    let file = dir.path().join("board.glb");
+    let answer = export(&mut app, &path, &file, &[]);
+    assert_eq!(answer["parts"], 4, "{answer}");
+    assert_eq!(answer["warnings"], serde_json::json!([]), "{answer}");
+
+    let written = written.lock().expect("the record");
+    assert_eq!(written.len(), 1, "one write through the sink: {written:?}");
+    let (key, bytes) = &written[0];
+    assert!(key.ends_with("board.glb"), "the file's key: {key}");
+    let on_disk = std::fs::read(&file).expect("the file was written");
+    assert_eq!(bytes, &on_disk, "the sink took exactly the file's bytes");
+    glb_json(&file);
+}

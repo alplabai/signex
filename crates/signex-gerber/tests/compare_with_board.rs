@@ -116,6 +116,43 @@ fn edited_board() -> PcbBoard {
     board(value)
 }
 
+/// #4349: extra copper wholly inside a keep-out's hole is not inside the
+/// keep-out ("a hole is a hole", Caner, 2026-12-27); the overlay still
+/// draws the keep-out's outline. The bottom track, gone from the board,
+/// lies in the hole (7..13, 14..16) of a keep-out over (5..15, 12..18).
+/// Before, the hole was dropped and the track was flagged inside it.
+#[test]
+fn extra_copper_in_a_keepouts_hole_is_not_inside_the_keepout() {
+    let package = read_back(&written_files(&board(written_board())));
+    let mut value = written_board();
+    value["segments"] = json!([track(30, (16.0, 10.0), (24.0, 10.0), 0.25, "TopCopper", 2)]);
+    value["zones"] = json!([{
+        "uuid": id(41),
+        "layer": "BottomCopper",
+        "fill_type": "keepout",
+        "outline": [pt(5.0, 12.0), pt(15.0, 12.0), pt(15.0, 18.0), pt(5.0, 18.0)],
+        "holes": [[pt(7.0, 14.0), pt(13.0, 14.0), pt(13.0, 16.0), pt(7.0, 16.0)]],
+    }]);
+    let comparison = compare_with_board(
+        &package,
+        &board(value),
+        &NONE,
+        &CompareOptions::default(),
+        &[],
+    )
+    .expect("compared");
+
+    let extra = of_kind(&comparison, DifferenceKind::ExtraCopper);
+    assert_eq!(extra.len(), 1, "{extra:#?}");
+    assert!(!extra[0].inside_keepout, "{:#?}", extra[0]);
+    assert_eq!(comparison.overlay.keepouts.len(), 1);
+    assert_eq!(
+        comparison.overlay.keepouts[0].ring.len(),
+        4,
+        "the outline drawn"
+    );
+}
+
 /// The Gerber, drill and job files Signex writes for `board`.
 fn written_files(board: &PcbBoard) -> Vec<(String, String)> {
     written_files_keeping(board, &NONE)
@@ -544,5 +581,26 @@ fn a_board_with_a_failed_fill_is_refused_naming_the_pour() {
     assert_eq!(
         refused,
         Err(signex_gerber::CompareRefusal::PourFillsFailed(vec![pour]))
+    );
+}
+
+/// #4216 review: a board with copper on a layer name this build does not
+/// know is refused by name, never compared against images missing it.
+#[test]
+fn a_board_with_copper_on_an_unknown_layer_name_is_refused_naming_it() {
+    let package = read_back(&written_files(&board(written_board())));
+    let mut value = written_board();
+    value["segments"][0]["layer"] = json!("Top Copper");
+    let odd = board(value);
+    let refused = compare_with_board(&package, &odd, &NONE, &CompareOptions::default(), &[]);
+    let item = signex_output::fab::UnknownLayerItem {
+        kind: signex_output::fab::UnknownLayerKind::Track,
+        id: odd.segments[0].uuid.to_string(),
+        layer: "Top Copper".into(),
+        refuses: true,
+    };
+    assert_eq!(
+        refused,
+        Err(signex_gerber::CompareRefusal::UnknownLayers(vec![item]))
     );
 }

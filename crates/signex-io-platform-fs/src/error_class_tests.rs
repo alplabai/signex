@@ -49,6 +49,11 @@ const WINDOWS_TABLE: &[(&str, i32, Class)] = &[
         Class::BadName,
     ),
     (
+        "ERROR_DELETE_PENDING",
+        ERROR_DELETE_PENDING,
+        Class::Permission,
+    ),
+    (
         "ERROR_CLOUD_FILE_PROVIDER_NOT_RUNNING",
         ERROR_CLOUD_FILE_PROVIDER_NOT_RUNNING,
         Class::Unavailable,
@@ -208,6 +213,7 @@ fn the_named_windows_codes_are_the_sdk_values() {
             "ERROR_FILENAME_EXCED_RANGE",
             sdk::ERROR_FILENAME_EXCED_RANGE,
         ),
+        ("ERROR_DELETE_PENDING", sdk::ERROR_DELETE_PENDING),
         (
             "ERROR_CLOUD_FILE_PROVIDER_NOT_RUNNING",
             sdk::ERROR_CLOUD_FILE_PROVIDER_NOT_RUNNING,

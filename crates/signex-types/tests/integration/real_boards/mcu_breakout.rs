@@ -267,7 +267,7 @@ pub fn build() -> Builder {
         &[right(p(-5.6, -0.4)), b.pad_at(c4, "1")],
     );
 
-    b.zone("GND", BOTTOM, rect(0.5, 0.5, 39.5, 43.5), Vec::new(), 0);
+    b.pour("GND", BOTTOM, rect(0.5, 0.5, 39.5, 43.5), 0);
     b.board_text(
         "ATmega328P breakout",
         p(20.0, 41.5),

@@ -62,6 +62,7 @@ fn options() -> BoardOptions {
         layout_plan: Default::default(),
         mask_expansion: Default::default(),
         angle_step: Default::default(),
+        mechanical_pairs: Default::default(),
     }
 }
 
