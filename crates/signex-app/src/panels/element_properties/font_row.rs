@@ -164,7 +164,10 @@ fn family_from_option(option: &FontOption) -> Option<Option<String>> {
 
 /// What picking `option` sends: an action runs, a family is picked through
 /// `on_pick`, a header sends nothing.
-fn option_message(option: &FontOption, on_pick: impl Fn(Option<String>) -> PanelMsg) -> PanelMsg {
+pub(in crate::panels) fn option_message(
+    option: &FontOption,
+    on_pick: impl Fn(Option<String>) -> PanelMsg,
+) -> PanelMsg {
     match (option, family_from_option(option)) {
         (FontOption::Action(action), _) => action.message(),
         (FontOption::AddInstalled(family), _) => PanelMsg::ProjectFontAddInstalledRequested {
@@ -225,28 +228,46 @@ pub(in crate::panels) fn font_family_row<'a>(
     on_pick: impl Fn(Option<String>) -> PanelMsg + 'a,
     i18n: &signex_i18n::I18n,
 ) -> Element<'a, PanelMsg> {
+    let (choices, selected) = font_family_list(current, i18n);
+    let line = font_stand_in(current, i18n, muted);
+    let row = form_choice_row(
+        label,
+        choices,
+        selected,
+        move |option: FontOption| option_message(&option, &on_pick),
+        muted,
+    );
+    match line {
+        Some(line) => iced::widget::column![row, line].boxed(),
+        None => row,
+    }
+}
+
+/// The entries of the Font list and the one `current` selects, for a row of
+/// any style; [`option_message`] turns a pick into its message.
+pub(in crate::panels) fn font_family_list(
+    current: Option<&str>,
+    i18n: &signex_i18n::I18n,
+) -> (
+    Vec<crate::choice::Choice<FontOption>>,
+    crate::choice::Choice<FontOption>,
+) {
     let shown = current.map(shown_spelling);
     let choices = font_family_options(shown.as_deref())
         .into_iter()
         .map(|option| family_choice(i18n, option))
         .collect();
-    let selected = shown
-        .clone()
-        .map_or(FontOption::Default, FontOption::Family);
-    let row = form_choice_row(
-        label,
-        choices,
-        family_choice(i18n, selected),
-        move |option: FontOption| option_message(&option, &on_pick),
-        muted,
-    );
-    match shown
-        .as_deref()
-        .and_then(|name| stand_in_line(name, i18n, muted))
-    {
-        Some(line) => iced::widget::column![row, line].boxed(),
-        None => row,
-    }
+    let selected = shown.map_or(FontOption::Default, FontOption::Family);
+    (choices, family_choice(i18n, selected))
+}
+
+/// [`stand_in_line`] for the family a row shows.
+pub(in crate::panels) fn font_stand_in<'a>(
+    current: Option<&str>,
+    i18n: &signex_i18n::I18n,
+    muted: Color,
+) -> Option<Element<'a, PanelMsg>> {
+    stand_in_line(&shown_spelling(current?), i18n, muted)
 }
 
 /// The line under the row when `family` is neither installed nor a project

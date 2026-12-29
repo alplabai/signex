@@ -225,10 +225,12 @@ fn graphic_kind_to_summary(
             position,
             content,
             size,
+            font_family,
         } => GraphicKindSummary::Text {
             position: *position,
             content: content.clone(),
             size: *size,
+            font_family: font_family.clone(),
         },
         SymbolGraphicKind::Polygon { vertices } => GraphicKindSummary::Polygon {
             vertex_count: vertices.len(),
