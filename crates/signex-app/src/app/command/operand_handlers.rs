@@ -740,6 +740,10 @@ impl Signex {
 fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
     let route = match app.commands.route(command.as_str()) {
         None | Some(CommandRoute::GuiOnly) => return refused(NOT_RUN),
+        // A query command is asked through `run_query`, never run here.
+        Some(CommandRoute::Query(_)) if super::queries::is_query(command) => {
+            return refused(NOT_RUN);
+        }
         Some(route) => *route,
     };
     if names_its_document(command) || args.operand("document").is_some() {

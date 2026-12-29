@@ -72,10 +72,12 @@ mod unrouted;
 
 use iced::Task;
 use serde_json::Value;
+use signex_i18n::RenderTranslatable;
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
 #[cfg(test)]
 use crate::app::state::queries::sheet_view;
+use crate::app::state::queries::{CoreQuery, QueryData, QueryRefusal, core_query};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -226,8 +228,8 @@ fn run_query(
     // Ids are made unique before anything is listed or addressed.
     app.reconcile_document_ids();
     // A query that moved into the core has no arm below.
-    if let Some(answer) = core_answer(app, id, args) {
-        return Some(answered(app, answer));
+    if let Some(query) = core_query(id) {
+        return Some(run_core_query(app, command, query, args));
     }
     match id {
         "check_erc" => return Some(app.check_erc(command, args)),
@@ -351,10 +353,48 @@ fn run_query(
     Some(answered(app, answer))
 }
 
-/// The answer of the core, when `id` is one of its queries.
-fn core_answer(app: &Signex, id: &str, args: &CommandArgs) -> Option<Answer> {
-    app.document_state
-        .query(id, &app.call_context(()), &args.operands.values)
+/// Ask `query` of the core for `command`, and put its answer or its refusal
+/// into words. A block diagram that is not open is read first where it can be.
+pub(crate) fn run_core_query(
+    app: &mut Signex,
+    command: &AppCommandId,
+    query: CoreQuery,
+    args: &CommandArgs,
+) -> (CommandOutcome, Task<Message>) {
+    let call = app.call_context(());
+    let answer = (query.answer)(&app.document_state, &call, &args.operands.values);
+    if matches!(answer, Err(QueryRefusal::DiagramNotOpen(_)))
+        && let Some(waiting) = app.open_diagram_first(command.as_str(), args)
+    {
+        return waiting;
+    }
+    let outcome = match answer {
+        Ok(answer) => CommandOutcome::Answered(in_words(answer)),
+        Err(QueryRefusal::Text(reason)) => CommandOutcome::disabled(reason),
+        Err(QueryRefusal::Named(reason) | QueryRefusal::DiagramNotOpen(reason)) => {
+            CommandOutcome::Disabled { reason }
+        }
+    };
+    let task = if query.reads_heads {
+        app.read_all_missing_document_headers()
+    } else {
+        Task::none()
+    };
+    (outcome, task)
+}
+
+/// The data of `answer` with its catalog texts written in, in English as
+/// every answer is.
+fn in_words(answer: QueryData) -> Value {
+    let QueryData { mut data, texts } = answer;
+    for (at, text) in texts {
+        let slot = data.pointer_mut(&at);
+        debug_assert!(slot.is_some(), "the answer has no slot at `{at}`");
+        if let Some(slot) = slot {
+            *slot = text.render_en_us().into();
+        }
+    }
+    data
 }
 
 /// `answer` as an outcome. The heads of referenced files that were never

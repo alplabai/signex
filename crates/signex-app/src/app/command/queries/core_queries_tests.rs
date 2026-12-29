@@ -3,6 +3,8 @@
 //! What the three surfaces agree on is in `agent/tests/query_surfaces.rs`.
 
 use serde_json::{Value, json};
+use signex_i18n::RenderTranslatable;
+use signex_i18n_ids::{Translatable, ids};
 use signex_types::pcb::{NetDef, PcbBoard, Point as BoardPoint, Segment};
 
 use super::pins_tests::pin_sheet;
@@ -10,9 +12,15 @@ use super::query_command_ids;
 use super::tests::{SHEET, WIRE_A, answer, app_with, path, refusal, uid};
 use crate::app::Signex;
 use crate::app::agent::tests::app_at_work;
+use crate::app::command::core_route::run_route;
+use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::core::call_context::CallContext;
+use crate::app::core::operand_value::OperandValues;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
-use crate::app::state::WindowKind;
-use crate::app::state::queries::CORE_QUERIES;
+use crate::app::state::command_registry::CommandRoute;
+use crate::app::state::queries::{CORE_QUERIES, CoreQuery, QueryAnswer, QueryData, QueryRefusal};
+use crate::app::state::{DocumentState, WindowKind};
+use crate::keymap::AppCommandId;
 
 fn doc(file: &str) -> String {
     format!("document={}", path(file).display())
@@ -46,6 +54,184 @@ fn a_query_of_the_core_has_no_arm_in_the_router() {
         seen.push(*id);
         assert!(query_command_ids().any(|query| query == *id), "`{id}`");
         assert!(!router.contains(&format!("\"{id}\"")), "`{id}` has an arm");
+    }
+}
+
+/// How many background jobs `id`, asked with `operands`, starts.
+fn jobs_started(app: &mut Signex, id: &str, operands: &[&str]) -> usize {
+    let command = AppCommandId::new(id).expect("a valid id");
+    let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
+    let (outcome, task) = app.run_query(&command, &args).expect("a query");
+    if let CommandOutcome::Disabled { reason } = &outcome {
+        // Refused before it was asked, every query starts nothing.
+        let reason = reason.render_en_us();
+        assert!(!reason.contains("needs the operand"), "{id}: {reason}");
+    }
+    task.units()
+}
+
+/// With a referenced board whose head was never read: these queries start
+/// its read, also when they refuse, and the others start nothing.
+#[test]
+fn only_some_queries_read_the_missing_heads() {
+    let mut app = app_at_work();
+    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
+    let sheet = &*doc("a.snxsch");
+    let wire = &*format!("id={}", uid(WIRE_A));
+    let reading: [(&str, &[&str]); 13] = [
+        ("describe", &["command=undo"]),
+        ("list_documents", &["kind=pcb"]),
+        ("resolve", &[wire]),
+        ("find_items", &["name=a"]),
+        ("query_pins", &[sheet, "designator=U3"]),
+        ("query_net_ties", &[sheet]),
+        ("query_board_nets", &[sheet]),
+        ("find_similar_items", &[sheet, wire]),
+        ("board_panel", &[sheet]),
+        ("layout_plan_get", &[sheet]),
+        ("layout_plan_status", &[sheet]),
+        ("query_timing_diagrams", &[sheet]),
+        ("document_info", &[sheet]),
+    ];
+    for (id, operands) in reading {
+        assert!(jobs_started(&mut app, id, operands) > 0, "{id}");
+    }
+    let quiet: [(&str, &[&str]); 10] = [
+        ("rules_list", &[sheet]),
+        ("rules_get", &[sheet, "id=none"]),
+        ("rules_effective", &[sheet, "net=GND"]),
+        ("rules_explain", &[sheet, "violation=0"]),
+        ("rules_conflicts", &[sheet]),
+        ("rules_matrix_get", &[sheet]),
+        ("get_schematic_layout_rules", &[sheet]),
+        ("list_modules", &[sheet]),
+        ("project_checklist_link_choices", &[sheet]),
+        ("query_block_diagram", &[sheet]),
+    ];
+    for (id, operands) in quiet {
+        assert_eq!(jobs_started(&mut app, id, operands), 0, "{id}");
+    }
+}
+
+#[test]
+fn each_query_of_the_core_refuses_in_the_words_it_had() {
+    let mut app = app_with_board();
+    let (sheet, project) = (&*doc("a.snxsch"), &*doc("P.snxprj"));
+    let gone = &*doc("gone.snxsch");
+    let not_listed = &*format!(
+        "not an open or referenced document: {}",
+        path("gone.snxsch").display()
+    );
+    let refusals: [(&str, &[&str], &str); 10] = [
+        (
+            "describe",
+            &["command=qqqqqqqqqqqq"],
+            "unknown command `qqqqqqqqqqqq`",
+        ),
+        (
+            "list_documents",
+            &["kind=sheet"],
+            "`sheet` is not a document kind \
+             (schematic, pcb, symbol, footprint, project, component, block_diagram)",
+        ),
+        (
+            "resolve",
+            &["id=U3"],
+            "`U3` is not an id (a hyphenated uuid)",
+        ),
+        ("find_items", &["designator=U3", gone], not_listed),
+        (
+            "query_pins",
+            &[project, "designator=U3"],
+            "`query_pins` reads a schematic sheet; this document is not one",
+        ),
+        ("query_net_ties", &[gone], not_listed),
+        ("query_board_nets", &[sheet], "a is not an open board"),
+        (
+            "find_similar_items",
+            &[sheet, "id=U3"],
+            "`U3` is not an id (a hyphenated uuid)",
+        ),
+        ("board_panel", &[sheet], "a is a schematic, not a board"),
+        ("layout_plan_get", &[sheet], "a is a schematic, not a board"),
+    ];
+    for (id, operands, reason) in refusals {
+        assert_eq!(refusal(&mut app, id, operands), reason, "{id}");
+    }
+    for (id, missing) in [
+        ("describe", "command"),
+        ("resolve", "id"),
+        ("query_pins", "document"),
+        ("query_net_ties", "document"),
+        ("query_board_nets", "document"),
+        ("find_similar_items", "document"),
+        ("board_panel", "document"),
+        ("layout_plan_get", "document"),
+    ] {
+        assert_eq!(
+            refusal(&mut app, id, &[]),
+            format!("`{id}` needs the operand `{missing}`")
+        );
+    }
+}
+
+fn catalog_line() -> Translatable {
+    Translatable::new(ids::NOTICE_EDIT_COMMAND_FAILED).arg("error", "why")
+}
+
+fn answers_with_a_text(_: &DocumentState, _: &CallContext<()>, _: &OperandValues) -> QueryAnswer {
+    Ok(QueryData {
+        data: json!({ "lanes": [{ "why": null }, { "why": null }] }),
+        texts: vec![("/lanes/1/why".into(), catalog_line())],
+    })
+}
+
+fn refuses_by_name(_: &DocumentState, _: &CallContext<()>, _: &OperandValues) -> QueryAnswer {
+    Err(QueryRefusal::Named(catalog_line()))
+}
+
+fn finds_no_diagram(_: &DocumentState, _: &CallContext<()>, _: &OperandValues) -> QueryAnswer {
+    Err(QueryRefusal::DiagramNotOpen(catalog_line()))
+}
+
+/// The router writes the catalog texts of an answer where the query says, and
+/// refuses with the message a query names.
+#[test]
+fn the_router_puts_a_querys_catalog_texts_into_words() {
+    let mut app = app_at_work();
+    let command = AppCommandId::new("describe").expect("a valid id");
+    let mut ask = |query: CoreQuery| {
+        let route = CommandRoute::Query(query);
+        let (outcome, task) = run_route(&mut app, &command, route, &CommandArgs::none());
+        assert_eq!(task.units(), 0);
+        outcome
+    };
+    let line = catalog_line().render_en_us();
+    assert_eq!(
+        ask(CoreQuery::new(answers_with_a_text)),
+        CommandOutcome::Answered(json!({ "lanes": [{ "why": null }, { "why": line }] }))
+    );
+    let named = CommandOutcome::Disabled {
+        reason: catalog_line(),
+    };
+    assert_eq!(ask(CoreQuery::new(refuses_by_name)), named);
+    // No diagram is named, so there is none to read first.
+    assert_eq!(ask(CoreQuery::new(finds_no_diagram)), named);
+}
+
+/// A board's reports and its length-matching groups run as commands: were
+/// they query commands, the agent channel and the window would route them
+/// another way.
+#[test]
+fn a_boards_reports_are_no_query_commands() {
+    for id in [
+        "board_report_bom",
+        "board_report_netlist",
+        "board_report_net_length",
+        "board_report_components",
+        "length_matching",
+    ] {
+        assert!(query_command_ids().all(|query| query != id), "{id}");
     }
 }
 

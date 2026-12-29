@@ -38,7 +38,7 @@ fn panel_answer(docs: &DocumentState, path: &Path) -> QueryAnswer {
     let engine = docs
         .board_engine(path)
         .ok_or_else(|| format!("no PCB is open at {}", path.display()))?;
-    Ok(panel_state(path, engine))
+    Ok(panel_state(path, engine).into())
 }
 
 /// [`panel_answer`] for the board of `engine`, held at `path`.

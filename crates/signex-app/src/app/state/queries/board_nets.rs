@@ -103,7 +103,7 @@ pub(super) fn query_board_nets(
         .filter(|r| wanted.is_none_or(|w| r.net == w))
         .map(net_json)
         .collect();
-    Ok(json!({ "document": name, "count": nets.len(), "nets": nets }))
+    Ok(json!({ "document": name, "count": nets.len(), "nets": nets }).into())
 }
 
 /// The board half of `find_similar_items document= id= [fields=]`: the
@@ -127,5 +127,6 @@ pub(super) fn find_similar_on_board(
         "criteria": criteria_json(&criteria),
         "count": items.len(),
         "ids": items.into_iter().map(item_id).collect::<Vec<_>>(),
-    }))
+    })
+    .into())
 }
