@@ -5,7 +5,6 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use signex_commands::admission::Subject;
 use signex_library::{
     FootprintFile, LibraryAdapter as _, LibraryError, LocalGitAdapter, SymbolFile,
 };
@@ -31,8 +30,6 @@ pub enum StockSource {
 pub struct StockCopyJob {
     /// What the in-flight record and the outcome are keyed by.
     pub key: PathBuf,
-    /// Who asked for the copy: the copy is opened for them.
-    pub asked_by: Subject,
     pub source: StockSource,
     pub kind: StockPrimitiveKind,
     /// The stock library's directory: where the source's STEP models live.
@@ -58,8 +55,6 @@ pub struct StockCopyJob {
 pub struct StockCopyOutcome {
     /// The job's `key`.
     pub source: PathBuf,
-    /// The job's `asked_by`.
-    pub asked_by: Subject,
     /// The `.snxlib` the copy went to (or was to be created at).
     pub library: PathBuf,
     /// This job created `library` (whether or not the copy then worked).
@@ -82,7 +77,6 @@ impl StockCopyJob {
         };
         let mut outcome = StockCopyOutcome {
             source: self.key.clone(),
-            asked_by: self.asked_by.clone(),
             library: library.clone(),
             created_library: false,
             reused: false,

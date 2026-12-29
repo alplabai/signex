@@ -55,9 +55,8 @@ impl Signex {
         kind: StockPrimitiveKind,
         target: CopyTarget,
         copy_again: bool,
-        asked_by: Subject,
     ) -> Task<Message> {
-        start_stock_copy(self, key, source, kind, target, copy_again, asked_by)
+        start_stock_copy(self, key, source, kind, target, copy_again)
     }
 
     fn finish_stock_copy(&mut self, outcome: StockCopyOutcome) -> Task<Message> {
@@ -71,7 +70,7 @@ fn request_stock_copy(
     kind: StockPrimitiveKind,
     asked_by: &Subject,
 ) -> Task<Message> {
-    if app.library.stock_copies_in_flight.contains(&path) {
+    if app.library.stock_copies_in_flight.contains_key(&path) {
         return Task::none();
     }
     if let Some(open) = &app.library.stock_copy {
@@ -89,13 +88,14 @@ fn request_stock_copy(
     }
     if let Some(target) = app.library.usable_stock_copy_target() {
         let target = target.to_path_buf();
+        let in_flight = &mut app.library.stock_copies_in_flight;
+        in_flight.insert(path.clone(), asked_by.clone());
         return app.start_stock_copy(
             path.clone(),
             StockSource::File(path),
             kind,
             CopyTarget::Existing(target),
             false,
-            asked_by.clone(),
         );
     }
     let label = app
@@ -173,7 +173,6 @@ fn start_dialog_copy(app: &mut Signex, target: CopyTarget) -> Task<Message> {
         state.kind,
         target,
         false,
-        app.command_subject(),
     )
 }
 
@@ -209,7 +208,7 @@ fn copy_again(app: &mut Signex, copy_path: PathBuf) -> Task<Message> {
         );
         return Task::none();
     };
-    if app.library.stock_copies_in_flight.contains(&copy_path) {
+    if app.library.stock_copies_in_flight.contains_key(&copy_path) {
         return Task::none();
     }
     app.start_stock_copy(
@@ -218,7 +217,6 @@ fn copy_again(app: &mut Signex, copy_path: PathBuf) -> Task<Message> {
         kind,
         CopyTarget::Existing(library),
         true,
-        app.command_subject(),
     )
 }
 
@@ -229,15 +227,20 @@ fn start_stock_copy(
     kind: StockPrimitiveKind,
     target: CopyTarget,
     copy_again: bool,
-    asked_by: Subject,
 ) -> Task<Message> {
+    // Set already when the open that wants the copy came from someone else
+    // than who runs now (`request_stock_copy`).
+    let running = app.command_subject();
+    let in_flight = &mut app.library.stock_copies_in_flight;
+    let asked_by = in_flight.entry(key.clone()).or_insert(running).clone();
     let source_library_dir = source_library_dir(app, &source);
     let library = match &target {
         CopyTarget::Existing(path) | CopyTarget::New(path) => path.clone(),
     };
-    let permit = match app.admit_library_write(&library, asked_by.clone()) {
+    let permit = match app.admit_library_write(&library, asked_by) {
         Ok(permit) => permit,
         Err(error) => {
+            app.library.stock_copies_in_flight.remove(&key);
             show_copy_failure(app, &key, &library, &error);
             return Task::none();
         }
@@ -245,7 +248,6 @@ fn start_stock_copy(
     let claim = permit.claim;
     let job = StockCopyJob {
         key: key.clone(),
-        asked_by: asked_by.clone(),
         source,
         kind,
         source_library_dir,
@@ -256,10 +258,8 @@ fn start_stock_copy(
         library_fold: app.listed_path_fold(&library),
         now: chrono::Utc::now(),
     };
-    app.library.stock_copies_in_flight.insert(key.clone());
     let failed = StockCopyOutcome {
         source: key,
-        asked_by,
         library,
         created_library: false,
         reused: false,
@@ -283,7 +283,9 @@ fn start_stock_copy(
 }
 
 fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Message> {
-    app.library.stock_copies_in_flight.remove(&outcome.source);
+    let in_flight = &mut app.library.stock_copies_in_flight;
+    let asked_by = in_flight.remove(&outcome.source);
+    let asked_by = asked_by.unwrap_or_else(|| app.command_subject());
     let mut tasks = Vec::new();
     // A library this copy created is recorded as global so it is
     // mounted again at the next start, whether or not the copy worked.
@@ -340,7 +342,7 @@ fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Messag
             RefreshFollowUp::Nothing,
         ));
     }
-    tasks.push(app.handle_open_primitive_from(copy_path, false, &outcome.asked_by));
+    tasks.push(app.handle_open_primitive_from(copy_path, false, &asked_by));
     Task::batch(tasks)
 }
 

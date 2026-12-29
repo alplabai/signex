@@ -189,7 +189,7 @@ fn selecting_a_library_copies_nothing_until_the_copy_is_confirmed() {
         app.library.stock_copy.is_none(),
         "confirming closes the dialog"
     );
-    assert!(app.library.stock_copies_in_flight.contains(&source));
+    assert!(app.library.stock_copies_in_flight.contains_key(&source));
 
     let outputs = crate::task_driver::TaskDriver::new()
         .outputs(task)
