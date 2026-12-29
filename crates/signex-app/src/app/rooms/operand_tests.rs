@@ -454,7 +454,7 @@ fn a_room_and_a_footprint_from_operands_share_the_board_frame() {
 /// the file; 5e12 mm is 5e18 nm, inside `i64`, and 1e13 mm is not.
 #[test]
 fn an_outline_is_storable_only_when_every_saved_length_and_far_corner_fits() {
-    use super::operands::storable;
+    use crate::app::state::commands::board_rooms::storable;
     use signex_types::pcb::RoomOutline;
 
     let rect = |x_mm, w_mm| RoomOutline::Rect {

@@ -1,20 +1,19 @@
-//! Package over a real folder for the tests: the native sink with the
-//! layout's project folder bound, under a run's own stamp.
+//! Package over a real folder for the tests: the steps of
+//! `package_steps.rs` one after the other, through the native sink with the
+//! layout's project folder bound, under a run's own stamps.
 
 use signex_commands::capability::Capability;
 use signex_i18n::Translatable;
-use signex_io::{ActorId, Confine, EffectScope, OriginClass};
+use signex_io::{ActorId, ClearOutputs, Confine, EffectScope, OriginClass};
 
 use super::Layout;
-use super::clear_disk::ClearDisk;
-use super::disk::LocalDisk;
-use super::package::{Packaged, write_package};
-use super::package_work::write_bound;
-use super::sink_disk::SinkDisk;
-use crate::app::core::ports::admission::{Admitted, EffectTarget};
-use crate::app::core::ports::effect::{InstalledPorts, Performer};
+use super::package::{Next, Packaged, plan};
+use super::package_steps::{clear_answer, package_answer};
+use super::package_work::PackageKeys;
+use crate::app::core::ports::admission::{Admitted, ClearGrant};
+use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts};
 use crate::app::handlers::menu::export::job_outputs::JobFile;
-use crate::app::root_binding::folder_key;
+use crate::app::root_binding::perform_here;
 use crate::configure::native::native_ports_holding;
 
 /// Package as the app runs it, for the test that runs the same refusal cases
@@ -23,27 +22,50 @@ pub(crate) fn package_for_parity(
     layout: &Layout,
     files: Vec<JobFile>,
 ) -> Result<Packaged, Translatable> {
-    package_clearing_with(&LocalDisk, layout, files)
+    package_then(layout, files, || {})
 }
 
-/// [`package_for_parity`] with Clear on `clear_disk`.
-pub(super) fn package_clearing_with(
-    clear_disk: &dyn ClearDisk,
+/// [`package_for_parity`], with `once_written` run when the package is
+/// written and before the list of written files is kept.
+pub(super) fn package_then(
     layout: &Layout,
     files: Vec<JobFile>,
+    once_written: impl FnOnce(),
 ) -> Result<Packaged, Translatable> {
-    let root = folder_key(&layout.project_dir).expect("a project key");
+    let keys = PackageKeys::of(layout).expect("the run's keys");
+    let root = keys.project.clone();
     let (ports, epoch) = native_ports_holding(root.clone()).expect("the project binds");
     let ports = InstalledPorts::install(ports).expect("every required port");
-    let bound = write_bound(layout);
     let confine = Confine::new([root.clone()], [root]).expect("a confine");
     // ast-grep-ignore: no-raw-literal-widget (an actor id, not a widget)
     let actor = ActorId::opaque("package-tests").expect("an actor id");
     let scope = EffectScope::new(OriginClass::Person, actor, confine, epoch);
-    let target = EffectTarget::Under(folder_key(&bound).expect("a folder key"));
-    let admitted = Admitted::for_effect_tests(scope, Capability::Export, target);
-    Performer::within(&ports, admitted, |performer| {
-        let disk = SinkDisk::open(performer, &layout.project_dir, &layout.folder, &bound)?;
-        write_package(&disk, clear_disk, layout, files)
-    })
+    let grant = ClearGrant::for_effect_tests(scope.clone(), keys.folder.clone());
+    let admitted = Admitted::for_effect_tests(scope, Capability::Export, keys.target());
+
+    let (write, plan) = plan(layout.clone(), keys, files, None);
+    let written = perform(&ports, Effect::WritePackage(Box::new(write)), &admitted);
+    let done = package_answer(written, &plan)?;
+    once_written();
+    let landed = match plan.landed(*done) {
+        Next::Ended(result) => return result,
+        Next::GoesOn(landed) => landed,
+    };
+    let landed = match landed.keep_list() {
+        Next::Ended(result) => return result,
+        Next::GoesOn(landed) => landed,
+    };
+    let files = landed.old.clone();
+    let stamp = grant.for_files(&files);
+    let cleared = perform(&ports, Effect::ClearOutputs(ClearOutputs { files }), &stamp);
+    landed.cleared(clear_answer(cleared)?)
+}
+
+fn perform(
+    ports: &InstalledPorts,
+    effect: Effect,
+    stamp: &Admitted,
+) -> Result<EffectResult, String> {
+    let issued = effect.issue(stamp).expect("within the run's stamp");
+    perform_here(ports, issued).map_err(|lost| lost.to_string())
 }

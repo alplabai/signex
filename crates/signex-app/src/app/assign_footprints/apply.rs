@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use super::state::AssignProblem;
-use crate::app::Signex;
+use crate::app::state::sheet_group::{GroupRules, OnRefusal, SheetGroupRun};
+use crate::app::{Signex, UndoGroupKind, UndoGroupSheets};
 
 /// One pick on one sheet: the unit that carries it there, the footprint, and
 /// the part's designator as the dialog lists it.
@@ -21,11 +22,11 @@ struct Pick {
     designator: String,
 }
 
-/// One sheet Apply changed, before the whole run is committed.
-struct Changed {
-    path: PathBuf,
-    patch: Option<signex_engine::DocumentPatch>,
-}
+const ASSIGN_RULES: GroupRules = GroupRules {
+    on_refusal: OnRefusal::PutAllBack,
+    says_notices: true,
+    records_clean: false,
+};
 
 impl Signex {
     /// `assign_footprint` (#2937): `binding` for each `(part, designator)`
@@ -157,85 +158,25 @@ impl Signex {
         }
 
         let group = self.mint_undo_group();
-        let mut changed: Vec<Changed> = Vec::new();
+        let mut run = SheetGroupRun::new(group, ASSIGN_RULES);
         for (path, commands) in planned {
-            let Some(engine) = self.document_state.engines.get_mut(&path) else {
-                continue;
-            };
-            let outcome = engine.execute_batch_grouped(commands, Some(group));
-            crate::app::Signex::report_engine_warnings(engine, &self.ui_state.i18n);
-            match outcome {
-                Ok(result) if result.changed => changed.push(Changed {
-                    path,
-                    patch: result.patch_pair.map(|pair| pair.document),
-                }),
-                Ok(_) => {}
-                Err(error) => {
-                    crate::diagnostics::log_error(
-                        &format!("Assign Footprints failed on '{}'", path.display()),
-                        &anyhow::Error::new(error),
-                    );
-                    self.roll_back_assignments(group, &changed);
-                    return Err(AssignProblem::NotChanged(path));
-                }
+            let ran = self.run_group_sheet(&mut run, "Assign Footprints", &path, false, commands);
+            if ran.is_err() {
+                return Err(AssignProblem::NotChanged(path));
             }
         }
-        self.commit_assignments(group, changed, parts);
+        self.finish_assignments(run, parts);
         Ok(())
     }
 
-    /// Pop the group's entry off every sheet already changed.
-    fn roll_back_assignments(&mut self, group: signex_engine::UndoGroupId, changed: &[Changed]) {
-        for done in changed {
-            if let Some(engine) = self.document_state.engines.get_mut(&done.path) {
-                let discarded = engine.discard_undo_group_top(group);
-                // A discard can leave a notice (typed drawing edit dropped).
-                crate::app::Signex::report_engine_warnings(engine, &self.ui_state.i18n);
-                if let Err(error) = discarded {
-                    crate::diagnostics::log_error(
-                        &format!(
-                            "Assign Footprints: could not put back '{}'",
-                            done.path.display()
-                        ),
-                        &anyhow::Error::new(error),
-                    );
-                }
-            }
-        }
-    }
-
-    /// Every sheet changed: mark them unsaved, register the group, redraw
-    /// and say what happened.
-    fn commit_assignments(
-        &mut self,
-        group: signex_engine::UndoGroupId,
-        changed: Vec<Changed>,
-        parts: usize,
-    ) {
-        let active = self.document_state.active_path.clone();
-        let mut recorded = crate::app::UndoGroupSheets {
-            kind: crate::app::UndoGroupKind::Footprints,
+    /// Every sheet changed: land the run and say what happened.
+    fn finish_assignments(&mut self, run: SheetGroupRun, parts: usize) {
+        let sheets = run.paths().len();
+        let recorded = UndoGroupSheets {
+            kind: UndoGroupKind::Footprints,
             ..Default::default()
         };
-        let (mut active_patch, mut members) = (None, Vec::new());
-        for done in &changed {
-            recorded.live.push(done.path.clone());
-            if active.as_deref() == Some(done.path.as_path()) {
-                active_patch = done.patch;
-            } else {
-                let patch = done.patch.unwrap_or(signex_engine::DocumentPatch::FULL);
-                members.push((done.path.clone(), patch));
-            }
-        }
-        let sheets = changed.len();
-        // The active sheet's change notes the sheet edit for ERC itself.
-        let run = crate::app::state::sheet_change::SheetRun {
-            group,
-            recorded,
-            members,
-            notes_edit: sheets > 0,
-        };
-        self.finish_schematic_mutation(active_patch, Some(run), true, true);
+        self.land_group(run, recorded, sheets > 0);
         if sheets == 0 {
             crate::diagnostics::log_info(
                 "Assign Footprints: nothing changed; every part already had its footprint.",

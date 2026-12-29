@@ -286,22 +286,14 @@ fn a_headless_link_is_refused_and_reported() {
     );
 }
 
+/// The DigiKey sign-in of the native adapter fails at once with this reason
+/// (`digikey_sign_in::tests::the_flow_fails_at_once_when_the_browser_is_refused`).
 #[test]
-fn the_digikey_flow_fails_at_once_when_the_browser_is_refused() {
-    let outcome = crate::library::settings::digikey_oauth::run_blocking(
-        "client-id".into(),
-        "client-secret".into(),
-        "http://127.0.0.1:9/authorize".into(),
-        "http://127.0.0.1:9/token".into(),
-        crate::library::settings::digikey_oauth::CancelHandle::new(),
-        Some(Opener::Refuse),
-    );
-    match outcome {
-        crate::library::settings::digikey_oauth::Outcome::Failed { reason } => {
-            assert!(reason.contains("headless"), "{reason}")
-        }
-        other => panic!("expected a refusal, got {other:?}"),
-    }
+fn a_headless_run_opens_no_browser_and_says_so() {
+    let refused = Opener::Refuse.browse("http://127.0.0.1:9/authorize");
+
+    let reason = refused.expect_err("refused").to_string();
+    assert!(reason.contains("headless"), "{reason}");
 }
 
 #[test]

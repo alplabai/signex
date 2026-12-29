@@ -537,6 +537,7 @@ impl Signex {
                 preferences_keymap_recorder: None,
                 preferences_keymap_writing: None,
                 quit_wait_unsaved: None,
+                running_exports: Default::default(),
                 quit_prompt_unsaved: None,
                 preferences_dirty: false,
                 rename_dialog: None,
@@ -1091,7 +1092,7 @@ impl Signex {
         );
         // Read once here, not in `DistributorSettings::default` or a view.
         app.library.settings.set_start_environment(
-            crate::library::settings::digikey_oauth::client_configured(),
+            crate::configure::native::digikey_client_configured(),
             crate::library::settings::persistence::config_path().as_deref(),
         );
         // v0.9 Stage 9: the globally-configured libraries and the bundled

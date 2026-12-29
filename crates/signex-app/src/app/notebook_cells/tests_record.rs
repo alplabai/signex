@@ -3,11 +3,16 @@
 //! results file when the record matches it, does not, or is not there.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 
 use signex_cell_runtime::notebook_helpers;
 use signex_commands::admission::Subject;
-use signex_io::{Expect, VersionToken};
+use signex_io::{
+    EffectScope, Expect, Failure, PersonalItem, PersonalReadOutcome, PersonalStore, PersonalWrite,
+    Reply, VersionToken, WriteOutcome, answer_inline,
+};
+use signex_io_native::NativePersonalStore;
 use signex_notebook::NotebookSources;
 use signex_notebook::cell::{
     CELL_CACHE_PATH, CacheRecord, CachedCell, CellCache, CellState, CellSummary, DesignValues,
@@ -81,6 +86,22 @@ impl Project {
         let name = cache_file_hash(real.to_string_lossy().as_bytes());
         let folder = self.data.path().join("cell-results");
         folder.join(format!("{name}.json"))
+    }
+
+    /// The store of the person's own records, as the window's ports have it.
+    fn own_store(&self) -> NativePersonalStore {
+        NativePersonalStore::new(Some(self.data.path().to_path_buf()))
+    }
+
+    /// Use the window's ports with `store` for the person's own records.
+    fn install(&mut self, store: impl PersonalStore + 'static) {
+        let ports = crate::configure::native::native_ports().with_personal_store(Box::new(store));
+        self.app.configure_ports(ports).expect("every port");
+    }
+
+    fn assert_new_results_on_disk(&self, output: &str) {
+        let results = std::fs::read_to_string(self.results_file()).expect("the results file");
+        assert!(results.contains(output), "{results}");
     }
 
     fn helpers(&self) -> String {
@@ -450,6 +471,194 @@ fn a_record_changed_meanwhile_is_kept_and_the_save_says_so() {
     }
 
     assert_eq!(std::fs::read(project.record_file()).expect("kept"), theirs);
+}
+
+/// The person's own store, where another Signex keeps `theirs` as the
+/// record at the first call after this one's results with `our_output`
+/// are on disk.
+struct OvertakenStore {
+    own: NativePersonalStore,
+    results_file: PathBuf,
+    our_output: &'static str,
+    record_file: PathBuf,
+    theirs: Vec<u8>,
+    is_overtaken: AtomicBool,
+}
+
+impl OvertakenStore {
+    fn let_them_in(&self) {
+        let has_ours = std::fs::read_to_string(&self.results_file)
+            .is_ok_and(|results| results.contains(self.our_output));
+        if !has_ours || self.is_overtaken.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let folder = self.record_file.parent().expect("the records' folder");
+        std::fs::create_dir_all(folder).expect("the records' folder is there");
+        std::fs::write(&self.record_file, &self.theirs).expect("their record");
+    }
+}
+
+impl PersonalStore for OvertakenStore {
+    fn read(&self, scope: &EffectScope, at: PersonalItem, reply: Reply<PersonalReadOutcome>) {
+        self.let_them_in();
+        self.own.read(scope, at, reply);
+    }
+
+    fn write(&self, scope: &EffectScope, write: PersonalWrite, reply: Reply<WriteOutcome>) {
+        self.let_them_in();
+        self.own.write(scope, write, reply);
+    }
+}
+
+/// Another Signex keeps its record after this one wrote the results file
+/// and before it keeps its own, with and without a record before.
+#[test]
+fn a_record_changed_after_the_results_landed_stays_and_the_new_results_are_untrusted() {
+    for earlier in [None, Some("1.02 A\n")] {
+        let mut project = Project::new();
+        let answers = project.kept_answer();
+        if let Some(stdout) = earlier {
+            project.save(stdout).expect("saved");
+        }
+        let theirs = CacheRecord::of(b"their results", &project.helpers());
+        let theirs = serde_json::to_vec(&theirs).expect("their record");
+        project.install(OvertakenStore {
+            own: project.own_store(),
+            results_file: project.results_file(),
+            our_output: "1.03 A",
+            record_file: project.record_file(),
+            theirs: theirs.clone(),
+            is_overtaken: AtomicBool::new(false),
+        });
+
+        let why = project.save("1.03 A\n").expect_err("a conflict");
+
+        assert_eq!(
+            why, "this computer's record of them: another Signex changed it at the same time",
+            "earlier results: {earlier:?}"
+        );
+        let record = std::fs::read(project.record_file()).expect("their record");
+        assert_eq!(record, theirs, "earlier results: {earlier:?}");
+        project.assert_new_results_on_disk("1.03 A");
+        project.assert_untrusted(&answers, "the record is another Signex's");
+    }
+}
+
+/// The person's own store, which gives no certain answer to a write: the
+/// record lands or not, and `answer` never says it did.
+struct UncertainStore {
+    own: NativePersonalStore,
+    lands: bool,
+    answer: fn(Reply<WriteOutcome>),
+}
+
+impl PersonalStore for UncertainStore {
+    fn read(&self, scope: &EffectScope, at: PersonalItem, reply: Reply<PersonalReadOutcome>) {
+        self.own.read(scope, at, reply);
+    }
+
+    fn write(&self, scope: &EffectScope, write: PersonalWrite, reply: Reply<WriteOutcome>) {
+        if self.lands {
+            let written = answer_inline(|inner| self.own.write(scope, write, inner));
+            assert!(
+                matches!(written, Ok(WriteOutcome::Written { .. })),
+                "{written:?}"
+            );
+        }
+        (self.answer)(reply);
+    }
+}
+
+/// An answer that leaves open whether the record landed, and how the save
+/// says it.
+type UncertainAnswer = (fn(Reply<WriteOutcome>), &'static str);
+
+const UNCERTAIN_ANSWERS: [UncertainAnswer; 2] = [
+    (
+        drop,
+        "this computer's record of them: the port lost its work",
+    ),
+    (
+        |reply| reply.send(WriteOutcome::Failed(Failure::TimedOut)),
+        "this computer's record of them: the store did not answer in time",
+    ),
+];
+
+#[test]
+fn a_record_write_without_a_certain_answer_is_said_and_the_new_results_are_untrusted() {
+    for (answer, said) in UNCERTAIN_ANSWERS {
+        let mut project = Project::new();
+        let answers = project.kept_answer();
+        project.save("1.02 A\n").expect("saved");
+        let before = std::fs::read(project.record_file()).expect("the record");
+        project.install(UncertainStore {
+            own: project.own_store(),
+            lands: false,
+            answer,
+        });
+
+        let why = project.save("1.03 A\n").expect_err("not certain");
+
+        assert_eq!(why, said);
+        let record = std::fs::read(project.record_file()).expect("the record");
+        assert_eq!(record, before, "{said}");
+        project.assert_new_results_on_disk("1.03 A");
+        project.assert_untrusted(&answers, said);
+    }
+}
+
+/// The record did land, though the store could not say so: the save still
+/// says it is not certain, and what is on disk decides, so the results are
+/// trusted.
+#[test]
+fn a_record_that_landed_without_a_certain_answer_is_said_and_trusts_the_results() {
+    for (answer, said) in UNCERTAIN_ANSWERS {
+        let mut project = Project::new();
+        let answers = project.kept_answer();
+        project.save("1.02 A\n").expect("saved");
+        project.install(UncertainStore {
+            own: project.own_store(),
+            lands: true,
+            answer,
+        });
+
+        let why = project.save("1.03 A\n").expect_err("not certain");
+
+        assert_eq!(why, said);
+        project.assert_new_results_on_disk("1.03 A");
+        project.assert_trusted(&answers, said);
+    }
+}
+
+/// The results file is read-only: the save says so, and the results and
+/// the record of the run before stay a pair.
+#[test]
+fn results_that_cannot_be_written_leave_the_record_and_the_trust_in_the_old_ones() {
+    let project = Project::new();
+    let answers = project.kept_answer();
+    project.save("1.02 A\n").expect("saved");
+    let results = std::fs::read(project.results_file()).expect("the results");
+    let record = std::fs::read(project.record_file()).expect("the record");
+    let writable = std::fs::metadata(project.results_file())
+        .expect("its mode")
+        .permissions();
+    let mut read_only = writable.clone();
+    read_only.set_readonly(true);
+    std::fs::set_permissions(project.results_file(), read_only).expect("read-only");
+
+    let saved = project.save("1.03 A\n");
+
+    // Windows removes no read-only file with the test's folder.
+    std::fs::set_permissions(project.results_file(), writable).expect("writable again");
+    let why = saved.expect_err("the results file is read-only");
+    let file = project.results_file().display().to_string();
+    assert!(why.starts_with(&file), "names the file: {why}");
+    assert!(why.contains("is read-only"), "says why: {why}");
+    let results_after = std::fs::read(project.results_file()).expect("the results");
+    assert_eq!(results_after, results, "the results file");
+    let record_after = std::fs::read(project.record_file()).expect("the record");
+    assert_eq!(record_after, record, "the record");
+    project.assert_trusted(&answers, "the results of the run before");
 }
 
 /// The record a headless run was to start with could not be read: its

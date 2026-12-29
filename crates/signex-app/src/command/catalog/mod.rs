@@ -81,17 +81,17 @@ pub fn category_title(i18n: &I18n, category: &str) -> String {
 mod tests {
     use super::*;
 
-    /// #2170: a new row with no headless decision fails here. Decide it: set
-    /// `GUI_ONLY` (window UI only), or give it an effect (a mutating flag,
-    /// operands, or `RUNS_HEADLESS`).
+    /// #2170: a new row with no headless decision fails here. Decide it: list
+    /// it in `signex_commands::catalog::window_only` (window UI only), or give
+    /// it an effect (a mutating flag, operands, or `RUNS_HEADLESS`).
     #[test]
     fn every_command_is_classified_for_headless_use() {
         let mut window_only = 0;
         for metadata in all_metadata() {
-            let flags = metadata.flags;
+            let needs_a_window = metadata.is_gui_only() || metadata.is_shown_in_a_window();
             assert!(
-                !(flags.gui_only && flags.runs_headless),
-                "`{}` is both gui_only and runs_headless",
+                !(needs_a_window && metadata.flags.runs_headless),
+                "`{}` both needs a window and is runs_headless",
                 metadata.id
             );
             match metadata.headless_use() {
@@ -101,8 +101,8 @@ mod tests {
             }
             assert_eq!(
                 metadata.headless_refusal().is_some(),
-                flags.gui_only,
-                "`{}`: the refusal follows gui_only",
+                needs_a_window,
+                "`{}`: the refusal follows what needs a window",
                 metadata.id
             );
         }

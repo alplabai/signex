@@ -112,6 +112,7 @@ fn write_owed_to(
     target: CommandTarget,
     made: MadeFile,
 ) -> Task<Message> {
+    let target = target.held(app);
     settling(app.write_to_command_target(target, made), owed)
 }
 

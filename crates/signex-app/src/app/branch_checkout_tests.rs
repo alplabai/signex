@@ -777,7 +777,6 @@ fn running_import(dir: &Path) -> crate::library_import::run_state::ImportRun {
         mode: crate::library_import::run::RunMode::Import,
         target: crate::library_import::run_state::MountTarget::Global,
         cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        group: Default::default(),
         stage: Default::default(),
         progress: None,
     }

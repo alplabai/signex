@@ -186,7 +186,9 @@ bar (mockup row 161); More opens its strip under the filter row.
     took back is already out and what a redo did again is back in), a GUI
     row with no operands of its own (it acted on what the window showed, its
     selection or tool, which a script cannot name) and an extension's
-    command (the CLI does not run them).
+    command (the CLI does not run them). A command that only works in a
+    window, as `set_dock_panel` does, is left out for the same reason as that
+    GUI row, whoever sent it: a headless run refuses it and stops there.
   - Not repeatable: a line that names an object by an id minted earlier in
     the session (place, then move by id) or a document by its document id
     names something the copy does not have, since a fresh run mints its own
