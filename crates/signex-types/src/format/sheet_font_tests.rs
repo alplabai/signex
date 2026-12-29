@@ -1,5 +1,5 @@
 //! Sheet symbol and sheet entry fonts (#4400): a name, file name or entry
-//! with a font writes `snxsch/1.16` and the `sheet_name_fonts`,
+//! with a font writes `snxsch/1.19` and the `sheet_name_fonts`,
 //! `sheet_file_fonts` and `sheet_entry_fonts` tables of `[extras.sheet]`; a
 //! sheet with none saves as it did before, byte for byte.
 
@@ -140,8 +140,9 @@ fn a_font_of_a_gone_uuid_is_ignored() {
 }
 
 /// A size a file supplies that no sheet uses is repaired on load: above the
-/// text limit it is capped, a size that is not a positive number is dropped
-/// so the text keeps its default size; one repair each, real sizes kept.
+/// text limit it is capped, a zero or negative size is dropped so the text
+/// keeps its default size; one repair each, real sizes kept. A `nan` or
+/// `inf` refuses the file, as anywhere in a sheet.
 #[test]
 fn an_absurd_sheet_text_size_is_repaired_on_load() {
     // A file a save of this build could not write: the sizes are put into
@@ -156,11 +157,20 @@ fn an_absurd_sheet_text_size_is_repaired_on_load() {
     let cases = [
         ("2.5", Some(2.5), 0),
         ("1e5", Some(MAX_TEXT_SIZE_MM), 3),
-        ("inf", None, 3),
-        ("nan", None, 3),
         ("-1.0", None, 3),
         ("0.0", None, 3),
     ];
+    // A `nan` or `inf` anywhere in a sheet refuses the whole file at load,
+    // naming the key (#924), before any repair can run.
+    for cell in ["inf", "nan"] {
+        match SnxSchematic::parse(&text.replace("7.75", cell)) {
+            Err(FormatError::NonFiniteNumber { path }) => {
+                assert!(path.starts_with("extras.sheet.sheet_"), "{cell}: {path}");
+                assert!(path.ends_with(".size"), "{cell}: {path}");
+            }
+            other => panic!("{cell}: expected NonFiniteNumber, got {other:?}"),
+        }
+    }
     for (cell, want, repairs) in cases {
         let mut read = load(&text.replace("7.75", cell));
         let child = &read.child_sheets[0];
@@ -174,11 +184,11 @@ fn an_absurd_sheet_text_size_is_repaired_on_load() {
     }
 }
 
-/// A project sheet with a sheet symbol font writes 1.16 with refs only,
-/// names its body holder and reads back waiting for its bodies, as a 1.15
+/// A project sheet with a sheet symbol font writes 1.19 with refs only,
+/// names its body holder and reads back waiting for its bodies, as a 1.18
 /// sheet does.
 #[test]
-fn a_project_sheet_with_a_sheet_font_writes_1_16_with_refs_only() {
+fn a_project_sheet_with_a_sheet_font_writes_1_19_with_refs_only() {
     let body: LibSymbol = serde_json::from_value(serde_json::json!({
         "id": "L:A",
         "description": "1",
@@ -207,14 +217,14 @@ fn a_project_sheet_with_a_sheet_font_writes_1_16_with_refs_only() {
     );
     assert!(text.contains("body_table = \"Proj.snxprj\""), "{text}");
     let read = SnxSchematic::parse(&text).unwrap();
-    assert!(!read.is_from_newer_minor(), "1.16 is this build's own");
+    assert!(!read.is_from_newer_minor(), "1.19 is this build's own");
     assert!(read.sheet.unknown.bodies_pending);
     assert_eq!(read.sheet.child_sheets, sheet.child_sheets);
     assert_eq!(read.write_string().unwrap(), text, "unhydrated, unchanged");
 }
 
 /// A sheet with a sheet symbol font is this build's own minor, and a build
-/// that reads up to 1.15 opens it read-only.
+/// that reads up to 1.18 opens it read-only.
 #[test]
 fn a_sheet_font_sheet_is_this_builds_own_minor_and_read_only_before() {
     assert!(SNXSCH_VERSION.readable.contains(&SNXSCH_FORMAT_SHEET_FONTS));
@@ -223,7 +233,7 @@ fn a_sheet_font_sheet_is_this_builds_own_minor_and_read_only_before() {
     let file = SnxSchematic::parse(&save(&sheet)).unwrap();
     assert!(!file.is_from_newer_minor());
     assert!(!file.sheet.is_read_only());
-    // A build that reads up to 1.15, whatever came after 1.16.
+    // A build that reads up to 1.18, whatever came after 1.19.
     let at = (SNXSCH_VERSION.readable.iter())
         .position(|token| *token == SNXSCH_FORMAT_SHEET_FONTS)
         .unwrap();
