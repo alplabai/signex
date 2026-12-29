@@ -14,9 +14,9 @@ use signex_i18n::{Translatable, ids};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::{PcbBoard, Point, Via};
 use signex_types::pcb_layer::CopperLayer;
-use uuid::Uuid;
 
 use super::route_order::{RouteMade, RouteOrder, order_layer, tool_refusal};
+use crate::app::engine_ids::next_app_id;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::state::commands::board_route::bus::{
     BusAsk, bus_style, fit_bus_leg, member_starts, net_name,
@@ -60,7 +60,7 @@ fn order_starts(
     (nets, layer): (&[u32], CopperLayer),
     at: Point,
 ) -> Result<(Vec<BusMember>, Vec<Via>), Translatable> {
-    let via_at = |anchor| draw::new_via(board, Uuid::now_v7(), anchor);
+    let via_at = |anchor| draw::new_via(board, next_app_id(), anchor);
     member_starts(board, rules, (nets, layer), at, via_at).map_err(|net| {
         let why =
             Translatable::new(ids::PCB_ROUTE_MEMBER_NO_COPPER).arg("net", net_name(board, net));
@@ -110,7 +110,7 @@ pub(super) fn plan_bus(
     for &to in rest {
         let bus = (&members[..], &style, &start_vias[..]);
         let leg = (to, order.corner);
-        let (line, draft) = fit_bus_leg(board, rules, bus, &centre, leg, Uuid::now_v7)
+        let (line, draft) = fit_bus_leg(board, rules, bus, &centre, leg, next_app_id)
             .map_err(|refusal| refused(refusal.to_string()))?;
         centre = line;
         fitted = Some(draft);
@@ -118,7 +118,7 @@ pub(super) fn plan_bus(
     let draft = match fitted {
         Some(draft) => draft,
         None => {
-            let tracks = bus_draft(board, &members, &centre, &style, Uuid::now_v7)
+            let tracks = bus_draft(board, &members, &centre, &style, next_app_id)
                 .map_err(|refusal| refused(refusal.to_string()))?;
             let draft = RouteDraft {
                 vias: start_vias,

@@ -30,6 +30,7 @@ use super::route::{next_leg_style, start_on_copper};
 use super::route_end::{joined_line, leg_end, router_line};
 use super::route_gloss::RouteGlossState;
 use crate::app::Signex;
+use crate::app::engine_ids::next_app_id;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::state::commands::board_route::{
     refusal_line, route_commands, route_on, rule_via, rule_width, with_end_via_unless_stopped,
@@ -300,7 +301,7 @@ fn router_clicked(app: &mut Signex, at: Point) {
     // A leg that stopped short of an obstacle (#3497) ends where it
     // stopped: no end via, no pad joined there.
     let (draft, rules) = (&router.draft, &router.rules);
-    let routed = route_on(board, draft, rules, leg, modes, Uuid::now_v7)
+    let routed = route_on(board, draft, rules, leg, modes, next_app_id)
         .and_then(|leg| with_end_via_unless_stopped(board, draft, rules, leg, end_via, corner));
     let legs = match routed {
         Ok(legs) => legs,

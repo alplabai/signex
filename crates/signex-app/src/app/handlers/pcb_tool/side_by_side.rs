@@ -21,6 +21,7 @@ use uuid::Uuid;
 use super::BoardToolSession;
 use super::router::{BusRoute, RouterState};
 use crate::app::Signex;
+use crate::app::engine_ids::next_app_id;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::state::commands::board_route::bus::{
     BusAsk, bus_style, fit_bus_leg, member_starts, net_name,
@@ -141,7 +142,7 @@ fn bus_leg(
     }
     let bus = (&bus.members[..], &bus.style, &bus.start_vias[..]);
     let to = (at, corner);
-    fit_bus_leg(board, &router.rules, bus, &centre, to, Uuid::now_v7)
+    fit_bus_leg(board, &router.rules, bus, &centre, to, next_app_id)
 }
 
 fn start_bus_route(
@@ -170,7 +171,7 @@ fn start_bus_route(
         return Err(t!(i18n, ids::PCB_ROUTE_BUS_NEEDS_NETS).into_string());
     }
     let defaults = &app.interaction_state.pcb_tool_defaults;
-    let via_at = |anchor| defaults.via(board, Uuid::now_v7(), anchor);
+    let via_at = |anchor| defaults.via(board, next_app_id(), anchor);
     let (members, start_vias) =
         member_starts(board, &rules, (&nets, layer), at, via_at).map_err(|net| {
             let name = net_name(board, net);
