@@ -15,13 +15,13 @@ use crate::persist::{ContentHash, DiskDrift};
 pub type DiskObservation = Result<ContentHash, DiskDrift>;
 
 /// Length and modification time of a file when it was last read in full.
-pub type FileStamp = (u64, SystemTime);
+pub type PollStamp = (u64, SystemTime);
 
 /// One file to poll, with its stamp and hash at its last full read.
-pub type DiskCheck = (PathBuf, Option<(FileStamp, ContentHash)>);
+pub type DiskCheck = (PathBuf, Option<(PollStamp, ContentHash)>);
 
 /// One polled file: what it held, and its stamp when that read can be reused.
-pub type DiskRead = (PathBuf, DiskObservation, Option<FileStamp>);
+pub type DiskRead = (PathBuf, DiskObservation, Option<PollStamp>);
 
 /// Poll bookkeeping, owned by `DocumentState`.
 #[derive(Default)]
@@ -35,7 +35,7 @@ pub struct DiskPoll {
     reported: HashMap<PathBuf, DiskObservation>,
     /// Stamp and hash at each path's last full read: a file that still looks
     /// the same is not read again.
-    stamps: HashMap<PathBuf, (FileStamp, ContentHash)>,
+    stamps: HashMap<PathBuf, (PollStamp, ContentHash)>,
     /// Paths whose Reload read is running; the file differs from the baseline
     /// until it lands, which is not a new change.
     reloading: HashSet<PathBuf>,
