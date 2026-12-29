@@ -11,8 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use signex_types::schematic::{
-    InstancePath, Label, LabelType, PortFlag, SCHEMATIC_TEXT_MM, SchematicSheet, port_flag_em_mm,
-    port_flag_glyph_mm, port_flag_to_world,
+    InstancePath, Label, LabelType, SCHEMATIC_TEXT_MM, SchematicSheet, port_flag_to_world,
 };
 use uuid::Uuid;
 
@@ -251,12 +250,9 @@ fn mark_origin(
     line_h: f64,
     size_mm: f64,
 ) -> (f64, f64) {
-    let cap_mm = port_flag_glyph_mm(label);
-    let family = signex_types::font::resolve_family(label.font_family.as_deref(), document_family);
-    let cut = label.style.face();
-    let text_mm =
-        signex_types::font::styled_width_mm_checked(&label.text, family.as_deref(), cap_mm, cut).0;
-    let flag = PortFlag::of_label(label, text_mm, port_flag_em_mm(label, family.as_deref()));
+    // The flag as the page prints it, in the face and cut the export draws
+    // the label in, so the mark clears the printed text (#4403 review).
+    let flag = crate::svg::printed_port_flag(label, document_family);
     let (sin, cos) = label.rotation.to_radians().sin_cos();
     let far = port_flag_to_world(label, (flag.length, 0.0));
     let gap = MARK_GAP_EM * size_mm;

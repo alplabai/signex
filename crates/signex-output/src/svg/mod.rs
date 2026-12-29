@@ -28,7 +28,7 @@ mod images;
 #[cfg(test)]
 mod images_tests;
 mod labels;
-pub(crate) use labels::port_flag_area;
+pub(crate) use labels::{port_flag_area, printed_port_flag};
 mod layout_text;
 mod markers;
 mod not_fitted;

@@ -113,6 +113,20 @@ pub(super) fn label_port_flag(
     PortFlag::of_label(label, text_mm, port_flag_em_mm(label, family))
 }
 
+/// `label`'s port flag as the page prints it: measured in the face the
+/// export draws the label in, bold or italic cut included. The flag box and
+/// the cross-reference mark (#4403 review) are both placed from it.
+pub(crate) fn printed_port_flag(label: &Label, document_family: Option<&str>) -> PortFlag {
+    let (alias, family) = super::family::export_face(
+        label.font_family.as_deref(),
+        document_family,
+        "F3",
+        label.style.face(),
+    );
+    let flag_width = alias_flag_width(family, alias);
+    label_port_flag(label, family, &flag_width)
+}
+
 /// The sheet-space box round a port's printed flag (#4060), measured in the
 /// face the page prints it in; the name sits inside the flag. `None` for a
 /// net or power label, which prints no flag.
@@ -126,14 +140,7 @@ pub(crate) fn port_flag_area(
     ) {
         return None;
     }
-    let (alias, family) = super::family::export_face(
-        label.font_family.as_deref(),
-        document_family,
-        "F3",
-        label.style.face(),
-    );
-    let flag_width = alias_flag_width(family, alias);
-    let outline = label_port_flag(label, family, &flag_width).world_outline(label);
+    let outline = printed_port_flag(label, document_family).world_outline(label);
     let (&(x0, y0), rest) = outline.split_first()?;
     let (min_x, min_y, max_x, max_y) =
         rest.iter()
