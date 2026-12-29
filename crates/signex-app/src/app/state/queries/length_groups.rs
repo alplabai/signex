@@ -1,7 +1,7 @@
 //! `length_matching document=<board>` (#2797): the board's length-matching
-//! groups as JSON, the same JSON the commands that edit them answer with. The
-//! command without operands opens the tab, so it stays registered in the
-//! shell (`handlers/length_matching/commands.rs`), which asks here.
+//! groups as JSON, the same JSON the commands that edit them answer with. In
+//! a window the command opens the tab, so it is no query command
+//! (`command/queries`).
 
 use std::path::Path;
 
@@ -9,17 +9,17 @@ use serde_json::{Value, json};
 use signex_engine::pcb::length_match::{self, GroupReport};
 use signex_types::pcb::PcbBoard;
 
-use super::{CallContext, DocumentState, OperandValues};
+use super::{CallContext, DocumentState, OperandValues, QueryAnswer};
 
 /// Every group with its members' routed lengths against the band.
-pub(crate) fn length_matching(
+pub(super) fn length_matching(
     docs: &DocumentState,
     call: &CallContext<()>,
     operands: &OperandValues,
-) -> Result<Value, String> {
+) -> QueryAnswer {
     let path = docs.named_output_board(call, operands.get("document"))?;
     let board = docs.pcb_board(&path).ok_or("the board is not open")?;
-    Ok(groups_answer(&path, board, None))
+    Ok(groups_answer(&path, board, None).into())
 }
 
 /// The groups of `board`, held at `path`, or only the group called `only`.
