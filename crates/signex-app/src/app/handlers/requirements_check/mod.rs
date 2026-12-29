@@ -191,10 +191,16 @@ fn read_project_board(
     confine: Option<&Path>,
     faces: &DiskBoardFaces,
 ) -> (String, Result<PcbBoard, String>) {
-    let board = match open {
+    let read = open.is_none();
+    let mut board = match open {
         Some(board) => Ok(board),
-        None => read_board(&path, confine, faces),
+        None => read_board(&path, confine),
     };
+    // A board read from disk draws its TrueType strings from the project's
+    // faces, as an open board's are (#4383).
+    if read && let Ok(board) = &mut board {
+        faces.fill(board);
+    }
     (path.display().to_string(), board)
 }
 

@@ -158,18 +158,14 @@ pub(super) fn openings_failure(
 
 /// Run `job`. Blocking.
 pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
-    let board = match job.source {
-        BoardSource::Search(candidates) => {
-            let mut loaded = read_first(&candidates)?;
-            let faces = (job.faces.iter())
-                .find(|(path, _)| *path == loaded.path)
-                .map(|(_, faces)| faces.clone())
-                .unwrap_or_default();
-            faces.fill(&mut loaded.board);
-            Arc::new(loaded)
-        }
+    let read = matches!(job.source, BoardSource::Search(_));
+    let mut board = match job.source {
+        BoardSource::Search(candidates) => Arc::new(read_first(&candidates)?),
         BoardSource::Loaded(board) => board,
     };
+    if read {
+        fill_read_board(&mut board, &job.faces);
+    }
     if board.board.texts.iter().any(|text| text.glyphs_pending()) {
         return Err(CompareFailure::FontsNotRead {
             path: board.path.clone(),
@@ -206,6 +202,20 @@ pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
 /// The first of `candidates` that is a file, read and parsed. A file that is
 /// there and cannot be read ends the search: a later candidate must not
 /// stand in for a board that exists.
+/// Draw the TrueType strings of a board the search just read from the
+/// faces its project holds (#4383); a file `faces` does not name draws
+/// from none. The board is not shared yet, so it is filled in place.
+fn fill_read_board(board: &mut Arc<LoadedBoard>, faces: &[(PathBuf, DiskBoardFaces)]) {
+    let Some(loaded) = Arc::get_mut(board) else {
+        return;
+    };
+    let faces = (faces.iter())
+        .find(|(path, _)| *path == loaded.path)
+        .map(|(_, faces)| faces.clone())
+        .unwrap_or_default();
+    faces.fill(&mut loaded.board);
+}
+
 fn read_first(candidates: &[PathBuf]) -> Result<LoadedBoard, CompareFailure> {
     for path in candidates {
         match std::fs::read_to_string(path) {
