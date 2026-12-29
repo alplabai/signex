@@ -36,11 +36,18 @@ fn package(dir: &Path, names: &[&str]) -> PackageWrite {
     }
 }
 
-/// [`package`] that looks for the files `listed` names.
+/// The real places of `names`, each `/`-separated below `dir`.
+fn real_places(dir: &Path, names: &[&str]) -> BTreeSet<StoreKey> {
+    let real = std::fs::canonicalize(dir).expect("the real folder");
+    let place = |name: &&str| key_in(&real, &name.split('/').collect::<Vec<_>>());
+    names.iter().map(place).collect()
+}
+
+/// [`package`] that looks for the files `listed` names below `dir`.
 fn clearing(dir: &Path, names: &[&str], listed: &[&str]) -> PackageWrite {
     let clear = PackageClear {
         job_folder: root_key(dir),
-        listed: listed.iter().map(ToString::to_string).collect(),
+        listed: real_places(dir, listed),
     };
     PackageWrite {
         clear: Some(clear),
@@ -129,11 +136,19 @@ fn clear_deletes_the_listed_files_and_nothing_else() {
     for name in ["old", "mine", "sub/old", "sub/deep/old"] {
         std::fs::write(out.join(name), name).expect("a file");
     }
-    let listed = ["old", "new", "sub/old", "sub/deep/old", "gone"];
+    let below = [
+        "out/old",
+        "out/new",
+        "out/sub/old",
+        "out/sub/deep/old",
+        "out/gone",
+    ];
+    let listed = [&below[..], &["old", "outer/old"]].concat();
 
     let done = write(&sink, dir.path(), clearing(dir.path(), &["new"], &listed));
 
     assert_eq!(done.stop, None);
+    assert_eq!(done.listed_below, real_places(dir.path(), &below));
     let found: Vec<StoreKey> = done.old.iter().map(|old| old.key.clone()).collect();
     let expected = [
         key_in(dir.path(), &["out", "old"]),
@@ -163,7 +178,11 @@ fn clear_passes_over_a_file_that_is_no_longer_the_one_found() {
     std::fs::create_dir(&out).expect("a folder");
     std::fs::write(out.join("a"), "a").expect("a file");
     std::fs::write(out.join("b"), "b").expect("a file");
-    let done = write(&sink, dir.path(), clearing(dir.path(), &[], &["a", "b"]));
+    let done = write(
+        &sink,
+        dir.path(),
+        clearing(dir.path(), &[], &["out/a", "out/b"]),
+    );
     assert_eq!(done.old.len(), 2);
     std::fs::write(dir.path().join("mine"), "mine").expect("a file");
     std::fs::rename(dir.path().join("mine"), out.join("a")).expect("put in place");

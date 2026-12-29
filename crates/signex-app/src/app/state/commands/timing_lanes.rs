@@ -11,7 +11,8 @@ use signex_i18n_ids::{Translatable, ids};
 use signex_types::schematic::{SchDrawing, SchTimingDiagram};
 use uuid::Uuid;
 
-use super::{AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetPlan, named, text};
+use super::edit_sheet::plan_on_edit_sheet;
+use super::{AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetPlan, text};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::core::schematic::lane_bindings::{LaneChange, answer, rebound, source_lanes};
 use crate::app::state::DocumentState;
@@ -22,18 +23,9 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        // Without `document`, the sheet edits go to takes it.
-        let sheet = match operands.get("document") {
-            Some(_) => named(call)?.sheet("a placement")?,
-            None => (self.edit_path()).ok_or_else(|| "no schematic is open".to_string())?,
-        };
-        match self.bind_on_sheet(sheet, operands) {
-            Ok(plan) => Ok(CommandPlan::Sheet(plan)),
-            Err(reason) => Err(PlanRefusal::OnSheet {
-                sheet: sheet.to_path_buf(),
-                reason: Box::new(reason),
-            }),
-        }
+        plan_on_edit_sheet(self, call, operands, |sheet| {
+            self.bind_on_sheet(sheet, operands)
+        })
     }
 
     fn bind_on_sheet(

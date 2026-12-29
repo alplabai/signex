@@ -8,6 +8,7 @@
 //! the picked family's faces only. A family whose files cannot be found
 //! (a bundled face, a font served from memory) is said so in Messages.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -72,22 +73,40 @@ fn store_installed_family(
     project_id: ProjectId,
     family: String,
 ) -> Task<Message> {
-    copy_family_files(
-        app,
-        project_id,
-        family,
-        crate::fonts::catalog::installed_files,
-    )
+    let searched = family.clone();
+    copy_family(app, project_id, family, move |dir, listed, writer| {
+        let files = crate::fonts::catalog::installed_files(&searched);
+        store::store_font_files(&files, dir, listed, writer)
+    })
 }
 
-/// Copy the files `find` names for `family`, on the worker, through the
-/// document store. The copies stay whatever comes of each: what is listed or
-/// removed is decided once they land.
+/// [`store_installed_family`] over the files `find` names, for a test that
+/// brings its own.
+#[cfg(test)]
 pub(super) fn copy_family_files(
     app: &mut Signex,
     project_id: ProjectId,
     family: String,
     find: impl FnOnce(&str) -> Vec<PathBuf> + Send + 'static,
+) -> Task<Message> {
+    let searched = family.clone();
+    copy_family(app, project_id, family, move |dir, listed, writer| {
+        store::store_font_files(&find(&searched), dir, listed, writer)
+    })
+}
+
+/// What came of each file of a family.
+type StoredFamily = Vec<(PathBuf, Result<StoredFont, Translatable>)>;
+
+/// Run `copy_files` for `family` on the worker, through the document store:
+/// it gets the project's folder, the font paths its list names and the store.
+/// The copies stay whatever comes of each: what is listed or removed is
+/// decided once they land.
+fn copy_family(
+    app: &mut Signex,
+    project_id: ProjectId,
+    family: String,
+    copy_files: impl FnOnce(&Path, &HashSet<String>, &mut StoreFiles) -> StoredFamily + Send + 'static,
 ) -> Task<Message> {
     let (dir, listed) = match app.font_store_dir(project_id) {
         Ok(target) => target,
@@ -98,13 +117,9 @@ pub(super) fn copy_family_files(
     };
     app.fonts_tab(project_id).adding = true;
     let place = store::font_place(project_id, &dir, Path::new(&family));
-    let searched = family.clone();
     let asked_by = app.command_subject();
     let asker = asked_by.clone();
-    let copy = move |files: &mut StoreFiles| {
-        let sources = find(&searched);
-        Ok(store::store_font_files(&sources, &dir, &listed, files))
-    };
+    let copy = move |files: &mut StoreFiles| Ok(copy_files(&dir, &listed, files));
     let landed = move |copied: Result<_, CreationFailed>| {
         let stored = copied.unwrap_or_else(|failed| {
             let refused = store::not_copied(&family, failed.why);

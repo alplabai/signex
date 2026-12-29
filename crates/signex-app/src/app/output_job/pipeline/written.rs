@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest as _, Sha256};
 use signex_i18n::{Translatable, ids};
+use signex_io::StoreKey;
+
+use crate::app::root_binding::folder_key;
 
 /// The folder of the lists inside the data folder.
 const LISTS_FOLDER: &str = "output-job-written";
@@ -82,34 +85,23 @@ impl WrittenList {
         }
     }
 
-    /// The listed files below `folder`, links followed, by their names below
-    /// it, `/`-separated; none when it is not there yet.
-    pub(super) fn names_below(&self, folder: &Path) -> BTreeSet<String> {
-        let Ok(real) = std::fs::canonicalize(folder) else {
-            return BTreeSet::new();
-        };
+    /// The real places of the listed files, as the store names them.
+    pub(super) fn places(&self) -> BTreeSet<StoreKey> {
         self.paths
             .iter()
-            .filter_map(|path| path.strip_prefix(&real).ok())
-            .map(|below| {
-                let names: Vec<_> = below.iter().map(|name| name.to_string_lossy()).collect();
-                names.join("/")
-            })
+            .filter_map(|path| folder_key(path))
             .collect()
     }
 
-    /// The list without its records below `cleared`, the real place of the
-    /// folder Clear runs in: kept before Clear deletes, so no stop leaves a
-    /// record of a deleted file or of one already gone for a later Clear to
-    /// act on (Hakan 2026-12-20). `None` keeps every record.
-    pub(super) fn without_below(&self, cleared: Option<&Path>) -> Self {
-        let paths = self.paths.iter();
+    /// The list without its records at `places`, those the store found below
+    /// the folder Clear runs in: kept before Clear deletes, so no stop leaves
+    /// a record of a deleted file or of one already gone for a later Clear to
+    /// act on (Hakan 2026-12-20).
+    pub(super) fn without(&self, places: &BTreeSet<StoreKey>) -> Self {
+        let is_kept = |path: &&PathBuf| folder_key(path).is_none_or(|key| !places.contains(&key));
         Self {
             file: self.file.clone(),
-            paths: paths
-                .filter(|path| cleared.is_none_or(|at| !path.starts_with(at)))
-                .cloned()
-                .collect(),
+            paths: self.paths.iter().filter(is_kept).cloned().collect(),
         }
     }
 

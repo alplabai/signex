@@ -51,8 +51,9 @@ pub struct PackageClear {
     /// The job file's own folder, where nothing may be cleared. It is only
     /// compared.
     pub job_folder: StoreKey,
-    /// The names below the folder earlier runs wrote, `/`-separated.
-    pub listed: BTreeSet<String>,
+    /// The files earlier runs wrote, in any folder, each by its real place
+    /// (links followed).
+    pub listed: BTreeSet<StoreKey>,
 }
 
 /// What a package write did. A package is not atomic: a stop names the files
@@ -64,6 +65,9 @@ pub struct PackageWritten {
     /// How many files landed, in the order given.
     pub landed: usize,
     pub is_zip_written: bool,
+    /// The listed places below the real place of `folder`, a file there or
+    /// not; none when the package looks for no earlier files.
+    pub listed_below: BTreeSet<StoreKey>,
     /// The listed files that are there and that this package did not write.
     pub old: Vec<OldFile>,
     /// Why the package stopped; `None` when all of it was done.
@@ -158,6 +162,7 @@ impl PackageWritten {
             folder,
             landed: 0,
             is_zip_written: false,
+            listed_below: BTreeSet::new(),
             old: Vec::new(),
             stop: None,
         }

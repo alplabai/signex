@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use signex_i18n::{Translatable, ids};
 use signex_io::{
     OldFile, OutputsCleared, PackageClear, PackageFile, PackageWrite, PackageWritten, PackageZip,
+    StoreKey,
 };
 // The name rules (plain names, kept names, the release suffixes) are shared
 // code in `signex_types::output_job::placement`; the checks on the disk are
@@ -90,7 +91,6 @@ pub(super) struct PackagePlan {
     /// The files earlier runs wrote, and why the list could not be read.
     list: WrittenList,
     unread: Option<Translatable>,
-    is_clearing: bool,
 }
 
 /// The files of a run, ready to write.
@@ -129,7 +129,6 @@ pub(super) fn plan(
         is_check_only: refusal.is_some(),
     };
     let plan = PackagePlan {
-        is_clearing: write.clear.is_some(),
         layout,
         keys,
         files: contents.files,
@@ -252,18 +251,14 @@ fn zip_of(
 }
 
 /// What Clear looks for, when the run clears. The job's own folder and the
-/// project folder hold the design: Clear never deletes there. A release
-/// folder is new, so it holds no earlier file.
+/// project folder hold the design: Clear never deletes there.
 fn clear_of(layout: &Layout, keys: &PackageKeys, list: &WrittenList) -> Option<PackageClear> {
     let is_release = layout.release.is_some();
     let holds_design =
         !is_release && (layout.folder == layout.job_dir || layout.folder == layout.project_dir);
     (layout.clear && !holds_design).then(|| PackageClear {
         job_folder: keys.job_folder.clone(),
-        listed: match is_release {
-            true => BTreeSet::new(),
-            false => list.names_below(&layout.folder),
-        },
+        listed: list.places(),
     })
 }
 
@@ -298,8 +293,8 @@ impl PackagePlan {
             return Next::Ended(packaged.stopped(why));
         }
         Next::GoesOn(Box::new(Landed {
-            is_clearing: self.is_clearing,
             packaged,
+            listed_below: done.listed_below,
             old: done.old,
             folder: done.folder,
             layout: self.layout,
@@ -359,13 +354,14 @@ impl PackagePlan {
 #[derive(Clone)]
 pub(super) struct Landed {
     packaged: Packaged,
-    folder: signex_io::StoreKey,
+    folder: StoreKey,
+    /// The listed places in the folder Clear runs in, as the store found it.
+    listed_below: BTreeSet<StoreKey>,
     /// The files of earlier runs Clear is to delete.
     pub(super) old: Vec<OldFile>,
     layout: Layout,
     keys: PackageKeys,
     list: WrittenList,
-    is_clearing: bool,
 }
 
 impl Landed {
@@ -375,28 +371,19 @@ impl Landed {
     /// gone when Clear looked, so a file put at such a name later is never
     /// taken for the job's (Hakan 2026-12-20). Blocking.
     pub(super) fn keep_list(mut self: Box<Self>) -> Next {
-        match self.save_list() {
-            Err(why) if !self.old.is_empty() => {
+        let paths = self.written_paths();
+        let list = self.list.without(&self.listed_below);
+        if let Err(why) = list.save(&paths) {
+            if !self.old.is_empty() {
                 let why = Translatable::new(ids::OUTPUT_JOB_PACKAGE_CLEAR_UNLISTED).arg("why", why);
                 return Next::Ended(self.packaged.stopped(why));
             }
-            Err(why) => self.packaged.warnings.push(why),
-            Ok(()) => {}
+            self.packaged.warnings.push(why);
         }
         match self.old.is_empty() {
             true => Next::Ended(Ok(self.packaged)),
             false => Next::GoesOn(self),
         }
-    }
-
-    fn save_list(&self) -> Result<(), Translatable> {
-        let folder = &self.packaged.folder;
-        let cleared = match self.is_clearing {
-            true => Some(std::fs::canonicalize(folder).map_err(|e| read_failed(folder, &e))?),
-            false => None,
-        };
-        let list = self.list.without_below(cleared.as_deref());
-        list.save(&self.written_paths())
     }
 
     /// The files and the zip this run wrote.

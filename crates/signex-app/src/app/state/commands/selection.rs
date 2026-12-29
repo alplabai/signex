@@ -12,7 +12,8 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use super::{
-    AskedAs, BoardPlan, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetPlan, named, targets,
+    AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetPlan,
+    named, targets,
 };
 use crate::app::core::operand_value::OperandValues;
 use crate::app::document::DocumentKey;
@@ -92,16 +93,18 @@ fn delete_on_board(
     Ok(BoardPlan {
         board: path.to_path_buf(),
         commands,
-        answer: answer(path, targets),
+        label: None,
+        refused_as: None,
+        answer: BoardAnswer::Planned(answer(path, targets)),
     })
 }
 
 /// The answer: the document, the items named and whether it changed.
-fn answer(path: &Path, targets: &[Uuid]) -> Value {
+pub(super) fn answer(path: &Path, targets: &[Uuid]) -> Value {
     json!({ "document": path, "ids": targets, "changed": false })
 }
 
 /// The refusal of a uuid that names nothing on the sheet.
-pub(crate) fn unknown_on_sheet(id: Uuid) -> Translatable {
+pub(super) fn unknown_on_sheet(id: Uuid) -> Translatable {
     Translatable::new(ids::SHEET_TARGET_UNKNOWN).arg("id", id.to_string())
 }

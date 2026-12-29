@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 use std::fs::{DirEntry, Metadata};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use signex_io::{
     ClearOutputs, EffectScope, Failure, NotCleared, OldFile, OutputsCleared, PackageStep,
@@ -18,28 +18,35 @@ use crate::NativeArtifactSink;
 use crate::package::failed;
 use crate::scoped_fs::path_of;
 
-/// The files below `folder`, open as `held`, that `listed` names and that are
-/// not in `written`: in the folder itself, then in each folder in it. Links,
-/// dot names and Signex documents are left out.
+/// The places of `listed`, links followed, that lie below the folder open as
+/// `held`, whether a file is there or not.
+pub(crate) fn listed_below(held: &Root, listed: &BTreeSet<StoreKey>) -> BTreeSet<StoreKey> {
+    let is_below = |place: &&StoreKey| path_of(place).is_some_and(|at| at.starts_with(held.path()));
+    listed.iter().filter(is_below).cloned().collect()
+}
+
+/// The files below `folder`, open as `held`, whose real place is in `listed`
+/// and that are not in `written`: in the folder itself, then in each folder
+/// in it. Links, dot names and Signex documents are left out.
 pub(crate) fn find(
     held: &Root,
     folder: &StoreKey,
-    listed: &BTreeSet<String>,
+    listed: &BTreeSet<StoreKey>,
     written: &BTreeSet<&StoreKey>,
 ) -> Result<Vec<OldFile>, PackageStop> {
+    let listed: BTreeSet<PathBuf> = listed.iter().filter_map(path_of).collect();
     let mut old = Vec::new();
     let mut folders = Vec::new();
     for entry in entries_of(held.path(), folder)? {
         if entry.is_folder {
             folders.push(entry);
         } else {
-            old.extend(entry.old_file(&entry.name, listed, written));
+            old.extend(entry.old_file(&listed, written));
         }
     }
     while let Some(inner) = folders.pop() {
-        for entry in entries_of(&held.path().join(&inner.name), &inner.key)? {
-            let name = format!("{}/{}", inner.name, entry.name);
-            old.extend(entry.old_file(&name, listed, written));
+        for entry in entries_of(&inner.path, &inner.key)? {
+            old.extend(entry.old_file(&listed, written));
         }
     }
     Ok(old)
@@ -47,21 +54,21 @@ pub(crate) fn find(
 
 /// A file or a folder Clear may look at.
 struct Entry {
-    name: String,
+    /// Its real place: the folder it was listed in is reached by no link.
+    path: PathBuf,
     key: StoreKey,
     is_folder: bool,
     id: Option<u64>,
 }
 
 impl Entry {
-    /// The file as an old one, when an earlier run wrote it by `name`.
+    /// The file as an old one, when an earlier run wrote it.
     fn old_file(
         &self,
-        name: &str,
-        listed: &BTreeSet<String>,
+        listed: &BTreeSet<PathBuf>,
         written: &BTreeSet<&StoreKey>,
     ) -> Option<OldFile> {
-        let is_old = !self.is_folder && listed.contains(name) && !written.contains(&self.key);
+        let is_old = !self.is_folder && listed.contains(&self.path) && !written.contains(&self.key);
         is_old.then(|| OldFile {
             key: self.key.clone(),
             id: self.id,
@@ -89,12 +96,11 @@ fn entry_of(entry: &DirEntry, at: &StoreKey) -> Result<Option<Entry>, PackageSto
     let kind = entry
         .file_type()
         .map_err(|error| failed(PackageStep::Look, &key, io_failure(&error)))?;
-    let name = name.to_string_lossy().into_owned();
-    if is_kept(&name) || !(kind.is_file() || kind.is_dir()) {
+    if is_kept(&name.to_string_lossy()) || !(kind.is_file() || kind.is_dir()) {
         return Ok(None);
     }
     Ok(Some(Entry {
-        name,
+        path: entry.path(),
         key,
         is_folder: kind.is_dir(),
         id: listed_id(entry),

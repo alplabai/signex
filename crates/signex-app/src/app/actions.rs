@@ -1,6 +1,5 @@
 use super::*;
-use crate::app::command::RunShown;
-use crate::app::handlers::dock::row_edit::row_batch;
+use crate::app::handlers::selection_transform::align_sheet_selection;
 
 impl Signex {
     /// Clear every cursor-following ghost preview. Call before arming a new
@@ -312,125 +311,9 @@ impl Signex {
     }
 
     pub(crate) fn align_selected(&mut self, action: &crate::active_bar::ActiveBarAction) {
-        use crate::active_bar::ActiveBarAction;
-
         // On a board the footprints line up instead (#2373).
-        if self.align_pcb_selection(action) {
-            return;
-        }
-        if self.interaction_state.active_canvas().selected.len() < 2
-            && !matches!(action, ActiveBarAction::AlignToGrid)
-        {
-            return;
-        }
-        let Some(engine) = self.document_state.active_engine() else {
-            return;
-        };
-
-        let positions = engine.selection_anchors(&self.interaction_state.active_canvas().selected);
-
-        if positions.is_empty() {
-            return;
-        }
-
-        let min_x = positions
-            .iter()
-            .map(|anchor| anchor.x)
-            .fold(f64::INFINITY, f64::min);
-        let max_x = positions
-            .iter()
-            .map(|anchor| anchor.x)
-            .fold(f64::NEG_INFINITY, f64::max);
-        let min_y = positions
-            .iter()
-            .map(|anchor| anchor.y)
-            .fold(f64::INFINITY, f64::min);
-        let max_y = positions
-            .iter()
-            .map(|anchor| anchor.y)
-            .fold(f64::NEG_INFINITY, f64::max);
-        let center_x = (min_x + max_x) / 2.0;
-        let center_y = (min_y + max_y) / 2.0;
-        let gs = crate::canvas::grid::pitch_mm_exact(self.ui_state.grid_size_mm);
-
-        let keep_wires = self.ui_state.move_keeps_wires;
-        let mut moves = Vec::new();
-        for anchor in &positions {
-            let (target_x, target_y) = match action {
-                ActiveBarAction::AlignLeft => (min_x, anchor.y),
-                ActiveBarAction::AlignRight => (max_x, anchor.y),
-                ActiveBarAction::AlignTop => (anchor.x, min_y),
-                ActiveBarAction::AlignBottom => (anchor.x, max_y),
-                ActiveBarAction::AlignHorizontalCenters => (center_x, anchor.y),
-                ActiveBarAction::AlignVerticalCenters => (anchor.x, center_y),
-                ActiveBarAction::AlignToGrid => {
-                    ((anchor.x / gs).round() * gs, (anchor.y / gs).round() * gs)
-                }
-                _ => (anchor.x, anchor.y),
-            };
-            let dx = target_x - anchor.x;
-            let dy = target_y - anchor.y;
-            if dx.abs() > 0.001 || dy.abs() > 0.001 {
-                let item = signex_types::schematic::SelectedItem::new(anchor.uuid, anchor.kind);
-                moves.push((item, dx, dy));
-            }
-        }
-
-        if matches!(
-            action,
-            ActiveBarAction::DistributeHorizontally | ActiveBarAction::DistributeVertically
-        ) && positions.len() > 2
-        {
-            moves.clear();
-            let mut sorted = positions.clone();
-            let n = sorted.len();
-            match action {
-                ActiveBarAction::DistributeHorizontally => {
-                    sorted.sort_by(|a, b| a.x.total_cmp(&b.x));
-                    let step = (max_x - min_x) / (n - 1) as f64;
-                    for (index, anchor) in sorted.iter().enumerate() {
-                        let target_x = min_x + step * index as f64;
-                        let dx = target_x - anchor.x;
-                        if dx.abs() > 0.001 {
-                            let item = signex_types::schematic::SelectedItem::new(
-                                anchor.uuid,
-                                anchor.kind,
-                            );
-                            moves.push((item, dx, 0.0));
-                        }
-                    }
-                }
-                ActiveBarAction::DistributeVertically => {
-                    sorted.sort_by(|a, b| a.y.total_cmp(&b.y));
-                    let step = (max_y - min_y) / (n - 1) as f64;
-                    for (index, anchor) in sorted.iter().enumerate() {
-                        let target_y = min_y + step * index as f64;
-                        let dy = target_y - anchor.y;
-                        if dy.abs() > 0.001 {
-                            let item = signex_types::schematic::SelectedItem::new(
-                                anchor.uuid,
-                                anchor.kind,
-                            );
-                            moves.push((item, 0.0, dy));
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        // One command for the whole align/distribute: one undo step, and a
-        // wire between two symbols that move alike translates whole.
-        if !moves.is_empty() {
-            row_batch(
-                self,
-                RunShown::COMMAND_PROPERTIES_KEPT,
-                vec![signex_engine::Command::MoveEach {
-                    moves,
-                    keep_wires,
-                    wiring: signex_types::corner::DragWiringMode::Auto,
-                }],
-            );
+        if !self.align_pcb_selection(action) {
+            align_sheet_selection(self, action);
         }
     }
 }

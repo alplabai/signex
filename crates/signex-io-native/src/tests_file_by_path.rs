@@ -4,9 +4,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
+#[cfg(unix)]
+use signex_io::Failure;
 use signex_io::{
-    ArtifactSink, ArtifactWrite, BindEpoch, Failure, FileByPathOutcome, FileByPathWrite,
-    FileNotWritten, StoreKey,
+    ArtifactSink, ArtifactWrite, BindEpoch, FileByPathOutcome, FileByPathWrite, FileNotWritten,
+    StoreKey,
 };
 
 use crate::tests::{key_in, scope_at};
@@ -94,13 +96,13 @@ fn a_write_that_replaces_a_link_keeps_the_file_behind_it() {
     std::os::unix::fs::symlink(&design, &to_design).expect("a link");
     let to_folder = dir.path().join("out.pdf");
     std::os::unix::fs::symlink(&folder, &to_folder).expect("a link");
-    let picked = key_in(dir.path(), &["fab", "board.pdf"]);
 
-    let further_up = write_over_link(dir.path(), picked.clone());
+    let further_up = write_over_link(dir.path(), key_in(dir.path(), &["fab", "board.pdf"]));
     let refused = Err(FileNotWritten::Failed(Failure::RefusedReference));
     assert_eq!(further_up, refused);
     assert_eq!(std::fs::read_link(&to_design).expect("a link"), design);
 
+    let picked = key_in(&folder, &["board.pdf"]);
     assert_eq!(write_over_link(&folder, picked), Ok(()));
     assert!(!to_design.is_symlink(), "the link itself was replaced");
     assert_eq!(std::fs::read(&to_design).expect("read"), b"new");

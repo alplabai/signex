@@ -230,12 +230,13 @@ pub(super) fn take_back_copy(
     .begin(app)
 }
 
-/// Remove `path` (relative to `project_dir`), a font file an add copied whose
-/// project closed meanwhile, on a worker. Written directly: the project's
-/// root is released, and no decision binds a closed project's folder again.
+/// Remove `path` (relative to `project_dir`), a font file an add copied that
+/// no project lists since its own closed, on a worker. Written directly: the
+/// project's root is released, and no decision binds a closed project's
+/// folder again.
 /// Only a file of the project's font folder is removed, never one reached
 /// through a link out of the project; a failure is said in Messages.
-pub(super) fn remove_closed_projects_copy(
+pub(super) fn remove_unlisted_copy(
     project_dir: PathBuf,
     path: String,
     i18n: Arc<I18n>,

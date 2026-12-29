@@ -70,7 +70,8 @@ fn write_into(
     }
     if let Some(clear) = &write.clear {
         let written = files.iter().chain(&zip).map(|placed| &placed.write.key);
-        done.old = old_outputs::find(&held, &folder, &clear.listed, &written.collect())?;
+        done.listed_below = old_outputs::listed_below(&held, &clear.listed);
+        done.old = old_outputs::find(&held, &folder, &done.listed_below, &written.collect())?;
     }
     if let Some(zip) = &zip {
         run.land(&run.hold(&zip.folder)?, zip)?;

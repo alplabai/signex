@@ -6,15 +6,14 @@
 //!   `at` (refused off the grid, as any placement), `width` wide or at its
 //!   first size, and a file from outside the project is copied in when the
 //!   sheet is saved.
-//! - `set_image id=.. field=.. value=.. [document=..]`: one field, as the
-//!   Properties ▸ Image row of the same name sets it.
 //! - `relink_image path=<image> (file=<asset> | id=..) [document=..]`:
 //!   Relink… (every image naming `file`, on every sheet of the project) or
 //!   Replace… (the image `id`), one undo step.
 //! - `show_image_in_folder id=.. [document=..]`: the file's paths; a window
 //!   also shows it in the file manager.
 //!
-//! Each answers with JSON; see docs/CLI.md, "Images".
+//! Each answers with JSON; see docs/CLI.md, "Images". `set_image` is planned
+//! in the core (`state/commands/images.rs`).
 
 use std::collections::HashSet;
 
@@ -110,17 +109,6 @@ pub(super) fn place_graphic(app: &mut Signex, args: &CommandArgs) -> Ran {
             "size": [image.width, image.height],
             "copied_on_save": picked.needs_copy,
         })))
-    })
-}
-
-/// `set_image id=.. field=.. value=.. [document=..]`.
-pub(super) fn set_image(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let id = image_id(args)?;
-        let field = text(args, "field")?;
-        let value = text(args, "value")?;
-        let edit = crate::app::images::edit::parse_image_field(field.trim(), &value)?;
-        app.edit_image(id, &edit).map(CommandOutcome::Answered)
     })
 }
 

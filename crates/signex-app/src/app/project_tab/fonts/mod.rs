@@ -566,8 +566,7 @@ fn discard_unlisted_copy(
         _ => return Task::none(),
     };
     let Some(project) = app.document_state.project_by_id(project_id) else {
-        let i18n = Arc::clone(&app.ui_state.i18n);
-        return store::remove_closed_projects_copy(font.dir.clone(), font.path.clone(), i18n);
+        return remove_closed_projects_copy(app, font);
     };
     // A list that cannot be read may name it: left alone.
     let listed = match listed_font_paths(&project.data) {
@@ -580,6 +579,12 @@ fn discard_unlisted_copy(
     let dir = project.dir().to_path_buf();
     app.fonts_tab(project_id).removals += 1;
     store::take_back_copy(app, project_id, &dir, font, asked_by.clone())
+}
+
+/// Remove `font`'s copy from the folder it was stored in: its project closed.
+fn remove_closed_projects_copy(app: &Signex, font: &StoredFont) -> Task<Message> {
+    let dir = font.dir.clone();
+    store::remove_unlisted_copy(dir, font.path.clone(), Arc::clone(&app.ui_state.i18n))
 }
 
 /// Say in Messages which copy an ended removal left, if it left one.
