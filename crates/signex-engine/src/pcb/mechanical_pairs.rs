@@ -4,8 +4,8 @@
 //! (maintainer, 2026-12-28): one may come from an import with its drawings
 //! on the right layer already. Those with a drawing on a layer whose
 //! partner changes are named instead, so the person can check each and,
-//! if its drawing is on the wrong layer of the pair, move it to the
-//! partner layer: a flip by hand does not repair one, since two flips
+//! if its drawing is on the wrong layer, move it to the other layer of
+//! the pair it had: a flip by hand does not repair one, since two flips
 //! bring it back.
 
 use signex_types::format::parse_pcb_layer;

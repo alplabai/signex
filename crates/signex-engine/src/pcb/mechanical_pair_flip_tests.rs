@@ -237,7 +237,8 @@ fn rev4369_a_layer_that_loses_its_partner_names_the_bottom_part_on_it() {
 }
 
 /// A part named for a pair change is repaired by moving its drawing to the
-/// partner layer, not by flipping it: two flips bring it back.
+/// other layer of the pair it had, not by flipping it: two flips bring it
+/// back.
 #[test]
 fn rev4369_two_flips_bring_a_named_part_back_and_a_moved_drawing_repairs_it() {
     let mut engine = engine_with_bottom_part(&[]);

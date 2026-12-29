@@ -16,6 +16,11 @@ use crate::keymap::AppCommandId;
 
 /// U1 on the top with an outline on Mechanical13 and its silkscreen.
 fn app() -> (Signex, PathBuf, tempfile::TempDir) {
+    app_with_part("U1")
+}
+
+/// The board of `app()` with the part named `reference`.
+fn app_with_part(reference: &str) -> (Signex, PathBuf, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let line = |layer: &str| {
         json!({"graphic_type": "line", "layer": layer, "width": 0.1,
@@ -24,7 +29,7 @@ fn app() -> (Signex, PathBuf, tempfile::TempDir) {
     let board: PcbBoard = serde_json::from_value(json!({
         "uuid": Uuid::from_u128(1),
         "footprints": [{
-            "uuid": Uuid::from_u128(0x10), "reference": "U1",
+            "uuid": Uuid::from_u128(0x10), "reference": reference,
             "position": {"x": 5.0, "y": 5.0}, "layer": "TopCopper",
             "pads": [{"uuid": Uuid::from_u128(0x11), "number": "1", "pad_type": "smd",
                       "shape": "rect", "position": {"x": 0.0, "y": 0.0},
@@ -190,8 +195,8 @@ fn a_layer_already_paired_or_a_pair_of_one_layer_is_refused_with_nothing_changed
 }
 
 /// The answer names a bottom part left with a drawing on the new pair, so
-/// its drawing can be moved to the partner layer; a pair on layers it has
-/// no drawing on names nothing.
+/// its drawing can be moved to the other layer of the pair; a pair on
+/// layers it has no drawing on names nothing.
 #[test]
 fn the_answer_names_a_bottom_part_left_on_the_new_pair() {
     let (mut app, path, _dir) = app();
@@ -219,11 +224,13 @@ fn the_answer_names_a_bottom_part_left_on_the_new_pair() {
 }
 
 /// Review of #4369: the bottom parts left alone are named in one Messages
-/// line too, with the repair, not only in the command's answer.
+/// line too, with the repair, not only in the command's answer. The ring is
+/// shared by tests running at the same time, so only lines naming this test's
+/// part count.
 #[test]
 fn rev4369_the_bottom_parts_left_are_named_in_one_messages_line() {
     let _ = crate::diagnostics::init_logging();
-    let (mut app, path, _dir) = app();
+    let (mut app, path, _dir) = app_with_part("U4369");
     let document = format!("document={}", path.display());
     let side = format!("id={}", Uuid::from_u128(0x10));
     let _ = headless(
@@ -240,10 +247,11 @@ fn rev4369_the_bottom_parts_left_are_named_in_one_messages_line() {
     let lines: Vec<String> = (crate::diagnostics::entries_since(since).entries.iter())
         .map(|entry| entry.message.clone())
         .filter(|line| line.contains("Mechanical layer pairs changed"))
+        .filter(|line| line.contains("U4369"))
         .collect();
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
-        lines[0].contains("U1") && lines[0].contains("wrong layer of the pair"),
+        lines[0].contains("other layer of the pair it had"),
         "{lines:?}"
     );
 }

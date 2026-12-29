@@ -415,6 +415,24 @@ mod tests {
         )
     }
 
+    /// A square with a spike walked out into empty space and back: the
+    /// spike encloses nothing. The old code kept every edge of the ring, so
+    /// the spike's edges met and came near pads the pieces never print.
+    fn spiked(radius: i64) -> Shape {
+        walked(
+            &[
+                (4, 0, 7),
+                (11, 0, 7),
+                (4, 0, 4),
+                (4, 4, 8),
+                (-4, 4, 8),
+                (-4, -4, 8),
+                (4, -4, 4),
+            ],
+            radius,
+        )
+    }
+
     /// A ring that crosses itself at the origin (a bowtie).
     fn bowtie(radius: i64) -> Shape {
         walked(
@@ -462,16 +480,18 @@ mod tests {
     /// the edges of the area it encloses. Each gap, overlap and nearest pair
     /// it gives is the one the convex pieces of the printed area give: for
     /// a plain ring, a ring with a hole opened by a bridge and two islands
-    /// joined by a bridge that encloses nothing (the ring's own pieces),
-    /// and a ring that crosses itself (the pieces of the two areas it
-    /// encloses; ear clipping the crossing ring itself covers another
-    /// area), at radius 0 and grown.
+    /// joined by a bridge that encloses nothing (the ring's own pieces), a
+    /// square with a spike that encloses nothing, and a ring that crosses
+    /// itself (the pieces of the two areas it encloses; ear clipping the
+    /// crossing ring itself covers another area), at radius 0 and grown.
+    /// Some pads lie wholly inside, met by no edge, so the area is asked.
     #[test]
     fn rev4369_a_large_polygon_measured_by_its_edges_matches_its_convex_pieces() {
-        let polygons: [(&str, PolygonOfRadius); 4] = [
+        let polygons: [(&str, PolygonOfRadius); 5] = [
             ("star", |radius| star(40, radius)),
             ("keyhole", keyhole),
             ("islands", islands),
+            ("spiked", spiked),
             ("bowtie", bowtie),
         ];
         for (name, polygon) in polygons {
@@ -482,10 +502,10 @@ mod tests {
                 } else {
                     vec![polygon.clone()]
                 };
-                let (meets, near) = matches_its_pieces(polygon, &printed);
+                let (meets, inside, near) = matches_its_pieces(polygon, &printed);
                 assert!(
-                    meets > 5 && near > 5,
-                    "{name} r={radius}: the fixture covers both: {meets} {near}"
+                    meets > 5 && inside > 5 && near > 5,
+                    "{name} r={radius}: the fixture covers all: {meets} {inside} {near}"
                 );
             }
         }
@@ -508,14 +528,15 @@ mod tests {
     }
 
     /// Measures `polygon` against every pad by its edges and by the convex
-    /// pieces of `printed`, which must agree; how many pads it meets and
-    /// how many it comes near.
-    fn matches_its_pieces(polygon: Shape, printed: &[Shape]) -> (usize, usize) {
+    /// pieces of `printed`, which must agree; how many pads it meets, how
+    /// many of those lie wholly inside (met by no edge) and how many it
+    /// comes near.
+    fn matches_its_pieces(polygon: Shape, printed: &[Shape]) -> (usize, usize, usize) {
         let mut shapes = vec![polygon];
         shapes.extend(pads_round_the_star());
         let measured = CutShapes::new(&shapes);
         assert!(matches!(measured.cut(0), Measured::Outline { .. }));
-        let (mut meets, mut near) = (0, 0);
+        let (mut meets, mut inside, mut near) = (0, 0, 0);
         for j in 1..shapes.len() {
             let (polygon, pad) = (&shapes[0], &shapes[j]);
             let limit = 500_000;
@@ -536,9 +557,12 @@ mod tests {
                     assert_eq!(at, pieces.midpoint(), "{pad:?}");
                 }
             }
+            let pad_cut = CutShape::new(pad);
+            let by_an_edge = (measured.cut(0).parts().iter()).any(|edge| edge.overlaps(&pad_cut));
             meets += usize::from(overlaps);
+            inside += usize::from(overlaps && !by_an_edge);
             near += usize::from(by_edges.is_some_and(|(gap, _)| gap > 0));
         }
-        (meets, near)
+        (meets, inside, near)
     }
 }

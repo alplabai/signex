@@ -169,7 +169,7 @@ pcb-board-grid-new-name = Grid { $number }
 pcb-board-options-undo = Board options
 # A change of the mechanical layer pairs left bottom parts with a drawing on
 # a layer whose partner changed (#4331); $parts lists their designators.
-pcb-board-mechanical-pairs-left = Mechanical layer pairs changed; these bottom parts keep a drawing on a layer whose partner changed: { $parts }. Check each: if its drawing is on the wrong layer of the pair, move it to the partner layer.
+pcb-board-mechanical-pairs-left = Mechanical layer pairs changed; these bottom parts keep a drawing on a layer whose partner changed: { $parts }. Check each: if its drawing is on the wrong layer, move it to the other layer of the pair it had.
 # The undo step of a layout plan change (#2942).
 pcb-board-layout-plan-undo = Layout plan
 # $why says why a board option was not changed.
