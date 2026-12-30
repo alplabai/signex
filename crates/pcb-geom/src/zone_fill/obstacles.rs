@@ -1,9 +1,10 @@
 //! What a pour's fill keeps clear of (#2216): other nets' copper on its
 //! layer grown by the clearance (drawings and strings on copper, of no net,
 //! included: #2883; footprints' copper drawings, of their pad's net:
-//! #2912), keepouts and pour cutouts (#2871), and the fills of
-//! other nets' pours filled before it, the pockets that cut into its
-//! layer (#3206), and the drills of unplated holes with no copper (#4416).
+//! #2912), keepouts grown by the clearance too (#4419), pour cutouts as
+//! drawn (#2871), the fills of other nets' pours filled before it, the
+//! pockets that cut into its layer (#3206), and the drills of unplated
+//! holes with no copper (#4416).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -296,8 +297,9 @@ impl Obstacles<'_> {
         self.grown_areas(&areas, out);
     }
 
-    /// Keepout zones and pour cutouts (#2871) on the pour's layer, as they
-    /// are, and solid copper zones of other nets grown by the clearance.
+    /// Keepout zones on the pour's layer grown by the clearance (#4419),
+    /// pour cutouts (#2871) as they are, and solid copper zones of other
+    /// nets grown by the clearance.
     /// Other pours are cleared through their fills ([`Self::earlier_fills`]).
     fn zones(&self, out: &mut Vec<Polygon>) {
         for other in &self.board.zones {
@@ -314,10 +316,12 @@ impl Obstacles<'_> {
             if let Some(keepout) = other.as_keepout() {
                 // #4345: the area the keepout holds, its holes open, so the
                 // pour fills a keepout's hole (Caner, "a hole is a hole").
+                // #4419: grown by the clearance, as other copper is, so the
+                // copper keeps that gap from the keepout, its holes too.
                 if self.keeps_out(&keepout.layers)
                     && let Some(pieces) = zone_area_pieces(other)
                 {
-                    out.extend(pieces);
+                    self.grown_areas(&pieces, out);
                 }
                 continue;
             }
@@ -351,7 +355,8 @@ impl Obstacles<'_> {
         }
     }
 
-    /// Board-sketch keepouts that forbid copper or pours on the layer.
+    /// Board-sketch keepouts that forbid copper or pours on the layer, grown
+    /// by the clearance (#4419). One that forbids neither keeps nothing out.
     fn sketch_keepouts(&self, out: &mut Vec<Polygon>) {
         let Some(sketch) = &self.board.sketch else {
             return;
@@ -362,7 +367,7 @@ impl Obstacles<'_> {
                 && self.keeps_out(&keepout.layers)
                 && let Some(area) = ring_nm(&keepout.boundary).filter(|r| r.len() >= 3)
             {
-                out.push(Polygon::new(area, Vec::new()));
+                self.grown_areas(&[Polygon::new(area, Vec::new())], out);
             }
         }
     }
