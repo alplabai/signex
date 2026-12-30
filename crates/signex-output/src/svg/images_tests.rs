@@ -116,6 +116,31 @@ fn a_missing_file_prints_an_empty_box_with_only_its_border() {
     assert_eq!(bordered.elements.len(), plain.elements.len() + 1);
 }
 
+/// #4423: a border with its own width and colour prints in them: one red
+/// line, twice as wide at 2 mm as at 1 mm, whatever the page's scale.
+#[test]
+fn a_border_prints_in_its_own_width_and_colour() {
+    let bytes = png();
+    let red_width = |mm: f64| {
+        let mut own = image("assets/images/gone.png", &bytes, true);
+        own.border_width_mm = Some(mm);
+        own.border_color = Some(signex_types::theme::Color::new(255, 0, 0, 255));
+        let ctx = page(&snapshot(own), &PdfOptions::default());
+        let red: Vec<f32> = (ctx.elements.iter())
+            .filter_map(|e| match e {
+                SvgElement::Path { style, .. } if style.stroke_rgb == Some((1.0, 0.0, 0.0)) => {
+                    Some(style.stroke_width)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(red.len(), 1, "one red border line");
+        red[0]
+    };
+    let (one, two) = (red_width(1.0), red_width(2.0));
+    assert!(one > 0.0 && (two / one - 2.0).abs() < 1e-4, "{one} {two}");
+}
+
 #[test]
 fn an_svg_picture_is_drawn_as_vector_paths() {
     let snapshot = snapshot(image("assets/images/logo.svg", SVG, false));

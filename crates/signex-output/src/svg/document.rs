@@ -148,6 +148,13 @@ impl SvgRenderContext {
             opts,
             palette,
         );
+        super::directives::push_blanket_fills(
+            &mut elements,
+            &sheet.schematic,
+            &xform,
+            palette,
+            opts,
+        );
         // The parts not fitted in the printed variant: in the Not-fitted
         // parts layer (#2610), and greyed and crossed out (#1294).
         let not_fitted = super::not_fitted::not_fitted_on_page(sheet, opts, eval_inputs);

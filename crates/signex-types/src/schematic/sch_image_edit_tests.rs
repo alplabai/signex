@@ -82,6 +82,37 @@ fn a_size_out_of_range_or_a_bad_value_is_refused_and_an_unchanged_one_is_none() 
     assert_eq!(img.with_edit(&ImageEdit::Border(false)), Ok(None));
 }
 
+/// #4423: a border width and colour of the image's own are stored and
+/// cleared; a width outside 0 to 10 mm, or not finite, is refused.
+#[test]
+fn a_border_width_and_colour_are_stored_and_a_bad_width_is_refused() {
+    let wide = edited(ImageEdit::BorderWidth(Some(0.75)));
+    assert_eq!(wide.border_width_mm, Some(0.75));
+    assert_eq!(wide.border_width_or(0.2), 0.75);
+    assert_eq!(
+        wide.with_edit(&ImageEdit::BorderWidth(None))
+            .unwrap()
+            .unwrap()
+            .border_width_mm,
+        None
+    );
+    let red = crate::theme::Color::new(255, 0, 0, 255);
+    assert_eq!(
+        edited(ImageEdit::BorderColor(Some(red))).border_color,
+        Some(red)
+    );
+    let img = image();
+    assert_eq!(img.border_width_or(0.2), 0.2);
+    for bad in [0.0, -1.0, 10.5, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            img.with_edit(&ImageEdit::BorderWidth(Some(bad))),
+            Err(ImageEditRefusal::BadBorderWidth),
+            "{bad}"
+        );
+    }
+    assert_eq!(img.with_edit(&ImageEdit::BorderColor(None)), Ok(None));
+}
+
 #[test]
 fn opacity_border_and_bounds_are_stored() {
     assert_eq!(edited(ImageEdit::Opacity(40)).opacity, 40);

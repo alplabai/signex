@@ -134,10 +134,18 @@ pub(super) fn is_see_through(note: &TextNote) -> bool {
 /// `color` laid over `paper` by its alpha: what a see-through fill looks
 /// like on the page where nothing else is under it.
 fn over_paper(color: &Color, paper: Rgb) -> Rgb {
-    let alpha = f32::from(color.a) / 255.0;
-    let (r, g, b) = rgb(color);
+    rgb_over_paper(rgb(color), f32::from(color.a) / 255.0, paper)
+}
+
+/// `own` at `alpha` (0 to 1) laid over `paper`, as one opaque colour: the
+/// page shows no alpha, so a see-through look is printed pre-mixed.
+pub(super) fn rgb_over_paper(own: Rgb, alpha: f32, paper: Rgb) -> Rgb {
     let mix = |own: f32, page: f32| own * alpha + page * (1.0 - alpha);
-    (mix(r, paper.0), mix(g, paper.1), mix(b, paper.2))
+    (
+        mix(own.0, paper.0),
+        mix(own.1, paper.1),
+        mix(own.2, paper.2),
+    )
 }
 
 /// How far a plain note's box reaches past its text, in mm.

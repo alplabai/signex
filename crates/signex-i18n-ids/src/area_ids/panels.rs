@@ -471,6 +471,9 @@ define_ids! {
     PANELS_BLANKET_POUR = "panels-blanket-pour";
     PANELS_BLANKET_POUR_NORMAL = "panels-blanket-pour-normal";
     PANELS_BLANKET_POUR_KEEP_SHORT = "panels-blanket-pour-keep-short";
+    PANELS_BLANKET_FILL = "panels-blanket-fill";
+    PANELS_BLANKET_FILL_NONE = "panels-blanket-fill-none";
+    PANELS_BLANKET_LINE_STYLE = "panels-blanket-line-style";
     PANELS_BLANKET_NETS = "panels-blanket-nets";
     PANELS_BLANKET_EDGE_ONLY = "panels-blanket-edge-only";
     PANELS_BLANKET_EDGE_INCLUDED = "panels-blanket-edge-included";

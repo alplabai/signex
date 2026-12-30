@@ -1,5 +1,6 @@
 //! A rich text note's own rows in Properties (#1114, mockup row 203): Edit…
-//! beside its Text, and the Frame (None / Border / Filled, Border width with
+//! beside its Text, and the Frame (None / Border / Filled / Sticky, #4423;
+//! Border width with
 //! Auto, Padding) and Size (Fit text / Fixed width / Fixed box, Width,
 //! Height) sections after the row 47 sections. A pick is one edit; a typed
 //! length commits on Enter. A locked note's rows are read-only.
@@ -101,6 +102,10 @@ pub(super) fn push_sections<'a>(
                 (
                     NoteFrame::Filled,
                     t!(i18n, ids::PROPERTIES_NOTE_FRAME_FILLED),
+                ),
+                (
+                    NoteFrame::Sticky,
+                    t!(i18n, ids::PROPERTIES_NOTE_FRAME_STICKY),
                 ),
             ];
             Column::new()

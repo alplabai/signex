@@ -98,6 +98,43 @@ fn set_image_refuses_a_bad_field_value_or_id() {
     );
 }
 
+/// #4423: the border's own width and colour are set, answered and cleared
+/// by `set_image` and by the Properties rows; a width past 10 mm is refused.
+#[test]
+fn the_border_width_and_colour_are_set_by_command_and_by_the_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_image(dir.path());
+    let answer = answered(set(&mut app, &id, "border_width", "0.5"));
+    assert_eq!(answer["border_width_mm"], 0.5);
+    let answer = answered(set(&mut app, &id, "border_color", "#ff0000"));
+    assert_eq!(answer["border_color"], "#ff0000ff");
+    assert!(refusal(set(&mut app, &id, "border_width", "11")).contains("at most 10 mm"));
+    assert!(refusal(set(&mut app, &id, "border_color", "red")).contains("#rrggbb"));
+    let answer = answered(set(&mut app, &id, "border_width", "default"));
+    assert!(answer["border_width_mm"].is_null());
+    undo(&mut app);
+    assert_eq!(images(&app)[0].border_width_mm, Some(0.5), "one undo step");
+
+    select_image(&mut app);
+    panel(
+        &mut app,
+        super::ImagePanelMsg::FieldTyped(ImagePanelField::BorderWidth, "1.2".into()),
+    );
+    panel(
+        &mut app,
+        super::ImagePanelMsg::FieldSubmitted(ImagePanelField::BorderWidth),
+    );
+    assert_eq!(images(&app)[0].border_width_mm, Some(1.2));
+    panel(
+        &mut app,
+        super::ImagePanelMsg::BorderColorPicked(Some([0, 0, 255, 255])),
+    );
+    let blue = signex_types::theme::Color::new(0, 0, 255, 255);
+    assert_eq!(images(&app)[0].border_color, Some(blue));
+    panel(&mut app, super::ImagePanelMsg::BorderColorPicked(None));
+    assert_eq!(images(&app)[0].border_color, None, "Default clears it");
+}
+
 #[test]
 fn the_properties_rows_edit_the_selected_image_on_enter() {
     let dir = tempfile::tempdir().unwrap();

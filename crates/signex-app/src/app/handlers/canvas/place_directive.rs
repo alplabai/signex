@@ -224,6 +224,26 @@ impl Signex {
         edit_directive_color(self, id, color)
     }
 
+    /// The see-through fill of Net Blanket `id`, picked in its Properties
+    /// (#4423), `None` for no fill: one undo step.
+    pub(crate) fn edit_blanket_fill(
+        &mut self,
+        id: uuid::Uuid,
+        fill: Option<signex_types::theme::Color>,
+    ) {
+        edit_blanket_fill(self, id, fill)
+    }
+
+    /// The outline line style of Net Blanket `id`, picked in its Properties
+    /// (#4423): one undo step.
+    pub(crate) fn edit_blanket_line_style(
+        &mut self,
+        id: uuid::Uuid,
+        style: signex_types::net_class::NetLineStyle,
+    ) {
+        edit_blanket_line_style(self, id, style)
+    }
+
     /// The way the flag of Net Parameters directive `id` points, picked in
     /// its Properties (#4358): one undo step.
     pub(crate) fn edit_directive_direction(
@@ -378,6 +398,18 @@ fn edit_directive_color(
     color: Option<signex_types::theme::Color>,
 ) {
     edit_directive_look(app, id, |d| d.set_color(color));
+}
+
+fn edit_blanket_fill(app: &mut Signex, id: uuid::Uuid, fill: Option<signex_types::theme::Color>) {
+    edit_directive_look(app, id, |d| d.set_region_fill(fill));
+}
+
+fn edit_blanket_line_style(
+    app: &mut Signex,
+    id: uuid::Uuid,
+    style: signex_types::net_class::NetLineStyle,
+) {
+    edit_directive_look(app, id, |d| d.set_region_line_style(Some(style)));
 }
 
 fn edit_directive_direction(

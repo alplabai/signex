@@ -29,6 +29,9 @@ fn blanket(class: Option<&str>) -> SchDirective {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 
@@ -117,6 +120,46 @@ fn a_classed_blanket_prints_its_outline_and_its_flag_in_the_directive_colour() {
     }
     // A dashed outline: more marks than its four edges, plus the flag box.
     assert!(strokes(&out) > 8, "{}", strokes(&out));
+}
+
+/// #4423: a blanket with its own look prints its outline solid in its
+/// colour, and its fill at the back mixed into the paper; black and white
+/// prints no fill.
+#[test]
+fn a_blanket_look_prints_its_colour_solid_line_and_mixed_fill() {
+    use signex_types::net_class::NetLineStyle::Solid;
+    let mut directive = blanket(None);
+    directive.set_color(Some(signex_types::theme::Color::new(255, 0, 0, 255)));
+    directive.set_region_fill(Some(signex_types::theme::Color::new(0, 0, 255, 255)));
+    directive.set_region_line_style(Some(Solid));
+    let s = sheet(vec![directive]);
+    let out = drawn(&s, &PdfOptions::default());
+    assert_eq!(strokes(&out), 4, "a solid outline is its four edges");
+    let SvgElement::Path { style, .. } = &out[0] else {
+        panic!("the outline is a path");
+    };
+    assert_eq!(style.stroke_rgb, Some((1.0, 0.0, 0.0)));
+
+    let palette = SchematicPalette::classic();
+    let mut fills = Vec::new();
+    push_blanket_fills(&mut fills, &s, &xform(), &palette, &PdfOptions::default());
+    assert_eq!(fills.len(), 1);
+    let SvgElement::Path { style, .. } = &fills[0] else {
+        panic!("the fill is a path");
+    };
+    let fill = style.fill_rgb.expect("filled");
+    let alpha = 125.0 / 255.0;
+    let want = palette.paper.2 * (1.0 - alpha) + alpha;
+    assert!((fill.2 - want).abs() < 1e-4, "{fill:?}");
+    assert_eq!(style.stroke_rgb, None);
+
+    let mono = PdfOptions {
+        colour_mode: crate::pdf::ColourMode::BlackAndWhite,
+        ..PdfOptions::default()
+    };
+    let mut fills = Vec::new();
+    push_blanket_fills(&mut fills, &s, &xform(), &palette, &mono);
+    assert!(fills.is_empty());
 }
 
 /// #4358: a flag with its own colour prints in it, strokes and text alike.

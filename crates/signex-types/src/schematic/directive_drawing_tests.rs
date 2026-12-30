@@ -41,6 +41,9 @@ fn blanket(display: DirectiveDisplay, class: Option<&str>) -> SchDirective {
         include_edge_nets: false,
         board_pour: None,
         display,
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 

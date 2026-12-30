@@ -1,6 +1,7 @@
 //! Schematic directives on paper (#2656, #3397), drawn as on the canvas in
 //! their own colour or else the directive colour (`no_connect`, #4358): a
-//! Net Blanket as a dashed outline, a
+//! Net Blanket as a dashed outline or in its own line style, over its own
+//! fill at the back (#4423), a
 //! Compile Mask as a dotted one, and a Net Parameters directive, a
 //! Differential Pair and a Net Blanket's class label in their own Display
 //! style (Box, Tag or Glyph only), each kind behind its own export option.
@@ -84,10 +85,7 @@ pub(super) fn push_directives(
         };
         let mut commands = Vec::new();
         if let Some(r) = directive.region() {
-            let line = match directive {
-                SchDirective::CompileMask { .. } => NetLineStyle::Dotted,
-                _ => NetLineStyle::Dashed,
-            };
+            let line = directive.region_line_style();
             for (a, b) in edges(&r) {
                 push_marks(&mut commands, xform, a, b, line, style.stroke_width);
             }
@@ -141,6 +139,39 @@ pub(super) fn push_directives(
                 text: line.text.clone(),
             });
         }
+    }
+}
+
+/// Append the see-through fill of every Net Blanket the options draw that
+/// has one (#4423), mixed into the paper since the page has no alpha. They
+/// go at the back, under the circuit, so what a blanket covers still
+/// prints; a black-and-white page prints none.
+pub(super) fn push_blanket_fills(
+    elements: &mut Vec<SvgElement>,
+    sheet: &SchematicSheet,
+    xform: &PageTransform,
+    palette: &SchematicPalette,
+    opts: &PdfOptions,
+) {
+    if opts.colour_mode == crate::pdf::ColourMode::BlackAndWhite {
+        return;
+    }
+    for directive in sheet.directives.iter().filter(|d| is_drawn(d, opts)) {
+        let (Some(fill), Some(r)) = (directive.region_fill_shown(), directive.region()) else {
+            continue;
+        };
+        let alpha = f32::from(fill.a) / 255.0;
+        let fill_rgb = super::note_style::rgb_over_paper(rgb(fill), alpha, palette.paper);
+        let [a, b, c, d] = edges(&r).map(|(from, _)| from);
+        elements.push(SvgElement::Path {
+            commands: closed(xform, &[a, b, c, d]),
+            style: SvgStyle {
+                stroke_alpha: 1.0,
+                stroke_rgb: None,
+                fill_rgb: Some(fill_rgb),
+                stroke_width: 0.0,
+            },
+        });
     }
 }
 

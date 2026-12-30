@@ -1255,7 +1255,7 @@ act on a note of the sheet in view. Rules:
 `docs/architecture/snxsch-note-format.md`.
 
 ```
-set_text_note_frame id=<uuid> frame=none|border|filled [border=<mm>|auto] [padding=<mm>] [document=..]
+set_text_note_frame id=<uuid> frame=none|border|filled|sticky [border=<mm>|auto] [padding=<mm>] [document=..]
 set_text_note_size id=<uuid> sizing=fit_text|fixed_width|fixed_box [width=<mm>] [height=<mm>] [document=..]
 apply_rich_note_edit id=<uuid> source=.. [document=..]
 edit_rich_note id=<uuid> [line=<n>] [column=<n>]
@@ -1727,7 +1727,8 @@ list_image_assets document=<sheet>
 ```
 
 `set_image` sets one field of a placed image (`width`, `height`, `scale`,
-`keep_aspect`, `opacity`, `border`, `placement`, `bounds`), as its
+`keep_aspect`, `opacity`, `border`, `border_width`, `border_color`,
+`placement`, `bounds`), as its
 Properties ▸ Image row does, one undo step; it answers with the image.
 `relink_image` points every image naming `file`, on every sheet of the
 project, at the new file (Relink…), or the one image `id` (Replace…), one

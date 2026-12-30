@@ -28,6 +28,8 @@ pub enum ImagePanelMsg {
     FieldSubmitted(ImagePanelField),
     KeepAspectToggled(bool),
     BorderPicked(bool),
+    /// A colour picked for the border, `None` for Default (#4423).
+    BorderColorPicked(Option<[u8; 4]>),
     PlacementPicked(DrawingPlacement),
     ResetToFileSizePressed,
     ReplacePressed,
@@ -43,6 +45,7 @@ fn field_edit(field: ImagePanelField, text: &str) -> Result<ImageFieldEdit, Stri
         ImagePanelField::Width => "width",
         ImagePanelField::Height => "height",
         ImagePanelField::Opacity => "opacity",
+        ImagePanelField::BorderWidth => "border_width",
     };
     super::edit::parse_image_field(key, text)
 }
@@ -179,6 +182,11 @@ fn handle_image_panel(app: &mut Signex, msg: ImagePanelMsg) -> Task<Message> {
         }
         ImagePanelMsg::BorderPicked(on) => {
             app.panel_image_edit(id, ImageFieldEdit::Image(ImageEdit::Border(on)));
+        }
+        ImagePanelMsg::BorderColorPicked(rgba) => {
+            app.document_view.panel_ctx.wire_color_picker = crate::panels::WireColorPicker::Closed;
+            let color = rgba.map(|[r, g, b, a]| signex_types::theme::Color::new(r, g, b, a));
+            app.panel_image_edit(id, ImageFieldEdit::Image(ImageEdit::BorderColor(color)));
         }
         ImagePanelMsg::PlacementPicked(placement) => {
             app.panel_image_edit(id, ImageFieldEdit::Placement(placement));

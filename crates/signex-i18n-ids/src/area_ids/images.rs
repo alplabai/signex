@@ -88,6 +88,9 @@ define_ids! {
     IMAGES_PANEL_BORDER = "images-panel-border";
     IMAGES_PANEL_BORDER_NONE = "images-panel-border-none";
     IMAGES_PANEL_BORDER_LINE = "images-panel-border-line";
+    IMAGES_PANEL_BORDER_WIDTH = "images-panel-border-width";
+    IMAGES_PANEL_MM = "images-panel-mm";
+    IMAGES_PANEL_BORDER_COLOR = "images-panel-border-color";
     IMAGES_EDIT_REFUSED = "images-edit-refused";
     IMAGES_RELINK_TITLE = "images-relink-title";
     IMAGES_RELINKED = "images-relinked";

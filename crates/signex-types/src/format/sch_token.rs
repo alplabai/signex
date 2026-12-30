@@ -2,7 +2,7 @@
 //! (`docs/FORMAT_VERSIONS.md`).
 
 use crate::format_version::{FormatVersion, MissingToken, NewerMinor};
-use crate::schematic::{SchDirective, SchDrawing, SchematicSheet};
+use crate::schematic::{NoteFrame, SchDirective, SchDrawing, SchematicSheet};
 
 /// The `.snxsch` token a sheet without No-ERC rule lists writes; the policy
 /// is [`SNXSCH_VERSION`] (`docs/FORMAT_VERSIONS.md`). 1.1 (#2209):
@@ -137,10 +137,21 @@ pub const SNXSCH_FORMAT_SYMBOL_IMAGES: &str = "snxsch/1.16";
 /// token, byte for byte.
 pub const SNXSCH_FORMAT_NOTE_STYLE: &str = "snxsch/1.17";
 
+/// Written while a rich note has the sticky frame (`frame = "sticky"`), an
+/// image has a border width or colour of its own (`border_width_mm`,
+/// `border_color`) or a Net Blanket has a colour, a fill or a line style
+/// (`color`, `fill`, `line_style`, #4423), refs-only or embedding, whatever
+/// else the sheet holds (1.21 is 1.17 plus those looks; 1.18 to 1.20 are
+/// taken by the text styles of #4394). A build that reads up to 1.20 drops
+/// the blanket keys on save and draws the note without its frame, so it
+/// opens 1.21 read-only. A sheet that sets none keeps its token, byte for
+/// byte. The final number is set at merge.
+pub const SNXSCH_FORMAT_SCH_LOOKS: &str = "snxsch/1.21";
+
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_NOTE_STYLE,
+    current: SNXSCH_FORMAT_SCH_LOOKS,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
@@ -160,6 +171,7 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_DIRECTIVE_LOOK,
         SNXSCH_FORMAT_SYMBOL_IMAGES,
         SNXSCH_FORMAT_NOTE_STYLE,
+        SNXSCH_FORMAT_SCH_LOOKS,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -237,7 +249,21 @@ fn has_note_style(sheet: &SchematicSheet) -> bool {
         .any(crate::schematic::TextNote::has_own_style)
 }
 
-/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_NOTE_STYLE`] while a
+/// Whether a note, an image or a Net Blanket of `sheet` has a look that
+/// needs [`SNXSCH_FORMAT_SCH_LOOKS`] (#4423).
+fn has_sch_looks(sheet: &SchematicSheet) -> bool {
+    let sticky = (sheet.text_notes.iter()).any(|n| n.rich.frame == NoteFrame::Sticky);
+    let image = sheet.drawings.iter().any(|d| match d {
+        SchDrawing::Image(image) => image.has_own_border_look(),
+        _ => false,
+    });
+    let blanket = (sheet.directives.iter()).any(SchDirective::needs_blanket_look_format);
+    sticky || image || blanket
+}
+
+/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_SCH_LOOKS`] while a
+/// note, an image or a Net Blanket has a look of #4423; else
+/// [`SNXSCH_FORMAT_NOTE_STYLE`] while a
 /// text note has a colour or an author; else an embedding save holding a
 /// symbol picture writes [`SNXSCH_FORMAT_SYMBOL_IMAGES`]; else
 /// [`SNXSCH_FORMAT_DIRECTIVE_LOOK`] while a directive has a flag look of its
@@ -252,7 +278,9 @@ fn has_note_style(sheet: &SchematicSheet) -> bool {
 /// a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an embedding save
 /// writes [`snxsch_token`].
 pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
-    if has_note_style(sheet) {
+    if has_sch_looks(sheet) {
+        SNXSCH_FORMAT_SCH_LOOKS
+    } else if has_note_style(sheet) {
         SNXSCH_FORMAT_NOTE_STYLE
     } else if !refs_only && has_symbol_images(sheet) {
         SNXSCH_FORMAT_SYMBOL_IMAGES
@@ -278,6 +306,8 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 }
 
 /// The token an embedding save of `sheet` writes:
+/// [`SNXSCH_FORMAT_SCH_LOOKS`] when a note, an image or a Net Blanket has a
+/// look of #4423, else
 /// [`SNXSCH_FORMAT_NOTE_STYLE`] when a text note has a colour or an author,
 /// else [`SNXSCH_FORMAT_SYMBOL_IMAGES`] when an embedded body holds a picture,
 /// else [`SNXSCH_FORMAT_DIRECTIVE_LOOK`] when a directive has a flag look of
@@ -301,7 +331,9 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 /// a sheet whose last such object is removed goes back to the lower token. A
 /// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if has_note_style(sheet) {
+    if has_sch_looks(sheet) {
+        SNXSCH_FORMAT_SCH_LOOKS
+    } else if has_note_style(sheet) {
         SNXSCH_FORMAT_NOTE_STYLE
     } else if has_symbol_images(sheet) {
         SNXSCH_FORMAT_SYMBOL_IMAGES

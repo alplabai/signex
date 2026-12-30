@@ -72,8 +72,11 @@ pub(super) fn push_drawing(
         // canvas's image layer (`canvas/draw/images.rs`).
         SchDrawing::Image(i) => {
             if i.border {
-                let base = focus_color(to_iced(&colors.body), focus_set, i.uuid);
-                out.push(box_outline(i.bounds(), base, defaults));
+                // Its own colour and width where it set them (#4423).
+                let ink = i.border_color.as_ref().map_or(&colors.body, |c| c);
+                let base = focus_color(to_iced(ink), focus_set, i.uuid);
+                let width_mm = i.border_width_or(defaults.shape_stroke_mm(0.0));
+                out.push(box_outline(i.bounds(), base, width_mm));
             }
             return;
         }
@@ -164,17 +167,13 @@ pub(super) fn push_drawing(
     }
 }
 
-/// The unfilled outline of the box `(lo, hi)` in `color` and the default
-/// shape stroke: an image's border.
-fn box_outline(
-    (lo, hi): (Point, Point),
-    color: Color,
-    defaults: &signex_types::schematic::SchematicDefaults,
-) -> OrderedItem {
+/// The unfilled outline of the box `(lo, hi)` in `color`, `width_mm` wide:
+/// an image's border.
+fn box_outline((lo, hi): (Point, Point), color: Color, width_mm: f64) -> OrderedItem {
     let look = Look {
         stroke: to_rgba(color),
         fill: CLEAR,
-        width_mm: defaults.shape_stroke_mm(0.0) as f32,
+        width_mm: width_mm as f32,
     };
     let corners = [(lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y)];
     polygon(

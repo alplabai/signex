@@ -57,7 +57,7 @@ the reason the format is:
 
 | Key | Value | Default (not written) |
 |---|---|---|
-| `frame` | `none`, `border` or `filled` | `none` |
+| `frame` | `none`, `border`, `filled` or `sticky` | `none` |
 | `border_mm` | outline width in mm | Auto: the sheet's line width |
 | `padding_mm` | space inside the frame, mm | `0` |
 | `size` | `fit_text`, `fixed_width` or `fixed_box` | `fit_text` |
@@ -70,6 +70,34 @@ A key this build does not know, or a word it does not read, is kept for its
 note and written back in place; a length that is not a finite number at or
 above zero reads as unset. The sections are kept when the note goes back to
 plain, which ignores them (`format::note_layout_tests`).
+
+### Sticky frame
+
+`frame = "sticky"` (#4423) is a Filled frame drawn as a note card: the box's
+lower-right corner is cut at 45 degrees, 2.54 mm along each edge (never more
+than the box's shorter edge), the cut corner is drawn turned up over the text
+as a small triangle (the fold), and a soft shadow sits 0.508 mm right of and
+below the body. The canvas, the SVG and the PDF draw it from one geometry
+(`signex_notebook::note::PlacedNote::sticky_body`, `sticky_fold`,
+`sticky_shadow`) and one set of tints (`StickyTints`), in this order: the
+shadow, the body, the text, the fold.
+
+The body is filled and outlined as a Filled frame is: the note's own fill and
+border colour where set, else the paper tone and the theme's note colour. The
+tints come from those two colours and the paper, per channel in 0 to 255:
+`shade(a, b, s)` is the lower of `a` and `b` plus `s` of the step between
+them, rounded, and `fade(p, c, paper)` moves `c` `p` percent of the way to
+the paper, truncated.
+
+| Piece | Fill | Line |
+|---|---|---|
+| Fold | `fade(75, shade(fill, black, 0.8), paper)` | `fade(75, shade(line, black, 0.2), paper)` |
+| Shadow | `fade(85, shade(fill, black, 0.2), paper)` | as the fold's line |
+
+The shadow is drawn at 125 of 255 opacity; a page has no opacity, so the SVG
+and the PDF print it already mixed into the paper.
+
+A sheet with a sticky note writes `snxsch/1.21` (`docs/FORMAT_VERSIONS.md`).
 
 ## Colours and author
 

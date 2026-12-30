@@ -181,6 +181,7 @@ pub fn build_renderer_snapshot(
         directives::DirectiveOut {
             wires: &mut wires,
             line_styles: &mut wire_line_styles,
+            polygons: &mut polygons,
             top_polygons: &mut top_polygons,
             texts: &mut parameter_texts,
         },

@@ -130,6 +130,10 @@ images-panel-placement = Placement
 images-panel-border = Border
 images-panel-border-none = None
 images-panel-border-line = Line
+# The border's own line width; an empty box draws at the sheet's line width.
+images-panel-border-width = Border width
+images-panel-mm = mm
+images-panel-border-color = Border color
 # { $reason } says why.
 images-edit-refused = The image was not changed: { $reason }
 

@@ -7,6 +7,7 @@
 
 use signex_notebook::note::{
     NoteCompiler, NoteDrawing, NoteInput, NotePaint, NotePathOp, NoteShapeKind, PlacedNote,
+    STICKY_SHADOW_ALPHA, StickyTints,
 };
 use signex_types::schematic::{NoteFrame, SchematicDefaults, TextNote};
 
@@ -77,24 +78,47 @@ pub(super) fn drawing_elements(
     let frame_rgb = super::note_style::frame_ink(note, ink);
     let ink = super::note_style::text_ink(note, ink);
     let framed = note.rich.frame != NoteFrame::None;
+    let sticky = note.rich.frame == NoteFrame::Sticky;
     let fill = match note.fill {
         Some(_) => super::note_style::own_fill(note, mode, paper),
-        None => (note.rich.frame == NoteFrame::Filled).then_some(paper),
+        None => note.rich.frame.fills().then_some(paper),
     };
     let see_through = super::note_style::is_see_through(note);
+    let border = note
+        .rich
+        .border_mm
+        .unwrap_or_else(|| defaults.shape_stroke_mm(0.0));
+    let width = (border * xform.mm_to_unit) as f32;
+    // A sticky note's tints (#4423), from what its body is filled in.
+    let tints = sticky.then(|| {
+        let rgb = |c: (f32, f32, f32)| [c.0, c.1, c.2];
+        StickyTints::of(rgb(fill.unwrap_or(paper)), rgb(frame_rgb), rgb(paper))
+    });
     if framed || note.fill.is_some() || note.border_color.is_some() {
-        let border = note
-            .rich
-            .border_mm
-            .unwrap_or_else(|| defaults.shape_stroke_mm(0.0));
-        let corners = placed.corners();
-        let mut commands = vec![SvgPathCommand::MoveTo(point(corners[0]))];
-        commands.extend(
-            corners[1..]
-                .iter()
-                .map(|c| SvgPathCommand::LineTo(point(*c))),
-        );
-        commands.push(SvgPathCommand::Close);
+        let outline = if sticky {
+            placed.sticky_body().to_vec()
+        } else {
+            placed.corners().to_vec()
+        };
+        let commands = closed(&outline, point);
+        if let Some(tints) = tints {
+            // The shadow is see-through; the page prints it mixed into the
+            // paper it falls on.
+            let over_paper = |c: [f32; 3]| {
+                let (r, g, b) = super::note_style::rgb_over_paper(
+                    (c[0], c[1], c[2]),
+                    STICKY_SHADOW_ALPHA,
+                    paper,
+                );
+                [r, g, b]
+            };
+            out.push(sticky_piece(
+                closed(&placed.sticky_shadow(), point),
+                over_paper(tints.shadow_fill),
+                over_paper(tints.shadow_stroke),
+                width,
+            ));
+        }
         if see_through {
             back = fill.map(|fill_rgb| SvgElement::Path {
                 commands: commands.clone(),
@@ -115,7 +139,7 @@ pub(super) fn drawing_elements(
                     stroke_alpha: 1.0,
                     stroke_rgb,
                     fill_rgb,
-                    stroke_width: (border * xform.mm_to_unit) as f32,
+                    stroke_width: width,
                 },
             });
         }
@@ -149,7 +173,48 @@ pub(super) fn drawing_elements(
         };
         out.push(SvgElement::Path { commands, style });
     }
+    if let Some(tints) = tints {
+        // The fold goes over the text, as a turned-up corner does.
+        out.push(sticky_piece(
+            closed(&placed.sticky_fold(), point),
+            tints.fold_fill,
+            tints.fold_stroke,
+            width,
+        ));
+    }
     RichPrint { back, front: out }
+}
+
+/// The closed outline through `points`, each mapped by `point`.
+fn closed(points: &[[f64; 2]], point: impl Fn([f64; 2]) -> SvgPoint) -> Vec<SvgPathCommand> {
+    let mut commands = Vec::with_capacity(points.len() + 1);
+    for (i, p) in points.iter().enumerate() {
+        commands.push(if i == 0 {
+            SvgPathCommand::MoveTo(point(*p))
+        } else {
+            SvgPathCommand::LineTo(point(*p))
+        });
+    }
+    commands.push(SvgPathCommand::Close);
+    commands
+}
+
+/// One filled and stroked piece of a sticky frame (#4423).
+fn sticky_piece(
+    commands: Vec<SvgPathCommand>,
+    fill: [f32; 3],
+    stroke: [f32; 3],
+    width: f32,
+) -> SvgElement {
+    SvgElement::Path {
+        commands,
+        style: SvgStyle {
+            stroke_alpha: 1.0,
+            stroke_rgb: Some((stroke[0], stroke[1], stroke[2])),
+            fill_rgb: Some((fill[0], fill[1], fill[2])),
+            stroke_width: width,
+        },
+    }
 }
 
 /// The commands of a lowered path, each point mapped by `at`; a quadratic
@@ -303,6 +368,29 @@ mod tests {
             (right.x - 50.0).abs() < 1e-4,
             "40 mm wide from x 10: {right:?}"
         );
+    }
+
+    /// #4423: a sticky note prints its shadow first, then the cut body in the
+    /// paper tone, and the fold last, over the text.
+    #[test]
+    fn a_sticky_frame_prints_shadow_body_and_fold() {
+        let note = rich_note("Notes", NoteFrame::Sticky);
+        let elements = export(&note).expect("it compiles");
+        let path = |e: &SvgElement| match e {
+            SvgElement::Path { commands, style } => (commands.len(), *style),
+            _ => panic!("the frame is paths"),
+        };
+        let (shadow_len, shadow) = path(&elements[0]);
+        assert_eq!(shadow_len, 6, "five corners and a close");
+        assert_ne!(shadow.fill_rgb, Some(PAPER), "the shadow is a tint");
+        let (body_len, body) = path(&elements[1]);
+        assert_eq!(body_len, 6, "the corner is cut");
+        assert_eq!(body.fill_rgb, Some(PAPER));
+        assert_eq!(body.stroke_rgb, Some(INK));
+        let (fold_len, fold) = path(elements.last().unwrap());
+        assert_eq!(fold_len, 4, "three corners and a close");
+        assert!(fold.fill_rgb.is_some() && fold.stroke_rgb.is_some());
+        assert!(elements.len() > 3, "the text sits between body and fold");
     }
 
     /// How many pixels of a blue wire show on the page where a rich note
