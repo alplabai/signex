@@ -172,7 +172,11 @@ fn a_held_project_file_refuses_its_settings_edits_and_steps() {
         line: "R1".into(),
         row: "R2".into(),
     };
-    assert_eq!(app.apply_bom_alternate(id, &alternate), Ok(false));
+    let held = signex_types::project::BomAlternateProblem::Held(format!(
+        "Not changed: P.snxprj cannot be edited now. {}",
+        super::tests::HELD_REASON
+    ));
+    assert_eq!(app.apply_bom_alternate(id, &alternate), Err(held));
     let rules = signex_types::project::ProjectRules::default();
     let refused = app.replace_rules_of(id, Some(rules), true);
     assert!(refused.is_err_and(|line| line.contains(super::tests::HELD_REASON)));

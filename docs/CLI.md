@@ -4425,8 +4425,11 @@ unsaved, and answers `{line, alternates, changed}`. `line` is the `key`
 does, or, for a library that is not open, by the library id and the row id.
 `position` is 1 for the most preferred. An alternate already listed, the
 line's own part, an alternate not listed and a position past the list are
-refused with the reason. The BOM export's Alternates column (off by default)
-lists a line's alternates.
+refused with the reason. On a project file an extension's lease hook holds
+([EXTENSION_API.md](EXTENSION_API.md), "Document lease hook") every edit is
+refused with the reason, also one that would change nothing; `changed: false`
+only says there was nothing to change. The BOM export's Alternates column (off
+by default) lists a line's alternates.
 
 ### `search_parts`
 
