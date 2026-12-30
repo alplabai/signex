@@ -469,7 +469,7 @@ shows (`SchDirective::region_fill_shown`). A page has no opacity, so the SVG,
 PDF and print lay it over the paper at the back of the page; a black and
 white page prints no fill. The canvas and the page read the outline's line
 from one rule, `SchDirective::region_line_style`. Each pick is one undo
-step. A sheet with any of the three writes `snxsch/1.21`
+step. A sheet with any of the three writes `snxsch/1.18`
 ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)); a blanket colour does not claim
 the flag look's 1.15. The blanket commands take no look operands yet.
 

@@ -3,7 +3,7 @@
 //! colour, and the way a Net Parameters directive's Box flag points. Both
 //! are written only when set and need `snxsch/1.15`. A Net Blanket's own
 //! look (#4423): an outline colour, a see-through fill and a line style,
-//! written only when set, needing `snxsch/1.21`. Design note:
+//! written only when set, needing `snxsch/1.18`. Design note:
 //! `docs/SCHEMATIC_DIRECTIVES.md`, "Flag look" and "Blanket look".
 
 use serde::{Deserialize, Serialize};
@@ -125,9 +125,9 @@ impl SchDirective {
         }
     }
 
-    /// Whether a sheet holding this directive needs `snxsch/1.21`: a Net
+    /// Whether a sheet holding this directive needs `snxsch/1.18`: a Net
     /// Blanket with a colour, a fill or a line style of its own (#4423). A
-    /// build that reads up to 1.20 drops those keys of a typed directive on
+    /// build that reads up to 1.17 drops those keys of a typed directive on
     /// save.
     pub fn needs_blanket_look_format(&self) -> bool {
         match self {

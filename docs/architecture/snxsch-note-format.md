@@ -97,7 +97,7 @@ the paper, truncated.
 The shadow is drawn at 125 of 255 opacity; a page has no opacity, so the SVG
 and the PDF print it already mixed into the paper.
 
-A sheet with a sticky note writes `snxsch/1.21` (`docs/FORMAT_VERSIONS.md`).
+A sheet with a sticky note writes `snxsch/1.18` (`docs/FORMAT_VERSIONS.md`).
 
 ## Colours and author
 

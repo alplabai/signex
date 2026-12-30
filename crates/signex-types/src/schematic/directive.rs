@@ -176,15 +176,15 @@ pub enum SchDirective {
         #[serde(default, skip_serializing_if = "DirectiveDisplay::is_box")]
         display: DirectiveDisplay,
         /// Its outline's own colour (#4423); `None` is the theme's directive
-        /// colour. Needs `snxsch/1.21`.
+        /// colour. Needs `snxsch/1.18`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         color: Option<crate::theme::Color>,
         /// A see-through fill of its region (#4423); `None` fills nothing.
-        /// Needs `snxsch/1.21`.
+        /// Needs `snxsch/1.18`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fill: Option<crate::theme::Color>,
         /// Its outline's own line style (#4423); `None` is dashed. Needs
-        /// `snxsch/1.21`.
+        /// `snxsch/1.18`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         line_style: Option<crate::net_class::NetLineStyle>,
     },

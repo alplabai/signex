@@ -157,7 +157,7 @@ impl BodyWrite<'_> {
 /// diagram, #3522), a `snxsch/1.13` one (a device sheet link, #3511), a
 /// `snxsch/1.14` one (a parameter text, #4070), a `snxsch/1.15` one (a
 /// directive flag look, #4358), a `snxsch/1.17` one (a note colour or
-/// author, #4368) and a `snxsch/1.21` one (a note, image or blanket look,
+/// author, #4368) and a `snxsch/1.18` one (a note, image or blanket look,
 /// #4423).
 pub(super) fn on_read(sheet: &mut SchematicSheet, format: &str, body_table: Option<String>) {
     let names_its_holder = [

@@ -141,12 +141,12 @@ pub const SNXSCH_FORMAT_NOTE_STYLE: &str = "snxsch/1.17";
 /// image has a border width or colour of its own (`border_width_mm`,
 /// `border_color`) or a Net Blanket has a colour, a fill or a line style
 /// (`color`, `fill`, `line_style`, #4423), refs-only or embedding, whatever
-/// else the sheet holds (1.21 is 1.17 plus those looks; 1.18 to 1.20 are
-/// taken by the text styles of #4394). A build that reads up to 1.20 drops
-/// the blanket keys on save and draws the note without its frame, so it
-/// opens 1.21 read-only. A sheet that sets none keeps its token, byte for
-/// byte. The final number is set at merge.
-pub const SNXSCH_FORMAT_SCH_LOOKS: &str = "snxsch/1.21";
+/// else the sheet holds (1.18 is 1.17 plus those looks). A build that reads
+/// up to 1.17 drops the blanket keys on save and draws the note without its
+/// frame, so it opens 1.18 read-only. A sheet that sets none keeps its
+/// token, byte for byte. The final number is set at merge: another branch
+/// that takes the next minor too is renumbered by whichever merges second.
+pub const SNXSCH_FORMAT_SCH_LOOKS: &str = "snxsch/1.18";
 
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).

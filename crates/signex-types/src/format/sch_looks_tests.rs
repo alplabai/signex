@@ -1,7 +1,7 @@
 //! The sheet looks of #4423: a rich note's sticky frame, an image border's
 //! own width and colour, and a Net Blanket's own colour, fill and line
 //! style. Each is written only while set, round-trips, and writes
-//! `snxsch/1.21`; a sheet that sets none saves as it did before.
+//! `snxsch/1.18`; a sheet that sets none saves as it did before.
 
 use super::tests::empty_sheet;
 use super::*;
@@ -174,10 +174,12 @@ fn clearing_the_last_look_lowers_the_token() {
     assert_ne!(snxsch_token(&sheet), SNXSCH_FORMAT_SCH_LOOKS);
 }
 
-/// A build that reads up to 1.17 drops a blanket's look keys on save, so it
-/// must see this token as a newer minor.
+/// The looks take the minor right after 1.17, and a build that reads up to
+/// 1.17 drops a blanket's look keys on save, so it must see this token as a
+/// newer minor.
 #[test]
 fn a_1_17_build_opens_the_looks_read_only() {
+    assert_eq!(SNXSCH_FORMAT_SCH_LOOKS, "snxsch/1.18");
     let older = FormatVersion {
         current: SNXSCH_FORMAT_NOTE_STYLE,
         readable: &["snxsch/1", SNXSCH_FORMAT_V1, SNXSCH_FORMAT_NOTE_STYLE],
