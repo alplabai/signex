@@ -1,0 +1,302 @@
+//! `NativeRecoveryStore`: a copy follows its document to a new name, and the
+//! records of the moves still owed, on a real disk. Each runs on the held
+//! folder and by path.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use signex_io::recovery_store_conformance::scope_of;
+use signex_io::{
+    ClosedCopy, CopyMove, EffectScope, FinishedMoves, FolderMoves, MAX_OWED_MOVES_PER_PASS,
+    OwedMove, OwedMoveNames, RecoveryNote, RecoveryNoted, RecoveryRefusal, RecoveryStore,
+};
+
+use crate::NativeRecoveryStore;
+use crate::scoped_fs::path_of;
+use crate::tests::root_key;
+use crate::tests_artifacts::answer;
+use crate::tests_recovery_store::{
+    Bench, INSENSITIVE, SENSITIVE, both_ways, bytes_at, names, put, put_aged, suffixed,
+};
+
+/// The moves ask nothing of the scope.
+fn any_scope() -> EffectScope {
+    scope_of(&[&root_key(Path::new("/w"))])
+}
+
+fn move_copy(b: &Bench, from: &Path, to: &Path) -> RecoveryNoted<CopyMove> {
+    answer(|reply| (b.store).move_copy(&any_scope(), names(from), names(to), reply))
+}
+
+fn owed_moves(store: &NativeRecoveryStore) -> RecoveryNoted<Vec<OwedMove>> {
+    answer(|reply| store.owed_moves(&any_scope(), reply))
+}
+
+/// The owed moves as (from, to) paths.
+fn owed(store: &NativeRecoveryStore) -> Vec<(PathBuf, PathBuf)> {
+    let path = |key| path_of(key).expect("a path");
+    let moves = owed_moves(store).outcome.expect("listed");
+    moves
+        .iter()
+        .map(|owed| (path(&owed.from), path(&owed.to)))
+        .collect()
+}
+
+fn finish(store: &NativeRecoveryStore) -> RecoveryNoted<FinishedMoves> {
+    let moves = owed_moves(store).outcome.expect("listed");
+    let named = |owed: OwedMove| OwedMoveNames {
+        from: names(&path_of(&owed.from).expect("a path")),
+        to: names(&path_of(&owed.to).expect("a path")),
+        record: owed.record,
+    };
+    let moves = moves.into_iter().map(named).collect();
+    answer(|reply| store.finish_moves(&any_scope(), moves, None, reply))
+}
+
+/// Record that the copy of `from` is owed to `to`, as every build wrote it.
+fn put_record(b: &Bench, from: &Path, to: &Path) {
+    let record = serde_json::json!({ "old": from, "new": to });
+    let at = suffixed(&b.current(from), ".move");
+    put(&at, record.to_string().as_bytes());
+}
+
+fn record_through_the_store(b: &Bench, from: &Path, to: &Path) {
+    let closed = ClosedCopy {
+        from: vec![names(from)],
+        to: names(to),
+    };
+    let moves = FolderMoves {
+        copies: vec![closed],
+        owed: Vec::new(),
+    };
+    let recorded = answer(|reply| (b.store).record_folder_moves(&any_scope(), moves, reply));
+    assert_eq!(recorded.outcome.map(|recorded| recorded.len()), Ok(1));
+}
+
+/// The file every build finds: its name and its bytes.
+#[test]
+fn a_record_keeps_its_name_and_format() {
+    both_ways(SENSITIVE, |b| {
+        let (old, new) = (b.doc("a.snxsch"), b.doc("b.snxsch"));
+        put(&b.current(&old), b"edits");
+        record_through_the_store(&b, &old, &new);
+        let written = bytes_at(&suffixed(&b.current(&old), ".move"));
+        let quoted = |path: &Path| serde_json::to_string(path).expect("UTF-8");
+        let expected = format!("{{\"old\":{},\"new\":{}}}", quoted(&old), quoted(&new));
+        assert_eq!(String::from_utf8(written), Ok(expected));
+        assert_eq!(owed(&b.store), [(old, new)]);
+    });
+}
+
+#[test]
+fn a_replayed_move_onto_a_taken_name_offers_the_newest_and_sets_the_other_aside() {
+    for moved_is_newer in [true, false] {
+        both_ways(SENSITIVE, |b| {
+            let (a, x) = (b.doc("A.snxsch"), b.doc("X.snxsch"));
+            let (from, to) = (b.current(&a), b.current(&x));
+            let (first, second) = match moved_is_newer {
+                true => (&to, &from),
+                false => (&from, &to),
+            };
+            put_aged(first, b"older", 60);
+            put(second, b"newer");
+            put(&x, b"saved");
+            put_record(&b, &a, &x);
+            finish(&b.store).outcome.expect("finished");
+            assert_eq!(bytes_at(&to), b"newer");
+            assert_eq!(bytes_at(&suffixed(&to, ".older")), b"older");
+            assert!(!from.exists());
+            assert!(owed(&b.store).is_empty());
+        });
+    }
+}
+
+/// Every set-aside name is taken, so the copy under the old name cannot be
+/// brought to the current one: the move stays owed and nothing goes.
+#[test]
+fn a_failed_adopt_keeps_the_move_owed_and_reports_it() {
+    both_ways(SENSITIVE, |b| {
+        let (old, new) = (b.doc("a/main.snxsch"), b.doc("b/main.snxsch"));
+        let current = b.current(&old);
+        put_aged(&current, b"old", 60);
+        let base = suffixed(&current, ".older");
+        put(&base, b"x");
+        for n in 1..100 {
+            put(&suffixed(&base, &format!(".{n}")), b"x");
+        }
+        let raw = b.rec.join(&names(&old).forms()[2].name);
+        put(&raw, b"new");
+        assert!(matches!(
+            move_copy(&b, &old, &new).outcome,
+            Err(RecoveryRefusal::NoFreeName { .. })
+        ));
+        assert_eq!(owed(&b.store), [(old, new)]);
+        assert_eq!(bytes_at(&raw), b"new");
+        assert_eq!(bytes_at(&current), b"old");
+    });
+}
+
+/// A folder at the new name: the move fails, the copy and its record stay.
+#[test]
+fn a_failed_move_keeps_the_copy_and_its_record() {
+    both_ways(SENSITIVE, |b| {
+        let (old, new) = (b.doc("a.snxsch"), b.doc("b.snxsch"));
+        put(&b.current(&old), b"edits");
+        put(&b.current(&new).join("inside"), b"x");
+        assert!(matches!(
+            move_copy(&b, &old, &new).outcome,
+            Err(RecoveryRefusal::NotMoved { .. })
+        ));
+        assert_eq!(bytes_at(&b.current(&old)), b"edits");
+        assert_eq!(owed(&b.store), [(old.clone(), new.clone())]);
+
+        put(&new, b"saved");
+        let finished = finish(&b.store);
+        assert_eq!(finished.outcome.expect("finished").failed.len(), 1);
+        assert!(matches!(
+            finished.notes[..],
+            [RecoveryNote::StillOwed { .. }]
+        ));
+        assert_eq!(bytes_at(&b.current(&old)), b"edits");
+        assert_eq!(owed(&b.store), [(old, new)]);
+    });
+}
+
+/// One of two files whose names differ only in case; `None` on a volume that
+/// cannot hold both.
+fn one_of_twins(b: &Bench) -> Option<PathBuf> {
+    let upper = b.doc("Dir/Sheet.snxsch");
+    put(&upper, b"a");
+    put(&b.doc("Dir/sheet.snxsch"), b"b");
+    (bytes_at(&upper) == b"a").then_some(upper)
+}
+
+#[test]
+fn a_move_never_takes_the_copy_of_a_case_variant_file() {
+    for is_replayed in [false, true] {
+        both_ways(SENSITIVE, |b| {
+            let Some(a) = one_of_twins(&b) else {
+                return;
+            };
+            let main = b.doc("Dir/Main.snxsch");
+            // The twin's copy, under the folded name both are looked up by.
+            let folded = b.rec.join(&names(&a).current(INSENSITIVE).name);
+            put(&folded, b"the twin's edits");
+            if is_replayed {
+                std::fs::rename(&a, &main).expect("renamed");
+                put_record(&b, &a, &main);
+                finish(&b.store).outcome.expect("finished");
+            } else {
+                move_copy(&b, &a, &main).outcome.expect("moved");
+            }
+            assert_eq!(bytes_at(&folded), b"the twin's edits");
+            assert!(!b.current(&main).exists(), "it is offered nothing");
+        });
+    }
+}
+
+/// Many copies, each owed to a document that is there.
+fn journal(b: &Bench, total: usize) {
+    for i in 0..total {
+        let (old, new) = (
+            b.doc(&format!("old/{i}.snxsch")),
+            b.doc(&format!("new/{i}.snxsch")),
+        );
+        put(&new, b"saved");
+        put(&b.current(&old), b"x");
+        put_record(b, &old, &new);
+    }
+}
+
+#[test]
+fn a_pass_finishes_at_most_the_cap_and_leaves_the_rest_recorded() {
+    both_ways(SENSITIVE, |b| {
+        let total = MAX_OWED_MOVES_PER_PASS + 3;
+        journal(&b, total);
+        let pass = finish(&b.store);
+        let left = RecoveryNote::LeftForNextPass {
+            owed: total,
+            left: 3,
+        };
+        assert_eq!(pass.notes, [left]);
+        assert_eq!(pass.outcome.expect("a pass").moved, MAX_OWED_MOVES_PER_PASS);
+        assert_eq!(owed(&b.store).len(), 3);
+        assert_eq!(finish(&b.store).outcome.expect("a pass").moved, 3);
+    });
+}
+
+#[test]
+fn a_capped_pass_starts_where_its_seed_says_so_no_move_is_pinned_out() {
+    let left_after = |seed: fn() -> u64| {
+        let mut b = Bench::new(SENSITIVE, false);
+        b.store = b.store.starting_at(seed);
+        journal(&b, MAX_OWED_MOVES_PER_PASS + 3);
+        let before = owed_moves(&b.store).outcome.expect("listed");
+        finish(&b.store).outcome.expect("a pass");
+        let after = owed_moves(&b.store).outcome.expect("listed");
+        // Where in the sorted list the moves left behind stood.
+        let is_left = |owed: &OwedMove| after.iter().any(|left| left.record == owed.record);
+        let at = before.iter().enumerate();
+        at.filter(|(_, owed)| is_left(owed))
+            .map(|(n, _)| n)
+            .collect::<Vec<_>>()
+    };
+    let last = MAX_OWED_MOVES_PER_PASS;
+    assert_eq!(left_after(|| 0), [last, last + 1, last + 2]);
+    assert_eq!(left_after(|| 3), [0, 1, 2]);
+}
+
+/// The first pass holds the first frame: it asks no volume for its case rule.
+#[test]
+fn finishing_moves_never_asks_a_volume_for_its_case_rule() {
+    both_ways(SENSITIVE, |b| {
+        journal(&b, 2);
+        let asked = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&asked);
+        let store = NativeRecoveryStore::new(Some(b.rec.clone()), SENSITIVE, move |_| {
+            count.fetch_add(1, Ordering::Relaxed);
+            Ok(Some(SENSITIVE))
+        });
+        assert_eq!(finish(&store).outcome.expect("finished").moved, 2);
+        assert_eq!(asked.load(Ordering::Relaxed), 0);
+    });
+}
+
+#[test]
+fn a_record_that_cannot_be_read_is_noted_and_left() {
+    both_ways(SENSITIVE, |b| {
+        let record = "a.snxsch-00.recovery.move";
+        put(&b.rec.join(record), b"not a record");
+        let listed = owed_moves(&b.store);
+        assert_eq!(listed.outcome, Ok(Vec::new()));
+        assert!(matches!(
+            &listed.notes[..],
+            [RecoveryNote::RecordUnreadable { record: named, .. }] if named == record
+        ));
+        assert!(b.rec.join(record).exists());
+    });
+}
+
+/// A clear meant for an older target must never delete the newer record
+/// written at the same moment. Statistical: the window is small, so it
+/// repeats; with the lock it can never fail.
+#[test]
+fn a_conditional_clear_never_deletes_a_concurrent_newer_record() {
+    let b = Bench::new(SENSITIVE, false);
+    let [old, older, newer] = ["a.snxsch", "b.snxsch", "c.snxsch"].map(|name| b.doc(name));
+    put(&b.current(&old), b"edits");
+    for _ in 0..300 {
+        record_through_the_store(&b, &old, &older);
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                let targets = vec![root_key(&older)];
+                let forget =
+                    |reply| (b.store).forget_move(&any_scope(), names(&old), targets, reply);
+                assert_eq!(answer(forget).outcome, Ok(()));
+            });
+            threads.spawn(|| record_through_the_store(&b, &old, &newer));
+        });
+        assert_eq!(owed(&b.store), [(old.clone(), newer.clone())]);
+    }
+}
