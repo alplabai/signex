@@ -27,6 +27,14 @@ pub(super) struct Why {
 const NOTHING_THERE: i32 = 2;
 const SOMETHING_THERE: i32 = if cfg!(windows) { 183 } else { 17 };
 
+/// Its codes for a file read, or removed, where a folder is.
+const FOLDER_READ: i32 = if cfg!(windows) { 5 } else { 21 };
+const FOLDER_REMOVED: i32 = if cfg!(target_os = "macos") {
+    1
+} else {
+    FOLDER_READ
+};
+
 impl From<io::Error> for Why {
     fn from(error: io::Error) -> Self {
         Self {
@@ -147,11 +155,25 @@ impl Folder {
         let path = self.path(name);
         match self {
             Self::Held(root) => {
+                let mut file = root
+                    .open_read(&path)
+                    .map_err(|error| self.not_a_file(name, error, FOLDER_READ))?;
                 let mut bytes = Vec::new();
-                root.open_read(&path)?.read_to_end(&mut bytes)?;
+                file.read_to_end(&mut bytes)?;
                 Ok(bytes)
             }
             Self::ByPath(_) => Ok(std::fs::read(path)?),
+        }
+    }
+
+    /// Why a step on `name` failed; where a folder is, in the platform's
+    /// words for `on_folder`.
+    fn not_a_file(&self, name: &str, error: ConfineError, on_folder: i32) -> Why {
+        match error {
+            ConfineError::NotAFile if self.path(name).is_dir() => {
+                io::Error::from_raw_os_error(on_folder).into()
+            }
+            other => other.into(),
         }
     }
 
@@ -179,7 +201,7 @@ impl Folder {
         match self {
             Self::Held(root) => match root.remove_file_if(&path, u64::MAX, |_| true) {
                 Ok(_) | Err(ConfineError::MissingParentDir) => Ok(()),
-                Err(error) => Err(error.into()),
+                Err(error) => Err(self.not_a_file(name, error, FOLDER_REMOVED)),
             },
             Self::ByPath(_) => match std::fs::remove_file(path) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),

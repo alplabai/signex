@@ -105,7 +105,11 @@ impl NativeRecoveryStore {
         match fs.own_root(&key) {
             Ok(root) => Ok(Folder::Held(root)),
             Err(refused) if works_by_path(refused.cause) => Ok(Folder::ByPath(dir.clone())),
-            Err(refused) => Err(refused.failure.into()),
+            // The platform's own words, when it cannot list the path either.
+            Err(refused) => Err(match std::fs::read_dir(dir) {
+                Err(error) => error.into(),
+                Ok(_) => refused.failure.into(),
+            }),
         }
     }
 

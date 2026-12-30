@@ -364,6 +364,40 @@ fn a_missing_copy_is_told_from_one_that_cannot_be_read() {
     });
 }
 
+/// The held folder answers what a plain read, removal or listing answers.
+#[test]
+fn a_folder_at_a_files_name_is_refused_in_the_platforms_words() {
+    both_ways(SENSITIVE, |b| {
+        let doc = b.doc("main.snxsch");
+        let at = b.current(&doc);
+        let copy = names(&doc).current(SENSITIVE).name.clone();
+        std::fs::create_dir_all(&at).expect("a folder at the name");
+        let why = std::fs::read(&at).expect_err("no file").to_string();
+        let unreadable = RecoveryRefusal::CopyUnreadable {
+            copy: copy.clone(),
+            why,
+        };
+        assert_eq!(b.read(&doc), Err(unreadable));
+        let why = std::fs::remove_file(&at).expect_err("no file").to_string();
+        let not_removed = RecoveryRefusal::NotRemoved { copy, why };
+        assert_eq!(b.remove(&doc).outcome, Err(not_removed));
+        assert!(at.is_dir());
+    });
+}
+
+#[test]
+fn a_file_at_the_folders_path_is_refused_in_the_platforms_words() {
+    both_ways(SENSITIVE, |b| {
+        put(&b.rec, b"not a folder");
+        let why = std::fs::read_dir(&b.rec)
+            .expect_err("no folder")
+            .to_string();
+        let scope = scope_of(&[&root_key(b.tmp.path())]);
+        let owed = answer(|reply| b.store.owed_moves(&scope, reply)).outcome;
+        assert_eq!(owed, Err(RecoveryRefusal::FolderUnusable { why }));
+    });
+}
+
 #[test]
 fn the_newest_of_two_copies_is_offered_and_the_other_is_kept() {
     both_ways(SENSITIVE, |b| {
