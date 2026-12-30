@@ -137,6 +137,9 @@ pub(super) fn take_block_text(why: &TakeBlock) -> String {
         TakeBlock::Locked => "a part, wire or label it would delete is locked".into(),
         TakeBlock::PinNotFound => "no pin of the part lands on this pad".into(),
         TakeBlock::SeveralPins => "several pins of the part land on this pad".into(),
+        TakeBlock::PadsOnSeveralNets => {
+            "the pin lists several pads and the board puts them on different nets".into()
+        }
         TakeBlock::PinHidden => "the pin is hidden".into(),
         TakeBlock::PinWired => {
             "the pin's wire or label also connects other pins; rewire it on its sheet".into()

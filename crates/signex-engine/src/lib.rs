@@ -128,6 +128,8 @@ mod incremental_nets_tests;
 #[cfg(test)]
 mod net_colors_tests;
 #[cfg(test)]
+mod rubber_band_pad_list_tests;
+#[cfg(test)]
 mod rubber_band_power_tests;
 #[cfg(test)]
 mod rubber_band_tests;

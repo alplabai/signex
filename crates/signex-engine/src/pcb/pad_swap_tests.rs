@@ -174,3 +174,34 @@ fn a_missing_pad_and_a_pad_named_twice_are_refused() {
         Err(PadSwapRefusal::NoFootprint(Uuid::from_u128(0xff)))
     );
 }
+
+/// #4424: pins `1,3` and `2,4` trade pad by pad, in list order; a list of
+/// another length is refused by name, not as a missing pad `1,3`.
+#[test]
+fn pins_listing_several_pads_trade_each_pad() {
+    use crate::part_swap::{SheetSwapRefusal, pad_pairs};
+    let mut b = board(true, true, false);
+    let pads = pad_pairs("U1", &[pair("1,3", "2, 4")]).unwrap();
+    assert_eq!(pads, [pair("1", "2"), pair("3", "4")]);
+    let swap = pad_swap(&b, U1, &pads, SwapKind::Pins).unwrap();
+    for command in swap.commands {
+        command.apply(&mut b).unwrap();
+    }
+    assert_eq!(
+        nets(&b),
+        named(&[
+            ("1", Some("B")),
+            ("2", Some("A")),
+            ("3", None),
+            ("4", Some("C"))
+        ])
+    );
+    assert_eq!(
+        pad_pairs("U1", &[pair("1,3", "2")]),
+        Err(SheetSwapRefusal::PadCountsDiffer {
+            designator: "U1".into(),
+            a: "1,3".into(),
+            b: "2".into()
+        })
+    );
+}

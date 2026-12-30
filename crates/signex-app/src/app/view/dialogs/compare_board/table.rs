@@ -101,6 +101,7 @@ fn take_block_text(i18n: &I18n, why: &TakeBlock) -> Localized {
         B::Locked => t!(i18n, ids::COMPARE_BOARD_TAKE_LOCKED),
         B::PinNotFound => t!(i18n, ids::COMPARE_BOARD_TAKE_PIN_NOT_FOUND),
         B::SeveralPins => t!(i18n, ids::COMPARE_BOARD_TAKE_SEVERAL_PINS),
+        B::PadsOnSeveralNets => t!(i18n, ids::COMPARE_BOARD_TAKE_PADS_ON_SEVERAL_NETS),
         B::PinHidden => t!(i18n, ids::COMPARE_BOARD_TAKE_PIN_HIDDEN),
         B::PinWired => t!(i18n, ids::COMPARE_BOARD_TAKE_PIN_WIRED),
         B::NetNotOnSheet(net) => {

@@ -735,6 +735,28 @@ pub(crate) fn collect_terminals_at<S: BuildHasher>(
     path: &InstancePath,
     parent: &mut HashMap<Key, Key, S>,
 ) -> HashMap<Key, Vec<(Terminal, Point)>> {
+    collect_terminals_by(sheet, path, parent, terminal_pin_ids)
+}
+
+/// [`collect_terminals_at`] with one terminal per pin: a pin listing several
+/// pads (#4424) is its first pad, the id a moved pin goes by. For the net
+/// signatures, which ask what a net contains, not which pads it reaches.
+pub(crate) fn collect_pin_terminals_at<S: BuildHasher>(
+    sheet: &SchematicSheet,
+    path: &InstancePath,
+    parent: &mut HashMap<Key, Key, S>,
+) -> HashMap<Key, Vec<(Terminal, Point)>> {
+    collect_terminals_by(sheet, path, parent, |lp| {
+        vec![lp.pin.terminal_id().to_string()]
+    })
+}
+
+fn collect_terminals_by<S: BuildHasher>(
+    sheet: &SchematicSheet,
+    path: &InstancePath,
+    parent: &mut HashMap<Key, Key, S>,
+    pin_ids: impl Fn(&signex_types::schematic::LibPin) -> Vec<String>,
+) -> HashMap<Key, Vec<(Terminal, Point)>> {
     let gate = connected_points(sheet);
     let mut net_terms: HashMap<Key, Vec<(Terminal, Point)>> = HashMap::new();
     for sym in &sheet.symbols {
@@ -747,7 +769,7 @@ pub(crate) fn collect_terminals_at<S: BuildHasher>(
             }
             let root = uf_find(parent, pt_key(&world_pos));
             let terms = net_terms.entry(root).or_default();
-            for pin in terminal_pin_ids(lp) {
+            for pin in pin_ids(lp) {
                 let terminal = Terminal {
                     symbol: sym.uuid,
                     reference: sym.designator_in(path).to_string(),

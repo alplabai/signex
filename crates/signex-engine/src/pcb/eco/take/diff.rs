@@ -224,22 +224,45 @@ fn pad_rows(input: &TakeInput, fp: &Footprint, part: &BackPart, rows: &mut Vec<T
             }
         }
     }
+    let pad_of = |p: &PadPin| {
+        map.map_or(p.key.as_str(), |m| m.pad_for(&p.key))
+            .trim()
+            .to_string()
+    };
+    let board_net = |p: &PadPin| {
+        let number = pad_of(p);
+        (fp.pads.iter())
+            .find(|pad| pad.number.trim() == number)
+            .and_then(|pad| pad.net.as_ref().map(|n| n.name.as_str()))
+    };
+    // A pin listing several pads moves as one: when the board puts its pads
+    // on different nets, no one pad's row may move it (#4424).
+    let split = |first: &PadPin| {
+        let mut pads = (pins.iter())
+            .filter(|p| p.symbol.uuid == first.symbol.uuid && std::ptr::eq(p.pin, first.pin));
+        let one = pads.next().map(board_net);
+        pads.any(|p| !same_pad_net(board_net(p), one.flatten()))
+    };
     for pad in &fp.pads {
         let number = pad.number.trim();
         if number.is_empty() {
             continue;
         }
-        let on_pad: Vec<&PadPin> = pins
-            .iter()
-            .filter(|p| map.map_or(p.key.as_str(), |m| m.pad_for(&p.key)).trim() == number)
-            .collect();
-        if let Some(row) = pad_row(input, fp, pad, &on_pad) {
+        let on_pad: Vec<&PadPin> = pins.iter().filter(|p| pad_of(p) == number).collect();
+        let pads_split = on_pad.first().is_some_and(|first| split(first));
+        if let Some(row) = pad_row(input, fp, pad, &on_pad, pads_split) {
             rows.push(row);
         }
     }
 }
 
-fn pad_row(input: &TakeInput, fp: &Footprint, pad: &Pad, on_pad: &[&PadPin]) -> Option<TakeRow> {
+fn pad_row(
+    input: &TakeInput,
+    fp: &Footprint,
+    pad: &Pad,
+    on_pad: &[&PadPin],
+    pads_split: bool,
+) -> Option<TakeRow> {
     let board = pad.net.as_ref().map(|n| n.name.as_str());
     let schematic = |p: &PadPin| {
         let key = (p.sheet.placement.clone(), p.symbol.uuid, p.key.clone());
@@ -271,6 +294,9 @@ fn pad_row(input: &TakeInput, fp: &Footprint, pad: &Pad, on_pad: &[&PadPin]) -> 
     let block = |mv: PinMove, why| Some(blocked_row(key.clone(), mv, why));
     if on_pad.len() > 1 {
         return block(mv, TakeBlock::SeveralPins);
+    }
+    if pads_split {
+        return block(mv, TakeBlock::PadsOnSeveralNets);
     }
     if !first.pin.pin.visible {
         return block(mv, TakeBlock::PinHidden);

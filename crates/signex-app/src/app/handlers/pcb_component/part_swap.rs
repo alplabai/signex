@@ -391,6 +391,7 @@ fn plan_part_swap(
         part_swap::check_gate_group(first, &designator, a, b)
             .map_err(|refusal| refusal.to_string())?;
         let pairs = part_swap::gate_pin_pairs(&lib, &designator, a, b)
+            .and_then(|pins| part_swap::pad_pairs(&designator, &pins))
             .map_err(|refusal| refusal.to_string())?;
         let swap = pad_swap::pad_swap(pcb, footprint, &pairs, SwapKind::Gates)
             .map_err(|refusal| refusal.to_string())?;
@@ -446,7 +447,8 @@ fn plan_part_swap(
         SwapRequest::Pins(a, b) => {
             part_swap::check_pin_group(first, &designator, a, b)
                 .map_err(|refusal| refusal.to_string())?;
-            let pairs = [(a.clone(), b.clone())];
+            let pairs = part_swap::pad_pairs(&designator, &[(a.clone(), b.clone())])
+                .map_err(|refusal| refusal.to_string())?;
             let swap = pad_swap::pad_swap(pcb, footprint, &pairs, SwapKind::Pins)
                 .map_err(|refusal| refusal.to_string())?;
             let holding = |pin: &str| {

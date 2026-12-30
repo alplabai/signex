@@ -47,6 +47,19 @@ fn the_netlist_has_one_terminal_per_listed_pad() {
     assert_eq!(pins_on(&netlist, "GND"), ["U1.2", "U1.4"]);
 }
 
+/// The "did this edit change a net" picture holds the pin once, by its first
+/// pad, as a moved pin is known; the incremental derivation agrees.
+#[test]
+fn the_net_signatures_hold_a_listed_pin_once() {
+    let sheet = regulator_sheet();
+    let nets = crate::net_signatures(&sheet);
+    let gnd = nets.iter().find(|n| n.name == "GND").expect("GND");
+    let pins: Vec<&str> = gnd.terminals.iter().map(|(_, p)| p.as_str()).collect();
+    assert_eq!(pins, ["2"]);
+    let derived = crate::NetBase::new(&sheet).derive_at(&sheet, &[]).0;
+    assert_eq!(derived, nets);
+}
+
 #[test]
 fn every_listed_pad_gets_the_pin_net_on_the_board() {
     let netlist = build_netlist(&regulator_sheet());

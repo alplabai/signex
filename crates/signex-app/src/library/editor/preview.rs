@@ -143,20 +143,16 @@ fn pin_lines(
     pins.iter()
         .flat_map(|pin| {
             let pads = &pads;
-            signex_types::schematic::designator_pads(&pin.number)
-                .into_iter()
-                .map(move |number| {
-                    let (pad, is_override) =
-                        signex_library::PinPadOverride::pad_for_pin(overrides, number);
-                    PinLine {
-                        number: number.to_string(),
-                        name: pin.name.clone(),
-                        pad: pad.to_string(),
-                        is_override,
-                        electrical: pin.electrical,
-                        has_pad: pads.as_ref().map(|set| set.contains(pad)),
-                    }
-                })
+            signex_library::PinPadOverride::pads_for_pin(overrides, &pin.number).map(
+                move |(number, pad, is_override)| PinLine {
+                    number: number.to_string(),
+                    name: pin.name.clone(),
+                    pad: pad.to_string(),
+                    is_override,
+                    electrical: pin.electrical,
+                    has_pad: pads.as_ref().map(|set| set.contains(pad)),
+                },
+            )
         })
         .collect()
 }

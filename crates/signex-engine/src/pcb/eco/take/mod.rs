@@ -150,6 +150,9 @@ pub enum TakeBlock {
     PinNotFound,
     /// Several pins of the part land on the pad.
     SeveralPins,
+    /// The pin lists several pads (`2, 4`) and the board puts them on
+    /// different nets; a pin is on one net (#4424).
+    PadsOnSeveralNets,
     /// The pin is hidden, so nothing can be drawn on it.
     PinHidden,
     /// The pin's wire or label is shared with other connections: rewire it

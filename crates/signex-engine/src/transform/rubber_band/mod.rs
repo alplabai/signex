@@ -278,7 +278,7 @@ pub fn moved_pin_tips(document: &SchematicSheet, items: &[SelectedItem]) -> Vec<
                         old: xform.apply(lib_pin.pin.position),
                         label: format!("{} pin {name}", symbol.reference),
                         // A pin listing several pads is known by its first
-                        // terminal (#4424).
+                        // pad, as the net signatures hold it (#4424).
                         ident: PinIdent::Terminal(
                             symbol.uuid,
                             lib_pin.pin.terminal_id().to_string(),

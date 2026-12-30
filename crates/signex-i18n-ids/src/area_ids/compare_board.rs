@@ -61,6 +61,7 @@ define_ids! {
     COMPARE_BOARD_TAKE_LOCKED = "compare-board-take-locked";
     COMPARE_BOARD_TAKE_PIN_NOT_FOUND = "compare-board-take-pin-not-found";
     COMPARE_BOARD_TAKE_SEVERAL_PINS = "compare-board-take-several-pins";
+    COMPARE_BOARD_TAKE_PADS_ON_SEVERAL_NETS = "compare-board-take-pads-on-several-nets";
     COMPARE_BOARD_TAKE_PIN_HIDDEN = "compare-board-take-pin-hidden";
     COMPARE_BOARD_TAKE_PIN_WIRED = "compare-board-take-pin-wired";
     COMPARE_BOARD_TAKE_NET_NOT_ON_SHEET = "compare-board-take-net-not-on-sheet";

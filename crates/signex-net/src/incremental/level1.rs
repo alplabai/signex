@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::PointMap;
 use crate::build::{
-    SegmentIndex, SheetConnectivity, anchor_point, collect_net_labels, collect_terminals_at,
+    SegmentIndex, SheetConnectivity, anchor_point, collect_net_labels, collect_pin_terminals_at,
     power_name_carriers, pt_key,
 };
 use crate::uf::{Key, find};
@@ -62,7 +62,7 @@ pub(super) fn derive_level1(
     for (_, at) in sheet_pins {
         anchor_point(&mut parent, pt_key(at), &index);
     }
-    let terminals = collect_terminals_at(sheet, &InstancePath::root(), &mut parent);
+    let terminals = collect_pin_terminals_at(sheet, &InstancePath::root(), &mut parent);
     let labels = collect_net_labels(sheet, &mut parent);
     let ports = power_name_carriers(sheet, &mut parent);
 
