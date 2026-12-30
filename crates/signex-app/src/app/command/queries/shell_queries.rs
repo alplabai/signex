@@ -131,12 +131,13 @@ fn list_image_assets(app: &mut Signex, command: &AppCommandId, args: &CommandArg
     }
 }
 
-fn document_info(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
-    answered(app, app.document_info(args))
-}
-
-fn read_document(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
-    answered(app, app.read_document(args))
+/// `document_info` and `read_document`.
+fn document_query(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
+    let answer = match command.as_str() {
+        "document_info" => app.document_info(args),
+        _ => app.read_document(args),
+    };
+    answered(app, answer)
 }
 
 fn bom_lines(app: &mut Signex, _: &AppCommandId, args: &CommandArgs) -> Ran {
