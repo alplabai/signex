@@ -517,7 +517,8 @@ a command an extension adds.
 - The output schema is derived from the Rust type the answer is written from
   (`crates/signex-commands/src/reply/`), so the two cannot part. Typed today:
   `check_erc`, `check_drc`, `check_requirements`, `describe`,
-  `list_documents` and `set_board_string`. A command without a type is on `scripts/untyped-replies.txt`,
+  `list_documents`, `set_board_string` and the six commands of "Pads,
+  strings, arcs and dimensions of a board". A command without a type is on `scripts/untyped-replies.txt`,
   which may only shrink.
 - The input schema comes from the command's catalog row. It covers the text
   form and the JSON forms of a number, a boolean, a point and `ids`. The JSON
@@ -1343,7 +1344,9 @@ Junctions does, in one undo step; the answer is `{"added"}`.
 the Reset rows of the board menus on the board named: the origin to the
 bottom-left of the outline (answer `{"document", "origin"}`), and every
 layer back to the palette colour. A read-only board is refused, by
-`reset_layer_colors` and by `set_layer_color` alike (#2684).
+`reset_layer_colors` and by `set_layer_color` alike (#2684); so is a board
+that takes no edit now, because another program holds it, with that reason
+(#2326).
 
 A locked object is refused with the lock's reason before anything is sent.
 Without operands (the palette, a key) each says which Properties row to use.
@@ -1377,6 +1380,57 @@ delete_selection document=<sheet or board> ids=<uuids>
 - A headless run without operands acts on the session's own selection, as
   the window's key does. Delete in a footprint editor stays the editor's own
   route until slice S-L and takes no operands.
+
+### Align, turn and order by uuid
+
+Align, Distribute, Rotate, Mirror, Flip and the drawing order of any object
+act on the selection in a window; with operands they act on the objects `ids`
+names, by uuid, on the document named (#2326). Each is one undo step; the
+answer is `{"document", "ids", "changed", "skipped"}`. A headless run without
+operands acts on the session's own selection, so the catalog lists `document`
+and `ids` as optional; a call that gives any operand gives both, or it is
+refused, and the agent channel takes no call without them.
+
+```text
+align_left document=<sheet or board> ids=<uuids> [keep_wires=<true|false>]
+align_to_grid document=<sheet> ids=<uuids> [grid_spacing=<mm>] [keep_wires=..]
+rotate_clockwise document=<sheet or board> ids=<uuids>
+    [keep_wires=<true|false>] [grid_spacing=<mm>] [snap=<true|false>]
+flip_selection document=<board> ids=<footprint uuids> [snap=<true|false>]
+bring_to_front document=<sheet> ids=<uuids>
+```
+
+- As `align_left`: `align_right`, `align_top`, `align_bottom`,
+  `align_horizontal_centers`, `align_vertical_centers`,
+  `distribute_horizontally` and `distribute_vertically`.
+- As `rotate_clockwise`: `rotate_counterclockwise`, `mirror_x` (left to right)
+  and `mirror_y` (top to bottom). `rotate_selection_cw`, `rotate_selection`,
+  `flip_selected_x` and `flip_selected_y` are second names of the four. On a
+  board a mirror puts the footprint on the other side.
+- As `bring_to_front`: `move_to_front`, its second name, and `send_to_back`.
+  They order each object within its own kind; a board is refused.
+- On a sheet `ids` also takes a text of a part, as `<part uuid>/designator`,
+  `<part uuid>/value` or `<part uuid>/<parameter>`. Texts named alone turn in
+  place; named with its part a text goes with it. No alignment, mirror or
+  drawing order moves a text by itself. A text the part does not draw, and the
+  name or value of a power port, names nothing. The name of a parameter may
+  hold a comma: one starts a new entry only when a uuid follows.
+- What is left out is never read from the window: wires follow
+  (`keep_wires=true`), `grid_spacing` is the grid of the sheet named, and
+  footprints turn about a centre on the board's grid (`snap=true`).
+  `keep_wires` and `grid_spacing` are refused on a board, `snap` on a sheet.
+- A locked object on a sheet stays, and still sets the line an alignment goes
+  by. With nothing but locked objects an alignment answers `changed: false`
+  and a turn is refused. The drawing order moves a locked object too. A locked
+  footprint refuses the whole command on a board.
+- `skipped` names what stayed: a locked object as Messages names it (a part by
+  its designator), an object the command cannot act on by its uuid, such as a
+  drawing in an alignment or a junction in the drawing order.
+- A uuid that names nothing on the sheet refuses the whole command
+  (`sheet-target-unknown`), and so does one that is no footprint of the board,
+  or a document that is no open sheet or board (`arrange-document-not-open`).
+- A headless run without operands acts on the session's own selection, as the
+  window's key does.
 
 ### Thermal relief
 
@@ -1578,6 +1632,63 @@ same, is `refused`. The run answers with the drawing's `id` and its `kind`
 
 ```json
 {"id": "0192f3a4-...", "kind": "ellipse"}
+```
+
+## Edits of the click tools
+
+What the wiring and drawing tools of a sheet do with clicks (#4418). Each
+command is one undo step on the sheet `document` names, an id or a path. The
+operand is required: a call without it is refused, and the sheet in view is
+never used in its place. An edit of an `apply_edits` list that names none takes
+the list's.
+
+```text
+split_wire document=.. id=<wire> at=x,y
+add_bus_entry document=.. at=x,y [size=w,h]
+add_sheet_drawing document=.. kind=arc start=x,y middle=x,y end=x,y [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=circle center=x,y radius=mm [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=polygon points=x,y;x,y;.. [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=bezier start=x,y control_1=x,y control_2=x,y end=x,y [width=mm]
+add_harness_wire document=.. start=x,y end=x,y [corner=..]
+add_harness_connector document=.. start=x,y end=x,y [harness_type=..]
+add_harness_entry document=.. connector=<id> [name=..] [at=x,y]
+add_sheet_table document=.. at=x,y
+```
+
+Points are refused off the grid of that sheet, as for a placement (see "Naming
+the sheet of a placement").
+
+- `split_wire` cuts the wire in two at a point between its ends. The first half
+  keeps the id, the answer names the second.
+- `add_bus_entry` puts the entry's bus end on the nearest bus within one grid
+  step of `at`; with no bus there it stays at `at`. The answer does not say
+  which of the two happened. A turned or mirrored entry has a negative width or
+  height in `size`.
+- `add_sheet_drawing` takes only the operands of its `kind`. `polygon` is the
+  Polyline tool's: at least two points, closed only if the last is the first.
+  Width and fill are the project's shape defaults when left out.
+- `add_harness_wire` bends like a bus, one harness wire per segment. A
+  left-out `corner` is `90`, the horizontal leg first, whatever draw mode the
+  window is in.
+- `add_harness_connector` takes the corner of the body and then its width: an
+  `end` left of `start` points the tip left, and the y of `end` is not used.
+  Without `harness_type` it is the project's first definition, else `HARNESS`.
+  A type the project does not define gives a connector without entries.
+- `add_harness_entry` goes to the slot nearest `at`, else after the last entry.
+  Without `name` it is the next entry of the definition the connector lacks,
+  else `ENTRY_n`.
+- `add_sheet_table` places an empty table of three columns by three rows. No
+  command fills its cells yet, so it is refused on the agent channel and in an
+  `apply_edits` list. The other commands run on both.
+
+A pin reference is taken by the points of `split_wire`, `add_sheet_table` and
+`add_sheet_drawing`, `points` excepted, and `refused` by the others. The run
+answers with the sheet, the kind and the ids of what was added; a harness
+connector's ids are its own and then its entries', and `name` is its type (for
+an entry, the entry's name):
+
+```json
+{"document": "/p/main.snxsch", "kind": "wire", "ids": ["0192f3a4-..."]}
 ```
 
 ## Symbol shapes
@@ -3635,6 +3746,60 @@ place_board_pour_cutout document=<board> layer=<copper> corners=..
 
 Without operands, in a window, each command arms its tool, as before.
 
+## Pads, strings, arcs and dimensions of a board
+
+What the board's click tools make, from operands (#4418): the origin moved,
+a free pad, a string, a track arc or a dimension added, and the pours of a
+layer sliced. Each is one undo step on the open board `document` names, the
+same object a click with the same values makes, and is on the agent channel.
+The tools' own ids (`place_board_pad`, `set_board_origin`, ...) only arm a
+tool in a window.
+
+```text
+move_board_origin document=<board> at=x,y
+add_board_pad document=<board> at=x,y layer=<layer> [designator=..] [size=<w>,<h>] [hole=<mm>] [shape=<shape>] [degrees=<d>] [net=<name>]
+add_board_string document=<board> at=x,y layer=<layer> text=.. [font_size=<mm>] [degrees=<d>]
+add_board_arc document=<board> layer=<layer> start=x,y through=x,y end=x,y [width=<mm>] [net=<name>] [end_cap=round|square|flat]
+slice_board_pours document=<board> layer=<copper> start=x,y end=x,y
+add_board_dimension document=<board> kind=<kind> layer=<layer> <what it measures> [width=<mm>] [font_size=<mm>] [precision=0..6]
+```
+
+- Points are mm in the edit frame (see "Board coordinates"), and are not
+  moved onto the grid. `at` of `move_board_origin` counts from the origin the
+  board has now; points given afterwards count from the new one.
+- `layer` is always named: the person's active layer is not read. A pad on
+  `TopCopper` or `BottomCopper` is a surface pad of that side and takes no
+  `hole`; on any other layer it is a through-hole pad.
+- `shape` is `circle`, `rect`, `oval` or `roundrect`. A `circle` pad has two
+  equal sizes, and a hole fits inside its pad.
+- `net` names a board net, or is empty for no net. Left out, a pad takes the
+  net of the copper under it and an arc the net under its start, as a click
+  does. An arc off copper takes no net.
+- What a dimension measures depends on its `kind`:
+  - `aligned`, `horizontal`, `vertical`: `start`, `end` and `at`, where its
+    line passes.
+  - `radial`, `diameter`, `center_mark`: `target`, the id of an arc, a circle
+    or a round pad (with `pad_hole=true`, that pad's round hole), and `at`,
+    the side it runs to. A centre mark may leave `at` out.
+  - `angular`: `target=<edge id>,<edge id>`, two tracks or straight lines,
+    and `at`, where its arc passes.
+  - `baseline`, `datum`: `points=x,y;x,y;..`, the base or origin first.
+  - `leader`: `points`, its tip first and where its text goes last, and
+    `target`, the id of what it points at. Without `target` it follows
+    nothing, even with its tip on an object, and `follows` in the answer is
+    empty. Its text is set in Properties.
+- A dimension's look starts from the project's dimension defaults, else the
+  built-in ones, never from the person's Preferences.
+- The answers: `move_board_origin` gives `{"document", "origin", "changed"}`,
+  `origin` in the board file's own mm with Y down; a pad, string or arc gives
+  `{"document", "id", "kind", "layers", "net", "revision"}`; a dimension
+  `{"document", "id", "kind", "layer", "follows", "values", "revision"}`; a
+  slice `{"document", "layer", "cut", "added", "locked", "revision"}`, where
+  `locked` lists the locked pours the line crosses, which stay whole.
+- Where a click does nothing, the command is refused with the reason: a slice
+  that cuts no pour, three points that make no arc, a dimension that measures
+  nothing, a layer that takes no string.
+
 ## Board outline
 
 `set_board_outline` (#4092) gives the open board `document` names its
@@ -5316,9 +5481,10 @@ is enforced before the app sees a command.
 - **`gui_only` commands** (their whole effect is window UI, or they need a
   pointer and have no operand form) are `refused` with "`<id>` only works in
   a window"; `commands --json` lists them as `"headless": "gui_only"` with
-  that reason. Five of them take operands and still change only what a
+  that reason. Seven of them take operands and still change only what a
   window shows, as `highlight_layer` does: a client attached to a window
-  runs those. The commands that show or hide a layer or a kind of object run
+  runs those, except `highlight_board_net` and `show_gerber_open_menu`,
+  which name no document and are run only by the person at the window. The commands that show or hide a layer or a kind of object run
   without a window, because `select_all` leaves out what they hide. Every catalog command is one or the other (#2170): window
   only, or it runs (a document change, operands, or the `runs_headless`
   flag); `every_command_is_classified_for_headless_use` fails otherwise.

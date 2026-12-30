@@ -4,7 +4,7 @@
 //! app keeps it per board in the user's preferences, #2480); the colours
 //! are overrides on top of the one board palette.
 
-use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+use signex_types::pcb_layer::PcbLayer;
 
 /// A kind of object on a board, as the View Options tab lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -208,16 +208,6 @@ impl BoardPaint {
     /// Whether the board is drawn faint under its ratsnest.
     pub fn is_board_dimmed(&self) -> bool {
         self.board_dimmed
-    }
-
-    /// Whether the board view draws everything on `layer` in the colour
-    /// given to it. Not yet for the keep-out layers: the board's keepout
-    /// regions keep the palette colour.
-    pub fn can_recolour(layer: PcbLayer) -> bool {
-        !matches!(
-            layer,
-            PcbLayer::Technical(TechnicalLayer::KeepoutTop | TechnicalLayer::KeepoutBottom)
-        )
     }
 
     /// The colour the user picked for `layer`, if any.

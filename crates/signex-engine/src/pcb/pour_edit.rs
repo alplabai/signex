@@ -68,6 +68,23 @@ pub fn slice_pours(
     rewrite(board, layer, |zone| slice_area(zone, a, b), new_id)
 }
 
+/// The locked pours on `layer` that [`slice_pours`] would cut along the same
+/// line were they not locked.
+pub fn locked_pours_on_slice(
+    board: &PcbBoard,
+    layer: CopperLayer,
+    a: Point,
+    b: Point,
+) -> Vec<Uuid> {
+    board
+        .zones
+        .iter()
+        .filter(|zone| zone.is_pour() && zone.locked && is_on(zone, layer))
+        .filter(|zone| slice_area(zone, a, b).is_some())
+        .map(|zone| zone.uuid)
+        .collect()
+}
+
 fn rewrite(
     board: &PcbBoard,
     layer: CopperLayer,

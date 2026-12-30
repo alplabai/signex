@@ -7,8 +7,10 @@
 //! `docs/AGENT_SOCKET.md`, "Allowlist".
 
 use crate::app::command::queries::is_query;
+use crate::app::state::commands::sheet_table::EMPTY_TABLE;
 use crate::command::catalog::{
     CatalogTextExt, CommandMetadata, NETWORK_READ_GRANT, OperandKind, metadata_for,
+    names_its_objects_or_none,
 };
 use crate::keymap::AppCommandId;
 
@@ -97,10 +99,11 @@ pub fn is_agent_window_command(id: &str) -> bool {
 }
 
 /// Does the channel take `id` only with its optional `document` named
-/// ([`DOCUMENT_NAMED_ON_CHANNEL`])? `signex-cli run --attach` then sends it
-/// as a command, not as an edit of `apply_edits`.
+/// ([`DOCUMENT_NAMED_ON_CHANNEL`], and the commands that act on the selection
+/// or on the objects named)? `signex-cli run --attach` then sends it as a
+/// command, not as an edit of `apply_edits`.
 pub fn names_document_on_channel(id: &str) -> bool {
-    DOCUMENT_NAMED_ON_CHANNEL.contains(&id)
+    DOCUMENT_NAMED_ON_CHANNEL.contains(&id) || names_its_objects_or_none(id)
 }
 
 /// Does `id` write into its `path` inside the project ([`WRITES_IN_PROJECT`])?
@@ -132,6 +135,10 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
             "`{id}` is the person's own; a command client takes back its step with `revert`"
         ));
     }
+    // Hakan, 2026-12-30 (#4418).
+    if id == "add_sheet_table" {
+        return Some(format!("`{id}` is not open to agents: {EMPTY_TABLE}"));
+    }
     // The catalog row's flag (#3250, #3686): the person's own config.
     if meta.flags.writes_user_config {
         return Some(format!(
@@ -162,12 +169,12 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
         ));
     }
     // A required `document`: a placement's optional one does not open it, so a
-    // placement stays reachable only through `apply_edits` (#2199). A
-    // [`DOCUMENT_NAMED_ON_CHANNEL`] command counts as required here.
+    // placement stays reachable only through `apply_edits` (#2199). One of a
+    // command the channel takes only with it named counts as required here.
     let names_document = meta.operands.iter().any(|op| {
         op.name == "document"
             && op.kind == OperandKind::Document
-            && (op.required || DOCUMENT_NAMED_ON_CHANNEL.contains(&id))
+            && (op.required || names_document_on_channel(id))
     });
     if !names_document {
         return Some(format!(
@@ -306,14 +313,36 @@ mod tests {
         assert_eq!(
             allowed(),
             [
+                // #4418: the edits of the board's click tools, on the named
+                // board.
+                "add_board_arc",
+                "add_board_dimension",
                 // #2424: a drawing added to, or a field of one set on, the
                 // named board.
                 "add_board_graphic",
+                "add_board_pad",
+                "add_board_string",
+                // #4418: the edits of the sheet's click tools, on the named
+                // sheet; `add_sheet_table` is refused.
+                "add_bus_entry",
+                "add_harness_connector",
+                "add_harness_entry",
+                "add_harness_wire",
                 // #3666: the named project's layout rules and modules.
                 "add_module_members",
                 "add_net_class",
+                "add_sheet_drawing",
                 "add_sheet_keepout",
                 "add_teardrops",
+                // #2326: objects of the named sheet or footprints of the
+                // named board lined up, by `ids`.
+                "align_bottom",
+                "align_horizontal_centers",
+                "align_left",
+                "align_right",
+                "align_to_grid",
+                "align_top",
+                "align_vertical_centers",
                 // #2470: numbering on the named sheet's project.
                 "annotate_schematic_quietly",
                 // #2462: Compare Board with Schematic's Apply, by row id.
@@ -366,6 +395,8 @@ mod tests {
                 // items `ids` names on the named sheet (or board, Delete).
                 "bring_drawings_forward",
                 "bring_drawings_to_front",
+                // #2326: the drawing order of any objects of the named sheet.
+                "bring_to_front",
                 // #1297: the part `id` names swapped, on the named sheet.
                 "change_component",
                 // #2937: a footprint swap on the named board.
@@ -391,6 +422,8 @@ mod tests {
                 "delete_selection",
                 // #2326: a command's operands and answer, as JSON schemas.
                 "describe",
+                "distribute_horizontally",
+                "distribute_vertically",
                 "document_info",
                 // #2817: the pins of the named symbol file, one undo step.
                 "edit_symbol_pins",
@@ -405,6 +438,11 @@ mod tests {
                 // #2940: the DRC fixes, on the named board.
                 "fix_drc",
                 "fix_drc_violation",
+                // #2326: objects of the named sheet or footprints of the
+                // named board turned, mirrored or flipped, by `ids`.
+                "flip_selected_x",
+                "flip_selected_y",
+                "flip_selection",
                 // #3013: Move Selection By and Align Selection on the named
                 // footprint's pads.
                 "footprint_align_pads",
@@ -442,7 +480,11 @@ mod tests {
                 // attachments, and Mark still valid, on the named project.
                 "mark_notebook_attachment_valid",
                 "measure_board",
+                "mirror_x",
+                "mirror_y",
+                "move_board_origin",
                 "move_tab_to_other_pane",
+                "move_to_front",
                 // #2795, mockup rows 195-199: the Design Notebook tab, its
                 // references, badges and measurements, on the named project.
                 "notebook_attachments",
@@ -571,6 +613,10 @@ mod tests {
                 // a revision as one undo step.
                 "restore_revisions",
                 "revert",
+                "rotate_clockwise",
+                "rotate_counterclockwise",
+                "rotate_selection",
+                "rotate_selection_cw",
                 // #2719: the routing options on the named board.
                 "route_options",
                 "rules_add",
@@ -602,6 +648,7 @@ mod tests {
                 "search_parts",
                 "send_drawings_backward",
                 "send_drawings_to_back",
+                "send_to_back",
                 // #2363: the Layers panel's board view configuration.
                 "set_active_layer",
                 "set_board_graphic",
@@ -651,8 +698,10 @@ mod tests {
                 "show_layer_group",
                 "show_layer_set",
                 "show_used_layers_only",
+                "slice_board_pours",
                 "split_pane_down",
                 "split_pane_right",
+                "split_wire",
                 "stitch_vias",
                 "swap_gates",
                 "swap_pins",
@@ -906,7 +955,7 @@ mod tests {
             ("place_wire", "does not name a document"),
             ("next_grid", "only works in a window"),
             ("select_all", "does not name a document"),
-            ("rotate_clockwise", "does not name a document"),
+            ("move_selection", "only works in a window"),
         ] {
             let why = refusal(&id(name)).unwrap_or_else(|| panic!("`{name}` was accepted"));
             assert!(why.contains(wanted), "{name}: {why}");
@@ -918,13 +967,97 @@ mod tests {
         );
     }
 
-    /// #2326: a command refused without a window is taken by the channel, so
-    /// an attached client still runs it.
+    /// #2326: a command refused without a window is not refused on the channel
+    /// for that: an attached client runs one that names a document or lays
+    /// the window out, and any other is refused for the document it misses.
     #[test]
-    fn every_command_shown_in_a_window_is_on_the_channel() {
+    fn a_command_shown_in_a_window_is_on_the_channel_if_it_names_a_document() {
         use signex_commands::catalog::window_only::SHOWN_IN_A_WINDOW;
         for name in SHOWN_IN_A_WINDOW.iter().copied().flatten().copied() {
+            let command = id(name);
+            let meta = metadata_for(&command).expect("a catalog row");
+            let names_document = (meta.operands.iter())
+                .any(|op| op.name == "document" && op.kind == OperandKind::Document && op.required);
+            let expected = (!names_document && !is_window_layout(&command)).then(|| {
+                format!("`{name}` does not name a document, so it is not on the agent channel")
+            });
+            assert_eq!(refusal(&command), expected, "{name}");
+        }
+    }
+
+    /// #2326: what the channel says of the commands the shell registers, each
+    /// refusal in its exact words. The ids it takes are pinned with the rest
+    /// of the channel's list above.
+    #[test]
+    fn the_channel_answers_the_shells_commands_as_before() {
+        let taken: &[&str] = &[
+            "highlight_layer",
+            "set_object_transparency",
+            "show_used_layers_only",
+            "notebook_view",
+            "set_dock_panel",
+            "hide_layer",
+            "hide_layer_group",
+            "show_layer_group",
+            "show_layer_set",
+            "save_layer_set",
+            "set_layer_visible",
+            "set_active_layer",
+            "set_object_visible",
+            "view_rotate",
+            "show_drc_violation",
+            "filter_drc_results",
+            "route_options",
+        ];
+        let no_document: &[&str] = &[
+            "set_selection_filters",
+            "apply_selection_filter_preset",
+            "select_gerber_object",
+            "flip_gerber_view",
+            "show_gerber_drills_on_top",
+            "highlight_gerber_net",
+            "show_gerber_open_menu",
+            "measure_gerber",
+            "show_image_in_folder",
+            "open_rich_note_link",
+            "select_board_net",
+            "highlight_board_net",
+            "select_all",
+            "unselect_all",
+            "cancel_rich_note_edit",
+            "wrap_rich_note_selection",
+        ];
+        let file_path: &[&str] = &[
+            "open_gerber_viewer",
+            "compare_gerber_with_board",
+            "view_output_job_run",
+            "show_project_in_folder",
+            "copy_project_path",
+            "remove_recent_project",
+            "locate_project",
+        ];
+        let own_config: &[&str] = &["delete_layer_set", "set_layer_tab_names"];
+        let refused = [
+            (
+                no_document,
+                "does not name a document, so it is not on the agent channel",
+            ),
+            (
+                file_path,
+                "takes a file path; the agent channel does not read or write a path it names",
+            ),
+            (
+                own_config,
+                "writes the person's own config, shared by all their projects, so it is not on the agent channel",
+            ),
+        ];
+        for name in taken {
             assert_eq!(refusal(&id(name)), None, "{name}");
+        }
+        for (names, why) in refused {
+            for name in names {
+                assert_eq!(refusal(&id(name)), Some(format!("`{name}` {why}")));
+            }
         }
     }
 

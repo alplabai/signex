@@ -36,10 +36,11 @@ On the agent socket both are edits for the person's permission mode, which may a
   again and retries.
 - Which commands may be edits is derived from the catalog (`edit_refusal`): an
   undoable edit (`mutates_doc` and `undoable`) that runs headless through an
-  operand handler. Queries, `undo`, `redo`, `revert`, save, open, close and
-  `apply_edits` itself are refused with the reason. `assign_net_class` is
-  refused too: it writes the project's net classes, which no sheet's undo step
-  covers (a decision for a follow-up, see Known limits).
+  operand handler, looked up in the command registry the app holds. Queries,
+  `undo`, `redo`, `revert`, save, open, close and `apply_edits` itself are
+  refused with the reason. `assign_net_class` is refused too: it writes the
+  project's net classes, which no sheet's undo step covers (a decision for a
+  follow-up, see Known limits).
   `update_pcb_from_schematic` is refused as well: it edits the project's
   board, which no sheet's undo step covers; it runs as its own command. So
   are the board net-class edits (`add_net_class`, `rename_net_class`,
@@ -52,7 +53,10 @@ On the agent socket both are edits for the person's permission mode, which may a
   `place_board_diff_pair`, `place_board_multi_route`, `place_board_via`,
   #2470), and the rooms commands (`place_board_room`,
   `create_rooms_from_sheets`, `arrange_in_room`, `auto_place`,
-  `set_board_room`, #2457, #2941): each is one step on the named board. A command
+  `set_board_room`, #2457, #2941), and the edits of the board's click tools
+  (`move_board_origin`, `add_board_pad`, `add_board_string`, `add_board_arc`,
+  `slice_board_pours`, `add_board_dimension`, #4418): each is one step on the
+  named board. A command
   that takes a file path (`place_design_block`, `import_graphics`, #1667)
   is refused: an edit list does not read a file it names. The schematic
   swaps (`swap_schematic_pins`, `swap_schematic_gates`, #1261) run as their
@@ -74,6 +78,12 @@ On the agent socket both are edits for the person's permission mode, which may a
   still open on #2877). `delete_selection` whose `document` names a board,
   loaded or only referenced by the project, is refused in a list with the board edit's reason (it edits a board, which no sheet's
   undo step covers); on its own it deletes board items as one board step.
+- **Align, turn and order in a list (#2326).** A list carries the align,
+  distribute, rotate and mirror commands and the drawing order of any object
+  ([CLI.md](CLI.md), "Align, turn and order by uuid") under the rules above:
+  the objects are named by `ids`, a step acts on what the steps before it
+  left, and a step whose `document` names a board is refused.
+  `flip_selection` acts on boards only, so a list never carries it.
 - An edit acts on the call's `document`, or on the sheet its own `document`
   names (an id or a path). Where a command takes a `document` operand
   (`color_net`, the placements), the call's is filled in when the edit names

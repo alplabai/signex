@@ -121,8 +121,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     ),
     // The routing tools from their operands (#2470): the rules the route
     // keeps come from `board_design_rules` -> `drc_setup`; none reads the
-    // person's tool form, corner rule or route mode (handlers/pcb_tool/
-    // route_order.rs). A via reads nothing past its operands and the board.
+    // person's tool form, corner rule or route mode (state/commands/
+    // board_route). A via reads nothing past its operands and the board.
     (
         &[
             "place_board_track",
@@ -362,18 +362,12 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "rotate_counterclockwise",
             "mirror_x",
             "mirror_y",
-        ],
-        Bridge,
-        &[ActiveDocument, Selection, ToolState, InProgressEdit],
-    ),
-    (
-        &[
             "rotate_selection",
             "rotate_selection_cw",
             "flip_selected_x",
             "flip_selected_y",
         ],
-        ActiveBar,
+        Translator,
         &[ActiveDocument, Selection, ToolState, InProgressEdit],
     ),
     (
@@ -393,7 +387,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // The part on the cursor flips, else the board selection.
     (
         &["flip_selection"],
-        Bridge,
+        Translator,
         &[ActiveDocument, Selection, ToolState],
     ),
     (
@@ -724,7 +718,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "move_to_front",
             "send_to_back",
         ],
-        ActiveBar,
+        Translator,
         &[ActiveDocument, Selection],
     ),
     // A footprint editor tab clears its own selection (#3233).
@@ -1052,25 +1046,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // sketch, whose refused bake holds the save.
     (&["save_all"], Bridge, &[InProgressEdit]),
     // The core command after a split router (#2326 kill-check decisions 3
-    // and "homes"): the router resolves what is in hand; the targets, Move
-    // Keeps Wires and the grid reach the command as operands.
-    (
-        &[
-            "rotate_clockwise",
-            "rotate_counterclockwise",
-            "mirror_x",
-            "mirror_y",
-            "rotate_selection",
-            "rotate_selection_cw",
-            "flip_selected_x",
-            "flip_selected_y",
-        ],
-        SplitCore,
-        &[ActiveDocument, Selection, ToolState],
-    ),
-    (&["flip_selection"], SplitCore, &[ActiveDocument, Selection]),
-    // The GUI reads the clipboard and the landing point; the core places
-    // the fragment at a point, new ids as operands.
+    // and "homes"): the router resolves what is in hand. The GUI reads the
+    // clipboard and the landing point; the core places the fragment at a
+    // point, new ids as operands.
     (
         &["smart_paste", "paste_special"],
         SplitCore,

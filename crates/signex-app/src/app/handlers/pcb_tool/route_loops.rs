@@ -13,16 +13,11 @@ use signex_i18n::{ids, t};
 
 use crate::app::Signex;
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_route::route_tool::RouteTool;
 
 /// Whether `tool` removes loops when its route lands (D1: not Track).
-pub(super) fn removes_loops(tool: BoardPlaceTool) -> bool {
-    matches!(
-        tool,
-        BoardPlaceTool::InteractiveRouting
-            | BoardPlaceTool::QuickRoute
-            | BoardPlaceTool::DiffPairRouting
-            | BoardPlaceTool::MultiRoute
-    )
+fn removes_loops(tool: BoardPlaceTool) -> bool {
+    tool.route_tool().is_some_and(RouteTool::removes_loops)
 }
 
 impl Signex {

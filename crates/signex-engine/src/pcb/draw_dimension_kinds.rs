@@ -7,7 +7,7 @@
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_dimension::BoardDimension;
-use signex_types::pcb_dimension_kind::DimensionKind;
+use signex_types::pcb_dimension_kind::{DimensionKind, MeasuredCircle};
 use signex_types::pcb_layer::PcbLayer;
 use uuid::Uuid;
 
@@ -50,7 +50,22 @@ pub fn new_circle_dimension(
         return None;
     }
     let circle = circle_near(board, at, RADIAL_PICK_REACH_MM)?;
-    let mut dimension = BoardDimension::on_circle(kind, id, &circle, at);
+    circle_dimension_on(kind, id, &circle, at, layer)
+}
+
+/// A dimension of `kind` (radial, diameter or centre mark) on `circle`, from
+/// its centre toward `toward`, on `layer`; `None` for another kind.
+pub fn circle_dimension_on(
+    kind: DimensionKind,
+    id: Uuid,
+    circle: &MeasuredCircle,
+    toward: Point,
+    layer: PcbLayer,
+) -> Option<BoardDimension> {
+    if !kind.measures_circle() {
+        return None;
+    }
+    let mut dimension = BoardDimension::on_circle(kind, id, circle, toward);
     dimension.layer = pcb_layer_token(layer);
     Some(dimension)
 }
@@ -71,10 +86,15 @@ pub fn angular_edges(
 ) -> Result<(MeasuredLine, MeasuredLine), AngularRefusal> {
     let first = angular_edge(board, first_at)?;
     let second = angular_edge(board, second_at)?;
-    if first.uuid == second.uuid || crossing(&first, &second).is_none() {
+    check_edges(&first, &second)?;
+    Ok((first, second))
+}
+
+fn check_edges(first: &MeasuredLine, second: &MeasuredLine) -> Result<(), AngularRefusal> {
+    if first.uuid == second.uuid || crossing(first, second).is_none() {
         return Err(AngularRefusal::Parallel);
     }
-    Ok((first, second))
+    Ok(())
 }
 
 /// The angular dimension on the edges the clicks at `first_at` and
@@ -87,8 +107,20 @@ pub fn new_angular_dimension(
     layer: PcbLayer,
 ) -> Result<BoardDimension, AngularRefusal> {
     let (first, second) = angular_edges(board, first_at, second_at)?;
+    angular_dimension_between(id, (&first, &second), toward, layer)
+}
+
+/// The angular dimension between two edges, its arc as far from the vertex
+/// as `toward` and in the angle that holds it, on `layer`.
+pub fn angular_dimension_between(
+    id: Uuid,
+    (first, second): (&MeasuredLine, &MeasuredLine),
+    toward: Point,
+    layer: PcbLayer,
+) -> Result<BoardDimension, AngularRefusal> {
+    check_edges(first, second)?;
     let (vertex, start, end) =
-        angular_points(&first, &second, toward).ok_or(AngularRefusal::NoArc)?;
+        angular_points(first, second, toward).ok_or(AngularRefusal::NoArc)?;
     // The arc's radius is the offset (the drawing reads `|offset|`): the
     // arc click's distance from the vertex, which `start` and `end` lie at.
     let radius = distance(vertex, toward);

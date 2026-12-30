@@ -1,7 +1,47 @@
 [
   {
+    "id": "add_board_arc",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "add_board_dimension",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
     "id": "add_board_graphic",
     "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "add_board_pad",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "add_board_string",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "add_bus_entry",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
+    "id": "add_harness_connector",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
+    "id": "add_harness_entry",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
+    "id": "add_harness_wire",
+    "group": "Schematic",
     "category": "place"
   },
   {
@@ -20,9 +60,19 @@
     "category": "design"
   },
   {
+    "id": "add_sheet_drawing",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
     "id": "add_sheet_keepout",
     "group": "General",
     "category": "design"
+  },
+  {
+    "id": "add_sheet_table",
+    "group": "Schematic",
+    "category": "place"
   },
   {
     "id": "add_table_of_contents",
@@ -1223,6 +1273,11 @@
     "id": "mirror_y",
     "group": "General",
     "category": "modify"
+  },
+  {
+    "id": "move_board_origin",
+    "group": "Pcb",
+    "category": "edit"
   },
   {
     "id": "move_object",
@@ -3000,6 +3055,11 @@
     "category": "view"
   },
   {
+    "id": "slice_board_pours",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
     "id": "smart_paste",
     "group": "General",
     "category": "edit"
@@ -3018,6 +3078,11 @@
     "id": "split_pane_right",
     "group": "General",
     "category": "window"
+  },
+  {
+    "id": "split_wire",
+    "group": "Schematic",
+    "category": "modify"
   },
   {
     "id": "stitch_vias",

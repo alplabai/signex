@@ -14,6 +14,7 @@ use crate::app::restore_job::{
     EditStamp, RestoreFailure, RestoreJob, RestoreJobDocument, RestoreKind, RestoredFile, Revision,
 };
 use crate::app::state::ReloadInput;
+use crate::app::state::document_kinds::document_kind_shown;
 use crate::library::server_gate::ServerFeature;
 
 #[cfg(any(test, feature = "__internal_tests"))]
@@ -973,31 +974,14 @@ fn log_cancelled_restore_finished(
     ));
 }
 
-/// What a restore reads back for `kind`; `None` for a Project tab, whose
-/// `.snxprj` is never restored from History.
-fn restore_kind_of(kind: &crate::app::TabKind) -> Option<RestoreKind> {
-    match kind {
-        crate::app::TabKind::Schematic => Some(RestoreKind::Schematic),
-        crate::app::TabKind::Pcb => Some(RestoreKind::Pcb),
-        crate::app::TabKind::PolygonManager | crate::app::TabKind::LengthMatching => None,
-        crate::app::TabKind::FootprintEditor(_) => Some(RestoreKind::Footprint),
-        crate::app::TabKind::SymbolEditor(_) => Some(RestoreKind::Symbol),
-        crate::app::TabKind::BlockDiagram(_) => Some(RestoreKind::BlockDiagram),
-        // Fabrication files are read, never written: nothing to restore.
-        crate::app::TabKind::GerberViewer | crate::app::TabKind::OutputJob => None,
-        crate::app::TabKind::LibraryBrowser(_) | crate::app::TabKind::ComponentEditor(_) => {
-            Some(RestoreKind::Library)
-        }
-        crate::app::TabKind::Project(_)
-        | crate::app::TabKind::Rules(_)
-        | crate::app::TabKind::LayerStack
-        | crate::app::TabKind::PinTable
-        | crate::app::TabKind::VariantManager(_)
-        | crate::app::TabKind::BomStudio(_)
-        | crate::app::TabKind::DesignChecklist(_)
-        | crate::app::TabKind::Notebook(_)
-        | crate::app::TabKind::DesignReport(_) => None,
+/// What a restore reads back for a tab of `kind`, as its document kind says.
+/// A Library Browser shows no document and is restored as its library; a
+/// Gerber Viewer shows none either, and its files are only read.
+pub(crate) fn restore_kind_of(kind: &crate::app::TabKind) -> Option<RestoreKind> {
+    if matches!(kind, crate::app::TabKind::LibraryBrowser(_)) {
+        return Some(RestoreKind::Library);
     }
+    document_kind_shown(kind)?.restored_as(kind)
 }
 
 fn log_project_restore_unsupported(path: &std::path::Path) {

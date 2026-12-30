@@ -1,8 +1,9 @@
 //! Mockup row 193 by id: the commands that select a pad or a plane, flip
 //! the board, put the holes on top, highlight a net and show the Open menu,
 //! on the GUI path (the palette's toolbar messages through `Signex::update`,
-//! then the laid-out tab) and on the headless path (their JSON answers). And
-//! the recent-package check failure as a catalog warning in Messages.
+//! then the laid-out tab) and on the headless path (their JSON answers; the
+//! Open menu's from the window). And the recent-package check failure as a
+//! catalog warning in Messages.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -290,25 +291,28 @@ fn a_net_is_highlighted_by_name_or_from_the_selection() {
 }
 
 /// mockup row 193, "Open menu": shown and closed by id, with or without a
-/// package; the answer says so.
+/// package, in a window; the answer says so.
 #[test]
 fn the_open_menu_is_shown_and_closed_by_id() {
+    let set_menu = |app: &mut Signex, operands: &[&str]| {
+        let menu = "show_gerber_open_menu";
+        match app.run_operands(&id(menu), &args(menu, operands)).0 {
+            CommandOutcome::Answered(value) => value,
+            other => panic!("{operands:?}: expected an answer, got {other:?}"),
+        }
+    };
     let mut app = app_with_package();
-    let menu = "show_gerber_open_menu";
-    assert_eq!(
-        answer(&mut app, menu, &["on=true"])["view"]["open_menu"],
-        true
-    );
+    assert_eq!(set_menu(&mut app, &["on=true"])["view"]["open_menu"], true);
     assert!(shows(&app, "Open folder"), "{:?}", shown(&app));
     assert_eq!(
-        answer(&mut app, menu, &["on=false"])["view"]["open_menu"],
+        set_menu(&mut app, &["on=false"])["view"]["open_menu"],
         false
     );
     assert!(!shows(&app, "Open folder"));
-    assert_eq!(answer(&mut app, menu, &[])["view"]["open_menu"], true);
+    assert_eq!(set_menu(&mut app, &[])["view"]["open_menu"], true);
 
     let (mut empty, _task) = Signex::new();
-    let shown_empty = answer(&mut empty, menu, &["on=true"]);
+    let shown_empty = set_menu(&mut empty, &["on=true"]);
     assert_eq!(shown_empty["view"]["open_menu"], true);
     assert_eq!(shown_empty["view"]["selected"], Value::Null);
 }

@@ -386,9 +386,10 @@ fn clear_preview_between_two_typed_values_leaves_one_undo_step() {
     assert_eq!(doc(&app).directives[0].net_class(), Some("Hi"));
     undo(&mut app);
     assert_eq!(doc(&app).directives[0].net_class(), None);
-    assert!(!super::agent_edits::runs_as_one_step(&command(
-        "clear_preview"
-    )));
+    assert!(!super::agent_edits::runs_as_one_step(
+        &app.commands,
+        &command("clear_preview")
+    ));
 }
 
 #[test]

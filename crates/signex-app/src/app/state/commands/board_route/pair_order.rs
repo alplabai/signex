@@ -1,8 +1,7 @@
 //! Differential Pair Routing and Multi-Route asked for in full (#2470):
 //! the nets, where they start and the centre line's points, planned with
-//! the calls a pair or bus route's clicks make
-//! (`state/commands/board_route/bus.rs`), from the board's own defaults and
-//! rules. Landed by `route_order`.
+//! the calls a pair or bus route's clicks make (`bus`), from the board's own
+//! defaults and rules. Landed as every order is (`order::plan_route`).
 
 use pcb_geom::CopperItem;
 use signex_drc::DrcRules;
@@ -10,17 +9,15 @@ use signex_engine::pcb::draw::{self, TrackStyle};
 use signex_engine::pcb::route::{
     BusMember, RouteDraft, bus_draft, bus_start, diff_pair_of, draft_fits,
 };
-use signex_i18n::{Translatable, ids};
+use signex_i18n_ids::{Translatable, ids};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::{PcbBoard, Point, Via};
 use signex_types::pcb_layer::CopperLayer;
 
-use super::route_order::{RouteMade, RouteOrder, order_layer, tool_refusal};
-use crate::app::engine_ids::next_app_id;
-use crate::app::pcb_tools::BoardPlaceTool;
-use crate::app::state::commands::board_route::bus::{
-    BusAsk, bus_style, fit_bus_leg, member_starts, net_name,
-};
+use super::bus::{BusAsk, bus_style, fit_bus_leg, member_starts, net_name};
+use super::operands::tool_refusal;
+use super::order::{NewId, RouteMade, RouteOrder, order_layer};
+use super::route_tool::RouteTool;
 
 /// The nets an order routes side by side: the pair of its `net`, or the
 /// Multi-Route's nets; two or more.
@@ -31,20 +28,20 @@ fn order_nets(
 ) -> Result<Vec<u32>, Translatable> {
     let tool = order.tool;
     let nets = match (tool, order.net) {
-        (BoardPlaceTool::DiffPairRouting, Some(net)) => diff_pair_of(board, classes, net)
+        (RouteTool::DiffPair, Some(net)) => diff_pair_of(board, classes, net)
             .ok_or_else(|| {
                 let why =
                     Translatable::new(ids::PCB_ROUTE_NO_PAIR).arg("net", net_name(board, net));
-                tool_refusal(tool, why)
+                tool_refusal(tool.name(), why)
             })?
             .nets()
             .to_vec(),
-        (BoardPlaceTool::DiffPairRouting, None) => Vec::new(),
+        (RouteTool::DiffPair, None) => Vec::new(),
         _ => order.nets.clone(),
     };
     if nets.len() < 2 {
         return Err(tool_refusal(
-            tool,
+            tool.name(),
             Translatable::new(ids::PCB_ROUTE_ORDER_NETS),
         ));
     }
@@ -56,15 +53,16 @@ fn order_nets(
 fn order_starts(
     board: &PcbBoard,
     rules: &DrcRules,
-    tool: BoardPlaceTool,
+    tool: RouteTool,
     (nets, layer): (&[u32], CopperLayer),
     at: Point,
+    new_id: NewId,
 ) -> Result<(Vec<BusMember>, Vec<Via>), Translatable> {
-    let via_at = |anchor| draw::new_via(board, next_app_id(), anchor);
+    let via_at = |anchor| draw::new_via(board, new_id(), anchor);
     member_starts(board, rules, (nets, layer), at, via_at).map_err(|net| {
         let why =
             Translatable::new(ids::PCB_ROUTE_MEMBER_NO_COPPER).arg("net", net_name(board, net));
-        tool_refusal(tool, why)
+        tool_refusal(tool.name(), why)
     })
 }
 
@@ -76,26 +74,27 @@ pub(super) fn plan_bus(
     rules: &DrcRules,
     classes: &[NetClass],
     order: &RouteOrder,
+    new_id: NewId,
 ) -> Result<RouteMade, Translatable> {
     let tool = order.tool;
-    let refused = |why: String| tool_refusal(tool, why);
+    let refused = |why: String| tool_refusal(tool.name(), why);
     let Some((&start, rest)) = order.points.split_first() else {
         return Err(tool_refusal(
-            tool,
+            tool.name(),
             Translatable::new(ids::PCB_ROUTE_ORDER_POINTS),
         ));
     };
     let layer = order_layer(board, order, start)?;
     let nets = order_nets(board, classes, order)?;
-    let (members, start_vias) = order_starts(board, rules, tool, (&nets, layer), start)?;
+    let (members, start_vias) = order_starts(board, rules, tool, (&nets, layer), start, new_id)?;
     let Some(centre_start) = bus_start(&members) else {
         return Err(tool_refusal(
-            tool,
+            tool.name(),
             Translatable::new(ids::PCB_ROUTE_ORDER_NETS),
         ));
     };
     let ask = BusAsk {
-        is_pair: tool == BoardPlaceTool::DiffPairRouting,
+        is_pair: tool == RouteTool::DiffPair,
         nets: &nets,
         layer,
         width_mm: TrackStyle::starting_at(board, start, layer).width_mm,
@@ -110,7 +109,7 @@ pub(super) fn plan_bus(
     for &to in rest {
         let bus = (&members[..], &style, &start_vias[..]);
         let leg = (to, order.corner);
-        let (line, draft) = fit_bus_leg(board, rules, bus, &centre, leg, next_app_id)
+        let (line, draft) = fit_bus_leg(board, rules, bus, &centre, leg, new_id)
             .map_err(|refusal| refused(refusal.to_string()))?;
         centre = line;
         fitted = Some(draft);
@@ -118,7 +117,7 @@ pub(super) fn plan_bus(
     let draft = match fitted {
         Some(draft) => draft,
         None => {
-            let tracks = bus_draft(board, &members, &centre, &style, next_app_id)
+            let tracks = bus_draft(board, &members, &centre, &style, new_id)
                 .map_err(|refusal| refused(refusal.to_string()))?;
             let draft = RouteDraft {
                 vias: start_vias,
@@ -136,6 +135,5 @@ pub(super) fn plan_bus(
         layer,
         width_mm: style.width_mm,
         nets,
-        revision: 0,
     })
 }

@@ -12,6 +12,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_i18n::{ids, t};
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document::DocumentKey;
@@ -41,6 +42,19 @@ pub(super) fn named(app: &Signex, args: &CommandArgs) -> Result<DocumentEntry, S
 /// The path of the loaded sheet `args` names.
 pub(super) fn named_sheet(app: &Signex, args: &CommandArgs, what: &str) -> Result<PathBuf, String> {
     named(app, args)?.sheet(what).map(Path::to_path_buf)
+}
+
+/// The path of the open board `args` names, when it can be edited.
+pub(super) fn editable_named_board(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
+    let path = app.named_output_board(args)?;
+    let engine = app
+        .document_state
+        .board_engine(&path)
+        .ok_or("the board is not open")?;
+    if engine.board().unknown.newer_minor_source.is_some() {
+        return Err(t!(app.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
+    }
+    Ok(path)
 }
 
 fn file_name(path: &Path) -> String {

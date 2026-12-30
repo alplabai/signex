@@ -103,6 +103,8 @@ pub(crate) mod pcb_drc_bodies;
 mod pcb_drc_check;
 #[cfg(test)]
 mod pcb_drc_edge_gap_tests;
+#[cfg(test)]
+mod pcb_drc_filter_command_tests;
 pub(crate) mod pcb_drc_fix;
 #[cfg(test)]
 mod pcb_drc_length_tests;
@@ -223,6 +225,7 @@ mod schematic_gpu;
 mod schematic_gpu_tests;
 #[cfg(test)]
 mod selection_hit_tests;
+mod selection_targets;
 pub mod selection_transform;
 pub mod selection_workflow;
 pub mod window_controls;

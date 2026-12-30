@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::pcb::Point;
-use crate::pcb_layer::PcbLayer;
+use crate::pcb_layer::{PcbLayer, TechnicalLayer};
 use crate::pcb_layout_plan::LayoutPlan;
 use crate::pcb_mechanical_pairs::MechanicalPairs;
 pub use crate::pcb_origin::BoardOrigin;
@@ -36,6 +36,16 @@ pub fn next_mark_color(color: Color) -> Color {
         Some(i) => MARK_COLORS[(i + 1) % MARK_COLORS.len()],
         None => MARK_COLORS[0],
     }
+}
+
+/// Whether a board can give `layer` a colour of its own
+/// ([`BoardOptions::layer_colors`]). Not yet a keep-out layer: the board's
+/// keep-out regions keep the palette colour.
+pub fn takes_layer_color(layer: PcbLayer) -> bool {
+    !matches!(
+        layer,
+        PcbLayer::Technical(TechnicalLayer::KeepoutTop | TechnicalLayer::KeepoutBottom)
+    )
 }
 
 /// Everything the board options hold. The default is what a board without

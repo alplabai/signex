@@ -9,6 +9,7 @@ use signex_types::pcb::{BoardText, PcbBoard, Point};
 use uuid::Uuid;
 
 use crate::app::Signex;
+use crate::app::engine_ids::next_app_id;
 
 impl Signex {
     /// The string a click at `at` places on the board in view, named `id`;
@@ -39,7 +40,7 @@ fn string_at(app: &Signex, id: Uuid, at: Point) -> Option<BoardText> {
 }
 
 fn string_clicked(app: &mut Signex, at: Point) {
-    let Some(text) = app.string_at(Uuid::now_v7(), at) else {
+    let Some(text) = app.string_at(next_app_id(), at) else {
         let note = t!(app.ui_state.i18n, ids::PCB_TOOL_STRING_NEEDS_TEXT_LAYER);
         app.note_board_tool(note.into_string());
         return;
