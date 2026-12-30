@@ -91,7 +91,8 @@ fn only_some_queries_read_the_missing_heads() {
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
     let sheet = &*doc("a.snxsch");
     let wire = &*format!("id={}", uid(WIRE_A));
-    let reading: [(&str, &[&str]); 13] = [
+    let reading: [(&str, &[&str]); 14] = [
+        ("measure_board", &[sheet, "start=0,0", "end=1,1"]),
         ("describe", &["command=undo"]),
         ("list_documents", &["kind=pcb"]),
         ("resolve", &[wire]),

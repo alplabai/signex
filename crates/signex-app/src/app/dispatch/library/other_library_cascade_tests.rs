@@ -128,8 +128,7 @@ fn two_libraries_with(dir: &Path, edited: bool, far_read_only: bool) -> Two {
 fn far_row(t: &Two) -> signex_library::ComponentRow {
     t.app
         .library
-        .set
-        .get(t.far_id)
+        .stored(t.far_id)
         .unwrap()
         .read_row(TABLE, t.far_row)
         .unwrap()

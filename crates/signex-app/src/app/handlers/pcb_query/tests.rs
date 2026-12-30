@@ -766,6 +766,23 @@ fn measuring_one_item_named_twice_is_refused() {
     assert_eq!(reason, "`ids` names two items, comma separated");
 }
 
+/// The same with a designator; one uuid alone measures its item.
+#[test]
+fn a_designator_named_twice_is_refused_and_one_uuid_is_an_item() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), board());
+    let doc = document(&path);
+    let refusal = crate::app::command::queries::tests::refusal;
+    let twice = refusal(&mut app, "measure_board", &[doc.as_str(), "ids=R1,R1"]);
+    assert_eq!(twice, "`ids` names two items, comma separated");
+    let neither = refusal(&mut app, "measure_board", &[doc.as_str()]);
+    assert_eq!(neither, "`measure_board` needs `start` and `end`, or `ids`");
+    let one = format!("ids={V1}");
+    let via = answer(&mut app, "measure_board", &[doc.as_str(), one.as_str()]);
+    assert_eq!(via["kind"], "item", "{via}");
+    assert_eq!(via["id"], V1.to_string(), "{via}");
+}
+
 /// #4107, bench B4: one `ids` part measures that item alone: where it is,
 /// its box and its gap to the outline, in the edit frame. A part is a uuid,
 /// a designator or a pad reference; two parts of those forms measure edge

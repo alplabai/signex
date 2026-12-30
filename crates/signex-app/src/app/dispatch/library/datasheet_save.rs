@@ -252,11 +252,11 @@ fn refuse_unstorable(app: &Signex, library_path: &Path) -> anyhow::Result<()> {
     if let Some(error) = app.read_only_write_error(library_path) {
         return Err(error);
     }
-    let adapter = app
+    let library = app
         .library
         .library_at(library_path)
-        .and_then(|lib| app.library.set.get(lib.library_id));
-    if adapter.is_some_and(|a| a.root_dir().is_none()) {
+        .and_then(|lib| app.library.mounts.get(lib.library_id));
+    if library.is_some_and(|library| library.folder().is_none()) {
         anyhow::bail!(
             "this library cannot store pinned datasheet PDFs: it keeps no files beside \
                  its library file. Use a URL datasheet instead"

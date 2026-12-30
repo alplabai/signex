@@ -41,7 +41,6 @@
 
 mod annotations;
 pub use annotations::AnnotationsListed;
-mod board;
 mod board_status;
 mod bom;
 mod bom_lines;
@@ -74,6 +73,7 @@ use iced::Task;
 use serde_json::Value;
 use signex_i18n::RenderTranslatable;
 
+use super::footprint_ids::with_typed_ids;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 #[cfg(test)]
 use crate::app::state::queries::sheet_view;
@@ -229,7 +229,8 @@ fn run_query(
     app.reconcile_document_ids();
     // A query that moved into the core has no arm below.
     if let Some(query) = core_query(id) {
-        return Some(run_core_query(app, command, query, args));
+        let args = with_typed_ids(command, args);
+        return Some(run_core_query(app, command, query, &args));
     }
     match id {
         "check_erc" => return Some(app.check_erc(command, args)),
@@ -301,7 +302,6 @@ fn run_query(
     let answer = match id {
         "document_info" => app.document_info(args),
         "bom_lines" => app.bom_lines(args),
-        "measure_board" => app.measure_board(args),
         "query_footprint_assignments" => app.query_footprint_assignments(args),
         "search_parts" => app.search_parts_query(args),
         "query_library" => app.query_library(args),

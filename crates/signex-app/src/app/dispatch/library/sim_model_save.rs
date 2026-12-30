@@ -194,8 +194,8 @@ fn model_write_of(
         });
     }
     app.refuse_while_path_op(&root, "saved")?;
-    let permit = app.admit_library_write(&root, asked_by.clone())?;
-    let Some(adapter) = app.library.set.get_shared(sim_ref.library_id) else {
+    let mut permit = app.admit_library_write(&root, asked_by.clone())?;
+    let Some(library) = permit.library.take() else {
         anyhow::bail!(
             "the SPICE model \"{name}\" lives in a library that is not mounted, so the \
                  component was not saved"
@@ -205,7 +205,7 @@ fn model_write_of(
     Ok(ModelWrite {
         sim,
         base,
-        library: Some((adapter, turn)),
+        library: Some((library, turn)),
         cascade_elsewhere: Some(app.cascade_elsewhere(&root, row_library, asked_by)),
     })
 }
@@ -264,7 +264,7 @@ fn refresh_model_editors(
     // write ledger instead.
     let moved_all = app
         .library
-        .set
+        .mounts
         .get(sim_ref.library_id)
         .is_some_and(|a| a.manifest().workflow.mode == signex_library::WorkflowMode::Personal);
     let mut roots: Vec<std::path::PathBuf> = bound.iter().map(|a| a.library_path.clone()).collect();
@@ -322,8 +322,8 @@ fn model_debt_of(
     let library = if root == row_library {
         None
     } else {
-        let adapter = app.library.set.get_shared(sim_ref.library_id)?;
-        let permit = match app.admit_library_write(&root, asked_by.clone()) {
+        app.library.mounts.get(sim_ref.library_id)?;
+        let mut permit = match app.admit_library_write(&root, asked_by.clone()) {
             Ok(permit) => permit,
             Err(error) => {
                 crate::diagnostics::log_warning(format!(
@@ -333,8 +333,9 @@ fn model_debt_of(
                 return None;
             }
         };
+        let library = permit.library.take()?;
         let turn = app.library.writes.library_write_turn(&root, permit);
-        Some((adapter, turn))
+        Some((library, turn))
     };
     Some(ModelDebt {
         model: sim_ref,
@@ -371,9 +372,11 @@ fn reread_model_of(app: &mut Signex, bound: &[EditorAddress]) -> Vec<Task<Messag
             state.draft.sim = None;
             state.gui.sim_body = None;
             state.draft.sim_base = None;
+            let (library, drafts, asker) = library_parts(app);
             tasks.push(crate::library::preview_reads::tab_resolve_task(
-                &mut app.library,
-                &app.document_state.row_drafts,
+                library,
+                drafts,
+                &asker,
                 address,
                 PreviewTab::Simulation,
             ));

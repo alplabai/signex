@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use super::*;
+use crate::library::access::library_parts;
 
 impl Signex {
     /// Close the library at `root` now, or record that the close waits for
@@ -47,8 +48,8 @@ impl Signex {
 
 fn close_library_or_defer(app: &mut Signex, root: &Path) {
     app.drop_symbol_delete_held_by(root);
-    app.library
-        .close_library_with_drafts(root, &mut app.document_state.row_drafts);
+    let (library, drafts, asker) = library_parts(app);
+    library.close_library_with_drafts(root, drafts, &asker);
     if app.library.is_closing(root) {
         crate::diagnostics::log_info(format!(
             "Close Library waits for the writes of {}; it closes once they are done.",
@@ -111,8 +112,8 @@ fn finish_deferred_close(app: &mut Signex, root: &Path) {
     let dirty_files = app.dirty_primitive_paths_of_library(root);
     if dirty.is_empty() && dirty_files.is_empty() {
         app.drop_symbol_delete_held_by(root);
-        app.library
-            .close_library_with_drafts(root, &mut app.document_state.row_drafts);
+        let (library, drafts, asker) = library_parts(app);
+        library.close_library_with_drafts(root, drafts, &asker);
         crate::diagnostics::log_info(format!("Library {name} closed: its writes are done."));
         return;
     }

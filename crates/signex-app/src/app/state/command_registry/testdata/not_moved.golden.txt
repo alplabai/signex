@@ -39,7 +39,6 @@ check_drc
 check_erc
 check_requirements
 clear_net_color
-clear_preview
 close_active_document
 close_all_documents
 compare_gerber_with_board
@@ -87,7 +86,6 @@ flip_selected_x
 flip_selected_y
 flip_selection
 footprint_attach_step
-footprint_recompute_courtyard_outline
 footprint_renumber_pads
 footprint_sketch_move
 force_annotate_all_schematics
@@ -116,7 +114,6 @@ list_snippets
 list_templates
 locate_project
 mark_notebook_attachment_valid
-measure_board
 measure_gerber
 mirror_x
 mirror_y
@@ -225,7 +222,6 @@ remove_from_union
 remove_last_vertex
 remove_recent_project
 render_view
-repeat_last_item
 repour_all
 repour_selected
 reset_layer_colors
@@ -237,7 +233,6 @@ rotate_counterclockwise
 rotate_selection
 rotate_selection_cw
 route_options
-rubber_stamp_copy
 rules_preset_apply
 rules_preset_diff
 run_drc
@@ -297,15 +292,12 @@ snap_board_origin_to_corner
 stop_output_job
 swap_gates
 swap_pins
-swap_schematic_gates
-swap_schematic_pins
 sync_sheet_entries
 toggle_live_erc
 toggle_part_fit
 tune_diff_pair
 tune_net_length
 undo
-undo_last_segment
 unfill_selected
 unselect_all
 update_pcb_from_schematic

@@ -39,7 +39,6 @@ use super::repair_reset_operands as repair_reset;
 use super::reuse_operands as snippet;
 use super::rich_note_operands as rich_note;
 use super::selection_filter_operands as filter;
-use super::sheet_swap_operands as sheet_swap;
 use super::sheet_sync_operands as sheet_sync;
 use super::smart_paste_operands as smart_paste;
 use super::start_project_operands as start_rows;
@@ -139,7 +138,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("apply_edits", agent::apply_edits),
     ("preview_edits", agent::preview_edits),
-    ("clear_preview", agent::clear_preview),
     ("revert", agent::revert),
     ("restore_revisions", agent::restore_revisions),
     ("place_design_block", extras::place_design_block),
@@ -388,9 +386,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("swap_pins", swap::swap_pins),
     ("swap_gates", swap::swap_gates),
-    // #1261: the same swaps started on the named sheet.
-    ("swap_schematic_pins", sheet_swap::swap_schematic_pins),
-    ("swap_schematic_gates", sheet_swap::swap_schematic_gates),
     ("save_board_reuse_block", reuse::save_board_reuse_block),
     ("place_board_reuse_block", reuse::place_board_reuse_block),
     // #3038: the Variant Manager's part edits and Duplicate.

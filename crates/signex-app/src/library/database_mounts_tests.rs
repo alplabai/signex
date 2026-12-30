@@ -19,7 +19,7 @@ use uuid::Uuid;
 use super::database_mounts::{
     DatabaseMounts, DatabaseOpenEnv, database_manifest_at, origin_of, unconfirmed_origin_of,
 };
-use super::mount::{PreparedAdapter, prepare_database_mount, prepare_mount};
+use super::mount::{prepare_database_mount, prepare_mount};
 use super::state::LibraryState;
 
 const SECRET: &str = "s3cret-token-value";
@@ -138,13 +138,13 @@ fn a_database_library_opens_as_a_database_adapter() {
     let before = files_under(dir.path());
 
     let prepared = prepare(&file, &token_reader, &trust_all).expect("the library mounts");
-    assert!(matches!(prepared.adapter, PreparedAdapter::Database(_)));
+    assert!(prepared.library.on_server);
     assert_eq!(prepared.entry.library_id, library_id);
 
     let mut state = LibraryState::default();
     state.mount_prepared(prepared).expect("mounted");
-    assert!(state.database.is_database(&state.set, library_id));
-    assert!(state.set.get(library_id).is_some());
+    assert!(state.mounts.is_on_server(library_id));
+    assert!(state.mounts.get(library_id).is_some());
     assert_eq!(files_under(dir.path()), before, "no local copy is written");
 }
 
@@ -172,7 +172,7 @@ fn an_unreachable_server_fails_the_mount_with_a_reason() {
     assert!(error.to_string().contains("did not answer"), "{error}");
     let state = LibraryState::default();
     assert!(state.open_libraries.is_empty());
-    assert!(state.database.adapter_of(&state.set, Uuid::nil()).is_none());
+    assert!(state.mounts.get(Uuid::nil()).is_none());
 }
 
 #[test]

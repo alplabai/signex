@@ -5,26 +5,22 @@
 //! swap made on the board reads (`signex_engine::part_swap`).
 //!
 //! The Part Actions rows, the palette and a key send [`SheetSwapMsg`]; the
-//! handler reads the clicked pin or the selected units and runs the
-//! command's operand handler (`command::translator`), the one an agent or
-//! the CLI runs. Rules: `docs/PCB_TOOLS.md`, "Pin and gate swap".
+//! handler reads the clicked pin or the selected units and runs the command
+//! from operands (`command::translator`), as an agent or the CLI does; the
+//! core plans it (`state/commands/sheet_swap.rs`). Rules: `docs/PCB_TOOLS.md`, "Pin and gate swap".
 
 #[cfg(test)]
 mod tests;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use iced::Task;
-use serde::Serialize;
-use signex_engine::Command;
-use signex_engine::part_swap::{self, SheetSwap, SheetSwapRequest};
+use signex_engine::part_swap::{self, SheetSwapRequest};
 use signex_i18n::{command_ids, ids, t};
 use signex_types::schematic::{SchematicSheet, SelectedKind};
 use uuid::Uuid;
 
-use crate::app::command::{
-    CommandOutcome, OperandValue, Planned, RunShown, run_on_target, translator,
-};
+use crate::app::command::{CommandOutcome, OperandValue, translator};
 use crate::app::{Message, Signex};
 use crate::canvas::CanvasSlot;
 
@@ -69,21 +65,6 @@ fn selected_symbols(canvas: &CanvasSlot) -> Vec<Uuid> {
         .filter(|item| item.kind == SelectedKind::Symbol)
         .map(|item| item.uuid)
         .collect()
-}
-
-/// What a swap on the schematic did, as the command answers it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub(crate) struct SheetSwapReport {
-    pub document: String,
-    pub designator: String,
-    /// `pins` or `gates`.
-    pub kind: &'static str,
-    /// The two pin numbers, or the two unit numbers.
-    pub swapped: [String; 2],
-    /// Each pin whose net moved, with the pin it traded with.
-    pub pairs: Vec<[String; 2]>,
-    /// Whether the sheet changed: `false` when nothing ends on either pin.
-    pub changed: bool,
 }
 
 impl Signex {
@@ -162,51 +143,8 @@ impl Signex {
         }
     }
 
-    /// Make `request` on the part `symbol` of the sheet at `path`, as one
-    /// undo step of that sheet. A refusal changes nothing. `from_view`: the
-    /// person's own Part Actions rows run it (`InvocationContext::from_view`).
-    pub(crate) fn swap_on_sheet_at(
-        &mut self,
-        path: &Path,
-        symbol: Uuid,
-        request: &SheetSwapRequest,
-        from_view: bool,
-    ) -> Result<SheetSwapReport, String> {
-        let landed = self.on_edit_target(path, |app| {
-            run_on_target(app, RunShown::ONE_EDIT, |app| {
-                plan_swap(app, path, symbol, request, from_view)
-            })
-        })?;
-        let (swap, changed) = (landed.kept, landed.changed);
-        let (kind, swapped) = match request {
-            SheetSwapRequest::Pins(a, b) => ("pins", [a.clone(), b.clone()]),
-            SheetSwapRequest::Gates(a, b) => ("gates", [a.to_string(), b.to_string()]),
-        };
-        let line = match (kind, changed) {
-            ("gates", _) => ids::PCB_SCHEMATIC_GATES_SWAPPED,
-            (_, true) => ids::PCB_SCHEMATIC_PINS_SWAPPED,
-            (_, false) => ids::PCB_SCHEMATIC_SWAP_NOTHING,
-        };
-        let said = t!(
-            self.ui_state.i18n,
-            line,
-            "designator" => swap.designator.as_str(),
-            "a" => swapped[0].as_str(),
-            "b" => swapped[1].as_str()
-        );
-        crate::diagnostics::log_info(said.into_string());
-        Ok(SheetSwapReport {
-            document: path.display().to_string(),
-            designator: swap.designator,
-            kind,
-            swapped,
-            pairs: swap.pairs.into_iter().map(|(a, b)| [a, b]).collect(),
-            changed,
-        })
-    }
-
     /// Say in Messages why the swap `command` did nothing.
-    pub(crate) fn refuse_sheet_swap(&self, command: &str, why: &str) {
+    fn refuse_sheet_swap(&self, command: &str, why: &str) {
         let label = match command {
             "swap_schematic_pins" => command_ids::CMD_MENU_SWAP_SCHEMATIC_PINS,
             _ => command_ids::CMD_MENU_SWAP_SCHEMATIC_GATES,
@@ -220,47 +158,4 @@ impl Signex {
         );
         crate::diagnostics::log_warning(line.into_string());
     }
-}
-
-/// The sheet at `path` with `request` made on it, no command when nothing
-/// ends on either pin. Refused when a person is at work there and the swap
-/// is not theirs (`from_view`), or by the part's own rule.
-fn plan_swap(
-    app: &Signex,
-    path: &Path,
-    symbol: Uuid,
-    request: &SheetSwapRequest,
-    from_view: bool,
-) -> Result<Planned<SheetSwap>, String> {
-    if !from_view && let Some(reason) = app.person_busy_on(path) {
-        return Err(reason.to_string());
-    }
-    let doc = app
-        .document_state
-        .engines
-        .get(path)
-        .map(|engine| engine.document())
-        .ok_or_else(|| format!("{} is not loaded", path.display()))?;
-    let mut swap =
-        part_swap::swap_on_sheet(doc, symbol, request).map_err(|refusal| refusal.to_string())?;
-    let replaced = swap.sheet.take().map(|document| Command::ReplaceDocument {
-        document: Box::new(document),
-    });
-    Ok(Planned {
-        commands: replaced.into_iter().collect(),
-        kept: swap,
-        step: None,
-    })
-}
-
-/// The refusal of the swap `command` as its catalog message, the Messages
-/// line's words: "Swap Pins did nothing: `why`".
-pub(crate) fn sheet_swap_refusal(command: &str, why: String) -> signex_i18n::Translatable {
-    let label = match command {
-        "swap_schematic_pins" => command_ids::CMD_MENU_SWAP_SCHEMATIC_PINS,
-        _ => command_ids::CMD_MENU_SWAP_SCHEMATIC_GATES,
-    };
-    signex_i18n::Translatable::new(ids::PCB_PART_SWAP_REFUSED)
-        .arg("what", signex_i18n::Translatable::new(label))
-        .arg("why", why)
 }

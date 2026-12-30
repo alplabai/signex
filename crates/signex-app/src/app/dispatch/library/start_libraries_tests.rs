@@ -50,7 +50,9 @@ fn mounted_library(app: &mut Signex, dir: &Path, name: &str) -> PathBuf {
         use_lfs: false,
     };
     let adapter = LocalGitAdapter::init(&file, manifest, options).expect("init");
-    app.library.set.mount(Box::new(adapter)).expect("mount");
+    app.library
+        .mount_stub(&file, Box::new(adapter))
+        .expect("mount");
     app.library
         .open_libraries
         .push(crate::library::state::OpenLibrary {

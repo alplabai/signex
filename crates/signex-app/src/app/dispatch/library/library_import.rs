@@ -572,10 +572,8 @@ fn mount_imported_library(
     app.log_import_result(outcome, &file, shown);
     tasks.push(
         match app.library.request_mount(&file, MountIntent::Silent) {
-            MountRequest::Spawn => spawn_pending_mounts(vec![file]),
-            MountRequest::AlreadyMounted => {
-                refresh_task(&mut app.library, &file, RefreshFollowUp::Nothing)
-            }
+            MountRequest::Spawn => spawn_pending_mounts(app, vec![file]),
+            MountRequest::AlreadyMounted => refresh_task(app, &file, RefreshFollowUp::Nothing),
             MountRequest::InFlight => Task::none(),
         },
     );

@@ -40,7 +40,7 @@ fn two_copies(tmp: &Path) -> (Signex, PathBuf, PathBuf) {
         auto_pull: None,
     });
     app.library
-        .open_library_with_drafts(global.clone(), &mut app.document_state.row_drafts)
+        .open_library(global.clone())
         .expect("the global copy mounts");
     (app, installed, global)
 }

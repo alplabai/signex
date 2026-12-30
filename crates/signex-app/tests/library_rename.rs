@@ -31,6 +31,7 @@ use signex_app::app::{
 use signex_app::diagnostics;
 use signex_app::library::messages::{LibraryMessage, PrimitiveEdit};
 use signex_app::library::mount::{MountIntent, prepare_mount};
+use signex_app::library::refresh::{RefreshFollowUp, refresh_task};
 use signex_commands::admission::Subject;
 use signex_io::ActorId;
 use signex_types::project::{
@@ -251,8 +252,8 @@ fn rename_repoints_the_entry_marks_it_unsaved_and_keeps_the_library_mounted() {
     // The mounted library moved with it — nothing keyed by the old path.
     assert!(f.app.library.library_at(&renamed).is_some());
     assert!(f.app.library.library_at(&f.alpha).is_none());
-    assert!(f.app.library.set.contains_path(&renamed));
-    assert!(!f.app.library.set.contains_path(&f.alpha));
+    assert!(f.app.library.is_mounted_at(&renamed));
+    assert!(!f.app.library.is_mounted_at(&f.alpha));
     assert!(f.app.library.library_at(&f.beta).is_some());
 
     // After the explicit save, reopening resolves and mounts both entries.
@@ -287,8 +288,7 @@ fn library_writes_after_a_rename_land_in_the_renamed_file() {
         .library_id;
     f.app
         .library
-        .set
-        .get(id)
+        .stored(id)
         .expect("adapter")
         .create_empty_table("fresh", "add table")
         .expect("table write");
@@ -397,7 +397,7 @@ fn an_open_footprint_editor_saves_and_commits_through_the_renamed_library() {
         "the editor must survive the rename"
     );
     assert!(
-        f.app.library.set.contains_path(&renamed),
+        f.app.library.is_mounted_at(&renamed),
         "the adapter that commits the editor's save must follow the renamed library"
     );
     send_and_complete(
@@ -721,8 +721,7 @@ fn a_failed_file_rename_changes_nothing_and_is_logged() {
     assert!(
         !f.app
             .library
-            .set
-            .contains_path(&f.alpha.with_file_name("alpha2.snxlib"))
+            .is_mounted_at(&f.alpha.with_file_name("alpha2.snxlib"))
     );
     assert!(!f.app.document_state.is_document_dirty(&f.prj));
     assert!(
@@ -987,8 +986,7 @@ fn an_open_browser_tab_and_its_state_follow_the_rename() {
 fn adapter_write(app: &Signex, lib: &Path, table: &str) {
     let id = app.library.library_at(lib).expect("mounted").library_id;
     app.library
-        .set
-        .get(id)
+        .stored(id)
         .expect("adapter")
         .create_empty_table(table, "regression write")
         .expect("table write");
@@ -1246,7 +1244,7 @@ fn a_failed_project_patch_rolls_the_rename_back() {
         PathBuf::from("alpha/alpha.snxlib")
     );
     assert!(f.app.library.library_at(&f.alpha).is_some());
-    assert!(!f.app.library.set.contains_path(&renamed));
+    assert!(!f.app.library.is_mounted_at(&renamed));
     assert!(f.app.document_view.error_notice.is_some());
 }
 
@@ -1387,7 +1385,8 @@ fn a_failed_rename_commit_leaves_the_index_and_head_untouched() {
         tree.get_name(".gitignore").is_some(),
         "the ignore block is still committed"
     );
-    f.app.library.sync_uncommitted();
+    let task = refresh_task(&mut f.app, &renamed, RefreshFollowUp::Nothing);
+    settle_task(&mut f.app, task);
     assert!(f.app.library.uncommitted_in(&renamed).is_none());
 }
 
@@ -1417,7 +1416,7 @@ fn assert_rolled_back(f: &Fixture, renamed: &Path) {
         "the saved project must list the old name again"
     );
     assert!(f.app.library.library_at(&f.alpha).is_some());
-    assert!(!f.app.library.set.contains_path(renamed));
+    assert!(!f.app.library.is_mounted_at(renamed));
     assert!(
         !f.app
             .document_state

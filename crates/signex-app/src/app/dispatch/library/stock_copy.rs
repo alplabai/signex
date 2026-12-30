@@ -312,7 +312,7 @@ fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Messag
             .request_mount(&outcome.library, MountIntent::Silent)
             == MountRequest::Spawn
     {
-        tasks.push(spawn_pending_mounts(vec![outcome.library.clone()]));
+        tasks.push(spawn_pending_mounts(app, vec![outcome.library.clone()]));
     }
     let copy_path = match outcome.result {
         Ok(path) => path,
@@ -342,7 +342,7 @@ fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Messag
     }
     if !outcome.created_library && !outcome.reused {
         tasks.push(refresh_task(
-            &mut app.library,
+            app,
             &outcome.library,
             RefreshFollowUp::Nothing,
         ));

@@ -1,10 +1,11 @@
-//! The per-table read loop shared by `OpenLibrary::reload_tables` and
-//! `LibrarySnapshot::read`: visit every table the adapter lists, load its
-//! cached prices and its rows, and tolerate a failed read of either.
+//! What `LibrarySnapshot::read` asks of each table a library lists, its
+//! cached prices and its rows, and what a failed answer of either leaves.
+
+use signex_library::ports::{LibraryQuestion, LibraryReply};
 
 use super::*;
 
-/// Everything one pass over an adapter's tables read.
+/// Everything one pass over a library's tables read.
 pub(super) struct TableScan {
     pub tables: HashMap<String, Vec<ComponentRow>>,
     pub summaries: Vec<ComponentSummary>,
@@ -16,13 +17,25 @@ pub(super) struct TableScan {
     pub unreadable: Vec<String>,
 }
 
-/// Read every table in `names`. A failed price read is handed to
-/// `on_pricing_err` and the table's rows are still read; a failed row read
-/// is handed to `on_read_err` and the table is kept empty. Each caller owns
-/// its logging sink and its summary shape (`summarize`).
+/// What to ask about the tables in `names`, for [`scan_tables`].
+pub(super) fn table_questions(names: &[String]) -> Vec<LibraryQuestion> {
+    let of = |name: &String| {
+        [
+            LibraryQuestion::Pricing(name.clone()),
+            LibraryQuestion::AlternateSupply(name.clone()),
+            LibraryQuestion::Table(name.clone()),
+        ]
+    };
+    names.iter().flat_map(of).collect()
+}
+
+/// Take the `answers` to [`table_questions`] of `names`. A failed price read
+/// is handed to `on_pricing_err` and the table's rows are still taken; a
+/// failed row read is handed to `on_read_err` and the table is kept empty.
+/// Each caller owns its logging sink and its summary shape (`summarize`).
 pub(super) fn scan_tables(
-    adapter: &dyn LibraryAdapter,
     names: Vec<String>,
+    answers: &mut impl Iterator<Item = Result<LibraryReply, LibraryError>>,
     summarize: fn(&ComponentRow) -> ComponentSummary,
     mut on_pricing_err: impl FnMut(&str, &LibraryError),
     mut on_read_err: impl FnMut(&str, &LibraryError),
@@ -35,15 +48,22 @@ pub(super) fn scan_tables(
         unreadable: Vec::new(),
     };
     for name in names {
-        match adapter.table_pricing(&name) {
-            Ok(cached) => scan.pricing.extend(cached),
+        match next(answers) {
+            Ok(LibraryReply::Pricing(cached)) => scan.pricing.extend(cached),
+            Ok(_) => on_pricing_err(&name, &unasked()),
             Err(e) => on_pricing_err(&name, &e),
         }
-        match adapter.table_alternate_supply(&name) {
-            Ok(cached) => scan.alternate_supply.extend(cached),
+        match next(answers) {
+            Ok(LibraryReply::AlternateSupply(cached)) => scan.alternate_supply.extend(cached),
+            Ok(_) => on_pricing_err(&name, &unasked()),
             Err(e) => on_pricing_err(&name, &e),
         }
-        match adapter.read_table(&name) {
+        let rows = match next(answers) {
+            Ok(LibraryReply::Table(rows)) => Ok(rows),
+            Ok(_) => Err(unasked()),
+            Err(e) => Err(e),
+        };
+        match rows {
             Ok(rows) => {
                 scan.summaries.extend(rows.iter().map(summarize));
                 scan.tables.insert(name, rows);
@@ -59,8 +79,22 @@ pub(super) fn scan_tables(
     scan
 }
 
+/// The next answer; none left is an answer the store owes.
+pub(super) fn next(
+    answers: &mut impl Iterator<Item = Result<LibraryReply, LibraryError>>,
+) -> Result<LibraryReply, LibraryError> {
+    answers.next().unwrap_or_else(|| Err(unasked()))
+}
+
+pub(super) fn unasked() -> LibraryError {
+    LibraryError::Backend("the library answered something else than it was asked".into())
+}
+
 #[cfg(test)]
 mod tests {
+    use signex_library::LibraryAdapter;
+    use signex_library::ports::answers;
+
     use super::*;
     use crate::library::test_adapters::{FailingListingAdapter, PricedAdapter};
 
@@ -68,13 +102,22 @@ mod tests {
         super::super::methods::summarize_row(row)
     }
 
+    fn scan(
+        adapter: &dyn LibraryAdapter,
+        names: Vec<String>,
+        on_pricing_err: impl FnMut(&str, &LibraryError),
+        on_read_err: impl FnMut(&str, &LibraryError),
+    ) -> TableScan {
+        let mut answered = answers(adapter, &table_questions(&names)).into_iter();
+        scan_tables(names, &mut answered, summarize, on_pricing_err, on_read_err)
+    }
+
     #[test]
     fn scan_visits_every_table_and_loads_prices() {
         let adapter = PricedAdapter::new(Uuid::now_v7());
-        let scan = scan_tables(
+        let scan = scan(
             &adapter,
             vec!["R".into(), "C".into()],
-            summarize,
             |_, _| panic!("no price error expected"),
             |_, _| panic!("no read error expected"),
         );
@@ -86,10 +129,9 @@ mod tests {
     fn scan_keeps_a_table_empty_when_its_read_fails() {
         let adapter = FailingListingAdapter::new(Uuid::now_v7());
         let mut read_errs = Vec::new();
-        let scan = scan_tables(
+        let scan = scan(
             &adapter,
             vec!["R".into()],
-            summarize,
             |_, _| {},
             |name, _| read_errs.push(name.to_string()),
         );

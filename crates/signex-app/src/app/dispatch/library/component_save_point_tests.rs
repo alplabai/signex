@@ -10,6 +10,7 @@ use crate::library::messages::EditorMsg;
 use crate::library::state::{ComponentPreviewState, EditorAddress, OpenLibrary, RowEditorMut};
 use crate::library::test_adapters::RevisionedRowAdapter;
 use crate::library::writes::test_support::run_write;
+use crate::test_adapter::library::as_person;
 
 const TABLE: &str = "R";
 
@@ -26,8 +27,7 @@ fn app_with_clean_editor() -> (Signex, EditorAddress) {
     let adapter = RevisionedRowAdapter::new(library_id, 1);
     adapter.store(row.clone());
     app.library
-        .set
-        .mount(Box::new(adapter))
+        .mount_stub(&root, Box::new(adapter))
         .expect("mount stub adapter");
     let address = EditorAddress::new(root.clone(), TABLE.into(), RowId::from_uuid(row.row_id));
     app.library.open_libraries.push(OpenLibrary {
@@ -114,8 +114,11 @@ fn an_outside_write_to_a_dirty_row_makes_undo_stay_dirty() {
 fn a_reload_starts_clean_with_no_history() {
     let (mut app, address) = app_with_clean_editor();
     set_lifecycle(&mut app, &address, LifecycleState::Released);
-    app.library
-        .reload_editor_blocking(&mut app.document_state.row_drafts, &address, false);
+    let drafts = &mut app.document_state.row_drafts;
+    as_person(|person| {
+        app.library
+            .reload_editor_blocking(drafts, person, &address, false)
+    });
     let mut preview = editor(&mut app, &address);
     assert!(!preview.draft.dirty);
     assert!(!preview.step_history(true), "the reload dropped the steps");

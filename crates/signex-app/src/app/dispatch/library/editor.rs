@@ -8,6 +8,7 @@
 use signex_commands::admission::Subject;
 
 use super::*;
+use crate::library::access::LibraryAsker;
 use crate::library::refresh::RefreshFollowUp;
 
 #[cfg(test)]
@@ -201,20 +202,11 @@ impl Signex {
         let Some(root) = self.library_root_containing(path) else {
             return;
         };
-        // `set` and `open_libraries` are disjoint fields, so the adapter
-        // borrow and the entry's `&mut` coexist. Listings only, as before.
-        let library = &mut self.library;
-        if let Some(lib) = library
-            .open_libraries
-            .iter_mut()
-            .find(|lib| lib.root == root)
-            && let Some(adapter) = library.set.get(lib.library_id)
-        {
-            lib.reload_primitives(adapter);
-        }
         let fold = self.identity_fold_for(path);
-        self.library
-            .refresh_loaded_previews(&mut self.document_state.row_drafts, path, fold);
+        let (library, drafts, asker) = library_parts(self);
+        // Listings only, as before.
+        library.refresh_primitives(&root, &asker);
+        library.refresh_loaded_previews(drafts, &asker, path, fold);
         // Rows bound to a symbol this save removed now read as missing.
         self.library.sweep_dangling_refs();
         self.library.drift.check_pending = true;
@@ -396,7 +388,7 @@ fn handle_primitive_editor_event(
     match msg {
         // Save is a sibling of the canvas-mutation messages — route
         // through the standalone save path which writes JSON back to
-        // disk and (when applicable) reloads in the LibrarySet. When
+        // disk and (when applicable) reloads its open library. When
         // the file doesn't exist on disk yet (newly-minted in-memory
         // tab from `Add New ▸ Symbol` / `Add New ▸ Footprint`), spawn
         // the Save-As dialog instead so the user picks where it lands
@@ -636,6 +628,7 @@ fn handle_footprint_primitive_edit(
         &msg,
         FootprintEditorMsg::Renumber(crate::library::editor::footprint::RenumberMsg::Started)
     );
+    let asked_by = app.command_subject();
     // What a landing solve logged, on its worker and here, goes to the
     // moves that owed it (#3687).
     let landing = match &msg {
@@ -650,7 +643,13 @@ fn handle_footprint_primitive_edit(
         // The tool reads the symbol pins once, as it starts: off loaded
         // library state, else by a read on a worker (#3286).
         let pins = if starts_renumber {
-            crate::library::renumber_pins::fill_session(editor, &mut app.library)
+            // Field by field: `editor` borrows the document state too.
+            let asker = LibraryAsker::new(
+                &app.document_state.admission,
+                &app.document_state.projects,
+                asked_by,
+            );
+            crate::library::renumber_pins::fill_session(editor, &mut app.library, &asker)
         } else {
             Task::none()
         };
@@ -760,13 +759,9 @@ fn refresh_primitive_cache_for(app: &mut Signex, path: &std::path::Path) -> Task
     // trigger the check.
     app.library.drift.check_pending = true;
     let fold = app.identity_fold_for(path);
-    Task::batch([
-        app.refresh_library_task(&root, RefreshFollowUp::Nothing),
-        crate::library::preview_refresh::preview_refresh_task(
-            &mut app.library,
-            &app.document_state.row_drafts,
-            path,
-            fold,
-        ),
-    ])
+    let refresh = app.refresh_library_task(&root, RefreshFollowUp::Nothing);
+    let (library, drafts, asker) = library_parts(app);
+    let previews =
+        crate::library::preview_refresh::preview_refresh_task(library, drafts, &asker, path, fold);
+    Task::batch([refresh, previews])
 }

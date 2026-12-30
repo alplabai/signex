@@ -133,7 +133,9 @@ fn configure_ports(app: &mut Signex, ports: PortSet) -> Result<(), MissingPort> 
     if app.confines_every_subject_to_project() {
         ports.drop_version_recorder();
     }
-    app.effect_ports = Some(Arc::new(ports));
+    let ports = Arc::new(ports);
+    app.library.mounts.hold_ports(&ports);
+    app.effect_ports = Some(ports);
     Ok(())
 }
 

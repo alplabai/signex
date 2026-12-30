@@ -1,18 +1,16 @@
 //! Keeping the locks of the open rows alive.
 //!
-//! A timer asks every held lock to renew; the session renews only when its
-//! interval is due, so a short timer costs no request. The renew is blocking
-//! HTTP and runs on the pool, holding the session's mutex while it does. Save
-//! never takes that mutex.
+//! A timer asks the library store to renew every held lock; the store asks
+//! the server only when one is due, so a short timer costs no request. The
+//! renew waits for the server and runs on the pool. Save never waits for it.
 
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use iced::{Subscription, Task};
 use signex_library::LibraryError;
-use signex_library::adapters::database::RowLockSession;
+use signex_library::ports::{LockAnswer, LockAsk};
 
-use super::{RowLockMsg, lock_session};
+use super::{RowLockMsg, TakerAccess};
 use crate::app::Message;
 use crate::library::messages::LibraryMessage;
 use crate::library::state::{EditorAddress, LibraryState};
@@ -40,35 +38,30 @@ pub fn subscription(state: &LibraryState) -> Subscription<LibraryMessage> {
     iced::time::every(TICK_INTERVAL).map(|_| LibraryMessage::Lock(RowLockMsg::Ticked))
 }
 
-/// Renew `session` if due at `now`. Blocking IO.
-pub fn tick_blocking(session: &Mutex<RowLockSession>, now: Instant) -> TickOutcome {
-    match lock_session(session).tick(now) {
-        Ok(()) => TickOutcome::Held,
-        Err(LibraryError::Locked { holder, .. }) => TickOutcome::Lost { holder },
+/// Renew the lock if it is due. Waits for the server.
+pub(crate) fn tick_blocking(taker: &TakerAccess) -> TickOutcome {
+    match (taker.library).lock(LockAsk::Renew(taker.held.row().clone())) {
+        Ok(LockAnswer::Held) => TickOutcome::Held,
+        Ok(LockAnswer::HeldBy { holder }) | Err(LibraryError::Locked { holder, .. }) => {
+            TickOutcome::Lost { holder }
+        }
+        Ok(_) => TickOutcome::Failed("the library store answered something else".into()),
         Err(error) => TickOutcome::Failed(error.to_string()),
     }
 }
 
-/// One renew task per lock that is due.
-pub fn renew_due(state: &mut LibraryState) -> Task<Message> {
-    let tasks = state
-        .database
-        .locks
-        .due()
-        .into_iter()
-        .map(|(address, session)| {
-            let done = address.clone();
-            Task::perform(
-                async move {
-                    // ast-grep-ignore: no-raw-blocking-spawn (Instant::now on this line is a clock read; census edit rule)
-                    tokio::task::spawn_blocking(move || tick_blocking(&session, Instant::now()))
-                        .await
-                        .unwrap_or_else(|join_error| TickOutcome::Failed(join_error.to_string()))
-                },
-                move |outcome| renewed(done.clone(), outcome),
-            )
-        });
-    Task::batch(tasks)
+/// One renew task per lock in `due`.
+pub(crate) fn renew_task(due: Vec<(EditorAddress, TakerAccess)>) -> Task<Message> {
+    Task::batch(due.into_iter().map(|(address, taker)| {
+        Task::perform(
+            async move {
+                crate::io_ports::worker::run_job(move || tick_blocking(&taker))
+                    .await
+                    .unwrap_or_else(TickOutcome::Failed)
+            },
+            move |outcome| renewed(address, outcome),
+        )
+    }))
 }
 
 fn renewed(address: EditorAddress, outcome: TickOutcome) -> Message {

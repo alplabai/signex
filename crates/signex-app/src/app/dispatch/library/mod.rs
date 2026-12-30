@@ -18,6 +18,7 @@ use iced::Task;
 use signex_i18n::RenderTranslatable;
 
 use super::super::*;
+use crate::library::access::{asker_of, library_parts};
 use crate::library::commands;
 use crate::library::component_preview::apply_inline_edit;
 use crate::library::editor::footprint::sketch_redundancy_task::dispatch_redundancy;
@@ -295,7 +296,16 @@ fn route_library_message(app: &mut Signex, msg: LibraryMessage) -> Task<Message>
         LibraryMessage::BrowserCommitPendingDone {
             library_path,
             result,
-        } => app.handle_browser_commit_pending_done(&library_path, result),
+            commits,
+            at,
+        } => {
+            app.library.note_commits(commits);
+            if let Some(at) = at {
+                let (library, _, asker) = crate::library::access::library_parts(app);
+                library.mounts.let_go(&at, &asker);
+            }
+            app.handle_browser_commit_pending_done(&library_path, result)
+        }
         LibraryMessage::BrowserBeginRenameTable {
             library_path,
             table,

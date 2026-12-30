@@ -9,9 +9,9 @@ use super::CommandMetadata;
 /// command (docs/architecture/adr-0006-command-inventory.md, question 2).
 /// None runs from operands.
 pub const GUI_ONLY: &[&[&str]] = &[
-    BOARD, CHECKLIST, CLIPBOARD, DOCUMENTS, DRAWING, DRC, ERC, GRID, HIERARCHY, LAYERS, LIBRARY,
-    NETS, NOTEBOOK, PCB_SYNC, PLACEMENT, PROPERTIES, SEARCH, SELECTION, TOOL, TRANSFORM, VIEW,
-    WIRING, WORKSPACE,
+    BOARD, CHECKLIST, CLIPBOARD, DOCUMENTS, DRAWING, DRC, ERC, GRID, HIERARCHY, HISTORY, LAYERS,
+    LIBRARY, NETS, NOTEBOOK, PCB_SYNC, PLACEMENT, PROPERTIES, SEARCH, SELECTION, TOOL, TRANSFORM,
+    VIEW, WIRING, WORKSPACE,
 ];
 
 /// The commands that run from operands and change only what a window shows,
@@ -44,7 +44,7 @@ const BOARD: &[&str] = &["polygon_manager"];
 
 const CHECKLIST: &[&str] = &["open_design_checklist"];
 
-const CLIPBOARD: &[&str] = &["paste_array"];
+const CLIPBOARD: &[&str] = &["paste_array", "rubber_stamp_copy"];
 
 const DOCUMENTS: &[&str] = &[
     "board_print",
@@ -82,6 +82,8 @@ const GRID: &[&str] = &[
     "toggle_visible_grid",
 ];
 
+const HISTORY: &[&str] = &["repeat_last_item"];
+
 const HIERARCHY: &[&str] = &[
     "draw_hierarchical_sheet",
     "leave_sheet",
@@ -113,6 +115,7 @@ const LIBRARY: &[&str] = &[
     "footprint_mode_pads",
     "footprint_mode_sketch",
     "footprint_mode_view_3d",
+    "footprint_recompute_courtyard_outline",
     "open_components_panel",
     "open_library_browser",
 ];
@@ -183,6 +186,7 @@ const TOOL: &[&str] = &[
     "cycle_wiring_mode",
     "placement_properties",
     "switch_segment_posture",
+    "undo_last_segment",
 ];
 
 const TRANSFORM: &[&str] = &[
