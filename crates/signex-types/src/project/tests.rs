@@ -275,11 +275,17 @@ fn a_relative_shared_or_global_library_resolves_against_the_project_folder() {
     let resolved: Vec<PathBuf> = (data.libraries.iter())
         .map(|entry| data.resolve_library_path(entry))
         .collect();
+    // One file, one spelling: the `..` entry equals the absolute path of
+    // the same file, so a path-equality check finds it (review of #4217).
+    let parent = folder
+        .path()
+        .parent()
+        .expect("the temporary folder has one");
     assert_eq!(
         resolved,
         [
-            folder.path().join("../common/Power.snxlib"),
-            folder.path().join("libs/G.snxlib"),
+            parent.join("common").join("Power.snxlib"),
+            folder.path().join("libs").join("G.snxlib"),
             absolute,
         ]
     );

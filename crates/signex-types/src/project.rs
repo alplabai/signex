@@ -469,19 +469,15 @@ impl ProjectData {
         self.rules.is_none() && self.unknown.get(RULES_KEY).is_some()
     }
 
-    /// Resolve a [`LibraryEntry`]'s `path` to the file it names. An
-    /// absolute path stands alone; a relative one, of any kind, is read
-    /// against the project's folder `dir`, the file that names it, never
-    /// the process's working folder (#4217). One rooted on another system
-    /// (`C:\` on Linux) names no file here and is kept as stored
-    /// ([`crate::lexical_path::rooted_elsewhere`]). Every reader of a
-    /// declared library goes through here: the auto-mount loop, the project
-    /// tree, the command answers and the library sweeps.
+    /// Resolve a [`LibraryEntry`]'s `path` to the file it names, normalized
+    /// so one file has one spelling: a relative one, of any kind, is read
+    /// against the project's folder `dir`, never the process's working
+    /// folder (#4217). Every reader of a declared library reads it through
+    /// [`crate::lexical_path::resolve_declared`]: here for the auto-mount
+    /// loop, the project tree, placing and the library sweeps, directly for
+    /// `document_info`'s answer and the CLI's scrub.
     pub fn resolve_library_path(&self, entry: &LibraryEntry) -> PathBuf {
-        if crate::lexical_path::rooted_elsewhere(&entry.path) {
-            return entry.path.clone();
-        }
-        PathBuf::from(&self.dir).join(&entry.path)
+        crate::lexical_path::resolve_declared(Path::new(&self.dir), &entry.path)
     }
 }
 

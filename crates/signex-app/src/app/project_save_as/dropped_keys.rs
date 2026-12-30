@@ -13,7 +13,7 @@ use std::path::Path;
 use serde_json::{Map, Value};
 use signex_types::project::parse_project_bytes;
 
-use super::plan::copy_bytes;
+use super::plan::{copy_bytes, rewritten_libraries};
 
 /// Top-level keys the copy rewrites on purpose: the format token, its name,
 /// its folder and its new id.
@@ -91,7 +91,14 @@ pub(crate) fn dropped_from_file(
     .map_err(|e| format!("could not read {}: {e}", source_file.display()))?;
     let bytes = copy_bytes(&as_read, name, folder)?;
     let copy: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-    Ok(dropped_keys(&source, &copy))
+    // A relative shared or global path the copy writes in full is changed
+    // on purpose, not lost (#4217).
+    let rewritten: Vec<String> = (rewritten_libraries(&as_read).into_iter())
+        .map(|index| format!("libraries[{index}].path"))
+        .collect();
+    let mut dropped = dropped_keys(&source, &copy);
+    dropped.retain(|key| !rewritten.contains(key));
+    Ok(dropped)
 }
 
 #[cfg(test)]

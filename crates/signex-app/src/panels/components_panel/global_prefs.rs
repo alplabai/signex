@@ -31,7 +31,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use signex_types::lexical_path::rooted_elsewhere;
+use signex_types::lexical_path::resolve_declared;
 use signex_types::path_key::{CaseFold, fold_key};
 
 /// One row in `global_libraries.toml`. Mirrors the plan §3 schema —
@@ -111,21 +111,14 @@ pub fn load_at(path: &Path) -> Result<Vec<GlobalLibraryEntry>, String> {
 
 /// `entries` as read from the list file at `list`: a relative `path` (a
 /// file edited by hand; Signex writes absolute ones) is read against the
-/// list file's folder, never the process's working folder (#4217). An
-/// absolute path stands alone, and one rooted on another system is kept
-/// as stored (`rooted_elsewhere`). A later save writes the anchored path.
+/// list file's folder, never the process's working folder, and every path
+/// is normalized (`resolve_declared`, #4217). A later save writes the path
+/// it resolved to.
 fn anchored(entries: Vec<GlobalLibraryEntry>, list: &Path) -> Vec<GlobalLibraryEntry> {
     let folder = list.parent().unwrap_or(Path::new(""));
-    let read = |path: PathBuf| {
-        if rooted_elsewhere(&path) {
-            path
-        } else {
-            folder.join(path)
-        }
-    };
     (entries.into_iter())
         .map(|entry| GlobalLibraryEntry {
-            path: read(entry.path),
+            path: resolve_declared(folder, &entry.path),
             ..entry
         })
         .collect()
@@ -547,17 +540,25 @@ mod tests {
         let prefs = tmp.path().join("global_libraries.toml");
         let absolute = tmp.path().join("elsewhere").join("A.snxlib");
         let file = GlobalPrefsFile {
-            libraries: [PathBuf::from("libs/Common.snxlib"), absolute.clone()]
-                .into_iter()
-                .map(|path| GlobalLibraryEntry {
-                    path,
-                    remote: None,
-                    auto_pull: None,
-                })
-                .collect(),
+            libraries: [
+                PathBuf::from("libs/Common.snxlib"),
+                absolute.clone(),
+                PathBuf::from("libs/../shared/B.snxlib"),
+            ]
+            .into_iter()
+            .map(|path| GlobalLibraryEntry {
+                path,
+                remote: None,
+                auto_pull: None,
+            })
+            .collect(),
         };
         std::fs::write(&prefs, toml::to_string_pretty(&file).unwrap()).unwrap();
-        let wanted = vec![tmp.path().join("libs/Common.snxlib"), absolute];
+        let wanted = vec![
+            tmp.path().join("libs").join("Common.snxlib"),
+            absolute,
+            tmp.path().join("shared").join("B.snxlib"),
+        ];
         let paths = |list: Vec<GlobalLibraryEntry>| -> Vec<PathBuf> {
             list.into_iter().map(|entry| entry.path).collect()
         };
@@ -566,6 +567,17 @@ mod tests {
         // A removal names the library by the path it resolved to.
         let left = remove_path_at(&prefs, &wanted[0], CaseFold::PRESERVE).unwrap();
         assert_eq!(paths(left), wanted[1..].to_vec());
+        // The save writes each entry left as the full path it resolved to,
+        // `..` gone (Caner, 2026-12-30).
+        let text = std::fs::read_to_string(&prefs).unwrap();
+        let saved = toml::from_str::<GlobalPrefsFile>(&text).unwrap().libraries;
+        let saved: Vec<String> = (saved.into_iter())
+            .map(|entry| entry.path.to_string_lossy().into_owned())
+            .collect();
+        let spelled: Vec<String> = (wanted[1..].iter())
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(saved, spelled, "{text}");
     }
 
     #[test]
