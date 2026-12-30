@@ -2,7 +2,7 @@
 //! older build filed it under to the current one. Of two copies only the
 //! newest is offered; the other stays on disk, set aside or where it was.
 
-use signex_io::{RecoveryNames, RecoveryNote, RecoveryRefusal, StoreKey};
+use signex_io::{ReadCopy, RecoveryNames, RecoveryNote, RecoveryRefusal, StoreKey};
 
 use super::Work;
 use super::case_rule::{document_path, has_case_variant};
@@ -46,20 +46,19 @@ impl Work<'_> {
         Ok(())
     }
 
-    pub(super) fn read(&self, names: &RecoveryNames) -> Result<Vec<u8>, RecoveryRefusal> {
+    pub(super) fn read(&self, names: &RecoveryNames) -> Result<ReadCopy, RecoveryRefusal> {
         let copy = self.case.current(names);
-        self.folder
-            .read(&copy)
-            .map_err(|why| match why.is_missing() {
-                true => RecoveryRefusal::CopyMissing {
-                    copy,
-                    why: why.text,
-                },
-                false => RecoveryRefusal::CopyUnreadable {
-                    copy,
-                    why: why.text,
-                },
-            })
+        match self.folder.read(&copy) {
+            Ok(bytes) => Ok(ReadCopy { name: copy, bytes }),
+            Err(why) if why.is_missing() => Err(RecoveryRefusal::CopyMissing {
+                copy,
+                why: why.text,
+            }),
+            Err(why) => Err(RecoveryRefusal::CopyUnreadable {
+                copy,
+                why: why.text,
+            }),
+        }
     }
 
     /// Bring a copy filed under any other name of the document to its

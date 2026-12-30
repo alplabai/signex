@@ -15,18 +15,20 @@ mod check;
 mod copies;
 mod folder;
 mod folder_moves;
+#[cfg(test)]
+mod listing_tests;
 mod moves;
 mod records;
 
 use std::hash::{BuildHasher as _, Hasher as _, RandomState};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use signex_io::{
     CompareWith, CopyMove, CopyState, EffectScope, FinishedMoves, FolderMoves, OwedMove,
-    OwedMoveNames, RecordedMove, RecoveryNames, RecoveryNote, RecoveryNoted, RecoveryRefusal,
-    RecoveryStore, Reply, StoreKey, SweptTempFiles,
+    OwedMoveNames, ReadCopy, RecordedMove, RecoveryNames, RecoveryNote, RecoveryNoted,
+    RecoveryRefusal, RecoveryStore, Reply, StoreKey, SweptTempFiles,
 };
 use signex_io_platform_fs::{ConfineKind, Root};
 
@@ -34,11 +36,14 @@ use crate::scoped_fs::ScopedFs;
 use case_rule::CaseRule;
 use folder::{Folder, Why};
 
+/// The folder, asked for by the first request.
+type Dir = LazyLock<Option<PathBuf>, Box<dyn FnOnce() -> Option<PathBuf> + Send>>;
+
 /// The native recovery store.
 #[derive(Debug)]
 pub struct NativeRecoveryStore {
     /// `None`: this computer names no folder for the copies.
-    dir: Option<PathBuf>,
+    dir: Dir,
     /// Holds the folder and nothing else. Never handed out.
     fs: Mutex<ScopedFs>,
     case: CaseRule,
@@ -49,16 +54,18 @@ pub struct NativeRecoveryStore {
 }
 
 impl NativeRecoveryStore {
-    /// The store in the folder `dir`, which the first write makes. `probe`
-    /// says whether the volume of a folder ignores case; `ignores_case` is
-    /// the host's usual rule, for when `probe` cannot tell.
+    /// The store in the folder `dir` names, which the first write makes.
+    /// `dir` is asked once, by the first request, so building the store
+    /// settles no path. `probe` says whether the volume of a folder ignores
+    /// case; `ignores_case` is the host's usual rule, for when `probe`
+    /// cannot tell.
     pub fn new(
-        dir: Option<PathBuf>,
+        dir: impl FnOnce() -> Option<PathBuf> + Send + 'static,
         ignores_case: bool,
         probe: impl Fn(&Path) -> Result<Option<bool>, String> + Send + Sync + 'static,
     ) -> Self {
         Self {
-            dir,
+            dir: LazyLock::new(Box::new(dir)),
             fs: Mutex::default(),
             case: CaseRule {
                 undecided: ignores_case,
@@ -85,14 +92,14 @@ impl NativeRecoveryStore {
     /// The folder to work in. With `make` it is made when it is missing;
     /// otherwise nothing is found in one that is not there.
     fn folder(&self, make: bool) -> Result<Folder, Why> {
-        let Some(dir) = &self.dir else {
+        let Some(dir) = &*self.dir else {
             return Err(Why::other("there is no folder for them".to_string()));
         };
         let key = StoreKey::root(dir.as_os_str().as_encoded_bytes())
             .map_err(|error| Why::other(error.to_string()))?;
         let mut fs = self.fs.lock().unwrap_or_else(PoisonError::into_inner);
-        // Taken away while it was held, and the next write makes it again:
-        // only then is the path opened a second time.
+        // Taken away or replaced while it was held (the next write makes a
+        // missing one again): only then is the path opened a second time.
         if fs.own_root(&key).is_ok_and(|root| is_gone(&root)) {
             *fs = ScopedFs::default();
         }
@@ -158,10 +165,15 @@ fn unusable(_: &CaseRule, why: String) -> RecoveryRefusal {
     RecoveryRefusal::FolderUnusable { why }
 }
 
-/// Whether nothing is at the path of the held `root` any more.
+/// Whether the held `root` is not at its path any more: nothing is there, or
+/// another folder, made by another process or put back from a backup.
 fn is_gone(root: &Root) -> bool {
-    let there = root.probe(root.path());
-    there.is_err_and(|error| error.kind() == ConfineKind::MissingParentDir)
+    root.probe(root.path()).is_err_and(|error| {
+        matches!(
+            error.kind(),
+            ConfineKind::MissingParentDir | ConfineKind::Outside
+        )
+    })
 }
 
 /// Whether a folder that could not be held is still to be worked on: its
@@ -187,7 +199,7 @@ impl RecoveryStore for NativeRecoveryStore {
         bytes: Vec<u8>,
         reply: Reply<RecoveryNoted<()>>,
     ) {
-        if let Err(refusal) = names.writable_in(scope) {
+        if let Err(refusal) = scope.writes_copy_of(names.document()) {
             return reply.send(refused(refusal));
         }
         let not_written = |case: &CaseRule, why| RecoveryRefusal::NotWritten {
@@ -198,7 +210,7 @@ impl RecoveryStore for NativeRecoveryStore {
     }
 
     fn remove(&self, scope: &EffectScope, names: RecoveryNames, reply: Reply<RecoveryNoted<()>>) {
-        if let Err(refusal) = names.writable_in(scope) {
+        if let Err(refusal) = scope.writes_copy_of(names.document()) {
             return reply.send(refused(refusal));
         }
         let not_removed = |case: &CaseRule, why| RecoveryRefusal::NotRemoved {
@@ -210,39 +222,46 @@ impl RecoveryStore for NativeRecoveryStore {
 
     fn move_copy(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         from: RecoveryNames,
         to: RecoveryNames,
         reply: Reply<RecoveryNoted<CopyMove>>,
     ) {
-        self.answer(false, reply, unusable, |work| work.move_copy(&from, &to));
+        self.answer(false, reply, unusable, |work| {
+            scope.writes_copy_of(from.document())?;
+            scope.writes_copy_of(to.document())?;
+            work.move_copy(&from, &to)
+        });
     }
 
     fn forget_move(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         from: RecoveryNames,
         targets: Vec<StoreKey>,
         reply: Reply<RecoveryNoted<()>>,
     ) {
         self.answer(false, reply, unusable, |work| {
+            scope.writes_copy_of(from.document())?;
+            targets.iter().try_for_each(|to| scope.writes_copy_of(to))?;
             work.forget_move(&from, &targets);
             Ok(())
         });
     }
 
-    fn owed_moves(&self, _scope: &EffectScope, reply: Reply<RecoveryNoted<Vec<OwedMove>>>) {
-        self.answer(false, reply, unusable, |work| work.owed_moves());
+    fn owed_moves(&self, scope: &EffectScope, reply: Reply<RecoveryNoted<Vec<OwedMove>>>) {
+        self.answer(false, reply, unusable, |work| work.owed_moves(scope));
     }
 
     fn finish_moves(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         moves: Vec<OwedMoveNames>,
         into: Option<StoreKey>,
         reply: Reply<RecoveryNoted<FinishedMoves>>,
     ) {
         self.answer(false, reply, unusable, |work| {
+            scope.finishes_moves(&moves, into.as_ref())?;
             Ok(work.finish_moves(moves, into.as_ref(), (self.seed)()))
         });
     }
@@ -254,11 +273,12 @@ impl RecoveryStore for NativeRecoveryStore {
         with: CompareWith,
         reply: Reply<RecoveryNoted<CopyState>>,
     ) {
-        if let Err(refusal) = names.readable_in(scope) {
+        if let Err(refusal) = scope.reads_copy_of(names.document()) {
             return reply.send(refused(refusal));
         }
+        let tidies = scope.tidies_copy_of(names.document()).is_ok();
         self.answer(false, reply, copy_unreadable(&names), |work| {
-            work.check(&names, with)
+            work.check(&names, with, tidies)
         });
     }
 
@@ -266,9 +286,9 @@ impl RecoveryStore for NativeRecoveryStore {
         &self,
         scope: &EffectScope,
         names: RecoveryNames,
-        reply: Reply<RecoveryNoted<Vec<u8>>>,
+        reply: Reply<RecoveryNoted<ReadCopy>>,
     ) {
-        if let Err(refusal) = names.readable_in(scope) {
+        if let Err(refusal) = scope.reads_copy_of(names.document()) {
             return reply.send(refused(refusal));
         }
         self.answer(false, reply, copy_unreadable(&names), |work| {
@@ -278,43 +298,47 @@ impl RecoveryStore for NativeRecoveryStore {
 
     fn sweep_temp_files(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         min_age: Duration,
         reply: Reply<RecoveryNoted<SweptTempFiles>>,
     ) {
-        self.answer(false, reply, unusable, |work| work.sweep(min_age));
+        self.answer(false, reply, unusable, |work| {
+            scope.reaches_whole_store()?;
+            work.sweep(min_age)
+        });
     }
 
     fn record_folder_moves(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         moves: FolderMoves,
         reply: Reply<RecoveryNoted<Vec<RecordedMove>>>,
     ) {
         self.answer(false, reply, unusable, |work| {
-            Ok(work.record_folder_moves(&moves))
+            moves.writable_in(scope)?;
+            Ok(work.record_folder_moves(scope, &moves))
         });
     }
 
     fn take_back_folder_moves(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         recorded: Vec<RecordedMove>,
         reply: Reply<RecoveryNoted<()>>,
     ) {
         self.answer(false, reply, unusable, |work| {
-            work.take_back_folder_moves(&recorded);
-            Ok(())
+            work.take_back_folder_moves(scope, &recorded)
         });
     }
 
     fn carry_folder_moves(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         moves: FolderMoves,
         reply: Reply<RecoveryNoted<()>>,
     ) {
         self.answer(false, reply, unusable, |work| {
+            moves.writable_in(scope)?;
             work.carry_folder_moves(&moves);
             Ok(())
         });

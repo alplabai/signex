@@ -12,7 +12,7 @@ use signex_io::{
 
 use super::Work;
 use super::case_rule::{document_path, merged};
-use super::folder::Why;
+use super::folder::{Listed, Why};
 
 /// The extension of the temp file an unfinished write leaves.
 const TEMP_EXTENSION: &str = "tmp";
@@ -31,8 +31,9 @@ impl Work<'_> {
         &mut self,
         names: &RecoveryNames,
         with: CompareWith,
+        tidies: bool,
     ) -> Result<CopyState, RecoveryRefusal> {
-        if with == CompareWith::Document {
+        if tidies && with == CompareWith::Document {
             self.adopt(names)?;
             self.note_unmatched(names);
         }
@@ -48,8 +49,13 @@ impl Work<'_> {
         };
         let baseline = baseline(names, with)?;
         let bytes = self.folder.read(&copy).map_err(unreadable)?;
-        if baseline.bytes.as_ref() == Some(&bytes) && self.remove_identical(&copy, &bytes)? {
-            return Ok(CopyState::RemovedIdentical);
+        if baseline.bytes.as_ref() == Some(&bytes) {
+            if !tidies {
+                return Ok(CopyState::KeptIdentical);
+            }
+            if self.remove_identical(&copy, &bytes)? {
+                return Ok(CopyState::RemovedIdentical);
+            }
         }
         Ok(CopyState::Differs(DifferingCopy {
             written,
@@ -81,11 +87,11 @@ impl Work<'_> {
         let Some(wanted) = document.file_name().map(merged) else {
             return;
         };
-        let Ok(there) = self.folder.names() else {
+        let Ok(there) = self.folder.listed() else {
             return;
         };
         let suffix = format!(".{RECOVERY_EXTENSION}");
-        for copy in there {
+        for copy in there.names {
             let folded = merged(copy.as_ref());
             let stem = (folded.strip_suffix(&suffix))
                 .and_then(|name| name.rsplit_once('-'))
@@ -103,14 +109,25 @@ impl Work<'_> {
     /// Remove the temp files at least `min_age` old. A younger one may belong
     /// to a write that is still running, here or in another process.
     pub(super) fn sweep(&self, min_age: Duration) -> Result<SweptTempFiles, RecoveryRefusal> {
-        let temp_files = match self.folder.names_with(TEMP_EXTENSION) {
-            Ok(names) => names,
-            Err(why) if why.is_missing() => Vec::new(),
-            Err(why) => return Err(RecoveryRefusal::FolderUnusable { why: why.text }),
-        };
+        match self.folder.listed() {
+            Ok(listed) => Ok(self.sweep_listed(listed.with(TEMP_EXTENSION), min_age)),
+            Err(why) if why.is_missing() => Ok(SweptTempFiles::default()),
+            Err(why) => Err(RecoveryRefusal::FolderUnusable { why: why.text }),
+        }
+    }
+
+    /// An entry that could not be read is counted as one that stays.
+    pub(super) fn sweep_listed(&self, listed: Listed, min_age: Duration) -> SweptTempFiles {
         let now = SystemTime::now();
-        let mut swept = SweptTempFiles::default();
-        for name in temp_files {
+        let mut swept = SweptTempFiles {
+            removed: 0,
+            failed: listed.unread.len(),
+            first_failure: listed.unread.into_iter().next().map(|why| TempFileKept {
+                name: None,
+                why: why.text,
+            }),
+        };
+        for name in listed.names {
             let age = (self.folder.written(&name).ok())
                 .and_then(|written| now.duration_since(written).ok());
             if age.is_none_or(|age| age < min_age) {
@@ -120,14 +137,14 @@ impl Work<'_> {
                 Ok(()) => swept.removed += 1,
                 Err(why) => {
                     swept.failed += 1;
-                    let why = why.text;
-                    swept
-                        .first_failure
-                        .get_or_insert(TempFileKept { name, why });
+                    swept.first_failure.get_or_insert(TempFileKept {
+                        name: Some(name),
+                        why: why.text,
+                    });
                 }
             }
         }
-        Ok(swept)
+        swept
     }
 }
 

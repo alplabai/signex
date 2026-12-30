@@ -1,6 +1,7 @@
 //! Which case rule holds for a document's volume, and whether another file is
 //! named like it up to case.
 
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
@@ -54,6 +55,26 @@ impl CaseRule {
     pub(super) fn is_same_document(&self, one: &Path, other: &Path) -> bool {
         let key = |path: &Path| fold_key(path, CaseFold::from_probe(self.ignores_case(path)));
         key(one) == key(other)
+    }
+
+    /// Whether one of `roots`, a document each or a folder of
+    /// `documents_below`, names `document` as its volume spells it. The
+    /// volume is asked only when the texts differ in case alone.
+    pub(super) fn is_named(&self, roots: &BTreeSet<StoreKey>, document: &StoreKey) -> bool {
+        let path = document_path(document);
+        let names_it = |root: &StoreKey, fold: CaseFold| {
+            let key = fold_key(&path, fold);
+            let below = key.strip_prefix(&fold_key(&document_path(root), fold));
+            match root.root_bytes().ends_with(b"/") {
+                true => below.is_some_and(|below| below.starts_with('/')),
+                false => below == Some(""),
+            }
+        };
+        let is_named = |ignores_case| {
+            let fold = CaseFold::from_probe(ignores_case);
+            roots.iter().any(|root| names_it(root, fold))
+        };
+        is_named(false) || (is_named(true) && self.ignores_case(&path))
     }
 }
 

@@ -3,6 +3,7 @@
 //! `file_by_path.rs` does for one file). Every step names a file by its name
 //! alone.
 
+use std::ffi::OsString;
 use std::fs::OpenOptions;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
@@ -13,7 +14,7 @@ use signex_io::Failure;
 use signex_io_platform_fs::{
     ConfineError, Landing, Links, PlaceKind, RenameLanding, Root, Unwritten, Written,
 };
-use signex_types::atomic_io::atomic_write;
+use signex_types::atomic_io::{ReadOnlyTarget, atomic_write};
 
 /// Why a step on a file failed: its class, and the platform's own words.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,13 +28,8 @@ pub(super) struct Why {
 const NOTHING_THERE: i32 = 2;
 const SOMETHING_THERE: i32 = if cfg!(windows) { 183 } else { 17 };
 
-/// Its codes for a file read, or removed, where a folder is.
-const FOLDER_READ: i32 = if cfg!(windows) { 5 } else { 21 };
-const FOLDER_REMOVED: i32 = if cfg!(target_os = "macos") {
-    1
-} else {
-    FOLDER_READ
-};
+/// Its code for a file read, or replaced, where a folder is.
+const IS_A_FOLDER: i32 = if cfg!(windows) { 5 } else { 21 };
 
 impl From<io::Error> for Why {
     fn from(error: io::Error) -> Self {
@@ -157,7 +153,7 @@ impl Folder {
             Self::Held(root) => {
                 let mut file = root
                     .open_read(&path)
-                    .map_err(|error| self.not_a_file(name, error, FOLDER_READ))?;
+                    .map_err(|error| self.not_a_file(name, error))?;
                 let mut bytes = Vec::new();
                 file.read_to_end(&mut bytes)?;
                 Ok(bytes)
@@ -166,14 +162,29 @@ impl Folder {
         }
     }
 
-    /// Why a step on `name` failed; where a folder is, in the platform's
-    /// words for `on_folder`.
-    fn not_a_file(&self, name: &str, error: ConfineError, on_folder: i32) -> Why {
+    /// Why `name` could not be read or replaced; where a folder is, in the
+    /// platform's words for it.
+    fn not_a_file(&self, name: &str, error: ConfineError) -> Why {
         match error {
             ConfineError::NotAFile if self.path(name).is_dir() => {
-                io::Error::from_raw_os_error(on_folder).into()
+                io::Error::from_raw_os_error(IS_A_FOLDER).into()
             }
             other => other.into(),
+        }
+    }
+
+    /// Why `name` was not written. A file marked read-only is refused in the
+    /// words of a write by path.
+    fn not_written(&self, name: &str, error: ConfineError) -> Why {
+        match error {
+            ConfineError::ReadOnly(cause) if cause.raw_os_error().is_none() => Why {
+                kind: cause.kind(),
+                text: ReadOnlyTarget {
+                    file_name: name.to_string(),
+                }
+                .to_string(),
+            },
+            other => self.not_a_file(name, other),
         }
     }
 
@@ -188,25 +199,31 @@ impl Folder {
                         log_written(&path, &written);
                         Ok(())
                     }
-                    Err(unwritten) => Err(log_unwritten(&path, unwritten).into()),
+                    Err(unwritten) => Err(self.not_written(name, log_unwritten(&path, unwritten))),
                 }
             }
             Self::ByPath(_) => Ok(atomic_write(&path, bytes)?),
         }
     }
 
-    /// Remove the file at `name`; already gone is done.
+    /// Remove the file at `name`, one that cannot be read included, and a
+    /// link itself, never what it leads to; already gone is done.
     pub(super) fn remove(&self, name: &str) -> Result<(), Why> {
-        let path = self.path(name);
+        match self.in_place() {
+            Err(why) if why.is_missing() => return Ok(()),
+            there => there?,
+        }
+        match std::fs::remove_file(self.path(name)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
+            Ok(()) | Err(_) => Ok(()),
+        }
+    }
+
+    /// Whether the held folder is still the one at its path.
+    fn in_place(&self) -> Result<(), Why> {
         match self {
-            Self::Held(root) => match root.remove_file_if(&path, u64::MAX, |_| true) {
-                Ok(_) | Err(ConfineError::MissingParentDir) => Ok(()),
-                Err(error) => Err(self.not_a_file(name, error, FOLDER_REMOVED)),
-            },
-            Self::ByPath(_) => match std::fs::remove_file(path) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
-                Ok(()) | Err(_) => Ok(()),
-            },
+            Self::Held(root) => Ok(root.probe(root.path()).map(drop)?),
+            Self::ByPath(_) => Ok(()),
         }
     }
 
@@ -330,31 +347,46 @@ impl Folder {
         matches!((handle(one), handle(other)), (Ok(one), Ok(other)) if one == other)
     }
 
-    /// The names in the folder. One that is not UTF-8 is none of the
-    /// store's.
-    pub(super) fn names(&self) -> Result<Vec<String>, Why> {
-        let names: Vec<_> = match self {
-            Self::Held(root) => (root.list(root.path())?.into_iter())
-                .map(|(name, _)| name)
-                .collect(),
-            Self::ByPath(dir) => std::fs::read_dir(dir)?
-                .map(|entry| entry.map(|entry| entry.file_name()))
-                .collect::<io::Result<_>>()?,
-        };
-        Ok(names
-            .into_iter()
-            .filter_map(|name| name.into_string().ok())
-            .collect())
+    /// What is in the folder.
+    pub(super) fn listed(&self) -> Result<Listed, Why> {
+        self.in_place()?;
+        let entries = std::fs::read_dir(self.dir())?;
+        Ok(Listed::of(
+            entries.map(|entry| entry.map(|entry| entry.file_name())),
+        ))
+    }
+}
+
+/// A listing of the folder. An entry that cannot be read ends nothing: the
+/// others are still found.
+#[derive(Debug, Default)]
+pub(super) struct Listed {
+    pub(super) names: Vec<String>,
+    /// Why each entry that has no name here could not be read.
+    pub(super) unread: Vec<Why>,
+}
+
+impl Listed {
+    /// A name that is not UTF-8 is none of the store's.
+    pub(super) fn of(entries: impl Iterator<Item = io::Result<OsString>>) -> Self {
+        let mut listed = Self::default();
+        for entry in entries {
+            match entry {
+                Ok(name) => listed.names.extend(name.into_string().ok()),
+                Err(error) => listed.unread.push(error.into()),
+            }
+        }
+        listed
     }
 
-    /// The names in the folder that end in `.extension`.
-    pub(super) fn names_with(&self, extension: &str) -> Result<Vec<String>, Why> {
-        let ends = |name: &String| {
+    /// Only the names that end in `.extension`.
+    pub(super) fn with(mut self, extension: &str) -> Self {
+        self.names.retain(|name| {
             Path::new(name)
                 .extension()
                 .is_some_and(|found| found == extension)
-        };
-        Ok(self.names()?.into_iter().filter(ends).collect())
+        });
+        self
     }
 }
 

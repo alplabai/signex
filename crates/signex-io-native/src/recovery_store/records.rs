@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
-use signex_io::{OwedMove, RecoveryNames, RecoveryNote, RecoveryRefusal, StoreKey};
+use signex_io::{EffectScope, OwedMove, RecoveryNames, RecoveryNote, RecoveryRefusal, StoreKey};
 
 use super::Work;
 use super::case_rule::document_path;
@@ -53,15 +53,50 @@ impl Work<'_> {
         to: &StoreKey,
     ) -> Result<(), RecoveryRefusal> {
         let record = record_name(&self.case.current(from));
-        let entry = Entry::of(from.document(), to);
-        let _changing = self.changing_records();
-        serde_json::to_vec(&entry)
-            .map_err(|error| Why::other(error.to_string()))
-            .and_then(|bytes| self.folder.write(&record, &bytes))
-            .map_err(|why| RecoveryRefusal::RecordNotWritten {
-                record,
-                why: why.text,
-            })
+        let changing = self.changing_records();
+        self.write_record(&changing, record, &Entry::of(from.document(), to))
+    }
+
+    fn write_record(
+        &self,
+        _changing: &MutexGuard<'static, ()>,
+        record: String,
+        entry: &Entry,
+    ) -> Result<(), RecoveryRefusal> {
+        let bytes =
+            serde_json::to_vec(entry).map_err(|error| RecoveryRefusal::RecordNotEncoded {
+                why: error.to_string(),
+            })?;
+        (self.folder.write(&record, &bytes)).map_err(|why| RecoveryRefusal::RecordNotWritten {
+            record,
+            why: why.text,
+        })
+    }
+
+    /// Take the record of `from`'s copy back while it still leads to `to`:
+    /// it leads to `previous` again, or goes without one.
+    pub(super) fn take_back(
+        &mut self,
+        from: &RecoveryNames,
+        to: &StoreKey,
+        previous: Option<&StoreKey>,
+    ) {
+        let record = record_name(&self.case.current(from));
+        let ours = Entry::of(from.document(), to);
+        let Some(previous) = previous else {
+            return self.forget_if(record, |now| *now == ours);
+        };
+        let changing = self.changing_records();
+        match self.entry(&record) {
+            Ok(Some(now)) if now == ours => {
+                let earlier = Entry::of(from.document(), previous);
+                if let Err(refusal) = self.write_record(&changing, record, &earlier) {
+                    self.notes.push(RecoveryNote::WentOnWithout(refusal));
+                }
+            }
+            Ok(_) => {}
+            Err(why) => self.note_unreadable(record, why),
+        }
     }
 
     /// [`Work::record`], where a record that cannot be written stops nothing.
@@ -97,10 +132,12 @@ impl Work<'_> {
     }
 
     /// Whether `entry` moves a copy to one of `targets`.
-    pub(super) fn leads_to(&self, entry: &Entry, targets: &[StoreKey]) -> bool {
-        targets
-            .iter()
-            .any(|target| (self.case).is_same_document(&document_path(target), &entry.new))
+    pub(super) fn leads_to<'k>(
+        &self,
+        entry: &Entry,
+        mut targets: impl Iterator<Item = &'k StoreKey>,
+    ) -> bool {
+        targets.any(|target| (self.case).is_same_document(&document_path(target), &entry.new))
     }
 
     /// The move `record` holds; `None` when there is no such record.
@@ -125,30 +162,55 @@ impl Work<'_> {
             .push(RecoveryNote::RecordUnreadable { record, why });
     }
 
-    /// Every recorded move, in the order of their names.
-    pub(super) fn owed_moves(&mut self) -> Result<Vec<OwedMove>, RecoveryRefusal> {
-        let mut records = match self.folder.names_with(RECORD_EXTENSION) {
-            Ok(records) => records,
+    /// The names of the records, in order.
+    pub(super) fn records(&self) -> Result<Vec<String>, Why> {
+        let mut records = match self.folder.listed() {
+            Ok(listed) => listed.with(RECORD_EXTENSION).names,
             Err(why) if why.is_missing() => Vec::new(),
-            Err(why) => return Err(RecoveryRefusal::FolderUnusable { why: why.text }),
+            Err(why) => return Err(why),
         };
         records.sort();
+        Ok(records)
+    }
+
+    /// The recorded moves into a document `scope` reads, or every one for a
+    /// scope over the whole store, in the order of their names. Only that
+    /// one is told of a record that cannot be read.
+    pub(super) fn owed_moves(
+        &mut self,
+        scope: &EffectScope,
+    ) -> Result<Vec<OwedMove>, RecoveryRefusal> {
+        let lists_all = scope.reaches_whole_store().is_ok();
+        let records =
+            (self.records()).map_err(|why| RecoveryRefusal::FolderUnusable { why: why.text })?;
         let mut owed = Vec::with_capacity(records.len());
         for record in records {
-            match self.entry(&record) {
-                Ok(Some(entry)) => match (key_of(&entry.old), key_of(&entry.new)) {
-                    (Some(from), Some(to)) => owed.push(OwedMove { record, from, to }),
-                    _ => self.note_unreadable(record, "it names no document".to_string()),
-                },
-                Ok(None) => {}
-                Err(why) => self.note_unreadable(record, why),
+            match self.recorded_ends(&record) {
+                Ok(Some((from, to))) => {
+                    if lists_all || self.case.is_named(scope.confine().read(), &to) {
+                        owed.push(OwedMove { record, from, to });
+                    }
+                }
+                Err(why) if lists_all => self.note_unreadable(record, why),
+                Ok(None) | Err(_) => {}
             }
         }
         Ok(owed)
     }
+
+    /// The documents of the move `record` holds; `None` when there is no such
+    /// record.
+    fn recorded_ends(&self, record: &str) -> Result<Option<(StoreKey, StoreKey)>, String> {
+        let Some(entry) = self.entry(record)? else {
+            return Ok(None);
+        };
+        (key_of(&entry.old).zip(key_of(&entry.new)))
+            .map(Some)
+            .ok_or_else(|| "it names no document".to_string())
+    }
 }
 
 /// The whole path of a document as one root key; `None` for an empty one.
-fn key_of(document: &Path) -> Option<StoreKey> {
+pub(super) fn key_of(document: &Path) -> Option<StoreKey> {
     StoreKey::root(document.as_os_str().as_encoded_bytes()).ok()
 }

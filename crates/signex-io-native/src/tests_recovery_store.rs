@@ -3,15 +3,18 @@
 //! folder and by path. The moves are in `tests_recovery_moves.rs`.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use signex_io::recovery_store_conformance::{
-    RecoveryGround, recovery_store_keeps_its_contract, scope_of,
+    RecoveryGround, recovery_store_keeps_its_contract, scope_of, whole_store,
 };
 use signex_io::{
     CompareWith, ContentHash, CopyState, RecoveryName, RecoveryNames, RecoveryNote, RecoveryNoted,
     RecoveryRefusal, RecoveryStore, StoreKey, SweptTempFiles,
 };
+use signex_types::atomic_io::ReadOnlyTarget;
 use signex_types::path_key::{CaseFold, fold_key};
 
 use crate::NativeRecoveryStore;
@@ -41,7 +44,7 @@ impl Bench {
             .expect("a temp folder");
         let rec = tmp.path().join("rec");
         let probe = move |_: &Path| Ok(Some(ignores_case));
-        let store = NativeRecoveryStore::new(Some(rec.clone()), !ignores_case, probe);
+        let store = NativeRecoveryStore::new(at(&rec), !ignores_case, probe);
         let store = match by_path {
             true => store.working_by_path(),
             false => store,
@@ -64,6 +67,11 @@ impl Bench {
             .join(&names(document).current(self.ignores_case).name)
     }
 
+    /// The name of the record of `document`'s move.
+    pub(crate) fn record_name(&self, document: &Path) -> String {
+        format!("{}.move", names(document).current(self.ignores_case).name)
+    }
+
     pub(crate) fn write(&self, document: &Path, bytes: &[u8]) -> RecoveryNoted<()> {
         let scope = scope_of(&[&root_key(document)]);
         answer(|reply| (self.store).write(&scope, names(document), bytes.to_vec(), reply))
@@ -76,7 +84,10 @@ impl Bench {
 
     fn read(&self, document: &Path) -> Result<Vec<u8>, RecoveryRefusal> {
         let scope = scope_of(&[&root_key(document)]);
-        answer(|reply| self.store.read(&scope, names(document), reply)).outcome
+        let read = answer(|reply| self.store.read(&scope, names(document), reply)).outcome?;
+        let name = names(document).current(self.ignores_case).name.clone();
+        assert_eq!(read.name, name, "the name it was read under");
+        Ok(read.bytes)
     }
 
     fn check(&self, document: &Path, with: CompareWith) -> RecoveryNoted<CopyState> {
@@ -94,9 +105,8 @@ impl Bench {
     }
 
     fn sweep(&self) -> SweptTempFiles {
-        let scope = scope_of(&[&root_key(self.tmp.path())]);
         let age = Duration::from_secs(HOUR);
-        answer(|reply| self.store.sweep_temp_files(&scope, age, reply))
+        answer(|reply| (self.store).sweep_temp_files(&whole_store(), age, reply))
             .outcome
             .expect("swept")
     }
@@ -122,6 +132,12 @@ impl RecoveryGround for Bench {
     fn pause(&self) {
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// The store's folder is `dir`.
+pub(crate) fn at(dir: &Path) -> impl FnOnce() -> Option<PathBuf> + Send + use<> {
+    let dir = dir.to_path_buf();
+    move || Some(dir)
 }
 
 fn hashed(name: &str, text: &str) -> String {
@@ -226,7 +242,7 @@ fn an_undecided_probe_answers_the_hosts_rule_every_time() {
     for rule in [SENSITIVE, INSENSITIVE] {
         for undecided in [Ok(None), Err("an entry vanished".to_string())] {
             let probe = move |_: &Path| undecided.clone();
-            let store = NativeRecoveryStore::new(Some(b.rec.clone()), rule, probe);
+            let store = NativeRecoveryStore::new(at(&b.rec), rule, probe);
             let written = answer(|reply| store.write(&scope, names(&doc), b"x".to_vec(), reply));
             assert_eq!(written.outcome, Ok(()));
             let copy = b.rec.join(&names(&doc).current(rule).name);
@@ -247,7 +263,7 @@ fn a_missing_folder_asks_the_nearest_one_that_is_there() {
         let there = there.clone();
         move |folder: &Path| Ok(Some(folder == there))
     };
-    let store = NativeRecoveryStore::new(Some(b.rec.clone()), SENSITIVE, probe);
+    let store = NativeRecoveryStore::new(at(&b.rec), SENSITIVE, probe);
     let scope = scope_of(&[&root_key(&doc)]);
     let written = answer(|reply| store.write(&scope, names(&doc), b"x".to_vec(), reply));
     assert_eq!(written.outcome, Ok(()));
@@ -297,7 +313,7 @@ fn a_failed_write_keeps_the_older_copy() {
 
 #[test]
 fn a_store_without_a_folder_refuses_a_write() {
-    let store = NativeRecoveryStore::new(None, SENSITIVE, |_| Ok(None));
+    let store = NativeRecoveryStore::new(|| None, SENSITIVE, |_| Ok(None));
     let doc = root_key(Path::new("/w/a.snxsch"));
     let scope = scope_of(&[&doc]);
     let names = names(Path::new("/w/a.snxsch"));
@@ -332,6 +348,107 @@ fn a_write_right_after_the_folder_went_lands() {
         std::fs::remove_dir_all(&b.rec).expect("the folder goes");
         assert_eq!(b.write(&doc, b"second").outcome, Ok(()));
         assert_eq!(bytes_at(&b.current(&doc)), b"second");
+    });
+}
+
+/// Another process deleted the folder and made its own at the same path, or
+/// it was put back from a backup: the store works on in the one that is there.
+#[test]
+fn a_folder_replaced_by_another_is_opened_again() {
+    for is_renamed in [false, true] {
+        both_ways(SENSITIVE, |b| {
+            let (doc, other) = (b.doc("main.snxsch"), b.doc("other.snxsch"));
+            put(&doc, b"saved");
+            assert_eq!(b.write(&doc, b"first").outcome, Ok(()));
+            match is_renamed {
+                true => std::fs::rename(&b.rec, b.doc("away")).expect("renamed"),
+                false => std::fs::remove_dir_all(&b.rec).expect("the folder goes"),
+            }
+            let second = NativeRecoveryStore::new(at(&b.rec), SENSITIVE, |_| Ok(None));
+            let scope = scope_of(&[&root_key(&other)]);
+            let written =
+                answer(|reply| second.write(&scope, names(&other), b"theirs".to_vec(), reply));
+            assert_eq!(written.outcome, Ok(()));
+
+            assert_eq!(b.read(&other).as_deref(), Ok(&b"theirs"[..]));
+            let checked = b.check(&doc, CompareWith::Document);
+            assert_eq!(checked.outcome, Ok(CopyState::NoCopy));
+            assert_eq!(b.write(&doc, b"second").outcome, Ok(()));
+            assert_eq!(bytes_at(&b.current(&doc)), b"second");
+        });
+    }
+}
+
+/// Building the ports must settle no path: a headless run names its own
+/// folder after that.
+#[test]
+fn the_folder_is_asked_for_by_the_first_request() {
+    let b = Bench::new(SENSITIVE, false);
+    let asked = Arc::new(AtomicBool::new(false));
+    let (told, dir) = (Arc::clone(&asked), b.rec.clone());
+    let name_it = move || {
+        told.store(true, Ordering::SeqCst);
+        Some(dir)
+    };
+    let store = NativeRecoveryStore::new(name_it, SENSITIVE, |_| Ok(None));
+    assert!(!asked.load(Ordering::SeqCst));
+    let owed = answer(|reply| store.owed_moves(&whole_store(), reply));
+    assert_eq!(owed.outcome, Ok(Vec::new()));
+    assert!(asked.load(Ordering::SeqCst));
+}
+
+/// A removal needs no reading: a copy nobody may read goes, and so does a
+/// link at its name, never the file it leads to.
+#[cfg(unix)]
+#[test]
+fn a_copy_that_cannot_be_read_and_a_link_at_its_name_are_removed() {
+    use std::os::unix::fs::PermissionsExt as _;
+    both_ways(SENSITIVE, |b| {
+        let doc = b.doc("main.snxsch");
+        let copy = b.current(&doc);
+        put(&copy, b"edits");
+        let mode = std::fs::Permissions::from_mode(0o000);
+        std::fs::set_permissions(&copy, mode).expect("a mode");
+        assert_eq!(b.remove(&doc).outcome, Ok(()));
+        assert!(!copy.exists());
+
+        let other = b.doc("other.txt");
+        put(&other, b"not ours");
+        std::os::unix::fs::symlink(&other, &copy).expect("a link");
+        assert_eq!(b.remove(&doc).outcome, Ok(()));
+        assert!(std::fs::symlink_metadata(&copy).is_err());
+        assert_eq!(bytes_at(&other), b"not ours");
+    });
+}
+
+/// The held folder refuses a write in the words of one by path.
+#[test]
+fn a_name_that_cannot_be_replaced_is_refused_in_the_platforms_words() {
+    both_ways(SENSITIVE, |b| {
+        let (doc, locked) = (b.doc("main.snxsch"), b.doc("locked.snxsch"));
+        let refused = |document: &Path, why: String| {
+            Err(RecoveryRefusal::NotWritten {
+                copy: names(document).current(SENSITIVE).name.clone(),
+                why,
+            })
+        };
+        std::fs::create_dir_all(b.current(&doc)).expect("a folder at the name");
+        let file = b.doc("file");
+        put(&file, b"x");
+        let why = std::fs::rename(&file, b.current(&doc)).expect_err("a folder is there");
+        assert_eq!(b.write(&doc, b"x").outcome, refused(&doc, why.to_string()));
+
+        let copy = b.current(&locked);
+        put(&copy, b"older");
+        let open = std::fs::metadata(&copy).expect("there").permissions();
+        let mut closed = open.clone();
+        closed.set_readonly(true);
+        std::fs::set_permissions(&copy, closed).expect("read-only");
+        let file_name = names(&locked).current(SENSITIVE).name.clone();
+        let why = ReadOnlyTarget { file_name }.to_string();
+        assert_eq!(b.write(&locked, b"x").outcome, refused(&locked, why));
+        std::fs::set_permissions(&copy, open).expect("as before");
+        assert_eq!(bytes_at(&copy), b"older");
     });
 }
 
@@ -392,8 +509,7 @@ fn a_file_at_the_folders_path_is_refused_in_the_platforms_words() {
         let why = std::fs::read_dir(&b.rec)
             .expect_err("no folder")
             .to_string();
-        let scope = scope_of(&[&root_key(b.tmp.path())]);
-        let owed = answer(|reply| b.store.owed_moves(&scope, reply)).outcome;
+        let owed = answer(|reply| b.store.owed_moves(&whole_store(), reply)).outcome;
         assert_eq!(owed, Err(RecoveryRefusal::FolderUnusable { why }));
     });
 }
@@ -669,7 +785,7 @@ fn the_sweep_counts_a_temp_file_it_cannot_remove() {
         let swept = b.sweep();
         assert_eq!((swept.removed, swept.failed), (0, 1));
         let kept = swept.first_failure.expect("a reason");
-        assert_eq!(kept.name, "stuck.recovery.1-0.tmp");
+        assert_eq!(kept.name.as_deref(), Some("stuck.recovery.1-0.tmp"));
         assert!(stuck.exists());
     });
 }

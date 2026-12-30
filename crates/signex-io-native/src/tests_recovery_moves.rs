@@ -6,10 +6,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use signex_io::recovery_store_conformance::scope_of;
+use signex_io::recovery_store_conformance::{reading_scope_of, scope_of, whole_store};
 use signex_io::{
-    ClosedCopy, CopyMove, EffectScope, FinishedMoves, FolderMoves, MAX_OWED_MOVES_PER_PASS,
-    OwedMove, OwedMoveNames, RecoveryNote, RecoveryNoted, RecoveryRefusal, RecoveryStore,
+    ClosedCopy, CopyMove, CopyReach, EffectScope, FinishedMoves, FolderMoves,
+    MAX_OWED_MOVES_PER_PASS, OwedMove, OwedMoveNames, RecoveryNote, RecoveryNoted, RecoveryRefusal,
+    RecoveryStore, documents_below,
 };
 
 use crate::NativeRecoveryStore;
@@ -17,20 +18,23 @@ use crate::scoped_fs::path_of;
 use crate::tests::root_key;
 use crate::tests_artifacts::answer;
 use crate::tests_recovery_store::{
-    Bench, INSENSITIVE, SENSITIVE, both_ways, bytes_at, names, put, put_aged, suffixed,
+    Bench, INSENSITIVE, SENSITIVE, at, both_ways, bytes_at, names, put, put_aged, suffixed,
 };
 
-/// The moves ask nothing of the scope.
-fn any_scope() -> EffectScope {
-    scope_of(&[&root_key(Path::new("/w"))])
+/// A scope over every document of the bench.
+fn all_of(b: &Bench) -> EffectScope {
+    let doc = b.doc("a.snxsch");
+    let folder = doc.parent().expect("a folder").as_os_str();
+    scope_of(&[&documents_below(folder.as_encoded_bytes()).expect("a folder")])
 }
 
 fn move_copy(b: &Bench, from: &Path, to: &Path) -> RecoveryNoted<CopyMove> {
-    answer(|reply| (b.store).move_copy(&any_scope(), names(from), names(to), reply))
+    let scope = scope_of(&[&root_key(from), &root_key(to)]);
+    answer(|reply| (b.store).move_copy(&scope, names(from), names(to), reply))
 }
 
 fn owed_moves(store: &NativeRecoveryStore) -> RecoveryNoted<Vec<OwedMove>> {
-    answer(|reply| store.owed_moves(&any_scope(), reply))
+    answer(|reply| store.owed_moves(&whole_store(), reply))
 }
 
 /// The owed moves as (from, to) paths.
@@ -51,7 +55,7 @@ fn finish(store: &NativeRecoveryStore) -> RecoveryNoted<FinishedMoves> {
         record: owed.record,
     };
     let moves = moves.into_iter().map(named).collect();
-    answer(|reply| store.finish_moves(&any_scope(), moves, None, reply))
+    answer(|reply| store.finish_moves(&whole_store(), moves, None, reply))
 }
 
 /// Record that the copy of `from` is owed to `to`, as every build wrote it.
@@ -70,7 +74,7 @@ fn record_through_the_store(b: &Bench, from: &Path, to: &Path) {
         copies: vec![closed],
         owed: Vec::new(),
     };
-    let recorded = answer(|reply| (b.store).record_folder_moves(&any_scope(), moves, reply));
+    let recorded = answer(|reply| (b.store).record_folder_moves(&all_of(b), moves, reply));
     assert_eq!(recorded.outcome.map(|recorded| recorded.len()), Ok(1));
 }
 
@@ -226,6 +230,63 @@ fn a_pass_finishes_at_most_the_cap_and_leaves_the_rest_recorded() {
     });
 }
 
+/// A record that cannot be read is still owed, so it is counted.
+#[test]
+fn a_pass_over_the_cap_counts_every_record_there_is() {
+    both_ways(SENSITIVE, |b| {
+        journal(&b, MAX_OWED_MOVES_PER_PASS + 1);
+        put(&b.rec.join("x.snxsch-00.recovery.move"), b"not a record");
+        let left = RecoveryNote::LeftForNextPass {
+            owed: MAX_OWED_MOVES_PER_PASS + 2,
+            left: 2,
+        };
+        assert_eq!(finish(&b.store).notes, [left]);
+    });
+}
+
+/// The document may be opened, or its folder renamed, under another spelling
+/// than the one its move was recorded with.
+#[test]
+fn a_move_into_another_spelling_is_seen_only_where_the_volume_ignores_case() {
+    for ignores_case in [SENSITIVE, INSENSITIVE] {
+        both_ways(ignores_case, |b| {
+            let (old, new) = (b.doc("a.snxsch"), b.doc("W/Sheet.snxsch"));
+            put(&b.current(&old), b"edits");
+            put(&new, b"saved");
+            put_record(&b, &old, &new);
+            let respelled = b.doc("w/sheet.snxsch");
+            let folder = respelled.parent().expect("a folder").as_os_str();
+            let below = documents_below(folder.as_encoded_bytes()).expect("a folder");
+            let into = root_key(&respelled);
+            let check = reading_scope_of(&into).reaching_copies(CopyReach::TidiesRead);
+            for scope in [&check, &scope_of(&[&below])] {
+                let seen = answer(|reply| b.store.owed_moves(scope, reply)).outcome;
+                assert_eq!(seen.expect("listed").len(), usize::from(ignores_case));
+            }
+            let moves = vec![OwedMoveNames {
+                record: b.record_name(&old),
+                from: names(&old),
+                to: names(&new),
+            }];
+            let finished = answer(|reply| {
+                b.store.finish_moves(&check, moves, Some(into), reply);
+            });
+            let moved = finished.outcome.expect("finished").moved;
+            assert_eq!(moved, usize::from(ignores_case));
+        });
+    }
+}
+
+#[test]
+fn a_record_that_cannot_be_read_is_told_only_to_a_scope_over_the_store() {
+    both_ways(SENSITIVE, |b| {
+        put(&b.rec.join("a.snxsch-00.recovery.move"), b"not a record");
+        let listed = answer(|reply| b.store.owed_moves(&all_of(&b), reply));
+        assert_eq!((listed.outcome, listed.notes), (Ok(Vec::new()), Vec::new()));
+        assert_eq!(owed_moves(&b.store).notes.len(), 1);
+    });
+}
+
 #[test]
 fn a_capped_pass_starts_where_its_seed_says_so_no_move_is_pinned_out() {
     let left_after = |seed: fn() -> u64| {
@@ -254,7 +315,7 @@ fn finishing_moves_never_asks_a_volume_for_its_case_rule() {
         journal(&b, 2);
         let asked = Arc::new(AtomicUsize::new(0));
         let count = Arc::clone(&asked);
-        let store = NativeRecoveryStore::new(Some(b.rec.clone()), SENSITIVE, move |_| {
+        let store = NativeRecoveryStore::new(at(&b.rec), SENSITIVE, move |_| {
             count.fetch_add(1, Ordering::Relaxed);
             Ok(Some(SENSITIVE))
         });
@@ -290,9 +351,8 @@ fn a_conditional_clear_never_deletes_a_concurrent_newer_record() {
         record_through_the_store(&b, &old, &older);
         std::thread::scope(|threads| {
             threads.spawn(|| {
-                let targets = vec![root_key(&older)];
-                let forget =
-                    |reply| (b.store).forget_move(&any_scope(), names(&old), targets, reply);
+                let (scope, targets) = (all_of(&b), vec![root_key(&older)]);
+                let forget = |reply| (b.store).forget_move(&scope, names(&old), targets, reply);
                 assert_eq!(answer(forget).outcome, Ok(()));
             });
             threads.spawn(|| record_through_the_store(&b, &old, &newer));

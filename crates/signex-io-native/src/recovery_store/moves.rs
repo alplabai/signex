@@ -78,7 +78,7 @@ impl Work<'_> {
         // The volumes are asked without the lock; a record that changed since
         // it was read is another move, and stays.
         match self.settled_entry(&record) {
-            Ok(Some(entry)) if self.leads_to(&entry, targets) => {
+            Ok(Some(entry)) if self.leads_to(&entry, targets.iter()) => {
                 self.forget_if(record, |now| *now == entry);
             }
             Ok(_) => {}
@@ -95,18 +95,25 @@ impl Work<'_> {
         into: Option<&StoreKey>,
         seed: u64,
     ) -> FinishedMoves {
-        if let Some(into) = into.map(document_path) {
-            moves.retain(|owed| {
-                (self.case).is_same_document(&document_path(owed.to.document()), &into)
-            });
-        }
+        // Every record is still owed, one that cannot be read included.
+        let owed = match into.map(document_path) {
+            Some(into) => {
+                moves.retain(|owed| {
+                    (self.case).is_same_document(&document_path(owed.to.document()), &into)
+                });
+                moves.len()
+            }
+            None => (self.records().map(|records| records.len())).unwrap_or(moves.len()),
+        };
         if moves.len() > MAX_OWED_MOVES_PER_PASS {
             moves.sort_by(|a, b| a.record.cmp(&b.record));
             let start = usize::try_from(seed % moves.len() as u64).unwrap_or_default();
             moves.rotate_left(start);
+        }
+        if owed > MAX_OWED_MOVES_PER_PASS {
             self.notes.push(RecoveryNote::LeftForNextPass {
-                owed: moves.len(),
-                left: moves.len() - MAX_OWED_MOVES_PER_PASS,
+                owed,
+                left: owed - moves.len().min(MAX_OWED_MOVES_PER_PASS),
             });
         }
         let mut report = FinishedMoves::default();
