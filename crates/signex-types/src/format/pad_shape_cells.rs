@@ -9,7 +9,7 @@ use super::UnknownColumns;
 use super::row_field_error;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
 use crate::pcb::{Pad, Point};
-use crate::pcb_pad_shape::pad_shape_fault;
+use crate::pcb_pad_shape::{pad_shape_fault, pad_side_fits};
 
 pub(in crate::format) const TRAPEZOID_DELTA_COLUMN: &str = "trapezoid_delta";
 pub(in crate::format) const CUSTOM_OUTLINE_COLUMN: &str = "custom_outline";
@@ -124,6 +124,35 @@ pub(in crate::format) fn take_shape_cells(
     let delta = read_delta(columns.take(TRAPEZOID_DELTA_COLUMN).as_deref(), block, row)?;
     let outline = read_outline(columns.take(CUSTOM_OUTLINE_COLUMN).as_deref(), block, row)?;
     Ok((delta, outline))
+}
+
+/// Refuse a negative pad size `nm` in `field` (#4433), in the `pads` rows
+/// and the `[free]` pads alike; zero is a hole with no copper ring.
+pub(in crate::format) fn check_pad_side(
+    nm: i64,
+    block: &str,
+    row: usize,
+    field: &str,
+) -> Result<(), FormatError> {
+    if pad_side_fits(nm_to_mm(nm)) {
+        return Ok(());
+    }
+    Err(row_field_error(
+        block,
+        row,
+        field,
+        &nm.to_string(),
+        "a pad size must be 0 or a positive whole number of nm",
+    ))
+}
+
+/// The writer's side of [`check_pad_side`]: `mm` as whole nm, refused by
+/// `field` when negative, so a board that saves always reopens.
+pub(in crate::format) fn pad_side_nm(mm: f64, field: &'static str) -> Result<i64, NonFiniteField> {
+    if !pad_side_fits(mm) {
+        return Err(NonFiniteField(field));
+    }
+    mm_to_nm(mm, field)
 }
 
 /// Refuse a pad whose shape cannot make copper, naming the field. The

@@ -173,6 +173,8 @@ mod pcb_pad_mask_tests;
 #[cfg(test)]
 mod pcb_pad_shape_tests;
 #[cfg(test)]
+mod pcb_pad_size_tests;
+#[cfg(test)]
 mod pcb_pad_thermal_tests;
 #[cfg(test)]
 mod pcb_rooms_tests;

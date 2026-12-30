@@ -9,6 +9,15 @@
 use crate::format::mm_as_stored_nm;
 use crate::pcb::{Pad, PadShape, Point};
 
+/// Whether `mm` can be a pad's width or height: zero or more, judged on
+/// the whole nm a file stores (#4433). Zero is a hole with no copper ring;
+/// a negative size would draw its copper at the positive size yet open no
+/// mask or paste over it. A NaN does not fit; a length too large to store
+/// is judged by its sign, its size being the number checks' to refuse.
+pub fn pad_side_fits(mm: f64) -> bool {
+    mm_as_stored_nm(mm).map_or(mm >= 0.0, |nm| nm >= 0)
+}
+
 /// Why a pad's shape parameters cannot make copper.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PadShapeFault {

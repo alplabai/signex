@@ -14,7 +14,8 @@ use super::board_dimension::{self, DIMENSIONS, DimensionRaw};
 use super::finite_toml;
 use super::pad_ring_cells::{read_removed_rings, removed_rings_cell};
 use super::pad_shape_cells::{
-    check_shape, delta_cell, outline_cell, read_delta, read_outline, refuse_unreadable_shape,
+    check_pad_side, check_shape, delta_cell, outline_cell, pad_side_nm, read_delta, read_outline,
+    refuse_unreadable_shape,
 };
 use super::pad_slot_cells::{drill_slot_cell, read_drill_slot};
 use super::pcb_cells::{LAYER_SIZES_COLUMN, layer_sizes_cell, read_layer_sizes};
@@ -175,6 +176,8 @@ fn read_pad(row: usize, p: PadRaw) -> Result<Pad, FormatError> {
         .transpose()?;
     let slot = read_drill_slot(p.drill_slot.as_deref(), width, PADS, row)?;
     let removed_rings = p.removed_rings;
+    check_pad_side(p.size_x, PADS, row, "size_x")?;
+    check_pad_side(p.size_y, PADS, row, "size_y")?;
     let point = |x, y| checked_nm_point(PADS, row, x, y);
     let mut pad = Pad {
         uuid: p.uuid,
@@ -316,8 +319,8 @@ fn write_pad(p: &Pad) -> Result<PadRaw, NonFiniteField> {
         shape: p.shape,
         x: mm_to_nm(p.position.x, "x")?,
         y: mm_to_nm(p.position.y, "y")?,
-        size_x: mm_to_nm(p.size.x, "size_x")?,
-        size_y: mm_to_nm(p.size.y, "size_y")?,
+        size_x: pad_side_nm(p.size.x, "size_x")?,
+        size_y: pad_side_nm(p.size.y, "size_y")?,
         drill,
         drill_shape: p
             .drill
