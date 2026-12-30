@@ -114,7 +114,7 @@ pub(super) fn answer(outcome: CommandOutcome) -> Value {
 
 pub(super) fn refusal(outcome: CommandOutcome) -> String {
     match outcome {
-        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        CommandOutcome::Disabled { reason } => unmarked(&reason.render_en_us()),
         other => panic!("not refused: {other:?}"),
     }
 }
@@ -146,13 +146,18 @@ pub(super) fn undo_step(app: &Signex, path: &Path) -> (usize, Option<String>) {
     (engine.undo_len(), engine.undo_label().map(str::to_string))
 }
 
+/// `text` without the isolation marks Fluent puts around a value.
+fn unmarked(text: &str) -> String {
+    text.replace(['\u{2068}', '\u{2069}'], "")
+}
+
 /// What Messages says while `run` runs.
 fn said(app: &mut Signex, run: impl FnOnce(&mut Signex)) -> Vec<String> {
     let _ = init_logging();
     let mark = newest_entry_id();
     run(app);
     let entries = entries_since(mark).entries;
-    entries.iter().map(|entry| entry.message.clone()).collect()
+    entries.iter().map(|e| unmarked(&e.message)).collect()
 }
 
 fn lock(app: &mut Signex, path: &Path, track: u128) {
