@@ -187,7 +187,9 @@ no known copper name, and a netted non-plated one, may still have been
 checked on its footprint's side. A through via or plated through pad
 reaches every copper layer whatever its list holds, and a surface pad with
 a known copper name is checked there, so an unknown extra name on them is
-not listed; the fabrication outputs decide the same way (#4216). The notes
+not listed; the fabrication outputs decide the same way (#4216), except
+that they also refuse a footprint whose own layer is such a name (#4385),
+which this check does not list. The notes
 are one per name with its items counted by kind (`DRC: 12 tracks, one via
 on layer "Inner01Copper" were not checked on that layer, a name this build
 does not know`), in Messages and as `check_drc` gaps coded
