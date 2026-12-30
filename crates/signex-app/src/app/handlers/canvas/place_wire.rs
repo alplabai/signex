@@ -3,12 +3,13 @@
 //! click commits from it); these place what one commit adds.
 
 use signex_types::corner::CornerRule;
-use signex_types::schematic::{BusEntry, Point};
+use signex_types::schematic::Point;
 
 use super::super::super::*;
 use crate::app::command::RunShown;
 use crate::app::engine_ids::{app_ids, next_app_id};
 use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::state::commands::bus_entries::bus_entry_command;
 use crate::app::state::commands::wires::{
     DEFAULT_WIRE_STYLE, WireStyle, bus_commands, wire_commands,
 };
@@ -124,25 +125,9 @@ fn place_bus_at(app: &mut Signex, start: Point, end: Point, rule: CornerRule) ->
 }
 
 fn place_bus_entry_at(app: &mut Signex, at: Point, size: (f64, f64)) -> bool {
-    let position = app
-        .document_state
-        .edit_engine()
-        .and_then(|engine| {
-            signex_types::schematic::snap_to_bus(
-                &engine.document().buses,
-                at,
-                crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm),
-            )
-        })
-        .unwrap_or(at);
-    let bus_entry = BusEntry {
-        uuid: next_app_id(),
-        position,
-        size,
-    };
-    row_edit(
-        app,
-        RunShown::PLACED,
-        vec![signex_engine::Command::PlaceBusEntry { bus_entry }],
-    )
+    let engine = app.document_state.edit_engine();
+    let buses = engine.map_or(&[][..], |engine| engine.document().buses.as_slice());
+    let reach = crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm);
+    let command = bus_entry_command(next_app_id(), buses, at, size, reach);
+    row_edit(app, RunShown::PLACED, vec![command])
 }

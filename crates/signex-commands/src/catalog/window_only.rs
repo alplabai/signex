@@ -68,6 +68,10 @@ const DOCUMENTS: &[&str] = &[
 ];
 
 const DRAWING: &[&str] = &[
+    "draw_arc",
+    "draw_bezier",
+    "draw_full_circle",
+    "draw_polygon",
     "place_board_arc",
     "place_board_circle",
     "place_board_dimension",
@@ -85,6 +89,7 @@ const DRAWING: &[&str] = &[
     "place_board_rectangle",
     "place_board_string",
     "place_board_text_frame",
+    "place_table",
 ];
 
 const DRC: &[&str] = &["open_drc_panel", "open_rules"];
@@ -254,10 +259,16 @@ const VIEW: &[&str] = &[
 ];
 
 const WIRING: &[&str] = &[
+    "break_wire",
     "cycle_arc_mode",
     "cycle_route_mode",
+    "place_bus_entry",
+    "place_harness_connector",
+    "place_harness_entry",
     "place_off_sheet_connector",
     "place_port",
+    "place_signal_harness",
+    "place_wire_to_bus_entry",
     "toggle_route_clearance",
     "toggle_route_length_gauge",
 ];

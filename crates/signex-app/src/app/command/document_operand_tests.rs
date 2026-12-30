@@ -565,6 +565,14 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     // #3522: the named sheet's timing diagrams and lanes.
                     "bind_timing_lane",
                     "query_timing_diagrams",
+                    // #4418: the edits of the sheet's click tools.
+                    "split_wire",
+                    "add_bus_entry",
+                    "add_sheet_drawing",
+                    "add_harness_wire",
+                    "add_sheet_table",
+                    "add_harness_connector",
+                    "add_harness_entry",
                     "rules_enable",
                     "rules_effective",
                     "rules_explain",

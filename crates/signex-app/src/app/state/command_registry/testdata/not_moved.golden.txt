@@ -19,7 +19,6 @@ bom_lines
 bom_remove_alternate
 bom_set_alternate_order
 break_union
-break_wire
 bring_to_front_of
 change_component
 change_footprint
@@ -43,10 +42,6 @@ create_sheet_symbol_from_sheet
 create_union
 cut
 document_info
-draw_arc
-draw_bezier
-draw_full_circle
-draw_polygon
 duplicate
 edit_rich_note
 export_assembly_svg
@@ -112,18 +107,12 @@ paste
 paste_special
 place_board_component
 place_board_reuse_block
-place_bus_entry
 place_component
 place_design_block
 place_device_sheet_symbol
 place_graphic
-place_harness_connector
-place_harness_entry
 place_sheet_symbol
-place_signal_harness
 place_snippet
-place_table
-place_wire_to_bus_entry
 placement_accept
 preview_edits
 project_add_checklist_item

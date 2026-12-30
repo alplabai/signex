@@ -6,10 +6,16 @@ add_board_dimension
 add_board_graphic
 add_board_pad
 add_board_string
+add_bus_entry
+add_harness_connector
+add_harness_entry
+add_harness_wire
 add_job_output
 add_module_members
 add_net_class
+add_sheet_drawing
 add_sheet_keepout
+add_sheet_table
 add_table_of_contents
 add_teardrops
 add_to_union
@@ -611,6 +617,7 @@ smart_paste
 snap_board_origin_to_corner
 split_pane_down
 split_pane_right
+split_wire
 stitch_vias
 stop_output_job
 swap_gates

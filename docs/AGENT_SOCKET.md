@@ -523,7 +523,12 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   and Delete by uuid"), and the align, distribute, rotate, mirror, flip and
   drawing order commands of any object (#2326; one undo step on the objects
   `ids` names on the named sheet or board, answered with `skipped` as well,
-  what stayed; [CLI.md](CLI.md), "Align, turn and order by uuid"), and the
+  what stayed; [CLI.md](CLI.md), "Align, turn and order by uuid"), and
+  `split_wire`, `add_bus_entry`, `add_sheet_drawing`, `add_harness_wire`,
+  `add_harness_connector` and `add_harness_entry` (#4418; one undo step on the
+  named sheet; [CLI.md](CLI.md), "Edits of the click tools";
+  `add_sheet_table` names its sheet too and is refused, because no command
+  fills its cells yet), and the
   Project tab edits `project_move_sheet`, `project_add_variant`,
   `project_rename_variant`, `project_remove_variant`,
   `project_set_active_variant`, `project_move_library`,

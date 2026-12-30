@@ -1629,6 +1629,63 @@ same, is `refused`. The run answers with the drawing's `id` and its `kind`
 {"id": "0192f3a4-...", "kind": "ellipse"}
 ```
 
+## Edits of the click tools
+
+What the wiring and drawing tools of a sheet do with clicks (#4418). Each
+command is one undo step on the sheet `document` names, an id or a path. The
+operand is required: a call without it is refused, and the sheet in view is
+never used in its place. An edit of an `apply_edits` list that names none takes
+the list's.
+
+```text
+split_wire document=.. id=<wire> at=x,y
+add_bus_entry document=.. at=x,y [size=w,h]
+add_sheet_drawing document=.. kind=arc start=x,y middle=x,y end=x,y [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=circle center=x,y radius=mm [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=polygon points=x,y;x,y;.. [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=bezier start=x,y control_1=x,y control_2=x,y end=x,y [width=mm]
+add_harness_wire document=.. start=x,y end=x,y [corner=..]
+add_harness_connector document=.. start=x,y end=x,y [harness_type=..]
+add_harness_entry document=.. connector=<id> [name=..] [at=x,y]
+add_sheet_table document=.. at=x,y
+```
+
+Points are refused off the grid of that sheet, as for a placement (see "Naming
+the sheet of a placement").
+
+- `split_wire` cuts the wire in two at a point between its ends. The first half
+  keeps the id, the answer names the second.
+- `add_bus_entry` puts the entry's bus end on the nearest bus within one grid
+  step of `at`; with no bus there it stays at `at`. The answer does not say
+  which of the two happened. A turned or mirrored entry has a negative width or
+  height in `size`.
+- `add_sheet_drawing` takes only the operands of its `kind`. `polygon` is the
+  Polyline tool's: at least two points, closed only if the last is the first.
+  Width and fill are the project's shape defaults when left out.
+- `add_harness_wire` bends like a bus, one harness wire per segment. A
+  left-out `corner` is `90`, the horizontal leg first, whatever draw mode the
+  window is in.
+- `add_harness_connector` takes the corner of the body and then its width: an
+  `end` left of `start` points the tip left, and the y of `end` is not used.
+  Without `harness_type` it is the project's first definition, else `HARNESS`.
+  A type the project does not define gives a connector without entries.
+- `add_harness_entry` goes to the slot nearest `at`, else after the last entry.
+  Without `name` it is the next entry of the definition the connector lacks,
+  else `ENTRY_n`.
+- `add_sheet_table` places an empty table of three columns by three rows. No
+  command fills its cells yet, so it is refused on the agent channel and in an
+  `apply_edits` list. The other commands run on both.
+
+A pin reference is taken by the points of `split_wire`, `add_sheet_table` and
+`add_sheet_drawing`, `points` excepted, and `refused` by the others. The run
+answers with the sheet, the kind and the ids of what was added; a harness
+connector's ids are its own and then its entries', and `name` is its type (for
+an entry, the entry's name):
+
+```json
+{"document": "/p/main.snxsch", "kind": "wire", "ids": ["0192f3a4-..."]}
+```
+
 ## Symbol shapes
 
 The symbol editor's curve tools (#2838) draw on the open symbol `document`

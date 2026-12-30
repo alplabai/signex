@@ -419,6 +419,12 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 
 | command id | label | category | Signex Standard | Classic |
 | --- | --- | --- | --- | --- |
+| `add_bus_entry` | Add a bus entry to a sheet | place | — | — |
+| `add_harness_connector` | Add a harness connector to a sheet | place | — | — |
+| `add_harness_entry` | Add an entry to a harness connector | place | — | — |
+| `add_harness_wire` | Add a signal harness wire to a sheet | place | — | — |
+| `add_sheet_drawing` | Add an arc, circle, polygon or Bezier curve to a sheet | place | — | — |
+| `add_sheet_table` | Add an empty table to a sheet | place | — | — |
 | `add_table_of_contents` | Add table of contents sheet | design | — | — |
 | `add_to_union` | Add the selection to the selected union | edit | — | — |
 | `align_bottom` | Align bottom | modify | — | — |
@@ -575,6 +581,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `sheet_navigation_back` | Sheet navigation back | navigation | `Alt+Left` | `Alt+Left` |
 | `sheet_navigation_forward` | Sheet navigation forward | navigation | — | `Alt+Right` |
 | `show_image_in_folder` | Show an image's file in its folder | edit | — | — |
+| `split_wire` | Split a wire in two at a point | modify | — | — |
 | `swap_schematic_gates` | Swap two equivalent gates of a part on its schematic; Update PCB carries the swap to the board | modify | — | — |
 | `swap_schematic_pins` | Swap the nets of two equivalent pins of a part on its schematic; Update PCB carries the swap to the board | modify | — | — |
 | `sync_sheet_entries` | Synchronize the selected sheet symbol's entries and its sheet's ports, with a preview | design | — | — |

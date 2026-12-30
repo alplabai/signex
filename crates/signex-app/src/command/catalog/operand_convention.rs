@@ -284,6 +284,11 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("corner_radius", OperandKind::Length),
     ("control_1", OperandKind::Point),
     ("control_2", OperandKind::Point),
+    // #4418: an arc's point between its ends, a harness connector's type and
+    // the connector an entry goes on (its id).
+    ("middle", OperandKind::Point),
+    ("harness_type", OperandKind::Text),
+    ("connector", OperandKind::Text),
     // #2817: the Pin table's Paste rows text (its paste `mode` is declared
     // with #2470 below).
     ("paste", OperandKind::Text),
