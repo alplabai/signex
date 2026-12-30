@@ -13,6 +13,7 @@ use crate::app::command::{
 };
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{begin_sheet_path_save, save_sheet_and_project};
+use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -26,6 +27,18 @@ impl OpenDocumentKind for SheetKind {
 
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Schematic)
+    }
+
+    fn reloads(&self, tab: &TabKind) -> bool {
+        self.shows(tab)
+    }
+
+    fn probes_folder(&self, tab: &TabKind) -> bool {
+        self.shows(tab)
+    }
+
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
+        self.shows(tab).then_some(RestoreKind::Schematic)
     }
 
     /// The person's own close takes this sheet's typed drafts, so it parks

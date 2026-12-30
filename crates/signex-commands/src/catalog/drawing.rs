@@ -64,7 +64,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_DRAW_ARC),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -74,7 +74,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_DRAW_FULL_CIRCLE),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -150,7 +150,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_DRAW_POLYGON),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -160,7 +160,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_DRAW_BEZIER),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     // #1300: a typed table, one click.
@@ -171,7 +171,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_TABLE),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     // #1267: dimensions; Linear is horizontal or vertical by the drag.
@@ -231,6 +231,27 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         operands: operands::EDIT_NO_ERC_RULES,
         ..CommandMetadata::DEFAULT
     },
+    // #4418: what the Arc, Circle, Polyline, Bezier and Table tools place.
+    CommandMetadata {
+        id: "add_sheet_drawing",
+        category: "place",
+        label: command_ids::CMD_ADD_SHEET_DRAWING,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::SHEET_DRAWING,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "add_sheet_table",
+        category: "place",
+        label: command_ids::CMD_ADD_SHEET_TABLE,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::SHEET_TABLE,
+        ..CommandMetadata::DEFAULT
+    },
     CommandMetadata {
         id: "place_board_arc",
         category: "place",
@@ -238,7 +259,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_ARC),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -248,7 +269,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_STRING),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -258,7 +279,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     // #2507: the other dimension kinds, in Place ▸ Dimension and the PCB
@@ -270,7 +291,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_HORIZONTAL),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -280,7 +301,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_VERTICAL),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -290,7 +311,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_RADIAL),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     // #2906: the further dimension kinds, after Radial in the same menus.
@@ -302,7 +323,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_DIAMETER),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -312,7 +333,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_ANGULAR),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -322,7 +343,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_BASELINE),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -332,7 +353,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_DATUM),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -342,7 +363,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_LEADER),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -352,7 +373,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_CENTER_MARK),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     // #2424: the Graphics tools, on the active non-copper layer. Each arms
@@ -440,6 +461,47 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: super::operands::BOARD_STRING_SET,
+        ..CommandMetadata::DEFAULT
+    },
+    // #4418: the objects the free pad, string, arc and dimension tools place.
+    CommandMetadata {
+        id: "add_board_pad",
+        category: "place",
+        label: command_ids::CMD_ADD_BOARD_PAD,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::BOARD_PAD_ADD,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "add_board_string",
+        category: "place",
+        label: command_ids::CMD_ADD_BOARD_STRING,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::BOARD_STRING_ADD,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "add_board_arc",
+        category: "place",
+        label: command_ids::CMD_ADD_BOARD_ARC,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::BOARD_ARC_ADD,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "add_board_dimension",
+        category: "place",
+        label: command_ids::CMD_ADD_BOARD_DIMENSION,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::BOARD_DIMENSION_ADD,
         ..CommandMetadata::DEFAULT
     },
     // #2368: a footprint's designator or comment placed on its own, as a

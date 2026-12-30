@@ -1,10 +1,11 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
 //! "Stage C", slice 6). Settle, save, close, discard, recovery copies,
-//! re-key, undo and `revert` ask [`document_kinds`]; for these a new kind is
-//! one line in [`KINDS`] and one [`OpenDocumentKind`]. It still needs its
-//! `TabKind` and `DocumentKey` arms, and an arm at each boundary not moved
-//! yet (status, saved, open and others). Extensions cannot add a kind yet:
-//! [`KINDS`] is fixed.
+//! re-key, undo, `revert`, and which tabs a reload, the folder probe and a
+//! restore act on ask [`document_kinds`]; for these a new kind is one line in
+//! [`KINDS`] and one [`OpenDocumentKind`]. It still needs its `TabKind` and
+//! `DocumentKey` arms, and an arm at each boundary not moved yet (status,
+//! saved, open and others). Extensions cannot add a kind yet: [`KINDS`] is
+//! fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
 //! its own file. The hooks that start IO still take the whole app and answer
@@ -21,6 +22,7 @@ use signex_commands::admission::Subject;
 
 use super::DocumentState;
 use crate::app::document::UnsavedDocuments;
+use crate::app::restore_job::RestoreKind;
 use crate::app::{Message, Signex, TabKind};
 
 mod block_diagram;
@@ -48,6 +50,19 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// Does a tab of `tab`'s kind show a document of this kind, itself or as
     /// one of its pages?
     fn shows(&self, tab: &TabKind) -> bool;
+
+    /// Does a Reload read back from disk land in `tab`, one this kind shows?
+    /// This and the next two take the tab: a page shares its document's path
+    /// and answers for itself.
+    fn reloads(&self, tab: &TabKind) -> bool;
+
+    /// Is the folder of `tab`, one this kind shows, probed ahead for whether
+    /// it ignores case?
+    fn probes_folder(&self, tab: &TabKind) -> bool;
+
+    /// What a History restore reads the file of `tab`, one this kind shows,
+    /// back as; `None` for a tab it never restores.
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind>;
 
     /// Put what is held apart from the document at `path`, by a mode or a
     /// typed draft, into it. `Err` says why the save or close must wait; the

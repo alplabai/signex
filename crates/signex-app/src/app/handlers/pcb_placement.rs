@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use iced::Task;
 use pcb_geom::{ItemRef, PickKind};
-use signex_engine::pcb::placement::{self, PlacementRefusal, PlacementTransform};
+use signex_engine::pcb::placement::{self, PlacementRefusal};
 use signex_engine::pcb::{BoardCommand, BoardItemId};
 use signex_renderer::pcb::{BOARD_OUTLINE, BoardObject, board_layers};
 use signex_types::pcb::Point;
@@ -35,10 +35,15 @@ const SNAP_OBJECT_KINDS: [(BoardObject, PickKind); 9] = [
 ];
 
 impl Signex {
-    /// Rotate or mirror the board selection when the active tab is a PCB.
-    /// Whether it was one (the schematic path is then skipped).
-    pub(crate) fn transform_pcb_selection(&mut self, transform: PlacementTransform) -> bool {
-        transform_pcb_selection(self, transform)
+    /// Run the turn or flip `command` on the board selection, on the grid
+    /// when the person's Snap is on; `what` names it in a refusal. `None`
+    /// when the active tab is no PCB (the schematic path takes it then).
+    pub(crate) fn transform_pcb_selection(
+        &mut self,
+        command: &str,
+        what: &str,
+    ) -> Option<Task<Message>> {
+        transform_pcb_selection(self, command, what)
     }
 
     /// Delete the board selection when the active tab is a PCB: its
@@ -200,22 +205,31 @@ impl Signex {
     }
 }
 
-fn transform_pcb_selection(app: &mut Signex, transform: PlacementTransform) -> bool {
-    if !app.has_active_pcb() {
-        return false;
+fn transform_pcb_selection(app: &mut Signex, command: &str, what: &str) -> Option<Task<Message>> {
+    let snap = ("snap", OperandValue::Bool(app.ui_state.snap_enabled));
+    app.has_active_pcb()
+        .then(|| run_on_selected_footprints(app, command, what, vec![snap]))
+}
+
+/// Run `command` on the selected footprints of the board in view, through
+/// its operand handler (`command::translator`); `what` names it in a refusal.
+/// An empty selection runs too, so its refusal is said.
+pub(super) fn run_on_selected_footprints(
+    app: &mut Signex,
+    command: &str,
+    what: &str,
+    mut operands: Vec<(&'static str, OperandValue)>,
+) -> Task<Message> {
+    let ids = app.pcb_selected_footprints().into_iter().collect();
+    let Some(path) = app.active_tab_path() else {
+        return Task::none();
+    };
+    operands.push(("ids", OperandValue::Targets(ids)));
+    let (outcome, task) = translator::run(app, command, &path, operands);
+    if let CommandOutcome::Disabled { reason } = outcome {
+        refuse(what, &reason.render(&app.ui_state.i18n));
     }
-    let footprints = app.pcb_selected_footprints();
-    let Some(board) = app.active_pcb() else {
-        return false;
-    };
-    let on_grid = app.ui_state.snap_enabled;
-    let built = placement::transform_commands_with(board, &footprints, transform, on_grid);
-    let what = match transform {
-        PlacementTransform::Rotate { .. } => "Rotate",
-        PlacementTransform::FlipLeftRight | PlacementTransform::FlipTopBottom => "Flip",
-    };
-    app.run_placement(what, built);
-    true
+    task
 }
 
 fn delete_pcb_selection(app: &mut Signex) -> Option<Task<Message>> {

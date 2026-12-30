@@ -19,10 +19,11 @@ use iced::widget::svg::Handle;
 use iced::widget::{container, row};
 use iced::{Background, Border, Length, Padding, Theme};
 use signex_i18n::{Arg, I18n, Localized, MessageId, ids, t};
-use signex_renderer::pcb::{BoardPaint, LayerKind, PcbLayerView, kind_layers};
+use signex_renderer::pcb::{LayerKind, PcbLayerView, kind_layers};
 use signex_types::pcb::LayerDef;
 use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::PcbLayer;
+use signex_types::pcb_options::takes_layer_color;
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem, MenuMetrics, RowPaint};
 use signex_widgets::{Label, theme_ext};
@@ -126,7 +127,7 @@ fn launcher(label: String, submenu: LayerTabSubmenu, open: bool) -> DropdownEntr
 /// recolours it, and the Layers panel lists a row for it (a mechanical
 /// layer has none yet).
 fn colour_editable(layer: PcbLayer) -> bool {
-    BoardPaint::can_recolour(layer) && !matches!(layer, PcbLayer::Mechanical(_))
+    takes_layer_color(layer) && !matches!(layer, PcbLayer::Mechanical(_))
 }
 
 /// The colour rows (2026-11-18): Layer colour..., Reset layer colour and

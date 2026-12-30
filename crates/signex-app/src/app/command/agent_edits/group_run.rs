@@ -19,7 +19,7 @@ use super::land::{record_served_step, revision_now};
 use super::placed_run::AskedRun;
 use super::sub_steps::{Recorder, edit_steps_json, keep_sub_steps};
 use crate::app::command::core_route::run_route;
-use crate::app::command::wire_runs::with_corner;
+use crate::app::command::window_values::with_window_values;
 use crate::app::projector::{RefreshScope, log_notice};
 use crate::app::state::sheet_change::{LandedStep, StepLanding, StepRefused};
 use crate::app::{Message, Signex};
@@ -127,7 +127,7 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
         state.target = Some(edit.path.clone());
         state.owed = DocumentPatch::NONE;
         watch.before(app, &edit.path);
-        let args = with_corner(app, &edit.id, &edit.args);
+        let args = with_window_values(app, &edit.id, &edit.args);
         let asked = AskedRun::of(app, &edit.id, &args);
         let done = run_route(app, &edit.id, edit.handler, &args);
         recorder.after_edit(app, sheets, index, edit.id.as_str());

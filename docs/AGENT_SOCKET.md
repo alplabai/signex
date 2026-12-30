@@ -456,7 +456,12 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `place_board_fill`, `place_board_region`, `place_board_polygon_pour`,
   `place_board_keepout` and `place_board_pour_cutout` with their board,
   layer, corners and net (#2470; one board undo step each, answered with
-  the area as JSON, [CLI.md](CLI.md), "Board areas"), and `set_footprint_text` (#2368;
+  the area as JSON, [CLI.md](CLI.md), "Board areas"), the edits of the
+  board's click tools `move_board_origin`, `add_board_pad`,
+  `add_board_string`, `add_board_arc`, `slice_board_pours` and
+  `add_board_dimension` (#4418; one board undo step each, on a named layer,
+  [CLI.md](CLI.md), "Pads, strings, arcs and dimensions of a board"), and
+  `set_footprint_text` (#2368;
   a component's designator or comment placed, turned, sized or justified on
   its own, one board undo step, answered with the text as JSON), and the
   symbol editor's curve shapes `symbol_draw_elliptical_arc`,
@@ -515,7 +520,16 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   the items `ids` names by uuid on the named sheet, or for a delete the named
   board, answered with `document`, `ids` and `changed`; a uuid that names
   nothing there refuses the whole command; [CLI.md](CLI.md), "Drawing order
-  and Delete by uuid"), and the Project tab edits `project_move_sheet`, `project_add_variant`,
+  and Delete by uuid"), and the align, distribute, rotate, mirror, flip and
+  drawing order commands of any object (#2326; one undo step on the objects
+  `ids` names on the named sheet or board, answered with `skipped` as well,
+  what stayed; [CLI.md](CLI.md), "Align, turn and order by uuid"), and
+  `split_wire`, `add_bus_entry`, `add_sheet_drawing`, `add_harness_wire`,
+  `add_harness_connector` and `add_harness_entry` (#4418; one undo step on the
+  named sheet; [CLI.md](CLI.md), "Edits of the click tools";
+  `add_sheet_table` names its sheet too and is refused, because no command
+  fills its cells yet), and the
+  Project tab edits `project_move_sheet`, `project_add_variant`,
   `project_rename_variant`, `project_remove_variant`,
   `project_set_active_variant`, `project_move_library`,
   `project_set_annotate_undo` and `project_set_version_control`
