@@ -41,8 +41,19 @@ pub(crate) fn list_now(
             .iter()
             .map(|folder| key(folder))
             .collect::<Result<_, _>>()?,
-        ignores_case: probe.and_then(|probe| probe(&at).ok().flatten()),
+        ignores_case: case_rule(probe, &at)?,
     })
+}
+
+/// What `probe`, when there is one, says of the case rule of `folder`'s
+/// volume. A probe that fails fails the listing, as any other failure does,
+/// with why: a guessed rule could let `X/Symbols` pass as no kind folder.
+fn case_rule(probe: Option<CaseProbe>, folder: &Path) -> Result<Option<bool>, Failure> {
+    let Some(probe) = probe else {
+        return Ok(None);
+    };
+    probe(folder)
+        .map_err(|why| Failure::Io(format!("the case rule of its volume is not known: {why}")))
 }
 
 /// Where the write reaches `path`: the folder resolved and plainly spelled,

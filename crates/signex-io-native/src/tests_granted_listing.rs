@@ -5,7 +5,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use signex_io::{ArtifactSink, FolderListAsk, FolderListing};
+use signex_io::{
+    ActorId, ArtifactSink, BindEpoch, Confine, EffectScope, Failure, FolderListAsk, FolderListing,
+    OriginClass,
+};
 
 use crate::scoped_fs::path_of;
 use crate::tests::key_in;
@@ -83,4 +86,51 @@ fn the_case_probe_is_asked_about_the_folder_listed() {
     assert_eq!(symbols.ignores_case, Some(true));
     let library = listed(&["libs", "X"]).expect("listed");
     assert_eq!(library.ignores_case, Some(false));
+}
+
+/// A case probe that fails fails the listing, with why, so the export is
+/// refused: a guessed case rule could let `X/Symbols` pass.
+#[test]
+fn a_failing_case_probe_fails_the_listing() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let real = library_with_kind_folder(dir.path());
+    let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()))
+        .with_case_probe(|_| Err("stat failed: Permission denied".to_string()));
+    let ask = FolderListAsk {
+        folder: key_in(&real, &["libs", "X", "symbols"]),
+        named_after: "snxlib".into(),
+    };
+    let scope = agent_in(&real);
+
+    let listed = answer(|reply| sink.list_folder(&scope, ask, reply));
+
+    match listed {
+        Err(Failure::Io(why)) => assert!(why.contains("Permission denied"), "{why}"),
+        other => panic!("refused as Io, got {other:?}"),
+    }
+}
+
+/// A granted folder that is a link leading nowhere fails as `Io`, never
+/// `NotFound`: a `NotFound` would pass the check and let the write make the
+/// link's target.
+#[cfg(unix)]
+#[test]
+fn a_granted_folder_that_is_a_dangling_link_fails_as_io() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let real = std::fs::canonicalize(dir.path()).expect("resolved");
+    std::os::unix::fs::symlink(real.join("nowhere"), real.join("ln")).expect("a link");
+    let folder = key_in(&real, &["ln"]);
+    let confine = Confine::new([folder.clone()], [folder.clone()]).expect("a confine");
+    let actor = ActorId::opaque("granted-listing-tests").expect("an actor id");
+    let scope = EffectScope::new(OriginClass::Person, actor, confine, BindEpoch::new(1));
+    let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
+    let ask = FolderListAsk {
+        folder,
+        named_after: "snxlib".into(),
+    };
+
+    let listed = answer(|reply| sink.list_folder(&scope, ask, reply));
+
+    assert!(matches!(listed, Err(Failure::Io(_))), "{listed:?}");
+    assert!(!real.join("nowhere").exists(), "nothing was made");
 }

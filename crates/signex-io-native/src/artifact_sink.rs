@@ -44,7 +44,9 @@ impl NativeArtifactSink {
     }
 
     /// This sink, whose granted folder listings ask `probe` whether the
-    /// listed folder's volume ignores case (#4348).
+    /// listed folder's volume ignores case (#4348). The probe is to judge
+    /// that folder's own entries alone, so the listing reads nothing above
+    /// it; a probe that fails fails the listing.
     #[must_use]
     pub fn with_case_probe(mut self, probe: CaseProbe) -> Self {
         self.case_probe = Some(probe);

@@ -241,7 +241,7 @@ pub(crate) use handlers::canvas::{
 };
 // A one-point tool's ghost is the object its click places.
 pub(crate) use handlers::canvas::point_preview::point_preview;
-pub(crate) use state::volume_case::probe_directory_case;
+pub(crate) use state::volume_case::{probe_directory_case, probe_folder_case};
 // The Library dialogs' window-size tests name the modal they open.
 #[cfg(test)]
 pub(crate) use state::ModalId;
