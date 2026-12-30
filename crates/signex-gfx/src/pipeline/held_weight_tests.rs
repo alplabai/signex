@@ -32,6 +32,43 @@ fn a_family_with_a_bold_face_keeps_bold() {
     assert_eq!(held, Some(fontdb::Weight::BOLD));
 }
 
+/// Variable Exo 2, `wght` axis 100 to 900 with its default at 400, the
+/// weight OS/2 names. See `tests/fonts/README.md`.
+const EXO2_VARIABLE: &[u8] = include_bytes!("../../tests/fonts/Exo2-wght-subset.ttf");
+/// The same font with its axis cut to 100 to 500.
+const EXO2_VARIABLE_TO_500: &[u8] = include_bytes!("../../tests/fonts/Exo2-wght100-500-subset.ttf");
+
+#[test]
+fn a_variable_family_holds_every_weight_of_its_axis() {
+    let db = db(&[EXO2_VARIABLE]);
+    let held = held_weight(&db, "Exo 2", false, fontdb::Weight::BOLD);
+    assert_eq!(held, Some(fontdb::Weight::BOLD));
+    let held = held_weight(&db, "Exo 2", false, fontdb::Weight::THIN);
+    assert_eq!(held, Some(fontdb::Weight::THIN));
+}
+
+#[test]
+fn a_variable_family_gives_the_nearest_end_of_its_axis() {
+    let db = db(&[EXO2_VARIABLE_TO_500]);
+    let held = held_weight(&db, "Exo 2", false, fontdb::Weight::BOLD);
+    assert_eq!(held, Some(fontdb::Weight::MEDIUM));
+}
+
+#[test]
+fn a_bold_item_in_a_variable_family_asks_for_bold() {
+    let db = db(&[EXO2_VARIABLE]);
+    let item = TextItem {
+        content: "VOLTAGE REFERENCE".into(),
+        family: Some("Exo 2".into()),
+        bold: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        held_attrs(&db, &item, "Iosevka").weight,
+        fontdb::Weight::BOLD
+    );
+}
+
 #[test]
 fn a_family_the_database_lacks_gives_none() {
     let db = db(&[IOSEVKA_REGULAR]);
