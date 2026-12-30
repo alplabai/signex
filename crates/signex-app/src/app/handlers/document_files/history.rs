@@ -14,6 +14,7 @@ use crate::app::restore_job::{
     EditStamp, RestoreFailure, RestoreJob, RestoreJobDocument, RestoreKind, RestoredFile, Revision,
 };
 use crate::app::state::ReloadInput;
+use crate::app::state::document_kinds::{ReadAs, document_kind_shown};
 use crate::library::server_gate::ServerFeature;
 
 #[cfg(any(test, feature = "__internal_tests"))]
@@ -157,6 +158,11 @@ impl Signex {
             ));
             return Task::none();
         }
+        // Picked here: the worker cannot reach the kinds.
+        let Some(kind) = ReadAs::of(kind) else {
+            self.report_restore_failure(format!("{} was not restored", file_label(&full_path)));
+            return Task::none();
+        };
         let revision = Revision {
             project_root,
             rel_path,
@@ -190,7 +196,7 @@ impl Signex {
         let Some(tab) = self.document_state.tabs.get(idx) else {
             return;
         };
-        let Some(kind) = restore_kind_of(&tab.kind) else {
+        let Some(kind) = restore_kind_of(&tab.kind).and_then(ReadAs::of) else {
             log_project_restore_unsupported(&tab.path);
             return;
         };
@@ -519,7 +525,7 @@ fn start_restore(app: &mut Signex, revision: Revision) -> Task<Message> {
     if app.document_state.pending_restores.contains(&path) {
         return still_running(&path);
     }
-    let route = match restore_store::admit_restore(app, &path, revision.kind) {
+    let route = match restore_store::admit_restore(app, &path, revision.kind.restore_kind()) {
         Ok(route) => route,
         Err(refused) => {
             restore_store::report_refused(app, &refused);
@@ -973,31 +979,14 @@ fn log_cancelled_restore_finished(
     ));
 }
 
-/// What a restore reads back for `kind`; `None` for a Project tab, whose
-/// `.snxprj` is never restored from History.
-fn restore_kind_of(kind: &crate::app::TabKind) -> Option<RestoreKind> {
-    match kind {
-        crate::app::TabKind::Schematic => Some(RestoreKind::Schematic),
-        crate::app::TabKind::Pcb => Some(RestoreKind::Pcb),
-        crate::app::TabKind::PolygonManager | crate::app::TabKind::LengthMatching => None,
-        crate::app::TabKind::FootprintEditor(_) => Some(RestoreKind::Footprint),
-        crate::app::TabKind::SymbolEditor(_) => Some(RestoreKind::Symbol),
-        crate::app::TabKind::BlockDiagram(_) => Some(RestoreKind::BlockDiagram),
-        // Fabrication files are read, never written: nothing to restore.
-        crate::app::TabKind::GerberViewer | crate::app::TabKind::OutputJob => None,
-        crate::app::TabKind::LibraryBrowser(_) | crate::app::TabKind::ComponentEditor(_) => {
-            Some(RestoreKind::Library)
-        }
-        crate::app::TabKind::Project(_)
-        | crate::app::TabKind::Rules(_)
-        | crate::app::TabKind::LayerStack
-        | crate::app::TabKind::PinTable
-        | crate::app::TabKind::VariantManager(_)
-        | crate::app::TabKind::BomStudio(_)
-        | crate::app::TabKind::DesignChecklist(_)
-        | crate::app::TabKind::Notebook(_)
-        | crate::app::TabKind::DesignReport(_) => None,
+/// What a restore reads back for a tab of `kind`, as its document kind says.
+/// A Library Browser shows no document and is restored as its library; a
+/// Gerber Viewer shows none either, and its files are only read.
+pub(crate) fn restore_kind_of(kind: &crate::app::TabKind) -> Option<RestoreKind> {
+    if matches!(kind, crate::app::TabKind::LibraryBrowser(_)) {
+        return Some(RestoreKind::Library);
     }
+    document_kind_shown(kind)?.restored_as(kind)
 }
 
 fn log_project_restore_unsupported(path: &std::path::Path) {

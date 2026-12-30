@@ -8,11 +8,13 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::{
-    AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_saved_by_path,
+    AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
+    not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::notebook_generate::ReportTabMsg;
+use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -27,6 +29,25 @@ impl OpenDocumentKind for NotebookKind {
 
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Notebook(_))
+    }
+
+    /// Not here: a notebook reads its file back itself
+    /// (`reload_notebook_at`).
+    fn reloads(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// None today: a restore would replace text the tab holds.
+    fn restored_as(&self, _tab: &TabKind) -> Option<RestoreKind> {
+        None
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        None
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
@@ -144,6 +165,23 @@ impl OpenDocumentKind for DesignReportKind {
 
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::DesignReport(_))
+    }
+
+    fn reloads(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// None: a report is generated again (#2978).
+    fn restored_as(&self, _tab: &TabKind) -> Option<RestoreKind> {
+        None
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        None
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {

@@ -17,7 +17,6 @@ use crate::app::command::queries::run_core_query;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
-use crate::app::state::queries::core_query;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -114,7 +113,7 @@ fn block_diagram_read_for_command(
     };
     app.hold_read_diagram(&path, *file);
     app.refresh_panel_ctx();
-    if let Some(query) = core_query(waiting.command.as_str()) {
+    if let Some(query) = app.commands.query(waiting.command.as_str()) {
         let (command, args) = (waiting.command.clone(), waiting.args.clone());
         return app.finish_completed_command(waiting, &path, move |app| {
             run_core_query(app, &command, query, &args).0

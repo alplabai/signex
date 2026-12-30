@@ -40,7 +40,8 @@ use std::collections::BTreeSet;
 use forms::{Form, Owner};
 use inputs::Input;
 
-use super::{CommandArgs, agent_edits, bridge, needs, operand_handlers};
+use super::{CommandArgs, OperandHandler, agent_edits, bridge, needs, operand_handlers};
+use crate::app::state::command_registry::CommandRegistry;
 use crate::command::catalog::{all_command_ids, metadata_for};
 use crate::keymap::AppCommandId;
 
@@ -107,8 +108,10 @@ impl Row {
     }
 }
 
-/// Every row, sorted by id then form.
+/// Every row of the built-in commands, sorted by id then form.
 fn rows() -> Vec<Row> {
+    let commands =
+        operand_handlers::built_in_commands().expect("no built-in id is registered twice");
     let mut gates: Vec<(needs::Needs, BTreeSet<Input>)> = Vec::new();
     let mut rows = Vec::new();
     for id in all_command_ids() {
@@ -123,7 +126,7 @@ fn rows() -> Vec<Row> {
         });
         let arms = bridge::resolve(&command, &CommandArgs::none())
             .is_some_and(|message| forms::arms_a_tool(&message));
-        let mut routes = forms::routes_of(&command);
+        let mut routes = forms::routes_of(&commands, &command);
         let forms: Vec<Form> = routes.iter().map(|(form, _)| *form).collect();
         let id = metadata_for(&command).expect("catalog id has metadata").id;
         if forms
@@ -135,11 +138,12 @@ fn rows() -> Vec<Row> {
         let forms: Vec<Form> = routes.iter().map(|(form, _)| *form).collect();
         for (form, route) in routes {
             let owned = owners::owner(id, form, &forms, arms);
-            rows.push(row(&command, form, route, gate_inputs.as_ref(), owned));
+            let gate = gate_inputs.as_ref();
+            rows.push(row(&commands, &command, form, route, gate, owned));
         }
     }
     rows.sort_by(|a, b| (a.id, a.form).cmp(&(b.id, b.form)));
-    derive_apply_edits(&mut rows);
+    derive_apply_edits(&commands, &mut rows);
     rows
 }
 
@@ -152,13 +156,13 @@ fn rows() -> Vec<Row> {
 ///
 /// Every input is kept, the active document included: the active-tab gate is
 /// skipped, but kept here as a superset rather than argued away.
-fn derive_apply_edits(rows: &mut [Row]) {
+fn derive_apply_edits(commands: &CommandRegistry<OperandHandler>, rows: &mut [Row]) {
     let mut read = BTreeSet::new();
     for row in rows.iter().filter(|row| row.form == Form::Operand) {
         let command = AppCommandId::new(row.id).expect("catalog id is valid");
         // A list carries only what `edit_refusal` lets in: a command that runs
         // as its own step but not in a list (`NOT_YET_IN_LISTS`) is not read.
-        if agent_edits::edit_refusal(&command).is_none() {
+        if agent_edits::list_refusal(commands, &command).is_none() {
             // A member that reads the render cache would put `apply_edits` on
             // the kill list; argue it here first.
             assert!(
@@ -179,6 +183,7 @@ fn derive_apply_edits(rows: &mut [Row]) {
 }
 
 fn row(
+    commands: &CommandRegistry<OperandHandler>,
     command: &AppCommandId,
     form: Form,
     route: String,
@@ -215,7 +220,7 @@ fn row(
     if behind_the_surface && super::enablement::edits_documents(command) {
         inputs.extend(inputs::surface_gate_inputs().iter().copied());
     }
-    if reads_the_origin(command, form) {
+    if reads_the_origin(commands, command, form) {
         inputs.insert(Input::Origin);
     }
     let mut basis = if form.is_routing_only() {
@@ -248,10 +253,14 @@ fn row(
 /// resolves among an agent's documents only (`document_entries`),
 /// `run_operands` wraps an agent's single edit in one undo step, and the
 /// agent channel's window-layout route answers from the agent's view.
-fn reads_the_origin(command: &AppCommandId, form: Form) -> bool {
+fn reads_the_origin(
+    commands: &CommandRegistry<OperandHandler>,
+    command: &AppCommandId,
+    form: Form,
+) -> bool {
     let resolves_a_document =
         matches!(form, Form::Operand | Form::Query | Form::Check) && takes_a_document(command);
-    let one_step = form == Form::Operand && agent_edits::runs_as_one_step(command);
+    let one_step = form == Form::Operand && agent_edits::runs_as_one_step(commands, command);
     resolves_a_document || one_step || form == Form::AgentWindowLayout
 }
 

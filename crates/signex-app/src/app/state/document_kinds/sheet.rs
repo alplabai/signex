@@ -6,6 +6,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
 
+use super::file_reader::{FileReader, ReadRefusal, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::{
@@ -13,6 +14,7 @@ use crate::app::command::{
 };
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{begin_sheet_path_save, save_sheet_and_project};
+use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -26,6 +28,22 @@ impl OpenDocumentKind for SheetKind {
 
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Schematic)
+    }
+
+    fn reloads(&self, tab: &TabKind) -> bool {
+        self.shows(tab)
+    }
+
+    fn probes_folder(&self, tab: &TabKind) -> bool {
+        self.shows(tab)
+    }
+
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
+        self.shows(tab).then_some(RestoreKind::Schematic)
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        Some(&SheetKind)
     }
 
     /// The person's own close takes this sheet's typed drafts, so it parks
@@ -159,6 +177,18 @@ impl OpenDocumentKind for SheetKind {
             engine.set_path(Some(new.to_path_buf()));
             app.document_state.insert_engine(new.to_path_buf(), engine);
         }
+    }
+}
+
+impl FileReader for SheetKind {
+    fn reads(&self) -> RestoreKind {
+        RestoreKind::Schematic
+    }
+
+    fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
+        let parsed = signex_types::format::SnxSchematic::parse(text_of(bytes)?)
+            .map_err(ReadRefusal::malformed)?;
+        Ok(RestoreJobDocument::Schematic(Box::new(parsed.sheet)))
     }
 }
 

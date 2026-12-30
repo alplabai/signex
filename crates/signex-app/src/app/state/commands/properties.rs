@@ -335,7 +335,7 @@ fn optional<'a>(operands: &'a OperandValues, name: &str) -> Option<&'a str> {
 }
 
 /// A length in mm at or above zero, from the operand `name`'s `text`.
-fn length_mm(text: &str, name: &str) -> Result<f64, String> {
+pub(super) fn length_mm(text: &str, name: &str) -> Result<f64, String> {
     text.trim()
         .parse::<f64>()
         .ok()

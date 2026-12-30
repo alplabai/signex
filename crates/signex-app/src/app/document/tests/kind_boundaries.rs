@@ -19,6 +19,7 @@ use crate::app::{Message, Signex, TabKind};
 use crate::autosave::{AutosaveMsg, sidecar};
 
 mod steps;
+mod tab_files;
 
 const OLD: &[u8] = b"OLD";
 

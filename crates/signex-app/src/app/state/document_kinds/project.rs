@@ -6,10 +6,11 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{refuse_tab_save, save_sheet_and_project};
+use crate::app::restore_job::RestoreKind;
 use crate::app::rules_tab::TEXT_UNAPPLIED;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -32,6 +33,26 @@ impl OpenDocumentKind for ProjectKind {
                 | TabKind::BomStudio(_)
                 | TabKind::DesignChecklist(_)
         )
+    }
+
+    /// Never: the project is closed and opened again instead.
+    fn reloads(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// Never: a loaded project's folder has a probe of its own.
+    fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// None: a restored project file would replace the whole loaded project
+    /// under every open document (#1084).
+    fn restored_as(&self, _tab: &TabKind) -> Option<RestoreKind> {
+        None
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        None
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {

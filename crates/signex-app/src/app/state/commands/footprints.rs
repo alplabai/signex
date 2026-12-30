@@ -119,7 +119,7 @@ impl DocumentState {
 }
 
 /// `refusal` under the footprint commands' "not changed" line.
-fn not_changed(refusal: PlanRefusal) -> PlanRefusal {
+pub(super) fn not_changed(refusal: PlanRefusal) -> PlanRefusal {
     refused_under(ids::PCB_FOOTPRINT_COMMAND_REFUSED, refusal)
 }
 
@@ -143,16 +143,22 @@ fn plan_footprints(
         refused_as: Some(ids::PCB_FOOTPRINT_COMMAND_REFUSED),
         logs_refusal: false,
         notices: Vec::new(),
-        answer: BoardAnswer::read(move |path, engine, changed| {
-            let board = engine.board();
-            let held = if is_list {
-                listed(board, &footprints)
-            } else {
-                footprint_answer(board, footprints[0])
-            };
-            edited(path, held, changed)
-        }),
+        answer: footprints_after_run(footprints, is_list),
     }))
+}
+
+/// Answers `footprints` as the board holds them after the run: a list when
+/// the call named them with `ids`.
+pub(super) fn footprints_after_run(footprints: Vec<Uuid>, is_list: bool) -> BoardAnswer {
+    BoardAnswer::read(move |path, engine, changed| {
+        let board = engine.board();
+        let held = if is_list {
+            listed(board, &footprints)
+        } else {
+            footprint_answer(board, footprints[0])
+        };
+        edited(path, held, changed)
+    })
 }
 
 /// The footprints the edit names: `ids` (uuids or designators), `id` (a

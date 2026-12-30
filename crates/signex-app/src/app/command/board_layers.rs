@@ -10,9 +10,7 @@ use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::PcbLayer;
 
-pub(crate) use crate::app::state::commands::board_layers::{
-    board_copper_layer, board_copper_names,
-};
+pub(crate) use crate::app::state::commands::board_layers::board_copper_layer;
 
 /// The layers of `board` as a command names them, in its own order (the
 /// layer tabs'), comma separated: `TopCopper, BottomCopper, TopSilkscreen`.

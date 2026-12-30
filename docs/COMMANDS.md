@@ -420,6 +420,12 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 
 | command id | label | category | Signex Standard | Classic |
 | --- | --- | --- | --- | --- |
+| `add_bus_entry` | Add a bus entry to a sheet | place | — | — |
+| `add_harness_connector` | Add a harness connector to a sheet | place | — | — |
+| `add_harness_entry` | Add an entry to a harness connector | place | — | — |
+| `add_harness_wire` | Add a signal harness wire to a sheet | place | — | — |
+| `add_sheet_drawing` | Add an arc, circle, polygon or Bezier curve to a sheet | place | — | — |
+| `add_sheet_table` | Add an empty table to a sheet | place | — | — |
 | `add_table_of_contents` | Add table of contents sheet | design | — | — |
 | `add_to_union` | Add the selection to the selected union | edit | — | — |
 | `align_bottom` | Align bottom | modify | — | — |
@@ -576,6 +582,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `sheet_navigation_back` | Sheet navigation back | navigation | `Alt+Left` | `Alt+Left` |
 | `sheet_navigation_forward` | Sheet navigation forward | navigation | — | `Alt+Right` |
 | `show_image_in_folder` | Show an image's file in its folder | edit | — | — |
+| `split_wire` | Split a wire in two at a point | modify | — | — |
 | `swap_schematic_gates` | Swap two equivalent gates of a part on its schematic; Update PCB carries the swap to the board | modify | — | — |
 | `swap_schematic_pins` | Swap the nets of two equivalent pins of a part on its schematic; Update PCB carries the swap to the board | modify | — | — |
 | `sync_sheet_entries` | Synchronize the selected sheet symbol's entries and its sheet's ports, with a preview | design | — | — |
@@ -590,7 +597,11 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 
 | command id | label | category | Signex Standard | Classic |
 | --- | --- | --- | --- | --- |
+| `add_board_arc` | Add a track arc through three points to the board | place | — | — |
+| `add_board_dimension` | Add a dimension to the board | place | — | — |
 | `add_board_graphic` | Add a line, arc, circle, rectangle or text frame to a board | place | — | — |
+| `add_board_pad` | Add a free pad to the board | place | — | — |
+| `add_board_string` | Add a text string to the board | place | — | — |
 | `add_net_class` | Add a net class | design | — | — |
 | `add_teardrops` | Add teardrops where tracks of the selected nets, or of every net, enter a pad or via | pcb | — | — |
 | `arrange_in_box` | Arrange the selected components inside a box drawn on the board | modify | — | — |
@@ -645,6 +656,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `length_matching` | Open the Length Matching tab of the board: each length-matching group with its members' routed lengths against the target band | pcb | — | — |
 | `lock_board_items` | Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas | modify | — | — |
 | `measure_board` | Measure on a board | search | — | — |
+| `move_board_origin` | Move the board origin to a given point | edit | — | — |
 | `new_pcb_document` | New PCB in the project | file | — | — |
 | `new_pcb_with_different_setup` | New PCB with different setup… | file | — | — |
 | `next_layer` | Make the next layer of the board active | view | `+`, `Shift++` | `+`, `Shift++` |
@@ -759,6 +771,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `show_layer_group` | Show every layer of one kind | view | — | — |
 | `show_layer_set` | Show a layer set on the board view | view | — | — |
 | `show_used_layers_only` | List only the layers the board uses in the Layers panel | view | — | — |
+| `slice_board_pours` | Cut the pours on a copper layer along a line | place | — | — |
 | `snap_board_origin_to_corner` | Move the board origin to the outline corner nearest the pointer | edit | — | — |
 | `stitch_vias` | Fill the selected areas, or every pour, with vias of their net on a grid, clear of other nets | pcb | — | — |
 | `swap_gates` | Swap two equivalent gates of a component, on the board and on its schematic | modify | — | — |

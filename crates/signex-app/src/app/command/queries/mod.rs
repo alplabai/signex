@@ -33,8 +33,9 @@
 //! the library): no active tab (but the one `render_view` draws when it names
 //! no document), window, selection or panel is looked at, and
 //! none is changed. What it cannot answer yet it refuses with the reason; it
-//! never guesses. The queries that moved into the core answer from its table
-//! (`app::state::queries`), asked first.
+//! never guesses. The queries that moved into the core (`app::state::queries`)
+//! are looked up in the registry the app holds (`Signex::commands`), asked
+//! first.
 //!
 //! Which ids the commands print, and where each kind stores one, is in
 //! `docs/DOCUMENT_IDS.md`; the answer shapes are in `docs/COMMANDS.md`.
@@ -77,7 +78,7 @@ use super::footprint_ids::with_typed_ids;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 #[cfg(test)]
 use crate::app::state::queries::sheet_view;
-use crate::app::state::queries::{CoreQuery, QueryData, QueryRefusal, core_query};
+use crate::app::state::queries::{CoreQuery, QueryData, QueryRefusal};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -228,7 +229,7 @@ fn run_query(
     // Ids are made unique before anything is listed or addressed.
     app.reconcile_document_ids();
     // A query that moved into the core has no arm below.
-    if let Some(query) = core_query(id) {
+    if let Some(query) = app.commands.query(id) {
         let args = with_typed_ids(command, args);
         return Some(run_core_query(app, command, query, &args));
     }

@@ -149,7 +149,7 @@ fn outline(
 
 /// The net `net` names on `board`: `None` when it is left out, `Some(0)`
 /// for an empty name (no net).
-fn named_net(board: &PcbBoard, operands: &OperandValues) -> Result<Option<u32>, String> {
+pub(super) fn named_net(board: &PcbBoard, operands: &OperandValues) -> Result<Option<u32>, String> {
     let Some(name) = text(operands, "net") else {
         return Ok(None);
     };

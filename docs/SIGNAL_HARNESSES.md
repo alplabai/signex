@@ -39,6 +39,10 @@ mirroring, locking, deleting, copying and pasting work on connectors (with
 their entries) and harness wires as on any object. A pasted connector and its
 entries get new ids.
 
+The commands `add_harness_wire`, `add_harness_connector` and
+`add_harness_entry` make the same objects from coordinates
+([CLI.md](CLI.md), "Edits of the click tools").
+
 ## Connectivity
 
 Per sheet, a **bundle** joins, by the 1 µm point key:

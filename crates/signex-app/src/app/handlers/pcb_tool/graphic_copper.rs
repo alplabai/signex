@@ -17,6 +17,7 @@ use uuid::Uuid;
 use super::BoardToolSession;
 use super::outline_preview::open_outline;
 use crate::app::Signex;
+use crate::app::engine_ids::next_app_id;
 use crate::app::pcb_tools::BoardPlaceTool;
 
 /// A copper line is one straight track per click.
@@ -175,7 +176,7 @@ fn copper_arc_clicked(app: &mut Signex, layer: PcbLayer, at: Point) {
     };
     let defaults = &app.interaction_state.pcb_tool_defaults;
     let arc = draw::arc_points_about(centre, start, end)
-        .and_then(|three| defaults.arc(board, Uuid::now_v7(), three, layer));
+        .and_then(|three| defaults.arc(board, next_app_id(), three, layer));
     app.set_copper_run(Vec::new(), None);
     match arc {
         Some(arc) => {

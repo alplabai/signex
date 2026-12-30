@@ -346,6 +346,53 @@ fn slice_pour_cuts_the_pour_in_two_along_the_line() {
     assert_eq!(live(&app, &path), before, "one undo step");
 }
 
+/// A second click on the first point is no line: nothing is cut, and the
+/// first point still waits for the second.
+#[test]
+fn a_slice_to_its_own_first_point_changes_nothing_and_keeps_the_point() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    draw_pour(&mut app);
+    let before = live(&app, &path);
+    let steps = undo_steps(&app, &path);
+    run(&mut app, "place_board_slice_pour");
+    click(&mut app, 3.0, -6.0);
+    click(&mut app, 3.0, -6.0);
+    assert_eq!(live(&app, &path), before);
+    assert_eq!(undo_steps(&app, &path), steps, "no undo step");
+    let session = app.interaction_state.pcb_tool.as_ref().expect("armed");
+    assert_eq!(session.points.len(), 1, "the first point stays");
+    click(&mut app, 3.0, 6.0);
+    assert_eq!(board_of(&app, &path).zones.len(), 2, "then the slice");
+    assert_eq!(undo_steps(&app, &path), steps + 1);
+}
+
+fn undo_steps(app: &Signex, path: &std::path::Path) -> usize {
+    let engine = app.document_state.board_engine(path).expect("board");
+    engine.undo_len()
+}
+
+/// A locked pour is left as it is, and the slice says nothing was cut.
+#[test]
+fn a_slice_over_a_locked_pour_alone_cuts_nothing_and_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    draw_pour(&mut app);
+    let pour = board_of(&app, &path).zones[0].uuid;
+    click(&mut app, 5.0, 3.0);
+    run(&mut app, "lock_board_items");
+    let zone = &board_of(&app, &path).zones[0];
+    assert!(zone.locked && zone.uuid == pour, "the pour is locked");
+    let before = live(&app, &path);
+    let needle = "no polygon pour on the active copper layer is cut there";
+    let said = crate::diagnostics::logged_count(needle);
+    run(&mut app, "place_board_slice_pour");
+    click(&mut app, 3.0, -6.0);
+    click(&mut app, 3.0, 6.0);
+    assert_eq!(live(&app, &path), before);
+    assert!(crate::diagnostics::logged_count(needle) > said);
+}
+
 /// #2871, old -> new: a cutout off every pour used to change nothing and
 /// say so; it is now placed like any other, as one step. A slice that meets
 /// no pour still changes nothing and says so.

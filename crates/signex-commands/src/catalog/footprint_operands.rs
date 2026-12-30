@@ -34,6 +34,45 @@ pub fn ids_take_item_refs(command: &str) -> bool {
     IDS_TAKE_ITEM_REFS.contains(&command)
 }
 
+/// The commands whose `ids` names objects of a sheet and also takes a text of
+/// a part, as `<part uuid>/designator`, `/value` or `/<parameter>` (#2326).
+pub const IDS_TAKE_PART_TEXTS: &[&str] = &[
+    "align_left",
+    "align_right",
+    "align_top",
+    "align_bottom",
+    "align_horizontal_centers",
+    "align_vertical_centers",
+    "distribute_horizontally",
+    "distribute_vertically",
+    "align_to_grid",
+    "rotate_clockwise",
+    "rotate_counterclockwise",
+    "rotate_selection",
+    "rotate_selection_cw",
+    "mirror_x",
+    "mirror_y",
+    "flip_selected_x",
+    "flip_selected_y",
+    "bring_to_front",
+    "move_to_front",
+    "send_to_back",
+];
+
+/// Whether the `ids` of `command` takes texts of parts
+/// ([`IDS_TAKE_PART_TEXTS`]).
+pub fn ids_take_part_texts(command: &str) -> bool {
+    IDS_TAKE_PART_TEXTS.contains(&command)
+}
+
+/// Whether `command` takes its `document` and `ids` both or not at all
+/// (#2326). A call with no operand still acts on the selection, as before
+/// they were added, so the catalog lists both as optional; a call that gives
+/// any operand names both, and never falls back on the document in view.
+pub fn names_its_objects_or_none(command: &str) -> bool {
+    command == "flip_selection" || ids_take_part_texts(command)
+}
+
 /// `set_footprint_position`: the footprint goes to `at` (`x,y` in mm from
 /// the board origin, Y up); with `ids` (uuids or designators), `points`
 /// holds one `x,y` per footprint, `;` separated, and the list is one undo
@@ -127,6 +166,12 @@ mod tests {
             let document = meta.operands.iter().find(|op| op.name == "document");
             assert!(document.is_some_and(|op| op.required), "{id}");
             assert!(!ids_take_designators(id), "{id}");
+        }
+        for &id in IDS_TAKE_PART_TEXTS {
+            let meta = metadata_for_str(id).unwrap_or_else(|| panic!("{id} is no command"));
+            let ids = meta.operands.iter().find(|op| op.name == "ids");
+            assert_eq!(ids.map(|op| op.kind), Some(OperandKind::Targets), "{id}");
+            assert!(!ids_take_designators(id) && !ids_take_item_refs(id), "{id}");
         }
         assert!(ids_take_item_refs("measure_board"));
         assert!(!ids_take_item_refs("lock_board_items"));
