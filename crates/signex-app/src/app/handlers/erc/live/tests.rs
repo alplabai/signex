@@ -577,7 +577,7 @@ fn rules_with_default_policy(
     default: signex_types::project::NetPolicy,
 ) -> signex_types::project::ProjectRules {
     use signex_types::project::{LayoutRules, PolicyTarget};
-    let mut rules = app.seeded_project_rules();
+    let mut rules = app.document_state.seeded_project_rules();
     let mut layout = LayoutRules::default();
     layout.set_net_policy(&PolicyTarget::Default, default);
     rules.layout = (!layout.is_empty()).then_some(layout);

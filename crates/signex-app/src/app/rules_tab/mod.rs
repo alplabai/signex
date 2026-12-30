@@ -10,7 +10,6 @@ mod analysis;
 mod commands;
 mod drawing;
 mod grid;
-mod json;
 mod matrix;
 mod open;
 mod palette;
@@ -25,6 +24,8 @@ mod update_pour;
 mod view;
 
 #[cfg(test)]
+mod command_plan_tests;
+#[cfg(test)]
 mod copy_tests;
 #[cfg(test)]
 mod domain_bar_tests;
@@ -37,6 +38,8 @@ mod palette_tests;
 #[cfg(test)]
 mod pour_clearance_tests;
 #[cfg(test)]
+mod read_tests;
+#[cfg(test)]
 mod set_use_tests;
 #[cfg(test)]
 mod tests;
@@ -46,11 +49,9 @@ mod text_bar_tests;
 mod unread_tests;
 
 pub(crate) use analysis::RulesAnalysis;
-pub(crate) use commands::{rules_add, rules_enable, rules_remove, rules_set};
+pub(crate) use commands::run_rules_plan;
 pub(crate) use grid::RulesGrid;
-pub(crate) use matrix::rules_matrix_set;
 pub(crate) use presets::rules_preset_apply;
-pub(crate) use sets::{rules_set_apply, rules_set_create, rules_set_edit, rules_set_unapply};
 pub(crate) use source::{RulesOrigin, TEXT_UNAPPLIED};
 
 use iced::widget::text_editor;
@@ -62,12 +63,21 @@ use signex_types::project::DrcRuleSet;
 use signex_widgets::constraint_grid::GridMessage;
 
 use crate::app::state::ProjectId;
+use crate::app::state::commands::RuleRefusal;
 use drawing::{PreviewMsg, PreviewTarget, RulePreview};
 
 /// Why the rule text refused an edit, in en-US: the tab's refusal line and
 /// the `rules_*` answers.
 pub(crate) fn edit_refusal(error: &EditError) -> String {
     error.render(&*signex_i18n::I18n::en_us())
+}
+
+/// Why a planned edit of the rules is refused, in the same words.
+pub(crate) fn rule_refusal(refusal: RuleRefusal) -> String {
+    match refusal {
+        RuleRefusal::Text(reason) => reason,
+        RuleRefusal::Edit(error) => edit_refusal(&error),
+    }
 }
 
 /// How the Clearance domain shows its rules (#2398): the grid, or the

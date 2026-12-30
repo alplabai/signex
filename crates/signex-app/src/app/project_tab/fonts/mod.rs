@@ -46,7 +46,7 @@ use signex_types::project::{
 };
 
 pub(super) use board_uses::board_strings;
-pub(crate) use commands::{project_add_font, project_remove_font, project_set_font_license};
+pub(crate) use commands::{project_add_font, project_remove_font};
 pub use load::ProjectFontRead;
 pub use store::StoredFont;
 pub use tab_state::FontsTabState;
@@ -57,6 +57,7 @@ use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::document_files::store_create::{Creation, CreationFailed, StoreFiles};
 use crate::app::state::ProjectId;
+use crate::app::state::commands::project_lists::fonts_block;
 use crate::app::{Message, ProjectMsg, Signex};
 use crate::ignore::IgnoreResult;
 
@@ -134,7 +135,7 @@ fn draft_key(family: &str) -> String {
 }
 
 /// The words of a refused font edit.
-pub(super) fn problem_words(problem: &ProjectFontProblem) -> Translatable {
+pub(crate) fn problem_words(problem: &ProjectFontProblem) -> Translatable {
     match problem {
         ProjectFontProblem::Unreadable => Translatable::new(ids::PROJECT_FONTS_LIST_UNREADABLE),
         ProjectFontProblem::Restricted { family } => {
@@ -698,14 +699,9 @@ fn edit_fonts_from_tab(
 }
 
 fn project_fonts_json(app: &Signex, id: ProjectId) -> Value {
-    let Some(project) = app.document_state.project_by_id(id) else {
-        return json!({});
-    };
-    let data = &project.data;
-    json!({
-        "fonts": data.project_fonts_raw().cloned().unwrap_or_else(|| json!([])),
-        "fonts_unreadable": data.project_fonts().is_err(),
-    })
+    let docs = &app.document_state;
+    docs.project_by_id(id)
+        .map_or_else(|| json!({}), |project| fonts_block(docs, project))
 }
 
 /// The font file paths the project's list names: an add's copy at one of

@@ -285,7 +285,7 @@ fn answered(outcome: CommandOutcome) -> serde_json::Value {
 
 #[test]
 fn an_agent_makes_reads_and_removes_a_group() {
-    let (mut app, path, _dir) = app();
+    let (mut app, path, dir) = app();
     let document = format!("document={}", path.display());
     let made = answered(headless(
         &mut app,
@@ -309,7 +309,16 @@ fn an_agent_makes_reads_and_removes_a_group() {
     assert_eq!(group["members"][2]["status"], "unrouted");
 
     let read = answered(headless(&mut app, "length_matching", &[&document]));
-    assert_eq!(read["groups"].as_array().map(Vec::len), Some(1), "{read}");
+    assert_eq!(
+        read,
+        json!({ "document": path.display().to_string(), "groups": made["groups"] })
+    );
+    let project = format!("document={}", dir.path().join("ProjectA.snxprj").display());
+    let refused = headless(&mut app, "length_matching", &[&project]);
+    assert!(
+        matches!(&refused, CommandOutcome::Disabled { reason } if signex_i18n::RenderTranslatable::render_en_us(reason) == "ProjectA is a project, not a board"),
+        "{refused:?}"
+    );
 
     let refused = headless(
         &mut app,

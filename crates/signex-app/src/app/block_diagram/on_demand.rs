@@ -13,9 +13,11 @@ use signex_i18n::{I18n, Translatable, ids};
 use super::io::{DiagramFile, read_diagram_file};
 use super::{BlockDiagramMsg, FileFailure, file_name};
 use crate::app::agent::WaitingCommand;
+use crate::app::command::queries::run_core_query;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
+use crate::app::state::queries::core_query;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -112,10 +114,10 @@ fn block_diagram_read_for_command(
     };
     app.hold_read_diagram(&path, *file);
     app.refresh_panel_ctx();
-    if waiting.command.as_str() == "query_block_diagram" {
-        let args = waiting.args.clone();
+    if let Some(query) = core_query(waiting.command.as_str()) {
+        let (command, args) = (waiting.command.clone(), waiting.args.clone());
         return app.finish_completed_command(waiting, &path, move |app| {
-            app.query_block_diagram_outcome(&args)
+            run_core_query(app, &command, query, &args).0
         });
     }
     let WaitingCommand {

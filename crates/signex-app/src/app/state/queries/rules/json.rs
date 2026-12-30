@@ -3,15 +3,15 @@
 
 use serde_json::{Map, Value, json};
 use signex_drc::{Effective, FlaggedRule, RuleFlag, Source};
+use signex_drc_dsl::table::catalog::{self, Domain};
 use signex_drc_dsl::table::{RuleRow, scope_text};
 use signex_drc_dsl::{Diagnostic, Level};
-use signex_i18n::RenderTranslatable;
 use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::pcb::PcbBoard;
 use signex_types::project::DrcRuleSet;
 use signex_types::violation::Severity;
 
-use super::grid::domain_of;
+use crate::app::state::queries::QueryData;
 
 /// `nm` as mm, without float noise.
 pub(crate) fn mm(nm: i64) -> f64 {
@@ -26,6 +26,18 @@ pub(crate) const fn severity_str(severity: Severity) -> &'static str {
     }
 }
 
+/// The domain a rule shows in: its first limit's column group's, else
+/// its kind's first limit's.
+pub(crate) fn domain_of(row: &RuleRow) -> Option<Domain> {
+    let field = row
+        .limits
+        .first()
+        .map(|l| l.field)
+        .or_else(|| row.kind.and_then(|k| k.fields().first().copied()))?;
+    catalog::group_of(field).map(|g| g.domain)
+}
+
+/// `d` with an empty `message`, whose text is the caller's.
 fn diagnostic_json(d: &Diagnostic, src: &str) -> Value {
     let (line, column) = d.line_col(src);
     let level = match d.level {
@@ -34,7 +46,7 @@ fn diagnostic_json(d: &Diagnostic, src: &str) -> Value {
     };
     json!({
         "level": level,
-        "message": d.message.render_en_us(),
+        "message": null,
         "line": line,
         "column": column,
     })
@@ -42,7 +54,7 @@ fn diagnostic_json(d: &Diagnostic, src: &str) -> Value {
 
 /// One rule as `rules_list` and `rules_get` answer it. `layer` is the rule
 /// layer whose severity entry for the rule outranks its own word.
-pub(crate) fn row_json(row: &RuleRow, src: &str, layer: Option<&DrcRuleSet>) -> Value {
+pub(crate) fn row_json(row: &RuleRow, src: &str, layer: Option<&DrcRuleSet>) -> QueryData {
     let limits: Map<String, Value> = row
         .limits
         .iter()
@@ -57,7 +69,10 @@ pub(crate) fn row_json(row: &RuleRow, src: &str, layer: Option<&DrcRuleSet>) -> 
         Some(Some(severity)) => severity_str(severity),
         None => severity_str(row.severity),
     };
-    json!({
+    let texts = (row.problems.iter().enumerate())
+        .map(|(n, d)| (format!("/problems/{n}/message"), d.message.clone()))
+        .collect();
+    let data = json!({
         "id": row.id(),
         "name": row.name,
         "enabled": row.enabled,
@@ -74,7 +89,8 @@ pub(crate) fn row_json(row: &RuleRow, src: &str, layer: Option<&DrcRuleSet>) -> 
         "text_only": row.text_only,
         "problems": row.problems.iter().map(|d| diagnostic_json(d, src)).collect::<Vec<_>>(),
         "text": row.text(src),
-    })
+    });
+    QueryData { data, texts }
 }
 
 /// One flag on a rule.

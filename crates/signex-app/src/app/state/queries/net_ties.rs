@@ -68,7 +68,7 @@ pub(super) fn query_net_ties(
             )
         }
         None if matches!(entry.kind, DocumentKind::Schematic | DocumentKind::Pcb) => {
-            return Err(format!("{} is not loaded", entry.name));
+            return Err(format!("{} is not loaded", entry.name).into());
         }
         _ => {
             return Err(
@@ -82,5 +82,6 @@ pub(super) fn query_net_ties(
         "kind": kind,
         "count": ties.len(),
         "ties": ties,
-    }))
+    })
+    .into())
 }

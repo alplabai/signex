@@ -366,7 +366,7 @@ fn rules_frame<'a>(
         running,
         why: analysis.and_then(|analysis| analysis.why.as_ref()),
         classes,
-        layer: app.rules_drc_layer(id),
+        layer: app.document_state.rules_drc_layer(id),
         sets: app.rules_drc_of(id).map(|d| d.sets).unwrap_or_default(),
         builtin_clearance,
         pour,

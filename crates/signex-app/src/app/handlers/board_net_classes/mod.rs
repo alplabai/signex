@@ -4,56 +4,22 @@
 //! nothing to copy. Every edit is a `signex_engine::NetClassCommand`, one
 //! step of the project's net-class history; the `.snxprj` is marked dirty
 //! and written only by an explicit save. One path for the panel, the
-//! palette, the CLI and the agent socket.
+//! palette, the CLI and the agent socket: the commands are planned in
+//! `state/commands/net_classes.rs` and run through
+//! [`Signex::edit_board_net_classes`], as the panel's edits do.
 
 use std::path::Path;
 
 use serde_json::{Value, json};
 use signex_engine::NetClassCommand;
 use signex_i18n::{ids, t};
-use signex_types::net_class::{NetClass, NetClassBoardRules, NetClassStyle, parse_hex_color};
+use signex_types::net_class::{NetClass, NetClassStyle, parse_hex_color};
 
+use crate::app::state::commands::net_classes::{typed_rule_mm, with_board_rule};
 use crate::app::{ProjectId, Signex};
 use crate::panels::{
     BoardNetClassDraft, BoardNetClassField, BoardNetClassMsg, BoardNetClassView, NetClassPanel,
 };
-
-/// The first `Class <n>` no class of `classes` has.
-pub(crate) fn unused_class_name(classes: &[NetClass]) -> String {
-    (1..)
-        .map(|n| format!("Class {n}"))
-        .find(|name| classes.iter().all(|c| &c.name != name))
-        .unwrap_or_default()
-}
-
-/// A typed length in mm: empty is unset (`0.0`); `None` for text that is
-/// not a number.
-pub(crate) fn typed_mm(text: &str) -> Option<f64> {
-    let text = text.trim();
-    if text.is_empty() {
-        return Some(0.0);
-    }
-    text.parse::<f64>().ok().filter(|mm| mm.is_finite())
-}
-
-/// `rules` with `field` set to `mm`; the name and colour cells are not
-/// rules and leave them as they are.
-pub(crate) fn with_rule(
-    mut rules: NetClassBoardRules,
-    field: BoardNetClassField,
-    mm: f64,
-) -> NetClassBoardRules {
-    match field {
-        BoardNetClassField::Width => rules.trace_width = mm,
-        BoardNetClassField::Clearance => rules.clearance = mm,
-        BoardNetClassField::ViaDiameter => rules.via_diameter = mm,
-        BoardNetClassField::ViaDrill => rules.via_drill = mm,
-        BoardNetClassField::DiffPairGap => rules.diff_pair_gap = mm,
-        BoardNetClassField::DiffPairWidth => rules.diff_pair_width = mm,
-        BoardNetClassField::Name | BoardNetClassField::Color => {}
-    }
-    rules
-}
 
 /// The table as an answer: each class with its board rules and members.
 pub(crate) fn classes_json(classes: &[NetClass]) -> Value {
@@ -63,9 +29,7 @@ pub(crate) fn classes_json(classes: &[NetClass]) -> Value {
 impl Signex {
     /// The net-class table of `board`'s project; empty for a loose board.
     pub(crate) fn board_net_classes(&self, board: &Path) -> &[NetClass] {
-        self.document_state
-            .board_project(board, None)
-            .map_or(&[], |p| p.data.net_classes.as_slice())
+        self.document_state.net_classes_of_board(board)
     }
 
     /// The project whose table `board` uses, or why it has none.
@@ -147,23 +111,6 @@ impl Signex {
         moved
     }
 
-    /// A new class in `board`'s project, `name` or the next `Class <n>`.
-    pub(crate) fn add_board_net_class(
-        &mut self,
-        board: &Path,
-        name: Option<String>,
-    ) -> Result<Value, String> {
-        let name = name
-            .filter(|n| !n.trim().is_empty())
-            .unwrap_or_else(|| unused_class_name(self.board_net_classes(board)));
-        self.edit_board_net_classes(
-            board,
-            NetClassCommand::Add {
-                class: NetClass::named(name),
-            },
-        )
-    }
-
     /// `net` leaves `class`'s list of member nets.
     pub(crate) fn remove_board_net_from_class(
         &mut self,
@@ -222,7 +169,7 @@ impl Signex {
                 }
             }
             rule => {
-                let mm = typed_mm(&draft.text).ok_or_else(|| {
+                let mm = typed_rule_mm(&draft.text).ok_or_else(|| {
                     t!(
                         i18n,
                         ids::BOARD_NET_CLASSES_INVALID_NUMBER,
@@ -232,7 +179,7 @@ impl Signex {
                 })?;
                 NetClassCommand::SetBoardRules {
                     name: class.name.clone(),
-                    rules: with_rule(class.board_rules(), rule, mm),
+                    rules: with_board_rule(class.board_rules(), rule.operand(), mm),
                 }
             }
         })
@@ -244,7 +191,10 @@ impl Signex {
             return;
         };
         let result: Result<(), String> = match msg {
-            BoardNetClassMsg::AddRequested => self.add_board_net_class(&board, None).map(drop),
+            BoardNetClassMsg::AddRequested => {
+                let add = self.document_state.new_net_class(&board, None);
+                self.edit_board_net_classes(&board, add).map(drop)
+            }
             BoardNetClassMsg::DeleteRequested(name) => self
                 .edit_board_net_classes(&board, NetClassCommand::Remove { name })
                 .map(drop),

@@ -14,6 +14,8 @@ use signex_i18n_ids::{MessageId, Translatable};
 use super::document_operands::named;
 use super::operand_handlers::refused;
 use super::placement_operands::{CallStep, OwnStep, Planned, RunShown, run_click, run_on_target};
+use super::primitive_runs::{run_footprint, run_symbol};
+use super::queries::run_core_query;
 use super::timing_operands::{lands_timing_drafts_first, leaves_timing_drafts};
 use super::wire_runs::with_corner;
 use super::{CommandArgs, CommandOutcome, OperandHandler, Ran};
@@ -22,15 +24,21 @@ use crate::app::core::event::{Notice, NoticeLevel};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentEntry;
 use crate::app::project_sheets::log_refusal;
+use crate::app::project_tab::font_problem_words;
 use crate::app::projector::{log_notice, log_notices};
+use crate::app::rules_tab::{rule_refusal, run_rules_plan};
+use crate::app::state::ProjectId;
 use crate::app::state::command_registry::CommandRoute;
 use crate::app::state::commands::board::ReadBoard;
 use crate::app::state::commands::modules::refused_why;
+use crate::app::state::commands::project_data::rail_refused;
 use crate::app::state::commands::{
     AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, CoreHandler, DiagramPlan,
-    PlanRefusal, ProjectPlan, ReadSheet, SheetAnswer, SheetPlan,
+    LayoutRulesPlan, NetClassPlan, PlanRefusal, ProjectAnswer, ProjectEdit, ProjectPlan, ReadSheet,
+    SheetAnswer, SheetPlan,
 };
 use crate::app::state::pcb_edit::CheckedStep;
+use crate::extension::EditKind;
 use crate::keymap::AppCommandId;
 
 /// Run `command` from its operands by `route`.
@@ -44,6 +52,7 @@ pub(super) fn run_route(
         CommandRoute::GuiOnly => refused(NOT_RUN),
         CommandRoute::Handler(handler) => handler(app, args),
         CommandRoute::Core(handler) => run_core(app, command, handler, args, None),
+        CommandRoute::Query(query) => run_core_query(app, command, query, args),
     }
 }
 
@@ -115,16 +124,32 @@ fn plan_and_run(
     {
         return waiting;
     }
+    // What a run starts in the background; only a footprint's starts any.
+    let mut started = Task::none();
     let ran = planned.and_then(|plan| match plan {
         CommandPlan::Sheet(plan) => {
             run_sheet(app, plan, own_step, args.operand("document").is_some())
         }
         CommandPlan::Board(plan) => run_board(app, plan).map(CommandOutcome::Answered),
         CommandPlan::Project(plan) => run_project(app, plan).map(CommandOutcome::Answered),
+        CommandPlan::LayoutRules(plan) => run_layout_rules(app, plan).map(CommandOutcome::Answered),
         CommandPlan::Diagram(plan) => run_diagram(app, plan).map(CommandOutcome::Answered),
+        CommandPlan::ClassPick(plan) => (app.run_class_pick(plan))
+            .map(|()| CommandOutcome::Ran)
+            .map_err(PlanRefusal::Text),
+        CommandPlan::NetClasses(NetClassPlan { board, command }) => Ok(CommandOutcome::Answered(
+            app.edit_board_net_classes(&board, *command)?,
+        )),
+        CommandPlan::DrcRules(plan) => Ok(CommandOutcome::Answered(run_rules_plan(app, plan)?)),
+        CommandPlan::Symbol(plan) => run_symbol(app, plan).map(CommandOutcome::Answered),
+        CommandPlan::Footprint(plan) => {
+            let (answer, task) = run_footprint(app, plan);
+            started = task;
+            Ok(CommandOutcome::Answered(answer))
+        }
     });
     match ran {
-        Ok(outcome) => (outcome, Task::none()),
+        Ok(outcome) => (outcome, started),
         Err(refusal) => refuse(app, refusal),
     }
 }
@@ -133,12 +158,23 @@ fn plan_and_run(
 fn refuse(app: &mut Signex, refusal: PlanRefusal) -> Ran {
     match refusal {
         PlanRefusal::Text(reason) => refused(reason),
+        PlanRefusal::Rules(refusal) => refused(rule_refusal(refusal)),
         PlanRefusal::Named(reason) | PlanRefusal::DiagramNotOpen(reason) => {
             (CommandOutcome::Disabled { reason }, Task::none())
         }
         PlanRefusal::ChildReference { refusal, reason } => {
             log_refusal(&refusal);
             refused(reason)
+        }
+        PlanRefusal::OnEditor { path, reason } => match app.editor_edit_refusal(&path) {
+            Some(barred) => refused(barred),
+            None => refuse(app, *reason),
+        },
+        PlanRefusal::OnProject { project, reason } => {
+            match app.refuse_if_project_leased(project, EditKind::Edit) {
+                Some(held) => refused(held),
+                None => refuse(app, *reason),
+            }
         }
         PlanRefusal::OnSheet { sheet, reason } => {
             let admitted = app.on_edit_target(&sheet, |app| {
@@ -282,9 +318,13 @@ fn commit_board(
         }
         None => None,
     };
+    let before = app.drc_waiver_step_start(board);
     let patches = app
         .execute_board_commands(board, commands, step)
         .map_err(|error| error.to_string())?;
+    // A step of the waivers or the layout plan alone leaves the DRC run
+    // current, as its undo does; so does a waiver stored again as it was.
+    app.keep_drc_over_run(board, before, &patches);
     if app.active_tab_path().as_deref() == Some(board) {
         app.refresh_pcb_highlight();
     }
@@ -292,11 +332,63 @@ fn commit_board(
 }
 
 fn run_project(app: &mut Signex, plan: ProjectPlan) -> Result<Value, PlanRefusal> {
-    if let Some(modules) = plan.modules {
-        app.apply_project_modules(plan.project, &modules)
+    let ProjectPlan {
+        project,
+        edit,
+        answer,
+    } = plan;
+    let changed = match edit {
+        Some(edit) => run_project_edit(app, project, edit)?,
+        None => false,
+    };
+    let read = match answer {
+        ProjectAnswer::Planned(answer) => return Ok(answer),
+        ProjectAnswer::Read(read) => read,
+    };
+    let docs = &app.document_state;
+    let project =
+        (docs.project_by_id(project)).ok_or_else(|| "the project is no longer open".to_string())?;
+    let mut answer = read(docs, project);
+    if let Value::Object(fields) = &mut answer {
+        fields.insert("changed".into(), changed.into());
+    }
+    Ok(answer)
+}
+
+fn run_layout_rules(app: &mut Signex, plan: LayoutRulesPlan) -> Result<Value, PlanRefusal> {
+    if let Some(rules) = plan.rules {
+        app.replace_rules_of(plan.project, Some(*rules), true)
             .map_err(|why| PlanRefusal::Named(refused_why(why)))?;
     }
     Ok(plan.answer)
+}
+
+/// Run `edit` as one step of the project's history. Whether it changed the
+/// project.
+fn run_project_edit(
+    app: &mut Signex,
+    project: ProjectId,
+    edit: ProjectEdit,
+) -> Result<bool, PlanRefusal> {
+    match edit {
+        ProjectEdit::Modules(command) => (app.apply_project_modules(project, &command))
+            .map_err(|why| PlanRefusal::Named(refused_why(why))),
+        ProjectEdit::Section(command) => {
+            // A held project is a refusal, not an edit that changed nothing
+            // (#3743).
+            if let Some(held) = app.refuse_if_project_leased(project, EditKind::Edit) {
+                return Err(held.into());
+            }
+            (app.apply_project_section(project, &command))
+                .map_err(|problem| problem.to_string().into())
+        }
+        ProjectEdit::Requirement(command) => (app.apply_project_requirement(project, &command))
+            .map_err(|problem| problem.to_string().into()),
+        ProjectEdit::Rail(command) => (app.apply_project_rail(project, &command))
+            .map_err(|problem| rail_refused(problem.to_string())),
+        ProjectEdit::Font(command) => (app.apply_project_font(project, &command))
+            .map_err(|problem| PlanRefusal::Named(font_problem_words(&problem))),
+    }
 }
 
 fn run_diagram(app: &mut Signex, plan: DiagramPlan) -> Result<Value, PlanRefusal> {

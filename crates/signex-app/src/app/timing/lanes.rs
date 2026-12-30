@@ -3,18 +3,19 @@
 //! before a drawing lands; none while the stored source does not read,
 //! as in ERC), the net names in scope, and the one rule,
 //! `signex_net::link_lanes`. Properties, the canvas cross-probe and
-//! `query_timing_diagrams` all read their links here. The drawn state is
-//! keyed by sheet file and diagram id, as a copied sheet holds the same ids.
+//! `query_timing_diagrams` all link through
+//! `state::queries::timing::links_of`. The drawn state is keyed by sheet file
+//! and diagram id, as a copied sheet holds the same ids.
 
 use std::path::Path;
 
-use signex_i18n::{Translatable, ids};
-use signex_net::{LaneLink, NetNames, link_lanes};
+use signex_net::LaneLink;
 use signex_output::timing::TimingDrawing;
 use signex_types::schematic::SchTimingDiagram;
 
 use crate::app::Signex;
 use crate::app::core::schematic::lane_bindings::source_lanes;
+use crate::app::state::queries::timing::links_of;
 
 /// The lanes of `diagram`, index and name, spacers included: none when its
 /// stored source does not read, as ERC, the query and `bind_timing_lane`
@@ -33,23 +34,6 @@ pub(crate) fn lanes_of(
             .collect(),
         None => named,
     }
-}
-
-/// The links of `lanes` with `diagram`'s bindings in `nets`.
-pub(crate) fn links_of(
-    diagram: &SchTimingDiagram,
-    lanes: &[(u32, String)],
-    nets: &NetNames,
-) -> Vec<LaneLink> {
-    let lanes: Vec<(u32, &str)> = lanes.iter().map(|(i, n)| (*i, n.as_str())).collect();
-    link_lanes(&lanes, &diagram.bindings, nets)
-}
-
-/// What the query and Properties say of a binding whose net no sheet read
-/// names while `closed` sheets of the project are not read yet (#3575 S4,
-/// #3626).
-pub(crate) fn not_checked(closed: usize) -> Translatable {
-    Translatable::new(ids::TIMING_LANES_NOT_CHECKED).arg("count", closed)
 }
 
 impl Signex {

@@ -2,15 +2,18 @@
 //! project's class table, so a lease on either holds it: the pick, its undo
 //! and an edit of the table are refused and nothing moves.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use signex_i18n::RenderTranslatable;
 use signex_types::net_class::NetClass;
 
 use crate::app::Signex;
+use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::document_lease::tests::{hold, holder_host};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::{TabInfo, TabKind};
 use crate::extension::EditKind;
+use crate::keymap::AppCommandId;
 use crate::panels::NetClassMsg;
 
 type Book = std::sync::Arc<std::sync::Mutex<crate::app::document_lease::tests::LeaseBook>>;
@@ -121,7 +124,7 @@ fn the_assign_command_on_a_held_project_file_answers_the_reason() {
         sheet_with_net("R1", "SIG", &[]),
     );
     hold(&book, &project);
-    let refused = app.assign_net_to_class(Some(&sheet), "SIG", Some("Power"));
+    let refused = assign(&mut app, &sheet, "SIG", Some("Power"));
     assert!(
         refused.as_ref().is_err_and(|why| why.contains(HELD_REASON)),
         "{refused:?}"
@@ -129,9 +132,63 @@ fn the_assign_command_on_a_held_project_file_answers_the_reason() {
     assert!(nets(&app).is_empty(), "nothing assigned");
 
     book.lock().expect("the book").held.clear();
-    assert_eq!(
-        app.assign_net_to_class(Some(&sheet), "SIG", Some("Power")),
-        Ok(())
-    );
+    assert_eq!(assign(&mut app, &sheet, "SIG", Some("Power")), Ok(()));
     assert_eq!(nets(&app), ["SIG"]);
+}
+
+/// `assign_net_class` from its operands on the sheet at `sheet`; `Err` with
+/// the reason it is refused for.
+fn assign(app: &mut Signex, sheet: &Path, net: &str, class: Option<&str>) -> Result<(), String> {
+    let command = AppCommandId::new("assign_net_class").expect("a catalog id");
+    let mut operands = vec![
+        format!("document={}", sheet.display()),
+        format!("net_name={net}"),
+    ];
+    operands.extend(class.map(|class| format!("class={class}")));
+    let texts: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&command, &texts).expect("operands parse");
+    match app.run_operands_settled(&command, &args).0 {
+        CommandOutcome::Ran => Ok(()),
+        CommandOutcome::Disabled { reason } => Err(reason.render_en_us()),
+        other => panic!("neither ran nor refused: {other:?}"),
+    }
+}
+
+/// The class, then the net, then the leases, then a pick that changes
+/// nothing: the first that bars the command is what it answers.
+#[test]
+fn the_assign_command_names_its_refusals_in_order() {
+    use crate::app::document_lease::tests::HELD_REASON;
+    use crate::app::handlers::menu::export::tests::sheet_with_net;
+    let (mut app, book, sheet, _project) = app_with_sheet();
+    let wired = sheet_with_net("R1", "SIG", &[]);
+    open_with(&mut app.document_state, &sheet, wired);
+    assert_eq!(assign(&mut app, &sheet, "SIG", Some("Power")), Ok(()));
+    let steps = app.sheet_has_step(&sheet, true);
+    assert!(steps, "the pick is on the sheet's timeline");
+    hold(&book, &sheet);
+
+    let why = |app: &mut Signex, net: &str, class: Option<&str>| {
+        assign(app, &sheet, net, class).expect_err("refused")
+    };
+    assert_eq!(
+        why(&mut app, "NOPE", Some("Fast")),
+        "the project has no net class \"Fast\""
+    );
+    assert_eq!(
+        why(&mut app, "NOPE", Some("Power")),
+        "\"NOPE\" is not a net of the project netlist"
+    );
+    assert!(why(&mut app, "SIG", Some("Power")).contains(HELD_REASON));
+
+    book.lock().expect("the book").held.clear();
+    assert_eq!(
+        why(&mut app, "SIG", Some("Power")),
+        "\"SIG\" is already in that class"
+    );
+    assert_eq!(nets(&app), ["SIG"], "no refusal changed the table");
+    assert_eq!(assign(&mut app, &sheet, "SIG", None), Ok(()));
+    assert_eq!(why(&mut app, "SIG", None), "\"SIG\" already has no class");
+    app.document_state.projects[0].data.net_classes.clear();
+    assert_eq!(why(&mut app, "SIG", None), "the project has no net classes");
 }

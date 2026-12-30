@@ -1,7 +1,8 @@
 //! Differential Pair Routing and Multi-Route asked for in full (#2470):
 //! the nets, where they start and the centre line's points, planned with
-//! the calls a pair or bus route's clicks make (`side_by_side`), from the
-//! board's own defaults and rules. Landed by `route_order`.
+//! the calls a pair or bus route's clicks make
+//! (`state/commands/board_route/bus.rs`), from the board's own defaults and
+//! rules. Landed by `route_order`.
 
 use pcb_geom::CopperItem;
 use signex_drc::DrcRules;
@@ -13,11 +14,13 @@ use signex_i18n::{Translatable, ids};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::{PcbBoard, Point, Via};
 use signex_types::pcb_layer::CopperLayer;
-use uuid::Uuid;
 
 use super::route_order::{RouteMade, RouteOrder, order_layer, tool_refusal};
-use super::side_by_side::{BusAsk, bus_style, fit_bus_leg, member_starts, net_name};
+use crate::app::engine_ids::next_app_id;
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_route::bus::{
+    BusAsk, bus_style, fit_bus_leg, member_starts, net_name,
+};
 
 /// The nets an order routes side by side: the pair of its `net`, or the
 /// Multi-Route's nets; two or more.
@@ -57,7 +60,7 @@ fn order_starts(
     (nets, layer): (&[u32], CopperLayer),
     at: Point,
 ) -> Result<(Vec<BusMember>, Vec<Via>), Translatable> {
-    let via_at = |anchor| draw::new_via(board, Uuid::now_v7(), anchor);
+    let via_at = |anchor| draw::new_via(board, next_app_id(), anchor);
     member_starts(board, rules, (nets, layer), at, via_at).map_err(|net| {
         let why =
             Translatable::new(ids::PCB_ROUTE_MEMBER_NO_COPPER).arg("net", net_name(board, net));
@@ -92,12 +95,13 @@ pub(super) fn plan_bus(
         ));
     };
     let ask = BusAsk {
-        tool,
+        is_pair: tool == BoardPlaceTool::DiffPairRouting,
         nets: &nets,
         layer,
         width_mm: TrackStyle::starting_at(board, start, layer).width_mm,
         // A route from operands sets no page override (#3497).
-        overrides: Default::default(),
+        route_width_mm: None,
+        route_gap_mm: None,
     };
     let style = bus_style(board, classes, rules, &ask);
     // Leg by leg, as the clicks plan them (`fit_bus_leg`, #3495).
@@ -105,7 +109,8 @@ pub(super) fn plan_bus(
     let mut fitted = None;
     for &to in rest {
         let bus = (&members[..], &style, &start_vias[..]);
-        let (line, draft) = fit_bus_leg(board, rules, bus, &centre, (to, order.corner))
+        let leg = (to, order.corner);
+        let (line, draft) = fit_bus_leg(board, rules, bus, &centre, leg, next_app_id)
             .map_err(|refusal| refused(refusal.to_string()))?;
         centre = line;
         fitted = Some(draft);
@@ -113,7 +118,7 @@ pub(super) fn plan_bus(
     let draft = match fitted {
         Some(draft) => draft,
         None => {
-            let tracks = bus_draft(board, &members, &centre, &style, Uuid::now_v7)
+            let tracks = bus_draft(board, &members, &centre, &style, next_app_id)
                 .map_err(|refusal| refused(refusal.to_string()))?;
             let draft = RouteDraft {
                 vias: start_vias,

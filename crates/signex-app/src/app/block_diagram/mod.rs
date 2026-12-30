@@ -2,11 +2,12 @@
 //! `signex_types::block_diagram` model: blocks with their ports, the
 //! signal-flow connections between them with a protocol label, groups drawn
 //! as frames, the toolbar, and Properties for what is selected. Every edit
-//! goes through `edit.rs`, which the `block_*` commands (`commands.rs`) run
-//! too. Reads and writes run in tasks (`io.rs`); a command naming a
-//! diagram not open reads it first (`on_demand.rs`). The tab's view switch
-//! shows the project's Power tree (`power.rs`); its toolbar re-syncs the
-//! diagram from the sheet hierarchy and exports it (`export.rs`).
+//! goes through `edit.rs`, which the `block_*` commands
+//! (`state/commands/block_diagram.rs`) run too. Reads and writes run in tasks
+//! (`io.rs`); a command naming a diagram not open reads it first
+//! (`on_demand.rs`). The tab's view switch shows the project's Power tree
+//! (`power.rs`); its toolbar re-syncs the diagram from the sheet hierarchy
+//! and exports it (`export.rs`).
 
 mod canvas;
 mod canvas_block;
@@ -16,12 +17,10 @@ mod canvas_routes;
 mod commands;
 mod edit;
 mod export;
-mod fields;
 mod io;
 mod on_demand;
 mod panes;
 mod power;
-mod query;
 mod refusal;
 mod restore;
 mod review;
@@ -77,11 +76,7 @@ use uuid::Uuid;
 
 use crate::persist::ContentHash;
 
-pub(crate) use commands::{
-    block_add, block_group, block_group_set, block_link, block_link_set, block_port_add,
-    block_port_remove, block_set, block_ungroup, block_unlink, new_block_diagram, save_by_command,
-    step_by_command,
-};
+pub(crate) use commands::{new_block_diagram, save_by_command, step_by_command};
 /// The tab's state in one place. The diagram, its history, the export
 /// vocabulary and the power tree read are core-bound (ADR-0006) and live in
 /// the application core;

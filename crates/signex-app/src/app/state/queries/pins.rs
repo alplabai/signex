@@ -156,5 +156,5 @@ pub(super) fn query_pins(
     };
     let paths = pin_instance_paths(docs, &entry)?;
     let pins = pins_of(sheet, designator, &paths)?;
-    Ok(json!({ "designator": designator, "count": pins.len(), "pins": pins }))
+    Ok(json!({ "designator": designator, "count": pins.len(), "pins": pins }).into())
 }

@@ -510,19 +510,19 @@ fn handle_pcb_drc_violation_picked(app: &mut Signex, index: usize) {
     app.select_pcb_items(&items);
 }
 
-/// The built-in rule severities of the layers [`drc_layers`] picks.
+/// The built-in rule severities of the layers `drc_layers` picks.
 #[cfg(test)]
 pub(crate) fn drc_severities(
     project: Option<&signex_types::project::ProjectRules>,
     machine: &DrcRuleSet,
 ) -> signex_drc::DrcSeverities {
-    let (profile, project) = drc_layers(project, machine);
+    let (profile, project) = signex_drc_dsl::hermetic::drc_layers(project, machine);
     signex_drc::resolve_severities(profile, project)
 }
 
 // The layer choice, rule compile and run are shared with headless runs
 // (#3646); the app passes its machine layer and its library-built bodies.
-pub(crate) use signex_drc_dsl::hermetic::{Layers, compile_rules, drc_layers};
+pub(crate) use signex_drc_dsl::hermetic::{Layers, compile_rules};
 
 /// The run itself, off the UI thread: the rule text is compiled here too.
 /// No library model is read: a part's 3D body is its stored height.

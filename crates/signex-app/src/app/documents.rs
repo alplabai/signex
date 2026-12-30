@@ -500,11 +500,8 @@ impl SymbolDocument {
     }
 
     /// The unit and body the editor currently shows.
-    pub fn view(&self) -> crate::library::editor::symbol::state::PartView {
-        crate::library::editor::symbol::state::PartView::new(
-            self.draft.active_part,
-            self.draft.active_body,
-        )
+    pub fn view(&self) -> super::symbol_edit::PartView {
+        super::symbol_edit::PartView::of(&self.draft)
     }
 
     pub(crate) const DEFAULT_SYMBOL_VIEWPORT_WIDTH: f32 = 800.0;

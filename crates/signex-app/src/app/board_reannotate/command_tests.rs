@@ -3,12 +3,15 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_i18n::RenderTranslatable;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use super::BoardReannotateMsg;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::{Message, Signex};
+use crate::diagnostics::logged_count;
 use crate::keymap::AppCommandId;
 
 fn id(n: u128) -> Uuid {
@@ -127,6 +130,85 @@ fn an_unknown_order_is_refused_before_anything_changes() {
         "{outcome:?}"
     );
     assert_eq!(references(&app, &path), ["R1", "R3", "R2", "R9"]);
+}
+
+/// The en-US text of a refusal.
+fn refusal(outcome: &CommandOutcome) -> String {
+    match outcome {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// Operands are read before the board is asked whether it can be edited, and
+/// a dry run of a read-only board is refused too.
+#[test]
+fn each_refusal_says_that_re_annotate_did_not_run_and_why() {
+    let (mut app, _) = board_app("reannotate-words.snxpcb");
+    let path = std::env::temp_dir().join("reannotate-newer.snxpcb");
+    let mut newer = board();
+    newer.unknown.newer_minor_source = Some("snxpcb/1.999".into());
+    app.open_pcb_tab(path.clone(), "newer".into(), newer);
+    let document = format!("document={}", path.display());
+
+    for (operand, expected) in [
+        (
+            "order=diagonal",
+            "Re-Annotate did not run: `order` is `x_then_y` or `y_then_x`, not `diagonal`",
+        ),
+        (
+            "bottom=never",
+            "Re-Annotate did not run: `bottom` is `after_top` or `with_top`, not `never`",
+        ),
+    ] {
+        let outcome = run(&mut app, &[&document, operand]);
+        assert_eq!(refusal(&outcome), expected);
+    }
+    let read_only = refusal(&run(&mut app, &[&document, "dry_run=true"]));
+    assert!(
+        read_only.starts_with("Re-Annotate did not run: "),
+        "{read_only}"
+    );
+    assert!(
+        read_only.ends_with(" was written by a newer Signex and is read-only here"),
+        "{read_only}"
+    );
+    assert_eq!(undo_steps(&app, &path).0, 0);
+}
+
+/// The plan does not ask for the lease, so a held board refuses at the run.
+#[test]
+fn a_held_board_says_that_nothing_was_renamed() {
+    let (mut app, path) = board_app("reannotate-held.snxpcb");
+    let (host, book) = holder_host();
+    app.install_extensions(host);
+    hold(&book, &path);
+    let document = format!("document={}", path.display());
+
+    let outcome = run(&mut app, &[&document]);
+
+    let expected = format!(
+        "Re-Annotate did not run: `reannotate_board`: nothing was renamed: \
+         Not changed: reannotate-held.snxpcb cannot be edited now. {HELD_REASON}"
+    );
+    assert_eq!(refusal(&outcome), expected);
+    assert_eq!(references(&app, &path), ["R1", "R3", "R2", "R9"]);
+}
+
+#[test]
+fn messages_say_what_was_renamed_and_a_dry_run_says_nothing() {
+    let (mut app, _) = board_app("reannotate-other.snxpcb");
+    let path = std::env::temp_dir().join("reannotate-line.snxpcb");
+    app.open_pcb_tab(path.clone(), "reannotate-line".into(), board());
+    let document = format!("document={}", path.display());
+    let said = "Re-Annotate: 2 footprints renamed on reannotate-line; save the board to keep them.";
+    let before = logged_count(said);
+    let dry = run(&mut app, &[&document, "dry_run=true"]);
+    assert_eq!(renames(&dry).len(), 2);
+    assert_eq!(logged_count(said), before);
+    let ran = run(&mut app, &[&document]);
+    assert_eq!(renames(&ran).len(), 2);
+    assert_eq!(logged_count(said), before + 1);
 }
 
 #[test]

@@ -38,7 +38,7 @@ pub(super) fn find_similar_items(
             find_similar_on_sheet(docs, path, &entry.name, operands)
         }
         None if matches!(entry.kind, DocumentKind::Schematic) => {
-            Err(format!("{} is not loaded", entry.name))
+            Err(format!("{} is not loaded", entry.name).into())
         }
         _ => find_similar_on_board(docs, call, operands),
     }
@@ -72,5 +72,6 @@ fn find_similar_on_sheet(
         "criteria": criteria_json(&criteria),
         "count": items.len(),
         "ids": items.iter().map(|i| i.uuid.to_string()).collect::<Vec<_>>(),
-    }))
+    })
+    .into())
 }
