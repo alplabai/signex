@@ -419,19 +419,19 @@ impl LibraryState {
     /// path while this preparation was in flight.
     #[cfg(any(test, feature = "__internal_tests"))]
     pub fn mount_prepared(&mut self, prepared: PreparedMount) -> Result<(), LibraryError> {
-        self.mount_prepared_among(prepared, &[])
+        self.mount_prepared_among(prepared, &[], &mut RowDrafts::new())
     }
 
-    /// [`Self::mount_prepared_among_with_drafts`] for a test with no open
-    /// rows in a core map.
+    /// [`Self::mount_prepared_among_with_drafts`] for a test, as the person
+    /// of the app.
     #[cfg(any(test, feature = "__internal_tests"))]
     pub fn mount_prepared_among(
         &mut self,
         prepared: PreparedMount,
         project_paths: &[PathBuf],
+        drafts: &mut RowDrafts,
     ) -> Result<(), LibraryError> {
         as_person(|person| {
-            let drafts = &mut RowDrafts::new();
             self.mount_prepared_among_with_drafts(prepared, project_paths, drafts, person)
         })
     }
@@ -448,10 +448,10 @@ impl LibraryState {
             self.mounts
                 .close(adapter.manifest().library.library_id, person);
             let mut access = self.mounts.access_to_open(path, person)?;
+            let read_only = adapter.is_read_only() || self.is_locked_stock_root(path);
             let library = opening(StubLibrary::Local(adapter), || {
                 access.mount(MountAccess::ReadWrite)
             })?;
-            let read_only = self.is_locked_stock_root(path);
             self.mounts
                 .insert(&access, library, read_only, CommitState::default());
             Ok(())

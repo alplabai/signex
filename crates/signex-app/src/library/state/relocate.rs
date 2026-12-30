@@ -186,7 +186,7 @@ impl LibraryState {
     #[cfg(any(test, feature = "__internal_tests"))]
     pub fn relocate_library(&mut self, old: &Path, new: &Path) -> Result<(), LibraryError> {
         use crate::test_adapter::library::{as_person, rename_stamp};
-        let stamp = rename_stamp(old)?;
+        let stamp = rename_stamp(old, new)?;
         as_person(|person| {
             let drafts = &mut RowDrafts::new();
             self.relocate_library_with_drafts((old, new), drafts, person, Ok(stamp))

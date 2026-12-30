@@ -38,6 +38,8 @@ fn no_library_mutation_changes_a_byte_of_a_read_only_library() {
 fn a_read_only_library_shows_no_banner_and_commit_now_leaves_it() {
     let mut f = uncommitted();
     reopen_read_only(&mut f);
+    // As the end of every update does.
+    f.app.library.sync_uncommitted();
     assert!(f.app.library.uncommitted_in(&f.file).is_none());
     f.app.library.ask_uncommitted();
     assert!(f.app.library.uncommitted_in(&f.file).is_none());

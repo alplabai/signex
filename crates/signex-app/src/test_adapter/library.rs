@@ -197,10 +197,12 @@ pub(crate) fn bytes_under(dir: &Path) -> std::collections::BTreeMap<std::path::P
     files
 }
 
-/// The stamp a rename in the folder of `file` is admitted with.
-pub(crate) fn rename_stamp(file: &Path) -> Result<Admitted, LibraryError> {
-    let folder = (file.parent().and_then(folder_key))
-        .ok_or_else(|| LibraryError::Backend(format!("{} has no folder", file.display())))?;
+/// The stamp a rename of `old` to `new` is admitted with, for the folder that
+/// holds both.
+pub(crate) fn rename_stamp(old: &Path, new: &Path) -> Result<Admitted, LibraryError> {
+    let folder = (old.ancestors().skip(1).find(|dir| new.starts_with(dir)))
+        .and_then(folder_key)
+        .ok_or_else(|| LibraryError::Backend(format!("{} has no folder", old.display())))?;
     let (admission, person): (Admission, _) = crate::app::desktop_admission();
     let save = admission
         .admit_library_save(&Subject::person(person), folder.clone())

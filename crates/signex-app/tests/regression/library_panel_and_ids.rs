@@ -304,7 +304,7 @@ fn two_sources(
 fn land(app: &mut Signex, path: &Path, project_paths: &[PathBuf]) -> Result<(), String> {
     let prepared = signex_app::library::mount::prepare_mount(path).expect("prepare");
     app.library
-        .mount_prepared_among(prepared, project_paths)
+        .mount_prepared_among(prepared, project_paths, &mut app.document_state.row_drafts)
         .map_err(|e| e.to_string())
 }
 

@@ -359,6 +359,13 @@ fn a_refused_core_command_from_the_window_ends_the_typing_run() {
 fn clear_preview_between_two_typed_values_leaves_one_undo_step() {
     use crate::panels::{BlanketEdit, PanelMsg};
     let mut app = tool_app();
+    // An operand names a document by its full path.
+    let sheet = std::env::temp_dir().join("placement.snxsch");
+    let docs = &mut app.document_state;
+    let bare = docs.active_path.replace(sheet.clone()).expect("a sheet");
+    let engine = docs.engines.remove(&bare).expect("its engine");
+    docs.engines.insert(sheet.clone(), engine);
+    docs.tabs[0].path.clone_from(&sheet);
     bar(&mut app, ActiveBarAction::PlaceBlanket);
     for at in [grid(8.0, 16.0), grid(24.0, 24.0)] {
         click(&mut app, (at.x, at.y));
@@ -369,7 +376,6 @@ fn clear_preview_between_two_typed_values_leaves_one_undo_step() {
         let msg = PanelMsg::EditBlanket(id, edit);
         let _ = app.update(Message::Dock(crate::dock::DockMessage::Panel(msg)));
     };
-    let sheet = app.document_state.active_path.clone().expect("a sheet");
     let document = format!("document={}", sheet.display());
 
     typed(&mut app, "H");

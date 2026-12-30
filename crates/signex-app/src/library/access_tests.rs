@@ -259,8 +259,7 @@ fn a_relative_library_path_opens_from_the_working_directory() {
 
     open_library(&mut state, relative.clone()).expect("open");
 
-    let library = state.stored(id).expect("open");
-    assert_eq!(library.library_classes(), Vec::new());
+    assert!(state.library_at(&relative).is_some());
     assert!(state.is_mounted_at(&relative));
 }
 
@@ -355,7 +354,7 @@ impl LibraryAdapter for SlowLibrary {
 }
 
 #[test]
-fn a_slow_store_blocks_no_update_and_its_late_answer_is_dropped() {
+fn a_slow_store_blocks_no_update_and_a_close_waits_for_its_answer() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("slow.snxlib");
     let id = Uuid::now_v7();
@@ -379,11 +378,11 @@ fn a_slow_store_blocks_no_update_and_its_late_answer_is_dropped() {
     let _ = app.update(Message::Library(LibraryMessage::CloseLibrary(file.clone())));
 
     assert!(!reading.is_finished(), "the answer is still awaited");
-    assert!(app.library.library_at(&file).is_none(), "closed meanwhile");
+    assert!(app.library.is_closing(&file), "once the read is over");
     go_on.send(()).expect("the store still waits");
     let late = reading.join().expect("the read ends");
     assert_eq!(late.len(), 1);
     land(&mut app, late);
-    assert!(app.library.library_at(&file).is_none(), "not resurrected");
+    assert!(app.library.library_at(&file).is_none(), "closed");
     assert!(app.library.mounts.get(id).is_none());
 }
