@@ -66,10 +66,14 @@ pub(super) fn carry_closed_moves(
     open: &HashSet<PathBuf>,
     fold: CaseFold,
 ) {
-    let documents = closed_documents(new_dir, old_dir, new_dir, open);
-    if let Some(folder) = renamed_folder(old_dir, new_dir) {
-        job.carry_folder_moves(folder, closed_copies(job, documents, fold));
+    let Some(folder) = renamed_folder(old_dir, new_dir) else {
+        return;
+    };
+    let mut copies = Vec::new();
+    for (old, new, alt) in closed_documents(new_dir, old_dir, new_dir, open) {
+        copies.extend(closed_copy(job, &old, &new, alt, fold));
     }
+    job.carry_folder_moves(folder, copies);
 }
 
 /// Before the folder moves: journal the move of every closed document's copy
@@ -84,11 +88,14 @@ pub(super) fn record_closed_moves(
     open: &HashSet<PathBuf>,
     fold: CaseFold,
 ) -> Vec<RecordedMove> {
-    let documents = closed_documents(old_dir, old_dir, new_dir, open);
     let Some(folder) = renamed_folder(old_dir, new_dir) else {
         return Vec::new();
     };
-    job.record_folder_moves(folder, closed_copies(job, documents, fold))
+    let mut copies = Vec::new();
+    for (old, new, alt) in closed_documents(old_dir, old_dir, new_dir, open) {
+        copies.extend(closed_copy(job, &old, &new, alt, fold));
+    }
+    job.record_folder_moves(folder, copies)
 }
 
 /// The folder move failed: the copies stay where they are. Each entry written
@@ -113,28 +120,24 @@ fn renamed_folder(old_dir: &Path, new_dir: &Path) -> Option<RenamedFolder> {
         .ok()
 }
 
-/// The names each of `documents` (as [`closed_documents`] gives them) may
-/// have its copy under, the document's own spelling first.
-fn closed_copies(
+/// The names one document (as [`closed_documents`] gives it) may have its copy
+/// under, the document's own spelling first; none, and a line in Messages,
+/// when one of its names cannot be told.
+fn closed_copy(
     job: &RecoveryJob,
-    documents: Vec<(PathBuf, PathBuf, PathBuf)>,
+    old: &Path,
+    new: &Path,
+    alt: PathBuf,
     fold: CaseFold,
-) -> Vec<ClosedCopy> {
-    let named = |(old, new, alt): (PathBuf, PathBuf, PathBuf)| -> Result<ClosedCopy, String> {
-        let mut spellings = copy_sources(&old, fold);
-        if alt != old {
-            spellings.push(alt);
-        }
-        let from: Result<_, String> = spellings.iter().map(|old| job.names(old)).collect();
-        Ok(ClosedCopy {
-            from: from?,
-            to: job.names(&new)?,
-        })
-    };
-    let named = documents.into_iter().map(named);
-    named
-        .filter_map(|copy| copy.map_err(crate::diagnostics::log_warning).ok())
-        .collect()
+) -> Option<ClosedCopy> {
+    let mut spellings = copy_sources(old, fold);
+    if alt != old {
+        spellings.push(alt);
+    }
+    let from: Result<_, String> = spellings.iter().map(|old| job.names(old)).collect();
+    from.and_then(|from| job.names(new).map(|to| ClosedCopy { from, to }))
+        .map_err(crate::diagnostics::log_warning)
+        .ok()
 }
 
 /// The autosaved documents found by walking `root` (the old folder before the
