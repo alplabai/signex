@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use serde_json::Value;
+use serde_json::{Value, json};
 use signex_engine::pcb::BoardCommand;
 use signex_engine::{Command, StepOrigin};
 use signex_i18n::t;
@@ -20,6 +20,7 @@ use super::timing_operands::{lands_timing_drafts_first, leaves_timing_drafts};
 use super::wire_runs::with_corner;
 use super::{CommandArgs, CommandOutcome, OperandHandler, Ran};
 use crate::app::Signex;
+use crate::app::core::call_context::CallContext;
 use crate::app::core::event::{Notice, NoticeLevel};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentEntry;
@@ -61,7 +62,8 @@ pub(super) const NOT_RUN: &str = "operands are declared but not run yet (#1934)"
 
 /// Run a command of the core. `own_step` is the transport of a request that is
 /// an undo step of its own on a sheet, and that step's label. The typing run
-/// on the command's sheet ends before and after it, also when it is refused.
+/// on the command's sheet ends before and after it, also when it is refused;
+/// a command that edits no sheet leaves it.
 pub(super) fn run_core(
     app: &mut Signex,
     command: &AppCommandId,
@@ -71,14 +73,21 @@ pub(super) fn run_core(
 ) -> Ran {
     let args = &*with_corner(app, command, args);
     let target = named(app, args);
-    let sheet = command_sheet(app, args, &target);
+    let sheet = command_sheet(app, args, &target).filter(|_| command.as_str() != "clear_preview");
     if let Some(sheet) = &sheet {
         app.document_state.end_typing_run_on(sheet);
         if lands_timing_drafts_first(command) && !leaves_timing_drafts(app, command, sheet) {
             app.commit_timing_drafts_where(&|drafted: &Path| drafted == sheet);
         }
     }
-    let call = app.call_context(target);
+    let person_busy = (sheet.as_deref())
+        .filter(|_| !args.context.from_view)
+        .and_then(|sheet| app.person_busy_on(sheet))
+        .map(str::to_string);
+    let call = CallContext {
+        person_busy,
+        ..app.call_context(target)
+    };
     let ran = plan_and_run(app, command, handler, &call, args, own_step);
     if let Some(sheet) = &sheet {
         app.document_state.end_typing_run_on(sheet);
@@ -130,6 +139,18 @@ fn plan_and_run(
         CommandPlan::Sheet(plan) => {
             run_sheet(app, plan, own_step, args.operand("document").is_some())
         }
+        CommandPlan::SheetSaidAs { plan, refused_as } => {
+            run_sheet(app, plan, own_step, args.operand("document").is_some()).map_err(|reason| {
+                PlanRefusal::SaidAs {
+                    refused_as,
+                    reason: Box::new(reason),
+                }
+            })
+        }
+        CommandPlan::ClearPreview(sheet) => {
+            let cleared = app.document_state.clear_preview_at(&sheet);
+            Ok(CommandOutcome::Answered(json!({ "cleared": cleared })))
+        }
         CommandPlan::Board(plan) => run_board(app, plan).map(CommandOutcome::Answered),
         CommandPlan::Project(plan) => run_project(app, plan).map(CommandOutcome::Answered),
         CommandPlan::LayoutRules(plan) => run_layout_rules(app, plan).map(CommandOutcome::Answered),
@@ -150,30 +171,42 @@ fn plan_and_run(
     });
     match ran {
         Ok(outcome) => (outcome, started),
-        Err(refusal) => refuse(app, refusal),
+        Err(refusal) => refuse(app, refusal, args.context.from_view),
     }
 }
 
-/// Say why the command did nothing.
-fn refuse(app: &mut Signex, refusal: PlanRefusal) -> Ran {
+/// Say why the command did nothing. `from_view`: a view of the person's runs
+/// it (`InvocationContext::from_view`).
+fn refuse(app: &mut Signex, refusal: PlanRefusal, from_view: bool) -> Ran {
     match refusal {
         PlanRefusal::Text(reason) => refused(reason),
         PlanRefusal::Rules(refusal) => refused(rule_refusal(refusal)),
         PlanRefusal::Named(reason) | PlanRefusal::DiagramNotOpen(reason) => {
             (CommandOutcome::Disabled { reason }, Task::none())
         }
+        PlanRefusal::SaidAs { refused_as, reason } => match refuse(app, *reason, from_view) {
+            (CommandOutcome::Disabled { reason }, task) => {
+                let reason = refused_as.arg("why", reason.render(&app.ui_state.i18n));
+                if !from_view {
+                    let line = Notice::new(NoticeLevel::Warning, reason.clone());
+                    log_notice(&app.ui_state.i18n, &line);
+                }
+                (CommandOutcome::Disabled { reason }, task)
+            }
+            ran => ran,
+        },
         PlanRefusal::ChildReference { refusal, reason } => {
             log_refusal(&refusal);
             refused(reason)
         }
         PlanRefusal::OnEditor { path, reason } => match app.editor_edit_refusal(&path) {
             Some(barred) => refused(barred),
-            None => refuse(app, *reason),
+            None => refuse(app, *reason, from_view),
         },
         PlanRefusal::OnProject { project, reason } => {
             match app.refuse_if_project_leased(project, EditKind::Edit) {
                 Some(held) => refused(held),
-                None => refuse(app, *reason),
+                None => refuse(app, *reason, from_view),
             }
         }
         PlanRefusal::OnSheet { sheet, reason } => {
@@ -181,7 +214,7 @@ fn refuse(app: &mut Signex, refusal: PlanRefusal) -> Ran {
                 run_on_target(app, RunShown::COMMAND, |_| Ok(work(Vec::new(), None)))
             });
             match admitted {
-                Ok(_) => refuse(app, *reason),
+                Ok(_) => refuse(app, *reason, from_view),
                 Err(barred) => {
                     // The sheet takes no edit whatever the project's closed
                     // sheets hold, so they are not read for it.

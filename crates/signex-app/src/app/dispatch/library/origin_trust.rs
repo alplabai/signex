@@ -106,7 +106,7 @@ fn handle_origin_trust_saved(
         return Task::none();
     }
     match app.library.request_mount(&path, intent) {
-        MountRequest::Spawn => spawn_pending_mounts(vec![path]),
+        MountRequest::Spawn => spawn_pending_mounts(app, vec![path]),
         MountRequest::AlreadyMounted | MountRequest::InFlight => Task::none(),
     }
 }

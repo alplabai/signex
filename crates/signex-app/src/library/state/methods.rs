@@ -1,7 +1,13 @@
 //! `LibraryState` / `OpenLibrary` methods (open/close/refresh/reload).
 
+use signex_library::ports::MountAccess;
+
 use super::*;
 use crate::app::CaseFold;
+use crate::library::access::{CommitState, LibraryAccess, LibraryAsker, LibraryHandle};
+use crate::library::mount::{fill_opened, new_entry};
+#[cfg(any(test, feature = "__internal_tests"))]
+use crate::test_adapter::library::as_person;
 
 /// Move one primitive listing onto its cache, keeping the previous
 /// contents when the adapter failed.
@@ -58,7 +64,7 @@ impl Default for LibraryState {
             pending_symbol_delete: None,
             symbol_delete_serial: 0,
             symbol_choice_requests: Default::default(),
-            set: LibrarySet::new(),
+            mounts: Default::default(),
             open_libraries: Vec::new(),
             uncommitted: Default::default(),
             editors: HashMap::new(),
@@ -386,13 +392,13 @@ impl LibraryState {
         )
     }
 
-    /// Open the `*.snxlib/` at `root`, mounting the adapter under its
-    /// `library_id` on `set` and registering the display entry in
-    /// `open_libraries`. Idempotent.
+    /// Open the `*.snxlib/` at `root` as `asker`, keeping its handle in
+    /// `mounts` under its `library_id` and registering the display entry in
+    /// `open_libraries`. Idempotent. One on a library server is refused: it
+    /// opens off the update thread ([`Self::mount_off_thread`]).
     ///
-    /// Also primes the per-library `tables` cache by running
-    /// `list_tables` + `read_table` for every table the adapter
-    /// exposes. Read errors warn through `tracing` and the affected
+    /// Also primes the per-library `tables` cache by reading every table the
+    /// library lists. Read errors warn through `tracing` and the affected
     /// entries are left empty — one bad table doesn't sink the open
     /// flow.
     ///
@@ -403,8 +409,9 @@ impl LibraryState {
         &mut self,
         root: PathBuf,
         drafts: &mut RowDrafts,
+        asker: &LibraryAsker<'_>,
     ) -> Result<(), LibraryError> {
-        self.open_library_marked(root, false, &[], drafts)
+        self.open_library_marked(root, false, &[], drafts, asker)
     }
 
     /// [`Self::open_library_with_drafts`] knowing which paths the open
@@ -414,15 +421,16 @@ impl LibraryState {
         root: PathBuf,
         project_paths: &[PathBuf],
         drafts: &mut RowDrafts,
+        asker: &LibraryAsker<'_>,
     ) -> Result<(), LibraryError> {
-        self.open_library_marked(root, false, project_paths, drafts)
+        self.open_library_marked(root, false, project_paths, drafts, asker)
     }
 
     /// [`Self::open_library_with_drafts`] for a test with no open rows in a
     /// core map: production always hands the map over.
     #[cfg(any(test, feature = "__internal_tests"))]
     pub fn open_library(&mut self, root: PathBuf) -> Result<(), LibraryError> {
-        self.open_library_with_drafts(root, &mut RowDrafts::new())
+        self.open_library_among(root, &[])
     }
 
     /// [`Self::open_library_among_with_drafts`] for a test with no open
@@ -433,7 +441,10 @@ impl LibraryState {
         root: PathBuf,
         project_paths: &[PathBuf],
     ) -> Result<(), LibraryError> {
-        self.open_library_among_with_drafts(root, project_paths, &mut RowDrafts::new())
+        as_person(|person| {
+            let drafts = &mut RowDrafts::new();
+            self.open_library_among_with_drafts(root, project_paths, drafts, person)
+        })
     }
 
     /// Mount the library at `root` read-only — the stock library that
@@ -443,12 +454,14 @@ impl LibraryState {
     /// For a test with no open rows in a core map.
     #[cfg(any(test, feature = "__internal_tests"))]
     pub fn open_library_read_only(&mut self, root: PathBuf) -> Result<(), LibraryError> {
-        self.open_library_marked(root, true, &[], &mut RowDrafts::new())
+        as_person(|person| self.open_library_marked(root, true, &[], &mut RowDrafts::new(), person))
     }
 
     /// True when the library mounted at `root` is read-only.
     pub fn is_read_only(&self, root: &Path) -> bool {
-        self.set.is_read_only_path(root)
+        self.library_at(root)
+            .and_then(|lib| self.mounts.get(lib.library_id))
+            .is_some_and(LibraryHandle::is_read_only)
     }
 
     /// True when the library at `root` is mounted read-only because its
@@ -518,18 +531,12 @@ impl LibraryState {
             .is_some_and(|root| resolved_path(root) == resolved_path(path))
     }
 
-    /// A shared handle on the adapter mounted for the library at `root`,
-    /// for a read that leaves the UI thread.
-    pub(crate) fn shared_adapter_at(&self, root: &Path) -> Option<Arc<dyn LibraryAdapter>> {
-        let id = self.library_at(root)?.library_id;
-        self.set.get_shared(id)
-    }
-
-    /// Shared handles on every mounted adapter, by library id.
-    pub(crate) fn shared_adapters(&self) -> Vec<(Uuid, Arc<dyn LibraryAdapter>)> {
+    /// The access of `asker` to every open library, by library id, for a
+    /// read that leaves the UI thread.
+    pub(crate) fn accesses(&self, asker: &LibraryAsker<'_>) -> Vec<(Uuid, LibraryAccess)> {
         self.open_libraries
             .iter()
-            .filter_map(|lib| Some((lib.library_id, self.set.get_shared(lib.library_id)?)))
+            .filter_map(|lib| Some((lib.library_id, self.mounts.access(lib.library_id, asker)?)))
             .collect()
     }
 
@@ -553,58 +560,38 @@ impl LibraryState {
         read_only: bool,
         project_paths: &[PathBuf],
         drafts: &mut RowDrafts,
+        asker: &LibraryAsker<'_>,
     ) -> Result<(), LibraryError> {
         if self.library_at(&root).is_some() {
             self.note_reopened(&root);
             return Ok(());
         }
-        let adapter = LocalGitAdapter::open(&root)?;
-        // `manifest()` is on the LibraryAdapter trait; bring it into scope
-        // via the trait import here so we don't widen the public surface.
-        use signex_library::LibraryAdapter as _;
-        let manifest = adapter.manifest();
-        let display_name = manifest.library.name.clone();
-        let library_id = manifest.library.library_id;
-        let provenance = adapter.provenance();
-        self.refuse_stock_copy(&root, library_id)?;
-        self.resolve_id_clash(&root, library_id, project_paths, drafts)?;
-        // `LibrarySet::mount` refuses this path if it is already mounted.
-        let read_only = read_only || self.is_locked_stock_root(&root);
-        if read_only {
-            self.set.mount_read_only(Box::new(adapter))?;
-        } else {
-            self.set.mount(Box::new(adapter))?;
+        let mut access = self.mounts.access_to_open(&root, asker)?;
+        access.refuse_server_library()?;
+        let library = access.mount(MountAccess::ReadWrite)?;
+        let library_id = library.manifest.library.library_id;
+        let settled = self
+            .refuse_stock_copy(&root, library_id)
+            .and_then(|()| self.resolve_id_clash(&root, &access, project_paths, drafts, asker));
+        if let Err(refused) = settled {
+            self.mounts.release_unused(&access);
+            return Err(refused);
         }
         // Opened with its history: no longer read-only for want of it.
         self.history_missing.remove(&root);
-        let mut entry = OpenLibrary {
-            root,
-            display_name,
-            library_id,
-            tables: HashMap::new(),
-            cached_components: Vec::new(),
-            cached_symbols: Vec::new(),
-            cached_footprints: Vec::new(),
-            cached_sims: Vec::new(),
-            cached_classes: Vec::new(),
-            observed_stamp: None,
-            dangling: Default::default(),
-            pricing: Default::default(),
-            alternate_supply: Default::default(),
-            own_edit_stamp: None,
-            display: LibraryDisplaySettings::seeded(&self.new_library_defaults),
-            provenance,
-        };
-        if let Some(adapter) = self.set.get(library_id)
-            && let Err(e) = entry.reload_tables(adapter)
-        {
+        let mut entry = new_entry(&root, &library);
+        entry.display = LibraryDisplaySettings::seeded(&self.new_library_defaults);
+        let commits = fill_opened(&mut entry, &access).unwrap_or_else(|e| {
             tracing::warn!(
                 target: "signex::library",
                 library_id = %library_id,
                 error = %e,
                 "open_library: reload_tables failed; library opens with empty cache"
             );
-        }
+            CommitState::default()
+        });
+        let read_only = read_only || self.is_locked_stock_root(&root);
+        self.mounts.insert(&access, library, read_only, commits);
         if self.is_stock_root(&entry.root) {
             self.stock_library = Some(entry.root.clone());
         }
@@ -641,7 +628,7 @@ impl LibraryState {
     pub fn watched_libraries(&self) -> Vec<super::super::external_poll::WatchedLibrary> {
         self.open_libraries
             .iter()
-            .filter(|lib| !self.database.is_database(&self.set, lib.library_id))
+            .filter(|lib| !self.mounts.is_on_server(lib.library_id))
             .map(|lib| (lib.root.clone(), lib.observed_stamp))
             .collect()
     }
@@ -652,12 +639,13 @@ impl LibraryState {
     /// external-edit poll must still notice that. It records the stamp the
     /// write left in `own_edit_stamp`, so that refresh is not reported as an
     /// external edit (#827).
+    ///
+    /// No class mutation of the app calls it yet, only tests.
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn refresh_classes(&mut self, root: &Path) {
-        let Some(classes) = self
-            .library_at(root)
-            .and_then(|lib| self.set.get(lib.library_id))
-            .map(|adapter| adapter.library_classes())
-        else {
+        let read = as_person(|person| self.access_to(root, person))
+            .and_then(|library| library.library_classes());
+        let Ok(classes) = read else {
             return;
         };
         if let Some(lib) = self.library_at_mut(root) {
@@ -774,8 +762,8 @@ impl LibraryState {
     }
 }
 
-/// One open `*.snxlib/` directory — display cache only. The owning
-/// `LibraryAdapter` lives on [`LibraryState::set`] keyed by
+/// One open `*.snxlib/` directory — display cache only. The library is
+/// reached through its handle in `LibraryState::mounts`, keyed by
 /// `library_id`.
 ///
 /// Components are rows in per-category TSV tables, not standalone
@@ -805,10 +793,10 @@ pub struct OpenLibrary {
     pub tables: HashMap<String, Vec<ComponentRow>>,
     /// Last-loaded summary list — used by `picker.rs` (and any
     /// caller that wants a flat per-library view); kept in lock-step
-    /// with `tables` by `reload_tables`.
+    /// with `tables` by `fill`.
     pub cached_components: Vec<ComponentSummary>,
-    /// Cached primitive listings — populated by `reload_tables` /
-    /// `reload_primitives` so the per-tick `primitive_picker.rs`
+    /// Cached primitive listings — populated by `fill` /
+    /// `fill_primitives` so the per-tick `primitive_picker.rs`
     /// view doesn't have to re-walk the filesystem on every keystroke.
     /// One per primitive kind. Refreshed when a standalone primitive
     /// editor saves (best-effort).
@@ -826,7 +814,7 @@ pub struct OpenLibrary {
     /// the poll treats as "refresh on the next tick".
     pub observed_stamp: Option<signex_library::DiskStamp>,
     /// Stamp of the file right after the app's own class write, which
-    /// [`LibraryState::refresh_classes`] leaves un-re-stamped on purpose. A
+    /// `LibraryState::refresh_classes` leaves un-re-stamped on purpose. A
     /// poll that finds exactly this stamp refreshes without reporting an
     /// external change; any other stamp is a real external edit (#827).
     pub own_edit_stamp: Option<signex_library::DiskStamp>,
@@ -841,7 +829,7 @@ pub struct OpenLibrary {
     /// from the last [`LibraryState::sweep_dangling_refs`].
     pub dangling: crate::library::dangling::DanglingSweep,
     /// Cached distributor prices by `row_id`, as the last
-    /// [`LibraryState::refresh_components`] read them. `view` reads this;
+    /// `LibraryState::refresh_components_as` read them. `view` reads this;
     /// it never asks the adapter.
     pub pricing: HashMap<Uuid, signex_library::RowPricing>,
     /// What a distributor refresh fetched for each row's alternates, by
@@ -911,90 +899,6 @@ impl OpenLibrary {
     /// (`root_dir().join("symbols")`).
     pub fn root_dir(&self) -> Option<&Path> {
         self.root.parent()
-    }
-
-    /// Re-read every TSV via the supplied adapter. Replaces both
-    /// `tables` and `cached_components` atomically — readers see one
-    /// consistent snapshot regardless of which view they query.
-    ///
-    /// `LibraryError::Backend` from the adapter (e.g. an adapter that
-    /// hasn't implemented `list_tables` yet) is propagated to the
-    /// caller; partial table loads on per-table read errors are
-    /// tolerated and merely warn through `tracing`.
-    pub fn reload_tables(&mut self, adapter: &dyn LibraryAdapter) -> Result<(), LibraryError> {
-        // Stamp before reading: a write racing the read then costs one
-        // extra refresh on the next poll, never a missed one.
-        let stamp = signex_library::DiskStamp::of(&self.root).ok();
-        let names = match adapter.list_tables() {
-            Ok(names) => names,
-            Err(e) => {
-                self.dangling.tables_not_listed = true;
-                return Err(e);
-            }
-        };
-        self.dangling.tables_not_listed = false;
-        let super::table_scan::TableScan {
-            tables,
-            summaries,
-            pricing,
-            alternate_supply,
-            unreadable,
-        } = super::table_scan::scan_tables(
-            adapter,
-            names,
-            summarize_row,
-            |name, e| {
-                tracing::warn!(
-                    target: "signex::library",
-                    table = %name,
-                    error = %e,
-                    "reload_tables: cached prices could not be read; none are shown"
-                )
-            },
-            |name, e| {
-                tracing::warn!(
-                    target: "signex::library",
-                    table = %name,
-                    error = %e,
-                    "read_table failed; entry left empty"
-                )
-            },
-        );
-        self.tables = tables;
-        self.dangling.unreadable_tables = unreadable;
-        self.pricing = pricing;
-        self.alternate_supply = alternate_supply;
-        self.cached_components = summaries;
-        self.cached_classes = adapter.library_classes();
-        self.observed_stamp = stamp;
-        self.own_edit_stamp = None;
-        self.reload_primitives(adapter);
-        Ok(())
-    }
-
-    /// Refresh the cached `(symbols, footprints, sims)` summary
-    /// lists. Called by `reload_tables` (full open/refresh path) and
-    /// by `save_primitive_tab_at` after a standalone editor write so
-    /// the picker modal sees the new primitive without re-scanning
-    /// the filesystem on every view tick.
-    ///
-    /// An adapter error keeps the previous cache and emits a tracing
-    /// warn — the picker keeps showing the entries it showed a moment
-    /// ago until the next successful refresh. Assigning an empty vec
-    /// here (what this did before) reported a transient listing
-    /// failure as an empty library.
-    pub fn reload_primitives(&mut self, adapter: &dyn LibraryAdapter) {
-        let symbols = adapter.list_symbols();
-        let symbols_partial = adapter.symbol_listing_is_partial();
-        let footprints = adapter.list_footprints();
-        let sims = adapter.list_sims();
-        let name = &self.display_name;
-        let ok = [
-            apply_primitive_listing(&mut self.cached_symbols, symbols, name, "symbols"),
-            apply_primitive_listing(&mut self.cached_footprints, footprints, name, "footprints"),
-            apply_primitive_listing(&mut self.cached_sims, sims, name, "sims"),
-        ];
-        self.dangling.listings_complete = listings_complete(ok, symbols_partial);
     }
 
     /// Total number of rows across every cached table.

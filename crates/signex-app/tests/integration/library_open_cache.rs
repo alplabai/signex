@@ -352,9 +352,10 @@ fn a_created_pending_library_mounts_with_primed_empty_caches() {
     create_pending_library(library_id, &spec, &state.new_library_defaults)
         .expect("create_pending_library");
     let prepared = signex_app::library::mount::prepare_mount(&lib_path).expect("prepare_mount");
-    state
-        .mount_prepared_among_with_drafts(prepared, &[], &mut Default::default())
-        .expect("mount");
+    signex_app::test_adapter::as_person(|person| {
+        state.mount_prepared_among_with_drafts(prepared, &[], &mut Default::default(), person)
+    })
+    .expect("mount");
 
     let lib = state
         .library_at(&lib_path)

@@ -24,7 +24,7 @@ use signex_io::{
 };
 use signex_library::ports::{
     ConversionEnd, ConverterFailure, ConverterRun, CredentialChange, CredentialOutcome,
-    DistributorOutcome, DistributorRequest, LibraryOutcome, LibraryRequest,
+    DistributorOutcome, DistributorRequest, LibraryOutcome, LibraryRequest, LockAsk,
 };
 use signex_vcs::change::{
     BranchRead, BranchReadOutcome, BranchSwitch, RepositoryChange, RepositoryChangeOutcome,
@@ -123,10 +123,6 @@ pub(crate) enum Effect {
     /// Ask one thing of the store of recovery copies.
     KeepRecovery(RecoveryRequest),
     /// Open, close, read, write or lock one library.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library units L4 and L5 issue it first")
-    )]
     UseLibrary(LibraryRequest),
     /// Refresh a library's prices, or use the person's account with a
     /// distributor.
@@ -204,10 +200,6 @@ pub(crate) enum EffectResult {
     /// What the store of recovery copies answered.
     RecoveryAnswered(RecoveryOutcome),
     /// What a library request answered.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L4 reads it first")
-    )]
     LibraryAnswered(LibraryOutcome),
     /// What a distributor request answered.
     DistributorAnswered(DistributorOutcome),
@@ -561,7 +553,8 @@ impl Effect {
     /// a command folder's (the picked file's alone when it replaces a link),
     /// its listing by path only under a listing's own, a
     /// library's requests and its price refresh under a command's stamp or a
-    /// library's own, everything else only under a command's stamp.
+    /// library's own, an editor's row lock under those and its own,
+    /// everything else only under a command's stamp.
     const fn purposes(&self) -> &'static [Purpose] {
         match *self {
             Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
@@ -589,6 +582,14 @@ impl Effect {
             Self::ChangeRepository(_) | Self::SwitchBranch(_) | Self::ReadBranch(_) => {
                 &[Purpose::RepositoryWrite]
             }
+            Self::UseLibrary(LibraryRequest::Lock {
+                ask:
+                    LockAsk::Take(_)
+                    | LockAsk::Renew(_)
+                    | LockAsk::ReleaseWithNextWrite(_)
+                    | LockAsk::Release(_),
+                ..
+            }) => &[Purpose::Command, Purpose::Library, Purpose::RowLock],
             Self::UseLibrary(_) | Self::AskDistributor(DistributorRequest::Refresh { .. }) => {
                 &[Purpose::Command, Purpose::Library]
             }

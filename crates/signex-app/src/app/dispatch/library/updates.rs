@@ -666,26 +666,29 @@ fn instance_row(
         }
         return None;
     };
-    let Some(adapter) = app.library.set.get(library_id) else {
+    let mounts = &app.library.mounts;
+    let handle = mounts.get(library_id);
+    let access = mounts.access(library_id, &asker_of(app));
+    let Some((handle, library)) = handle.zip(access) else {
         if warned.insert(library_id) {
             tracing::warn!(
                 target: "signex::library",
                 library_id = %library_id,
-                "library_updates_scan: adapter missing on LibrarySet; skipping"
+                "library_updates_scan: the library is not open in the store; skipping"
             );
         }
         return None;
     };
     // The table name isn't stored on the schematic side, so look for the
-    // row in each of the adapter's tables.
+    // row in each of the library's tables.
     // ponytail: sync `list_tables`/`read_row` (and the Personal-mode
     // symbol read below) on the open path; moving the whole open-time
     // scan off-thread is part of the #665 epic.
-    let row = adapter
+    let row = library
         .list_tables()
         .ok()?
         .iter()
-        .find_map(|name| adapter.read_row(name, symbol.row_id).ok());
+        .find_map(|name| library.read_row(name, symbol.row_id).ok());
     let Some(row) = row else {
         if warned.insert(library_id) {
             tracing::warn!(
@@ -699,7 +702,7 @@ fn instance_row(
     };
     Some(InstanceRow {
         stale: row.version != symbol.version,
-        mode: adapter.manifest().workflow.mode,
+        mode: handle.manifest().workflow.mode,
         library_name: open_lib.display_name.clone(),
         library_path: open_lib.root.clone(),
         row,
@@ -768,8 +771,8 @@ fn read_library_symbol(app: &Signex, lib_id: &str) -> Result<LibSymbol, String> 
         .ok_or_else(|| "its id is not <library>:<symbol>".to_string())?;
     let adapter = app
         .library
-        .set
-        .get(library)
+        .mounts
+        .access(library, &asker_of(app))
         .ok_or_else(|| "its library is not open".to_string())?;
     adapter
         .get_symbol(symbol)

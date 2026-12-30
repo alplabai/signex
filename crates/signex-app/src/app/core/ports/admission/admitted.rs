@@ -99,6 +99,10 @@ pub(crate) enum Purpose {
     /// alone make, which issues that library's requests and, for a save, its
     /// price refresh, and no other effect.
     Library,
+    /// The edit lock of a row an editor has open in one library: the stamp
+    /// `Admission::admit_row_lock` alone makes, which issues the asks that
+    /// take, keep and give up such a lock, and no other effect.
+    RowLock,
     /// A key test or a sign-in with a distributor: the stamp
     /// `Admission::admit_distributor` alone makes, for a person only, which
     /// reaches no store and issues no other effect.
@@ -147,8 +151,9 @@ impl EffectTarget {
 /// below a project's root, the deletion of the named files one run clears, a
 /// look at one document's history, a write to one repository, the person's own
 /// record of one kind for one project, the recovery copies of the named
-/// documents, one library, one converter's output folder, or the person's
-/// account with a distributor or the credential vault.
+/// documents, one library, the row locks of one library, one converter's
+/// output folder, or the person's account with a distributor or the
+/// credential vault.
 #[derive(Debug, PartialEq, Eq)]
 enum Grant {
     Command(EffectTarget),
@@ -168,6 +173,7 @@ enum Grant {
     PersonalRecord(PersonalItem),
     RecoveryCopy(BTreeSet<StoreKey>),
     Library(StoreKey),
+    RowLock(StoreKey),
     Distributor,
     Converter(StoreKey),
     Credentials,
@@ -381,6 +387,17 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of the edit locks of `library`'s rows, and nothing
+    /// else. Its capability is `Save`, which the asks need; its grant keeps
+    /// every write of the library out.
+    pub(super) fn stamp_row_lock(scope: EffectScope, library: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::RowLock(library),
+        }
+    }
+
     /// Admission's stamp of the person's account with the distributors, and
     /// nothing else.
     pub(super) fn stamp_distributor(scope: EffectScope) -> Self {
@@ -444,6 +461,7 @@ impl Admitted {
             | Grant::PersonalRecord(_)
             | Grant::RecoveryCopy(_)
             | Grant::Library(_)
+            | Grant::RowLock(_)
             | Grant::Distributor
             | Grant::Converter(_)
             | Grant::Credentials => None,
@@ -478,6 +496,7 @@ impl Admitted {
             Grant::PersonalRecord(_) => Purpose::PersonalRecord,
             Grant::RecoveryCopy(_) => Purpose::RecoveryCopy,
             Grant::Library(_) => Purpose::Library,
+            Grant::RowLock(_) => Purpose::RowLock,
             Grant::Distributor => Purpose::Distributor,
             Grant::Converter(_) => Purpose::Converter,
             Grant::Credentials => Purpose::Credentials,
@@ -493,8 +512,8 @@ impl Admitted {
     /// folder's only under it, a clear's only at the files it names, a
     /// recovery job's only at the documents it names, a
     /// delete's and a commit's only below its project's root, never the root
-    /// itself, a library's and a converter's only at the library or the output
-    /// folder, an account's none.
+    /// itself, a library's, a row lock's and a converter's only at the library
+    /// or the output folder, an account's none.
     pub(crate) fn holds(&self, key: &StoreKey) -> bool {
         match &self.grant {
             Grant::PickedFile(own)
@@ -503,6 +522,7 @@ impl Admitted {
             | Grant::HistoryView(own)
             | Grant::RepositoryWrite(own)
             | Grant::Library(own)
+            | Grant::RowLock(own)
             | Grant::Converter(own) => key == own,
             Grant::Distributor | Grant::Credentials => false,
             Grant::PickedFolder(folder) | Grant::CommandFolder(folder) => key.starts_with(folder),
@@ -520,7 +540,7 @@ impl Admitted {
 
     /// A command stamp for the effect tests, which test `perform` apart
     /// from admission.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub(crate) fn for_effect_tests(
         scope: EffectScope,
         capability: Capability,

@@ -71,7 +71,7 @@ impl ReprefixLookupJob {
 }
 
 fn read_library(lib: &MountedLibrary) -> Result<HashMap<Uuid, RowFacts>, String> {
-    let adapter = open_reader(&lib.path, &[]).map_err(|e| {
+    let adapter = open_reader(&lib.path).map_err(|e| {
         format!(
             "Re-prefix: could not open library '{}' ({}): {e}",
             lib.display_name,

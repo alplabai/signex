@@ -61,7 +61,7 @@ pub fn resolve_board_part(
     footprint: Option<PrimitiveRef>,
     open_libraries: &[(Uuid, PathBuf)],
 ) -> Result<ResolvedBoardPart, BoardPartError> {
-    let own = open_reader(library_path, &[]).map_err(|e| {
+    let own = open_reader(library_path).map_err(|e| {
         BoardPartError::Read(format!("Could not open {}: {e}", library_path.display()))
     })?;
     let row = own.read_row(table, row_id).map_err(|e| {
@@ -74,10 +74,7 @@ pub fn resolve_board_part(
         let (_, path) = open_libraries
             .iter()
             .find(|(id, _)| *id == address.library_id)?;
-        open_reader(path, &[])
-            .ok()?
-            .get_footprint(address.uuid)
-            .ok()
+        open_reader(path).ok()?.get_footprint(address.uuid).ok()
     };
     let board_footprint = signex_library::part_footprint::resolve_part_footprint(
         &row,
@@ -110,7 +107,7 @@ pub fn resolve_library_footprint(
         .find(|(id, _)| *id == address.library_id)
         .ok_or_else(|| format!("its library {} is not open", address.library_id))?;
     let adapter =
-        open_reader(path, &[]).map_err(|e| format!("could not open {}: {e}", path.display()))?;
+        open_reader(path).map_err(|e| format!("could not open {}: {e}", path.display()))?;
     signex_library::part_footprint::resolve_named_footprint(
         address,
         |a, _version| adapter.get_footprint(a.uuid).ok(),
@@ -131,7 +128,7 @@ pub fn resolve_placement_of(
     chosen_footprint: Option<PrimitiveRef>,
     open_libraries: &[(Uuid, PathBuf)],
 ) -> Result<ResolvedPlacement, String> {
-    let adapter = open_reader(library_path, &[])
+    let adapter = open_reader(library_path)
         .map_err(|e| format!("Could not open {}: {e}", library_path.display()))?;
     let library_id = adapter.library_id();
     let row = adapter
@@ -295,7 +292,7 @@ pub(crate) fn read_footprint_name(
             .iter()
             .find(|(id, _)| *id == reference.library_id)
             .ok_or_else(|| format!("its library {} is not open", reference.library_id))
-            .and_then(|(_, path)| open_reader(path, &[]).map_err(|e| e.to_string()))
+            .and_then(|(_, path)| open_reader(path).map_err(|e| e.to_string()))
             .and_then(|a| a.get_footprint(reference.uuid).map_err(|e| e.to_string()))
     };
     read.map(|footprint| footprint.name)
@@ -356,7 +353,7 @@ fn read_symbol(
             )
         })?;
     let adapter =
-        open_reader(owner, &[]).map_err(|e| format!("Could not open {}: {e}", owner.display()))?;
+        open_reader(owner).map_err(|e| format!("Could not open {}: {e}", owner.display()))?;
     adapter
         .get_symbol(reference.uuid)
         .map(|symbol| (symbol, Some(adapter)))
@@ -377,7 +374,7 @@ pub fn resolve_symbol_choice(
     reference: PrimitiveRef,
     open_libraries: &[(Uuid, PathBuf)],
 ) -> Result<ResolvedSymbolChoice, String> {
-    let adapter = open_reader(library_path, &[])
+    let adapter = open_reader(library_path)
         .map_err(|e| format!("Could not open {}: {e}", library_path.display()))?;
     let row = adapter
         .read_row(table, row_id)

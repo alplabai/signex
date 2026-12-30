@@ -24,11 +24,8 @@ fn reload_edit_modal_from_server(
 ) {
     let read = app
         .library
-        .library_at(library_path)
-        .map(|lib| lib.library_id)
-        .and_then(|id| app.library.set.get(id))
-        .ok_or_else(|| signex_library::LibraryError::NotFound(library_path.display().to_string()))
-        .and_then(|adapter| adapter.read_row(&address.table, address.row_id));
+        .access_to(library_path, &asker_of(app))
+        .and_then(|library| library.read_row(&address.table, address.row_id));
     match read {
         Ok(row) => {
             if let Some(state) = app.library.library_browsers.get_mut(library_path) {

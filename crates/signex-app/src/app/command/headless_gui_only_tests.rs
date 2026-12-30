@@ -74,6 +74,10 @@ const TOOLS: &[&str] = &[
     "move_selection",
     "paste",
     "paste_array",
+    "rubber_stamp_copy",
+    "repeat_last_item",
+    "undo_last_segment",
+    "footprint_recompute_courtyard_outline",
     "bring_to_front_of",
     "send_to_back_of",
 ];

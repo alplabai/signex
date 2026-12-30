@@ -12,12 +12,13 @@ use signex_library::{
 use uuid::Uuid;
 
 use super::component_preview::test_row;
-use super::preview_reads::ReloadApplied;
+use super::preview_reads::{EditorReloadPlan, ReloadApplied, TabResolvePlan};
 use super::state::{
     ComponentPreviewState, EditorAddress, LibraryDisplaySettings, LibraryState, OpenLibrary,
     PreviewTab, RowDrafts,
 };
 use super::test_adapters::ScriptedSymbolsAdapter;
+use crate::test_adapter::library::as_person;
 
 /// A library that stores one row and one symbol the test can change, and
 /// counts every read.
@@ -82,16 +83,13 @@ fn open(state: &mut LibraryState, root: &std::path::Path, library_id: Uuid) {
 }
 
 fn mount_shelf(f: &mut Fixture, library_id: Uuid) {
-    let manifest = ScriptedSymbolsAdapter::new(library_id).0.manifest().clone();
-    f.state
-        .set
-        .mount(Box::new(Shelf {
-            manifest,
-            row: f.row.clone(),
-            symbol: f.symbol.clone(),
-            reads: f.reads.clone(),
-        }))
-        .expect("mount");
+    let shelf = Shelf {
+        manifest: ScriptedSymbolsAdapter::new(library_id).0.manifest().clone(),
+        row: f.row.clone(),
+        symbol: f.symbol.clone(),
+        reads: f.reads.clone(),
+    };
+    f.state.mount_stub(&f.root, Box::new(shelf)).expect("mount");
 }
 
 /// A mounted library storing row "Stored" and symbol "Disk", and an open
@@ -127,6 +125,21 @@ fn fixture() -> Fixture {
 }
 
 impl Fixture {
+    fn plan_tab(&mut self, tab: PreviewTab) -> Option<TabResolvePlan> {
+        as_person(|person| {
+            self.state
+                .plan_tab_resolve(&self.drafts, person, &self.address, tab)
+        })
+    }
+
+    fn plan_reload(&mut self, require_clean: bool, requested: bool) -> Option<EditorReloadPlan> {
+        let (drafts, address) = (&self.drafts, &self.address);
+        as_person(|person| {
+            self.state
+                .plan_editor_reload(drafts, person, address, require_clean, requested)
+        })
+    }
+
     fn description(&self) -> String {
         self.drafts[&self.address].row.description.clone()
     }
@@ -144,10 +157,7 @@ impl Fixture {
 #[test]
 fn planning_a_tab_lookup_reads_nothing_and_the_worker_does() {
     let mut f = fixture();
-    let plan = f
-        .state
-        .plan_tab_resolve(&f.drafts, &f.address, PreviewTab::Preview)
-        .expect("a plan");
+    let plan = f.plan_tab(PreviewTab::Preview).expect("a plan");
     assert_eq!(f.reads.load(Ordering::SeqCst), 0);
     let _outcome = plan.read();
     assert_eq!(f.reads.load(Ordering::SeqCst), 1);
@@ -156,20 +166,13 @@ fn planning_a_tab_lookup_reads_nothing_and_the_worker_does() {
 #[test]
 fn a_tab_that_shows_no_primitive_needs_no_lookup() {
     let mut f = fixture();
-    assert!(
-        f.state
-            .plan_tab_resolve(&f.drafts, &f.address, PreviewTab::Parameters)
-            .is_none()
-    );
+    assert!(f.plan_tab(PreviewTab::Parameters).is_none());
 }
 
 #[test]
 fn a_tab_lookup_fills_the_symbol_when_it_lands() {
     let mut f = fixture();
-    let plan = f
-        .state
-        .plan_tab_resolve(&f.drafts, &f.address, PreviewTab::Preview)
-        .expect("a plan");
+    let plan = f.plan_tab(PreviewTab::Preview).expect("a plan");
     f.state.apply_tab_resolve(&mut f.drafts, plan.read());
     assert_eq!(f.symbol_name().as_deref(), Some("Disk"));
 }
@@ -177,10 +180,7 @@ fn a_tab_lookup_fills_the_symbol_when_it_lands() {
 #[test]
 fn a_tab_lookup_for_a_preview_rebound_meanwhile_is_dropped() {
     let mut f = fixture();
-    let plan = f
-        .state
-        .plan_tab_resolve(&f.drafts, &f.address, PreviewTab::Preview)
-        .expect("a plan");
+    let plan = f.plan_tab(PreviewTab::Preview).expect("a plan");
     let outcome = plan.read();
     crate::library::state::row_editor_mut(&mut f.drafts, &mut f.state.editors, &f.address)
         .expect("preview")
@@ -194,10 +194,7 @@ fn a_tab_lookup_for_a_preview_rebound_meanwhile_is_dropped() {
 #[test]
 fn a_tab_lookup_never_overwrites_a_symbol_already_held() {
     let mut f = fixture();
-    let plan = f
-        .state
-        .plan_tab_resolve(&f.drafts, &f.address, PreviewTab::Preview)
-        .expect("a plan");
+    let plan = f.plan_tab(PreviewTab::Preview).expect("a plan");
     let outcome = plan.read();
     crate::library::state::row_editor_mut(&mut f.drafts, &mut f.state.editors, &f.address)
         .expect("preview")
@@ -212,10 +209,7 @@ fn a_tab_lookup_never_overwrites_a_symbol_already_held() {
 #[test]
 fn planning_a_reload_reads_nothing_and_the_worker_does() {
     let mut f = fixture();
-    let plan = f
-        .state
-        .plan_editor_reload(&f.drafts, &f.address, false, true)
-        .expect("a plan");
+    let plan = f.plan_reload(false, true).expect("a plan");
     assert_eq!(f.reads.load(Ordering::SeqCst), 0);
     let _outcome = plan.read();
     assert!(f.reads.load(Ordering::SeqCst) >= 1);
@@ -224,10 +218,7 @@ fn planning_a_reload_reads_nothing_and_the_worker_does() {
 #[test]
 fn a_reload_replaces_the_copy_and_what_its_tab_shows() {
     let mut f = fixture();
-    let plan = f
-        .state
-        .plan_editor_reload(&f.drafts, &f.address, false, true)
-        .expect("a plan");
+    let plan = f.plan_reload(false, true).expect("a plan");
     let applied = f.state.apply_editor_reload(&mut f.drafts, plan.read());
     assert_eq!(applied, ReloadApplied::Replaced { resolve_tab: None });
     assert_eq!(f.description(), "Stored");
@@ -237,14 +228,8 @@ fn a_reload_replaces_the_copy_and_what_its_tab_shows() {
 #[test]
 fn a_reload_superseded_by_a_newer_one_is_dropped() {
     let mut f = fixture();
-    let first = f
-        .state
-        .plan_editor_reload(&f.drafts, &f.address, false, true)
-        .expect("first");
-    let second = f
-        .state
-        .plan_editor_reload(&f.drafts, &f.address, false, true)
-        .expect("second");
+    let first = f.plan_reload(false, true).expect("first");
+    let second = f.plan_reload(false, true).expect("second");
     let early = first.read();
     f.row.lock().expect("row").description = "Newest".into();
     let late = second.read();
@@ -263,10 +248,7 @@ fn a_reload_superseded_by_a_newer_one_is_dropped() {
 #[test]
 fn a_reload_of_a_library_closed_and_opened_again_meanwhile_is_dropped() {
     let mut f = fixture();
-    let plan = f
-        .state
-        .plan_editor_reload(&f.drafts, &f.address, false, true)
-        .expect("a plan");
+    let plan = f.plan_reload(false, true).expect("a plan");
     let outcome = plan.read();
     f.state.close_library(&f.root.clone());
     let library_id = f.library_id;
@@ -291,10 +273,7 @@ fn a_reload_of_a_library_closed_and_opened_again_meanwhile_is_dropped() {
 #[test]
 fn a_reload_nobody_asked_for_yields_to_edits_typed_since() {
     let mut f = fixture();
-    let plan = f
-        .state
-        .plan_editor_reload(&f.drafts, &f.address, true, false)
-        .expect("a plan");
+    let plan = f.plan_reload(true, false).expect("a plan");
     let outcome = plan.read();
     let preview =
         crate::library::state::row_editor_mut(&mut f.drafts, &mut f.state.editors, &f.address)
@@ -317,10 +296,7 @@ fn a_reload_the_user_asked_for_replaces_the_edits_that_existed_when_asked() {
             .expect("preview");
     preview.draft.row.description = "Typed".into();
     preview.draft.dirty = true;
-    let plan = f
-        .state
-        .plan_editor_reload(&f.drafts, &f.address, false, true)
-        .expect("a plan");
+    let plan = f.plan_reload(false, true).expect("a plan");
     let outcome = plan.read();
 
     f.state.apply_editor_reload(&mut f.drafts, outcome);
@@ -335,10 +311,7 @@ fn a_reload_the_user_asked_for_keeps_edits_typed_after_it_was_asked() {
             .expect("preview");
     preview.draft.row.description = "Confirmed over".into();
     preview.draft.dirty = true;
-    let plan = f
-        .state
-        .plan_editor_reload(&f.drafts, &f.address, false, true)
-        .expect("a plan");
+    let plan = f.plan_reload(false, true).expect("a plan");
     let outcome = plan.read();
     let preview =
         crate::library::state::row_editor_mut(&mut f.drafts, &mut f.state.editors, &f.address)
@@ -356,10 +329,7 @@ fn a_reload_the_user_asked_for_keeps_edits_typed_after_it_was_asked() {
 #[test]
 fn no_reload_replaces_a_copy_that_is_being_saved() {
     let mut f = fixture();
-    let plan = f
-        .state
-        .plan_editor_reload(&f.drafts, &f.address, false, true)
-        .expect("a plan");
+    let plan = f.plan_reload(false, true).expect("a plan");
     let outcome = plan.read();
     let preview =
         crate::library::state::row_editor_mut(&mut f.drafts, &mut f.state.editors, &f.address)
@@ -376,10 +346,7 @@ fn no_reload_replaces_a_copy_that_is_being_saved() {
 #[test]
 fn a_reload_after_a_tab_change_asks_for_the_new_tab_to_be_looked_up() {
     let mut f = fixture();
-    let plan = f
-        .state
-        .plan_editor_reload(&f.drafts, &f.address, false, true)
-        .expect("a plan");
+    let plan = f.plan_reload(false, true).expect("a plan");
     let outcome = plan.read();
     crate::library::state::row_editor_mut(&mut f.drafts, &mut f.state.editors, &f.address)
         .expect("preview")
@@ -401,10 +368,7 @@ fn a_requested_reload_that_meets_a_save_says_so_and_an_unrequested_one_does_not(
         (false, ReloadApplied::Dropped),
     ] {
         let mut f = fixture();
-        let plan = f
-            .state
-            .plan_editor_reload(&f.drafts, &f.address, true, requested)
-            .expect("a plan");
+        let plan = f.plan_reload(true, requested).expect("a plan");
         let outcome = plan.read();
         let preview =
             crate::library::state::row_editor_mut(&mut f.drafts, &mut f.state.editors, &f.address)
@@ -423,10 +387,7 @@ fn a_requested_reload_that_meets_a_save_says_so_and_an_unrequested_one_does_not(
 #[test]
 fn a_requested_reload_of_a_clean_copy_edited_meanwhile_says_so() {
     let mut f = fixture();
-    let plan = f
-        .state
-        .plan_editor_reload(&f.drafts, &f.address, true, true)
-        .expect("a plan");
+    let plan = f.plan_reload(true, true).expect("a plan");
     let outcome = plan.read();
     let preview =
         crate::library::state::row_editor_mut(&mut f.drafts, &mut f.state.editors, &f.address)
@@ -445,16 +406,9 @@ fn a_requested_reload_of_a_clean_copy_edited_meanwhile_says_so() {
 #[test]
 fn a_tab_lookup_planned_before_a_newer_one_is_dropped() {
     let mut f = fixture();
-    let older = f
-        .state
-        .plan_tab_resolve(&f.drafts, &f.address, PreviewTab::Preview)
-        .expect("a plan")
-        .read();
+    let older = f.plan_tab(PreviewTab::Preview).expect("a plan").read();
     // The preview was closed and reopened, and asked again.
-    let newer = f
-        .state
-        .plan_tab_resolve(&f.drafts, &f.address, PreviewTab::Preview)
-        .expect("a plan");
+    let newer = f.plan_tab(PreviewTab::Preview).expect("a plan");
     f.state.apply_tab_resolve(&mut f.drafts, older);
     assert_eq!(f.symbol_name(), None);
     f.state.apply_tab_resolve(&mut f.drafts, newer.read());

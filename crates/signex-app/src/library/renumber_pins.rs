@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use signex_library::{BODY_ALTERNATE, ComponentRow, PinPadOverride, PrimitiveRef, RowId, Symbol};
 use uuid::Uuid;
 
+use super::access::LibraryAsker;
 use super::editor::footprint::{PinNames, PinsNote};
 use super::resolve::{ResolvedKind, report_read_failure};
 use super::shared_resolver::{OneShotCell, SharedResolver};
@@ -44,6 +45,7 @@ pub(crate) struct SymbolRead {
 pub(crate) fn fill_session(
     editor: &mut FootprintDocument,
     library: &mut LibraryState,
+    asker: &LibraryAsker<'_>,
 ) -> iced::Task<Message> {
     let resolution = resolve(library, &editor.path, editor.primitive().uuid);
     let Some(session) = editor.gui.state.renumber.as_mut() else {
@@ -57,14 +59,19 @@ pub(crate) fn fill_session(
         Resolution::Read(read) => {
             session.set_pin_names(PinNames::default());
             session.pins_reading = Some((read.address.clone(), read.symbol));
-            read_task(library, editor.path.clone(), read)
+            read_task(library, asker, editor.path.clone(), read)
         }
     }
 }
 
 /// Read the symbol off the UI thread, as a Component Preview tab does.
-fn read_task(library: &mut LibraryState, path: PathBuf, read: SymbolRead) -> iced::Task<Message> {
-    let resolver = library.shared_resolver();
+fn read_task(
+    library: &mut LibraryState,
+    asker: &LibraryAsker<'_>,
+    path: PathBuf,
+    read: SymbolRead,
+) -> iced::Task<Message> {
+    let resolver = library.shared_resolver(asker);
     let turn = library.writes.read_turn(&read.address.library_path);
     let SymbolRead {
         address,
@@ -399,7 +406,9 @@ mod tests {
         use crate::library::messages::FootprintEditorMsg;
         let editor = app.document_state.footprint_editors.get_mut(path).unwrap();
         apply_footprint_primitive_edit(editor, FootprintEditorMsg::Renumber(RenumberMsg::Started));
-        fill_session(editor, &mut app.library)
+        crate::test_adapter::library::as_person(|person| {
+            fill_session(editor, &mut app.library, person)
+        })
     }
 
     fn session<'a>(

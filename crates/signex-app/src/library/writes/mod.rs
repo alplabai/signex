@@ -13,22 +13,30 @@ pub(crate) mod lock_server_tests;
 mod lock_tests;
 mod part_version;
 #[cfg(test)]
+mod port_write_tests;
+#[cfg(test)]
 mod read_failure_tests;
 mod sim_model;
 #[cfg(test)]
 pub(crate) mod test_support;
 
 pub use gate::{IdleWaiter, LibraryWrites, OwnRevisions, Turn, WriteGate};
+pub(crate) use lock::label as row_label;
 pub use sim_model::{
     CascadedElsewhere, ModelDebt, ModelSave, ModelWrite, MovedRows, OtherLibrariesCascade,
 };
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_library::{ComponentRow, LibraryAdapter, LibraryError, PrimitiveKind, RowId, SimModel};
+use signex_library::{ComponentRow, LibraryError, PrimitiveKind, RowId, SimModel};
+use uuid::Uuid;
 
+#[cfg(test)]
+use super::access::LibraryAsker;
+use super::access::{CommitState, LibraryAccess};
 use super::messages::LibraryMessage;
 use super::state::{EditorAddress, LibraryState};
 use crate::app::Message;
@@ -174,15 +182,23 @@ impl WriteFailure {
 pub struct WritePermit {
     pub(crate) asked_by: Subject,
     pub(crate) claim: Option<SaveClaim>,
+    /// The way to the open library, as `asked_by`; `None` when none is open
+    /// there.
+    pub(crate) library: Option<Arc<LibraryAccess>>,
 }
 
 #[cfg(test)]
 impl WritePermit {
-    /// The person's, of a library of no open project.
-    pub(crate) fn for_tests() -> Self {
+    /// The person's, of the library open at `root` of no open project.
+    pub(crate) fn for_tests(state: &LibraryState, root: &Path) -> Self {
+        let (admission, person) = crate::app::desktop_admission();
+        let asked_by = Subject::person(person);
+        let asker = LibraryAsker::new(&admission, &[], asked_by.clone());
+        let library = state.access_to_write(root, &asker, None).map(Arc::new);
         Self {
-            asked_by: Subject::person(signex_io::ActorId::opaque("person").expect("an id")),
+            asked_by,
             claim: None,
+            library,
         }
     }
 }
@@ -203,6 +219,9 @@ pub struct WriteDone {
     /// What the cascade of the SPICE model saved with a row did in the
     /// other open libraries (#3271).
     pub cascaded_elsewhere: CascadedElsewhere,
+    /// What no commit of the libraries it wrote holds once it was over, also
+    /// when it failed.
+    pub commits: Vec<(Uuid, CommitState)>,
     /// Counts the write as saving until this completion was handled.
     pub claim: Option<SaveClaim>,
 }
@@ -227,14 +246,15 @@ pub fn write_task<F>(
     write: F,
 ) -> Task<Message>
 where
-    F: FnOnce(&dyn LibraryAdapter) -> Result<Option<u64>, LibraryError> + Send + 'static,
+    F: FnOnce(&LibraryAccess) -> Result<Option<u64>, LibraryError> + Send + 'static,
 {
-    spawn(state, root, permit, kind, move |adapter, turn, _cascade| {
-        turn.hold(|| write(adapter)).map(|revision| Written {
+    let run = move |library: &LibraryAccess, turn: &Turn, _: &mut CascadedElsewhere| {
+        turn.hold(|| write(library)).map(|revision| Written {
             revision,
             row: None,
         })
-    })
+    };
+    spawn(state, root, permit, kind, None, run)
 }
 
 /// A change to one field group of a row, applied to whatever copy of the
@@ -283,7 +303,11 @@ pub fn row_edit_task(
     kind: WriteKind,
     edit: RowEdit,
 ) -> Task<Message> {
-    spawn(state, root, permit, kind, move |adapter, turn, cascade| {
+    let model_library = edit.sim.as_ref().and_then(ModelSave::other_library);
+    let run = move |adapter: &LibraryAccess,
+                    turn: &Turn,
+                    cascade: &mut CascadedElsewhere|
+          -> Result<Written, LibraryError> {
         let own = turn.own_revisions();
         let RowEdit {
             table,
@@ -433,90 +457,113 @@ pub fn row_edit_task(
             revision,
             row: Some(written),
         })
-    })
+    };
+    spawn(state, root, permit, kind, model_library, run)
 }
 
-/// Runs a write on its turn; the last argument takes what the write's
-/// cascade into other libraries did, which is reported on failure too.
+/// Runs a write on its turn; the last argument of `run` takes what the
+/// write's cascade into other libraries did, which is reported on failure
+/// too. `model_library` is the other library the write saves a model in.
 fn spawn<F>(
     state: &mut LibraryState,
     root: &Path,
-    permit: WritePermit,
+    mut permit: WritePermit,
     kind: WriteKind,
+    model_library: Option<Arc<LibraryAccess>>,
     run: F,
 ) -> Task<Message>
 where
-    F: FnOnce(&dyn LibraryAdapter, &Turn, &mut CascadedElsewhere) -> Result<Written, LibraryError>
+    F: FnOnce(&LibraryAccess, &Turn, &mut CascadedElsewhere) -> Result<Written, LibraryError>
         + Send
         + 'static,
 {
     let path = root.to_path_buf();
-    let library_id = state.library_at(root).map(|lib| lib.library_id);
-    let adapter = library_id.and_then(|id| state.set.get_shared(id));
-    // A library-server row write runs under the row's edit lock (`lock.rs`).
-    let guard = library_id.and_then(|id| lock::guard_for(state, id, &kind));
+    // The library the permit was given for, if it is still the one open here.
+    let open = state.library_at(root).map(|lib| lib.library_id);
+    let library = (permit.library.take()).filter(|library| open == Some(library.library_id()));
     // The completion holds the claim too, until it was handled.
     let claim = permit.claim.clone();
-    let Some(adapter) = adapter else {
+    let Some(library) = library else {
         let error = LibraryError::NotFound(root.display().to_string());
-        let failed = (Err(WriteFailure::of(&error)), None, Default::default());
+        let failed = Landed::failed(WriteFailure::of(&error));
         return Task::done(finished(path, kind, claim, failed));
     };
     let turn = state.writes.library_write_turn(root, permit);
-    let done_path = path.clone();
-    let done_kind = kind.clone();
+    // A library-server row write runs under the row's edit lock (`lock.rs`).
+    let row = lock::row_of(&kind);
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 turn.wait();
                 let mut cascaded_elsewhere = CascadedElsewhere::default();
-                let written = lock::run_guarded(guard.as_ref(), || {
-                    run(adapter.as_ref(), &turn, &mut cascaded_elsewhere)
+                let written = lock::run_guarded(&library, row.as_ref(), || {
+                    run(&library, &turn, &mut cascaded_elsewhere)
                 });
-                match written {
-                    Ok(written) => (
-                        Ok(written.revision),
-                        written.row.map(Box::new),
-                        cascaded_elsewhere,
-                    ),
-                    Err(e) => (
-                        Err(lock::failure(&e, guard.as_ref())),
-                        None,
-                        cascaded_elsewhere,
-                    ),
+                let (outcome, row) = match written {
+                    Ok(written) => (Ok(written.revision), written.row.map(Box::new)),
+                    Err(e) => (Err(lock::failure(&e, &library, row.as_ref())), None),
+                };
+                Landed {
+                    outcome,
+                    row,
+                    cascaded_elsewhere,
+                    commits: std::iter::once(&library)
+                        .chain(&model_library)
+                        .filter_map(|library| library.noted_commits())
+                        .collect(),
                 }
             })
             .await
             .unwrap_or_else(|join_error| {
-                (
-                    Err(WriteFailure::other(format!(
-                        "the library write task failed: {join_error}"
-                    ))),
-                    None,
-                    Default::default(),
-                )
+                Landed::failed(WriteFailure::other(format!(
+                    "the library write task failed: {join_error}"
+                )))
             })
         },
-        move |landed| finished(done_path, done_kind, claim, landed),
+        move |landed| finished(path, kind, claim, landed),
     )
 }
 
-/// What a finished write reports: its outcome, the row it wrote, and what
-/// the cascade of a SPICE model saved with it did elsewhere.
-type Landed = (WriteOutcome, Option<Box<ComponentRow>>, CascadedElsewhere);
+/// What a finished write reports: its outcome, the row it wrote, what the
+/// cascade of a SPICE model saved with it did elsewhere, and what no commit
+/// of the libraries it wrote holds.
+struct Landed {
+    outcome: WriteOutcome,
+    row: Option<Box<ComponentRow>>,
+    cascaded_elsewhere: CascadedElsewhere,
+    commits: Vec<(Uuid, CommitState)>,
+}
+
+impl Landed {
+    fn failed(why: WriteFailure) -> Self {
+        Self {
+            outcome: Err(why),
+            row: None,
+            cascaded_elsewhere: CascadedElsewhere::default(),
+            commits: Vec::new(),
+        }
+    }
+}
 
 fn finished(
     library_path: PathBuf,
     kind: WriteKind,
     claim: Option<SaveClaim>,
-    (outcome, row, cascaded_elsewhere): Landed,
+    landed: Landed,
 ) -> Message {
+    let Landed {
+        outcome,
+        row,
+        cascaded_elsewhere,
+        commits,
+    } = landed;
     Message::Library(LibraryMessage::WriteFinished(Box::new(WriteDone {
         library_path,
         kind,
         outcome,
         row,
         cascaded_elsewhere,
+        commits,
         claim,
     })))
 }

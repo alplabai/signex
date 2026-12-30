@@ -748,8 +748,9 @@ fn start_picker_preview_load(app: &mut Signex) -> Task<Message> {
         return Task::none();
     };
     let stamp = app.components_row_stamp(&key);
-    let libraries = app.library.shared_adapters();
-    let own = app.library.shared_adapter_at(&key.library_path);
+    let asker = asker_of(app);
+    let libraries = app.library.accesses(&asker);
+    let own = app.library.access_to(&key.library_path, &asker).ok();
     let Some(picker) = app.library.picker.as_mut() else {
         return Task::none();
     };

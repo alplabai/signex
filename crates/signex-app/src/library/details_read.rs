@@ -4,30 +4,73 @@
 //! layer, not under `panels/`, so library state can name its error without
 //! reaching into a panel module (#2737).
 
-use std::sync::Arc;
-
-use signex_library::LibraryAdapter;
-use signex_library::RowId;
 use signex_library::primitive::PrimitiveRef;
+use signex_library::{ComponentRow, Footprint, LibraryAdapter, LibraryError, RowId, Symbol};
 use uuid::Uuid;
 
+use crate::library::access::LibraryAccess;
 use crate::library::editor::footprint::canvas::PreviewFootprint;
 use crate::library::state::ComponentsPanelRowKey;
 use crate::panels::components_panel::details::{ComponentDetails, FootprintOption};
 
-/// The mounted adapters, shared out of the library set by library id.
-pub type MountedAdapters = Vec<(Uuid, Arc<dyn LibraryAdapter>)>;
+/// The way to each open library, by library id.
+pub type MountedLibraries = Vec<(Uuid, LibraryAccess)>;
 
-/// The adapter of the open library a reference points into.
+/// The open library a reference points into.
 fn owner_of<'a>(
-    libraries: &'a MountedAdapters,
+    libraries: &'a MountedLibraries,
     reference: &PrimitiveRef,
-) -> Result<&'a dyn LibraryAdapter, String> {
+) -> Result<&'a LibraryAccess, String> {
     libraries
         .iter()
         .find(|(id, _)| *id == reference.library_id)
-        .map(|(_, adapter)| adapter.as_ref())
+        .map(|(_, library)| library)
         .ok_or_else(|| format!("its library {} is not open", reference.library_id))
+}
+
+/// The library a row is read from: an open one, or one opened for this read
+/// alone (an import's staged library).
+pub trait RowLibrary {
+    fn library_id(&self) -> Uuid;
+    fn read_row(&self, table: &str, row: RowId) -> Result<ComponentRow, LibraryError>;
+    fn get_symbol(&self, uuid: Uuid) -> Result<Symbol, LibraryError>;
+    fn get_footprint(&self, uuid: Uuid) -> Result<Footprint, LibraryError>;
+}
+
+impl<T: LibraryAdapter> RowLibrary for T {
+    fn library_id(&self) -> Uuid {
+        LibraryAdapter::library_id(self)
+    }
+
+    fn read_row(&self, table: &str, row: RowId) -> Result<ComponentRow, LibraryError> {
+        LibraryAdapter::read_row(self, table, row)
+    }
+
+    fn get_symbol(&self, uuid: Uuid) -> Result<Symbol, LibraryError> {
+        LibraryAdapter::get_symbol(self, uuid)
+    }
+
+    fn get_footprint(&self, uuid: Uuid) -> Result<Footprint, LibraryError> {
+        LibraryAdapter::get_footprint(self, uuid)
+    }
+}
+
+impl RowLibrary for LibraryAccess {
+    fn library_id(&self) -> Uuid {
+        LibraryAccess::library_id(self)
+    }
+
+    fn read_row(&self, table: &str, row: RowId) -> Result<ComponentRow, LibraryError> {
+        LibraryAccess::read_row(self, table, row)
+    }
+
+    fn get_symbol(&self, uuid: Uuid) -> Result<Symbol, LibraryError> {
+        LibraryAccess::get_symbol(self, uuid)
+    }
+
+    fn get_footprint(&self, uuid: Uuid) -> Result<Footprint, LibraryError> {
+        LibraryAccess::get_footprint(self, uuid)
+    }
 }
 
 /// The row itself could not be read: which row, and the adapter's reason.
@@ -49,13 +92,13 @@ impl std::fmt::Display for RowReadError {
     }
 }
 
-/// Read what the details section shows for `key` through the mounted
-/// adapters (no re-open per click). The row must read; a symbol or
+/// Read what the details section shows for `key` through the open
+/// `libraries` (no re-open per click). The row must read; a symbol or
 /// footprint that cannot is reported in `notes` and left out.
 pub fn load_details(
     key: &ComponentsPanelRowKey,
-    own: &dyn LibraryAdapter,
-    libraries: &MountedAdapters,
+    own: &impl RowLibrary,
+    libraries: &MountedLibraries,
 ) -> Result<ComponentDetails, RowReadError> {
     let row_id: RowId = key.row_id;
     let row = own.read_row(&key.table, row_id).map_err(|e| RowReadError {
