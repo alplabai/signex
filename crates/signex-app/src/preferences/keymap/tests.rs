@@ -513,26 +513,31 @@ fn the_page_reads_the_installed_rows() {
         extensions: &names,
     };
     let i18n = signex_i18n::I18n::en_us_ref();
-    let editor = editor_in_contexts(&[("Ctrl+F", "find", ShortcutContext::Global)]);
-    let all = KeymapContextFilter::All;
-    let rows = filters::page_rows(&editor, i18n, shown, "", all, &[], Platform::Windows);
+    let find_key = ("Ctrl+F", FIND.id, ShortcutContext::Global);
+    let hello_key = ("Ctrl+H", HELLO.id, ShortcutContext::Global);
+    // The extension's command without a key, then with one.
+    for keys in [&[find_key][..], &[find_key, hello_key][..]] {
+        let editor = editor_in_contexts(keys);
+        let all = KeymapContextFilter::All;
+        let rows = filters::page_rows(&editor, i18n, shown, "", all, &[], Platform::Windows);
 
-    assert_eq!(rows.len(), 3, "{rows:?}");
-    let row = |id: &str| {
-        let of_id = |row: &&crate::keymap::KeymapEditorRow| {
-            row.command.as_ref().is_some_and(|c| c.as_str() == id)
+        assert_eq!(rows.len(), 3, "{rows:?}");
+        let row = |id: &str| {
+            let of_id = |row: &&crate::keymap::KeymapEditorRow| {
+                row.command.as_ref().is_some_and(|c| c.as_str() == id)
+            };
+            rows.iter().find(of_id).expect("a row")
         };
-        rows.iter().find(of_id).expect("a row")
-    };
-    let find = row(FIND.id);
-    assert_eq!((&*find.label, &*find.category), ("Duplicate", "outside"));
-    let unbound = row(SELECT_ALL.id);
-    assert_eq!((&*unbound.label, &*unbound.category), ("Undo", "outside"));
-    assert_eq!(unbound.context, ShortcutContext::Pcb);
-    let hello = row(HELLO.id);
-    assert!(hello.label.starts_with("sample: "), "{}", hello.label);
-    assert_eq!(hello.category, "sample");
-    assert_eq!(hello.context, ShortcutContext::Global);
+        let find = row(FIND.id);
+        assert_eq!((&*find.label, &*find.category), ("Duplicate", "outside"));
+        let unbound = row(SELECT_ALL.id);
+        assert_eq!((&*unbound.label, &*unbound.category), ("Undo", "outside"));
+        assert_eq!(unbound.context, ShortcutContext::Pcb);
+        let hello = row(HELLO.id);
+        assert!(hello.label.starts_with("sample: "), "{}", hello.label);
+        assert_eq!(hello.category, "sample");
+        assert_eq!(hello.context, ShortcutContext::Global);
+    }
 }
 
 #[test]
