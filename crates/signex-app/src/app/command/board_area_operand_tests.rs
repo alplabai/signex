@@ -384,11 +384,19 @@ fn forbids_naming_all_copper_writes_the_board_properties_writes() {
     let by_command = placed("forbids=copper,routing,vias,pours");
     assert_eq!(by_command.zones[0].keepout_forbids, None);
 
+    // Properties: a vias-only keepout, then Routing, Pours and Copper
+    // ticked one by one, as the Keeps Out boxes send them.
     let mut by_properties = placed("forbids=vias");
     let zone = by_properties.zones[0].uuid;
-    let edit = ZoneEdit::KeepoutKinds(KeepoutKinds::ALL_COPPER);
-    let command = zone_edit_command(&by_properties, &[zone], edit).expect("an edit");
-    command.expect("a change").apply(&mut by_properties).expect("applies");
+    for name in ["routing", "pours", "copper"] {
+        let edit = ZoneEdit::KeepoutKind { name, on: true };
+        let command = zone_edit_command(&by_properties, &[zone], edit).expect("an edit");
+        command.expect("a change").apply(&mut by_properties).expect("applies");
+    }
+    assert_eq!(
+        by_properties.zones[0].keepout_kinds(),
+        KeepoutKinds::ALL_COPPER
+    );
     by_properties.zones[0].uuid = by_command.zones[0].uuid;
 
     let written = |board: &PcbBoard| SnxPcb::new(board.clone()).write_string().expect("write");

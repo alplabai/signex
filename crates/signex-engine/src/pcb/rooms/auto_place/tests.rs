@@ -422,6 +422,53 @@ fn a_components_keepout_a_part_owns_keeps_the_placed_part_out() {
     assert!(!overlaps(&u1, &kept), "U1 at {u1:?} is outside U9's keepout");
 }
 
+/// Hakan's control case: the same area as a board-sketch keepout keeps the
+/// part out too.
+#[test]
+fn a_board_sketch_components_keepout_keeps_the_placed_part_out() {
+    let parts = vec![
+        part(1, "U1", (5.0, 35.0), 1, "", false),
+        part(9, "U9", (45.0, 15.0), 1, "", true),
+    ];
+    let mut b = board((10.0, 10.0, 40.0, 10.0), parts);
+    b.sketch = Some(signex_types::pcb_sketch::BoardSketch {
+        keepouts: vec![components_keepout(0x72, (35.0, 10.0, 45.0, 20.0))],
+        ..Default::default()
+    });
+    let (after, plan) = placed(&b, &only(Priority::Connection, 3.0));
+    assert!(plan.not_placed.is_empty(), "{:?}", plan.not_placed);
+    let at = |x, y| PointNm::from_mm(Point::new(x, y), "test keepout").expect("in range");
+    let kept = RectNm::new(at(35.0, 10.0), at(45.0, 20.0));
+    let u1 = box_of(&after, 1);
+    assert!(!overlaps(&u1, &kept), "U1 at {u1:?} is outside the keepout");
+}
+
+/// #4357 review: an unlocked part placed after another, owning a
+/// components keepout over its local (-6, -6)..(0, 6), takes its keepout
+/// with it and does not put it over the part placed before it.
+#[test]
+fn a_parts_own_keepout_does_not_land_over_a_part_placed_before_it() {
+    let parts = vec![
+        part(1, "U1", (5.0, 35.0), 0, "", false),
+        part(2, "U2", (8.0, 35.0), 0, "", false),
+    ];
+    let mut b = board((10.0, 10.0, 40.0, 10.0), parts);
+    b.footprints[1].keepouts = vec![components_keepout(0x73, (-6.0, -6.0, 0.0, 6.0))];
+    let (after, plan) = placed(&b, &AutoPlaceOptions::default());
+    assert!(plan.not_placed.is_empty(), "{:?}", plan.not_placed);
+    assert_eq!(plan.moves.len(), 2, "{plan:?}");
+    let owner = after.footprints.iter().find(|f| f.uuid == id(2));
+    let keepout = owner.expect("U2").placed_keepouts().next().expect("its keepout");
+    let corners = (keepout.boundary.iter())
+        .map(|&p| PointNm::from_mm(p, "test keepout").expect("in range"));
+    let area = RectNm::bounding(corners).expect("an area");
+    let u1 = box_of(&after, 1);
+    assert!(
+        !overlaps(&u1, &area),
+        "U2's keepout {area:?} stays off U1 at {u1:?}"
+    );
+}
+
 /// A part's own components keepout does not keep the part itself out, as
 /// the check does not flag its own body: one over the whole room still
 /// lets its owner in.

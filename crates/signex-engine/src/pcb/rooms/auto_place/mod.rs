@@ -256,8 +256,9 @@ impl Search<'_> {
         best.map(|(_, origin)| origin)
     }
 
-    /// Whether `at` keeps the gap from every settled part on the same side
-    /// and stays out of every component keepout.
+    /// Whether `at` keeps the gap from every settled part on the same side,
+    /// stays out of every component keepout, and keeps its own component
+    /// keepouts, moved with it, off every settled part.
     fn is_free(&self, i: usize, at: &RectNm) -> bool {
         let kept = at.inflate(self.grid.gap);
         let field = self.field;
@@ -271,6 +272,22 @@ impl Search<'_> {
             && (self.keepouts.iter())
                 .filter_map(|k| self.keepout_box(i, k))
                 .all(|k| !overlaps(at, &k))
+            && self.own_keepouts_clear(i, at)
+    }
+
+    /// Whether part `i`'s own component keepouts, moved with it to `at`,
+    /// stay off every settled part, either side, as another part's
+    /// keepout keeps `i` out on either side.
+    fn own_keepouts_clear(&self, i: usize, at: &RectNm) -> bool {
+        let field = self.field;
+        let own = (self.keepouts.iter()).filter(|k| k.owner == Some(i));
+        own.map(|k| moved(k.area, Some(*at), self.start[i]))
+            .all(|area| {
+                field.boxes.iter().enumerate().all(|(j, other)| {
+                    let other = other.as_ref();
+                    j == i || !field.settled[j] || other.is_none_or(|o| !overlaps(&area, o))
+                })
+            })
     }
 
     /// Where keepout `k` stands while part `i` is placed. A part's own
@@ -284,12 +301,18 @@ impl Search<'_> {
         if j == i || !self.field.settled[j] {
             return None;
         }
-        let shift = match (self.field.boxes[j], self.start[j]) {
-            (Some(now), Some(was)) => PointNm::new(now.min.x - was.min.x, now.min.y - was.min.y),
-            _ => PointNm::ORIGIN,
-        };
-        Some(RectNm::new(k.area.min.plus(shift), k.area.max.plus(shift)))
+        Some(moved(k.area, self.field.boxes[j], self.start[j]))
     }
+}
+
+/// `area` moved as its part moved, from the box `was` to the box `now`;
+/// where it was when either is unknown.
+fn moved(area: RectNm, now: Option<RectNm>, was: Option<RectNm>) -> RectNm {
+    let shift = match (now, was) {
+        (Some(now), Some(was)) => PointNm::new(now.min.x - was.min.x, now.min.y - was.min.y),
+        _ => PointNm::ORIGIN,
+    };
+    RectNm::new(area.min.plus(shift), area.max.plus(shift))
 }
 
 /// Auto Place on `board` with `options`.

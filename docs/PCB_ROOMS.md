@@ -176,7 +176,8 @@ routed, and no part turns or changes side.
   (locked parts, parts of no room or of a room not placed, parts placed
   before it) and out of every keepout that forbids components: the board
   sketch's, the keepout zones and those a settled part owns, where that
-  part now stands, but not the part's own (#4357). At most
+  part now stands, but not the part's own; nor where the part's own
+  keepout, moved with it, would cover a settled part (#4357). At most
   4096 places per part: the pitch doubles until they fit. Among equal
   scores the first in rows from the top-left wins.
 - **Order:** the parts that share the most nets first, then the largest,

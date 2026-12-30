@@ -96,10 +96,10 @@ fn a_pours_only_keepout_skips_the_teardrop_inside_it() {
     assert_eq!(plan.skipped, 1);
 }
 
-/// A keepout that forbids only routing does not catch a solid zone in the
-/// check, so the teardrop is added there.
+/// A keepout that forbids only routing skips the teardrop too, as before:
+/// a teardrop widens the track it may not cross.
 #[test]
-fn a_routing_only_keepout_lets_the_teardrop_in() {
+fn a_routing_only_keepout_skips_the_teardrop_too() {
     let plan = teardrops(
         &via_under_keepout(signex_types::sketch::attr::KeepoutKinds {
             no_routing: true,
@@ -108,7 +108,8 @@ fn a_routing_only_keepout_lets_the_teardrop_in() {
         None,
         clearance,
     );
-    assert_eq!((plan.drops.len(), plan.skipped), (1, 0), "{plan:?}");
+    assert!(plan.drops.is_empty(), "{plan:?}");
+    assert_eq!(plan.skipped, 1);
 }
 
 #[test]

@@ -2488,8 +2488,8 @@ leave pads or vias out. It is
 a zone with `fill_type = "teardrop"` on the track's net and layer, solid
 copper like a Solid Region. A track as wide as the pad gets none. A teardrop
 that would come closer than the clearance to another net's copper, or meet a
-keepout that forbids pours or copper (as the design rule check reads a
-solid copper zone, #4357), is left out and counted in Messages. Adding
+keepout that forbids routing, or pours or copper (as the design rule check
+reads a solid copper zone, #4357), is left out and counted in Messages. Adding
 removes the old teardrops of the same nets first, so running it twice leaves
 the same board. `remove_teardrops` removes them. From the menu both act on
 the nets of the selection, or every net with nothing selected; with operands

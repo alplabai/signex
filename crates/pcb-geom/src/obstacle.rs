@@ -255,8 +255,8 @@ pub(crate) enum NewCopper {
     Via,
     /// A track: joins its own net's copper freely.
     Route,
-    /// Solid copper, as a teardrop is: joins its own net's copper freely,
-    /// and a keepout forbids it as the check reads a solid zone.
+    /// Solid copper, as a teardrop is: joins its own net's copper freely;
+    /// a keepout that forbids tracks or pours forbids it.
     Solid,
 }
 
@@ -358,7 +358,8 @@ impl KeepoutArea {
         match new {
             NewCopper::Via => self.forbids_vias,
             NewCopper::Route => self.forbids_routes,
-            NewCopper::Solid => self.forbids_solids,
+            // As a track it rides on, and as the solid zone the check reads.
+            NewCopper::Solid => self.forbids_solids || self.forbids_routes,
         }
     }
 
