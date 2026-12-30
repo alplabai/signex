@@ -9,17 +9,43 @@ use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host, release}
 
 const JUNCTION: u128 = 30;
 
+/// [`sheet`] with a junction at (20, 30).
+fn sheet_with_junction(n: u128) -> SchematicSheet {
+    let mut sheet = sheet(n);
+    sheet.junctions.push(Junction {
+        uuid: id(JUNCTION),
+        position: Point::new(20.0, 30.0),
+        ..Default::default()
+    });
+    sheet
+}
+
+/// Sheets `a` and `b` open, each with the junction, `b` in view.
+fn two_sheets(dir: &Path) -> (Signex, PathBuf, PathBuf) {
+    let mut app = app_workspace(&dir.to_string_lossy(), &[]);
+    let (a, b) = (dir.join("a.snxsch"), dir.join("b.snxsch"));
+    add_sheet_with(&mut app, &a, sheet_with_junction(0xa00));
+    add_sheet_with(&mut app, &b, sheet_with_junction(0xb00));
+    (app, a, b)
+}
+
 /// Each command with operands that change sheet `a`: the ids named.
 const ON_A_SHEET: &[(&str, &[u128])] = &[
-    ("align_left", &[1, 2]),
-    ("align_right", &[1, 2]),
-    ("align_top", &[PART, 1]),
-    ("align_bottom", &[PART, 1]),
-    ("align_horizontal_centers", &[1, 3]),
-    ("align_vertical_centers", &[PART, 1]),
-    ("distribute_horizontally", &[1, 2, PART]),
-    ("distribute_vertically", &[1, PART, WIRE]),
-    ("align_to_grid", &[1]),
+    ("align_left", &[PART, WIRE]),
+    ("align_right", &[PART, WIRE]),
+    ("align_top", &[PART, WIRE]),
+    ("align_bottom", &[PART, WIRE]),
+    ("align_horizontal_centers", &[PART, LOCKED_PART]),
+    ("align_vertical_centers", &[PART, WIRE]),
+    (
+        "distribute_horizontally",
+        &[PART, LOCKED_PART, WIRE, JUNCTION],
+    ),
+    (
+        "distribute_vertically",
+        &[PART, LOCKED_PART, WIRE, JUNCTION],
+    ),
+    ("align_to_grid", &[PART]),
     ("rotate_clockwise", &[PART]),
     ("rotate_counterclockwise", &[PART, 1]),
     ("rotate_selection", &[PART]),
@@ -86,7 +112,7 @@ fn an_unknown_uuid_refuses_the_whole_command_before_the_sheet_is_asked() {
         let app = app_workspace(&dir.path().to_string_lossy(), &[]);
         let mut app = app.with_extensions(host);
         let path = dir.path().join("newer.snxsch");
-        let mut newer = sheet(0xc00);
+        let mut newer = sheet_with_junction(0xc00);
         newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
         add_sheet_with(&mut app, &path, newer);
         let before = serde_json::to_string(sheet_at(&app, &path)).unwrap();
@@ -165,7 +191,7 @@ fn an_alignment_names_the_locked_part_it_left() {
         &mut app,
         "align_right",
         &a,
-        &[LOCKED_PART, 1, PART],
+        &[LOCKED_PART, WIRE, PART],
     ));
     assert_eq!(answer["skipped"], serde_json::json!([LOCKED_REF]));
     assert_eq!(answer["changed"], true, "{answer}");
@@ -180,8 +206,18 @@ fn an_alignment_names_the_locked_part_it_left() {
     assert_eq!(at(PART), Point::new(71.0, 50.0));
 }
 
-/// Neither the grid nor the "keep wires" choice of the person's window
-/// reaches an agent's alignment.
+/// A drawing has no single point to line up: it stays and is named.
+#[test]
+fn an_alignment_names_the_drawing_it_cannot_move() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, a, _) = two_sheets(dir.path());
+    let ids = [1, PART, WIRE];
+    let answer = answered(by_operands(&mut app, "align_left", &a, &ids));
+    assert_eq!(answer["changed"], true, "{answer}");
+    assert_eq!(answer["skipped"], serde_json::json!([id(1)]), "{answer}");
+}
+
+/// The person's grid does not reach an agent's alignment.
 #[test]
 fn an_alignment_to_the_grid_uses_the_grid_of_the_sheet_named() {
     for (person_mm, more, x) in [
@@ -365,14 +401,7 @@ fn a_board_command_refuses_whole() {
 #[test]
 fn an_object_without_a_drawing_order_is_named_in_the_answer() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut app, _, _) = two_sheets(dir.path());
-    let path = dir.path().join("c.snxsch");
-    let mut with_junction = sheet(0xc00);
-    with_junction.junctions.push(Junction {
-        uuid: id(JUNCTION),
-        ..Default::default()
-    });
-    add_sheet_with(&mut app, &path, with_junction);
+    let (mut app, path, _) = two_sheets(dir.path());
     let answer = answered(by_operands(
         &mut app,
         "send_to_back",

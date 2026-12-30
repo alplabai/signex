@@ -1376,6 +1376,48 @@ delete_selection document=<sheet or board> ids=<uuids>
   the window's key does. Delete in a footprint editor stays the editor's own
   route until slice S-L and takes no operands.
 
+### Align, turn and order by uuid
+
+Align, Distribute, Rotate, Mirror, Flip and the drawing order of any object
+act on the selection in a window; with operands they act on the objects `ids`
+names, by uuid, on the document named (#2326). Each is one undo step; the
+answer is `{"document", "ids", "changed", "skipped"}`.
+
+```text
+align_left document=<sheet or board> ids=<uuids> [keep_wires=<true|false>]
+align_to_grid document=<sheet> ids=<uuids> [grid_spacing=<mm>] [keep_wires=..]
+rotate_clockwise document=<sheet or board> ids=<uuids>
+    [keep_wires=<true|false>] [grid_spacing=<mm>] [snap=<true|false>]
+flip_selection document=<board> ids=<footprint uuids> [snap=<true|false>]
+bring_to_front document=<sheet> ids=<uuids>
+```
+
+- As `align_left`: `align_right`, `align_top`, `align_bottom`,
+  `align_horizontal_centers`, `align_vertical_centers`,
+  `distribute_horizontally` and `distribute_vertically`.
+- As `rotate_clockwise`: `rotate_counterclockwise`, `mirror_x` (left to right)
+  and `mirror_y` (top to bottom). `rotate_selection_cw`, `rotate_selection`,
+  `flip_selected_x` and `flip_selected_y` are second names of the four. On a
+  board a mirror puts the footprint on the other side.
+- As `bring_to_front`: `move_to_front`, its second name, and `send_to_back`.
+  They order each object within its own kind; a board is refused.
+- What is left out is never read from the window: wires follow
+  (`keep_wires=true`), `grid_spacing` is the grid of the sheet named, and
+  footprints turn about a centre on the board's grid (`snap=true`).
+  `keep_wires` and `grid_spacing` are refused on a board, `snap` on a sheet.
+- A locked object on a sheet stays, and still sets the line an alignment goes
+  by. With nothing but locked objects an alignment answers `changed: false`
+  and a turn is refused. The drawing order moves a locked object too. A locked
+  footprint refuses the whole command on a board.
+- `skipped` names what stayed: a locked object as Messages names it (a part by
+  its designator), an object the command cannot act on by its uuid, such as a
+  drawing in an alignment or a junction in the drawing order.
+- A uuid that names nothing on the sheet refuses the whole command
+  (`sheet-target-unknown`), and so does one that is no footprint of the board,
+  or a document that is no open sheet or board (`arrange-document-not-open`).
+- A headless run without operands acts on the session's own selection, as the
+  window's key does.
+
 ### Thermal relief
 
 How a polygon pour joins the pads of its net (#2580, #2593; the rules are in

@@ -129,7 +129,13 @@ fn turn_on_sheet(
     let grid_mm = sheet_grid_mm(engine, operands);
     let command = transform_command(engine, &items, transform, keeps_wires(operands), grid_mm);
     let commands: Vec<Command> = command.into_iter().collect();
-    let (_, skipped) = locked_items_pruned(engine, commands.clone());
+    let (_, mut skipped) = locked_items_pruned(engine, commands.clone());
+    // What has no point to turn about stays, and the answer names it.
+    skipped.extend(
+        (items.iter())
+            .filter(|item| engine.selection_anchor_count(&[**item]) == 0)
+            .map(|item| item.uuid.to_string()),
+    );
     Ok(SheetPlan {
         sheet: path.to_path_buf(),
         commands,

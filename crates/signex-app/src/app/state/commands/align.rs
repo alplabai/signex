@@ -128,7 +128,8 @@ pub(super) fn sheet_grid_mm(engine: &Engine, operands: &OperandValues) -> f64 {
 /// Line up the objects named on the sheet at `path`. A locked object, and a
 /// part on a locked wire, stays and still sets the line, as for a person; how
 /// an agent's call should take one is asked (#2326), and here is the one place
-/// to change it.
+/// to change it. The answer names what stayed: a locked object as Messages
+/// does, one no alignment moves by its uuid.
 fn align_on_sheet(
     engine: &Engine,
     path: &Path,
@@ -140,7 +141,12 @@ fn align_on_sheet(
     let grid_mm = sheet_grid_mm(engine, operands);
     let command = align_command(engine, &items, to, keeps_wires(operands), grid_mm);
     let (kept, skipped) = locked_items_pruned(engine, command.clone().into_iter().collect());
-    let answer = answer_passing_over(path, targets, &skipped);
+    // A drawing, a sheet symbol and the like have no single point to line up.
+    let without_point = (items.iter())
+        .filter(|item| engine.selection_anchors(&[**item]).is_empty())
+        .map(|item| item.uuid.to_string());
+    let passed_over: Vec<String> = skipped.iter().cloned().chain(without_point).collect();
+    let answer = answer_passing_over(path, targets, &passed_over);
     // The run names what it skips; with nothing left to move there is none.
     let (commands, notices) = if kept.is_empty() {
         let line = locked_skips(&skipped).map(|text| Notice::new(NoticeLevel::Warning, text));

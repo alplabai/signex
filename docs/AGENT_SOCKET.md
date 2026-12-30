@@ -515,7 +515,11 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   the items `ids` names by uuid on the named sheet, or for a delete the named
   board, answered with `document`, `ids` and `changed`; a uuid that names
   nothing there refuses the whole command; [CLI.md](CLI.md), "Drawing order
-  and Delete by uuid"), and the Project tab edits `project_move_sheet`, `project_add_variant`,
+  and Delete by uuid"), and the align, distribute, rotate, mirror, flip and
+  drawing order commands of any object (#2326; one undo step on the objects
+  `ids` names on the named sheet or board, answered with `skipped` as well,
+  what stayed; [CLI.md](CLI.md), "Align, turn and order by uuid"), and the
+  Project tab edits `project_move_sheet`, `project_add_variant`,
   `project_rename_variant`, `project_remove_variant`,
   `project_set_active_variant`, `project_move_library`,
   `project_set_annotate_undo` and `project_set_version_control`
