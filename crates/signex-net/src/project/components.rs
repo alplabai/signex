@@ -15,7 +15,7 @@ use super::channels::channel_designator;
 use super::members::NetMemberKind;
 use super::net_index::{NetAnchor, NetIndex};
 use super::{Occ, SheetKey};
-use crate::build::terminal_pin_id;
+use crate::build::terminal_pin_ids;
 use crate::parts::needs_annotation;
 
 /// One placed, non-power symbol of the walk, once per placement.
@@ -36,7 +36,7 @@ pub struct PlacedSymbol {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlacedPin {
     /// What a terminal on this pin carries as its pin: the number, else the
-    /// name.
+    /// name. A pin that lists several pads is one entry per pad (#4424).
     pub pin: String,
     /// The pin's name; empty when the library gives none.
     pub name: String,
@@ -122,9 +122,11 @@ pub(super) fn placed_symbols(occs: &[Occ<'_>], naming: &ChannelNaming) -> Vec<Pl
                 .resolve_lib_symbol(s)
                 .map(|lib| {
                     instance_pins(&lib, s)
-                        .map(|lp| PlacedPin {
-                            pin: terminal_pin_id(lp),
-                            name: lp.pin.name.clone(),
+                        .flat_map(|lp| {
+                            terminal_pin_ids(lp).into_iter().map(|pin| PlacedPin {
+                                pin,
+                                name: lp.pin.name.clone(),
+                            })
                         })
                         .collect()
                 })

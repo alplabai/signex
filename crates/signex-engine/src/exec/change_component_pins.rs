@@ -347,7 +347,8 @@ pub fn pin_table(
                 let pin = new_pins.iter().find(|np| pin_key(np) == new)?;
                 Some((new.to_string(), pin.pin.name.clone()))
             });
-            let terminal = (sym.uuid, key.to_string());
+            // A pin listing several pads is found by its first (#4424).
+            let terminal = (sym.uuid, old.pin.terminal_id().to_string());
             let net = netlist
                 .nets
                 .iter()

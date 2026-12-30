@@ -213,17 +213,15 @@ fn pad_rows(input: &TakeInput, fp: &Footprint, part: &BackPart, rows: &mut Vec<T
             continue;
         };
         for pin in instance_pins(lib, symbol) {
-            let key = if pin.pin.number.is_empty() {
-                pin.pin.name.clone()
-            } else {
-                pin.pin.number.clone()
-            };
-            pins.push(PadPin {
-                sheet,
-                symbol,
-                pin,
-                key,
-            });
+            // One entry per listed pad of a pin like `1,10` (#4424).
+            for key in pin.pin.terminal_ids() {
+                pins.push(PadPin {
+                    sheet,
+                    symbol,
+                    pin,
+                    key: key.to_string(),
+                });
+            }
         }
     }
     for pad in &fp.pads {

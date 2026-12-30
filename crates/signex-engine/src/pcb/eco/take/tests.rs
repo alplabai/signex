@@ -558,6 +558,47 @@ fn an_in_sync_design_with_one_padded_label_takes_nothing() {
     );
 }
 
+/// #4424: R1's one pin lists both pads (`1,2`) and is on `VCC`; the board
+/// has both pads on `VCC`. Each pad finds the pin through its own pad of the
+/// list, so nothing is taken.
+#[test]
+fn a_pin_listing_both_pads_in_sync_with_the_board_takes_nothing() {
+    let mut sheet = sheet();
+    let lib = board_part_symbol("R1", "10k", "R0603", &["1,2".into()]);
+    sheet.lib_symbols.clear();
+    sheet.symbols[0].body_ref = sheet.embed_body(lib).unwrap();
+    sheet.labels[0].text = "VCC".into();
+    let netlist = signex_net::build_netlist(&sheet);
+    let mut pin_nets = HashMap::new();
+    for net in &netlist.nets {
+        for t in &net.terminals {
+            pin_nets.insert((root(), t.symbol, t.pin.clone()), net.name.clone());
+        }
+    }
+    assert_eq!(pin_nets.len(), 2, "a terminal per listed pad: {pin_nets:?}");
+    let mut board = vcc_board();
+    board.footprints[0].pads[1].net = board.footprints[0].pads[0].net.clone();
+    let sheets = [TakeSheet {
+        placement: root(),
+        sheet: &sheet,
+        shared: false,
+        label_nets: HashMap::from([(u(SDA), "VCC".into())]),
+    }];
+    let net_names: HashSet<String> = netlist.nets.iter().map(|n| n.name.clone()).collect();
+    let list = diff_takes(&TakeInput {
+        board: &board,
+        parts: &parts(),
+        sheets: &sheets,
+        net_names: &net_names,
+        pin_nets: &pin_nets,
+    });
+    assert!(
+        list.rows.iter().all(TakeRow::removes_part),
+        "{:?}",
+        list.rows
+    );
+}
+
 /// #3682: a net whose labels are all padded shows `" VCC "`; the board
 /// keeps `VCC`. That is the same net, so nothing is taken: no pin move, no
 /// new label, no detach.

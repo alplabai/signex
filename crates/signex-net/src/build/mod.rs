@@ -719,12 +719,14 @@ pub(crate) fn collect_terminals<S: BuildHasher>(
 }
 
 /// How a terminal names its pin: the pin number when present, else its name.
-pub(crate) fn terminal_pin_id(lp: &signex_types::schematic::LibPin) -> String {
-    if lp.pin.number.is_empty() {
-        lp.pin.name.clone()
-    } else {
-        lp.pin.number.clone()
-    }
+/// A pin that lists several pads (`1,10`, #4424) is one terminal per pad, so
+/// each pad lands on the net.
+pub(crate) fn terminal_pin_ids(lp: &signex_types::schematic::LibPin) -> Vec<String> {
+    lp.pin
+        .terminal_ids()
+        .into_iter()
+        .map(str::to_string)
+        .collect()
 }
 
 /// [`collect_terminals`] with the world position of each pin's tip beside it.
@@ -743,18 +745,17 @@ pub(crate) fn collect_terminals_at<S: BuildHasher>(
             if !gate.contains(&world_pos) {
                 continue;
             }
-            let pin = terminal_pin_id(lp);
             let root = uf_find(parent, pt_key(&world_pos));
-            let terminal = Terminal {
-                symbol: sym.uuid,
-                reference: sym.designator_in(path).to_string(),
-                pin,
-                occurrence: path.clone(),
-            };
-            net_terms
-                .entry(root)
-                .or_default()
-                .push((terminal, world_pos));
+            let terms = net_terms.entry(root).or_default();
+            for pin in terminal_pin_ids(lp) {
+                let terminal = Terminal {
+                    symbol: sym.uuid,
+                    reference: sym.designator_in(path).to_string(),
+                    pin,
+                    occurrence: path.clone(),
+                };
+                terms.push((terminal, world_pos));
+            }
         }
     }
     net_terms

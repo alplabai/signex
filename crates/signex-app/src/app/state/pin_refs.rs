@@ -2,7 +2,9 @@
 //! and the pin ids are read as `query_pins` reads them
 //! (`state/queries/pins.rs`).
 
-use signex_types::schematic::{InstancePath, Point, SchematicSheet, Symbol, pin_tips};
+use signex_types::schematic::{
+    InstancePath, Point, SchematicSheet, Symbol, designator_pads, pin_tips,
+};
 
 use super::DocumentState;
 use super::queries::pins::{part_units, pin_id, pin_instance_paths};
@@ -45,7 +47,11 @@ pub(crate) fn pin_tip_of(
             });
         }
     }
-    let by_id: Vec<&PlacedPin> = placed.iter().filter(|p| p.id == pin).collect();
+    // A pin listing several pads (`1,10`, #4424) is named by its list or by
+    // any one of its pads.
+    let by_id: Vec<&PlacedPin> = (placed.iter())
+        .filter(|p| p.id == pin || designator_pads(&p.id).contains(&pin))
+        .collect();
     let found = if by_id.is_empty() {
         by_id_or_name(&placed, designator, pin)?
     } else {

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use signex_types::schematic::{
-    PinSort, SchTable, SchematicSheet, TableColumn, pin_columns, sheet_columns,
+    PinSort, SchTable, SchematicSheet, TableColumn, designator_pads, pin_columns, sheet_columns,
 };
 
 use crate::app::project_sheets::lexically_normalize;
@@ -125,7 +125,8 @@ fn pin_rows(sheet: &SchematicSheet, designator: &str, sort: PinSort) -> Option<V
                 number: pin.number.clone(),
                 name: pin.name.clone(),
                 net: net_of
-                    .get(&(symbol.uuid, pin.number.as_str()))
+                    // A pin listing several pads reads its first (#4424).
+                    .get(&(symbol.uuid, designator_pads(&pin.number)[0]))
                     .map_or_else(String::new, |n| (*n).to_string()),
                 kind: pin.direction.label().to_string(),
                 unit: unit_letter(lib_pin.unit, unit_count),

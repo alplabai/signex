@@ -277,7 +277,12 @@ pub fn moved_pin_tips(document: &SchematicSheet, items: &[SelectedItem]) -> Vec<
                         source: TipSource::SymbolPin(lib_pin.pin.position),
                         old: xform.apply(lib_pin.pin.position),
                         label: format!("{} pin {name}", symbol.reference),
-                        ident: PinIdent::Terminal(symbol.uuid, name.clone()),
+                        // A pin listing several pads is known by its first
+                        // terminal (#4424).
+                        ident: PinIdent::Terminal(
+                            symbol.uuid,
+                            lib_pin.pin.terminal_id().to_string(),
+                        ),
                         power: symbol.is_power,
                         power_name: if symbol.is_power {
                             symbol.value.clone()

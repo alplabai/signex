@@ -129,6 +129,12 @@ impl ProjectLibSymbols {
         self.bodies.values().any(LibSymbol::has_pin_inside_marks)
     }
 
+    /// A held body has a pin that lists several pads (#4424), which a build
+    /// that reads up to `snxprj/1.9` would netlist as one pad.
+    pub fn has_pin_pad_lists(&self) -> bool {
+        self.bodies.values().any(LibSymbol::has_pin_pad_lists)
+    }
+
     /// A held body holds a picture (#4367), which a build that reads up to
     /// `snxprj/1.8` cannot read.
     pub fn has_symbol_images(&self) -> bool {
@@ -420,6 +426,9 @@ impl super::ProjectData {
     }
 }
 
+#[cfg(test)]
+#[path = "pin_pad_list_tests.rs"]
+mod pin_pad_list_tests;
 #[cfg(test)]
 #[path = "symbol_image_tests.rs"]
 mod symbol_image_tests;

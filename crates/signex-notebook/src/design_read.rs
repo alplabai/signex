@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use signex_types::net::Netlist;
-use signex_types::schematic::{InstancePath, SchematicSheet};
+use signex_types::schematic::{InstancePath, SchematicSheet, designator_pads};
 use uuid::Uuid;
 
 use crate::design::{DesignIndex, DesignNet, DesignPart, DesignPin, PinName};
@@ -72,8 +72,9 @@ pub fn design_index(sheets: &[PlacedSheet<'_>], netlist: &Netlist) -> DesignInde
                 pins.push(DesignPin {
                     number: number.clone(),
                     name: lib_pin.pin.name.clone(),
+                    // A pin listing several pads reads its first (#4424).
                     net: nets_of_pins
-                        .get(&(designator, number.as_str()))
+                        .get(&(designator, designator_pads(number)[0]))
                         .map(|net| net.to_string()),
                 });
             }

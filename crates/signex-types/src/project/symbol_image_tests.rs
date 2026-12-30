@@ -105,9 +105,13 @@ fn a_table_whose_last_picture_is_gone_writes_its_lower_token_again() {
 #[test]
 fn a_build_before_1_9_opens_a_table_picture_read_only() {
     let readable = SNXPRJ_VERSION.readable;
+    // The tokens up to 1.8, whatever minors came after 1.9.
+    let bom_picks = (readable.iter())
+        .position(|token| *token == SNXPRJ_FORMAT_BOM_PICKS)
+        .unwrap();
     let up_to_1_8 = FormatVersion {
         current: SNXPRJ_FORMAT_BOM_PICKS,
-        readable: &readable[..readable.len() - 1],
+        readable: &readable[..=bom_picks],
         ..SNXPRJ_VERSION
     };
     assert!(!up_to_1_8.readable.contains(&SNXPRJ_FORMAT_SYMBOL_IMAGES));

@@ -1,6 +1,6 @@
 # Signex library format
 
-Status: normative for `snxlib/2` and `2.1`, `snxsym/v1` to `v6` and
+Status: normative for `snxlib/2` and `2.1`, `snxsym/v1` to `v7` and
 `snxfpt/1.1` to `1.5` and `1.7` (#3105, #2688, #2598, #3133). Section 8
 describes the embedded 3D models of `snxfpt/1.4` (#3107, #3108).
 
@@ -480,7 +480,7 @@ reported and the lifecycle the newest record's.
 
 Each sidecar section is preceded by one blank line.
 
-## 3. `.snxsym` symbol envelope (`snxsym/v1` to `v6`)
+## 3. `.snxsym` symbol envelope (`snxsym/v1` to `v7`)
 
 A TOML document. Coordinates are millimetres in the symbol's frame, +y up;
 angles are degrees counter-clockwise from +x.
@@ -539,7 +539,7 @@ per pin, each ending in `\n`, no blank lines. Columns:
 
 | # | Column | Cell |
 |---|---|---|
-| 1 | `number` | text; the pin-to-pad binding key |
+| 1 | `number` | text; the pin-to-pad binding key; may list several pads (below) |
 | 2 | `name` | text |
 | 3 | `electrical` | `Input`, `Output`, `Bidirectional`, `Power`, `Passive`, `OpenCollector`, `OpenEmitter`, `NotConnected`, `Tristate`, `Unspecified`, `PowerOutput`, `GroundReference`, `Differential`, `Clock` |
 | 4, 5 | `pos_x`, `pos_y` | number (5.2), the connection point |
@@ -570,6 +570,14 @@ bubble and the clock wedge only; every other value, any other inside-edge
 value and the `inside_symbol` / `outside_symbol` columns are not drawn on the
 sheet, and a converter that needs them to show on schematics reports the
 loss.
+
+**Pins with several pads (#4424).** A `number` that holds commas lists the
+pads the pin stands for: split at commas, each part trimmed, empty and
+repeated parts dropped (`1,10`, `A6, B6`). With two or more pads left the
+pin is one terminal on each of them: the netlist, a part's pin-to-pad map and
+Update PCB read each pad, and the drawn number is the cell as written. With
+fewer the cell is one pad, read as before. Such a pin makes the file
+`snxsym/v7` (3.5).
 
 **The `body_style` column** is appended to a symbol's header only when at
 least one pin **of that symbol** has a body style other than 1; otherwise
@@ -649,17 +657,19 @@ The writer chooses the lowest token the whole file needs:
 
 | Token | When |
 |---|---|
-| `snxsym/v6` | any graphic is an `image` |
+| `snxsym/v7` | any pin's `number` lists several pads (3.2; final number at merge) |
+| `snxsym/v6` | else, any graphic is an `image` |
 | `snxsym/v5` | else, any graphic has `unfilled = true` |
 | `snxsym/v4` | else, any graphic is `bezier`, `pie`, `elliptical_arc` or `round_rectangle` |
 | `snxsym/v3` | else, any pin or graphic has `body_style` 0 or 2 |
 | `snxsym/v2` | else, any graphic is a `polygon` |
 | `snxsym/v1` | otherwise |
 
-A reader accepts all six; the token in the file is ignored on save and
+A reader accepts all seven; the token in the file is ignored on save and
 recomputed. A build that reads only up to `v4` refuses a `v5` file by name,
-and one that reads only up to `v5` refuses a `v6` file by name rather than
-open it and drop its pictures.
+one that reads only up to `v5` refuses a `v6` file by name rather than
+open it and drop its pictures, and one that reads only up to `v6` refuses a
+`v7` file by name rather than netlist a pad list as one pad.
 
 ## 4. `.snxfpt` footprint envelope (`snxfpt/1`, `1.1` to `1.5`, `1.7`)
 

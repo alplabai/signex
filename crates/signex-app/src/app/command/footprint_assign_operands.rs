@@ -25,7 +25,6 @@ use uuid::Uuid;
 
 use super::document_operands::named_sheet;
 use super::footprint_place_operands::{footprint_answer, footprint_refused, named_footprints};
-use super::queries::pin_id;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::assign_footprints::{PinMap, pin_map};
@@ -64,7 +63,9 @@ fn pin_numbers(sheet: &SchematicSheet, symbol: &Symbol) -> Vec<String> {
         .map(|lib| {
             lib.pins
                 .iter()
-                .map(|lp| pin_id(&lp.pin).trim().to_string())
+                // One id per listed pad of a pin like `1,10` (#4424).
+                .flat_map(|lp| lp.pin.terminal_ids())
+                .map(|id| id.trim().to_string())
                 .collect()
         })
         .unwrap_or_default()
