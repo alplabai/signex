@@ -678,6 +678,12 @@ pub fn subscription(
 mod fold_tests;
 
 #[cfg(test)]
+mod key_golden_tests;
+
+#[cfg(test)]
+mod message_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

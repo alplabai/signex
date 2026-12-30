@@ -115,6 +115,32 @@ fn a_move_that_keeps_failing_never_deletes_the_copy() {
     );
 }
 
+/// The Messages line of a closed copy the folder rename could not carry.
+#[test]
+fn a_copy_that_was_not_carried_is_named_with_its_reason() {
+    let _ = crate::diagnostics::init_logging();
+    let root = tempfile::tempdir().expect("tempdir");
+    let m = moved(root.path());
+    sidecar::write(&m.recovery, &m.old_doc, b"crash edits").expect("copy");
+    let blocked = sidecar::sidecar_path(&m.recovery, &m.new_doc);
+    std::fs::create_dir_all(blocked.join("blocker")).expect("block");
+    let why = sidecar::rename(&m.recovery, &m.old_doc, &m.new_doc).expect_err("the move fails");
+
+    let caught = crate::diagnostics::Capture::begin();
+    carry(&m, CaseFold::PRESERVE);
+    let lines: Vec<String> = caught.finish().into_iter().map(|l| l.message).collect();
+
+    let kept = sidecar::sidecar_path(&m.recovery, &m.old_doc);
+    let line = format!(
+        "The recovery copy of {} was not carried to {}: {why}. It was kept as {}.",
+        m.old_doc.display(),
+        m.new_doc.display(),
+        kept.display()
+    );
+    assert_eq!(lines, [crate::diagnostics::compact_message(&line)]);
+    assert_eq!(std::fs::read(&kept).expect("kept"), b"crash edits");
+}
+
 #[test]
 fn a_failed_open_document_move_is_offered_after_a_restart() {
     let root = tempfile::tempdir().expect("tempdir");
