@@ -1,8 +1,8 @@
-//! `preview_edits document=.. expect_revision=N edits=[..]` and
-//! `clear_preview document=..`: an agent's edit list run on a throwaway copy
-//! of one sheet, its result kept beside the sheet as a pending ghost the
-//! canvas draws. Both are reads: the sheet, its history, its revision and
-//! its files never change. The list is parsed and run by the code
+//! `preview_edits document=.. expect_revision=N edits=[..]`: an agent's edit
+//! list run on a throwaway copy of one sheet, its result kept beside the
+//! sheet as a pending ghost the canvas draws (`clear_preview` is
+//! `state/commands/preview.rs`). A read: the sheet, its history, its revision
+//! and its files never change. The list is parsed and run by the code
 //! `apply_edits` uses; only the engine under it differs. See
 //! `docs/AGENT_EDITS.md`, "Previews".
 
@@ -137,15 +137,6 @@ pub(in crate::app::command) fn preview_edits(app: &mut Signex, args: &CommandArg
             .show_preview(&path, EditPreview::of(base_revision, diff));
     }
     answered(answer)
-}
-
-pub(in crate::app::command) fn clear_preview(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let path = match named_sheet(app, args, "`clear_preview`") {
-        Ok(path) => path,
-        Err(reason) => return refused(reason),
-    };
-    let cleared = app.document_state.clear_preview_at(&path);
-    answered(json!({"cleared": cleared}))
 }
 
 fn answered(answer: Value) -> Ran {

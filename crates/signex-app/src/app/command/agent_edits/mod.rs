@@ -32,7 +32,7 @@ mod order_tests;
 mod single_tests;
 
 pub(super) use apply::{apply_edits, listed_edits};
-pub(super) use preview::{clear_preview, preview_edits};
+pub(super) use preview::preview_edits;
 pub(super) use restore::restore_revisions;
 pub(super) use revert::revert;
 pub(crate) use revert::{

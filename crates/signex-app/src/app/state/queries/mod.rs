@@ -15,6 +15,7 @@ use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 
 mod block_diagram;
+mod board_measure;
 mod board_nets;
 mod board_panel;
 mod board_reports;
@@ -130,6 +131,10 @@ pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[
     (
         "query_net_ties",
         CoreQuery::reading_heads(net_ties::query_net_ties),
+    ),
+    (
+        "measure_board",
+        CoreQuery::reading_heads(board_measure::measure_board),
     ),
     (
         "query_board_nets",
