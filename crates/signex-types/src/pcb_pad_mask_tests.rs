@@ -182,6 +182,23 @@ fn a_round_rect_opening_takes_its_radius_from_the_faces_size() {
     assert!((top - 0.45).abs() < 1e-9, "{top}");
 }
 
+/// A size a board file may hold that has no short edge (negative, not a
+/// number) keeps its ratio rather than panicking.
+#[test]
+fn a_round_rect_with_no_short_edge_keeps_its_ratio() {
+    let value = MaskValue::Length { mm: 0.1 };
+    // `f64::min` skips one NaN, so only two give no short edge.
+    for size in [Point::new(-1.0, 2.6), Point::new(f64::NAN, f64::NAN)] {
+        // Set after the JSON, which writes NaN as null.
+        let mut pad = round_rect(Point::new(1.0, 1.0), 0.25);
+        pad.size = size;
+        let mut opening = pad.clone();
+        opening.size = Point::new(1.0, 1.0);
+        let ratio = grown_ratio(&pad, &opening, value, CopperLayer::Top);
+        assert_eq!(ratio, 0.25, "{size:?}");
+    }
+}
+
 /// Any other shape keeps its ratio.
 #[test]
 fn a_rectangle_opening_keeps_its_ratio() {

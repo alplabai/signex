@@ -278,10 +278,15 @@ fn grown_ratio(pad: &Pad, opening: &Pad, value: MaskValue, face: CopperLayer) ->
     let edge = value.edge_mm(copper);
     let sized = opening.size_on(face);
     let grown = sized.x.min(sized.y);
-    if pad.shape != PadShape::RoundRect || edge == 0.0 || grown <= 0.0 {
+    if pad.shape != PadShape::RoundRect || edge == 0.0 || grown.is_nan() || grown <= 0.0 {
         return pad.roundrect_ratio;
     }
     let short = copper.x.min(copper.y);
+    // A board file may hold a negative or non-finite size: `clamp` panics
+    // on such a bound, so that copper keeps its ratio.
+    if short.is_nan() || short <= 0.0 {
+        return pad.roundrect_ratio;
+    }
     let radius = (pad.roundrect_ratio * short).clamp(0.0, short / 2.0);
     (radius + edge).clamp(0.0, grown / 2.0) / grown
 }
