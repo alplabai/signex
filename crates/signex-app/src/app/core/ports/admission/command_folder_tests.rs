@@ -104,11 +104,11 @@ fn a_command_folder_stamp_lists_only_the_named_folder() {
     let admission = Admission::desktop(unrestricted().0).0;
     let stamp = agents_stamp(&admission);
 
-    assert!(Effect::ListGrantedFolder(key("out")).issue(&stamp).is_ok());
+    assert!(Effect::list_granted(key("out")).issue(&stamp).is_ok());
     let below = key("out").join("sub").expect("a key");
     for other in [below, key("project")] {
         assert_eq!(
-            Effect::ListGrantedFolder(other.clone()).issue(&stamp).err(),
+            Effect::list_granted(other.clone()).issue(&stamp).err(),
             Some(IssueRefused::OutsideTarget(other))
         );
     }

@@ -6,8 +6,9 @@ use std::path::Path;
 
 use futures::executor::block_on;
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, FolderListOutcome,
-    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, FolderListAsk,
+    FolderListOutcome, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome,
+    Reply, StoreKey,
 };
 
 use super::command::CommandArgs;
@@ -193,7 +194,7 @@ impl ArtifactSink for UnlistableSink {
         reply.send(Err(Failure::Io("not reached".into())));
     }
 
-    fn list_folder(&self, _: &EffectScope, _: StoreKey, reply: Reply<FolderListOutcome>) {
+    fn list_folder(&self, _: &EffectScope, _: FolderListAsk, reply: Reply<FolderListOutcome>) {
         reply.send(Err(Failure::PermissionNeeded("denied".into())));
     }
 }

@@ -30,7 +30,7 @@ mod write_outcome;
 
 pub use artifact_sink::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, FileByPathOutcome, FileByPathWrite,
-    FileNotWritten, FolderListOutcome, FolderListing, NotLanded, PickedFileWrite,
+    FileNotWritten, FolderListAsk, FolderListOutcome, FolderListing, NotLanded, PickedFileWrite,
     PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome,
 };
 pub use content_hash::ContentHash;

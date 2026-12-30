@@ -231,7 +231,10 @@ fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin, browser: Opener) -> PortSet 
         .with_document_store(Box::new(
             NativeDocumentStore::new(Arc::clone(&held)).with_bin(Arc::new(bin)),
         ))
-        .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))
+        .with_artifact_sink(Box::new(
+            NativeArtifactSink::new(Arc::clone(&held))
+                .with_case_probe(crate::app::probe_directory_case),
+        ))
         .with_picked_files(Box::new(NativePickedFiles))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))

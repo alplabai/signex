@@ -68,7 +68,7 @@ pub(crate) fn list_now(scope: &EffectScope, folder: &StoreKey) -> ListOutcome {
 }
 
 /// One entry as it is itself, a link not followed.
-fn listed(entry: io::Result<std::fs::DirEntry>) -> io::Result<Listed> {
+pub(crate) fn listed(entry: io::Result<std::fs::DirEntry>) -> io::Result<Listed> {
     let entry = entry?;
     let of = entry.file_type()?;
     let kind = if of.is_file() {

@@ -368,7 +368,7 @@ impl FolderStore<'_> {
     /// really lies (#4344).
     async fn refuse_library_folder(&self, check: &LibraryFolderCheck) -> Result<(), FolderRefusal> {
         let refused = |why: String| FolderRefusal::nothing_landed(&self.path, why);
-        let effect = Effect::ListGrantedFolder(self.key.clone());
+        let effect = Effect::ListGrantedFolder(LibraryFolderCheck::ask(self.key.clone()));
         let listed = match self.stamp.ask(effect).await.map_err(refused)? {
             EffectResult::GrantedFolderListed(listed) => listed,
             other => return Err(refused(answered_else(&other))),

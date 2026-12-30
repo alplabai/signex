@@ -189,10 +189,10 @@ fn a_picked_folder_stamp_lists_only_that_folder() {
         .and_then(|root| root.join("p"))
         .expect("a key");
 
-    assert!(Effect::ListGrantedFolder(key("out")).issue(&stamp).is_ok());
+    assert!(Effect::list_granted(key("out")).issue(&stamp).is_ok());
     for other in [below, parent, key("beside")] {
         assert_eq!(
-            Effect::ListGrantedFolder(other.clone()).issue(&stamp).err(),
+            Effect::list_granted(other.clone()).issue(&stamp).err(),
             Some(IssueRefused::OutsideTarget(other))
         );
     }
@@ -206,7 +206,7 @@ fn a_picked_folder_stamp_lists_only_that_folder() {
     );
     for other in [file, command] {
         assert_eq!(
-            Effect::ListGrantedFolder(key("out")).issue(&other).err(),
+            Effect::list_granted(key("out")).issue(&other).err(),
             Some(IssueRefused::Rule(RuleId::EffectExceedsCapability))
         );
     }

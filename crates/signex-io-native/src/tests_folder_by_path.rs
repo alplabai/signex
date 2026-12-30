@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use signex_io::{
-    ActorId, ArtifactSink, ArtifactWrite, BindEpoch, Confine, EffectScope, Failure,
+    ActorId, ArtifactSink, ArtifactWrite, BindEpoch, Confine, EffectScope, Failure, FolderListAsk,
     FolderListOutcome, ListOutcome, Listed, ListedKind, OriginClass, PickedFolderOutcome,
     PickedFolderWrite, StoreKey,
 };
@@ -16,7 +16,7 @@ use crate::tests_artifacts::answer;
 use crate::{NativeArtifactSink, ScopedFs};
 
 /// The scope of an agent whose writes stay in `project`, over no bind.
-fn agent_in(project: &Path) -> EffectScope {
+pub(crate) fn agent_in(project: &Path) -> EffectScope {
     let project = key_in(project, &[]);
     let confine = Confine::new([project.clone()], [project]).expect("a confine");
     EffectScope::new(
@@ -165,9 +165,14 @@ fn a_link_at_a_name_writes_nothing() {
     assert_eq!(std::fs::read(&design).expect("kept"), b"design");
 }
 
-fn listing(scope: &EffectScope, folder: &StoreKey) -> FolderListOutcome {
+/// The listing of `folder` as an export asks for it ([`ArtifactSink::list_folder`]).
+pub(crate) fn listing(scope: &EffectScope, folder: &StoreKey) -> FolderListOutcome {
     let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
-    answer(|reply| sink.list_folder(scope, folder.clone(), reply))
+    let ask = FolderListAsk {
+        folder: folder.clone(),
+        named_after: "snxlib".into(),
+    };
+    answer(|reply| sink.list_folder(scope, ask, reply))
 }
 
 /// What a granted folder's listing holds ([`ArtifactSink::list_folder`]).
@@ -272,18 +277,26 @@ fn a_link_is_listed_as_other() {
     );
 }
 
-/// A folder that is not there is `NotFound`; one beside the confine is
+/// A folder that is not there is listed at its deepest part that is there
+/// (#4348), and named as the write will make it; one beside the confine is
 /// refused, whether it is there or not.
 #[test]
-fn a_missing_or_unreached_folder_is_not_listed() {
+fn a_missing_folder_is_listed_where_it_is_made_and_an_unreached_one_is_not() {
     let dir = tempfile::tempdir().expect("a temp folder");
     let project = dir.path().join("p");
     std::fs::create_dir(&project).expect("the project");
+    std::fs::write(project.join("a.txt"), b"x").expect("a file");
     std::fs::create_dir(dir.path().join("beside")).expect("a folder");
     let scope = agent_in(&project);
 
-    let missing = key_in(&project, &["out"]);
-    assert_eq!(granted_entries(&scope, &missing), Err(Failure::NotFound));
+    let missing = key_in(&project, &["out", "deep"]);
+    let listed = listing(&scope, &missing).expect("listed where it is made");
+    let real = std::fs::canonicalize(&project).expect("resolved");
+    let path = crate::scoped_fs::path_of;
+    assert_eq!(path(&listed.listed), Some(real.clone()));
+    assert_eq!(path(&listed.resolved), Some(real.join("out/deep")));
+    let names: Vec<&str> = listed.entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["a.txt"]);
     let beside = key_in(dir.path(), &["beside"]);
     assert_eq!(
         granted_entries(&scope, &beside),

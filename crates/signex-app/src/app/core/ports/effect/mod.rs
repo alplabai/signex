@@ -15,13 +15,13 @@ use std::time::Duration;
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, ClearOutputs, DocumentStore,
-    DocumentWrite, EffectScope, FileByPathOutcome, FileByPathWrite, FolderListOutcome,
-    JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink,
-    ListOutcome, Made, OperationOutcome, OutputsCleared, PackageWrite, PackageWritten,
-    PersonalItem, PersonalReadOutcome, PersonalStore, PersonalWrite, PickedFileReader,
-    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome,
-    RecoveryStore, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots, Unsupported,
-    WriteOutcome,
+    DocumentWrite, EffectScope, FileByPathOutcome, FileByPathWrite, FolderListAsk,
+    FolderListOutcome, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome,
+    JournalReader, JournalSink, ListOutcome, Made, OperationOutcome, OutputsCleared, PackageWrite,
+    PackageWritten, PersonalItem, PersonalReadOutcome, PersonalStore, PersonalWrite,
+    PickedFileReader, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome,
+    ReadOutcome, RecoveryStore, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots,
+    Unsupported, WriteOutcome,
 };
 use signex_library::ports::{
     ConversionEnd, ConverterFailure, ConverterRun, CredentialChange, CredentialOutcome,
@@ -66,8 +66,9 @@ pub(crate) enum Effect {
     ListFolder(StoreKey),
     /// List the names of what the one folder a picked or command folder
     /// grant names holds, a folder no root is bound for (#4306). Only that
-    /// folder itself, one level, names and kinds alone.
-    ListGrantedFolder(StoreKey),
+    /// folder itself, one level, names and kinds alone, and above it one
+    /// name in each folder (#4348).
+    ListGrantedFolder(FolderListAsk),
     /// List the folder of one export no root is bound for, by its path.
     ListFolderByPath(StoreKey),
     /// Read a document as a past revision held it.
@@ -507,6 +508,16 @@ const _: () = {
 };
 
 impl Effect {
+    /// The listing of the granted folder `folder`, asking for the files
+    /// named after the folders above as an export asks.
+    #[cfg(test)]
+    pub(crate) fn list_granted(folder: StoreKey) -> Self {
+        Self::ListGrantedFolder(FolderListAsk {
+            folder,
+            named_after: "snxlib".into(),
+        })
+    }
+
     /// The capability group an effect of this kind needs (ADR-0008 D7).
     pub(crate) const fn needs(&self) -> Capability {
         match *self {
@@ -666,11 +677,11 @@ impl Effect {
             Self::AskDistributor(request) => request.library().into_iter().collect(),
             Self::RunConverter(run) => vec![&run.output],
             Self::ChangeCredential(_) => Vec::new(),
+            Self::ListGrantedFolder(ask) => vec![&ask.folder],
             Self::ReadDocument(key)
             | Self::ReadPickedFile(key)
             | Self::ReadLastRecorded(key)
             | Self::ListFolder(key)
-            | Self::ListGrantedFolder(key)
             | Self::ListFolderByPath(key)
             | Self::MakeDocumentFolder(key)
             | Self::MakeArtifactFolder(key)
@@ -707,10 +718,10 @@ impl Effect {
         }
         // A granted folder's listing is of that folder itself, never of a
         // folder below it (#4306).
-        if let Self::ListGrantedFolder(key) = &self
-            && admitted.granted_folder() != Some(key)
+        if let Self::ListGrantedFolder(ask) = &self
+            && admitted.granted_folder() != Some(&ask.folder)
         {
-            return Err(IssueRefused::OutsideTarget(key.clone()));
+            return Err(IssueRefused::OutsideTarget(ask.folder.clone()));
         }
         // A personal record's stamp is for one kind of its project.
         let personal = match &self {
@@ -853,10 +864,10 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             }
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
-        Effect::ListGrantedFolder(folder) => match &ports.artifact_sink {
+        Effect::ListGrantedFolder(ask) => match &ports.artifact_sink {
             Some(sink) => {
                 let reply = reply.map(EffectResult::GrantedFolderListed);
-                sink.list_folder(scope, folder, reply);
+                sink.list_folder(scope, ask, reply);
             }
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },

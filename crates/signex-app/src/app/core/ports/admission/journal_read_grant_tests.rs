@@ -110,7 +110,7 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
         }),
         Effect::ReadDocument(root()),
         Effect::ListFolder(root()),
-        Effect::ListGrantedFolder(root()),
+        Effect::list_granted(root()),
         Effect::WriteArtifact(ArtifactWrite {
             key: root(),
             bytes: b"x".to_vec(),

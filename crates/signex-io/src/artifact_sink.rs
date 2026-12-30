@@ -110,13 +110,38 @@ pub type FileByPathOutcome = Result<(), FileNotWritten>;
 /// A probe's placement, or why the place cannot be named.
 pub type ProbeOutcome = Result<Placement, Failure>;
 
+/// The listing of one granted folder ([`ArtifactSink::list_folder`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderListAsk {
+    pub folder: StoreKey,
+    /// The extension of the one file looked for in each folder above:
+    /// the file named after that folder, `<its name>.<named_after>`
+    /// (#4348). The store holds no rule about what such a file is.
+    pub named_after: String,
+}
+
 /// What a granted folder holds, one level, and where the folder really lies:
 /// its path with links and `..` resolved, in the host's plain spelling, so
 /// the caller judges the folder the write reaches (#4344).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FolderListing {
+    /// What `listed` holds.
     pub entries: Vec<Listed>,
+    /// The folder as the write reaches it; for a folder that is not there,
+    /// the resolved deepest part that is there with the plain names still to
+    /// be made below it.
     pub resolved: StoreKey,
+    /// The folder `entries` are of: `resolved`, or the deepest part of it
+    /// that is there when the folder is not (#4348), where the write makes
+    /// the folders still missing.
+    pub listed: StoreKey,
+    /// Each folder from `listed` up to the volume's root that holds a file
+    /// (anything but a folder) named after it with the asked extension,
+    /// nearest first, as the file system finds the name (#4348).
+    pub named_after: Vec<StoreKey>,
+    /// Whether the volume `listed` lies on ignores case, when the store
+    /// could tell; names are compared under that volume's rule.
+    pub ignores_case: Option<bool>,
 }
 
 /// A granted folder's listing, or why it could not be listed.
@@ -261,21 +286,23 @@ pub trait ArtifactSink: Send + Sync {
     /// confine. Reads nothing and changes nothing.
     fn probe(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ProbeOutcome>);
 
-    /// The names and kinds of what `folder` holds, one level, no file read,
-    /// and where it really lies: a folder the person picked or a command
-    /// named, which no root store bound, reached as
-    /// [`Self::write_folder_by_path`] reaches it (#4306, #4344). A folder
-    /// that is not there is `Failure::NotFound` only when the folders still
-    /// to be made below its deepest part that is there hold no `..`, and
-    /// fails otherwise (past a missing folder a `..` could lead anywhere
-    /// once the write makes it); one `scope` does not reach,
+    /// The names and kinds of what `ask.folder` holds, one level, no file
+    /// read, and where it really lies: a folder the person picked or a
+    /// command named, which no root store bound, reached as
+    /// [`Self::write_folder_by_path`] reaches it (#4306, #4344). Above it,
+    /// only whether each folder holds the one file named after it with
+    /// `ask.named_after` as its extension (#4348). A folder that is not
+    /// there is listed at its deepest part that is there, only when the
+    /// folders still to be made below that part hold no `..`, and fails
+    /// otherwise (past a missing folder a `..` could lead anywhere once the
+    /// write makes it); one `scope` does not reach,
     /// `Failure::RefusedReference`. A store that lists nothing says so, and
     /// the export that asked is refused: a sink that writes picked folders
     /// must list them.
     fn list_folder(
         &self,
         _scope: &EffectScope,
-        _folder: StoreKey,
+        _ask: FolderListAsk,
         reply: Reply<FolderListOutcome>,
     ) {
         reply.send(Err(Failure::Io(

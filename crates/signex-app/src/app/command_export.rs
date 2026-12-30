@@ -371,11 +371,11 @@ impl ProjectExport {
             .iter()
             .map(|file| artifact_of(folder, &self.folder, file))
             .collect::<Result<Vec<_>, _>>()?;
-        self.probe(self.folder.clone()).await.map_err(refused)?;
+        let placed = self.probe(self.folder.clone()).await.map_err(refused)?;
         // A library's folder the project does not list is found on the
-        // disk (#4306).
+        // disk (#4306), where the folder really lies (#4348).
         let listed = self.list_folder().await;
-        check.judge(folder, listed).map_err(refused)?;
+        check.judge(&placed, listed).map_err(refused)?;
         for write in &writes {
             self.refuse_link_on_way(folder, &write.key).await?;
         }
