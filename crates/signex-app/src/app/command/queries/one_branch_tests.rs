@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use iced::Task;
 use serde_json::Value;
+use signex_i18n::RenderTranslatable;
 use signex_types::format::{SnxPcb, SnxSchematic};
 use signex_types::project::SetupProfile;
 use signex_types::schematic::{SchematicSheet, Symbol};
