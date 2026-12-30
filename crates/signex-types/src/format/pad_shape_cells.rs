@@ -142,17 +142,33 @@ pub(in crate::format) fn check_pad_side(
         row,
         field,
         &nm.to_string(),
-        "a pad size must be 0 or a positive whole number of nm",
+        PAD_SIZE_RULE,
     ))
 }
 
-/// The writer's side of [`check_pad_side`]: `mm` as whole nm, refused by
-/// `field` when negative, so a board that saves always reopens.
-pub(in crate::format) fn pad_side_nm(mm: f64, field: &'static str) -> Result<i64, NonFiniteField> {
-    if !pad_side_fits(mm) {
-        return Err(NonFiniteField(field));
+/// Why a negative pad size is refused, read or written.
+const PAD_SIZE_RULE: &str = "a pad size must be 0 or more";
+
+/// The writer's side of [`check_pad_side`]: refuse `pad` at `block`'s `row`
+/// when a side is negative, so a board that saves always reopens. A
+/// non-finite side is left to the number checks.
+pub(in crate::format) fn refuse_negative_pad_size(
+    pad: &Pad,
+    block: &str,
+    row: usize,
+) -> Result<(), FormatError> {
+    for (field, mm) in [("size_x", pad.size.x), ("size_y", pad.size.y)] {
+        if mm.is_finite() && !pad_side_fits(mm) {
+            return Err(FormatError::UnwritableField {
+                block: block.to_string(),
+                row,
+                field: field.to_string(),
+                value: mm.to_string(),
+                why: PAD_SIZE_RULE.to_string(),
+            });
+        }
     }
-    mm_to_nm(mm, field)
+    Ok(())
 }
 
 /// Refuse a pad whose shape cannot make copper, naming the field. The

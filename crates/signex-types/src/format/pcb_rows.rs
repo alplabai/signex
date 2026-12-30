@@ -13,8 +13,7 @@ use super::extras::{FootprintExtras, PadExtras};
 use super::pad_mask_cells::{take_mask_cell, with_mask_cell};
 use super::pad_ring_cells::{take_removed_rings_cell, with_removed_rings_cell};
 use super::pad_shape_cells::{
-    check_pad_side, check_shape, pad_side_nm, refuse_unreadable_shape, take_shape_cells,
-    with_shape_cells,
+    check_pad_side, check_shape, refuse_unreadable_shape, take_shape_cells, with_shape_cells,
 };
 use super::pad_slot_cells::{take_drill_slot_cell, with_drill_slot_cell};
 use super::pad_thermal_cells::{take_thermal_cell, with_thermal_cell};
@@ -663,8 +662,8 @@ pub(in crate::format) fn pad_to_row(
         pin: pad.number.clone(),
         pos_x: mm_to_nm(pad.position.x, "pos_x")?,
         pos_y: mm_to_nm(pad.position.y, "pos_y")?,
-        size_x: pad_side_nm(pad.size.x, "size_x")?,
-        size_y: pad_side_nm(pad.size.y, "size_y")?,
+        size_x: mm_to_nm(pad.size.x, "size_x")?,
+        size_y: mm_to_nm(pad.size.y, "size_y")?,
         pad_type: pad_type_str(pad.pad_type).to_string(),
         shape: pad_shape_str(pad.shape).to_string(),
         layers: join_layers(&pad.layers),

@@ -38,7 +38,7 @@ fn a_negative_size_in_a_pads_row_is_refused_naming_the_field() {
             && err.contains("row 0")
             && err.contains("\"size_x\"")
             && err.contains("-1500000")
-            && err.contains("a pad size must be 0"),
+            && err.contains("a pad size must be 0 or more"),
         "{err}"
     );
 }
@@ -56,7 +56,7 @@ fn a_negative_size_in_a_free_pad_is_refused_naming_the_field() {
         err.contains("\"free.pads\"")
             && err.contains("row 0")
             && err.contains("\"size_y\"")
-            && err.contains("a pad size must be 0"),
+            && err.contains("a pad size must be 0 or more"),
         "{err}"
     );
 }
@@ -70,7 +70,11 @@ fn a_pad_with_a_negative_size_is_refused_on_save() {
         .unwrap_err()
         .to_string();
     assert!(
-        err.contains("\"pads\"") && err.contains("row 0") && err.contains("\"size_x\""),
+        err.contains("\"pads\"")
+            && err.contains("row 0")
+            && err.contains("\"size_x\"")
+            && err.contains("-0.5")
+            && err.contains("a pad size must be 0 or more"),
         "{err}"
     );
 
@@ -78,10 +82,14 @@ fn a_pad_with_a_negative_size_is_refused_on_save() {
     let mut free = free_pad();
     free.size.y = -1.0;
     board.free.pads.push(free);
-    assert!(matches!(
-        SnxPcb::new(board).write_string(),
-        Err(FormatError::NonFiniteField { field, .. }) if field == "size_y"
-    ));
+    let err = SnxPcb::new(board).write_string().unwrap_err().to_string();
+    assert!(
+        err.contains("\"free.pads\"")
+            && err.contains("row 0")
+            && err.contains("\"size_y\"")
+            && err.contains("a pad size must be 0 or more"),
+        "{err}"
+    );
 }
 
 /// Zero is a hole with no ring, plated or not, and a size that rounds to

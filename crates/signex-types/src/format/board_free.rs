@@ -14,8 +14,8 @@ use super::board_dimension::{self, DIMENSIONS, DimensionRaw};
 use super::finite_toml;
 use super::pad_ring_cells::{read_removed_rings, removed_rings_cell};
 use super::pad_shape_cells::{
-    check_pad_side, check_shape, delta_cell, outline_cell, pad_side_nm, read_delta, read_outline,
-    refuse_unreadable_shape,
+    check_pad_side, check_shape, delta_cell, outline_cell, read_delta, read_outline,
+    refuse_negative_pad_size, refuse_unreadable_shape,
 };
 use super::pad_slot_cells::{drill_slot_cell, read_drill_slot};
 use super::pcb_cells::{LAYER_SIZES_COLUMN, layer_sizes_cell, read_layer_sizes};
@@ -249,7 +249,10 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
         .pads
         .iter()
         .enumerate()
-        .map(|(row, p)| write_pad(p).map_err(|e| refuse(PADS, row, e)))
+        .map(|(row, p)| {
+            refuse_negative_pad_size(p, PADS, row)?;
+            write_pad(p).map_err(|e| refuse(PADS, row, e))
+        })
         .collect::<Result<_, _>>()?;
     let dimensions = free
         .dimensions
@@ -319,8 +322,8 @@ fn write_pad(p: &Pad) -> Result<PadRaw, NonFiniteField> {
         shape: p.shape,
         x: mm_to_nm(p.position.x, "x")?,
         y: mm_to_nm(p.position.y, "y")?,
-        size_x: pad_side_nm(p.size.x, "size_x")?,
-        size_y: pad_side_nm(p.size.y, "size_y")?,
+        size_x: mm_to_nm(p.size.x, "size_x")?,
+        size_y: mm_to_nm(p.size.y, "size_y")?,
         drill,
         drill_shape: p
             .drill
