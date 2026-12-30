@@ -10,9 +10,10 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_commands::admission::{Decision, RuleId, Subject};
+use signex_commands::admission::{RuleId, Subject};
 use signex_i18n::{Translatable, ids, t};
 
+use super::answered_refusal::{PROJECT_MOVED, journal_answered_denial, project_moved};
 use super::reply::{RequestMessages, outcome_verdict};
 use super::{AgentReply, ChangeSnapshot};
 use crate::app::command::queries::CheckFinished;
@@ -616,40 +617,6 @@ fn move_waiting(app: &mut Signex, ticket: u64, next: u64) {
         }
         None => app.document_state.move_finished_edit(ticket, next),
     }
-}
-
-/// Why an answered request whose document changed project meanwhile is
-/// turned away (#4338).
-const PROJECT_MOVED: &str = "the document's project changed while you were asked; ask again";
-
-/// Whether the project `args` names now is not `asked`, the one its consent
-/// ticket was opened on (#4338). A document that no longer resolves is not
-/// judged here: the gate after it says it is not open or referenced.
-fn project_moved(app: &mut Signex, args: &CommandArgs, asked: Option<&Path>) -> bool {
-    match app.agent_named_document(args) {
-        Some((_, now)) => now.as_deref() != asked,
-        None => false,
-    }
-}
-
-/// Journal the refusal of an answered request by `rule`, for the subject
-/// the socket stamped when it arrived.
-fn journal_answered_denial(
-    app: &mut Signex,
-    ticket: u64,
-    origin: &super::Origin,
-    (command, args): (&AppCommandId, &CommandArgs),
-    rule: RuleId,
-) {
-    let subject =
-        (app.agent.waiting.get(&ticket)).map_or_else(|| app.agent_subject(), |w| w.subject.clone());
-    let what = (command.as_str(), Some(args));
-    app.journal_decision(
-        &subject,
-        &super::peer_of(origin),
-        what,
-        Decision::deny(rule),
-    );
 }
 
 fn answer_parked(app: &mut Signex, ticket: u64, id: &str, reason: signex_i18n::Translatable) {
