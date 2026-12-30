@@ -84,6 +84,25 @@ fn every_query_whose_work_is_lost_in_a_checkout_gets_one_outcome() {
     }
 }
 
+/// Every file is as it was, so no open document is behind and none is read
+/// again: with no time to wait, a query that waited would be refused.
+#[test]
+fn after_a_refused_switch_no_query_waits() {
+    let mut scene = Scene::with_board();
+    scene.app.agent.read_wait = Duration::ZERO;
+    scene.begin_switch();
+    let polls = scene.refuse_switch();
+    scene.settle(polls);
+
+    for (query, document) in WHOLE_READS {
+        let asked = scene.ask(query, &scene.folder.join(document));
+        assert!(!scene.is_waiting(), "{query}");
+        let outcome = scene.outcome(asked, Task::none());
+
+        answered(query, outcome);
+    }
+}
+
 /// The query does not wait for work that no longer counts, and that work
 /// does not answer it a second time.
 #[test]

@@ -162,7 +162,8 @@ impl Signex {
         apply_net_index(self, outcome)
     }
 
-    /// A branch switch changed files of the repository at `root`, which
+    /// A branch switch changed files of the repository at `root`, or was
+    /// refused and may have written some for a moment, which
     /// `documents_epoch` counts already. The net indexes of the projects that
     /// read there are built again, though no key moved: a kept one is of the
     /// files before, and one being built can be of both. The window keeps

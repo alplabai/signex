@@ -27,8 +27,17 @@ fn scene() -> Scene {
 impl Scene {
     /// The checkout writes page `page` as the other branch has it.
     fn check_out_page(&self, page: usize) {
+        self.write_page(page, "GND");
+    }
+
+    /// The checkout failed and puts page `page` back.
+    fn put_page_back(&self, page: usize) {
+        self.write_page(page, "VCC");
+    }
+
+    fn write_page(&self, page: usize, net: &str) {
         let reference = ["R2", "R3"][page - 2];
-        let sheet = sheet_with_net(reference, "GND", &[]);
+        let sheet = sheet_with_net(reference, net, &[]);
         write_sheet(&self.folder, CLOSED[page - 2], sheet);
     }
 
@@ -86,6 +95,28 @@ fn an_index_built_over_a_switch_is_not_answered() {
     let outcome = scene.finished(&mut ticket).expect("an outcome");
     assert_eq!(pages(&answered(QUERY, outcome)), Vec::<u64>::new());
     assert_eq!(scene.references(), Vec::<u64>::new(), "nor kept");
+}
+
+/// The switch fails and puts page 3 back, but the build read it while it was
+/// of the other branch.
+#[test]
+fn an_index_built_over_a_refused_switch_is_not_answered() {
+    let mut scene = scene();
+    let (asked, build) = scene.ask_references();
+    let CommandOutcome::Deferred { mut ticket } = asked else {
+        panic!("the build has not run: {asked:?}");
+    };
+    scene.begin_switch();
+    scene.check_out_page(3);
+    let left = scene.step(build);
+    scene.put_page_back(3);
+    let refused = scene.refuse_switch();
+    scene.settle(refused);
+    scene.settle(left);
+
+    let outcome = scene.finished(&mut ticket).expect("an outcome");
+    assert_eq!(pages(&answered(QUERY, outcome)), [2, 3]);
+    assert_eq!(scene.references(), [2, 3], "nor kept");
 }
 
 /// It lands only after the switch, when a build of the files as they are now

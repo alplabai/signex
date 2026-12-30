@@ -331,8 +331,8 @@ impl Signex {
         finish_branch_switch(self, surface, result)
     }
 
-    /// Release the guard and say why, where the user asked. Nothing moved,
-    /// unless the refusal is `NotRestored`, which names what did.
+    /// Release the guard and say why, where the user asked. The files are as
+    /// they were, unless the refusal is `NotRestored`, which names the others.
     fn report_switch_refusal(
         &mut self,
         surface: SwitchSurface,
@@ -723,30 +723,7 @@ fn report_switch_refusal(
     refusal: SwitchRefusal,
 ) -> Task<Message> {
     app.log_leased_switch_refusal(&refusal);
-    // A failed rollback may leave the other branch's bytes in the files
-    // it names: an open project whose file is among them is behind it,
-    // by the same default-deny rule as a landing (#3076). A lost sheet
-    // marks its project too, and the clean open documents among the lost
-    // files are read again (#4082).
-    let mut unrestored = None;
-    if let (SwitchRefusal::NotRestored(lost), Some(root)) =
-        (&refusal, app.document_state.branch_switch.clone())
-    {
-        let done = SwitchDone {
-            root,
-            branch: String::new(),
-            changed: lost.iter().map(PathBuf::from).collect(),
-            reopen: Vec::new(),
-            projects: Vec::new(),
-        };
-        app.mark_projects_behind_switch(&done);
-        unrestored = Some(done);
-    }
-    app.document_state.branch_switch = None;
-    let reloads = match unrestored {
-        Some(done) => app.settle_unrestored(&done.root, &done.changed),
-        None => Task::none(),
-    };
+    let reloads = app.settle_refused_switch(&refusal);
     crate::diagnostics::log_warning(format!("[git] branch switch: {refusal:?}"));
     match surface {
         SwitchSurface::ProjectTab(id) => {

@@ -13,6 +13,7 @@ use serde_json::Value;
 use signex_types::format::{SnxPcb, SnxSchematic};
 use signex_types::project::SetupProfile;
 use signex_types::schematic::{SchematicSheet, Symbol};
+use signex_vcs::change::SwitchRefusal;
 use uuid::Uuid;
 
 use super::{ParkedQuery, SHELL_QUERIES};
@@ -190,9 +191,18 @@ impl Scene {
             reopen: Vec::new(),
             projects: Vec::new(),
         };
+        self.report_switch(Ok(done))
+    }
+
+    /// The checkout reports that it failed and put every file back.
+    fn refuse_switch(&mut self) -> Task<Message> {
+        self.report_switch(Err(SwitchRefusal::Failed("the disk is full".into())))
+    }
+
+    fn report_switch(&mut self, result: Result<SwitchDone, SwitchRefusal>) -> Task<Message> {
         let switched = ProjectGitMsg::BranchSwitched {
             project_id: self.app.document_state.projects[0].id,
-            result: Ok(done),
+            result,
         };
         self.app.update(switched.into())
     }
