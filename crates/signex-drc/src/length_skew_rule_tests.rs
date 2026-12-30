@@ -15,13 +15,11 @@ use super::tests::{group, with_groups};
 use crate::findings::check_report;
 use crate::{DrcRules, Limit, NetScope, UserRule, Violation, ViolationKind, run};
 
-/// Class `DDR` holds A and B; class `HALF` holds only A.
+/// Class `DDR` holds A and B.
 fn classes() -> Vec<NetClass> {
     let mut ddr = NetClass::named("DDR");
     ddr.nets = vec!["A".into(), "B".into()];
-    let mut half = NetClass::named("HALF");
-    half.nets = vec!["A".into()];
-    vec![ddr, half]
+    vec![ddr]
 }
 
 fn skew_rule(name: &str, nets: NetScope, skew_mm: f64) -> UserRule {
@@ -90,10 +88,31 @@ fn a_class_rule_holds_a_group_without_a_skew_and_names_itself() {
 #[test]
 fn a_rule_that_misses_a_member_net_holds_no_group() {
     let b = spread_board(None);
-    let half = vec![skew_rule("half", NetScope::Class("HALF".into()), 0.25)];
-    assert!(skew_findings(&b, half).is_empty());
-    let one_net = vec![skew_rule("a_only", NetScope::Net("A".into()), 0.25)];
-    assert!(skew_findings(&b, one_net).is_empty());
+    // Each scope covers A, and only A: not vacuous, and not the group.
+    for scope in [NetScope::Pattern("A".into()), NetScope::Net("A".into())] {
+        let written = || vec![skew_rule("a_only", scope.clone(), 0.25)];
+        let rules = rules_for(&b, written());
+        assert!(rules.user[0].covers_net(1), "{scope:?} covers A");
+        assert!(!rules.user[0].covers_net(2), "{scope:?} misses B");
+        assert!(skew_findings(&b, written()).is_empty(), "{scope:?}");
+    }
+}
+
+/// The Messages line names the rule once, as the skew's source.
+#[test]
+fn a_rule_held_skew_line_names_its_rule_once() {
+    let b = spread_board(None);
+    let written = vec![skew_rule("ddr_skew", NetScope::Class("DDR".into()), 0.25)];
+    let found = skew_findings(&b, written);
+    let line = crate::findings::messages_line(&found[0], Some(&b), &BTreeMap::new());
+    assert!(
+        line.starts_with(
+            "DRC: length group DDR spreads 0.343 mm from B (10.343 mm) to A (10 mm), \
+             needs at most 0.25 mm (rule ddr_skew) at ("
+        ),
+        "{line}"
+    );
+    assert!(!line.contains("user::"), "{line}");
 }
 
 #[test]

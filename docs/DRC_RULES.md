@@ -75,8 +75,8 @@ A `silk`, `mask`, `paste` or `courtyard` rule is board-wide: it takes no
 parts sit on: `layer == TopCopper` or `layer == BottomCopper`. A
 `matched_length` rule takes a net, class or net pattern condition but no
 layer condition: a group's skew is over every layer its members run on.
-What each one measures is under [The base rules](#the-base-rules) and, for
-`component`,
+What each one measures is under [The base rules](#the-base-rules); for a
+`component` rule, see
 [Component height and 3D body clearance](#component-height-and-3d-body-clearance).
 
 A length is a number with its unit: `0.2mm` or `0.2 mm`, `8mil`, `150um`
@@ -291,7 +291,10 @@ rule. The finding then says where its skew came from: `(group skew)`, or
 `(rule ddr_skew)` with the rule as its rule (`user::ddr_skew`), so the
 rule's severity applies. A group with no skew and no rule that covers it
 checks no spread. A rule's skew is not shown in the Length Matching tab or
-in the `set_length_group` answer yet.
+in the `set_length_group` answer yet. `rules_effective` and the rule flags
+read `max_matched_length_skew` per net, so a `net == "A"` rule shows as
+winning on A; that is not a group's skew, which a rule holds only when it
+covers every member.
 
 **Pour clearance** (#3616) is always checked and needs no rule text: a
 pour's fill against every other net's copper on its layer (tracks, arcs,
