@@ -214,6 +214,28 @@ fn an_edit_during_a_store_restore_is_kept() {
     assert!(h.s.app.document_view.error_notice.is_some(), "it is said");
 }
 
+/// The tab is closed while the restore runs: the store still writes the
+/// version, and what it wrote is recorded although nothing is open there.
+#[test]
+fn a_store_restore_whose_tab_was_closed_still_records_what_it_wrote() {
+    let mut h = history();
+    let task = click(&mut h);
+    let tab = h.s.app.document_state.active_tab;
+    let _closed = h.s.app.close_tab_parking_dirty(tab);
+    let docs = &h.s.app.document_state;
+    assert!(!docs.engines.contains_key(&h.s.sheet), "nothing is parked");
+    assert_eq!(baseline(&h.s.app, &h.s.sheet), None, "the close forgot it");
+    settle(&mut h.s.app, task);
+
+    assert_eq!(h.s.writes(), 1, "the store wrote it");
+    assert_eq!(h.s.on_disk(), h.old);
+    let recorded = baseline(&h.s.app, &h.s.sheet);
+    assert_eq!(recorded, Some(ContentHash::of(&h.old)));
+    let docs = &h.s.app.document_state;
+    assert!(!docs.engines.contains_key(&h.s.sheet), "it stays closed");
+    assert!(!h.s.is_dirty());
+}
+
 /// A second click while the restore runs starts nothing and raises no card.
 #[test]
 fn a_second_click_during_a_store_restore_does_nothing() {
