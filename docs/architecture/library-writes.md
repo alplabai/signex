@@ -110,7 +110,7 @@ documents are not affected. The card's choices run the sheet card's handlers
   conflicting primitives replaces theirs; Messages names each one replaced or
   deleted.
 - **Reload from disk** reads and parses the file on a worker
-  (`restore_job::parse_primitive`) and installs a new editor, as a History
+  (`restore_job::read_document`) and installs a new editor, as a History
   restore does, so the undo history starts empty, like a sheet's Reload
   installing a new engine. The edits are dropped only when the read succeeded
   and the editor was not edited meanwhile. No disk baseline is recorded:
