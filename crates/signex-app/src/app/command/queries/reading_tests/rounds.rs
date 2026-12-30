@@ -11,12 +11,14 @@ use crate::app::state::CaseFold;
 
 /// Three levels with none open: each file is read once, also where two
 /// sheet symbols spell one name in different case on a volume that folds it.
+/// The first spelling in path order is the one read, so the file has it: the
+/// volume the test runs on may not fold.
 #[test]
 fn a_closed_hierarchy_is_read_once_per_file() {
     let mut scene = scene(&["top.snxsch"]);
     scene.app.document_state.projects[0].case_fold = CaseFold::FOLD;
     scene.save("top.snxsch", parent("TOP", &["mid.snxsch", "MID.snxsch"]));
-    scene.save("mid.snxsch", parent("MID", &["low.snxsch"]));
+    scene.save("MID.snxsch", parent("MID", &["low.snxsch"]));
     scene.save("low.snxsch", pair("LOW"));
 
     let answer = scene.answer();
@@ -24,7 +26,7 @@ fn a_closed_hierarchy_is_read_once_per_file() {
     assert_eq!(pairs(&answer), ["LOW", "MID", "TOP"], "{answer}");
     assert_eq!(answer["unread_sheets"], json!([]), "{answer}");
     assert_eq!(answer["incomplete"], false, "{answer}");
-    assert_eq!(scene.read(), ["top.snxsch", "mid.snxsch", "low.snxsch"]);
+    assert_eq!(scene.read(), ["top.snxsch", "MID.snxsch", "low.snxsch"]);
 }
 
 #[test]
