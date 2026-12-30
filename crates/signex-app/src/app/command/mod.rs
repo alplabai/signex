@@ -46,7 +46,6 @@ mod board_graphic_operand_tests;
 mod board_graphic_operands;
 pub(crate) mod board_layers;
 mod board_operands;
-mod board_route_operands;
 #[cfg(test)]
 mod board_rule_operand_tests;
 #[cfg(test)]
@@ -261,7 +260,6 @@ mod wire_runs;
 #[cfg(test)]
 mod wire_snap_sheet_tests;
 
-pub(crate) use crate::app::core::typed_mm::mm_points;
 pub use agent_edits::edit_refusal;
 pub(crate) use agent_edits::{
     TakenBack, board_step_refusal, sheet_step_refusal, take_back_on_board, take_back_on_sheet,

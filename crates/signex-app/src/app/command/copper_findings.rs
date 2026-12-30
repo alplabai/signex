@@ -29,13 +29,11 @@ use signex_types::pcb::PcbBoard;
 
 use super::core_route::run_board;
 use super::drc_coverage;
-use super::operand_handlers::refused;
 use super::{CommandArgs, CommandOutcome, Ran};
 use crate::app::agent::{AgentMsg, CheckedEdit};
 use crate::app::core::checks::edit_checks::CheckedBoard;
 use crate::app::state::DrawnBoard;
 use crate::app::state::commands::board_route::operands::tool_refusal;
-pub(super) use crate::app::state::commands::board_then_check::checked_board;
 pub(crate) use crate::app::state::commands::board_then_check::{CheckFailure, CheckedAnswer};
 use crate::app::state::commands::board_then_check::{CheckStart, CopperCheck};
 use crate::app::state::commands::{BoardThenCheckPlan, PlanRefusal};
@@ -144,17 +142,6 @@ pub(super) fn edit_findings_of(
     }
 }
 
-/// The design rules of the board at `path`, or why they did not compile.
-pub(super) fn board_rules(
-    app: &Signex,
-    path: &Path,
-    board: &PcbBoard,
-) -> Result<DrcRules, CheckFailure> {
-    (app.board_design_rules(path, board))
-        .map(|(rules, _)| rules)
-        .map_err(|why| CheckFailure::new(CheckFailure::RULES_NOT_COMPILED, why))
-}
-
 /// A check on its worker, and what it can start from.
 struct CheckJob {
     check: CopperCheck,
@@ -178,30 +165,6 @@ impl Landed {
             found: Err(failure),
             checks: Vec::new(),
         }
-    }
-}
-
-impl CopperCheck {
-    pub(super) fn new(
-        path: &Path,
-        rules: DrcRules,
-        before: Option<PcbBoard>,
-        after: &PcbBoard,
-        copper: BTreeSet<String>,
-    ) -> Self {
-        Self {
-            path: path.to_path_buf(),
-            rules,
-            before,
-            after: after.clone(),
-            copper,
-            dry_run: false,
-        }
-    }
-
-    /// This check, of a dry run's preview when `dry_run`.
-    pub(super) fn of_dry_run(self, dry_run: bool) -> Self {
-        Self { dry_run, ..self }
     }
 }
 
@@ -265,12 +228,6 @@ pub struct CopperChecked {
     pub(crate) found: Arc<CheckResult>,
     /// The checks it ran or reused, kept for the next edit (#4139).
     pub(crate) checks: Vec<Arc<CheckedBoard>>,
-}
-
-/// The catalog id `id` of the command whose answer waits for a check, or
-/// why it is no id; asked before the edit lands.
-pub(super) fn checked_command(id: &str) -> Result<AppCommandId, Ran> {
-    AppCommandId::new(id).map_err(refused)
 }
 
 /// Run `plan` for `command` from `args`: the edit as one undo step, then the
@@ -356,24 +313,6 @@ pub(super) fn panicking_check(ticket: u64, reason: &'static str) -> Task<Message
     })
 }
 
-/// A route command's answer once its edit landed: its `check` started, or,
-/// for a check that cannot run, the answer now with the reason.
-pub(super) fn answer_route(
-    app: &mut Signex,
-    mut edit: CheckedEdit<'_>,
-    check: Result<CopperCheck, CheckFailure>,
-) -> Ran {
-    match check {
-        Ok(check) => start_check(app, edit, check),
-        Err(failure) => {
-            let found = Err(failure);
-            answer_drc(&mut edit.answer, &found);
-            drc_coverage::warn_route(&found);
-            (CommandOutcome::Answered(edit.answer), Task::none())
-        }
-    }
-}
-
 /// `answer` with what the check that landed `found`, on the board the edit
 /// left: `drc_coverage`, a route's `drc` and `drc_summary`, a move's WARN
 /// lines, and one WARN line when the check is incomplete or failed (#4141).
@@ -441,3 +380,35 @@ fn summary(count: usize) -> String {
         n => format!("DRC: {n} new findings on the new copper, listed in `drc`"),
     }
 }
+
+#[cfg(test)]
+#[path = "board_route_loop_operand_tests.rs"]
+mod loop_operand_tests;
+
+#[cfg(test)]
+#[path = "route_drc_answer_tests.rs"]
+mod drc_answer_tests;
+
+#[cfg(test)]
+#[path = "route_joined_pads_tests.rs"]
+mod joined_pads_tests;
+
+#[cfg(test)]
+#[path = "route_corner_tests.rs"]
+mod corner_tests;
+
+#[cfg(test)]
+#[path = "route_drc_coverage_tests.rs"]
+mod drc_coverage_tests;
+
+#[cfg(test)]
+#[path = "edit_check_reuse_tests.rs"]
+mod edit_check_reuse_tests;
+
+#[cfg(test)]
+#[path = "route_drc_golden.rs"]
+mod drc_golden_tests;
+
+#[cfg(test)]
+#[path = "board_then_check_tests.rs"]
+mod board_then_check_tests;

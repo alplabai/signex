@@ -3,18 +3,26 @@
 //! them and in which order, the undo step each leaves, that a refusal owes no
 //! check, and what an answer says when its check cannot run or lands late.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
 use signex_types::net_class::NetClass;
+use signex_types::object_id::{IdSource, SequentialIds};
 use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
 use super::drc_answer_tests::{open, pad, track};
 use crate::app::Signex;
+use crate::app::command::document_operands::named;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::core::call_context::CallIds;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+use crate::app::state::commands::board_then_check::{
+    AskedCopper, CheckFailure, CheckStart, CheckedAnswer, CopperAsk,
+};
+use crate::app::state::commands::{CORE_COMMANDS, CommandPlan};
 use crate::diagnostics::Capture;
 use crate::keymap::AppCommandId;
 
@@ -423,4 +431,113 @@ fn a_route_names_its_first_bad_operand() {
         let expected = format!("Interactive Routing: {why}");
         assert!(refusal.starts_with(&expected), "{expected}: {refusal}");
     }
+}
+
+/// What a command creates takes its ids from the call: a route's or a via's
+/// copper, and the track a moved footprint bends off the one on its pad.
+#[test]
+fn every_new_object_takes_its_id_from_the_call() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, path, mut cases) = opened(dir.path());
+    // Aside from its track, so the track gets a second leg.
+    let aside = at(&app, &path, "at", (3.0, 28.0));
+    *cases[6].operands.last_mut().unwrap() = aside;
+
+    for case in &cases {
+        let (_, args) = parsed(case.id, &case.operands);
+        let mut call = app.call_context(named(&app, &args));
+        call.ids = CallIds::new(SequentialIds::default());
+        let (_, handler) = (CORE_COMMANDS.iter())
+            .find(|(id, _)| *id == case.id)
+            .expect("a command of the core");
+        let plan = handler(&app.document_state, &call, &args.operands.values);
+        let Ok(CommandPlan::BoardThenCheck(plan)) = plan else {
+            panic!("{} is not planned: {plan:?}", case.id);
+        };
+
+        let commands = format!("{:?}", plan.edit.commands);
+        match plan.check.copper {
+            AskedCopper::Made { items, .. } => {
+                assert!(!items.is_empty(), "{}", case.id);
+                for item in items {
+                    let id = Uuid::parse_str(&item).expect("an id").as_u128();
+                    assert!((1..1000).contains(&id), "{}: {item}", case.id);
+                    assert!(commands.contains(&item), "{}: {commands}", case.id);
+                }
+            }
+            AskedCopper::Dragged { .. } => {
+                let first = SequentialIds::default().next_id().to_string();
+                assert!(commands.contains(&first), "{}: {commands}", case.id);
+            }
+        }
+    }
+}
+
+fn made(before: Option<PcbBoard>, preview: Option<Result<PcbBoard, String>>) -> CopperAsk {
+    CopperAsk {
+        rules: None,
+        preview,
+        copper: AskedCopper::Made {
+            items: BTreeSet::from(["an id".to_string()]),
+            before,
+        },
+    }
+}
+
+/// The check of an edit that landed reads the board as it is now; one of a
+/// dry run reads the board it would leave, and says that it is a dry run's.
+#[test]
+fn a_check_reads_the_board_after_the_edit_or_the_one_a_dry_run_would_leave() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, path, _) = opened(dir.path());
+    let docs = &app.document_state;
+    let board = docs.pcb_board(&path).unwrap().clone();
+    let mut other = board.clone();
+    other.segments.clear();
+
+    for (ask, after, dry_run) in [
+        (made(Some(other.clone()), None), &board, false),
+        (made(None, Some(Ok(other.clone()))), &other, true),
+    ] {
+        let mut answer = json!({});
+        let start = docs.copper_check(&path, ask, &mut answer);
+        let CheckStart::Run(check, CheckedAnswer::Route) = start else {
+            panic!("a check runs: {start:?}");
+        };
+        assert!(check.after == *after, "dry run: {dry_run}");
+        assert_eq!(check.dry_run, dry_run);
+        assert_eq!(check.before.is_some(), !dry_run);
+        assert_eq!(answer, json!({}), "a route's answer is as it was planned");
+    }
+}
+
+#[test]
+fn a_check_with_nothing_to_read_does_not_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path, _) = opened(dir.path());
+    let board = app.document_state.pcb_board(&path).unwrap().clone();
+    let mut answer = json!({});
+
+    let still = CopperAsk {
+        rules: None,
+        preview: None,
+        copper: AskedCopper::Dragged {
+            before: board.clone(),
+        },
+    };
+    let start = (app.document_state).copper_check(&path, still, &mut answer);
+    assert!(matches!(start, CheckStart::Nothing), "{start:?}");
+    assert_eq!(answer, json!({}), "no `dragged`");
+
+    let code = |start: CheckStart| match start {
+        CheckStart::CannotRun(failure, CheckedAnswer::Route) => failure.code,
+        other => panic!("the check cannot run: {other:?}"),
+    };
+    let refused = made(None, Some(Err("a reason".to_string())));
+    let start = (app.document_state).copper_check(&path, refused, &mut answer);
+    assert_eq!(code(start), CheckFailure::PREVIEW_NOT_APPLIED);
+
+    break_the_rules(&mut app);
+    let start = (app.document_state).copper_check(&path, made(None, None), &mut answer);
+    assert_eq!(code(start), CheckFailure::RULES_NOT_COMPILED);
 }

@@ -7,6 +7,8 @@ use signex_i18n::{MessageId, ids};
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_graphic::BoardGraphicKind;
 
+use crate::app::state::commands::board_route::route_tool::RouteTool;
+
 /// A board placement tool, in the Place menu's order, then the Graphics
 /// tools in Place ▸ Graphics order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -274,6 +276,18 @@ impl BoardPlaceTool {
             _ => None,
         }
     }
+
+    /// The route a routing tool plans; `None` for another tool.
+    pub(crate) fn route_tool(self) -> Option<RouteTool> {
+        Some(match self {
+            Self::Track => RouteTool::Track,
+            Self::QuickRoute => RouteTool::QuickRoute,
+            Self::InteractiveRouting => RouteTool::Interactive,
+            Self::DiffPairRouting => RouteTool::DiffPair,
+            Self::MultiRoute => RouteTool::MultiRoute,
+            _ => return None,
+        })
+    }
 }
 
 /// The Active Bar tooltip and armed hint of the Dimension tool of `kind`
@@ -318,5 +332,21 @@ fn dimension_texts(kind: DimensionKind) -> (MessageId, MessageId) {
             ids::PCB_BAR_DIMENSION_CENTER_MARK_TOOLTIP,
             ids::PCB_TOOL_HINT_DIMENSION_CENTER_MARK,
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_route_tool_is_one_routing_tool_of_the_same_name() {
+        let tools: Vec<(RouteTool, MessageId)> = (BoardPlaceTool::PLACE_MENU.into_iter())
+            .filter_map(|tool| Some((tool.route_tool()?, tool.name())))
+            .collect();
+        assert_eq!(tools.len(), RouteTool::ALL.len());
+        for route in RouteTool::ALL {
+            assert!(tools.contains(&(route, route.name())), "{route:?}");
+        }
     }
 }

@@ -389,7 +389,22 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         DocumentState::plan_place_aligned_dimension,
     ),
     ("place_blanket", DocumentState::plan_place_blanket),
+    (
+        "place_board_diff_pair",
+        DocumentState::plan_place_board_diff_pair,
+    ),
+    (
+        "place_board_multi_route",
+        DocumentState::plan_place_board_multi_route,
+    ),
+    (
+        "place_board_quick_route",
+        DocumentState::plan_place_board_quick_route,
+    ),
     ("place_board_room", DocumentState::plan_place_board_room),
+    ("place_board_route", DocumentState::plan_place_board_route),
+    ("place_board_track", DocumentState::plan_place_board_track),
+    ("place_board_via", DocumentState::plan_place_board_via),
     ("place_bus", DocumentState::plan_place_bus),
     ("place_compile_mask", DocumentState::plan_place_compile_mask),
     ("place_diff_pair", DocumentState::plan_place_diff_pair),

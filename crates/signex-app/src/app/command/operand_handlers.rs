@@ -16,7 +16,6 @@ use signex_engine::StepOrigin;
 use super::agent_edits as agent;
 use super::board_graphic_operands as graphic;
 use super::board_operands as board;
-use super::board_route_operands as route;
 use super::board_view_operands as board_view;
 use super::core_route::{NOT_RUN, run_route};
 use super::document_operands as doc;
@@ -328,13 +327,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("route_options", board::route_options),
     ("select_board_net", select_board_net),
     ("highlight_board_net", highlight_board_net),
-    // #2470: the routing tools and the via, net by net on a named board.
-    ("place_board_via", route::place_board_via),
-    ("place_board_track", route::place_board_track),
-    ("place_board_route", route::place_board_route),
-    ("place_board_diff_pair", route::place_board_diff_pair),
-    ("place_board_quick_route", route::place_board_quick_route),
-    ("place_board_multi_route", route::place_board_multi_route),
     // #2457, #2941, #2935: rooms on the board `document` names.
     ("create_rooms_from_sheets", rooms::create_rooms_by_operands),
     (
