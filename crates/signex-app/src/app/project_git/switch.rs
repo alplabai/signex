@@ -701,8 +701,9 @@ fn finish_branch_switch(
     // The checkout reported back: the app is no longer modal, and what
     // arrived meanwhile runs after this, in order.
     let held = app.end_checkout();
-    // A query that was reading starts again once the open documents were
-    // read again, so its answer is of one branch.
+    // A query that was reading starts again after the reads issued below, so
+    // it does not keep a sheet of the old branch. A project file that changed
+    // reopens in a later message, which this does not wait for.
     let queries = app.reads_after_checkout();
     if let SwitchSurface::ProjectTab(id) = surface
         && app.document_state.project_by_id(id).is_none()
