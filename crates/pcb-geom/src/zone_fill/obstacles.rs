@@ -238,7 +238,8 @@ impl Obstacles<'_> {
         for (footprint, pad) in pads {
             // #4416: the pour clears an unplated pad's hole (as the drill
             // file cuts it) on every layer and for every net, its own too,
-            // whatever copper the pad lists; that copper is cleared below.
+            // whatever copper the pad lists; its copper is handled below as
+            // any pad's.
             if is_unplated(pad) {
                 let hole = pad_hole_shape(footprint, pad).ok().flatten();
                 out.extend(hole.and_then(|s| self.grown(s)));

@@ -111,7 +111,7 @@ fn a_bare_slot_is_cleared_along_its_length() {
 /// as before, and a plated hole of the pour's net is joined: the pour runs
 /// over it.
 #[test]
-fn holes_with_copper_are_unchanged() {
+fn copper_of_holes_is_cleared_as_before() {
     let listed = board("TopCopper", PadType::NpThru, &["TopCopper"], 0);
     assert!(!copper_at(&listed, 5.0, 5.0));
     assert!(copper_at(&listed, 5.8, 5.0));
