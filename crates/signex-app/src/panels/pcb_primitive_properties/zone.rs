@@ -155,15 +155,14 @@ fn properties<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelM
 }
 
 /// A keepout's Keeps Out boxes (#4355): ticked for what every selected
-/// keepout keeps out, cleared where they differ. A change sets the kind on
-/// the shown set (all copper where they differ) as one undo step; clearing
-/// the last kind is refused, as a keepout must keep something out.
+/// keepout keeps out, cleared where they differ. A click sets that kind
+/// only, on each keepout's own set (#4357), as one undo step; clearing the
+/// last kind of any of them is refused, as a keepout must keep something
+/// out.
 fn keeps_out<'a>(look: Look<'a>, common: &PrimitiveCommon, f: &ZoneFacts) -> Element<'a, PanelMsg> {
     use crate::panels::keepout_kinds::KEEPOUT_KIND_LABELS;
-    use signex_types::sketch::attr::KeepoutKinds;
     use signex_types::zone_keepout::keepout_kind_flag;
     let shown = f.keepout_kinds;
-    let base = shown.unwrap_or(KeepoutKinds::ALL_COPPER);
     // No copper covers tracks, vias and both pad kinds: while it is on,
     // they show ticked and take no click, so the boxes show what is kept
     // out (review of #4355).
@@ -178,13 +177,10 @@ fn keeps_out<'a>(look: Look<'a>, common: &PrimitiveCommon, f: &ZoneFacts) -> Ele
         let checked = shown.and_then(|mut kinds| keepout_kind_flag(&mut kinds, name).map(|on| *on));
         let target = common.target.clone();
         live_checkbox(look, common, label, checked, move |on| {
-            let mut kinds = base;
-            if let Some(flag) = keepout_kind_flag(&mut kinds, name) {
-                *flag = on;
-            }
-            PcbPrimitiveMsg::KeepoutKindsPicked {
+            PcbPrimitiveMsg::KeepoutKindToggled {
                 target: target.clone(),
-                kinds,
+                name,
+                on,
             }
         })
     });

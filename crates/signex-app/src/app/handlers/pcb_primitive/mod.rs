@@ -173,8 +173,8 @@ pub(crate) enum PrimitiveEdit {
     EndCap(EndCap),
     /// Whether a drawing is filled (#4324).
     Filled(bool),
-    /// What a keepout keeps out (#4355).
-    KeepoutKinds(signex_types::sketch::attr::KeepoutKinds),
+    /// One kind a keepout keeps out, by name, on or off (#4355, #4357).
+    KeepoutKind(&'static str, bool),
     /// A string's inverted margin, mm (#4383); `None` is the default share
     /// of its height.
     InvertedMargin(Option<f64>),
@@ -293,10 +293,10 @@ fn handle_pcb_primitive(app: &mut Signex, msg: &PcbPrimitiveMsg) {
                 ids::PCB_PRIM_REMOVE_DEAD_ISLANDS,
             );
         }
-        M::KeepoutKindsPicked { target, kinds } => {
+        M::KeepoutKindToggled { target, name, on } => {
             app.apply_primitive_edit(
                 target,
-                PrimitiveEdit::KeepoutKinds(*kinds),
+                PrimitiveEdit::KeepoutKind(*name, *on),
                 ids::PCB_PRIM_KEEPOUT_KINDS,
             );
         }

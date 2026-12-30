@@ -157,20 +157,30 @@ fn traits_of(fp: &Footprint, marks: &[(Uuid, PartRoles)]) -> Traits {
     Traits { nets, roles }
 }
 
-/// The boxes of the keepouts that forbid components, on either side.
-fn component_keepouts(board: &PcbBoard) -> Vec<RectNm> {
-    let drawn: Vec<_> = board.zones.iter().filter_map(|z| z.as_keepout()).collect();
-    let sketch = board.sketch.iter().flat_map(|s| s.keepouts.iter());
-    sketch
-        .chain(&drawn)
-        .filter(|k| k.forbids.no_components)
-        .filter_map(|k| {
-            let corners: Option<Vec<PointNm>> = k
-                .boundary
-                .iter()
-                .map(|p| PointNm::from_mm(*p, "keepout").ok())
-                .collect();
-            RectNm::bounding(corners?)
+/// A keepout that forbids components: its box, and the index of the part
+/// that owns it, if one does (#4355).
+struct ComponentKeepout {
+    owner: Option<usize>,
+    area: RectNm,
+}
+
+/// The keepouts that forbid components, on either side, as the design rule
+/// check reads them (`pcb_geom::board_keepouts`): the board sketch's, the
+/// keepout zones and the parts' own.
+fn component_keepouts(board: &PcbBoard) -> Vec<ComponentKeepout> {
+    let owner_of = |id| {
+        let owner = board.keepout_owner(id)?;
+        (board.footprints.iter()).position(|fp| fp.uuid == owner.uuid)
+    };
+    (pcb_geom::board_keepouts(board).into_iter())
+        .filter(|(k, _)| k.forbids.no_components)
+        .filter_map(|(k, areas)| {
+            let areas = areas.ok()?;
+            let corners = areas.iter().flat_map(|area| area.outer.iter().copied());
+            Some(ComponentKeepout {
+                owner: owner_of(k.uuid),
+                area: RectNm::bounding(corners)?,
+            })
         })
         .collect()
 }
@@ -199,7 +209,10 @@ struct Search<'a> {
     field: &'a Field<'a>,
     weights: &'a Weights,
     sides: &'a [Side],
-    keepouts: &'a [RectNm],
+    keepouts: &'a [ComponentKeepout],
+    /// Each part's box where it stood before the run, so a part's own
+    /// keepout moves with it.
+    start: &'a [Option<RectNm>],
     grid: PackGrid,
 }
 
@@ -254,7 +267,28 @@ impl Search<'_> {
                 || self.sides[j] != self.sides[i]
                 || other.as_ref().is_none_or(|o| !overlaps(&kept, o))
         });
-        clear_of_parts && self.keepouts.iter().all(|k| !overlaps(at, k))
+        clear_of_parts
+            && (self.keepouts.iter())
+                .filter_map(|k| self.keepout_box(i, k))
+                .all(|k| !overlaps(at, &k))
+    }
+
+    /// Where keepout `k` stands while part `i` is placed. A part's own
+    /// keepout does not keep its own part out, as the check does not flag
+    /// its own body; another part's stands where that part is once it is
+    /// settled, and is not in the way before.
+    fn keepout_box(&self, i: usize, k: &ComponentKeepout) -> Option<RectNm> {
+        let Some(j) = k.owner else {
+            return Some(k.area);
+        };
+        if j == i || !self.field.settled[j] {
+            return None;
+        }
+        let shift = match (self.field.boxes[j], self.start[j]) {
+            (Some(now), Some(was)) => PointNm::new(now.min.x - was.min.x, now.min.y - was.min.y),
+            _ => PointNm::ORIGIN,
+        };
+        Some(RectNm::new(k.area.min.plus(shift), k.area.max.plus(shift)))
     }
 }
 
@@ -266,7 +300,8 @@ pub fn auto_place(board: &PcbBoard, options: &AutoPlaceOptions) -> AutoPlacePlan
     let rooms: Vec<&Room> = every.iter().copied().filter(|r| picked(r)).collect();
     let traits: Vec<Traits> = fps.iter().map(|fp| traits_of(fp, &options.marks)).collect();
     let sides: Vec<Side> = fps.iter().map(|fp| Side::of_layer(&fp.layer)).collect();
-    let mut boxes: Vec<Option<RectNm>> = fps.iter().map(placed_box).collect();
+    let start: Vec<Option<RectNm>> = fps.iter().map(placed_box).collect();
+    let mut boxes = start.clone();
     // A part's room is the deepest room of the board that holds it; a part
     // whose room is not being placed stays where it is (#2985,
     // docs/PCB_ROOMS.md).
@@ -325,6 +360,7 @@ pub fn auto_place(board: &PcbBoard, options: &AutoPlaceOptions) -> AutoPlacePlan
                         weights: &options.weights,
                         sides: &sides,
                         keepouts: &keepouts,
+                        start: &start,
                         grid,
                     };
                     search

@@ -288,7 +288,7 @@ pub(crate) fn zone_edit(edit: &PrimitiveEdit) -> Option<ZoneEdit> {
         PrimitiveEdit::ThermalRelief(on) => ZoneEdit::ThermalRelief(on),
         PrimitiveEdit::Number(F::ThermalSpokeWidth, v) => ZoneEdit::ThermalSpokeWidth(v),
         PrimitiveEdit::Number(F::ThermalAirGap, v) => ZoneEdit::ThermalAirGap(v),
-        PrimitiveEdit::KeepoutKinds(kinds) => ZoneEdit::KeepoutKinds(kinds),
+        PrimitiveEdit::KeepoutKind(name, on) => ZoneEdit::KeepoutKind { name, on },
         _ => return None,
     })
 }

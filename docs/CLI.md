@@ -3630,8 +3630,9 @@ place_board_pour_cutout document=<board> layer=<copper> corners=..
   vias and pads), `pours`, `smd_pads` (surface pads), `th_pads` (drilled
   pads), `drilling` (vias and drilled pads on every layer) and
   `components` (part bodies). Left out, the keepout keeps out all copper,
-  as before. An unknown name, an empty list, or `forbids` on another area
-  is refused.
+  as before; `routing,vias,copper,pours` is that same all copper and is
+  stored as Properties stores it, as no set (#4357). An unknown name, an
+  empty list, or `forbids` on another area is refused.
 - The answer is `{"document", "id", "kind", "layer", "net", "net_name",
   "revision", "zone"}`: `kind` is `fill`, `region`, `pour`, `keepout` or
   `pour_cutout`, and `zone` the area as stored. A keepout's answer also

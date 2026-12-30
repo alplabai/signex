@@ -126,6 +126,53 @@ fn a_keepout_takes_its_kinds_and_refuses_an_empty_set() {
     assert_eq!(region.zones[0].keepout_forbids, None);
 }
 
+/// #4357 review: ticking No Vias on a vias-only and a tracks-only keepout
+/// together sets vias on each own set and touches no other kind; clearing
+/// the last kind of one of them is refused for all.
+#[test]
+fn one_kind_ticked_on_keepouts_of_differing_sets_changes_only_that_kind() {
+    use signex_types::sketch::attr::KeepoutKinds;
+    let vias = KeepoutKinds {
+        no_vias: true,
+        ..KeepoutKinds::default()
+    };
+    let tracks = KeepoutKinds {
+        no_routing: true,
+        ..KeepoutKinds::default()
+    };
+    let mut b = with_fill(KEEPOUT_FILL);
+    b.zones[0].keepout_forbids = Some(vias);
+    let other = uuid::Uuid::from_u128(0x4357);
+    let mut second = b.zones[0].clone();
+    second.uuid = other;
+    second.keepout_forbids = Some(tracks);
+    b.zones.push(second);
+    let both = [id(ZONE_1), other];
+    let toggled = |b: &mut PcbBoard, name, on| {
+        let edit = ZoneEdit::KeepoutKind { name, on };
+        let command = zone_edit_command(b, &both, edit)?;
+        if let Some(command) = command {
+            command.apply(b).expect("applies");
+        }
+        Ok::<_, PrimitiveEditRefusal>(())
+    };
+
+    assert_eq!(toggled(&mut b, "vias", true), Ok(()));
+    assert_eq!(b.zones[0].keepout_forbids, Some(vias));
+    let tracks_and_vias = KeepoutKinds {
+        no_vias: true,
+        ..tracks
+    };
+    assert_eq!(b.zones[1].keepout_forbids, Some(tracks_and_vias));
+
+    assert_eq!(
+        toggled(&mut b, "vias", false),
+        Err(PrimitiveEditRefusal::NoKeepoutKind),
+        "the vias-only keepout would keep nothing out"
+    );
+    assert_eq!(b.zones[1].keepout_forbids, Some(tracks_and_vias));
+}
+
 #[test]
 fn a_pour_takes_a_clearance_and_minimum_width_never_below_zero() {
     let mut b = with_fill(POUR_FILL);

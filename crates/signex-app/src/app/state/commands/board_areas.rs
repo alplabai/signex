@@ -191,7 +191,9 @@ fn new_zone(
         }
         _ => why.to_string(),
     })?;
-    zone.keepout_forbids = forbids;
+    if let Some(kinds) = forbids {
+        zone.set_keepout_kinds(kinds);
+    }
     Ok(zone)
 }
 

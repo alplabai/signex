@@ -3,7 +3,7 @@
 //! width, so the joint keeps its copper when a drill wanders. One per track
 //! end, straight-sided; skipped where it would come closer than the
 //! clearance to copper of another net or meet a keepout that forbids
-//! routing. The board's teardrop rule (`board.options.teardrops`) says
+//! pours or copper, as the check reads a solid zone. The board's teardrop rule (`board.options.teardrops`) says
 //! which pads and vias take one and how wide and long it is. Rules:
 //! `docs/PCB_TOOLS.md`, "Teardrops" and "Teardrop rule".
 
@@ -72,7 +72,7 @@ pub fn teardrops<F: Fn(u32, u32) -> i64>(
             let blocked = ring_clashes(&outline, segment.net, layers, &obstacles, &clearance)
                 || keepouts
                     .iter()
-                    .any(|k| k.bars_ring(NewCopper::Route, layers, &outline));
+                    .any(|k| k.bars_ring(NewCopper::Solid, layers, &outline));
             if blocked {
                 plan.skipped += 1;
                 continue;

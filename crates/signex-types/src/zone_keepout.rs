@@ -110,6 +110,14 @@ impl Zone {
         self.keepout_forbids.unwrap_or(KeepoutKinds::ALL_COPPER)
     }
 
+    /// Sets what this zone keeps out as a keepout. All copper is what a
+    /// keepout with no set keeps out, so it is stored as no set and the
+    /// board keeps its token and bytes: the one place the command and
+    /// Properties store a set (#4355, #4357).
+    pub fn set_keepout_kinds(&mut self, kinds: KeepoutKinds) {
+        self.keepout_forbids = (kinds != KeepoutKinds::ALL_COPPER).then_some(kinds);
+    }
+
     /// Whether this keepout zone carries a set of its own, which only
     /// the keepout token (`snxpcb/1.28`) holds (#4355).
     pub fn has_keepout_kinds(&self) -> bool {

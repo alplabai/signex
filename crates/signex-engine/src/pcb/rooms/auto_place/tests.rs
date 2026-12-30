@@ -382,3 +382,56 @@ fn a_part_of_a_nested_room_not_named_stays() {
         plan.moves
     );
 }
+
+/// A top-copper keepout over the local `(x0, y0)..(x1, y1)` that forbids
+/// components.
+fn components_keepout(n: u128, rect: (f64, f64, f64, f64)) -> signex_types::pcb_sketch::PcbKeepout {
+    use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+    let (x0, y0, x1, y1) = rect;
+    signex_types::pcb_sketch::PcbKeepout {
+        uuid: id(n),
+        boundary: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            .iter()
+            .map(|&(x, y)| Point::new(x, y))
+            .collect(),
+        layers: vec![PcbLayer::Copper(CopperLayer::Top)],
+        forbids: signex_types::sketch::attr::KeepoutKinds {
+            no_components: true,
+            ..Default::default()
+        },
+    }
+}
+
+/// #4357 review: a locked part at (45, 15) owns a components keepout over
+/// its local (-10, -5)..(0, 5), board (35, 10)..(45, 20); a part on its net
+/// pulled towards it stays out of that area, as it does of a board-sketch
+/// keepout there.
+#[test]
+fn a_components_keepout_a_part_owns_keeps_the_placed_part_out() {
+    let parts = vec![
+        part(1, "U1", (5.0, 35.0), 1, "", false),
+        part(9, "U9", (45.0, 15.0), 1, "", true),
+    ];
+    let mut b = board((10.0, 10.0, 40.0, 10.0), parts);
+    b.footprints[1].keepouts = vec![components_keepout(0x70, (-10.0, -5.0, 0.0, 5.0))];
+    let (after, plan) = placed(&b, &only(Priority::Connection, 3.0));
+    assert!(plan.not_placed.is_empty(), "{:?}", plan.not_placed);
+    let at = |x, y| PointNm::from_mm(Point::new(x, y), "test keepout").expect("in range");
+    let kept = RectNm::new(at(35.0, 10.0), at(45.0, 20.0));
+    let u1 = box_of(&after, 1);
+    assert!(!overlaps(&u1, &kept), "U1 at {u1:?} is outside U9's keepout");
+}
+
+/// A part's own components keepout does not keep the part itself out, as
+/// the check does not flag its own body: one over the whole room still
+/// lets its owner in.
+#[test]
+fn a_parts_own_components_keepout_does_not_keep_it_out() {
+    let parts = vec![part(1, "U1", (5.0, 35.0), 0, "", false)];
+    let mut b = board((10.0, 10.0, 40.0, 10.0), parts);
+    // U1 at (5, 35): its local (0, -30)..(50, -10) is the room's area.
+    b.footprints[0].keepouts = vec![components_keepout(0x71, (0.0, -30.0, 50.0, -10.0))];
+    let plan = auto_place(&b, &AutoPlaceOptions::default());
+    assert!(plan.not_placed.is_empty(), "{:?}", plan.not_placed);
+    assert_eq!(plan.moves.len(), 1, "{plan:?}");
+}

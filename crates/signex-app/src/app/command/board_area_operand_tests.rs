@@ -365,6 +365,41 @@ fn place_board_keepout_with_forbids_answers_the_set_and_undoes_in_one_step() {
     assert_eq!(zone.keepout_forbids, None);
 }
 
+/// #4357 review: every kind named on the command is all copper, stored as
+/// Properties stores it, as no set: the board written from the command is
+/// byte for byte the one Properties gives, on the older token.
+#[test]
+fn forbids_naming_all_copper_writes_the_board_properties_writes() {
+    use signex_engine::pcb::primitive_edit::{ZoneEdit, zone_edit_command};
+    use signex_types::format::SnxPcb;
+    use signex_types::sketch::attr::KeepoutKinds;
+    let placed = |forbids: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, path) = app_with_board(dir.path());
+        let document = format!("document={}", path.display());
+        let operands = [document.as_str(), "layer=TopCopper", SQUARE, forbids];
+        answered(headless(&mut app, "place_board_keepout", &operands));
+        app.document_state.pcb_board(&path).expect("board").clone()
+    };
+    let by_command = placed("forbids=copper,routing,vias,pours");
+    assert_eq!(by_command.zones[0].keepout_forbids, None);
+
+    let mut by_properties = placed("forbids=vias");
+    let zone = by_properties.zones[0].uuid;
+    let edit = ZoneEdit::KeepoutKinds(KeepoutKinds::ALL_COPPER);
+    let command = zone_edit_command(&by_properties, &[zone], edit).expect("an edit");
+    command.expect("a change").apply(&mut by_properties).expect("applies");
+    by_properties.zones[0].uuid = by_command.zones[0].uuid;
+
+    let written = |board: &PcbBoard| SnxPcb::new(board.clone()).write_string().expect("write");
+    let text = written(&by_command);
+    assert_eq!(text, written(&by_properties));
+    assert!(
+        !text.contains(signex_types::format::SNXPCB_FORMAT_KEEPOUT_KINDS),
+        "no keepout token"
+    );
+}
+
 /// An empty list or an unknown kind is refused with the reason, and
 /// nothing is added.
 #[test]
