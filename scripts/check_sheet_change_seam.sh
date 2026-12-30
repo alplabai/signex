@@ -65,8 +65,8 @@ set -euo pipefail
 
 # The size of scripts/sheet-change-wrappers.txt and the `cksum` of its sorted
 # entries (#2704). Lower both when a wrapper goes; never raise or swap.
-MAX_WRAPPERS="${SHEET_CHANGE_SEAM_MAX:-9}"
-WRAPPERS_CKSUM="${SHEET_CHANGE_SEAM_CKSUM:-3410406772}"
+MAX_WRAPPERS="${SHEET_CHANGE_SEAM_MAX:-8}"
+WRAPPERS_CKSUM="${SHEET_CHANGE_SEAM_CKSUM:-296465514}"
 # The same for scripts/sheet-change-entries.txt, over `<file> <fn>`: naming an
 # operation on a line changes neither value. Never raise or swap.
 MAX_ENTRIES="${SHEET_CHANGE_SEAM_ENTRIES_MAX:-7}"

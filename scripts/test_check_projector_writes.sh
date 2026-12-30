@@ -191,6 +191,7 @@ for w in open_schematic_tab restore_loaded apply_loaded_schematic \
   attach_parked_schematic_tab sync_visible_document_from_active_tab clear_schematic_ui_state \
   apply_engine_command apply_engine_command_checked apply_engine_command_reporting \
   apply_engine_command_unrecorded apply_engine_commands apply_engine_commands_checked \
+  apply_engine_commands_reporting \
   apply_engine_undo apply_engine_redo refuse_if_active_read_only \
   after_sheet_change refuse_if_read_only_at mark_active_document_dirty; do
   run_case "wrapper_$w" fail board_view.rs "$(in_fn "self.$w();")"
