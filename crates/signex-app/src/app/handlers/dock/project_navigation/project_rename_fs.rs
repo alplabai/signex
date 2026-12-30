@@ -284,3 +284,36 @@ mod in_folder {
         take_back_closed_moves(&job, old_dir, new_dir, journalled.to_vec());
     }
 }
+
+#[cfg(test)]
+mod copied_file_tests {
+    use super::*;
+
+    /// A sheet named `.standard_sch` opens, and its copy stays behind today.
+    #[test]
+    fn the_closed_files_whose_copies_move_are_those_autosave_copies() {
+        let copied = [
+            "a.snxsch",
+            "A.SNXPCB",
+            "a.standard_pcb",
+            "a.snxsym",
+            "A.SnxFpt",
+            "a.snxprj",
+        ];
+        for name in copied {
+            assert!(is_autosaved_document(Path::new(name)), "{name}");
+        }
+        let others = [
+            "a.snxblk",
+            "a.snxout",
+            "a.snxnbk",
+            "a.snxlib",
+            "a.standard_sch",
+            "a.txt",
+            "snxsch",
+        ];
+        for name in others {
+            assert!(!is_autosaved_document(Path::new(name)), "{name}");
+        }
+    }
+}

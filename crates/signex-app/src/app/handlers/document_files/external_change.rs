@@ -661,6 +661,40 @@ fn handle_disk_reload_finished(
 }
 
 #[cfg(test)]
+mod reload_kind_tests {
+    use super::*;
+
+    #[test]
+    fn a_reload_reads_a_file_by_its_extension_in_any_letter_case() {
+        for (name, kind) in [
+            ("a.snxsch", RestoreKind::Schematic),
+            ("A.SNXPCB", RestoreKind::Pcb),
+            ("a.standard_pcb", RestoreKind::Pcb),
+            ("a.snxsym", RestoreKind::Symbol),
+            ("A.SnxFpt", RestoreKind::Footprint),
+            ("a.SNXBLK", RestoreKind::BlockDiagram),
+        ] {
+            assert_eq!(reload_kind(Path::new(name)), kind, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_reload_reads_a_file_with_no_reader_of_its_own_as_a_sheet() {
+        for name in [
+            "a.standard_sch",
+            "a.snxprj",
+            "a.snxout",
+            "a.snxnbk",
+            "a.txt",
+            "a",
+        ] {
+            let kind = reload_kind(Path::new(name));
+            assert_eq!(kind, RestoreKind::Schematic, "{name}");
+        }
+    }
+}
+
+#[cfg(test)]
 mod repair_tests {
     use super::*;
     use crate::app::handlers::menu::export::tests::app_workspace;
