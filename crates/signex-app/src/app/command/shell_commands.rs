@@ -12,7 +12,7 @@
 use super::operand_handlers::{OperandHandler, view_rotate};
 use super::{
     board_view_operands as board_view, layer_strip_operands as strip,
-    selection_filter_operands as filter,
+    selection_filter_operands as filter, start_project_operands as start_rows,
 };
 use crate::app::gerber_viewer as gerber;
 
@@ -74,5 +74,20 @@ pub(super) const SHELL_COMMANDS: &[(&str, Option<OperandHandler>)] = &[
     (
         "view_output_job_run",
         Some(crate::app::output_job::view_output_job_run),
+    ),
+    // #2696: the Start screen's project rows; #1116: an image's folder.
+    (
+        "show_project_in_folder",
+        Some(start_rows::show_project_in_folder),
+    ),
+    ("copy_project_path", Some(start_rows::copy_project_path)),
+    (
+        "remove_recent_project",
+        Some(start_rows::remove_recent_project),
+    ),
+    ("locate_project", Some(start_rows::locate_project)),
+    (
+        "show_image_in_folder",
+        Some(super::image_operands::show_image_in_folder),
     ),
 ];

@@ -45,7 +45,6 @@ compile_project
 compile_rich_note
 copy
 copy_attributes_or_add_vertex
-copy_project_path
 copy_stock_to_library
 create_module
 create_rooms_from_sheets
@@ -104,7 +103,6 @@ list_diff_pairs
 list_image_assets
 list_snippets
 list_templates
-locate_project
 mark_notebook_attachment_valid
 mirror_x
 mirror_y
@@ -209,7 +207,6 @@ regenerate_block_diagram
 relink_image
 remove_from_union
 remove_last_vertex
-remove_recent_project
 render_view
 repour_all
 repour_selected
@@ -260,8 +257,6 @@ set_part_text
 set_sheet_variable
 set_symbol_parameter
 show_drc_violation
-show_image_in_folder
-show_project_in_folder
 smart_paste
 snap_board_origin_to_corner
 stop_output_job

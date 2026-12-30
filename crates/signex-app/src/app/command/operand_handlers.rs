@@ -41,7 +41,6 @@ use super::rich_note_operands as rich_note;
 use super::sheet_sync_operands as sheet_sync;
 use super::shell_commands::SHELL_COMMANDS;
 use super::smart_paste_operands as smart_paste;
-use super::start_project_operands as start_rows;
 use super::{CommandArgs, CommandOutcome, enablement};
 use crate::app::block_diagram as diagram;
 use crate::app::board_output as output;
@@ -124,13 +123,9 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("save_snippet", snippet::save_snippet),
     ("place_snippet", snippet::place_snippet),
     ("import_graphics", extras::import_graphics),
-    // #1116: an image as a project asset, its fields, Relink and its folder.
+    // #1116: an image as a project asset, its fields and Relink.
     ("place_graphic", super::image_operands::place_graphic),
     ("relink_image", super::image_operands::relink_image),
-    (
-        "show_image_in_folder",
-        super::image_operands::show_image_in_folder,
-    ),
     // #2665: the Smart Paste dialog's choices, placed at once.
     ("smart_paste", smart_paste::smart_paste),
     ("place_component", part::place_component),
@@ -260,11 +255,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("library_remove_row", lib_rows::library_remove_row),
     ("library_set_state", lib_rows::library_set_state),
     ("library_set_part", lib_rows::library_set_part),
-    // #2696: the Start screen project row actions (mockup row 3).
-    ("show_project_in_folder", start_rows::show_project_in_folder),
-    ("copy_project_path", start_rows::copy_project_path),
-    ("remove_recent_project", start_rows::remove_recent_project),
-    ("locate_project", start_rows::locate_project),
     ("show_drc_violation", board::show_drc_violation),
     // #2939: each part's height and where it came from.
     ("query_part_heights", part_heights::query_part_heights),
