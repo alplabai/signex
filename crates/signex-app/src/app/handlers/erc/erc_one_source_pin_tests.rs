@@ -1779,6 +1779,76 @@ fn an_edit_on_a_net_leaves_that_nets_findings_on_another_projects_closed_page() 
     );
 }
 
+/// #4370 re-review: a closed child of P's root that is not a declared page
+/// is assembled by P's check, so a stale finding cached there on a net the
+/// edit changed is rechecked: the fresh run finds none, so it goes.
+#[test]
+fn a_stale_finding_on_an_undeclared_closed_child_is_rechecked() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().to_string_lossy().into_owned();
+    let mut app = app_workspace(&root, &["a.snxsch", "b.snxsch"]);
+    app.ui_state.first_run_tour_open = false;
+    let child = dir.path().join("child.snxsch");
+    let text = SnxSchematic::new(sheet_of(&[])).write_string();
+    std::fs::write(&child, text.expect("serialize")).expect("write child");
+    let kept = wire((0.0, 50.0), (10.0, 50.0));
+    let spare = wire((100.0, 0.0), (110.0, 0.0));
+    let other = wire((20.0, 80.0), (30.0, 80.0));
+    let mut a_sheet = sheet_of(&[&kept, &spare]);
+    a_sheet.child_sheets.push(ChildSheet {
+        uuid: Uuid::now_v7(),
+        name: "child".into(),
+        filename: "child.snxsch".into(),
+        position: Point::new(200.0, 200.0),
+        size: (20.0, 20.0),
+        stroke_width: 0.0,
+        fill: FillType::None,
+        stroke_color: None,
+        fill_color: None,
+        fields_autoplaced: false,
+        pins: Vec::new(),
+        instances: Vec::new(),
+        library_sheet: None,
+    });
+    let (a, b) = (dir.path().join("a.snxsch"), dir.path().join("b.snxsch"));
+    app.open_schematic_tab(a.clone(), "a".into(), a_sheet);
+    app.open_schematic_tab(b.clone(), "b".into(), sheet_of(&[&other]));
+    let mut rig = Rig {
+        _dir: dir,
+        app,
+        a,
+        b,
+        kept: kept.uuid,
+        spare: spare.uuid,
+        other: other.uuid,
+    };
+    rig.select_tab(rig.a.clone());
+    run_erc(&mut rig.app);
+    let mut stale = (rig.filed(&rig.a).first().cloned()).expect("a finding to copy");
+    stale.net = Some(signex_erc::NetFinding {
+        name: "GND".into(),
+        pins: Vec::new(),
+    });
+    (rig.app.document_state.erc.violations_by_path).insert(child.clone(), vec![stale]);
+    rig.live_on();
+
+    let drawn = draw_loose_wire(&mut rig, 300.0);
+    let label = Label::new("GND", drawn.start, LabelType::Net);
+    let command = signex_engine::Command::PlaceLabel { label };
+    assert!(
+        rig.app.apply_engine_command(command, true, true),
+        "labelled"
+    );
+    let _ = rig.app.update(Message::Ui(UiMsg::Noop));
+    rig.live_check();
+
+    let on_gnd = |v: &Violation| v.net.as_ref().is_some_and(|n| n.name == "GND");
+    assert!(
+        !rig.filed(&child).iter().any(on_gnd),
+        "the stale GND finding on the closed child was rechecked"
+    );
+}
+
 /// Select the main ERC panel's row of `wire` on `a`, as a click on it does.
 /// Its index.
 fn select_row_of(rig: &mut Rig, wire: Uuid) -> usize {

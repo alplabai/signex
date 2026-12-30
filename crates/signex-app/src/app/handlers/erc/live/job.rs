@@ -36,8 +36,9 @@ pub struct LiveErcOutcome {
     pub scopes: HashMap<PathBuf, EditScope>,
     /// The names of every changed net, for the sheets the edit did not change.
     pub changed_names: BTreeSet<String>,
-    /// The pages of the projects this check ran on and every sheet it
-    /// filed: the only sheets not open that the changed names reach.
+    /// The pages of the projects this check ran on, every sheet its runs
+    /// assembled and every sheet it filed: the only sheets not open that
+    /// the changed names reach.
     pub checked: BTreeSet<PathBuf>,
     /// Each open sheet as this check read it: the next baseline.
     pub read: HashMap<PathBuf, Arc<SchematicSheet>>,
@@ -89,6 +90,11 @@ pub(super) fn run_live_erc_job(inputs: LiveErcInputs) -> LiveErcOutcome {
         checked.extend(run.pages.iter().cloned());
         let judged: Vec<PathBuf> = run.tab_paths.clone();
         let (outcome, _net_waived) = run_erc_check_job(run, None);
+        // Every sheet the run assembled, closed children that are not
+        // declared pages included, and every sheet it filed. A loose
+        // sheet's run that reaches another project's closed page rescopes
+        // that page under the loose sheet's rules.
+        checked.extend(outcome.covered.iter().cloned());
         checked.extend(outcome.by_path.keys().cloned());
         for (path, found) in outcome.by_path {
             // A sheet's findings are its own check's; a page another check
