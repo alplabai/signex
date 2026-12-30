@@ -6,7 +6,7 @@
 //! asks the library store under the claim's stamp, or under a library's own
 //! where there is no claim.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
@@ -16,6 +16,7 @@ use crate::app::Signex;
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::handlers::document_files::UnboundSave;
 use crate::app::root_binding::folder_key;
+use crate::app::state::scope::rebase_under;
 use crate::library::access::LibraryAsker;
 use crate::library::writes::WritePermit;
 
@@ -164,14 +165,9 @@ fn admit_into_project_folder(
     }
 }
 
-/// The key a file at `path` in the open project of `dir` is admitted under.
+/// The key a file at `path`, which `project_owning` found in the open project
+/// of `dir`, is admitted under. `dir` is spelled as given: a library opened
+/// under another case, or through a `..`, is still in the bound folder.
 pub(crate) fn key_in_project(dir: &Path, path: &Path) -> Option<StoreKey> {
-    folder_key(&spelled_below(dir, path))
-}
-
-/// `path`, which lies under `dir`, with `dir` spelled as given: a library
-/// opened under another case is still in the bound folder.
-fn spelled_below(dir: &Path, path: &Path) -> PathBuf {
-    let below = path.components().skip(dir.components().count());
-    dir.components().chain(below).collect()
+    folder_key(&rebase_under(path, dir, dir))
 }
