@@ -975,7 +975,8 @@ fn a_landed_switch_that_changed_files_makes_earlier_reads_stale() {
 /// B's folder holds it and lists it, and the tab is in B.
 #[test]
 fn a_failed_rollback_marks_every_project_listing_the_lost_board() {
-    let root = std::env::temp_dir().join(format!("signex-switch-{}", uuid::Uuid::now_v7()));
+    let tmp = tempfile::tempdir().expect("a temporary folder");
+    let root = tmp.path().to_path_buf();
     let mut app = app_workspace(&root.join("a").to_string_lossy(), &["a.snxsch"]);
     app.document_state.projects[0].data.pcb_file = Some("../b/board.snxpcb".into());
     let a = app.document_state.projects[0].id;

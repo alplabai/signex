@@ -165,9 +165,9 @@ fn a_stale_ticket_when_the_request_runs_is_a_deny_line() {
 
 /// #4338: an allowed request whose board moved to another project while
 /// the person was asked (its tab left project B) is refused; the refusal is
-/// a deny line, as a stale ticket's is.
+/// a `consent-stale` deny line, since the ticket was opened on project B.
 #[test]
-fn an_answer_whose_board_moved_project_is_a_deny_line() {
+fn an_answer_whose_board_moved_project_is_a_stale_consent_line() {
     let mut f = manual();
     let dir = f.dir.path().to_path_buf();
     let (board, _first, b) = board_in_two_projects(&mut f.app, &dir);
@@ -185,7 +185,7 @@ fn an_answer_whose_board_moved_project_is_a_deny_line() {
     f.driver.settle(&mut f.app, task).unwrap();
 
     assert!(
-        holds(&f, "add_board_graphic", "deny", "default-deny"),
+        holds(&f, "add_board_graphic", "deny", "consent-stale"),
         "{:?}",
         f.decisions()
     );

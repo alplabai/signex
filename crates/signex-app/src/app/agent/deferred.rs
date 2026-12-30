@@ -656,7 +656,7 @@ fn run_after_approval(
         // tab closed or opened meanwhile can move it. The request then runs
         // nowhere; the agent asks again.
         Ok(_) if project_moved(app, &args, project.as_deref()) => {
-            let rule = RuleId::DefaultDeny;
+            let rule = RuleId::ConsentStale;
             journal_answered_denial(app, ticket, &origin, (&command, &args), rule);
             Some(PROJECT_MOVED.to_string())
         }
