@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use super::DocumentState;
-use crate::app::TabKind;
+use super::document_kinds::document_kind_shown;
 use crate::app::restore_job::EditStamp;
 use crate::persist::ContentHash;
 
@@ -47,14 +47,7 @@ impl DocumentState {
         };
         let Some(index) = self.tabs.iter().position(|tab| {
             tab.path == path
-                && matches!(
-                    tab.kind,
-                    TabKind::Schematic
-                        | TabKind::Pcb
-                        | TabKind::BlockDiagram(_)
-                        | TabKind::SymbolEditor(_)
-                        | TabKind::FootprintEditor(_)
-                )
+                && document_kind_shown(&tab.kind).is_some_and(|kind| kind.reloads(&tab.kind))
         }) else {
             return DiskReloadEnd::NotOpen;
         };

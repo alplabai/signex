@@ -40,6 +40,8 @@ mod git_summary_tests;
 #[cfg(test)]
 mod git_tests;
 mod history;
+#[cfg(test)]
+pub(crate) use history::restore_kind_of;
 mod instance_note;
 #[cfg(test)]
 mod lfs_skipped_tests;
