@@ -144,7 +144,6 @@ pub fn run(
         limits: options.limits,
     };
     let run_id = uuid::Uuid::now_v7().to_string();
-    let commands = InstalledCommands::built_in()?;
 
     // The hold lives to the end of the run, however it ends.
     match place(options.route, &project)? {
@@ -168,11 +167,10 @@ pub fn run(
             // are recorded there.
             let connection = Connection::to(&*lease, &app)?;
             let mut attached = Attached::new(connection, "signex-cli", policy, run_id, &project)?;
+            let commands = InstalledCommands::built_in()?;
             drive(&mut attached, &commands, &options, input, out)
         }
-        Placement::Headless(_hold) => {
-            run_headless(project, policy, run_id, &commands, &options, input, out)
-        }
+        Placement::Headless(_hold) => run_headless(project, policy, run_id, &options, input, out),
     }
 }
 
@@ -180,11 +178,11 @@ fn run_headless(
     project: PathBuf,
     policy: Policy,
     run_id: String,
-    commands: &InstalledCommands,
     options: &RunOptions,
     input: &mut impl BufRead,
     out: &mut impl Write,
 ) -> Result<RunReport, String> {
+    let commands = InstalledCommands::built_in()?;
     if let Err(error) = diagnostics::init_logging() {
         eprintln!("[signex-cli] logging was already set up: {error:#}");
     }
@@ -223,7 +221,7 @@ fn run_headless(
     // The session ends whether or not the drive did: its journals get their
     // end entry and the unsaved documents are named, then the drive's error
     // is the run's error.
-    let driven = drive(&mut session, commands, options, input, out);
+    let driven = drive(&mut session, &commands, options, input, out);
     let finished = session.finish();
     let mut report = match driven {
         Ok(report) => report,
