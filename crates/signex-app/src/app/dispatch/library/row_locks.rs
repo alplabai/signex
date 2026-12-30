@@ -156,12 +156,23 @@ fn open_locked_row(app: &mut Signex, address: EditorAddress) -> Task<Message> {
         return Task::none();
     }
     app.library.mounts.keep_open(&at);
-    let taker = app.as_taker(Held::new(at, &address, app.command_subject()));
+    let held = Held::new(at, &address, app.command_subject());
+    let turn = app.library.database.locks.next_turn(&held);
     open_task(RowOpen {
         address,
-        taker,
+        taker: app.as_taker(held),
         library,
+        turn,
     })
+}
+
+/// Give each lock up on the pool, once the jobs before it on its row are over.
+fn release_all(app: &mut Signex, released: Vec<Held>) -> Task<Message> {
+    let released = released.into_iter().map(|held| {
+        let turn = app.library.database.locks.next_turn(&held);
+        (app.as_taker(held), turn)
+    });
+    release::release_task(released.collect())
 }
 
 fn list_row_locks_after_refresh(app: &mut Signex, path: &std::path::Path) -> Task<Message> {
@@ -198,7 +209,7 @@ fn give_up(app: &mut Signex, lock: OpenLock) -> Task<Message> {
         return Task::none();
     };
     app.library.mounts.keep_open(held.at());
-    release::release_task(vec![app.as_taker(held)])
+    release_all(app, vec![held])
 }
 
 fn keep_or_give_up(
@@ -325,8 +336,7 @@ fn sync_row_edit_locks(app: &mut Signex) -> Task<Message> {
     if released.is_empty() {
         return Task::none();
     }
-    let released = released.into_iter().map(|held| app.as_taker(held));
-    release::release_task(released.collect())
+    release_all(app, released)
 }
 
 fn release_row_locks_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {

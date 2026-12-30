@@ -30,6 +30,10 @@ impl std::fmt::Debug for OpenAt {
 }
 
 impl OpenAt {
+    pub(crate) fn key(&self) -> &StoreKey {
+        &self.key
+    }
+
     /// The access of `asker` to the edit locks of the library.
     pub(crate) fn locks(&self, asker: &LibraryAsker<'_>) -> LibraryAccess {
         self.access(asker.row_lock_stamp(&self.key))

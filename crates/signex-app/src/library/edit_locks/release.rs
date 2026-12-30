@@ -10,17 +10,23 @@ use iced::Task;
 use super::{RowLockMsg, TakerAccess};
 use crate::app::Message;
 use crate::library::messages::LibraryMessage;
+use crate::library::writes::Turn;
 
 /// How long quit waits for the releases.
 const QUIT_RELEASE_WAIT: Duration = Duration::from_secs(5);
 
-/// Release each lock on the blocking pool, one task per lock.
-pub(crate) fn release_task(released: Vec<TakerAccess>) -> Task<Message> {
-    Task::batch(released.into_iter().map(|taker| {
+/// Release each lock on the blocking pool, one task per lock, each in its
+/// place in the order of its row ([`super::EditLocks::next_turn`]).
+pub(crate) fn release_task(released: Vec<(TakerAccess, Turn)>) -> Task<Message> {
+    Task::batch(released.into_iter().map(|(taker, turn)| {
         let held = taker.held.clone();
         Task::perform(
             async move {
-                crate::io_ports::worker::run_job(move || taker.release())
+                let release = move || {
+                    turn.wait();
+                    taker.release()
+                };
+                crate::io_ports::worker::run_job(release)
                     .await
                     .and_then(|result| result.map_err(|error| error.to_string()))
             },

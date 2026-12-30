@@ -9,6 +9,7 @@ use crate::app::Message;
 use crate::library::access::LibraryAccess;
 use crate::library::messages::LibraryMessage;
 use crate::library::state::EditorAddress;
+use crate::library::writes::Turn;
 
 /// What taking the lock came to.
 #[derive(Debug, Clone)]
@@ -28,6 +29,8 @@ pub(crate) struct RowOpen {
     pub address: EditorAddress,
     pub taker: TakerAccess,
     pub library: LibraryAccess,
+    /// Its place behind a release of the row still on its way.
+    pub turn: Turn,
 }
 
 fn take(taker: &TakerAccess) -> OpenLock {
@@ -48,7 +51,9 @@ fn open_blocking(open: &RowOpen) -> OpenedRow {
         address,
         taker,
         library,
+        turn,
     } = open;
+    turn.wait();
     let mut lock = take(taker);
     let row = library
         .read_row(&address.table, address.row_id)

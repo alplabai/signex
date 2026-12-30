@@ -285,6 +285,58 @@ fn a_row_read_after_its_library_closed_opens_nothing_and_gives_its_lock_up() {
     assert_eq!(Arc::strong_count(&f.server), 1, "the store let it go");
 }
 
+/// The row's editor closes and the row is opened again, by the same user's
+/// agent or by the person, before the release has run.
+fn open_again_before_the_release_ran(by_agent: bool) {
+    let mut f = fixture(Policy::default());
+    let address = f.address();
+    f.open(&address);
+    let releasing = f.app.update(Message::Library(LibraryMessage::EditorEvent {
+        library_path: address.library_path.clone(),
+        table: address.table.clone(),
+        row_id: address.row_id,
+        msg: EditorMsg::CloseEditor,
+    }));
+    assert!(!f.tab_is_open(&address), "closed, its lock still held");
+    assert!(f.holds(&address));
+
+    let opening = if by_agent {
+        f.app.with_origin(Origin::agent(None), |app| {
+            app.open_locked_row(address.clone())
+        })
+    } else {
+        f.app.open_locked_row(address.clone())
+    };
+    let opening = std::thread::spawn(move || outputs(opening));
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!opening.is_finished(), "it waits for the release");
+
+    run_task(&mut f.app, releasing);
+    for message in opening.join().expect("the row opens") {
+        drop(f.app.update(message));
+    }
+
+    assert!(f.tab_is_open(&address));
+    assert!(f.app.library.database.locks.is_held(&address));
+    assert!(f.holds(&address), "the new editor's lock is not given up");
+    let traffic = f.log.lock_traffic();
+    let (last_release, last_take) = (
+        traffic.iter().rposition(|l| deletes_lock(l)),
+        traffic.iter().rposition(|l| posts_lock(l)),
+    );
+    assert!(last_release < last_take, "{traffic:?}");
+}
+
+#[test]
+fn a_row_an_agent_opens_while_the_persons_lock_is_given_up_gets_its_lock() {
+    open_again_before_the_release_ran(true);
+}
+
+#[test]
+fn a_row_opened_again_while_its_lock_is_given_up_keeps_the_new_lock() {
+    open_again_before_the_release_ran(false);
+}
+
 #[test]
 fn the_final_save_releases_the_lock_in_the_same_request() {
     let mut f = fixture(Policy::default());

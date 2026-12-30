@@ -35,14 +35,16 @@ pub mod tick;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use signex_commands::admission::Subject;
+use signex_io::StoreKey;
 use signex_library::LibraryError;
 use signex_library::ports::{HeldRow, LockAsk, RowAt};
 
 use crate::library::access::{LibraryAccess, OpenAt};
 use crate::library::state::EditorAddress;
-use crate::library::writes::row_label;
+use crate::library::writes::{Turn, WriteGate, row_label};
 
 pub use marks::RowHolders;
 pub use messages::{OpenedRow, RowLockMsg};
@@ -141,6 +143,8 @@ pub struct EditLocks {
     marks: HashMap<PathBuf, RowHolders>,
     /// The newest list asked for per library; an older reply is dropped.
     lists_asked: HashMap<PathBuf, u64>,
+    /// The order of the opens and releases under way, per row.
+    order: HashMap<(StoreKey, RowAt), Arc<WriteGate>>,
 }
 
 #[derive(Debug)]
@@ -204,6 +208,15 @@ impl EditLocks {
 
     pub fn is_held(&self, address: &EditorAddress) -> bool {
         self.held.contains_key(address)
+    }
+
+    /// The next place in the order of the row of `held`. A row opened again
+    /// while its last lock is still being given up takes the lock once that is
+    /// over, whoever held it.
+    pub(crate) fn next_turn(&mut self, held: &Held) -> Turn {
+        self.order.retain(|_, gate| gate.pending() > 0);
+        let row = (held.at.key().clone(), held.row.clone());
+        WriteGate::lock_turn(self.order.entry(row).or_default())
     }
 
     /// Start opening `address`; `false` when an open of it is already running.
