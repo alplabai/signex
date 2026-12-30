@@ -26,13 +26,32 @@ pub fn lexically_normalize(path: &Path) -> PathBuf {
     out
 }
 
-/// The project-local reading of a declared library path: `declared` as
-/// stored, read against the project's folder `dir` (an absolute one stands
-/// alone) and normalized, as `ProjectData::resolve_library_path` joins a
-/// project-local entry (a shared or global one is used as stored). Shared by
+/// The reading of a declared library path: `declared` as stored, read
+/// against the project's folder `dir` (an absolute one stands alone) and
+/// normalized, as `ProjectData::resolve_library_path` joins an entry of any
+/// kind (#4217). One [`rooted_elsewhere`] is kept as stored. Shared by
 /// `document_info`'s answer and the CLI's attached-run scrub.
 pub fn resolve_declared(dir: &Path, declared: &Path) -> PathBuf {
+    if rooted_elsewhere(declared) {
+        return declared.to_path_buf();
+    }
     lexically_normalize(&dir.join(declared))
+}
+
+/// Whether `path` is rooted on another system but not here: a drive start
+/// (`C:\`, `C:/`) or a share start (`\\server`) on macOS or Linux, a root
+/// with no drive (`/home`) on Windows. It names no file here, so a reader
+/// keeps it as stored rather than reading it against a folder (#4217).
+pub fn rooted_elsewhere(path: &Path) -> bool {
+    if path.is_absolute() {
+        return false;
+    }
+    let text = path.to_string_lossy();
+    let drive = matches!(
+        text.as_bytes(),
+        [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic()
+    );
+    path.has_root() || drive || text.starts_with("\\\\")
 }
 
 /// [`lexically_normalize`] that drops a `..` standing directly on a root or
@@ -89,6 +108,30 @@ mod tests {
         assert_eq!(
             lexically_normalize(Path::new("../x.snxsch")),
             PathBuf::from("../x.snxsch")
+        );
+    }
+
+    /// #4217: a path rooted on another system is kept as stored; a plain
+    /// relative one is read against the folder, and an absolute one here
+    /// stands alone.
+    #[test]
+    fn a_path_rooted_on_another_system_is_kept_as_stored() {
+        let foreign = if cfg!(windows) {
+            "/home/a/L.snxlib"
+        } else {
+            "C:\\Libs\\L.snxlib"
+        };
+        assert!(rooted_elsewhere(Path::new(foreign)));
+        let dir = std::env::temp_dir();
+        assert_eq!(
+            resolve_declared(&dir, Path::new(foreign)),
+            PathBuf::from(foreign)
+        );
+        assert!(!rooted_elsewhere(Path::new("libs/L.snxlib")));
+        assert!(!rooted_elsewhere(&dir));
+        assert_eq!(
+            resolve_declared(&dir, Path::new("libs/L.snxlib")),
+            dir.join("libs").join("L.snxlib")
         );
     }
 }

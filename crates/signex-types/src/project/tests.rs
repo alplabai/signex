@@ -252,6 +252,44 @@ fn resolve_library_path_keeps_absolute_for_shared() {
     );
 }
 
+/// #4217: a relative shared or global entry (a file edited by hand) is read
+/// against the folder of the project file that names it, never the working
+/// folder the process was started from; an absolute one stands alone. The
+/// project sits in a temporary folder, not the test's working folder.
+#[test]
+fn a_relative_shared_or_global_library_resolves_against_the_project_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("P.snxprj");
+    let absolute = folder.path().join("elsewhere").join("A.snxlib");
+    let text = serde_json::json!({
+        "name": "P", "dir": "", "schematic_root": "P.snxsch", "pcb_file": null,
+        "sheets": [{"name": "P", "filename": "P.snxsch"}],
+        "libraries": [
+            {"path": "../common/Power.snxlib", "kind": "shared"},
+            {"path": "libs/G.snxlib", "kind": "global"},
+            {"path": absolute, "kind": "shared"},
+        ],
+    });
+    std::fs::write(&path, text.to_string()).unwrap();
+    let data = parse_project(&path).expect("loads");
+    let resolved: Vec<PathBuf> = (data.libraries.iter())
+        .map(|entry| data.resolve_library_path(entry))
+        .collect();
+    assert_eq!(
+        resolved,
+        [
+            folder.path().join("../common/Power.snxlib"),
+            folder.path().join("libs/G.snxlib"),
+            absolute,
+        ]
+    );
+    // The file keeps the entries as written.
+    assert_eq!(
+        data.libraries[0].path,
+        PathBuf::from("../common/Power.snxlib")
+    );
+}
+
 /// A project file as a build before #4049 wrote it: `dir` holds the folder
 /// it was saved from, here another machine's.
 const SAVED_WITH_A_PATH: &str = r#"{"name":"P","dir":"/home/alice/work/P","schematic_root":"P.snxsch","pcb_file":null,"sheets":[{"name":"P","filename":"P.snxsch"}],"libraries":[{"path":"libs/L.snxlib","kind":"project_local"}]}"#;
