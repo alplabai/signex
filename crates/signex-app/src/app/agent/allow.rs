@@ -928,6 +928,82 @@ mod tests {
         }
     }
 
+    /// #2326: what the channel says of the commands the shell registers, each
+    /// refusal in its exact words. The ids it takes are pinned with the rest
+    /// of the channel's list above.
+    #[test]
+    fn the_channel_answers_the_shells_commands_as_before() {
+        let taken: &[&str] = &[
+            "highlight_layer",
+            "set_object_transparency",
+            "show_used_layers_only",
+            "notebook_view",
+            "set_dock_panel",
+            "hide_layer",
+            "hide_layer_group",
+            "show_layer_group",
+            "show_layer_set",
+            "save_layer_set",
+            "set_layer_visible",
+            "set_active_layer",
+            "set_object_visible",
+            "view_rotate",
+            "show_drc_violation",
+            "filter_drc_results",
+            "route_options",
+        ];
+        let no_document: &[&str] = &[
+            "set_selection_filters",
+            "apply_selection_filter_preset",
+            "select_gerber_object",
+            "flip_gerber_view",
+            "show_gerber_drills_on_top",
+            "highlight_gerber_net",
+            "show_gerber_open_menu",
+            "measure_gerber",
+            "show_image_in_folder",
+            "open_rich_note_link",
+            "select_board_net",
+            "highlight_board_net",
+            "select_all",
+            "unselect_all",
+            "cancel_rich_note_edit",
+            "wrap_rich_note_selection",
+        ];
+        let file_path: &[&str] = &[
+            "open_gerber_viewer",
+            "compare_gerber_with_board",
+            "view_output_job_run",
+            "show_project_in_folder",
+            "copy_project_path",
+            "remove_recent_project",
+            "locate_project",
+        ];
+        let own_config: &[&str] = &["delete_layer_set", "set_layer_tab_names"];
+        let refused = [
+            (
+                no_document,
+                "does not name a document, so it is not on the agent channel",
+            ),
+            (
+                file_path,
+                "takes a file path; the agent channel does not read or write a path it names",
+            ),
+            (
+                own_config,
+                "writes the person's own config, shared by all their projects, so it is not on the agent channel",
+            ),
+        ];
+        for name in taken {
+            assert_eq!(refusal(&id(name)), None, "{name}");
+        }
+        for (names, why) in refused {
+            for name in names {
+                assert_eq!(refusal(&id(name)), Some(format!("`{name}` {why}")));
+            }
+        }
+    }
+
     /// #2326: a command an agent can run, headless or on the channel, answers
     /// with a type `describe` serves the schema of, or is on the shrink-only
     /// `scripts/untyped-replies.txt`.

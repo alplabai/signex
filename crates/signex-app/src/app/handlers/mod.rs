@@ -103,6 +103,8 @@ pub(crate) mod pcb_drc_bodies;
 mod pcb_drc_check;
 #[cfg(test)]
 mod pcb_drc_edge_gap_tests;
+#[cfg(test)]
+mod pcb_drc_filter_command_tests;
 pub(crate) mod pcb_drc_fix;
 #[cfg(test)]
 mod pcb_drc_length_tests;
