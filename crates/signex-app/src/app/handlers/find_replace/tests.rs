@@ -6,6 +6,7 @@ use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::current_placement::{
     PLACEMENT_A, PLACEMENT_B, placed_twice_on_disk,
 };
+use crate::app::state::commands::replace_text::SheetReplace;
 use crate::find_replace::{FindMatch, FindReplaceMsg, FindScope, ProjectScan, ReplacePrep};
 use std::path::{Path, PathBuf};
 
@@ -561,7 +562,12 @@ fn a_shown_result_whose_rewrite_is_a_no_op_is_not_reported_as_changed() {
         .expect("a job");
     let listed = job.matches[0].sheet.clone().expect("a project hit");
 
-    let (commands, hits, left_alone, _locked) = super::project_replace::live_replacement(
+    let SheetReplace {
+        commands,
+        replaced: hits,
+        left_alone,
+        ..
+    } = super::project_replace::live_replacement(
         &app.document_state.engines[&top],
         &job,
         &prep,
