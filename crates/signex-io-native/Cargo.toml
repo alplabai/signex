@@ -43,6 +43,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 getrandom = "0.4"
+# Two names of one recovery copy are told apart from two copies
+# (`recovery_store`). At signex-app's version, whose code it was.
+same-file = "1"
 
 # The runtime folder and the locks of `ProjectLease`: the user's id and temp
 # folder, link-safe opens and the liveness probes.

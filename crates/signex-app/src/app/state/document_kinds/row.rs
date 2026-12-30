@@ -196,8 +196,8 @@ impl RecoveryCopies for RowKind {
         app.document_state.is_row_unsaved(path)
     }
 
-    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         let bytes = app.row_autosave_bytes(path)?;
-        app.autosave_bytes_task(dir, path, bytes)
+        app.autosave_bytes_task(path, bytes)
     }
 }
