@@ -108,7 +108,7 @@ fn open_refusing(root: &Path) -> (LibraryState, Uuid, Arc<Mutex<Vec<&'static str
 #[test]
 fn a_write_that_fails_still_tells_what_no_commit_holds() {
     let _ = crate::diagnostics::init_logging();
-    let root = PathBuf::from("/tmp/port-write/Lib.snxlib");
+    let root = std::env::temp_dir().join("port-write.snxlib");
     let (mut state, library_id, _) = open_refusing(&root);
     let row_id = RowId::new();
     let kind = WriteKind::RowDeleted {
@@ -178,7 +178,7 @@ fn loose_symbol_with_a_picture(dir: &Path) -> (PathBuf, Uuid) {
 fn a_symbol_whose_pictures_are_not_stored_is_not_sent() {
     let dir = tempfile::tempdir().unwrap();
     let (file, symbol) = loose_symbol_with_a_picture(dir.path());
-    let root = PathBuf::from("/tmp/port-write-pictures/Lib.snxlib");
+    let root = std::env::temp_dir().join("port-write-pictures.snxlib");
     let (state, _, asked) = open_refusing(&root);
     let library = WritePermit::for_tests(&state, &root)
         .library

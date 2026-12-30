@@ -382,7 +382,10 @@ fn a_part_that_landed_is_not_refused_when_its_revision_cannot_be_read() {
     };
     let mut state = LibraryState::default();
     state
-        .mount_stub(Path::new("/tmp/lands/Lib.snxlib"), Box::new(adapter))
+        .mount_stub(
+            &std::env::temp_dir().join("lands.snxlib"),
+            Box::new(adapter),
+        )
         .expect("mount");
     let library = as_person(|person| state.mounts.access_to_write(library_id, person, None))
         .expect("the library is open");
