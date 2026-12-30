@@ -99,6 +99,11 @@ impl SheetReads {
         }
     }
 
+    /// Whether nothing was probed or read yet.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.landed.is_empty() && self.bodies.is_empty() && self.probed.is_empty()
+    }
+
     pub(crate) fn fold(&self) -> CaseFold {
         self.fold
     }

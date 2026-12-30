@@ -5,6 +5,7 @@
 
 mod binds;
 mod bounds;
+mod one_state;
 mod rounds;
 
 use std::path::{Path, PathBuf};
@@ -27,6 +28,7 @@ use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::{Message, ProjectId, Signex};
 use crate::configure::native::native_ports;
 use crate::keymap::AppCommandId;
+use crate::task_driver::TaskDriver;
 
 /// What the store was asked to read, and which file's answer it loses.
 #[derive(Default)]
@@ -143,16 +145,16 @@ impl Scene {
         self.app.as_asked(Origin::agent(Some(7)), true, ask)
     }
 
-    /// Run `asked` to its end, with `beside` running at the same time.
+    /// Run `beside`, which ends the wait of `asked`, and then `asked` to its
+    /// end. In one task the driver would run the timer of the wait out first.
     fn settle_beside(&mut self, asked: Asked, beside: Task<Message>) -> CommandOutcome {
-        let Asked { ticket, task } = asked;
-        self.app
-            .settle_deferred(ticket, Task::batch([task, beside]))
-            .0
+        let ran = TaskDriver::new().settle(&mut self.app, beside);
+        ran.expect("the work beside the query");
+        self.settle(asked)
     }
 
     fn settle(&mut self, asked: Asked) -> CommandOutcome {
-        self.settle_beside(asked, Task::none())
+        self.app.settle_deferred(asked.ticket, asked.task).0
     }
 
     fn answer(&mut self) -> Value {

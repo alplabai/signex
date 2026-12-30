@@ -3232,6 +3232,21 @@ also refused when the project folder was removed, or replaced since the project
 was opened. When every sheet is open nothing is read, and the command answers
 in a project that is not bound too.
 
+A change under way does not get into an answer (#2326). While a branch switch over
+the project folder has not finished, or an open document of the project is
+being reloaded, the command waits, and it starts again when the documents or
+files Signex opened, reloaded, saved or moved changed while it was reading. An
+edit does not start it again: the answer has the open sheets as they are when
+it is made. All of its waits and new starts together take at most 30 seconds;
+after that it is refused with "The project is still being read again", also
+when every sheet is open. When files changed in a branch switch and the project
+stayed open as it was, it is refused, and the refusal says to close the project
+and open it again. When only an open sheet could not be read again after the
+switch (its file is gone, or it was edited meanwhile), the refusal names that
+sheet, until it is reloaded, saved or closed. Unsaved edits, and a file another
+program changed, do not refuse the command: the open sheet counts as it is
+(#4445).
+
 ## Length matching groups
 
 `length_matching document=<board>` answers the board's groups, and

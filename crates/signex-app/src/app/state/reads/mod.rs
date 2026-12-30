@@ -85,6 +85,32 @@ pub(crate) enum ReadPlace {
     Unbound(Option<BindRefusal>),
 }
 
+/// Which state of the open documents and their files a query reads. It moves
+/// when a document is opened, reloaded, saved or closed, when a file or a
+/// folder is renamed, moved or deleted, and when a branch switch starts or
+/// lands. An edit does not move it: an open sheet is taken as it is held when
+/// the answer is made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ReadRevision {
+    documents: u64,
+    branch_switches: u64,
+}
+
+/// Whether a query may read a project now.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Settled {
+    Yes,
+    /// A branch switch over its folder has not finished, or one of its open
+    /// documents is being read again.
+    NotYet,
+    /// Its files changed and it was kept open as it was: it has to be closed
+    /// and opened again.
+    BehindItsFiles,
+    /// This open sheet holds the branch before a switch: the read the switch
+    /// asked for did not land.
+    SheetBehindSwitch(PathBuf),
+}
+
 /// Whether `path`, its `.` and `..` resolved by text, lies under `folder`.
 pub(crate) fn lies_under(folder: &Path, path: &Path) -> bool {
     lexically_normalize(path).starts_with(lexically_normalize(folder))
@@ -101,6 +127,46 @@ pub(crate) fn why_not_bound(refusal: &BindRefusal) -> String {
 }
 
 impl DocumentState {
+    pub(crate) fn read_revision(&self) -> ReadRevision {
+        ReadRevision {
+            documents: self.documents_epoch,
+            branch_switches: self.disk_poll.branch_switches(),
+        }
+    }
+
+    /// The project a query is about: `id`, or the one opened since from the
+    /// same `file`, as a branch switch reopens one whose file changed.
+    pub(crate) fn project_read(&self, id: ProjectId, file: &Path) -> Option<&LoadedProject> {
+        self.project_by_id(id)
+            .or_else(|| self.projects.iter().find(|project| project.path == file))
+    }
+
+    /// Whether the open documents of `project` and its files are of one state.
+    pub(crate) fn settled(&self, project: &LoadedProject) -> Settled {
+        let folder = project.dir();
+        let is_switching = self.refuse_during_branch_switch(&project.path).is_err()
+            || (self.branch_switch.as_ref()).is_some_and(|root| lies_under(folder, root));
+        let is_of_project = |path: &Path| {
+            lies_under(folder, path)
+                || self
+                    .document_project(path)
+                    .is_some_and(|owner| owner.id == project.id)
+        };
+        if is_switching || self.disk_poll.reloading().any(is_of_project) {
+            return Settled::NotYet;
+        }
+        if self.projects_behind_disk.contains(&project.id) {
+            return Settled::BehindItsFiles;
+        }
+        // No query here reads a board, so one that is behind holds none back.
+        let behind = (self.document_saves.behind_switch())
+            .filter(|path| self.engines.contains_key(*path) && is_of_project(path))
+            .min();
+        behind.map_or(Settled::Yes, |path| {
+            Settled::SheetBehindSwitch(path.to_path_buf())
+        })
+    }
+
     /// Where the files of `project` are read. `is_binding`: a bind of it
     /// runs now. That is asked first: while a folder moves, the root it had
     /// is still recorded.

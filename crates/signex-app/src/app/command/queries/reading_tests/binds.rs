@@ -140,7 +140,7 @@ fn a_query_that_waited_for_a_bind_whose_answer_was_lost_is_refused() {
 #[test]
 fn a_query_stops_waiting_for_a_bind_that_never_answers() {
     let (mut scene, _bind) = binding_scene();
-    scene.app.agent.read_bind_wait = Duration::from_millis(50);
+    scene.app.agent.read_wait = Duration::from_millis(50);
 
     let text = scene.refusal();
 

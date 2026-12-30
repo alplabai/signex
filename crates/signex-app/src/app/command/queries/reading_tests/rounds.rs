@@ -8,7 +8,6 @@ use super::*;
 use crate::app::TabKind;
 use crate::app::project_git::{SwitchDone, SwitchSurface};
 use crate::app::state::CaseFold;
-use crate::task_driver::TaskDriver;
 
 /// Three levels with none open: each file is read once, also where two
 /// sheet symbols spell one name in different case on a volume that folds it.

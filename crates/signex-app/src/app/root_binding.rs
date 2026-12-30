@@ -282,7 +282,7 @@ fn handle_root_bound(
         recorded,
         journal,
         app.saves_after_bind(),
-        app.reads_after_bind(),
+        app.reads_after_wait(),
     ])
 }
 
@@ -305,7 +305,7 @@ fn journal_rename_ended(app: &mut Signex, project: ProjectId) -> Task<Message> {
     }
     let is_bound = is_bound_where_it_is(app, project);
     let journal = app.journal_bind_finished(project, is_bound);
-    Task::batch([journal, app.saves_after_bind(), app.reads_after_bind()])
+    Task::batch([journal, app.saves_after_bind(), app.reads_after_wait()])
 }
 
 fn record_root_bound(

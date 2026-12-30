@@ -289,7 +289,7 @@ impl Signex {
         };
         let (project_files, held) = self.switch_job_paths(&root);
         let projects = self.projects_by_file_under(&root);
-        self.document_state.branch_switch = Some(root.clone());
+        self.document_state.begin_branch_switch(root.clone());
         let (BranchTarget::Local(branch) | BranchTarget::Remote(branch)) = &target;
         self.begin_checkout(branch.clone());
         self.document_view.history.ui.switch_block = None;
@@ -701,10 +701,6 @@ fn finish_branch_switch(
     // The checkout reported back: the app is no longer modal, and what
     // arrived meanwhile runs after this, in order.
     let held = app.end_checkout();
-    // A query that was reading starts again after the reads issued below, so
-    // it does not keep a sheet of the old branch. A project file that changed
-    // reopens in a later message, which this does not wait for.
-    let queries = app.reads_after_checkout();
     if let SwitchSurface::ProjectTab(id) = surface
         && app.document_state.project_by_id(id).is_none()
     {
@@ -718,7 +714,7 @@ fn finish_branch_switch(
             Task::batch([ended, app.land_branch_switch(done)])
         }
     };
-    Task::batch([reported.chain(queries), held])
+    Task::batch([reported, held, app.reads_after_wait()])
 }
 
 fn report_switch_refusal(
@@ -832,6 +828,7 @@ fn reload_clean_documents(app: &mut Signex, root: &Path, changed: &[PathBuf]) ->
                 tab.path == path && matches!(tab.kind, TabKind::Schematic | TabKind::Pcb)
             });
         if has_tab {
+            app.document_state.note_read_owed_after_switch(&path);
             reloads.push(app.start_disk_reload(path));
         } else if app.document_state.engines.contains_key(&path) {
             app.document_state.remove_engine(&path);

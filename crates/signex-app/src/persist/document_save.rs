@@ -18,7 +18,7 @@
 //! document is still clean afterwards is decided by the caller, from the
 //! engine revision recorded with the snapshot.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
@@ -485,6 +485,9 @@ pub struct DocumentSaves {
     /// The file each document resolved to when it was read, symlinks
     /// followed (#1827): two paths with one answer are one document.
     real_paths: HashMap<PathBuf, PathBuf>,
+    /// The open documents a branch switch asked to read again that no read or
+    /// save has settled since: they hold the branch before the switch.
+    behind_switch: HashSet<PathBuf>,
     /// The saves that write through the document store (write-ledger.md,
     /// Stage C).
     port: PortSaves,
@@ -511,7 +514,20 @@ impl DocumentSaves {
     pub fn set_baseline(&mut self, path: PathBuf, hash: super::ContentHash) {
         // Its own sequence orders it after every write begun so far.
         self.next_sequence += 1;
+        self.behind_switch.remove(&path);
         self.baselines.insert(path, (hash, self.next_sequence));
+    }
+
+    /// A branch switch asked to read the open document at `path` again. It
+    /// counts as behind until a read or a save records what the file holds,
+    /// or its records are forgotten.
+    pub fn note_behind_switch(&mut self, path: PathBuf) {
+        self.behind_switch.insert(path);
+    }
+
+    /// The open documents that hold the branch before a switch.
+    pub fn behind_switch(&self) -> impl Iterator<Item = &Path> {
+        self.behind_switch.iter().map(PathBuf::as_path)
     }
 
     /// A read of the file (open, reload, restore) took `hash`. Earlier writes
@@ -620,6 +636,9 @@ impl DocumentSaves {
         if let Some(hash) = self.baselines.remove(old) {
             self.baselines.insert(new.to_path_buf(), hash);
         }
+        if self.behind_switch.remove(old) {
+            self.behind_switch.insert(new.to_path_buf());
+        }
         self.real_paths.remove(old);
         if let Some(real) = new_real {
             self.real_paths.insert(new.to_path_buf(), real);
@@ -635,6 +654,7 @@ impl DocumentSaves {
             .chain(self.follow_ups.values().flatten().map(|(path, ..)| path))
             .chain(self.baselines.keys())
             .chain(self.real_paths.keys())
+            .chain(&self.behind_switch)
             .map(PathBuf::as_path)
     }
 
@@ -651,6 +671,7 @@ impl DocumentSaves {
     pub fn forget_read_records(&mut self, path: &Path) {
         self.baselines.remove(path);
         self.real_paths.remove(path);
+        self.behind_switch.remove(path);
     }
 
     /// Stop comparing saves of `path` with disk, keeping its other records.
@@ -858,6 +879,7 @@ impl Default for DocumentSaves {
             generation: 0,
             baselines: HashMap::new(),
             real_paths: HashMap::new(),
+            behind_switch: HashSet::new(),
             port: PortSaves::default(),
         }
     }

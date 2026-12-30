@@ -8,8 +8,14 @@
 //! query waits for it), the folder bound where it is, and one admitted read
 //! per file. A run is parked in `AgentState::readings` between its steps,
 //! and each step runs as the caller that sent the query.
+//!
+//! A change under way does not get into an answer. A round waits while a branch
+//! switch or a reload of an open document runs, and starts again from nothing
+//! when `ReadRevision` moved since the walk began. One time limit holds for
+//! all the waits and new starts of a run.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use iced::Task;
 use serde_json::Value;
@@ -26,7 +32,7 @@ use crate::app::state::ProjectId;
 use crate::app::state::project_case::fold_of;
 use crate::app::state::queries::{QueryAnswer, QueryRefusal};
 use crate::app::state::reads::{
-    ReadPlace, ReadingQuery, SheetReads, Wanted, lies_under, why_not_bound,
+    ReadPlace, ReadRevision, ReadingQuery, Settled, SheetReads, Wanted, lies_under, why_not_bound,
 };
 use crate::app::{Message, Signex};
 use crate::io_ports::TimeLimit;
@@ -40,32 +46,28 @@ pub(crate) struct ReadingRun {
     /// Whether an agent's request was being served when it was asked.
     serving: bool,
     query: ReadingQuery,
+    /// The project it is about; another id once a branch switch reopened it.
     project: ProjectId,
     /// The folder of the project in this walk.
     folder: PathBuf,
     /// The project file, which the reply names.
     file: PathBuf,
-    /// Which walk `reads` is of: a step issued in an earlier one is dropped.
-    walk: u32,
+    /// The state of the documents and files `reads` is of.
+    revision: ReadRevision,
     reads: SheetReads,
-    /// When the wait for a bind ends, counted from the first one.
-    bind_wait: Option<TimeLimit>,
+    /// When it stops waiting and starting again, counted from the first time
+    /// it did either.
+    limit: Option<TimeLimit>,
     /// The timer of the wait it is in now, stopped when the wait ends.
     timer: Option<iced::task::Handle>,
 }
 
-/// A step of a waiting query landed.
+/// A step of the waiting query on `ticket` landed. A run has one step under
+/// way at a time.
 #[derive(Debug, Clone)]
 pub struct ReadingLanded {
-    walk: WalkId,
-    step: Step,
-}
-
-/// The walk a step was issued in: walk `number` of the query on `ticket`.
-#[derive(Debug, Clone, Copy)]
-struct WalkId {
     ticket: u64,
-    number: u32,
+    step: Step,
 }
 
 #[derive(Debug, Clone)]
@@ -73,21 +75,10 @@ enum Step {
     /// Whether the caller may take each open sheet asked about.
     Probed(Result<Vec<(PathBuf, bool)>, FolderLost>),
     Read(Result<Vec<FileRead>, FolderLost>),
-    BindWaitEnded,
-    /// A branch checkout ended and the open documents were read again: the
-    /// new walk starts.
-    CheckoutEnded,
+    /// The time to wait is over.
+    WaitEnded,
     /// The worker of a probe failed.
     Failed(String),
-}
-
-impl ReadingRun {
-    fn walk_id(&self) -> WalkId {
-        WalkId {
-            ticket: self.waiting.ticket,
-            number: self.walk,
-        }
-    }
 }
 
 /// How a round ended, when the query was not refused.
@@ -105,17 +96,11 @@ impl Signex {
         handle_reading_landed(self, landed)
     }
 
-    /// A project folder was bound, refused or moved: the queries that waited
-    /// for one look again.
-    pub(crate) fn reads_after_bind(&mut self) -> Task<Message> {
-        reads_after_bind(self)
-    }
-
-    /// A branch checkout ended, done or refused: every waiting query forgets
-    /// what it read and probed. The task starts them again; it is to run once
-    /// the open documents were read again.
-    pub(crate) fn reads_after_checkout(&mut self) -> Task<Message> {
-        reads_after_checkout(self)
+    /// What a query may wait for ended, done or refused: the bind or the move
+    /// of a project folder, a branch switch or the reload of an open
+    /// document. The waiting queries look again.
+    pub(crate) fn reads_after_wait(&mut self) -> Task<Message> {
+        reads_after_wait(self)
     }
 }
 
@@ -137,6 +122,7 @@ pub(super) fn start_reading(
     };
     let (id, fold) = (project.id, fold_of(Some(project)));
     let (folder, file) = (project.dir().to_path_buf(), project.path.clone());
+    let revision = docs.read_revision();
     let waiting = app.wait_for_command(command, args);
     let ticket = waiting.ticket;
     let run = ReadingRun {
@@ -146,9 +132,9 @@ pub(super) fn start_reading(
         project: id,
         folder,
         file,
-        walk: 0,
+        revision,
         reads: SheetReads::new(fold),
-        bind_wait: None,
+        limit: None,
         timer: None,
     };
     let task = go_on(app, Box::new(run));
@@ -156,14 +142,12 @@ pub(super) fn start_reading(
 }
 
 fn handle_reading_landed(app: &mut Signex, landed: ReadingLanded) -> Task<Message> {
-    let ReadingLanded { walk, step } = landed;
-    let Some(mut run) = app.agent.readings.remove(&walk.ticket) else {
+    let ReadingLanded { ticket, step } = landed;
+    let Some(mut run) = app.agent.readings.remove(&ticket) else {
         return Task::none();
     };
-    let is_stale = walk.number != run.walk;
-    if is_stale || (matches!(step, Step::BindWaitEnded) && run.timer.take().is_none()) {
-        // Issued before a checkout ended, or a bind ended the wait first and
-        // its round runs already.
+    if matches!(step, Step::WaitEnded) && run.timer.take().is_none() {
+        // What it waited for ended first and its round runs already.
         return park(app, run, Task::none());
     }
     let taken = as_asked(app, &mut run, |app, run| take_step(app, run, step));
@@ -174,7 +158,7 @@ fn handle_reading_landed(app: &mut Signex, landed: ReadingLanded) -> Task<Messag
     }
 }
 
-fn reads_after_bind(app: &mut Signex) -> Task<Message> {
+fn reads_after_wait(app: &mut Signex) -> Task<Message> {
     let tickets: Vec<u64> = (app.agent.readings.iter())
         .filter(|(_, run)| run.timer.is_some())
         .map(|(ticket, _)| *ticket)
@@ -183,15 +167,6 @@ fn reads_after_bind(app: &mut Signex) -> Task<Message> {
         let mut run = app.agent.readings.remove(&ticket)?;
         run.timer = None;
         Some(go_on(app, run))
-    }))
-}
-
-fn reads_after_checkout(app: &mut Signex) -> Task<Message> {
-    Task::batch(app.agent.readings.values_mut().map(|run| {
-        run.walk += 1;
-        run.reads = SheetReads::new(run.reads.fold());
-        run.timer = None;
-        Task::done(landed(run.walk_id(), Step::CheckoutEnded))
     }))
 }
 
@@ -225,8 +200,7 @@ fn take_step(
     run: &mut ReadingRun,
     step: Step,
 ) -> Result<Option<Task<Message>>, Translatable> {
-    let is_only_a_start = matches!(step, Step::BindWaitEnded | Step::CheckoutEnded);
-    if is_only_a_start || start_again_if_moved(app, run)? {
+    if matches!(step, Step::WaitEnded) || start_again_if_changed(app, run)? {
         return Ok(None);
     }
     if app
@@ -247,7 +221,7 @@ fn take_step(
             take_files(app, run, read)?;
         }
         Step::Failed(why) => return Err(not_answered(why)),
-        Step::BindWaitEnded | Step::CheckoutEnded => {}
+        Step::WaitEnded => {}
     }
     Ok(None)
 }
@@ -267,23 +241,37 @@ fn take_files(app: &Signex, run: &mut ReadingRun, read: Vec<FileRead>) -> Result
     Ok(())
 }
 
-/// Forget what was read when the project is in another folder now, or its
-/// file names compare by another rule. Refused when it is closed.
-fn start_again_if_moved(app: &Signex, run: &mut ReadingRun) -> Result<bool, Translatable> {
-    let project = app.document_state.project_by_id(run.project);
+/// Forget what was read when it is of another state than the open documents
+/// and their files are in now: another [`ReadRevision`], the project reopened
+/// or in another folder, or file names that compare by another rule. Refused
+/// when the project is closed, or when the time to start again is over.
+fn start_again_if_changed(app: &Signex, run: &mut ReadingRun) -> Result<bool, Translatable> {
+    let docs = &app.document_state;
+    let project = docs.project_read(run.project, &run.file);
     let project = project.ok_or_else(project_closed)?;
-    let fold = fold_of(Some(project));
-    if project.dir() == run.folder && fold == run.reads.fold() {
+    let (fold, revision) = (fold_of(Some(project)), docs.read_revision());
+    let is_same_project = project.id == run.project && project.dir() == run.folder;
+    if is_same_project && fold == run.reads.fold() && revision == run.revision {
         return Ok(false);
     }
+    if !run.reads.is_empty() && time_left(app, run).is_zero() {
+        return Err(Translatable::new(ids::COMMAND_NEEDS_READ_STILL_CHANGING));
+    }
+    run.project = project.id;
     run.folder = project.dir().to_path_buf();
     run.file.clone_from(&project.path);
+    run.revision = revision;
     run.reads = SheetReads::new(fold);
     Ok(true)
 }
 
+/// The next round. It runs in one step on the update thread, so nothing moves
+/// between its checks and the open sheets an answer takes.
 fn round(app: &mut Signex, run: &mut ReadingRun) -> Result<Round, Translatable> {
-    start_again_if_moved(app, run)?;
+    start_again_if_changed(app, run)?;
+    if let Some(task) = wait_until_settled(app, run)? {
+        return Ok(Round::GoesOn(task));
+    }
     if let Some(task) = probe_open_sheets(app, run)? {
         return Ok(Round::GoesOn(task));
     }
@@ -321,10 +309,10 @@ fn probe_open_sheets(
     if sheets.is_empty() {
         return Ok(None);
     }
-    let (walk, folder) = (run.walk_id(), run.folder.clone());
+    let (ticket, folder) = (run.waiting.ticket, run.folder.clone());
     let probe = run_job(move || probe_sheets(&folder, sheets));
     Ok(Some(Task::perform(probe, move |probed| {
-        landed(walk, probed.map_or_else(Step::Failed, Step::Probed))
+        landed(ticket, probed.map_or_else(Step::Failed, Step::Probed))
     })))
 }
 
@@ -355,10 +343,10 @@ fn read_wanted(
     let reads = (wanted.into_iter())
         .map(|wanted| admitted_read(app, run, root.as_ref(), wanted))
         .collect::<Result<Vec<_>, _>>()?;
-    let walk = run.walk_id();
+    let ticket = run.waiting.ticket;
     let read = read_files(app.effect_ports.clone(), run.folder.clone(), reads);
     Ok(Task::perform(read, move |read| {
-        landed(walk, Step::Read(read))
+        landed(ticket, Step::Read(read))
     }))
 }
 
@@ -387,29 +375,68 @@ fn admitted_read(
     Ok(WantedRead { wanted, issued })
 }
 
-/// Wait until the project folder is bound where it is, or refuse once the
-/// wait is over (`AgentState::read_bind_wait`).
-fn wait_for_bind(app: &Signex, run: &mut ReadingRun) -> Result<Task<Message>, Translatable> {
-    let wait = app.agent.read_bind_wait;
-    let limit = *run
-        .bind_wait
-        .get_or_insert_with(|| TimeLimit::starting(wait));
-    let left = limit.left();
-    if left.is_zero() {
-        return Err(about_folder(run, ids::COMMAND_NEEDS_READ_STILL_BINDING));
+/// Wait while a branch switch or a reload of an open document runs; `None`
+/// when the open documents and the files are of one state.
+fn wait_until_settled(
+    app: &Signex,
+    run: &mut ReadingRun,
+) -> Result<Option<Task<Message>>, Translatable> {
+    let docs = &app.document_state;
+    let project = docs.project_by_id(run.project).ok_or_else(project_closed)?;
+    match docs.settled(project) {
+        Settled::Yes => Ok(None),
+        Settled::NotYet => {
+            let too_long = Translatable::new(ids::COMMAND_NEEDS_READ_STILL_CHANGING);
+            wait(app, run, too_long).map(Some)
+        }
+        Settled::BehindItsFiles => Err(about_folder(run, ids::COMMAND_NEEDS_READ_BEHIND_FILES)),
+        Settled::SheetBehindSwitch(sheet) => {
+            let reason = Translatable::new(ids::COMMAND_NEEDS_READ_SHEET_BEHIND_SWITCH);
+            Err(reason.arg("file", sheet.display().to_string()))
+        }
     }
-    let walk = run.walk_id();
+}
+
+/// Wait until the project folder is bound where it is.
+fn wait_for_bind(app: &Signex, run: &mut ReadingRun) -> Result<Task<Message>, Translatable> {
+    let too_long = about_folder(run, ids::COMMAND_NEEDS_READ_STILL_BINDING);
+    wait(app, run, too_long)
+}
+
+/// Wait until [`Signex::reads_after_wait`] or the end of the run's limit;
+/// refused with `too_long` once that is over. What was read before a wait is
+/// forgotten: the files may be others after it.
+fn wait(
+    app: &Signex,
+    run: &mut ReadingRun,
+    too_long: Translatable,
+) -> Result<Task<Message>, Translatable> {
+    let left = time_left(app, run);
+    if left.is_zero() {
+        return Err(too_long);
+    }
+    run.reads = SheetReads::new(run.reads.fold());
+    let ticket = run.waiting.ticket;
     let (timer, handle) = Task::perform(crate::io_ports::sleep(left), move |()| {
-        landed(walk, Step::BindWaitEnded)
+        landed(ticket, Step::WaitEnded)
     })
     .abortable();
     run.timer = Some(handle.abort_on_drop());
     Ok(timer)
 }
 
-fn landed(walk: WalkId, step: Step) -> Message {
+/// What is left of the time `run` may wait and start again
+/// (`AgentState::read_wait`), which begins with the first call.
+fn time_left(app: &Signex, run: &mut ReadingRun) -> Duration {
+    let longest = app.agent.read_wait;
+    run.limit
+        .get_or_insert_with(|| TimeLimit::starting(longest))
+        .left()
+}
+
+fn landed(ticket: u64, step: Step) -> Message {
     Message::Agent(AgentMsg::ReadingLanded(Box::new(ReadingLanded {
-        walk,
+        ticket,
         step,
     })))
 }
