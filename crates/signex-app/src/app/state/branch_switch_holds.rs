@@ -3,9 +3,11 @@
 //! probes still running and the projects behind their file. The app side,
 //! which decides when, is `crate::app::project_git::switch`.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::{DocumentState, ProjectId};
+use crate::app::TabKind;
 
 impl DocumentState {
     /// A switch of the repository at `root` starts: its files are not to be
@@ -15,10 +17,25 @@ impl DocumentState {
         self.disk_poll.note_branch_switch();
     }
 
-    /// A switch asks to read the open document at `path` again: it holds the
-    /// earlier branch until that read lands, it is saved or it is closed.
-    pub(crate) fn note_read_owed_after_switch(&mut self, path: &Path) {
-        self.document_saves.note_behind_switch(path.to_path_buf());
+    /// A switch rewrote the files `changed`, relative to `root`: every open
+    /// sheet and board among them, edited or not, holds the earlier branch
+    /// until it is read again, saved or closed. Noted when the switch lands,
+    /// so a document opened after it is not among them. Compared by identity,
+    /// so one open under another spelling is noted too.
+    pub(crate) fn note_documents_behind_switch(&mut self, root: &Path, changed: &[PathBuf]) {
+        let changed: HashSet<String> = (changed.iter())
+            .map(|rel| self.document_path_key(&root.join(rel)))
+            .collect();
+        let behind: Vec<PathBuf> = (self.tabs.iter())
+            .filter(|tab| matches!(tab.kind, TabKind::Schematic | TabKind::Pcb))
+            .map(|tab| &tab.path)
+            .chain(self.engines.keys())
+            .filter(|path| changed.contains(&self.document_path_key(path)))
+            .cloned()
+            .collect();
+        for path in behind {
+            self.document_saves.note_behind_switch(path);
+        }
     }
 
     /// A Save All pass started probing its volumes: a switch waits for it.

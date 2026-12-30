@@ -769,6 +769,9 @@ fn report_switch_refusal(
 
 fn land_branch_switch(app: &mut Signex, done: SwitchDone) -> Task<Message> {
     app.mark_projects_behind_switch(&done);
+    // Now, not when they are read again: until a changed project reopened,
+    // they can be edited, and an edited one is not read again.
+    (app.document_state).note_documents_behind_switch(&done.root, &done.changed);
     // The files moved under every read started before the switch: a held
     // result checked against the epoch is stale and reads again (#4079).
     if !done.changed.is_empty() {
@@ -828,7 +831,6 @@ fn reload_clean_documents(app: &mut Signex, root: &Path, changed: &[PathBuf]) ->
                 tab.path == path && matches!(tab.kind, TabKind::Schematic | TabKind::Pcb)
             });
         if has_tab {
-            app.document_state.note_read_owed_after_switch(&path);
             reloads.push(app.start_disk_reload(path));
         } else if app.document_state.engines.contains_key(&path) {
             app.document_state.remove_engine(&path);

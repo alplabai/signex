@@ -3241,7 +3241,7 @@ it is made. All of its waits and new starts together take at most 30 seconds;
 after that it is refused with "The project is still being read again", also
 when every sheet is open. When files changed in a branch switch and the project
 stayed open as it was, it is refused, and the refusal says to close the project
-and open it again. When only an open sheet could not be read again after the
+and open it again. When only an open sheet was not read again after the
 switch (its file is gone, or it was edited meanwhile), the refusal names that
 sheet, until it is reloaded, saved or closed. Unsaved edits, and a file another
 program changed, do not refuse the command: the open sheet counts as it is

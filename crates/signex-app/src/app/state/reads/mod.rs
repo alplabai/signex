@@ -106,8 +106,8 @@ pub(crate) enum Settled {
     /// Its files changed and it was kept open as it was: it has to be closed
     /// and opened again.
     BehindItsFiles,
-    /// This open sheet holds the branch before a switch: the read the switch
-    /// asked for did not land.
+    /// This open sheet holds the branch before a switch: it was not read again
+    /// since.
     SheetBehindSwitch(PathBuf),
 }
 

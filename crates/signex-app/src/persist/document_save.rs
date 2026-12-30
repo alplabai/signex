@@ -485,8 +485,8 @@ pub struct DocumentSaves {
     /// The file each document resolved to when it was read, symlinks
     /// followed (#1827): two paths with one answer are one document.
     real_paths: HashMap<PathBuf, PathBuf>,
-    /// The open documents a branch switch asked to read again that no read or
-    /// save has settled since: they hold the branch before the switch.
+    /// The open documents whose file a branch switch changed and that no read
+    /// or save has settled since: they hold the branch before the switch.
     behind_switch: HashSet<PathBuf>,
     /// The saves that write through the document store (write-ledger.md,
     /// Stage C).
@@ -518,7 +518,7 @@ impl DocumentSaves {
         self.baselines.insert(path, (hash, self.next_sequence));
     }
 
-    /// A branch switch asked to read the open document at `path` again. It
+    /// A branch switch changed the file of the open document at `path`. It
     /// counts as behind until a read or a save records what the file holds,
     /// or its records are forgotten.
     pub fn note_behind_switch(&mut self, path: PathBuf) {

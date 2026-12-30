@@ -7,6 +7,7 @@ use std::time::Duration;
 use signex_vcs::change::SwitchRefusal;
 
 use super::*;
+use crate::app::agent::journal::tests_support::another_bound_project;
 use crate::app::project_git::{ProjectGitMsg, SwitchDone};
 use crate::app::{FileMsg, TabKind};
 
@@ -294,6 +295,57 @@ fn a_sheet_edited_while_a_switch_reloaded_it_refuses_until_a_reload_lands() {
     run(&mut scene, reload);
 
     assert_eq!(pairs(&scene.answer()), ["NEW_A"]);
+}
+
+/// Two projects in one repository. The switch changed the file of the other
+/// one, and `a` of this one is edited before that one reopened: `a` is not
+/// read again, and its project is not behind its file.
+#[test]
+fn a_sheet_edited_while_another_project_reopens_refuses_until_a_reload_lands() {
+    let mut scene = scene(&["a.snxsch", "b.snxsch"]);
+    open_in_tab(&mut scene, "a.snxsch", pair("OLD_A"));
+    scene.save("b.snxsch", pair("OLD_B"));
+    let root = scene.base.path().to_path_buf();
+    let other = root.join("other");
+    std::fs::create_dir(&other).expect("the other project's folder");
+    let file = other.join("Other.snxprj");
+    let id = another_bound_project(&mut scene.app, &file);
+    let data = scene.app.document_state.project_by_id(id).expect("open");
+    signex_types::project::write_project(&file, &data.data).expect("the project file");
+
+    (scene.app.document_state).begin_branch_switch(root.clone());
+    scene.app.begin_checkout("other".to_string());
+    scene.save("a.snxsch", pair("NEW_A"));
+    scene.save("b.snxsch", pair("NEW_B"));
+    let rel = PathBuf::from("other/Other.snxprj");
+    let done = SwitchDone {
+        root,
+        reopen: vec![rel.clone()],
+        projects: vec![(rel, id), ("proj/ProjectA.snxprj".into(), scene.project)],
+        ..switch_done(
+            &scene,
+            &["other/Other.snxprj", "proj/a.snxsch", "proj/b.snxsch"],
+        )
+    };
+    // The references it reads are resolved below.
+    drop(report_checkout(&mut scene, Ok(done.clone())));
+    scene.open("a.snxsch", pair("EDITED"));
+    let sheet = scene.folder.join("a.snxsch");
+    scene.app.document_state.mark_document_dirty(&sheet);
+    let refs = scene.app.resolve_sheet_refs_blocking();
+    let resolved = ProjectGitMsg::ReopenRefsResolved {
+        done: Box::new(done),
+        result: refs,
+    };
+    let reopened = scene.app.update(resolved.into());
+    run(&mut scene, reopened);
+    assert!(scene.app.document_state.project_by_id(id).is_none());
+    assert_refused_for_a(&mut scene);
+
+    let reload = scene.app.start_disk_reload(sheet);
+    run(&mut scene, reload);
+
+    assert_eq!(pairs(&scene.answer()), ["NEW_A", "NEW_B"]);
 }
 
 /// With no switch, the open sheet counts as it is held.
