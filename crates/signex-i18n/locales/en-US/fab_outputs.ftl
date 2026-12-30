@@ -105,7 +105,7 @@ fab-outputs-zone-not-held-then = zone { $zone } on { $layer }: its outline has a
 # Copper items on a layer name this build does not know (#4216); $items is
 # the list of fab-outputs-unknown-layer-item items. The name could be
 # copper, so a set that writes copper is refused.
-fab-outputs-unknown-layers = Nothing was written: { $count } copper item(s) are on a layer name this build does not know, and the files would leave them out: { $items }. Move each to a layer { -brand-name } knows, or correct the layer name in the board file.
+fab-outputs-unknown-layers = Nothing was written: { $count } copper item(s) are on a layer name this build does not know, and the files would leave them out (a footprint: place it on the top side): { $items }. Move each to a layer { -brand-name } knows, or correct the layer name in the board file.
 # One item of that list: its kind, its id and the layer name as the board
 # file has it; the -then form is followed by the next items, $rest.
 fab-outputs-unknown-layer-item = { $kind ->
@@ -113,6 +113,7 @@ fab-outputs-unknown-layer-item = { $kind ->
     [arc] arc
     [via] via
     [pad] pad
+    [footprint] footprint
    *[zone] zone
 } { $id } on "{ $layer }"
 fab-outputs-unknown-layer-item-then = { $kind ->
@@ -120,6 +121,7 @@ fab-outputs-unknown-layer-item-then = { $kind ->
     [arc] arc
     [via] via
     [pad] pad
+    [footprint] footprint
    *[zone] zone
 } { $id } on "{ $layer }"; { $rest }
 # Pads whose copper shape cannot be built (#4288); $pads is the list of
@@ -248,7 +250,8 @@ fab-outputs-note-text-stroke-font = Board string { $id } is written in the strok
 }
 # An item naming a layer this build does not know (#4216) whose copper is
 # written anyway, or which has none: nothing is written on that name (a
-# drawing or string is then in no file).
+# drawing or string is then in no file). A footprint on such a layer
+# (#4385) is placed on the top side.
 fab-outputs-note-unknown-layer = { $kind ->
     [track] Track
     [arc] Arc
@@ -257,8 +260,12 @@ fab-outputs-note-unknown-layer = { $kind ->
     [zone] Zone
     [string] String
     [footprint-drawing] Footprint drawing
+    [footprint] Footprint
    *[drawing] Drawing
-} { $id } names the layer "{ $layer }", which this build does not know, so nothing is written on it.
+} { $id } names the layer "{ $layer }", which this build does not know, { $kind ->
+    [footprint] so it is placed on the top side.
+   *[other] so nothing is written on it.
+}
 # What the STEP model leaves out (#2489): holes that meet a hole cut
 # before them, and cutouts that cross the board outline (#3320).
 fab-outputs-note-holes = { $count ->
