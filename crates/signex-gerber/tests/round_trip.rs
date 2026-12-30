@@ -469,3 +469,36 @@ fn the_job_lists_every_image() {
     }
     assert!(job.other_files.iter().any(|f| f == "rt-drill-table.csv"));
 }
+
+/// #4420: each side's legend, mask and paste image is written even when it
+/// holds nothing, and an empty one reads back as a valid image of its
+/// function with no object. The board has no silk and no bottom paste.
+#[test]
+fn every_side_image_is_written_and_an_empty_one_reads_back_empty() {
+    let set = generated();
+    let images = images(&set);
+    let listed: Vec<String> = job(&set).entries.into_iter().map(|e| e.path).collect();
+    for (name, empty) in [
+        ("rt-legend-top.gbr", true),
+        ("rt-legend-bottom.gbr", true),
+        ("rt-soldermask-top.gbr", false),
+        ("rt-soldermask-bottom.gbr", false),
+        ("rt-paste-top.gbr", false),
+        ("rt-paste-bottom.gbr", true),
+    ] {
+        let (image, function) = images
+            .get(name)
+            .unwrap_or_else(|| panic!("{name} is written"));
+        assert!(image.problems.is_empty(), "{name}: {:?}", image.problems);
+        assert_eq!(
+            image.function,
+            Some(FileFunction::parse(function)),
+            "{name}"
+        );
+        assert_eq!(image.objects.is_empty(), empty, "{name}");
+        assert!(
+            listed.iter().any(|path| path == name),
+            "the job lists {name}"
+        );
+    }
+}

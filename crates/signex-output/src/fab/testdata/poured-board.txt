@@ -279,6 +279,22 @@ D11*
 X15000000Y-5000000D03*
 %TD*%
 M02*
+=== fab-legend-top.gbr
+%TF.GenerationSoftware,Alp Lab,Signex*%
+%TF.FileFunction,Legend,Top*%
+%TF.FilePolarity,Positive*%
+%FSLAX46Y46*%
+%MOMM*%
+G75*
+M02*
+=== fab-legend-bottom.gbr
+%TF.GenerationSoftware,Alp Lab,Signex*%
+%TF.FileFunction,Legend,Bot*%
+%TF.FilePolarity,Positive*%
+%FSLAX46Y46*%
+%MOMM*%
+G75*
+M02*
 === fab-soldermask-top.gbr
 %TF.GenerationSoftware,Alp Lab,Signex*%
 %TF.FileFunction,Soldermask,Top*%
@@ -323,6 +339,14 @@ G75*
 D10*
 X4000000Y-5000000D03*
 X6000000Y-5000000D03*
+M02*
+=== fab-paste-bottom.gbr
+%TF.GenerationSoftware,Alp Lab,Signex*%
+%TF.FileFunction,Paste,Bot*%
+%TF.FilePolarity,Positive*%
+%FSLAX46Y46*%
+%MOMM*%
+G75*
 M02*
 === fab-profile.gbr
 %TF.GenerationSoftware,Alp Lab,Signex*%
@@ -1368,6 +1392,16 @@ AFFECTING_BOM_CHANGED=0
       "Path": "fab-copper-l2-bottom.gbr"
     },
     {
+      "FileFunction": "Legend,Top",
+      "FilePolarity": "Positive",
+      "Path": "fab-legend-top.gbr"
+    },
+    {
+      "FileFunction": "Legend,Bot",
+      "FilePolarity": "Positive",
+      "Path": "fab-legend-bottom.gbr"
+    },
+    {
       "FileFunction": "Soldermask,Top",
       "FilePolarity": "Negative",
       "Path": "fab-soldermask-top.gbr"
@@ -1381,6 +1415,11 @@ AFFECTING_BOM_CHANGED=0
       "FileFunction": "Paste,Top",
       "FilePolarity": "Positive",
       "Path": "fab-paste-top.gbr"
+    },
+    {
+      "FileFunction": "Paste,Bot",
+      "FilePolarity": "Positive",
+      "Path": "fab-paste-bottom.gbr"
     },
     {
       "FileFunction": "Profile,NP",
