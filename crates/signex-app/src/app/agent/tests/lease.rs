@@ -1,15 +1,17 @@
 //! #3076: the document lease hook on the agent socket and the command line.
 //! A held sheet refuses an agent's edit, its edit list and its revert, and a
-//! command-line edit and undo, each with the extension's reason; Save of a
-//! held sheet still writes it.
+//! command-line edit and undo, each with the extension's reason; a held
+//! project refuses a requirement and a rail edit in the window's words; Save
+//! of a held sheet still writes it.
 
 use serde_json::json;
 use signex_i18n::RenderTranslatable;
 
 use super::{app_at_work, app_in, ask_with_task, call, line, path, revision};
-use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+use crate::app::project_tab::RequirementsMsg;
+use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex};
 use crate::keymap::AppCommandId;
 
 fn doc(file: &str) -> String {
@@ -110,6 +112,116 @@ fn a_command_line_edit_and_undo_of_a_held_sheet_are_refused_with_the_reason() {
     let undone = headless(&mut app, "undo", &[document.as_str()]);
     assert!(refused_reason(&undone).contains(HELD_REASON));
     assert_eq!(revision(&app, "a.snxsch"), moved, "nothing moved");
+}
+
+/// The BOM alternates commands on a held project: the agent and the command
+/// line say the text BOM Studio's own edit is refused with, and nothing is
+/// stored.
+#[test]
+fn a_bom_alternate_edit_on_a_held_project_says_the_same_everywhere() {
+    use signex_types::project::{LibraryEntry, LibraryEntryKind};
+    let (host, book) = holder_host();
+    let mut app = app_at_work().with_extensions(host);
+    let (library, part) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+    let project = &mut app.document_state.projects[0];
+    project.data.libraries.push(LibraryEntry {
+        path: "Gone.snxlib".into(),
+        kind: LibraryEntryKind::ProjectLocal,
+        library_id: Some(library),
+        unknown: Default::default(),
+    });
+    let id = project.id;
+    let row = format!("{library}/{part}");
+    let add = signex_engine::ProjectBomCommand::AddAlternate {
+        line: "mpn:X".into(),
+        row: row.clone(),
+    };
+    assert_eq!(app.apply_bom_alternate(id, &add), Ok(true));
+    hold(&book, &app.document_state.projects[0].path);
+    let window = app
+        .apply_bom_alternate(id, &add)
+        .expect_err("the project is held")
+        .to_string();
+    assert!(window.contains(HELD_REASON), "{window}");
+
+    let file = doc("a.snxsch");
+    let (library, part) = (library.to_string(), part.to_string());
+    for command in [
+        "bom_add_alternate",
+        "bom_remove_alternate",
+        "bom_set_alternate_order",
+    ] {
+        let mut args = json!({"document": file, "line": "mpn:X", "library": library, "part": part});
+        let mut operands = vec![
+            format!("document={file}"),
+            "line=mpn:X".to_string(),
+            format!("library={library}"),
+            format!("part={part}"),
+        ];
+        if command == "bom_set_alternate_order" {
+            args["position"] = json!("1");
+            operands.push("position=1".to_string());
+        }
+        let reply = call(&mut app, command, args);
+        assert_refused_for_the_lease(&reply);
+        assert_eq!(reply["reason"], window.as_str(), "{command}: the agent");
+        let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
+        let outcome = headless(&mut app, command, &operands);
+        let said = refused_reason(&outcome);
+        assert_eq!(said, window, "{command}: the command line");
+    }
+    let data = &app.document_state.projects[0].data;
+    assert_eq!(data.bom_alternates_of("mpn:X"), [row], "nothing moved");
+}
+
+/// A requirement and a rail edit of a held project: the agent, the command
+/// line and the window say one text, and nothing is stored.
+#[test]
+fn a_requirement_or_rail_edit_on_a_held_project_says_the_same_everywhere() {
+    let (host, book) = holder_host();
+    let mut app = app_at_work().with_extensions(host);
+    let project = &app.document_state.projects[0];
+    let (id, before) = (project.id, format!("{:?}", project.data));
+    hold(&book, &project.path);
+
+    let add = RequirementsMsg::AddPicked { kind: "bom_cost" };
+    let _ = app.update(Message::Project(ProjectMsg::Tab(
+        ProjectTabMsg::Requirements {
+            project_id: id,
+            msg: add,
+        },
+    )));
+    let tab = &app.document_view.project_tabs[&id].requirements;
+    let (_, problem) = tab.problem.as_ref().expect("the tab says why");
+    let window = problem.to_string();
+    assert!(window.contains(HELD_REASON), "{window}");
+
+    let file = doc("a.snxsch");
+    let document = format!("document={file}");
+    for (command, args, operands) in [
+        (
+            "project_add_requirement",
+            json!({"document": file, "kind": "bom_cost"}),
+            vec![document.as_str(), "kind=bom_cost"],
+        ),
+        (
+            "project_set_rail",
+            json!({"document": file, "net": "+3V3", "voltage": "3.3"}),
+            vec![document.as_str(), "net=+3V3", "voltage=3.3"],
+        ),
+    ] {
+        let reply = call(&mut app, command, args);
+        assert_refused_for_the_lease(&reply);
+        assert_eq!(reply["reason"], window.as_str(), "{command}: the agent");
+        let outcome = headless(&mut app, command, &operands);
+        assert_eq!(
+            refused_reason(&outcome),
+            window,
+            "{command}: the command line"
+        );
+    }
+    let data = &app.document_state.projects[0].data;
+    assert_eq!(format!("{data:?}"), before, "nothing is stored");
 }
 
 #[test]
