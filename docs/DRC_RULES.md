@@ -137,10 +137,10 @@ keepouts alone.
 | Short circuit | always | copper of two nets that touches; copper of no net counts as another net |
 
 What each measurement leaves out for now: a part's silkscreen is the strokes
-of its drawings, and a part's own texts are not measured; a board string in
-the stroke font is the box its glyphs fill, while a TrueType or inverted
-string is its printed ink, the filled outlines or the box with the text cut
-out (#4383). A filled drawing, a part's or the board's, is
+of its drawings, and a part's own texts are not measured. A board string is
+measured by its printed ink: in the stroke font, its pen strokes with the
+pen's width (#4409); in a TrueType face or inverted, the filled outlines or
+the box with the text cut out (#4383). A filled drawing, a part's or the board's, is
 measured by its area too, the one the Gerber fills (`pcb_geom::solid_area`,
 #4326): a silkscreen block over a pad is silkscreen on the pad though its
 outline is clear. A mask opening is a pad's copper grown by its resolved
