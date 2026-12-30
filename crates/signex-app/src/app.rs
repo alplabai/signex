@@ -138,6 +138,9 @@ pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
 pub(crate) mod distributor_port;
 mod history_port;
+pub(crate) mod recovery_copies;
+#[cfg(test)]
+mod recovery_copies_tests;
 mod repository_port;
 #[cfg(test)]
 mod repository_port_tests;

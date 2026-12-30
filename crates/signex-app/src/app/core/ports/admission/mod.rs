@@ -44,6 +44,8 @@ pub(crate) use bind_completion::{BindCompletion, BindHolder};
 pub(crate) use bound_roots::BoundRoots;
 pub(crate) use clear_outputs::ClearGrant;
 pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
+#[cfg(any(test, feature = "__internal_tests"))]
+pub(crate) use recovery_copy::recovery_stamp_for_tests;
 pub(crate) use root_grants::{BindRecorded, OwedRelease};
 pub(crate) use stamp::NotAdmitted;
 pub(crate) use tickets::ConsentTickets;

@@ -1,25 +1,28 @@
 //! Recovery of a sidecar an earlier run left behind (#1164, #1185): the check
 //! when a schematic, PCB, symbol or footprint opens, the Restore / Discard prompt, and the startup
-//! sweep. All disk work runs in `spawn_blocking`; the pure decisions are in
+//! sweep. The recovery store does the disk work on a worker, asked through
+//! `app/recovery_copies.rs`; the pure decisions are in
 //! `crate::autosave::recovery`, and what a copy means for the open document
 //! is decided by the core operations in `app/state/recovery_landing.rs`.
 
 use signex_i18n::RenderTranslatable;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::SystemTime;
 
 use iced::Task;
 use signex_i18n::{Translatable, ids};
 
+use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::document_kinds::recovery_kinds;
 use crate::app::state::sheet_refs::file_label;
 use crate::app::state::{CopyRead, ErrorNotice, RecoveryAnswer};
 use crate::app::{Message, Signex};
-use crate::autosave::recovery::LoadError;
+use crate::autosave::recovery::{LoadError, Recoverable};
 use crate::autosave::{
     AutosaveMsg, InFlight, RecoveryChecked, RecoveryChoice, RecoveryOffer, RestoreLoaded,
     RestoredDocument, recovery,
 };
+use crate::io_ports::Clock;
 use crate::library::state::EditorAddress;
 
 impl Signex {
@@ -55,8 +58,8 @@ impl Signex {
     /// The recovery check of a Component Preview row (#2141): its copy is
     /// judged against the row as the open editor holds it. An editor that
     /// is gone or already edited has nothing to compare, so the copy stays.
-    fn start_row_recovery_check(&mut self, dir: PathBuf, path: &Path) -> Task<Message> {
-        start_row_recovery_check(self, dir, path)
+    fn start_row_recovery_check(&mut self, path: &Path) -> Task<Message> {
+        start_row_recovery_check(self, path)
     }
 
     /// Start the recovery check of every document opened since the last
@@ -71,7 +74,7 @@ impl Signex {
     /// journalled and its copy stays untouched at the old key, for the next
     /// start to retry. It is not handed to the live state: the recovery check
     /// of a document opened at the new path retries it first
-    /// ([`recovery::reconcile`]), and a move landing later would put the copy
+    /// ([`RecoveryJob::check`]), and a move landing later would put the copy
     /// under a key the session may already write to.
     pub(crate) fn autosave_finish_pending_moves(&mut self) {
         autosave_finish_pending_moves(self)
@@ -81,19 +84,16 @@ impl Signex {
     /// recovery folder. Recovery copies themselves are reconciled when
     /// their document opens, never by age.
     pub(crate) fn autosave_startup_sweep(&mut self) -> Task<Message> {
-        let Some(dir) = self.document_state.autosave.dir().map(Path::to_path_buf) else {
+        if self.document_state.autosave.dir().is_none() {
             return Task::none();
-        };
+        }
         let guard = self.document_state.autosave.track_job();
+        let job = RecoveryJob::tidying(self);
         Task::perform(
             async move {
                 crate::io_ports::worker::run_job(move || {
                     let _guard = guard;
-                    recovery::sweep_stranded_temp_files(
-                        &dir,
-                        SystemTime::now(),
-                        recovery::STRANDED_TEMP_MIN_AGE,
-                    )
+                    job.sweep(recovery::STRANDED_TEMP_MIN_AGE)
                 })
                 .await
                 .map_err(|e| format!("the recovery sweep failed: {e}"))
@@ -214,26 +214,26 @@ fn autosave_after_landed_save(
 }
 
 fn start_recovery_check(app: &mut Signex, path: &Path) -> Task<Message> {
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
+    if app.document_state.autosave.dir().is_none() {
         // Nothing can be on disk without a recovery folder.
         app.document_state.autosave.finish_check(path);
         return Task::none();
-    };
-    if EditorAddress::is_synthetic_tab_path(path) {
-        return app.start_row_recovery_check(dir, path);
     }
-    let guard = app.document_state.autosave.track_job();
+    if EditorAddress::is_synthetic_tab_path(path) {
+        return app.start_row_recovery_check(path);
+    }
     // A move the live state owns into this path finishes on its own.
     let finish_owed = !app.document_state.autosave.move_owed(path);
-    check_task(dir, path.to_path_buf(), finish_owed, guard)
+    check_task(app, path, move |job, path, now| {
+        job.check(path, finish_owed, now)
+    })
 }
 
-fn start_row_recovery_check(app: &mut Signex, dir: PathBuf, path: &Path) -> Task<Message> {
+fn start_row_recovery_check(app: &mut Signex, path: &Path) -> Task<Message> {
     match app.row_baseline_bytes(path) {
-        Some(Ok(baseline)) => {
-            let guard = app.document_state.autosave.track_job();
-            row_check_task(dir, path.to_path_buf(), baseline, guard)
-        }
+        Some(Ok(baseline)) => check_task(app, path, move |job, path, now| {
+            job.check_row(path, baseline, now)
+        }),
         Some(Err(reason)) => {
             app.document_state.keep_unjudged_copy(path);
             app.report_autosave_failure(&format!(
@@ -258,10 +258,9 @@ fn start_due_recovery_checks(app: &mut Signex) -> Task<Message> {
 }
 
 fn autosave_finish_pending_moves(app: &mut Signex) {
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
-        return;
-    };
-    crate::autosave::pending_move::finish_all(&dir);
+    if app.document_state.autosave.dir().is_some() {
+        RecoveryJob::tidying(app).finish_moves();
+    }
 }
 
 fn recovery_checked(app: &mut Signex, checked: RecoveryChecked) -> Task<Message> {
@@ -280,10 +279,11 @@ fn recovery_answered(app: &mut Signex, choice: RecoveryChoice) -> Task<Message> 
     let is_held = shown.is_some_and(|offer| app.is_open_document(&offer.path));
     match app.document_state.answer_recovery_offer(choice, is_held) {
         RecoveryAnswer::Nothing => Task::none(),
-        RecoveryAnswer::Remove { dir, path } => app.start_remove(&dir, path),
-        RecoveryAnswer::Read { dir, offer } => {
+        RecoveryAnswer::Remove { path } => app.start_remove(path),
+        RecoveryAnswer::Read { offer } => {
             let guard = app.document_state.autosave.track_job();
-            restore_task(dir, offer, guard)
+            let job = RecoveryJob::checking(app, &offer.path);
+            restore_task(job, offer, guard)
         }
         RecoveryAnswer::Refused(text) => {
             app.report_recovery_failure(text);
@@ -322,39 +322,25 @@ fn report_recovery_failure(app: &mut Signex, text: Translatable) {
     app.document_view.error_notice = Some(ErrorNotice::recovery(text));
 }
 
-fn check_task(dir: PathBuf, path: PathBuf, finish_owed: bool, guard: InFlight) -> Task<Message> {
-    let target = path.clone();
-    Task::perform(
-        async move {
-            crate::io_ports::worker::run_job(move || {
-                let _guard = guard;
-                recovery::reconcile_with(&dir, &target, SystemTime::now(), finish_owed)
-            })
-            .await
-            .map_err(|e| format!("the recovery check failed: {e}"))
-            .and_then(|result| result)
-        },
-        move |result| {
-            Message::Autosave(AutosaveMsg::RecoveryChecked(RecoveryChecked {
-                path: path.clone(),
-                result,
-            }))
-        },
-    )
-}
-
-fn row_check_task(
-    dir: PathBuf,
-    path: PathBuf,
-    baseline: Vec<u8>,
-    guard: InFlight,
+/// Check the copy of `path` with `check` on a worker, which is handed the
+/// time of the shell's clock there.
+fn check_task(
+    app: &mut Signex,
+    path: &Path,
+    check: impl FnOnce(&RecoveryJob, &Path, SystemTime) -> Result<Option<Recoverable>, String>
+    + Send
+    + 'static,
 ) -> Task<Message> {
+    let guard = app.document_state.autosave.track_job();
+    let job = RecoveryJob::checking(app, path);
+    let clock: Clock = app.ui_state.io.clock;
+    let path = path.to_path_buf();
     let target = path.clone();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
-                recovery::reconcile_snapshot(&dir, &target, &baseline, SystemTime::now())
+                check(&job, &target, SystemTime::from(clock.now()))
             })
             .await
             .map_err(|e| format!("the recovery check failed: {e}"))
@@ -369,14 +355,14 @@ fn row_check_task(
     )
 }
 
-fn restore_task(dir: PathBuf, offer: RecoveryOffer, guard: InFlight) -> Task<Message> {
+fn restore_task(job: RecoveryJob, offer: RecoveryOffer, guard: InFlight) -> Task<Message> {
     let path = offer.path.clone();
     let target = path.clone();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
-                recovery::load_document(&dir, &target)
+                job.load(&target)
             })
             .await
             .map_err(|e| LoadError::Unreadable(format!("the recovery read failed: {e}")))
@@ -394,6 +380,8 @@ fn restore_task(dir: PathBuf, offer: RecoveryOffer, guard: InFlight) -> Task<Mes
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     /// #1208 — a Restore that fails reaches the Messages panel as well as

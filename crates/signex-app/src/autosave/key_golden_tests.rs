@@ -159,10 +159,7 @@ fn the_names_are_looked_up_in_a_fixed_order_without_repeats() {
                     expected.push(path);
                 }
             }
-            let listed: Vec<PathBuf> = all_keys(Path::new("r"), Path::new(document), ignores_case)
-                .into_iter()
-                .map(|(_, path)| path)
-                .collect();
+            let listed = all_keys(Path::new("r"), Path::new(document), ignores_case);
             assert_eq!(listed, expected, "{document}");
         }
     }

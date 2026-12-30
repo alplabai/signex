@@ -7,7 +7,12 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use signex_io::{ClosedCopy, RecordedMove};
+
 use crate::app::ProjectRenameJob;
+use crate::app::core::ports::effect::RenamedFolder;
+use crate::app::core::recovery_names::document_key;
+use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::CaseFold;
 use crate::app::state::document_kinds::recovery_kinds;
 use crate::app::state::scope::path_key_with;
@@ -49,128 +54,125 @@ pub(super) fn folder_collides(old_dir: &Path, new_dir: &Path) -> bool {
 /// would stay under the old key and never be offered again. The copies of
 /// open documents move through the re-key. A copy that cannot move stays
 /// where it is, is logged, and is journalled so the next start finishes the
-/// move; one whose new key is taken is left alone.
+/// move; one already under the new name is resolved by the move itself: the
+/// newest is offered, the other set aside.
 ///
 /// The copy is looked for under every spelling a writer may have keyed it by
 /// ([`copy_sources`]).
-pub(crate) fn carry_closed_copies(
-    recovery: &Path,
+pub(super) fn carry_closed_moves(
+    job: &RecoveryJob,
     old_dir: &Path,
     new_dir: &Path,
     open: &HashSet<PathBuf>,
     fold: CaseFold,
 ) {
-    use crate::autosave::sidecar::{rename, sidecar_path};
-    let owed = crate::autosave::pending_move::owed(recovery);
-    for (old, new, alt) in closed_documents(new_dir, old_dir, new_dir, open) {
-        let Some(spelled) = find_copy(recovery, &old, &alt, fold, &owed) else {
-            continue;
-        };
-        let src = sidecar_path(recovery, &spelled);
-        // A copy already under the new name is resolved by the move itself:
-        // the newest is offered, the other set aside.
-        if let Some(why) = rename(recovery, &spelled, &new).err() {
-            crate::diagnostics::log_warning(format!(
-                "The recovery copy of {} was not carried to {}: {why}. It was kept as {}.",
-                old.display(),
-                new.display(),
-                src.display()
-            ));
-        }
+    let documents = closed_documents(new_dir, old_dir, new_dir, open);
+    if let Some(folder) = renamed_folder(old_dir, new_dir) {
+        job.carry_folder_moves(folder, closed_copies(job, documents, fold));
     }
 }
 
 /// Before the folder moves: journal the move of every closed document's copy
 /// to where the document is about to be, so a crash or a failing move cannot
 /// strand it. The startup pass applies an entry only once the document is
-/// really at the new path. Returns the spellings journalled, for
-/// [`unjournal_closed_copies`] when the folder move fails.
-pub(crate) fn journal_closed_copies(
-    recovery: &Path,
+/// really at the new path. Returns the moves journalled, for
+/// [`take_back_closed_moves`] when the folder move fails.
+pub(super) fn record_closed_moves(
+    job: &RecoveryJob,
     old_dir: &Path,
     new_dir: &Path,
     open: &HashSet<PathBuf>,
     fold: CaseFold,
-) -> Vec<Journalled> {
-    let mut journalled = Vec::new();
-    let owed = crate::autosave::pending_move::owed(recovery);
-    for (old, new, alt) in closed_documents(old_dir, old_dir, new_dir, open) {
-        let Some(spelled) = find_copy(recovery, &old, &alt, fold, &owed) else {
-            continue;
-        };
-        let key = crate::autosave::sidecar::sidecar_path(recovery, &spelled);
-        let previous = owed
-            .iter()
-            .find(|(source, _)| crate::autosave::sidecar::sidecar_path(recovery, source) == key)
-            .map(|(_, target)| target.clone());
-        match crate::autosave::pending_move::record(recovery, &spelled, &new) {
-            Ok(()) => journalled.push(Journalled {
-                old: spelled,
-                new,
-                previous,
-            }),
-            Err(why) => crate::diagnostics::log_warning(why),
-        }
-    }
-    journalled
-}
-
-/// One move [`journal_closed_copies`] wrote, and the entry it replaced.
-pub(crate) struct Journalled {
-    old: PathBuf,
-    new: PathBuf,
-    /// Where the copy was already owed before this rename, if anywhere.
-    previous: Option<PathBuf>,
+) -> Vec<RecordedMove> {
+    let documents = closed_documents(old_dir, old_dir, new_dir, open);
+    let Some(folder) = renamed_folder(old_dir, new_dir) else {
+        return Vec::new();
+    };
+    job.record_folder_moves(folder, closed_copies(job, documents, fold))
 }
 
 /// The folder move failed: the copies stay where they are. Each entry written
 /// for it goes, and the one it replaced comes back, so a move owed by an
 /// earlier rename is not lost.
-pub(crate) fn unjournal_closed_copies(recovery: &Path, journalled: &[Journalled]) {
-    use crate::autosave::pending_move::{clear_if, record};
-    for j in journalled {
-        match &j.previous {
-            Some(previous) => {
-                if let Err(why) = record(recovery, &j.old, previous) {
-                    crate::diagnostics::log_warning(why);
-                }
-            }
-            None => clear_if(recovery, &j.old, std::slice::from_ref(&j.new)),
-        }
+pub(super) fn take_back_closed_moves(
+    job: &RecoveryJob,
+    old_dir: &Path,
+    new_dir: &Path,
+    recorded: Vec<RecordedMove>,
+) {
+    if let Some(folder) = renamed_folder(old_dir, new_dir) {
+        job.take_back_folder_moves(folder, recorded);
     }
 }
 
-/// The spelling of `old` its recovery copy is keyed by, after adopting a copy
-/// from a build before #1510 that sits under the raw key. A copy whose move
-/// to `old` is still owed (`owed`, from the journal) is found at the key it
-/// still sits under, so a second rename carries it on instead of stranding it.
-fn find_copy(
-    recovery: &Path,
-    old: &Path,
-    alt: &Path,
-    fold: CaseFold,
-    owed: &[(PathBuf, PathBuf)],
-) -> Option<PathBuf> {
-    use crate::autosave::sidecar::{adopt_legacy, sidecar_path};
-    let mut sources = copy_sources(old, fold);
-    if alt != old {
-        sources.push(alt.to_path_buf());
-    }
-    let direct = sources.into_iter().find(|s| {
-        if let Err(why) = adopt_legacy(recovery, s) {
-            crate::diagnostics::log_warning(why);
-        }
-        sidecar_path(recovery, s).is_file()
-    });
-    direct.or_else(|| {
-        let target = sidecar_path(recovery, old);
-        owed.iter()
-            .find(|(source, next)| {
-                sidecar_path(recovery, next) == target && sidecar_path(recovery, source).is_file()
-            })
-            .map(|(source, _)| source.clone())
-    })
+fn renamed_folder(old_dir: &Path, new_dir: &Path) -> Option<RenamedFolder> {
+    let folder = document_key(old_dir)
+        .and_then(|from| document_key(new_dir).map(|to| RenamedFolder { from, to }));
+    folder
+        .map_err(|error| crate::diagnostics::log_warning(error.to_string()))
+        .ok()
 }
+
+/// The names each of `documents` (as [`closed_documents`] gives them) may
+/// have its copy under, the document's own spelling first.
+fn closed_copies(
+    job: &RecoveryJob,
+    documents: Vec<(PathBuf, PathBuf, PathBuf)>,
+    fold: CaseFold,
+) -> Vec<ClosedCopy> {
+    let named = |(old, new, alt): (PathBuf, PathBuf, PathBuf)| -> Result<ClosedCopy, String> {
+        let mut spellings = copy_sources(&old, fold);
+        if alt != old {
+            spellings.push(alt);
+        }
+        let from: Result<_, String> = spellings.iter().map(|old| job.names(old)).collect();
+        Ok(ClosedCopy {
+            from: from?,
+            to: job.names(&new)?,
+        })
+    };
+    let named = documents.into_iter().map(named);
+    named
+        .filter_map(|copy| copy.map_err(crate::diagnostics::log_warning).ok())
+        .collect()
+}
+
+/// The steps of the rename over a test's own recovery folder.
+#[cfg(test)]
+mod in_folder {
+    use super::*;
+
+    pub(crate) fn carry_closed_copies(
+        recovery: &Path,
+        old_dir: &Path,
+        new_dir: &Path,
+        open: &HashSet<PathBuf>,
+        fold: CaseFold,
+    ) {
+        let job = RecoveryJob::in_folder(recovery, &[old_dir, new_dir]);
+        carry_closed_moves(&job, old_dir, new_dir, open, fold);
+    }
+
+    pub(crate) fn journal_closed_copies(
+        recovery: &Path,
+        old_dir: &Path,
+        new_dir: &Path,
+        open: &HashSet<PathBuf>,
+        fold: CaseFold,
+    ) -> Vec<RecordedMove> {
+        let job = RecoveryJob::in_folder(recovery, &[old_dir, new_dir]);
+        record_closed_moves(&job, old_dir, new_dir, open, fold)
+    }
+
+    /// The store takes back by the records alone; the folder names only the
+    /// job, and any will do.
+    pub(crate) fn unjournal_closed_copies(recovery: &Path, journalled: &[RecordedMove]) {
+        let job = RecoveryJob::in_folder(recovery, &[recovery]);
+        take_back_closed_moves(&job, recovery, recovery, journalled.to_vec());
+    }
+}
+#[cfg(test)]
+pub(crate) use in_folder::{carry_closed_copies, journal_closed_copies, unjournal_closed_copies};
 
 /// The autosaved documents found by walking `root` (the old folder before the
 /// move, the new one after), as (path under `old_dir`, path under `new_dir`,

@@ -53,23 +53,24 @@ pub fn headless_ports() -> PortSet {
 /// What a volume whose case rule cannot be probed is taken for: the rule of
 /// the volumes this host normally has, so a probe that fails now and then
 /// gives one answer every time.
-const HOST_IGNORES_CASE: bool = cfg!(any(windows, target_os = "macos"));
+pub(crate) const HOST_IGNORES_CASE: bool = cfg!(any(windows, target_os = "macos"));
 
 /// The store of the recovery copies in the person's recovery folder.
 pub(crate) fn persons_recovery_store() -> Box<dyn RecoveryStore> {
-    recovery_store_in(crate::autosave::default_recovery_dir())
-}
-
-fn recovery_store_in(dir: Option<PathBuf>) -> Box<dyn RecoveryStore> {
+    let dir = crate::autosave::default_recovery_dir();
     let probe = crate::app::probe_directory_case;
     Box::new(NativeRecoveryStore::new(dir, HOST_IGNORES_CASE, probe))
 }
 
-/// [`headless_ports`] with the recovery copies in `dir`: a test's own folder,
-/// never the person's.
+/// [`headless_ports`] with the recovery copies in `dir`, a test's own folder,
+/// where `probe` says whether a volume ignores case.
 #[cfg(any(test, feature = "__internal_tests"))]
-pub(crate) fn ports_keeping_copies_in(dir: PathBuf) -> PortSet {
-    headless_ports().with_recovery_store(recovery_store_in(Some(dir)))
+pub(crate) fn ports_keeping_copies_in(
+    dir: PathBuf,
+    probe: fn(&std::path::Path) -> Result<Option<bool>, String>,
+) -> PortSet {
+    let store = NativeRecoveryStore::new(Some(dir), HOST_IGNORES_CASE, probe);
+    headless_ports().with_recovery_store(Box::new(store))
 }
 
 /// The store of the person's own records in their real data folder, for the

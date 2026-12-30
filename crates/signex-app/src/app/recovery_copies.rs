@@ -1,0 +1,457 @@
+//! The shell's side of the recovery copies (ADR-0006, port table:
+//! `RecoveryStore`, 5a). A [`RecoveryJob`] is what one background job works
+//! with: its grant and the ports, both taken on the update thread where the
+//! job starts. Its requests then run one after another on the worker that
+//! holds it. A request that got no answer is a failure with a reason, never
+//! a success.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use signex_commands::admission::Subject;
+use signex_io::{
+    ClosedCopy, CompareWith, CopyMove, CopyState, FinishedMoves, FolderMoves, OwedMove,
+    OwedMoveNames, RecordedMove, RecoveryNames, RecoveryNoted, RecoveryRefusal, StoreKey,
+};
+
+use crate::app::core::ports::admission::{Admission, Admitted};
+use crate::app::core::ports::effect::{
+    Effect, EffectResult, InstalledPorts, RecoveryOutcome, RecoveryRequest, RenamedFolder,
+};
+use crate::app::core::recovery_names::{document_key, recovery_names};
+use crate::app::root_binding::perform_here;
+use crate::app::{CaseFold, Signex};
+use crate::autosave::RestoredDocument;
+use crate::autosave::recovery::{self, LoadError, Recoverable, SweepReport};
+use crate::autosave::wording::{self, Step, document_path};
+use crate::configure::native::HOST_IGNORES_CASE;
+use crate::diagnostics::log_warning;
+
+/// The requests of one background job over the recovery copies.
+pub(crate) struct RecoveryJob {
+    /// The recovery folder, for the texts.
+    dir: PathBuf,
+    /// Or why the job may ask nothing; each request then says so.
+    grant: Result<(Arc<InstalledPorts>, Admitted), String>,
+}
+
+impl RecoveryJob {
+    /// A job that writes, removes or moves the copies of `documents`.
+    pub(crate) fn keeping(app: &Signex, documents: &[&Path]) -> Self {
+        Self::granted(app, |admission, subject| {
+            let admitted = admission.admit_recovery_copies(subject, keys_of(documents)?);
+            admitted.map_err(|refused| refused.to_string())
+        })
+    }
+
+    /// A job that compares or reads the copy of `document`.
+    pub(crate) fn checking(app: &Signex, document: &Path) -> Self {
+        Self::granted(app, |admission, subject| {
+            let key = document_key(document).map_err(|error| error.to_string())?;
+            let admitted = admission.admit_recovery_check(subject, key);
+            admitted.map_err(|refused| refused.to_string())
+        })
+    }
+
+    /// A job that tidies the recovery folder and is about no one document.
+    pub(crate) fn tidying(app: &Signex) -> Self {
+        let dir = app.document_state.autosave.dir().unwrap_or(Path::new(""));
+        Self::keeping(app, &[dir])
+    }
+
+    fn granted(
+        app: &Signex,
+        admit: impl FnOnce(&Admission, &Subject) -> Result<Admitted, String>,
+    ) -> Self {
+        let dir = app.document_state.autosave.dir().unwrap_or(Path::new(""));
+        let grant = ports_of(app)
+            .ok_or_else(|| "no ports are installed".to_string())
+            .and_then(|ports| {
+                let admitted = admit(&app.document_state.admission, &app.window_subject())?;
+                Ok((ports, admitted))
+            });
+        Self {
+            dir: dir.to_path_buf(),
+            grant,
+        }
+    }
+
+    /// Keep `bytes` as the copy of `document`.
+    pub(crate) fn write(&self, document: &Path, bytes: Vec<u8>) -> Result<(), String> {
+        let names = self.names(document)?;
+        self.done(RecoveryRequest::Write { names, bytes })
+    }
+
+    /// Remove the copy of `document`, then the record of its move.
+    pub(crate) fn remove(&self, document: &Path) -> Result<(), String> {
+        self.done(RecoveryRequest::Remove(self.names(document)?))
+    }
+
+    /// Move the copy of `from` to where `to` looks for it.
+    pub(crate) fn move_copy(&self, from: &Path, to: &Path) -> Result<CopyMove, String> {
+        let request = RecoveryRequest::Move {
+            from: self.names(from)?,
+            to: self.names(to)?,
+        };
+        match self.ask(request)? {
+            RecoveryOutcome::Moved(noted) => self.worded(Step::Copies, noted),
+            _ => Err(unexpected()),
+        }
+    }
+
+    /// Forget the owed move of `from`'s copy while it leads to a `target`.
+    pub(crate) fn forget_move(&self, from: &Path, targets: &[PathBuf]) -> Result<(), String> {
+        let targets: Result<Vec<StoreKey>, _> = targets.iter().map(|t| document_key(t)).collect();
+        self.done(RecoveryRequest::ForgetMove {
+            from: self.names(from)?,
+            targets: targets.map_err(|error| error.to_string())?,
+        })
+    }
+
+    /// Finish every move an earlier run left recorded. What fails is logged
+    /// and stays recorded.
+    pub(crate) fn finish_moves(&self) -> FinishedMoves {
+        let finished = self
+            .listed()
+            .and_then(|noted| self.worded(Step::FinishMoves, noted))
+            .and_then(|owed| self.finish(owed, None));
+        finished.unwrap_or_else(|why| {
+            log_warning(why);
+            FinishedMoves::default()
+        })
+    }
+
+    /// Finish the moves recorded into `document`. One that still fails does
+    /// not pause autosave: its copy stays under the old name, where nothing
+    /// writes, and the later move keeps the newest.
+    ///
+    /// # Errors
+    ///
+    /// The store gave no answer, so its folder is not known to be settled.
+    fn finish_into(&self, document: &StoreKey) -> Result<(), String> {
+        // What cannot be listed is said by the check that follows.
+        let Ok(owed) = self.listed()?.outcome else {
+            return Ok(());
+        };
+        for failed in self.finish(owed, Some(document.clone()))?.failed {
+            log_warning(format!(
+                "the recovery copy of {} is still under the name of {} and could not be moved; \
+                 it stays under the old name and is moved later, keeping the newest copy.",
+                document_path(&failed.to).display(),
+                document_path(&failed.from).display()
+            ));
+        }
+        Ok(())
+    }
+
+    fn finish(&self, owed: Vec<OwedMove>, into: Option<StoreKey>) -> Result<FinishedMoves, String> {
+        let moves = self.with_names(owed);
+        if moves.is_empty() {
+            return Ok(FinishedMoves::default());
+        }
+        match self.ask(RecoveryRequest::FinishMoves { moves, into })? {
+            RecoveryOutcome::Finished(noted) => self.worded(Step::FinishMoves, noted),
+            _ => Err(unexpected()),
+        }
+    }
+
+    /// What the copy of `document` means: `None` without one, or with one
+    /// that held the file's bytes and is gone now. `finish_owed` first
+    /// finishes the moves recorded into it, and is false while the live
+    /// state owns one.
+    ///
+    /// # Errors
+    ///
+    /// The copy could not be judged, so it must stay protected.
+    pub(crate) fn check(
+        &self,
+        document: &Path,
+        finish_owed: bool,
+        now: SystemTime,
+    ) -> Result<Option<Recoverable>, String> {
+        let names = self.names(document)?;
+        if finish_owed {
+            self.finish_into(names.document())?;
+        }
+        Ok(match self.compare(names, CompareWith::Document)? {
+            CopyState::Differs(copy) => Some(Recoverable::beside_a_file(&copy, now)),
+            CopyState::NoCopy | CopyState::RemovedIdentical => None,
+        })
+    }
+
+    /// [`Self::check`] for a Component Preview row, which is no file: its
+    /// copy is judged against `baseline`, the row as stored.
+    pub(crate) fn check_row(
+        &self,
+        document: &Path,
+        baseline: Vec<u8>,
+        now: SystemTime,
+    ) -> Result<Option<Recoverable>, String> {
+        let with = CompareWith::Bytes(baseline.clone());
+        Ok(match self.compare(self.names(document)?, with)? {
+            CopyState::Differs(copy) => Some(Recoverable::beside_a_row(&copy, &baseline, now)),
+            CopyState::NoCopy | CopyState::RemovedIdentical => None,
+        })
+    }
+
+    fn compare(&self, names: RecoveryNames, with: CompareWith) -> Result<CopyState, String> {
+        match self.ask(RecoveryRequest::Check { names, with })? {
+            RecoveryOutcome::Checked(noted) => self.worded(Step::Copies, noted),
+            _ => Err(unexpected()),
+        }
+    }
+
+    /// Read and parse the copy of `document` for a Restore.
+    pub(crate) fn load(&self, document: &Path) -> Result<RestoredDocument, LoadError> {
+        let names = self.names(document).map_err(LoadError::Unreadable)?;
+        // shortcut: named by the host's usual case rule, since the store does
+        // not say which name it read; make `RecoveryStore::read` answer it
+        // when a copy on another kind of volume must be named exactly.
+        let copy = self.dir.join(&names.current(HOST_IGNORES_CASE).name);
+        let noted = match self.ask(RecoveryRequest::Read(names)) {
+            Ok(RecoveryOutcome::Read(noted)) => noted,
+            Ok(_) => return Err(LoadError::Unreadable(unexpected())),
+            Err(why) => return Err(LoadError::Unreadable(why)),
+        };
+        let bytes = self.settled(Step::Copies, noted).map_err(|refusal| {
+            let reason = wording::refusal(&self.dir, Step::Copies, &refusal);
+            match refusal {
+                RecoveryRefusal::CopyMissing { .. } => LoadError::Missing(reason),
+                _ => LoadError::Unreadable(reason),
+            }
+        })?;
+        recovery::parse_copy(document, bytes, &copy)
+    }
+
+    /// Remove the temp files a stopped write left, those at least `min_age`
+    /// old.
+    pub(crate) fn sweep(&self, min_age: Duration) -> Result<SweepReport, String> {
+        let swept = match self.ask(RecoveryRequest::SweepTempFiles { min_age })? {
+            RecoveryOutcome::Swept(noted) => self.worded(Step::Sweep, noted)?,
+            _ => return Err(unexpected()),
+        };
+        Ok(SweepReport {
+            removed: swept.removed,
+            failed: swept.failed,
+            first_failure: swept.first_failure.map(|kept| {
+                format!(
+                    "{}: could not remove stranded temp file {}",
+                    kept.why,
+                    self.dir.join(kept.name).display()
+                )
+            }),
+        })
+    }
+
+    /// Before `folder` is renamed: record the move of each closed document's
+    /// copy. What could not be recorded is logged; the rename goes on.
+    pub(crate) fn record_folder_moves(
+        &self,
+        folder: RenamedFolder,
+        copies: Vec<ClosedCopy>,
+    ) -> Vec<RecordedMove> {
+        let moves = self.folder_moves(copies);
+        let recorded = match self.ask(RecoveryRequest::RecordFolderMoves { folder, moves }) {
+            Ok(RecoveryOutcome::Recorded(noted)) => self.worded(Step::Copies, noted),
+            Ok(_) => Err(unexpected()),
+            Err(why) => Err(why),
+        };
+        recorded.unwrap_or_else(|why| {
+            log_warning(why);
+            Vec::new()
+        })
+    }
+
+    /// `folder` was not renamed: the records it replaced come back.
+    pub(crate) fn take_back_folder_moves(
+        &self,
+        folder: RenamedFolder,
+        recorded: Vec<RecordedMove>,
+    ) {
+        self.done_or_logged(RecoveryRequest::TakeBackFolderMoves { folder, recorded });
+    }
+
+    /// `folder` was renamed: move each closed document's copy.
+    pub(crate) fn carry_folder_moves(&self, folder: RenamedFolder, copies: Vec<ClosedCopy>) {
+        let moves = self.folder_moves(copies);
+        self.done_or_logged(RecoveryRequest::CarryFolderMoves { folder, moves });
+    }
+
+    fn folder_moves(&self, copies: Vec<ClosedCopy>) -> FolderMoves {
+        FolderMoves {
+            copies,
+            owed: self.with_names(self.owed_moves()),
+        }
+    }
+
+    /// Every recorded move; one that cannot be read is logged.
+    pub(crate) fn owed_moves(&self) -> Vec<OwedMove> {
+        let owed = self.listed();
+        owed.and_then(|noted| self.worded(Step::Copies, noted))
+            .unwrap_or_else(|why| {
+                log_warning(why);
+                Vec::new()
+            })
+    }
+
+    fn listed(&self) -> Result<RecoveryNoted<Vec<OwedMove>>, String> {
+        match self.ask(RecoveryRequest::OwedMoves)? {
+            RecoveryOutcome::Owed(noted) => Ok(noted),
+            _ => Err(unexpected()),
+        }
+    }
+
+    fn with_names(&self, owed: Vec<OwedMove>) -> Vec<OwedMoveNames> {
+        let named = |owed: OwedMove| -> Result<OwedMoveNames, String> {
+            Ok(OwedMoveNames {
+                from: self.names(&document_path(&owed.from))?,
+                to: self.names(&document_path(&owed.to))?,
+                record: owed.record,
+            })
+        };
+        let named = owed.into_iter().map(named);
+        named
+            .filter_map(|owed| owed.map_err(log_warning).ok())
+            .collect()
+    }
+
+    /// The names of `document`'s copy.
+    pub(crate) fn names(&self, document: &Path) -> Result<RecoveryNames, String> {
+        recovery_names(document, CaseFold::from_probe).map_err(|error| {
+            format!(
+                "{error}: {} names no document to keep a recovery copy of",
+                document.display()
+            )
+        })
+    }
+
+    fn done(&self, request: RecoveryRequest) -> Result<(), String> {
+        match self.ask(request)? {
+            RecoveryOutcome::Done(noted) => self.worded(Step::Copies, noted),
+            _ => Err(unexpected()),
+        }
+    }
+
+    fn done_or_logged(&self, request: RecoveryRequest) {
+        if let Err(why) = self.done(request) {
+            log_warning(why);
+        }
+    }
+
+    /// Ask the store on this thread and wait for its one answer.
+    fn ask(&self, request: RecoveryRequest) -> Result<RecoveryOutcome, String> {
+        let unanswered = |why: String| {
+            let dir = self.dir.display();
+            format!("{why}: no answer from the recovery folder {dir}")
+        };
+        let (ports, admitted) = (self.grant.as_ref()).map_err(|why| unanswered(why.clone()))?;
+        let issued = Effect::KeepRecovery(request)
+            .issue(admitted)
+            .map_err(|refused| unanswered(refused.to_string()))?;
+        match perform_here(ports, issued) {
+            Ok(EffectResult::RecoveryAnswered(outcome)) => Ok(outcome),
+            Ok(_) => Err(unexpected()),
+            Err(lost) => Err(unanswered(lost.to_string())),
+        }
+    }
+
+    /// The value of `noted`, once its notes are in the Messages panel.
+    fn settled<T>(&self, step: Step, noted: RecoveryNoted<T>) -> Result<T, RecoveryRefusal> {
+        for note in &noted.notes {
+            log_warning(wording::note(&self.dir, step, note));
+        }
+        noted.outcome
+    }
+
+    fn worded<T>(&self, step: Step, noted: RecoveryNoted<T>) -> Result<T, String> {
+        self.settled(step, noted)
+            .map_err(|refusal| wording::refusal(&self.dir, step, &refusal))
+    }
+}
+
+fn unexpected() -> String {
+    "the recovery store answered something else".into()
+}
+
+fn keys_of(documents: &[&Path]) -> Result<BTreeSet<StoreKey>, String> {
+    let keys = documents.iter().map(|document| document_key(document));
+    keys.collect::<Result<_, _>>()
+        .map_err(|error| error.to_string())
+}
+
+/// The ports the copies are kept through.
+fn ports_of(app: &Signex) -> Option<Arc<InstalledPorts>> {
+    #[cfg(any(test, feature = "__internal_tests"))]
+    if let Some(ports) = support::ports_of_a_set_folder(app) {
+        return Some(ports);
+    }
+    app.effect_ports.clone()
+}
+
+/// Jobs over a test's own folder, without an app.
+#[cfg(any(test, feature = "__internal_tests"))]
+pub(crate) mod support {
+    use super::*;
+    use crate::app::core::ports::admission::recovery_stamp_for_tests;
+
+    pub(crate) type CaseProbe = fn(&Path) -> Result<Option<bool>, String>;
+
+    /// Ports over the folder a test set, which the installed ones were not
+    /// built for, or over the test build's own when none are installed.
+    pub(super) fn ports_of_a_set_folder(app: &Signex) -> Option<Arc<InstalledPorts>> {
+        let dir = app.document_state.autosave.dir()?;
+        let is_set = crate::autosave::default_recovery_dir().as_deref() != Some(dir);
+        (is_set || app.effect_ports.is_none())
+            .then(|| ports_in(dir, crate::app::probe_directory_case))
+    }
+
+    fn ports_in(dir: &Path, probe: CaseProbe) -> Arc<InstalledPorts> {
+        let set = crate::configure::native::ports_keeping_copies_in(dir.to_path_buf(), probe);
+        Arc::new(InstalledPorts::install(set).expect("every required port is given"))
+    }
+
+    impl RecoveryJob {
+        /// A job over the copies of `documents` in `dir`.
+        pub(crate) fn in_folder(dir: &Path, documents: &[&Path]) -> Self {
+            Self::in_folder_probed(dir, documents, crate::app::probe_directory_case)
+        }
+
+        pub(crate) fn in_folder_probed(dir: &Path, documents: &[&Path], probe: CaseProbe) -> Self {
+            Self::through(ports_in(dir, probe), dir, documents)
+        }
+
+        /// A job over `ports`, whose texts name `dir`.
+        pub(crate) fn through(ports: Arc<InstalledPorts>, dir: &Path, documents: &[&Path]) -> Self {
+            Self {
+                dir: dir.to_path_buf(),
+                grant: keys_of(documents).map(|keys| (ports, recovery_stamp_for_tests(keys))),
+            }
+        }
+
+        /// The part of a check that brings a copy under an old name of
+        /// `document` to the current one, whatever the check itself says.
+        #[cfg(test)]
+        pub(crate) fn adopt(&self, document: &Path) -> Result<(), String> {
+            use RecoveryRefusal as R;
+            let request = RecoveryRequest::Check {
+                names: self.names(document)?,
+                with: CompareWith::Document,
+            };
+            let RecoveryOutcome::Checked(noted) = self.ask(request)? else {
+                return Err(unexpected());
+            };
+            match self.settled(Step::Copies, noted) {
+                Err(
+                    refusal @ (R::NotAdopted { .. }
+                    | R::NotSetAside { .. }
+                    | R::SetAsideGone { .. }
+                    | R::NoFreeName { .. }
+                    | R::SecondNameNotDropped { .. }),
+                ) => Err(wording::refusal(&self.dir, Step::Copies, &refusal)),
+                Ok(_) | Err(_) => Ok(()),
+            }
+        }
+    }
+}

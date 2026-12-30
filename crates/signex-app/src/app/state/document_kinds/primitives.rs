@@ -162,8 +162,8 @@ impl RecoveryCopies for SymbolKind {
         app.document_state.symbol_editors.contains_key(path) && app.is_dirty_primitive_editor(path)
     }
 
-    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
-        app.autosave_primitive_snapshot_task(dir, path)
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.autosave_primitive_snapshot_task(path)
     }
 }
 
@@ -330,8 +330,8 @@ impl RecoveryCopies for FootprintKind {
             && app.is_dirty_primitive_editor(path)
     }
 
-    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
-        app.autosave_primitive_snapshot_task(dir, path)
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.autosave_primitive_snapshot_task(path)
     }
 }
 

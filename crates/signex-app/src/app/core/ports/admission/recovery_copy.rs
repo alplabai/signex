@@ -8,6 +8,8 @@
 use std::collections::BTreeSet;
 
 use signex_commands::admission::Subject;
+#[cfg(any(test, feature = "__internal_tests"))]
+use signex_io::{ActorId, BindEpoch, EffectScope, OriginClass};
 use signex_io::{Confine, StoreKey};
 
 use super::history_view::confine_to;
@@ -48,4 +50,14 @@ impl Admission {
         self.record_scope(subject, &SAVE, confine)
             .map(|scope| Admitted::stamp_recovery_copy(scope, documents))
     }
+}
+
+/// The stamp of a test's job over its own folder, which no app admits.
+#[cfg(any(test, feature = "__internal_tests"))]
+pub(crate) fn recovery_stamp_for_tests(documents: BTreeSet<StoreKey>) -> Admitted {
+    let confine = Confine::new(documents.clone(), documents.clone()).expect("a document");
+    // ast-grep-ignore: no-raw-literal-widget (an actor id, not a widget)
+    let actor = ActorId::opaque("recovery-tests").expect("an actor id");
+    let scope = EffectScope::new(OriginClass::Person, actor, confine, BindEpoch::new(1));
+    Admitted::stamp_recovery_copy(scope, documents)
 }

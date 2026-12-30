@@ -19,15 +19,12 @@ fn a_repaired_symbol_gets_no_recovery_copy_until_saved() {
     app.open_symbol_editor_tab(path.clone(), file);
     app.open_repaired_symbol(&path, &repairs);
     let sidecars = dir.path().join("autosave");
-    assert!(
-        app.autosave_primitive_snapshot_task(&sidecars, &path)
-            .is_none()
-    );
+    app.document_state.autosave.set_dir(Some(sidecars));
+    assert!(app.autosave_primitive_snapshot_task(&path).is_none());
     let editor = app.document_state.symbol_editors.get_mut(&path).unwrap();
     editor.draft.repair_written();
     assert!(
-        app.autosave_primitive_snapshot_task(&sidecars, &path)
-            .is_some(),
+        app.autosave_primitive_snapshot_task(&path).is_some(),
         "a dirty draft gets its copy again once the repair is on disk"
     );
 }

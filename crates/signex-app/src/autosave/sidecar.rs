@@ -17,307 +17,82 @@
 //! is always a different file from the document, and it is written with
 //! [`signex_types::atomic_io::atomic_write`]: a crash mid-autosave leaves
 //! the previous sidecar or the new one, never half of one.
+//!
+//! The app reads and writes them through the recovery store
+//! (`app/recovery_copies.rs`). The functions here are what the tests use to
+//! look at them and to put one in place, over the same store in a folder of
+//! the test's own.
 
 use std::path::{Path, PathBuf};
 
-use crate::app::CaseFold;
+use crate::app::recovery_copies::RecoveryJob;
 
-use super::keys::{self, KeyForm};
-use super::pending_move;
+use super::keys;
+#[cfg(test)]
+use super::{keys::KeyForm, pending_move};
 
 pub use crate::app::core::recovery_names::{SIDECAR_EXTENSION, bytes_hash};
+#[cfg(test)]
+pub(super) use crate::io_ports::move_no_replace;
 
 /// Extension appended to a copy that a newer copy of the same document
 /// displaced; it is kept on disk but never offered.
+#[cfg(test)]
 const SUPERSEDED_EXTENSION: &str = "older";
 
-/// Bring a copy written under any other key form of `document` (see
-/// [`keys::all_keys`]) to its current key, so a changed case rule, an upgrade,
-/// or another spelling does not strand it. Nothing happens when no such copy
-/// exists. Where a copy already sits at the current key, only the newest of
-/// the two is offered: if the other copy is newer, the current one is set
-/// aside and the other adopted; otherwise it stays where it is. No copy is
-/// ever deleted or overwritten.
-///
-/// A copy under a key that merges spellings differing in case is not moved
-/// while another existing path spells the document differently up to case: it
-/// could belong to that file. It is left where it is and logged.
-pub fn adopt_legacy(recovery_dir: &Path, document: &Path) -> Result<(), String> {
-    adopt_legacy_with(recovery_dir, document, keys::stable_ignores_case(document))
+/// Bring a copy written under any other key form of `document` to its current
+/// key, as the check at open does first.
+#[cfg(test)]
+pub(super) fn adopt_legacy(recovery_dir: &Path, document: &Path) -> Result<(), String> {
+    RecoveryJob::in_folder(recovery_dir, &[document]).adopt(document)
 }
 
+/// [`adopt_legacy`] on a volume of the given kind.
+#[cfg(test)]
 fn adopt_legacy_with(
     recovery_dir: &Path,
     document: &Path,
     ignores_case: bool,
 ) -> Result<(), String> {
-    let current = sidecar_path_with(recovery_dir, document, ignores_case);
-    let current_form = KeyForm::Keyed(ignores_case);
-    for (form, legacy) in keys::all_keys(recovery_dir, document, ignores_case) {
-        if legacy == current || !legacy.is_file() {
-            continue;
-        }
-        if form.merges_spellings()
-            && !current_form.merges_spellings()
-            && keys::has_case_variant(document)
-        {
-            crate::diagnostics::log_warning(format!(
-                "The recovery copy {} may belong to {} or to an existing file that spells it \
-                 differently up to case; it was left where it is.",
-                legacy.display(),
-                document.display()
-            ));
-            continue;
-        }
-        adopt_one(&current, &legacy, document, false)?;
-    }
-    Ok(())
+    let probe: crate::app::recovery_copies::support::CaseProbe = match ignores_case {
+        true => |_: &Path| Ok(Some(true)),
+        false => |_: &Path| Ok(Some(false)),
+    };
+    RecoveryJob::in_folder_probed(recovery_dir, &[document], probe).adopt(document)
 }
 
 /// Log each recovery file named for `document` up to case that no key form of
-/// it matches, so a copy stranded by an unknown spelling can be found by hand.
+/// it matches, as the check at open does.
+#[cfg(test)]
 pub(super) fn log_unmatched_spellings(recovery_dir: &Path, document: &Path) {
-    // The fold of the merging key forms (#3819), not `str::to_lowercase`.
-    let fold = |n: &std::ffi::OsStr| {
-        signex_types::path_key::fold_name(&n.to_string_lossy(), CaseFold::from_probe(true))
-    };
-    let Some(name) = document.file_name().map(fold) else {
-        return;
-    };
-    let Ok(entries) = std::fs::read_dir(recovery_dir) else {
-        return;
-    };
-    let known = keys::all_keys(recovery_dir, document, keys::stable_ignores_case(document));
-    let suffix = format!(".{SIDECAR_EXTENSION}");
-    for path in entries.flatten().map(|e| e.path()) {
-        let file = path.file_name().map(fold);
-        let stem = file
-            .as_deref()
-            .and_then(|f| f.strip_suffix(suffix.as_str()))
-            .and_then(|f| f.rsplit_once('-'))
-            .map(|(stem, _)| stem);
-        if stem == Some(name.as_str()) && known.iter().all(|(_, k)| *k != path) {
-            crate::diagnostics::log_warning(format!(
-                "The recovery copy {} is named like {} but is not filed under any key of it; \
-                 it was not offered.",
-                path.display(),
-                document.display()
-            ));
-        }
-    }
-}
-
-/// Move `from` to `to` without ever replacing anything at `to`: the shared
-/// move of [`crate::io_ports::move_no_replace`] (#3750).
-pub(super) use crate::io_ports::move_no_replace;
-
-/// A move found `dst` already holding a copy: keep the newest under `dst` and
-/// set the other aside as `.older`, so neither is deleted and the new path is
-/// offered the newest edits. For a moved document's copy, not an old key.
-pub(super) fn resolve_taken(dst: &Path, src: &Path, document: &Path) -> Result<(), String> {
-    adopt_one(dst, src, document, true)
-}
-
-/// Rename `from` to a free `.older` name next to `current` (never replacing one).
-fn set_aside(from: &Path, current: &Path) -> Result<PathBuf, String> {
-    // Never overwrite an earlier set-aside copy: the move takes the first
-    // free name (`.older`, `.older.1`, ...) and fails on a taken one, so two
-    // processes cannot pick one name and no empty claim is left behind
-    // (#3750). With none free the move is refused, so the document stays
-    // protected by what is on disk.
-    match crate::io_ports::move_to_free_slot(from, aside_names(current)) {
-        Ok(Some(aside)) => Ok(aside),
-        Ok(None) => Err(format!(
-            "the recovery copy {} to set aside is gone",
-            from.display()
-        )),
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(format!(
-            "no free name to set aside the recovery copy {}",
-            current.display()
-        )),
-        Err(e) => Err(format!(
-            "{e}: could not set aside recovery copy {} beside {}",
-            from.display(),
-            current.display()
-        )),
-    }
-}
-
-fn adopt_one(
-    current: &Path,
-    legacy: &Path,
-    document: &Path,
-    aside_loser: bool,
-) -> Result<(), String> {
-    let (current, legacy) = (current.to_path_buf(), legacy.to_path_buf());
-    // Both names of one file (a move that stopped between linking and
-    // unlinking): drop the stale name, the content is kept under the other.
-    if current.exists() && same_file::is_same_file(&legacy, &current).unwrap_or(false) {
-        return std::fs::remove_file(&legacy).map_err(|e| {
-            format!(
-                "{e}: could not drop the second name {} of recovery copy {}",
-                legacy.display(),
-                current.display()
-            )
-        });
-    }
-    if current.exists() {
-        let newer = |a: &Path, b: &Path| match (
-            std::fs::metadata(a).and_then(|m| m.modified()),
-            std::fs::metadata(b).and_then(|m| m.modified()),
-        ) {
-            (Ok(a), Ok(b)) => a > b,
-            _ => false,
-        };
-        // Only the newest of the two is offered. The other is never deleted:
-        // it stays on disk under a name no scan offers, and is logged.
-        if newer(&legacy, &current) {
-            let aside = set_aside(&current, &current)?;
-            crate::diagnostics::log_warning(format!(
-                "The recovery copy {} of {} was older than {}; it was kept as {}.",
-                current.display(),
-                document.display(),
-                legacy.display(),
-                aside.display()
-            ));
-        } else if aside_loser {
-            let aside = set_aside(&legacy, &current)?;
-            crate::diagnostics::log_warning(format!(
-                "The recovery copy {} of {} was older than {}; it was kept as {}.",
-                legacy.display(),
-                document.display(),
-                current.display(),
-                aside.display()
-            ));
-            return Ok(());
-        } else {
-            crate::diagnostics::log_warning(format!(
-                "The recovery copy {} (an older key of {}) was left on disk: a copy already \
-                 sits under the current key.",
-                legacy.display(),
-                document.display()
-            ));
-            return Ok(());
-        }
-    }
-    move_no_replace(&legacy, &current).map_err(|e| {
-        format!(
-            "{e}: could not move recovery copy {} to {}",
-            legacy.display(),
-            current.display()
-        )
-    })
-}
-
-/// The set-aside names for `current`, in the order they are tried:
-/// `.older`, `.older.1`, … `.older.99`.
-fn aside_names(current: &Path) -> impl Iterator<Item = PathBuf> {
-    let mut base = current.to_path_buf().into_os_string();
-    base.push(".");
-    base.push(SUPERSEDED_EXTENSION);
-    (0..100u32).map(move |n| {
-        let mut name = base.clone();
-        if n > 0 {
-            name.push(format!(".{n}"));
-        }
-        PathBuf::from(name)
-    })
+    adopt_legacy(recovery_dir, document).expect("nothing to adopt");
 }
 
 /// The sidecar path for the document at `document` inside `recovery_dir`.
-/// Probes the volume (disk IO): call it from a task, never from `update`.
 pub fn sidecar_path(recovery_dir: &Path, document: &Path) -> PathBuf {
     sidecar_path_with(recovery_dir, document, keys::stable_ignores_case(document))
 }
 
 /// [`sidecar_path`] under an explicit case rule.
 fn sidecar_path_with(recovery_dir: &Path, document: &Path, ignores_case: bool) -> PathBuf {
-    keys::key_for(recovery_dir, document, KeyForm::Keyed(ignores_case))
+    keys::current_key(recovery_dir, document, ignores_case)
 }
 
 /// Atomically write `bytes` as the sidecar of `document`.
 pub fn write(recovery_dir: &Path, document: &Path, bytes: &[u8]) -> Result<(), String> {
-    let sidecar = sidecar_path(recovery_dir, document);
-    signex_types::atomic_io::atomic_write(&sidecar, bytes)
-        .map_err(|e| format!("{e}: could not write recovery copy {}", sidecar.display()))
+    RecoveryJob::in_folder(recovery_dir, &[document]).write(document, bytes.to_vec())
 }
 
-/// Remove the sidecar of `document`. A sidecar that is already gone is
-/// success: the goal is "no sidecar", and two cleanups may race.
+/// Remove the sidecar of `document`. One that is already gone is success.
 pub fn remove(recovery_dir: &Path, document: &Path) -> Result<(), String> {
-    let sidecar = sidecar_path(recovery_dir, document);
-    match std::fs::remove_file(&sidecar) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => {
-            return Err(format!(
-                "{e}: could not remove recovery copy {}",
-                sidecar.display()
-            ));
-        }
-    }
-    // No copy left to move.
-    pending_move::clear(recovery_dir, document);
-    Ok(())
+    RecoveryJob::in_folder(recovery_dir, &[document]).remove(document)
 }
 
-/// Move the sidecar of `from` to where `to` looks for it, after the
-/// document was renamed or its folder moved. A sidecar that is not there is
-/// success: the document had no recovery copy.
-///
-/// The move is journalled first ([`pending_move`]) and the entry cleared
-/// once the copy sits under the new key, so a move that fails until the app
-/// quits is finished by the next run instead of stranding the copy.
+/// Move the sidecar of `from` to where `to` looks for it. One that is not
+/// there is success: the document had no recovery copy.
 pub fn rename(recovery_dir: &Path, from: &Path, to: &Path) -> Result<(), String> {
-    rename_landing(recovery_dir, from, to).map(|_| ())
-}
-
-/// [`rename`], saying whether the copy itself now sits under the new key
-/// (`false`: there was none to move, or the new key already held a copy and
-/// the newest of the two was kept there). A caller that must undo what the
-/// move brought in removes the new key only on `true`.
-pub fn rename_landing(recovery_dir: &Path, from: &Path, to: &Path) -> Result<bool, String> {
-    // A copy of `from` still under another key form is brought to the current
-    // key first. If that fails the move stays owed: journalled, and reported.
-    if let Err(why) = adopt_legacy(recovery_dir, from) {
-        if let Err(reason) = pending_move::record(recovery_dir, from, to) {
-            crate::diagnostics::log_warning(reason);
-        }
-        return Err(why);
-    }
-    // Only the current key: a copy `adopt_legacy` left under a case-merging
-    // key because it may belong to another file is not this document's to move.
-    let src = Some(sidecar_path(recovery_dir, from)).filter(|key| key.is_file());
-    let dst = sidecar_path(recovery_dir, to);
-    let Some(src) = src.filter(|src| *src != dst) else {
-        // Nothing to move: an entry for `from` would only mislead.
-        pending_move::clear(recovery_dir, from);
-        return Ok(false);
-    };
-    // A journal that cannot be written must not block the move itself.
-    if let Err(reason) = pending_move::record(recovery_dir, from, to) {
-        crate::diagnostics::log_warning(reason);
-    }
-    let mut landed = false;
-    match move_no_replace(&src, &dst) {
-        Ok(()) => landed = true,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        // The new path already holds a copy: the newest is offered under it
-        // and the other is set aside, never deleted. On failure the journal
-        // entry stays and the move is retried.
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && dst.is_file() => {
-            resolve_taken(&dst, &src, to)?;
-        }
-        Err(e) => {
-            return Err(format!(
-                "could not move recovery copy {} to {}: {e}",
-                src.display(),
-                dst.display()
-            ));
-        }
-    }
-    pending_move::clear_if(recovery_dir, from, std::slice::from_ref(&to.to_path_buf()));
-    Ok(landed)
+    let job = RecoveryJob::in_folder(recovery_dir, &[from, to]);
+    job.move_copy(from, to).map(|_| ())
 }
 
 #[cfg(test)]
@@ -522,45 +297,6 @@ mod tests {
         assert_eq!(
             std::fs::read(sidecar_path_with(&rec, &upper, SENSITIVE)).unwrap(),
             b"upper"
-        );
-    }
-
-    #[test]
-    fn a_missing_folder_gives_the_same_answer_as_its_nearest_existing_one() {
-        let tmp = tempfile::tempdir().unwrap();
-        let doc = tmp.path().join("Gone/Sheet.snxsch");
-        // The folder does not exist: the nearest existing one is asked, not
-        // "undecided means fold".
-        let before = keys::stable_ignores_case(&doc);
-        std::fs::create_dir_all(doc.parent().unwrap()).unwrap();
-        std::fs::write(&doc, b"x").unwrap();
-        assert_eq!(keys::stable_ignores_case(&doc), before);
-        std::fs::remove_dir_all(doc.parent().unwrap()).unwrap();
-        assert_eq!(keys::stable_ignores_case(&doc), before);
-    }
-
-    #[test]
-    fn an_undecided_probe_answers_the_host_rule_every_time_it_fails() {
-        // The probe fails differently from call to call (an entry deleted by
-        // another process, nothing lettered to flip): the key must not.
-        let tmp = tempfile::tempdir().unwrap();
-        let doc = tmp.path().join("Sheet.snxsch");
-        let vanished = |_: &Path| Err("entry vanished during the probe".to_string());
-        let nothing_lettered = |_: &Path| Ok(None);
-
-        let first = keys::stable_ignores_case_with(&doc, vanished);
-        let second = keys::stable_ignores_case_with(&doc, nothing_lettered);
-
-        assert_eq!(first, keys::HOST_IGNORES_CASE);
-        assert_eq!(second, first);
-        // A decided probe still wins over the host rule.
-        assert!(keys::stable_ignores_case_with(&doc, |_| Ok(Some(true))));
-        assert!(!keys::stable_ignores_case_with(&doc, |_| Ok(Some(false))));
-        // So does the sidecar path computed from either failure.
-        let rec = tmp.path().join("rec");
-        assert_eq!(
-            sidecar_path_with(&rec, &doc, first),
-            sidecar_path_with(&rec, &doc, second)
         );
     }
 

@@ -9,12 +9,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use iced::Task;
+use signex_io::CopyMove;
 
+use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::document_kinds::recovery_kinds;
 use crate::app::{Message, Signex};
 use crate::autosave::{
     AutosaveDone, AutosaveMoved, AutosaveMsg, AutosaveRemoved, DocStamp, InFlight, QUIT_WAIT_LIMIT,
-    SidecarMove, recovery, sidecar,
+    SidecarMove, recovery,
 };
 
 impl Signex {
@@ -32,11 +34,10 @@ impl Signex {
     /// content was the last one written. An encode failure is reported.
     pub(in crate::app) fn autosave_bytes_task(
         &mut self,
-        dir: &Path,
         path: &Path,
         bytes: Result<Vec<u8>, String>,
     ) -> Option<Task<Message>> {
-        autosave_bytes_task(self, dir, path, bytes)
+        autosave_bytes_task(self, path, bytes)
     }
 
     /// The encoded bytes of `path`'s recovery copy; an encode failure is
@@ -52,12 +53,11 @@ impl Signex {
     /// Write `bytes`, taken at `stamp`, as the recovery copy of `path`.
     pub(super) fn autosave_write_task(
         &mut self,
-        dir: &Path,
         path: &Path,
         stamp: DocStamp,
         bytes: Vec<u8>,
     ) -> Option<Task<Message>> {
-        autosave_write_task(self, dir, path, stamp, bytes)
+        autosave_write_task(self, path, stamp, bytes)
     }
 
     /// Remove the sidecar of every document that is closed or no longer
@@ -72,8 +72,8 @@ impl Signex {
         autosave_discard_all(self)
     }
 
-    pub(crate) fn start_remove(&mut self, dir: &Path, path: PathBuf) -> Task<Message> {
-        start_remove(self, dir, path)
+    pub(crate) fn start_remove(&mut self, path: PathBuf) -> Task<Message> {
+        start_remove(self, path)
     }
 
     /// Quit path: wait for every sidecar write and removal still running,
@@ -87,12 +87,8 @@ impl Signex {
         autosave_tick(self)
     }
 
-    pub(in crate::app) fn autosave_snapshot_task(
-        &mut self,
-        dir: &Path,
-        path: &Path,
-    ) -> Option<Task<Message>> {
-        autosave_snapshot_task(self, dir, path)
+    pub(in crate::app) fn autosave_snapshot_task(&mut self, path: &Path) -> Option<Task<Message>> {
+        autosave_snapshot_task(self, path)
     }
 
     fn autosave_written(&mut self, done: AutosaveDone) -> Task<Message> {
@@ -125,8 +121,8 @@ impl Signex {
     }
 
     /// Clear the journal entries of moves dropped since the last flush.
-    fn autosave_flush_journal_clears(&mut self, dir: &Path) -> Task<Message> {
-        autosave_flush_journal_clears(self, dir)
+    fn autosave_flush_journal_clears(&mut self) -> Task<Message> {
+        autosave_flush_journal_clears(self)
     }
 
     fn autosave_moved(&mut self, moved: AutosaveMoved) -> Task<Message> {
@@ -174,7 +170,6 @@ fn holds_recoverable_edits(app: &Signex, path: &Path) -> bool {
 
 fn autosave_bytes_task(
     app: &mut Signex,
-    dir: &Path,
     path: &Path,
     bytes: Result<Vec<u8>, String>,
 ) -> Option<Task<Message>> {
@@ -183,7 +178,7 @@ fn autosave_bytes_task(
     if !app.document_state.autosave.needs_write(path, stamp) {
         return None;
     }
-    app.autosave_write_task(dir, path, stamp, bytes)
+    app.autosave_write_task(path, stamp, bytes)
 }
 
 fn autosave_encoded(
@@ -203,15 +198,15 @@ fn autosave_encoded(
 
 fn autosave_write_task(
     app: &mut Signex,
-    dir: &Path,
     path: &Path,
     stamp: DocStamp,
     bytes: Vec<u8>,
 ) -> Option<Task<Message>> {
     let superseded = app.document_state.autosave.begin(path);
     let guard = app.document_state.autosave.track_job();
+    let job = RecoveryJob::keeping(app, &[path]);
     Some(write_task(
-        dir.to_path_buf(),
+        job,
         path.to_path_buf(),
         stamp,
         bytes,
@@ -233,24 +228,24 @@ fn autosave_sweep(app: &mut Signex) -> Task<Message> {
     app.document_state
         .autosave
         .retain_deferred(|path| open.contains(path));
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
+    if app.document_state.autosave.dir().is_none() {
         return Task::none();
-    };
+    }
     let stale = app
         .document_state
         .autosave
         .stale(|p| app.holds_recoverable_edits(p));
     let tasks: Vec<Task<Message>> = stale
         .into_iter()
-        .map(|path| app.start_remove(&dir, path))
+        .map(|path| app.start_remove(path))
         .collect();
     Task::batch(tasks)
 }
 
 fn autosave_discard_all(app: &mut Signex) -> Task<Message> {
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
+    if app.document_state.autosave.dir().is_none() {
         return Task::none();
-    };
+    }
     // A write still running would land after the removal below and
     // leave a sidecar of the discarded edits; the task removes its own
     // result once it sees this flag.
@@ -258,16 +253,17 @@ fn autosave_discard_all(app: &mut Signex) -> Task<Message> {
     let paths = app.document_state.autosave.take_all_written();
     let tasks: Vec<Task<Message>> = paths
         .into_iter()
-        .map(|path| app.start_remove(&dir, path))
+        .map(|path| app.start_remove(path))
         .collect();
     Task::batch(tasks)
 }
 
-fn start_remove(app: &mut Signex, dir: &Path, path: PathBuf) -> Task<Message> {
+fn start_remove(app: &mut Signex, path: PathBuf) -> Task<Message> {
     app.document_state.autosave.forget(&path);
     app.document_state.autosave.begin_remove(&path);
     let guard = app.document_state.autosave.track_job();
-    remove_task(dir.to_path_buf(), path, guard)
+    let job = RecoveryJob::keeping(app, &[&path]);
+    remove_task(job, path, guard)
 }
 
 fn wait_for_autosave_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
@@ -308,19 +304,19 @@ fn autosave_tick(app: &mut Signex) -> Task<Message> {
     if !app.ui_state.autosave_enabled {
         return sweep;
     }
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
+    if app.document_state.autosave.dir().is_none() {
         return sweep;
-    };
+    }
     let mut tasks = vec![sweep];
     for kind in recovery_kinds() {
         for path in kind.due_paths(app) {
-            tasks.extend(kind.begin_copy(app, &dir, &path));
+            tasks.extend(kind.begin_copy(app, &path));
         }
     }
     Task::batch(tasks)
 }
 
-fn autosave_snapshot_task(app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
+fn autosave_snapshot_task(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
     let engine = app.document_state.engines.get(path)?;
     // A value still being typed is not an edit yet: the copy holds the
     // sheet without it, stamped by content because the revision moves
@@ -332,7 +328,7 @@ fn autosave_snapshot_task(app: &mut Signex, dir: &Path, path: &Path) -> Option<T
             )
             .map(String::into_bytes)
             .map_err(|error| error.to_string());
-        return app.autosave_bytes_task(dir, path, bytes);
+        return app.autosave_bytes_task(path, bytes);
     }
     let stamp = DocStamp {
         revision: engine.revision(),
@@ -353,16 +349,7 @@ fn autosave_snapshot_task(app: &mut Signex, dir: &Path, path: &Path) -> Option<T
             return None;
         }
     };
-    let superseded = app.document_state.autosave.begin(path);
-    let guard = app.document_state.autosave.track_job();
-    Some(write_task(
-        dir.to_path_buf(),
-        path.to_path_buf(),
-        stamp,
-        bytes,
-        superseded,
-        guard,
-    ))
+    app.autosave_write_task(path, stamp, bytes)
 }
 
 fn autosave_written(app: &mut Signex, done: AutosaveDone) -> Task<Message> {
@@ -383,14 +370,14 @@ fn autosave_written(app: &mut Signex, done: AutosaveDone) -> Task<Message> {
     // Saved or closed while the write ran: the copy just written is
     // stale or pointless.
     let nothing_to_recover = superseded || !app.holds_recoverable_edits(&path);
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
+    if app.document_state.autosave.dir().is_none() {
         return Task::none();
-    };
+    }
     if moved_on {
         return app.autosave_flush_moves();
     }
     if ok && nothing_to_recover {
-        return app.start_remove(&dir, path);
+        return app.start_remove(path);
     }
     if !ok {
         return Task::none();
@@ -400,17 +387,17 @@ fn autosave_written(app: &mut Signex, done: AutosaveDone) -> Task<Message> {
     // removal (its old key is in use again) leaves a journal entry that
     // must not let the next start carry another copy over.
     match app.document_state.autosave.take_obsolete_released(&path) {
-        Some(old) => app.start_remove(&dir, old),
-        None => app.autosave_flush_journal_clears(&dir),
+        Some(old) => app.start_remove(old),
+        None => app.autosave_flush_journal_clears(),
     }
 }
 
 fn autosave_after_save(app: &mut Signex, path: &Path) -> Task<Message> {
     let on_disk = app.document_state.autosave.saved(path);
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
+    if app.document_state.autosave.dir().is_none() {
         return Task::none();
-    };
-    let remove = on_disk.then(|| app.start_remove(&dir, path.to_path_buf()));
+    }
+    let remove = on_disk.then(|| app.start_remove(path.to_path_buf()));
     // A copy of this run still owed a move into `path` is obsolete now
     // that the file holds the content; settle it here, not on a timer
     // that may never tick (autosave off, or the app quitting).
@@ -422,37 +409,39 @@ fn autosave_after_disk_write(app: &mut Signex, path: &Path) -> Task<Message> {
     // The file changed behind the engines; any earlier read of it is stale.
     app.document_state.note_document_written_behind_engines();
     let ours = app.document_state.autosave.saved(path);
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
+    if app.document_state.autosave.dir().is_none() {
         return Task::none();
-    };
+    }
     if ours {
-        return app.start_remove(&dir, path.to_path_buf());
+        return app.start_remove(path.to_path_buf());
     }
     Task::none()
 }
 
 fn autosave_flush_moves(app: &mut Signex) -> Task<Message> {
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
+    if app.document_state.autosave.dir().is_none() {
         return Task::none();
-    };
+    }
     let (start, obsolete) = app.document_state.autosave.take_moves();
     let mut tasks: Vec<Task<Message>> = obsolete
         .into_iter()
-        .map(|old| app.start_remove(&dir, old))
+        .map(|old| app.start_remove(old))
         .collect();
     for owed in start {
         let guard = app.document_state.autosave.track_job();
-        tasks.push(move_task(dir.clone(), owed, guard));
+        let job = RecoveryJob::keeping(app, &[&owed.old, &owed.new]);
+        tasks.push(move_task(job, owed, guard));
     }
-    tasks.push(app.autosave_flush_journal_clears(&dir));
+    tasks.push(app.autosave_flush_journal_clears());
     Task::batch(tasks)
 }
 
-fn autosave_flush_journal_clears(app: &mut Signex, dir: &Path) -> Task<Message> {
+fn autosave_flush_journal_clears(app: &mut Signex) -> Task<Message> {
     let clears = app.document_state.autosave.take_journal_clears();
     Task::batch(clears.into_iter().map(|(old, targets)| {
         let guard = app.document_state.autosave.track_job();
-        clear_journal_task(dir.to_path_buf(), old, targets, guard)
+        let job = RecoveryJob::keeping(app, &[&old]);
+        clear_journal_task(job, old, targets, guard)
     }))
 }
 
@@ -469,13 +458,13 @@ fn autosave_moved(app: &mut Signex, moved: AutosaveMoved) -> Task<Message> {
     ));
     // A failed move is retried on the timer, which runs while a move is
     // owed (not here, or a lasting failure would spin).
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
+    if app.document_state.autosave.dir().is_none() {
         return Task::none();
-    };
+    }
     match obsolete {
-        Some(old) => app.start_remove(&dir, old),
+        Some(old) => app.start_remove(old),
         // A move renamed back to its copy was dropped: clear its entry.
-        None => app.autosave_flush_journal_clears(&dir),
+        None => app.autosave_flush_journal_clears(),
     }
 }
 
@@ -497,8 +486,8 @@ fn report_autosave_failure(app: &mut Signex, reason: &str) {
     }
 }
 
-pub(super) fn write_task(
-    dir: PathBuf,
+fn write_task(
+    job: RecoveryJob,
     path: PathBuf,
     stamp: DocStamp,
     bytes: Vec<u8>,
@@ -510,12 +499,12 @@ pub(super) fn write_task(
         async move {
             crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
-                sidecar::write(&dir, &target, &bytes)?;
+                job.write(&target, bytes)?;
                 // Superseded while writing (saved, closed, or a discarding
                 // quit): the copy just written is stale, and no completion
                 // message may be left to remove it, so remove it here.
                 if superseded.load(Ordering::SeqCst)
-                    && let Err(reason) = sidecar::remove(&dir, &target)
+                    && let Err(reason) = job.remove(&target)
                 {
                     // Reported here: after a quit nothing handles the
                     // completion message that would carry it.
@@ -540,13 +529,13 @@ pub(super) fn write_task(
     )
 }
 
-fn move_task(dir: PathBuf, owed: SidecarMove, guard: InFlight) -> Task<Message> {
+fn move_task(job: RecoveryJob, owed: SidecarMove, guard: InFlight) -> Task<Message> {
     let sidecar = owed.clone();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
-                let moved = sidecar::rename_landing(&dir, &owed.old, &owed.new);
+                let moved = job.move_copy(&owed.old, &owed.new);
                 // A save or a discarding quit arrived while this ran: the copy
                 // goes, wherever it sits, and its journal entry with it. The
                 // new key is removed only when this move brought the copy in:
@@ -554,9 +543,9 @@ fn move_task(dir: PathBuf, owed: SidecarMove, guard: InFlight) -> Task<Message> 
                 // won the collision and is not this move's to delete.
                 if owed.is_discarded() {
                     return match moved {
-                        Ok(true) => sidecar::remove(&dir, &owed.new),
-                        Ok(false) => Ok(()),
-                        Err(_) => sidecar::remove(&dir, &owed.old),
+                        Ok(CopyMove::Landed) => job.remove(&owed.new),
+                        Ok(CopyMove::NothingToMove | CopyMove::TakenResolved) => Ok(()),
+                        Err(_) => job.remove(&owed.old),
                     };
                 }
                 moved.map(|_| ())
@@ -575,7 +564,7 @@ fn move_task(dir: PathBuf, owed: SidecarMove, guard: InFlight) -> Task<Message> 
 }
 
 fn clear_journal_task(
-    dir: PathBuf,
+    job: RecoveryJob,
     old: PathBuf,
     targets: Vec<PathBuf>,
     guard: InFlight,
@@ -585,7 +574,9 @@ fn clear_journal_task(
             // A failed join leaves the entry; the next start retries it.
             if let Err(e) = crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
-                crate::autosave::pending_move::clear_if(&dir, &old, &targets);
+                if let Err(why) = job.forget_move(&old, &targets) {
+                    crate::diagnostics::log_warning(why);
+                }
             })
             .await
             {
@@ -596,13 +587,13 @@ fn clear_journal_task(
     )
 }
 
-fn remove_task(dir: PathBuf, path: PathBuf, guard: InFlight) -> Task<Message> {
+fn remove_task(job: RecoveryJob, path: PathBuf, guard: InFlight) -> Task<Message> {
     let target = path.clone();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
-                sidecar::remove(&dir, &path)
+                job.remove(&path)
             })
             .await
             .map_err(|e| format!("the autosave cleanup task failed: {e}"))
@@ -620,7 +611,12 @@ fn remove_task(dir: PathBuf, path: PathBuf, guard: InFlight) -> Task<Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::autosave::recovery;
+    use crate::autosave::{recovery, sidecar};
+
+    /// A job that moves the copy of `old` to `new` in `dir`.
+    fn job_between(dir: &Path, old: &Path, new: &Path) -> RecoveryJob {
+        RecoveryJob::in_folder(dir, &[old, new])
+    }
 
     /// An earlier run's copy of a sheet that is not open must survive
     /// Annotate rewriting that sheet, and be offered when it opens.
@@ -667,7 +663,11 @@ mod tests {
         let (start, _) = state.take_moves();
         state.supersede_all_in_flight();
         assert_eq!(start.len(), 1);
-        let task = move_task(dir.clone(), start[0].clone(), state.track_job());
+        let task = move_task(
+            job_between(&dir, &old, &new),
+            start[0].clone(),
+            state.track_job(),
+        );
         let mut stream = iced_runtime::task::into_stream(task).expect("stream");
         tokio::runtime::Runtime::new()
             .unwrap()
@@ -740,7 +740,11 @@ mod tests {
         state.finish(&old, crate::autosave::DocStamp::of_bytes(b"outdated"), true);
         state.rekey(&old, &new);
         let (start, _) = state.take_moves();
-        let task = move_task(dir.clone(), start[0].clone(), state.track_job());
+        let task = move_task(
+            job_between(&dir, &old, &new),
+            start[0].clone(),
+            state.track_job(),
+        );
         // The save lands while the rename is still to run; its removal of
         // the new key finds nothing there yet.
         state.saved(&new);
@@ -777,7 +781,11 @@ mod tests {
         }
         let (start, _) = state.take_moves();
         assert!(start[0].is_released());
-        let task = move_task(dir.clone(), start[0].clone(), state.track_job());
+        let task = move_task(
+            job_between(&dir, &old, &new),
+            start[0].clone(),
+            state.track_job(),
+        );
         state.saved(&new);
         // Autosave writes after the save, before the slow rename runs.
         std::thread::sleep(std::time::Duration::from_millis(20));

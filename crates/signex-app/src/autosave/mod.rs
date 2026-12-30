@@ -4,8 +4,8 @@
 //! Off by default (Preferences > System › General). When on, a timer
 //! subscription asks every `CoreSettings::autosave_interval` (60 s, #4202)
 //! for a recovery copy of each dirty schematic, symbol editor and footprint
-//! editor. The copy goes to a [`sidecar`] file; the user's real file is
-//! never touched. Writing needs the preference; removing a sidecar does
+//! editor. The copy goes to a sidecar file, through the recovery store
+//! ([`signex_io::RecoveryStore`]); the user's real file is never touched. Writing needs the preference; removing a sidecar does
 //! not, so a copy written earlier is still cleaned up after the
 //! preference goes off.
 //!
@@ -22,23 +22,28 @@
 //!    closed meanwhile, so a late write cannot resurrect stale content.
 //! 5. A panic or dropped task maps to `Err` in [`AutosaveDone`], is
 //!    reported once to the Messages panel, and frees the in-flight slot.
-//! 6. Every disk write goes through `atomic_write`.
+//! 6. Every disk write is the recovery store's, which replaces a copy whole
+//!    or leaves the older one.
 //! 7. Quit waits for every write and removal still running
 //!    ([`AutosaveBarrier`]), and a write that a save, a close or a
 //!    discarding quit superseded removes its own result inside the task, so
 //!    no completion message has to be processed after the app stops.
 //! 8. A sidecar the previous run left behind is reconciled against its
-//!    document when the document is opened ([`recovery::reconcile`]): one
+//!    document when the document is opened (see [`recovery`]): one
 //!    byte-identical to the file is removed, a differing one is offered
 //!    through [`RecoveryOffer`] whatever its mtime, with a warning when the
 //!    copy is older than the file. From open until that check resolves, and
 //!    while its offer is unanswered, no write may replace the copy.
 
+#[cfg(any(test, feature = "__internal_tests"))]
 mod keys;
 mod moves;
+#[cfg(any(test, feature = "__internal_tests"))]
 pub mod pending_move;
 pub mod recovery;
+#[cfg(any(test, feature = "__internal_tests"))]
 pub mod sidecar;
+pub(crate) mod wording;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -70,7 +75,7 @@ impl DocStamp {
     /// unchanged draft is not rewritten.
     pub fn of_bytes(bytes: &[u8]) -> Self {
         Self {
-            revision: sidecar::bytes_hash(bytes) | BYTES_STAMP_BIT,
+            revision: crate::app::core::recovery_names::bytes_hash(bytes) | BYTES_STAMP_BIT,
         }
     }
 }

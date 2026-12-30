@@ -9,14 +9,15 @@
 use std::path::{Path, PathBuf};
 
 use super::project_rename_fs::{
-    carry_closed_copies, folder_target, journal_closed_copies, rename_project_on_disk,
-    unjournal_closed_copies,
+    carry_closed_moves, folder_target, record_closed_moves, rename_project_on_disk,
+    take_back_closed_moves,
 };
 use super::*;
 use crate::app::contracts::ProjectFileRenameJob;
 use crate::app::handlers::document_files::CommitRequest;
 use crate::app::path_op_jobs::{rename_project_file, run_blocking};
 use crate::app::path_ops::RenameIoError;
+use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::CommitBytes;
 use crate::app::state::document_kinds::recovery_kinds;
 use crate::persist::SharedBytes;
@@ -721,7 +722,8 @@ fn begin_project_folder_rename(app: &mut Signex, job: ProjectRenameJob) -> Task<
     let journal = app.journal_rename_started(job.project_id);
     let journal_wait = app.agent.rename_journal_wait;
     let run = job.clone();
-    let recovery = app.document_state.autosave.dir().map(Path::to_path_buf);
+    let recovery = (app.document_state.autosave.dir().is_some())
+        .then(|| RecoveryJob::keeping(app, &[&job.old_dir, &job.new_dir]));
     let open = app.open_document_paths();
     let fold = app.fold_for_path(&job.old_dir);
     Task::perform(
@@ -730,17 +732,17 @@ fn begin_project_folder_rename(app: &mut Signex, job: ProjectRenameJob) -> Task<
                 if !journal.wait(journal_wait) {
                     return Err(JOURNAL_BUSY.to_string());
                 }
-                let journalled = recovery.as_deref().map(|recovery| {
-                    journal_closed_copies(recovery, &run.old_dir, &run.new_dir, &open, fold)
+                let recorded = recovery.as_ref().map(|recovery| {
+                    record_closed_moves(recovery, &run.old_dir, &run.new_dir, &open, fold)
                 });
                 if let Err(why) = rename_project_on_disk(&run) {
-                    if let (Some(recovery), Some(journalled)) = (&recovery, &journalled) {
-                        unjournal_closed_copies(recovery, journalled);
+                    if let (Some(recovery), Some(recorded)) = (&recovery, recorded) {
+                        take_back_closed_moves(recovery, &run.old_dir, &run.new_dir, recorded);
                     }
                     return Err(why);
                 }
-                if let Some(recovery) = recovery {
-                    carry_closed_copies(&recovery, &run.old_dir, &run.new_dir, &open, fold);
+                if let Some(recovery) = &recovery {
+                    carry_closed_moves(recovery, &run.old_dir, &run.new_dir, &open, fold);
                 }
                 Ok(())
             })

@@ -123,3 +123,43 @@ fn spelled_like(folder: &Path, name: &OsStr) -> std::io::Result<Vec<PathBuf>> {
     }
     Ok(found)
 }
+
+#[cfg(test)]
+mod tests {
+    //! #3819: names are compared up to case with the fold of the path keys
+    //! (`fold_name`), not `str::to_lowercase`.
+
+    use super::*;
+
+    /// Whether a folder holding only `there` has a case variant of `asked`.
+    fn is_variant(there: &str, asked: &str) -> bool {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        std::fs::write(tmp.path().join(there), b"x").expect("write");
+        has_case_variant(&tmp.path().join(asked))
+    }
+
+    /// A file whose name differs from the document's only by a final sigma
+    /// (`Σ` lowercases to `ς` at the end of a word, the path key folds both
+    /// to `σ`) is a case variant, so a copy under a case-merging key is not
+    /// adopted for the wrong file. The `_` ends the word: before a `.` and a
+    /// letter, `Σ` is not final and lowercases to `σ` anyway.
+    #[test]
+    fn a_final_sigma_spelling_is_a_case_variant() {
+        assert!(is_variant(
+            "\u{3bf}\u{3b4}\u{3bf}\u{3c3}_1.snxsch",
+            "\u{39f}\u{394}\u{39f}\u{3a3}_1.snxsch"
+        ));
+    }
+
+    /// A long s (`ſ`) folds to `s` under the path key; `to_lowercase` keeps it.
+    #[test]
+    fn a_long_s_spelling_is_a_case_variant() {
+        assert!(is_variant("\u{17f}heet.snxsch", "sheet.snxsch"));
+    }
+
+    /// Behaviour pin: a name that differs by more than case is no variant.
+    #[test]
+    fn another_name_is_no_case_variant() {
+        assert!(!is_variant("other.snxsch", "sheet.snxsch"));
+    }
+}
