@@ -88,6 +88,8 @@ mod shape_tool;
 pub(crate) use shape_tool::previewed_polyline;
 #[cfg(test)]
 mod shape_tool_tests;
+#[cfg(test)]
+mod sheet_click_pin_tests;
 mod sheet_tool;
 pub use sheet_tool::SheetPlaceJobs;
 pub(crate) use sheet_tool::previewed_child_sheet;
