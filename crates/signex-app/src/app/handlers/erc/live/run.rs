@@ -58,8 +58,9 @@ impl Signex {
     /// sheet that changed since the last check, that project's rules,
     /// waivers, pages and root and its own open tabs; a loose sheet is a
     /// check of its own. Never the project in view's for another project's
-    /// sheet. Empty when nothing open is owed one (the edits' projects and
-    /// sheets closed).
+    /// sheet. With no edit noted, the document in view's check and each
+    /// open sheet's. Empty when nothing open is owed one (the edits'
+    /// projects and sheets closed).
     fn owed_live_erc_inputs(&self) -> Vec<ErcRunInputs> {
         owed_live_erc_inputs(self)
     }
@@ -271,6 +272,20 @@ fn owed_live_erc_inputs(app: &Signex) -> Vec<ErcRunInputs> {
     // project (#4370), also when its edit's note went with a closed one.
     for path in changed_open_sheets(app) {
         add(check_of_sheet(ds, &path));
+    }
+    // No edit noted (a check asked for with nothing owed, or an edit that
+    // touched no connectivity while live ERC was off): the document in
+    // view and every open sheet, each by its own project, as before #4370.
+    if app.ui_state.live_erc.edited_in().is_empty() {
+        add(CheckOf {
+            project: ds.active_document_project().map(|p| p.id),
+            source: ds.active_path.clone(),
+        });
+        let mut open: Vec<&PathBuf> = ds.engines.keys().collect();
+        open.sort();
+        for path in open {
+            add(check_of_sheet(ds, path));
+        }
     }
     (checks.iter())
         .map(|check| check_inputs(app, check))

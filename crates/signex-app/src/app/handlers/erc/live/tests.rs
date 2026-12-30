@@ -324,7 +324,7 @@ fn a_run_erc_over_the_check_out_leaves_no_note_for_a_later_recheck() {
     live.supersede();
     assert_eq!(
         live.edited_in(),
-        [edit_in.clone()],
+        std::slice::from_ref(&edit_in),
         "its wait is still owed"
     );
 
