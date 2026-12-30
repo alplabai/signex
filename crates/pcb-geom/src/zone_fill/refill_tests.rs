@@ -231,6 +231,35 @@ fn a_refill_grows_only_the_rings_the_edit_changed() {
     assert_eq!(shared, 2, "all but the hole round the moved part");
 }
 
+/// #4416: a bare unplated hole is no copper on the far side, but the pour
+/// there clears its drill, so moving it onto the pour fills it again.
+#[test]
+fn rule_a_a_bare_hole_moved_onto_a_far_side_pour_fills_it_again() {
+    let mut board = empty_board();
+    board.zones.push(Zone {
+        layer: "BottomCopper".into(),
+        ..pour(1, 1, 0, (0.0, 0.0, 10.0, 10.0))
+    });
+    let mut part = pad_part(10, (30.0, 30.0), 1.0, 0);
+    let hole = &mut part.pads[0];
+    hole.pad_type = signex_types::pcb::PadType::NpThru;
+    hole.layers.clear();
+    hole.drill = Some(signex_types::pcb::DrillDef {
+        diameter: 1.0,
+        shape: String::new(),
+        slot: None,
+    });
+    board.footprints.push(part);
+    let on = moved(&board, 10, (5.0, 5.0));
+    assert_ne!(
+        zone_fills(&on),
+        zone_fills(&board),
+        "the drill cuts the fill"
+    );
+    assert_eq!(refilled(&board, &on), BTreeSet::from([0]), "onto");
+    assert_eq!(refilled(&on, &board), BTreeSet::from([0]), "off");
+}
+
 #[test]
 fn fills_of_another_board_are_not_kept() {
     let board = one_pour();

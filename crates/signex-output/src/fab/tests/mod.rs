@@ -3,6 +3,7 @@
 //! snapshot to refresh: read it first. Regenerate with
 //! `UPDATE_GOLDEN=1 cargo test -p signex-output fab`.
 
+mod bare_holes;
 mod board_text_faces;
 mod copper_drawings;
 mod custom_pad_openings;

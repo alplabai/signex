@@ -2,8 +2,8 @@
 //! layer grown by the clearance (drawings and strings on copper, of no net,
 //! included: #2883; footprints' copper drawings, of their pad's net:
 //! #2912), keepouts and pour cutouts (#2871), and the fills of
-//! other nets' pours filled before it, and the pockets that cut into its
-//! layer (#3206).
+//! other nets' pours filled before it, the pockets that cut into its
+//! layer (#3206), and the drills of unplated holes with no copper (#4416).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -16,8 +16,10 @@ use signex_types::pcb_layer::PcbLayer;
 
 use super::splice::rings;
 use super::{ZoneFill, ring_nm, zone_area, zone_area_pieces};
+use crate::bare_hole::is_bare_hole;
 use crate::copper::{layer_mask, pad_pieces, pieces_on, via_pieces};
 use crate::drawn_copper::drawn_copper;
+use crate::drill_slot::pad_hole_shape;
 use crate::footprint_copper::footprint_drawn_copper;
 use crate::free::arc_shapes;
 use crate::index::track_shape;
@@ -232,6 +234,13 @@ impl Obstacles<'_> {
             .flat_map(|fp| fp.pads.iter().map(move |pad| (fp, pad)))
             .chain(self.board.free.pads.iter().map(|pad| (&frame, pad)));
         for (footprint, pad) in pads {
+            // #4416: an unplated hole listing no copper layer blocks only
+            // its frame's side as a pad; the pour clears its hole (as the
+            // drill file cuts it) on every layer too, as copper of no net.
+            if is_bare_hole(pad) {
+                let hole = pad_hole_shape(footprint, pad).ok().flatten();
+                out.extend(hole.and_then(|s| self.grown(s)));
+            }
             if self.clears(pad.net_number()) {
                 let pieces = pad_pieces(footprint, pad).unwrap_or_default();
                 out.extend(pieces_on(pieces, self.layers).filter_map(|s| self.grown(s)));
@@ -370,3 +379,7 @@ impl Obstacles<'_> {
 #[cfg(test)]
 #[path = "clearance_tests.rs"]
 mod clearance_tests;
+
+#[cfg(test)]
+#[path = "bare_hole_tests.rs"]
+mod bare_hole_tests;

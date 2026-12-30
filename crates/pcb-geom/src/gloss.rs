@@ -18,10 +18,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use signex_types::corner::CornerMode;
-use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Point, Segment};
+use signex_types::pcb::{Footprint, Pad, PcbBoard, Point, Segment};
 use signex_types::pcb_free::free_pad_frame;
 use uuid::Uuid;
 
+use crate::bare_hole::is_bare_hole;
 use crate::copper::{layer_mask, pad_layers, via_layers};
 use crate::drill_slot::pad_drill_slot;
 use crate::index::{ItemRef, track_shape, via_shape};
@@ -211,9 +212,7 @@ fn unplated_holes(board: &PcbBoard) -> Vec<Obstacle> {
 /// unplated hole listing no copper layer: its pad shape and its drill, so
 /// a pad smaller than its drill blocks as the hole the DRC measures.
 fn bare_hole(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Vec<Obstacle> {
-    let bare =
-        pad.pad_type == PadType::NpThru && layer_mask(pad.layers.iter().map(String::as_str)) == 0;
-    if !bare {
+    if !is_bare_hole(pad) {
         return Vec::new();
     }
     [pad_shape(footprint, pad).ok(), drill_cut(footprint, pad)]

@@ -841,6 +841,10 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   the stack does not list is cut too. A pocket no output cuts (no depth, or
   one not inside the board) takes no copper. Via stitching keeps out of every
   cutout and pocket, since a via passes through the pocket floor;
+- less the hole of every unplated pad that lists no copper layer (a
+  mounting hole), grown by the clearance, on every copper layer (#4416):
+  the drill, or its slot, as the drill file cuts it. On its part's own side
+  the pad's shape is cleared as well, as before;
 - inside the board outline less its through cutouts, when the board has an
   outline. With a board outline clearance for the pour's net (the `on edge
   require clearance` rule, #4299), the fill keeps that gap inside the
