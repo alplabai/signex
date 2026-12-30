@@ -128,3 +128,7 @@ drc-note-unknown-layer-kind = { $count ->
 }
 # A message reference, not a term: it reads this message's $count and $kind.
 drc-note-unknown-layer-kind-then ={ drc-note-unknown-layer-kind }, { $rest }
+# A footprint whose own layer is a name this build does not know (#4431):
+# $id is the footprint's id, $layer the name as the board file has it. Its
+# pads are checked, on the top side the name falls back to.
+drc-note-unknown-layer-footprint = DRC: footprint { $id } is on layer "{ $layer }", a name this build does not know, so it was checked as placed on the top side, which may not be its side
