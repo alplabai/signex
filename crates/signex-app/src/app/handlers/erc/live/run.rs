@@ -202,10 +202,20 @@ fn begin_live_erc(app: &mut Signex) -> Option<(u64, LiveErcInputs)> {
         app.ui_state.live_erc.drop_owed_edit();
         return None;
     }
+    // One snapshot of the open sheets for every run; the worker gives each
+    // run its copy.
+    let open = crate::app::project_sheets::open_sheets_snapshot(&app.document_state);
     let live = &mut app.ui_state.live_erc;
     let generation = live.begin();
     let baselines = live.baselines.clone();
-    Some((generation, LiveErcInputs { runs, baselines }))
+    Some((
+        generation,
+        LiveErcInputs {
+            open,
+            runs,
+            baselines,
+        },
+    ))
 }
 
 /// One check of a live check: a project (`None`: a loose sheet) and the
@@ -269,13 +279,15 @@ fn owed_live_erc_inputs(app: &Signex) -> Vec<ErcRunInputs> {
 
 /// What `check` reads: its project's rules, waivers, pages and root, and
 /// only the open tabs it judges, so another project's sheet is not filed
-/// by these rules.
+/// by these rules. Its `open` is left empty: the job fills it from the
+/// live check's one snapshot ([`LiveErcInputs::open`]).
 fn check_inputs(app: &Signex, check: &CheckOf) -> ErcRunInputs {
     let ds = &app.document_state;
     let project = check.project.and_then(|id| ds.project_by_id(id));
     let (overrides, pin_matrix, _notes) = app.erc_rule_settings_quiet(project);
     let source = check.source.clone();
-    let mut run = app.erc_run_inputs_of(project, source, (overrides, pin_matrix));
+    let rules = (overrides, pin_matrix);
+    let mut run = app.erc_run_inputs_of(project, source, rules, Default::default());
     run.tab_paths
         .retain(|path| same_check(&check_of_sheet(ds, path), check));
     run

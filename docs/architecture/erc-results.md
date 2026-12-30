@@ -112,7 +112,11 @@ the key.
   an open sheet that differs from its live baseline. Each reads its own
   project's rules, waivers, pages and root from the core and judges only
   that project's open tabs (`owed_live_erc_inputs`, #4363, #4370); a loose
-  sheet is a check of its own. The core stays their one source, nothing is
+  sheet is a check of its own. The open sheets are snapshot once for all
+  of them; each run's copy is made in the worker. A sheet not open gets
+  the changed net names as its scope only when it is a page of a project
+  checked (or a sheet the check filed): another project's findings on a
+  net of the same name stay. The core stays their one source, nothing is
   copied. A note whose project, or loose sheet's tab, has closed by the
   time the check would start is dropped; with no check left, the check is
   dropped unrun. The notes go when nothing is owed any more (the check lands

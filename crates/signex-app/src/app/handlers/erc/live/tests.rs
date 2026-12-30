@@ -592,17 +592,23 @@ fn the_same_template_listing_again_re_checks_nothing() {
 
 #[test]
 fn a_finding_on_a_net_another_sheet_renamed_is_rechecked_there() {
+    let other = std::path::Path::new("/w/live/other.snxsch");
     let outcome = super::LiveErcOutcome {
         by_path: Default::default(),
         scopes: Default::default(),
         changed_names: ["VCC".to_string()].into(),
+        checked: [other.to_path_buf()].into(),
         read: Default::default(),
         page_frames: Default::default(),
     };
-    let scope = outcome.scope_of(std::path::Path::new("/w/live/other.snxsch"));
+    let scope = outcome.scope_of(other);
     assert!(!scope.whole_sheet);
     assert!(scope.objects.is_empty() && scope.points.is_empty());
     assert!(scope.net_names.contains("VCC"));
+    // #4370 review: a page of a project the check did not run on keeps
+    // its findings, whatever names changed.
+    let elsewhere = outcome.scope_of(std::path::Path::new("/w/elsewhere/q.snxsch"));
+    assert!(elsewhere.is_empty(), "not a page the check reached");
 }
 
 /// The project's rules with `default` as the default net drawing policy.

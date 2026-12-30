@@ -1486,9 +1486,9 @@ fn closing_another_project_after_its_run_failed_keeps_the_kept_runs_facts() {
 
 /// #4363 review: a Run ERC over the live check out leaves no note of the
 /// edit, so after the edit's project closes a template change's recheck
-/// runs on the project in view.
+/// runs on the sheets still open, each by its own project (#4370).
 #[test]
-fn a_recheck_after_a_run_erc_and_the_edits_project_closing_runs_in_view() {
+fn a_recheck_after_a_run_erc_and_the_edits_project_closing_checks_the_open_sheets() {
     let mut rig = rig();
     let elsewhere = tempfile::tempdir().expect("tempdir");
     let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
@@ -1729,6 +1729,54 @@ fn the_check_owed_after_the_newer_edits_project_closes_reads_the_older_edits_rul
 
     let a = rig.a.clone();
     assert!(dangling_on(&rig, &a, &drawn), "P's edit, by P's rules");
+}
+
+/// #4370 review: an edit of P on net GND leaves a GND finding cached on a
+/// closed page of Q alone: the live check ran on P only, so the changed
+/// net names reach P's pages, not Q's.
+#[test]
+fn an_edit_on_a_net_leaves_that_nets_findings_on_another_projects_closed_page() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let dir = elsewhere.path();
+    add_project(
+        &mut rig.app,
+        &dir.to_string_lossy(),
+        &["b1.snxsch", "q2.snxsch"],
+    );
+    let b1 = dir.join("b1.snxsch");
+    let loose = wire((0.0, 0.0), (10.0, 0.0));
+    (rig.app).open_schematic_tab(b1, "b1".into(), sheet_of(&[&loose]));
+    rig.select_tab(rig.a.clone());
+    run_erc(&mut rig.app);
+    let mut on_gnd = (rig.filed(&rig.a).first().cloned()).expect("a finding to copy");
+    on_gnd.net = Some(signex_erc::NetFinding {
+        name: "GND".into(),
+        pins: Vec::new(),
+    });
+    let q2 = dir.join("q2.snxsch");
+    let cached = vec![on_gnd];
+    (rig.app.document_state.erc.violations_by_path).insert(q2.clone(), cached.clone());
+    rig.live_on();
+
+    let drawn = draw_loose_wire(&mut rig, 300.0);
+    let label = Label::new("GND", drawn.start, LabelType::Net);
+    let command = signex_engine::Command::PlaceLabel { label };
+    assert!(
+        rig.app.apply_engine_command(command, true, true),
+        "labelled"
+    );
+    let _ = rig.app.update(Message::Ui(UiMsg::Noop));
+    rig.live_check();
+
+    let kept: Vec<(&str, Option<&str>)> = (rig.filed(&q2).iter())
+        .map(|v| (v.message.as_str(), v.net.as_ref().map(|n| n.name.as_str())))
+        .collect();
+    assert_eq!(
+        kept,
+        [(cached[0].message.as_str(), Some("GND"))],
+        "Q's GND finding stays"
+    );
 }
 
 /// Select the main ERC panel's row of `wire` on `a`, as a click on it does.
