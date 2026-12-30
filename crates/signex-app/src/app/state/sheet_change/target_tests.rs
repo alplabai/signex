@@ -3,9 +3,12 @@
 //! projected behaviour is pinned by `command/placement_refusal_tests.rs` and
 //! `command/edit_target_tests.rs`.
 
+use std::path::{Path, PathBuf};
+
 use signex_engine::{Command, DocumentPatch, Engine};
 use signex_i18n::RenderTranslatable;
 
+use super::EditRefusal;
 use crate::app::Signex;
 use crate::app::command::CommandOutcome;
 use crate::app::command::queries::tests::{app_with, path, sheet};
@@ -44,15 +47,30 @@ fn make_read_only(app: &mut Signex, file: &str, id: u128) {
     app.document_state.engines.insert(path(file), engine);
 }
 
+/// Ask the core about the sheet edits go to, as `run_on_target` does.
+fn admit(app: &mut Signex) -> Result<PathBuf, EditRefusal> {
+    let sheet = app.document_state.edit_path().map(Path::to_path_buf);
+    app.document_state.admit_edit(sheet)
+}
+
 #[test]
 fn an_edit_is_admitted_on_the_active_sheet_and_on_the_target_when_one_is_set() {
     let mut app = two_sheets();
-    let admitted = app.document_state.admit_edit().expect("the active sheet");
+    let admitted = admit(&mut app).expect("the active sheet");
     assert_eq!(admitted, path("a.snxsch"));
 
     app.document_state.agent_edits.target = Some(path("b.snxsch"));
-    let admitted = app.document_state.admit_edit().expect("the target");
+    let admitted = admit(&mut app).expect("the target");
     assert_eq!(admitted, path("b.snxsch"));
+}
+
+/// The core asks about the sheet it is given and picks none by itself.
+#[test]
+fn an_edit_is_admitted_on_the_sheet_named_and_never_on_one_the_core_picks() {
+    let mut app = two_sheets();
+    let named = app.document_state.admit_edit(Some(path("b.snxsch")));
+    assert_eq!(named.expect("b is open"), path("b.snxsch"));
+    assert!(app.document_state.admit_edit(None).is_err(), "a is in view");
 }
 
 /// No active document, and an edit path with no engine behind it, are the
@@ -63,7 +81,7 @@ fn an_edit_with_no_engine_behind_it_is_refused_without_a_notice() {
     let mut unloaded = two_sheets();
     unloaded.document_state.agent_edits.target = Some(path("gone.snxsch"));
     for app in [&mut empty, &mut unloaded] {
-        let refusal = app.document_state.admit_edit().expect_err("no engine");
+        let refusal = admit(app).expect_err("no engine");
         assert_eq!(refusal.reason, "no schematic is open");
         assert!(refusal.notice.is_none(), "{:?}", refusal.notice);
     }
@@ -78,12 +96,12 @@ fn a_read_only_target_is_refused_with_one_notice() {
     assert!(app.document_state.admit_edit().is_ok(), "a is writable");
 
     app.document_state.agent_edits.target = Some(path("b.snxsch"));
-    let first = app.document_state.admit_edit().expect_err("read-only");
+    let first = admit(&mut app).expect_err("read-only");
     assert!(first.reason.contains("b.snxsch"), "{}", first.reason);
     let notice = first.notice.expect("the first refusal raises the line");
     assert_eq!(notice.level, NoticeLevel::Warning);
 
-    let second = app.document_state.admit_edit().expect_err("read-only");
+    let second = admit(&mut app).expect_err("read-only");
     assert_eq!(second.reason, first.reason);
     assert!(second.notice.is_none(), "{:?}", second.notice);
 }

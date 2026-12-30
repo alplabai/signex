@@ -14,6 +14,8 @@
 //! (#2326). A wire or bus run bends by its `corner`; left out, `window_values`
 //! fills in the window's draw mode.
 
+use std::path::Path;
+
 use iced::Task;
 use signex_engine::{Command, EngineNotice, StepOrigin};
 use signex_types::schematic::Point;
@@ -190,12 +192,15 @@ pub(super) fn run_placement<T>(
 /// and no extension holds the sheet, and run its commands, shown as `shown`.
 /// Answers what the handler kept and what the run did. The core's refusals and
 /// the lease's are in Messages when this returns; `plan`'s own are not.
+///
+/// The edit target is read once, here, and handed to the core as an argument.
 pub(crate) fn run_on_target<T>(
     app: &mut Signex,
     shown: RunShown,
     plan: impl FnOnce(&mut Signex) -> Result<Planned<T>, String>,
 ) -> Result<Landed<T>, String> {
-    let path = match app.document_state.admit_edit() {
+    let sheet = app.document_state.edit_path().map(Path::to_path_buf);
+    let path = match app.document_state.admit_edit(sheet) {
         Ok(path) => path,
         Err(refusal) => {
             if let Some(notice) = &refusal.notice {
@@ -220,6 +225,11 @@ pub(crate) fn run_on_target<T>(
             changed: false,
         });
     }
+    debug_assert_eq!(
+        app.document_state.edit_path(),
+        Some(path.as_path()),
+        "a plan that returns commands leaves the edit target as it was"
+    );
     // A channel tab of a repeated sheet is a compiled view (#1279).
     if !commands.is_empty()
         && let Some(reason) = app.refuse_if_channel_view()
@@ -241,7 +251,8 @@ pub(crate) fn run_on_target<T>(
                 Some(OwnStep::Unrecorded) => OneCommand::Unrecorded(failure),
                 None | Some(OwnStep::Request(_)) => OneCommand::Alone(failure),
             };
-            ((app.document_state).run_edit_commands(commands, one), None)
+            let run = (app.document_state).run_edit_commands(&path, commands, one);
+            (run, None)
         }
     };
     let changed = run.outcome == MutationOutcome::Changed;

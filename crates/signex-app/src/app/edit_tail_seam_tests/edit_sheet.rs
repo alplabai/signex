@@ -1,0 +1,194 @@
+//! Which sheet an edit acts on, by where it comes from: the sheet in view,
+//! the sheet its `document` names, and the sheet of the undocked window it
+//! was made in. The edit, its undo step, the dirty mark, a refusal and the
+//! repaint all follow that sheet, and the other open one is left alone.
+
+use iced::Task;
+use iced::window::Id;
+use signex_i18n::RenderTranslatable;
+
+use super::groups::undock;
+use super::{dirty, fresh_cache};
+use crate::app::Signex;
+use crate::app::command::queries::tests::{app_with, path, sheet};
+use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::editing_commands::net_color_driver as colours;
+use crate::canvas::CanvasSlot;
+use crate::keymap::AppCommandId;
+
+/// The sheet the main window shows, and the one an undocked window shows.
+const IN_VIEW: &str = "a.snxsch";
+const IN_WINDOW: &str = "b.snxsch";
+
+#[derive(Clone, Copy, Debug)]
+enum Origin {
+    /// The main window, with no `document`.
+    InView,
+    /// The main window, with `document` naming the other sheet.
+    Named,
+    /// The undocked window, with no `document`.
+    Window,
+}
+
+const ALL: [Origin; 3] = [Origin::InView, Origin::Named, Origin::Window];
+
+impl Origin {
+    /// The sheet the edit belongs on, and the one it must not touch.
+    fn sheets(self) -> (&'static str, &'static str) {
+        match self {
+            Self::InView => (IN_VIEW, IN_WINDOW),
+            Self::Named | Self::Window => (IN_WINDOW, IN_VIEW),
+        }
+    }
+}
+
+/// Both sheets open and clean, each drawn where it is shown.
+fn two_shown() -> (Signex, Id) {
+    let mut app = app_with(&[(IN_WINDOW, 101), (IN_VIEW, 100)]);
+    app.ui_state.main_window_id = Some(Id::unique());
+    let cache = fresh_cache(&app, &path(IN_VIEW));
+    app.interaction_state.canvas.set_render_cache(Some(cache));
+    let window = undock(&mut app, &path(IN_WINDOW));
+    (app, window)
+}
+
+/// Place a junction from `from`.
+fn place(app: &mut Signex, window: Id, from: Origin) -> CommandOutcome {
+    let command = AppCommandId::new("place_junction").expect("a valid id");
+    let document = format!("document={}", path(IN_WINDOW).display());
+    let mut operands = vec!["at=50.8,50.8"];
+    if matches!(from, Origin::Named) {
+        operands.push(&document);
+    }
+    let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
+    if !matches!(from, Origin::Window) {
+        return app.run_operands_settled(&command, &args).0;
+    }
+    let mut outcome = None;
+    let _task = app.run_in_window(window, false, |app| {
+        outcome = Some(app.run_operands_settled(&command, &args).0);
+        Task::none()
+    });
+    outcome.expect("the window is open")
+}
+
+/// Undo where the person sees the sheet: in the window, or on its tab.
+fn undo(app: &mut Signex, window: Id, from: Origin) -> bool {
+    if !matches!(from, Origin::Window) {
+        colours::activate(app, &path(from.sheets().0));
+        return app.apply_engine_undo(true);
+    }
+    let mut undone = false;
+    let _task = app.run_in_window(window, true, |app| {
+        undone = app.apply_engine_undo(true);
+        Task::none()
+    });
+    undone
+}
+
+fn junctions(app: &Signex, file: &str) -> usize {
+    let engine = &app.document_state.engines[&path(file)];
+    engine.document().junctions.len()
+}
+
+/// How many junctions the window that shows `file` draws.
+fn drawn(app: &Signex, window: Id, file: &str) -> usize {
+    let slot: &CanvasSlot = if file == IN_VIEW {
+        &app.interaction_state.canvas
+    } else {
+        &app.interaction_state.canvases[&window]
+    };
+    let snapshot = slot.active_snapshot().expect("a render cache");
+    snapshot.junctions.len()
+}
+
+fn can_undo(app: &Signex, file: &str) -> bool {
+    app.document_state.engines[&path(file)].can_undo()
+}
+
+/// Make the open sheet `file` read-only, as one from a newer Signex is.
+fn make_read_only(app: &mut Signex, file: &str) {
+    let mut newer = sheet(102);
+    newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
+    let engine = signex_engine::Engine::new(newer).expect("engine");
+    app.document_state.engines.insert(path(file), engine);
+}
+
+fn assert_untouched(app: &Signex, window: Id, file: &str, before: usize, case: &str) {
+    assert_eq!(junctions(app, file), before, "{case}: {file}");
+    assert_eq!(drawn(app, window, file), before, "{case}: {file} drawn");
+    assert!(!can_undo(app, file), "{case}: {file} has no undo step");
+    assert!(!dirty(app, &path(file)), "{case}: {file} stays clean");
+}
+
+#[test]
+fn an_edit_its_dirty_mark_repaint_and_undo_follow_the_sheet_it_came_from() {
+    for from in ALL {
+        let case = format!("{from:?}");
+        let (mut app, window) = two_shown();
+        let (own, other) = from.sheets();
+        let before = junctions(&app, own);
+        let other_before = junctions(&app, other);
+
+        assert_eq!(place(&mut app, window, from), CommandOutcome::Ran, "{case}");
+
+        assert_eq!(junctions(&app, own), before + 1, "{case}");
+        assert_eq!(drawn(&app, window, own), before + 1, "{case}: repainted");
+        assert!(can_undo(&app, own), "{case}: one undo step");
+        assert!(dirty(&app, &path(own)), "{case}: dirty");
+        assert_untouched(&app, window, other, other_before, &case);
+        let docs = &app.document_state;
+        assert_eq!(docs.active_path, Some(path(IN_VIEW)), "{case}: no switch");
+        assert!(docs.agent_edits.target.is_none(), "{case}: target put back");
+
+        assert!(undo(&mut app, window, from), "{case}: undone");
+        assert_eq!(junctions(&app, own), before, "{case}: undone");
+        assert_eq!(drawn(&app, window, own), before, "{case}: undo repainted");
+        assert!(!can_undo(&app, own), "{case}: it was one step");
+        assert!(!dirty(&app, &path(own)), "{case}: at the saved state");
+        assert_eq!(junctions(&app, other), other_before, "{case}: {other}");
+    }
+}
+
+/// The read-only refusal is the edited sheet's: it stops an edit there and
+/// changes nothing.
+#[test]
+fn an_edit_is_refused_when_the_sheet_it_came_from_is_read_only() {
+    for from in ALL {
+        let case = format!("{from:?}");
+        let (mut app, window) = two_shown();
+        let (own, other) = from.sheets();
+        make_read_only(&mut app, own);
+        let before = junctions(&app, own);
+        let other_before = junctions(&app, other);
+
+        let CommandOutcome::Disabled { reason } = place(&mut app, window, from) else {
+            panic!("{case}: a read-only sheet takes no edit");
+        };
+
+        let reason = reason.render_en_us();
+        assert!(reason.contains("read-only"), "{case}: {reason}");
+        assert_untouched(&app, window, own, before, &case);
+        assert_untouched(&app, window, other, other_before, &case);
+    }
+}
+
+/// The other open sheet is read-only: that is no reason to refuse this edit.
+#[test]
+fn an_edit_lands_when_only_the_other_open_sheet_is_read_only() {
+    for from in ALL {
+        let (mut app, window) = two_shown();
+        let (own, other) = from.sheets();
+        make_read_only(&mut app, other);
+        let before = junctions(&app, own);
+
+        assert_eq!(
+            place(&mut app, window, from),
+            CommandOutcome::Ran,
+            "{from:?}"
+        );
+
+        assert_eq!(junctions(&app, own), before + 1, "{from:?}");
+        assert!(!can_undo(&app, other), "{from:?}: {other}");
+    }
+}
