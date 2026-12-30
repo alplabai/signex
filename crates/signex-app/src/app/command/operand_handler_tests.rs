@@ -11,7 +11,7 @@ use signex_types::schematic::{Point, SchematicSheet, Wire};
 use signex_types::theme::Color;
 use uuid::Uuid;
 
-use super::operand_handlers::{OperandHandler, built_in_commands, handled_ids, operand_handler};
+use super::operand_handlers::{OperandHandler, built_in_commands, handled_ids, operand_route};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::handlers::editing_commands::net_color_driver as colours;
@@ -373,9 +373,9 @@ fn sample_operands(id: &str) -> Vec<String> {
 #[test]
 fn run_operands_refuses_a_command_with_operands_and_no_handler() {
     let command = id("resolve");
-    assert!(operand_handler(&command).is_none());
-    let args = CommandArgs::parse_operands(&command, &["id=x"]).expect("operands parse");
     let (mut app, _task) = Signex::new();
+    assert!(operand_route(&app.commands, &command).is_none());
+    let args = CommandArgs::parse_operands(&command, &["id=x"]).expect("operands parse");
 
     let (outcome, _) = app.run_operands(&command, &args);
 
@@ -421,7 +421,7 @@ fn run_operands_refuses_the_nets_commands_of_the_window() {
 fn run_operands_refuses_the_shells_commands_that_take_no_operands() {
     let mut app = board_app();
     for name in ["select_all", "unselect_all"] {
-        assert!(operand_handler(&id(name)).is_none(), "{name}");
+        assert!(operand_route(&app.commands, &id(name)).is_none(), "{name}");
         let route = app.commands.route(name);
         assert!(
             matches!(route, Some(CommandRoute::Shell(None))),
@@ -436,11 +436,11 @@ fn run_operands_refuses_the_shells_commands_that_take_no_operands() {
     }
 }
 
-/// `run_operands` takes its handler from the registry, the agent edits take
-/// theirs from `operand_handler`: both give each catalog id the same one. A
-/// query command has no handler, only the query of the core once it moved.
+/// `run_operands` and the agent edits take a handler through `operand_route`:
+/// it gives each catalog id the one it is registered with. A query command
+/// has no handler, only the query of the core once it moved.
 #[test]
-fn the_registry_and_the_handler_table_agree_on_every_command() {
+fn every_command_runs_its_operands_as_it_is_registered() {
     let commands = built_in_commands().expect("no built-in id is registered twice");
     let runs = |route: CommandRoute<OperandHandler>| match route {
         CommandRoute::Handler(handler) => Some(("old table", handler as usize)),
@@ -456,11 +456,14 @@ fn the_registry_and_the_handler_table_agree_on_every_command() {
                 matches!(route, None | Some(CommandRoute::Query(_))),
                 "{name}"
             );
-            assert!(operand_handler(&id(name)).is_none(), "{name} is a query");
+            assert!(
+                operand_route(&commands, &id(name)).is_none(),
+                "{name} is a query"
+            );
             continue;
         }
         let registered = commands.route(name).copied().and_then(runs);
-        let listed = operand_handler(&id(name)).and_then(runs);
+        let listed = operand_route(&commands, &id(name)).and_then(runs);
         assert_eq!(registered, listed, "{name}");
     }
 }
@@ -470,22 +473,26 @@ fn the_registry_and_the_handler_table_agree_on_every_command() {
 /// reach. Adding either without the other fails here.
 #[test]
 fn every_operand_command_has_a_handler_or_is_refused() {
+    let commands = built_in_commands().expect("no built-in id is registered twice");
     let mut handled = 0;
     for name in all_command_ids() {
         let declares = !metadata_for_str(name).expect("row").operands.is_empty();
         let command = id(name);
         if super::queries::query_command_ids().any(|query| query == name) {
-            assert!(operand_handler(&command).is_none(), "{name} is a query");
+            assert!(
+                operand_route(&commands, &command).is_none(),
+                "{name} is a query"
+            );
             continue;
         }
         if !declares {
             assert!(
-                operand_handler(&command).is_none(),
+                operand_route(&commands, &command).is_none(),
                 "{name} has an operand handler but declares no operands"
             );
             continue;
         }
-        if operand_handler(&command).is_some() {
+        if operand_route(&commands, &command).is_some() {
             handled += 1;
             continue;
         }

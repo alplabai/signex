@@ -227,10 +227,12 @@ mod tests {
 
     #[test]
     fn every_translated_id_has_an_operand_handler() {
+        let commands =
+            operand_handlers::built_in_commands().expect("no built-in id is registered twice");
         for id in TRANSLATED {
             let command = AppCommandId::new(*id).expect("catalog id");
             assert!(
-                operand_handlers::operand_handler(&command).is_some(),
+                operand_handlers::operand_route(&commands, &command).is_some(),
                 "{id}"
             );
         }

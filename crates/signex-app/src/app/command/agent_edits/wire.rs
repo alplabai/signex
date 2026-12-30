@@ -1,7 +1,9 @@
 //! Which commands may be in the edit list of `apply_edits` (#2178). The list
 //! as text is `signex_commands::agent`.
 
-use crate::app::command::operand_handlers::operand_handler;
+use crate::app::Signex;
+use crate::app::command::operand_handlers::{OperandHandler, operand_route};
+use crate::app::state::command_registry::CommandRegistry;
 use crate::app::state::commands::sheet_table::EMPTY_TABLE;
 use crate::command::catalog::{CommandMetadata, NETWORK_READ_GRANT, OperandKind, metadata_for};
 use crate::keymap::AppCommandId;
@@ -481,12 +483,21 @@ pub(super) fn board_step_refusal(command: &AppCommandId) -> Option<String> {
         .then(|| format!("`{id}` on a board is refused in edits: {BOARD_EDIT}"))
 }
 
-/// Why `command` may not be one of the edits, or `None` when it may: it must
-/// be an undoable edit of a document that runs headless through an operand
-/// handler, and touch nothing outside that one sheet's engine.
-pub fn edit_refusal(command: &AppCommandId) -> Option<String> {
+/// Why `command` may not be one of the edits of a list `app` runs, or `None`
+/// when it may: it must be an undoable edit of a document that runs headless
+/// through an operand handler the app registered, and touch nothing outside
+/// that one sheet's engine.
+pub fn edit_refusal(app: &Signex, command: &AppCommandId) -> Option<String> {
+    list_refusal(&app.commands, command)
+}
+
+/// [`edit_refusal`] for the commands registered in `commands`.
+pub(in crate::app::command) fn list_refusal(
+    commands: &CommandRegistry<OperandHandler>,
+    command: &AppCommandId,
+) -> Option<String> {
     let id = command.as_str();
-    step_refusal(command).or_else(|| {
+    step_refusal(commands, command).or_else(|| {
         NOT_YET_IN_LISTS
             .contains(&id)
             .then(|| format!("`{id}` runs as its own command; an edit list does not carry it yet"))
@@ -496,7 +507,10 @@ pub fn edit_refusal(command: &AppCommandId) -> Option<String> {
 /// Why an agent's run of `command` is not one labelled undo step, or `None`
 /// when it is: [`edit_refusal`] without the commands a list does not carry
 /// yet.
-pub(super) fn step_refusal(command: &AppCommandId) -> Option<String> {
+pub(super) fn step_refusal(
+    commands: &CommandRegistry<OperandHandler>,
+    command: &AppCommandId,
+) -> Option<String> {
     let id = command.as_str();
     let Some(meta) = metadata_for(command) else {
         return Some(format!("`{id}` is not a command"));
@@ -507,7 +521,7 @@ pub(super) fn step_refusal(command: &AppCommandId) -> Option<String> {
     if let Some(why) = flag_refusal(meta) {
         return Some(why);
     }
-    if operand_handler(command).is_none() {
+    if operand_route(commands, command).is_none() {
         return Some(format!("`{id}` has no operand form yet"));
     }
     // An edit list comes from an agent, which has no file read for it
@@ -552,18 +566,23 @@ fn flag_refusal(meta: &CommandMetadata) -> Option<String> {
 
 /// The ids an edit list may carry, in catalog order.
 #[cfg(test)]
-pub(crate) fn editable_ids() -> Vec<&'static str> {
+pub(crate) fn editable_ids(commands: &CommandRegistry<OperandHandler>) -> Vec<&'static str> {
     crate::command::catalog::all_command_ids()
-        .filter(|id| AppCommandId::new(*id).is_ok_and(|id| edit_refusal(&id).is_none()))
+        .filter(|id| AppCommandId::new(*id).is_ok_and(|id| list_refusal(commands, &id).is_none()))
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::command::built_in_commands;
 
     fn id(name: &str) -> AppCommandId {
         AppCommandId::new(name).unwrap()
+    }
+
+    fn built_in() -> CommandRegistry<OperandHandler> {
+        built_in_commands().expect("no built-in id is registered twice")
     }
 
     /// #3065: an undoable edit that reads from the network is never a step of
@@ -717,7 +736,7 @@ mod tests {
             "sync_sheet_entries",
             "sync_sheet_pins",
         ];
-        let mut found = editable_ids();
+        let mut found = editable_ids(&built_in());
         found.sort_unstable();
         assert_eq!(found, expected);
     }
@@ -726,9 +745,13 @@ mod tests {
     /// step, though a list does not carry it yet.
     #[test]
     fn the_swaps_run_as_one_step_outside_a_list() {
+        let commands = built_in();
         for command in NOT_YET_IN_LISTS {
-            assert!(super::super::runs_as_one_step(&id(command)), "{command}");
-            assert!(edit_refusal(&id(command)).is_some(), "{command}");
+            assert!(
+                super::super::runs_as_one_step(&commands, &id(command)),
+                "{command}"
+            );
+            assert!(list_refusal(&commands, &id(command)).is_some(), "{command}");
         }
     }
 
@@ -737,6 +760,7 @@ mod tests {
     /// a board, as the commands beside it do, which a list step may not name.
     #[test]
     fn the_drawing_order_and_delete_run_as_one_step_in_a_list_too() {
+        let commands = built_in();
         for command in [
             "bring_drawings_forward",
             "bring_drawings_to_front",
@@ -747,13 +771,19 @@ mod tests {
             "send_to_back",
             "delete_selection",
         ] {
-            assert!(super::super::runs_as_one_step(&id(command)), "{command}");
-            assert_eq!(edit_refusal(&id(command)), None, "{command}");
+            assert!(
+                super::super::runs_as_one_step(&commands, &id(command)),
+                "{command}"
+            );
+            assert_eq!(list_refusal(&commands, &id(command)), None, "{command}");
             let board = board_step_refusal(&id(command));
             assert_eq!(board.is_some(), command == "delete_selection", "{command}");
         }
         for command in SHEET_OR_BOARD {
-            assert!(super::super::runs_as_one_step(&id(command)), "{command}");
+            assert!(
+                super::super::runs_as_one_step(&commands, &id(command)),
+                "{command}"
+            );
             let reason = board_step_refusal(&id(command)).unwrap();
             assert!(reason.contains(BOARD_EDIT), "{reason}");
         }
@@ -762,6 +792,7 @@ mod tests {
 
     #[test]
     fn queries_history_files_and_project_data_are_refused_with_a_reason() {
+        let commands = built_in();
         for (command, needle) in [
             ("read_document", "does not edit a document"),
             ("undo", "steps the history"),
@@ -795,7 +826,8 @@ mod tests {
             ("smart_paste", "the person's copy"),
             ("add_sheet_table", "no command fills its cells"),
         ] {
-            let reason = edit_refusal(&id(command)).unwrap_or_else(|| panic!("{command}"));
+            let reason =
+                list_refusal(&commands, &id(command)).unwrap_or_else(|| panic!("{command}"));
             assert!(reason.contains(needle), "{command}: {reason}");
         }
     }

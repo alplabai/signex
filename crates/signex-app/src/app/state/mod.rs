@@ -249,8 +249,8 @@ pub struct Signex {
     /// The shell's rule-profile write gate (`state/profile_writes.rs`).
     pub(crate) profile_write_gate: std::sync::Arc<rule_profile_ui::WriteGate>,
     /// The registered commands (`state/command_registry/`), filled once
-    /// while the app is made; `run_operands` takes its handlers from it, and
-    /// `run_query` the queries of the core.
+    /// while the app is made; `run_operands` and an edit list take their
+    /// handlers from it, and `run_query` the queries of the core.
     pub(crate) commands: command_registry::CommandRegistry<crate::app::command::OperandHandler>,
 }
 
