@@ -1,6 +1,8 @@
-//! ADR-0008 D7 (#2326): which ways a command arrives ask admission, as whom,
-//! and what a refusal does there: nothing changes, no undo step appears, and
-//! the reason reaches whoever asked. The tests read results only (the sheet,
+//! ADR-0008 D7 (#2326): a key, a menu row, a palette row, a context-menu row,
+//! the socket's single command and its edit list, a headless run and a query
+//! ask admission: as whom, and what a refusal does there: nothing changes, no
+//! undo step appears, and the reason reaches whoever asked. These routes are
+//! all this file speaks for. The tests read results only (the sheet,
 //! the reply, Messages, the admission journal), so they hold wherever the
 //! decision is asked from. Work met again later is in `readmission.rs`, a
 //! core with no ceiling in `admission.rs` and `command/request/tests.rs`,
@@ -326,7 +328,8 @@ fn a_query_outside_the_ceiling_is_refused_as_the_agent_and_answers_nothing() {
 }
 
 /// Every command and query of the core has a catalog row, and the desktop's
-/// person, and an agent acting for that person, are allowed it. A row that
+/// ceiling allows it to the person and to an agent acting for them (the
+/// agent's mode and the channel's own list are asked elsewhere). A row that
 /// is missing or unclassified would refuse the command to everyone.
 #[test]
 fn every_core_command_and_query_is_allowed_to_the_desktop_person_and_agent() {
