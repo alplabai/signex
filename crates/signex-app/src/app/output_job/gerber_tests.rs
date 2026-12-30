@@ -261,10 +261,10 @@ fn the_gerber_form_shows_its_settings_fields() {
 }
 
 /// #4426: the legend clip is a command and a tick of the form. The command
-/// stores on and off alike, as either wins over the board's setting, and
-/// its clearance in whole nm; the tick's off is the board's setting again.
-/// A value that is not true or false does not parse, and a clearance out of
-/// range is refused.
+/// and the tick store on and off alike, as either wins over the board's
+/// setting; the command stores its clearance in whole nm, and
+/// `clearance=board` makes it the board's again. A value that is not true
+/// or false does not parse, and a clearance out of range is refused.
 #[test]
 fn the_legend_clip_is_a_command_and_a_tick_of_the_form() {
     let dir = tempfile::tempdir().unwrap();
@@ -326,19 +326,32 @@ fn the_legend_clip_is_a_command_and_a_tick_of_the_form() {
         assert!(refusal(&refused).contains("clearance"), "{bad}");
     }
     assert_eq!(gerber_of(&job).gerber_legend_clearance, Some(50_000));
-    answered(run(
+    let board = answered(run(
         &mut app,
         "set_job_gerber_legend_clip",
         &job,
-        &["name=Gerber", "clip=false"],
+        &["name=Gerber", "clip=false", "clearance=board"],
     ));
+    assert_eq!(
+        board["result"]["legend_clearance_mm"],
+        serde_json::Value::Null
+    );
+    assert_eq!(
+        gerber_of(&job).gerber_legend_clearance,
+        None,
+        "clearance=board is the board's again"
+    );
 
     let task = app.open_output_job_tab(job.clone());
     settle(&mut app, task);
     send(&mut app, &job, GerberEdit::LegendClipToggled);
     assert_eq!(draft_gerber(&app, &job).gerber_clip_legend, Some(true));
     send(&mut app, &job, GerberEdit::LegendClipToggled);
-    assert_eq!(draft_gerber(&app, &job).gerber_clip_legend, None);
+    assert_eq!(
+        draft_gerber(&app, &job).gerber_clip_legend,
+        Some(false),
+        "unticked is off, whatever the board sets"
+    );
 
     let task = app.update(Message::from(JobTabMsg::OutputPicked {
         job: job.clone(),

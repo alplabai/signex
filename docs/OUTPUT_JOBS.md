@@ -118,8 +118,9 @@ the board's own (`[board_options.legend_clip]`, `docs/PCB_BOARD_OPTIONS.md`),
 off with no clearance unless the board sets it, so File ▸ Fabrication
 Outputs and an Export Job write the same cut. The Export Job tab's form of a
 Gerber output shows a field for each but the clearance; picking a default
-stores the setting as left out, and unticking the clip stores it as left
-out too, the board's.
+stores the setting as left out. The clip's tick stores on or off, either
+of which wins over the board's; a job never ticked keeps the board's. The
+tick shows the job's own value, unticked while it is the board's.
 
 | Key | Values | Default |
 |---|---|---|
@@ -142,7 +143,9 @@ all. The legend's own marks are written as without the setting, and the
 other images are not changed. With a clearance, each cut is grown by it on
 every side: a round opening is cut that much wider in radius, a rectangle
 becomes a rectangle with corners rounded to the clearance, a region or a
-polygon pad's opening is offset outward. The setting is the Gerber output's
+polygon pad's opening is offset outward. A region or polygon whose offset
+gives nothing (a degenerate outline) is cut at its own size, with no
+clearance, rather than not at all. The setting is the Gerber output's
 only: the ODB++, IPC-2581 and PDF outputs keep the whole legend.
 
 A layer id is the file's suffix without the copper layer's number:
@@ -430,7 +433,7 @@ nothing, so it has none to view.
 | `set_job_gerber_zeros` | — | `path= name= zeros=<leading, trailing or none>` |
 | `set_job_gerber_layers` | — | `path= name= layers=<all, or ids comma separated>` |
 | `set_job_gerber_apertures` | — | `path= name= apertures=<standard or macros>` |
-| `set_job_gerber_legend_clip` | — | `path= name= clip=<true or false> [clearance=<mm, 0 to 10>]`: stores the clip, on or off, and the clearance when given |
+| `set_job_gerber_legend_clip` | — | `path= name= clip=<true or false> [clearance=<mm, 0 to 10, or board>]`: stores the clip, on or off, and the clearance when given; `clearance=board` makes it the board's again |
 | `export_sheet_png` | picks a folder for the pages of the schematic in view, at 300 dpi | `document=<sheet> path=<folder> [dpi=<n>]` |
 
 The edits of a job open in a tab change its draft and answer `saved: false`;

@@ -137,9 +137,10 @@ pub(crate) fn change_apertures(operands: &OperandValues) -> Result<JobEdit, Stri
     gerber_edit(operands, "apertures", set_apertures)
 }
 
-/// `name= clip=true|false [clearance=<mm>]`: the legend cut at the mask
-/// openings (#4426), and how far past them. Either one set is the output's
-/// own; until then it is the board's.
+/// `name= clip=true|false [clearance=<mm>|board]`: the legend cut at the
+/// mask openings (#4426), and how far past them. Either one set is the
+/// output's own; until then it is the board's, and `clearance=board` makes
+/// the clearance the board's again.
 pub(crate) fn change_legend_clip(operands: &OperandValues) -> Result<JobEdit, String> {
     let name = gerber_name(operands)?;
     let clip = flag(operands, "clip").ok_or("needs the operand `clip`: true or false")?;
@@ -148,18 +149,22 @@ pub(crate) fn change_legend_clip(operands: &OperandValues) -> Result<JobEdit, St
         .transpose()?;
     Ok(on_gerber_output(name, move |output| {
         output.gerber_clip_legend = Some(clip);
-        if clearance.is_some() {
+        if let Some(clearance) = clearance {
             output.gerber_legend_clearance = clearance;
         }
         Ok(())
     }))
 }
 
-/// A typed clearance in mm as the job file stores it, in whole nm.
-fn legend_clearance_nm(text: &str) -> Result<i64, String> {
+/// A typed clearance in mm as the job file stores it, in whole nm; `None`
+/// for `board`, the board's own.
+fn legend_clearance_nm(text: &str) -> Result<Option<i64>, String> {
+    if text.trim() == "board" {
+        return Ok(None);
+    }
     let refused = || {
         format!(
-            "`clearance` is a length in mm from 0 to {MAX_LEGEND_CLEARANCE_MM}, not `{}`",
+            "`clearance` is a length in mm from 0 to {MAX_LEGEND_CLEARANCE_MM}, or board, not `{}`",
             text.trim()
         )
     };
@@ -167,5 +172,5 @@ fn legend_clearance_nm(text: &str) -> Result<i64, String> {
     if !is_legend_clearance(mm) {
         return Err(refused());
     }
-    Ok((mm * 1e6).round() as i64)
+    Ok(Some((mm * 1e6).round() as i64))
 }

@@ -144,8 +144,9 @@ pub const SNXSCH_FORMAT_NOTE_STYLE: &str = "snxsch/1.17";
 /// else the sheet holds (1.18 is 1.17 plus those looks). A build that reads
 /// up to 1.17 drops the blanket keys on save and draws the note without its
 /// frame, so it opens 1.18 read-only. A sheet that sets none keeps its
-/// token, byte for byte. The final number is set at merge: another branch
-/// that takes the next minor too is renumbered by whichever merges second.
+/// token, byte for byte. #4403 plans 1.18 too: whichever lands second
+/// takes the next number, and code and tests name the token only through
+/// this constant.
 pub const SNXSCH_FORMAT_SCH_LOOKS: &str = "snxsch/1.18";
 
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
