@@ -346,7 +346,7 @@ fn the_owner_follows_what_the_route_writes() {
         Some((Owner::Gui, OwnerBasis::Annotated))
     );
     assert_eq!(
-        owner("rotate_clockwise", Form::Needs, &[Form::Bridge], false),
+        owner("smart_paste", Form::Needs, &[Form::Bridge], false),
         Some((Owner::Split, OwnerBasis::Inherited))
     );
     let rows = rows();

@@ -119,6 +119,43 @@ fn a_placement_a_reorder_and_a_delete_in_one_list_are_one_undo_group() {
     }
 }
 
+/// #2326: an alignment and a turn in one list are one undo group; the turn
+/// acts on the part and the note where the alignment left them.
+#[test]
+fn an_alignment_and_a_turn_in_one_list_are_one_undo_group() {
+    let places = |app: &Signex| {
+        let sheet = app.document_state.engines[&path(FILE)].document();
+        (sheet.symbols[0].position, sheet.text_notes[0].position)
+    };
+    let mut app = app_with_drawings();
+    let (before, at_first) = (held(&app), places(&app));
+    let sheet = app.document_state.engines[&path(FILE)].document();
+    let both = json!([sheet.symbols[0].uuid, sheet.text_notes[0].uuid]);
+    let answer = applied(
+        &mut app,
+        FILE,
+        json!([
+            {"id": "align_left", "args": {"ids": both}},
+            {"id": "rotate_clockwise", "args": {"ids": both}},
+        ]),
+    );
+    assert_eq!(answer["results"][0]["changed"], true, "{answer}");
+    assert_eq!(answer["results"][1]["changed"], true, "{answer}");
+    let engine = &app.document_state.engines[&path(FILE)];
+    assert_eq!(engine.undo_position(), before.1 + 1, "one step, not two");
+    // One above the other after the alignment, so side by side after the turn.
+    let (part, note) = places(&app);
+    assert!((part.y - note.y).abs() < 1e-6, "{part:?} {note:?}");
+    assert!((part.x - note.x).abs() > 1.0, "{part:?} {note:?}");
+
+    let group = answer["group"].as_u64().expect("a group id");
+    let super::CommandOutcome::Answered(done) = revert(&mut app, FILE, group) else {
+        panic!("revert was not answered");
+    };
+    assert_eq!(done["reverted"], true, "{done}");
+    assert_eq!(places(&app), at_first);
+}
+
 /// Each step sees the sheet the steps before it left: the same two order
 /// steps in the other order give another order.
 #[test]
@@ -213,11 +250,11 @@ fn an_unknown_id_refuses_the_whole_list_with_its_position() {
     }
 }
 
-/// `delete_selection` naming a board inside a sheet's list is refused with
-/// the board edit's reason, before anything runs; the board and the sheet
-/// keep what they had.
+/// `delete_selection` and the commands of #2326 naming a board inside a
+/// sheet's list are refused with the board edit's reason, before anything
+/// runs; the board and the sheet keep what they had.
 #[test]
-fn a_delete_naming_a_board_in_a_list_is_refused_with_the_board_reason() {
+fn a_step_naming_a_board_in_a_list_is_refused_with_the_board_reason() {
     let mut app = app_with_drawings();
     let board_path = path("board-2877.snxpcb");
     let board: signex_types::pcb::PcbBoard = serde_json::from_value(json!({
@@ -237,20 +274,25 @@ fn a_delete_naming_a_board_in_a_list_is_refused_with_the_board_reason() {
         serde_json::to_string(board.expect("the board")).unwrap()
     };
     let (sheet_before, board_before) = (held(&app), live(&app));
-    let reason = refusal(apply(
-        &mut app,
-        FILE,
-        json!([
-            {"id": "place_junction", "args": {"at": [20, 20]}},
-            {"id": "delete_selection", "args": {
-                "document": board_path.display().to_string(), "ids": ids(&[301])}},
-        ]),
-    ));
-    assert!(reason.contains("edit 2 (`delete_selection`)"), "{reason}");
-    assert!(
-        reason.contains("it edits a board, which no sheet's undo step covers"),
-        "{reason}"
-    );
-    assert_eq!(held(&app), sheet_before);
-    assert_eq!(live(&app), board_before);
+    for command in ["delete_selection", "align_left", "rotate_clockwise"] {
+        let reason = refusal(apply(
+            &mut app,
+            FILE,
+            json!([
+                {"id": "place_junction", "args": {"at": [20, 20]}},
+                {"id": command, "args": {
+                    "document": board_path.display().to_string(), "ids": ids(&[301])}},
+            ]),
+        ));
+        assert!(
+            reason.contains(&format!("edit 2 (`{command}`)")),
+            "{reason}"
+        );
+        assert!(
+            reason.contains("it edits a board, which no sheet's undo step covers"),
+            "{reason}"
+        );
+        assert_eq!(held(&app), sheet_before, "{command}");
+        assert_eq!(live(&app), board_before, "{command}");
+    }
 }

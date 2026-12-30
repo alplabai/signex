@@ -25,6 +25,7 @@ use crate::app::document_ids::DocumentEntry;
 use crate::app::pad_align::AlignOp;
 use crate::app::project_sheets::ChildReferenceRefusal;
 
+mod align;
 pub(crate) mod arrange;
 mod auto_place;
 pub(crate) mod autoplace_fields;
@@ -87,11 +88,12 @@ pub(crate) mod selection;
 mod sheet_answer;
 pub(crate) mod sheet_entries;
 mod sheet_swap;
+pub(crate) mod sheet_targets;
 mod symbol_draw;
 mod symbol_pins;
 mod timing_diagrams;
 mod timing_lanes;
-pub(crate) mod transform;
+mod transform;
 pub(crate) mod wires;
 
 pub(crate) use board::{BoardAnswer, BoardPlan};
@@ -294,6 +296,27 @@ pub(crate) type CoreHandler =
 /// The commands of the core, by id. `scripts/check_sheet_change_seam.sh`
 /// reads the handlers' names here.
 pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
+    ("align_bottom", DocumentState::plan_align_bottom),
+    (
+        "align_horizontal_centers",
+        DocumentState::plan_align_horizontal_centers,
+    ),
+    ("align_left", DocumentState::plan_align_left),
+    ("align_right", DocumentState::plan_align_right),
+    ("align_to_grid", DocumentState::plan_align_to_grid),
+    ("align_top", DocumentState::plan_align_top),
+    (
+        "align_vertical_centers",
+        DocumentState::plan_align_vertical_centers,
+    ),
+    (
+        "distribute_horizontally",
+        DocumentState::plan_distribute_horizontally,
+    ),
+    (
+        "distribute_vertically",
+        DocumentState::plan_distribute_vertically,
+    ),
     ("arrange_in_room", DocumentState::plan_arrange_in_room),
     ("auto_place", DocumentState::plan_auto_place),
     ("bind_timing_lane", DocumentState::plan_bind_timing_lane),
@@ -306,6 +329,25 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         "bring_drawings_to_front",
         DocumentState::plan_bring_drawings_to_front,
     ),
+    ("bring_to_front", DocumentState::plan_bring_to_front),
+    ("move_to_front", DocumentState::plan_bring_to_front),
+    ("send_to_back", DocumentState::plan_send_to_back),
+    // One turn under two ids each; the catalog keeps both.
+    ("rotate_clockwise", DocumentState::plan_rotate_clockwise),
+    ("rotate_selection_cw", DocumentState::plan_rotate_clockwise),
+    (
+        "rotate_counterclockwise",
+        DocumentState::plan_rotate_counterclockwise,
+    ),
+    (
+        "rotate_selection",
+        DocumentState::plan_rotate_counterclockwise,
+    ),
+    ("mirror_x", DocumentState::plan_mirror_x),
+    ("flip_selected_x", DocumentState::plan_mirror_x),
+    ("mirror_y", DocumentState::plan_mirror_y),
+    ("flip_selected_y", DocumentState::plan_mirror_y),
+    ("flip_selection", DocumentState::plan_flip_selection),
     ("delete_module", DocumentState::plan_delete_module),
     ("delete_selection", DocumentState::plan_delete_selection),
     ("edit_no_erc_rules", DocumentState::plan_edit_no_erc_rules),

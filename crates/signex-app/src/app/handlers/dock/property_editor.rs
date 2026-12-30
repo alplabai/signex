@@ -50,29 +50,6 @@ impl Signex {
     }
 }
 
-/// The Properties mirror toggles: the part in place, as the mirror keys do
-/// on it alone.
-fn mirror_part(app: &mut Signex, uuid: uuid::Uuid, axis: signex_engine::MirrorAxis) {
-    let part = signex_types::schematic::SelectedItem::new(
-        uuid,
-        signex_types::schematic::SelectedKind::Symbol,
-    );
-    let mirror = signex_engine::SelectionTransform::Mirror(axis);
-    let keep_wires = app.ui_state.move_keeps_wires;
-    if app.transform_part_with_placed_texts(part, mirror) {
-        return;
-    }
-    row_edit(
-        app,
-        RunShown::ONE_EDIT,
-        vec![signex_engine::Command::MirrorSelection {
-            items: vec![part],
-            axis,
-            keep_wires,
-        }],
-    );
-}
-
 fn active_symbol(app: &Signex, uuid: uuid::Uuid) -> Option<&signex_types::schematic::Symbol> {
     app.document_state
         .active_engine()?
@@ -173,12 +150,6 @@ fn handle_dock_property_editor_message(
                     footprint: new_value.clone(),
                 }],
             );
-        }
-        crate::panels::PanelMsg::ToggleSymbolMirrorX(uuid) => {
-            mirror_part(app, *uuid, signex_engine::MirrorAxis::Vertical);
-        }
-        crate::panels::PanelMsg::ToggleSymbolMirrorY(uuid) => {
-            mirror_part(app, *uuid, signex_engine::MirrorAxis::Horizontal);
         }
         crate::panels::PanelMsg::ToggleSymbolLocked(uuid) => {
             if let Some(locked) = app.active_symbol(*uuid).map(|s| s.locked) {

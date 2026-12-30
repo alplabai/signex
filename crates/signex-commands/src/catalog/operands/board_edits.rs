@@ -236,6 +236,42 @@ pub const DOCUMENT_ITEMS: &[Operand] = &[
     required("document", OperandKind::Document),
     required("ids", OperandKind::Targets),
 ];
+/// The align and distribute commands (#2326): objects of the named sheet, or
+/// footprints of the named board, by uuid. `keep_wires` (default true), on a
+/// sheet only, says whether a part's wires follow, as for `OBJECT_POSITION`.
+pub const ALIGN_ITEMS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+    optional("keep_wires", OperandKind::Bool),
+];
+/// `align_to_grid` (#2326): [`ALIGN_ITEMS`], and on a sheet the
+/// `grid_spacing` to align to; the sheet's own grid when left out. A board
+/// always uses its own.
+pub const ALIGN_ITEMS_TO_GRID: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+    optional("keep_wires", OperandKind::Bool),
+    optional("grid_spacing", OperandKind::Length),
+];
+/// The rotate and mirror commands (#2326): objects of the named sheet, or
+/// footprints of the named board, by uuid. On a sheet `keep_wires` is as for
+/// [`ALIGN_ITEMS`] and `grid_spacing` the grid several objects turn on, the
+/// sheet's own when left out; on a board `snap` (default true) keeps their
+/// centre on its grid.
+pub const TURN_ITEMS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+    optional("keep_wires", OperandKind::Bool),
+    optional("grid_spacing", OperandKind::Length),
+    optional("snap", OperandKind::Bool),
+];
+/// `flip_selection` (#2326): footprints of the named board, by uuid, to its
+/// other side; `snap` as for [`TURN_ITEMS`].
+pub const FLIP_FOOTPRINTS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+    optional("snap", OperandKind::Bool),
+];
 /// `set_via_span` (#2407): vias by uuid and the two copper layers they join,
 /// `TopCopper,Inner2Copper`.
 pub const SET_VIA_SPAN: &[Operand] = &[

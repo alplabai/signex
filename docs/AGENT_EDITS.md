@@ -74,6 +74,12 @@ On the agent socket both are edits for the person's permission mode, which may a
   still open on #2877). `delete_selection` whose `document` names a board,
   loaded or only referenced by the project, is refused in a list with the board edit's reason (it edits a board, which no sheet's
   undo step covers); on its own it deletes board items as one board step.
+- **Align, turn and order in a list (#2326).** A list carries the align,
+  distribute, rotate and mirror commands and the drawing order of any object
+  ([CLI.md](CLI.md), "Align, turn and order by uuid") under the rules above:
+  the objects are named by `ids`, a step acts on what the steps before it
+  left, and a step whose `document` names a board is refused.
+  `flip_selection` acts on boards only, so a list never carries it.
 - An edit acts on the call's `document`, or on the sheet its own `document`
   names (an id or a path). Where a command takes a `document` operand
   (`color_net`, the placements), the call's is filled in when the edit names

@@ -5,6 +5,7 @@
 mod admission;
 mod admission_journal;
 mod admission_journal_sites;
+mod arrange_by_ids;
 mod at_work;
 mod changed_board;
 mod changed_project_bodies;

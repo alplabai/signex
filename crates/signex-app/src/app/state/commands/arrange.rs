@@ -1,16 +1,17 @@
-//! The drawing order (#1583) and the alignment of objects on a sheet.
+//! The drawing order of objects on a sheet, and where an alignment puts them.
 //!
 //! `bring_drawings_forward document=.. ids=<drawings>` and its three siblings
-//! (#2326) move the drawings `ids` names, by uuid, on the sheet named; never
-//! the person's selection. The Align rows have no operands yet: the window
-//! hands [`align_command`] the objects and its own settings.
+//! (#1583) move the drawings `ids` names, by uuid, on the sheet named, and
+//! `bring_to_front` and its siblings any objects (#2326); never the person's
+//! selection. The Align rows' own plan is `align.rs`.
 
 use signex_engine::pcb::align::AlignTo;
-use signex_engine::{Command, DrawingArrange, Engine, SelectionAnchor};
+use signex_engine::{Command, DrawingArrange, Engine, ReorderDirection, SelectionAnchor};
 use signex_types::corner::DragWiringMode;
-use signex_types::schematic::SelectedItem;
+use signex_types::schematic::{SelectedItem, SelectedKind};
 
-use super::selection::{answer, unknown_on_sheet};
+use super::selection::{answer, answer_passing_over};
+use super::sheet_targets::{named_items, named_targets, names_where, unknown_on_sheet};
 use super::{
     AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetAnswer, SheetPlan, named,
     targets,
@@ -83,6 +84,62 @@ impl DocumentState {
             notices: Vec::new(),
         }))
     }
+
+    pub(super) fn plan_bring_to_front(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        self.plan_order(call, operands, ReorderDirection::ToFront)
+    }
+
+    pub(super) fn plan_send_to_back(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        self.plan_order(call, operands, ReorderDirection::ToBack)
+    }
+
+    /// Move the objects `ids` names per `direction`, each within its own
+    /// kind, in the order named. A locked object moves too: whether the lock
+    /// should hold the drawing order is asked (#2326), and here is the one
+    /// place to change it. An object of a kind drawn in no order is passed
+    /// over, and the answer names it.
+    fn plan_order(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+        direction: ReorderDirection,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let sheet = named(call)?.sheet("the drawing order")?;
+        let targets = named_targets(operands);
+        let items = (self.engines.get(sheet))
+            .map(|engine| named_items(engine, &targets))
+            .transpose()?
+            .unwrap_or_default();
+        let skipped = names_where(&targets, &items, |item| !has_drawing_order(item.kind));
+        Ok(CommandPlan::Sheet(SheetPlan {
+            sheet: sheet.to_path_buf(),
+            commands: vec![Command::ReorderObjects { items, direction }],
+            answer: SheetAnswer::Planned(answer_passing_over(sheet, &targets, &skipped)),
+            shown: RunShown::ONE_EDIT_OVERLAY_KEPT,
+            asked: AskedAs::Click,
+            notices: Vec::new(),
+        }))
+    }
+}
+
+/// Whether [`Command::ReorderObjects`] moves an object of `kind`.
+fn has_drawing_order(kind: SelectedKind) -> bool {
+    matches!(
+        kind,
+        SelectedKind::Symbol
+            | SelectedKind::Wire
+            | SelectedKind::Label
+            | SelectedKind::TextNote
+            | SelectedKind::Drawing
+    )
 }
 
 /// The one command that lines `items` up by their anchors, `grid_mm` being

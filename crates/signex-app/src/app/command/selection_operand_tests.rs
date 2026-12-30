@@ -17,6 +17,8 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{EditMsg, Message, Signex};
 use crate::keymap::AppCommandId;
 
+mod arranged;
+
 const WIRE: u128 = 10;
 const LOCKED_PART: u128 = 20;
 const PART: u128 = 21;

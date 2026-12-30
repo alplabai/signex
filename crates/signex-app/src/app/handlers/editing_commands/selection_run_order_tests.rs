@@ -13,8 +13,9 @@ use uuid::Uuid;
 
 use super::net_color_driver as fixture;
 use crate::active_bar::ActiveBarAction;
+use crate::active_bar::ActiveBarAction as A;
 use crate::app::command::queries::tests::{app_with, path};
-use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::command::{CommandArgs, CommandOutcome, translator};
 use crate::app::compiled_design::channel_view_tests::place_as_repeat;
 use crate::app::contracts::DrawingFieldEdit;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
@@ -23,10 +24,14 @@ use crate::app::pin_junction_repair::tests::sheet_with_bare_tap;
 use crate::app::unions::{UnionPopoverMsg, UnionsMsg};
 use crate::app::{EditMsg, Message, Signex};
 use crate::diagnostics::{entries_since, newest_entry_id};
+use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
+use crate::panels::PanelMsg;
 use crate::paste_array::{PasteArrayMsg, PasteArrayState};
 use crate::paste_prefs::PasteDesignators;
 use crate::smart_paste::SmartPasteState;
+
+mod arrange_and_turn;
 
 const FILE: &str = "selection-order.snxsch";
 const CHANNEL: &str = "is a compiled view";
@@ -73,6 +78,7 @@ fn sheet() -> SchematicSheet {
         part(PART, "R1", 50.8),
         Symbol {
             fields_user_placed: true,
+            position: Point::new(76.2, 53.34),
             ..part(TEXT_PART, "R2", 76.2)
         },
         Symbol {
@@ -176,15 +182,58 @@ fn wire(app: &Signex) -> Uuid {
 /// Properties takes the selection anew.
 type Gesture = (&'static str, fn(&mut Signex), bool, bool);
 
-const GESTURES: [Gesture; 14] = [
+const GESTURES: [Gesture; 28] = [
     ("align two parts", align_two, true, false),
+    ("align right", |app| align(app, A::AlignRight), true, false),
+    ("align top", |app| align(app, A::AlignTop), true, false),
+    (
+        "align bottom",
+        |app| align(app, A::AlignBottom),
+        true,
+        false,
+    ),
+    (
+        "align across",
+        |app| align(app, A::AlignHorizontalCenters),
+        true,
+        false,
+    ),
+    (
+        "align up and down",
+        |app| align(app, A::AlignVerticalCenters),
+        true,
+        false,
+    ),
+    (
+        "distribute across",
+        |app| align(app, A::DistributeHorizontally),
+        true,
+        false,
+    ),
+    (
+        "distribute up and down",
+        |app| align(app, A::DistributeVertically),
+        true,
+        false,
+    ),
+    (
+        "align to grid",
+        |app| align(app, A::AlignToGrid),
+        true,
+        false,
+    ),
     ("turn a part", turn_a_part, true, true),
     ("turn a part with its texts", turn_with_texts, true, true),
     ("turn two parts", turn_two, true, true),
+    ("turn two parts back", turn_two_back, true, true),
     ("mirror a part", mirror_a_part, true, true),
+    ("mirror two parts top to bottom", mirror_two, true, true),
+    ("mirror in Properties, X", mirror_x_in_panel, true, true),
+    ("mirror in Properties, Y", mirror_y_in_panel, true, true),
     ("delete", delete_a_part, true, true),
     ("move by X and Y", move_by_dialog, true, true),
     ("bring to front", bring_to_front, false, true),
+    ("move to front", move_to_front, false, true),
     ("send to back", send_to_back, false, true),
     ("a drawing's width", set_width, true, true),
     ("a drawing's placement", set_placement, true, true),
@@ -198,24 +247,66 @@ fn align_two(app: &mut Signex) {
     bar(app, ActiveBarAction::AlignLeft);
 }
 
+/// `action` on two parts and the wire, no two of them in line.
+fn align(app: &mut Signex, action: ActiveBarAction) {
+    select_parts(app, &[PART, TEXT_PART]);
+    let wire = SelectedItem::new(wire(app), SelectedKind::Wire);
+    app.interaction_state
+        .active_canvas_mut()
+        .selected
+        .push(wire);
+    bar(app, action);
+}
+
+fn edit(app: &mut Signex, msg: EditMsg) {
+    let _ = app.dispatch_edit_message(msg);
+}
+
+fn turn_two_back(app: &mut Signex) {
+    select_parts(app, &[PART, TEXT_PART]);
+    edit(app, EditMsg::RotateSelectedCounterclockwise);
+}
+
+fn mirror_two(app: &mut Signex) {
+    select_parts(app, &[PART, TEXT_PART]);
+    edit(app, EditMsg::MirrorSelectedX);
+}
+
+fn panel(app: &mut Signex, msg: PanelMsg) {
+    let _ = app.update(Message::Dock(DockMessage::Panel(msg)));
+}
+
+fn mirror_x_in_panel(app: &mut Signex) {
+    panel(app, PanelMsg::ToggleSymbolMirrorX(PART));
+}
+
+fn mirror_y_in_panel(app: &mut Signex) {
+    panel(app, PanelMsg::ToggleSymbolMirrorY(TEXT_PART));
+}
+
+fn move_to_front(app: &mut Signex) {
+    select_parts(app, &[PART]);
+    bar(app, ActiveBarAction::MoveToFront);
+}
+
 fn turn_a_part(app: &mut Signex) {
     select_parts(app, &[PART]);
-    app.handle_selection_rotate_requested(true);
+    edit(app, EditMsg::RotateSelectedClockwise);
 }
 
 fn turn_with_texts(app: &mut Signex) {
     select_parts(app, &[TEXT_PART]);
-    app.handle_selection_rotate_requested(true);
+    edit(app, EditMsg::RotateSelectedClockwise);
 }
 
 fn turn_two(app: &mut Signex) {
     select_parts(app, &[PART, TEXT_PART]);
-    app.handle_selection_rotate_requested(true);
+    edit(app, EditMsg::RotateSelectedClockwise);
 }
 
 fn mirror_a_part(app: &mut Signex) {
     select_parts(app, &[PART]);
-    app.handle_selection_mirror_y_requested();
+    edit(app, EditMsg::MirrorSelectedY);
 }
 
 fn delete_a_part(app: &mut Signex) {
@@ -552,7 +643,7 @@ fn a_locked_part_refuses_a_turn_and_is_skipped_by_an_alignment() {
     let (before, at) = (document(&app), steps(&app));
     select_parts(&mut app, &[LOCKED]);
     let mark = newest_entry_id();
-    app.handle_selection_rotate_requested(true);
+    edit(&mut app, EditMsg::RotateSelectedClockwise);
     let said = said_since(mark);
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(

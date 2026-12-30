@@ -4,13 +4,15 @@
 
 use std::path::Path;
 
+use serde::Serialize;
 use serde_json::{Value, json};
 use signex_engine::pcb::{BoardItemId, placement, rooms};
 use signex_engine::{Command, Engine};
-use signex_i18n_ids::{Translatable, ids};
+use signex_i18n_ids::{MessageId, Translatable, ids};
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
+use super::sheet_targets::sheet_items;
 use super::{
     AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetAnswer,
     SheetPlan, named, targets,
@@ -25,19 +27,50 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        let entry = named(call)?;
         let targets = targets(operands);
+        self.plan_on_sheet_or_board(
+            call,
+            ids::DELETE_DOCUMENT_NOT_OPEN,
+            |engine, path| delete_on_sheet(engine, path, targets),
+            |board, path| delete_on_board(board, path, targets),
+        )
+    }
+
+    /// Plan on the open sheet or board the call names; any other document is
+    /// refused as `not_open`, which takes its `$name`.
+    pub(super) fn plan_on_sheet_or_board(
+        &self,
+        call: &CommandCall,
+        not_open: MessageId,
+        on_sheet: impl FnOnce(&Engine, &Path) -> Result<SheetPlan, PlanRefusal>,
+        on_board: impl FnOnce(&PcbBoard, &Path) -> Result<BoardPlan, PlanRefusal>,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let entry = named(call)?;
         let planned = match &entry.key {
             Some(DocumentKey::Schematic(path)) => (self.engines.get(path))
-                .map(|engine| delete_on_sheet(engine, path, targets).map(CommandPlan::Sheet)),
-            Some(DocumentKey::Pcb(path)) => (self.pcb_board(path))
-                .map(|board| delete_on_board(board, path, targets).map(CommandPlan::Board)),
+                .map(|engine| on_sheet(engine, path).map(CommandPlan::Sheet)),
+            Some(DocumentKey::Pcb(path)) => {
+                (self.pcb_board(path)).map(|board| on_board(board, path).map(CommandPlan::Board))
+            }
             _ => None,
         };
         planned.unwrap_or_else(|| {
-            let reason = Translatable::new(ids::DELETE_DOCUMENT_NOT_OPEN);
-            Err(PlanRefusal::Named(reason.arg("name", entry.name.clone())))
+            let reason = Translatable::new(not_open).arg("name", entry.name.clone());
+            Err(PlanRefusal::Named(reason))
         })
+    }
+}
+
+/// Refuse a call that gives one of the operands `names`, which say nothing
+/// on `what`: ignoring it would answer something else than was asked.
+pub(super) fn refuse_given(
+    operands: &OperandValues,
+    names: &[&str],
+    what: &str,
+) -> Result<(), PlanRefusal> {
+    match names.iter().find(|name| operands.get(name).is_some()) {
+        Some(name) => Err(format!("`{name}` says nothing on {what}; leave it out").into()),
+        None => Ok(()),
     }
 }
 
@@ -48,11 +81,7 @@ fn delete_on_sheet(
     path: &Path,
     targets: &[Uuid],
 ) -> Result<SheetPlan, PlanRefusal> {
-    let items = targets
-        .iter()
-        .map(|id| (engine.item_by_uuid(*id)).ok_or_else(|| unknown_on_sheet(*id)))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(PlanRefusal::Named)?;
+    let items = sheet_items(engine, targets)?;
     Ok(SheetPlan {
         sheet: path.to_path_buf(),
         commands: vec![Command::DeleteSelection { items }],
@@ -107,7 +136,11 @@ pub(super) fn answer(path: &Path, targets: &[Uuid]) -> Value {
     json!({ "document": path, "ids": targets, "changed": false })
 }
 
-/// The refusal of a uuid that names nothing on the sheet.
-pub(super) fn unknown_on_sheet(id: Uuid) -> Translatable {
-    Translatable::new(ids::SHEET_TARGET_UNKNOWN).arg("id", id.to_string())
+/// [`answer`] with what the command passed over.
+pub(super) fn answer_passing_over(
+    path: &Path,
+    targets: &[impl Serialize],
+    skipped: &[String],
+) -> Value {
+    json!({ "document": path, "ids": targets, "changed": false, "skipped": skipped })
 }

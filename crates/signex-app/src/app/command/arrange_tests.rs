@@ -279,5 +279,6 @@ fn bring_to_front_of_a_selection_already_in_front_is_not_reported_as_run() {
     select(&mut app, vec![drawing(1)]);
     let (outcome, _task) = app.dispatch_command_reporting(&id, CommandArgs::none(), None);
     assert_eq!(outcome, CommandOutcome::Ran);
+    assert!(translator::ran("bring_to_front"), "by its operand handler");
     assert_eq!(order(&app), [2, 3, 4, 1]);
 }

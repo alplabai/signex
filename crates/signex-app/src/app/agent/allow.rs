@@ -314,6 +314,15 @@ mod tests {
                 "add_net_class",
                 "add_sheet_keepout",
                 "add_teardrops",
+                // #2326: objects of the named sheet or footprints of the
+                // named board lined up, by `ids`.
+                "align_bottom",
+                "align_horizontal_centers",
+                "align_left",
+                "align_right",
+                "align_to_grid",
+                "align_top",
+                "align_vertical_centers",
                 // #2470: numbering on the named sheet's project.
                 "annotate_schematic_quietly",
                 // #2462: Compare Board with Schematic's Apply, by row id.
@@ -366,6 +375,8 @@ mod tests {
                 // items `ids` names on the named sheet (or board, Delete).
                 "bring_drawings_forward",
                 "bring_drawings_to_front",
+                // #2326: the drawing order of any objects of the named sheet.
+                "bring_to_front",
                 // #1297: the part `id` names swapped, on the named sheet.
                 "change_component",
                 // #2937: a footprint swap on the named board.
@@ -391,6 +402,8 @@ mod tests {
                 "delete_selection",
                 // #2326: a command's operands and answer, as JSON schemas.
                 "describe",
+                "distribute_horizontally",
+                "distribute_vertically",
                 "document_info",
                 // #2817: the pins of the named symbol file, one undo step.
                 "edit_symbol_pins",
@@ -405,6 +418,11 @@ mod tests {
                 // #2940: the DRC fixes, on the named board.
                 "fix_drc",
                 "fix_drc_violation",
+                // #2326: objects of the named sheet or footprints of the
+                // named board turned, mirrored or flipped, by `ids`.
+                "flip_selected_x",
+                "flip_selected_y",
+                "flip_selection",
                 // #3013: Move Selection By and Align Selection on the named
                 // footprint's pads.
                 "footprint_align_pads",
@@ -442,7 +460,10 @@ mod tests {
                 // attachments, and Mark still valid, on the named project.
                 "mark_notebook_attachment_valid",
                 "measure_board",
+                "mirror_x",
+                "mirror_y",
                 "move_tab_to_other_pane",
+                "move_to_front",
                 // #2795, mockup rows 195-199: the Design Notebook tab, its
                 // references, badges and measurements, on the named project.
                 "notebook_attachments",
@@ -573,6 +594,10 @@ mod tests {
                 "revert",
                 // #2719: the routing options on the named board.
                 "route_options",
+                "rotate_clockwise",
+                "rotate_counterclockwise",
+                "rotate_selection",
+                "rotate_selection_cw",
                 "rules_add",
                 "rules_conflicts",
                 "rules_effective",
@@ -602,6 +627,7 @@ mod tests {
                 "search_parts",
                 "send_drawings_backward",
                 "send_drawings_to_back",
+                "send_to_back",
                 // #2363: the Layers panel's board view configuration.
                 "set_active_layer",
                 "set_board_graphic",
@@ -906,7 +932,7 @@ mod tests {
             ("place_wire", "does not name a document"),
             ("next_grid", "only works in a window"),
             ("select_all", "does not name a document"),
-            ("rotate_clockwise", "does not name a document"),
+            ("move_selection", "does not name a document"),
         ] {
             let why = refusal(&id(name)).unwrap_or_else(|| panic!("`{name}` was accepted"));
             assert!(why.contains(wanted), "{name}: {why}");

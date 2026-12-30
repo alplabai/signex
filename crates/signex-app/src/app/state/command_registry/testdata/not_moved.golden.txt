@@ -3,13 +3,6 @@ add_job_output
 add_module_members
 add_table_of_contents
 add_to_union
-align_bottom
-align_horizontal_centers
-align_left
-align_right
-align_to_grid
-align_top
-align_vertical_centers
 annotate_schematic
 annotate_schematic_quietly
 apply_board_schematic_differences
@@ -28,7 +21,6 @@ bom_remove_alternate
 bom_set_alternate_order
 break_union
 break_wire
-bring_to_front
 bring_to_front_of
 change_component
 change_footprint
@@ -51,8 +43,6 @@ create_sheet_from_sheet_symbol
 create_sheet_symbol_from_sheet
 create_union
 cut
-distribute_horizontally
-distribute_vertically
 document_info
 draw_arc
 draw_bezier
@@ -75,9 +65,6 @@ fabrication_outputs
 find_and_replace
 fix_drc
 fix_drc_violation
-flip_selected_x
-flip_selected_y
-flip_selection
 footprint_attach_step
 footprint_renumber_pads
 footprint_sketch_move
@@ -101,9 +88,6 @@ list_image_assets
 list_snippets
 list_templates
 mark_notebook_attachment_valid
-mirror_x
-mirror_y
-move_to_front
 new_block_diagram
 new_document
 new_library
@@ -204,10 +188,6 @@ reset_layer_colors
 reset_schematic_designators
 restore_revisions
 revert
-rotate_clockwise
-rotate_counterclockwise
-rotate_selection
-rotate_selection_cw
 rules_preset_apply
 rules_preset_diff
 run_drc
@@ -221,7 +201,6 @@ save_document_as
 save_project_as
 save_snippet
 search_parts
-send_to_back
 send_to_back_of
 set_board_origin
 set_diff_pair_width

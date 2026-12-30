@@ -30,6 +30,7 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "it edits the project's sheets from its board, which no sheet's undo step covers; run it as its own command",
     ),
     ("reannotate_board", BOARD_EDIT),
+    ("flip_selection", BOARD_EDIT),
     // #2462: one board step and one schematic undo group of its own.
     (
         "apply_board_schematic_differences",
@@ -439,7 +440,26 @@ const NOT_YET_IN_LISTS: &[&str] = &[
 
 /// Commands a list carries on a sheet that also edit a board their
 /// `document` names (#2877): a list step naming a board is refused.
-const SHEET_OR_BOARD: &[&str] = &["delete_selection"];
+const SHEET_OR_BOARD: &[&str] = &[
+    "align_bottom",
+    "align_horizontal_centers",
+    "align_left",
+    "align_right",
+    "align_to_grid",
+    "align_top",
+    "align_vertical_centers",
+    "delete_selection",
+    "distribute_horizontally",
+    "distribute_vertically",
+    "flip_selected_x",
+    "flip_selected_y",
+    "mirror_x",
+    "mirror_y",
+    "rotate_clockwise",
+    "rotate_counterclockwise",
+    "rotate_selection",
+    "rotate_selection_cw",
+];
 
 /// Why a list step of `command` whose `document` names a board is refused,
 /// or `None` when the command acts on sheets only (the sheet check then
@@ -566,6 +586,14 @@ mod tests {
     #[test]
     fn the_editable_commands_are_the_sheet_placements_and_net_colours() {
         let expected = [
+            // #2326; a step naming a board is refused (`board_step_refusal`).
+            "align_bottom",
+            "align_horizontal_centers",
+            "align_left",
+            "align_right",
+            "align_to_grid",
+            "align_top",
+            "align_vertical_centers",
             "autoplace_fields",
             // #3522: a timing lane bound to a net, by diagram `uuid`.
             "bind_timing_lane",
@@ -585,6 +613,8 @@ mod tests {
             // #2877: the drawing order and Delete, by explicit `ids`.
             "bring_drawings_forward",
             "bring_drawings_to_front",
+            // #2326: the drawing order of any objects, by explicit `ids`.
+            "bring_to_front",
             // #1297: its library row is read with the list, as for
             // `place_component`.
             "change_component",
@@ -592,6 +622,8 @@ mod tests {
             "color_net",
             // #2877; a step naming a board is refused (`board_step_refusal`).
             "delete_selection",
+            "distribute_horizontally",
+            "distribute_vertically",
             "draw_bus",
             // #1267: the curve drawings, placements like the rectangle.
             "draw_ellipse",
@@ -603,6 +635,11 @@ mod tests {
             "draw_wire",
             "edit_blanket",
             "edit_no_erc_rules",
+            "flip_selected_x",
+            "flip_selected_y",
+            "mirror_x",
+            "mirror_y",
+            "move_to_front",
             // #2836: the dimension tools from their operands.
             "place_aligned_dimension",
             "place_blanket",
@@ -633,8 +670,13 @@ mod tests {
             "place_wire",
             // The sheet's bare pin touches get their dots.
             "repair_pin_junctions",
+            "rotate_clockwise",
+            "rotate_counterclockwise",
+            "rotate_selection",
+            "rotate_selection_cw",
             "send_drawings_backward",
             "send_drawings_to_back",
+            "send_to_back",
             // #1116: one field of a placed image.
             "set_image",
             // #1277: a part made a net tie or an ordinary part.
@@ -674,8 +716,8 @@ mod tests {
     }
 
     /// #2877: an agent's own run of the drawing order or Delete is one
-    /// labelled undo step, and a list carries them too; only Delete also
-    /// acts on a board, which a list step may not name.
+    /// labelled undo step, and a list carries them too; Delete also acts on
+    /// a board, as the commands beside it do, which a list step may not name.
     #[test]
     fn the_drawing_order_and_delete_run_as_one_step_in_a_list_too() {
         for command in [
@@ -683,6 +725,9 @@ mod tests {
             "bring_drawings_to_front",
             "send_drawings_backward",
             "send_drawings_to_back",
+            "bring_to_front",
+            "move_to_front",
+            "send_to_back",
             "delete_selection",
         ] {
             assert!(super::super::runs_as_one_step(&id(command)), "{command}");
@@ -690,8 +735,11 @@ mod tests {
             let board = board_step_refusal(&id(command));
             assert_eq!(board.is_some(), command == "delete_selection", "{command}");
         }
-        let reason = board_step_refusal(&id("delete_selection")).unwrap();
-        assert!(reason.contains(BOARD_EDIT), "{reason}");
+        for command in SHEET_OR_BOARD {
+            assert!(super::super::runs_as_one_step(&id(command)), "{command}");
+            let reason = board_step_refusal(&id(command)).unwrap();
+            assert!(reason.contains(BOARD_EDIT), "{reason}");
+        }
         assert_eq!(board_step_refusal(&id("place_junction")), None);
     }
 
