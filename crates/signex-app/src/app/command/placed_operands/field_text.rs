@@ -8,8 +8,9 @@ use signex_types::schematic::{SelectedItem, SelectedKind, Symbol, SymbolFieldTex
 use uuid::Uuid;
 
 use super::PlacedRefusal;
-use super::part_text::{PartText, PartTextChange, part_text_command};
+use super::part_text::{PartTextChange, part_text_command};
 use crate::app::Signex;
+use crate::app::core::sheet_target::PartText;
 
 /// The text of `name` on `symbol` with `shown` applied: its own when it has
 /// one, else a new one with the id `id`.
