@@ -3,6 +3,22 @@ add_board_graphic	operand_handler	run_operands: named document	core	tool state,o
 add_board_graphic	refusal_needs	Pcb	core	active document,window	routing
 add_board_graphic	refusal_needs_operands	needs_operands_reason	gui	none	routing
 add_board_graphic	headless_missing_operand	needs `document`	core	none	routing
+add_bus_entry	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
+add_bus_entry	refusal_needs	Schematic	core	active document,window	routing
+add_bus_entry	refusal_needs_operands	needs_operands_reason	gui	none	routing
+add_bus_entry	headless_missing_operand	needs `at`	core	none	routing
+add_harness_connector	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
+add_harness_connector	refusal_needs	Schematic	core	active document,window	routing
+add_harness_connector	refusal_needs_operands	needs_operands_reason	gui	none	routing
+add_harness_connector	headless_missing_operand	needs `start`	core	none	routing
+add_harness_entry	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
+add_harness_entry	refusal_needs	Schematic	core	active document,window	routing
+add_harness_entry	refusal_needs_operands	needs_operands_reason	gui	none	routing
+add_harness_entry	headless_missing_operand	needs `connector`	core	none	routing
+add_harness_wire	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
+add_harness_wire	refusal_needs	Schematic	core	active document,window	routing
+add_harness_wire	refusal_needs_operands	needs_operands_reason	gui	none	routing
+add_harness_wire	headless_missing_operand	needs `start`	core	none	routing
 add_job_output	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
 add_job_output	refusal_needs_operands	needs_operands_reason	gui	none	routing
 add_job_output	headless_missing_operand	needs `kind`	core	none	routing
@@ -12,9 +28,17 @@ add_module_members	headless_missing_operand	needs `document`	core	none	routing
 add_net_class	operand_handler	run_operands: named document	core	origin	handler
 add_net_class	refusal_needs_operands	needs_operands_reason	gui	none	routing
 add_net_class	headless_missing_operand	needs `document`	core	none	routing
+add_sheet_drawing	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
+add_sheet_drawing	refusal_needs	Schematic	core	active document,window	routing
+add_sheet_drawing	refusal_needs_operands	needs_operands_reason	gui	none	routing
+add_sheet_drawing	headless_missing_operand	needs `kind`	core	none	routing
 add_sheet_keepout	operand_handler	run_operands: named document	core	origin,settings	handler
 add_sheet_keepout	refusal_needs_operands	needs_operands_reason	gui	none	routing
 add_sheet_keepout	headless_missing_operand	needs `document`	core	none	routing
+add_sheet_table	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
+add_sheet_table	refusal_needs	Schematic	core	active document,window	routing
+add_sheet_table	refusal_needs_operands	needs_operands_reason	gui	none	routing
+add_sheet_table	headless_missing_operand	needs `at`	core	none	routing
 add_table_of_contents	bridge	Edit(Tables(TableOfContentsRequested))	core	active document	handler
 add_table_of_contents	in_window_rewrite	document_window	gui	window	routing
 add_table_of_contents	refusal_needs	Sheets	core	active document	routing
@@ -2175,6 +2199,10 @@ split_pane_right	in_window_rewrite	document_window	gui	window	routing
 split_pane_right	refusal_needs	TileableWindows	gui	window	routing
 split_pane_right	headless_refusal	headless_refusal	gui	none	routing
 split_pane_right	agent_window_layout	run_agent_window_layout	gui	active document,window,origin	handler
+split_wire	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
+split_wire	refusal_needs	Schematic	core	active document,window	routing
+split_wire	refusal_needs_operands	needs_operands_reason	gui	none	routing
+split_wire	headless_missing_operand	needs `id`	core	none	routing
 stitch_vias	bridge	Pcb(Tools(StitchRequested))	core	active document,window,selection,settings	handler
 stitch_vias	operand_handler	run_operands: named document	core	origin,settings	handler
 stitch_vias	in_window_rewrite	document_window	gui	window	routing

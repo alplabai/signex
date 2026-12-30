@@ -25,6 +25,7 @@ use crate::app::document_ids::DocumentEntry;
 use crate::app::pad_align::AlignOp;
 use crate::app::project_sheets::ChildReferenceRefusal;
 
+mod added_objects;
 mod align;
 pub(crate) mod arrange;
 mod auto_place;
@@ -47,6 +48,7 @@ mod board_strings;
 pub(crate) mod board_then_check;
 mod board_tools;
 pub(crate) mod board_waivers;
+pub(crate) mod bus_entries;
 pub(crate) mod curves;
 pub(crate) mod dimensions;
 pub(crate) mod directives;
@@ -56,6 +58,7 @@ mod edit_sheet;
 mod footprint_moves;
 mod footprint_pads;
 pub(crate) mod footprints;
+pub(crate) mod harness;
 pub(crate) mod hierarchy;
 pub(crate) mod images;
 pub(crate) mod job_edits;
@@ -86,9 +89,12 @@ pub(crate) mod rule_sets;
 mod run_shown;
 pub(crate) mod selection;
 mod sheet_answer;
+pub(crate) mod sheet_drawings;
 pub(crate) mod sheet_entries;
 mod sheet_swap;
+pub(crate) mod sheet_table;
 pub(crate) mod sheet_targets;
+pub(crate) mod split_wire;
 mod symbol_draw;
 mod symbol_pins;
 mod timing_diagrams;
@@ -675,6 +681,16 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         "swap_schematic_pins",
         DocumentState::plan_swap_schematic_pins,
     ),
+    ("add_bus_entry", DocumentState::plan_add_bus_entry),
+    (
+        "add_harness_connector",
+        DocumentState::plan_add_harness_connector,
+    ),
+    ("add_harness_entry", DocumentState::plan_add_harness_entry),
+    ("add_harness_wire", DocumentState::plan_add_harness_wire),
+    ("add_sheet_drawing", DocumentState::plan_add_sheet_drawing),
+    ("add_sheet_table", DocumentState::plan_add_sheet_table),
+    ("split_wire", DocumentState::plan_split_wire),
 ];
 
 /// The document the call names, or why it names none.

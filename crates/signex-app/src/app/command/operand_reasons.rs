@@ -409,6 +409,35 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`edit_blanket` needs the operand `id` and the values to set — \
              select the Blanket to read them in Properties",
         ),
+        // #4418: a person uses the click tool.
+        "split_wire" => Some(
+            "`split_wire` needs the operands `id` and `at` — \
+             use the Break Wire tool",
+        ),
+        "add_bus_entry" => Some(
+            "`add_bus_entry` needs the operand `at` — \
+             use the Bus Entry tool",
+        ),
+        "add_sheet_drawing" => Some(
+            "`add_sheet_drawing` needs the operand `kind` and the points of that kind — \
+             use the Arc, Full Circle, Polygon or Bezier tool",
+        ),
+        "add_harness_wire" => Some(
+            "`add_harness_wire` needs the operands `start` and `end` — \
+             use the Signal Harness tool",
+        ),
+        "add_sheet_table" => Some(
+            "`add_sheet_table` needs the operand `at` — \
+             use the Table tool",
+        ),
+        "add_harness_connector" => Some(
+            "`add_harness_connector` needs the operands `start` and `end` — \
+             use the Harness Connector tool",
+        ),
+        "add_harness_entry" => Some(
+            "`add_harness_entry` needs the operand `connector` — \
+             use the Harness Entry tool",
+        ),
         "edit_no_erc_rules" => Some(
             "`edit_no_erc_rules` needs the operand `id` and the rules to set — \
              tick the rules under Suppressed Rules in Properties",

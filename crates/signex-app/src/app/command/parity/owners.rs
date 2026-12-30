@@ -682,8 +682,14 @@ const MENU_SESSION: &[&str] = &[
 /// write an export of one.
 const OPERAND_DOCUMENT: &[&str] = &[
     "add_board_graphic",
+    "add_bus_entry",
+    "add_harness_connector",
+    "add_harness_entry",
+    "add_harness_wire",
     "add_job_output",
     "add_net_class",
+    "add_sheet_drawing",
+    "add_sheet_table",
     "add_teardrops",
     "align_bottom",
     "align_horizontal_centers",
@@ -974,6 +980,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "set_text_note_size",
     "set_timing_diagram",
     "set_via_span",
+    "split_wire",
     "stitch_vias",
     "swap_gates",
     "swap_pins",

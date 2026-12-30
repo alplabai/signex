@@ -1095,3 +1095,11 @@ cmd-add-module-members = Add parts to a module
 cmd-remove-module-members = Remove parts from a module
 cmd-delete-module = Delete a module
 cmd-set-part-text = Show, hide or place a part's designator, value or parameter text
+# #4418: the edits of the sheet's click tools, for the command line and agents.
+cmd-split-wire = Split a wire in two at a point
+cmd-add-bus-entry = Add a bus entry to a sheet
+cmd-add-sheet-drawing = Add an arc, circle, polygon or Bezier curve to a sheet
+cmd-add-harness-wire = Add a signal harness wire to a sheet
+cmd-add-sheet-table = Add an empty table to a sheet
+cmd-add-harness-connector = Add a harness connector to a sheet
+cmd-add-harness-entry = Add an entry to a harness connector

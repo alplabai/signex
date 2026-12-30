@@ -1028,5 +1028,13 @@ define_ids! {
         CMD_REMOVE_MODULE_MEMBERS = "cmd-remove-module-members";
         CMD_DELETE_MODULE = "cmd-delete-module";
         CMD_SET_PART_TEXT = "cmd-set-part-text";
+        // the edits of the sheet's click tools (#4418)
+        CMD_SPLIT_WIRE = "cmd-split-wire";
+        CMD_ADD_BUS_ENTRY = "cmd-add-bus-entry";
+        CMD_ADD_SHEET_DRAWING = "cmd-add-sheet-drawing";
+        CMD_ADD_HARNESS_WIRE = "cmd-add-harness-wire";
+        CMD_ADD_SHEET_TABLE = "cmd-add-sheet-table";
+        CMD_ADD_HARNESS_CONNECTOR = "cmd-add-harness-connector";
+        CMD_ADD_HARNESS_ENTRY = "cmd-add-harness-entry";
     }
 }

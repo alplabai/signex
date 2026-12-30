@@ -728,7 +728,11 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // wire draw mode is tool state. What the operands leave out comes
     // from the project defaults, never the pre-placement form (#2326).
     (&["place_wire", "draw_wire"], Operand, &[ToolState]),
-    (&["place_bus", "draw_bus"], Operand, &[ToolState]),
+    (
+        &["place_bus", "draw_bus", "add_harness_wire"],
+        Operand,
+        &[ToolState],
+    ),
     (PLACEMENTS, Operand, &[ToolState]),
     // #1283: without `ids`, the selection on the sheet in view is saved.
     (&["save_snippet"], Operand, &[Selection]),

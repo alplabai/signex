@@ -366,6 +366,11 @@ signex_standard	hint	-	P C	place_off_sheet_connector
 signex_standard	hint	-	-	place_signal_harness
 signex_standard	hint	-	-	place_harness_connector
 signex_standard	hint	-	-	place_harness_entry
+signex_standard	hint	-	-	split_wire
+signex_standard	hint	-	-	add_bus_entry
+signex_standard	hint	-	-	add_harness_wire
+signex_standard	hint	-	-	add_harness_connector
+signex_standard	hint	-	-	add_harness_entry
 signex_standard	hint	-	-	place_board_route
 signex_standard	hint	-	Shift+W	cycle_route_mode
 signex_standard	hint	-	Shift+K	toggle_route_clearance
@@ -407,6 +412,8 @@ signex_standard	hint	-	-	place_aligned_dimension
 signex_standard	hint	-	-	import_graphics
 signex_standard	hint	-	-	edit_blanket
 signex_standard	hint	-	-	edit_no_erc_rules
+signex_standard	hint	-	-	add_sheet_drawing
+signex_standard	hint	-	-	add_sheet_table
 signex_standard	hint	-	-	place_board_arc
 signex_standard	hint	-	-	place_board_string
 signex_standard	hint	-	-	place_board_dimension
@@ -1164,6 +1171,11 @@ classic	hint	-	H	place_off_sheet_connector
 classic	hint	-	-	place_signal_harness
 classic	hint	-	-	place_harness_connector
 classic	hint	-	-	place_harness_entry
+classic	hint	-	-	split_wire
+classic	hint	-	-	add_bus_entry
+classic	hint	-	-	add_harness_wire
+classic	hint	-	-	add_harness_connector
+classic	hint	-	-	add_harness_entry
 classic	hint	-	-	place_board_route
 classic	hint	-	Shift+W	cycle_route_mode
 classic	hint	-	Shift+K	toggle_route_clearance
@@ -1205,6 +1217,8 @@ classic	hint	-	-	place_aligned_dimension
 classic	hint	-	Ctrl+Shift+F	import_graphics
 classic	hint	-	-	edit_blanket
 classic	hint	-	-	edit_no_erc_rules
+classic	hint	-	-	add_sheet_drawing
+classic	hint	-	-	add_sheet_table
 classic	hint	-	-	place_board_arc
 classic	hint	-	-	place_board_string
 classic	hint	-	-	place_board_dimension

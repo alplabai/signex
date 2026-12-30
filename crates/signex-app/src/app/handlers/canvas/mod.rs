@@ -71,7 +71,9 @@ mod place_drawing;
 pub(crate) use crate::app::state::commands::placements::{
     GLOBAL_PORT_SHAPE, default_shape, line_drawing, rect_drawing,
 };
-pub(crate) use place_drawing::{arc_drawing, circle_drawing, polyline_drawing};
+pub(crate) use crate::app::state::commands::sheet_drawings::{
+    arc_drawing, circle_drawing, polyline_drawing,
+};
 #[cfg(test)]
 mod object_preview_tests;
 mod port_net_params;

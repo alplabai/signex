@@ -16,6 +16,11 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "update_pcb_from_schematic",
         "it edits the project's board, which no sheet's undo step covers; run it as its own command",
     ),
+    // #4418 (Hakan, 2026-12-30).
+    (
+        "add_sheet_table",
+        "it adds an empty table, and no command fills its cells yet",
+    ),
     // #2470: numbering runs over the whole project or its board.
     (
         "annotate_schematic_quietly",
@@ -586,6 +591,12 @@ mod tests {
     #[test]
     fn the_editable_commands_are_the_sheet_placements_and_net_colours() {
         let expected = [
+            // #4418: the edits of the sheet's click tools.
+            "add_bus_entry",
+            "add_harness_connector",
+            "add_harness_entry",
+            "add_harness_wire",
+            "add_sheet_drawing",
             // #2326; a step naming a board is refused (`board_step_refusal`).
             "align_bottom",
             "align_horizontal_centers",
@@ -696,6 +707,7 @@ mod tests {
             "set_text_note_frame",
             "set_text_note_size",
             "set_timing_diagram",
+            "split_wire",
             // #1276; `to_sheet` brings the child into the list's step (#2501).
             "sync_sheet_entries",
             "sync_sheet_pins",
@@ -776,6 +788,7 @@ mod tests {
             ("swap_schematic_gates", "does not carry it yet"),
             // #2665: the copy is the person's.
             ("smart_paste", "the person's copy"),
+            ("add_sheet_table", "no command fills its cells"),
         ] {
             let reason = edit_refusal(&id(command)).unwrap_or_else(|| panic!("{command}"));
             assert!(reason.contains(needle), "{command}: {reason}");

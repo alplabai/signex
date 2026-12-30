@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 use signex_types::check::CheckReport;
 
+mod added_objects;
 mod board_string;
 mod describe;
 mod documents;
@@ -18,6 +19,7 @@ mod rule_sets;
 #[cfg(test)]
 mod tests;
 
+pub use added_objects::SheetObjectsReply;
 pub use board_string::{BoardStringFace, BoardStringReply};
 pub use describe::{DescribeReply, describe};
 pub use documents::{DocumentList, DocumentProject, DocumentRow};
@@ -53,6 +55,18 @@ impl CommandReply for MechanicalPairsReply {
     const COMMANDS: &'static [&'static str] = &["set_mechanical_pair"];
 }
 
+impl CommandReply for SheetObjectsReply {
+    const COMMANDS: &'static [&'static str] = &[
+        "add_bus_entry",
+        "add_harness_connector",
+        "add_harness_entry",
+        "add_harness_wire",
+        "add_sheet_drawing",
+        "add_sheet_table",
+        "split_wire",
+    ];
+}
+
 /// A reply type: the commands it answers, and its schema.
 type TypedReply = (&'static [&'static str], fn() -> Value);
 
@@ -67,6 +81,7 @@ const TYPED: &[TypedReply] = &[
     typed::<DocumentList>(),
     typed::<RuleSetReply>(),
     typed::<MechanicalPairsReply>(),
+    typed::<SheetObjectsReply>(),
 ];
 
 /// The schema of what `T` serialises to.

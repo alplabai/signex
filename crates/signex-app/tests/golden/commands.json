@@ -5,6 +5,26 @@
     "category": "place"
   },
   {
+    "id": "add_bus_entry",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
+    "id": "add_harness_connector",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
+    "id": "add_harness_entry",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
+    "id": "add_harness_wire",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
     "id": "add_job_output",
     "group": "General",
     "category": "design"
@@ -20,9 +40,19 @@
     "category": "design"
   },
   {
+    "id": "add_sheet_drawing",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
     "id": "add_sheet_keepout",
     "group": "General",
     "category": "design"
+  },
+  {
+    "id": "add_sheet_table",
+    "group": "Schematic",
+    "category": "place"
   },
   {
     "id": "add_table_of_contents",
@@ -3018,6 +3048,11 @@
     "id": "split_pane_right",
     "group": "General",
     "category": "window"
+  },
+  {
+    "id": "split_wire",
+    "group": "Schematic",
+    "category": "modify"
   },
   {
     "id": "stitch_vias",
