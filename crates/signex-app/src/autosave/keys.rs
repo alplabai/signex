@@ -1,7 +1,9 @@
-//! The names a recovery copy of one document may sit under.
+//! Where a recovery copy of one document may sit: the core's names
+//! ([`crate::app::core::recovery_names`]) in the recovery folder, and the
+//! disk questions that pick between them.
 //!
 //! The current key is the app-wide path comparison key
-//! ([`path_key_with`]) under the case rule of the document's volume, so two
+//! under the case rule of the document's volume, so two
 //! spellings of one file on a case-insensitive volume share a copy and on a
 //! case-sensitive volume stay distinct. Dot segments resolve lexically,
 //! never by a disk lookup: `w/link/../x` and `w/x` share a key even when
@@ -17,35 +19,9 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::app::{CaseFold, path_key_with, probe_directory_case};
-
-use super::sidecar::{SIDECAR_EXTENSION, bytes_hash};
-
-/// One way a key has been built.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum KeyForm {
-    /// The current key under a case rule (`true`: the volume ignores case).
-    Keyed(bool),
-    /// Builds from #1530 to #1540: the dot-segment normalised text as spelled.
-    AsGiven,
-    /// Builds before #1510: the raw text as spelled.
-    Raw,
-    /// The case-folded spelling of the path, as-given hashed (the carry of #1530).
-    FoldedAsGiven,
-    /// The case-folded spelling of the path, raw hashed.
-    FoldedRaw,
-}
-
-impl KeyForm {
-    /// Whether a copy under this form may belong to a spelling other than the
-    /// one asked about, because the key merges spellings that differ in case.
-    pub(super) fn merges_spellings(self) -> bool {
-        matches!(
-            self,
-            Self::Keyed(true) | Self::FoldedAsGiven | Self::FoldedRaw
-        )
-    }
-}
+pub(super) use crate::app::core::recovery_names::KeyForm;
+use crate::app::core::recovery_names::{CaseRules, copy_name, copy_names};
+use crate::app::{CaseFold, probe_directory_case};
 
 /// Whether the volume of `document` ignores case, for keying. Asked of the
 /// nearest existing folder (the document's own folder may be mid-rename), and
@@ -82,53 +58,17 @@ pub(super) fn stable_ignores_case_with(
     HOST_IGNORES_CASE
 }
 
-fn file_name_of(path: &Path) -> String {
-    path.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "document".to_string())
-}
-
-fn named(recovery_dir: &Path, name: &str, hash: u64) -> PathBuf {
-    recovery_dir.join(format!("{name}-{hash:016x}.{SIDECAR_EXTENSION}"))
-}
-
-fn as_given_hash(path: &Path) -> u64 {
-    let path = crate::app::project_sheets::normalize_clamped(path);
-    bytes_hash(path.to_string_lossy().as_bytes())
-}
-
-fn raw_hash(path: &Path) -> u64 {
-    bytes_hash(path.to_string_lossy().as_bytes())
+/// The two case rules of this host, which the core's names are built under.
+fn case_rules() -> CaseRules {
+    CaseRules {
+        keeping: CaseFold::from_probe(false),
+        merging: CaseFold::from_probe(true),
+    }
 }
 
 /// The recovery file of `document` under one key form.
 pub(super) fn key_for(recovery_dir: &Path, document: &Path, form: KeyForm) -> PathBuf {
-    let folded = || PathBuf::from(path_key_with(document, CaseFold::from_probe(true)));
-    match form {
-        KeyForm::Keyed(ignores_case) => {
-            let key = path_key_with(document, CaseFold::from_probe(ignores_case));
-            let name = key
-                .rsplit('/')
-                .next()
-                .filter(|n| !n.is_empty())
-                .unwrap_or("document");
-            named(recovery_dir, name, bytes_hash(key.as_bytes()))
-        }
-        KeyForm::AsGiven => named(
-            recovery_dir,
-            &file_name_of(document),
-            as_given_hash(document),
-        ),
-        KeyForm::Raw => named(recovery_dir, &file_name_of(document), raw_hash(document)),
-        KeyForm::FoldedAsGiven => {
-            let f = folded();
-            named(recovery_dir, &file_name_of(&f), as_given_hash(&f))
-        }
-        KeyForm::FoldedRaw => {
-            let f = folded();
-            named(recovery_dir, &file_name_of(&f), raw_hash(&f))
-        }
-    }
+    recovery_dir.join(copy_name(document, form, case_rules()))
 }
 
 /// Every place a copy of `document` may sit, the current form (`ignores_case`)
@@ -138,22 +78,10 @@ pub(super) fn all_keys(
     document: &Path,
     ignores_case: bool,
 ) -> Vec<(KeyForm, PathBuf)> {
-    let forms = [
-        KeyForm::Keyed(ignores_case),
-        KeyForm::Keyed(!ignores_case),
-        KeyForm::AsGiven,
-        KeyForm::Raw,
-        KeyForm::FoldedAsGiven,
-        KeyForm::FoldedRaw,
-    ];
-    let mut keys: Vec<(KeyForm, PathBuf)> = Vec::new();
-    for form in forms {
-        let key = key_for(recovery_dir, document, form);
-        if keys.iter().all(|(_, k)| *k != key) {
-            keys.push((form, key));
-        }
-    }
-    keys
+    copy_names(document, ignores_case, case_rules())
+        .into_iter()
+        .map(|(form, name)| (form, recovery_dir.join(name)))
+        .collect()
 }
 
 /// Whether some EXISTING path other than `document` spells it up to case, in

@@ -25,8 +25,7 @@ use crate::app::CaseFold;
 use super::keys::{self, KeyForm};
 use super::pending_move;
 
-/// Extension that marks a file as a recovery sidecar.
-pub const SIDECAR_EXTENSION: &str = "recovery";
+pub use crate::app::core::recovery_names::{SIDECAR_EXTENSION, bytes_hash};
 
 /// Extension appended to a copy that a newer copy of the same document
 /// displaced; it is kept on disk but never offered.
@@ -223,16 +222,6 @@ fn aside_names(current: &Path) -> impl Iterator<Item = PathBuf> {
         }
         PathBuf::from(name)
     })
-}
-
-/// FNV-1a over `bytes`; also the stamp of a draft without a revision counter.
-pub fn bytes_hash(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in bytes {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    hash
 }
 
 /// The sidecar path for the document at `document` inside `recovery_dir`.
