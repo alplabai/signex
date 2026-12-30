@@ -2,6 +2,7 @@
 //! as text is `signex_commands::agent`.
 
 use crate::app::command::operand_handlers::operand_handler;
+use crate::app::state::commands::sheet_table::EMPTY_TABLE;
 use crate::command::catalog::{CommandMetadata, NETWORK_READ_GRANT, OperandKind, metadata_for};
 use crate::keymap::AppCommandId;
 
@@ -17,10 +18,7 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "it edits the project's board, which no sheet's undo step covers; run it as its own command",
     ),
     // #4418 (Hakan, 2026-12-30).
-    (
-        "add_sheet_table",
-        "it adds an empty table, and no command fills its cells yet",
-    ),
+    ("add_sheet_table", EMPTY_TABLE),
     // #2470: numbering runs over the whole project or its board.
     (
         "annotate_schematic_quietly",

@@ -7,6 +7,7 @@
 //! `docs/AGENT_SOCKET.md`, "Allowlist".
 
 use crate::app::command::queries::is_query;
+use crate::app::state::commands::sheet_table::EMPTY_TABLE;
 use crate::command::catalog::{
     CatalogTextExt, CommandMetadata, NETWORK_READ_GRANT, OperandKind, metadata_for,
 };
@@ -131,6 +132,10 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
         return Some(format!(
             "`{id}` is the person's own; a command client takes back its step with `revert`"
         ));
+    }
+    // Hakan, 2026-12-30 (#4418).
+    if id == "add_sheet_table" {
+        return Some(format!("`{id}` is not open to agents: {EMPTY_TABLE}"));
     }
     // The catalog row's flag (#3250, #3686): the person's own config.
     if meta.flags.writes_user_config {
@@ -309,9 +314,16 @@ mod tests {
                 // #2424: a drawing added to, or a field of one set on, the
                 // named board.
                 "add_board_graphic",
+                // #4418: the edits of the sheet's click tools, on the named
+                // sheet; `add_sheet_table` is refused.
+                "add_bus_entry",
+                "add_harness_connector",
+                "add_harness_entry",
+                "add_harness_wire",
                 // #3666: the named project's layout rules and modules.
                 "add_module_members",
                 "add_net_class",
+                "add_sheet_drawing",
                 "add_sheet_keepout",
                 "add_teardrops",
                 // #2326: objects of the named sheet or footprints of the
@@ -679,6 +691,7 @@ mod tests {
                 "show_used_layers_only",
                 "split_pane_down",
                 "split_pane_right",
+                "split_wire",
                 "stitch_vias",
                 "swap_gates",
                 "swap_pins",

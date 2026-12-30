@@ -1,4 +1,4 @@
-//! `add_sheet_table at=x,y [document=..]` (#4418): the typed table the Table
+//! `add_sheet_table document=.. at=x,y` (#4418): the typed table the Table
 //! tool places, three empty columns by three rows, its top-left corner at
 //! `at`. Refused for an agent: no command fills its cells yet.
 
@@ -12,6 +12,9 @@ use super::edit_sheet::plan_on_edit_sheet;
 use super::{CommandCall, CommandPlan, PlanRefusal, RunShown};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::state::DocumentState;
+
+/// Why an agent may not run it (Hakan, 2026-12-30).
+pub(crate) const EMPTY_TABLE: &str = "it adds an empty table, and no command fills its cells yet";
 
 impl DocumentState {
     pub(super) fn plan_add_sheet_table(

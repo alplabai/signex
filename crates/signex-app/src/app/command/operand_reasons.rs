@@ -411,31 +411,31 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         ),
         // #4418: a person uses the click tool.
         "split_wire" => Some(
-            "`split_wire` needs the operands `id` and `at` — \
+            "`split_wire` needs the operands `document`, `id` and `at` — \
              use the Break Wire tool",
         ),
         "add_bus_entry" => Some(
-            "`add_bus_entry` needs the operand `at` — \
+            "`add_bus_entry` needs the operands `document` and `at` — \
              use the Bus Entry tool",
         ),
         "add_sheet_drawing" => Some(
-            "`add_sheet_drawing` needs the operand `kind` and the points of that kind — \
+            "`add_sheet_drawing` needs the operands `document`, `kind` and the points of that kind — \
              use the Arc, Full Circle, Polygon or Bezier tool",
         ),
         "add_harness_wire" => Some(
-            "`add_harness_wire` needs the operands `start` and `end` — \
+            "`add_harness_wire` needs the operands `document`, `start` and `end` — \
              use the Signal Harness tool",
         ),
         "add_sheet_table" => Some(
-            "`add_sheet_table` needs the operand `at` — \
+            "`add_sheet_table` needs the operands `document` and `at` — \
              use the Table tool",
         ),
         "add_harness_connector" => Some(
-            "`add_harness_connector` needs the operands `start` and `end` — \
+            "`add_harness_connector` needs the operands `document`, `start` and `end` — \
              use the Harness Connector tool",
         ),
         "add_harness_entry" => Some(
-            "`add_harness_entry` needs the operand `connector` — \
+            "`add_harness_entry` needs the operands `document` and `connector` — \
              use the Harness Entry tool",
         ),
         "edit_no_erc_rules" => Some(

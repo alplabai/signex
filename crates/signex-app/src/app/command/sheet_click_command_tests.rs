@@ -16,7 +16,7 @@ use crate::app::Tool;
 use crate::app::compiled_design::channel_view_tests::place_as_repeat;
 use crate::app::core::call_context::CallIds;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
-use crate::app::handlers::canvas::placement_tests::{app_with_tool, click, grid, sheet_shape};
+use crate::app::handlers::canvas::placement_tests::{click, grid, sheet_shape};
 use crate::app::handlers::editing_commands::net_color_driver::{add_sheet_with, set_sheet_grid};
 use crate::app::state::commands::harness::connector_from_clicks;
 use crate::app::state::commands::{CORE_COMMANDS, CommandPlan};
@@ -162,13 +162,15 @@ fn cases() -> Vec<Case> {
     ]
 }
 
-/// [`seeded`] in view with `tool`, its form on the project defaults and the
-/// draw mode bending the other way than the built-in one.
+/// [`seeded`] as [`FILE`] in view with `tool`, its form on the project
+/// defaults and the draw mode bending the other way than the built-in one.
 fn in_view(tool: Tool) -> Signex {
-    let mut app = app_with_tool(tool);
-    let shown = app.document_state.active_path.clone().expect("a sheet");
-    let engine = Engine::new(seeded(1)).expect("engine");
-    app.document_state.engines.insert(shown, engine);
+    let mut app = app_with(&[]);
+    add_sheet_with(&mut app, &path(FILE), seeded(1));
+    app.ui_state.first_run_tour_open = false;
+    app.ui_state.snap_enabled = true;
+    app.ui_state.grid_size_mm = 1.27;
+    app.interaction_state.current_tool = tool;
     let form = app.document_state.new_pre_placement(
         "tool".into(),
         crate::panels::PrePlacementKind::Other,
@@ -236,14 +238,12 @@ fn a_command_makes_what_the_clicks_of_its_tool_make() {
         }
         let mut app = in_view(Tool::Select);
 
-        let answer = answered(run(&mut app, case.command, &case.operands));
+        let answer = answered(run(&mut app, case.command, &on(FILE, &case.operands)));
 
         assert_ne!(sheet_shape(&app), before, "{}", case.kind);
         assert_eq!(sheet_shape(&app), sheet_shape(&clicked), "{}", case.kind);
         assert_eq!(answer["kind"], case.kind);
-        let shown = app.document_state.active_path.clone().expect("a sheet");
-        let sheet = serde_json::to_string(app.document_state.engines[&shown].document())
-            .expect("a sheet serialises");
+        let sheet = written(&app, FILE).to_string();
         let ids = answer["ids"].as_array().expect("ids");
         assert!(!ids.is_empty(), "{}", case.kind);
         for made in ids {
@@ -276,12 +276,59 @@ fn a_named_sheet_behind_the_view_takes_the_edit_in_one_exact_step() {
     }
 }
 
+/// A call that names no sheet is refused; it never falls back to the one in
+/// view.
+#[test]
+fn a_call_without_a_document_is_refused() {
+    for case in cases() {
+        let operands: Vec<&str> = case.operands.iter().map(String::as_str).collect();
+
+        let parsed = CommandArgs::parse_operands(&id(case.command), &operands);
+
+        let missing = OperandError::Missing {
+            command: case.command.to_string(),
+            operand: "document".to_string(),
+        };
+        assert_eq!(parsed.err(), Some(missing), "{}", case.kind);
+    }
+}
+
+/// An edit of an `apply_edits` list that names no sheet takes the list's.
+#[test]
+fn an_edit_of_a_list_takes_the_document_of_the_list() {
+    let seen = "seen.snxsch";
+    for case in cases() {
+        if case.command == "add_sheet_table" {
+            continue; // Not open to agents.
+        }
+        let mut app = app_with(&[]);
+        add_sheet_with(&mut app, &path(FILE), seeded(1));
+        add_sheet_with(&mut app, &path(seen), seeded(2));
+        let (before, in_view) = (written(&app, FILE), written(&app, seen));
+        let args: serde_json::Map<String, serde_json::Value> = (case.operands.iter())
+            .filter_map(|operand| operand.split_once('='))
+            .map(|(name, value)| (name.to_string(), value.into()))
+            .collect();
+        let edits = serde_json::json!([{"id": case.command, "args": args}]);
+        let revision = app.document_state.engines[&path(FILE)].revision();
+        let list = [
+            format!("expect_revision={revision}"),
+            format!("edits={edits}"),
+        ];
+
+        answered(run(&mut app, "apply_edits", &on(FILE, &list)));
+
+        assert_ne!(written(&app, FILE), before, "{}", case.kind);
+        assert_eq!(written(&app, seen), in_view, "{}", case.kind);
+    }
+}
+
 #[test]
 fn what_a_command_makes_takes_its_id_from_the_call() {
     let expected = SequentialIds::default().next_id().to_string();
     for case in cases() {
         let app = in_view(Tool::Select);
-        let mut operands = case.operands.clone();
+        let mut operands = on(FILE, &case.operands);
         if case.command == "add_harness_wire" {
             // The shell fills the corner in before the core plans.
             operands.push("corner=free".into());
@@ -453,7 +500,7 @@ fn a_command_that_can_do_nothing_says_why() {
         let mut app = in_view(Tool::Select);
         let before = sheet_shape(&app);
 
-        let reason = refusal(run(&mut app, command, &operands));
+        let reason = refusal(run(&mut app, command, &on(FILE, &operands)));
 
         assert!(reason.contains(expected), "{operands:?}: {reason}");
         assert_eq!(sheet_shape(&app), before, "{operands:?}");
@@ -477,7 +524,7 @@ fn a_locked_wire_and_a_locked_connector_are_refused() {
         add_sheet_with(&mut app, &path(FILE), sheet);
         let before = written(&app, FILE);
 
-        let reason = refusal(run(&mut app, command, &operands));
+        let reason = refusal(run(&mut app, command, &on(FILE, &operands)));
 
         assert!(reason.contains("is locked"), "{command}: {reason}");
         assert_eq!(written(&app, FILE), before, "{command}");
@@ -506,11 +553,10 @@ fn a_harness_entry_without_a_point_goes_last() {
     let connector = format!("connector={CONNECTOR}");
     for name in ["SCK", "MOSI"] {
         let operands = [connector.clone(), format!("name={name}")];
-        let answer = answered(run(&mut app, "add_harness_entry", &operands));
+        let answer = answered(run(&mut app, "add_harness_entry", &on(FILE, &operands)));
         assert_eq!(answer["name"], name);
     }
-    let shown = app.document_state.active_path.clone().expect("a sheet");
-    let sheet = app.document_state.engines[&shown].document();
+    let sheet = app.document_state.engines[&path(FILE)].document();
     let names: Vec<&str> = (sheet.harness.connectors[0].entries.iter())
         .map(|entry| entry.name.as_str())
         .collect();

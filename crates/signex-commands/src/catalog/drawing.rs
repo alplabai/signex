@@ -249,7 +249,7 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
-        operands: operands::AT,
+        operands: operands::SHEET_TABLE,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

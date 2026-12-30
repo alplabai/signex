@@ -539,8 +539,7 @@ The placements (`place_net_label` and the other labels, `place_power_symbol`,
 `draw_graphic_line`, `draw_rectangle`, the curve drawings `draw_ellipse`,
 `draw_elliptical_arc` and `draw_round_rectangle` (#1267, see "Curve drawings"
 below), `place_linear_dimension` and `place_aligned_dimension` (#2836, see
-"Dimensions"), the seven commands of "Edits of the click tools" (#4418), and
-the directives `place_blanket`,
+"Dimensions"), and the directives `place_blanket`,
 `place_compile_mask`, `place_diff_pair` and `edit_blanket` (#2420) and
 `place_parameter_set` (#1489: `at` on a wire, refused off one; optional
 `class`, `diff_pair_class`, `width`, `clearance`, `via_diameter` and
@@ -1630,21 +1629,26 @@ same, is `refused`. The run answers with the drawing's `id` and its `kind`
 ## Edits of the click tools
 
 What the wiring and drawing tools of a sheet do with clicks (#4418). Each
-command is one undo step and also takes `[document=..]` (see "Naming the sheet
-of a placement"):
+command is one undo step on the sheet `document` names, an id or a path. The
+operand is required: a call without it is refused, and the sheet in view is
+never used in its place. An edit of an `apply_edits` list that names none takes
+the list's.
 
 ```text
-split_wire id=<wire> at=x,y
-add_bus_entry at=x,y [size=w,h]
-add_sheet_drawing kind=arc start=x,y middle=x,y end=x,y [width=mm] [fill=..]
-add_sheet_drawing kind=circle center=x,y radius=mm [width=mm] [fill=..]
-add_sheet_drawing kind=polygon points=x,y;x,y;.. [width=mm] [fill=..]
-add_sheet_drawing kind=bezier start=x,y control_1=x,y control_2=x,y end=x,y [width=mm]
-add_harness_wire start=x,y end=x,y [corner=..]
-add_harness_connector start=x,y end=x,y [harness_type=..]
-add_harness_entry connector=<id> [name=..] [at=x,y]
-add_sheet_table at=x,y
+split_wire document=.. id=<wire> at=x,y
+add_bus_entry document=.. at=x,y [size=w,h]
+add_sheet_drawing document=.. kind=arc start=x,y middle=x,y end=x,y [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=circle center=x,y radius=mm [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=polygon points=x,y;x,y;.. [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=bezier start=x,y control_1=x,y control_2=x,y end=x,y [width=mm]
+add_harness_wire document=.. start=x,y end=x,y [corner=..]
+add_harness_connector document=.. start=x,y end=x,y [harness_type=..]
+add_harness_entry document=.. connector=<id> [name=..] [at=x,y]
+add_sheet_table document=.. at=x,y
 ```
+
+Points are refused off the grid of that sheet, as for a placement (see "Naming
+the sheet of a placement").
 
 - `split_wire` cuts the wire in two at a point between its ends. The first half
   keeps the id, the answer names the second.
@@ -1665,7 +1669,8 @@ add_sheet_table at=x,y
   Without `name` it is the next entry of the definition the connector lacks,
   else `ENTRY_n`.
 - `add_sheet_table` places an empty table of three columns by three rows. No
-  command fills its cells yet, so an `apply_edits` list refuses it.
+  command fills its cells yet, so it is refused on the agent channel and in an
+  `apply_edits` list. The other commands run on both.
 
 A pin reference is taken by the points of `split_wire`, `add_sheet_table` and
 `add_sheet_drawing`, `points` excepted, and `refused` by the others. The run

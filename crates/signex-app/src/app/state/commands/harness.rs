@@ -1,7 +1,7 @@
 //! The signal harness commands (#4418): `add_harness_wire start=x,y end=x,y
 //! [corner=..]`, `add_harness_connector start=x,y end=x,y
 //! [harness_type=..]` and `add_harness_entry connector=<id> [name=..]
-//! [at=x,y]`, each with `[document=..]`. Their builders are the clicks' and
+//! [at=x,y]`, each with `document=<sheet>`. Their builders are the clicks' and
 //! the previews' too. Model and rules: `docs/SIGNAL_HARNESSES.md`.
 
 use std::path::Path;

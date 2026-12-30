@@ -1,4 +1,4 @@
-//! `split_wire id=<wire> at=x,y [document=..]` (#4418): one wire cut in two
+//! `split_wire document=.. id=<wire> at=x,y` (#4418): one wire cut in two
 //! at a point of it, as a click of the Break Wire tool cuts the wire under
 //! it. The first half keeps the wire's id; the answer names the second.
 

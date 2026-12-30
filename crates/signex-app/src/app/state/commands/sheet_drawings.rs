@@ -1,5 +1,5 @@
-//! `add_sheet_drawing kind=arc|circle|polygon|bezier .. [width=mm]
-//! [fill=..] [document=..]` (#4418): the drawings the Arc, Circle, Polyline
+//! `add_sheet_drawing document=.. kind=arc|circle|polygon|bezier ..
+//! [width=mm] [fill=..]` (#4418): the drawings the Arc, Circle, Polyline
 //! and Bezier tools place, and their builders, which the clicks and the
 //! previews use too. Width and fill come from the project defaults when left
 //! out, never the pre-placement form.

@@ -1,4 +1,4 @@
-//! `add_bus_entry at=x,y [size=w,h] [document=..]` (#4418): a bus entry as
+//! `add_bus_entry document=.. at=x,y [size=w,h]` (#4418): a bus entry as
 //! the Bus Entry tool places it. Its bus end goes onto the nearest bus within
 //! one grid step; off a bus it stays at `at`. A command measures that step
 //! with the sheet's own grid, a click with the person's.

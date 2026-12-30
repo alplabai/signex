@@ -512,14 +512,6 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "edit_blanket"
         // #1699: a No-ERC directive's rule list.
         | "edit_no_erc_rules"
-        // #4418: the edits of the sheet's click tools.
-        | "split_wire"
-        | "add_bus_entry"
-        | "add_sheet_drawing"
-        | "add_harness_wire"
-        | "add_sheet_table"
-        | "add_harness_connector"
-        | "add_harness_entry"
         // #1667: the file rows place onto the sheet in view.
         | "place_design_block"
         | "import_graphics"

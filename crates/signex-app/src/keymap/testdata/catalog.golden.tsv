@@ -240,11 +240,11 @@ place_off_sheet_connector	place	Place off sheet connector	Off Sheet Connector	Sc
 place_signal_harness	place	Place signal harness	Signal Harness	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
 place_harness_connector	place	Place harness connector	Harness Connector	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
 place_harness_entry	place	Place harness entry	Harness Entry	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
-split_wire	modify	Split a wire in two at a point	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,at:point/mm,document:document?	edit
-add_bus_entry	place	Add a bus entry to a sheet	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,size:point/mm?,document:document?	edit
-add_harness_wire	place	Add a signal harness wire to a sheet	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,corner:text?,document:document?	edit
-add_harness_connector	place	Add a harness connector to a sheet	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,harness_type:text?,document:document?	edit
-add_harness_entry	place	Add an entry to a harness connector	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	connector:text,name:text?,at:point/mm?,document:document?	edit
+split_wire	modify	Split a wire in two at a point	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,id:text,at:point/mm	edit
+add_bus_entry	place	Add a bus entry to a sheet	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,at:point/mm,size:point/mm?	edit
+add_harness_wire	place	Add a signal harness wire to a sheet	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,corner:text?	edit
+add_harness_connector	place	Add a harness connector to a sheet	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,harness_type:text?	edit
+add_harness_entry	place	Add an entry to a harness connector	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,connector:text,name:text?,at:point/mm?	edit
 place_board_route	place	Route on the active copper layer around other nets, keeping the rule clearance	Interactive Routing	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,through:text?,layer:text?,width:text?,net:text?,corner:text?,mode:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,gloss_route:text?,gloss_pushed:text?,dry_run:bool?	edit
 cycle_route_mode	pcb	Cycle Interactive Routing's conflict resolution: ignore obstacles, walk around, push, stop at the first obstacle	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 toggle_route_clearance	pcb	Show or hide the clearance boundaries while routing	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
@@ -286,8 +286,8 @@ place_aligned_dimension	place	Place aligned dimension	Aligned	Schematic	-	-	Requ
 import_graphics	place	Import graphics	Import Graphics…	General	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,at:point/mm,document:document?	edit
 edit_blanket	place	Edit net blanket parameters	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,start:point/mm?,end:point/mm?,class:text?,exclude:text?,document:document?	edit
 edit_no_erc_rules	place	Edit No ERC rules	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,rules:text?,document:document?	edit
-add_sheet_drawing	place	Add an arc, circle, polygon or Bezier curve to a sheet	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	kind:text,start:point/mm?,middle:point/mm?,end:point/mm?,center:point/mm?,radius:length/mm?,points:text?,control_1:point/mm?,control_2:point/mm?,width:text?,fill:text?,document:document?	edit
-add_sheet_table	place	Add an empty table to a sheet	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,document:document?	edit
+add_sheet_drawing	place	Add an arc, circle, polygon or Bezier curve to a sheet	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,kind:text,start:point/mm?,middle:point/mm?,end:point/mm?,center:point/mm?,radius:length/mm?,points:text?,control_1:point/mm?,control_2:point/mm?,width:text?,fill:text?	edit
+add_sheet_table	place	Add an empty table to a sheet	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,at:point/mm	edit
 place_board_arc	place	Draw an arc on the active layer	Arc	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
 place_board_string	place	Place a string on the active copper, silkscreen, mechanical or documentation layer	String	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
 place_board_dimension	place	Place an aligned dimension on the board, measured along its two points	Aligned	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
