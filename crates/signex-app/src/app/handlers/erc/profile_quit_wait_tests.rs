@@ -484,3 +484,51 @@ fn the_flush_logs_a_profile_write_still_running_at_the_limit_and_goes_on() {
         "the timeout was logged with the profile's name"
     );
 }
+
+/// In the flush, a write that failed before the limit is logged as failed
+/// although another write is still running when the wait gives up: the app
+/// exits, so the late run may never report it.
+#[test]
+fn the_flush_logs_a_write_that_failed_before_it_gave_up_on_another() {
+    let (_root, mut app) = app_with_a_window();
+    app.ui_state.main_window_opened = false;
+    let failing = missing_profile("flush fails first");
+    let stalled = missing_profile("flush stalls second");
+    let _first = queue_failing_edit(&mut app, &failing);
+    let _second = queue_failing_edit(&mut app, &stalled);
+    let writes = app.pending_profile_writes();
+    assert_eq!(writes.len(), 2, "setup: both queued");
+    let id = uuid::Uuid::now_v7().simple().to_string();
+    let reason = format!("disk full {}", &id[20..]);
+    app.profile_write_gate.fail_write(writes[0].seq, &reason);
+    let releaser = release_later(app.profile_write_gate.stall_write(writes[1].seq));
+    // Long enough for the first write to fail on a loaded machine, and
+    // still well short of the stall.
+    let limit = STALL / 2;
+    let line = timed_out_line(&listed(&writes[1]), limit);
+    let (failed_before, timed_out_before) = (
+        crate::diagnostics::logged_count(&reason),
+        crate::diagnostics::logged_count(&line),
+    );
+    let dir = crate::rule_profiles::profiles_dir().expect("setup: a config root");
+
+    let messages = outputs(flush_then(dir, writes, limit, Task::done(quit_end())));
+    releaser.join().unwrap();
+    // The app exits at the quit's end: the late run's report, which comes
+    // after it, is not processed.
+    let before_end = messages
+        .into_iter()
+        .take_while(|message| !is_quit_end(message));
+    for message in before_end {
+        let _ = app.update(message);
+    }
+
+    assert!(
+        crate::diagnostics::logged_count(&reason) > failed_before,
+        "the failure was logged"
+    );
+    assert!(
+        crate::diagnostics::logged_count(&line) > timed_out_before,
+        "the timeout was logged"
+    );
+}

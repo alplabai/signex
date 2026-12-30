@@ -320,13 +320,18 @@ fn run_and_wait(
     (run, wait)
 }
 
-/// The flush's report (`ErcMsg::ProfileWritesFlushed`), or nothing when the
-/// wait gave up (logged; a late run reports itself).
+/// The flush's report (`ErcMsg::ProfileWritesFlushed`). When the wait gave
+/// up it reports the writes that had failed by then, and the ones still
+/// running are logged; nothing when none had failed.
 fn flushed(run: ProfileQuitRun) -> Message {
-    // The late run reports every write itself, so only the stuck ones are
-    // logged here.
     log_still_running(&run.still_running(), run.limit);
-    match flush_result(run.got, &run.writes) {
+    let result = match run.got {
+        // A write that failed before the limit is reported now: the late
+        // run may never report, since the app exits.
+        Collected::GaveUp => run.ended_by_limit.failures().err().map(Err),
+        got => flush_result(got, &run.writes),
+    };
+    match result {
         Some(result) => Message::Erc(ErcMsg::ProfileWritesFlushed(Arc::new(result))),
         None => Message::noop(),
     }
