@@ -194,6 +194,9 @@ fn at_1024_px_the_wire_tools_corner_pill_moves_into_the_menu() {
 #[test]
 fn a_press_on_the_more_button_opens_the_menu_under_it() {
     let (mut app, main) = schematic_app(NARROW, Docks::Open);
+    // The docks as every update leaves them in this window, so the press
+    // and the update after it see one canvas.
+    app.fit_side_docks_to_window();
     let more = schematic_more(&app, main);
     schematic_press_opens(&app, main, NARROW, more);
     let message = canvas_right_press(&app, main, more);

@@ -639,16 +639,9 @@ fn board_app(window: Size, docks: Docks) -> (Signex, iced::window::Id) {
 }
 
 /// The board bar's left edge and width, and the left edge of each slot, in
-/// window space.
+/// window space, as drawn: fitted to the canvas (#4183).
 fn board_bar(app: &Signex, main: iced::window::Id) -> (f32, f32, Vec<f32>) {
-    let items = super::pcb_active_bar::pcb_bar_items(
-        app.ui_state.effective_theme_id(),
-        &app.ui_state.i18n,
-        app.interaction_state.pcb_bar_menu,
-        &app.ui_state.pcb_bar_last_tools,
-        None,
-        &app.extensions,
-    );
+    let (items, _) = overflow::board_fit(app);
     let (offsets, width) = signex_widgets::active_bar::slot_offsets(&items, &Metrics::GRAPHITE);
     let left = app.active_bar_span(main).bar_left(width);
     let slots = offsets.into_iter().map(|offset| left + offset).collect();

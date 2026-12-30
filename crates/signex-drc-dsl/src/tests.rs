@@ -227,7 +227,7 @@ rule ok on via require drill >= 0.2mm then error
         messages(&got),
         [
             "unknown target 'glue' (clearance, track, via, hole, edge, silk, mask, paste, \
-             courtyard or component)",
+             courtyard, component or matched_length)",
             "unknown field 'gap' for this target (width)",
             "unknown condition 'colour' (net, class, other_class or layer)",
             "'drill' takes only '>=' (a minimum)",
