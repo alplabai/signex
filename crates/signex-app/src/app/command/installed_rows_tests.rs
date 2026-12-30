@@ -8,8 +8,9 @@ use std::time::Duration;
 use serde_json::Map;
 use signex_i18n_ids::command_ids;
 
+use super::agent_edits::list_refusal;
 use super::queries::tests::{SHEET, app_with};
-use super::{CommandArgs, CommandOutcome, built_in_commands, edit_refusal};
+use super::{CommandArgs, CommandOutcome, built_in_commands};
 use crate::app::Signex;
 use crate::app::command::AppCommands;
 use crate::app::state::command_registry::CommandRegistryBuilder;
@@ -57,11 +58,11 @@ fn dispatch_knows_a_command_by_its_installed_row() {
 fn an_edit_list_judges_a_command_by_its_installed_row() {
     let built_in = built_in_commands().expect("each id once");
     assert_eq!(
-        edit_refusal(&built_in, &outside()).as_deref(),
+        list_refusal(&built_in, &outside()).as_deref(),
         Some("`edit_from_outside` is not a command")
     );
     assert_eq!(
-        edit_refusal(&with_the_row(), &outside()).as_deref(),
+        list_refusal(&with_the_row(), &outside()).as_deref(),
         Some("`edit_from_outside` has no operand form yet")
     );
 }
