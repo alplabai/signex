@@ -70,6 +70,8 @@ mod area_operand_tests;
 #[cfg(test)]
 mod area_tests;
 #[cfg(test)]
+mod click_command_tests;
+#[cfg(test)]
 mod dimension_defaults_tests;
 #[cfg(test)]
 mod end_cap_tests;
