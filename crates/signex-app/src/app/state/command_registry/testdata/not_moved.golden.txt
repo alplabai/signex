@@ -256,7 +256,6 @@ set_active_layer
 set_board_origin
 set_diff_pair_width
 set_dock_panel
-set_footprint_position
 set_job_gerber_apertures
 set_job_gerber_format
 set_job_gerber_layers

@@ -19,8 +19,10 @@ use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::pcb::{PCB_GRID_MM, PcbBoard, Via};
 use uuid::Uuid;
 
+pub(crate) mod answer;
 pub(crate) mod bus;
 pub(crate) mod gloss;
+pub(crate) mod operands;
 mod selected_gloss;
 
 /// Route `leg` after `draft` with the route's rules, in the corner rule and

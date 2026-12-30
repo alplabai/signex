@@ -11,6 +11,7 @@ use signex_engine::{Command, StepOrigin};
 use signex_i18n::t;
 use signex_i18n_ids::{MessageId, Translatable};
 
+use super::copper_findings::run_board_then_check;
 use super::document_operands::named;
 use super::operand_handlers::refused;
 use super::placement_operands::{CallStep, OwnStep, Planned, RunShown, run_click, run_on_target};
@@ -133,7 +134,8 @@ fn plan_and_run(
     {
         return waiting;
     }
-    // What a run starts in the background; only a footprint's starts any.
+    // What a run starts in the background: a footprint's, or the check a
+    // board edit is answered after.
     let mut started = Task::none();
     let ran = planned.and_then(|plan| match plan {
         CommandPlan::Sheet(plan) => {
@@ -152,6 +154,11 @@ fn plan_and_run(
             Ok(CommandOutcome::Answered(json!({ "cleared": cleared })))
         }
         CommandPlan::Board(plan) => run_board(app, plan).map(CommandOutcome::Answered),
+        CommandPlan::BoardThenCheck(plan) => {
+            let (outcome, check) = run_board_then_check(app, command, args, plan)?;
+            started = check;
+            Ok(outcome)
+        }
         CommandPlan::Project(plan) => run_project(app, plan).map(CommandOutcome::Answered),
         CommandPlan::LayoutRules(plan) => run_layout_rules(app, plan).map(CommandOutcome::Answered),
         CommandPlan::Diagram(plan) => run_diagram(app, plan).map(CommandOutcome::Answered),
@@ -288,7 +295,7 @@ fn run_sheet(
     })
 }
 
-fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Value, PlanRefusal> {
+pub(super) fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Value, PlanRefusal> {
     let BoardPlan {
         board,
         commands,

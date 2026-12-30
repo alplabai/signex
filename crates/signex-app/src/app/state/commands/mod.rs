@@ -43,6 +43,7 @@ pub(crate) mod board_rooms;
 pub(crate) mod board_route;
 mod board_rules;
 mod board_strings;
+pub(crate) mod board_then_check;
 mod board_tools;
 pub(crate) mod board_waivers;
 pub(crate) mod curves;
@@ -51,6 +52,7 @@ pub(crate) mod directives;
 pub(crate) mod drawing;
 pub(crate) mod drc_rules;
 mod edit_sheet;
+mod footprint_moves;
 mod footprint_pads;
 pub(crate) mod footprints;
 pub(crate) mod hierarchy;
@@ -93,6 +95,7 @@ pub(crate) mod transform;
 pub(crate) mod wires;
 
 pub(crate) use board::{BoardAnswer, BoardPlan};
+pub(crate) use board_then_check::BoardThenCheckPlan;
 pub(crate) use drc_rules::{DrcRulesPlan, RuleRefusal, RulesAnswer};
 pub(crate) use footprint_pads::{footprint_of, pad_centres, pads_answer};
 pub(crate) use net_class::ClassPickPlan;
@@ -118,6 +121,8 @@ pub(crate) enum CommandPlan {
     /// The edit preview of this sheet taken away: no edit of the sheet.
     ClearPreview(PathBuf),
     Board(BoardPlan),
+    /// A board edit whose answer waits for a DRC check of its copper.
+    BoardThenCheck(BoardThenCheckPlan),
     Project(ProjectPlan),
     LayoutRules(LayoutRulesPlan),
     Diagram(DiagramPlan),
@@ -332,6 +337,10 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ("set_board_outline", DocumentState::plan_set_board_outline),
     ("set_board_panel", DocumentState::plan_set_board_panel),
     ("set_board_room", DocumentState::plan_set_board_room),
+    (
+        "set_footprint_position",
+        DocumentState::plan_set_footprint_position,
+    ),
     (
         "set_footprint_rotation",
         DocumentState::plan_set_footprint_rotation,

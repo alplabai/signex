@@ -16,7 +16,7 @@ use signex_engine::pcb::route::{
     GlossEffort, LoopRemoval, PadAt, RouteGloss, RouteMode, pads_touched,
 };
 use signex_i18n::{Translatable, ids};
-use signex_types::corner::{CornerMode, CornerRule};
+use signex_types::corner::CornerRule;
 use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::{PcbBoard, Point, Segment, Via};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -35,6 +35,8 @@ use crate::app::handlers::pcb_tool::{
     RouteCheck, RouteLanded, RouteMade, RouteOrder, ViaLanded, ViaOrder, tool_refusal,
 };
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_route::answer::net_value;
+use crate::app::state::commands::board_route::operands::corner_rule;
 use crate::keymap::AppCommandId;
 
 use super::Ran;
@@ -469,33 +471,12 @@ fn net_list(board: &PcbBoard, names: &str) -> Result<Vec<u32>, Translatable> {
     Ok(nets)
 }
 
-/// How each leg bends: a corner mode as `route_options` names it (`90`,
-/// `45_start`, `45_end`, `any_angle`; #4105), or `free` for any angle.
-pub(super) fn corner_rule(name: &str) -> Result<CornerRule, Translatable> {
-    let mode = match CornerMode::from_token(name) {
-        Some(mode) => mode,
-        None if name.trim() == "free" => CornerMode::FreeAngle,
-        None => return Err(Translatable::new(ids::PCB_ROUTE_ORDER_CORNER)),
-    };
-    Ok(CornerRule {
-        mode,
-        is_flipped: false,
-    })
-}
-
 fn route_mode(name: &str) -> Result<RouteMode, Translatable> {
     match name.trim() {
         "walkaround" => Ok(RouteMode::Walkaround),
         "shove" => Ok(RouteMode::Shove),
         _ => Err(Translatable::new(ids::PCB_ROUTE_ORDER_MODE)),
     }
-}
-
-/// A net by name; `null` for no net.
-pub(super) fn net_value(board: &PcbBoard, net: u32) -> Value {
-    (board.nets.iter())
-        .find(|n| n.number == net && net != 0)
-        .map_or(Value::Null, |n| json!(n.name))
 }
 
 /// A board point as the status bar shows it, `[x, y]` from the origin.
