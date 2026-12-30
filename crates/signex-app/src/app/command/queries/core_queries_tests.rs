@@ -17,7 +17,7 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::core::call_context::CallContext;
 use crate::app::core::operand_value::OperandValues;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
-use crate::app::state::command_registry::CommandRoute;
+use crate::app::state::command_registry::{CommandRegistryBuilder, CommandRoute};
 use crate::app::state::queries::{CORE_QUERIES, CoreQuery, QueryAnswer, QueryData, QueryRefusal};
 use crate::app::state::{DocumentState, WindowKind};
 use crate::keymap::AppCommandId;
@@ -231,6 +231,25 @@ fn the_router_puts_a_querys_catalog_texts_into_words() {
     assert_eq!(ask(CoreQuery::new(refuses_by_name)), named);
     // No diagram is named, so there is none to read first.
     assert_eq!(ask(CoreQuery::new(finds_no_diagram)), named);
+}
+
+fn names_the_registry(_: &DocumentState, _: &CallContext<()>, _: &OperandValues) -> QueryAnswer {
+    Ok(json!({ "answered_by": "the registry" }).into())
+}
+
+/// A query is asked in the registry the app holds: one registered only while
+/// it was made answers, and no table of built-in queries is read beside it.
+#[test]
+fn a_query_registered_only_at_construction_answers() {
+    let mut app = app_with(&[("a.snxsch", SHEET)]);
+    app.commands = CommandRegistryBuilder::new()
+        .queries([("document_info", CoreQuery::new(names_the_registry))])
+        .build()
+        .expect("one id");
+    assert_eq!(
+        answer(&mut app, "document_info", &[&doc("a.snxsch")]),
+        json!({ "answered_by": "the registry" })
+    );
 }
 
 /// A board's reports and its length-matching groups run as commands: were
