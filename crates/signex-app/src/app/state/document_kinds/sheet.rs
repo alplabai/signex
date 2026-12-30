@@ -47,6 +47,10 @@ impl OpenDocumentKind for SheetKind {
         self.shows(tab)
     }
 
+    fn grants_loose_folder(&self, tab: &TabKind) -> bool {
+        self.shows(tab)
+    }
+
     fn history_file<'a>(&self, tab: &'a TabKind, path: &'a Path) -> Option<&'a Path> {
         self.shows(tab).then_some(path)
     }
