@@ -238,9 +238,9 @@ fn the_edits_project_outlives_a_restart_until_its_check_lands() {
     live.note_edited_in(edit_in(1));
     let check = live.begin();
     live.restart_owed();
-    assert_eq!(live.edited_in(), Some(&edit_in(1)), "a switch keeps it");
+    assert_eq!(live.edited_in(), [edit_in(1)], "a switch keeps it");
     assert!(!live.finish(check), "the check out was dropped");
-    assert_eq!(live.edited_in(), Some(&edit_in(1)));
+    assert_eq!(live.edited_in(), [edit_in(1)]);
 
     let token = live.pending().expect("owed again");
     assert!(live.take_elapsed(token));
@@ -248,27 +248,57 @@ fn the_edits_project_outlives_a_restart_until_its_check_lands() {
     assert!(live.observe(2), "a newer edit while the check is out");
     live.note_edited_in(edit_in(2));
     assert!(live.finish(check));
-    assert_eq!(live.edited_in(), Some(&edit_in(2)), "the newer edit's");
+    assert_eq!(live.edited_in(), [edit_in(2)], "the newer edit's");
     let token = live.pending().expect("the newer edit's wait");
     assert!(live.take_elapsed(token));
     let check = live.begin();
     assert!(live.finish(check));
-    assert_eq!(live.edited_in(), None, "checked");
+    assert!(live.edited_in().is_empty(), "checked");
 
     live.note_edited_in(edit_in(3));
     live.clear();
-    assert_eq!(live.edited_in(), None, "Clear drops it");
+    assert!(live.edited_in().is_empty(), "Clear drops it");
     live.note_edited_in(edit_in(3));
     live.set_enabled(false);
-    assert_eq!(live.edited_in(), None, "off drops it");
+    assert!(live.edited_in().is_empty(), "off drops it");
     live.note_edited_in(edit_in(3));
-    assert_eq!(live.edited_in(), None, "and notes none while off");
+    assert!(live.edited_in().is_empty(), "and notes none while off");
+}
+
+/// #4370: edits of two projects before one check are both owed it, each
+/// noted once; a check dropped by a switch owes them again, with an edit
+/// made while it was out.
+#[test]
+fn edits_of_two_projects_before_one_check_are_both_noted() {
+    let edit_in = |n: u32| super::EditedIn {
+        project: Some(crate::app::state::ProjectId::test_id(n)),
+        sheet: Some(PathBuf::from(format!("p{n}.snxsch"))),
+    };
+    let mut live = LiveErc::new(true);
+    assert!(live.observe(1));
+    live.note_edited_in(edit_in(1));
+    assert!(live.observe(2));
+    live.note_edited_in(edit_in(2));
+    live.note_edited_in(edit_in(1));
+    assert_eq!(live.edited_in(), [edit_in(1), edit_in(2)], "each once");
+
+    let token = live.pending().expect("the wait");
+    assert!(live.take_elapsed(token));
+    let _check = live.begin();
+    assert!(live.observe(3), "an edit while the check is out");
+    live.note_edited_in(edit_in(3));
+    live.restart_owed();
+    assert_eq!(
+        live.edited_in(),
+        [edit_in(3), edit_in(1), edit_in(2)],
+        "all owed again"
+    );
 }
 
 /// #4363 review: a Run ERC that drops the check out with no wait owed
-/// leaves no note, so a later template change's recheck reads the project
-/// in view, not the edit's (closed) project. A restart with nothing owed
-/// drops the note too; one with the check out keeps it.
+/// leaves no note, so a later template change's recheck reads each open
+/// sheet's own project (#4370), not the edit's (closed) project. A restart
+/// with nothing owed drops the note too; one with the check out keeps it.
 #[test]
 fn a_run_erc_over_the_check_out_leaves_no_note_for_a_later_recheck() {
     let edit_in = super::EditedIn {
@@ -282,29 +312,33 @@ fn a_run_erc_over_the_check_out_leaves_no_note_for_a_later_recheck() {
     assert!(live.take_elapsed(token));
     let _check = live.begin();
     live.supersede();
-    assert_eq!(live.edited_in(), None, "Run ERC: nothing is owed");
+    assert!(live.edited_in().is_empty(), "Run ERC: nothing is owed");
     live.restart_owed();
     assert_eq!(live.pending(), None, "P's close owes nothing");
     live.recheck_every_sheet();
     assert!(live.pending().is_some(), "the template change owes a check");
-    assert_eq!(live.edited_in(), None, "of the project in view");
+    assert!(live.edited_in().is_empty(), "of no noted project");
 
     assert!(live.observe(2), "an edit owed while a Run ERC starts");
     live.note_edited_in(edit_in.clone());
     live.supersede();
-    assert_eq!(live.edited_in(), Some(&edit_in), "its wait is still owed");
+    assert_eq!(
+        live.edited_in(),
+        [edit_in.clone()],
+        "its wait is still owed"
+    );
 
     let mut live = LiveErc::new(true);
     live.note_edited_in(edit_in.clone());
     live.restart_owed();
-    assert_eq!(live.edited_in(), None, "nothing owed: no note");
+    assert!(live.edited_in().is_empty(), "nothing owed: no note");
     assert!(live.observe(1));
     live.note_edited_in(edit_in.clone());
     let token = live.pending().expect("its wait");
     assert!(live.take_elapsed(token));
     let _check = live.begin();
     live.restart_owed();
-    assert_eq!(live.edited_in(), Some(&edit_in), "the check out: kept");
+    assert_eq!(live.edited_in(), [edit_in], "the check out: kept");
 }
 
 #[test]

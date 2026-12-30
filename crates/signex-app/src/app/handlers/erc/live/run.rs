@@ -2,7 +2,7 @@
 //! the merge of its findings into the per-sheet cache.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,6 +12,7 @@ use signex_erc::live::edit_scope;
 use super::super::erc_job::ErcRunInputs;
 use super::job::{self, LiveErcInputs, LiveErcOutcome};
 use super::{EditedIn, LiveErcMsg};
+use crate::app::state::{DocumentState, ProjectId};
 use crate::app::{ErcMsg, Message, Signex};
 
 impl Signex {
@@ -52,13 +53,14 @@ impl Signex {
         begin_live_erc(self)
     }
 
-    /// What the check owed to the newest edit reads: the rules, waivers,
-    /// pages and root of the project the edit was made in, not of the
-    /// project in view (#4363). With no edit noted, the document in view's.
-    /// When that project closed, or that loose sheet did, the document in
-    /// view's if another open sheet still changed since the last check (an
-    /// older edit), else `None`.
-    fn owed_live_erc_inputs(&self) -> Option<ErcRunInputs> {
+    /// What the owed live check reads, one check per project (#4370): for
+    /// each project an edit was made in (#4363) and each project of an open
+    /// sheet that changed since the last check, that project's rules,
+    /// waivers, pages and root and its own open tabs; a loose sheet is a
+    /// check of its own. Never the project in view's for another project's
+    /// sheet. Empty when nothing open is owed one (the edits' projects and
+    /// sheets closed).
+    fn owed_live_erc_inputs(&self) -> Vec<ErcRunInputs> {
         owed_live_erc_inputs(self)
     }
 
@@ -92,12 +94,26 @@ fn sync_live_erc(app: &mut Signex) {
     if !live.is_active() {
         return;
     }
+    let ds = &app.document_state;
+    let changed = live.changed_sheets(
+        (ds.engines.iter()).map(|(path, engine)| (path.clone(), engine.revision())),
+    );
     if edited {
-        let ds = &app.document_state;
-        live.note_edited_in(EditedIn {
-            project: ds.active_document_project().map(|p| p.id),
-            sheet: ds.active_path.clone(),
-        });
+        // Each changed sheet's own project, not the one in view (#4370): an
+        // undocked window's edit has left `active_path` by now.
+        for sheet in &changed {
+            live.note_edited_in(EditedIn {
+                project: ds.document_project(sheet).map(|p| p.id),
+                sheet: Some(sheet.clone()),
+            });
+        }
+        if changed.is_empty() {
+            // A project edit, no sheet changed: the document in view's.
+            live.note_edited_in(EditedIn {
+                project: ds.active_document_project().map(|p| p.id),
+                sheet: ds.active_path.clone(),
+            });
+        }
     }
     let engines = &app.document_state.engines;
     live.baselines.retain(|path, _| engines.contains_key(path));
@@ -181,43 +197,104 @@ fn handle_live_erc_due(app: &mut Signex, token: u64) -> Task<Message> {
 }
 
 fn begin_live_erc(app: &mut Signex) -> Option<(u64, LiveErcInputs)> {
-    let Some(run) = app.owed_live_erc_inputs() else {
+    let runs = app.owed_live_erc_inputs();
+    if runs.is_empty() {
         app.ui_state.live_erc.drop_owed_edit();
         return None;
-    };
+    }
     let live = &mut app.ui_state.live_erc;
     let generation = live.begin();
     let baselines = live.baselines.clone();
-    Some((generation, LiveErcInputs { run, baselines }))
+    Some((generation, LiveErcInputs { runs, baselines }))
 }
 
-fn owed_live_erc_inputs(app: &Signex) -> Option<ErcRunInputs> {
-    let Some(edit) = app.ui_state.live_erc.edited_in() else {
-        return Some(app.erc_run_inputs(app.active_erc_rule_settings()));
-    };
-    let ds = &app.document_state;
-    let project = edit.project.and_then(|id| ds.project_by_id(id));
-    let closed = match edit.project {
-        Some(_) => project.is_none(),
-        None => (edit.sheet.as_ref()).is_some_and(|s| !ds.engines.contains_key(s)),
-    };
-    if closed {
-        // An older edit of a sheet still open is owed a check of the sheets
-        // left open; with none, nothing is owed.
-        return open_sheet_changed(app).then(|| app.erc_run_inputs(app.active_erc_rule_settings()));
+/// One check of a live check: a project (`None`: a loose sheet) and the
+/// sheet its root falls back to.
+#[derive(Debug, Clone, PartialEq)]
+struct CheckOf {
+    project: Option<ProjectId>,
+    source: Option<PathBuf>,
+}
+
+/// The check that judges the open sheet at `path`: its own project's, or
+/// its own as a loose sheet.
+fn check_of_sheet(ds: &DocumentState, path: &Path) -> CheckOf {
+    CheckOf {
+        project: ds.document_project(path).map(|p| p.id),
+        source: Some(path.to_path_buf()),
     }
-    let (overrides, pin_matrix, _notes) = app.erc_rule_settings_quiet(project);
-    Some(app.erc_run_inputs_of(project, edit.sheet.clone(), (overrides, pin_matrix)))
 }
 
-/// Whether an open sheet differs from what the last applied check read of
-/// it; a sheet with no baseline is new to live ERC and counts as changed.
-fn open_sheet_changed(app: &Signex) -> bool {
+/// Whether `a` and `b` are the same check: the same project, or the same
+/// loose sheet.
+fn same_check(a: &CheckOf, b: &CheckOf) -> bool {
+    match (a.project, b.project) {
+        (Some(a), Some(b)) => a == b,
+        (None, None) => a.source == b.source,
+        _ => false,
+    }
+}
+
+fn owed_live_erc_inputs(app: &Signex) -> Vec<ErcRunInputs> {
+    let ds = &app.document_state;
+    let mut checks: Vec<CheckOf> = Vec::new();
+    let mut add = |check: CheckOf| {
+        if !checks.iter().any(|c| same_check(c, &check)) {
+            checks.push(check);
+        }
+    };
+    // The noted edits whose project, or loose sheet, is still open: a
+    // project edit changed no sheet, so it is only noted.
+    for edit in app.ui_state.live_erc.edited_in() {
+        let open = match edit.project {
+            Some(id) => ds.project_by_id(id).is_some(),
+            None => (edit.sheet.as_ref()).is_some_and(|s| ds.engines.contains_key(s)),
+        };
+        if open {
+            add(CheckOf {
+                project: edit.project,
+                source: edit.sheet.clone(),
+            });
+        }
+    }
+    // Every open sheet that changed since the last check, by its own
+    // project (#4370), also when its edit's note went with a closed one.
+    for path in changed_open_sheets(app) {
+        add(check_of_sheet(ds, &path));
+    }
+    (checks.iter())
+        .map(|check| check_inputs(app, check))
+        .collect()
+}
+
+/// What `check` reads: its project's rules, waivers, pages and root, and
+/// only the open tabs it judges, so another project's sheet is not filed
+/// by these rules.
+fn check_inputs(app: &Signex, check: &CheckOf) -> ErcRunInputs {
+    let ds = &app.document_state;
+    let project = check.project.and_then(|id| ds.project_by_id(id));
+    let (overrides, pin_matrix, _notes) = app.erc_rule_settings_quiet(project);
+    let source = check.source.clone();
+    let mut run = app.erc_run_inputs_of(project, source, (overrides, pin_matrix));
+    run.tab_paths
+        .retain(|path| same_check(&check_of_sheet(ds, path), check));
+    run
+}
+
+/// The open sheets that differ from what the last applied check read of
+/// them; a sheet with no baseline is new to live ERC and counts as changed.
+fn changed_open_sheets(app: &Signex) -> Vec<PathBuf> {
     let baselines = &app.ui_state.live_erc.baselines;
-    (app.document_state.engines.iter()).any(|(path, engine)| match baselines.get(path) {
-        Some(Some(before)) => !edit_scope(Some(&**before), engine.document()).is_empty(),
-        _ => true,
-    })
+    let mut changed: Vec<PathBuf> = (app.document_state.engines.iter())
+        .filter(|(path, engine)| match baselines.get(*path) {
+            Some(Some(before)) => !edit_scope(Some(&**before), engine.document()).is_empty(),
+            _ => true,
+        })
+        .map(|(path, _)| path.clone())
+        .collect();
+    // A fixed order, so the checks run and merge the same way every time.
+    changed.sort();
+    changed
 }
 
 fn apply_live_erc_result(
