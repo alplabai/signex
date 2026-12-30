@@ -658,3 +658,57 @@ fn place_parameter_set_takes_its_operands_and_is_refused_off_a_wire() {
     undo(&mut app);
     assert_eq!(doc(&app).directives.len(), 1, "one undo step");
 }
+
+/// #4405: `place_parameter_set` and `place_diff_pair` take `color=#rrggbb`,
+/// the flag's own colour, opaque as the Properties field sets it, and
+/// answer with it in the stored directive; left out, the directive keeps
+/// the theme's colour; a colour that is not six hex digits is refused.
+#[test]
+fn the_flag_directives_take_their_own_colour() {
+    use signex_types::theme::Color;
+    let mut app = tool_app();
+    with_clk_p_net(&mut app);
+    let answer = answered(run(
+        &mut app,
+        "place_parameter_set",
+        &[&format!("at={}", pt(grid(12.0, 10.0))), "color=#ff8800"],
+    ));
+    assert_eq!(
+        answer["directive"]["color"],
+        json!({"r": 255, "g": 136, "b": 0, "a": 255})
+    );
+    let answer = answered(run(
+        &mut app,
+        "place_diff_pair",
+        &[&format!("at={}", pt(grid(15.0, 10.0))), "color=00c040"],
+    ));
+    assert_eq!(answer["directive"]["color"]["g"], json!(192));
+    answered(run(
+        &mut app,
+        "place_diff_pair",
+        &[&format!("at={}", pt(grid(18.0, 10.0)))],
+    ));
+    let colors: Vec<Option<Color>> = (doc(&app).directives.iter())
+        .map(|d| match d {
+            SchDirective::NetParameters { color, .. } | SchDirective::DiffPair { color, .. } => {
+                *color
+            }
+            other => panic!("not a flag directive: {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        colors,
+        [
+            Some(Color::new(255, 136, 0, 255)),
+            Some(Color::new(0, 192, 64, 255)),
+            None,
+        ]
+    );
+    for bad in ["color=red", "color=#ff88"] {
+        let parsed = CommandArgs::parse_operands(
+            &command("place_diff_pair"),
+            &[&format!("at={}", pt(grid(20.0, 10.0))), bad],
+        );
+        assert!(parsed.is_err(), "{bad} is refused");
+    }
+}
