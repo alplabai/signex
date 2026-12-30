@@ -6,7 +6,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{refuse_tab_save, save_sheet_and_project};
@@ -48,6 +48,10 @@ impl OpenDocumentKind for ProjectKind {
     /// None: a restored project file would replace the whole loaded project
     /// under every open document (#1084).
     fn restored_as(&self, _tab: &TabKind) -> Option<RestoreKind> {
+        None
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
         None
     }
 

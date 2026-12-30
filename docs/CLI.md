@@ -2879,7 +2879,9 @@ or `remove=true` takes the rail out. It is one undo step of the project's
 history (the Project tab's Undo takes it back), marks the project unsaved and
 writes nothing until it is saved. It needs the `edit` capability. It answers
 `{"rails": <the rails as stored>, "unreadable": null or why, "changed":
-true|false}`; a refused value changes nothing and says why.
+true|false}`; a refused value changes nothing and says why. On a project an
+extension holds it is refused with the reason; `changed` false only says the
+rail already was as asked.
 
 `query_rail_budget` changes nothing and needs only `read`. The parts are read
 off the UI thread (closed sheets from disk, within the folders a headless run

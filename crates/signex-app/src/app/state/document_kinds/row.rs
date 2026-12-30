@@ -8,8 +8,8 @@ use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_saved_automatically,
-    not_saved_by_path, not_stepped_by_command,
+    AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
+    not_saved_automatically, not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -43,6 +43,11 @@ impl OpenDocumentKind for RowKind {
     /// As its library, which the row is a part of.
     fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
         self.shows(tab).then_some(RestoreKind::Library)
+    }
+
+    /// None: its library's adapter reads it again, on the UI side.
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        None
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
