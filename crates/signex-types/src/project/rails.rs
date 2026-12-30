@@ -103,6 +103,9 @@ pub enum RailProblem {
     NothingToSet,
     /// `remove` with a value to set.
     RemoveWithValues,
+    /// The project file may not change now (another program holds it); the
+    /// reason as the app worded it.
+    Held(String),
 }
 
 impl std::fmt::Display for RailProblem {
@@ -131,6 +134,7 @@ impl std::fmt::Display for RailProblem {
             Self::RemoveWithValues => f.write_str(
                 "`remove` takes the rail out; it sets no voltage, tolerance or current limit",
             ),
+            Self::Held(reason) => f.write_str(reason),
         }
     }
 }

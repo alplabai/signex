@@ -183,17 +183,18 @@ impl Signex {
     /// Apply one Requirements edit to the project's data as one step of its
     /// General history and mark the `.snxprj` dirty: the tab's and the
     /// catalog commands' one commit path. `Ok(false)` when nothing changed
-    /// or the project is no longer loaded. Drafts and opened or closed
-    /// cards are keyed by requirement id: an edit from the tab or a command
-    /// keeps every other entry's.
+    /// or the project is no longer loaded; `Held` with the reason when the
+    /// project file may not change now. Drafts and opened or closed cards
+    /// are keyed by requirement id: an edit from the tab or a command keeps
+    /// every other entry's.
     pub(crate) fn apply_project_requirement(
         &mut self,
         project_id: ProjectId,
         command: &ProjectRequirementCommand,
     ) -> Result<bool, RequirementProblem> {
         let edit = crate::extension::EditKind::Edit;
-        if self.refuse_if_project_leased(project_id, edit).is_some() {
-            return Ok(false);
+        if let Some(held) = self.refuse_if_project_leased(project_id, edit) {
+            return Err(RequirementProblem::Held(held));
         }
         let document = &mut self.document_state;
         let document_view = &mut self.document_view;
