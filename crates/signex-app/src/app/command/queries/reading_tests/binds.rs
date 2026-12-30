@@ -122,6 +122,21 @@ fn a_query_that_waited_for_a_bind_the_store_refused_is_refused() {
     assert!(scene.read().is_empty());
 }
 
+/// The root store's answer was lost: the bind is over and nothing is bound.
+#[test]
+fn a_query_that_waited_for_a_bind_whose_answer_was_lost_is_refused() {
+    let (mut scene, _bind) = binding_scene();
+    let asked = scene.start();
+    let lost = Err("the answer was lost".to_string());
+    let after = scene.app.handle_root_bound(scene.project, lost);
+
+    let text = refused(scene.settle_beside(asked, after));
+
+    assert!(text.contains("was not bound"), "{text}");
+    assert_names_paths_only_in_backticks(&text, &scene.folder);
+    assert!(scene.read().is_empty());
+}
+
 #[test]
 fn a_query_stops_waiting_for_a_bind_that_never_answers() {
     let (mut scene, _bind) = binding_scene();

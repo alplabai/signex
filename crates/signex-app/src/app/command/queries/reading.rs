@@ -45,6 +45,8 @@ pub(crate) struct ReadingRun {
     folder: PathBuf,
     /// The project file, which the reply names.
     file: PathBuf,
+    /// Which walk `reads` is of: a step issued in an earlier one is dropped.
+    walk: u32,
     reads: SheetReads,
     /// When the wait for a bind ends, counted from the first one.
     bind_wait: Option<TimeLimit>,
@@ -52,11 +54,18 @@ pub(crate) struct ReadingRun {
     timer: Option<iced::task::Handle>,
 }
 
-/// A step of the query waiting on `ticket` landed.
+/// A step of a waiting query landed.
 #[derive(Debug, Clone)]
 pub struct ReadingLanded {
-    ticket: u64,
+    walk: WalkId,
     step: Step,
+}
+
+/// The walk a step was issued in: walk `number` of the query on `ticket`.
+#[derive(Debug, Clone, Copy)]
+struct WalkId {
+    ticket: u64,
+    number: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -65,8 +74,20 @@ enum Step {
     Probed(Result<Vec<(PathBuf, bool)>, FolderLost>),
     Read(Result<Vec<FileRead>, FolderLost>),
     BindWaitEnded,
+    /// A branch checkout ended and the open documents were read again: the
+    /// new walk starts.
+    CheckoutEnded,
     /// The worker of a probe failed.
     Failed(String),
+}
+
+impl ReadingRun {
+    fn walk_id(&self) -> WalkId {
+        WalkId {
+            ticket: self.waiting.ticket,
+            number: self.walk,
+        }
+    }
 }
 
 /// How a round ended, when the query was not refused.
@@ -88,6 +109,13 @@ impl Signex {
     /// for one look again.
     pub(crate) fn reads_after_bind(&mut self) -> Task<Message> {
         reads_after_bind(self)
+    }
+
+    /// A branch checkout ended, done or refused: every waiting query forgets
+    /// what it read and probed. The task starts them again; it is to run once
+    /// the open documents were read again.
+    pub(crate) fn reads_after_checkout(&mut self) -> Task<Message> {
+        reads_after_checkout(self)
     }
 }
 
@@ -118,6 +146,7 @@ pub(super) fn start_reading(
         project: id,
         folder,
         file,
+        walk: 0,
         reads: SheetReads::new(fold),
         bind_wait: None,
         timer: None,
@@ -127,14 +156,15 @@ pub(super) fn start_reading(
 }
 
 fn handle_reading_landed(app: &mut Signex, landed: ReadingLanded) -> Task<Message> {
-    let ReadingLanded { ticket, step } = landed;
-    let Some(mut run) = app.agent.readings.remove(&ticket) else {
+    let ReadingLanded { walk, step } = landed;
+    let Some(mut run) = app.agent.readings.remove(&walk.ticket) else {
         return Task::none();
     };
-    if matches!(step, Step::BindWaitEnded) && run.timer.take().is_none() {
-        // A bind ended the wait first, and its round runs already.
-        app.agent.readings.insert(ticket, run);
-        return Task::none();
+    let is_stale = walk.number != run.walk;
+    if is_stale || (matches!(step, Step::BindWaitEnded) && run.timer.take().is_none()) {
+        // Issued before a checkout ended, or a bind ended the wait first and
+        // its round runs already.
+        return park(app, run, Task::none());
     }
     let taken = as_asked(app, &mut run, |app, run| take_step(app, run, step));
     match taken {
@@ -153,6 +183,15 @@ fn reads_after_bind(app: &mut Signex) -> Task<Message> {
         let mut run = app.agent.readings.remove(&ticket)?;
         run.timer = None;
         Some(go_on(app, run))
+    }))
+}
+
+fn reads_after_checkout(app: &mut Signex) -> Task<Message> {
+    Task::batch(app.agent.readings.values_mut().map(|run| {
+        run.walk += 1;
+        run.reads = SheetReads::new(run.reads.fold());
+        run.timer = None;
+        Task::done(landed(run.walk_id(), Step::CheckoutEnded))
     }))
 }
 
@@ -186,7 +225,8 @@ fn take_step(
     run: &mut ReadingRun,
     step: Step,
 ) -> Result<Option<Task<Message>>, Translatable> {
-    if matches!(step, Step::BindWaitEnded) || start_again_if_moved(app, run)? {
+    let is_only_a_start = matches!(step, Step::BindWaitEnded | Step::CheckoutEnded);
+    if is_only_a_start || start_again_if_moved(app, run)? {
         return Ok(None);
     }
     if app
@@ -207,7 +247,7 @@ fn take_step(
             take_files(app, run, read)?;
         }
         Step::Failed(why) => return Err(not_answered(why)),
-        Step::BindWaitEnded => {}
+        Step::BindWaitEnded | Step::CheckoutEnded => {}
     }
     Ok(None)
 }
@@ -281,10 +321,10 @@ fn probe_open_sheets(
     if sheets.is_empty() {
         return Ok(None);
     }
-    let (ticket, folder) = (run.waiting.ticket, run.folder.clone());
+    let (walk, folder) = (run.walk_id(), run.folder.clone());
     let probe = run_job(move || probe_sheets(&folder, sheets));
     Ok(Some(Task::perform(probe, move |probed| {
-        landed(ticket, probed.map_or_else(Step::Failed, Step::Probed))
+        landed(walk, probed.map_or_else(Step::Failed, Step::Probed))
     })))
 }
 
@@ -315,10 +355,10 @@ fn read_wanted(
     let reads = (wanted.into_iter())
         .map(|wanted| admitted_read(app, run, root.as_ref(), wanted))
         .collect::<Result<Vec<_>, _>>()?;
-    let ticket = run.waiting.ticket;
+    let walk = run.walk_id();
     let read = read_files(app.effect_ports.clone(), run.folder.clone(), reads);
     Ok(Task::perform(read, move |read| {
-        landed(ticket, Step::Read(read))
+        landed(walk, Step::Read(read))
     }))
 }
 
@@ -358,18 +398,18 @@ fn wait_for_bind(app: &Signex, run: &mut ReadingRun) -> Result<Task<Message>, Tr
     if left.is_zero() {
         return Err(about_folder(run, ids::COMMAND_NEEDS_READ_STILL_BINDING));
     }
-    let ticket = run.waiting.ticket;
+    let walk = run.walk_id();
     let (timer, handle) = Task::perform(crate::io_ports::sleep(left), move |()| {
-        landed(ticket, Step::BindWaitEnded)
+        landed(walk, Step::BindWaitEnded)
     })
     .abortable();
     run.timer = Some(handle.abort_on_drop());
     Ok(timer)
 }
 
-fn landed(ticket: u64, step: Step) -> Message {
+fn landed(walk: WalkId, step: Step) -> Message {
     Message::Agent(AgentMsg::ReadingLanded(Box::new(ReadingLanded {
-        ticket,
+        walk,
         step,
     })))
 }

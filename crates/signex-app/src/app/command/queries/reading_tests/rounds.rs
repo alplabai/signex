@@ -5,7 +5,10 @@ use signex_types::format::{BodyStorage, SnxSchematic};
 use signex_types::project::ProjectLibSymbols;
 
 use super::*;
+use crate::app::TabKind;
+use crate::app::project_git::{SwitchDone, SwitchSurface};
 use crate::app::state::CaseFold;
+use crate::task_driver::TaskDriver;
 
 /// Three levels with none open: each file is read once, also where two
 /// sheet symbols spell one name in different case on a volume that folds it.
@@ -92,8 +95,7 @@ fn a_flat_project_with_no_root_declared_is_read_page_by_page() {
 
 /// `sheet` as a project save writes it: its symbol bodies are in `table`,
 /// which the file names as `ProjectA.snxprj`.
-fn save_without_bodies(scene: &Scene, name: &str, pair_name: &str) -> ProjectLibSymbols {
-    let mut sheet = pair(pair_name);
+fn save_without_bodies(scene: &Scene, name: &str, mut sheet: SchematicSheet) -> ProjectLibSymbols {
     let body = sheet.lib_symbols.remove("TP").expect("the test point");
     let body_ref = sheet.embed_body(body).expect("the only body");
     for symbol in &mut sheet.symbols {
@@ -123,7 +125,7 @@ fn save_project_file(scene: &Scene, name: &str, table: ProjectLibSymbols) {
 #[test]
 fn symbol_bodies_the_open_project_holds_are_taken_from_it() {
     let mut scene = scene(&["a.snxsch"]);
-    let table = save_without_bodies(&scene, "a.snxsch", "A");
+    let table = save_without_bodies(&scene, "a.snxsch", pair("A"));
     scene.app.document_state.projects[0].data.lib_symbols = table;
 
     let answer = scene.answer();
@@ -135,8 +137,8 @@ fn symbol_bodies_the_open_project_holds_are_taken_from_it() {
 #[test]
 fn the_project_file_two_sheets_name_for_their_bodies_is_read_once() {
     let mut scene = scene(&["a.snxsch", "b.snxsch"]);
-    let table = save_without_bodies(&scene, "a.snxsch", "A");
-    save_without_bodies(&scene, "b.snxsch", "B");
+    let table = save_without_bodies(&scene, "a.snxsch", pair("A"));
+    save_without_bodies(&scene, "b.snxsch", pair("B"));
     save_project_file(&scene, "ProjectA.snxprj", table);
 
     let answer = scene.answer();
@@ -152,7 +154,7 @@ fn the_project_file_two_sheets_name_for_their_bodies_is_read_once() {
 #[test]
 fn a_sheet_whose_bodies_are_nowhere_named_is_unread() {
     let mut scene = scene(&["a.snxsch"]);
-    let table = save_without_bodies(&scene, "a.snxsch", "A");
+    let table = save_without_bodies(&scene, "a.snxsch", pair("A"));
     save_project_file(&scene, "ProjectA.snxprj", ProjectLibSymbols::default());
     save_project_file(&scene, "Other.snxprj", table);
 
@@ -168,11 +170,68 @@ fn a_sheet_whose_bodies_are_nowhere_named_is_unread() {
     assert!(!scene.read().contains(&"Other.snxprj".to_string()));
 }
 
+/// The root's bodies are nowhere, but the sheets it places are known: one is
+/// read, the other is named missing. Neither is a page of the project.
+#[test]
+fn the_children_of_a_sheet_without_bodies_still_count() {
+    let mut scene = scene(&["a.snxsch"]);
+    let root = parent("ROOT", &["child.snxsch", "gone.snxsch"]);
+    save_without_bodies(&scene, "a.snxsch", root);
+    scene.save("child.snxsch", pair("CHILD"));
+
+    let answer = scene.answer();
+
+    assert_eq!(pairs(&answer), ["CHILD"], "{answer}");
+    let want = [
+        unread(&scene.folder.join("a.snxsch"), "symbol_bodies_missing"),
+        unread(&scene.folder.join("gone.snxsch"), "missing"),
+    ];
+    assert_eq!(answer["unread_sheets"], json!(want), "{answer}");
+}
+
+/// The closed `b` was read on the old branch and lands during the checkout;
+/// the open `a` is read again after it. The answer is of the new branch.
+#[test]
+fn a_query_that_was_reading_starts_again_after_a_branch_checkout() {
+    let mut scene = scene(&["a.snxsch", "b.snxsch"]);
+    scene.save("a.snxsch", pair("OLD_A"));
+    scene.save("b.snxsch", pair("OLD_B"));
+    scene.open("a.snxsch", pair("OLD_A"));
+    let open = scene.folder.join("a.snxsch");
+    let tab = crate::test_adapter::boardless_tab("a", &open, TabKind::Schematic);
+    scene.app.document_state.tabs.push(tab);
+    let Asked { ticket, task } = scene.start();
+    let landed = TaskDriver::new().outputs(task).expect("the read of b");
+    assert_eq!(scene.read(), ["b.snxsch"]);
+
+    scene.app.document_state.branch_switch = Some(scene.folder.clone());
+    scene.app.begin_checkout("other".to_string());
+    for message in landed {
+        // Held: it runs once the checkout reported back.
+        let _held = scene.app.update(message);
+    }
+    scene.save("a.snxsch", pair("NEW_A"));
+    scene.save("b.snxsch", pair("NEW_B"));
+    let done = SwitchDone {
+        root: scene.folder.clone(),
+        branch: "other".to_string(),
+        changed: vec!["a.snxsch".into(), "b.snxsch".into()],
+        reopen: Vec::new(),
+        projects: Vec::new(),
+    };
+    let surface = SwitchSurface::ProjectTab(scene.project);
+    let task = scene.app.finish_branch_switch(surface, Ok(done));
+    let answer = answered(scene.settle(Asked { ticket, task }));
+
+    assert_eq!(pairs(&answer), ["NEW_A", "NEW_B"], "{answer}");
+    assert_eq!(scene.read(), ["b.snxsch", "b.snxsch"]);
+}
+
 /// The bodies are in a project file above the project's folder.
 #[test]
 fn a_project_file_outside_the_folder_gives_no_bodies() {
     let mut scene = scene(&["a.snxsch"]);
-    let table = save_without_bodies(&scene, "a.snxsch", "A");
+    let table = save_without_bodies(&scene, "a.snxsch", pair("A"));
     let sheet = scene.folder.join("a.snxsch");
     let text = std::fs::read_to_string(&sheet).expect("the sheet file");
     let above = text.replace("\"ProjectA.snxprj\"", "\"../ProjectA.snxprj\"");

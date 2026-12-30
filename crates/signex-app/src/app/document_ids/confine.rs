@@ -86,7 +86,9 @@ fn inside_project(project: &LoadedProject, path: &Path) -> Result<(), NotReadabl
 
 /// The two places resolved, links followed, and compared.
 fn inside_folder(dir: &Path, path: &Path) -> Result<(), NotReadable> {
-    let folder = std::fs::canonicalize(dir).map_err(|e| NotReadable::NoFolder(e.to_string()))?;
+    let folder = std::fs::canonicalize(dir)
+        .map_err(|e| e.to_string())
+        .map_err(NotReadable::NoFolder)?;
     let Ok(resolved) = std::fs::canonicalize(path) else {
         return Err(NotReadable::NotThere(path.to_path_buf()));
     };

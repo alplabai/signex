@@ -17,9 +17,18 @@ use crate::app::project_bodies::body_table_path;
 use crate::app::state::{DocumentState, LoadedProject};
 use crate::app::unread_sheets::UnreadReason;
 
-/// The sheets of an answer by path key: each as it is held or was read, or
-/// why it was not read.
-pub(crate) type TakenSheets = HashMap<String, Result<Arc<SchematicSheet>, UnreadReason>>;
+/// The sheets of an answer by path key.
+pub(super) type TakenSheets = HashMap<String, TakenSheet>;
+
+/// One sheet of an answer.
+pub(super) enum TakenSheet {
+    /// As it is held or was read.
+    Whole(Arc<SchematicSheet>),
+    /// Read, but its symbol bodies were nowhere: unread for the answer, while
+    /// the sheets it places still count.
+    WithoutBodies(Arc<SchematicSheet>),
+    Unread(UnreadReason),
+}
 
 /// What one query probed and read so far. Keys are `path_key_with(path,
 /// fold)`, as in the walk, so one file under two spellings is read once.
@@ -39,6 +48,8 @@ enum Landed {
     Sheet(Arc<SchematicSheet>),
     /// Parsed; its symbol bodies are in the project file named here.
     WaitsForBodies(Arc<SchematicSheet>, PathBuf),
+    /// Parsed; its symbol bodies are nowhere.
+    WithoutBodies(Arc<SchematicSheet>),
     Unread(UnreadReason),
 }
 
@@ -171,10 +182,15 @@ impl SheetReads {
         for path in paths {
             let key = self.key(&path);
             let sheet = match (open.get(&key), self.landed.get(&key)) {
-                (Some(_), _) if self.probed.get(&key) != Some(&true) => Err(UnreadReason::Refused),
-                (Some(sheet), _) => Ok(Arc::new((*sheet).clone())),
-                (None, Some(Landed::Sheet(sheet))) => Ok(Arc::clone(sheet)),
-                (None, Some(Landed::Unread(reason))) => Err(*reason),
+                (Some(_), _) if self.probed.get(&key) != Some(&true) => {
+                    TakenSheet::Unread(UnreadReason::Refused)
+                }
+                (Some(sheet), _) => TakenSheet::Whole(Arc::new((*sheet).clone())),
+                (None, Some(Landed::Sheet(sheet))) => TakenSheet::Whole(Arc::clone(sheet)),
+                (None, Some(Landed::WithoutBodies(sheet))) => {
+                    TakenSheet::WithoutBodies(Arc::clone(sheet))
+                }
+                (None, Some(Landed::Unread(reason))) => TakenSheet::Unread(*reason),
                 (None, Some(Landed::WaitsForBodies(..)) | None) => continue,
             };
             taken.insert(key, sheet);
@@ -198,7 +214,7 @@ impl SheetReads {
             };
         }
         match self.landed.get(&key) {
-            Some(Landed::Sheet(sheet)) => Found::Sheet(sheet),
+            Some(Landed::Sheet(sheet) | Landed::WithoutBodies(sheet)) => Found::Sheet(sheet),
             Some(Landed::WaitsForBodies(sheet, named)) => Found::WaitsForBodies(sheet, named),
             Some(Landed::Unread(_)) => Found::Unread,
             None => Found::Unknown,
@@ -244,7 +260,7 @@ impl SheetReads {
 }
 
 /// `sheet` with its child sheets alone, which is all a walk follows.
-fn references_of(sheet: &SchematicSheet) -> SchematicSheet {
+pub(super) fn references_of(sheet: &SchematicSheet) -> SchematicSheet {
     SchematicSheet {
         child_sheets: sheet.child_sheets.clone(),
         ..Default::default()
@@ -263,15 +279,15 @@ fn land(project: &LoadedProject, path: &Path, mut sheet: SchematicSheet) -> Land
     let pointer = sheet.unknown.body_table.as_deref();
     match pointer.and_then(|pointer| body_table_path(path, pointer)) {
         Some(named) => Landed::WaitsForBodies(Arc::new(sheet), named),
-        None => Landed::Unread(UnreadReason::SymbolBodiesMissing),
+        None => Landed::WithoutBodies(Arc::new(sheet)),
     }
 }
 
-fn with_bodies(sheet: &SchematicSheet, bodies: Option<&ProjectLibSymbols>) -> Landed {
-    let mut sheet = sheet.clone();
-    if bodies.is_some_and(|bodies| bodies.hydrate(&mut sheet)) {
-        Landed::Sheet(Arc::new(sheet))
+fn with_bodies(sheet: &Arc<SchematicSheet>, bodies: Option<&ProjectLibSymbols>) -> Landed {
+    let mut whole = SchematicSheet::clone(sheet);
+    if bodies.is_some_and(|bodies| bodies.hydrate(&mut whole)) {
+        Landed::Sheet(Arc::new(whole))
     } else {
-        Landed::Unread(UnreadReason::SymbolBodiesMissing)
+        Landed::WithoutBodies(Arc::clone(sheet))
     }
 }

@@ -8,7 +8,6 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use serde_json::{Value, json};
 use signex_i18n_ids::{Translatable, ids};
@@ -17,7 +16,7 @@ use signex_types::diff_pair_class::DiffPairClass;
 use signex_types::path_key::CaseFold;
 use signex_types::schematic::SchematicSheet;
 
-use super::sheets::{TakenSheets, first_sheet, owned_open_sheets};
+use super::sheets::{TakenSheet, TakenSheets, first_sheet, owned_open_sheets, references_of};
 use super::{AnswerJob, ReadingQuery, SheetReads};
 use crate::app::core::project::paths::{path_key_with, project_pages, project_root_sheet_path};
 use crate::app::core::unreadable_cause::UnreadableCause;
@@ -73,7 +72,7 @@ impl PairListing {
         }
     }
 
-    fn sheet(&self, path: &Path) -> Option<&Result<Arc<SchematicSheet>, UnreadReason>> {
+    fn sheet(&self, path: &Path) -> Option<&TakenSheet> {
         self.sheets.get(&path_key_with(path, self.fold))
     }
 
@@ -82,10 +81,11 @@ impl PairListing {
             return answer(&self.project, &[], &[]);
         };
         let load = |path: &Path| match self.sheet(path) {
-            Some(Ok(sheet)) => Ok(Some((**sheet).clone())),
-            Some(Err(UnreadReason::Missing)) | None => Ok(None),
+            Some(TakenSheet::Whole(sheet)) => Ok(Some((**sheet).clone())),
+            Some(TakenSheet::WithoutBodies(sheet)) => Ok(Some(references_of(sheet))),
+            Some(TakenSheet::Unread(UnreadReason::Missing)) | None => Ok(None),
             // The reason itself is taken from the landed read below.
-            Some(Err(reason)) => Err(SheetUnreadable::new(
+            Some(TakenSheet::Unread(reason)) => Err(SheetUnreadable::new(
                 UnreadableCause::ReadFailed,
                 reason.as_str(),
             )),
@@ -95,25 +95,39 @@ impl PairListing {
         answer(&self.project, &pairs, &self.unread(&set))
     }
 
-    /// The sheets that were not read, each with the reason its read gave.
+    /// The sheets that were not read, by path, each with the reason its read
+    /// gave; also one read without its symbol bodies.
     fn unread(&self, set: &ProjectSheetSet) -> Vec<UnreadSheet> {
         let declared: Vec<PathBuf> = (self.pages.iter())
             .chain(&self.declared_root)
             .cloned()
             .collect();
-        unread_sheets_with_reasons(set, &declared)
+        let without_bodies = (set.sheets.keys())
+            .filter(|path| self.is_without_bodies(path))
+            .map(|path| UnreadSheet {
+                path: path.clone(),
+                reason: UnreadReason::SymbolBodiesMissing,
+            });
+        let mut unread: Vec<UnreadSheet> = unread_sheets_with_reasons(set, &declared)
             .into_iter()
             .map(|sheet| match self.sheet(&sheet.path) {
-                Some(Err(reason)) => UnreadSheet {
+                Some(TakenSheet::Unread(reason)) => UnreadSheet {
                     reason: *reason,
                     ..sheet
                 },
                 _ => sheet,
             })
-            .collect()
+            .chain(without_bodies)
+            .collect();
+        unread.sort_by(|a, b| a.path.cmp(&b.path));
+        unread
     }
 
-    /// The sheets `set` holds, and the project's open sheets it did not
+    fn is_without_bodies(&self, path: &Path) -> bool {
+        matches!(self.sheet(path), Some(TakenSheet::WithoutBodies(_)))
+    }
+
+    /// The whole sheets `set` holds, and the project's open sheets it did not
     /// reach, by file name, in file-name order. One the caller may not take
     /// is not listed (#3080).
     fn named_sheets<'a>(&'a self, set: &'a ProjectSheetSet) -> Vec<(String, &'a SchematicSheet)> {
@@ -121,8 +135,12 @@ impl PairListing {
         let reached: HashSet<String> = set.sheets.keys().map(|path| key(path)).collect();
         let unreached = (self.owned.iter())
             .filter(|path| !reached.contains(&key(path)))
-            .filter_map(|path| Some((path, self.sheet(path)?.as_deref().ok()?)));
+            .filter_map(|path| match self.sheet(path)? {
+                TakenSheet::Whole(sheet) => Some((path, &**sheet)),
+                TakenSheet::WithoutBodies(_) | TakenSheet::Unread(_) => None,
+            });
         let mut sheets: Vec<(String, &SchematicSheet)> = (set.sheets.iter())
+            .filter(|(path, _)| !self.is_without_bodies(path))
             .chain(unreached)
             .map(|(path, sheet)| (file_name(path), sheet))
             .collect();

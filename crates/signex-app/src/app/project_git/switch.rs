@@ -701,6 +701,9 @@ fn finish_branch_switch(
     // The checkout reported back: the app is no longer modal, and what
     // arrived meanwhile runs after this, in order.
     let held = app.end_checkout();
+    // A query that was reading starts again once the open documents were
+    // read again, so its answer is of one branch.
+    let queries = app.reads_after_checkout();
     if let SwitchSurface::ProjectTab(id) = surface
         && app.document_state.project_by_id(id).is_none()
     {
@@ -714,7 +717,7 @@ fn finish_branch_switch(
             Task::batch([ended, app.land_branch_switch(done)])
         }
     };
-    Task::batch([reported, held])
+    Task::batch([reported.chain(queries), held])
 }
 
 fn report_switch_refusal(
