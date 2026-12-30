@@ -42,7 +42,7 @@ holds (`DocumentSaves`, keyed by `order_key`), so the two never run at once.
 The adapter in the store does the IO.
 
 - **One slot at a time.** A worker takes a slot only once its turn is up,
-  holds it around one request, and waits for no turn meanwhile. A save
+  holds it around one adapter call, and waits for no turn meanwhile. A save
   that writes several libraries (the version cascade, a SPICE model in
   another library) takes and releases each library's slot in turn, so two
   such saves cannot wait for each other.
