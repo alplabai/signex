@@ -356,7 +356,6 @@ set_image
 set_job_gerber_apertures
 set_job_gerber_format
 set_job_gerber_layers
-set_job_gerber_legend_clip
 set_job_gerber_units
 set_job_gerber_zeros
 set_job_output

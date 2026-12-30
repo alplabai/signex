@@ -3,7 +3,8 @@
 //! read from their operands into a [`JobEdit`]: each names the Gerber output
 //! by `name`. Rules: docs/OUTPUT_JOBS.md, "Gerber settings".
 
-use serde_json::{Value, json};
+use serde_json::Value;
+use signex_commands::reply::JobGerberSettings;
 use signex_types::output_job::{
     GerberApertures, GerberFormat, GerberUnits, GerberZeros, JobOutput, OutputJob, OutputKind,
     gerber_layers_text, parse_gerber_layers,
@@ -16,17 +17,18 @@ use crate::app::core::operand_value::OperandValues;
 type SetGerber = fn(&mut JobOutput, &str) -> Result<(), String>;
 
 /// The Gerber settings of `output`, as every Gerber command answers them.
-fn gerber_answer(output: &JobOutput) -> Value {
+fn gerber_answer(output: &JobOutput) -> Result<Value, String> {
     let settings = output.gerber_settings();
-    json!({
-        "output": output.name,
-        "units": settings.units.id(),
-        "format": settings.format.to_string(),
-        "zeros": settings.zeros.id(),
-        "layers": gerber_layers_text(settings.layers.as_deref()),
-        "apertures": settings.apertures.id(),
-        "legend_clip": settings.clip_legend,
-    })
+    let answer = JobGerberSettings {
+        output: output.name.clone(),
+        units: settings.units.id().to_string(),
+        format: settings.format.to_string(),
+        zeros: settings.zeros.id().to_string(),
+        layers: gerber_layers_text(settings.layers.as_deref()),
+        apertures: settings.apertures.id().to_string(),
+        legend_clip: settings.clip_legend,
+    };
+    serde_json::to_value(answer).map_err(|error| format!("the answer could not be written: {error}"))
 }
 
 fn set_units(output: &mut JobOutput, text: &str) -> Result<(), String> {
@@ -103,7 +105,7 @@ fn on_gerber_output(
             return Err(format!("output {name:?} is not a Gerber output"));
         }
         set(output)?;
-        Ok(gerber_answer(output))
+        gerber_answer(output)
     })
 }
 

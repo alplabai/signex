@@ -319,3 +319,52 @@ fn the_legend_clip_is_a_command_and_a_tick_and_off_is_left_out() {
         "the tick is shown"
     );
 }
+
+/// `reply`, once it matches the schema `describe` serves for the legend clip.
+fn typed_legend_clip(reply: serde_json::Value) -> serde_json::Value {
+    let schema = signex_commands::reply::output_schema("set_job_gerber_legend_clip")
+        .expect("the legend clip has a reply type");
+    if let Err(why) = crate::app::command::queries::schema_check::matches(&schema, &reply) {
+        panic!("the legend clip answer is off its schema: {why}\n{reply}");
+    }
+    reply
+}
+
+/// #4426: the legend clip answers with its reply type on both paths, the
+/// same JSON as before it had one: a file edit names no fault, a draft
+/// edit names its fault or `null`.
+#[test]
+fn the_legend_clip_answers_as_its_schema_says_on_both_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &gerber_job());
+    let on = ["name=Gerber", "clip=true"];
+    let file = answered(run(&mut app, "set_job_gerber_legend_clip", &job, &on));
+    let file = typed_legend_clip(file);
+    assert_eq!(
+        file,
+        serde_json::json!({
+            "job": job.display().to_string(),
+            "saved": true,
+            "result": {
+                "output": "Gerber",
+                "units": "mm",
+                "format": "4:6",
+                "zeros": "leading",
+                "layers": "all",
+                "apertures": "standard",
+                "legend_clip": true,
+            },
+        })
+    );
+
+    let task = app.open_output_job_tab(job.clone());
+    settle(&mut app, task);
+    let off = ["name=Gerber", "clip=false"];
+    let draft = answered(run(&mut app, "set_job_gerber_legend_clip", &job, &off));
+    let draft = typed_legend_clip(draft);
+    assert_eq!(draft["saved"], false);
+    assert!(draft.get("fault").is_some(), "a draft edit names its fault");
+    assert_eq!(draft["result"]["legend_clip"], false);
+    assert_eq!(draft_gerber(&app, &job).gerber_clip_legend, None);
+}
