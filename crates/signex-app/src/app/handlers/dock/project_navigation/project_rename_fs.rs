@@ -137,46 +137,6 @@ fn closed_copies(
         .collect()
 }
 
-/// The steps of the rename over a test's own recovery folder.
-#[cfg(test)]
-mod in_folder {
-    use super::*;
-
-    pub(crate) fn carry_closed_copies(
-        recovery: &Path,
-        old_dir: &Path,
-        new_dir: &Path,
-        open: &HashSet<PathBuf>,
-        fold: CaseFold,
-    ) {
-        let job = RecoveryJob::carrying_in_folder(recovery, old_dir, new_dir, fold);
-        carry_closed_moves(&job, old_dir, new_dir, open, fold);
-    }
-
-    pub(crate) fn journal_closed_copies(
-        recovery: &Path,
-        old_dir: &Path,
-        new_dir: &Path,
-        open: &HashSet<PathBuf>,
-        fold: CaseFold,
-    ) -> Vec<RecordedMove> {
-        let job = RecoveryJob::carrying_in_folder(recovery, old_dir, new_dir, fold);
-        record_closed_moves(&job, old_dir, new_dir, open, fold)
-    }
-
-    pub(crate) fn unjournal_closed_copies(
-        recovery: &Path,
-        old_dir: &Path,
-        new_dir: &Path,
-        journalled: &[RecordedMove],
-    ) {
-        let job = RecoveryJob::carrying_in_folder(recovery, old_dir, new_dir, CaseFold::PRESERVE);
-        take_back_closed_moves(&job, old_dir, new_dir, journalled.to_vec());
-    }
-}
-#[cfg(test)]
-pub(crate) use in_folder::{carry_closed_copies, journal_closed_copies, unjournal_closed_copies};
-
 /// The autosaved documents found by walking `root` (the old folder before the
 /// move, the new one after), as (path under `old_dir`, path under `new_dir`,
 /// the `old_dir` path spelled with `/` below it), leaving out the open ones.
@@ -279,4 +239,45 @@ pub(crate) fn rename_project_on_disk(job: &ProjectRenameJob) -> Result<(), Strin
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+pub(crate) use in_folder::{carry_closed_copies, journal_closed_copies, unjournal_closed_copies};
+
+/// The steps of the rename over a test's own recovery folder.
+#[cfg(test)]
+mod in_folder {
+    use super::*;
+
+    pub(crate) fn carry_closed_copies(
+        recovery: &Path,
+        old_dir: &Path,
+        new_dir: &Path,
+        open: &HashSet<PathBuf>,
+        fold: CaseFold,
+    ) {
+        let job = RecoveryJob::carrying_in_folder(recovery, old_dir, new_dir, fold);
+        carry_closed_moves(&job, old_dir, new_dir, open, fold);
+    }
+
+    pub(crate) fn journal_closed_copies(
+        recovery: &Path,
+        old_dir: &Path,
+        new_dir: &Path,
+        open: &HashSet<PathBuf>,
+        fold: CaseFold,
+    ) -> Vec<RecordedMove> {
+        let job = RecoveryJob::carrying_in_folder(recovery, old_dir, new_dir, fold);
+        record_closed_moves(&job, old_dir, new_dir, open, fold)
+    }
+
+    pub(crate) fn unjournal_closed_copies(
+        recovery: &Path,
+        old_dir: &Path,
+        new_dir: &Path,
+        journalled: &[RecordedMove],
+    ) {
+        let job = RecoveryJob::carrying_in_folder(recovery, old_dir, new_dir, CaseFold::PRESERVE);
+        take_back_closed_moves(&job, old_dir, new_dir, journalled.to_vec());
+    }
 }
