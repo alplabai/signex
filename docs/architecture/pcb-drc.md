@@ -19,6 +19,9 @@ distances, copper layers, ratsnest); `pcb-geom` does not depend on it.
 | `TrackWidth` | A track narrower than a written rule's minimum or wider than its maximum (#2307 step 2b). `measured_nm` is its width, `required_nm` the limit broken. |
 | `ViaDiameter` | A via whose diameter is under a written rule's minimum. |
 | `ViaDrill` | A via whose drill is under a written rule's minimum. |
+| `MatchedLength` | A member of a length-matching group over or short of its band (#4365, `signex_drc::length_groups`, the report the Length Matching tab reads). No items; `nets` the member twice, `measured_nm` its length, `required_nm` the target, `length_group` the group and member. |
+| `MatchedLengthSkew` | A length-matching group whose longest and shortest routed member are further apart than its skew (#4365). `nets` are those two, `measured_nm` the spread, `required_nm` the skew, `length_group` the group. |
+| `MatchedLengthUnrouted` | A member of a length-matching group with no routed length, or a net the board does not have (#4365). A warning by default, like `Unconnected`. No items; `nets` the member twice (0 when missing), `measured_nm` 0, `required_nm` the target, `length_group` the group and member. |
 
 Each violation also names the written rule that set its limit (`rule`,
 `user::<name>`), or none when the board setup or a net class did. New kinds
@@ -490,7 +493,8 @@ what a headless run reports. A logged violation is worded by
 `check_drc` finding, with lengths divided into mm so a round value reads
 round (`0.2`, #2334). A part outside its room is named by the part and the
 room, a part outside the board (`builtin::part_outside_board`) by the part,
-and a height or 3D body finding by its parts, in both (#3058). A
+and a height or 3D body finding by its parts, in both (#3058); a length
+finding by its group and members (#4365). A
 report is marked stale when the board's revision moved after it.
 
 The DRC panel's four count tiles are clearance, short, unconnected and
@@ -512,9 +516,12 @@ Decision: https://github.com/alplabai/signex/pull/2455#issuecomment-6955039336
   DRC, the DRC panel, `get_drc_results` and `check_drc` read it.
 - **Identity: `waiver_key`.** A hash of the rule id (and, for a written
   rule, the kind of limit broken), the items and the keepout; not the board
-  path, the nets, the layers or the place. A finding with no item and no
-  keepout is named by where it is. It is the key the panel rows, the waive
-  commands and `check_drc`'s `evidence.waiver_key` use.
+  path, the nets, the layers or the place. A length finding (#4365) adds its
+  group's uuid and its member's name, and is not named by its place; a
+  finding of any other kind hashes what it hashed before. A finding with no
+  item, no keepout and no length group is named by where it is. It is the
+  key the panel rows, the waive commands and `check_drc`'s
+  `evidence.waiver_key` use.
 - **Fingerprint: `fingerprint(v, board)`.** A hash of the geometry of every
   item the finding names and of its keepout, taken when the finding is
   waived and compared on every run. Every length, angle and ratio is
@@ -537,7 +544,10 @@ Decision: https://github.com/alplabai/signex/pull/2455#issuecomment-6955039336
   - zone, string, arc, dimension, drawing: the stored object;
   - footprint copper drawing (#2912): its footprint's placement, the
     drawing in the footprint's frame and the net it takes;
-  - keepout: its boundary, layers and what it forbids.
+  - keepout: its boundary, layers and what it forbids;
+  - a length finding (#4365), which names no item: its measured and
+    required nm, so its waiver lapses when the length, the target or the
+    skew changes.
 
   Nets are hashed by name, so renumbering the board's nets keeps a waiver.
   An item or keepout the board no longer has hashes as a fixed
@@ -670,7 +680,17 @@ such a finding selects its other party only. Its area is its outline less
 its usable holes (`pcb_geom::zone_area`), on its layer, under the non-zero
 rule (`pcb_geom::normalised`): the outline taken alone, so a self-crossing
 outline holds all it encloses whatever the winding of each lobe, less each
-hole taken alone, the area the Gerbers write. A zone whose area holds no
+hole taken alone, the area the Gerbers write. These readers of a solid
+zone's outline read the same area through `pcb_geom::drawn_or_normalised`
+(#4266), which keeps a plain outline as drawn: the ratsnest (so a zone with
+no area joins nothing), the net graph of loop removal and unused pad-ring
+removal (`net_graph.rs`), the copper obstacles of gloss, teardrops and
+via stitching (`copper_obstacles`), the stitch tool's zone area, the
+selection index's inside test, the obstacle a pour grows round a solid zone
+of another net (so the pour keeps its clearance from both lobes of a
+figure-eight), and the board PDF's solid-zone fill (`signex-output`
+`fill_area`). The schematic and PCB canvas still draw the outline as given.
+A zone whose area holds no
 copper (corners on one line) converts, so it is no finding and is not
 listed as not checked; the Gerbers write no region for it. A solid zone whose
 outline or a usable hole does not convert is an item not checked, listed
@@ -702,9 +722,12 @@ the checks above read, are measured against the sides of the saved outline
 through the `pcb_geom::FillIndex` the pour check built for the fills and one
 of the solid zones alone (`crates/signex-drc/src/edge.rs`): one
 finding per zone, at its closest point, at the limit of the zone's net and
-layer. Copper across the outline is at 0 mm. A fill is cut at the outline
-and not pulled back from it, so a pour drawn up to the outline or past it is
-a finding.
+layer. Copper across the outline is at 0 mm. The check fills each pour kept
+the edge clearance of its net and layer (#4299,
+`DrcRules::pour_edge_gaps`), the gap the canvas and the board outputs fill
+with too, so a pour drawn up to the outline or past it is no finding; a
+solid zone is drawn as it is and is. A view's fills (`Drawn`) are taken only
+when they were made with the same gaps.
 
 The islands a pour keeps that join nothing are not reported.
 
@@ -799,15 +822,24 @@ setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a
 courtyard as a box). Each is its own follow-up.
 
-The area of a filled drawing (#4324). The silkscreen checks measure a board
-drawing by its strokes, and the mask sliver check reads pads, vias and
-tracks, no board drawing. A run whose silkscreen limit (`min_silk_to_pad`,
-`min_silk_to_silk`) or `min_mask_sliver` is on, on a board with a filled
-board drawing on that silkscreen or solder mask layer, lists the layer in
-`DrcReport::unchecked_fills`: one incomplete note per layer
-(`drc-note-filled-drawing-not-checked`) and each drawing an item not
-checked, so the run is neither clean nor complete. A footprint's filled
-drawings are not noted yet (#4326).
+A filled drawing (#4324), a board's or a footprint's, is measured by its
+area (#4326): the silkscreen checks and the mask sliver check read the area
+the Gerber fills (`docs/DRC_RULES.md`), so it is not a gap of this list.
+A polygon of more than 32 corners is not cut into convex pieces (a logo
+of tens of thousands of corners took seconds to cut on every check,
+review of #4369). It is measured by the area its ring encloses,
+`pcb_geom::normalised` (outlines with holes), which is the area the pieces
+cover: it meets a shape that meets an edge of that area or lies inside it,
+and its gap is that of the nearest edge (`signex_drc` `near::CutShapes`). A
+bridge, spike or doubled-back edge encloses nothing and is measured by
+neither. The two differ only where the cut gives up: a ring whose hole is
+too thin to cut through is ear clipped as far as it goes, so its pieces
+leave part of the area out, while the large path measures the whole area.
+Of equally near places along an edge parallel to the other shape, the
+reported place can differ from the pieces' (one of 1,419 findings on
+open64 moved along such an edge, with the same gap). An outline that
+encloses nothing is cut as before. Silkscreen to pad sweeps pads against
+silkscreen only.
 
 From the board sketch (#2234): `no_pours` keepouts (zones are not tested
 against keepouts), board mounting holes in a `no_drilling` keepout, and

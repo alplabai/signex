@@ -11,7 +11,7 @@ use signex_types::schematic::{Point, SchematicSheet, Wire};
 use signex_types::theme::Color;
 use uuid::Uuid;
 
-use super::operand_handlers::{built_in_commands, handled_ids, operand_handler};
+use super::operand_handlers::{OperandHandler, built_in_commands, handled_ids, operand_route};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::handlers::editing_commands::net_color_driver as colours;
@@ -373,9 +373,9 @@ fn sample_operands(id: &str) -> Vec<String> {
 #[test]
 fn run_operands_refuses_a_command_with_operands_and_no_handler() {
     let command = id("resolve");
-    assert!(operand_handler(&command).is_none());
-    let args = CommandArgs::parse_operands(&command, &["id=x"]).expect("operands parse");
     let (mut app, _task) = Signex::new();
+    assert!(operand_route(&app.commands, &command).is_none());
+    let args = CommandArgs::parse_operands(&command, &["id=x"]).expect("operands parse");
 
     let (outcome, _) = app.run_operands(&command, &args);
 
@@ -415,17 +415,55 @@ fn run_operands_refuses_the_nets_commands_of_the_window() {
     }
 }
 
-/// `run_operands` takes its handler from the registry, the agent edits take
-/// theirs from `operand_handler`: both give each catalog id the same one.
+/// #2326: a command the shell registers with no handler takes no operands:
+/// the window's message runs it, and by operands it is refused as before.
 #[test]
-fn the_registry_and_the_handler_table_agree_on_every_command() {
+fn run_operands_refuses_the_shells_commands_that_take_no_operands() {
+    let mut app = board_app();
+    for name in ["select_all", "unselect_all"] {
+        assert!(operand_route(&app.commands, &id(name)).is_none(), "{name}");
+        let route = app.commands.route(name);
+        assert!(
+            matches!(route, Some(CommandRoute::Shell(None))),
+            "{name}: {route:?}"
+        );
+        let (outcome, _) = app.run_operands(&id(name), &CommandArgs::none());
+        assert_eq!(
+            outcome,
+            CommandOutcome::disabled("operands are declared but not run yet (#1934)"),
+            "{name}"
+        );
+    }
+}
+
+/// `run_operands` and the agent edits take a handler through `operand_route`:
+/// it gives each catalog id the one it is registered with. A query command
+/// has no handler, only the query of the core once it moved.
+#[test]
+fn every_command_runs_its_operands_as_it_is_registered() {
     let commands = built_in_commands().expect("no built-in id is registered twice");
+    let runs = |route: CommandRoute<OperandHandler>| match route {
+        CommandRoute::Handler(handler) => Some(("old table", handler as usize)),
+        CommandRoute::Shell(Some(handler)) => Some(("shell", handler as usize)),
+        CommandRoute::Core(handler) => Some(("core", handler as usize)),
+        CommandRoute::Query(query) => Some(("query", query.answer as usize)),
+        CommandRoute::GuiOnly | CommandRoute::Shell(None) => None,
+    };
     for name in all_command_ids() {
-        let registered = match commands.route(name) {
-            Some(CommandRoute::Handler(handler)) => Some(*handler as usize),
-            Some(CommandRoute::GuiOnly) | None => None,
-        };
-        let listed = operand_handler(&id(name)).map(|handler| handler as usize);
+        if super::queries::is_query(&id(name)) {
+            let route = commands.route(name);
+            assert!(
+                matches!(route, None | Some(CommandRoute::Query(_))),
+                "{name}"
+            );
+            assert!(
+                operand_route(&commands, &id(name)).is_none(),
+                "{name} is a query"
+            );
+            continue;
+        }
+        let registered = commands.route(name).copied().and_then(runs);
+        let listed = operand_route(&commands, &id(name)).and_then(runs);
         assert_eq!(registered, listed, "{name}");
     }
 }
@@ -435,22 +473,26 @@ fn the_registry_and_the_handler_table_agree_on_every_command() {
 /// reach. Adding either without the other fails here.
 #[test]
 fn every_operand_command_has_a_handler_or_is_refused() {
+    let commands = built_in_commands().expect("no built-in id is registered twice");
     let mut handled = 0;
     for name in all_command_ids() {
         let declares = !metadata_for_str(name).expect("row").operands.is_empty();
         let command = id(name);
         if super::queries::query_command_ids().any(|query| query == name) {
-            assert!(operand_handler(&command).is_none(), "{name} is a query");
+            assert!(
+                operand_route(&commands, &command).is_none(),
+                "{name} is a query"
+            );
             continue;
         }
         if !declares {
             assert!(
-                operand_handler(&command).is_none(),
+                operand_route(&commands, &command).is_none(),
                 "{name} has an operand handler but declares no operands"
             );
             continue;
         }
-        if operand_handler(&command).is_some() {
+        if operand_route(&commands, &command).is_some() {
             handled += 1;
             continue;
         }
@@ -526,6 +568,30 @@ fn view_rotate_headless_is_refused_like_its_siblings() {
         );
     }
     assert_eq!(app.interaction_state.pcb_canvas.view_rotation_deg(), 0.0);
+}
+
+/// #2326 (Hakan, 2026-12-30): Highlight Net and the Gerber Viewer's Open menu
+/// only change what a window shows, so a headless run refuses them, their
+/// operands given or not, and nothing changes. By operands in a window they
+/// run as before (`pcb_query::tests`, `gerber_viewer::view_command_tests`).
+#[test]
+fn a_net_highlight_and_the_gerber_open_menu_are_refused_headless() {
+    let mut app = board_app();
+    for (name, operands) in [
+        ("highlight_board_net", &["net=GND"][..]),
+        ("highlight_board_net", &[][..]),
+        ("show_gerber_open_menu", &["on=true"][..]),
+        ("show_gerber_open_menu", &[][..]),
+    ] {
+        let (outcome, _) = app.run_headless_command_in_test(&id(name), parse(name, operands));
+        assert_eq!(
+            outcome,
+            CommandOutcome::disabled(format!("`{name}` only works in a window")),
+            "{operands:?}"
+        );
+    }
+    assert!(app.interaction_state.pcb_query.net_highlight.is_none());
+    assert!(!app.document_view.gerber_viewer.open_menu);
 }
 
 /// Without a board in view the turn is refused, and says why.

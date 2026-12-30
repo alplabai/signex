@@ -14,9 +14,12 @@ use std::path::{Path, PathBuf};
 
 use signex_library::RowId;
 use signex_library::primitive::PrimitiveRef;
+use signex_types::image_asset::ImageReadError;
 use uuid::Uuid;
 
-use super::messages::{BoardPartError, ResolvedBoardPart, ResolvedPlacement, ResolvedSymbolChoice};
+use super::messages::{
+    BoardPartError, LibraryPicture, ResolvedBoardPart, ResolvedPlacement, ResolvedSymbolChoice,
+};
 use super::read_open::open_reader;
 
 /// Read `row_id` of `table` from the `.snxlib` at `library_path` and
@@ -58,7 +61,7 @@ pub fn resolve_board_part(
     footprint: Option<PrimitiveRef>,
     open_libraries: &[(Uuid, PathBuf)],
 ) -> Result<ResolvedBoardPart, BoardPartError> {
-    let own = open_reader(library_path, &[]).map_err(|e| {
+    let own = open_reader(library_path).map_err(|e| {
         BoardPartError::Read(format!("Could not open {}: {e}", library_path.display()))
     })?;
     let row = own.read_row(table, row_id).map_err(|e| {
@@ -71,10 +74,7 @@ pub fn resolve_board_part(
         let (_, path) = open_libraries
             .iter()
             .find(|(id, _)| *id == address.library_id)?;
-        open_reader(path, &[])
-            .ok()?
-            .get_footprint(address.uuid)
-            .ok()
+        open_reader(path).ok()?.get_footprint(address.uuid).ok()
     };
     let board_footprint = signex_library::part_footprint::resolve_part_footprint(
         &row,
@@ -107,7 +107,7 @@ pub fn resolve_library_footprint(
         .find(|(id, _)| *id == address.library_id)
         .ok_or_else(|| format!("its library {} is not open", address.library_id))?;
     let adapter =
-        open_reader(path, &[]).map_err(|e| format!("could not open {}: {e}", path.display()))?;
+        open_reader(path).map_err(|e| format!("could not open {}: {e}", path.display()))?;
     signex_library::part_footprint::resolve_named_footprint(
         address,
         |a, _version| adapter.get_footprint(a.uuid).ok(),
@@ -128,14 +128,15 @@ pub fn resolve_placement_of(
     chosen_footprint: Option<PrimitiveRef>,
     open_libraries: &[(Uuid, PathBuf)],
 ) -> Result<ResolvedPlacement, String> {
-    let adapter = open_reader(library_path, &[])
+    let adapter = open_reader(library_path)
         .map_err(|e| format!("Could not open {}: {e}", library_path.display()))?;
     let library_id = adapter.library_id();
     let row = adapter
         .read_row(table, row_id)
         .map_err(|e| format!("Could not read row {row_id} of table {table}: {e}"))?;
     let reference = chosen.unwrap_or(row.symbol_ref);
-    let symbol = read_symbol(&*adapter, &row, &reference, open_libraries)?;
+    let (symbol, owner) = read_symbol(&*adapter, &row, &reference, open_libraries)?;
+    let pictures = read_pictures(owner.as_deref().unwrap_or(&*adapter), &symbol);
 
     let lib_id = lib_id_of(&reference);
     let is_flag = is_power_flag(&symbol);
@@ -185,7 +186,54 @@ pub fn resolve_placement_of(
         },
         fields: part_fields(&row),
         field_anchors: symbol.field_anchors(),
+        pictures,
     })
+}
+
+/// The pictures of `symbol` (#4367), read through `library`, the adapter
+/// of the library that holds it (ADR-0006, "One IO path"), and checked as a
+/// placed image file is. A picture that cannot be read is carried with why:
+/// the part still places. Update from library reads them the same way.
+pub(crate) fn read_pictures(
+    library: &dyn signex_library::LibraryAdapter,
+    symbol: &signex_library::primitive::Symbol,
+) -> Vec<LibraryPicture> {
+    let mut pictures: Vec<LibraryPicture> = Vec::new();
+    for image in symbol.images() {
+        if pictures
+            .iter()
+            .any(|p| p.file == image.file && p.hash == image.hash)
+        {
+            continue;
+        }
+        pictures.push(LibraryPicture {
+            file: image.file.clone(),
+            hash: image.hash.clone(),
+            read: read_picture(library, &image.file, &image.hash),
+        });
+    }
+    pictures
+}
+
+/// The checked bytes of the picture `file` with content `hash` that
+/// `library` holds.
+pub(crate) fn read_picture(
+    library: &dyn signex_library::LibraryAdapter,
+    file: &str,
+    hash: &str,
+) -> Result<std::sync::Arc<[u8]>, ImageReadError> {
+    use signex_library::adapter::LibraryError;
+
+    let file =
+        signex_types::image_asset::checked_asset_path(file).map_err(ImageReadError::Refused)?;
+    let bytes = library.read_picture(&file).map_err(|error| match error {
+        LibraryError::NotFound(_) => {
+            ImageReadError::Unreadable(signex_output::svg::FILE_NOT_THERE.to_string())
+        }
+        other => ImageReadError::Unreadable(other.to_string()),
+    })?;
+    signex_output::svg::verify_placed_image(&bytes, hash)?;
+    Ok(bytes.into())
 }
 
 /// The footprint name a placement stamps on the symbol, where ERC, the
@@ -244,7 +292,7 @@ pub(crate) fn read_footprint_name(
             .iter()
             .find(|(id, _)| *id == reference.library_id)
             .ok_or_else(|| format!("its library {} is not open", reference.library_id))
-            .and_then(|(_, path)| open_reader(path, &[]).map_err(|e| e.to_string()))
+            .and_then(|(_, path)| open_reader(path).map_err(|e| e.to_string()))
             .and_then(|a| a.get_footprint(reference.uuid).map_err(|e| e.to_string()))
     };
     read.map(|footprint| footprint.name)
@@ -273,15 +321,15 @@ pub fn lib_id_of(reference: &PrimitiveRef) -> String {
     format!("{}:{}", reference.library_id, reference.uuid)
 }
 
-/// Read the symbol `reference` names. It may live in another open library
-/// (the worker gets an id-to-path map); a library that is not open is
-/// reported by name.
+/// Read the symbol `reference` names, with the library that holds it when
+/// that is not the row's own (`own`): another open library (the worker gets
+/// an id-to-path map); a library that is not open is reported by name.
 fn read_symbol(
     own: &dyn signex_library::LibraryAdapter,
     row: &signex_library::ComponentRow,
     reference: &PrimitiveRef,
     open_libraries: &[(Uuid, PathBuf)],
-) -> Result<signex_library::primitive::Symbol, String> {
+) -> Result<(signex_library::primitive::Symbol, Option<OwnerLibrary>), String> {
     if !row.binds_symbol(reference) {
         return Err(format!(
             "{} no longer offers symbol {}.",
@@ -291,6 +339,7 @@ fn read_symbol(
     if reference.library_id == own.library_id() {
         return own
             .get_symbol(reference.uuid)
+            .map(|symbol| (symbol, None))
             .map_err(|e| format!("Could not read the symbol of {}: {e}", row.internal_pn));
     }
     let owner = open_libraries
@@ -303,11 +352,17 @@ fn read_symbol(
                 row.internal_pn, reference.library_id
             )
         })?;
-    open_reader(owner, &[])
-        .map_err(|e| format!("Could not open {}: {e}", owner.display()))?
+    let adapter =
+        open_reader(owner).map_err(|e| format!("Could not open {}: {e}", owner.display()))?;
+    adapter
         .get_symbol(reference.uuid)
+        .map(|symbol| (symbol, Some(adapter)))
         .map_err(|e| format!("Could not read the symbol of {}: {e}", row.internal_pn))
 }
+
+/// The library a row's symbol was read from when it is not the row's own:
+/// its pictures are read through it too.
+type OwnerLibrary = std::sync::Arc<dyn signex_library::LibraryAdapter>;
 
 /// Read the drawing `reference` of a row and convert it for embedding on a
 /// sheet. The switch to an alternate registers this copy next to the
@@ -319,12 +374,12 @@ pub fn resolve_symbol_choice(
     reference: PrimitiveRef,
     open_libraries: &[(Uuid, PathBuf)],
 ) -> Result<ResolvedSymbolChoice, String> {
-    let adapter = open_reader(library_path, &[])
+    let adapter = open_reader(library_path)
         .map_err(|e| format!("Could not open {}: {e}", library_path.display()))?;
     let row = adapter
         .read_row(table, row_id)
         .map_err(|e| format!("Could not read row {row_id} of table {table}: {e}"))?;
-    let symbol = read_symbol(&*adapter, &row, &reference, open_libraries)?;
+    let (symbol, _) = read_symbol(&*adapter, &row, &reference, open_libraries)?;
     let lib_id = lib_id_of(&reference);
     Ok(ResolvedSymbolChoice {
         lib_symbol: symbol.to_lib_symbol(lib_id.clone()),

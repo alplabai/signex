@@ -31,7 +31,7 @@ fn distributor_settings_default_reads_nothing_and_bootstrap_fills_it_in() {
     let settings = &app.library.settings;
     assert_eq!(
         settings.digikey_client_configured,
-        crate::library::settings::digikey_oauth::client_configured()
+        crate::configure::native::digikey_client_configured()
     );
     assert_eq!(
         settings.preferred_order_path,
@@ -56,7 +56,7 @@ fn preview_tab_labels_are_short_and_distinct() {
 
 #[test]
 fn library_set_mount_unmount_is_symmetric() {
-    let mut set = LibrarySet::new();
+    let mut set = signex_library::LibrarySet::new();
     assert!(set.is_empty());
     // Mounting requires a real adapter; testing only the bookkeeping
     // shape here. (Full end-to-end test lives in `commands.rs`.)
@@ -307,8 +307,7 @@ fn refresh_components_keeps_the_caches_when_the_listings_fail() {
     let library_id = Uuid::now_v7();
     let mut state = LibraryState::default();
     state
-        .set
-        .mount(Box::new(FailingListingAdapter::new(library_id)))
+        .mount_stub(&root, Box::new(FailingListingAdapter::new(library_id)))
         .expect("mount stub adapter");
     state
         .open_libraries
@@ -444,9 +443,16 @@ fn summarize_row_carries_the_row_description() {
 fn refresh_snapshot_carries_row_descriptions() {
     let mut row = fixture_row("C1");
     row.description = "100 nF 50 V X7R".into();
+    let library_id = Uuid::now_v7();
     let adapter =
-        crate::library::test_adapters::PricedAdapter::new(Uuid::now_v7()).with_rows(vec![row]);
-    let snapshot = LibrarySnapshot::read(&adapter, Path::new("/tmp/desc.snxlib")).expect("read");
+        crate::library::test_adapters::PricedAdapter::new(library_id).with_rows(vec![row]);
+    let root = std::env::temp_dir().join("desc.snxlib");
+    let mut state = LibraryState::default();
+    state.mount_stub(&root, Box::new(adapter)).expect("mount");
+    let library =
+        crate::test_adapter::library::as_person(|person| state.mounts.access(library_id, person))
+            .expect("open");
+    let snapshot = LibrarySnapshot::read(&library, &root).expect("read");
 
     assert_eq!(snapshot.summaries()[0].description, "100 nF 50 V X7R");
 }

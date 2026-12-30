@@ -190,8 +190,7 @@ fn saving_a_symbol_refreshes_a_preview_that_already_resolved_it() {
     preview.gui.symbol = f
         .app
         .library
-        .set
-        .resolve_symbol(&PrimitiveRef::new(f.library_id, symbol_id))
+        .stored_symbol(&PrimitiveRef::new(f.library_id, symbol_id))
         .unwrap();
     assert_eq!(preview.gui.symbol.as_ref().unwrap().description, "");
     let address = EditorAddress::new(f.library_file.clone(), "R".into(), RowId::from_uuid(row_id));
@@ -274,8 +273,7 @@ fn saving_a_symbol_refreshes_a_preview_bound_across_libraries() {
     preview.gui.symbol = f
         .app
         .library
-        .set
-        .resolve_symbol(&PrimitiveRef::new(other_id, symbol_id))
+        .stored_symbol(&PrimitiveRef::new(other_id, symbol_id))
         .unwrap();
     assert_eq!(preview.gui.symbol.as_ref().unwrap().description, "");
     let address = EditorAddress::new(f.library_file.clone(), "R".into(), RowId::from_uuid(row_id));

@@ -56,7 +56,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BUS_ENTRY),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -66,7 +66,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -76,7 +76,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -130,7 +130,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_PORT),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -140,7 +140,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_OFF_SHEET_CONNECTOR),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -150,7 +150,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_SIGNAL_HARNESS),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -160,7 +160,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_HARNESS_CONNECTOR),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -170,7 +170,58 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_HARNESS_ENTRY),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
+    },
+    // #4418: what the Break Wire, Bus Entry and harness tools do.
+    CommandMetadata {
+        id: "split_wire",
+        category: "modify",
+        label: command_ids::CMD_SPLIT_WIRE,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::SPLIT_WIRE,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "add_bus_entry",
+        category: "place",
+        label: command_ids::CMD_ADD_BUS_ENTRY,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::BUS_ENTRY,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "add_harness_wire",
+        category: "place",
+        label: command_ids::CMD_ADD_HARNESS_WIRE,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::HARNESS_WIRE,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "add_harness_connector",
+        category: "place",
+        label: command_ids::CMD_ADD_HARNESS_CONNECTOR,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::HARNESS_CONNECTOR,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "add_harness_entry",
+        category: "place",
+        label: command_ids::CMD_ADD_HARNESS_ENTRY,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::HARNESS_ENTRY,
         ..CommandMetadata::DEFAULT
     },
     // #2389: Interactive Routing. Each route is one undo step when it ends.
@@ -195,7 +246,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         label: command_ids::CMD_CYCLE_ROUTE_MODE,
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -208,7 +259,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         label: command_ids::CMD_TOGGLE_ROUTE_CLEARANCE,
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -218,7 +269,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         label: command_ids::CMD_TOGGLE_ROUTE_LENGTH_GAUGE,
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -246,7 +297,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         label: command_ids::CMD_CYCLE_ARC_MODE,
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -361,6 +412,19 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: super::operands::REMOVE_LENGTH_GROUP,
+        ..CommandMetadata::DEFAULT
+    },
+    // #4331: pair two mechanical layers of a board, or clear a layer's
+    // pair; one board undo step.
+    CommandMetadata {
+        id: "set_mechanical_pair",
+        category: "pcb",
+        label: command_ids::CMD_SET_MECHANICAL_PAIR,
+        menu_label: None,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::MECHANICAL_PAIR,
         ..CommandMetadata::DEFAULT
     },
     // #2407: the span of vias; the Via panel's From and To rows are its

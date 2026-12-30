@@ -470,7 +470,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   | `MEASURER`, `CAP_HEIGHTS`, `CACHE` | `fonts/measure.rs:14-18` | text measurement caches |
   | `QUEUES`, `TURN` | `fonts/merge_queue.rs:24-25` | the prefs write queue |
   | `PREFS_IO` | `fonts/prefs_file.rs:122` | the prefs file lock |
-  | `JOURNAL_IO` | `crates/signex-app/src/autosave/pending_move.rs:41` | the autosave move journal lock |
+  | `CHANGING` | `crates/signex-io-native/src/recovery_store/records.rs:20` | the lock of the records of owed recovery-copy moves |
   | `STATE` | `crates/signex-app/src/config_root.rs:123` | the config folder |
   | `NEXT_REVISION` | `crates/signex-engine/src/lib.rs:385` | the revision source |
   | `TMP_COUNTER` | `crates/signex-types/src/atomic_io.rs:68` | temp file names |

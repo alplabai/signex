@@ -3,16 +3,16 @@
 //! click commits from it); these place what one commit adds.
 
 use signex_types::corner::CornerRule;
-use signex_types::schematic::{Bus, BusEntry, Point, Wire};
+use signex_types::schematic::Point;
 
 use super::super::super::*;
-
-/// A wire's width in mm (0.0 = the default) and colour (`None` = the theme's).
-type WireStyle = (f64, Option<signex_types::theme::Color>);
-
-/// The style of a wire placed without the Tab form: the project's default
-/// width and the theme's colour. An agent or CLI run always places it (#2326).
-pub(crate) const DEFAULT_WIRE_STYLE: WireStyle = (0.0, None);
+use crate::app::command::RunShown;
+use crate::app::engine_ids::{app_ids, next_app_id};
+use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::state::commands::bus_entries::bus_entry_command;
+use crate::app::state::commands::wires::{
+    DEFAULT_WIRE_STYLE, WireStyle, bus_commands, wire_commands,
+};
 
 /// The style a new wire takes: each override of the wire it starts on wins
 /// over `base` (the Tab form's or the default); a field the start wire does
@@ -22,43 +22,6 @@ fn inherited_style(base: WireStyle, start: Option<WireStyle>) -> WireStyle {
         return base;
     };
     (if width != 0.0 { width } else { base.0 }, color.or(base.1))
-}
-
-/// The commands that place `segments` as wires of `style` (width, colour):
-/// one per segment.
-pub(crate) fn wire_commands(
-    segments: &[(Point, Point)],
-    (stroke_width, color): (f64, Option<signex_types::theme::Color>),
-) -> Vec<signex_engine::Command> {
-    segments
-        .iter()
-        .map(|seg| signex_engine::Command::PlaceWireSegment {
-            wire: Wire {
-                unknown_columns: Default::default(),
-                uuid: uuid::Uuid::now_v7(),
-                start: seg.0,
-                end: seg.1,
-                stroke_width,
-                color,
-                locked: false,
-            },
-        })
-        .collect()
-}
-
-/// [`wire_commands`] for a bus.
-pub(crate) fn bus_commands(segments: &[(Point, Point)]) -> Vec<signex_engine::Command> {
-    segments
-        .iter()
-        .map(|seg| signex_engine::Command::PlaceBus {
-            bus: Bus {
-                uuid: uuid::Uuid::now_v7(),
-                start: seg.0,
-                end: seg.1,
-                ..Bus::default()
-            },
-        })
-        .collect()
 }
 
 impl Signex {
@@ -118,8 +81,8 @@ fn place_wire_at(app: &mut Signex, start: Point, end: Point, rule: CornerRule) -
         app.wire_placement_style(),
         app.interaction_state.wire_start_style,
     );
-    let commands = wire_commands(&segments, style);
-    let changed = !commands.is_empty() && app.apply_engine_commands(commands, false, false);
+    let commands = wire_commands(&segments, style, &mut app_ids());
+    let changed = !commands.is_empty() && row_edit(app, RunShown::PLACED_BATCH, commands);
     (segments.last().map(|s| s.1).unwrap_or(end), changed)
 }
 
@@ -134,8 +97,8 @@ fn place_wire_segment(app: &mut Signex, start: Point, end: Point) -> bool {
         app.wire_style_at(start)
     };
     let style = inherited_style(app.wire_placement_style(), start_style);
-    let commands = wire_commands(&[(start, end)], style);
-    app.apply_engine_commands(commands, false, false)
+    let commands = wire_commands(&[(start, end)], style, &mut app_ids());
+    row_edit(app, RunShown::PLACED_BATCH, commands)
 }
 
 fn wire_style_at(app: &Signex, at: Point) -> Option<WireStyle> {
@@ -156,31 +119,15 @@ fn wire_placement_style(app: &Signex) -> (f64, Option<signex_types::theme::Color
 
 fn place_bus_at(app: &mut Signex, start: Point, end: Point, rule: CornerRule) -> (Point, bool) {
     let segments = rule.legs(start, end);
-    let commands = bus_commands(&segments);
-    let changed = !commands.is_empty() && app.apply_engine_commands(commands, false, false);
+    let commands = bus_commands(&segments, &mut app_ids());
+    let changed = !commands.is_empty() && row_edit(app, RunShown::PLACED_BATCH, commands);
     (segments.last().map(|s| s.1).unwrap_or(end), changed)
 }
 
 fn place_bus_entry_at(app: &mut Signex, at: Point, size: (f64, f64)) -> bool {
-    let position = app
-        .document_state
-        .edit_engine()
-        .and_then(|engine| {
-            signex_types::schematic::snap_to_bus(
-                &engine.document().buses,
-                at,
-                crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm),
-            )
-        })
-        .unwrap_or(at);
-    let bus_entry = BusEntry {
-        uuid: uuid::Uuid::now_v7(),
-        position,
-        size,
-    };
-    app.apply_engine_command(
-        signex_engine::Command::PlaceBusEntry { bus_entry },
-        false,
-        false,
-    )
+    let engine = app.document_state.edit_engine();
+    let buses = engine.map_or(&[][..], |engine| engine.document().buses.as_slice());
+    let reach = crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm);
+    let command = bus_entry_command(next_app_id(), buses, at, size, reach);
+    row_edit(app, RunShown::PLACED, vec![command])
 }

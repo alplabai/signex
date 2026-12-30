@@ -1,7 +1,7 @@
 //! An export that makes several files in one folder: one write under one
 //! grant, reported per file like any other export.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use iced::Task;
 
@@ -65,9 +65,7 @@ impl Signex {
         }
         Task::perform(
             async move {
-                let written = crate::io_ports::worker::run_job(move || target.write(files))
-                    .await
-                    .unwrap_or_else(|why| Err(did_not_finish(&folder, why)));
+                let written = target.write(files).await;
                 outcomes(reports, what, &written)
             },
             |outcomes| outcomes,
@@ -110,14 +108,6 @@ fn write_owed_folder(
 
 fn reported(outcome: ExportWriteOutcome) -> Task<Message> {
     Task::done(Message::Export(ExportMsg::FileWritten(Box::new(outcome))))
-}
-
-fn did_not_finish(folder: &Path, why: String) -> FolderRefusal {
-    FolderRefusal {
-        at: folder.to_path_buf(),
-        why,
-        landed: 0,
-    }
 }
 
 /// What came of each file: the first ones landed, the others were not

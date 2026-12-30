@@ -22,8 +22,8 @@ use super::linked::{
 };
 use super::pour_shape;
 use super::rows::{
-    Look, Section, chip, dropdown, field, labelled, live_checkbox, mm_field, net_row, stack,
-    with_tip,
+    Look, Section, chip, dropdown, field, labelled, live_checkbox, mm_field, net_row,
+    optional_mm_field, stack, with_tip,
 };
 use super::{
     PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField as F, PrimitiveTarget, SP, TS, ZoneFacts,
@@ -206,6 +206,18 @@ fn pour<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelMsg>> {
     );
     s.push(
         common,
+        ids::PCB_PRIM_EDGE_CLEARANCE,
+        labelled(
+            look,
+            ids::PCB_PRIM_EDGE_CLEARANCE,
+            with_unit(
+                optional_mm_field(common, F::EdgeClearance, f.edge_clearance, look),
+                mm(),
+            ),
+        ),
+    );
+    s.push(
+        common,
         ids::PCB_PRIM_MIN_THICKNESS,
         labelled(
             look,
@@ -250,6 +262,25 @@ fn pour<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelMsg>> {
             with_unit(
                 with_tip(look, islands, ids::PCB_PRIM_MIN_ISLAND_AREA),
                 unit(look, ids::PCB_PRIM_UNIT_MM2),
+            ),
+        ),
+    );
+    let necks = prefixed(
+        look,
+        common,
+        F::NeckWidth,
+        f.neck_width,
+        ids::PCB_PRIM_POUR_BELOW,
+    );
+    s.push(
+        common,
+        ids::PCB_PRIM_POUR_REMOVE_NECKS,
+        labelled(
+            look,
+            ids::PCB_PRIM_POUR_REMOVE_NECKS,
+            with_unit(
+                with_tip(look, necks, ids::PCB_PRIM_NECK_WIDTH),
+                unit(look, ids::PCB_PRIM_UNIT_MM),
             ),
         ),
     );
@@ -622,7 +653,9 @@ mod tests {
             min_thickness: Some(0.0),
             priority: Some(0),
             min_island_area: Some(0.0),
+            neck_width: Some(0.0),
             remove_dead_islands: Some(false),
+            edge_clearance: Some(None),
             copper: None,
             shelved,
             corners: Some(signex_types::zone_pour_shape::PourCorners::Sharp),

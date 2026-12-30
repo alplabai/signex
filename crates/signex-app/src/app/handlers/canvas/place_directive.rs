@@ -1,89 +1,22 @@
 //! The directive tools (#2420, #1489): a Net Blanket or Compile Mask is two
 //! corner clicks, a Differential Pair directive one click on a `_P` or `_N`
 //! net, a Net Parameters flag one click on a wire. Every placement and edit
-//! is one `Command` through the gateway, so one undo step. Design note:
+//! is one `Command` the core runs, so one undo step. Design note:
 //! `docs/SCHEMATIC_DIRECTIVES.md`.
 
-use signex_types::schematic::{
-    BlanketBoardPour, BlanketPour, DirectiveDisplay, NetRules, PageOrigin, Point, SchDirective,
-    SchematicSheet,
-};
+use signex_types::schematic::{BlanketBoardPour, PageOrigin, Point, SchDirective};
 
 use super::super::super::*;
 use super::shape_tool::ClickKind;
+use crate::app::command::{Planned, RunShown, run_click};
 use crate::app::engine_ids::next_app_id;
+use crate::app::state::commands::directives::{
+    DIRECTIVE_AS_GIVEN, blanket_directive, compile_mask_directive, diff_pair_directive, is_on_wire,
+    net_parameters_directive, parse_value,
+};
 use crate::canvas::ShapePreviewKind;
 use crate::ignore::IgnoreResult;
 use crate::panels::{BlanketEdit, NetParametersEdit, NetRule, OutlineField};
-
-/// A Net Blanket with id `uuid` over the region `start`..`end`. Each builder
-/// here takes the new directive's id: a click or a command passes one from
-/// the app's id source, a preview the nil id (#4142).
-pub(crate) fn blanket_directive(
-    uuid: uuid::Uuid,
-    start: Point,
-    end: Point,
-    net_class: Option<String>,
-    erc_exclusions: Vec<String>,
-) -> SchDirective {
-    SchDirective::Blanket {
-        uuid,
-        start,
-        end,
-        net_class: net_class.filter(|c| !c.trim().is_empty()),
-        erc_exclusions,
-        track_width: None,
-        pour: BlanketPour::Normal,
-        include_edge_nets: false,
-        board_pour: None,
-        display: DirectiveDisplay::Box,
-    }
-}
-
-/// A Compile Mask over the region `start`..`end`.
-pub(crate) fn compile_mask_directive(uuid: uuid::Uuid, start: Point, end: Point) -> SchDirective {
-    SchDirective::CompileMask { uuid, start, end }
-}
-
-/// A Differential Pair directive at `position`.
-pub(crate) fn diff_pair_directive(uuid: uuid::Uuid, position: Point) -> SchDirective {
-    SchDirective::DiffPair {
-        uuid,
-        position,
-        class: None,
-        display: DirectiveDisplay::Box,
-    }
-}
-
-/// A Net Parameters directive at `position` with nothing set yet.
-pub(crate) fn net_parameters_directive(uuid: uuid::Uuid, position: Point) -> SchDirective {
-    SchDirective::NetParameters {
-        uuid,
-        position,
-        net_class: None,
-        diff_pair_class: None,
-        rules: NetRules::default(),
-        show_on_flag: false,
-        display: DirectiveDisplay::Box,
-    }
-}
-
-/// Why a Net Parameters flag was not placed: it sits on a wire.
-pub(crate) const NET_PARAMETERS_OFF_WIRE: &str =
-    "Net Parameters sit on a wire: click on a wire; nothing was placed";
-
-/// A typed length or current: blank is unset, anything else must be a
-/// finite number not below zero.
-pub(crate) fn parse_value(text: &str) -> Result<Option<f64>, ()> {
-    let text = text.trim();
-    if text.is_empty() {
-        return Ok(None);
-    }
-    match text.parse::<f64>() {
-        Ok(v) if v.is_finite() && v >= 0.0 => Ok(Some(v)),
-        _ => Err(()),
-    }
-}
 
 /// `directive` (a Net Blanket) with `edit` applied; `None` when the edit
 /// does not parse or does not apply. `page` maps a typed Y to the stored Y.
@@ -222,11 +155,6 @@ pub(crate) fn net_parameters_edited(
     Some(out)
 }
 
-/// Whether a Net Parameters flag at `at` sits on a wire of `sheet`.
-pub(crate) fn is_on_wire(sheet: &SchematicSheet, at: Point) -> bool {
-    signex_net::wire_at_point(sheet, &at).is_some()
-}
-
 impl Signex {
     /// One snapped point of the Net Blanket or Compile Mask tool: the first
     /// click anchors a corner (the rubber band follows the cursor), the
@@ -247,13 +175,8 @@ impl Signex {
         net_parameters_click(self, at)
     }
 
-    /// Place a Net Parameters directive, refused off a wire.
-    pub(crate) fn place_net_parameters(&mut self, directive: SchDirective) -> Result<(), String> {
-        place_net_parameters(self, directive)
-    }
-
     /// Place `directive` on the edit target as one undo step, or say why not.
-    pub(crate) fn place_directive(&mut self, directive: SchDirective) -> Result<(), String> {
+    fn place_directive(&mut self, directive: SchDirective) -> Result<(), String> {
         place_directive(self, directive)
     }
 
@@ -291,6 +214,26 @@ impl Signex {
         edit_directive_display(self, id, display)
     }
 
+    /// The colour of directive `id` picked in its Properties (#4358), `None`
+    /// for the theme's: one undo step.
+    pub(crate) fn edit_directive_color(
+        &mut self,
+        id: uuid::Uuid,
+        color: Option<signex_types::theme::Color>,
+    ) {
+        edit_directive_color(self, id, color)
+    }
+
+    /// The way the flag of Net Parameters directive `id` points, picked in
+    /// its Properties (#4358): one undo step.
+    pub(crate) fn edit_directive_direction(
+        &mut self,
+        id: uuid::Uuid,
+        direction: signex_types::schematic::FlagDirection,
+    ) {
+        edit_directive_direction(self, id, direction)
+    }
+
     /// Commit an edited directive: a typed value continues the typing run,
     /// anything else is one step of its own.
     fn commit_directive_edit(&mut self, edited: SchDirective, typing: bool) {
@@ -326,43 +269,35 @@ fn directive_region_point(app: &mut Signex, tool: Tool, p: Point, kind: ClickKin
             } else {
                 compile_mask_directive(next_app_id(), start, p)
             };
-            // The gateway logs a refusal itself.
+            // The run logs a refusal itself.
             app.place_directive(directive)
-                .ignore("the gateway logs a refusal itself");
+                .ignore("the run logs a refusal itself");
         }
     }
 }
 
 fn diff_pair_click(app: &mut Signex, at: Point) {
-    // The gateway logs a refusal itself.
+    // The run logs a refusal itself.
     app.place_directive(diff_pair_directive(next_app_id(), at))
-        .ignore("the gateway logs a refusal itself");
+        .ignore("the run logs a refusal itself");
 }
 
 fn net_parameters_click(app: &mut Signex, at: Point) {
-    let on_wire = app
-        .document_state
-        .edit_engine()
-        .is_some_and(|engine| is_on_wire(engine.document(), at));
-    if !on_wire {
+    if !edit_target_has_wire_at(app, at) {
         let line = signex_i18n::t!(app.ui_state.i18n, signex_i18n::ids::PANELS_NP_OFF_WIRE);
         crate::diagnostics::log_info(line.into_string());
         return;
     }
-    // The gateway logs a refusal itself.
-    app.place_net_parameters(net_parameters_directive(next_app_id(), at))
-        .ignore("the gateway logs a refusal itself");
+    // The run logs a refusal itself.
+    app.place_directive(net_parameters_directive(next_app_id(), at))
+        .ignore("the run logs a refusal itself");
 }
 
-fn place_net_parameters(app: &mut Signex, directive: SchDirective) -> Result<(), String> {
-    let on_wire = app
-        .document_state
+/// Whether a Net Parameters flag at `at` sits on a wire of the edit target.
+fn edit_target_has_wire_at(app: &Signex, at: Point) -> bool {
+    app.document_state
         .edit_engine()
-        .is_some_and(|engine| is_on_wire(engine.document(), directive.anchor()));
-    if !on_wire {
-        return Err(NET_PARAMETERS_OFF_WIRE.to_string());
-    }
-    app.place_directive(directive)
+        .is_some_and(|engine| is_on_wire(engine.document(), at))
 }
 
 fn place_directive(app: &mut Signex, directive: SchDirective) -> Result<(), String> {
@@ -437,13 +372,39 @@ fn edit_directive_display(
     app.commit_directive_edit(edited, false);
 }
 
+fn edit_directive_color(
+    app: &mut Signex,
+    id: uuid::Uuid,
+    color: Option<signex_types::theme::Color>,
+) {
+    edit_directive_look(app, id, |d| d.set_color(color));
+}
+
+fn edit_directive_direction(
+    app: &mut Signex,
+    id: uuid::Uuid,
+    direction: signex_types::schematic::FlagDirection,
+) {
+    edit_directive_look(app, id, |d| d.set_flag_direction(direction));
+}
+
+/// Apply `change` to the look of directive `id` as one undo step; a
+/// directive it leaves unchanged is no edit.
+fn edit_directive_look(app: &mut Signex, id: uuid::Uuid, change: impl FnOnce(&mut SchDirective)) {
+    let Some(mut edited) = app.placed_directive(id) else {
+        return;
+    };
+    change(&mut edited);
+    app.commit_directive_edit(edited, false);
+}
+
 fn commit_directive_edit(app: &mut Signex, edited: SchDirective, typing: bool) {
     if !typing {
         app.end_directive_edit_run();
     }
-    // The gateway logs a refusal itself; an unchanged value is no edit.
+    // The run logs a refusal itself; an unchanged value is no edit.
     app.update_directive(edited)
-        .ignore("the gateway logs a refusal itself; an unchanged value is no edit");
+        .ignore("the run logs a refusal itself; an unchanged value is no edit");
     if !typing {
         app.end_directive_edit_run();
     }
@@ -456,10 +417,14 @@ fn end_directive_edit_run(app: &mut Signex) {
 }
 
 fn commit_directive(app: &mut Signex, command: signex_engine::Command) -> Result<(), String> {
-    let (outcome, refusal) = app.apply_engine_command_reporting(command, true, true);
-    match (outcome, refusal) {
-        (_, Some(reason)) => Err(reason),
-        (crate::app::mutation_gateway::MutationOutcome::Changed, None) => Ok(()),
-        _ => Err("the directive is already as given".to_string()),
+    let planned = Planned {
+        commands: vec![command],
+        kept: (),
+        step: None,
+    };
+    if run_click(app, RunShown::ONE_EDIT, planned)?.changed {
+        Ok(())
+    } else {
+        Err(DIRECTIVE_AS_GIVEN.to_string())
     }
 }

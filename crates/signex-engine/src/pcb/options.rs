@@ -78,9 +78,21 @@ fn check(options: &BoardOptions) -> Result<(), BoardCommandError> {
     for group in &options.length_groups {
         finite(group.target_mm, "group target")?;
         finite(group.tolerance_mm, "group tolerance")?;
+        if let Some(skew) = group.skew_mm {
+            finite(skew, "group skew")?;
+            if skew < 0.0 {
+                return Err(BoardCommandError::Negative {
+                    field: "group skew",
+                });
+            }
+        }
         // Judged on the stored nm: under half a nm is written as 0, which the
-        // file refuses on load.
-        if !mm_as_stored_nm(group.target_mm).is_some_and(|nm| nm > 0) {
+        // file reads as no target, so only a skew-only group (#4365 item 1)
+        // may have it, and then with no tolerance either.
+        let no_target = mm_as_stored_nm(group.target_mm) == Some(0)
+            && mm_as_stored_nm(group.tolerance_mm) == Some(0)
+            && group.skew_mm.is_some();
+        if !no_target && !mm_as_stored_nm(group.target_mm).is_some_and(|nm| nm > 0) {
             return Err(BoardCommandError::NotPositive {
                 field: "group target",
             });

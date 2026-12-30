@@ -23,10 +23,12 @@ define_ids! {
     GERBER_COMPARE_PICK_TITLE = "gerber-compare-pick-title";
     GERBER_COMPARE_FAILED_READ = "gerber-compare-failed-read";
     GERBER_COMPARE_FAILED_PARSE = "gerber-compare-failed-parse";
+    GERBER_COMPARE_FAILED_FONTS = "gerber-compare-failed-fonts";
     GERBER_COMPARE_FAILED_POURS = "gerber-compare-failed-pours";
     GERBER_COMPARE_FAILED_ZONES = "gerber-compare-failed-zones";
     GERBER_COMPARE_FAILED_PADS = "gerber-compare-failed-pads";
     GERBER_COMPARE_FAILED_OPENINGS = "gerber-compare-failed-openings";
+    GERBER_COMPARE_FAILED_UNKNOWN_LAYERS = "gerber-compare-failed-unknown-layers";
     GERBER_COMPARE_STALE = "gerber-compare-stale";
     GERBER_COMPARE_STALE_HIDE = "gerber-compare-stale-hide";
     GERBER_COMPARE_BOARD_ROW = "gerber-compare-board-row";

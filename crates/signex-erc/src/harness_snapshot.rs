@@ -3,7 +3,9 @@
 //! derives. The project's harness definitions travel in the
 //! [`ErcConfig`](crate::ErcConfig).
 
-use signex_net::{HarnessBundle, HarnessLeaf, harness_bundles, harness_segments_touch};
+use signex_net::{
+    HarnessBundle, HarnessEntryJoins, HarnessLeaf, harness_bundles, harness_segments_touch,
+};
 use signex_types::schematic::{HarnessConnector, Point, SchematicSheet};
 
 /// The harness part of an [`ErcContext`](crate::ErcContext).
@@ -15,6 +17,9 @@ pub struct ErcHarness {
     pub segments: Vec<(Point, Point)>,
     /// The sheet's bundles, top-level and nested.
     pub bundles: Vec<HarnessBundle>,
+    /// The nets the harnesses join, as the netlist joins them: same-path
+    /// entries of one bundle and of same-named Global ports (#4374).
+    pub entry_joins: HarnessEntryJoins,
 }
 
 impl ErcHarness {
@@ -29,6 +34,7 @@ impl ErcHarness {
                 .map(|w| (w.start, w.end))
                 .collect(),
             bundles: harness_bundles(sheet),
+            entry_joins: HarnessEntryJoins::of_sheet(sheet),
         }
     }
 

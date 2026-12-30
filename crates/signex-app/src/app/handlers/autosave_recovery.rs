@@ -1,23 +1,28 @@
 //! Recovery of a sidecar an earlier run left behind (#1164, #1185): the check
 //! when a schematic, PCB, symbol or footprint opens, the Restore / Discard prompt, and the startup
-//! sweep. All disk work runs in `spawn_blocking`; the pure decisions are in
-//! `crate::autosave::recovery`.
+//! sweep. The recovery store does the disk work on a worker, asked through
+//! `app/recovery_copies.rs`; the pure decisions are in
+//! `crate::autosave::recovery`, and what a copy means for the open document
+//! is decided by the core operations in `app/state/recovery_landing.rs`.
 
 use signex_i18n::RenderTranslatable;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::SystemTime;
 
 use iced::Task;
 use signex_i18n::{Translatable, ids};
 
-use crate::app::state::ErrorNotice;
+use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::document_kinds::recovery_kinds;
+use crate::app::state::sheet_refs::file_label;
+use crate::app::state::{CopyRead, ErrorNotice, RecoveryAnswer};
 use crate::app::{Message, Signex};
-use crate::autosave::recovery::LoadError;
+use crate::autosave::recovery::{LoadError, Recoverable};
 use crate::autosave::{
     AutosaveMsg, InFlight, RecoveryChecked, RecoveryChoice, RecoveryOffer, RestoreLoaded,
     RestoredDocument, recovery,
 };
+use crate::io_ports::Clock;
 use crate::library::state::EditorAddress;
 
 impl Signex {
@@ -27,6 +32,18 @@ impl Signex {
     /// for it (#1323).
     pub(crate) fn autosave_check_recovery(&mut self, path: &Path) -> Task<Message> {
         autosave_check_recovery(self, path)
+    }
+
+    /// A save of `path` landed; a Save As names the file its document left.
+    /// The recovery copies this run wrote go. A copy an earlier run left of
+    /// the file a Save As replaced is offered as when that file opens;
+    /// otherwise the next autosave of the document would overwrite it.
+    pub(crate) fn autosave_after_landed_save(
+        &mut self,
+        path: &Path,
+        save_as_from: Option<&Path>,
+    ) -> Task<Message> {
+        autosave_after_landed_save(self, path, save_as_from)
     }
 
     /// Look, off the UI thread, for a recovery copy of `path` that differs
@@ -41,8 +58,8 @@ impl Signex {
     /// The recovery check of a Component Preview row (#2141): its copy is
     /// judged against the row as the open editor holds it. An editor that
     /// is gone or already edited has nothing to compare, so the copy stays.
-    fn start_row_recovery_check(&mut self, dir: PathBuf, path: &Path) -> Task<Message> {
-        start_row_recovery_check(self, dir, path)
+    fn start_row_recovery_check(&mut self, path: &Path) -> Task<Message> {
+        start_row_recovery_check(self, path)
     }
 
     /// Start the recovery check of every document opened since the last
@@ -57,7 +74,7 @@ impl Signex {
     /// journalled and its copy stays untouched at the old key, for the next
     /// start to retry. It is not handed to the live state: the recovery check
     /// of a document opened at the new path retries it first
-    /// ([`recovery::reconcile`]), and a move landing later would put the copy
+    /// ([`RecoveryJob::check`]), and a move landing later would put the copy
     /// under a key the session may already write to.
     pub(crate) fn autosave_finish_pending_moves(&mut self) {
         autosave_finish_pending_moves(self)
@@ -67,19 +84,16 @@ impl Signex {
     /// recovery folder. Recovery copies themselves are reconciled when
     /// their document opens, never by age.
     pub(crate) fn autosave_startup_sweep(&mut self) -> Task<Message> {
-        let Some(dir) = self.document_state.autosave.dir().map(Path::to_path_buf) else {
+        if self.document_state.autosave.dir().is_none() {
             return Task::none();
-        };
+        }
         let guard = self.document_state.autosave.track_job();
+        let job = RecoveryJob::tidying(self);
         Task::perform(
             async move {
                 crate::io_ports::worker::run_job(move || {
                     let _guard = guard;
-                    recovery::sweep_stranded_temp_files(
-                        &dir,
-                        SystemTime::now(),
-                        recovery::STRANDED_TEMP_MIN_AGE,
-                    )
+                    job.sweep(recovery::STRANDED_TEMP_MIN_AGE)
                 })
                 .await
                 .map_err(|e| format!("the recovery sweep failed: {e}"))
@@ -100,87 +114,17 @@ impl Signex {
     /// The copy was read: load it into the open document as unsaved edits.
     /// Nothing is written to the real file.
     pub(super) fn restore_loaded(&mut self, loaded: RestoreLoaded) -> Task<Message> {
-        let RestoreLoaded {
-            path,
-            mut offer,
-            result,
-        } = loaded;
-        let current = self.document_state.autosave.finish_restore(&path);
-        if current != path {
-            // Renamed while the copy was read: the copy moves to the new
-            // path, so a read that missed it says nothing about it.
-            offer.path = current.clone();
-            if result.is_err() {
-                let name = file_label(&current);
-                self.document_state.autosave.offer(offer);
-                self.report_recovery_failure(
-                    Translatable::new(ids::NOTICE_RECOVERY_RENAMED_WHILE_READING).arg("name", name),
-                );
-                return Task::none();
-            }
-        }
-        let path = current;
-        let mut restored = match result {
-            Ok(restored) => restored,
-            Err(LoadError::Invalid(reason)) => {
-                // A copy that cannot be parsed protects nothing, and keeping
-                // autosave off for it would leave this session's edits
-                // unprotected: autosave resumes and replaces it. The reason
-                // already says so.
-                self.document_state.autosave.allow_writes(&path);
-                self.report_recovery_failure(crate::app::state::untranslated(reason));
-                return Task::none();
-            }
-            Err(LoadError::Missing(reason)) => {
-                // Nothing left to protect or offer: autosave resumes.
-                self.document_state.autosave.allow_writes(&path);
-                self.report_recovery_failure(
-                    Translatable::new(ids::NOTICE_RECOVERY_COPY_GONE).arg("reason", reason),
-                );
-                return Task::none();
-            }
-            Err(LoadError::Unreadable(reason)) => {
-                // The copy may be intact (a lock, permissions): do not let
-                // autosave replace it. Offer it again and stay paused.
-                self.document_state.autosave.offer(offer);
-                self.report_recovery_failure(
-                    Translatable::new(ids::NOTICE_RECOVERY_COPY_UNREADABLE).arg("reason", reason),
-                );
+        let (path, offer, mut restored) = match self.document_state.recovery_copy_read(loaded) {
+            CopyRead::Fits {
+                path,
+                offer,
+                document,
+            } => (path, offer, document),
+            CopyRead::Refused(text) => {
+                self.report_recovery_failure(text);
                 return Task::none();
             }
         };
-        let is_open = match &restored {
-            RestoredDocument::Schematic(_) => self.document_state.engines.contains_key(&path),
-            RestoredDocument::Symbol(_) => self.document_state.symbol_editors.contains_key(&path),
-            RestoredDocument::Footprint(_) => {
-                self.document_state.footprint_editors.contains_key(&path)
-            }
-            RestoredDocument::Pcb(_) => self.is_open_pcb(&path),
-            RestoredDocument::Project(_) => self.is_loaded_project(&path),
-            RestoredDocument::Row(_) => self.row_draft_at(&path).is_some(),
-        };
-        if !is_open {
-            // Closed while the copy was read; the copy stays for the next open.
-            self.document_state.autosave.allow_writes(&path);
-            self.report_restore_target_closed(&path);
-            return Task::none();
-        }
-        if self.document_state.is_document_dirty(&path)
-            || self.is_dirty_primitive_editor(&path)
-            || self.is_dirty_pcb(&path)
-            || self.is_dirty_row(&path)
-        {
-            // Both versions are worth keeping: the edits live in the open
-            // document, the earlier ones in the copy. Autosave stays off for
-            // this document (the one sidecar is that copy) and the prompt
-            // comes back, so Discard (which resumes autosave) is one click away.
-            self.document_state.autosave.offer(offer);
-            self.report_recovery_failure(
-                Translatable::new(ids::NOTICE_RECOVERY_EDITED_DURING_PROMPT)
-                    .arg("name", file_label(&path)),
-            );
-            return Task::none();
-        }
         // A held document takes no copy (#3076); the prompt comes back. A
         // row lives in its library, so a lease on the library holds it.
         let leased = match &restored {
@@ -192,7 +136,7 @@ impl Signex {
         let needs_tab = !matches!(restored, RestoredDocument::Project(_));
         // A held document is refused before its tab is brought forward.
         if held.is_some() || (needs_tab && !self.activate_tab_for_path(&path)) {
-            self.document_state.autosave.offer(offer);
+            self.document_state.offer_copy_again(offer);
             match held {
                 Some(line) => {
                     self.document_view.error_notice =
@@ -241,11 +185,7 @@ impl Signex {
                 self.restore_row_copy(&path, *row);
             }
         }
-        // The copy is still on disk and now describes the open document:
-        // track it so the next save removes it.
-        self.document_state.autosave.adopt_on_disk(&path);
-        // The document now holds the copy, so autosave may write again.
-        self.document_state.autosave.allow_writes(&path);
+        self.document_state.recovery_copy_restored(&path);
         Task::none()
     }
 }
@@ -255,30 +195,47 @@ fn autosave_check_recovery(app: &mut Signex, path: &Path) -> Task<Message> {
     app.start_recovery_check(path)
 }
 
+fn autosave_after_landed_save(
+    app: &mut Signex,
+    path: &Path,
+    save_as_from: Option<&Path>,
+) -> Task<Message> {
+    let own = app.autosave_after_save(path);
+    let Some(from) = save_as_from else {
+        return own;
+    };
+    let removed = Task::batch([own, app.autosave_after_save(from)]);
+    // Closed during the write: the next open of `path` looks.
+    if !app.is_open_document(path) {
+        return removed;
+    }
+    // Autosave is held from here on; the look itself waits for the removals.
+    removed.chain(app.autosave_check_recovery(path))
+}
+
 fn start_recovery_check(app: &mut Signex, path: &Path) -> Task<Message> {
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
+    if app.document_state.autosave.dir().is_none() {
         // Nothing can be on disk without a recovery folder.
         app.document_state.autosave.finish_check(path);
         return Task::none();
-    };
-    if EditorAddress::is_synthetic_tab_path(path) {
-        return app.start_row_recovery_check(dir, path);
     }
-    let guard = app.document_state.autosave.track_job();
+    if EditorAddress::is_synthetic_tab_path(path) {
+        return app.start_row_recovery_check(path);
+    }
     // A move the live state owns into this path finishes on its own.
     let finish_owed = !app.document_state.autosave.move_owed(path);
-    check_task(dir, path.to_path_buf(), finish_owed, guard)
+    check_task(app, path, move |job, path, now| {
+        job.check(path, finish_owed, now)
+    })
 }
 
-fn start_row_recovery_check(app: &mut Signex, dir: PathBuf, path: &Path) -> Task<Message> {
+fn start_row_recovery_check(app: &mut Signex, path: &Path) -> Task<Message> {
     match app.row_baseline_bytes(path) {
-        Some(Ok(baseline)) => {
-            let guard = app.document_state.autosave.track_job();
-            row_check_task(dir, path.to_path_buf(), baseline, guard)
-        }
+        Some(Ok(baseline)) => check_task(app, path, move |job, path, now| {
+            job.check_row(path, baseline, now)
+        }),
         Some(Err(reason)) => {
-            app.document_state.autosave.finish_check(path);
-            app.document_state.autosave.defer(path);
+            app.document_state.keep_unjudged_copy(path);
             app.report_autosave_failure(&format!(
                 "{reason}. The recovery copy of this row was not touched and autosave is \
                      paused for it; close and reopen the row to check the copy again."
@@ -293,101 +250,50 @@ fn start_row_recovery_check(app: &mut Signex, dir: PathBuf, path: &Path) -> Task
 }
 
 fn start_due_recovery_checks(app: &mut Signex) -> Task<Message> {
-    if app.document_state.recovery_check_due.is_empty() {
+    let due = app.document_state.take_due_recovery_checks();
+    if due.is_empty() {
         return Task::none();
     }
-    let due = std::mem::take(&mut app.document_state.recovery_check_due);
     Task::batch(due.iter().map(|path| app.start_recovery_check(path)))
 }
 
 fn autosave_finish_pending_moves(app: &mut Signex) {
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
-        return;
-    };
-    crate::autosave::pending_move::finish_all(&dir);
+    if app.document_state.autosave.dir().is_some() {
+        RecoveryJob::tidying(app).finish_moves();
+    }
 }
 
 fn recovery_checked(app: &mut Signex, checked: RecoveryChecked) -> Task<Message> {
-    let RecoveryChecked { path, result } = checked;
-    // An offer queued below takes over the protection of the copy.
-    app.document_state.autosave.finish_check(&path);
-    match result {
-        Ok(Some(copy)) => {
-            // A parked engine (tab closed while dirty) is still open here.
-            let still_open = app.is_open_document(&path);
-            if still_open {
-                app.document_state
-                    .autosave
-                    .offer(RecoveryOffer::new(path, &copy));
-            }
-        }
-        Ok(None) => {}
-        Err(reason) => {
-            // The copy could not be judged, so it may hold edits nobody
-            // has seen: no autosave write may replace it. Closing the
-            // document drops the pause; reopening it checks again.
-            app.document_state.autosave.defer(&path);
-            app.report_autosave_failure(&format!(
-                "{reason}. The recovery copy was not touched and autosave is paused for \
+    let is_held = app.is_open_document(&checked.path);
+    if let Some(reason) = app.document_state.recovery_check_ended(checked, is_held) {
+        app.report_autosave_failure(&format!(
+            "{reason}. The recovery copy was not touched and autosave is paused for \
                      this document; close and reopen it to check the copy again."
-            ));
-        }
+        ));
     }
     Task::none()
 }
 
 fn recovery_answered(app: &mut Signex, choice: RecoveryChoice) -> Task<Message> {
-    let Some(offer) = app.document_state.autosave.pop_offer() else {
-        return Task::none();
-    };
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
-        return Task::none();
-    };
-    match choice {
-        // Esc: nothing is deleted or loaded; the copy is offered again
-        // the next time the document opens. Until then no autosave may
-        // overwrite it, and a save must not drop it.
-        RecoveryChoice::Later => {
-            app.document_state.autosave.defer(&offer.path);
+    let shown = app.document_state.autosave.current_offer();
+    let is_held = shown.is_some_and(|offer| app.is_open_document(&offer.path));
+    match app.document_state.answer_recovery_offer(choice, is_held) {
+        RecoveryAnswer::Nothing => Task::none(),
+        RecoveryAnswer::Remove { path } => app.start_remove(path),
+        RecoveryAnswer::Read { offer } => {
+            let guard = app.document_state.autosave.track_job();
+            let job = RecoveryJob::checking(app, &offer.path);
+            restore_task(job, offer, guard)
+        }
+        RecoveryAnswer::Refused(text) => {
+            app.report_recovery_failure(text);
             Task::none()
         }
-        RecoveryChoice::Discard => app.start_remove(&dir, offer.path),
-        RecoveryChoice::Restore => {
-            // A project has no tab of its own; every other kind does.
-            if !app.is_loaded_project(&offer.path)
-                && !app.document_state.tabs.iter().any(|t| t.path == offer.path)
-            {
-                // A dirty tab closed meanwhile leaves its engine parked
-                // and still autosaved: keep the copy protected (the
-                // offer blocks writes) and offered for the reopen.
-                if app.is_open_document(&offer.path) {
-                    let name = file_label(&offer.path);
-                    app.document_state.autosave.offer(offer);
-                    app.report_recovery_failure(
-                        Translatable::new(ids::NOTICE_RECOVERY_NEEDS_OPEN).arg("name", name),
-                    );
-                } else {
-                    app.report_restore_target_closed(&offer.path);
-                }
-                return Task::none();
-            }
-            // After a rename the copy may still sit under the old name.
-            if app.document_state.autosave.move_owed(&offer.path) {
-                let name = file_label(&offer.path);
-                app.document_state.autosave.offer(offer);
-                app.report_recovery_failure(
-                    Translatable::new(ids::NOTICE_RECOVERY_STILL_MOVING).arg("name", name),
-                );
-                // Start the move now rather than on the next tick, which
-                // never comes while autosave is off.
-                return app.autosave_flush_moves();
-            }
-            app.document_state.autosave.begin_restore(&offer.path);
-            // The copy is read off-thread; no write may replace it
-            // meanwhile, and none may if the restore is then refused.
-            app.document_state.autosave.defer(&offer.path);
-            let guard = app.document_state.autosave.track_job();
-            restore_task(dir, offer, guard)
+        RecoveryAnswer::StillMoving(text) => {
+            app.report_recovery_failure(text);
+            // Start the move now rather than on the next tick, which never
+            // comes while autosave is off.
+            app.autosave_flush_moves()
         }
     }
 }
@@ -397,10 +303,6 @@ impl Signex {
     /// editor holds `path`.
     fn is_open_document(&self, path: &Path) -> bool {
         is_open_document(self, path)
-    }
-
-    fn report_restore_target_closed(&mut self, path: &Path) {
-        report_restore_target_closed(self, path)
     }
 
     /// A Restore that did not happen: the dialog tells the user, and the
@@ -414,57 +316,31 @@ fn is_open_document(app: &Signex, path: &Path) -> bool {
     recovery_kinds().any(|kind| kind.held_paths(app).iter().any(|held| held == path))
 }
 
-fn report_restore_target_closed(app: &mut Signex, path: &Path) {
-    app.report_recovery_failure(
-        Translatable::new(ids::NOTICE_RECOVERY_TARGET_CLOSED).arg("name", file_label(path)),
-    );
-}
-
 fn report_recovery_failure(app: &mut Signex, text: Translatable) {
     let line = text.render_en_us().replace('\n', " ");
     crate::diagnostics::log_warning(format!("Recovery: {line}"));
     app.document_view.error_notice = Some(ErrorNotice::recovery(text));
 }
 
-fn file_label(path: &Path) -> String {
-    path.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string())
-}
-
-fn check_task(dir: PathBuf, path: PathBuf, finish_owed: bool, guard: InFlight) -> Task<Message> {
-    let target = path.clone();
-    Task::perform(
-        async move {
-            crate::io_ports::worker::run_job(move || {
-                let _guard = guard;
-                recovery::reconcile_with(&dir, &target, SystemTime::now(), finish_owed)
-            })
-            .await
-            .map_err(|e| format!("the recovery check failed: {e}"))
-            .and_then(|result| result)
-        },
-        move |result| {
-            Message::Autosave(AutosaveMsg::RecoveryChecked(RecoveryChecked {
-                path: path.clone(),
-                result,
-            }))
-        },
-    )
-}
-
-fn row_check_task(
-    dir: PathBuf,
-    path: PathBuf,
-    baseline: Vec<u8>,
-    guard: InFlight,
+/// Check the copy of `path` with `check` on a worker, which is handed the
+/// time of the shell's clock there.
+fn check_task(
+    app: &mut Signex,
+    path: &Path,
+    check: impl FnOnce(&RecoveryJob, &Path, SystemTime) -> Result<Option<Recoverable>, String>
+    + Send
+    + 'static,
 ) -> Task<Message> {
+    let guard = app.document_state.autosave.track_job();
+    let job = RecoveryJob::checking(app, path);
+    let clock: Clock = app.ui_state.io.clock;
+    let path = path.to_path_buf();
     let target = path.clone();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
-                recovery::reconcile_snapshot(&dir, &target, &baseline, SystemTime::now())
+                check(&job, &target, SystemTime::from(clock.now()))
             })
             .await
             .map_err(|e| format!("the recovery check failed: {e}"))
@@ -479,14 +355,14 @@ fn row_check_task(
     )
 }
 
-fn restore_task(dir: PathBuf, offer: RecoveryOffer, guard: InFlight) -> Task<Message> {
+fn restore_task(job: RecoveryJob, offer: RecoveryOffer, guard: InFlight) -> Task<Message> {
     let path = offer.path.clone();
     let target = path.clone();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
-                recovery::load_document(&dir, &target)
+                job.load(&target)
             })
             .await
             .map_err(|e| LoadError::Unreadable(format!("the recovery read failed: {e}")))
@@ -504,6 +380,8 @@ fn restore_task(dir: PathBuf, offer: RecoveryOffer, guard: InFlight) -> Task<Mes
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     /// #1208 — a Restore that fails reaches the Messages panel as well as
@@ -537,7 +415,20 @@ mod tests {
     fn a_restore_into_a_missing_tab_is_logged_to_messages() {
         let before = crate::diagnostics::logged_count("closed, so its recovery copy");
         let (mut app, _boot) = Signex::new();
-        app.report_restore_target_closed(Path::new("gone-1208.snxsch"));
+        let path = PathBuf::from("gone-1208.snxsch");
+        let autosave = &mut app.document_state.autosave;
+        autosave.set_dir(Some(PathBuf::from("recovery-1208")));
+        autosave.offer(RecoveryOffer {
+            path,
+            age_secs: 0,
+            older_than_file: false,
+            saved_age_secs: Some(0),
+            checked_at: SystemTime::UNIX_EPOCH,
+        });
+
+        let _task = app.recovery_answered(RecoveryChoice::Restore);
+
+        assert!(app.document_view.error_notice.is_some());
         assert_eq!(
             crate::diagnostics::logged_count("closed, so its recovery copy"),
             before + 1

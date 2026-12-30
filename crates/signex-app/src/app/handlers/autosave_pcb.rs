@@ -15,12 +15,6 @@ use crate::autosave::DocStamp;
 use signex_types::pcb::PcbBoard;
 
 impl Signex {
-    /// Is a PCB open on `path`: a tab, or a board parked when its dirty tab
-    /// closed (#2149)?
-    pub(super) fn is_open_pcb(&self, path: &Path) -> bool {
-        is_open_pcb(self, path)
-    }
-
     pub(in crate::app) fn open_pcb_paths(&self) -> Vec<PathBuf> {
         open_pcb_paths(self)
     }
@@ -45,10 +39,9 @@ impl Signex {
 
     pub(in crate::app) fn autosave_pcb_snapshot_task(
         &mut self,
-        dir: &Path,
         path: &Path,
     ) -> Option<Task<Message>> {
-        autosave_pcb_snapshot_task(self, dir, path)
+        autosave_pcb_snapshot_task(self, path)
     }
 
     /// Restore a PCB copy into the open tab as unsaved edits. Nothing is
@@ -56,10 +49,6 @@ impl Signex {
     pub(super) fn restore_pcb_copy(&mut self, path: &Path, board: PcbBoard) -> bool {
         restore_pcb_copy(self, path, board)
     }
-}
-
-fn is_open_pcb(app: &Signex, path: &Path) -> bool {
-    app.document_state.holds_pcb(path)
 }
 
 fn open_pcb_paths(app: &Signex) -> Vec<PathBuf> {
@@ -92,7 +81,7 @@ fn pcb_autosave_bytes(app: &Signex, path: &Path) -> Option<Result<Vec<u8>, Strin
     )
 }
 
-fn autosave_pcb_snapshot_task(app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
+fn autosave_pcb_snapshot_task(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
     // Every change of the board moves its engine's revision, and a new
     // engine for the path never repeats one (`state/pcb_revision.rs`).
     // A new document id moves none; its repair marks the copy due.
@@ -104,7 +93,7 @@ fn autosave_pcb_snapshot_task(app: &mut Signex, dir: &Path, path: &Path) -> Opti
     }
     let bytes = app.pcb_autosave_bytes(path)?;
     let bytes = app.autosave_encoded(path, bytes)?;
-    app.autosave_write_task(dir, path, stamp, bytes)
+    app.autosave_write_task(path, stamp, bytes)
 }
 
 fn restore_pcb_copy(app: &mut Signex, path: &Path, board: PcbBoard) -> bool {

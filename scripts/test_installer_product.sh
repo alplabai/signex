@@ -29,8 +29,8 @@ other() { env PRODUCT_NAME="My Board Tool" PRODUCT_BIN=my-board PRODUCT_ID=com.e
 export -f build
 export ROOT
 
-build >/dev/null
-other bash -c build >/dev/null
+TEXTCONV_PATH=stand-in build >/dev/null
+TEXTCONV_PATH=stand-in other bash -c build >/dev/null
 dpkg-deb -x signex_1.2.3_amd64.deb signex
 dpkg-deb -x my-board_1.2.3_amd64.deb my-board
 
@@ -44,6 +44,9 @@ check "the package has the product's name" \
 check "the command leads to the binary" \
   test "$(readlink my-board/usr/bin/my-board)" = /opt/my-board/bin/my-board
 check "the binary is there" test -x my-board/opt/my-board/bin/my-board
+check "Signex ships the footprint diff program" test -x signex/usr/bin/signex-textconv
+check "the footprint diff program is beside the product's binary" \
+  test -x my-board/opt/my-board/bin/signex-textconv
 check "the menu shows the product's name" \
   grep -qx 'Name=My Board Tool' my-board/usr/share/applications/my-board.desktop
 

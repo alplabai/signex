@@ -53,7 +53,7 @@ fn cut_writes_the_fragment_too_and_removes_the_selection() {
 fn a_paste_request_asks_the_system_clipboard() {
     let (mut app, _text) = app_with_copied_parts();
     // Keep reads no project numbers first, so the clipboard read comes first.
-    app.ui_state.paste_designators = PasteDesignators::Keep;
+    app.document_state.settings.paste_designators = PasteDesignators::Keep;
     let task = app.update(Message::Edit(EditMsg::Paste));
     assert!(reads_clipboard(task));
     // Mockup row 155: Smart Paste in a window offers Next free in its dialog, so it
@@ -69,7 +69,7 @@ fn a_paste_request_asks_the_system_clipboard() {
 #[test]
 fn paste_array_reads_the_numbers_first_when_the_preference_is_next_free() {
     let (mut app, _text) = app_with_copied_parts();
-    app.ui_state.paste_designators = PasteDesignators::NextFree;
+    app.document_state.settings.paste_designators = PasteDesignators::NextFree;
     let seeding = app.update(Message::Edit(EditMsg::PasteArrayRequested));
     let seeded = crate::library_place_symbol::run(seeding)
         .into_iter()
@@ -129,7 +129,7 @@ fn text_that_is_not_a_fragment_falls_back_to_the_in_app_copy() {
 fn the_system_clipboard_wins_over_an_older_in_app_copy() {
     let (mut app, _text) = app_with_copied_parts();
     // Keep shows which copy was pasted: Keep unless taken would renumber both.
-    app.ui_state.paste_designators = PasteDesignators::Keep;
+    app.document_state.settings.paste_designators = PasteDesignators::Keep;
     select(&mut app, &[("R1", 1)], false);
     let newer = written_text(app.update(Message::Edit(EditMsg::Copy))).unwrap();
     // The window's own copy is then replaced by what the clipboard now holds.
@@ -142,7 +142,7 @@ fn the_system_clipboard_wins_over_an_older_in_app_copy() {
 
 fn paste_with_mode(mode: PasteDesignators) -> Vec<String> {
     let (mut app, _text) = app_with_copied_parts();
-    app.ui_state.paste_designators = mode;
+    app.document_state.settings.paste_designators = mode;
     paste(&mut app);
     click(&mut app, (80.0, 80.0));
     pasted_references(&app)
@@ -176,12 +176,12 @@ fn smart_paste_and_duplicate_follow_the_preference() {
         (PasteDesignators::NextFree, ["R4", "U2", "U2"]),
     ] {
         let (mut app, _text) = app_with_copied_parts();
-        app.ui_state.paste_designators = mode;
+        app.document_state.settings.paste_designators = mode;
         smart_paste(&mut app);
         assert_eq!(pasted_references(&app), expected, "smart paste, {mode:?}");
 
         let (mut app, _text) = app_with_copied_parts();
-        app.ui_state.paste_designators = mode;
+        app.document_state.settings.paste_designators = mode;
         send_and_settle(&mut app, EditMsg::Duplicate, PasteIntent::Duplicate);
         assert_eq!(pasted_references(&app), expected, "duplicate, {mode:?}");
     }
@@ -199,7 +199,7 @@ fn smart_paste_and_duplicate_follow_the_preference() {
     ] {
         let (mut app, _text) = app_with_copied_parts();
         // The preference does not decide a dialog paste.
-        app.ui_state.paste_designators = PasteDesignators::Reset;
+        app.document_state.settings.paste_designators = PasteDesignators::Reset;
         smart_paste_dialog(&mut app, |app| {
             let _ = app.update(Message::Edit(EditMsg::SmartPasteDialog(
                 signex_app::smart_paste::SmartPasteMsg::DesignatorsPicked(choice),

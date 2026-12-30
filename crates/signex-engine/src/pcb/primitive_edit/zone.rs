@@ -27,6 +27,10 @@ pub enum ZoneEdit {
     /// A pour's clearance in mm; 0 follows the board's. Other areas are
     /// left as they are.
     Clearance(f64),
+    /// A pour's own board-edge clearance in mm, from 0 (#4380), which takes
+    /// the place of the board's edge rule for it; `None` clears it, so the
+    /// pour follows the rule again. Other areas are left as they are.
+    EdgeClearance(Option<f64>),
     /// A pour's minimum copper width in mm. Other areas are left as they
     /// are.
     MinThickness(f64),
@@ -36,6 +40,10 @@ pub enum ZoneEdit {
     /// The smallest island, in mm², a pour keeps; 0 keeps every island.
     /// Other areas are left as they are.
     MinIslandArea(f64),
+    /// The width, in mm, under which a pour cuts away the copper of its
+    /// fill before islands go (#4371); 0 cuts nothing. Other areas are
+    /// left as they are.
+    NeckWidth(f64),
     /// Whether a pour drops islands touching no copper of its net. Other
     /// areas are left as they are.
     RemoveDeadIslands(bool),
@@ -135,13 +143,21 @@ pub fn apply_zone_edit(
     if let ZoneEdit::Clearance(v)
     | ZoneEdit::MinThickness(v)
     | ZoneEdit::MinIslandArea(v)
+    | ZoneEdit::NeckWidth(v)
     | ZoneEdit::Priority(v)
     | ZoneEdit::CornerSize(v)
     | ZoneEdit::HatchWidth(v)
-    | ZoneEdit::HatchGap(v) = edit
+    | ZoneEdit::HatchGap(v)
+    | ZoneEdit::EdgeClearance(Some(v)) = edit
         && finite(v)? < 0.0
     {
         return Err(PrimitiveEditRefusal::Negative);
+    }
+    // The fill and the check could not hold it and would read 0 (#4380).
+    if let ZoneEdit::EdgeClearance(Some(v)) = edit
+        && pcb_geom::mm_to_nm(v, "zone.edge_clearance").is_err()
+    {
+        return Err(PrimitiveEditRefusal::TooLarge);
     }
     if let ZoneEdit::Priority(v) = edit
         && (v.fract() != 0.0 || v > f64::from(u32::MAX))
@@ -173,9 +189,11 @@ pub fn apply_zone_edit(
                 .unwrap_or_default();
         }
         ZoneEdit::Clearance(_)
+        | ZoneEdit::EdgeClearance(_)
         | ZoneEdit::MinThickness(_)
         | ZoneEdit::Priority(_)
         | ZoneEdit::MinIslandArea(_)
+        | ZoneEdit::NeckWidth(_)
         | ZoneEdit::RemoveDeadIslands(_)
         | ZoneEdit::Shelved(_)
         | ZoneEdit::Unfilled(_)
@@ -189,10 +207,12 @@ pub fn apply_zone_edit(
         | ZoneEdit::ThermalAirGap(_)
             if !zone.is_pour() => {}
         ZoneEdit::Clearance(v) => zone.clearance = v,
+        ZoneEdit::EdgeClearance(v) => zone.edge_clearance = v,
         ZoneEdit::MinThickness(v) => zone.min_thickness = v,
         // Checked above: a whole number from 0 within `u32`.
         ZoneEdit::Priority(v) => zone.priority = v as u32,
         ZoneEdit::MinIslandArea(v) => zone.min_island_area = v,
+        ZoneEdit::NeckWidth(v) => zone.neck_width = v,
         ZoneEdit::RemoveDeadIslands(on) => zone.remove_dead_islands = on,
         ZoneEdit::Shelved(on) => zone.shelved = on,
         // A shelved pour holds no copper already; Unshelve brings it back

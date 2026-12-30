@@ -20,12 +20,12 @@ use super::super::table::{SP, TS, note, page_scroller, problem};
 use super::columns::{
     CARD_MIN, Columns, OWNER_W, STATE_W, UPDATED_W, cards_per_line, columns, table_width,
 };
-use super::links::LinkChoice;
 use super::words::{
     link_words, notice_words, problem_words, result_words, stage_words, state_words,
 };
 use super::{ChecklistMsg, ChecklistTabState, message};
 use crate::app::Message;
+use crate::app::state::queries::project_reads::LinkChoice;
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::kit::{surface, tab_faces};
 use crate::styles::tokens::{muted_text, resolve};

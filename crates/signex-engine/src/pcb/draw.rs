@@ -213,7 +213,9 @@ pub fn new_copper_area(
         clearance: 0.0,
         min_thickness: 0.0,
         min_island_area: 0.0,
+        neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),
@@ -269,7 +271,9 @@ pub fn new_keepout(id: Uuid, outline: Vec<Point>, layer: PcbLayer) -> Option<Zon
         clearance: 0.0,
         min_thickness: 0.0,
         min_island_area: 0.0,
+        neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),
@@ -320,6 +324,8 @@ pub fn new_text(
         font_size: signex_types::pcb::PCB_DEFAULT_TEXT_SIZE_MM,
         rotation: 0.0,
         locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
     })
 }
 
@@ -340,8 +346,9 @@ pub use super::draw_free::{
 };
 
 pub use super::draw_dimension_kinds::{
-    AngularRefusal, EDGE_PICK_REACH_MM, LEADER_PICK_REACH_MM, angular_edge, angular_edges,
-    new_angular_dimension, new_circle_dimension, new_listed_dimension, with_leader_object,
+    AngularRefusal, EDGE_PICK_REACH_MM, LEADER_PICK_REACH_MM, angular_dimension_between,
+    angular_edge, angular_edges, circle_dimension_on, new_angular_dimension, new_circle_dimension,
+    new_listed_dimension, with_leader_object,
 };
 
 /// Whether the polygon encloses any area, in integer nm (exact): false for

@@ -908,6 +908,13 @@ fn run_in_window(
         .remove(&window_id)
         .unwrap_or_default();
     std::mem::swap(&mut app.document_view.history, &mut swapped_history);
+    // The main window's project, read before its sheet leaves `active_path`
+    // (an outer window's action already set it).
+    let saved_main_project = app.interaction_state.main_window_project;
+    if app.interaction_state.acting_window.is_none() {
+        let shown = app.document_state.active_document_project();
+        app.interaction_state.main_window_project = shown.map(|p| p.id);
+    }
     let saved_active_path = app.document_state.active_path.take();
     let revision_before = app
         .document_state
@@ -930,6 +937,7 @@ fn run_in_window(
         handler(app)
     }));
     app.interaction_state.acting_window = saved_acting;
+    app.interaction_state.main_window_project = saved_main_project;
     std::mem::swap(&mut app.document_view.panel_ctx, &mut swapped_ctx);
     std::mem::swap(&mut app.document_view.history, &mut swapped_history);
     // The handler may have closed the window (Close Document): its

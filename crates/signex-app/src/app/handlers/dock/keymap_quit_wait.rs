@@ -54,16 +54,17 @@ impl Signex {
     }
 
     /// The keymap write a quit waited for saved
-    /// (`PreferencesMsg::KeymapWriteSavedAtQuit`): the quit goes on. Once
-    /// the main window has closed, the quit's last round exits on its own.
+    /// (`PreferencesMsg::KeymapWriteSavedAtQuit`), or its wait for the
+    /// project commits is over (#4291): the quit goes on. Once the main
+    /// window has closed, the quit's last round exits on its own.
     ///
     /// The main window stayed usable during the wait: an edit made then
     /// opens the Exit confirm again instead of being lost (#3991). Work
     /// unchanged since the wait started is not asked about again, so a
     /// Discard All does not loop. As any quit, it first commits typed values
     /// and is held (the pending system quit cancelled) while a path op runs.
-    pub(crate) fn resume_quit_after_keymap_write(&mut self) -> Task<Message> {
-        resume_quit_after_keymap_write(self)
+    pub(crate) fn resume_quit_after_wait(&mut self) -> Task<Message> {
+        resume_quit_after_wait(self)
     }
 
     /// Whether unsaved work changed since quit's wait started; the mark
@@ -101,7 +102,7 @@ fn wait_for_keymap_write_before_quit(app: &mut Signex) -> Option<Task<Message>> 
     Some(wait_for_keymap_write_or_ask(ended, KEYMAP_WRITE_QUIT_LIMIT))
 }
 
-fn resume_quit_after_keymap_write(app: &mut Signex) -> Task<Message> {
+fn resume_quit_after_wait(app: &mut Signex) -> Task<Message> {
     if !app.ui_state.main_window_opened {
         app.ui_state.quit_wait_unsaved = None;
         return Task::none();
@@ -115,7 +116,14 @@ fn resume_quit_after_keymap_write(app: &mut Signex) -> Task<Message> {
     if app.edited_during_quit_wait() {
         return app.handle_app_quit_requested();
     }
-    app.close_main_window_now()
+    // A timing draft its sheet refused in the wait asks, as in any quit.
+    if app.ask_before_quitting_with_held_drafts() {
+        return Signex::decline_quit();
+    }
+    // What is still unsaved was discarded: a recovery copy the autosave
+    // wrote of it in the wait goes too.
+    let cleanup = app.autosave_discard_all();
+    cleanup.chain(app.close_main_window_now())
 }
 
 fn edited_during_quit_wait(app: &mut Signex) -> bool {

@@ -151,6 +151,8 @@ fn net_parameters_with_a_directive_display_write_1_11() {
         rules: NetRules::default(),
         show_on_flag: false,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     };
     directive.set_display(DirectiveDisplay::Tag);
     sheet.directives = vec![directive];

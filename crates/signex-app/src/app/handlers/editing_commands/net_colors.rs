@@ -3,7 +3,10 @@
 //! the sheet's undo timeline, its depth limit and its save point.
 
 use super::super::super::*;
+use super::run_one_edit;
+use crate::app::command::{Planned, RunShown, run_click};
 use crate::app::mutation_gateway::MutationOutcome;
+use crate::app::state::commands::net_colors::{has_painted_element, net_colors_with};
 use signex_types::theme::Color;
 
 /// What [`Signex::clear_net_colors`] did.
@@ -29,20 +32,18 @@ impl Signex {
         let Some(engine) = self.document_state.active_engine() else {
             return (MutationOutcome::Failed, None);
         };
-        let mut colors = engine.document().net_colors.clone();
-        for id in elements {
-            if color.a == 0 {
-                colors.remove(id);
-            } else {
-                colors.insert(*id, color);
-            }
-        }
+        let colors = net_colors_with(engine.document(), elements, color);
         self.end_parameter_edit_runs();
-        self.apply_engine_command_reporting(
-            signex_engine::Command::SetNetColors { colors },
-            false,
-            false,
-        )
+        let planned = Planned {
+            commands: vec![signex_engine::Command::SetNetColors { colors }],
+            kept: (),
+            step: None,
+        };
+        match run_click(self, RunShown::PLACED, planned) {
+            Ok(landed) if landed.changed => (MutationOutcome::Changed, None),
+            Ok(_) => (MutationOutcome::Unchanged, None),
+            Err(reason) => (MutationOutcome::Failed, Some(reason)),
+        }
     }
 
     /// The Active Bar's "Clear All Net Colors", the command of the same id
@@ -109,7 +110,7 @@ impl Signex {
                 let command = signex_engine::Command::SetNetColors {
                     colors: Default::default(),
                 };
-                cleared.sheets += usize::from(self.apply_engine_command(command, false, false));
+                cleared.sheets += usize::from(run_one_edit(self, RunShown::PLACED, command));
             } else {
                 cleared.sheets += usize::from(self.clear_colors_of_parked_sheet(&path));
             }
@@ -161,15 +162,4 @@ impl Signex {
             }
         }
     }
-}
-
-/// Does the sheet hold a colour for a wire or junction it has? (A colour kept
-/// for a deleted element is not on screen, so clearing it is no visible edit.)
-fn has_painted_element(sheet: &signex_types::schematic::SchematicSheet) -> bool {
-    sheet
-        .wires
-        .iter()
-        .map(|w| w.uuid)
-        .chain(sheet.junctions.iter().map(|j| j.uuid))
-        .any(|id| sheet.net_colors.contains_key(&id))
 }

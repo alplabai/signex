@@ -22,7 +22,7 @@
 use std::future::Future;
 
 use serde_json::json;
-use signex_app::library::http_transport::ReqwestTransport;
+use signex_io_native::ReqwestTransport;
 use signex_library::SharedTransport;
 use signex_library::distributor::DistributorAdapter;
 use signex_library::distributors::mouser::MouserAdapter;

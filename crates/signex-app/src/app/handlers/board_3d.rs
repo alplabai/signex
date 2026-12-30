@@ -342,7 +342,48 @@ fn board_3d_scene(app: &Signex) -> Option<BuiltScene> {
     let path = session.board_path.as_path();
     let engine = app.document_state.board_engine(path)?;
     let view = app.pcb_layer_view(path);
+    // The pours keep the edge gaps update worked out (#4382): a frame
+    // compiles no rules.
     Some(session.scene(engine.board(), engine.revision(), &view, board_3d_colors()))
+}
+
+impl Signex {
+    /// Work out again the pour edge gaps the 3D view fills with (#4382),
+    /// when the board's revision, its project's DRC rules, this machine's
+    /// rules or the project's net classes changed since they were worked out,
+    /// or the view has none yet. Run from `update` after each message: the
+    /// inputs are compared in place, and the rules compiled only on a change.
+    pub(crate) fn sync_board_3d_edge_gaps(&mut self) {
+        sync_board_3d_edge_gaps(self)
+    }
+}
+
+fn sync_board_3d_edge_gaps(app: &mut Signex) {
+    let Some(session) = app.interaction_state.board_3d.as_ref() else {
+        return;
+    };
+    let path = session.board_path.clone();
+    let Some(engine) = app.document_state.board_engine(&path) else {
+        return;
+    };
+    let revision = engine.revision();
+    let project = app.document_state.board_project(&path, None);
+    let stored = project.and_then(|p| p.data.rules.as_ref()).map(|r| &r.drc);
+    let classes = project.map_or(&[][..], |p| p.data.net_classes.as_slice());
+    let machine = &app.document_state.machine_rules.drc;
+    if !session.edge_gaps_stale(revision, stored, machine, classes) {
+        return;
+    }
+    let inputs = crate::app::state::GapInputs {
+        revision,
+        project: stored.cloned(),
+        machine: machine.clone(),
+        net_classes: classes.to_vec(),
+    };
+    let gaps = app.board_pour_edge_gaps(&path, engine.board());
+    if let Some(session) = app.interaction_state.board_3d.as_mut() {
+        session.keep_edge_gaps(gaps, inputs);
+    }
 }
 
 fn fit_board_3d(app: &mut Signex) -> bool {
@@ -363,6 +404,8 @@ fn enter_board_3d(app: &mut Signex) -> Task<Message> {
         return Task::none();
     }
     app.interaction_state.board_3d = Some(Board3dSession::open(&path));
+    // The first fit frames the scene with its edge gaps (#4382).
+    app.sync_board_3d_edge_gaps();
     app.fit_board_3d();
     app.read_board_3d_models(path)
 }

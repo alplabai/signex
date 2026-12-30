@@ -69,18 +69,37 @@ pub fn pour_not_filled(pour: &str, reason: &str) -> Translatable {
         .arg("reason", reason)
 }
 
+/// Member `net` of length group `group` whose via barrels could not be
+/// measured (#4381 review): its length was not checked.
+pub fn length_not_measured(group: &str, net: &str) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_LENGTH_NOT_MEASURED)
+        .arg("group", group)
+        .arg("net", net)
+}
+
+/// The tail of Run DRC's summary line naming the `count` length-group
+/// members whose length was not measured (#4381 review).
+pub fn summary_lengths_not_measured(count: usize) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_SUMMARY_LENGTHS_NOT_MEASURED).arg("count", count)
+}
+
 /// A pad whose shape cannot be built, so its copper was not checked
 /// (#4288); `pad` is the pad as `unbuildable_pad_item` names it.
 pub fn pad_not_checked(pad: Translatable) -> Translatable {
     Translatable::new(ids::DRC_NOTE_PAD_UNBUILDABLE).arg("pad", pad)
 }
 
-/// `count` filled board drawings on `layer` (its on-disk name) whose area
-/// was not checked (#4324). The count is text, no digit grouping.
-pub fn filled_drawing_not_checked(count: usize, layer: &str) -> Translatable {
-    Translatable::new(ids::DRC_NOTE_FILLED_DRAWING_NOT_CHECKED)
-        .arg("count", count.to_string())
-        .arg("layer", layer)
+/// A mask or paste opening that cannot be built (#4335), which the
+/// fabrication outputs refuse; `opening` is the opening as
+/// `unbuildable_opening_item` names it.
+pub fn opening_not_built(opening: Translatable) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_OPENING_UNBUILDABLE).arg("opening", opening)
+}
+
+/// `count` TrueType board strings whose glyphs were not worked out
+/// (#4383). The count is text, no digit grouping.
+pub fn strings_not_checked(count: usize) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_STRINGS_NOT_CHECKED).arg("count", count.to_string())
 }
 
 /// The footprint `designator` still has the stock land `land` as it was

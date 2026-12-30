@@ -162,7 +162,7 @@ pub fn build() -> Builder {
         b.track("GND", TOP, POWER, &[pad, via]);
         b.via("GND", via, 0.8, 0.4);
     }
-    b.zone("GND", BOTTOM, rect(0.5, 0.5, 35.5, 19.5), Vec::new(), 0);
+    b.pour("GND", BOTTOM, rect(0.5, 0.5, 35.5, 19.5), 0);
 
     b.board_text("LDO 3V3", p(18.0, 17.5), "TopSilkscreen", 1.2, 0.0);
     b.board_text("5V IN", p(3.5, 3.5), "TopSilkscreen", 1.0, 0.0);

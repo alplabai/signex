@@ -20,15 +20,28 @@ use signex_app::autosave::AutosaveMsg;
 use signex_app::config_root::{
     ConfigRootOverrideError, config_root, default_config_root, set_config_root_override,
 };
-use signex_app::configure::native::{native_project_lease, project_key};
-use signex_app::library::pricing::resolve_client;
-use signex_app::library::settings::digikey_oauth;
+use signex_app::configure::native::{
+    credential_vault, distributors, headless_ports, native_project_lease, project_key,
+};
+use signex_app::io_ports::Opener;
 use signex_app::menu_bar::MenuMessage;
 use signex_app::task_driver::TaskDriver;
-use signex_io::{ProjectHolder, answer_inline};
-use signex_library::{ClientUnavailable, DistributorSource};
+use signex_io::{ProjectHolder, StoreKey, answer_inline};
+use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
+use signex_library::library_file::{FORMAT_TOKEN, LibrarySection, SnxlibManifest};
+use signex_library::manufacturer::DistributorListing;
+use signex_library::ports::conformance::{row, scope_of};
+use signex_library::ports::{
+    CredentialChange, CredentialName, DistributorAnswer, DistributorOutcome, DistributorRequest,
+    RowsToRefresh, Secret,
+};
+use signex_library::{
+    ComponentRow, DistributorSource, LibraryAdapter, LibraryMode, UsersConfig, WorkflowConfig,
+};
 
 const PROBE_ENV: &str = "SIGNEX_CONFIG_ROOT_PROBE";
+/// Set for every probe, so a DigiKey connect gets as far as the keyring.
+const DIGIKEY_CLIENT_ID_ENV: &str = "SIGNEX_DIGIKEY_CLIENT_ID";
 /// The old paste default the migration rewrites, and autosave on.
 const OLD_PASTE_PREFS: &str = r#"{"paste_designators":"Keep","autosave_enabled":true}"#;
 
@@ -41,6 +54,7 @@ fn run_probe(scenario: &str) {
             "--test-threads=1",
         ])
         .env(PROBE_ENV, scenario)
+        .env(DIGIKEY_CLIENT_ID_ENV, "client-id")
         .output()
         .expect("run the probe");
     // The child ran its probe: one test, not none (#3969).
@@ -68,6 +82,11 @@ fn an_override_is_refused_after_the_first_config_read() {
 }
 
 #[test]
+fn an_override_is_taken_after_a_headless_runs_ports_are_built() {
+    run_probe("ports_first");
+}
+
+#[test]
 fn probe() {
     let Ok(scenario) = std::env::var(PROBE_ENV) else {
         return;
@@ -75,6 +94,7 @@ fn probe() {
     match scenario.as_str() {
         "untouched" => untouched(),
         "late" => late(),
+        "ports_first" => ports_first(),
         other => panic!("unknown scenario {other}"),
     }
 }
@@ -217,40 +237,92 @@ fn assert_every_resolver_under(root: &Path) {
 /// The OS keyring is the user's real credential store: under an override a
 /// distributor that keeps its credentials there is not configured.
 fn assert_credentials_unused() {
-    for (name, source) in [
-        ("Mouser", DistributorSource::Mouser),
-        ("DigiKey", DistributorSource::DigiKey),
-    ] {
-        match resolve_client(name, &[source]) {
-            Err(ClientUnavailable::NotConfigured(reason)) => {
-                assert!(reason.contains("keyring"), "{name}: {reason}")
-            }
-            Err(other) => panic!("{name}: the keyring was consulted: {other:?}"),
-            Ok(_) => panic!("{name}: a client was built from the keyring"),
-        }
-    }
-    // Pre-cancelled: without the refusal the flow stops as Cancelled.
-    let cancel = digikey_oauth::CancelHandle::new();
-    cancel.cancel();
-    let connect = digikey_oauth::run_blocking(
-        "client-id".into(),
-        "client-secret".into(),
-        "http://127.0.0.1:9/authorize".into(),
-        "http://127.0.0.1:9/token".into(),
-        cancel,
-        None,
+    assert_no_price_is_asked_with_a_stored_key();
+    let nowhere = StoreKey::root("/no-library").expect("a key");
+    // The browser is refused too: without the keyring's refusal the flow
+    // stops at the browser, with another reason.
+    let connect = ask_distributors(
+        &nowhere,
+        DistributorRequest::SignIn {
+            source: DistributorSource::DigiKey,
+            cancel: Default::default(),
+        },
     );
     assert!(
-        matches!(&connect, digikey_oauth::Outcome::Failed { reason } if reason.contains("keyring")),
+        matches!(&connect, Err(reason) if reason.contains("keyring")),
         "DigiKey connect must not reach the keyring: {connect:?}"
     );
-    let removed = digikey_oauth::remove_stored_token();
-    assert!(
-        removed
-            .as_ref()
-            .is_err_and(|reason| reason.contains("keyring")),
-        "DigiKey token removal must not reach the keyring: {removed:?}"
+    let vault = credential_vault();
+    for change in [
+        CredentialChange::Forget(CredentialName::DigiKeySignIn),
+        CredentialChange::Keep {
+            name: CredentialName::MouserKey,
+            secret: Secret::new("key".into()),
+        },
+    ] {
+        let named = format!("{change:?}");
+        let changed = answer_inline(|reply| vault.change(&scope_of(&nowhere), change, reply));
+        assert!(
+            matches!(&changed, Ok(Err(reason)) if reason.contains("keyring")),
+            "{named} must not reach the keyring: {changed:?}"
+        );
+    }
+}
+
+fn ask_distributors(library: &StoreKey, request: DistributorRequest) -> DistributorOutcome {
+    let service = distributors(Opener::Refuse);
+    answer_inline(|reply| service.run(&scope_of(library), request, reply)).expect("an answer")
+}
+
+fn assert_no_price_is_asked_with_a_stored_key() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let library = library_with_a_part_at_mouser_and_digikey(dir.path());
+    let refreshed = ask_distributors(
+        &library,
+        DistributorRequest::Refresh {
+            library: library.clone(),
+            rows: RowsToRefresh::All,
+            enabled: vec![DistributorSource::Mouser, DistributorSource::DigiKey],
+            cancel: Default::default(),
+        },
     );
+    let Ok(DistributorAnswer::Refreshed { report, .. }) = refreshed else {
+        panic!("the library opens: {refreshed:?}");
+    };
+    assert_eq!((report.store.stored, report.failures.len()), (0, 2));
+    for failure in &report.failures {
+        assert!(failure.detail.contains("keyring"), "{}", failure.message());
+    }
+}
+
+fn library_with_a_part_at_mouser_and_digikey(dir: &Path) -> StoreKey {
+    let file = dir.join("Keys").join("Keys.snxlib");
+    let header = SnxlibManifest {
+        format: FORMAT_TOKEN.into(),
+        library_id: uuid::Uuid::now_v7(),
+        library: LibrarySection {
+            name: "Keys".into(),
+            ..Default::default()
+        },
+        mode: LibraryMode::default(),
+        workflow: WorkflowConfig::default(),
+        users: UsersConfig::default(),
+        classes: Vec::new(),
+    };
+    let options = LibraryInitOptions {
+        enable_git: false,
+        use_lfs: false,
+    };
+    let library = LocalGitAdapter::init(&file, header, options).expect("a library");
+    let part = ComponentRow {
+        supply: vec![
+            DistributorListing::new("Mouser", "M-1"),
+            DistributorListing::new("DigiKey", "D-1"),
+        ],
+        ..row("R-1")
+    };
+    library.insert_row("R", part, "seed").expect("a part");
+    project_key(&file).expect("a key")
 }
 
 fn late() {
@@ -261,6 +333,14 @@ fn late() {
         Err(ConfigRootOverrideError::AfterFirstRead)
     );
     assert_eq!(config_root(), default_config_root(), "no override took");
+}
+
+/// Building the ports reads no config path, so the root may still be named.
+fn ports_first() {
+    let _ports = headless_ports();
+    let root = tempfile::tempdir().expect("override root");
+    assert_eq!(set_config_root_override(root.path().to_path_buf()), Ok(()));
+    assert_eq!(config_root().as_deref(), Some(root.path()));
 }
 
 /// Every config file a run would read or write, so a leak shows as a change.

@@ -12,10 +12,12 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 
+use super::reload_sheet::{FinishedRead, ReadSource};
 use super::save::file_label;
-use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
-use crate::app::state::{ErrorNotice, NoticeAction};
-use crate::app::{FileMsg, Message, Signex, TabKind};
+use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind, read_document};
+use crate::app::state::document_kinds::{FileReader, ReadAs, ReadRefusal};
+use crate::app::state::{DiskReloadEnd, ErrorNotice, NoticeAction};
+use crate::app::{FileMsg, Message, Signex};
 use crate::persist::{ContentHash, DiskDrift};
 
 /// A sheet, board, symbol or footprint file read back from disk for a
@@ -48,35 +50,30 @@ fn is_primitive(kind: RestoreKind) -> bool {
 }
 
 /// Blocking half of a Reload; run it on a worker.
-fn read_for_reload(path: &Path, kind: RestoreKind) -> Result<Box<ReloadedFile>, String> {
-    if is_primitive(kind) {
+fn read_for_reload(path: &Path, reader: &dyn FileReader) -> Result<Box<ReloadedFile>, String> {
+    if is_primitive(reader.reads()) {
         let bytes = std::fs::read(path).map_err(|e| format!("could not be read: {e}"))?;
-        let document = crate::app::restore_job::parse_primitive(kind, &bytes)
-            .map_err(|failure| failure.reason())?;
+        let document = read_document(reader, &bytes, path).map_err(not_reloaded)?;
         return Ok(Box::new(ReloadedFile {
             document,
             hash: ContentHash::of(&bytes),
         }));
     }
     let text = std::fs::read_to_string(path).map_err(|e| format!("could not be read: {e}"))?;
-    let parse_failed = |e: &dyn std::fmt::Display| format!("could not be parsed: {e}");
-    let document = if kind == RestoreKind::Pcb {
-        let parsed = signex_types::format::SnxPcb::parse(&text).map_err(|e| parse_failed(&e))?;
-        RestoreJobDocument::Pcb(Box::new(parsed.board))
-    } else if kind == RestoreKind::BlockDiagram {
-        let read = signex_types::block_diagram::parse_block_diagram(&text)
-            .map_err(|e| parse_failed(&e))?;
-        RestoreJobDocument::BlockDiagram(Box::new(read))
-    } else {
-        let mut parsed =
-            signex_types::format::SnxSchematic::parse(&text).map_err(|e| parse_failed(&e))?;
-        crate::app::project_bodies::hydrate_from_disk(&mut parsed.sheet, path);
-        RestoreJobDocument::Schematic(Box::new(parsed.sheet))
-    };
+    let document = read_document(reader, text.as_bytes(), path).map_err(not_reloaded)?;
     Ok(Box::new(ReloadedFile {
         document,
         hash: ContentHash::of(text.as_bytes()),
     }))
+}
+
+/// Why a Reload could not take the file, after its name.
+fn not_reloaded(refusal: ReadRefusal) -> String {
+    match refusal {
+        ReadRefusal::NotText(e) => format!("could not be read: {e}"),
+        ReadRefusal::Malformed(e) => format!("could not be parsed: {e}"),
+        ReadRefusal::Empty(what) => format!("contains zero {what}"),
+    }
 }
 
 /// The file a Save As dialog result names, if `picked` is one.
@@ -249,21 +246,6 @@ impl Signex {
         start_disk_reload(self, path)
     }
 
-    /// The reloaded document matches disk only when it was installed: a
-    /// failed install leaves the older, possibly edited engine at `path`
-    /// dirty (#1854). Then the conflict state survives untouched: the old
-    /// baseline and the save failure stay, so the next Save still asks.
-    /// Returns whether the reload was applied.
-    pub(crate) fn settle_disk_reload(
-        &mut self,
-        path: &std::path::Path,
-        hash: ContentHash,
-        installed: bool,
-        repaired: bool,
-    ) -> bool {
-        settle_disk_reload(self, path, hash, installed, repaired)
-    }
-
     pub(crate) fn handle_disk_reload_finished(
         &mut self,
         path: PathBuf,
@@ -352,20 +334,8 @@ fn record_disk_baseline(app: &mut Signex, path: &Path, hash: ContentHash) {
 }
 
 fn note_written_baseline(app: &mut Signex, path: &Path, saved: &crate::app::state::CommitBytes) {
-    if !app
-        .document_state
-        .document_saves
-        .is_newest_begun(path, saved.sequence)
-    {
-        return;
-    }
-    app.document_state
-        .document_saves
-        .set_baseline(path.to_path_buf(), ContentHash::of(&saved.bytes));
-    // The write just landed: the file's modified time is now, well
-    // within the day `${ModifiedDate}` shows.
     let now = app.ui_state.io.clock.now().into();
-    app.document_state.times.set_modified(path, now);
+    app.document_state.note_written_version(path, saved, now);
 }
 
 fn record_written_parent_baselines(
@@ -603,10 +573,15 @@ fn handle_disk_conflict_reload(app: &mut Signex) -> Task<Message> {
 
 fn start_disk_reload(app: &mut Signex, path: PathBuf) -> Task<Message> {
     let read_path = path.clone();
-    let kind = reload_kind(&path);
-    // Edits made while the read runs are not in the file being read.
-    let edit_stamp = app.edit_stamp(&path);
-    app.document_state.disk_poll.begin_reload(path.clone());
+    // The reader of the file's kind; the worker cannot look it up.
+    let Some(ReadAs::File(kind)) = ReadAs::of(reload_kind(&path)) else {
+        crate::diagnostics::log_warning(format!(
+            "[reload] {} could not be applied; the document keeps its edits",
+            file_label(&path)
+        ));
+        return Task::none();
+    };
+    let edit_stamp = app.document_state.begin_disk_reload(&path);
     Task::perform(
         async move {
             // ast-grep-ignore: no-raw-blocking-spawn (read_for_reload does file IO itself; census edit rule)
@@ -624,83 +599,61 @@ fn start_disk_reload(app: &mut Signex, path: PathBuf) -> Task<Message> {
     )
 }
 
-fn settle_disk_reload(
-    app: &mut Signex,
-    path: &std::path::Path,
-    hash: ContentHash,
-    installed: bool,
-    repaired: bool,
-) -> bool {
-    if !installed {
-        return false;
-    }
-    app.document_state.mark_document_clean(path);
-    // A repair made while parsing is not in the file: the sheet stays modified.
-    if repaired {
-        app.document_state.mark_document_dirty(path);
-    }
-    app.document_state.document_saves.clear_failure(path);
-    // A symbol or footprint save merges with disk instead of comparing
-    // with a baseline, and the disk poll reads only files that have one.
-    if !is_primitive(reload_kind(path)) {
-        app.record_disk_baseline(path, hash);
-    }
-    true
-}
-
 fn handle_disk_reload_finished(
     app: &mut Signex,
     path: PathBuf,
     edit_stamp: EditStamp,
     result: Result<Box<ReloadedFile>, String>,
 ) -> Task<Message> {
-    app.document_state.disk_poll.end_reload(&path);
     let name = file_label(&path);
-    let reloaded = match result {
-        Ok(reloaded) => reloaded,
-        Err(why) => {
+    let ended = (app.document_state).disk_reload_ended(&path, edit_stamp, result);
+    let (idx, reloaded) = match ended {
+        DiskReloadEnd::Land { index, file } => (index, file),
+        DiskReloadEnd::Unread(why) => {
             crate::diagnostics::log_warning(format!(
                 "[reload] {name} {why}; the document keeps its edits"
             ));
             return Task::none();
         }
-    };
-    let Some(idx) = app.document_state.tabs.iter().position(|tab| {
-        tab.path == path
-            && matches!(
-                tab.kind,
-                TabKind::Schematic
-                    | TabKind::Pcb
-                    | TabKind::BlockDiagram(_)
-                    | TabKind::SymbolEditor(_)
-                    | TabKind::FootprintEditor(_)
-            )
-    }) else {
-        crate::diagnostics::log_warning(format!(
-            "[reload] {name} is no longer open; nothing was reloaded"
-        ));
-        return Task::none();
-    };
-    // Same rule as a History restore: edits made during the read are kept.
-    // The card comes back, so the user chooses again with the new edits.
-    if app.edit_stamp(&path) != edit_stamp {
-        crate::diagnostics::log_warning(format!(
-            "[reload] {name} was edited while it reloaded; the edits were kept, nothing \
-                 was reloaded"
-        ));
-        if app.document_view.card_slot_free() {
-            app.document_view.error_notice =
-                Some(ErrorNotice::disk_changed(path, DiskDrift::Changed));
+        DiskReloadEnd::NotOpen => {
+            crate::diagnostics::log_warning(format!(
+                "[reload] {name} is no longer open; nothing was reloaded"
+            ));
+            return Task::none();
         }
-        return Task::none();
-    }
+        // The card comes back, so the user chooses again with the new edits.
+        DiskReloadEnd::Edited => {
+            crate::diagnostics::log_warning(format!(
+                "[reload] {name} was edited while it reloaded; the edits were kept, nothing \
+                 was reloaded"
+            ));
+            if app.document_view.card_slot_free() {
+                app.document_view.error_notice =
+                    Some(ErrorNotice::disk_changed(path, DiskDrift::Changed));
+            }
+            return Task::none();
+        }
+    };
     let ReloadedFile { document, hash } = *reloaded;
-    let (task, installed, repaired) = app.apply_reloaded_reporting(idx, Ok(document), None, false);
-    if !app.settle_disk_reload(&path, hash, installed, repaired) {
+    let is_sheet = matches!(document, RestoreJobDocument::Schematic(_));
+    let read = FinishedRead {
+        read_from: edit_stamp,
+        source: ReadSource::Disk(hash),
+    };
+    let (task, installed, repaired) = app.apply_reloaded_reporting(idx, Ok(document), read);
+    // The conflict state survives a failed install untouched (#1854): the old
+    // baseline and the save failure stay, so the next Save still asks.
+    if !installed {
         crate::diagnostics::log_warning(format!(
             "[reload] {name} could not be applied; the document keeps its edits"
         ));
         return task;
+    }
+    if !is_sheet {
+        // A symbol or footprint save merges with disk instead of comparing
+        // with a baseline, and the disk poll reads only files that have one.
+        let baseline = (!is_primitive(reload_kind(&path))).then_some(hash);
+        (app.document_state).settle_reloaded_file(&path, baseline, repaired);
     }
     crate::diagnostics::log_info(format!("[reload] Reloaded {name} from disk"));
     app.refresh_panel_ctx();
@@ -739,7 +692,7 @@ mod repair_tests {
         let path = std::path::PathBuf::from("/w/proj/disk_reload_repair.snxsch");
         app.open_schematic_tab(path.clone(), "disk_reload_repair".into(), repaired_sheet());
         app.document_state.mark_document_clean(&path);
-        let stamp = app.edit_stamp(&path);
+        let stamp = app.document_state.edit_stamp(&path);
         let reloaded = ReloadedFile {
             document: RestoreJobDocument::Schematic(Box::new(repaired_sheet())),
             hash: crate::persist::ContentHash::of(b""),
@@ -775,7 +728,7 @@ pcb_id = \"00000000-0000-0000-0000-000000000009\"
         let path = std::path::PathBuf::from("/w/proj/disk_reload_repair.snxpcb");
         app.open_pcb_tab(path.clone(), "disk_reload_repair".into(), repaired_board());
         app.document_state.mark_document_clean(&path);
-        let stamp = app.edit_stamp(&path);
+        let stamp = app.document_state.edit_stamp(&path);
         let reloaded = ReloadedFile {
             document: RestoreJobDocument::Pcb(Box::new(repaired_board())),
             hash: crate::persist::ContentHash::of(b""),

@@ -270,7 +270,7 @@ fn scale_bench() {
 
     // Cold: nothing of this library is in memory. `prepare_mount` is the
     // off-thread half (adapter open, tables read), `mount_prepared` the
-    // `LibrarySet` mount, `sync_view_caches` the first panel list.
+    // mount on the state, `sync_view_caches` the first panel list.
     let t0 = Instant::now();
     let prepared = prepare_mount(&snxlib).expect("prepare_mount");
     let prepare = t0.elapsed();

@@ -10,7 +10,8 @@
 use std::path::Path;
 
 use super::super::super::*;
-use crate::app::command::PlacedRefusal;
+use super::row_edit::row_edit;
+use crate::app::command::{PlacedRefusal, RunShown};
 use crate::app::rail_rename::RailRename;
 use crate::panels::{NoteDraft, PlacedDraft, PlacedEditMsg, PlacedField, PortNameDraft};
 use signex_i18n::{ids, t};
@@ -185,7 +186,22 @@ fn handle_dock_placed_edit_message(app: &mut Signex, panel_msg: &crate::panels::
                 app.apply_note_draft(draft);
             }
         }
+        PlacedEditMsg::NoteColorPickerToggled { slot } => {
+            let placed = &mut app.document_view.panel_ctx.placed;
+            placed.note_color_picker = match placed.note_color_picker {
+                Some((open, crate::panels::WireColorPicker::Palette)) if open == *slot => None,
+                _ => Some((*slot, crate::panels::WireColorPicker::Palette)),
+            };
+        }
+        PlacedEditMsg::NoteColorAdvancedOpened { slot } => {
+            app.document_view.panel_ctx.placed.note_color_picker =
+                Some((*slot, crate::panels::WireColorPicker::Advanced));
+        }
+        PlacedEditMsg::NoteColorPickerCancelled => {
+            app.document_view.panel_ctx.placed.note_color_picker = None;
+        }
         PlacedEditMsg::NoteLayoutPicked { item, layout } => {
+            app.document_view.panel_ctx.placed.note_color_picker = None;
             if let Err(refusal) = app.set_text_note_props(*item, layout.props()) {
                 say_refusal(&refusal);
             }
@@ -361,7 +377,7 @@ fn apply_port_name_draft(app: &mut Signex, draft: PortNameDraft) {
         value: text,
     };
     if app.document_state.active_path.as_deref() == Some(sheet.as_path()) {
-        app.apply_engine_command(command, true, true);
+        row_edit(app, RunShown::ONE_EDIT, vec![command]);
     } else {
         app.apply_command_to_sheet(&sheet, command);
     }
@@ -416,7 +432,7 @@ fn apply_note_draft(app: &mut Signex, draft: NoteDraft) {
         value: text,
     };
     if app.document_state.active_path.as_deref() == Some(sheet.as_path()) {
-        app.apply_engine_command(command, true, true);
+        row_edit(app, RunShown::ONE_EDIT, vec![command]);
     } else {
         app.apply_command_to_sheet(&sheet, command);
     }
@@ -433,6 +449,14 @@ fn commit_placed_field(
     }
     if let PlacedField::NoteLength(length) = field {
         return app.commit_note_length(item, *length, text);
+    }
+    if matches!(field, PlacedField::NoteAuthor) {
+        // A blank text clears the author (#4368).
+        let props = signex_engine::TextNoteProps {
+            author: Some(Some(text.to_string())),
+            ..Default::default()
+        };
+        return app.set_text_note_props(item, props).map(|_| ());
     }
     let unit = app.ui_state.unit;
     let typed = signex_types::measure::parse_length_field_mm(text, unit)
@@ -486,7 +510,9 @@ fn commit_placed_field(
         }
         PlacedField::Width => app.set_sheet_symbol_size(item, (typed, size.1)),
         PlacedField::Height => app.set_sheet_symbol_size(item, (size.0, typed)),
-        PlacedField::Parameter(_) | PlacedField::NoteLength(_) => return Ok(()),
+        PlacedField::Parameter(_) | PlacedField::NoteLength(_) | PlacedField::NoteAuthor => {
+            return Ok(());
+        }
     };
     placed.map(|_| ())
 }
@@ -516,7 +542,7 @@ fn commit_note_length(
     app.set_text_note_layout(item, layout).map(|_| ())
 }
 
-/// Put a refusal in Messages unless the gateway already did.
+/// Put a refusal in Messages unless the run already did.
 fn say_refusal(refusal: &PlacedRefusal) {
     if !refusal.logged {
         crate::diagnostics::log_warning(format!("Properties: {}", refusal.reason));

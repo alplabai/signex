@@ -81,31 +81,21 @@ pub(crate) use checklist::{
     project_reset_checklist, project_run_checklist, project_save_checklist_template,
     project_set_checklist_item, project_set_checklist_state, project_start_checklist,
 };
-pub(crate) use commands::{
-    project_add_variant, project_move_library, project_move_sheet, project_remove_variant,
-    project_rename_variant, project_set_active_variant, project_set_annotate_numbering,
-    project_set_annotate_undo, project_set_default_variant, project_set_version_control,
-};
+pub(crate) use commands::project_move_library;
 pub use fonts::{FontsTabState, ProjectFontsMsg};
 #[cfg(test)]
 pub(super) use fonts::{font_collection, spare_font};
-pub(crate) use fonts::{project_add_font, project_remove_font, project_set_font_license};
-pub use general::ProjectGeneralFacts;
-pub(crate) use layout::{
-    add_module_members, add_sheet_keepout, create_module, delete_module, remove_module_members,
-    remove_sheet_keepout, rename_module, resize_sheet_keepout, set_module_core,
-    set_net_drawing_policy, set_sheet_rule,
+pub(crate) use fonts::{
+    problem_words as font_problem_words, project_add_font, project_remove_font,
 };
+pub use general::ProjectGeneralFacts;
+pub(crate) use layout::{add_module_members, create_module, set_net_drawing_policy};
 pub use parameters::ParameterGroup;
 #[cfg(test)]
 pub(crate) use preview_ui::PreviewPopup;
 pub use preview_ui::{ProjectPreviewMsg, ProjectPreviewUi};
-pub(crate) use rails::project_set_rail;
+pub(crate) use requirements::project_run_requirements;
 pub use requirements::{RequirementsMsg, RequirementsTabState};
-pub(crate) use requirements::{
-    project_add_requirement, project_enable_requirement, project_remove_requirement,
-    project_run_requirements, project_set_requirement,
-};
 pub use row_drag::RowDragMsg;
 pub(crate) use sheets::sheet_thumbnail;
 pub use variants::VariantManagerMsg;
@@ -243,6 +233,13 @@ pub struct ProjectTabState {
     pub variant_parts_generation: u64,
     /// A parts read is running.
     pub variant_parts_reading: bool,
+    /// The sheets the last parts read reached and could not take (#4221),
+    /// each with why: their parts are not in `variant_parts`, so an edit of
+    /// the whole list (Duplicate, every channel) is refused while any is.
+    pub variant_parts_unread: std::sync::Arc<Vec<variants::WholeReadError>>,
+    /// The whole-list edit last refused for those sheets, shown under the
+    /// variant list until the next draft clear.
+    pub variant_unread_refused: Option<variants::UnreadEdit>,
     /// The Variant Manager tab's selected cell and typed value (mockup row
     /// 32).
     pub variant_manager: variants::VariantManagerUi,
@@ -283,6 +280,7 @@ impl ProjectTabState {
         self.journal_lines_draft = None;
         self.variant_rename = None;
         self.variant_problem = None;
+        self.variant_unread_refused = None;
         self.parameter_rename = None;
         self.parameter_rename_refused = false;
         self.fonts.clear_drafts();
@@ -478,6 +476,8 @@ pub enum ProjectTabMsg {
         generation: u64,
         epoch: u64,
         parts: std::sync::Arc<Result<signex_output::VariantMatrix, variants::PartsReadError>>,
+        /// The sheets the read could not take (#4221).
+        unread: std::sync::Arc<Vec<variants::WholeReadError>>,
     },
     /// A Move up / Move down button of the Libraries table (#1691), with the
     /// library's path as the project stores it.

@@ -1,10 +1,14 @@
 //! A take-back of a replace reports what the discard left in the engine's
 //! notice queue, at the take-back and not at some later edit.
 
+use std::path::Path;
+
 use signex_types::schematic::{FillType, Point, SchDrawing};
 
-use super::project_replace::Applied;
+use super::project_replace::REPLACE_RULES;
+use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::current_placement::placed_twice_on_disk;
+use crate::app::state::sheet_group::SheetGroupRun;
 
 fn rect(id: uuid::Uuid, right: f64) -> SchDrawing {
     SchDrawing::Rect {
@@ -18,34 +22,29 @@ fn rect(id: uuid::Uuid, right: f64) -> SchDrawing {
     }
 }
 
+/// A run that placed a drawing on `sheet`, with the person typing into it.
+fn typing_into_a_placed_drawing(app: &mut Signex, sheet: &Path) -> SheetGroupRun {
+    let id = uuid::Uuid::now_v7();
+    let place = signex_engine::Command::PlaceSchDrawing {
+        drawing: rect(id, 20.0),
+    };
+    let mut run = SheetGroupRun::new(app.mint_undo_group(), REPLACE_RULES);
+    let ran = app.run_group_sheet(&mut run, "Replace", sheet, false, vec![place]);
+    assert_eq!(ran, Ok(true));
+    let engine = app.document_state.engines.get_mut(sheet).unwrap();
+    engine.preview_drawing(rect(id, 30.0)).unwrap();
+    run
+}
+
 /// The group placed a drawing and the person is typing into it: taking the
 /// group back drops the typing, and the notice is drained at the take-back.
 #[test]
 fn a_take_back_that_drops_a_typed_drawing_edit_reports_it_at_once() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, root_sheet, _child) = placed_twice_on_disk(&dir);
-    let group = app.mint_undo_group();
-    let id = uuid::Uuid::now_v7();
-    let engine = app.document_state.engines.get_mut(&root_sheet).unwrap();
-    engine
-        .execute_batch_grouped(
-            [signex_engine::Command::PlaceSchDrawing {
-                drawing: rect(id, 20.0),
-            }],
-            Some(group),
-        )
-        .unwrap();
-    engine.preview_drawing(rect(id, 30.0)).unwrap();
+    let run = typing_into_a_placed_drawing(&mut app, &root_sheet);
 
-    app.roll_back_replace(
-        group,
-        &[Applied {
-            path: root_sheet.clone(),
-            tabless: false,
-            hits: 1,
-            patch: None,
-        }],
-    );
+    app.put_group_back(run, "Replace");
 
     let engine = app.document_state.engines.get_mut(&root_sheet).unwrap();
     assert!(engine.document().drawings.is_empty(), "the group is gone");
@@ -74,29 +73,10 @@ fn a_take_back_notice_is_worded_in_the_users_language() {
     let needle: String = worded.chars().take(30).collect();
     assert!(!english.contains(&needle), "{worded} | {english}");
     app.ui_state.i18n = std::sync::Arc::new(pseudo);
-    let group = app.mint_undo_group();
-    let id = uuid::Uuid::now_v7();
-    let engine = app.document_state.engines.get_mut(&root_sheet).unwrap();
-    engine
-        .execute_batch_grouped(
-            [signex_engine::Command::PlaceSchDrawing {
-                drawing: rect(id, 20.0),
-            }],
-            Some(group),
-        )
-        .unwrap();
-    engine.preview_drawing(rect(id, 30.0)).unwrap();
+    let run = typing_into_a_placed_drawing(&mut app, &root_sheet);
     let before = crate::diagnostics::logged_count(&needle);
 
-    app.roll_back_replace(
-        group,
-        &[Applied {
-            path: root_sheet.clone(),
-            tabless: false,
-            hits: 1,
-            patch: None,
-        }],
-    );
+    app.put_group_back(run, "Replace");
 
     assert!(
         crate::diagnostics::logged_count(&needle) > before,

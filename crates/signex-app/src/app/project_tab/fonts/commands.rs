@@ -1,8 +1,10 @@
 //! The Fonts catalog commands (#1178): the agent and CLI surface of the
 //! section. Each names the project by `document` and runs the tab's commit
 //! path (one General step), answering with the font list. `project_add_font`
-//! is answered once its file is copied (`CommandOutcome::Deferred`). Shapes:
-//! `docs/PROJECT_TAB.md`, "Fonts".
+//! is answered once its file is copied (`CommandOutcome::Deferred`).
+//! `project_set_font_license` is planned by the core
+//! (`state/commands/project_lists.rs`). Shapes: `docs/PROJECT_TAB.md`,
+//! "Fonts".
 
 use std::path::PathBuf;
 
@@ -90,18 +92,4 @@ pub(crate) fn project_remove_font(app: &mut Signex, args: &CommandArgs) -> Ran {
         outcome,
         Task::batch([task, app.load_project_fonts_task(id)]),
     )
-}
-
-/// `project_set_font_license {document, family, value}`; an empty value
-/// clears it.
-pub(crate) fn project_set_font_license(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let id = match named_project(app, args) {
-        Ok(id) => id,
-        Err(reason) => return refused(reason),
-    };
-    let command = ProjectFontCommand::SetLicense {
-        family: text(args, "family").unwrap_or_default().to_string(),
-        license: text(args, "value").unwrap_or_default().to_string(),
-    };
-    edit(app, id, &command)
 }

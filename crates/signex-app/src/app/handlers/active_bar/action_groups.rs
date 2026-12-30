@@ -1,6 +1,8 @@
 use iced::Task;
 
 use super::super::super::*;
+use super::super::drawing_order::order_selection;
+use super::super::selection_transform::align_selection;
 
 impl Signex {
     pub(crate) fn handle_active_bar_action(
@@ -89,6 +91,10 @@ fn handle_active_bar_action(
                     locked: false,
                     format: Default::default(),
                     rich: Default::default(),
+                    fill: None,
+                    border_color: None,
+                    text_color: None,
+                    author: None,
                 });
             task
         }
@@ -167,44 +173,9 @@ fn handle_active_bar_action(
         // Schematic render order = file order, so Bring-To-Front pushes
         // items to the end of their Vec; Send-To-Back moves them to the
         // front.
-        ActiveBarAction::BringToFront | ActiveBarAction::MoveToFront => {
-            if !app
-                .interaction_state
-                .active_canvas_mut()
-                .selected
-                .is_empty()
-            {
-                let items = app.interaction_state.active_canvas_mut().selected.clone();
-                app.apply_engine_command(
-                    signex_engine::Command::ReorderObjects {
-                        items,
-                        direction: signex_engine::ReorderDirection::ToFront,
-                    },
-                    false,
-                    true,
-                );
-            }
-            Task::none()
-        }
-        ActiveBarAction::SendToBack => {
-            if !app
-                .interaction_state
-                .active_canvas_mut()
-                .selected
-                .is_empty()
-            {
-                let items = app.interaction_state.active_canvas_mut().selected.clone();
-                app.apply_engine_command(
-                    signex_engine::Command::ReorderObjects {
-                        items,
-                        direction: signex_engine::ReorderDirection::ToBack,
-                    },
-                    false,
-                    true,
-                );
-            }
-            Task::none()
-        }
+        ActiveBarAction::BringToFront => order_selection(app, "bring_to_front"),
+        ActiveBarAction::MoveToFront => order_selection(app, "move_to_front"),
+        ActiveBarAction::SendToBack => order_selection(app, "send_to_back"),
         // Reference picker — next canvas click on a qualifying item
         // becomes the z-order anchor. See `handle_canvas_left_click`
         // for the pick site.
@@ -278,10 +249,7 @@ fn handle_active_bar_action(
         | ActiveBarAction::AlignVerticalCenters
         | ActiveBarAction::DistributeHorizontally
         | ActiveBarAction::DistributeVertically
-        | ActiveBarAction::AlignToGrid => {
-            app.align_selected(&action);
-            Task::none()
-        }
+        | ActiveBarAction::AlignToGrid => align_selection(app, &action),
         ActiveBarAction::SelectAll => app.update(Message::Selection(
             selection_request::SelectionRequest::SelectAll,
         )),

@@ -264,6 +264,89 @@ fn the_commands_edit_the_table_and_answer_with_it() {
     assert_eq!(got["classes"].as_array().map(Vec::len), Some(0));
 }
 
+/// The core reads the rules of `set_net_class_rules` by operand name; the
+/// panel's cells name the same ones, in the same order.
+#[test]
+fn the_panels_rule_cells_are_the_rules_the_core_reads() {
+    use crate::app::state::commands::net_classes::{BOARD_RULES, with_board_rule};
+    assert_eq!(
+        BoardNetClassField::RULES.map(BoardNetClassField::operand),
+        BOARD_RULES
+    );
+    for field in BoardNetClassField::RULES {
+        let mut class = signex_types::net_class::NetClass::named("Power");
+        class.set_board_rules(with_board_rule(class.board_rules(), field.operand(), 0.3));
+        assert_eq!(field.shown(&class), "0.3", "{}", field.operand());
+    }
+}
+
+/// A class with no name given takes the panel's next free one, and an empty
+/// rule unsets that rule alone.
+#[test]
+fn a_command_names_a_class_as_the_panel_does_and_an_empty_rule_unsets_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    let doc = document(&path);
+    panel(&mut app, BoardNetClassMsg::AddRequested);
+    let got = answer(run(&mut app, "add_net_class", &[&doc]));
+    assert_eq!(got["classes"][1]["name"], "Class 2");
+    type_in(&mut app, "Class 2", BoardNetClassField::Width, "0.4");
+    type_in(&mut app, "Class 2", BoardNetClassField::Clearance, "0.3");
+    answer(run(
+        &mut app,
+        "set_net_class_rules",
+        &[&doc, "class=Class 2", "width="],
+    ));
+    let class = &app.document_state.projects[0].data.net_classes[1];
+    assert_eq!((class.trace_width, class.clearance), (0.0, 0.3));
+}
+
+/// What each net-class command refuses, in order, with nothing changed.
+#[test]
+fn a_refused_net_class_command_says_why_and_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    let doc = document(&path);
+    answer(run(&mut app, "add_net_class", &[&doc, "name=Power"]));
+    let before = app.document_state.projects[0].data.net_classes.clone();
+    let project = document(&app.document_state.projects[0].path);
+    let unknown = "no net class named \"Rails\"";
+    let cases: &[(&str, &[&str], &str)] = &[
+        (
+            "set_net_class_rules",
+            &[&doc, "class=Rails", "width=wide"],
+            unknown,
+        ),
+        (
+            "set_net_class_rules",
+            &[&doc, "class=Power", "clearance=near", "width=wide"],
+            "`width` must be a number of millimetres",
+        ),
+        (
+            "set_net_class_rules",
+            &[&doc, "class=Power"],
+            "`set_net_class_rules` needs a colour or a rule to set",
+        ),
+    ];
+    let said = |outcome: CommandOutcome| match outcome {
+        CommandOutcome::Disabled { reason } => {
+            signex_i18n::RenderTranslatable::render_en_us(&reason)
+        }
+        other => panic!("not refused: {other:?}"),
+    };
+    for (command, operands, why) in cases {
+        assert_eq!(said(run(&mut app, command, operands)), *why, "{operands:?}");
+    }
+    assert_eq!(
+        said(run(&mut app, "add_net_class", &[&project])),
+        "`add_net_class` acts on a board, and ProjectA is a project"
+    );
+    assert_eq!(
+        app.document_state.projects[0].data.net_classes, before,
+        "nothing changed"
+    );
+}
+
 /// A board in no open project has no table: the commands say so.
 #[test]
 fn a_loose_board_has_no_net_classes() {

@@ -289,6 +289,12 @@ fn undo_tool_view_and_window_only_ids_and_a_path_writing_save_are_refused() {
             json!({"path": elsewhere("x.snxsch")}),
             "not an open or referenced document",
         ),
+        // #4418 (Hakan, 2026-12-30).
+        (
+            "add_sheet_table",
+            json!({"document": a, "at": [0, 0]}),
+            "no command fills its cells",
+        ),
         ("not_a_command", json!({}), "unknown command"),
     ] {
         let named = format!("`{id}`");
@@ -617,6 +623,20 @@ fn closing_a_document_shown_in_a_window_of_its_own_is_refused_and_changes_nothin
             .tabs
             .iter()
             .any(|t| t.path == path("a.snxsch"))
+    );
+}
+
+/// The socket needs the `document` of a save: without it the request is
+/// refused and never falls back to the active tab.
+#[test]
+fn a_save_without_its_document_is_refused() {
+    let mut app = app_at_work();
+    let request = line(&app, "save_document", json!({}));
+    refuse_line(
+        &mut app,
+        request,
+        "`save_document`",
+        "`save_document` needs the operand `document`",
     );
 }
 

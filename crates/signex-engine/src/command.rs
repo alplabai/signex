@@ -162,7 +162,7 @@ pub enum CommandKind {
 
 /// The text-note properties [`Command::UpdateTextNoteProps`] sets; `None`
 /// keeps a property as it is.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct TextNoteProps {
     pub justify_h: Option<HAlign>,
     pub justify_v: Option<VAlign>,
@@ -175,6 +175,16 @@ pub struct TextNoteProps {
     /// The Frame and Size sections of a rich note (#1114, mockup row 203);
     /// ignored whole when a length is not a finite number at or above zero.
     pub rich: Option<signex_types::schematic::RichNoteLayout>,
+    /// The note's own box fill (#4368): `Some(None)` goes back to the
+    /// theme's, `None` keeps it.
+    pub fill: Option<Option<signex_types::theme::Color>>,
+    /// The note's own frame line colour (#4368), as [`Self::fill`] is.
+    pub border_color: Option<Option<signex_types::theme::Color>>,
+    /// The note's own text colour (#4368), as [`Self::fill`] is.
+    pub text_color: Option<Option<signex_types::theme::Color>>,
+    /// The note's author (#4368): `Some(None)` clears it, `None` keeps it. A
+    /// blank text is no author.
+    pub author: Option<Option<String>>,
     /// Re-render (#3029): record this build's Typst release as the one the
     /// sheet's rich notes are written for. Ignored for a plain note.
     pub record_typst_release: bool,

@@ -105,9 +105,10 @@ pub(super) fn set_component(
 }
 
 pub(super) fn flip(board: &mut PcbBoard, id: Uuid) -> Result<Applied, BoardCommandError> {
+    let pairs = board.options.mechanical_pairs.clone();
     let fp = find(board, id)?;
     let before = FootprintFace::of(fp);
-    pcb_geom::flip_footprint(fp);
+    pcb_geom::flip_footprint(fp, &pairs);
     Ok(Applied {
         inverse: BoardCommand::RestoreFace {
             footprint: id,

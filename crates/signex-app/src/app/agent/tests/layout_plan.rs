@@ -5,22 +5,10 @@
 
 use serde_json::{Value, json};
 
-use super::{app_in, call};
+use super::{app_with_board, call};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::keymap::AppCommandId;
-
-/// [`app_in`] with the project's board `board.snxpcb` open in the app.
-fn app_with_board(dir: &std::path::Path) -> (Signex, String) {
-    let mut app = app_in(dir);
-    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
-    let path = dir.join("board.snxpcb");
-    let board = signex_types::project::SetupProfile::Standard
-        .pcb(2)
-        .new_board();
-    app.open_pcb_tab(path.clone(), "board.snxpcb".into(), board);
-    (app, path.display().to_string())
-}
 
 fn headless(app: &mut Signex, id: &str, document: &str) -> Value {
     let command = AppCommandId::new(id).expect("a catalog id");

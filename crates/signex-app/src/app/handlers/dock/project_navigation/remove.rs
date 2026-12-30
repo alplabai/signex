@@ -798,8 +798,8 @@ fn unmount_removed_library(
     }
     // The files are gone: another project listing it cannot keep it served.
     if deleted {
-        app.library
-            .close_library_with_drafts(target, &mut app.document_state.row_drafts);
+        let (library, drafts, asker) = crate::library::access::library_parts(app);
+        library.close_library_with_drafts(target, drafts, &asker);
         return iced::Task::none();
     }
     let Some(state) = app.repointed_dialog(dialog) else {

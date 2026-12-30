@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 
 use iced::Task;
+use signex_engine::StepOrigin;
 use signex_i18n::RenderTranslatable;
 
 use super::super::{CommandArgs, CommandOutcome, Ran};
@@ -21,6 +22,7 @@ use crate::app::edit_tail_seam_tests::messages::{
     crossing_sheet, kept_move, sheet_path, short_unique,
 };
 use crate::app::handlers::editing_commands::net_color_driver as colours;
+use crate::app::state::command_registry::CommandRoute;
 use crate::diagnostics::logged_count;
 use crate::keymap::AppCommandId;
 
@@ -37,7 +39,8 @@ fn one_step(app: &mut Signex, document: &std::path::Path, handler: OperandHandle
     ];
     let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&id, &refs).expect("operands parse");
-    run_as_one_step(app, &id, &args, handler)
+    let route = CommandRoute::Handler(handler);
+    run_as_one_step(app, &id, &args, route, StepOrigin::Socket)
 }
 
 fn refusal(outcome: CommandOutcome) -> String {
@@ -109,10 +112,10 @@ fn assert_nothing_applied(app: &Signex, dir: &tempfile::TempDir, revision: u64) 
     assert!(app.document_state.agent_edits.target.is_none());
 }
 
-/// Pins inventory row 8, `run_as_one_step` (single.rs, the sheet-gone check
-/// after `take_joined`): the step's own sheet is gone when the handler
-/// returns, so the joined child is rolled back and dropped and the step is
-/// refused with "the sheet is not loaded".
+/// Pins inventory row 8, `run_as_one_step` (the sheet-gone check of
+/// `close_agent_step`, `state/sheet_change/agent_step.rs`): the step's own
+/// sheet is gone when the handler returns, so the joined child is rolled back
+/// and dropped and the step is refused with "the sheet is not loaded".
 #[test]
 fn a_step_whose_sheet_is_gone_rolls_back_the_joined_child_and_says_so() {
     let dir = tempfile::tempdir().unwrap();
@@ -126,9 +129,10 @@ fn a_step_whose_sheet_is_gone_rolls_back_the_joined_child_and_says_so() {
     assert_nothing_applied(&app, &dir, revision);
 }
 
-/// Pins inventory row 8, `run_as_one_step` (single.rs, the `transaction_ready`
-/// check of a step with a joined sheet): one transaction cannot commit, so
-/// both are rolled back, nothing lands and the joined child is dropped.
+/// Pins inventory row 8, `run_as_one_step` (the readiness check of
+/// `land_step`, `state/sheet_change/step.rs`, with a joined sheet): one
+/// transaction cannot commit, so both are rolled back, nothing lands and the
+/// joined child is dropped.
 #[test]
 fn a_step_with_a_joined_sheet_that_cannot_commit_applies_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -145,11 +149,11 @@ fn a_step_with_a_joined_sheet_that_cannot_commit_applies_nothing() {
     assert_nothing_applied(&app, &dir, revision);
 }
 
-/// Pins inventory row 8, `run_as_one_step` (single.rs, the `commit_all` error
-/// arm): with the step's own sheet alone the readiness check is skipped, the
-/// commit itself refuses with the engine's words, and the sheet is rolled
-/// back. With a joined sheet this arm cannot be reached: the readiness check
-/// refuses first.
+/// Pins inventory row 8, `run_as_one_step` (the error arm of `commit_sheets`,
+/// `state/sheet_change/step.rs`): with the step's own sheet alone the
+/// readiness check is skipped, the commit itself refuses with the engine's
+/// words, and the sheet is rolled back. With a joined sheet this arm cannot be
+/// reached: the readiness check refuses first.
 #[test]
 fn a_one_sheet_step_whose_commit_fails_is_refused_with_the_engines_words() {
     let dir = tempfile::tempdir().unwrap();
@@ -256,8 +260,8 @@ fn moves_the_part(app: &mut Signex, _: &CommandArgs) -> Ran {
     ran()
 }
 
-/// Pins inventory row 8, `run_as_one_step` (single.rs, the
-/// `report_engine_warnings` loop and the final `log_info`): the engine's
+/// Pins inventory row 8, `run_as_one_step` (the notices `land_step` collects,
+/// `state/sheet_change/step.rs`, and the `log_info` in single.rs): the engine's
 /// warning and notice are held while the transaction is open and reach
 /// Messages once, after the commit, and the step's own line follows once.
 #[test]

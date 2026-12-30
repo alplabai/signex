@@ -37,7 +37,7 @@ impl<'a> Resolver<'a> {
         let mut adapters = HashMap::new();
         let mut errors = Vec::new();
         for lib in libraries {
-            match open_reader(&lib.root, &[]) {
+            match open_reader(&lib.root) {
                 Ok(adapter) => {
                     adapters.insert(lib.id, adapter);
                 }

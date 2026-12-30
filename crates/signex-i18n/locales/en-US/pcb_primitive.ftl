@@ -181,6 +181,9 @@ pcb-prim-area-count = { $count ->
 pcb-prim-pour-settings = Pour
 # Clearance 0 follows the board's clearance.
 pcb-prim-clearance = Clearance
+# A pour's own board-edge clearance (#4380); empty follows the board's edge
+# rule.
+pcb-prim-edge-clearance = Edge Clearance
 pcb-prim-min-thickness = Minimum Width
 pcb-prim-keepout-kinds = Keeps Out
 pcb-prim-keepout-all-copper = All copper
@@ -445,6 +448,10 @@ pcb-prim-pour-corners-tip = Shapes the convex corners of the pour's outline: a R
 # The label of the island rule; the field says "below" and the unit is mm².
 pcb-prim-pour-remove-islands = Remove Islands
 pcb-prim-pour-below = below
+# Neck removal (#4371): copper of the fill narrower than the width is cut
+# away before islands are removed.
+pcb-prim-pour-remove-necks = Remove Necks
+pcb-prim-neck-width = Remove Necks Below (mm)
 pcb-prim-pour-shelved-value = shelved · no copper
 pcb-prim-pour-repour = Repour
 pcb-prim-pour-repour-shelved-tip = Unshelve the pour before repouring it
@@ -479,6 +486,16 @@ pcb-prim-string-quick-rotation = Quick rotation
 # A quick rotation step; $degrees is a whole number.
 pcb-prim-string-rotation-step = { $degrees }°
 pcb-prim-string-drawing-origin = Position X/Y
+# A string's face (#4383).
+pcb-prim-string-font = Font
+pcb-prim-string-font-tip = A font family in the project's fonts. Leave it empty for the stroke font.
+pcb-prim-string-bold = Bold
+pcb-prim-string-bold-tip = Draw the string in the family's bold face
+pcb-prim-string-italic = Italic
+pcb-prim-string-italic-tip = Draw the string in the family's italic face
+pcb-prim-string-inverted = Inverted
+pcb-prim-string-inverted-tip = Draw a filled box with the text cut out of it
+pcb-prim-string-inverted-margin = Margin
 pcb-prim-dim-style = Style
 # A decimals step of the Precision control.
 pcb-prim-dim-precision-step = { $decimals }
@@ -652,6 +669,23 @@ length-matching-summary = { $groups ->
 }
 length-matching-out-count = { $count } out of band
 length-matching-all-in-band = all in band
+# #4365: a group with a skew; $spread is how far apart its longest and
+# shortest routed members are, $skew how far they may be, both in mm. The
+# second while fewer than two members are routed.
+length-matching-skew = skew { $spread } / { $skew } mm
+length-matching-skew-unmeasured = skew max { $skew } mm
+# #4381 review: groups whose spread is over their skew, every member in its
+# band or not; never "all in band" beside them.
+length-matching-over-skew-count = { $count ->
+    [one] 1 group over skew
+   *[other] { $count } groups over skew
+}
+length-matching-over-skew = over skew
+# The rule box's skew field label (empty field = no skew), and a group's
+# current spread readout (a dash while fewer than two members are routed).
+length-matching-skew-field = Skew
+length-matching-spread = spread { $spread } mm
+length-matching-spread-none = spread -
 length-matching-members = { $count ->
     [one] 1 member
    *[other] { $count } members
@@ -679,6 +713,10 @@ length-matching-status-over = over
 length-matching-status-short = short
 length-matching-status-unrouted = unrouted
 length-matching-status-missing = no such net
+# #4381 review: a routed member with a via the layer stack cannot place, so
+# its length is not compared; the toolbar counts them.
+length-matching-status-not-measured = not measured
+length-matching-not-measured-count = { $count } not measured
 # A member that is one net of a differential pair.
 length-matching-pair = pair { $pair }
 length-matching-measured = A member's length is its net's routed length through its vias: every track and copper arc of the net, plus the barrel of each via it changes layer through, from the layer stack.
@@ -727,3 +765,6 @@ pcb-prim-track-tented-tip = Mask covers the track on this side: no opening.
 pcb-prim-mm-unit = mm
 # #3228: tooltip on a free pad's mask and paste Source.
 pcb-prim-pad-mask-free = A free pad follows the board's mask and paste rule.
+# #4380: `set_pour_properties` got an `edge_clearance` that is not a number.
+# $why is that reason in words. Keep `rule`: it is what the user must type.
+pcb-prim-pour-edge-clearance-unread = { $why }, or `rule` to follow the board's edge rule

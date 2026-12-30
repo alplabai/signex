@@ -95,27 +95,24 @@ fn dispatch_edit_message(app: &mut Signex, msg: EditMsg) -> Task<Message> {
             Task::batch([rerun, app.finish_update()])
         }
         EditMsg::RotateSelectedClockwise => {
-            app.handle_selection_rotate_requested(true);
-            app.finish_update()
+            let task = app.handle_selection_rotate_requested(true);
+            Task::batch([task, app.finish_update()])
         }
         EditMsg::RotateSelectedCounterclockwise => {
-            app.handle_selection_rotate_requested(false);
-            app.finish_update()
+            let task = app.handle_selection_rotate_requested(false);
+            Task::batch([task, app.finish_update()])
         }
         EditMsg::MirrorSelectedX => {
-            app.handle_selection_mirror_x_requested();
-            app.finish_update()
+            let task = app.handle_selection_mirror_x_requested();
+            Task::batch([task, app.finish_update()])
         }
         EditMsg::MirrorSelectedY => {
-            app.handle_selection_mirror_y_requested();
-            app.finish_update()
+            let task = app.handle_selection_mirror_y_requested();
+            Task::batch([task, app.finish_update()])
         }
         EditMsg::FlipSelection => {
-            let flip = signex_engine::pcb::placement::PlacementTransform::FlipLeftRight;
-            if !app.flip_pcb_part() && !app.transform_pcb_selection(flip) {
-                crate::diagnostics::log_info("Flip Selection works on a PCB");
-            }
-            app.finish_update()
+            let task = app.handle_flip_selection_requested();
+            Task::batch([task, app.finish_update()])
         }
         // A board runs its own clipboard (#2361).
         EditMsg::Cut => match app.cut_pcb_selection() {
@@ -248,12 +245,7 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
         }
         FileMsg::SaveAllProbed(plan) => {
             app.document_state.finish_save_all_probe();
-            // The saves run as the subject that asked, not as this message.
-            let asker = match plan.asked_by == app.window_subject() {
-                true => crate::app::agent::Origin::Person,
-                false => crate::app::agent::Origin::agent(None),
-            };
-            let task = app.with_origin(asker, |app| app.begin_save_all_planned(*plan));
+            let task = app.begin_save_all_planned(*plan);
             iced::Task::batch([task, app.finish_update()])
         }
         FileMsg::DirCaseProbed { dir, answer } => {

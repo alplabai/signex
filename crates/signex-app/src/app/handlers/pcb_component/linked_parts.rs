@@ -10,8 +10,10 @@ use signex_library::PrimitiveRef;
 use signex_types::pcb::SymbolLink;
 use uuid::Uuid;
 
-use crate::app::Signex;
+use crate::app::state::sheet_group::{GroupRules, OnRefusal, SheetGroupRun};
+use crate::app::{Signex, UndoGroupKind, UndoGroupSheets};
 use crate::extension::EditKind;
+use crate::ignore::IgnoreResult;
 use crate::library::place::lib_id_of;
 
 /// Why a linked part kept its footprint.
@@ -35,11 +37,11 @@ pub(super) struct LinkedPlan {
     pub not_updated: Vec<(String, NotUpdated)>,
 }
 
-/// A sheet edited by the swap, and the redraw it needs when it is in view.
-pub(super) struct ChangedSheet {
-    pub path: PathBuf,
-    pub patch: Option<signex_engine::DocumentPatch>,
-}
+const LINKED_RULES: GroupRules = GroupRules {
+    on_refusal: OnRefusal::LeaveSheet,
+    says_notices: true,
+    records_clean: false,
+};
 
 impl Signex {
     /// The sheet commands that give each linked part `footprint`: a binding
@@ -63,38 +65,27 @@ impl Signex {
 
     /// Run each sheet's commands as a step of `group`. A sheet whose step
     /// fails is left as it was and named in Messages under `what`, the
-    /// command's name.
+    /// command's name. The board step comes next: refused, the caller puts
+    /// the run back (`put_group_back`).
     pub(super) fn run_linked_footprints(
         &mut self,
         sheets: BTreeMap<PathBuf, Vec<signex_engine::Command>>,
         group: signex_engine::UndoGroupId,
         what: &str,
-    ) -> Vec<ChangedSheet> {
+    ) -> SheetGroupRun {
         run_linked_footprints(self, sheets, group, what)
-    }
-
-    /// Take the group's step back off every changed sheet: the board step
-    /// was refused.
-    pub(super) fn roll_back_linked_footprints(
-        &mut self,
-        changed: &[ChangedSheet],
-        group: signex_engine::UndoGroupId,
-        what: &str,
-    ) {
-        roll_back_linked_footprints(self, changed, group, what)
     }
 
     /// The changed sheets read unsaved, the one in view is redrawn, and the
     /// group is recorded with the board, as a `kind` step, so one Undo moves
     /// them all.
-    pub(super) fn commit_linked_footprints(
+    pub(super) fn land_linked_footprints(
         &mut self,
-        changed: Vec<ChangedSheet>,
-        group: signex_engine::UndoGroupId,
+        run: SheetGroupRun,
         board: PathBuf,
-        kind: crate::app::UndoGroupKind,
+        kind: UndoGroupKind,
     ) {
-        commit_linked_footprints(self, changed, group, board, kind)
+        land_linked_footprints(self, run, board, kind)
     }
 }
 
@@ -178,78 +169,25 @@ fn run_linked_footprints(
     sheets: BTreeMap<PathBuf, Vec<signex_engine::Command>>,
     group: signex_engine::UndoGroupId,
     what: &str,
-) -> Vec<ChangedSheet> {
-    let mut changed = Vec::new();
+) -> SheetGroupRun {
+    let mut run = SheetGroupRun::new(group, LINKED_RULES);
     for (path, commands) in sheets {
-        let Some(engine) = app.document_state.engines.get_mut(&path) else {
-            continue;
-        };
-        let outcome = engine.execute_batch_grouped(commands, Some(group));
-        crate::app::Signex::report_engine_warnings(engine, &app.ui_state.i18n);
-        match outcome {
-            Ok(result) if result.changed => changed.push(ChangedSheet {
-                path,
-                patch: result.patch_pair.map(|pair| pair.document),
-            }),
-            Ok(_) => {}
-            Err(error) => crate::diagnostics::log_error(
-                &format!("{what}: '{}' was not updated", path.display()),
-                &anyhow::Error::new(error),
-            ),
-        }
+        app.run_group_sheet(&mut run, what, &path, false, commands)
+            .ignore("Messages names the sheet, and the run goes on without it");
     }
-    changed
+    run
 }
 
-fn roll_back_linked_footprints(
+fn land_linked_footprints(
     app: &mut Signex,
-    changed: &[ChangedSheet],
-    group: signex_engine::UndoGroupId,
-    what: &str,
-) {
-    for sheet in changed {
-        if let Some(engine) = app.document_state.engines.get_mut(&sheet.path) {
-            let discarded = engine.discard_undo_group_top(group);
-            // A discard can leave a notice (typed drawing edit dropped).
-            crate::app::Signex::report_engine_warnings(engine, &app.ui_state.i18n);
-            if let Err(error) = discarded {
-                crate::diagnostics::log_error(
-                    &format!("{what}: could not put back '{}'", sheet.path.display()),
-                    &anyhow::Error::new(error),
-                );
-            }
-        }
-    }
-}
-
-fn commit_linked_footprints(
-    app: &mut Signex,
-    changed: Vec<ChangedSheet>,
-    group: signex_engine::UndoGroupId,
+    run: SheetGroupRun,
     board: PathBuf,
-    kind: crate::app::UndoGroupKind,
+    kind: UndoGroupKind,
 ) {
-    let active = app.document_state.active_path.clone();
-    let mut recorded = crate::app::UndoGroupSheets {
+    let recorded = UndoGroupSheets {
         kind,
         boards: vec![board],
         ..Default::default()
     };
-    let (mut in_view, mut members) = (None, Vec::new());
-    for sheet in changed {
-        if active.as_ref() == Some(&sheet.path) {
-            in_view = sheet.patch;
-        } else {
-            let patch = sheet.patch.unwrap_or(signex_engine::DocumentPatch::FULL);
-            members.push((sheet.path.clone(), patch));
-        }
-        recorded.live.push(sheet.path);
-    }
-    let run = crate::app::state::sheet_change::SheetRun {
-        group,
-        recorded,
-        members,
-        notes_edit: true,
-    };
-    app.finish_schematic_mutation(in_view, Some(run), true, true);
+    app.land_group(run, recorded, true);
 }

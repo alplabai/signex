@@ -181,7 +181,7 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         ),
         // #3522: a person binds a lane in Properties ▸ Lanes and nets.
         "bind_timing_lane" => Some(
-            "`bind_timing_lane` needs the operands `document`, `uuid` and `lane` — \
+            "`bind_timing_lane` needs the operands `document`, `id` and `lane` — \
              select the timing diagram and use Lanes and nets in Properties",
         ),
         // #1277: no Properties row yet; a part placed from a Net Tie library
@@ -209,6 +209,36 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
              use the Shapes tools of the symbol editor",
         ),
         // #2368: a person drags the text on the board.
+        "set_board_string" => Some(
+            "`set_board_string` needs the operands `document`, `id`, `field` and `value`; \
+             select the string and use Properties",
+        ),
+        // #4418: a person clicks with the board's Place tools, and uses
+        // Edit ▸ Origin.
+        "add_board_pad" => Some(
+            "`add_board_pad` needs the operands `document`, `at` and `layer`; \
+             use Place ▸ Pad on a board",
+        ),
+        "add_board_string" => Some(
+            "`add_board_string` needs the operands `document`, `at`, `layer` and `text`; \
+             use Place ▸ String on a board",
+        ),
+        "add_board_arc" => Some(
+            "`add_board_arc` needs the operands `document`, `layer`, `start`, `through` and \
+             `end`; use Place ▸ Arc on a board",
+        ),
+        "add_board_dimension" => Some(
+            "`add_board_dimension` needs the operands `document`, `kind` and `layer` and what \
+             the kind measures; use Place ▸ Dimension on a board",
+        ),
+        "slice_board_pours" => Some(
+            "`slice_board_pours` needs the operands `document`, `layer`, `start` and `end`; \
+             use the Slice Pour tool on a board",
+        ),
+        "move_board_origin" => Some(
+            "`move_board_origin` needs the operands `document` and `at`; \
+             use Edit ▸ Origin ▸ Set on a board",
+        ),
         "set_footprint_text" => Some(
             "`set_footprint_text` needs the operands `document`, `designator`, `text`, \
              `field` and `value` — drag the designator or comment on the board",
@@ -279,7 +309,8 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
              right-click the project's row on the Start screen",
         ),
         "rules_add" | "rules_set" | "rules_remove" | "rules_enable" | "rules_matrix_set"
-        | "rules_set_create" | "rules_set_edit" | "rules_set_apply" | "rules_preset_apply" => Some(
+        | "rules_set_create" | "rules_set_edit" | "rules_set_apply" | "rules_set_unapply"
+        | "rules_preset_apply" => Some(
             "the `rules_*` edits need their operands — \
              use the Rules tab (Design ▸ Rules)",
         ),
@@ -351,6 +382,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "this command needs the operands `document` and `name` — \
              use the Length Matching tab (Length Matching...)",
         ),
+        // #4331: no panel edits the pairs yet.
+        "set_mechanical_pair" => Some(
+            "`set_mechanical_pair` needs the operands `document` and `layer` — \
+             run it from the command line with its operands",
+        ),
         "set_via_span" => Some(
             "`set_via_span` needs the operands `document`, `ids` and `layers` — \
              use the From and To rows of the Via panel in Properties",
@@ -398,6 +434,35 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         "edit_blanket" => Some(
             "`edit_blanket` needs the operand `id` and the values to set — \
              select the Blanket to read them in Properties",
+        ),
+        // #4418: a person uses the click tool.
+        "split_wire" => Some(
+            "`split_wire` needs the operands `document`, `id` and `at` — \
+             use the Break Wire tool",
+        ),
+        "add_bus_entry" => Some(
+            "`add_bus_entry` needs the operands `document` and `at` — \
+             use the Bus Entry tool",
+        ),
+        "add_sheet_drawing" => Some(
+            "`add_sheet_drawing` needs the operands `document`, `kind` and the points of that kind — \
+             use the Arc, Full Circle, Polygon or Bezier tool",
+        ),
+        "add_harness_wire" => Some(
+            "`add_harness_wire` needs the operands `document`, `start` and `end` — \
+             use the Signal Harness tool",
+        ),
+        "add_sheet_table" => Some(
+            "`add_sheet_table` needs the operands `document` and `at` — \
+             use the Table tool",
+        ),
+        "add_harness_connector" => Some(
+            "`add_harness_connector` needs the operands `document`, `start` and `end` — \
+             use the Harness Connector tool",
+        ),
+        "add_harness_entry" => Some(
+            "`add_harness_entry` needs the operands `document` and `connector` — \
+             use the Harness Entry tool",
         ),
         "edit_no_erc_rules" => Some(
             "`edit_no_erc_rules` needs the operand `id` and the rules to set — \

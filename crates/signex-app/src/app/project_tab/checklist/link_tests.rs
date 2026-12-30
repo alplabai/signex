@@ -66,8 +66,7 @@ fn linked_app() -> (Signex, ProjectId, std::path::PathBuf, tempfile::TempDir) {
 fn the_picker_lists_checks_requirements_and_design_objects_and_a_pick_links() {
     let (mut app, id, _path, _dir) = linked_app();
     let choices = answer(&mut app, "project_checklist_link_choices", &[]);
-    let listed = choices["choices"].as_array().cloned().unwrap_or_default();
-    for (group, link) in [
+    let expected = [
         ("check", "erc"),
         ("check", "drc"),
         ("check", "title_block"),
@@ -76,12 +75,9 @@ fn the_picker_lists_checks_requirements_and_design_objects_and_a_pick_links() {
         ("part", "object:part:U3"),
         ("net", "object:net:VIN"),
         ("sheet", "object:sheet:a.snxsch"),
-    ] {
-        assert!(
-            listed.contains(&json!({"group": group, "link": link})),
-            "{group} {link}: {choices}"
-        );
-    }
+    ]
+    .map(|(group, link)| json!({"group": group, "link": link}));
+    assert_eq!(choices, json!({ "choices": expected }));
 
     let _ = send(&mut app, id, ChecklistMsg::ItemSelected("4".into()));
     let _ = click(&mut app, id, "Link a design object or check…");

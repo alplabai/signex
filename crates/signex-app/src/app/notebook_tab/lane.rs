@@ -286,10 +286,7 @@ fn write_notebook_timeline_csv(
     let file = app.admit_picked_file(&path);
     Task::perform(
         async move {
-            let written = crate::io_ports::worker::run_job(move || file.write(csv.as_bytes()))
-                .await
-                .map_err(|error| error.to_string())
-                .and_then(|done| done);
+            let written = file.write(csv.into_bytes()).await;
             let shown = path.display().to_string();
             let ok = written.is_ok();
             let line = match written {

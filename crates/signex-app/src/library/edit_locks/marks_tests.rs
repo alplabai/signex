@@ -3,24 +3,27 @@
 
 use std::path::Path;
 
-use signex_library::adapters::database::ListedLock;
+use signex_library::RowId;
+use signex_library::ports::{HeldRow, RowAt};
 use uuid::Uuid;
 
 use super::{EditLocks, RowHolders};
 
 const LIBRARY: &str = "Shared.snxlib";
 
-fn listed(row: Uuid, holder: &str, mine: bool) -> ListedLock {
-    ListedLock {
-        table: "R".into(),
-        row_id: row,
+fn listed(row: Uuid, holder: &str, mine: bool) -> HeldRow {
+    HeldRow {
+        at: RowAt {
+            table: "R".into(),
+            row: RowId::from_uuid(row),
+        },
         holder: holder.into(),
         mine,
     }
 }
 
 /// A list of `locks` asked for and answered.
-fn list(locks: &mut EditLocks, answer: Vec<ListedLock>) {
+fn list(locks: &mut EditLocks, answer: Vec<HeldRow>) {
     let generation = locks.begin_list(Path::new(LIBRARY));
     assert!(
         locks

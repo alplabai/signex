@@ -3,19 +3,22 @@
 //! JSON; each edit runs the same commit path as the tab's control (one step
 //! of the project's General history) and answers with its section. The
 //! project is named by `document` (the `.snxprj` or any of its documents).
-//! Shapes: `docs/PROJECT_TAB.md`, "Commands".
+//! The variant, Annotate, sheet order and version control commands are planned
+//! by the core (`state/commands/project_*.rs`). Shapes: `docs/PROJECT_TAB.md`,
+//! "Commands".
 
 use std::path::PathBuf;
 
 use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::ProjectSectionCommand;
-use signex_types::designator::NumberingScheme;
-use signex_types::project::{AnnotateUndo, LibraryEntryKind, ListMove};
+use signex_types::project::LibraryEntryKind;
 
-use super::erc_annotation::ErcSource;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::state::ProjectId;
+use crate::app::state::commands::project_data::{annotation_block, variants_block};
+use crate::app::state::commands::project_lists::{list_move, sheets_block};
+use crate::app::state::commands::project_version_control::version_control_block;
 use crate::app::{Message, Signex};
 
 pub(in crate::app::project_tab) type Ran = (CommandOutcome, Task<Message>);
@@ -29,12 +32,6 @@ fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
         Some(OperandValue::Text(text)) => Some(text.as_str()),
         _ => None,
     }
-}
-
-fn direction(args: &CommandArgs) -> Result<ListMove, String> {
-    text(args, "direction")
-        .and_then(ListMove::parse)
-        .ok_or_else(|| "`direction` is up or down".to_string())
 }
 
 /// The section a command's answer carries.
@@ -60,11 +57,6 @@ fn edit(
     };
     // A held project is a refusal, not an edit that changed nothing (#3743).
     if let Some(reason) = app.refuse_if_project_leased(id, crate::extension::EditKind::Edit) {
-        return refused(reason);
-    }
-    if let ProjectSectionCommand::SetVersionControl { on } = command
-        && let Some(reason) = app.version_control_refusal(id, on)
-    {
         return refused(reason);
     }
     match app.apply_project_section(id, &command) {
@@ -98,94 +90,13 @@ pub(in crate::app::project_tab) fn variants_unchanged(app: &Signex, id: ProjectI
     (CommandOutcome::Answered(answer), Task::none())
 }
 
-/// `project_move_sheet {document, sheet, direction}`.
-pub(crate) fn project_move_sheet(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let Some(filename) = text(args, "sheet") else {
-        return refused("needs the operand `sheet`: a sheet file of the project");
-    };
-    let step = match direction(args) {
-        Ok(step) => step,
-        Err(reason) => return refused(reason),
-    };
-    let known = app
-        .rules_project_named(args)
-        .ok()
-        .and_then(|id| app.document_state.project_by_id(id))
-        .is_some_and(|p| p.data.sheets.iter().any(|s| s.filename == filename));
-    if !known {
-        return refused(format!("the project lists no sheet `{filename}`"));
-    }
-    let command = ProjectSectionCommand::MoveSheet {
-        filename: filename.to_string(),
-        step,
-    };
-    edit(app, args, command, Section::Sheets)
-}
-
-/// `project_add_variant {document, name}`.
-pub(crate) fn project_add_variant(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let name = text(args, "name").unwrap_or_default().to_string();
-    edit(
-        app,
-        args,
-        ProjectSectionCommand::AddVariant { name },
-        Section::Variants,
-    )
-}
-
-/// `project_rename_variant {document, name, value}`.
-pub(crate) fn project_rename_variant(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let (Some(from), Some(to)) = (text(args, "name"), text(args, "value")) else {
-        return refused("needs the operands `name` and `value`");
-    };
-    let command = ProjectSectionCommand::RenameVariant {
-        from: from.to_string(),
-        to: to.to_string(),
-    };
-    edit(app, args, command, Section::Variants)
-}
-
-/// `project_remove_variant {document, name}`.
-pub(crate) fn project_remove_variant(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let name = text(args, "name").unwrap_or_default().to_string();
-    edit(
-        app,
-        args,
-        ProjectSectionCommand::RemoveVariant { name },
-        Section::Variants,
-    )
-}
-
-/// `project_set_active_variant {document, name?}`; none is Base.
-pub(crate) fn project_set_active_variant(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let name = text(args, "name").map(str::to_string);
-    edit(
-        app,
-        args,
-        ProjectSectionCommand::SetActiveVariant { name },
-        Section::Variants,
-    )
-}
-
-/// `project_set_default_variant {document, name?}` (#2949): the variant
-/// defaults, as Set as default sets them; none is Base.
-pub(crate) fn project_set_default_variant(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let name = text(args, "name").map(str::to_string);
-    edit(
-        app,
-        args,
-        ProjectSectionCommand::SetDefaultVariant { name },
-        Section::Variants,
-    )
-}
-
 /// `project_move_library {document, library, direction}`: `library` is the
 /// path as the project stores it.
 pub(crate) fn project_move_library(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(library) = text(args, "library") else {
         return refused("needs the operand `library`: a library path as the project stores it");
     };
-    let step = match direction(args) {
+    let step = match list_move(text(args, "direction")) {
         Ok(step) => step,
         Err(reason) => return refused(reason),
     };
@@ -204,58 +115,6 @@ pub(crate) fn project_move_library(app: &mut Signex, args: &CommandArgs) -> Ran 
         ProjectSectionCommand::MoveLibrary { path, step },
         Section::Libraries,
     )
-}
-
-/// `project_set_annotate_undo {document, value?}`: `project` or
-/// `per_sheet`; none follows Preferences.
-pub(crate) fn project_set_annotate_undo(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let choice = match text(args, "value") {
-        None => None,
-        Some(token) => match AnnotateUndo::parse(token) {
-            Some(choice) => Some(choice),
-            None => {
-                return refused("`value` is project or per_sheet; leave it out for Preferences");
-            }
-        },
-    };
-    edit(
-        app,
-        args,
-        ProjectSectionCommand::SetAnnotateUndo { choice },
-        Section::Annotation,
-    )
-}
-
-/// `project_set_annotate_numbering {document, value?}` (#1292):
-/// `continuous`, `page_hundreds`, `page_thousands` or `sheet_prefix`
-/// (#3458); none is continuous.
-pub(crate) fn project_set_annotate_numbering(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let scheme = match text(args, "value") {
-        None => NumberingScheme::Continuous,
-        Some(token) => match NumberingScheme::parse(token) {
-            Some(scheme) => scheme,
-            None => {
-                return refused(
-                    "`value` is continuous, page_hundreds, page_thousands or sheet_prefix; leave it out for continuous",
-                );
-            }
-        },
-    };
-    edit(
-        app,
-        args,
-        ProjectSectionCommand::SetAnnotateNumbering { scheme },
-        Section::Annotation,
-    )
-}
-
-/// `project_set_version_control {document, on}`.
-pub(crate) fn project_set_version_control(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let Some(OperandValue::Bool(on)) = args.operand("on") else {
-        return refused("needs the operand `on`");
-    };
-    let command = ProjectSectionCommand::SetVersionControl { on: *on };
-    edit(app, args, command, Section::VersionControl)
 }
 
 fn kind_token(kind: LibraryEntryKind) -> &'static str {
@@ -315,26 +174,9 @@ fn project_section_json(app: &Signex, id: ProjectId, section: Section) -> Value 
     let Some(project) = app.document_state.project_by_id(id) else {
         return json!({});
     };
-    let data = &project.data;
     match section {
-        Section::Sheets => {
-            let sheets: Vec<Value> = data
-                .sheets
-                .iter()
-                .enumerate()
-                .map(|(index, s)| json!({ "page": index + 1, "name": s.name, "file": s.filename }))
-                .collect();
-            json!({ "sheets": sheets })
-        }
-        Section::Variants => json!({
-            "variants": {
-                "defined": data.variant_definitions,
-                "active": data.active_variant_name(),
-                "default": data
-                    .default_variant()
-                    .unwrap_or(signex_types::project::BASE_VARIANT),
-            }
-        }),
+        Section::Sheets => sheets_block(&app.document_state, project),
+        Section::Variants => variants_block(&app.document_state, project),
         Section::Libraries => {
             let rows: Vec<Value> = app
                 .project_library_rows(project)
@@ -350,27 +192,7 @@ fn project_section_json(app: &Signex, id: ProjectId, section: Section) -> Value 
                 .collect();
             json!({ "libraries": rows })
         }
-        Section::Annotation => {
-            let own = data.annotate_undo();
-            let effective = own.unwrap_or(app.ui_state.annotate_undo);
-            json!({
-                "annotation": {
-                    "annotate_undo": own.map(AnnotateUndo::token),
-                    "annotate_undo_effective": effective.token(),
-                    "numbering": data.annotate_numbering().token(),
-                    "erc_rules": ErcSource::of(project).token(),
-                }
-            })
-        }
-        Section::VersionControl => {
-            let facts = app.version_control_facts(project);
-            json!({
-                "version_control": {
-                    "commit_on_save": data.enable_git,
-                    "repository": facts.repository.token(),
-                    "pending_commits": facts.pending,
-                }
-            })
-        }
+        Section::Annotation => annotation_block(&app.document_state, project),
+        Section::VersionControl => version_control_block(&app.document_state, project),
     }
 }

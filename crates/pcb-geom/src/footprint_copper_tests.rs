@@ -115,7 +115,7 @@ fn a_drawing_turns_and_flips_with_its_footprint() {
         0,
         vec![line("TopCopper", (2.0, 0.0), (3.0, 0.0))],
     );
-    crate::flip_footprint(&mut bottom);
+    crate::flip_footprint(&mut bottom, &Default::default());
     assert_eq!(bottom.graphics[0].layer, "BottomCopper");
     let drawings = footprint_copper_drawings(&bottom);
     assert_eq!(drawings.len(), 1);

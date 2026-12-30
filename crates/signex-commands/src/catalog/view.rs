@@ -12,7 +12,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_ZOOM_IN_AT_CURSOR),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -23,7 +23,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_ZOOM_OUT_AT_CURSOR),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -34,7 +34,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -45,7 +45,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_ZOOM_TO_FIT),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -56,7 +56,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -67,7 +67,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -78,7 +78,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -89,7 +89,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -100,7 +100,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -111,7 +111,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TOGGLE_AUTO_FOCUS),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -140,7 +140,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_VIEW_ROTATE_CCW),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -151,7 +151,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_VIEW_ROTATE_180),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -162,7 +162,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_VIEW_ROTATE_RESET),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -175,7 +175,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_HOME_VIEW),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -187,7 +187,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TOGGLE_ORIGIN_MARKER),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -200,7 +200,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_SET_BOARD_ORIGIN),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -222,7 +222,18 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_SNAP_BOARD_ORIGIN_TO_CORNER),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
+    },
+    // #4418: the edit both origin gestures above run.
+    CommandMetadata {
+        id: "move_board_origin",
+        category: "edit",
+        label: command_ids::CMD_MOVE_BOARD_ORIGIN,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::BOARD_ORIGIN_MOVE,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -232,7 +243,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -258,7 +269,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -269,7 +280,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -282,7 +293,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_VIEW_BOARD_3D),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -293,7 +304,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_FLIP_BOARD_VIEW),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -309,7 +320,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -320,7 +331,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_CYCLE_BOARD_3D_LIGHTING),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -333,7 +344,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_VIEW_BOARD_3D_BOTTOM),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -344,7 +355,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_VIEW_BOARD_3D_LEFT),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -355,7 +366,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_VIEW_BOARD_3D_RIGHT),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -366,7 +377,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_VIEW_BOARD_3D_ANGLED),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -377,7 +388,7 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

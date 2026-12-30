@@ -19,6 +19,10 @@ fn text_note(id: u128, text: &str) -> TextNote {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     }
 }
 
@@ -31,6 +35,8 @@ fn board_text(id: u128, layer: &str, text: &str) -> BoardText {
         font_size: 1.0,
         rotation: 0.0,
         locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
     }
 }
 

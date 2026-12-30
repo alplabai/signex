@@ -23,7 +23,7 @@ use signex_types::pcb::{Footprint, PadType};
 use signex_types::schematic::{SchematicSheet, Symbol};
 use uuid::Uuid;
 
-use super::document_operands::named_sheet;
+use super::document_operands::{editable_named_board, named_sheet};
 use super::footprint_place_operands::{footprint_answer, footprint_refused, named_footprints};
 use super::queries::pin_id;
 use super::{CommandArgs, CommandOutcome, OperandValue};
@@ -278,7 +278,7 @@ pub(super) fn assign_footprint(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(address) => address,
         Err(reason) => return refused(reason),
     };
-    let template = match app.prefetched_footprint(&address) {
+    let template = match app.document_state.prefetched_footprint(&address) {
         Ok(template) => template,
         Err(reason) => return refused(reason),
     };
@@ -341,7 +341,7 @@ pub(super) fn change_footprint(app: &mut Signex, args: &CommandArgs) -> Ran {
             .arg("why", why);
         (CommandOutcome::Disabled { reason }, Task::none())
     };
-    let board = match app.editable_named_board(args) {
+    let board = match editable_named_board(app, args) {
         Ok(board) => board,
         Err(reason) => return refused(reason),
     };
@@ -360,7 +360,7 @@ pub(super) fn change_footprint(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(address) => address,
         Err(reason) => return refused(reason),
     };
-    let template = match app.prefetched_footprint(&address) {
+    let template = match app.document_state.prefetched_footprint(&address) {
         Ok(template) => template,
         Err(reason) => return refused(reason),
     };

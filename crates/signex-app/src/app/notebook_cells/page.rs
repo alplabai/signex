@@ -14,6 +14,7 @@ use signex_notebook::cell::{
     RunReport, RuntimeStatus, cell_states, notebook_cells,
 };
 
+use super::record::RecordRead;
 use super::results::read_cells_on_disk;
 
 /// What the compile needs of the tab's cells, captured in `update`.
@@ -53,14 +54,16 @@ impl CellsOutcome {
 }
 
 /// Blocking: the page content of every cell, and what the status bar and
-/// the toolbar read.
+/// the toolbar read, with this computer's record of the results as `kept`
+/// holds it.
 pub(crate) fn page_cells(
     input: &CellsInput,
     sources: &NotebookSources,
     values: &dyn DesignValues,
+    kept: &RecordRead,
 ) -> (PageCells, CellsOutcome) {
     let (cells, _) = notebook_cells(sources);
-    let on_disk = read_cells_on_disk(&input.project_dir, &cells);
+    let on_disk = read_cells_on_disk(&input.project_dir, &cells, kept);
     let cache = on_disk.cache;
     let statuses = shown_states(&cells, &cache, values, input);
     let outcome = CellsOutcome {

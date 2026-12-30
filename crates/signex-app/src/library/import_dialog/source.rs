@@ -290,7 +290,6 @@ impl ImportDialogState {
             converter_version: converter.description.version.clone(),
             request: self.request(mode, output)?,
             limits: RunLimits::default(),
-            group: Default::default(),
             stage: Default::default(),
             adopt: None,
         })

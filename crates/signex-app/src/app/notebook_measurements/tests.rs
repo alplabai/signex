@@ -144,6 +144,29 @@ fn the_timeline_exports_as_csv() {
     assert_eq!(written.lines().count(), 3);
 }
 
+/// Outside every open project the list lands in a folder made for it, and a
+/// folder that cannot be made is what the refusal says.
+#[test]
+fn the_timeline_exports_outside_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let (mut app, project) = project(&dir);
+    let csv = outside.path().join("out/ripple.csv");
+    let mut export = |to: &Path| {
+        let path = format!("path={}", to.display());
+        let operands = ["net=+3V3", path.as_str()];
+        run(&mut app, &project, "export_notebook_timeline", &operands)
+    };
+    assert_eq!(answer(export(&csv))["readings"], 2);
+    assert!(csv.is_file());
+
+    let blocked = csv.join("ripple.csv");
+    let why = refusal(export(&blocked));
+
+    let folder = format!("the folder {} was not made", csv.display());
+    assert!(why.contains(&folder), "{why}");
+}
+
 #[test]
 fn mark_still_valid_writes_the_current_values_into_the_notebook() {
     let dir = tempfile::tempdir().unwrap();

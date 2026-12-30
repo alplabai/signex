@@ -35,6 +35,10 @@ fn note(n: u128, text: &str, format: TextNoteFormat) -> TextNote {
         locked: false,
         format,
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     }
 }
 

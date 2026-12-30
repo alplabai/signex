@@ -117,8 +117,13 @@ fn change_snapshot(app: &Signex) -> ChangeSnapshot {
         .iter()
         .map(|(path, engine)| (path.clone(), (engine.revision(), dirty.contains(path))))
         .collect();
+    // #4285: an unsaved document of any kind carries its revision, so a
+    // second edit before a save still differs. A clean one stays out, as
+    // before, so loading one is no change. A document with no revision yet
+    // is only its unsaved flag.
     for path in dirty {
-        all.entry(path).or_insert((0, true));
+        let revision = state.revision_now(&path).unwrap_or(0);
+        all.entry(path).or_insert((revision, true));
     }
     all
 }

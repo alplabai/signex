@@ -1,114 +1,60 @@
-//! The hierarchy edits from operands (#2199, decision comment 6769277106):
-//! `place_sheet_symbol`, `place_sheet_entry` and `sync_sheet_pins`. Each is one
-//! undoable engine edit of the sheet; none writes or creates a file (a sheet
-//! symbol only refers to its child file). Rules and refusals: `docs/CLI.md`,
-//! "Placing parts and hierarchy". What their checks read from disk (a child
-//! file, a link out of the project) is read off the UI thread before they run
-//! (`edit_reads`).
+//! `place_sheet_symbol` from operands (#2199, decision comment 6769277106),
+//! one undoable engine edit of the sheet; it writes and creates no file (a
+//! sheet symbol only refers to its child file). Rules and refusals:
+//! `docs/CLI.md`, "Placing parts and hierarchy". What its checks read from
+//! disk (the child file, a link out of the project) is read off the UI thread
+//! before it runs (`edit_reads`). `place_sheet_entry` and `sync_sheet_pins`
+//! are planned in the core (`state/commands/`); this one still asks the
+//! windows' hierarchies which sheets are above the edited one.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::app::engine_ids::app_ids;
-use serde_json::json;
+use serde_json::{Value, json};
 use signex_engine::Command;
-use signex_types::schematic::{ChildSheet, normalize_port_name};
+use signex_types::schematic::ChildSheet;
 
-use super::placement_operands::{run_edit, text};
+use super::placement_operands::{Planned, RunShown, run_on_document, run_on_target, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::handlers::canvas::{reference_from, resolve_new_sheet_path};
-use crate::app::mutation_gateway::MutationOutcome as Applied;
 use crate::app::sheet_hierarchy::CaseFold;
+use crate::app::state::commands::sheet_entries::refuse_pin_ref;
 
 use super::Ran;
 
 /// `place_sheet_symbol start=x,y end=x,y name=.. file=.. [allow_merge=..]
 /// [document=..]`.
 pub(super) fn place_sheet_symbol(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| app.place_sheet_symbol_from_operands(args))
+    place_and_answer(app, args, |app| planned_sheet_symbol(app, args))
 }
 
-/// `place_sheet_entry sheet=.. at=x,y name=.. [direction=..] [document=..]`.
-pub(super) fn place_sheet_entry(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| app.place_sheet_entry_from_operands(args))
-}
-
-/// `sync_sheet_pins sheet=.. [document=..]`.
-pub(super) fn sync_sheet_pins(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| app.sync_sheet_pins_from_operands(args))
-}
-
-/// A point operand that must be a coordinate: a pin reference names a pin's
-/// tip, which is no corner or border point of a sheet symbol.
-pub(super) fn refuse_pin_ref(args: &CommandArgs, name: &str) -> Result<(), String> {
-    match args.operand(name) {
-        Some(OperandValue::PinRef { .. }) => Err(format!(
-            "`{name}` is a coordinate here, not a pin reference"
-        )),
-        _ => Ok(()),
-    }
-}
-
-pub(super) fn applied(outcome: Applied, reason: Option<String>) -> Result<(), String> {
-    match outcome {
-        Applied::Changed => Ok(()),
-        Applied::Unchanged => Err("nothing was placed".to_string()),
-        Applied::Failed => Err(reason.unwrap_or_else(|| "the engine refused the edit".into())),
-    }
-}
-
-/// The entry `name` on `symbol` at `at`: a new name, on the border (away
-/// from the corners), with a known `direction`.
-fn checked_entry(
-    symbol: &ChildSheet,
-    at: signex_types::schematic::Point,
-    name: &str,
-    direction: Option<&str>,
-    sheet_name: &str,
-) -> Result<signex_types::schematic::SheetPin, String> {
-    let Some(wanted) = normalize_port_name(name) else {
-        return Err("`name` is empty".to_string());
-    };
-    if symbol
-        .pins
-        .iter()
-        .any(|p| normalize_port_name(&p.name) == Some(wanted))
-    {
-        return Err(format!(
-            "sheet `{sheet_name}` already has an entry `{wanted}`"
-        ));
-    }
-    let pin = signex_engine::new_sheet_entry(symbol, at, name, direction, &mut app_ids());
-    if signex_net::pt_key(&pin.position) != signex_net::pt_key(&at) {
-        return Err(format!(
-            "{},{} is not on the border of sheet `{sheet_name}` (away from its corners); the nearest border point is {},{}",
-            at.x, at.y, pin.position.x, pin.position.y
-        ));
-    }
-    if let Some(given) = direction
-        && given.trim().to_ascii_lowercase() != pin.direction
-    {
-        return Err(format!(
-            "`direction` must be input, output, bidirectional, tri_state or passive, not `{given}`"
-        ));
-    }
-    Ok(pin)
-}
-
-/// The names of `list` that `keep` keeps, sorted.
-fn names(list: &[String], keep: impl Fn(&String) -> bool) -> Vec<String> {
-    let mut kept: Vec<String> = list.iter().filter(|n| keep(n)).cloned().collect();
-    kept.sort_unstable();
-    kept
+/// Place what `plan` makes, one undo step of the core's (#2704), and answer
+/// what it says.
+fn place_and_answer(
+    app: &mut Signex,
+    args: &CommandArgs,
+    plan: impl FnOnce(&Signex) -> Result<(Command, Value), String>,
+) -> Ran {
+    run_on_document(app, args, |app| {
+        let landed = run_on_target(app, RunShown::COMMAND_OVERLAY_KEPT, |app| {
+            let (command, kept) = plan(app)?;
+            Ok(Planned {
+                commands: vec![command],
+                kept,
+                step: None,
+            })
+        })?;
+        if landed.changed {
+            Ok(CommandOutcome::Answered(landed.kept))
+        } else {
+            Err("nothing was placed".to_string())
+        }
+    })
 }
 
 impl Signex {
-    /// The one sheet symbol named `name` on the sheet an edit acts on.
-    pub(super) fn sheet_symbol_named(&self, name: &str) -> Result<&ChildSheet, String> {
-        sheet_symbol_named(self, name)
-    }
-
     /// The child file `file` names from the sheet's folder, checked without a
     /// read: the project folder, the file's path and its reference. Refused
     /// unless it is a `.snxsch` inside the project folder.
@@ -160,48 +106,6 @@ impl Signex {
     ) -> Result<ChildSheet, String> {
         new_sheet_symbol(self, args, allow_merge)
     }
-
-    fn place_sheet_symbol_from_operands(
-        &mut self,
-        args: &CommandArgs,
-    ) -> Result<CommandOutcome, String> {
-        place_sheet_symbol_from_operands(self, args)
-    }
-
-    fn place_sheet_entry_from_operands(
-        &mut self,
-        args: &CommandArgs,
-    ) -> Result<CommandOutcome, String> {
-        place_sheet_entry_from_operands(self, args)
-    }
-
-    fn sync_sheet_pins_from_operands(
-        &mut self,
-        args: &CommandArgs,
-    ) -> Result<CommandOutcome, String> {
-        sync_sheet_pins_from_operands(self, args)
-    }
-}
-
-fn sheet_symbol_named<'app>(app: &'app Signex, name: &str) -> Result<&'app ChildSheet, String> {
-    let engine = app
-        .document_state
-        .edit_engine()
-        .ok_or("no schematic is open")?;
-    let found: Vec<&ChildSheet> = engine
-        .document()
-        .child_sheets
-        .iter()
-        .filter(|c| c.name == name)
-        .collect();
-    match found.as_slice() {
-        [only] => Ok(only),
-        [] => Err(format!("no sheet symbol `{name}` on this sheet")),
-        many => Err(format!(
-            "{} sheet symbols on this sheet are named `{name}`; rename one first",
-            many.len()
-        )),
-    }
 }
 
 fn child_file_target(app: &Signex, file: &str) -> Result<(PathBuf, PathBuf, String), String> {
@@ -233,7 +137,7 @@ fn sheets_above_edited(
     if app.document_state.document_project(sheet).is_none() {
         return Ok(above);
     }
-    let set = app.edit_project_set(sheet)?;
+    let set = app.document_state.edit_project_set(sheet)?;
     let docs = &app.document_state;
     let root = crate::app::project_sheets::resolve_netlist_root_for(docs, sheet);
     let hierarchy = crate::app::sheet_hierarchy::build_sheet_hierarchy(
@@ -258,8 +162,8 @@ fn new_sheet_symbol(
     args: &CommandArgs,
     allow_merge: bool,
 ) -> Result<ChildSheet, String> {
-    refuse_pin_ref(args, "start")?;
-    refuse_pin_ref(args, "end")?;
+    refuse_pin_ref(&args.operands.values, "start")?;
+    refuse_pin_ref(&args.operands.values, "end")?;
     let (start, end) = (app.grid_point(args, "start")?, app.grid_point(args, "end")?);
     let name = text(args, "name")?.trim().to_string();
     let filename = app.child_file_reference(&text(args, "file")?, allow_merge)?;
@@ -295,83 +199,25 @@ fn new_sheet_symbol(
     })
 }
 
-fn place_sheet_symbol_from_operands(
-    app: &mut Signex,
-    args: &CommandArgs,
-) -> Result<CommandOutcome, String> {
+/// The new sheet symbol's command, checked, and what the command answers.
+fn planned_sheet_symbol(app: &Signex, args: &CommandArgs) -> Result<(Command, Value), String> {
     let allow_merge = matches!(args.operand("allow_merge"), Some(OperandValue::Bool(true)));
     let child_sheet = app.new_sheet_symbol(args, allow_merge)?;
     let (id, at, size) = (child_sheet.uuid, child_sheet.position, child_sheet.size);
     let (name, filename) = (child_sheet.name.clone(), child_sheet.filename.clone());
     let command = Command::PlaceChildSheet { child_sheet };
-    app.refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
+    app.document_state
+        .refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
     if !allow_merge {
         let (_, path, _) = app.child_file_target(&text(args, "file")?)?;
         app.refuse_child_names(&command, &path, at)?;
     }
-    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], false, true);
-    applied(outcome, reason)?;
-    Ok(CommandOutcome::Answered(json!({
+    let answer = json!({
         "id": id.to_string(),
         "name": name,
         "file": filename,
         "at": [at.x, at.y],
         "size": [size.0, size.1],
-    })))
-}
-
-fn place_sheet_entry_from_operands(
-    app: &mut Signex,
-    args: &CommandArgs,
-) -> Result<CommandOutcome, String> {
-    refuse_pin_ref(args, "at")?;
-    let at = app.grid_point(args, "at")?;
-    let sheet_name = text(args, "sheet")?;
-    let name = text(args, "name")?;
-    let direction = text(args, "direction").ok();
-    let symbol = app.sheet_symbol_named(&sheet_name)?;
-    let pin = checked_entry(symbol, at, &name, direction.as_deref(), &sheet_name)?;
-    let entry = json!({
-        "sheet": sheet_name,
-        "name": pin.name,
-        "direction": pin.direction,
-        "at": [pin.position.x, pin.position.y],
     });
-    let command = Command::PlaceSheetPin {
-        sheet_id: symbol.uuid,
-        pin,
-    };
-    app.refuse_contacts(std::slice::from_ref(&command), "sheet entry")?;
-    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], false, true);
-    applied(outcome, reason)?;
-    Ok(CommandOutcome::Answered(entry))
-}
-
-fn sync_sheet_pins_from_operands(
-    app: &mut Signex,
-    args: &CommandArgs,
-) -> Result<CommandOutcome, String> {
-    let sheet_name = text(args, "sheet")?;
-    let filename = app.sheet_symbol_named(&sheet_name)?.filename.clone();
-    // The child file was read before the edit ran.
-    let load = |path: &Path| app.prefetched_sheet(path);
-    let sync = app.prepare_child_file_sync(&filename, &load)?;
-    let command = sync.command();
-    app.refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
-    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
-    let before = sync.names_before.clone();
-    let after = app.pin_names_for(&filename);
-    match outcome {
-        Applied::Failed => {
-            return Err(reason.unwrap_or_else(|| "the engine refused the sync".into()));
-        }
-        Applied::Changed | Applied::Unchanged => app.report_file_sync(&sync),
-    }
-    Ok(CommandOutcome::Answered(json!({
-        "sheet": sheet_name,
-        "file": filename,
-        "added": names(&after, |n| !before.contains(n)),
-        "removed": names(&before, |n| !after.contains(n)),
-        "kept": names(&after, |n| before.contains(n)),
-    })))
+    Ok((command, answer))
 }

@@ -145,6 +145,10 @@ fn body_extent(sym: &Symbol, view: PartView) -> (f64, f64, f64, f64) {
             }
             SymbolGraphicKind::Text { position, .. } => pts.push(*position),
             SymbolGraphicKind::Polygon { vertices } => pts.extend(vertices.iter().copied()),
+            SymbolGraphicKind::Image(image) => {
+                let (lo, hi) = image.bounds();
+                pts.extend([[lo.x, lo.y], [hi.x, hi.y]]);
+            }
             kind @ (SymbolGraphicKind::Bezier { .. }
             | SymbolGraphicKind::Pie { .. }
             | SymbolGraphicKind::EllipticalArc { .. }

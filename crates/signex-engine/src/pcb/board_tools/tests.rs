@@ -98,6 +98,34 @@ fn stitching_a_zone_adds_its_nets_vias_at_the_board_via_size() {
     assert!(new.iter().all(|v| v.net == 1 && v.diameter == 0.6));
 }
 
+/// #4382: stitching a pour places its vias on the pour as filled: with a
+/// board-edge gap none lands within it of the outline, and fewer land than
+/// with no gap, which fills the pour up to the outline.
+#[test]
+fn stitching_a_pour_keeps_off_its_edge_gap() {
+    let mut value = json(&board());
+    value["zones"][0]["fill_type"] = json!("pour");
+    value["outline"] = json!([{"x": -5.0, "y": -5.0}, {"x": 5.0, "y": -5.0},
+                              {"x": 5.0, "y": 5.0}, {"x": -5.0, "y": 5.0}]);
+    let board: PcbBoard = serde_json::from_value(value).expect("a board");
+    let pour = StitchArea::Zone(id(10));
+    let plain = stitch_vias(&board, pour, None, 1.0, gap, ids(500)).expect("stitched");
+    let edge_gaps = pcb_geom::EdgeGaps::of_pours(&board, |_, _| 1_500_000);
+    let kept = stitch_vias_keeping_edges(&board, pour, None, 1.0, gap, &edge_gaps, ids(500))
+        .expect("stitched inside the gap");
+    assert!(kept.report.added.len() < plain.report.added.len());
+    let after = one_step(kept);
+    let new = after.vias.iter().filter(|v| v.uuid != id(20));
+    for via in new {
+        // The via's whole disc (0.6 mm across) stays inside the fill.
+        let reach = via.position.x.abs().max(via.position.y.abs()) + via.diameter / 2.0;
+        assert!(
+            reach <= 3.5 + 1e-9,
+            "a via reaching {reach} mm from the centre"
+        );
+    }
+}
+
 #[test]
 fn stitching_refuses_an_area_with_no_net_and_a_grid_under_the_via() {
     let board = board();
@@ -108,6 +136,21 @@ fn stitching_refuses_an_area_with_no_net_and_a_grid_under_the_via() {
     let rect = StitchArea::Rect(Point::new(-4.0, -4.0), Point::new(4.0, 4.0));
     let named = stitch_vias(&board, rect, Some(1), 2.0, gap, ids(500)).expect("a rectangle");
     assert!(!named.report.added.is_empty());
+}
+
+/// #4266: a solid zone whose corners all lie on one line holds no copper,
+/// so there is nothing to stitch.
+#[test]
+fn stitching_refuses_a_zone_with_no_area() {
+    let mut board = board();
+    let zone = board.zones.iter_mut().find(|z| z.uuid == id(10)).unwrap();
+    zone.outline = vec![
+        Point::new(-5.0, 0.0),
+        Point::new(0.0, 0.0),
+        Point::new(5.0, 0.0),
+    ];
+    let stitched = stitch_vias(&board, StitchArea::Zone(id(10)), None, 2.0, gap, ids(500));
+    assert_eq!(stitched, Err(ToolRefusal::NoArea));
 }
 
 #[test]
@@ -255,6 +298,28 @@ fn a_selected_area_or_closed_lines_become_a_keepout() {
             .iter()
             .all(|l| !engine.board().segments.iter().any(|s| s.uuid == *l))
     );
+}
+
+/// #4349: a zone with a hole turned into a keepout keeps its hole, so the
+/// keepout keeps nothing out of it ("a hole is a hole"). Before, the hole
+/// was dropped.
+#[test]
+fn a_zone_turned_into_a_keepout_keeps_its_holes() {
+    let mut board = board();
+    let hole = vec![
+        Point::new(-1.0, -1.0),
+        Point::new(1.0, -1.0),
+        Point::new(1.0, 1.0),
+        Point::new(-1.0, 1.0),
+    ];
+    let zone = board.zones.iter_mut().find(|z| z.uuid == id(10)).unwrap();
+    zone.holes = vec![hole.clone()];
+    let zones: BTreeSet<Uuid> = [id(10)].into();
+    let edit = keepout_from_selection(&board, &zones, &BTreeSet::new(), id(900)).unwrap();
+    let after = one_step(edit);
+    let keepout = after.zones.iter().find(|z| z.uuid == id(10)).unwrap();
+    assert_eq!(keepout.fill_type, KEEPOUT_FILL);
+    assert_eq!(keepout.holes, vec![hole]);
 }
 
 #[test]

@@ -62,8 +62,7 @@ Branch protection requires exactly three status contexts on both branches:
 
 What the aggregated jobs run:
 
-- `check · ubuntu-latest`, `check · macos-latest`, `check · windows-latest` —
-  `cargo check --workspace` on all three targets, and `cargo clippy
+- `check · ubuntu-latest` — `cargo check --workspace`, and `cargo clippy
   --workspace --all-targets --all-features -- -D warnings`.
 - `test build · workspace` — compiles the workspace tests once, and runs the
   doctests, the vendored `iced_aw` tests and `signex-batch` end to end.
@@ -87,10 +86,17 @@ What the aggregated jobs run:
 but are not part of `ci · required`. Warn-level clippy output and the `cargo deny` `advisories` step
 annotate a PR and do not block it.
 
+`check · windows-latest` runs the same check and clippy on every PR that
+builds, and `check · macos-latest` on a PR with the label `ci:macos`. Both run
+on every push to `trunk`. Neither is part of `ci · required` (#4236,
+decision 5): with no free macOS runner the job is cancelled, and that must not
+hold a merge. Do not wait for them. If one has already failed on a real error,
+fix it before the merge.
+
 **Clippy is half a gate, by design.** It has no status-check context of its
 own; it is a step inside the three `check` jobs. Clippy's deny-by-default
 lints (the whole `correctness` group), and every warn-level lint through
-`-D warnings`, fail the step and so `ci · required`.
+`-D warnings`, fail the step and, on Linux, `ci · required`.
 
 ## Platform tests
 

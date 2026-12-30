@@ -1,16 +1,14 @@
 //! The Layers panel's commands from their operands (#2363): what its eyes,
-//! colour chips, Used On, Active Layer and View Options rows do, for an
-//! agent or the CLI. Each names its board with `document` and changes that
-//! board's view alone, as the panel's control does: never the board, no
-//! undo step.
+//! Used On, Active Layer and View Options rows do, for an agent or the CLI.
+//! Each names its board with `document` and changes that board's view alone,
+//! as the panel's control does: never the board, no undo step. A layer's
+//! colour is board data (`state/commands/board_layer_colors.rs`).
 
-use iced::Task;
-use signex_i18n::{Translatable, ids};
-use signex_renderer::pcb::{BoardObject, BoardPaint};
+use signex_renderer::pcb::BoardObject;
 
 use super::board_layers::board_layer;
 use super::layer_strip_operands::{layer_operand, named_board, on_named_board, text_operand};
-use super::{CommandArgs, CommandOutcome, OperandValue};
+use super::{CommandArgs, OperandValue};
 use crate::app::{PcbViewMsg, Signex};
 
 use super::Ran;
@@ -49,37 +47,6 @@ pub(super) fn set_active_layer(app: &mut Signex, args: &CommandArgs) -> Ran {
         None => layer_operand(args),
     };
     on_named_board(app, args, event.map(PcbViewMsg::ActiveLayerPicked))
-}
-
-/// Why a layer colour command on the board `document` names does nothing:
-/// the board opens read-only (#2684). `None` for an editable board, and for
-/// a missing one, whose refusal `on_named_board` gives.
-pub(super) fn named_board_read_only(app: &Signex, args: &CommandArgs) -> Option<Ran> {
-    let path = app.named_output_board(args).ok()?;
-    let board = app.document_state.pcb_board(&path)?;
-    board.unknown.newer_minor_source.as_ref()?;
-    let reason = Translatable::new(ids::PCB_LAYERS_COLOUR_READ_ONLY);
-    Some((CommandOutcome::Disabled { reason }, Task::none()))
-}
-
-/// `set_layer_color layer=.. [color=..] document=..`: a colour picked under
-/// a layer's chip; without `color`, the palette colour again.
-pub(super) fn set_layer_color(app: &mut Signex, args: &CommandArgs) -> Ran {
-    if let Some(refused) = named_board_read_only(app, args) {
-        return refused;
-    }
-    let colour = match args.operand("color") {
-        Some(OperandValue::Color(r, g, b)) => Some([*r, *g, *b]),
-        _ => None,
-    };
-    let event = layer_operand(args).and_then(|layer| {
-        if BoardPaint::can_recolour(layer) {
-            Ok(PcbViewMsg::LayerColourSet { layer, colour })
-        } else {
-            Err("the board view cannot recolour this layer yet".to_string())
-        }
-    });
-    on_named_board(app, args, event)
 }
 
 /// `show_used_layers_only on=.. document=..`: Used On.

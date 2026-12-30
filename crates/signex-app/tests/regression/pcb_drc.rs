@@ -735,3 +735,35 @@ fn run_drc_on_a_loose_board_ignores_the_active_projects_rules() {
     assert_eq!(done.report.rules.user_rules().count(), 0);
     assert_eq!(lines.first().map(String::as_str), Some(LOOSE_BOARD_LINE));
 }
+
+/// #4380 (maintainer decision of 2026-12-28): a pour's own edge clearance
+/// is kept by its fill and held by the check alike, with no edge rule on
+/// the board. A pour drawn past the outline keeping 1 mm is no finding;
+/// had the fill gone to the edge while the check held 1 mm, it would be.
+#[test]
+fn a_pours_own_edge_clearance_is_filled_and_checked_alike() {
+    let pour: signex_types::pcb::Zone = serde_json::from_value(serde_json::json!({
+        "uuid": Uuid::from_u128(40), "net": 0, "layer": "TopCopper", "fill_type": "pour",
+        "edge_clearance": 1.0,
+        "outline": [{"x": -1.0, "y": -1.0}, {"x": 21.0, "y": -1.0},
+                    {"x": 21.0, "y": 21.0}, {"x": -1.0, "y": 21.0}],
+    }))
+    .expect("a pour");
+    let mut b = board();
+    b.segments.clear();
+    b.outline = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)]
+        .map(|(x, y)| Point::new(x, y))
+        .to_vec();
+    b.zones = vec![pour];
+    let (mut app, _tmp, path) = open(b);
+    run_drc(&mut app);
+    let done = app
+        .document_state
+        .pcb_drc
+        .done_for(&path)
+        .expect("a report");
+    let edge: Vec<_> = (done.report.violations.iter())
+        .filter(|v| v.kind == ViolationKind::EdgeClearance)
+        .collect();
+    assert_eq!(edge, Vec::<&signex_drc::Violation>::new());
+}

@@ -63,3 +63,16 @@ impl RegularFileRead for LocalRegularFiles {
         Ok(FileHead { bytes, modified })
     }
 }
+
+/// Blocking: whether nothing is at `path`, asked of the port. The open follows
+/// links, so a dangling one is nothing. Every other failure means that
+/// something is there: a file that cannot be read, or one another program
+/// holds.
+pub(crate) fn is_nothing_at(path: &Path) -> bool {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    let disk: &dyn RegularFileRead = &LocalRegularFiles;
+    matches!(
+        disk.read_head(path, 0),
+        Err(UntrustedRead::Io(error)) if matches!(error.kind(), NotFound | NotADirectory)
+    )
+}

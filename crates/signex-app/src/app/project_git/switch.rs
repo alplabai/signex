@@ -12,7 +12,8 @@ use super::view::refusal_detail;
 use super::{ProjectGitMsg, SwitchBlock, SwitchDone, SwitchRequest, SwitchSurface};
 use crate::app::contracts::SaveAllNext;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
-use crate::app::repository_port::{OverBranch, write_to};
+use crate::app::repository_port::{OverBranch, RepositoryWrite, write_to};
+use crate::app::state::document_kinds::{SettleScope, settle_open_documents};
 use crate::app::state::{ErrorNotice, ProjectId};
 use crate::app::{Message, Signex, TabKind, UiMsg};
 use crate::panels::history::HistoryRepoEvent;
@@ -59,12 +60,14 @@ fn run_switch(job: SwitchJob, branch: &OverBranch<'_>) -> Result<SwitchDone, Swi
     })
 }
 
-/// Blocking: whether a switch to `branch` changes one of `project_files`.
-fn project_file_differs(
-    branch: &OverBranch<'_>,
-    project_files: &[PathBuf],
+/// Whether a switch to `target` changes one of `project_files`.
+async fn project_file_differs(
+    write: Result<RepositoryWrite, String>,
+    target: BranchTarget,
+    project_files: Vec<PathBuf>,
 ) -> Result<bool, SwitchRefusal> {
-    let changed = branch.changed_paths()?;
+    let write = write.map_err(SwitchRefusal::Failed)?;
+    let changed = write.changed_paths(target).await?;
     Ok(project_files.iter().any(|file| changed.contains(file)))
 }
 
@@ -500,11 +503,7 @@ fn branch_switch_held_paths(app: &Signex, root: &Path) -> Vec<PathBuf> {
         // A library-server library holds its library file only: its
         // rows are on the server, whatever the branch checks out
         // beside it.
-        if app
-            .library
-            .database
-            .is_database(&app.library.set, library.library_id)
-        {
+        if app.library.mounts.is_on_server(library.library_id) {
             Some(library.root.as_path())
         } else {
             library.root_dir()
@@ -520,19 +519,7 @@ fn branch_switch_held_paths(app: &Signex, root: &Path) -> Vec<PathBuf> {
 }
 
 fn refuse_during_branch_switch(app: &Signex, path: &Path) -> anyhow::Result<()> {
-    let d = &app.document_state;
-    let under = |root: &Path| {
-        let key = d.document_path_key(path);
-        Path::new(&key).starts_with(Path::new(&d.document_path_key(root)))
-    };
-    match &d.branch_switch {
-        Some(root) if path.starts_with(root) || under(root) => anyhow::bail!(
-            "A branch switch of {} is still running, so {} was left alone",
-            root.display(),
-            path.display()
-        ),
-        _ => Ok(()),
-    }
+    app.document_state.refuse_during_branch_switch(path)
 }
 
 fn project_files_under(app: &Signex, root: &Path) -> Vec<PathBuf> {
@@ -618,8 +605,7 @@ fn request_branch_switch(app: &mut Signex, request: SwitchRequest) -> Task<Messa
     // checked below by the usual rule (work running / unsaved edits).
     app.ui_state.project_git.parked = None;
     app.ui_state.project_git.saving.clear();
-    app.commit_pending_title_block_drafts();
-    if !app.settle_board_sketch_of(None) {
+    if !settle_open_documents(app, SettleScope::All) {
         return Task::none();
     }
     app.clear_save_offer();
@@ -643,19 +629,13 @@ fn check_project_file_task(app: &Signex, request: SwitchRequest) -> Task<Message
     }
     let (write, target) = (write_to(app, &request.root), request.target.clone());
     let pick = app.ui_state.project_git.pick;
-    Task::perform(
-        on_blocking_pool(move || {
-            let differs = |branch: &OverBranch<'_>| project_file_differs(branch, &files);
-            Ok(write?.over_branch(target, differs))
-        }),
-        move |result| {
-            Message::from(ProjectGitMsg::SwitchChecked {
-                request: Box::new(request),
-                pick,
-                result: result.unwrap_or_else(|why| Err(SwitchRefusal::Failed(why))),
-            })
-        },
-    )
+    Task::perform(project_file_differs(write, target, files), move |result| {
+        Message::from(ProjectGitMsg::SwitchChecked {
+            request: Box::new(request),
+            pick,
+            result,
+        })
+    })
 }
 
 fn finish_switch_check(

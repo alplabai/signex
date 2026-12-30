@@ -27,7 +27,7 @@ use crate::persist::{SaveClaim, hold_claimed};
 /// write produced instead of being refused as stale; a row that changed
 /// since for any other reason (another process, another user) is not in
 /// step with this ledger and is still refused by the adapter.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct OwnRevisions {
     revisions: Mutex<HashMap<signex_library::RowId, Option<u64>>>,
     cascades: Mutex<HashMap<signex_library::RowId, CascadeStep>>,
@@ -101,7 +101,7 @@ impl OwnRevisions {
     }
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct GateState {
     /// The number the next [`Turn`] gets.
     next: u64,
@@ -116,7 +116,7 @@ struct GateState {
 }
 
 /// The write order of one library.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct WriteGate {
     own: OwnRevisions,
     state: Mutex<GateState>,
@@ -124,6 +124,12 @@ pub struct WriteGate {
 }
 
 impl WriteGate {
+    /// The next place on `gate` for a job that is no library write: the edit
+    /// lock of one row is given up and taken again in order.
+    pub(crate) fn lock_turn(gate: &Arc<Self>) -> Turn {
+        Turn::take(gate, true)
+    }
+
     fn lock(&self) -> MutexGuard<'_, GateState> {
         // The state is plain counters; a panic elsewhere cannot leave it
         // half-updated, so a poisoned lock is recovered.

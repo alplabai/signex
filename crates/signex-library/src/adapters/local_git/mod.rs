@@ -598,6 +598,7 @@ mod ledger_hygiene_tests;
 pub(crate) mod lfs;
 #[cfg(test)]
 mod lfs_attributes_tests;
+mod pictures;
 mod pinned_assets;
 mod prepared_file;
 mod primitives;

@@ -419,7 +419,10 @@ fn handle_exclude_dirty_choice(
 fn exclude_save_paths(app: &Signex, docs: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
     let mut paths: Vec<std::path::PathBuf> = docs
         .iter()
-        .flat_map(|doc| app.held_spellings(doc, app.identity_decision(doc).fold))
+        .flat_map(|doc| {
+            app.document_state
+                .held_spellings(doc, app.identity_decision(doc).fold)
+        })
         .collect();
     paths.sort();
     paths.dedup();

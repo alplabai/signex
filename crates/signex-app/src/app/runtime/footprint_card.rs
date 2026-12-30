@@ -4,6 +4,7 @@
 
 use super::super::*;
 use crate::library::LibraryMessage;
+use crate::library::access::asker_of;
 use crate::panels::{FootprintCardFacts, FootprintCardKey, FootprintCardStatus, FootprintCardView};
 use signex_library::primitive::PrimitiveRef;
 use std::sync::Arc;
@@ -126,7 +127,11 @@ fn start_footprint_card_reads(app: &mut Signex) -> Task<Message> {
     let keys = app.library.properties_footprints.take_queued();
     let mut reads = Vec::with_capacity(keys.len());
     for key in keys {
-        let Some(adapter) = app.library.set.get_shared(key.footprint.library_id) else {
+        let Some(adapter) = app
+            .library
+            .mounts
+            .access(key.footprint.library_id, &asker_of(app))
+        else {
             app.finish_footprint_card_load(key, Err("its library is not open".to_string()));
             continue;
         };

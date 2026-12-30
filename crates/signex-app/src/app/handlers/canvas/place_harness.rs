@@ -10,58 +10,17 @@
 use signex_i18n::{ids, t};
 use signex_types::corner::CornerRule;
 use signex_types::schematic::{
-    DEFAULT_HARNESS_CONNECTOR_WIDTH_MM, DEFAULT_HARNESS_ENTRY_PITCH_MM, HarnessConnector,
-    HarnessDefinition, HarnessEntry, HarnessWire, Point, SchematicSheet, new_connector_type,
-    next_entry_name, seeded_entries,
+    DEFAULT_HARNESS_CONNECTOR_WIDTH_MM, HarnessConnector, HarnessDefinition, Point,
 };
 
 use super::super::super::*;
-use crate::app::engine_ids::next_app_id;
+use crate::app::command::RunShown;
+use crate::app::engine_ids::{app_ids, next_app_id};
+use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::state::commands::harness::{
+    connector_from_clicks, entry_command, harness_entry_at, harness_wire_commands, new_connector,
+};
 use crate::canvas::ShapePreviewKind;
-
-/// How far outside a connector's body a Harness Entry click still picks it
-/// (mm).
-const ENTRY_REACH_MM: f64 = 1.27;
-
-/// The commands that place `segments` as harness wires: one per segment.
-pub(crate) fn harness_wire_commands(segments: &[(Point, Point)]) -> Vec<signex_engine::Command> {
-    segments
-        .iter()
-        .filter(|(a, b)| a != b)
-        .map(|seg| signex_engine::Command::PlaceHarnessWire {
-            wire: HarnessWire {
-                uuid: uuid::Uuid::now_v7(),
-                start: seg.0,
-                end: seg.1,
-                locked: false,
-            },
-        })
-        .collect()
-}
-
-/// A connector with id `uuid` of `harness_type` with its body's corner at
-/// `anchor` and its width up to `corner`: a corner left of the anchor turns
-/// the tip left. The width is at least one coarse grid step.
-pub(crate) fn connector_from_clicks(
-    uuid: uuid::Uuid,
-    anchor: Point,
-    corner: Point,
-    harness_type: String,
-    entries: Vec<HarnessEntry>,
-) -> HarnessConnector {
-    let dx = corner.x - anchor.x;
-    let width = dx.abs().max(signex_types::schematic::GRID_MM);
-    HarnessConnector {
-        uuid,
-        harness_type,
-        position: Point::new(anchor.x.min(corner.x), anchor.y),
-        width,
-        entry_pitch: DEFAULT_HARNESS_ENTRY_PITCH_MM,
-        rotation: if dx < 0.0 { 180.0 } else { 0.0 },
-        entries,
-        locked: false,
-    }
-}
 
 /// The connector the tool shows at `cursor`, of the type and entries of
 /// `template`: with the first click down at `anchor`, the one the second
@@ -170,27 +129,23 @@ fn place_harness_wire_at(
     rule: CornerRule,
 ) -> (Point, bool) {
     let segments = rule.legs(start, end);
-    let commands = harness_wire_commands(&segments);
-    let changed = !commands.is_empty() && app.apply_engine_commands(commands, false, false);
+    let commands = harness_wire_commands(&segments, &mut app_ids());
+    let changed = !commands.is_empty() && row_edit(app, RunShown::PLACED_BATCH, commands);
     (segments.last().map(|s| s.1).unwrap_or(end), changed)
 }
 
-/// The type and entries the next placed connector takes: the type last
-/// used, else the project's first definition, its entries seeded from it.
-fn next_connector_kind(app: &Signex) -> (String, Vec<HarnessEntry>) {
+/// The connector clicks at `corners` place: the type last used, else the
+/// project's first definition, its entries seeded from it.
+fn next_connector(app: &Signex, corners: (Point, Point)) -> HarnessConnector {
+    let last = app.interaction_state.last_harness_type.as_deref();
     let definitions = app.harness_definitions_in_view();
-    let harness_type = new_connector_type(
-        app.interaction_state.last_harness_type.as_deref(),
-        &definitions,
-    );
-    let entries = seeded_entries(&harness_type, &definitions, next_app_id);
-    (harness_type, entries)
+    new_connector(last, &definitions, corners, &mut app_ids())
 }
 
 fn arm_harness_connector_ghost(app: &mut Signex) {
-    let (harness_type, entries) = next_connector_kind(app);
     let origin = Point::new(0.0, 0.0);
-    let template = connector_from_clicks(uuid::Uuid::nil(), origin, origin, harness_type, entries);
+    let mut template = next_connector(app, (origin, origin));
+    template.uuid = uuid::Uuid::nil();
     let canvas = app.interaction_state.active_canvas_mut();
     canvas.ghost_harness_connector = Some(template);
     canvas.clear_overlay_cache();
@@ -202,81 +157,51 @@ fn harness_connector_click(app: &mut Signex, at: Point) {
         return;
     };
     app.set_shape_anchor(None);
-    let (harness_type, entries) = next_connector_kind(app);
-    let connector = connector_from_clicks(next_app_id(), anchor, at, harness_type.clone(), entries);
-    if app.apply_engine_command(
-        signex_engine::Command::PlaceHarnessConnector { connector },
-        false,
-        true,
+    let connector = next_connector(app, (anchor, at));
+    let harness_type = connector.harness_type.clone();
+    if row_edit(
+        app,
+        RunShown::ONE_EDIT_OVERLAY_KEPT,
+        vec![signex_engine::Command::PlaceHarnessConnector { connector }],
     ) {
         app.interaction_state.last_harness_type = Some(harness_type);
     }
     app.arm_harness_connector_ghost();
 }
 
-/// What a Harness Entry click at `at` adds to `sheet`: the connector it
-/// lands on (on or next to the body), the entry named from `definitions`,
-/// and the slot it goes in; the entry has id `entry_id` (a preview passes
-/// the nil id). `None` off every connector.
-pub(crate) fn harness_entry_at<'a>(
-    sheet: &'a SchematicSheet,
-    at: Point,
-    definitions: &[HarnessDefinition],
-    entry_id: uuid::Uuid,
-) -> Option<(&'a HarnessConnector, HarnessEntry, usize)> {
-    let c = sheet
-        .harness
-        .connectors
-        .iter()
-        .find(|c| c.bounds().expand(ENTRY_REACH_MM).contains(at.x, at.y))?;
-    let entry = HarnessEntry {
-        uuid: entry_id,
-        name: next_entry_name(c, definitions),
-    };
-    Some((c, entry, c.slot_at(at)))
-}
-
 fn harness_entry_click(app: &mut Signex, at: Point) {
     let definitions = app.harness_definitions_in_view();
-    let Some((connector_id, entry, index)) = app.document_state.edit_engine().and_then(|e| {
+    let Some(command) = app.document_state.edit_engine().and_then(|e| {
         harness_entry_at(e.document(), at, &definitions, next_app_id())
-            .map(|(c, entry, i)| (c.uuid, entry, i))
+            .map(|(c, entry, index)| entry_command(c.uuid, entry, index))
     }) else {
         crate::diagnostics::log_warning(
             t!(app.ui_state.i18n, ids::HARNESS_MSG_ENTRY_OFF_CONNECTOR).into_string(),
         );
         return;
     };
-    app.apply_engine_command(
-        signex_engine::Command::PlaceHarnessEntry {
-            connector_id,
-            entry,
-            index,
-        },
-        false,
-        true,
-    );
+    row_edit(app, RunShown::ONE_EDIT_OVERLAY_KEPT, vec![command]);
 }
 
 fn update_harness_connector(app: &mut Signex, connector: HarnessConnector) -> bool {
-    app.apply_engine_command(
-        signex_engine::Command::UpdateHarnessConnector {
+    row_edit(
+        app,
+        RunShown::ONE_EDIT,
+        vec![signex_engine::Command::UpdateHarnessConnector {
             uuid: connector.uuid,
             connector,
-        },
-        true,
-        true,
+        }],
     )
 }
 
 fn set_harness_entry_type(app: &mut Signex, pin: uuid::Uuid, harness_type: Option<String>) -> bool {
-    app.apply_engine_command(
-        signex_engine::Command::SetHarnessEntryType {
+    row_edit(
+        app,
+        RunShown::ONE_EDIT,
+        vec![signex_engine::Command::SetHarnessEntryType {
             sheet_pin_id: pin,
             harness_type,
-        },
-        true,
-        true,
+        }],
     )
 }
 
@@ -305,6 +230,8 @@ fn rename_harness_entry(
 
 #[cfg(test)]
 mod tests {
+    use signex_types::object_id::SequentialIds;
+
     use super::*;
 
     #[test]
@@ -337,7 +264,9 @@ mod tests {
     #[test]
     fn a_zero_length_harness_segment_places_nothing() {
         let p = Point::new(1.0, 1.0);
-        assert!(harness_wire_commands(&[(p, p)]).is_empty());
-        assert_eq!(harness_wire_commands(&[(p, Point::new(2.0, 1.0))]).len(), 1);
+        let ids = &mut SequentialIds::default();
+        assert!(harness_wire_commands(&[(p, p)], ids).is_empty());
+        let long = [(p, Point::new(2.0, 1.0))];
+        assert_eq!(harness_wire_commands(&long, ids).len(), 1);
     }
 }

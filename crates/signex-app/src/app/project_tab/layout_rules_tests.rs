@@ -408,6 +408,38 @@ fn a_keepout_is_resized_in_one_step_and_an_unknown_one_is_refused() {
     assert_eq!(stored_layout(&app), before, "a refusal changes nothing");
 }
 
+/// The first rule edit of a project that stores no rules stores this
+/// machine's with it, in one step. The project is named by one of its sheets
+/// as well, and a sheet that takes no edit does not bar it.
+#[test]
+fn a_sheet_rule_set_through_a_read_only_sheet_stores_the_machines_rules_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = layout_app(&dir);
+    let sheet = app.document_state.active_path.clone().expect("a sheet");
+    let mut newer = app.document_state.engines[&sheet].document().clone();
+    newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
+    let engine = signex_engine::Engine::new(newer).expect("engine");
+    app.document_state.engines.insert(sheet.clone(), engine);
+    let mut expected = app.document_state.seeded_project_rules();
+
+    let command = AppCommandId::new("set_sheet_rule").expect("a catalog id");
+    let document = format!("document={}", sheet.display());
+    let operands = [document.as_str(), "applies=size:A4", "min_spacing=2.54"];
+    let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
+    let (outcome, _) = app.run_operands(&command, &args);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+
+    expected.layout = stored_layout(&app);
+    assert!(expected.layout.is_some());
+    assert_eq!(app.document_state.projects[0].data.rules, Some(expected));
+    let id = app.document_state.projects[0].id;
+    assert!(app.step_rules_of(id, true), "one step to undo");
+    assert!(app.document_state.projects[0].data.rules.is_none());
+}
+
 /// #2182: a sheet rule length typed with a comma is refused with the
 /// reason, `1,000` too, and the same length with `.` is set.
 #[test]

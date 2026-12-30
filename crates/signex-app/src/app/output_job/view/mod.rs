@@ -215,6 +215,11 @@ fn footer<'a>(frame: &Frame<'a>) -> Footer<'a> {
             )
         }
         Some(run) => match &run.stopped {
+            Some(stopped) if run.is_package_unknown => t!(
+                i18n,
+                ids::OUTPUT_JOB_HISTORY_STOPPED,
+                "at" => stopped.at.as_str()
+            ),
             Some(stopped) => t!(
                 i18n,
                 ids::OUTPUT_JOB_STATUS_STOPPED,

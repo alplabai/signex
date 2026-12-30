@@ -134,13 +134,77 @@ fn a_restore_of_the_active_sheet_installs_it_clean_and_drops_the_selection_in_ev
     app.interaction_state.active_canvas_mut().selected = selection(picked);
 
     let idx = app.document_state.active_tab;
-    app.install_reloaded_schematic(idx, &path, sheet("A3"), false, None);
+    let restored = crate::app::restore_job::RestoreJobDocument::Schematic(Box::new(sheet("A3")));
+    let _ = app.apply_reloaded(idx, Ok(restored), None);
 
     let engine = &app.document_state.engines[&path];
     assert_eq!(engine.document().paper_size, "A3", "installed");
     assert!(engine.is_at_save_point(), "installed clean");
     assert!(app.interaction_state.active_canvas().selected.is_empty());
     assert!(app.interaction_state.canvases[&window].selected.is_empty());
+}
+
+/// #4333: a sheet edited after its file was read is not replaced, in view or
+/// behind a tab: its edits, its save state, the text being typed and the
+/// selection stay, and Messages says so.
+#[test]
+fn a_refused_reload_keeps_the_sheet_the_typed_text_and_the_selection() {
+    use crate::persist::ContentHash;
+    for in_view in [true, false] {
+        let name = unique("stale");
+        let picked = uuid::Uuid::now_v7();
+        let (mut app, path) = opened(&name, sheet_with_symbol(picked));
+        let window = undocked_window(&mut app, &path);
+        if !in_view {
+            app.open_schematic_tab(sheet_path("front.snxsch"), "front".into(), sheet("A4"));
+        }
+        let opened_as = ContentHash::of(b"as opened");
+        let docs = &mut app.document_state;
+        docs.mark_document_dirty(&path);
+        docs.document_saves.set_baseline(path.clone(), opened_as);
+        docs.document_saves
+            .record_failure(path.clone(), "disk changed".into());
+        let read = crate::app::state::ReloadInput {
+            in_view,
+            read_from: docs.sheet_stamp(&path),
+            disk: Some(ContentHash::of(b"changed outside")),
+        };
+        let junction = signex_types::schematic::Junction {
+            uuid: uuid::Uuid::now_v7(),
+            ..Default::default()
+        };
+        let engine = docs.engines.get_mut(&path).unwrap();
+        engine
+            .execute(signex_engine::Command::PlaceJunction { junction })
+            .unwrap();
+        let revision = engine.revision();
+        let slots = &mut app.interaction_state;
+        slots.canvases.get_mut(&window).unwrap().selected = selection(picked);
+        slots.active_canvas_mut().selected = selection(picked);
+        slots.editing_text = Some(edit_of(picked));
+        let before = crate::diagnostics::logged_count(&name);
+
+        assert!(!app.land_sheet(&path, sheet("A3"), read), "refused");
+
+        let slots = &app.interaction_state;
+        let typed = slots.editing_text.as_ref().expect("the typed text stays");
+        assert_eq!((typed.uuid, typed.text.as_str()), (picked, "R1"));
+        assert_eq!(slots.active_canvas().selected, selection(picked));
+        assert_eq!(slots.canvases[&window].selected, selection(picked));
+        let docs = &app.document_state;
+        let engine = &docs.engines[&path];
+        assert_eq!(engine.revision(), revision, "the same engine");
+        assert_eq!(engine.document().junctions.len(), 1, "with its edit");
+        assert_eq!(engine.document().paper_size, "A4");
+        assert!(docs.is_document_dirty(&path));
+        assert_eq!(docs.document_saves.baseline(&path), Some(opened_as));
+        assert!(docs.document_saves.failure(&path).is_some());
+        let full = format!(
+            "{name} was edited while it was read, so the open sheet was kept. \
+             The file on disk may hold another version."
+        );
+        assert_listed_once(&name, before, &full);
+    }
 }
 
 /// T6: a restore of a sheet not in view drops the inline edit only when it
@@ -279,7 +343,7 @@ fn a_failed_active_install_lists_its_notice() {
 
 /// T8, #2723: a sheet not in view whose engine fails to start lists its
 /// notice once. `Engine::new_with_path` cannot fail today, so the test runs
-/// the core call and projection of `install_schematic_at` with a failure.
+/// the core call and projection of an install behind a tab with a failure.
 #[test]
 fn a_failed_install_behind_a_tab_lists_its_notice_once() {
     let (mut app, _a) = opened("t8behind.snxsch", sheet("A4"));
@@ -444,6 +508,25 @@ fn a_recovery_restore_keeps_the_live_document_id() {
     assert_eq!(document.paper_size, "A3", "the copy was restored");
     assert_eq!(document.uuid, live_id);
     assert!(app.document_state.is_document_dirty(&path));
+}
+
+/// A sheet renamed after its recovery copy was read takes the copy under its
+/// new path, and the copy is not offered again.
+#[test]
+fn a_recovery_copy_read_before_a_rename_lands_in_the_renamed_sheet() {
+    let (mut app, path) = opened("t12old.snxsch", sheet("A4"));
+    let renamed = sheet_path("t12new.snxsch");
+    app.document_state.autosave.begin_restore(&path);
+    app.rekey_document(&path, &renamed);
+
+    restore_recovery_copy(&mut app, &path, sheet("A3"));
+
+    let document = app.document_state.engines[&renamed].document();
+    assert_eq!(document.paper_size, "A3", "the copy was restored");
+    assert!(app.document_state.is_document_dirty(&renamed));
+    assert!(!app.document_state.engines.contains_key(&path));
+    assert!(app.document_state.autosave.current_offer().is_none());
+    assert!(app.document_view.error_notice.is_none());
 }
 
 /// #2667: a recovery restore drops the selection and the inline text edit

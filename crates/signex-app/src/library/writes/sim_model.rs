@@ -11,12 +11,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use signex_library::{
-    ComponentRow, LibraryAdapter, LibraryError, PrimitiveRef, RowId, SimModel, WorkflowMode,
-    patch_bump,
+    ComponentRow, LibraryError, PrimitiveRef, RowId, SimModel, WorkflowMode, patch_bump,
 };
 use uuid::Uuid;
 
 use super::{OwnRevisions, Turn};
+use crate::library::access::LibraryAccess;
 
 /// Rows a cascade moved, per library (its `.snxlib`).
 pub type MovedRows = Vec<(PathBuf, Vec<RowId>)>;
@@ -60,6 +60,15 @@ impl ModelSave {
             Self::Owed(_) => None,
         }
     }
+
+    /// The model's library, when that is not the row's.
+    pub(super) fn other_library(&self) -> Option<Arc<LibraryAccess>> {
+        let library = match self {
+            Self::Edited(write) => &write.library,
+            Self::Owed(debt) => &debt.library,
+        };
+        library.as_ref().map(|(access, _)| Arc::clone(access))
+    }
 }
 
 /// An edited model to save before its row.
@@ -68,8 +77,8 @@ pub struct ModelWrite {
     /// The model as the editor read it; `None` for a model made there.
     pub base: Option<SimModel>,
     /// The library the model lives in, with its write turn, when that is
-    /// not the row's library. `None` writes through the row's adapter.
-    pub library: Option<(Arc<dyn LibraryAdapter>, Turn)>,
+    /// not the row's library. `None` writes into the row's library.
+    pub library: Option<(Arc<LibraryAccess>, Turn)>,
     /// Moves the rows of the other open libraries bound to the model.
     pub cascade_elsewhere: Option<OtherLibrariesCascade>,
 }
@@ -79,8 +88,8 @@ pub struct ModelWrite {
 pub struct ModelDebt {
     pub model: PrimitiveRef,
     /// The library the model lives in, with its write turn, when that is
-    /// not the row's library. `None` reads it through the row's adapter.
-    pub library: Option<(Arc<dyn LibraryAdapter>, Turn)>,
+    /// not the row's library. `None` reads it from the row's library.
+    pub library: Option<(Arc<LibraryAccess>, Turn)>,
     pub cascade: OtherLibrariesCascade,
 }
 
@@ -96,7 +105,7 @@ pub(super) struct StoredModel {
 /// before the row `saver` (as in [`store_before_row`]) is written. A model
 /// that cannot be read runs no cascade, so the debt stays.
 pub(super) fn pay_debt(
-    row_adapter: &dyn LibraryAdapter,
+    row_adapter: &LibraryAccess,
     row_turn: &Turn,
     debt: ModelDebt,
     saver: (&str, RowId, Option<u64>),
@@ -106,10 +115,10 @@ pub(super) fn pay_debt(
         library,
         cascade,
     } = debt;
-    let target: &dyn LibraryAdapter = match &library {
-        Some((adapter, turn)) => {
+    let target: &LibraryAccess = match &library {
+        Some((access, turn)) => {
             turn.wait();
-            adapter.as_ref()
+            access.as_ref()
         }
         None => row_adapter,
     };
@@ -139,7 +148,7 @@ pub(super) fn pay_debt(
 /// edit of it is rebased instead of refused as stale (#1840). `saver` is the
 /// row being saved, with its table and the revision its copy was read at.
 pub(super) fn store_before_row(
-    row_adapter: &dyn LibraryAdapter,
+    row_adapter: &LibraryAccess,
     row_turn: &Turn,
     model: ModelWrite,
     saver: (&str, RowId, Option<u64>),
@@ -151,10 +160,10 @@ pub(super) fn store_before_row(
         library,
         cascade_elsewhere,
     } = model;
-    let (target, target_turn): (&dyn LibraryAdapter, &Turn) = match &library {
-        Some((adapter, turn)) => {
+    let (target, target_turn): (&LibraryAccess, &Turn) = match &library {
+        Some((access, turn)) => {
             turn.wait();
-            (adapter.as_ref(), turn)
+            (access.as_ref(), turn)
         }
         None => (row_adapter, row_turn),
     };
@@ -171,13 +180,13 @@ pub(super) fn store_before_row(
         Stored::AsRead(stored) => Some(stored),
     };
     if let Some(stored) = stored
-        && target.manifest().workflow.mode == WorkflowMode::Personal
+        && target.workflow() == WorkflowMode::Personal
     {
         sim.version = patch_bump(&stored.version);
     }
     let version = sim.version.clone();
     let name = sim.name.clone();
-    let model_ref = PrimitiveRef::new(target.manifest().library.library_id, sim.uuid);
+    let model_ref = PrimitiveRef::new(target.library_id(), sim.uuid);
     let bound = rows_bound_to(target, model_ref);
     let saved = cascade_elsewhere.as_ref().map(|_| sim.clone());
     let stored = target_turn.hold(|| target.save_sim(sim, message));
@@ -185,7 +194,7 @@ pub(super) fn store_before_row(
         LibraryError::Backend(format!(
             "the SPICE model \"{name}\" could not be saved in library {}, so the component was \
              not saved either ({e})",
-            target.manifest().library.name
+            target.name()
         ))
     })?;
     // The saver's own row lives in the target only when no other library was
@@ -216,7 +225,7 @@ pub(super) fn store_before_row(
 /// rather than refused as stale; the same rule [`record_cascade_steps`]
 /// applies in the model's library.
 fn start_saver_step_at_its_copy(
-    row_adapter: &dyn LibraryAdapter,
+    row_adapter: &LibraryAccess,
     own: &OwnRevisions,
     (table, row_id, base): (&str, RowId, Option<u64>),
 ) {
@@ -244,7 +253,7 @@ enum Stored {
 /// one being written refuses the write, so one editor's stale copy never
 /// overwrites another's saved model.
 fn stored_matching_base(
-    target: &dyn LibraryAdapter,
+    target: &LibraryAccess,
     sim: &SimModel,
     base: Option<&SimModel>,
 ) -> Result<Stored, LibraryError> {
@@ -283,7 +292,7 @@ fn same_edit(a: &SimModel, b: &SimModel) -> bool {
 /// Every row of `adapter` bound to `model`, with its table, as it stands
 /// before the save. A listing that fails is reported; no step is then
 /// recorded and an open edit of a moved row is refused as stale.
-fn rows_bound_to(adapter: &dyn LibraryAdapter, model: PrimitiveRef) -> Vec<(String, ComponentRow)> {
+fn rows_bound_to(adapter: &LibraryAccess, model: PrimitiveRef) -> Vec<(String, ComponentRow)> {
     match adapter.iter_rows() {
         Ok(rows) => rows
             .into_iter()
@@ -304,7 +313,7 @@ fn rows_bound_to(adapter: &dyn LibraryAdapter, model: PrimitiveRef) -> Vec<(Stri
 /// for an editor that read it before both; but the saver's copy was read at
 /// the revision this cascade starts from, so its step starts there.
 fn record_cascade_steps(
-    adapter: &dyn LibraryAdapter,
+    adapter: &LibraryAccess,
     own: &OwnRevisions,
     bound: &[(String, ComponentRow)],
     saver: Option<(RowId, Option<u64>)>,
@@ -329,7 +338,7 @@ fn record_cascade_steps(
 /// reference into another library is not checked, since the write holds
 /// only the row's adapter.
 pub(super) fn refuse_missing_model(
-    adapter: &dyn LibraryAdapter,
+    adapter: &LibraryAccess,
     stored: Option<&ComponentRow>,
     to_write: &ComponentRow,
 ) -> Result<(), LibraryError> {
@@ -337,7 +346,7 @@ pub(super) fn refuse_missing_model(
         return Ok(());
     };
     let unchanged = stored.is_some_and(|row| row.sim_ref == Some(sim_ref));
-    if unchanged || sim_ref.library_id != adapter.manifest().library.library_id {
+    if unchanged || sim_ref.library_id != adapter.library_id() {
         return Ok(());
     }
     match adapter.get_sim(sim_ref.uuid) {

@@ -11,12 +11,12 @@ use signex_i18n::{Arg, MessageId, ids};
 use signex_types::block_diagram::{BlockFields, BlockPatch, Interface, PortDirection, PortSide};
 use uuid::Uuid;
 
-use super::commands::next_port_offset;
 use super::edit::DiagramEdit;
-use super::fields::{parse_mm, parse_rails, parse_specs};
 use super::refusal::Refusal;
 use super::state::{Camera, DiagramItem, PropertyField};
 use super::{BlockDiagramMsg, TabEvent};
+use crate::app::core::block_diagram_fields::{parse_mm, parse_rails, parse_specs};
+use crate::app::state::commands::block_diagram::next_port_offset;
 use crate::app::{Message, Signex};
 
 impl Signex {

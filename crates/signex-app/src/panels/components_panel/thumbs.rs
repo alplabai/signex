@@ -16,7 +16,7 @@ use signex_types::theme::CanvasColors;
 use uuid::Uuid;
 
 use super::details::symbol_canvas::{preview_draw_options, preview_sheet};
-use crate::library::details_read::MountedAdapters;
+use crate::library::details_read::MountedLibraries;
 use crate::schematic_runtime::{
     SceneOverrides, ScreenTransform, build_schematic_scene, symbol_bounds,
 };
@@ -110,14 +110,14 @@ impl SymbolThumbs {
 /// in `spawn_blocking`.
 pub fn load_thumbnails(
     refs: &[PrimitiveRef],
-    libraries: &MountedAdapters,
+    libraries: &MountedLibraries,
 ) -> Vec<(PrimitiveRef, Option<Arc<LibSymbol>>)> {
     refs.iter()
         .map(|reference| {
             let symbol = libraries
                 .iter()
                 .find(|(id, _)| *id == reference.library_id)
-                .and_then(|(_, adapter)| adapter.get_symbol(reference.uuid).ok())
+                .and_then(|(_, library)| library.get_symbol(reference.uuid).ok())
                 .map(|symbol| {
                     Arc::new(symbol.to_lib_symbol(crate::library::place::lib_id_of(reference)))
                 });

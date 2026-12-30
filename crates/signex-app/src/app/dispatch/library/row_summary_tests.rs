@@ -50,8 +50,7 @@ fn app_with_selected_row(
     let (mut app, _task) = Signex::new();
     app.library.open_libraries.clear();
     app.library
-        .set
-        .mount(adapter(library_id, manifest))
+        .mount_stub(&root, adapter(library_id, manifest))
         .expect("mount");
     let mut row = test_row();
     row.symbol_ref = PrimitiveRef::new(library_id, Uuid::now_v7());

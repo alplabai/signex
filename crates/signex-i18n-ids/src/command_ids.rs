@@ -309,6 +309,7 @@ define_ids! {
         CMD_RULES_SET_CREATE = "cmd-rules-set-create";
         CMD_RULES_SET_EDIT = "cmd-rules-set-edit";
         CMD_RULES_SET_APPLY = "cmd-rules-set-apply";
+        CMD_RULES_SET_UNAPPLY = "cmd-rules-set-unapply";
         CMD_RULES_PRESET_DIFF = "cmd-rules-preset-diff";
         CMD_RULES_PRESET_APPLY = "cmd-rules-preset-apply";
         CMD_PANELIZE_BOARD = "cmd-panelize-board";
@@ -572,6 +573,12 @@ define_ids! {
         CMD_MENU_RESET_BOARD_ORIGIN = "cmd-menu-reset-board-origin";
         CMD_SNAP_BOARD_ORIGIN_TO_CORNER = "cmd-snap-board-origin-to-corner";
         CMD_MENU_SNAP_BOARD_ORIGIN_TO_CORNER = "cmd-menu-snap-board-origin-to-corner";
+        CMD_MOVE_BOARD_ORIGIN = "cmd-move-board-origin";
+        CMD_ADD_BOARD_PAD = "cmd-add-board-pad";
+        CMD_ADD_BOARD_STRING = "cmd-add-board-string";
+        CMD_ADD_BOARD_ARC = "cmd-add-board-arc";
+        CMD_ADD_BOARD_DIMENSION = "cmd-add-board-dimension";
+        CMD_SLICE_BOARD_POURS = "cmd-slice-board-pours";
         CMD_MENU_TOGGLE_ORIGIN_MARKER = "cmd-menu-toggle-origin-marker";
         CMD_NEXT_LAYER = "cmd-next-layer";
         CMD_MENU_NEXT_LAYER = "cmd-menu-next-layer";
@@ -754,6 +761,7 @@ define_ids! {
         CMD_MENU_PLACE_BOARD_TEXT_FRAME = "cmd-menu-place-board-text-frame";
         CMD_ADD_BOARD_GRAPHIC = "cmd-add-board-graphic";
         CMD_SET_BOARD_GRAPHIC = "cmd-set-board-graphic";
+        CMD_SET_BOARD_STRING = "cmd-set-board-string";
         CMD_SET_FOOTPRINT_TEXT = "cmd-set-footprint-text";
         CMD_SET_FOOTPRINT_POSITION = "cmd-set-footprint-position";
         CMD_SET_FOOTPRINT_ROTATION = "cmd-set-footprint-rotation";
@@ -777,6 +785,8 @@ define_ids! {
         CMD_MENU_LENGTH_MATCHING = "cmd-menu-length-matching";
         CMD_SET_LENGTH_GROUP = "cmd-set-length-group";
         CMD_REMOVE_LENGTH_GROUP = "cmd-remove-length-group";
+        // #4331: a board's mechanical layer pairs.
+        CMD_SET_MECHANICAL_PAIR = "cmd-set-mechanical-pair";
         CMD_CHANGE_FOOTPRINT = "cmd-change-footprint";
         CMD_MENU_CHANGE_FOOTPRINT = "cmd-menu-change-footprint";
         CMD_BOARD_REPORT_BOM = "cmd-board-report-bom";
@@ -1024,5 +1034,13 @@ define_ids! {
         CMD_REMOVE_MODULE_MEMBERS = "cmd-remove-module-members";
         CMD_DELETE_MODULE = "cmd-delete-module";
         CMD_SET_PART_TEXT = "cmd-set-part-text";
+        // the edits of the sheet's click tools (#4418)
+        CMD_SPLIT_WIRE = "cmd-split-wire";
+        CMD_ADD_BUS_ENTRY = "cmd-add-bus-entry";
+        CMD_ADD_SHEET_DRAWING = "cmd-add-sheet-drawing";
+        CMD_ADD_HARNESS_WIRE = "cmd-add-harness-wire";
+        CMD_ADD_SHEET_TABLE = "cmd-add-sheet-table";
+        CMD_ADD_HARNESS_CONNECTOR = "cmd-add-harness-connector";
+        CMD_ADD_HARNESS_ENTRY = "cmd-add-harness-entry";
     }
 }

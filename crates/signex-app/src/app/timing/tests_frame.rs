@@ -127,7 +127,7 @@ fn a_text_size_change_moves_the_frame_of_an_open_sheet() {
     let mut p = project(GOOD, frame(10.0));
     assert_eq!(diagram_on(&p.app, &p.top).size_mm, frame(10.0));
     set_text_size(&mut p.app, "20");
-    assert_eq!(p.app.timing_text_mm(&p.top), text_mm(20.0));
+    assert_eq!(p.app.document_state.timing_text_mm(&p.top), text_mm(20.0));
     assert_ne!(frame(20.0), frame(10.0), "the text size moves the frame");
     assert_eq!(diagram_on(&p.app, &p.top).size_mm, frame(20.0));
 }

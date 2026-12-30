@@ -9,15 +9,17 @@
 use std::path::{Path, PathBuf};
 
 use super::project_rename_fs::{
-    carry_closed_copies, folder_target, journal_closed_copies, rename_project_on_disk,
-    unjournal_closed_copies,
+    carry_closed_moves, folder_target, record_closed_moves, rename_project_on_disk,
+    take_back_closed_moves,
 };
 use super::*;
 use crate::app::contracts::ProjectFileRenameJob;
 use crate::app::handlers::document_files::CommitRequest;
 use crate::app::path_op_jobs::{rename_project_file, run_blocking};
 use crate::app::path_ops::RenameIoError;
+use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::CommitBytes;
+use crate::app::state::document_kinds::recovery_kinds;
 use crate::persist::SharedBytes;
 
 /// Why a folder rename is refused when the project's journal writes in
@@ -166,9 +168,9 @@ impl Signex {
         begin_project_folder_rename(self, job)
     }
 
-    /// Every document open in a tab or an editor (a parked engine too). Their
-    /// recovery copies follow through the re-key; the rest are carried on
-    /// disk by [`carry_closed_copies`].
+    /// Every document open in a tab or an editor (a parked engine and a
+    /// loaded project too). Their recovery copies follow through the re-key;
+    /// the rest are carried on disk by [`carry_closed_copies`].
     fn open_document_paths(&self) -> std::collections::HashSet<PathBuf> {
         open_document_paths(self)
     }
@@ -186,6 +188,7 @@ impl Signex {
 
     /// Update the in-memory project and any tab / engine that referenced
     /// the `.snxprj` path itself after the file moved from `from` to `to`.
+    /// The caller runs [`Self::autosave_flush_moves`] for its recovery copy.
     fn rekey_renamed_project_file(&mut self, idx: usize, from: &Path, to: &Path, new_stem: &str) {
         if let Some(loaded) = self.document_state.projects.get_mut(idx) {
             loaded.path = to.to_path_buf();
@@ -196,6 +199,7 @@ impl Signex {
         saves.forget_where(|p| p == from);
         // The renamed file holds what it held: later saves compare with it.
         saves.rekey_disk_records(from, to, None);
+        self.document_state.owe_recovery_copy_move(from, to);
         crate::diagnostics::log_info(format!(
             "[rename] Project file {} renamed to {}",
             from.display(),
@@ -226,7 +230,7 @@ impl Signex {
     /// one: open documents (tabs, engines, editors, dirty markers, page
     /// setup, undocked windows) and the project's own directory, which is
     /// the git root.
-    fn rekey_project_folder(&mut self, idx: usize, job: &ProjectRenameJob) {
+    pub(in crate::app) fn rekey_project_folder(&mut self, idx: usize, job: &ProjectRenameJob) {
         let fold = self
             .document_state
             .projects
@@ -241,9 +245,11 @@ impl Signex {
             .chain(ds.engines.keys().cloned())
             .chain(ds.symbol_editors.keys().cloned())
             .chain(ds.footprint_editors.keys().cloned())
+            .chain(ds.block_diagrams.editors.keys().cloned())
             .chain(ds.dirty_document_paths())
             .chain(ds.pcb_revisions.keys().cloned())
             .chain(ds.active_path.iter().cloned())
+            .chain(ds.autosave.document_keys().map(Path::to_path_buf))
             .filter(|p| crate::app::state::scope::path_is_under(p, &job.old_dir, fold))
             .collect();
         under.sort();
@@ -252,6 +258,7 @@ impl Signex {
             let new = crate::app::state::scope::rebase_under(&old, &job.old_dir, &job.new_dir);
             self.rekey_document(&old, &new);
         }
+        self.document_state.rekey_board_faces(idx, &job.new_dir);
         if let Some(loaded) = self.document_state.projects.get_mut(idx) {
             loaded.path = job.new_project_file();
             loaded.data.dir = job.new_dir.to_string_lossy().into_owned();
@@ -496,7 +503,7 @@ fn handle_project_file_renamed(
         app.ui_state.rename_dialog = None;
     }
     app.refresh_panel_ctx();
-    recent_task
+    Task::batch([recent_task, app.autosave_flush_moves()])
 }
 
 fn report_project_file_not_renamed(app: &mut Signex, job: &ProjectFileRenameJob, reason: &str) {
@@ -715,26 +722,27 @@ fn begin_project_folder_rename(app: &mut Signex, job: ProjectRenameJob) -> Task<
     let journal = app.journal_rename_started(job.project_id);
     let journal_wait = app.agent.rename_journal_wait;
     let run = job.clone();
-    let recovery = app.document_state.autosave.dir().map(Path::to_path_buf);
-    let open = app.open_document_paths();
     let fold = app.fold_for_path(&job.old_dir);
+    let recovery = (app.document_state.autosave.dir().is_some())
+        .then(|| RecoveryJob::carrying(app, &job.old_dir, &job.new_dir, fold));
+    let open = app.open_document_paths();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 if !journal.wait(journal_wait) {
                     return Err(JOURNAL_BUSY.to_string());
                 }
-                let journalled = recovery.as_deref().map(|recovery| {
-                    journal_closed_copies(recovery, &run.old_dir, &run.new_dir, &open, fold)
+                let recorded = recovery.as_ref().map(|recovery| {
+                    record_closed_moves(recovery, &run.old_dir, &run.new_dir, &open, fold)
                 });
                 if let Err(why) = rename_project_on_disk(&run) {
-                    if let (Some(recovery), Some(journalled)) = (&recovery, &journalled) {
-                        unjournal_closed_copies(recovery, journalled);
+                    if let (Some(recovery), Some(recorded)) = (&recovery, recorded) {
+                        take_back_closed_moves(recovery, &run.old_dir, &run.new_dir, recorded);
                     }
                     return Err(why);
                 }
-                if let Some(recovery) = recovery {
-                    carry_closed_copies(&recovery, &run.old_dir, &run.new_dir, &open, fold);
+                if let Some(recovery) = &recovery {
+                    carry_closed_moves(recovery, &run.old_dir, &run.new_dir, &open, fold);
                 }
                 Ok(())
             })
@@ -751,13 +759,9 @@ fn begin_project_folder_rename(app: &mut Signex, job: ProjectRenameJob) -> Task<
 }
 
 fn open_document_paths(app: &Signex) -> std::collections::HashSet<PathBuf> {
-    let ds = &app.document_state;
-    ds.tabs
-        .iter()
+    (app.document_state.tabs.iter())
         .map(|t| t.path.clone())
-        .chain(ds.engines.keys().cloned())
-        .chain(ds.symbol_editors.keys().cloned())
-        .chain(ds.footprint_editors.keys().cloned())
+        .chain(recovery_kinds().flat_map(|kind| kind.held_paths(app)))
         .collect()
 }
 
@@ -804,7 +808,7 @@ fn handle_project_folder_renamed(
         app.set_rename_error(&reason);
         // The folder is where it was: its journal lines go on there.
         let journal = app.journal_rename_ended(job.project_id);
-        return Task::batch([recent_task, journal]);
+        return Task::batch([recent_task, app.autosave_flush_moves(), journal]);
     }
     let old_file = job.old_project_file();
     let new_file = job.new_project_file();
@@ -820,6 +824,8 @@ fn handle_project_folder_renamed(
         let fold = app.document_state.projects[idx].case_fold;
         app.rekey_project_folder(idx, job);
         app.record_moved_project_dir(job, fold);
+        // A font read in flight during the move looked in the old folder.
+        app.document_state.owe_font_read(job.project_id);
         app.queue_project_rename_commit(
             &job.new_dir.join(format!("{}.snxprj", job.old_stem)),
             &new_file,

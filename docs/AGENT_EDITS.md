@@ -36,10 +36,11 @@ On the agent socket both are edits for the person's permission mode, which may a
   again and retries.
 - Which commands may be edits is derived from the catalog (`edit_refusal`): an
   undoable edit (`mutates_doc` and `undoable`) that runs headless through an
-  operand handler. Queries, `undo`, `redo`, `revert`, save, open, close and
-  `apply_edits` itself are refused with the reason. `assign_net_class` is
-  refused too: it writes the project's net classes, which no sheet's undo step
-  covers (a decision for a follow-up, see Known limits).
+  operand handler, looked up in the command registry the app holds. Queries,
+  `undo`, `redo`, `revert`, save, open, close and `apply_edits` itself are
+  refused with the reason. `assign_net_class` is refused too: it writes the
+  project's net classes, which no sheet's undo step covers (a decision for a
+  follow-up, see Known limits).
   `update_pcb_from_schematic` is refused as well: it edits the project's
   board, which no sheet's undo step covers; it runs as its own command. So
   are the board net-class edits (`add_net_class`, `rename_net_class`,
@@ -52,7 +53,10 @@ On the agent socket both are edits for the person's permission mode, which may a
   `place_board_diff_pair`, `place_board_multi_route`, `place_board_via`,
   #2470), and the rooms commands (`place_board_room`,
   `create_rooms_from_sheets`, `arrange_in_room`, `auto_place`,
-  `set_board_room`, #2457, #2941): each is one step on the named board. A command
+  `set_board_room`, #2457, #2941), and the edits of the board's click tools
+  (`move_board_origin`, `add_board_pad`, `add_board_string`, `add_board_arc`,
+  `slice_board_pours`, `add_board_dimension`, #4418): each is one step on the
+  named board. A command
   that takes a file path (`place_design_block`, `import_graphics`, #1667)
   is refused: an edit list does not read a file it names. The schematic
   swaps (`swap_schematic_pins`, `swap_schematic_gates`, #1261) run as their
@@ -74,6 +78,12 @@ On the agent socket both are edits for the person's permission mode, which may a
   still open on #2877). `delete_selection` whose `document` names a board,
   loaded or only referenced by the project, is refused in a list with the board edit's reason (it edits a board, which no sheet's
   undo step covers); on its own it deletes board items as one board step.
+- **Align, turn and order in a list (#2326).** A list carries the align,
+  distribute, rotate and mirror commands and the drawing order of any object
+  ([CLI.md](CLI.md), "Align, turn and order by uuid") under the rules above:
+  the objects are named by `ids`, a step acts on what the steps before it
+  left, and a step whose `document` names a board is refused.
+  `flip_selection` acts on boards only, so a list never carries it.
 - An edit acts on the call's `document`, or on the sheet its own `document`
   names (an id or a path). Where a command takes a `document` operand
   (`color_net`, the placements), the call's is filled in when the edit names
@@ -100,15 +110,17 @@ On the agent socket both are edits for the person's permission mode, which may a
   history entry stamped with an `UndoGroupId` at the end. A refused or failing
   edit rolls the sheet, its history and its revisions back, so the dirty flag
   is what it was.
-- **Across sheets** (`agent_edits/group_run.rs`) the app begins a transaction on
-  every touched engine, runs the edits with `DocumentState::edit_path` set to
-  each edit's own sheet, and commits every engine under one `UndoGroupId`. Any
-  refusal rolls every sheet back. Before the first commit each engine is asked
+- **Across sheets** the core (`state/sheet_change/step.rs`) begins a transaction
+  on every touched engine (`begin_sheets`), the app
+  (`agent_edits/group_run.rs`) runs the edits with `DocumentState::edit_path`
+  set to each edit's own sheet, and the core commits every engine under one
+  `UndoGroupId` (`land_step`). Any refusal rolls every sheet back
+  (`roll_back_sheets`). Before the first commit each engine is asked
   whether it can still commit (`Engine::transaction_ready`), because an engine
   cannot take a commit back once it landed. A commit that fails anyway after
   others landed does not happen past that check; if it ever did, the landed
-  entries would be taken back with `discard_undo_group_top` and the rest rolled
-  back, but not exactly: those sheets' redo branch and any history the cap
+  entries would be taken back (`take_back_landed`) and the rest rolled back,
+  but not exactly: those sheets' redo branch and any history the cap
   trimmed are lost and their revision moves, so it is logged as an error (and
   asserts in a debug build). A call on one sheet skips the check: its own
   commit refuses, with the engine's words, and nothing has landed. A read-only sheet refuses the whole
@@ -199,7 +211,9 @@ On the agent socket both are edits for the person's permission mode, which may a
 An edit may write a sheet the call does not name: `sync_sheet_entries
 direction=to_sheet` writes the child of the sheet symbol it syncs. Inside an
 `apply_edits` list or an agent's one-step run, that sheet joins the running
-step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
+step. `Signex::join_agent_step` (`command/agent_edits/joined.rs`) checks and
+loads it; the core (`state/sheet_change/step_joined.rs`) opens its transaction
+and keeps or drops it with the step:
 
 - It gets the checks of a grouped sheet write: a sheet no engine holds is
   refused while it is being saved or moved, and is loaded into a tabless

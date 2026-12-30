@@ -26,10 +26,7 @@ impl Signex {
         update_pcb_source(self)
     }
 
-    /// The project that owns the document at `path`:
-    /// `DocumentState::open_document_project` (its tab's when that project
-    /// lists it, else the first that owns it), else its tab's, else the one
-    /// whose folder holds it.
+    /// [`DocumentState::owning_project`](crate::app::state::DocumentState).
     pub(crate) fn owning_project(&self, path: &Path) -> Option<&LoadedProject> {
         owning_project(self, path)
     }
@@ -91,18 +88,7 @@ fn update_pcb_source(app: &Signex) -> Option<PathBuf> {
 }
 
 fn owning_project<'app>(app: &'app Signex, path: &Path) -> Option<&'app LoadedProject> {
-    let docs = &app.document_state;
-    // The one rule (#4338); a tab of a project that lists no copy of the
-    // document, then the folder holding it, only where no project owns it.
-    let tab_project = || {
-        (docs.tabs.iter())
-            .find(|tab| tab.path == path)
-            .and_then(|tab| tab.project_id)
-            .and_then(|id| docs.project_by_id(id))
-    };
-    docs.open_document_project(path)
-        .or_else(tab_project)
-        .or_else(|| docs.project_for_path(path))
+    app.document_state.owning_project(path)
 }
 
 fn project_board(project: &LoadedProject) -> Option<PathBuf> {

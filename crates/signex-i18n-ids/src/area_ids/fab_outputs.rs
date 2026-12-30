@@ -71,6 +71,9 @@ define_ids! {
         "fab-outputs-free-pad-opening-unbuildable-item";
     FAB_OUTPUTS_FREE_PAD_OPENING_UNBUILDABLE_ITEM_THEN =
         "fab-outputs-free-pad-opening-unbuildable-item-then";
+    FAB_OUTPUTS_UNKNOWN_LAYERS = "fab-outputs-unknown-layers";
+    FAB_OUTPUTS_UNKNOWN_LAYER_ITEM = "fab-outputs-unknown-layer-item";
+    FAB_OUTPUTS_UNKNOWN_LAYER_ITEM_THEN = "fab-outputs-unknown-layer-item-then";
     FAB_OUTPUTS_WRITE_FAILED = "fab-outputs-write-failed";
     FAB_OUTPUTS_PANEL = "fab-outputs-panel";
     FAB_OUTPUTS_PANEL_REFUSED = "fab-outputs-panel-refused";
@@ -84,6 +87,8 @@ define_ids! {
     FAB_OUTPUTS_NOTE_POCKET = "fab-outputs-note-pocket";
     FAB_OUTPUTS_NOTE_POCKET_IMAGE = "fab-outputs-note-pocket-image";
     FAB_OUTPUTS_NOTE_STALE_STOCK_LAND = "fab-outputs-note-stale-stock-land";
+    FAB_OUTPUTS_NOTE_TEXT_STROKE_FONT = "fab-outputs-note-text-stroke-font";
+    FAB_OUTPUTS_NOTE_UNKNOWN_LAYER = "fab-outputs-note-unknown-layer";
     FAB_OUTPUTS_NOTE_HOLES = "fab-outputs-note-holes";
     FAB_OUTPUTS_NOTE_POCKETS = "fab-outputs-note-pockets";
     FAB_OUTPUTS_NOTE_MODEL_UNREAD = "fab-outputs-note-model-unread";

@@ -59,7 +59,9 @@ fn zone(n: u128, net: u32, fill: &str, layer: &str, rect: (f64, f64, f64, f64)) 
         clearance: 0.5,
         min_thickness: 0.0,
         min_island_area: 0.0,
+        neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),
@@ -230,6 +232,46 @@ fn a_keepout_on_the_layer_and_the_pours_own_holes_are_left_empty() {
     );
 }
 
+/// #4345, "a hole is a hole" (Caner, 2026-12-27): a keepout's hole keeps
+/// nothing out, so the pour fills it. The keepout (2..8 mm square) with a
+/// hole (4..6) leaves a 2 mm island of copper in its middle; before, the
+/// hole was dropped and the whole square stayed empty.
+#[test]
+fn a_pour_fills_a_keepouts_hole() {
+    let mut b = board(Vec::new());
+    let mut keepout = zone(2, 0, KEEPOUT_FILL, "TopCopper", (2.0, 2.0, 8.0, 8.0));
+    keepout.holes = vec![vec![
+        Point::new(4.0, 4.0),
+        Point::new(6.0, 4.0),
+        Point::new(6.0, 6.0),
+        Point::new(4.0, 6.0),
+    ]];
+    b.zones.push(keepout);
+    let fill = pieces(&b);
+    assert_eq!(
+        fill.len(),
+        2,
+        "the pour and the island in the hole: {fill:?}"
+    );
+    let square = |side: i64| 2 * (side * MM) as i128 * (side * MM) as i128;
+    assert_eq!(twice_area(&fill), FULL - square(6) + square(2));
+}
+
+/// A keepout with no hole keeps all of its square clear, as before.
+#[test]
+fn a_keepout_without_a_hole_keeps_its_area_clear() {
+    let mut b = board(Vec::new());
+    b.zones
+        .push(zone(2, 0, KEEPOUT_FILL, "TopCopper", (2.0, 2.0, 8.0, 8.0)));
+    let fill = pieces(&b);
+    assert_eq!(fill.len(), 1);
+    assert_eq!(fill[0].holes.len(), 1);
+    assert_eq!(
+        twice_area(&fill),
+        FULL - 2 * (6 * MM as i128) * (6 * MM as i128)
+    );
+}
+
 /// #2871: a pour cutout on the pour's layer is left empty as drawn, with no
 /// clearance round it, and the pour's outline is not touched; one on another
 /// layer is not; moved off the pour or removed, the copper comes back.
@@ -314,6 +356,86 @@ fn the_minimum_thickness_drops_a_neck_too_thin_to_make() {
     assert_eq!(pieces(&b).len(), 1, "joined through the neck");
     b.zones[0].min_thickness = 0.6;
     assert_eq!(pieces(&b).len(), 2, "the neck is gone");
+}
+
+/// A pour with no pads or tracks, outlined as `ring` in mm.
+fn pour_shaped(ring: &[(f64, f64)]) -> PcbBoard {
+    let mut b = board(Vec::new());
+    b.zones[0].outline = ring.iter().map(|&(x, y)| Point::new(x, y)).collect();
+    b
+}
+
+/// Two 10 mm squares, x -11..-1 and 1..11, joined by a 0.1 mm wide bridge.
+fn dumbbell() -> PcbBoard {
+    pour_shaped(&[
+        (-11.0, -5.0),
+        (-1.0, -5.0),
+        (-1.0, -0.05),
+        (1.0, -0.05),
+        (1.0, -5.0),
+        (11.0, -5.0),
+        (11.0, 5.0),
+        (1.0, 5.0),
+        (1.0, 0.05),
+        (-1.0, 0.05),
+        (-1.0, 5.0),
+        (-11.0, 5.0),
+    ])
+}
+
+#[test]
+fn a_neck_width_cuts_a_bridge_narrower_than_it() {
+    let mut b = dumbbell();
+    assert_eq!(pieces(&b).len(), 1, "joined through the bridge");
+    b.zones[0].neck_width = 0.05;
+    assert_eq!(pieces(&b).len(), 1, "the bridge is wider than 0.05 mm");
+    b.zones[0].neck_width = 0.2;
+    let cut = pieces(&b);
+    assert_eq!(cut.len(), 2, "the 0.1 mm bridge is gone");
+    let squares = 2 * 2 * (10 * MM as i128) * (10 * MM as i128);
+    let area = twice_area(&cut);
+    assert!(area <= squares && squares - area < 2 * MM as i128 * MM as i128 / 10);
+}
+
+#[test]
+fn a_neck_width_keeps_a_wide_pour_whole() {
+    let mut b = board(Vec::new());
+    b.zones[0].neck_width = 0.2;
+    let area = twice_area(&pieces(&b));
+    // Only the corners the opening rounds are lost.
+    assert!(area <= FULL && FULL - area < MM as i128 * MM as i128 / 10);
+    assert_eq!(pieces(&b).len(), 1);
+}
+
+#[test]
+fn a_piece_a_neck_cut_leaves_small_is_then_dropped_as_an_island() {
+    // A 100 sq mm square and a 4 sq mm one joined by a 0.1 mm bridge.
+    let mut b = pour_shaped(&[
+        (-11.0, -5.0),
+        (-1.0, -5.0),
+        (-1.0, -0.05),
+        (1.0, -0.05),
+        (1.0, -1.0),
+        (3.0, -1.0),
+        (3.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 0.05),
+        (-1.0, 0.05),
+        (-1.0, 5.0),
+        (-11.0, 5.0),
+    ]);
+    b.zones[0].min_island_area = 10.0;
+    let joined = zone_fills(&b);
+    let fill = joined.of(0).expect("filled");
+    assert_eq!((fill.pieces.len(), fill.islands.len()), (1, 0), "one piece");
+    b.zones[0].neck_width = 0.2;
+    let cut = zone_fills(&b);
+    let fill = cut.of(0).expect("filled");
+    assert_eq!((fill.pieces.len(), fill.islands.len()), (1, 1));
+    // The small square less its rounded corners.
+    let small = fill.islands[0].twice_area();
+    let four_mm2 = 2 * 4 * MM as i128 * MM as i128;
+    assert!(small <= four_mm2 && four_mm2 - small < four_mm2 / 100);
 }
 
 #[test]

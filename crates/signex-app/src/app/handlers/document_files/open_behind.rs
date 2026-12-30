@@ -5,7 +5,10 @@
 
 use std::path::PathBuf;
 
+use signex_commands::admission::Subject;
+
 use super::super::super::*;
+use super::open::open_document_as;
 
 impl Signex {
     /// Open the sheet or board at `path` behind the person's tab: a run from
@@ -47,6 +50,17 @@ fn open_document_behind(
     path: PathBuf,
     quiet: bool,
 ) -> Result<iced::Task<Message>, String> {
+    let asked_by = app.command_subject();
+    open_behind_as(app, path, quiet, &asked_by)
+}
+
+/// [`Signex::open_document_behind`] for `asked_by`.
+pub(super) fn open_behind_as(
+    app: &mut Signex,
+    path: PathBuf,
+    quiet: bool,
+    asked_by: &Subject,
+) -> Result<iced::Task<Message>, String> {
     // The spelling the app holds the file by, as every open route starts
     // (`gate_open`): another spelling of a held document is that document.
     let path = app.resolve_held_spelling(path);
@@ -72,7 +86,7 @@ fn open_document_behind(
     // behind.
     let pending = &app.document_state.pending_opens;
     let behind = !pending.contains(&path) || pending.is_behind(&path);
-    let task = match app.open_document_path(path.clone()) {
+    let task = match open_document_as(app, path.clone(), asked_by) {
         Ok(task) => task,
         Err(error) if quiet => {
             crate::diagnostics::log_error("Failed to open document path", &error);

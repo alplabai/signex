@@ -11,11 +11,30 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use signex_commands::admission::Subject;
+use signex_types::path_key::CaseFold;
 
 use crate::app::core::case_probe::CaseProbeOutcome;
 
-/// A save parked until its directory answers: its path and who asked.
-pub(crate) type DeferredSave = (PathBuf, Subject);
+/// What is known about the identity rule of a path.
+pub(crate) enum IdentityRule {
+    /// A probe decided it.
+    Decided(CaseFold),
+    /// A probe ran and could not decide; treated as "one file".
+    Assumed,
+    /// No probe has answered yet.
+    Unknown,
+}
+
+/// An identity rule and whether a probe decided it.
+#[derive(Clone, Copy)]
+pub(crate) struct FoldAnswer {
+    pub(crate) fold: CaseFold,
+    pub(crate) decided: bool,
+}
+
+/// An open or a save parked until its directory answers: its path and who
+/// asked.
+pub(crate) type Deferred = (PathBuf, Subject);
 
 /// What the identity probes of loose directories reported, and what waits.
 #[derive(Debug, Default)]
@@ -24,11 +43,10 @@ pub struct DirCases {
     answers: HashMap<PathBuf, CaseProbeOutcome>,
     /// Directories whose probe has been started and not yet answered.
     inflight: HashSet<PathBuf>,
-    /// Opens held back until their directory answers.
-    deferred_opens: Vec<PathBuf>,
-    /// Saves held back until their directory answers, each with who asked
-    /// (`None` for a save that runs on the old route and admits nobody).
-    deferred_saves: Vec<DeferredSave>,
+    /// Opens held back until their directory answers, each with who asked.
+    deferred_opens: Vec<Deferred>,
+    /// Saves held back until their directory answers, each with who asked.
+    deferred_saves: Vec<Deferred>,
     /// Directories already told about a fold assumed for want of an answer.
     assumed_noted: HashSet<PathBuf>,
 }
@@ -58,15 +76,16 @@ impl DirCases {
         true
     }
 
-    pub(crate) fn defer_open(&mut self, path: PathBuf) {
-        if !self.deferred_opens.contains(&path) {
-            self.deferred_opens.push(path);
+    /// Park an open of `path` asked by `asked_by`, unless one is parked.
+    pub(crate) fn defer_open(&mut self, path: PathBuf, asked_by: Subject) {
+        if !self.is_deferred_open(&path) {
+            self.deferred_opens.push((path, asked_by));
         }
     }
 
     /// Whether an open of `path` is parked waiting for its directory.
     pub(crate) fn is_deferred_open(&self, path: &Path) -> bool {
-        self.deferred_opens.iter().any(|parked| parked == path)
+        self.deferred_opens.iter().any(|(parked, _)| parked == path)
     }
 
     /// Whether a probe of `dir` has been started and not answered.
@@ -87,16 +106,12 @@ impl DirCases {
         }
     }
 
-    pub(crate) fn take_deferred_opens(&mut self, dir: &Path) -> Vec<PathBuf> {
+    pub(crate) fn take_deferred_opens(&mut self, dir: &Path) -> Vec<Deferred> {
         take_under(&mut self.deferred_opens, dir)
     }
 
-    pub(crate) fn take_deferred_saves(&mut self, dir: &Path) -> Vec<DeferredSave> {
-        let (mine, rest) = std::mem::take(&mut self.deferred_saves)
-            .into_iter()
-            .partition(|(path, _)| path.parent() == Some(dir));
-        self.deferred_saves = rest;
-        mine
+    pub(crate) fn take_deferred_saves(&mut self, dir: &Path) -> Vec<Deferred> {
+        take_under(&mut self.deferred_saves, dir)
     }
 
     /// True the first time it is asked about `dir`.
@@ -105,11 +120,11 @@ impl DirCases {
     }
 }
 
-/// Remove and return the paths whose parent directory is `dir`.
-fn take_under(list: &mut Vec<PathBuf>, dir: &Path) -> Vec<PathBuf> {
+/// Remove and return what waits for a path whose parent directory is `dir`.
+fn take_under(list: &mut Vec<Deferred>, dir: &Path) -> Vec<Deferred> {
     let (mine, rest) = std::mem::take(list)
         .into_iter()
-        .partition(|path| path.parent() == Some(dir));
+        .partition(|(path, _)| path.parent() == Some(dir));
     *list = rest;
     mine
 }
@@ -152,5 +167,21 @@ mod tests {
             ]
         );
         assert!(cases.take_deferred_saves(dir).is_empty());
+    }
+
+    /// An open that waits keeps its first asker, so an agent's open never
+    /// resumes as the person's pick of the file.
+    #[test]
+    fn a_parked_open_keeps_its_asker() {
+        let dir = Path::new("/w/asker");
+        let agent = Subject::agent(signex_io::ActorId::opaque("agent").expect("an id"));
+        let person = Subject::person(signex_io::ActorId::opaque("person").expect("an id"));
+        let mut cases = DirCases::default();
+        cases.defer_open(dir.join("a.snxsch"), agent.clone());
+        cases.defer_open(dir.join("a.snxsch"), person);
+        assert_eq!(
+            cases.take_deferred_opens(dir),
+            vec![(dir.join("a.snxsch"), agent)]
+        );
     }
 }

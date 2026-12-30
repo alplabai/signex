@@ -174,6 +174,53 @@ pub fn normalised(polygons: Vec<Polygon>) -> Vec<Polygon> {
     }
 }
 
+/// The copper one drawn polygon holds, as [`normalised`] reads it, for a
+/// reader that must keep a plain outline exactly as drawn (#4266): the
+/// polygon itself when [`changed_area`] finds it unchanged (a plain
+/// outline, collinear corners and all, so files and hit tests built from it
+/// do not change), else the pieces [`normalised`] gives (a self-crossing
+/// outline as all it encloses; an outline with no area as nothing). Every
+/// reader of a drawn copper outline takes it through here, so all read it
+/// as the design rule check and the Gerber writer do.
+pub fn drawn_or_normalised(polygon: Polygon) -> Vec<Polygon> {
+    match changed_area(&polygon) {
+        Some(pieces) => pieces,
+        None => vec![polygon],
+    }
+}
+
+/// The pieces [`drawn_or_normalised`] gives for `polygon` when they are not
+/// the polygon as drawn; `None` when it keeps the polygon. It is kept when
+/// [`normalised`] gives one piece with as many holes, the same area, and
+/// no corner the drawn rings lack: a plain outline only loses repeated or
+/// collinear corners, while the outline of a crossing ring gains its
+/// crossing points, even where its winding-weighted area matches the
+/// union's (#4339).
+pub fn changed_area(polygon: &Polygon) -> Option<Vec<Polygon>> {
+    let pieces = normalised(vec![polygon.clone()]);
+    let kept = match pieces.as_slice() {
+        [one] => {
+            one.holes.len() == polygon.holes.len()
+                && one.twice_area() == polygon.twice_area()
+                && corners_within(one, polygon)
+        }
+        _ => false,
+    };
+    (!kept).then_some(pieces)
+}
+
+/// Whether every corner of `piece`'s rings is a corner of `drawn`'s.
+fn corners_within(piece: &Polygon, drawn: &Polygon) -> bool {
+    let corners = |polygon: &Polygon| -> std::collections::BTreeSet<PointNm> {
+        std::iter::once(&polygon.outer)
+            .chain(&polygon.holes)
+            .flatten()
+            .copied()
+            .collect()
+    };
+    corners(piece).is_subset(&corners(drawn))
+}
+
 /// The copper one polygon holds: all its outer ring encloses under the
 /// non-zero rule, less all its holes enclose, each ring taken as an outer
 /// ring on its own. The engine winds a ring by its total area, so in an
@@ -189,6 +236,71 @@ fn area_of(polygon: &Polygon) -> Vec<Polygon> {
         .map(|hole| Polygon::new(hole.clone(), Vec::new()))
         .collect();
     difference(&outer, &holes)
+}
+
+/// The areas `rings` enclose under the non-zero rule, each ring taken as it
+/// winds (#4383): a glyph's contours, whose counters wind against their
+/// outer ring. A ring of fewer than three points encloses nothing.
+pub fn fill_rings(rings: &[Vec<PointNm>]) -> Vec<Polygon> {
+    let mut engine = Overlay::<i64>::new(rings.len());
+    for ring in rings.iter().filter(|ring| ring.len() >= 3) {
+        let contour: IntContour<i64> = ring.iter().map(|p| IntPoint::new(p.x, p.y)).collect();
+        let shape: IntShape<i64> = vec![contour];
+        engine.add_source(&shape, ShapeType::Subject);
+    }
+    engine
+        .overlay(OverlayRule::Union, FillRule::NonZero)
+        .into_iter()
+        .map(Polygon::from_shape)
+        .collect()
+}
+
+/// `polygons` cut into pieces with no hole (#4383): each polygon with a
+/// hole is split by the vertical line through the middle of its first
+/// hole's span, which opens that hole to both halves, until none is left.
+/// What a board string's filled copper is held as, since a copper
+/// [`crate::Shape::Polygon`] is one ring.
+pub fn hole_free_pieces(polygons: &[Polygon]) -> Vec<Polygon> {
+    let mut todo: Vec<Polygon> = polygons.to_vec();
+    let mut done = Vec::new();
+    // Each split opens at least one hole; the bound only stops a degenerate
+    // engine answer from looping.
+    let mut budget = 4 * polygons.iter().map(|p| p.holes.len() + 1).sum::<usize>() + 16;
+    while let Some(polygon) = todo.pop() {
+        let Some(hole) = polygon.holes.first() else {
+            done.push(polygon);
+            continue;
+        };
+        let (Some(span), Some(bounds)) = (RectNm::bounding(hole.iter().copied()), polygon.bounds())
+        else {
+            done.push(Polygon::new(polygon.outer, Vec::new()));
+            continue;
+        };
+        if budget == 0 {
+            done.push(Polygon::new(polygon.outer, Vec::new()));
+            continue;
+        }
+        budget -= 1;
+        let cut = span.min.x + (span.max.x - span.min.x) / 2;
+        let half = |from: i64, to: i64| {
+            let (low, high) = (bounds.min.y - 1, bounds.max.y + 1);
+            Polygon::new(
+                vec![
+                    PointNm::new(from, low),
+                    PointNm::new(to, low),
+                    PointNm::new(to, high),
+                    PointNm::new(from, high),
+                ],
+                Vec::new(),
+            )
+        };
+        let left = half(bounds.min.x - 1, cut);
+        let right = half(cut, bounds.max.x + 1);
+        let whole = std::slice::from_ref(&polygon);
+        todo.extend(intersection(whole, &[left]));
+        todo.extend(intersection(whole, &[right]));
+    }
+    done
 }
 
 /// Every point in `a` and not inside `b`.

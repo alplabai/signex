@@ -263,7 +263,7 @@ fn open_job_run_folder(app: &mut Signex, job: &Path) -> Task<Message> {
 
 fn copy_job_run_path(app: &mut Signex, job: &Path) -> Task<Message> {
     match app.shown_run_place(job) {
-        Some(place) => iced::clipboard::write(place.folder.display().to_string()).discard(),
+        Some(place) => crate::io_ports::copy_text(place.folder.display().to_string()),
         None => Task::none(),
     }
 }
@@ -309,7 +309,7 @@ fn job_command_line(app: &Signex, job: &Path) -> Option<String> {
 
 fn copy_job_command(app: &mut Signex, job: &Path) -> Task<Message> {
     match app.job_command_line(job) {
-        Some(line) => iced::clipboard::write(line).discard(),
+        Some(line) => crate::io_ports::copy_text(line),
         None => Task::none(),
     }
 }

@@ -465,11 +465,18 @@ fn collect_zones(board: &PcbBoard, fills: &ZoneFills) -> Vec<ZoneCopper> {
                 area: area.clone(),
             }));
         } else if let Some(area) = zone_area(zone).filter(|a| !a.outer.is_empty()) {
-            out.push(ZoneCopper {
-                net: zone.net,
-                layers,
-                area,
-            });
+            // #4266: the copper the design rule check sees, so an outline
+            // with no area connects nothing and a crossing one is all it
+            // encloses.
+            out.extend(
+                crate::region::drawn_or_normalised(area)
+                    .into_iter()
+                    .map(|area| ZoneCopper {
+                        net: zone.net,
+                        layers,
+                        area,
+                    }),
+            );
         }
     }
     out

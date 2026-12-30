@@ -196,6 +196,8 @@ fn strings_and_dimensions_are_picked_on_what_they_draw() {
         font_size: 1.0,
         rotation: 0.0,
         locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
     });
     b.free.dimensions.push(BoardDimension::new(
         Uuid::from_u128(6),

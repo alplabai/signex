@@ -16,11 +16,11 @@ use signex_types::pcb_layer::{CopperLayer, InnerCopper};
 use uuid::Uuid;
 
 use super::route_page::facts::section_facts;
-use super::router::rule_width;
 use super::tests::{board_of, click, hover, live, run};
 use super::{RouteField, RouteToggle};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_route::rule_width;
 use crate::app::{Message, Signex};
 use crate::panels::PanelMsg;
 use crate::panels::route_page::{CornerStyle, RoutePageFacts, RoutePageMsg, RuleKind};

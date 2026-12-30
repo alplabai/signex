@@ -222,14 +222,36 @@ shows it is invalid.
 | Surface | Net Blanket | Compile Mask | Differential Pair | Net Parameters |
 |---|---|---|---|---|
 | Active Bar (Directives), Place ▸ Directives and the canvas Place flyout | two corner clicks | two corner clicks | one click | one click on a wire; off a wire nothing is placed and Messages says so |
-| Command | `place_blanket start end [class] [exclude] [document]` | `place_compile_mask start end [document]` | `place_diff_pair at [document]` | `place_parameter_set at [class] [diff_pair_class] [width] [clearance] [via_diameter] [via_hole] [current] [document]`, refused off a wire |
+| Command | `place_blanket start end [class] [exclude] [document]` | `place_compile_mask start end [document]` | `place_diff_pair at [color] [document]` | `place_parameter_set at [class] [diff_pair_class] [width] [clearance] [via_diameter] [via_hole] [current] [color] [document]`, refused off a wire |
 | Edit | Properties, or `edit_blanket id [start] [end] [class] [exclude] [document]` | move or delete | move or delete | Properties |
 
 `exclude` is a comma-separated list of ERC rule ids; an unknown id is
-refused. Lengths are mm, `current` is A. The commands answer with the
+refused. Lengths are mm, `current` is A. `color` (`#rrggbb` or `rrggbb`,
+#4405) is the flag's own colour, opaque, as the Color row sets it; left
+out, the directive is drawn in the theme's directive colour ([Flag
+look](#flag-look)). Only placing takes it: a colour is changed or cleared
+in Properties. The commands answer with the
 directive as stored (its `id` for a later `edit_blanket`); `place_diff_pair`
 also answers with the pair it found, `place_parameter_set` with its net.
 `read_document kinds=directive` lists them.
+
+### Copy and paste {#copy-and-paste}
+
+Copy, Cut, Paste, Duplicate, Smart Paste and Paste Array carry every
+directive kind with every field (#4359): one clipboard slot
+(`selection::clipboard_slot`), a fresh id for each pasted directive, moved
+and turned with the rest of the copy, in the paste's one undo step. Cut
+removes the directives it copied. The clipboard text another Signex process
+reads, and a design block saved from a selection, carry them too.
+
+A blanket stores no list of nets: a pasted blanket holds whatever lies under
+its outline where it lands, so a blanket copied with its circuit holds the
+same nets there. Class names (`net_class`, `diff_pair_class`, a pair's
+`class`) paste as they are, as a label's net name does; a project without
+the class treats them as it treats a typed one. A blanket's board pour
+names its net: on a renamed Smart Paste, where a label of a copy was renamed
+from that name, the copy's pour follows the new name (DECISIONS 2026-12-27).
+A paste onto a read-only sheet is refused, as for every object.
 
 ### Properties
 
@@ -348,7 +370,9 @@ documents disagree on.
 
 ## Drawing
 
-All four use the directive colour the No-ERC diamond uses (`no_connect`): a
+All four use the directive colour the No-ERC diamond uses (`no_connect`),
+unless a Net Parameters directive or a Differential Pair has a colour of its
+own ([Flag look](#flag-look)): a
 Net Blanket is a dashed outline, a Compile Mask a dotted one. A Net
 Parameters directive, a Differential Pair and a Net Blanket's class label
 are drawn in the directive's own **Display** style (#3397, mockup row 153),
@@ -358,7 +382,7 @@ use different styles; there is no sheet-wide setting.
 
 | Display | Net Parameters | Differential Pair | Net Blanket (with a class) |
 |---|---|---|---|
-| Box | a flag on a stem above its wire | the coupled-pair glyph | a flag below the outline's right end |
+| Box | a flag on a stem above its wire, or the way it points ([Flag look](#flag-look)) | the coupled-pair glyph | a flag below the outline's right end |
 | Tag | a pill on the wire: class glyph and the class | a pill on the wire: pair glyph and `USB +` / `USB −` | a pill on the top edge, near its right end |
 | Glyph only | a small square on the wire with the class glyph | the coupled-pair glyph | the square on the top edge |
 
@@ -399,6 +423,31 @@ kind has its own box under Schematics include in the export options: "Net
 Blankets" and "Net Parameters" are on by default, "Compile Masks" and
 "Differential Pairs" off (decision of 2026-11-25). Print Preview redraws
 when any of them changes.
+
+### Flag look {#flag-look}
+
+A Net Parameters directive and a Differential Pair can carry a colour of
+their own (#4358), picked in the Color row of their Display section on the
+shared colour field and saved as `color` (`r`, `g`, `b`, `a`). The canvas,
+SVG, PDF and print draw every mark of the directive in it, strokes, plates
+and text, instead of the directive colour; Theme (no colour, left out of the
+file) draws in the directive colour as before. A Net Blanket and a Compile
+Mask have no colour of their own. On paper the strokes take the colour's
+alpha but the text is drawn opaque: a page text element has no fill alpha.
+
+A Net Parameters directive's Box flag can point up (the default, left out
+of the file), right, left or down, picked in the Direction row and saved as
+`direction`. The stem leaves the directive that way and the box sits at its
+end: up or down, the box hangs to the right of the stem; right or left, it
+is centred on it. The text stays horizontal (DECISIONS 2026-12-27). The row is live only while the Display is Box; a Tag or a
+Glyph only keeps the direction for when the directive goes back to Box. A
+rotate or a flip of a selection turns a Box flag with the rest: a quarter
+turn in the rotate's sense, mirrored on a flip (`transform::about_centre`).
+A Tag or Glyph only draws no flag, so a turn leaves its direction alone and
+the sheet keeps its token.
+The pick area follows the drawn flag. Each pick is one undo step. A sheet
+with a colour or a direction writes `snxsch/1.15`
+([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)).
 
 ## No-ERC rule list
 
@@ -442,8 +491,6 @@ Copy, cut and paste carry No-ERC directives with their lists.
 
 ## Not yet
 
-- Copy and paste do not carry Net Blankets, Compile Masks, Differential Pair
-  or Net Parameters directives.
 - Compile Masks and Differential Pairs are not printed (open for the
   maintainer, #2656).
 - The board does not read a Blanket's `track_width` or `pour` (Keep short).

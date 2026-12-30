@@ -185,6 +185,8 @@ notice-delete-still-opening = { $path } is still opening, so { $name } was not d
 notice-delete-still-restoring = A History restore of { $path } is still running, so { $name } was not deleted. Delete it again once the restore has finished.
 notice-quit-held-rewrite = Annotate or Reset Duplicate Designators is still running, so the app was not closed. Try again once it finishes.
 notice-quit-held-path-op = A rename or delete is still running, so the app was not closed. Try again once it finishes.
+# The quit goes on by itself, so there is nothing to try again.
+notice-quit-held-export = An export is still running. The app closes once it finishes.
 # $reason is why the rename failed, in English.
 notice-rename-failed-why = Rename failed: { $reason }
 
@@ -322,6 +324,9 @@ notice-output-job-failed = Export Job { $job } wrote nothing: { $reason }
 # $job is the .snxout file; $files the files it wrote before it stopped,
 # comma-separated; $reason is why, in English. Those files stay written.
 notice-output-job-stopped-part-way = Export Job { $job } stopped part-way after writing { $files }: { $reason }
+# $job is the .snxout file; $reason is why, in English. The answer to the write
+# was lost, so which files were written is not known.
+notice-output-job-unfinished = Export Job { $job }: the package may be unfinished: { $reason }
 # $job is the .snxout file, $profile the run profile, $count its outputs out of
 # date when the project closed (mockup row 114, Before closing the project: Ask).
 notice-output-job-out-of-date = Export Job { $job }: profile { $profile } has { $count } outputs out of date. Open the project and run it to bring them up to date.
@@ -366,11 +371,17 @@ notice-edit-library-device = Not changed: { $name } is read-only, a library devi
 # would do, in English ("moved"); $names lists the objects ("R1, R2").
 notice-edit-item-locked-one = { $name } is locked and cannot be { $action }; unlock it in Properties first
 notice-edit-item-locked-many = { $names } are locked and cannot be { $action }; unlock them in Properties first
+# `place_junction` where a junction already is (#4059). $id is that junction's
+# id; $x and $y are the point in mm, as text.
+notice-edit-junction-already-there = place_junction: junction { $id } is already at { $x },{ $y }; nothing was added
 notice-edit-command-execution-failed = Engine command execution failed: { $error }
 notice-edit-command-failed = Engine command failed: { $error }
 notice-edit-undo-failed = Engine undo failed: { $error }
 notice-edit-redo-failed = Engine redo failed: { $error }
 notice-edit-group-step-failed = Engine group step failed: { $error }
+# A command client's step of several sheets failed to commit, and a sheet that
+# had already landed could not be taken back. $name is the file name.
+notice-edit-take-back-failed = Command client edit: could not take back { $name } after a failed commit: { $error }
 # A project-wide undo or redo refused. $run names the step ("project-wide
 # annotate"), $noun the run alone ("annotate") and $command its command
 # ("Annotate"), all in English; $files lists sheet file names.
@@ -379,10 +390,30 @@ notice-edit-group-undo-blocked = Cannot undo the { $run }: { $files } has a late
 notice-edit-group-redo-blocked = Cannot redo the { $run }: { $files } was edited after the undo, so the { $noun } can't be redone across sheets.
 notice-edit-group-undo-out-of-reach = Cannot undo the { $run }: { $files } was saved and closed, or no longer holds this step, so no sheet was changed.
 notice-edit-group-redo-out-of-reach = Cannot redo the { $run }: { $files } was saved and closed, or no longer holds this step, so no sheet was changed.
+# Clear All Net Colors ran on one sheet. $name is its file name.
+notice-net-colors-cleared = Cleared net-color overrides on { $name }
+# Repair Pin Junctions ran. $count is how many junctions it added.
+notice-pin-junctions-added = Added { $count } pin junction(s)
+notice-pin-junctions-none = No pin touches a wire without a junction
 # A sheet read from disk whose engine could not start. $file is its path.
 notice-load-not-installed = { $file } could not be loaded into the editor ({ $error }); the sheet already open was kept
 # The same for a sheet a git restore wrote behind a tab not in view.
 notice-load-restore-engine-failed = [git] restore: { $file } was restored but its engine could not start: { $error }
+# A Reload or a History restore whose sheet was edited meanwhile. A restore has
+# written the file by then, so this says only that it may differ. $file is a name.
+notice-load-edited-during-read = { $file } was edited while it was read, so the open sheet was kept. The file on disk may hold another version.
+# What Sync Sheet Pins did for one child file (#359). $file is the file a sheet
+# symbol names; $symbol is that symbol's name; $names, $added and $removed list
+# port names ("SCL, SDA"); $count is how many labels.
+notice-sync-pins-no-slot = Sync Sheet Pins: no free slot on sheet symbol '{ $symbol }' ('{ $file }') for { $names }; enlarge the sheet symbol or move the wires on its edge, then sync again
+notice-sync-pins-blank-labels = Sync Sheet Pins: '{ $file }' has { $count } Hierarchical or Global label(s) with blank text; they name no port and were ignored
+notice-sync-pins-no-ports = Sync Sheet Pins: '{ $file }' has no hierarchical or global labels, so it exposes no ports
+notice-sync-pins-no-ports-removed = Sync Sheet Pins: '{ $file }' has no hierarchical or global labels, so it exposes no ports; its auto-generated sheet pins were removed
+notice-sync-pins-added-removed = Sync Sheet Pins: updated pins for '{ $file }': added { $added }; removed { $removed }
+notice-sync-pins-added = Sync Sheet Pins: updated pins for '{ $file }': added { $added }
+notice-sync-pins-removed = Sync Sheet Pins: updated pins for '{ $file }': removed { $removed }
+notice-sync-pins-updated = Sync Sheet Pins: updated pins for '{ $file }'
+notice-sync-pins-match = Sync Sheet Pins: pins for '{ $file }' already match its labels
 # chrome-copy-help
 # After the detail of a Save Failed card (mockup row 11): nothing was lost.
 notice-save-failed-edits-kept = Your edits are still open and unsaved.

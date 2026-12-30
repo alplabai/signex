@@ -417,6 +417,10 @@ ctx-in-variant-no-part = Select a part to change its fit in this variant.
 # repeated sheet shown outside the main window (an undocked window or
 # another pane): only the main window's sheet lists its channels' copies.
 ctx-in-variant-main-window = Open this sheet in the main window to set a channel's copy.
+# Tooltip of the All channels rows, and the Messages line of the fit key on
+# Editor, while the last compile could not read a project sheet (#4221):
+# its channels' copies may be missing, so every channel is not set.
+ctx-in-variant-sheets-unread = A project sheet could not be read in the last compile, so not every channel's copy is known. Fix the sheet and compile again, or set one channel's copy.
 # project-tree-history-rows
 # A document leaf's row that opens the History panel filtered to the file.
 ctx-tree-show-history = Show History

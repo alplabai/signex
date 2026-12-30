@@ -7,6 +7,7 @@
 use signex_library::{PrimitiveRef, Symbol};
 use uuid::Uuid;
 
+use super::access::LibraryAsker;
 use super::shared_resolver::{OneShotCell, SharedResolver};
 use super::state::{EditorAddress, LibraryState, RowDrafts, row_editor, row_editor_mut};
 
@@ -74,6 +75,7 @@ impl LibraryState {
     pub fn plan_alternate_symbol(
         &mut self,
         drafts: &RowDrafts,
+        asker: &LibraryAsker<'_>,
         address: &EditorAddress,
         picked: PrimitiveRef,
     ) -> Option<AlternatePlan> {
@@ -93,7 +95,7 @@ impl LibraryState {
             generation,
             default_ref,
             picked,
-            resolver: self.shared_resolver(),
+            resolver: self.shared_resolver(asker),
             epoch_at_plan,
         })
     }
@@ -183,10 +185,11 @@ impl LibraryState {
 pub fn alternate_symbol_task(
     state: &mut LibraryState,
     drafts: &RowDrafts,
+    asker: &LibraryAsker<'_>,
     address: &EditorAddress,
     picked: PrimitiveRef,
 ) -> iced::Task<crate::app::Message> {
-    let Some(plan) = state.plan_alternate_symbol(drafts, address, picked) else {
+    let Some(plan) = state.plan_alternate_symbol(drafts, asker, address, picked) else {
         return iced::Task::none();
     };
     let turn = state.writes.read_turn(&plan.root);

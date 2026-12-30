@@ -41,7 +41,7 @@ fn track(id: Uuid, net: u32, a: (f64, f64), b: (f64, f64)) -> Segment {
 
 /// Two violations on the Standard setup (0.15 mm clearance): GND and VCC
 /// 0.1 mm apart (a clearance), AUX across GND (a short).
-fn board() -> PcbBoard {
+pub(super) fn board() -> PcbBoard {
     let mut board = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();
@@ -61,12 +61,12 @@ fn board() -> PcbBoard {
 }
 
 /// The board open in its tab, in the project, on an 800 x 600 canvas.
-fn board_app(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
+pub(super) fn board_app(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     board_app_with(dir, board())
 }
 
 /// [`board_app`] with `board` in the tab.
-fn board_app_with(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf) {
+pub(super) fn board_app_with(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     // The built-in severities, whatever the shared test prefs hold.
@@ -83,7 +83,7 @@ fn board_app_with(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf)
     (app, path)
 }
 
-fn run_drc(app: &mut Signex) {
+pub(super) fn run_drc(app: &mut Signex) {
     let task = app.handle_pcb_drc_requested();
     crate::task_driver::TaskDriver::new()
         .settle(app, task)
@@ -167,7 +167,7 @@ fn rows(app: &Signex) -> Vec<crate::panels::DrcRow> {
     app.pcb_drc_panel().expect("a board in view").rows
 }
 
-fn key_of(app: &Signex, rule: &str) -> String {
+pub(super) fn key_of(app: &Signex, rule: &str) -> String {
     rows(app)
         .into_iter()
         .find(|r| r.rule == rule)
@@ -190,7 +190,7 @@ fn on_screen(app: &Signex, x: f32, y: f32) -> (f32, f32) {
 }
 
 /// The texts the DRC results panel shows, bidi marks dropped.
-fn panel_texts(app: &Signex) -> Vec<String> {
+pub(super) fn panel_texts(app: &Signex) -> Vec<String> {
     let ctx = &app.document_view.panel_ctx;
     let view = crate::panels::view_panel(PanelKind::Drc, ctx);
     crate::layout_probe::lay_out_texts(view, iced::Size::new(1400.0, 2000.0))
@@ -199,20 +199,20 @@ fn panel_texts(app: &Signex) -> Vec<String> {
         .collect()
 }
 
-fn run(app: &mut Signex, command: &str, operands: &[&str]) -> CommandOutcome {
+pub(super) fn run(app: &mut Signex, command: &str, operands: &[&str]) -> CommandOutcome {
     let id = AppCommandId::new(command).expect("a catalog id");
     let args = CommandArgs::parse_operands(&id, operands).expect("operands parse");
     app.run_operands_settled(&id, &args).0
 }
 
-fn answer(outcome: CommandOutcome) -> Value {
+pub(super) fn answer(outcome: CommandOutcome) -> Value {
     match outcome {
         CommandOutcome::Answered(value) => value,
         other => panic!("not answered: {other:?}"),
     }
 }
 
-fn document(path: &Path) -> String {
+pub(super) fn document(path: &Path) -> String {
     format!("document={}", path.display())
 }
 
@@ -289,8 +289,11 @@ fn an_unchecked_board_edge_is_said_and_never_shown_clean() {
         edge_unchecked: Some(pcb_geom::GeomError::Unrepresentable("board outline")),
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     assert!(!report.is_clean());
     assert!(drc.finish(
@@ -337,8 +340,11 @@ fn a_failed_fill_is_an_item_not_checked_and_never_shown_clean() {
             why: pcb_geom::Unfilled::Hatch,
         }],
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     assert!(!report.is_clean());
     let summary = super::pcb_drc::summary_line(&report);
@@ -385,12 +391,15 @@ fn an_old_mirrored_stock_land_is_a_notice_and_never_shown_clean() {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: vec![signex_drc::StaleStockLand {
             footprint: Uuid::from_u128(0x4244),
             designator: "Q1".into(),
             land: "SOT-23",
         }],
+        unknown_layers: Vec::new(),
     };
     assert!(report.is_clean());
     assert!(drc.finish(
@@ -441,8 +450,11 @@ fn a_rule_note_not_checked_is_a_notice_and_never_shown_clean() {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     assert!(drc.finish(
         generation,
@@ -493,8 +505,11 @@ fn one_skipped_rule_is_one_gap_and_one_notice() {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     assert!(drc.finish(
         generation,
@@ -538,8 +553,11 @@ fn a_run_without_rule_gaps_is_still_shown_clean() {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     assert!(drc.finish(
         generation,
@@ -852,7 +870,7 @@ fn waive_clearance(app: &mut Signex, note: &str) -> String {
 
 /// The VCC track 0.05 mm closer to GND: still a clearance finding, of
 /// changed geometry.
-fn nudge_vcc(app: &mut Signex, path: &Path) {
+pub(super) fn nudge_vcc(app: &mut Signex, path: &Path) {
     let moved = track(VCC_TRACK, 2, (0.0, 0.30), (10.0, 0.30));
     let command = signex_engine::pcb::BoardCommand::ReplaceItems {
         items: vec![signex_engine::pcb::BoardItem::Segment(moved)],
@@ -1034,7 +1052,14 @@ fn rule_links_open_the_catalog_domain_of_the_limit_they_check() {
     };
     // A part outside its room has no Rules-tab limit; it opens Placement
     // (`domain_tests::a_part_outside_its_room_opens_the_rules_at_placement`).
-    for kind in K::ALL.into_iter().filter(|k| *k != K::PartOutsideRoom) {
+    // A length finding has none either; it opens High Speed (#4365).
+    let own_domain = [
+        K::PartOutsideRoom,
+        K::MatchedLength,
+        K::MatchedLengthSkew,
+        K::MatchedLengthUnrouted,
+    ];
+    for kind in K::ALL.into_iter().filter(|k| !own_domain.contains(k)) {
         let domains = kind
             .limits()
             .iter()
@@ -1065,6 +1090,9 @@ fn rule_links_open_the_catalog_domain_of_the_limit_they_check() {
     assert_eq!(rules_domain_of(K::MaskExpansion), Domain::Mask);
     assert_eq!(rules_domain_of(K::CourtyardOverlap), Domain::Placement);
     assert_eq!(rules_domain_of(K::Unconnected), Domain::Clearance);
+    assert_eq!(rules_domain_of(K::MatchedLength), Domain::HighSpeed);
+    assert_eq!(rules_domain_of(K::MatchedLengthSkew), Domain::HighSpeed);
+    assert_eq!(rules_domain_of(K::MatchedLengthUnrouted), Domain::HighSpeed);
     assert_eq!(BaseRule::Edge.domain(), Domain::Manufacturing);
     assert_eq!(BaseRule::Courtyard.domain(), Domain::Placement);
 }
@@ -1154,7 +1182,7 @@ fn a_findings_place_is_answered_in_the_edit_frame() {
 }
 
 /// The en-US text of a refusal.
-fn refusal(outcome: &CommandOutcome) -> String {
+pub(super) fn refusal(outcome: &CommandOutcome) -> String {
     match outcome {
         CommandOutcome::Disabled { reason } => {
             signex_i18n::RenderTranslatable::render_en_us(reason)

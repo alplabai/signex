@@ -68,8 +68,7 @@ fn app_with_browser_of(row: ComponentRow) -> (Signex, PathBuf, RowId) {
     let adapter = RevisionedRowAdapter::new(library_id, 1);
     adapter.store(row.clone());
     app.library
-        .set
-        .mount(Box::new(adapter))
+        .mount_stub(&root, Box::new(adapter))
         .expect("mount stub adapter");
     app.library.open_libraries.push(OpenLibrary {
         root: root.clone(),
@@ -683,8 +682,7 @@ fn save_with_a_conflicting_pn_through_update_writes_nothing() {
     let library_id = app.library.library_at(&root).expect("library").library_id;
     let written = app
         .library
-        .set
-        .get(library_id)
+        .stored(library_id)
         .expect("adapter")
         .read_row(TABLE, row_id)
         .expect("the row");
@@ -730,8 +728,7 @@ fn save_while_the_rows_table_is_being_renamed_starts_no_write() {
     let library_id = app.library.library_at(&root).expect("library").library_id;
     let written = app
         .library
-        .set
-        .get(library_id)
+        .stored(library_id)
         .expect("adapter")
         .read_row(TABLE, row_id)
         .expect("the row");

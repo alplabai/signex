@@ -1,8 +1,8 @@
 //! The readable text of a footprint file for diffs (#3109): each embedded
 //! model's `data` value becomes one summary, so a changed model shows as its
 //! `hash` line and this line instead of thousands of base64 lines.
-//! `signex-cli library textconv` prints it for git's `textconv` driver, and
-//! the History panel diffs it (`repo_diff`).
+//! `signex-textconv` and `signex-cli library textconv` print it for git's
+//! `textconv` driver, and the History panel diffs it (`repo_diff`).
 //!
 //! The summary must not hide a change: only a value the TOML parser reads as
 //! the `data` string of a `[[models]]` entry is summarised, its hash and size
@@ -139,4 +139,13 @@ pub fn summarise_footprint_text(text: &str) -> Option<String> {
 /// footprint file's TOML: git's `textconv` driver needs text either way.
 pub fn textconv_footprint_text(text: &str) -> String {
     summarise_footprint_text(text).unwrap_or_else(|| text.to_owned())
+}
+
+/// [`textconv_footprint_text`] of a file's bytes. A file that is not text is
+/// printed as it is: git still diffs it.
+pub fn textconv_footprint_bytes(bytes: Vec<u8>) -> Vec<u8> {
+    match std::str::from_utf8(&bytes) {
+        Ok(text) => textconv_footprint_text(text).into_bytes(),
+        Err(_) => bytes,
+    }
 }

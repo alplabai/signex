@@ -4,12 +4,14 @@
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
+use signex_io::ListedKind;
 use signex_output::fab::{BuildRequest, FabNote, build_files};
 use signex_types::pcb::PcbBoard;
 
 use super::documents::{DocumentsJob, MadeFile, make_documents};
 use super::{BoardNote, FabOutputKinds, FabProblem, StopFlag};
 use crate::app::folder_export::{FolderFile, FolderTarget};
+use crate::app::folder_listing::FolderListing;
 
 /// The extensions of the files Generate writes; a file of the same stem
 /// with one of them, left by an earlier run, is reported as stale.
@@ -48,6 +50,9 @@ pub(crate) struct GenerateJob {
     /// How the Gerber images are written: an Export Job's Gerber output's
     /// settings (#1299), the writer's own from the dialog.
     pub gerber: signex_types::output_job::GerberSettings,
+    /// The board-edge clearance each pour keeps (#4299), from the rules a
+    /// check of `board` applies.
+    pub edge_gaps: pcb_geom::EdgeGaps,
     /// The dialog's Stop (#2498): once set, nothing is written; `None`
     /// cannot be stopped.
     pub stop: Option<StopFlag>,
@@ -81,24 +86,47 @@ impl FileFacts {
 /// What a Generate wrote, with each file's facts in the same order.
 pub type Listed = (FabWritten, Vec<FileFacts>);
 
+/// Where one Generate writes, and the listing of that folder it ends with.
+pub(crate) struct GenerateInto {
+    pub target: FolderTarget,
+    pub listing: FolderListing,
+}
+
+#[cfg(test)]
+impl GenerateInto {
+    /// `folder` as a command names it outside every open project.
+    pub(super) fn outside_projects(folder: &Path) -> Self {
+        Self {
+            target: FolderTarget::outside_projects(folder),
+            listing: FolderListing::outside_projects(folder),
+        }
+    }
+}
+
 /// Run `job`: make every file first, then write them all; when one cannot
 /// be made, or Stop was asked for by then (#2498), nothing is written.
-pub(crate) fn run_generate(
+pub(crate) async fn run_generate(
     job: GenerateJob,
-    target: FolderTarget,
+    into: GenerateInto,
 ) -> Result<FabWritten, FabProblem> {
-    run_generate_listed(job, target).map(|(written, _)| written)
+    let (written, _) = run_generate_listed(job, into).await?;
+    Ok(written)
 }
 
 /// [`run_generate`], with the facts of every file it wrote.
-pub(crate) fn run_generate_listed(
+pub(crate) async fn run_generate_listed(
     job: GenerateJob,
-    target: FolderTarget,
+    into: GenerateInto,
 ) -> Result<Listed, FabProblem> {
-    let made = make_generate(job)?;
-    let facts = made.files.iter().map(FileFacts::of).collect();
-    write_made(made.files, target, &made.name, made.notes, made.board_notes)
-        .map(|written| (written, facts))
+    let (made, facts) = crate::io_ports::worker::run_job(move || {
+        let made = make_generate(job)?;
+        let facts: Vec<FileFacts> = made.files.iter().map(FileFacts::of).collect();
+        Ok::<_, FabProblem>((made, facts))
+    })
+    .await
+    .map_err(FabProblem::WriteFailed)??;
+    let written = write_made(made, into).await?;
+    Ok((written, facts))
 }
 
 /// The files one Generate makes, not written yet: an Export Job run (#1299)
@@ -120,6 +148,7 @@ pub(crate) fn make_generate(job: GenerateJob) -> Result<Made, FabProblem> {
             whole_panel: job.whole_panel,
             designator_standard: job.designator_standard,
             gerber: &job.gerber,
+            edge_gaps: &job.edge_gaps,
         },
     )?;
     let (board, name, notes) = (built.board, built.name, built.notes);
@@ -127,6 +156,7 @@ pub(crate) fn make_generate(job: GenerateJob) -> Result<Made, FabProblem> {
     let mut board_notes = Vec::new();
     made.extend(make_documents(
         &board,
+        &built.edge_gaps,
         &name,
         job.documents,
         &mut board_notes,
@@ -156,70 +186,64 @@ pub(crate) fn write_fab_outputs(
     options: &signex_output::fab::FabOptions,
     folder: &Path,
 ) -> Result<FabWritten, FabProblem> {
-    let mut made = Vec::new();
-    let notes =
-        signex_output::fab::fab_files(board, options, &mut made).map_err(FabProblem::Refused)?;
-    let target = FolderTarget::outside_projects(folder);
-    write_made(made, target, options.name.trim(), notes, Vec::new())
+    let mut files = Vec::new();
+    let none = pcb_geom::EdgeGaps::none();
+    let notes = signex_output::fab::fab_files(board, &none, options, &mut files)
+        .map_err(FabProblem::Refused)?;
+    let made = Made {
+        name: options.name.trim().to_string(),
+        files,
+        notes,
+        board_notes: Vec::new(),
+    };
+    futures::executor::block_on(write_made(made, GenerateInto::outside_projects(folder)))
 }
 
-/// Write `made` into the folder of `target`, creating it, each file
-/// crash-safely, and list the older files of stem `name` beside them.
-fn write_made(
-    made: Vec<MadeFile>,
-    target: FolderTarget,
-    name: &str,
-    notes: Vec<FabNote>,
-    board_notes: Vec<BoardNote>,
-) -> Result<FabWritten, FabProblem> {
-    let into = target.folder().to_path_buf();
-    let folder = into.as_path();
-    let files: Vec<String> = made.iter().map(|file| file.name.clone()).collect();
-    let made = made
-        .into_iter()
-        .map(|file| FolderFile {
-            name: file.name,
-            bytes: file.bytes,
-        })
-        .collect();
-    target
-        .write(made)
-        .map_err(|stopped| FabProblem::WriteFailed(stopped.said()))?;
+/// Write `made` into the folder of `into`, creating it, each file
+/// crash-safely, and list the older files of its stem beside them.
+async fn write_made(made: Made, into: GenerateInto) -> Result<FabWritten, FabProblem> {
+    let GenerateInto { target, listing } = into;
+    let folder = target.folder().to_path_buf();
+    let names: Vec<String> = made.files.iter().map(|file| file.name.clone()).collect();
+    let files = made.files.into_iter().map(|file| FolderFile {
+        name: file.name,
+        bytes: file.bytes,
+    });
+    let landed = target.write(files.collect()).await;
+    landed.map_err(|stopped| FabProblem::WriteFailed(stopped.said()))?;
     // Every file is written by now, so a folder that cannot be listed is
     // logged, not turned into a failed write.
-    let stale = stale_files(folder, name, &files).unwrap_or_else(|e| {
-        crate::diagnostics::log_warning(format!("{}: {e}", folder.display()));
-        Vec::new()
-    });
+    let stale = match listing.list().await {
+        Ok(listed) => stale_files(listed, &made.name, &names),
+        Err(why) => {
+            crate::diagnostics::log_warning(format!("{}: {why}", folder.display()));
+            Vec::new()
+        }
+    };
     Ok(FabWritten {
-        files,
-        folder: into,
-        notes,
-        board_notes,
+        files: names,
+        folder,
+        notes: made.notes,
+        board_notes: made.board_notes,
         stale,
     })
 }
 
-/// The `<stem>-*` fabrication files in `folder` that are not in `written`.
-fn stale_files(folder: &Path, stem: &str, written: &[String]) -> std::io::Result<Vec<String>> {
+/// The `<stem>-*` fabrication files among `listed` that are not in
+/// `written`, sorted.
+fn stale_files(listed: Vec<signex_io::Listed>, stem: &str, written: &[String]) -> Vec<String> {
     let prefix = format!("{stem}-");
-    let mut stale = Vec::new();
-    for entry in std::fs::read_dir(folder)? {
-        let entry = entry?;
-        if !entry.file_type()?.is_file() {
-            continue;
-        }
-        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
-            continue;
-        };
-        let fab_extension = Path::new(&name)
+    let is_fab = |name: &str| {
+        Path::new(name)
             .extension()
             .and_then(|e| e.to_str())
-            .is_some_and(|e| FAB_EXTENSIONS.contains(&e));
-        if fab_extension && name.starts_with(&prefix) && !written.contains(&name) {
-            stale.push(name);
-        }
-    }
+            .is_some_and(|e| FAB_EXTENSIONS.contains(&e))
+    };
+    let files = listed.into_iter().filter(|at| at.kind == ListedKind::File);
+    let mut stale: Vec<String> = files
+        .map(|at| at.name)
+        .filter(|name| is_fab(name) && name.starts_with(&prefix) && !written.contains(name))
+        .collect();
     stale.sort();
-    Ok(stale)
+    stale
 }

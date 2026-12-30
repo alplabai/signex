@@ -131,6 +131,47 @@ fn an_assignment_is_what_assign_footprints_applies_in_one_step() {
     assert_eq!(footprint_of(&app, &sheet), before, "one undo step");
 }
 
+/// Properties switches the part between the footprints its row offers: one
+/// undo step, and a locked part is skipped and named (#2326).
+#[test]
+fn a_footprint_picked_in_properties_is_one_step_and_skips_a_locked_part() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, sheet) = app_with_resistor(dir.path());
+    let part = app.document_state.engines[&sheet].document().symbols[0].uuid;
+    let binding = format!("{STOCK}:01a19e33-2798-728e-8be0-44de7d2aebed");
+    let pick = Message::Dock(crate::dock::DockMessage::Panel(
+        crate::panels::PanelMsg::SwitchFootprintChoice(part, binding),
+    ));
+    let steps = |app: &Signex| app.document_state.engines[&sheet].undo_position();
+    let (before, at) = (footprint_of(&app, &sheet), steps(&app));
+
+    let _ = app.update(pick.clone());
+
+    assert_ne!(footprint_of(&app, &sheet), before);
+    assert_eq!(steps(&app), at + 1);
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert_eq!(footprint_of(&app, &sheet), before, "one undo step");
+
+    let lock = signex_engine::Command::SetSymbolLocked {
+        symbol_id: part,
+        locked: true,
+    };
+    let engine = app.document_state.engines.get_mut(&sheet).expect("open");
+    assert!(engine.execute(lock).is_ok());
+    let at = steps(&app);
+    let mark = crate::diagnostics::newest_entry_id();
+
+    let _ = app.update(pick);
+
+    assert_eq!(footprint_of(&app, &sheet), before);
+    assert_eq!(steps(&app), at, "no undo step");
+    let skipped = (crate::diagnostics::entries_since(mark).entries.iter())
+        .filter(|entry| entry.message.contains("Skipped 1 locked object(s): R1"))
+        .count();
+    assert_eq!(skipped, 1);
+}
+
 #[test]
 fn an_unknown_footprint_or_one_without_the_pins_is_refused() {
     let dir = tempfile::tempdir().unwrap();

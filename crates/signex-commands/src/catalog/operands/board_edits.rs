@@ -42,15 +42,22 @@ pub const SET_PAIR_WIDTH: &[Operand] = &[
 ];
 
 /// A length-matching group of the named board (#2797), made when the board
-/// has none of that `name`: `target` and `tolerance` in mm (both needed to
-/// make one), `topology` (`star`, `chain`, `fly_by`, `t`), `members` the
-/// net names, comma separated, and `rename` its new name.
+/// has none of that `name`: `target` and `tolerance` in mm, `topology`
+/// (`star`, `chain`, `fly_by`, `t`), `members` the net names, comma
+/// separated, and `rename` its new name. `skew` is the most the longest
+/// and shortest member may differ, in mm (#4366); given empty it clears the
+/// skew, not given it keeps it. A new group needs `target` and `tolerance`,
+/// or a `skew` (#4365 item 1): a skew-only group is held to its skew only.
+/// `target` given empty, alone or with `tolerance` empty, drops the band of
+/// a group that keeps a skew; an emptied band field beside a value for the
+/// other, or `tolerance` empty alone, is refused.
 pub const LENGTH_GROUP: &[Operand] = &[
     required("document", OperandKind::Document),
     required("name", OperandKind::Text),
     optional("rename", OperandKind::Text),
     optional("target", OperandKind::Text),
     optional("tolerance", OperandKind::Text),
+    optional("skew", OperandKind::Text),
     optional("topology", OperandKind::Text),
     optional("members", OperandKind::Text),
 ];
@@ -59,6 +66,15 @@ pub const LENGTH_GROUP: &[Operand] = &[
 pub const REMOVE_LENGTH_GROUP: &[Operand] = &[
     required("document", OperandKind::Document),
     required("name", OperandKind::Text),
+];
+
+/// A mechanical layer pair of the named board (#4331): `layer` and
+/// `partner` are mechanical layer numbers (`13`) or names (`Mechanical13`);
+/// without `partner`, the pair `layer` is in is cleared.
+pub const MECHANICAL_PAIR: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("layer", OperandKind::Text),
+    optional("partner", OperandKind::Text),
 ];
 /// `add_board_graphic` (#2424): a drawing of `kind` (`line`, `arc`,
 /// `circle`, `rectangle`, `text_frame`) on the board `document` names. A
@@ -77,13 +93,92 @@ pub const BOARD_GRAPHIC_ADD: &[Operand] = &[
 ];
 /// `set_board_graphic` (#2424): one `field` (`layer`, `width`, `start_x`,
 /// `start_y`, `end_x`, `end_y`, `center_x`, `center_y`, `radius`, `text`,
-/// `text_height`) of the drawing `id` set to `value`; lengths in mm, X and
-/// Y from the board origin with Y up, as Properties shows them.
+/// `text_height`, `filled`, `end_cap`) of the drawing `id` set to `value`;
+/// lengths in mm, X and Y from the board origin with Y up, as Properties
+/// shows them. `filled` (`true` or `false`) takes a rectangle, circle or
+/// polygon off copper and the board outline, `end_cap` (`round`, `square`
+/// or `flat`) a line (#4342).
 pub const BOARD_GRAPHIC_SET: &[Operand] = &[
     required("document", OperandKind::Document),
     required("id", OperandKind::Text),
     required("field", OperandKind::Text),
     required("value", OperandKind::Text),
+];
+/// `set_board_string` (#4383): one face `field` (`font`, `bold`, `italic`,
+/// `inverted`, `inverted_margin`) of the string `id` set to `value`; a
+/// family name (`stroke` for the stroke font), `true` or `false`, or a
+/// margin in mm.
+pub const BOARD_STRING_SET: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("id", OperandKind::Text),
+    required("field", OperandKind::Text),
+    required("value", OperandKind::Text),
+];
+/// `move_board_origin` (#4418): the new origin `at`, from the present one.
+pub const BOARD_ORIGIN_MOVE: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("at", OperandKind::Point),
+];
+/// `add_board_pad` (#4418): a free pad `at` on `layer` (a surface pad on the
+/// top or bottom copper, else a through-hole one); `size` is `width,height`.
+/// Without `net` it takes the net of the copper under it.
+pub const BOARD_PAD_ADD: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("at", OperandKind::Point),
+    required("layer", OperandKind::Text),
+    optional("designator", OperandKind::Text),
+    optional("size", OperandKind::Point),
+    optional("hole", OperandKind::Length),
+    optional("shape", OperandKind::Text),
+    optional("degrees", OperandKind::Turn),
+    optional("net", OperandKind::Text),
+];
+/// `add_board_string` (#4418): `text` placed `at` on `layer`.
+pub const BOARD_STRING_ADD: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("at", OperandKind::Point),
+    required("layer", OperandKind::Text),
+    required("text", OperandKind::Text),
+    optional("font_size", OperandKind::Length),
+    optional("degrees", OperandKind::Turn),
+];
+/// `add_board_arc` (#4418): a track arc from `start` through the point
+/// `through` (`x,y`) to `end`. Without `net` it takes the net under `start`.
+pub const BOARD_ARC_ADD: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("layer", OperandKind::Text),
+    required("start", OperandKind::Point),
+    required("through", OperandKind::Text),
+    required("end", OperandKind::Point),
+    optional("width", OperandKind::Text),
+    optional("net", OperandKind::Text),
+    optional("end_cap", OperandKind::Text),
+];
+/// `slice_board_pours` (#4418): cut the pours of `layer` that the segment
+/// `start` to `end` meets.
+pub const BOARD_POUR_SLICE: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("layer", OperandKind::Text),
+    required("start", OperandKind::Point),
+    required("end", OperandKind::Point),
+];
+/// `add_board_dimension` (#4418): which of the places a dimension needs
+/// depends on its `kind`; the command names the missing one. `target` is the
+/// id of a circle or an arc, two edge ids `<id>,<id>` for `angular`, or what
+/// a `leader` follows.
+pub const BOARD_DIMENSION_ADD: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("kind", OperandKind::Text),
+    required("layer", OperandKind::Text),
+    optional("start", OperandKind::Point),
+    optional("end", OperandKind::Point),
+    optional("at", OperandKind::Point),
+    optional("target", OperandKind::Text),
+    optional("pad_hole", OperandKind::Bool),
+    optional("points", OperandKind::Text),
+    optional("width", OperandKind::Text),
+    optional("font_size", OperandKind::Length),
+    optional("precision", OperandKind::Text),
 ];
 /// `set_footprint_text` (#2368): one `field` (`x`, `y`, `rotation`,
 /// `height`, `justify`) of the `text` (`designator` or `comment`) of the
@@ -206,6 +301,49 @@ pub const BOARD_ITEMS: &[Operand] = &[
 pub const DOCUMENT_ITEMS: &[Operand] = &[
     required("document", OperandKind::Document),
     required("ids", OperandKind::Targets),
+];
+/// The drawing order of any object (#2326): `bring_to_front` and its
+/// siblings. Here and in the four lists below `document` and `ids` come both
+/// or not at all (`names_its_objects_or_none`).
+pub const ORDER_ITEMS: &[Operand] = &[
+    optional("document", OperandKind::Document),
+    optional("ids", OperandKind::Targets),
+];
+/// The align and distribute commands (#2326): objects of the named sheet, or
+/// footprints of the named board, by uuid. `keep_wires` (default true), on a
+/// sheet only, says whether a part's wires follow, as for `OBJECT_POSITION`.
+pub const ALIGN_ITEMS: &[Operand] = &[
+    optional("document", OperandKind::Document),
+    optional("ids", OperandKind::Targets),
+    optional("keep_wires", OperandKind::Bool),
+];
+/// `align_to_grid` (#2326): [`ALIGN_ITEMS`], and on a sheet the
+/// `grid_spacing` to align to; the sheet's own grid when left out. A board
+/// always uses its own.
+pub const ALIGN_ITEMS_TO_GRID: &[Operand] = &[
+    optional("document", OperandKind::Document),
+    optional("ids", OperandKind::Targets),
+    optional("keep_wires", OperandKind::Bool),
+    optional("grid_spacing", OperandKind::Length),
+];
+/// The rotate and mirror commands (#2326): objects of the named sheet, or
+/// footprints of the named board, by uuid. On a sheet `keep_wires` is as for
+/// [`ALIGN_ITEMS`] and `grid_spacing` the grid several objects turn on, the
+/// sheet's own when left out; on a board `snap` (default true) keeps their
+/// centre on its grid.
+pub const TURN_ITEMS: &[Operand] = &[
+    optional("document", OperandKind::Document),
+    optional("ids", OperandKind::Targets),
+    optional("keep_wires", OperandKind::Bool),
+    optional("grid_spacing", OperandKind::Length),
+    optional("snap", OperandKind::Bool),
+];
+/// `flip_selection` (#2326): footprints of the named board, by uuid, to its
+/// other side; `snap` as for [`TURN_ITEMS`].
+pub const FLIP_FOOTPRINTS: &[Operand] = &[
+    optional("document", OperandKind::Document),
+    optional("ids", OperandKind::Targets),
+    optional("snap", OperandKind::Bool),
 ];
 /// `set_via_span` (#2407): vias by uuid and the two copper layers they join,
 /// `TopCopper,Inner2Copper`.

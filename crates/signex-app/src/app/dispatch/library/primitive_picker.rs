@@ -115,7 +115,7 @@ impl Signex {
     }
 
     /// Component Preview tab — apply a freshly-picked primitive ref to
-    /// the row, resolve through the LibrarySet, save via update_row.
+    /// the row, resolve through the open libraries, save via update_row.
     pub(super) fn apply_primitive_pick_to_preview(
         &mut self,
         address: EditorAddress,
@@ -241,7 +241,14 @@ fn handle_primitive_picker_msg(app: &mut Signex, msg: PrimitivePickerMsg) -> Tas
         PrimitivePickerMsg::CopyConfirmed => app.handle_copy_confirmed(),
         PrimitivePickerMsg::OpenLibraryConfirmed => app.handle_open_library_confirmed(),
         PrimitivePickerMsg::CopyDeclined => app.handle_copy_declined(),
-        PrimitivePickerMsg::CopyFinished { pick, result } => app.handle_copy_finished(pick, result),
+        PrimitivePickerMsg::CopyFinished {
+            pick,
+            result,
+            commits,
+        } => {
+            app.library.note_commits(commits);
+            app.handle_copy_finished(pick, result)
+        }
         PrimitivePickerMsg::SymbolVersionRead {
             target,
             symbol,
@@ -276,7 +283,7 @@ fn apply_primitive_pick(app: &mut Signex, primitive_ref: PrimitiveRef) -> Task<M
                         modal.draft.bind_default_symbol(primitive_ref);
                     }
                     PrimitiveKind::Footprint => {
-                        modal.draft.footprint_ref = Some(primitive_ref);
+                        modal.draft.bind_footprint(primitive_ref);
                     }
                     PrimitiveKind::Sim => {
                         modal.draft.sim_ref = Some(primitive_ref);
@@ -337,8 +344,9 @@ fn offer_parameters_of(
     primitive_ref: PrimitiveRef,
 ) -> Task<Message> {
     use crate::library::editor::footprint::parameters_table::SketchParametersMsg;
+    let libraries = app.library.shared_resolver(&asker_of(app));
     let Some(footprint) = report_read_failure(
-        app.library.set.resolve_footprint(&primitive_ref),
+        libraries.resolve_footprint(&primitive_ref),
         ResolvedKind::Footprint,
         &primitive_ref,
         "sketch parameters import",
@@ -395,7 +403,9 @@ fn apply_primitive_pick_to_browser_row(
                 row.symbol_version = version.clone();
             }
         }
-        PrimitiveKind::Footprint => row.footprint_ref = Some(primitive_ref),
+        PrimitiveKind::Footprint => {
+            row.bind_footprint(primitive_ref);
+        }
         PrimitiveKind::Sim => row.sim_ref = Some(primitive_ref),
         _ => return Task::none(),
     }
@@ -427,7 +437,11 @@ fn apply_primitive_pick_to_browser_row(
                 stored.symbol_version = version;
             }
         }
-        PrimitiveKind::Footprint => stored.footprint_ref = bound.footprint_ref,
+        PrimitiveKind::Footprint => {
+            if let Some(footprint) = bound.footprint_ref {
+                stored.bind_footprint(footprint);
+            }
+        }
         _ => stored.sim_ref = bound.sim_ref,
     });
     let kind_done = WriteKind::BrowserRowBound { address, kind };
@@ -522,7 +536,8 @@ fn read_symbol_version_then(
     target: PrimitivePickerTarget,
     symbol: PrimitiveRef,
 ) -> Task<Message> {
-    let Some(adapter) = app.library.set.get_shared(symbol.library_id) else {
+    let library = (app.library.mounts).access(symbol.library_id, &asker_of(app));
+    let Some(library) = library else {
         crate::diagnostics::log_warning(
             "The symbol was not bound: the library that holds it is not open.",
         );
@@ -532,7 +547,7 @@ fn read_symbol_version_then(
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                adapter
+                library
                     .get_symbol(symbol.uuid)
                     .map(|s| s.version)
                     .map_err(|e| e.to_string())
@@ -648,6 +663,7 @@ fn apply_primitive_pick_to_preview(
     let Ok(permit) = app.permit_library_write(&address.library_path) else {
         return Task::none();
     };
+    let libraries = app.library.shared_resolver(&asker_of(app));
     let Some(state) = row_editor_mut(
         &mut app.document_state.row_drafts,
         &mut app.library.editors,
@@ -675,16 +691,16 @@ fn apply_primitive_pick_to_preview(
         PrimitiveKind::Symbol => {
             state.draft.row.bind_default_symbol(primitive_ref);
             state.gui.set_symbol(report_read_failure(
-                app.library.set.resolve_symbol(&primitive_ref),
+                libraries.resolve_symbol(&primitive_ref),
                 ResolvedKind::Symbol,
                 &primitive_ref,
                 "primitive pick",
             ));
         }
         PrimitiveKind::Footprint => {
-            state.draft.row.footprint_ref = Some(primitive_ref);
+            state.draft.row.bind_footprint(primitive_ref);
             state.gui.set_footprint(report_read_failure(
-                app.library.set.resolve_footprint(&primitive_ref),
+                libraries.resolve_footprint(&primitive_ref),
                 ResolvedKind::Footprint,
                 &primitive_ref,
                 "primitive pick",
@@ -693,7 +709,7 @@ fn apply_primitive_pick_to_preview(
         PrimitiveKind::Sim => {
             state.draft.row.sim_ref = Some(primitive_ref);
             state.draft.sim = report_read_failure(
-                app.library.set.resolve_sim(&primitive_ref),
+                libraries.resolve_sim(&primitive_ref),
                 ResolvedKind::Sim,
                 &primitive_ref,
                 "primitive pick",
@@ -728,7 +744,9 @@ fn apply_primitive_pick_to_preview(
     let done = WriteKind::PreviewRowBound { address, kind };
     let patch: RowPatch = Box::new(move |stored| match kind {
         PrimitiveKind::Symbol => stored.bind_default_symbol(primitive_ref),
-        PrimitiveKind::Footprint => stored.footprint_ref = Some(primitive_ref),
+        PrimitiveKind::Footprint => {
+            stored.bind_footprint(primitive_ref);
+        }
         _ => stored.sim_ref = Some(primitive_ref),
     });
     let edit = RowEdit {

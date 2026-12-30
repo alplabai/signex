@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 
+use pcb_geom::EdgeGaps;
 use signex_output::{
     AssemblySvgOptions, BoardLayerSet, BoardPrintOptions, BoardPrintPages, BoardPrintText,
     assembly_drawing_marked, assembly_svg, board_pdf_marked,
@@ -54,17 +55,19 @@ fn svg_file_name(name: &str, side: BoardSide) -> String {
     format!("{name}-assembly-{side}.svg")
 }
 
-/// Make the documents `job` asks for from `board`, files named `name`;
-/// what they leave out goes to `notes`. Nothing is written here.
+/// Make the documents `job` asks for from `board`, its pours kept the edge
+/// `gaps` (#4299), files named `name`; what they leave out goes to `notes`.
+/// Nothing is written here.
 pub(crate) fn make_documents(
     board: &PcbBoard,
+    gaps: &EdgeGaps,
     name: &str,
     job: DocumentsJob,
     notes: &mut Vec<BoardNote>,
 ) -> Result<Vec<MadeFile>, FabProblem> {
     let mut files = Vec::new();
     if let Some((options, text)) = &job.pdf {
-        let pdf = board_pdf_marked(board, options, text, &job.not_fitted)
+        let pdf = board_pdf_marked(board, options, text, &job.not_fitted, gaps)
             .map_err(|e| FabProblem::AssemblyRefused(e.to_string()))?;
         if !pdf.uncovered_chars.is_empty() {
             notes.push(BoardNote::CharsNotCovered(

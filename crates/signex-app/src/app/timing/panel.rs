@@ -14,9 +14,11 @@ use signex_types::schematic::{Point, SelectedItem, SelectedKind};
 use uuid::Uuid;
 
 use super::bind::TimingLaneMsg;
-use super::edit::TimingEdit;
-use super::place::template_named;
-use super::scale::timing_diagram_in;
+use crate::app::command::RunShown;
+use crate::app::core::schematic::timing_diagrams::{
+    TimingEdit, template_named, timing_diagram_in, unknown_template,
+};
+use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::app::{Message, Signex};
 use crate::panels::{TimingField, TimingPanelState, TimingReadOnly, TimingSource};
 
@@ -187,7 +189,7 @@ fn timing_row_edited(app: &mut Signex, id: Uuid, msg: TimingPanelMsg) {
                     source: Some(t.source.to_string()),
                     ..TimingEdit::default()
                 })
-                .ok_or_else(|| super::place::unknown_template(template))
+                .ok_or_else(|| unknown_template(template))
         }
         TimingPanelMsg::LockedToggled(locked) => {
             app.timing_lock_toggled(id, locked);
@@ -237,8 +239,7 @@ fn timing_lock_toggled(app: &mut Signex, id: Uuid, locked: bool) {
         item: SelectedItem::new(id, SelectedKind::Drawing),
         locked,
     };
-    let (_, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
-    if let Some(reason) = reason {
+    if let Err(reason) = row_edit_reporting(app, RunShown::COMMAND, vec![command]) {
         crate::diagnostics::log_warning(reason);
     }
 }

@@ -259,7 +259,10 @@ fn a_sheet_command_outside_an_edit_list_names_its_group_and_reverts() {
     ];
 
     let color_net = AppCommandId::new("color_net").expect("a catalog id");
-    assert!(super::agent_edits::runs_as_one_step(&color_net));
+    assert!(super::agent_edits::runs_as_one_step(
+        &app.commands,
+        &color_net
+    ));
     let outcome = as_client(&mut app, "color_net", &operands);
     let group = outcome.undo_group().expect("the colour lands in a group");
     let (_, _, data) = outcome.into_channel_verdict();
@@ -371,4 +374,18 @@ fn a_board_and_sheet_step_goes_back_on_every_document_named() {
     let colours = &app.document_state.engines[&top].document().net_colors;
     assert_eq!(*colours, colours_before, "and the sheet with it");
     assert!(!app.document_state.undo_groups.contains_key(&group));
+}
+
+/// ADR-0006: "a test permutes the order of the kinds".
+#[test]
+fn a_revert_answers_the_same_with_the_kinds_in_reverse_order() {
+    let checks: [fn(); 4] = [
+        a_board_command_names_its_group_and_revert_takes_it_back,
+        a_sheet_command_outside_an_edit_list_names_its_group_and_reverts,
+        a_board_step_under_a_later_step_or_with_a_redo_is_refused,
+        a_board_and_sheet_step_goes_back_on_every_document_named,
+    ];
+    for check in checks {
+        crate::app::state::document_kinds::in_reverse_order(check);
+    }
 }

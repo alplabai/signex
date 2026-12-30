@@ -225,6 +225,21 @@ impl DocumentState {
         self.ownership_index().owner(&self.projects, path)
     }
 
+    /// Give a `snxsch/1.6` sheet read from `path` the symbol bodies of the
+    /// open project that owns it, from memory; whether it has them all.
+    pub(crate) fn hydrate_sheet_of(
+        &self,
+        sheet: &mut signex_types::schematic::SchematicSheet,
+        path: &Path,
+    ) -> bool {
+        if !sheet.unknown.bodies_pending {
+            return true;
+        }
+        self.document_project(path)
+            .filter(|project| project.data.gives_bodies())
+            .is_some_and(|project| project.data.lib_symbols.hydrate(sheet))
+    }
+
     /// The project an open document at `path` is in, the one rule every
     /// command and the consent ticket read (#4338): its tab's project, when
     /// the document has a tab and that project lists it, else the first

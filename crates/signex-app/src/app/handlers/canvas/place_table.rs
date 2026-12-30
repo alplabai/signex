@@ -3,9 +3,13 @@
 //! returns to Select, as a text note does.
 
 use iced::Task;
-use signex_types::schematic::{Point, SchDrawing, SchTable};
+use signex_types::schematic::{Point, SchDrawing};
 
 use super::super::super::*;
+use crate::app::command::RunShown;
+use crate::app::engine_ids::next_app_id;
+use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::state::commands::sheet_table::table_command;
 
 impl Signex {
     pub(super) fn place_table_click(&mut self, p: Point) {
@@ -30,15 +34,8 @@ impl Signex {
 }
 
 fn place_table_click(app: &mut Signex, p: Point) {
-    let table = SchTable::new_typed(uuid::Uuid::now_v7(), p);
-    let placed = app.apply_engine_command(
-        signex_engine::Command::PlaceSchDrawing {
-            drawing: SchDrawing::Table(table),
-        },
-        false,
-        false,
-    );
-    if placed {
+    let command = table_command(next_app_id(), p);
+    if row_edit(app, RunShown::PLACED, vec![command]) {
         app.interaction_state.current_tool = Tool::Select;
         app.interaction_state.active_canvas_mut().tool_preview = None;
     }

@@ -20,7 +20,7 @@ use crate::{Bin, ScopedFs};
 
 /// The largest document a read returns, or a write compares against before
 /// it replaces it.
-const MAX_DOCUMENT_BYTES: u64 = 1 << 30;
+pub(crate) const MAX_DOCUMENT_BYTES: u64 = 1 << 30;
 
 /// The native document store: documents under the roots of `fs`.
 #[derive(Debug, Clone)]

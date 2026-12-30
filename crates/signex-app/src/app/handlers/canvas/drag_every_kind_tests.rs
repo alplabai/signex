@@ -355,7 +355,7 @@ fn a_part_drags_and_keeps_its_wires() {
 #[test]
 fn a_power_port_drags() {
     let mut app = app_with_sheet(sheet());
-    assert!(app.place_power_at(at(), "VCC", "power:VCC"));
+    assert!(app.place_power_from_form(at(), "VCC", "power:VCC"));
     let port = doc(&app).symbols[0].uuid;
     assert_drags(app, SelectedItem::new(port, SelectedKind::Symbol), at());
 }
@@ -588,6 +588,10 @@ fn a_text_note_drags() {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     });
     drag_one(s, SelectedItem::new(id(1), SelectedKind::TextNote));
 }
@@ -706,6 +710,7 @@ fn every_directive_drags() {
                 position: at(),
                 class: None,
                 display: Default::default(),
+                color: None,
             },
             at(),
         ),
@@ -718,6 +723,8 @@ fn every_directive_drags() {
                 rules: Default::default(),
                 show_on_flag: false,
                 display: Default::default(),
+                color: None,
+                direction: Default::default(),
             },
             at(),
         ),

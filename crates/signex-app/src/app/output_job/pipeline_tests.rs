@@ -406,3 +406,40 @@ fn view_in_gerber_viewer_opens_the_runs_files_with_its_banner() {
         "the history keeps the files"
     );
 }
+
+/// `view_output_job_run` opens the same files as the button, and answers
+/// with them.
+#[test]
+fn a_run_is_viewed_by_command_and_answered_with_its_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = board_app(dir.path());
+    let job = write_job(dir.path(), &gerber_job());
+    let task = app.open_output_job_tab(job.clone());
+    settle(&mut app, task);
+    let task = app.start_tab_run(&job, false);
+    settle(&mut app, task);
+
+    let operand = format!("path={}", job.display());
+    let answer = answered(headless(&mut app, "view_output_job_run", &[&operand]));
+
+    assert_eq!(answer["job"], job.display().to_string());
+    let viewer = &app.document_view.gerber_viewer;
+    let origin = viewer.from_run.as_ref().expect("the run banner");
+    assert_eq!(origin.job, job);
+    let open = viewer.open.as_ref().expect("the run's files are open");
+    let mut shown: Vec<String> = open
+        .paths
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect();
+    let mut named: Vec<String> = answer["files"]
+        .as_array()
+        .expect("the files")
+        .iter()
+        .map(|file| file.as_str().expect("a path").to_string())
+        .collect();
+    shown.sort();
+    named.sort();
+    assert!(!named.is_empty());
+    assert_eq!(shown, named);
+}

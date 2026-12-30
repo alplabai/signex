@@ -252,6 +252,30 @@ impl ScopedFs {
         self.write_roots().hold(key, root)
     }
 
+    /// The root held for `key` itself, opened and bound when nothing holds
+    /// it yet: a store's own folder, which no effect's confine names and
+    /// which may be made after the start. A root held once is never opened
+    /// by its path again. Only for a `ScopedFs` its store shares with no
+    /// other port.
+    ///
+    /// # Errors
+    ///
+    /// As [`ScopedFs::bind`] says.
+    pub(crate) fn own_root(&self, key: &StoreKey) -> Result<Arc<Root>, RootRefused> {
+        if let Some(root) = self.held_root(key) {
+            return Ok(root);
+        }
+        self.bind(key.clone())?;
+        self.held_root(key)
+            .ok_or_else(|| RootRefused::new(key.clone(), Failure::NotBound))
+    }
+
+    fn held_root(&self, key: &StoreKey) -> Option<Arc<Root>> {
+        let held = self.read_roots();
+        let bound = held.roots.iter().find(|bound| bound.key == *key)?;
+        Some(Arc::clone(&bound.root))
+    }
+
     /// Release the bind of `key` made at `epoch`: when it was the last bind
     /// holding `key`, later reads and writes under it are refused; another
     /// holder's bind keeps it. A [`Scoped`] handed out before keeps its root
@@ -445,6 +469,13 @@ pub(crate) fn path_of(key: &StoreKey) -> Option<PathBuf> {
         path.push(name);
     }
     Some(path)
+}
+
+/// The real path of `key`, links followed, for a name made from it; nothing
+/// there is opened. The path the key names when it does not resolve.
+pub(crate) fn real_path_of(key: &StoreKey) -> Option<PathBuf> {
+    let path = path_of(key)?;
+    Some(std::fs::canonicalize(&path).unwrap_or(path))
 }
 
 #[cfg(unix)]

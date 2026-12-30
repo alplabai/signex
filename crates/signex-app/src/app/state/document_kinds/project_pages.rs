@@ -7,10 +7,14 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{OpenDocumentKind, RecoveryCopies, not_saved_by_path};
+use super::{
+    AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
+    not_saved_by_path,
+};
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::notebook_generate::ReportTabMsg;
+use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -27,6 +31,29 @@ impl OpenDocumentKind for NotebookKind {
         matches!(tab, TabKind::Notebook(_))
     }
 
+    /// Not here: a notebook reads its file back itself
+    /// (`reload_notebook_at`).
+    fn reloads(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// None today: a restore would replace text the tab holds.
+    fn restored_as(&self, _tab: &TabKind) -> Option<RestoreKind> {
+        None
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        None
+    }
+
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
+        Ok(())
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -37,7 +64,12 @@ impl OpenDocumentKind for NotebookKind {
     }
 
     /// Refused: a notebook is saved from its tab or by Save All.
-    fn begin_path_save(&self, _app: &mut Signex, _path: &Path) -> anyhow::Result<Task<Message>> {
+    fn begin_path_save(
+        &self,
+        _app: &mut Signex,
+        _path: &Path,
+        _asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
         Err(not_saved_by_path())
     }
 
@@ -48,8 +80,20 @@ impl OpenDocumentKind for NotebookKind {
         app: &mut Signex,
         _tab: &TabKind,
         path: &Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        save_sheet_and_project(app, path, None)
+        save_sheet_and_project(app, path, None, asked_by)
+    }
+
+    /// None: a notebook has no [`DocumentKey`](crate::app::document::DocumentKey),
+    /// so no window's Undo steps it.
+    fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        None
+    }
+
+    /// None: `revert` acts on a sheet or a board.
+    fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+        None
     }
 
     /// #3082: a notebook keeps its own save error.
@@ -123,6 +167,27 @@ impl OpenDocumentKind for DesignReportKind {
         matches!(tab, TabKind::DesignReport(_))
     }
 
+    fn reloads(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// None: a report is generated again (#2978).
+    fn restored_as(&self, _tab: &TabKind) -> Option<RestoreKind> {
+        None
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        None
+    }
+
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
+        Ok(())
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -133,23 +198,39 @@ impl OpenDocumentKind for DesignReportKind {
     }
 
     /// Refused: a report is saved from its tab or by Save All.
-    fn begin_path_save(&self, _app: &mut Signex, _path: &Path) -> anyhow::Result<Task<Message>> {
+    fn begin_path_save(
+        &self,
+        _app: &mut Signex,
+        _path: &Path,
+        _asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
         Err(not_saved_by_path())
     }
 
-    /// The tab's Save writes the held report (#2978) and raises its own
-    /// refusals.
+    /// Pressed as the tab's own Save, which writes the held report (#2978),
+    /// raises its own refusals and stamps the window's subject itself.
     fn begin_tab_save(
         &self,
         app: &mut Signex,
         tab: &TabKind,
         path: &Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         let Some(project_id) = tab.as_design_report() else {
-            return save_sheet_and_project(app, path, None);
+            return save_sheet_and_project(app, path, None, asked_by);
         };
         let save = ReportTabMsg::SavePressed { project_id };
         Ok(Task::done(save.into()))
+    }
+
+    /// None: a report is generated, not edited.
+    fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        None
+    }
+
+    /// None: `revert` acts on a sheet or a board.
+    fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+        None
     }
 
     fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {

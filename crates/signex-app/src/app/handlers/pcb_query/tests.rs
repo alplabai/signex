@@ -332,8 +332,21 @@ fn find_similar_on_a_board_selects_the_footprints_of_the_same_value() {
         "find_similar_items",
         &[document(&path).as_str(), id.as_str(), "fields=kind,value"],
     );
-    assert_eq!(found["count"], 2);
-    assert_eq!(found["seed"], "Footprint R1");
+    // The whole answer, so no key is added or dropped unseen (#2326).
+    assert_eq!(
+        found,
+        serde_json::json!({
+            "document": "board",
+            "kind": "pcb",
+            "seed": "Footprint R1",
+            "criteria": [
+                {"property": "kind", "value": "Footprint"},
+                {"property": "value", "value": "10k"},
+            ],
+            "count": 2,
+            "ids": [R1.to_string(), R2.to_string()],
+        })
+    );
 }
 
 #[test]
@@ -751,6 +764,23 @@ fn measuring_one_item_named_twice_is_refused() {
         &[document(&path).as_str(), ids.as_str()],
     );
     assert_eq!(reason, "`ids` names two items, comma separated");
+}
+
+/// The same with a designator; one uuid alone measures its item.
+#[test]
+fn a_designator_named_twice_is_refused_and_one_uuid_is_an_item() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), board());
+    let doc = document(&path);
+    let refusal = crate::app::command::queries::tests::refusal;
+    let twice = refusal(&mut app, "measure_board", &[doc.as_str(), "ids=R1,R1"]);
+    assert_eq!(twice, "`ids` names two items, comma separated");
+    let neither = refusal(&mut app, "measure_board", &[doc.as_str()]);
+    assert_eq!(neither, "`measure_board` needs `start` and `end`, or `ids`");
+    let one = format!("ids={V1}");
+    let via = answer(&mut app, "measure_board", &[doc.as_str(), one.as_str()]);
+    assert_eq!(via["kind"], "item", "{via}");
+    assert_eq!(via["id"], V1.to_string(), "{via}");
 }
 
 /// #4107, bench B4: one `ids` part measures that item alone: where it is,

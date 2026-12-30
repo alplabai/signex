@@ -371,6 +371,11 @@ signex_standard	hint	-	P C	place_off_sheet_connector
 signex_standard	hint	-	-	place_signal_harness
 signex_standard	hint	-	-	place_harness_connector
 signex_standard	hint	-	-	place_harness_entry
+signex_standard	hint	-	-	split_wire
+signex_standard	hint	-	-	add_bus_entry
+signex_standard	hint	-	-	add_harness_wire
+signex_standard	hint	-	-	add_harness_connector
+signex_standard	hint	-	-	add_harness_entry
 signex_standard	hint	-	-	place_board_route
 signex_standard	hint	-	⇧W	cycle_route_mode
 signex_standard	hint	-	⇧K	toggle_route_clearance
@@ -386,6 +391,7 @@ signex_standard	hint	-	-	set_diff_pair_width
 signex_standard	hint	-	-	length_matching
 signex_standard	hint	-	-	set_length_group
 signex_standard	hint	-	-	remove_length_group
+signex_standard	hint	-	-	set_mechanical_pair
 signex_standard	hint	-	-	set_via_span
 signex_standard	hint	-	-	stitch_vias
 signex_standard	hint	-	-	add_teardrops
@@ -411,6 +417,8 @@ signex_standard	hint	-	-	place_aligned_dimension
 signex_standard	hint	-	-	import_graphics
 signex_standard	hint	-	-	edit_blanket
 signex_standard	hint	-	-	edit_no_erc_rules
+signex_standard	hint	-	-	add_sheet_drawing
+signex_standard	hint	-	-	add_sheet_table
 signex_standard	hint	-	-	place_board_arc
 signex_standard	hint	-	-	place_board_string
 signex_standard	hint	-	-	place_board_dimension
@@ -430,6 +438,11 @@ signex_standard	hint	-	-	place_board_rectangle
 signex_standard	hint	-	-	place_board_text_frame
 signex_standard	hint	-	-	add_board_graphic
 signex_standard	hint	-	-	set_board_graphic
+signex_standard	hint	-	-	set_board_string
+signex_standard	hint	-	-	add_board_pad
+signex_standard	hint	-	-	add_board_string
+signex_standard	hint	-	-	add_board_arc
+signex_standard	hint	-	-	add_board_dimension
 signex_standard	hint	-	-	set_footprint_text
 signex_standard	hint	-	-	import_dxf
 signex_standard	hint	-	-	import_dxf_outline
@@ -507,6 +520,7 @@ signex_standard	hint	-	-	rules_matrix_set
 signex_standard	hint	-	-	rules_set_create
 signex_standard	hint	-	-	rules_set_edit
 signex_standard	hint	-	-	rules_set_apply
+signex_standard	hint	-	-	rules_set_unapply
 signex_standard	hint	-	-	rules_preset_diff
 signex_standard	hint	-	-	rules_preset_apply
 signex_standard	hint	-	-	update_pcb_from_schematic
@@ -527,6 +541,7 @@ signex_standard	hint	-	1	board_sketch
 signex_standard	hint	-	P G	place_board_polygon_pour
 signex_standard	hint	-	-	place_board_pour_cutout
 signex_standard	hint	-	-	place_board_slice_pour
+signex_standard	hint	-	-	slice_board_pours
 signex_standard	hint	-	-	repour_selected
 signex_standard	hint	-	-	repour_all
 signex_standard	hint	-	-	set_pour_properties
@@ -649,6 +664,7 @@ signex_standard	hint	-	-	toggle_origin_marker
 signex_standard	hint	-	E O S	set_board_origin
 signex_standard	hint	-	-	reset_board_origin
 signex_standard	hint	-	-	snap_board_origin_to_corner
+signex_standard	hint	-	-	move_board_origin
 signex_standard	hint	-	⌃M	measure_distance
 signex_standard	hint	-	-	measure_board
 signex_standard	hint	-	-	reset_local_coordinates
@@ -1167,6 +1183,11 @@ classic	hint	-	H	place_off_sheet_connector
 classic	hint	-	-	place_signal_harness
 classic	hint	-	-	place_harness_connector
 classic	hint	-	-	place_harness_entry
+classic	hint	-	-	split_wire
+classic	hint	-	-	add_bus_entry
+classic	hint	-	-	add_harness_wire
+classic	hint	-	-	add_harness_connector
+classic	hint	-	-	add_harness_entry
 classic	hint	-	-	place_board_route
 classic	hint	-	⇧W	cycle_route_mode
 classic	hint	-	⇧K	toggle_route_clearance
@@ -1182,6 +1203,7 @@ classic	hint	-	-	set_diff_pair_width
 classic	hint	-	-	length_matching
 classic	hint	-	-	set_length_group
 classic	hint	-	-	remove_length_group
+classic	hint	-	-	set_mechanical_pair
 classic	hint	-	-	set_via_span
 classic	hint	-	-	stitch_vias
 classic	hint	-	-	add_teardrops
@@ -1207,6 +1229,8 @@ classic	hint	-	-	place_aligned_dimension
 classic	hint	-	⇧⌘F	import_graphics
 classic	hint	-	-	edit_blanket
 classic	hint	-	-	edit_no_erc_rules
+classic	hint	-	-	add_sheet_drawing
+classic	hint	-	-	add_sheet_table
 classic	hint	-	-	place_board_arc
 classic	hint	-	-	place_board_string
 classic	hint	-	-	place_board_dimension
@@ -1226,6 +1250,11 @@ classic	hint	-	-	place_board_rectangle
 classic	hint	-	-	place_board_text_frame
 classic	hint	-	-	add_board_graphic
 classic	hint	-	-	set_board_graphic
+classic	hint	-	-	set_board_string
+classic	hint	-	-	add_board_pad
+classic	hint	-	-	add_board_string
+classic	hint	-	-	add_board_arc
+classic	hint	-	-	add_board_dimension
 classic	hint	-	-	set_footprint_text
 classic	hint	-	-	import_dxf
 classic	hint	-	-	import_dxf_outline
@@ -1303,6 +1332,7 @@ classic	hint	-	-	rules_matrix_set
 classic	hint	-	-	rules_set_create
 classic	hint	-	-	rules_set_edit
 classic	hint	-	-	rules_set_apply
+classic	hint	-	-	rules_set_unapply
 classic	hint	-	-	rules_preset_diff
 classic	hint	-	-	rules_preset_apply
 classic	hint	-	-	update_pcb_from_schematic
@@ -1323,6 +1353,7 @@ classic	hint	-	1	board_sketch
 classic	hint	-	⇧G	place_board_polygon_pour
 classic	hint	-	-	place_board_pour_cutout
 classic	hint	-	-	place_board_slice_pour
+classic	hint	-	-	slice_board_pours
 classic	hint	-	-	repour_selected
 classic	hint	-	-	repour_all
 classic	hint	-	-	set_pour_properties
@@ -1445,6 +1476,7 @@ classic	hint	-	-	toggle_origin_marker
 classic	hint	-	⇧O	set_board_origin
 classic	hint	-	-	reset_board_origin
 classic	hint	-	-	snap_board_origin_to_corner
+classic	hint	-	-	move_board_origin
 classic	hint	-	⌃M	measure_distance
 classic	hint	-	-	measure_board
 classic	hint	-	Space	reset_local_coordinates

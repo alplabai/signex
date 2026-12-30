@@ -4,12 +4,6 @@
 use super::{CommandFlags, CommandGroup, CommandMetadata, Enablement};
 use signex_i18n_ids::command_ids;
 
-/// Window only, and writes the person's own workspace layouts (#3686).
-const GUI_WRITES_LAYOUTS: CommandFlags = CommandFlags {
-    writes_user_config: true,
-    ..CommandFlags::GUI_ONLY
-};
-
 pub(super) const WORKSPACE: &[CommandMetadata] = &[
     CommandMetadata {
         id: "open_command_palette",
@@ -18,7 +12,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -29,7 +23,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_PREFERENCES),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -40,7 +34,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -51,7 +45,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_SHOW_CURRENT_COMMAND_HOTKEYS),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -62,7 +56,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -73,7 +67,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -84,7 +78,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -95,7 +89,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TILE_WINDOWS_HORIZONTALLY),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -106,7 +100,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TILE_WINDOWS_VERTICALLY),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -118,7 +112,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TILE_WINDOWS_GRID),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -129,7 +123,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_UNTILE_DOCUMENTS),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -141,7 +135,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_SPLIT_PANE_RIGHT),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -152,7 +146,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_SPLIT_PANE_DOWN),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -163,7 +157,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_SECOND_VIEW),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -175,7 +169,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_MOVE_TAB_TO_OTHER_PANE),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -186,7 +180,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_CLOSE_PANE),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -197,7 +191,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_SYNC_PANE_ZOOM),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -208,7 +202,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_EQUALIZE_PANES),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -234,7 +228,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -245,7 +239,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -256,7 +250,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -267,7 +261,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -280,7 +274,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -293,7 +287,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_APPLY_LAYOUT_SCHEMATIC),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: GUI_WRITES_LAYOUTS,
+        flags: CommandFlags::WRITES_USER_CONFIG,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -304,7 +298,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_APPLY_LAYOUT_BOARD),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: GUI_WRITES_LAYOUTS,
+        flags: CommandFlags::WRITES_USER_CONFIG,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -315,7 +309,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_APPLY_LAYOUT_REVIEW),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: GUI_WRITES_LAYOUTS,
+        flags: CommandFlags::WRITES_USER_CONFIG,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -326,7 +320,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_APPLY_LAYOUT_NOTEBOOK),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: GUI_WRITES_LAYOUTS,
+        flags: CommandFlags::WRITES_USER_CONFIG,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -338,7 +332,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_SAVE_WORKSPACE_LAYOUT),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -348,7 +342,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_MANAGE_WORKSPACE_LAYOUTS),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -359,7 +353,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_RESET_WORKSPACE_LAYOUT),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: GUI_WRITES_LAYOUTS,
+        flags: CommandFlags::WRITES_USER_CONFIG,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -372,7 +366,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_SAVE_WORKSPACE_SNAPSHOT),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         // Sets the in-memory snapshot only and writes nothing; read (ADR-0008 D7 l.242).
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
@@ -384,7 +378,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_RESTORE_WORKSPACE_SNAPSHOT),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -396,7 +390,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_LEAVE_FULL_WINDOW_SURFACE),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

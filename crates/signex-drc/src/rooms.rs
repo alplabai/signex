@@ -68,6 +68,7 @@ pub(crate) fn violations(board: &PcbBoard) -> (Vec<Violation>, Vec<Rejected>) {
                         required_nm: margin,
                         keepout: None,
                         rule: None,
+                        length_group: None,
                     });
                 }
                 Err(error) if !skipped.iter().any(|r| r.item == item) => {

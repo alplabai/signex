@@ -57,6 +57,9 @@ mod summary;
 mod tab;
 #[cfg(test)]
 mod tests;
+mod unread;
+#[cfg(test)]
+mod unread_tests;
 mod view_state;
 
 use manager::VariantCell;
@@ -69,6 +72,7 @@ pub(super) use parts_read_error::PartsReadError;
 pub(crate) use parts_read_error::WholeReadError;
 pub(super) use read::PartsReadInputs;
 pub(crate) use read::{PartsRead, read_whole_parts};
+pub use unread::UnreadEdit;
 pub use view_state::VariantManagerUi;
 
 use iced::font::Weight;

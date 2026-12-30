@@ -85,7 +85,7 @@ A point operand also takes a pin reference
 `<designator>.<pin>` (`R1.2`) or `<sheet name>.<entry name>` (`Charger.SDA`):
 the pin's tip, or the sheet entry's point, on the sheet the edit targets.
 `place_wire`, `draw_wire`, `place_bus` and `draw_bus` check a run before it
-lands and answer with a report (optional operands `allow_merge`,
+lands and answer with a report (optional operands `corner`, `allow_merge`,
 `allow_open`, `dry_run`); rules in [CLI.md](CLI.md), "Wire intent".
 
 `place_component library=.. part=.. at=x,y` places a row of an open library
@@ -419,6 +419,12 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 
 | command id | label | category | Signex Standard | Classic |
 | --- | --- | --- | --- | --- |
+| `add_bus_entry` | Add a bus entry to a sheet | place | — | — |
+| `add_harness_connector` | Add a harness connector to a sheet | place | — | — |
+| `add_harness_entry` | Add an entry to a harness connector | place | — | — |
+| `add_harness_wire` | Add a signal harness wire to a sheet | place | — | — |
+| `add_sheet_drawing` | Add an arc, circle, polygon or Bezier curve to a sheet | place | — | — |
+| `add_sheet_table` | Add an empty table to a sheet | place | — | — |
 | `add_table_of_contents` | Add table of contents sheet | design | — | — |
 | `add_to_union` | Add the selection to the selected union | edit | — | — |
 | `align_bottom` | Align bottom | modify | — | — |
@@ -575,6 +581,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `sheet_navigation_back` | Sheet navigation back | navigation | `Alt+Left` | `Alt+Left` |
 | `sheet_navigation_forward` | Sheet navigation forward | navigation | — | `Alt+Right` |
 | `show_image_in_folder` | Show an image's file in its folder | edit | — | — |
+| `split_wire` | Split a wire in two at a point | modify | — | — |
 | `swap_schematic_gates` | Swap two equivalent gates of a part on its schematic; Update PCB carries the swap to the board | modify | — | — |
 | `swap_schematic_pins` | Swap the nets of two equivalent pins of a part on its schematic; Update PCB carries the swap to the board | modify | — | — |
 | `sync_sheet_entries` | Synchronize the selected sheet symbol's entries and its sheet's ports, with a preview | design | — | — |
@@ -589,7 +596,11 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 
 | command id | label | category | Signex Standard | Classic |
 | --- | --- | --- | --- | --- |
+| `add_board_arc` | Add a track arc through three points to the board | place | — | — |
+| `add_board_dimension` | Add a dimension to the board | place | — | — |
 | `add_board_graphic` | Add a line, arc, circle, rectangle or text frame to a board | place | — | — |
+| `add_board_pad` | Add a free pad to the board | place | — | — |
+| `add_board_string` | Add a text string to the board | place | — | — |
 | `add_net_class` | Add a net class | design | — | — |
 | `add_teardrops` | Add teardrops where tracks of the selected nets, or of every net, enter a pad or via | pcb | — | — |
 | `arrange_in_box` | Arrange the selected components inside a box drawn on the board | modify | — | — |
@@ -644,6 +655,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `length_matching` | Open the Length Matching tab of the board: each length-matching group with its members' routed lengths against the target band | pcb | — | — |
 | `lock_board_items` | Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas | modify | — | — |
 | `measure_board` | Measure on a board | search | — | — |
+| `move_board_origin` | Move the board origin to a given point | edit | — | — |
 | `new_pcb_document` | New PCB in the project | file | — | — |
 | `new_pcb_with_different_setup` | New PCB with different setup… | file | — | — |
 | `next_layer` | Make the next layer of the board active | view | `+`, `Shift++` | `+`, `Shift++` |
@@ -717,6 +729,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `rules_set_apply` | Apply a constraint set to a class or net | design | — | — |
 | `rules_set_create` | Create a constraint set | design | — | — |
 | `rules_set_edit` | Change the limits of a constraint set | design | — | — |
+| `rules_set_unapply` | Remove a constraint set from a class or net | design | — | — |
 | `run_drc` | Run the design rule check on the board | pcb | `T D` | `F7` |
 | `save_board_reuse_block` | Save the selected placed and routed parts as a reuse block of the project | design | — | — |
 | `save_layer_set` | Save the shown layers as a layer set | view | — | — |
@@ -727,6 +740,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_board_outline` | Set the board outline from its corners or a rectangle | design | — | — |
 | `set_board_panel` | Change a setting of the board's panel | pcb | — | — |
 | `set_board_room` | Move or reshape a room of the board, or lock it; a move carries its parts | design | — | — |
+| `set_board_string` | Set the font, weight, slant or inversion of a board string | edit | — | — |
 | `set_diff_pair_width` | Set the width of a differential pair's tracks, both nets at once | modify | — | — |
 | `set_footprint_position` | Move a component on the board to a point | edit | — | — |
 | `set_footprint_rotation` | Set the rotation of a component on the board | edit | — | — |
@@ -738,6 +752,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_layer_tab_names` | Name the layer tabs short, medium or long | view | — | — |
 | `set_layer_visible` | Show or hide one layer of the board view | view | — | — |
 | `set_length_group` | Make or change a length-matching group of a board: its target, tolerance, topology and member nets | pcb | — | — |
+| `set_mechanical_pair` | Pair two mechanical layers of a board, or clear a layer's pair: a footprint's graphics on one layer of a pair move to the other when it changes side | pcb | — | — |
 | `set_net_class_rules` | Set the color and board rules of a net class | design | — | — |
 | `set_object_transparency` | Set how transparent one kind of object is drawn | view | — | — |
 | `set_object_visible` | Show or hide one kind of object in the board view | view | — | — |
@@ -746,7 +761,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_pad_thermal_relief` | Set a pad's own thermal relief air gap, spoke width and spokes, or follow the pour | modify | — | — |
 | `set_pour_corners` | Set how polygon pours shape the corners of their outline: sharp, rounded or chamfered, with a size | modify | — | — |
 | `set_pour_fill` | Set whether polygon pours fill with solid copper or a hatch, with the hatch width and gap | modify | — | — |
-| `set_pour_properties` | Set the fill priority and island removal of polygon pours | modify | — | — |
+| `set_pour_properties` | Set the fill priority, island and neck removal of polygon pours | modify | — | — |
 | `set_pour_thermal_relief` | Set the thermal relief of polygon pours: on or off, spoke width and air gap | modify | — | — |
 | `set_teardrop_rule` | Set the board's teardrop rule: which pads and vias take teardrops, and how wide and long they are | pcb | — | — |
 | `set_via_span` | Set the copper layers vias span | modify | — | — |
@@ -755,6 +770,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `show_layer_group` | Show every layer of one kind | view | — | — |
 | `show_layer_set` | Show a layer set on the board view | view | — | — |
 | `show_used_layers_only` | List only the layers the board uses in the Layers panel | view | — | — |
+| `slice_board_pours` | Cut the pours on a copper layer along a line | place | — | — |
 | `snap_board_origin_to_corner` | Move the board origin to the outline corner nearest the pointer | edit | — | — |
 | `stitch_vias` | Fill the selected areas, or every pour, with vias of their net on a grid, clear of other nets | pcb | — | — |
 | `swap_gates` | Swap two equivalent gates of a component, on the board and on its schematic | modify | — | — |

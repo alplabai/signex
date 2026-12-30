@@ -151,10 +151,11 @@ pub(crate) struct AgentState {
         crate::app::ProjectId,
         Option<Arc<crate::panels::annotations::NotebookScan>>,
     )>,
-    /// When an agent's edit list landed the person's typed drafts, in the
-    /// request running now: those steps are the person's, so the request's
-    /// undo group is looked for only after this mark (#3615). Taken when
-    /// the request's group is read.
+    /// When the request running now (an edit list, #3615, or a single
+    /// command, #4218) landed the person's typed drafts: those steps are the
+    /// person's, so the request's undo group is looked for only after this
+    /// mark (`Signex::mark_person_drafts_landed`). Taken when the request's
+    /// group is read.
     pub(crate) drafts_landed: Option<signex_engine::StepMark>,
     /// What the agent's request running now changed so far.
     pub(crate) request_events: super::request_events::RequestEvents,

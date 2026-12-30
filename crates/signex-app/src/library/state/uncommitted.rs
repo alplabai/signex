@@ -1,18 +1,19 @@
 //! Libraries with saved changes no git commit holds yet (#858).
 //!
-//! The adapter keeps the truth (`LibraryAdapter::uncommitted_changes`); this
-//! is the copy `view` reads, because `view` must not call the adapter. It is
-//! refreshed after every update (see `sync_view_caches_in`), so a save from any
-//! surface shows up on the next frame, and the "Commit now" retry runs off
-//! the update thread like every other git write.
+//! The library store keeps the truth; a job that read or wrote a library asks
+//! for it last (`LibraryAccess::commit_state`) and leaves it in the library's
+//! handle. This is the copy `view` reads, refreshed after every update (see
+//! `sync_view_caches_in`), and the "Commit now" retry runs off the update
+//! thread like every other git write.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use signex_library::{CommitOutcome, LibraryAdapter, UncommittedChanges};
+use signex_library::{CommitOutcome, UncommittedChanges};
+use uuid::Uuid;
 
 use super::LibraryState;
+use crate::library::access::{CommitState, LibraryHandle};
 
 /// Per-library "saved, not committed" state, keyed by the `.snxlib` path.
 #[derive(Debug, Default)]
@@ -47,23 +48,14 @@ impl LibraryState {
         self.uncommitted.committing.iter().map(PathBuf::as_path)
     }
 
-    /// Re-read every mounted library's uncommitted state from its adapter,
-    /// and report in Messages each pending file a commit had to leave out
-    /// (#1729). One short lock per library; no IO.
+    /// Copy every open library's uncommitted state from its handle, where
+    /// the last read or write of the library left it. Asks nothing.
     pub fn sync_uncommitted(&mut self) {
         let mut pending = HashMap::new();
         for lib in &self.open_libraries {
-            // A library on a server commits nothing to git: no banner, no
-            // held-back report, whatever its adapter would answer.
-            if self.database.is_database(&self.set, lib.library_id) {
-                continue;
-            }
-            let Some(adapter) = self.set.get(lib.library_id) else {
-                continue;
-            };
-            crate::library::held_back::report_held_back(&lib.display_name, adapter);
-            if let Some(changes) = adapter.uncommitted_changes() {
-                pending.insert(lib.root.clone(), changes);
+            let changes = (self.mounts.get(lib.library_id)).and_then(LibraryHandle::uncommitted);
+            if let Some(changes) = changes {
+                pending.insert(lib.root.clone(), changes.clone());
             }
         }
         if pending != self.uncommitted.pending {
@@ -75,18 +67,27 @@ impl LibraryState {
             .retain(|root| open.contains(root));
     }
 
-    /// Start a "Commit now": the adapter to run it on, or `None` when the
-    /// library has nothing pending, is unmounted or is already committing.
-    pub fn begin_commit_pending(&mut self, root: &Path) -> Option<Arc<dyn LibraryAdapter>> {
+    /// The store told a finished job what no commit of these libraries holds.
+    /// One closed meanwhile is dropped.
+    pub(crate) fn note_commits(&mut self, told: impl IntoIterator<Item = (Uuid, CommitState)>) {
+        for (library_id, commits) in told {
+            self.mounts.note_commits(library_id, commits);
+        }
+    }
+
+    /// Start a "Commit now" of the library at `root`: the id of the library
+    /// to run it on, or `None` when it has nothing pending, is unmounted or
+    /// is already committing.
+    pub fn begin_commit_pending(&mut self, root: &Path) -> Option<Uuid> {
         if self.uncommitted.committing.contains(root)
             || !self.uncommitted.pending.contains_key(root)
         {
             return None;
         }
         let library_id = self.library_at(root)?.library_id;
-        let adapter = self.set.get_shared(library_id)?;
+        self.mounts.get(library_id)?;
         self.uncommitted.committing.insert(root.to_path_buf());
-        Some(adapter)
+        Some(library_id)
     }
 
     /// A "Commit now" finished: refresh the state and say what happened.

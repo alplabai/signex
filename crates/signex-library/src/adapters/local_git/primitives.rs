@@ -1,6 +1,7 @@
 //! Primitive read/write + git-commit inherent methods on `LocalGitAdapter`.
 
 use super::helpers::*;
+use super::tree_path::is_safe_to_write;
 use super::walk_error::{WalkErrorAction, walk_error_action};
 use super::*;
 use crate::git_identity::identity_for_repo;
@@ -193,6 +194,30 @@ impl LocalGitAdapter {
         let fallback = format!("save {} {uuid}", primitive_kind_str(kind));
         // The file is saved: a failed commit is an outcome, not an error.
         Ok(self.commit_path(rel_path, message, &fallback))
+    }
+
+    /// `abs_path` relative to the library's folder, for the write `asked`
+    /// names. Refused outside the folder and where [`is_safe_to_write`] says
+    /// no.
+    pub(super) fn writable_rel_path<'p>(
+        &self,
+        asked: &str,
+        abs_path: &'p Path,
+    ) -> Result<&'p Path, LibraryError> {
+        let rel = abs_path.strip_prefix(&self.root_dir).map_err(|_| {
+            LibraryError::Backend(format!(
+                "{asked}: {} is not under {}",
+                abs_path.display(),
+                self.root_dir.display(),
+            ))
+        })?;
+        if is_safe_to_write(&self.root_dir, rel) {
+            return Ok(rel);
+        }
+        Err(LibraryError::Backend(format!(
+            "{asked}: {} is not a plain path in the library's folder, or one of its folders is a link",
+            abs_path.display()
+        )))
     }
 
     /// Stage `rel_path` and create a new commit, unless the staged tree

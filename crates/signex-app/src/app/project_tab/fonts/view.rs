@@ -20,6 +20,7 @@ use super::super::table::{
     SP, TS, TableRow, grid_table, note, problem, section_with_action, word_cell,
 };
 use super::FontsTabState;
+use super::board_uses::BoardStrings;
 use super::load;
 use super::{ProjectFontsMsg, draft_key, embedding_word, message};
 use crate::app::Message;
@@ -35,6 +36,7 @@ const ACTIONS_W: f32 = TS.body * 3.4;
 pub(in crate::app::project_tab) fn view<'a>(
     project: &LoadedProject,
     state: Option<&FontsTabState>,
+    board: BoardStrings<'_>,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
@@ -85,7 +87,7 @@ pub(in crate::app::project_tab) fn view<'a>(
                 board: project.data.board_text_font(),
             };
             body.push(font_table(
-                project_id, &fonts, state, &defaults, i18n, tokens,
+                project_id, &fonts, state, board, &defaults, i18n, tokens,
             ));
             if let Some(board) = &defaults.board {
                 body.push(note(
@@ -151,6 +153,7 @@ fn font_table<'a>(
     project_id: ProjectId,
     fonts: &[ProjectFontFamily],
     state: Option<&FontsTabState>,
+    board: BoardStrings<'_>,
     defaults: &Defaults,
     i18n: &I18n,
     tokens: &ThemeTokens,
@@ -194,7 +197,7 @@ fn font_table<'a>(
                     styles_cell(family, i18n, tokens),
                     word_cell(t!(i18n, embedding_word(strictest(family))), tokens),
                     license_cell(project_id, family, state, i18n),
-                    used_by_cell(family, marks, uses, i18n, tokens),
+                    used_by_cell(family, marks, uses, board, i18n, tokens),
                 ],
                 actions: Some(remove),
                 is_error: false,
@@ -392,12 +395,14 @@ fn license_cell<'a>(
 }
 
 /// What uses the family (mockup row 205): the defaults it is, "Schematic
-/// default · Board default", and under them how many sheet texts are drawn
-/// in it once the count is read; "Not used" when nothing does.
+/// default · Board default", and under them how many sheet texts and board
+/// strings are drawn in it once the count is read; "Not used" when nothing
+/// does and the board's strings are known (`board_uses`).
 fn used_by_cell<'a>(
     family: &ProjectFontFamily,
     marks: FamilyMarks,
     uses: Option<&FontUses>,
+    board: BoardStrings<'_>,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
@@ -408,7 +413,17 @@ fn used_by_cell<'a>(
     if marks.is_board_default {
         roles.push(t!(i18n, ids::PROJECT_FONTS_BOARD_DEFAULT).into_string());
     }
-    let texts = uses.map(|uses| uses.texts_in(&family.family));
+    // Sheet texts and board strings together. "Not used" only when both are
+    // known: a closed board's strings are not read, so a family with no
+    // counted text then shows no line.
+    let sheet = uses.map(|uses| uses.texts_in(&family.family));
+    let strings = board.texts_in(&family.family);
+    let counted = sheet.unwrap_or(0) + strings.unwrap_or(0);
+    let texts = match (sheet, strings) {
+        (Some(_), Some(_)) => Some(counted),
+        _ if counted > 0 => Some(counted),
+        _ => None,
+    };
     let mut lines = iced::widget::column![].spacing(SP.xs);
     if !roles.is_empty() {
         lines = lines.push(

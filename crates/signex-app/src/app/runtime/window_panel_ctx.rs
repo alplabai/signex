@@ -12,7 +12,8 @@ impl PanelContext {
     /// fonts, filters, diagnostics and the ERC results. The scalars are copied
     /// every time; a list is compared by value (or by its newest id) and
     /// cloned only when it differs, so a steady state costs no allocation.
-    /// The Navigator is not copied here: see `sync_window_panel_ctx_shared`.
+    /// The Navigator and `erc_ran`, which depend on the window's project, are
+    /// not copied here: see `sync_window_panel_ctx_shared`.
     fn adopt_shared_from(&mut self, main: &PanelContext) {
         self.tokens = main.tokens;
         self.canvas_colors = main.canvas_colors;
@@ -30,7 +31,6 @@ impl PanelContext {
         self.active_custom_filter_tab = main.active_custom_filter_tab;
         self.erc_running = main.erc_running;
         self.erc_results_stale = main.erc_results_stale;
-        self.erc_ran = main.erc_ran;
         self.erc_focus_index = main.erc_focus_index;
         if self.validation != main.validation {
             self.validation.clone_from(&main.validation);
@@ -115,10 +115,11 @@ impl PanelContext {
 ///
 /// The window's sheet or board revision; a stamp of what its panels read from the
 /// app (the open tabs, the projects' names, sheets, parameters and net
-/// classes, which documents are dirty); the library data version; and
-/// whether ERC is running. Not the global edit epochs: an edit to another
-/// sheet changes none of these.
-pub(crate) type WindowCtxKey = (Option<u64>, u64, u64, bool);
+/// classes, which documents are dirty); the library data version; whether
+/// ERC is running; and the ERC result revision, which a live check moves too
+/// (#4198). Not the global edit epochs: an edit to another sheet changes
+/// none of these.
+pub(crate) type WindowCtxKey = (Option<u64>, u64, u64, bool, u64);
 
 impl Signex {
     /// The context the panels of `window` render: that window's own when it
@@ -286,6 +287,7 @@ fn window_ctx_key(app: &Signex, window: iced::window::Id) -> WindowCtxKey {
         app.window_panel_inputs_stamp(),
         app.library.data_version,
         app.document_state.erc.running,
+        app.document_state.erc.result_revision,
     )
 }
 
@@ -360,12 +362,16 @@ fn refresh_window_panel_ctxs(app: &mut Signex, skip: Option<iced::window::Id>) {
             continue;
         }
         let revision_changed = previous.is_some_and(|p| p.0 != key.0);
+        let findings_changed = previous.is_some_and(|p| p.4 != key.4);
         // The run's own edits move the revision; the key is read again
         // after it so they do not look like a change next time.
         drop(app.run_in_window(window, true, |app| {
             app.refresh_main_panel_ctx();
             if revision_changed {
                 app.update_selection_info();
+            } else if findings_changed {
+                // The window's Harness panel reads its sheet's findings.
+                app.refresh_harness_panel();
             }
             Task::none()
         }));

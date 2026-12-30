@@ -58,7 +58,8 @@ pub enum ItemRef {
     /// A board drawing (#2424): a line, arc, circle, rectangle or text
     /// frame, as [`PickKind::of_graphic`] names it. Only the selection index
     /// holds it: one capsule of its stroke per piece of its outline, and a
-    /// text frame's box for a click inside it.
+    /// text frame's box or a filled drawing's area (#4326) for a click
+    /// inside it.
     Graphic {
         graphic: Uuid,
         kind: PickKind,
@@ -189,6 +190,20 @@ pub(crate) struct Area {
     /// holes, takes the item: an area, a text frame's box. An outline
     /// drawing is taken on its stroke only.
     pub(crate) inside: bool,
+    /// For a zone whose outline crosses itself or holds no area, the copper
+    /// it holds (`region::drawn_or_normalised`, #4266), which "inside" is
+    /// read from; `None` reads `region` itself.
+    pub(crate) copper: Option<Vec<Polygon>>,
+}
+
+impl Area {
+    /// Whether `p` is inside the area (in or on it, out of its holes).
+    pub(crate) fn holds(&self, p: PointNm) -> bool {
+        match &self.copper {
+            Some(pieces) => pieces.iter().any(|piece| piece.contains_point(p)),
+            None => self.region.contains_point(p),
+        }
+    }
 }
 
 impl BoardIndex {
@@ -427,7 +442,7 @@ impl BoardIndex {
             if !area.inside
                 || hits.iter().any(|h| h.item == area.item)
                 || !area.bounds.contains_point(p)
-                || !area.region.contains_point(p)
+                || !area.holds(p)
             {
                 continue;
             }
@@ -547,9 +562,7 @@ impl BoardIndex {
             let hit = edges.get(&area.item).copied().unwrap_or(0);
             let selected = match mode {
                 RectSelect::Inside => hit == area.edges,
-                RectSelect::Touching => {
-                    hit > 0 || (area.inside && area.region.contains_point(probe))
-                }
+                RectSelect::Touching => hit > 0 || (area.inside && area.holds(probe)),
             };
             if selected {
                 items.push(area.item);
@@ -620,12 +633,15 @@ fn add_area(
             };
             let count = edges.len();
             items.extend(edges);
+            // #4266: inside a crossing outline is all it encloses.
+            let copper = crate::region::changed_area(&region);
             areas.push(Area {
                 item,
                 region,
                 bounds,
                 edges: count,
                 inside: true,
+                copper,
             });
         }
         Err(error) => rejected.push(Rejected { item, error }),
@@ -695,6 +711,7 @@ fn add_room(
                 bounds,
                 edges: count,
                 inside: true,
+                copper: None,
             });
         }
         Err(error) => rejected.push(Rejected { item, error }),

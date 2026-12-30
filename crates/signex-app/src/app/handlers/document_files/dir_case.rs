@@ -11,73 +11,20 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
+use crate::app::core::dir_case::IdentityRule;
+use crate::app::state::ProjectId;
+use crate::app::state::document_kinds::document_kind_shown;
 use crate::app::state::project_case::{
-    CaseProbeOutcome, probe_case_outcome, undecided_identity_fold, undecided_message,
+    CaseProbeOutcome, undecided_identity_fold, undecided_message,
 };
 use crate::app::state::scope::{CaseFold, path_key_with};
-use crate::app::{FileMsg, Message, Signex};
+use crate::app::state::volume_case::probe_directory_case;
+use crate::app::{FileMsg, Message, ProjectMsg, Signex};
 
-/// What is known about the identity rule of a path.
-enum IdentityRule {
-    /// A probe decided it.
-    Decided(CaseFold),
-    /// A probe ran and could not decide; treated as "one file".
-    Assumed,
-    /// No probe has answered yet.
-    Unknown,
-}
+use super::open::open_document_as;
+use super::open_behind::open_behind_as;
 
-/// An identity rule and whether a probe decided it.
-#[derive(Clone, Copy)]
-pub(crate) struct FoldAnswer {
-    pub(crate) fold: CaseFold,
-    pub(crate) decided: bool,
-}
-
-impl crate::app::state::DocumentState {
-    /// The one lookup behind every identity answer: the owning project's
-    /// rule once its own probe decided, else the directory's probe.
-    fn identity_rule(&self, path: &Path) -> IdentityRule {
-        if let Some(project) = self.project_owning(path)
-            && project.case_decided
-        {
-            return IdentityRule::Decided(project.case_fold);
-        }
-        let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) else {
-            return IdentityRule::Assumed;
-        };
-        match self.dir_case.answer(dir) {
-            None => IdentityRule::Unknown,
-            Some(CaseProbeOutcome::Decided(ignores_case)) => {
-                IdentityRule::Decided(CaseFold::from_probe(*ignores_case))
-            }
-            // Same fact as `undecided_identity_fold()`, which the Assumed
-            // arm of `identity_answer` and `identity_decision` returns.
-            Some(_) => IdentityRule::Assumed,
-        }
-    }
-
-    /// The rule that says whether two spellings of `path` are one file, and
-    /// whether a probe decided it; see [`Signex::identity_decision`].
-    pub(crate) fn identity_decision(&self, path: &Path) -> FoldAnswer {
-        match self.identity_rule(path) {
-            IdentityRule::Decided(fold) => FoldAnswer {
-                fold,
-                decided: true,
-            },
-            _ => FoldAnswer {
-                fold: undecided_identity_fold(),
-                decided: false,
-            },
-        }
-    }
-
-    /// The key every spelling of one document's file shares under the
-    /// identity rule ([`Signex::identity_fold_for`]).
-    pub(crate) fn document_path_key(&self, path: &Path) -> String {
-        path_key_with(path, self.identity_decision(path).fold)
-    }
-}
+pub(crate) use crate::app::core::dir_case::FoldAnswer;
 
 impl Signex {
     /// The identity rule of `path`, read from the document state.
@@ -114,17 +61,6 @@ impl Signex {
     /// them would drop one from the list.
     pub(crate) fn listed_path_fold(&self, path: &Path) -> CaseFold {
         listed_path_fold(self, path)
-    }
-
-    /// Store the directory probes a Save All just ran, so the plan's writes
-    /// decide identity through [`Self::identity_fold_for`] like open and
-    /// Ctrl+S. An undecided one is reported once, as open does.
-    pub(crate) fn record_save_all_probes(
-        &mut self,
-        decided: &std::collections::HashMap<PathBuf, bool>,
-        undecided: &[(PathBuf, CaseProbeOutcome)],
-    ) {
-        record_save_all_probes(self, decided, undecided)
     }
 
     /// Start the probe of `path`'s directory unless its rule is known or a
@@ -180,9 +116,10 @@ impl Signex {
     }
 
     /// Run an open that waited for its directory's rule. One started behind
-    /// the person's tab stays behind it (#3044).
-    pub(crate) fn reopen_deferred(&mut self, request: PathBuf) -> Task<Message> {
-        reopen_deferred(self, request)
+    /// the person's tab stays behind it (#3044). It runs as `asked_by`, who
+    /// asked for it.
+    pub(crate) fn reopen_deferred(&mut self, request: PathBuf, asked_by: Subject) -> Task<Message> {
+        reopen_deferred(self, request, asked_by)
     }
 }
 
@@ -215,32 +152,6 @@ fn listed_path_fold(app: &Signex, path: &Path) -> CaseFold {
     }
 }
 
-fn record_save_all_probes(
-    app: &mut Signex,
-    decided: &std::collections::HashMap<PathBuf, bool>,
-    undecided: &[(PathBuf, CaseProbeOutcome)],
-) {
-    let answers = decided
-        .iter()
-        .map(|(dir, ignores_case)| (dir, CaseProbeOutcome::Decided(*ignores_case)))
-        .chain(
-            undecided
-                .iter()
-                .map(|(dir, outcome)| (dir, outcome.clone())),
-        );
-    for (dir, outcome) in answers {
-        if app.document_state.dir_case.record(dir, outcome.clone())
-            && !matches!(outcome, CaseProbeOutcome::Decided(_))
-        {
-            crate::diagnostics::log_warning(undecided_message(
-                &outcome,
-                dir,
-                undecided_identity_fold(),
-            ));
-        }
-    }
-}
-
 fn probe_dir_case_if_unknown(app: &mut Signex, path: &Path) -> Task<Message> {
     if app.identity_answer(path).is_some() {
         return Task::none();
@@ -259,14 +170,7 @@ fn warm_document_dir_probes(app: &mut Signex) -> Task<Message> {
         .tabs
         .iter()
         .filter(|tab| {
-            use crate::app::TabKind;
-            matches!(
-                tab.kind,
-                TabKind::Schematic
-                    | TabKind::Pcb
-                    | TabKind::SymbolEditor(_)
-                    | TabKind::FootprintEditor(_)
-            )
+            document_kind_shown(&tab.kind).is_some_and(|kind| kind.probes_folder(&tab.kind))
         })
         .map(|tab| tab.path.clone())
         .filter(|path| app.identity_answer(path).is_none())
@@ -292,7 +196,7 @@ fn handle_dir_case_probed(
         .dir_case
         .take_deferred_opens(&dir)
         .into_iter()
-        .map(|request| app.reopen_deferred(request))
+        .map(|(request, asked_by)| app.reopen_deferred(request, asked_by))
         .collect();
     for (path, asked_by) in app.document_state.dir_case.take_deferred_saves(&dir) {
         tasks.push(app.resume_deferred_save(path, asked_by));
@@ -305,7 +209,8 @@ fn guard_spelling_save(
     path: &Path,
     asked_by: Subject,
 ) -> anyhow::Result<SaveGuard> {
-    let held = app.held_spellings(path, app.identity_fold_for(path));
+    let fold = app.identity_fold_for(path);
+    let held = app.document_state.held_spellings(path, fold);
     if held.len() < 2 {
         return Ok(SaveGuard::Clear);
     }
@@ -316,7 +221,7 @@ fn guard_spelling_save(
             .defer_save(path.to_path_buf(), asked_by);
         return Ok(SaveGuard::Waiting(probe));
     }
-    app.ensure_variants_agree(&held)?;
+    app.document_state.ensure_variants_agree(&held)?;
     Ok(SaveGuard::Clear)
 }
 
@@ -376,16 +281,16 @@ fn report_dir_case_answer(app: &Signex, dir: &Path, answer: &CaseProbeOutcome) {
     }
 }
 
-fn reopen_deferred(app: &mut Signex, request: PathBuf) -> Task<Message> {
+fn reopen_deferred(app: &mut Signex, request: PathBuf, asked_by: Subject) -> Task<Message> {
     let behind = app.document_state.pending_opens.is_behind(&request);
     let quiet = app.document_state.pending_opens.is_quiet(&request);
     app.document_state.pending_opens.remove_untracked(&request);
     let opened = if behind {
         // A refusal is raised as the Open Failed notice in there, or only
         // logged for a command client's open (#4147).
-        app.open_document_behind(request.clone(), quiet).ok()
+        open_behind_as(app, request.clone(), quiet, &asked_by).ok()
     } else {
-        app.open_document_path(request.clone())
+        open_document_as(app, request.clone(), &asked_by)
             .map_err(|error| app.report_refused_open(&error))
             .ok()
     };
@@ -423,6 +328,27 @@ pub(crate) enum SaveGuard {
     Clear,
     /// Hold the write until the directory's probe (this task) has answered.
     Waiting(Task<Message>),
+}
+
+/// Probe `dir`'s volume on a blocking worker.
+async fn probe_case_outcome(dir: PathBuf) -> CaseProbeOutcome {
+    match crate::io_ports::worker::run_job(move || probe_directory_case(&dir)).await {
+        Ok(Ok(Some(ignores_case))) => CaseProbeOutcome::Decided(ignores_case),
+        Ok(Ok(None)) => CaseProbeOutcome::Undecided,
+        Ok(Err(reason)) => CaseProbeOutcome::StatFailed(reason),
+        Err(error) => CaseProbeOutcome::Failed(error.to_string()),
+    }
+}
+
+/// Probe the volume of project `project_id`'s folder `dir` off the update
+/// thread (#694).
+pub(super) fn spawn_case_probe(project_id: ProjectId, dir: PathBuf) -> Task<Message> {
+    Task::perform(probe_case_outcome(dir), move |outcome| {
+        Message::Project(ProjectMsg::CaseProbed {
+            project_id,
+            outcome,
+        })
+    })
 }
 
 /// Probe `dir`'s volume off the update thread.

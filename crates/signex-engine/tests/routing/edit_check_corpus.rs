@@ -85,12 +85,14 @@ fn local_checks(name: &str, mut before: PcbBoard) -> usize {
         let checked = check(Some(earlier), &after);
         let full = run_on(&after, &rules, &models, &OneWorker).expect("every pour part ran");
         assert!(checked.report == full, "{name}: {edit}");
-        let view = pcb_geom::fills_and_rats(&after, None);
+        let gaps = rules.pour_edge_gaps(&after);
+        let view = pcb_geom::fills_and_rats_keeping_edges_on(&after, None, &gaps, &OneWorker);
         let known = Known {
             earlier: Some(earlier),
             drawn: Some(Drawn {
                 fills: &view.fills,
                 lines: &view.lines,
+                gaps: &gaps,
             }),
         };
         let from_view = run_known(known, &after, &rules, &models, &OneWorker).expect("a check");

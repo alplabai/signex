@@ -39,6 +39,10 @@ fn sheet(locked: bool) -> SchematicSheet {
             locked,
             format: TextNoteFormat::Plain,
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         }],
         ..Default::default()
     }

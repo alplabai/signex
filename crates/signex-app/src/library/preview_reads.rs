@@ -8,13 +8,10 @@
 //! library's write order, and an apply that checks the answer against the
 //! state it finds when it lands.
 
-use std::sync::Arc;
-
-use signex_library::{
-    ComponentRow, Footprint, LibraryAdapter, LibraryError, PrimitiveRef, SimModel, Symbol,
-};
+use signex_library::{ComponentRow, Footprint, LibraryError, PrimitiveRef, SimModel, Symbol};
 use uuid::Uuid;
 
+use super::access::{LibraryAccess, LibraryAsker};
 use super::resolve::{ResolvedKind, report_read_failure};
 use super::shared_resolver::{OneShotCell, SharedResolver};
 use super::state::{
@@ -160,7 +157,7 @@ pub struct EditorReloadPlan {
     library_id: Uuid,
     root: std::path::PathBuf,
     generation: u64,
-    adapter: Arc<dyn LibraryAdapter>,
+    own: LibraryAccess,
     resolver: SharedResolver,
     tab: PreviewTab,
     require_clean: bool,
@@ -179,9 +176,7 @@ pub struct EditorReloadPlan {
 impl EditorReloadPlan {
     /// Read the row and what its tab shows; safe on any thread.
     pub fn read(self) -> EditorReloadOutcome {
-        let row = self
-            .adapter
-            .read_row(&self.address.table, self.address.row_id);
+        let row = self.own.read_row(&self.address.table, self.address.row_id);
         let (needs, reads) = match &row {
             Ok(row) => {
                 let needs = PreviewNeeds::for_tab(row, self.tab, None);
@@ -266,6 +261,7 @@ impl LibraryState {
     pub fn plan_tab_resolve(
         &mut self,
         drafts: &RowDrafts,
+        asker: &LibraryAsker<'_>,
         address: &EditorAddress,
         tab: PreviewTab,
     ) -> Option<TabResolvePlan> {
@@ -282,7 +278,7 @@ impl LibraryState {
             address: address.clone(),
             root: address.library_path.clone(),
             needs,
-            resolver: self.shared_resolver(),
+            resolver: self.shared_resolver(asker),
             generation,
         })
     }
@@ -308,11 +304,12 @@ impl LibraryState {
     pub fn plan_editor_reload(
         &mut self,
         drafts: &RowDrafts,
+        asker: &LibraryAsker<'_>,
         address: &EditorAddress,
         require_clean: bool,
         requested: bool,
     ) -> Option<EditorReloadPlan> {
-        self.plan_reload(drafts, address, require_clean, requested, false)
+        self.plan_reload(drafts, asker, address, require_clean, requested, false)
     }
 
     /// Plan moving a preview with unsaved edits onto the row a cascade just
@@ -320,14 +317,16 @@ impl LibraryState {
     pub fn plan_editor_rebase(
         &mut self,
         drafts: &RowDrafts,
+        asker: &LibraryAsker<'_>,
         address: &EditorAddress,
     ) -> Option<EditorReloadPlan> {
-        self.plan_reload(drafts, address, false, false, true)
+        self.plan_reload(drafts, asker, address, false, false, true)
     }
 
     fn plan_reload(
         &mut self,
         drafts: &RowDrafts,
+        asker: &LibraryAsker<'_>,
         address: &EditorAddress,
         require_clean: bool,
         requested: bool,
@@ -339,7 +338,7 @@ impl LibraryState {
         let preview = row_editor(drafts, &self.editors, address)?;
         let tab = preview.gui.active_tab;
         let epoch_at_plan = preview.draft.edit_epoch;
-        let Some(adapter) = self.set.get_shared(library_id) else {
+        let Some(own) = self.mounts.access(library_id, asker) else {
             crate::diagnostics::log_warning(format!(
                 "Row {} could not be reloaded: {}",
                 address.row_id,
@@ -356,8 +355,8 @@ impl LibraryState {
             library_id,
             root,
             generation,
-            adapter,
-            resolver: self.shared_resolver(),
+            own,
+            resolver: self.shared_resolver(asker),
             tab,
             require_clean,
             requested,
@@ -474,18 +473,24 @@ impl LibraryState {
     pub fn reload_editor_blocking(
         &mut self,
         drafts: &mut RowDrafts,
+        asker: &LibraryAsker<'_>,
         address: &EditorAddress,
         require_clean: bool,
     ) {
-        if let Some(plan) = self.plan_editor_reload(drafts, address, require_clean, false) {
+        if let Some(plan) = self.plan_editor_reload(drafts, asker, address, require_clean, false) {
             // Same thread, same tab: nothing is left to look up.
             self.apply_editor_reload(drafts, plan.read());
         }
     }
 
     /// [`Self::plan_editor_rebase`], read and applied on the calling thread.
-    pub fn rebase_editor_blocking(&mut self, drafts: &mut RowDrafts, address: &EditorAddress) {
-        if let Some(plan) = self.plan_editor_rebase(drafts, address) {
+    pub fn rebase_editor_blocking(
+        &mut self,
+        drafts: &mut RowDrafts,
+        asker: &LibraryAsker<'_>,
+        address: &EditorAddress,
+    ) {
+        if let Some(plan) = self.plan_editor_rebase(drafts, asker, address) {
             self.apply_editor_reload(drafts, plan.read());
         }
     }
@@ -495,11 +500,13 @@ impl LibraryState {
 pub fn reload_task(
     state: &mut LibraryState,
     drafts: &RowDrafts,
+    asker: &LibraryAsker<'_>,
     address: &EditorAddress,
     require_clean: bool,
     requested: bool,
 ) -> iced::Task<crate::app::Message> {
-    let Some(plan) = state.plan_editor_reload(drafts, address, require_clean, requested) else {
+    let Some(plan) = state.plan_editor_reload(drafts, asker, address, require_clean, requested)
+    else {
         return iced::Task::none();
     };
     reload_plan_task(state, plan)
@@ -528,9 +535,10 @@ fn reload_plan_task(
 pub fn rebase_task(
     state: &mut LibraryState,
     drafts: &RowDrafts,
+    asker: &LibraryAsker<'_>,
     address: &EditorAddress,
 ) -> iced::Task<crate::app::Message> {
-    let Some(plan) = state.plan_editor_rebase(drafts, address) else {
+    let Some(plan) = state.plan_editor_rebase(drafts, asker, address) else {
         return iced::Task::none();
     };
     reload_plan_task(state, plan)
@@ -540,10 +548,11 @@ pub fn rebase_task(
 pub fn tab_resolve_task(
     state: &mut LibraryState,
     drafts: &RowDrafts,
+    asker: &LibraryAsker<'_>,
     address: &EditorAddress,
     tab: PreviewTab,
 ) -> iced::Task<crate::app::Message> {
-    let Some(plan) = state.plan_tab_resolve(drafts, address, tab) else {
+    let Some(plan) = state.plan_tab_resolve(drafts, asker, address, tab) else {
         return iced::Task::none();
     };
     let turn = state.writes.read_turn(&plan.root);
