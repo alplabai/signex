@@ -88,7 +88,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let kind = DrawingKind::of(operands)?;
             let defaults = self.schematic_defaults_for(sheet);
             let width = match operands.get("width") {

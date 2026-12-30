@@ -1,13 +1,16 @@
 //! What is in view is an argument of these core operations (#2326): each is
 //! told another sheet or project than the one in view, and answers for that.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use signex_engine::Command;
 use signex_types::schematic::{Junction, Point};
 
+use super::commands::{CORE_COMMANDS, CommandPlan, CoreHandler, PlanRefusal};
 use super::sheet_group::{GroupRules, OnRefusal, SheetGroupRun};
 use crate::app::command::queries::tests::{app_with, path};
+use crate::app::core::call_context::CallContext;
+use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::core::project_id::ProjectId;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Signex, UndoGroupSheets};
@@ -60,6 +63,38 @@ fn a_finished_run_keeps_the_patch_of_the_sheet_named_apart() {
             .collect();
         assert_eq!(members, others, "{in_view:?}");
         assert_eq!(ended.recorded.live, [a.clone(), b.clone()], "{in_view:?}");
+    }
+}
+
+/// An edit whose call names no `document` is planned for the sheet the shell
+/// filled in, never for the one in view.
+#[test]
+fn an_edit_without_a_document_is_planned_for_the_sheet_of_its_call() {
+    let app = two_sheets();
+    let operands = OperandValues::from([("at".to_string(), OperandValue::Point(50.8, 50.8))]);
+    let plan = |handler: CoreHandler, implied_sheet: Option<PathBuf>| {
+        let call = CallContext {
+            implied_sheet,
+            ..app.call_context(Err("no document named".to_string()))
+        };
+        handler(&app.document_state, &call, &operands)
+    };
+    for name in ["place_junction", "place_no_connect", "add_bus_entry"] {
+        let (_, handler) = (CORE_COMMANDS.iter())
+            .find(|(id, _)| *id == name)
+            .expect("a command of the core");
+
+        for file in ["a.snxsch", "b.snxsch"] {
+            let Ok(CommandPlan::Sheet(plan)) = plan(*handler, Some(path(file))) else {
+                panic!("{name}: not planned for {file}");
+            };
+            assert_eq!(plan.sheet, path(file), "{name}");
+        }
+        let nowhere = plan(*handler, None);
+        assert!(
+            matches!(&nowhere, Err(PlanRefusal::Text(why)) if why == "no schematic is open"),
+            "{name}: {nowhere:?}"
+        );
     }
 }
 

@@ -21,7 +21,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |path| {
+        plan_on_edit_sheet(call, operands, |path| {
             refuse_pin_ref(operands, "at")?;
             let at = self.grid_point(call, path, operands, "at")?;
             let sheet_name = text(operands, "sheet")?;

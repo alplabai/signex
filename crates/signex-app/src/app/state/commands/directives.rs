@@ -113,7 +113,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let (start, end) = self.region_corners(call, sheet, operands)?;
             let class = optional_text(operands, "class");
             let exclusions = exclusions(operands)?.unwrap_or_default();
@@ -129,7 +129,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let (start, end) = self.region_corners(call, sheet, operands)?;
             let id = (&call.ids).next_id();
             Ok(placed(sheet, compile_mask_directive(id, start, end)))
@@ -142,7 +142,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let at = self.grid_point(call, sheet, operands, "at")?;
             let id = (&call.ids).next_id();
             let mut directive = diff_pair_directive(id, at);
@@ -162,7 +162,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let at = self.grid_point(call, sheet, operands, "at")?;
             let mut directive = net_parameters_directive((&call.ids).next_id(), at);
             if let SchDirective::NetParameters {
@@ -199,7 +199,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let stored = self.directive_named(sheet, operands)?;
             let edited = self.blanket_as_edited(stored, call, sheet, operands)?;
             // On a channel view the run refuses the edit with that reason.

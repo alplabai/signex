@@ -28,7 +28,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |path| {
+        plan_on_edit_sheet(call, operands, |path| {
             let sheet_name = text(operands, "sheet")?;
             let engine =
                 (self.engines.get(path)).ok_or_else(|| "no schematic is open".to_string())?;

@@ -19,6 +19,11 @@ use uuid::Uuid;
 pub(crate) struct CallContext<Target = PathBuf> {
     /// The document the edit acts on.
     pub(crate) target: Target,
+    /// The sheet an edit acts on when the call names no `document`, as the
+    /// shell filled it in: the sheet in view, or the one an edit list runs on.
+    /// `None` with no schematic open, and for a call that names a document or
+    /// edits nothing.
+    pub(crate) implied_sheet: Option<PathBuf>,
     /// Only the documents of an open project are listed (an agent's request,
     /// #1924).
     pub(crate) project_documents_only: bool,

@@ -35,7 +35,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let (start, end) = self.harness_ends(sheet, operands)?;
             let corner = match operands.get("corner") {
                 Some(_) => corner_of(operands)?,
@@ -68,7 +68,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let corners = self.harness_ends(sheet, operands)?;
             let asked = named_text(operands, "harness_type")?;
             let definitions = self.harness_definitions_of(sheet);
@@ -92,7 +92,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let id = text(operands, "connector")?;
             let id = Uuid::parse_str(id.trim())
                 .map_err(|_| format!("`connector` must be an object id (a uuid), got `{id}`"))?;

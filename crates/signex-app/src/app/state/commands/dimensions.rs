@@ -91,7 +91,7 @@ impl DocumentState {
         operands: &OperandValues,
         kind: DimensionKind,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let style = style(operands)?;
             let from = self.grid_point(call, sheet, operands, "start")?;
             let to = self.grid_point(call, sheet, operands, "end")?;

@@ -42,7 +42,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let at = self.grid_point(call, sheet, operands, "at")?;
             let source =
                 source_operand(operands)?.unwrap_or_else(|| SHEET_TIMING_SKELETON.to_string());
@@ -69,7 +69,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let id = diagram_id(operands)?;
             let edit = TimingEdit {
                 source: source_operand(operands)?,

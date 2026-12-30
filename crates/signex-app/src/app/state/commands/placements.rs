@@ -66,7 +66,7 @@ impl DocumentState {
         kind: LabelType,
         shape: &str,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let at = self.grid_point(call, sheet, operands, "at")?;
             let label = text(operands, "text")?.to_string();
             let mut spec =
@@ -86,7 +86,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let at = self.grid_point(call, sheet, operands, "at")?;
             let lib_id = text(operands, "lib_id")?;
             // A click only picks a `power:` style; any other id would turn
@@ -112,7 +112,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let at = self.grid_point(call, sheet, operands, "at")?;
             let commands = vec![no_connect_command((&call.ids).next_id(), at)];
             self.check_placement(call, sheet, operands, at, &commands, "no-connect")?;
@@ -127,7 +127,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let at = self.grid_point(call, sheet, operands, "at")?;
             let there =
                 (self.engines.get(sheet)).and_then(|engine| junction_on(engine.document(), at));
@@ -150,7 +150,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let at = self.grid_point(call, sheet, operands, "at")?;
             let rules = match operands.get("rules") {
                 Some(OperandValue::Text(listed)) => erc_rule_ids("rules", listed)?,
@@ -171,7 +171,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let at = self.grid_point(call, sheet, operands, "at")?;
             let words = text(operands, "text")?.to_string();
             let text_note =
@@ -209,7 +209,7 @@ impl DocumentState {
         operands: &OperandValues,
         draw: impl FnOnce(Uuid, [Point; 2], (f64, FillType)) -> SchDrawing,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let start = self.grid_point(call, sheet, operands, "start")?;
             let end = self.grid_point(call, sheet, operands, "end")?;
             if start == end {

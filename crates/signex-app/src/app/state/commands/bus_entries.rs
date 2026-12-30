@@ -23,7 +23,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let at = self.coordinate_on_grid(sheet, "at", coordinate(operands, "at")?)?;
             let size = entry_size(operands)?;
             let engine =

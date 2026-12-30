@@ -78,7 +78,7 @@ impl DocumentState {
         operands: &OperandValues,
         shape: impl FnOnce(&Path) -> Result<CurveShape, String>,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let shape = shape(sheet)?;
             if shape.is_degenerate() {
                 return Err(PlanRefusal::Text(format!(

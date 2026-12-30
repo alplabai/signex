@@ -59,9 +59,14 @@ fn two_shown() -> (Signex, Id) {
 
 /// Place a junction from `from`.
 fn place(app: &mut Signex, window: Id, from: Origin) -> CommandOutcome {
+    place_at(app, window, from, "at=50.8,50.8")
+}
+
+/// Place a junction from `from` at the point the operand `at` names.
+fn place_at(app: &mut Signex, window: Id, from: Origin, at: &str) -> CommandOutcome {
     let command = AppCommandId::new("place_junction").expect("a valid id");
     let document = format!("document={}", path(IN_WINDOW).display());
-    let mut operands = vec!["at=50.8,50.8"];
+    let mut operands = vec![at];
     if matches!(from, Origin::Named) {
         operands.push(&document);
     }
@@ -255,6 +260,38 @@ fn a_run_over_both_sheets_is_one_step_from_either_window() {
         assert!(undo(&mut app, window, from), "{case}: undone");
         let undone = [IN_VIEW, IN_WINDOW].map(|file| junctions(&app, file));
         assert_eq!(undone, before, "{case}: both went back");
+    }
+}
+
+/// The checks of an edit read the sheet it came from too: the two sheets are
+/// on grids of their own, and each point is on the grid of one only.
+#[test]
+fn a_point_is_judged_on_the_grid_of_the_sheet_it_came_from() {
+    for from in ALL {
+        let case = format!("{from:?}");
+        let (mut app, window) = two_shown();
+        colours::set_sheet_grid(&mut app, &path(IN_VIEW), 1.27);
+        colours::set_sheet_grid(&mut app, &path(IN_WINDOW), 0.5);
+        let (on_view, on_window) = ("at=50.8,50.8", "at=50.5,50.5");
+        let (own, other) = from.sheets();
+        let (fits, off, grid) = if own == IN_VIEW {
+            (on_view, on_window, "the 1.27 mm grid")
+        } else {
+            (on_window, on_view, "the 0.5 mm grid")
+        };
+        let (before, other_before) = (junctions(&app, own), junctions(&app, other));
+
+        let CommandOutcome::Disabled { reason } = place_at(&mut app, window, from, off) else {
+            panic!("{case}: {off} is on the grid of {other} only");
+        };
+        let reason = reason.render_en_us();
+        assert!(reason.contains(grid), "{case}: {reason}");
+        assert_eq!(junctions(&app, own), before, "{case}");
+
+        let placed = place_at(&mut app, window, from, fits);
+        assert_eq!(placed, CommandOutcome::Ran, "{case}");
+        assert_eq!(junctions(&app, own), before + 1, "{case}");
+        assert_eq!(junctions(&app, other), other_before, "{case}: {other}");
     }
 }
 
