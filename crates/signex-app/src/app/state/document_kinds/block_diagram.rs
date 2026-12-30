@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_types::block_diagram::BLOCK_DIAGRAM_EXTENSION;
 
 use super::file_reader::{FileReader, ReadRefusal, text_of};
 use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
@@ -27,6 +28,10 @@ impl OpenDocumentKind for BlockDiagramKind {
         matches!(tab, TabKind::BlockDiagram(_))
     }
 
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &[BLOCK_DIAGRAM_EXTENSION]
+    }
+
     fn reloads(&self, tab: &TabKind) -> bool {
         self.shows(tab)
     }
@@ -34,6 +39,14 @@ impl OpenDocumentKind for BlockDiagramKind {
     /// Not probed ahead today, unlike a sheet's folder.
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    /// The diagram's own file; a restore reads it back into the tab.
+    fn history_file<'a>(&self, tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
+        match tab {
+            TabKind::BlockDiagram(held) => Some(held),
+            _ => None,
+        }
     }
 
     fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {

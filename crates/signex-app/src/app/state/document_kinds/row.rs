@@ -31,6 +31,10 @@ impl OpenDocumentKind for RowKind {
         matches!(tab, TabKind::ComponentEditor(_))
     }
 
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// Never: the tab's path is made up, no file is at it.
     fn reloads(&self, _tab: &TabKind) -> bool {
         false
@@ -38,6 +42,11 @@ impl OpenDocumentKind for RowKind {
 
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    /// None: the tab writes no file of its own.
+    fn history_file<'a>(&self, _tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
+        None
     }
 
     /// As its library, which the row is a part of.
@@ -194,10 +203,6 @@ impl StepHistory for RowKind {
 
 /// A row's copy is keyed by the made-up path of its tab.
 impl RecoveryCopies for RowKind {
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &[]
-    }
-
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         (app.document_state.row_drafts.keys())
             .map(EditorAddress::synthetic_tab_path)

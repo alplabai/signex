@@ -14,7 +14,7 @@ use crate::app::core::ports::effect::RenamedFolder;
 use crate::app::core::recovery_names::folder_key;
 use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::CaseFold;
-use crate::app::state::document_kinds::recovery_kinds;
+use crate::app::state::document_kinds::kinds_claiming;
 use crate::app::state::scope::path_key_with;
 
 /// The new folder for a project whose folder is named after it: the old
@@ -203,11 +203,7 @@ pub(super) fn forward_slash_spelling(old_dir: &Path, rel: &Path, backslash: bool
 
 /// The documents autosave keeps a recovery copy of.
 fn is_autosaved_document(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-        recovery_kinds()
-            .flat_map(|kind| kind.file_extensions())
-            .any(|known| e.eq_ignore_ascii_case(known))
-    })
+    kinds_claiming(path).any(|kind| kind.recovery_copies().is_some())
 }
 
 /// Move the project on disk: first the `.snxprj` inside its folder, then the

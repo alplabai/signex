@@ -37,6 +37,10 @@ impl OpenDocumentKind for BoardKind {
         )
     }
 
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxpcb", "standard_pcb"]
+    }
+
     /// The board's own tab; a page follows its board.
     fn reloads(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Pcb)
@@ -44,6 +48,11 @@ impl OpenDocumentKind for BoardKind {
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Pcb)
+    }
+
+    /// None for a page: its board's tab offers the board's history.
+    fn history_file<'a>(&self, tab: &'a TabKind, path: &'a Path) -> Option<&'a Path> {
+        matches!(tab, TabKind::Pcb).then_some(path)
     }
 
     fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
@@ -258,10 +267,6 @@ impl AgentSteps for BoardKind {
 }
 
 impl RecoveryCopies for BoardKind {
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxpcb", "standard_pcb"]
-    }
-
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         app.open_pcb_paths()
     }

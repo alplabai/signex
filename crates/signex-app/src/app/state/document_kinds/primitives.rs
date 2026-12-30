@@ -34,6 +34,10 @@ impl OpenDocumentKind for SymbolKind {
         matches!(tab, TabKind::SymbolEditor(_) | TabKind::PinTable)
     }
 
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxsym"]
+    }
+
     /// The symbol's own tab; its Pin table follows it.
     fn reloads(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::SymbolEditor(_))
@@ -41,6 +45,11 @@ impl OpenDocumentKind for SymbolKind {
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::SymbolEditor(_))
+    }
+
+    /// None for the Pin table: its symbol's tab offers the history.
+    fn history_file<'a>(&self, tab: &'a TabKind, path: &'a Path) -> Option<&'a Path> {
+        matches!(tab, TabKind::SymbolEditor(_)).then_some(path)
     }
 
     fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
@@ -190,10 +199,6 @@ impl FileReader for FootprintKind {
 }
 
 impl RecoveryCopies for SymbolKind {
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxsym"]
-    }
-
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         app.document_state.symbol_editors.keys().cloned().collect()
     }
@@ -225,12 +230,20 @@ impl OpenDocumentKind for FootprintKind {
         matches!(tab, TabKind::FootprintEditor(_))
     }
 
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxfpt"]
+    }
+
     fn reloads(&self, tab: &TabKind) -> bool {
         self.shows(tab)
     }
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         self.shows(tab)
+    }
+
+    fn history_file<'a>(&self, tab: &'a TabKind, path: &'a Path) -> Option<&'a Path> {
+        self.shows(tab).then_some(path)
     }
 
     fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
@@ -371,10 +384,6 @@ impl DocumentState {
 }
 
 impl RecoveryCopies for FootprintKind {
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxfpt"]
-    }
-
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         (app.document_state.footprint_editors.keys())
             .cloned()

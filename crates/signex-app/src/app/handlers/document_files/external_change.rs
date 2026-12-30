@@ -15,7 +15,7 @@ use iced::Task;
 use super::reload_sheet::{FinishedRead, ReadSource};
 use super::save::file_label;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind, read_document};
-use crate::app::state::document_kinds::{FileReader, ReadAs, ReadRefusal};
+use crate::app::state::document_kinds::{FileReader, ReadAs, ReadRefusal, claimed_reader};
 use crate::app::state::{DiskReloadEnd, ErrorNotice, NoticeAction};
 use crate::app::{FileMsg, Message, Signex};
 use crate::persist::{ContentHash, DiskDrift};
@@ -28,20 +28,10 @@ pub struct ReloadedFile {
     pub hash: ContentHash,
 }
 
-/// What a Reload of `path` reads it as, by extension.
+/// What a Reload of `path` reads it as: by the kind that claims its
+/// extension, and as a sheet when none with a reader does.
 fn reload_kind(path: &Path) -> RestoreKind {
-    use crate::app::file_extension::has_extension;
-    if super::save_async::is_pcb_path(path) {
-        RestoreKind::Pcb
-    } else if has_extension(path, "snxsym") {
-        RestoreKind::Symbol
-    } else if has_extension(path, "snxfpt") {
-        RestoreKind::Footprint
-    } else if has_extension(path, "snxblk") {
-        RestoreKind::BlockDiagram
-    } else {
-        RestoreKind::Schematic
-    }
+    claimed_reader(path).map_or(RestoreKind::Schematic, FileReader::reads)
 }
 
 /// A symbol or footprint container, whose save merges with disk.

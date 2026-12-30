@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_notebook::NOTEBOOK_EXTENSION;
 
 use super::{
     AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
@@ -31,6 +32,11 @@ impl OpenDocumentKind for NotebookKind {
         matches!(tab, TabKind::Notebook(_))
     }
 
+    /// Claimed by the design report too.
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &[NOTEBOOK_EXTENSION]
+    }
+
     /// Not here: a notebook reads its file back itself
     /// (`reload_notebook_at`).
     fn reloads(&self, _tab: &TabKind) -> bool {
@@ -39,6 +45,12 @@ impl OpenDocumentKind for NotebookKind {
 
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    /// None until the tab can reload a restored file: see
+    /// [`Self::restored_as`].
+    fn history_file<'a>(&self, _tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
+        None
     }
 
     /// None today: a restore would replace text the tab holds.
@@ -167,12 +179,23 @@ impl OpenDocumentKind for DesignReportKind {
         matches!(tab, TabKind::DesignReport(_))
     }
 
+    /// Claimed by the notebook too.
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &[NOTEBOOK_EXTENSION]
+    }
+
     fn reloads(&self, _tab: &TabKind) -> bool {
         false
     }
 
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    /// None: Regenerate makes the report, so there is nothing to restore
+    /// (#2978).
+    fn history_file<'a>(&self, _tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
+        None
     }
 
     /// None: a report is generated again (#2978).

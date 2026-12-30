@@ -30,12 +30,22 @@ impl OpenDocumentKind for SheetKind {
         matches!(tab, TabKind::Schematic)
     }
 
+    /// Not `standard_sch`, which Open takes as a sheet too: the recovery copy
+    /// of a closed one does not move with a renamed project today.
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxsch"]
+    }
+
     fn reloads(&self, tab: &TabKind) -> bool {
         self.shows(tab)
     }
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         self.shows(tab)
+    }
+
+    fn history_file<'a>(&self, tab: &'a TabKind, path: &'a Path) -> Option<&'a Path> {
+        self.shows(tab).then_some(path)
     }
 
     fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
@@ -273,10 +283,6 @@ impl AgentSteps for SheetKind {
 }
 
 impl RecoveryCopies for SheetKind {
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxsch"]
-    }
-
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         app.document_state.engines.keys().cloned().collect()
     }
