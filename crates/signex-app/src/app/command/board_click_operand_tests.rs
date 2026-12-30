@@ -12,10 +12,13 @@ use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_dimension_style::DimensionDefaults;
 use uuid::Uuid;
 
+use super::document_operands::named;
+use super::operands::OperandError;
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::state::commands::CORE_COMMANDS;
 use crate::keymap::AppCommandId;
 
 const TRACK: Uuid = Uuid::from_u128(0x10);
@@ -166,6 +169,45 @@ fn each_edit_is_one_undo_step_on_the_named_board_and_not_on_the_one_in_view() {
             "{undone:?}"
         );
         assert_eq!(live(&app, &path), before, "{id}: undone exactly");
+    }
+}
+
+/// `document` is required, by the catalog and by the core handler: with a
+/// board in view, a call that names none is refused and not run on that one.
+#[test]
+fn an_edit_that_names_no_board_is_refused() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (app, path, _) = open(dir.path(), board());
+    let document = format!("document={}", path.display());
+    for (id, operands, _) in EDITS {
+        let command = AppCommandId::new(id).expect("a catalog id");
+        assert_eq!(
+            CommandArgs::parse_operands(&command, operands).err(),
+            Some(OperandError::Missing {
+                command: id.to_string(),
+                operand: "document".to_string(),
+            }),
+            "{id}"
+        );
+
+        let mut texts = vec![document.as_str()];
+        texts.extend(operands);
+        let args = CommandArgs::parse_operands(&command, &texts).expect("operands parse");
+        let mut unnamed = args.operands.values.clone();
+        unnamed.remove("document");
+        let (_, handler) = (CORE_COMMANDS.iter())
+            .find(|(name, _)| *name == id)
+            .expect("a command of the core");
+        let plan = handler(
+            &app.document_state,
+            &app.call_context(named(&app, &args)),
+            &unnamed,
+        );
+        let refusal = format!("{:?}", plan.expect_err("no board is named"));
+        assert!(
+            refusal.contains("needs the operand `document`"),
+            "{id}: {refusal}"
+        );
     }
 }
 
