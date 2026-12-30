@@ -259,7 +259,10 @@ fn a_sheet_command_outside_an_edit_list_names_its_group_and_reverts() {
     ];
 
     let color_net = AppCommandId::new("color_net").expect("a catalog id");
-    assert!(super::agent_edits::runs_as_one_step(&color_net));
+    assert!(super::agent_edits::runs_as_one_step(
+        &app.commands,
+        &color_net
+    ));
     let outcome = as_client(&mut app, "color_net", &operands);
     let group = outcome.undo_group().expect("the colour lands in a group");
     let (_, _, data) = outcome.into_channel_verdict();

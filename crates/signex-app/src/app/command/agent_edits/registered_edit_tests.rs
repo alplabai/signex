@@ -1,0 +1,70 @@
+//! An edit list looks its handlers up in the registry the app holds
+//! (ADR-0006, "The registry is open at construction").
+
+use iced::Task;
+use serde_json::{Value, json};
+use signex_engine::Command;
+use signex_types::schematic::{SelectedItem, SelectedKind};
+
+use super::apply::apply_edits;
+use super::preview::preview_edits;
+use crate::app::Signex;
+use crate::app::command::operand_handlers::OperandHandler;
+use crate::app::command::queries::tests::{WIRE_A, app_with, path, uid};
+use crate::app::command::{CommandArgs, CommandOutcome, Ran};
+use crate::app::state::command_registry::CommandRegistryBuilder;
+use crate::keymap::AppCommandId;
+
+const SHEET: &str = "registered-edit.snxsch";
+
+fn deletes_wire_a(app: &mut Signex, _: &CommandArgs) -> Ran {
+    let items = vec![SelectedItem::new(uid(WIRE_A), SelectedKind::Wire)];
+    assert!(app.apply_engine_command(Command::DeleteSelection { items }, false, false));
+    (CommandOutcome::Ran, Task::none())
+}
+
+fn has_wire_a(app: &Signex) -> bool {
+    let wires = &app.document_state.engines[&path(SHEET)].document().wires;
+    wires.iter().any(|wire| wire.uuid == uid(WIRE_A))
+}
+
+/// Run `command` (`apply_edits` or `preview_edits`) with one `duplicate`.
+fn run_list(app: &mut Signex, command: &str) -> Value {
+    let id = AppCommandId::new(command).expect("a valid id");
+    let revision = app.document_state.engines[&path(SHEET)].revision();
+    let operands = [
+        format!("document={}", path(SHEET).display()),
+        format!("expect_revision={revision}"),
+        format!("edits={}", json!([{ "id": "duplicate" }])),
+    ];
+    let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&id, &refs).expect("operands parse");
+    match app.run_operands_settled(&id, &args).0 {
+        CommandOutcome::Answered(answer) => answer,
+        other => panic!("{command} was not answered: {other:?}"),
+    }
+}
+
+/// `duplicate` is an undoable edit in the catalog with no built-in operand
+/// handler, so only the app's own registry can give the list one.
+#[test]
+fn a_sheet_edit_registered_only_at_construction_runs_in_an_edit_list() {
+    let mut app = app_with(&[(SHEET, 300)]);
+    let table: [(&'static str, OperandHandler); 3] = [
+        ("apply_edits", apply_edits),
+        ("preview_edits", preview_edits),
+        ("duplicate", deletes_wire_a),
+    ];
+    app.commands = CommandRegistryBuilder::new()
+        .handlers(table)
+        .build()
+        .expect("each id once");
+
+    let previewed = run_list(&mut app, "preview_edits");
+    assert_eq!(previewed["previewed"], json!(true), "{previewed}");
+    assert!(has_wire_a(&app), "a preview leaves the sheet as it was");
+
+    let applied = run_list(&mut app, "apply_edits");
+    assert_eq!(applied["changed"], json!(true), "{applied}");
+    assert!(!has_wire_a(&app), "the registered handler ran");
+}
