@@ -142,7 +142,10 @@ mod tests {
     #[test]
     fn a_region_the_split_cannot_cut_is_cut_whole() {
         let outline = square(0, 10_000_000);
-        assert_eq!(outlines_or_whole(Vec::new(), &outline), [outline.clone()]);
+        assert_eq!(
+            outlines_or_whole(Vec::new(), &outline),
+            std::slice::from_ref(&outline)
+        );
         let pieces = vec![square(0, 1), square(2, 3)];
         assert_eq!(outlines_or_whole(pieces.clone(), &outline), pieces);
 
