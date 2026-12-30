@@ -1293,9 +1293,11 @@ out of it, the stroke text's own strokes or the glyph outlines. The box
 covers the line and the ink, grown by the margin. On a copper layer the
 whole box is copper of no net, so the design rule check measures the
 box, not only the text (Behaviour changes, #4383). On a silkscreen layer
-the silkscreen checks and their fix measure the same printed ink of a
-TrueType or inverted string; a plain stroke string is still measured by
-the box its glyphs fill, and a string that draws nothing is not measured.
+the silkscreen checks and their fix measure the same printed ink: the
+filled outlines of a TrueType or inverted string, and the pen strokes of
+a plain stroke string, the pen's width included (#4409), as the Gerber
+writes them. A TrueType string drawn in the stroke font is measured by its
+strokes. A string that draws nothing is not measured.
 
 ## Arc
 
