@@ -130,10 +130,15 @@ mod tests {
         let absolute = temp.join("elsewhere").join("A.snxlib");
         assert_eq!(resolve_declared(&dir, &absolute), absolute);
         if cfg!(windows) {
-            let drive: PathBuf = dir.components().take(1).collect();
+            // The folder's drive, its root, then `Libs\L.snxlib`.
+            let names = [std::path::MAIN_SEPARATOR_STR, "Libs", "L.snxlib"];
+            let wanted: PathBuf = (dir.components().take(1))
+                .map(|drive| drive.as_os_str())
+                .chain(names.into_iter().map(std::ffi::OsStr::new))
+                .collect();
             assert_eq!(
                 resolve_declared(&dir, Path::new("\\Libs\\L.snxlib")),
-                drive.join("\\Libs\\L.snxlib")
+                wanted
             );
         } else {
             assert_eq!(
