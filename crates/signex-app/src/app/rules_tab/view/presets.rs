@@ -317,6 +317,7 @@ fn rule_words(kind: RuleKind) -> signex_i18n::MessageId {
         RuleKind::Paste => ids::RULES_PRESET_RULE_PASTE,
         RuleKind::Courtyard => ids::RULES_PRESET_RULE_COURTYARD,
         RuleKind::Component => ids::RULES_PRESET_RULE_COMPONENT,
+        RuleKind::MatchedLength => ids::RULES_PRESET_RULE_MATCHED_LENGTH,
     }
 }
 

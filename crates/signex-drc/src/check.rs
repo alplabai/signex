@@ -297,7 +297,7 @@ fn check_parts(
     violations.extend(outside_board);
     let bodies = super::bodies::violations(board, rules, models);
     violations.extend(bodies.violations);
-    violations.extend(super::length_groups::violations(board));
+    violations.extend(super::length_groups::violations(board, rules));
     violations.sort_unstable();
     let mut skipped = BoardIndex::build(board).rejected().to_vec();
     skipped.extend(keepouts.bodies);
