@@ -15,6 +15,7 @@ use signex_output::{
 };
 
 use super::super::super::super::*;
+use super::super::save_target::SaveTarget;
 use crate::app::contracts::ExportWriteOutcome;
 use crate::app::picked_file::PickedFile;
 use crate::panels::ErcDiagnosticEntry;
@@ -42,27 +43,34 @@ fn report_row(entry: &ErcDiagnosticEntry, project_dir: Option<&std::path::Path>)
 /// HTML report takes long enough to stall `update`. The outcome comes back as
 /// `ExportMsg::FileWritten`, like every other export write.
 fn export_erc_report_task(opts: ErcReportOptions, file: PickedFile) -> Task<Message> {
-    let target = file.path().to_path_buf();
+    let path = file.path().to_path_buf();
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || build_and_write_erc_report(&opts, file))
+            let built = crate::io_ports::worker::run_job(move || build_erc_report(&opts))
                 .await
-                .unwrap_or_else(|e| ExportWriteOutcome {
-                    path: target,
-                    result: Err(format!("ERC report export failed: {e}")),
-                    success_log: String::new(),
-                    advisory: None,
-                    warnings: Vec::new(),
-                    preview_source: None,
-                })
+                .and_then(|built| built)
+                .map_err(|e| format!("ERC report export failed: {e}"));
+            let result = match built {
+                Ok(bytes) => file.write(bytes).await.map_err(|why| {
+                    format!("{why}: could not write ERC report to {}", path.display())
+                }),
+                Err(why) => Err(why),
+            };
+            ExportWriteOutcome {
+                success_log: format!("Wrote ERC report {}", path.display()),
+                path,
+                result,
+                advisory: None,
+                warnings: Vec::new(),
+                preview_source: None,
+            }
         },
         |outcome| Message::Export(ExportMsg::FileWritten(Box::new(outcome))),
     )
 }
 
-/// Format `opts` and write the bytes to the picked `file`.
-fn build_and_write_erc_report(opts: &ErcReportOptions, file: PickedFile) -> ExportWriteOutcome {
-    let path = file.path().to_path_buf();
+/// The bytes of the report `opts` asks for.
+fn build_erc_report(opts: &ErcReportOptions) -> Result<Vec<u8>, String> {
     // The exporter formats pre-derived rows and ignores the context.
     let ctx = ExportContext {
         sheets: Vec::new(),
@@ -72,31 +80,21 @@ fn build_and_write_erc_report(opts: &ErcReportOptions, file: PickedFile) -> Expo
         current_sheet: None,
         netlist_placements: Vec::new(),
     };
-    let result = ErcReportExporter
+    ErcReportExporter
         .export(&ctx, opts)
-        .map_err(|e| format!("ERC report export failed: {e}"))
-        .and_then(|output| {
-            file.write(&output.bytes)
-                .map_err(|why| format!("{why}: could not write ERC report to {}", path.display()))
-        });
-    ExportWriteOutcome {
-        success_log: format!("Wrote ERC report {}", path.display()),
-        path,
-        result,
-        advisory: None,
-        warnings: Vec::new(),
-        preview_source: None,
-    }
+        .map(|output| output.bytes)
+        .map_err(|e| e.to_string())
 }
 
 impl Signex {
-    /// ERC has run when the per-sheet cache has an entry (a clean sheet is an
-    /// entry with no violations); an empty cache means it never has.
+    /// Whether ERC was run for the document in view; a run of another project
+    /// does not count (`DocumentState::erc_was_run_here`, #4387).
     fn erc_has_been_run(&self) -> bool {
         erc_has_been_run(self)
     }
 
-    /// The Messages panel's rows, or `None` when ERC has never been run.
+    /// The ERC panel's rows, or `None` when ERC was not run for the document
+    /// in view.
     fn erc_report_rows(&self) -> Option<Vec<ErcReportRow>> {
         erc_report_rows(self)
     }
@@ -105,6 +103,11 @@ impl Signex {
     /// used so the header can name the profile and hash (#1085).
     pub(crate) fn erc_report_options(&self, format: ErcReportFormat) -> ErcReportOptions {
         erc_report_options(self, format)
+    }
+
+    /// Where the report's save panel starts and the name it proposes.
+    pub(crate) fn erc_report_save_target(&self) -> SaveTarget {
+        erc_report_save_target(self)
     }
 
     fn refuse_erc_report_before_run(&mut self) {
@@ -127,13 +130,13 @@ impl Signex {
 }
 
 fn erc_has_been_run(app: &Signex) -> bool {
-    !app.document_state.erc.violations_by_path.is_empty()
+    app.document_state.erc_was_run_here()
 }
 
 fn erc_report_rows(app: &Signex) -> Option<Vec<ErcReportRow>> {
     let project_dir = app
         .document_state
-        .active_document_project()
+        .erc_project_in_view()
         .map(|p| p.dir().to_path_buf());
     app.erc_has_been_run().then(|| {
         app.build_erc_diagnostic_entries()
@@ -151,7 +154,7 @@ fn erc_report_options(app: &Signex, format: ErcReportFormat) -> ErcReportOptions
         results_stale: app.erc_results_stale(),
         waivers: run_facts::waivers(
             app.document_state
-                .active_document_project()
+                .erc_project_in_view()
                 .and_then(|p| p.data.rules.as_ref()),
             &app.document_state.erc.waived_findings,
             &app.document_state.erc.lapsed_waivers,
@@ -159,6 +162,12 @@ fn erc_report_options(app: &Signex, format: ErcReportFormat) -> ErcReportOptions
         ),
         ..ErcReportOptions::default()
     }
+}
+
+fn erc_report_save_target(app: &Signex) -> SaveTarget {
+    let docs = &app.document_state;
+    let project = docs.erc_project_in_view().map(|p| p.path.as_path());
+    SaveTarget::new(project, docs.active_path.as_deref())
 }
 
 fn refuse_erc_report_before_run(app: &mut Signex) {
@@ -176,7 +185,7 @@ fn handle_erc_report_requested(app: &mut Signex) -> Task<Message> {
         app.refuse_erc_report_before_run();
         return Task::none();
     }
-    let target = app.save_target(None);
+    let target = app.erc_report_save_target();
     let picker = app.ui_state.io.picker.clone();
     let i18n = app.ui_state.i18n.clone();
     let file_name = target.file_name("erc-report", "-erc-report", "html");

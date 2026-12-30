@@ -9,6 +9,7 @@ use signex_engine::TextTarget;
 use signex_net::RenameRegroup;
 
 use crate::app::Signex;
+use crate::app::state::placement_checks::sheet_after;
 
 impl Signex {
     /// How setting `target` to `value` on the sheet the edit targets joins
@@ -49,7 +50,7 @@ fn rename_regroup(app: &Signex, target: TextTarget, value: &str) -> Option<Renam
         target,
         value: value.to_string(),
     };
-    let after = Signex::sheet_after(before, &[command]).ok()?;
+    let after = sheet_after(before, &[command]).ok()?;
     Some(signex_net::rename_regroup(before, &after)).filter(|r| !r.is_empty())
 }
 

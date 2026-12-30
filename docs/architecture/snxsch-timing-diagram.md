@@ -279,7 +279,8 @@ anchored at its top-left corner; one click places it as one
 (`panels/element_properties/timing.rs`) sets Name, Position, Rotation,
 Scale, Template, Source and Locked; every row but Source is one
 `UpdateSchDrawing` through `Signex::edit_timing_diagram`
-(`app/timing/edit.rs`), the edit `set_timing_diagram` runs.
+(`app/timing/edit.rs`), planned as `set_timing_diagram` is
+(`DocumentState::plan_timing_edit`, `app/state/commands/timing_diagrams.rs`).
 
 Every edit stores `size_mm` from the source it ends with in the same
 command (`timing_frame_mm`): `signex_output::timing::timing_size_mm` lays
@@ -314,9 +315,10 @@ the Properties it came from, and says so in Messages; a draft whose
 diagram or sheet is gone is said in Messages and dropped.
 
 The person's draft comes before another edit of its sheet: an operand edit
-of a diagram (`place_timing_diagram`, `set_timing_diagram`, from the CLI
-or an agent), a delete by ids and an agent's save first write the typed
-text as its own undo step, outside any agent step, then apply. So an
+of a diagram (`place_timing_diagram`, `set_timing_diagram`, from the
+window, the CLI or an agent), a delete by ids and an agent's save first
+write the typed text as its own undo step, outside any agent step, then
+apply; a `set_timing_diagram` that is then refused leaves it written. So an
 agent's source is what the sheet keeps, and an undo gives back the
 person's typed text; an open draft never overwrites a later edit. An
 agent's `apply_edits` list writes every draft, on every sheet, after its

@@ -19,11 +19,10 @@ use signex_engine::{
 use signex_types::schematic::SchematicSheet;
 use uuid::Uuid;
 
-use super::placement_operands::{run_edit, text};
+use super::placement_operands::{Planned, RunShown, run_click, run_edit, text};
 use super::{CommandArgs, CommandOutcome, OperandValue, library_row};
 use crate::app::Signex;
 use crate::app::handlers::placed_part::{part_name, replacement_of};
-use crate::app::mutation_gateway::MutationOutcome as Applied;
 
 use super::Ran;
 
@@ -129,7 +128,9 @@ fn change_component_from_operands(
         .ok_or("no schematic is open")?;
     let library = app.open_library_scoped(&text(args, "library")?, args)?;
     let (table, row_id) = library_row(library, &text(args, "part")?)?;
-    let resolved = app.prefetched_part(&(library.root.clone(), table, row_id))?;
+    let resolved = app
+        .document_state
+        .prefetched_part(&(library.root.clone(), table, row_id))?;
     if resolved.is_power {
         return Err(format!(
             "{} is a power symbol: pick a component",
@@ -211,10 +212,16 @@ fn change_component_from_operands(
     if let Some(reason) = engine.lock_refusal(&command) {
         return Err(reason);
     }
-    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
-    if outcome == Applied::Failed {
-        return Err(reason.unwrap_or_else(|| format!("{name} was not changed")));
+    let planned = Planned {
+        commands: vec![command],
+        kept: (),
+        step: None,
+    };
+    let landed = run_click(app, RunShown::COMMAND, planned)?;
+    if landed.changed {
+        // The new symbol's pictures wait to be copied into the project (#4367).
+        app.note_library_pictures(&sheet, &resolved.internal_pn, &resolved.pictures);
     }
-    answer["changed"] = json!(outcome == Applied::Changed);
+    answer["changed"] = json!(landed.changed);
     Ok(CommandOutcome::Answered(answer))
 }

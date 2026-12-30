@@ -1320,6 +1320,9 @@ editors-mode-footprint = Footprint
 editors-mode-sketch = Sketch
 editors-mode-3d = 3D
 editors-mode-3d-tooltip = Show the 3D body; click again to go back
+# On the editor bar of a copy of a stock footprint (#4248).
+editors-footprint-copy-again = Copy Again
+editors-footprint-copy-again-tooltip = Make a fresh copy of the stock footprint in this library; this copy stays as it is
 # footprint-format-fields
 # The pattern Numbering Mask field (mockup row 126): pad numbers to skip.
 editors-role-pattern-number-mask-hint = skip, e.g. 4,5 or B2,C4

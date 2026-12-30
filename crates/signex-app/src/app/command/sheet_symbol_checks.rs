@@ -15,6 +15,8 @@ use signex_types::schematic::{Point, SchematicSheet};
 use crate::app::Signex;
 use crate::app::project_sheets::{project_pages, resolve_child_reference_quiet};
 use crate::app::sheet_hierarchy::{CaseFold, normalised_key};
+use crate::app::state::placement_checks::sheet_after;
+use crate::app::state::project_names::{needing_merge, project_change_refusal, unreadable_reason};
 
 fn file_name(path: &Path) -> String {
     path.file_name()
@@ -93,11 +95,13 @@ impl Signex {
 fn sheet_graph(app: &Signex, sheet: &Path, fold: CaseFold) -> Result<SheetGraph, String> {
     let docs = &app.document_state;
     let owned = match docs.document_project(sheet) {
-        Some(_) => Some(app.edit_project_set(sheet)?),
+        Some(_) => Some(app.document_state.edit_project_set(sheet)?),
         None => None,
     };
     let in_project = owned.is_some();
-    let set = owned.as_ref().or_else(|| app.prefetched_subtree());
+    let set = owned
+        .as_ref()
+        .or_else(|| app.document_state.prefetched_subtree());
     let mut graph = SheetGraph::default();
     let mut project_keys = HashSet::new();
     if let Some(set) = set {
@@ -136,7 +140,7 @@ fn file_subtree(
 }
 
 fn check_sheet_symbol_file(app: &Signex, path: &Path, allow_merge: bool) -> Result<(), String> {
-    let escapes_project = app.prefetched_escape(path)?;
+    let escapes_project = app.document_state.prefetched_escape(path)?;
     let docs = &app.document_state;
     let sheet = docs.edit_path().ok_or("no schematic is open")?;
     let project = docs.document_project(sheet);
@@ -175,7 +179,7 @@ fn refuse_child_names(
     if docs.document_project(sheet).is_none() {
         return Ok(());
     }
-    let set = app.edit_project_set(sheet)?;
+    let set = app.document_state.edit_project_set(sheet)?;
     let fold = set.fold;
     let key = normalised_key(path, fold);
     if set.absent.iter().any(|p| normalised_key(p, fold) == key) {
@@ -192,20 +196,17 @@ fn refuse_child_names(
         }
         return Err(format!(
             "the project cannot be read completely ({}), so the names on other sheets are unknown and the file's names reach them; fix the project, or pass allow_merge=true to place it anyway (see docs/CLI.md, \"Why allow_merge\")",
-            super::project_names::unreadable_reason(&set)
+            unreadable_reason(&set)
         ));
     }
     let engine = docs.edit_engine().ok_or("no schematic is open")?;
-    let after = Signex::sheet_after(engine.document(), std::slice::from_ref(command))?;
+    let after = sheet_after(engine.document(), std::slice::from_ref(command))?;
     let changes = app
+        .document_state
         .project_name_changes_of(&after, false)?
         .unwrap_or_default();
-    let Some(change) = super::project_names::needing_merge(&changes) else {
+    let Some(change) = needing_merge(&changes) else {
         return Ok(());
     };
-    Err(super::project_names::project_change_refusal(
-        "sheet symbol",
-        at,
-        &change.names,
-    ))
+    Err(project_change_refusal("sheet symbol", at, &change.names))
 }

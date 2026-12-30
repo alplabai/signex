@@ -38,7 +38,7 @@ fn f() { read_file_in(); }'
   # The files FILE_WRAPPERS names, which the gate requires to exist.
   local file
   for file in notebook_cells/results.rs notebook_generate/job.rs notebook_measurements/job.rs \
-    handlers/annotations/placed.rs handlers/menu/export/write.rs handlers/annotations/read.rs; do
+    handlers/annotations/placed.rs handlers/annotations/read.rs; do
     put "$tree" "crates/signex-app/src/app/$file" ''
   done
   echo "$tree"

@@ -71,13 +71,13 @@ fn fixture() -> Fixture {
     let manifest = ScriptedSymbolsAdapter::new(library_id).0.manifest().clone();
     let (mut app, _task) = Signex::new();
     app.library.open_libraries.clear();
+    let shelf = Shelf {
+        manifest,
+        row: stored,
+        reads: reads.clone(),
+    };
     app.library
-        .set
-        .mount(Box::new(Shelf {
-            manifest,
-            row: stored,
-            reads: reads.clone(),
-        }))
+        .mount_stub(&root, Box::new(shelf))
         .expect("mount");
     app.library.open_libraries.push(OpenLibrary {
         root: root.clone(),

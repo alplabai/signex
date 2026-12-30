@@ -13,7 +13,7 @@ use signex_io::{Confine, EffectScope, OriginClass, StoreKey};
 use super::stamp::NotAdmitted;
 use super::{Action, Admission, Admitted};
 
-const SAVE: Action = Action::Row {
+pub(super) const SAVE: Action = Action::Row {
     capability: Some(Capability::Save),
     session_wide: false,
 };

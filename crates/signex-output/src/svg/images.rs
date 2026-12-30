@@ -66,11 +66,77 @@ impl std::fmt::Debug for SvgPicture {
     }
 }
 
+/// A picture turned in its box (a placed part's picture, #4373): flipped
+/// left to right in the box when `flipped`, then the box turned clockwise
+/// (page y is down) by `rotation_deg` about its centre. A sheet image is
+/// never turned.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ImageTurn {
+    pub rotation_deg: f32,
+    pub flipped: bool,
+}
+
+/// Where the picture's unit square lands in the page (y down): the point
+/// at `(u, v)` of the picture, `v` down from its top edge, is `origin + u *
+/// across + v * down`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PictureAxes {
+    pub origin: (f32, f32),
+    pub across: (f32, f32),
+    pub down: (f32, f32),
+}
+
+impl PictureAxes {
+    /// The axes of the box `(x, y, width, height)` under `turn`; an
+    /// unturned box is exact.
+    pub(crate) fn of((x, y, width, height): (f32, f32, f32, f32), turn: Option<ImageTurn>) -> Self {
+        let Some(turn) = turn else {
+            return Self {
+                origin: (x, y),
+                across: (width, 0.0),
+                down: (0.0, height),
+            };
+        };
+        let (sin, cos) = turn.rotation_deg.to_radians().sin_cos();
+        let spin = |(vx, vy): (f32, f32)| (vx * cos - vy * sin, vx * sin + vy * cos);
+        let (cx, cy) = (x + width / 2.0, y + height / 2.0);
+        let (from, across) = if turn.flipped {
+            ((width / 2.0, -height / 2.0), (-width, 0.0))
+        } else {
+            ((-width / 2.0, -height / 2.0), (width, 0.0))
+        };
+        let from = spin(from);
+        Self {
+            origin: (cx + from.0, cy + from.1),
+            across: spin(across),
+            down: spin((0.0, height)),
+        }
+    }
+}
+
 /// Push the picture of `image` in its box, under its border line.
 pub(super) fn push_image_picture(
     out: &mut Vec<SvgElement>,
     image: &SchImage,
     xform: &PageTransform,
+    images: &ExportImages,
+) {
+    let (lo, hi) = image.bounds();
+    let x = xform.x(lo.x).min(xform.x(hi.x));
+    let y = xform.px_y(lo.y).min(xform.px_y(hi.y));
+    let width = (xform.x(hi.x) - xform.x(lo.x)).abs();
+    let height = (xform.px_y(hi.y) - xform.px_y(lo.y)).abs();
+    push_picture(out, image, (x, y, width, height), None, images);
+}
+
+/// Push the picture of `image` in the box `(x, y, width, height)` of the
+/// page, turned by `turn`. The one place a picture, sheet image or part
+/// picture, becomes page elements.
+pub(super) fn push_picture(
+    out: &mut Vec<SvgElement>,
+    image: &SchImage,
+    (x, y, width, height): (f32, f32, f32, f32),
+    turn: Option<ImageTurn>,
     images: &ExportImages,
 ) {
     let Some(bytes) = images.get(image) else {
@@ -79,13 +145,8 @@ pub(super) fn push_image_picture(
     let Some(format) = sniff_format(bytes) else {
         return;
     };
-    let (lo, hi) = image.bounds();
-    let x = xform.x(lo.x).min(xform.x(hi.x));
-    let y = xform.px_y(lo.y).min(xform.px_y(hi.y));
-    let width = (xform.x(hi.x) - xform.x(lo.x)).abs();
-    let height = (xform.px_y(hi.y) - xform.px_y(lo.y)).abs();
     if format.is_vector() {
-        push_vector(out, bytes, (x, y, width, height), image.alpha());
+        push_vector(out, bytes, (x, y, width, height), turn, image.alpha());
         return;
     }
     out.push(SvgElement::Image {
@@ -93,6 +154,7 @@ pub(super) fn push_image_picture(
         y,
         width,
         height,
+        turn,
         opacity: image.alpha(),
         picture: Arc::new(SvgPicture {
             format,
@@ -102,11 +164,13 @@ pub(super) fn push_image_picture(
     });
 }
 
-/// An SVG picture as paths in the box `(x, y, width, height)`.
+/// An SVG picture as paths in the box `(x, y, width, height)`, turned by
+/// `turn`.
 pub(super) fn push_vector(
     out: &mut Vec<SvgElement>,
     bytes: &[u8],
     (x, y, width, height): (f32, f32, f32, f32),
+    turn: Option<ImageTurn>,
     opacity: f32,
 ) {
     // `from_data_nested` follows no `href` out of the picture.
@@ -117,19 +181,26 @@ pub(super) fn push_vector(
     if !(size.width() > 0.0 && size.height() > 0.0) {
         return;
     }
+    let axes = PictureAxes::of((x, y, width, height), turn);
+    let per_x = (axes.across.0 / size.width(), axes.across.1 / size.width());
+    let per_y = (axes.down.0 / size.height(), axes.down.1 / size.height());
     let frame = Frame {
-        x,
-        y,
+        origin: axes.origin,
+        per_x,
+        per_y,
         sx: width / size.width(),
         sy: height / size.height(),
     };
     walk(tree.root(), &frame, opacity, out);
 }
 
-/// The picture's user space mapped onto the image box.
+/// The picture's user space mapped onto the image box: a unit along the
+/// picture's x is `per_x` on the page, along its y `per_y`; `sx` and `sy`
+/// are the scales of the two axes.
 struct Frame {
-    x: f32,
-    y: f32,
+    origin: (f32, f32),
+    per_x: (f32, f32),
+    per_y: (f32, f32),
     sx: f32,
     sy: f32,
 }
@@ -175,8 +246,8 @@ fn push_path(path: &usvg::Path, frame: &Frame, opacity: f32, out: &mut Vec<SvgEl
         let ux = p.x * ts.sx + p.y * ts.kx + ts.tx;
         let uy = p.x * ts.ky + p.y * ts.sy + ts.ty;
         SvgPoint {
-            x: frame.x + ux * frame.sx,
-            y: frame.y + uy * frame.sy,
+            x: frame.origin.0 + ux * frame.per_x.0 + uy * frame.per_y.0,
+            y: frame.origin.1 + ux * frame.per_x.1 + uy * frame.per_y.1,
         }
     };
     let mut commands = Vec::new();
@@ -248,6 +319,7 @@ fn push_path(path: &usvg::Path, frame: &Frame, opacity: f32, out: &mut Vec<SvgEl
 pub(super) fn image_tag(
     picture: &SvgPicture,
     (x, y, width, height): (f32, f32, f32, f32),
+    turn: Option<ImageTurn>,
     opacity: f32,
 ) -> String {
     let alpha = if opacity < 1.0 {
@@ -255,10 +327,18 @@ pub(super) fn image_tag(
     } else {
         String::new()
     };
+    let (mime, data) = (mime(picture.format), base64(&picture.bytes));
+    if turn.is_none() {
+        return format!(
+            "<image x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\" preserveAspectRatio=\"none\"{alpha} href=\"data:{mime};base64,{data}\" />"
+        );
+    }
+    // A turned picture: the unit square, carried onto the page by the
+    // axes the PDF and the preview use.
+    let axes = PictureAxes::of((x, y, width, height), turn);
     format!(
-        "<image x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\" preserveAspectRatio=\"none\"{alpha} href=\"data:{};base64,{}\" />",
-        mime(picture.format),
-        base64(&picture.bytes)
+        "<image x=\"0\" y=\"0\" width=\"1\" height=\"1\" preserveAspectRatio=\"none\" transform=\"matrix({} {} {} {} {} {})\"{alpha} href=\"data:{mime};base64,{data}\" />",
+        axes.across.0, axes.across.1, axes.down.0, axes.down.1, axes.origin.0, axes.origin.1
     )
 }
 
@@ -321,6 +401,7 @@ pub(super) fn draw_raster(
     pixmap: &mut tiny_skia::Pixmap,
     picture: &SvgPicture,
     (x, y, width, height): (f32, f32, f32, f32),
+    turn: Option<ImageTurn>,
     opacity: f32,
 ) {
     let Some((pw, ph, mut rgba)) = decode_rgba(picture) else {
@@ -343,8 +424,16 @@ pub(super) fn draw_raster(
         quality: tiny_skia::FilterQuality::Bilinear,
         ..tiny_skia::PixmapPaint::default()
     };
-    let transform =
-        tiny_skia::Transform::from_row(width / pw as f32, 0.0, 0.0, height / ph as f32, x, y);
+    let axes = PictureAxes::of((x, y, width, height), turn);
+    let (pw, ph) = (pw as f32, ph as f32);
+    let transform = tiny_skia::Transform::from_row(
+        axes.across.0 / pw,
+        axes.across.1 / pw,
+        axes.down.0 / ph,
+        axes.down.1 / ph,
+        axes.origin.0,
+        axes.origin.1,
+    );
     pixmap.draw_pixmap(0, 0, source.as_ref(), &paint, transform, None);
 }
 

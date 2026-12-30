@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use crate::input::Limits;
-use signex_app::keymap::capability::{self, Capability};
-use signex_app::keymap::permission::AgentPermissionMode;
+use signex_commands::capability::{self, Capability};
+use signex_commands::permission::AgentPermissionMode;
 
 pub mod library;
 pub mod library_check;

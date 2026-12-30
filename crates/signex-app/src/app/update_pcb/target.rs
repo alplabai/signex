@@ -26,8 +26,7 @@ impl Signex {
         update_pcb_source(self)
     }
 
-    /// The project that owns the document at `path`: its tab's, else the
-    /// one whose folder or sheet list holds it.
+    /// [`DocumentState::owning_project`](crate::app::state::DocumentState).
     pub(crate) fn owning_project(&self, path: &Path) -> Option<&LoadedProject> {
         owning_project(self, path)
     }
@@ -89,14 +88,7 @@ fn update_pcb_source(app: &Signex) -> Option<PathBuf> {
 }
 
 fn owning_project<'app>(app: &'app Signex, path: &Path) -> Option<&'app LoadedProject> {
-    let docs = &app.document_state;
-    docs.tabs
-        .iter()
-        .find(|tab| tab.path == path)
-        .and_then(|tab| tab.project_id)
-        .and_then(|id| docs.project_by_id(id))
-        .or_else(|| docs.document_project(path))
-        .or_else(|| docs.project_for_path(path))
+    app.document_state.owning_project(path)
 }
 
 fn project_board(project: &LoadedProject) -> Option<PathBuf> {

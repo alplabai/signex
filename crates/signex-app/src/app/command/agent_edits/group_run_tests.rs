@@ -2,6 +2,9 @@
 //! another sheet's landed takes that one back:
 //! `state/sheet_change/step_tests.rs`.
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+
 use signex_engine::Command;
 use signex_i18n::RenderTranslatable;
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind};
@@ -12,7 +15,7 @@ use super::apply::Prepared;
 use super::group_run::run_group;
 use crate::app::Signex;
 use crate::app::command::agent_edit_cross_sheet_tests::{kid, top, two_sheets};
-use crate::app::command::operand_handlers::operand_handler;
+use crate::app::command::operand_handlers::operand_route;
 use crate::app::command::queries::tests::path;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
@@ -37,6 +40,14 @@ fn spoiling_edit(path: &std::path::Path) -> Prepared {
     }
 }
 
+/// Every open sheet at the revision it has now.
+fn revisions(app: &Signex) -> HashMap<PathBuf, u64> {
+    let engines = app.document_state.engines.iter();
+    engines
+        .map(|(path, engine)| (path.clone(), engine.revision()))
+        .collect()
+}
+
 fn refusal(outcome: CommandOutcome) -> String {
     match outcome {
         CommandOutcome::Disabled { reason } => reason.render_en_us(),
@@ -52,10 +63,12 @@ fn a_one_sheet_call_whose_transaction_failed_is_refused_with_the_engines_words()
     let mut app = two_sheets(&dir);
     let top = top(&dir);
     let before = app.document_state.engines[&top].revision();
+    let expected = revisions(&app);
     let ran = run_group(
         &mut app,
         &top,
         std::slice::from_ref(&top),
+        &expected,
         &[spoiling_edit(&top)],
         "Agent: x".into(),
     );
@@ -76,10 +89,12 @@ fn a_cross_sheet_call_with_a_spoiled_transaction_commits_nothing() {
         app.document_state.engines[&top].revision(),
         app.document_state.engines[&kid].revision(),
     );
+    let expected = revisions(&app);
     let ran = run_group(
         &mut app,
         &top,
         &[top.clone(), kid.clone()],
+        &expected,
         &[spoiling_edit(&top)],
         "Agent: x".into(),
     );
@@ -139,7 +154,7 @@ fn a_wire_the_list_places_and_then_deletes_is_not_judged() {
     let edits = [
         Prepared {
             args: CommandArgs::parse_operands(&wire, &["start=34,34", "end=36,34"]).unwrap(),
-            handler: operand_handler(&wire).expect("a handler"),
+            handler: operand_route(&app.commands, &wire).expect("a handler"),
             path: sheet.clone(),
             id: wire,
         },
@@ -150,10 +165,12 @@ fn a_wire_the_list_places_and_then_deletes_is_not_judged() {
             path: sheet.clone(),
         },
     ];
+    let expected = revisions(&app);
     let ran = run_group(
         &mut app,
         &sheet,
         std::slice::from_ref(&sheet),
+        &expected,
         &edits,
         "Agent: x".into(),
     );

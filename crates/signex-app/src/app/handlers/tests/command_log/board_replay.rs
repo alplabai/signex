@@ -567,6 +567,7 @@ fn the_commands_with_no_proof_are_off_the_list() {
         "board_shape_from_selection",
         "arrange_in_box",
         "set_board_graphic",
+        "set_board_string",
         "set_footprint_text",
         "delete_net_class",
         "set_net_class_rules",
@@ -586,6 +587,8 @@ fn the_commands_with_no_proof_are_off_the_list() {
         "set_layer_sizes",
         "set_board_outline",
         "reset_board_origin",
+        "move_board_origin",
+        "slice_board_pours",
         "waive_drc_violation",
     ] {
         assert_eq!(replay_proof(id), None, "{id}");

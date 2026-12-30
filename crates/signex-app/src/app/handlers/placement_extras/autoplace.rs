@@ -6,7 +6,8 @@ use signex_types::schematic::SelectedKind;
 use uuid::Uuid;
 
 use crate::app::Signex;
-use crate::app::mutation_gateway::MutationOutcome as Applied;
+use crate::app::command::{Planned, RunShown, run_on_target};
+use crate::app::state::commands::autoplace_fields::autoplace_command;
 
 impl Signex {
     /// The parts in the active selection; a selected reference or value field
@@ -42,9 +43,7 @@ impl Signex {
         let free = ids
             .into_iter()
             .filter(|id| {
-                let probe = signex_engine::Command::AutoplaceFields {
-                    symbol_ids: vec![*id],
-                };
+                let probe = autoplace_command(vec![*id]);
                 if engine.lock_refusal(&probe).is_none() {
                     return true;
                 }
@@ -82,23 +81,15 @@ impl Signex {
         }
     }
 
-    /// Autoplace the fields of the parts `ids` on the sheet the edit acts on:
-    /// the commit the key and the operand form share. `Ok(false)` when no
-    /// field moved.
+    /// Autoplace the fields of the parts `ids` on the sheet the edit acts on.
+    /// `Ok(false)` when no field moved.
     pub(crate) fn autoplace_fields_of(&mut self, ids: Vec<Uuid>) -> Result<bool, String> {
-        if self.document_state.edit_engine().is_none() {
-            return Err("no schematic is open".to_string());
-        }
-        if let Some(reason) = self.refuse_if_active_read_only() {
-            return Err(reason);
-        }
-        let command = signex_engine::Command::AutoplaceFields { symbol_ids: ids };
-        match self.apply_engine_command_reporting(command, false, true) {
-            (Applied::Changed, _) => Ok(true),
-            (Applied::Unchanged, _) => Ok(false),
-            (Applied::Failed, reason) => {
-                Err(reason.unwrap_or_else(|| "nothing was changed".to_string()))
-            }
-        }
+        let planned = Planned {
+            commands: vec![autoplace_command(ids)],
+            kept: (),
+            step: None,
+        };
+        run_on_target(self, RunShown::ONE_EDIT_OVERLAY_KEPT, |_| Ok(planned))
+            .map(|landed| landed.changed)
     }
 }

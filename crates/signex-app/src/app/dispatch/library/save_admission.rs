@@ -1,18 +1,23 @@
 //! Library writes on the save ledger and admission (#2326, write-ledger.md,
 //! Stage D): a write of a library inside an open project is admitted for the
 //! subject that asked, counted as saving, and takes the library's order slot
-//! while it writes. Its library's adapter still does the IO, in its write
-//! order. A library outside every open project keeps only that order.
+//! while it writes. A library outside every open project keeps only its own
+//! write order. The permit carries the way to the open library: the worker
+//! asks the library store under the claim's stamp, or under a library's own
+//! where there is no claim.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::Arc;
 
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
-use signex_io::OriginClass;
+use signex_io::{OriginClass, StoreKey};
 
 use crate::app::Signex;
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::handlers::document_files::UnboundSave;
 use crate::app::root_binding::folder_key;
+use crate::app::state::scope::rebase_under;
+use crate::library::access::LibraryAsker;
 use crate::library::writes::WritePermit;
 
 /// The catalog row a library write is admitted as.
@@ -84,7 +89,13 @@ fn admit_library_write(
     let docs = &app.document_state;
     let claim =
         (docs.project_owning(library_path)).map(|_| docs.document_saves.claim(library_path, stamp));
-    Ok(WritePermit { asked_by, claim })
+    let asker = LibraryAsker::new(&docs.admission, &docs.projects, asked_by.clone());
+    let library = (app.library).access_to_write(library_path, &asker, claim.as_ref());
+    Ok(WritePermit {
+        asked_by,
+        claim,
+        library: library.map(Arc::new),
+    })
 }
 
 fn permit_library_write(app: &mut Signex, library_path: &Path) -> Result<WritePermit, String> {
@@ -102,11 +113,62 @@ fn permit_library_write(app: &mut Signex, library_path: &Path) -> Result<WritePe
     Err(format!("{error:#}"))
 }
 
+/// Why a file is not let into its project's folder.
+pub(super) enum NotLetIn {
+    /// The folder's bind has not come back yet.
+    Binding,
+    NoKey,
+    Unbound(UnboundSave),
+    Refused(NotAdmitted),
+}
+
+impl NotLetIn {
+    /// The reason alone, for a job on a file that is already saved.
+    pub(super) fn reason(&self) -> String {
+        match self {
+            Self::Binding => {
+                "its project folder is still being bound, try again in a moment".to_owned()
+            }
+            Self::NoKey => "it cannot be named as a store key".to_owned(),
+            Self::Unbound(unbound) => format!(
+                "its project folder {} is not bound for writing ({})",
+                unbound.folder.display(),
+                unbound.why()
+            ),
+            Self::Refused(refused) => refused.to_string(),
+        }
+    }
+
+    /// What a refused save of the file at `path` says.
+    fn of_save(self, path: &Path) -> anyhow::Error {
+        let path = path.display();
+        match self {
+            Self::Binding => anyhow::anyhow!(
+                "{path} was not saved: its project folder is still being bound. Save again in a moment."
+            ),
+            Self::NoKey => anyhow::anyhow!("{path} cannot be named as a store key"),
+            Self::Unbound(unbound) => unbound.into(),
+            Self::Refused(refused) => {
+                anyhow::anyhow!("{path} was not saved: it was not admitted: {refused}")
+            }
+        }
+    }
+}
+
 fn admit_into_project_folder(
     app: &Signex,
     path: &Path,
     asked_by: &Subject,
 ) -> anyhow::Result<Option<Admitted>> {
+    let_into_project_folder(app, path, asked_by).map_err(|refused| refused.of_save(path))
+}
+
+/// [`Signex::admit_into_project_folder`], with the refusal in its parts.
+pub(super) fn let_into_project_folder(
+    app: &Signex,
+    path: &Path,
+    asked_by: &Subject,
+) -> Result<Option<Admitted>, NotLetIn> {
     // A shell without ports admits nothing, as for every save.
     if app.effect_ports.is_none() {
         return Ok(None);
@@ -116,13 +178,9 @@ fn admit_into_project_folder(
     };
     let id = project.id;
     if app.agent.journal_binds_running.contains(&id) {
-        anyhow::bail!(
-            "{} was not saved: its project folder is still being bound. Save again in a moment.",
-            path.display()
-        );
+        return Err(NotLetIn::Binding);
     }
-    let key = folder_key(&spelled_below(project.dir(), path))
-        .ok_or_else(|| anyhow::anyhow!("{} cannot be named as a store key", path.display()))?;
+    let key = key_in_project(project.dir(), path).ok_or(NotLetIn::NoKey)?;
     let admission = &app.document_state.admission;
     let admitted = admission.admit(
         asked_by,
@@ -140,23 +198,21 @@ fn admit_into_project_folder(
         {
             Ok(Some(admitted))
         }
-        Ok(_) | Err(NotAdmitted::Scope(ScopeRefusal::RootNotBound(_))) => Err(UnboundSave {
-            project: Some(id),
-            sheet: path.to_path_buf(),
-            folder: project.dir().to_path_buf(),
-            reason: admission.project_refusal(id).cloned(),
+        Ok(_) | Err(NotAdmitted::Scope(ScopeRefusal::RootNotBound(_))) => {
+            Err(NotLetIn::Unbound(UnboundSave {
+                project: Some(id),
+                sheet: path.to_path_buf(),
+                folder: project.dir().to_path_buf(),
+                reason: admission.project_refusal(id).cloned(),
+            }))
         }
-        .into()),
-        Err(refused) => Err(anyhow::anyhow!(
-            "{} was not saved: it was not admitted: {refused}",
-            path.display()
-        )),
+        Err(refused) => Err(NotLetIn::Refused(refused)),
     }
 }
 
-/// `path`, which lies under `dir`, with `dir` spelled as given: a library
-/// opened under another case is still in the bound folder.
-fn spelled_below(dir: &Path, path: &Path) -> PathBuf {
-    let below = path.components().skip(dir.components().count());
-    dir.components().chain(below).collect()
+/// The key a file at `path`, which `project_owning` found in the open project
+/// of `dir`, is admitted under. `dir` is spelled as given: a library opened
+/// under another case, or through a `..`, is still in the bound folder.
+pub(crate) fn key_in_project(dir: &Path, path: &Path) -> Option<StoreKey> {
+    folder_key(&rebase_under(path, dir, dir))
 }

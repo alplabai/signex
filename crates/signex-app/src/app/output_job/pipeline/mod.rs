@@ -5,13 +5,14 @@
 //! Nothing is written unless every output builds. The run's state is the
 //! flow the tab shows (`view/flow.rs`). Rules: docs/OUTPUT_JOBS.md, "Runs".
 
-mod clear_disk;
 mod closing;
-mod disk;
 mod finish;
 mod package;
+#[cfg(test)]
+mod package_run_tests;
+mod package_steps;
 mod package_work;
-mod sink_disk;
+mod refusals;
 mod stages;
 mod start;
 #[cfg(test)]
@@ -30,6 +31,7 @@ use signex_i18n::Translatable;
 use signex_types::output_job::{OnErrors, OnWarnings, OutputGroup, OutputKind, RunTrigger};
 
 pub use package::Packaged;
+pub use package_steps::PackageStep;
 pub use signex_types::output_job::ValidateOutcome;
 pub use start::StartRun;
 #[cfg(test)]
@@ -137,6 +139,9 @@ pub struct JobRun {
     pub seconds: u32,
     pub report: JobReport,
     pub stopped: Option<Stopped>,
+    /// The store's answer to the package was lost, so what was written is
+    /// not known and the run never says it wrote nothing.
+    pub is_package_unknown: bool,
     /// The files the Gerber Viewer reads, relative to the folder written.
     pub viewable: Vec<String>,
     pub(crate) layout: Layout,
@@ -146,9 +151,9 @@ pub struct JobRun {
     pub(crate) checks_job: Option<ChecksJob>,
     pub(crate) asked_by: Subject,
     pub(crate) waiting: Option<WaitingCommand>,
-    /// The package's admission, taken when the project closed before the
-    /// run came to package (`closing.rs`).
-    pub(crate) admitted_at_close: Option<Result<PackageWork, Translatable>>,
+    /// The package's admission: made when the run comes to package, or when
+    /// its project closes before that (`closing.rs`).
+    pub(crate) package_work: Option<Result<PackageWork, Translatable>>,
 }
 
 impl JobRun {
@@ -257,6 +262,8 @@ pub enum RunMsg {
         node: usize,
         result: Arc<Result<Built, String>>,
     },
+    /// A step of the package came back (`package_steps.rs`).
+    PackageStep { run: u64, step: Arc<PackageStep> },
     /// Every file was written, or why none was.
     Packaged {
         run: u64,
@@ -295,6 +302,7 @@ fn dispatch_job_run_message(app: &mut Signex, msg: RunMsg) -> Task<Message> {
         RunMsg::OutputBuilt { run, node, result } => {
             app.job_output_built(run, node, Arc::unwrap_or_clone(result))
         }
+        RunMsg::PackageStep { run, step } => app.package_step(run, Arc::unwrap_or_clone(step)),
         RunMsg::Packaged { run, result } => app.job_run_packaged(run, Arc::unwrap_or_clone(result)),
         RunMsg::CloseFlushed { project } => app.close_flushed(project),
         RunMsg::Recorded { job, result } => {

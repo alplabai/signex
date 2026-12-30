@@ -106,6 +106,8 @@ fn net_parameters(at: Point, show: bool) -> SchDirective {
         },
         show_on_flag: show,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     }
 }
 

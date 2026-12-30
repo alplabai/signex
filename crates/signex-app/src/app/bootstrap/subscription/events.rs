@@ -142,10 +142,12 @@ fn subscription(app: &Signex) -> Subscription<Message> {
     let row_lock_tick =
         crate::library::edit_locks::tick::subscription(&app.library).map(Message::Library);
 
-    // Opt-in autosave timer (#104); empty while the preference is off.
+    // Opt-in autosave timer (#104); empty while the preference is off. Its
+    // interval is the core's (#4202).
     let autosave_tick = crate::autosave::subscription(
         app.ui_state.autosave_enabled,
         app.document_state.autosave.has_owed_moves(),
+        &app.document_state.settings,
     )
     .map(Message::Autosave);
 

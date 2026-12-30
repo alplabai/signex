@@ -750,7 +750,7 @@ fn copy_script(app: &mut Signex) -> Task<Message> {
 fn copy_with_flash(app: &mut Signex, copied: String, target: CopyTarget) -> Task<Message> {
     let flash = app.ui_state.command_log.start_flash(target);
     Task::batch([
-        iced::clipboard::write(copied).discard(),
+        crate::io_ports::copy_text(copied),
         Task::perform(crate::io_ports::sleep(COPIED_FOR), move |()| {
             panel_message(CommandLogMsg::CopiedFlashEnded(flash))
         }),
@@ -881,12 +881,10 @@ fn write_command_log(
     let path = path.into_path();
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || match file.write(text.as_bytes()) {
+            match file.write(text.into_bytes()).await {
                 Ok(()) => Ok(path),
                 Err(why) => Err(format!("{}: {why}", path.display())),
-            })
-            .await
-            .unwrap_or_else(|error| Err(error.to_string()))
+            }
         },
         |result| panel_message(CommandLogMsg::Saved(result)),
     )

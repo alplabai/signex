@@ -543,6 +543,7 @@ fn colours_are_written_linear() {
             ..colors()
         },
         include_vias: true,
+        edge_gaps: &pcb_geom::EdgeGaps::none(),
     });
     let glb = all_fitted(&scene);
     let factor = |primitive: &Value| -> Vec<f64> {

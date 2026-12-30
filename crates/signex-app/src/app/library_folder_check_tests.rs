@@ -4,13 +4,14 @@
 
 use std::path::Path;
 
+use futures::executor::block_on;
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, FolderListOutcome,
-    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
+    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
 };
 
 use super::command::CommandArgs;
-use super::folder_export::{FolderFile, FolderTarget};
+use super::folder_export::{FolderFile, FolderRefusal, FolderTarget};
 use super::picked_file_tests::window_app;
 use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::{app_workspace, bind_projects};
@@ -24,9 +25,14 @@ fn made(name: &str) -> FolderFile {
     }
 }
 
+/// Write the one file `b.gbr` into `target`.
+pub(super) fn write_b(target: FolderTarget) -> Result<(), FolderRefusal> {
+    block_on(target.write(vec![made("b.gbr")]))
+}
+
 /// `folder` as a person's pick and as a command's folder outside every
 /// open project.
-fn both_targets(app: &Signex, folder: &Path) -> [FolderTarget; 2] {
+pub(super) fn both_targets(app: &Signex, folder: &Path) -> [FolderTarget; 2] {
     [
         app.admit_picked_folder(FolderPick::for_test(folder)),
         FolderTarget::outside_projects(folder),
@@ -34,7 +40,7 @@ fn both_targets(app: &Signex, folder: &Path) -> [FolderTarget; 2] {
 }
 
 /// A library's own folder, `Strobe/` holding `Strobe.snxlib`, below `dir`.
-fn library_folder(dir: &Path) -> std::path::PathBuf {
+pub(super) fn library_folder(dir: &Path) -> std::path::PathBuf {
     let folder = dir.join("Strobe");
     std::fs::create_dir_all(&folder).expect("the library folder");
     std::fs::write(folder.join("Strobe.snxlib"), b"library").expect("the library");
@@ -43,12 +49,18 @@ fn library_folder(dir: &Path) -> std::path::PathBuf {
 
 /// `why` is #4287's refusal of a place of the library `library`, not the
 /// refusal of a folder that could not be listed.
-fn refused_as_library(why: &str, library: &str) {
+pub(super) fn refused_as_library(why: &str, library: &str) {
     let isolate = |c: &char| matches!(u32::from(*c), 0x2068 | 0x2069);
     let plain: String = why.chars().filter(|c| !isolate(c)).collect();
     let said = format!("is a place of the library {library} (");
     assert!(plain.contains(&said), "{why}");
     assert!(!why.contains("could not be checked"), "{why}");
+}
+
+/// A command waiting to export Fabrication Outputs in `app`.
+pub(super) fn fab_command(app: &mut Signex) -> crate::app::agent::WaitingCommand {
+    let command = AppCommandId::new("fabrication_outputs").expect("a catalog id");
+    app.wait_for_command(&command, &CommandArgs::default())
 }
 
 /// A folder holding `Strobe.snxlib` is refused for a pick and for the
@@ -59,7 +71,7 @@ fn a_library_folder_is_refused_with_nothing_written() {
     let folder = library_folder(dir.path());
     let app = window_app();
     for (at, target) in both_targets(&app, &folder).into_iter().enumerate() {
-        let refused = target.write(vec![made("b.gbr")]).expect_err("refused");
+        let refused = write_b(target).expect_err("refused");
 
         assert_eq!(refused.landed, 0, "target {at}");
         refused_as_library(&refused.why, "Strobe");
@@ -80,8 +92,7 @@ fn a_library_folder_named_through_dot_dot_is_refused() {
     std::fs::create_dir(folder.join("symbols")).expect("a kind folder");
     let named = folder.join("symbols").join("..");
 
-    let target = FolderTarget::outside_projects(&named);
-    let refused = target.write(vec![made("b.gbr")]).expect_err("refused");
+    let refused = write_b(FolderTarget::outside_projects(&named)).expect_err("refused");
 
     assert_eq!(refused.landed, 0);
     refused_as_library(&refused.why, "Strobe");
@@ -101,7 +112,7 @@ fn a_folder_holding_a_library_file_of_another_name_takes_the_export() {
         std::fs::write(out.join("Foo.snxlib"), b"library").expect("a library file");
         let target = both_targets(&app, &out).into_iter().nth(at);
 
-        let written = target.expect("a target").write(vec![made("b.gbr")]);
+        let written = write_b(target.expect("a target"));
 
         assert_eq!(written, Ok(()), "target {at}");
         assert!(out.join("b.gbr").is_file(), "target {at}");
@@ -119,15 +130,15 @@ fn a_plain_folder_takes_the_export() {
         std::fs::create_dir(dir.path().join("old.snxlib")).expect("a folder");
         let target = both_targets(&app, dir.path()).into_iter().nth(at);
 
-        let written = target.expect("a target").write(vec![made("b.gbr")]);
+        let written = write_b(target.expect("a target"));
 
         assert_eq!(written, Ok(()), "target {at}");
         assert!(dir.path().join("b.gbr").is_file(), "target {at}");
     }
 }
 
-/// A folder that is not there is made and takes the export: its listing
-/// says `NotFound`, which no library is in.
+/// A folder that is not there is made and takes the export: its deepest
+/// part that is there is no library's place.
 #[test]
 fn a_missing_folder_is_made_and_takes_the_export() {
     let app = window_app();
@@ -136,7 +147,7 @@ fn a_missing_folder_is_made_and_takes_the_export() {
         let out = dir.path().join("fab/out");
         let target = both_targets(&app, &out).into_iter().nth(at);
 
-        let written = target.expect("a target").write(vec![made("b.gbr")]);
+        let written = write_b(target.expect("a target"));
 
         assert_eq!(written, Ok(()), "target {at}");
         assert!(out.join("b.gbr").is_file(), "target {at}");
@@ -152,7 +163,7 @@ impl ArtifactSink for UnlistableSink {
         reply.send(Err(Failure::Io("not reached".into())));
     }
 
-    fn write_picked(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+    fn write_picked(&self, _: &EffectScope, _: PickedFileWrite, reply: Reply<ArtifactOutcome>) {
         reply.send(Err(Failure::Io("not reached".into())));
     }
 
@@ -198,7 +209,7 @@ fn a_folder_that_cannot_be_listed_is_refused() {
     app.configure_ports(ports).expect("every port is there");
 
     let target = app.admit_picked_folder(FolderPick::for_test(dir.path()));
-    let refused = target.write(vec![made("b.gbr")]).expect_err("refused");
+    let refused = write_b(target).expect_err("refused");
 
     assert_eq!(refused.landed, 0);
     assert!(
@@ -222,12 +233,11 @@ fn a_project_folder_holding_an_unlisted_library_is_refused() {
         Ok(()),
         "no list knows it"
     );
-    let command = AppCommandId::new("fabrication_outputs").expect("a catalog id");
-    let waiting = app.wait_for_command(&command, &CommandArgs::default());
+    let waiting = fab_command(&mut app);
     let target = app.admit_command_folder(&waiting, folder.clone(), None);
     assert!(matches!(target, FolderTarget::Project { .. }));
 
-    let refused = target.write(vec![made("b.gbr")]).expect_err("refused");
+    let refused = write_b(target).expect_err("refused");
 
     assert_eq!(refused.landed, 0);
     refused_as_library(&refused.why, "Strobe");
@@ -245,12 +255,11 @@ fn an_open_projects_folder_holding_its_named_library_takes_the_export() {
     let mut app = app_workspace(&amp.to_string_lossy(), &[]);
     bind_projects(&mut app);
     std::fs::write(amp.join("Amp.snxlib"), b"library").expect("the library");
-    let command = AppCommandId::new("fabrication_outputs").expect("a catalog id");
-    let waiting = app.wait_for_command(&command, &CommandArgs::default());
+    let waiting = fab_command(&mut app);
     let target = app.admit_command_folder(&waiting, amp.clone(), None);
     assert!(matches!(target, FolderTarget::Project { .. }));
 
-    assert_eq!(target.write(vec![made("b.gbr")]), Ok(()));
+    assert_eq!(write_b(target), Ok(()));
     assert!(amp.join("b.gbr").is_file());
 }
 
@@ -266,7 +275,7 @@ impl ArtifactSink for ListsNothing {
     fn write_picked(
         &self,
         scope: &EffectScope,
-        write: ArtifactWrite,
+        write: PickedFileWrite,
         reply: Reply<ArtifactOutcome>,
     ) {
         self.0.write_picked(scope, write, reply);
@@ -312,13 +321,12 @@ fn a_store_that_does_not_list_folders_refuses_the_export() {
         let target = match at {
             0 => app.admit_picked_folder(FolderPick::for_test(dir.path())),
             _ => {
-                let command = AppCommandId::new("fabrication_outputs").expect("a catalog id");
-                let waiting = app.wait_for_command(&command, &CommandArgs::default());
+                let waiting = fab_command(&mut app);
                 app.admit_command_folder(&waiting, dir.path().to_path_buf(), None)
             }
         };
 
-        let refused = target.write(vec![made("b.gbr")]).expect_err("refused");
+        let refused = write_b(target).expect_err("refused");
 
         assert_eq!(refused.landed, 0, "target {at}");
         assert!(
@@ -349,9 +357,7 @@ fn a_folder_named_through_a_link_and_dot_dot_is_judged_where_it_lies() {
     std::os::unix::fs::symlink(libs.join("Y/symbols"), dir.path().join("p/ln")).expect("a link");
     let named = dir.path().join("p/ln/..");
 
-    let refused = (FolderTarget::outside_projects(&named))
-        .write(vec![made("b.gbr")])
-        .expect_err("refused");
+    let refused = write_b(FolderTarget::outside_projects(&named)).expect_err("refused");
 
     assert_eq!(refused.landed, 0);
     refused_as_library(&refused.why, "Y");
@@ -369,7 +375,7 @@ fn a_picked_link_to_a_library_folder_is_refused() {
     std::os::unix::fs::symlink(&library, &out).expect("a link");
 
     let target = window_app().admit_picked_folder(FolderPick::for_test(&out));
-    let refused = target.write(vec![made("b.gbr")]).expect_err("refused");
+    let refused = write_b(target).expect_err("refused");
 
     refused_as_library(&refused.why, "Strobe");
     assert!(!library.join("b.gbr").exists(), "nothing written");
@@ -397,7 +403,7 @@ fn an_open_project_folder_named_through_a_link_keeps_its_exemption() {
 
     let target = app.admit_picked_folder(FolderPick::for_test(&alias));
 
-    assert_eq!(target.write(vec![made("b.gbr")]), Ok(()));
+    assert_eq!(write_b(target), Ok(()));
     assert!(amp.join("b.gbr").is_file());
 }
 
@@ -421,15 +427,14 @@ fn a_project_folder_spelled_through_a_link_into_a_library_is_refused() {
         .expect("a name");
     std::fs::write(amp.join(project_file), b"{}").expect("the project file");
     let named = amp.join("ln").join("..");
-    let command = AppCommandId::new("fabrication_outputs").expect("a catalog id");
-    let waiting = app.wait_for_command(&command, &CommandArgs::default());
+    let waiting = fab_command(&mut app);
     let target = app.admit_command_folder(&waiting, named, None);
     assert!(
         matches!(target, FolderTarget::Outside(_)),
         "`..` goes outside"
     );
 
-    let refused = target.write(vec![made("b.gbr")]).expect_err("refused");
+    let refused = write_b(target).expect_err("refused");
 
     refused_as_library(&refused.why, "Y");
     assert!(!libs.join("Y/b.gbr").exists(), "nothing written");
@@ -452,9 +457,7 @@ fn a_missing_folder_named_with_dot_dot_is_refused() {
     std::os::unix::fs::symlink(libs.join("Y/symbols"), p.join("ln2")).expect("a link");
     let named = p.join("missing").join("..").join("ln2").join("..");
 
-    let refused = (FolderTarget::outside_projects(&named))
-        .write(vec![made("b.gbr")])
-        .expect_err("refused");
+    let refused = write_b(FolderTarget::outside_projects(&named)).expect_err("refused");
 
     assert_eq!(refused.landed, 0);
     assert!(
@@ -475,7 +478,7 @@ fn a_new_folder_named_past_an_existing_dot_dot_is_written() {
     std::fs::create_dir(dir.path().join("scripts")).expect("a folder");
     let named = dir.path().join("scripts").join("..").join("newdir");
 
-    let written = (FolderTarget::outside_projects(&named)).write(vec![made("b.gbr")]);
+    let written = write_b(FolderTarget::outside_projects(&named));
 
     assert_eq!(written, Ok(()));
     assert!(dir.path().join("newdir/b.gbr").is_file());
@@ -489,7 +492,7 @@ fn several_new_folders_past_an_existing_part_are_written() {
     std::fs::create_dir(dir.path().join("scripts")).expect("a folder");
     let named = dir.path().join("scripts/../out/a/b");
 
-    let written = (FolderTarget::outside_projects(&named)).write(vec![made("b.gbr")]);
+    let written = write_b(FolderTarget::outside_projects(&named));
 
     assert_eq!(written, Ok(()));
     assert!(dir.path().join("out/a/b/b.gbr").is_file());
@@ -511,9 +514,7 @@ fn a_dot_dot_below_a_folder_still_to_be_made_is_refused() {
     std::os::unix::fs::symlink(libs.join("Y/symbols"), p.join("ln2")).expect("a link");
     let named = p.join("ln2").join("..").join("missing").join("..");
 
-    let refused = (FolderTarget::outside_projects(&named))
-        .write(vec![made("b.gbr")])
-        .expect_err("refused");
+    let refused = write_b(FolderTarget::outside_projects(&named)).expect_err("refused");
 
     assert_eq!(refused.landed, 0);
     assert!(

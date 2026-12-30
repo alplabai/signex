@@ -12,7 +12,8 @@ pub use signex_commands::catalog::{
     CommandFlags, CommandGroup, CommandMetadata, HeadlessUse, IDS_TAKE_DESIGNATORS,
     IDS_TAKE_ITEM_REFS, NETWORK_READ_GRANT, Operand, OperandKind, PathKey, PathShape,
     all_command_ids, command_menu_message, fallback_label, ids_take_designators,
-    ids_take_item_refs, metadata_for, metadata_for_str, offered_in,
+    ids_take_item_refs, ids_take_part_texts, metadata_for, metadata_for_str,
+    names_its_objects_or_none, offered_in,
 };
 
 #[cfg(test)]
@@ -26,16 +27,14 @@ mod operand_convention;
 /// The text of a catalog row in a message language. The catalog itself is
 /// UI-free (`signex-commands`); every caller that renders a row imports this.
 pub trait CatalogTextExt {
-    /// Why a headless caller is refused this command: `Some` for a command
-    /// that only works in a window, with the one wording every headless
-    /// surface reports (#2170).
+    /// [`CommandMetadata::window_only_refusal`].
     fn headless_refusal(&self) -> Option<String>;
 
     /// The descriptive label in the message language.
     fn label_in(&self, i18n: &I18n) -> String;
 
-    /// The descriptive label in en-US, for the CLI catalog and other
-    /// surfaces that are English by contract.
+    /// The descriptive label in en-US, for surfaces that are English by
+    /// contract.
     fn label_en_us(&self) -> String;
 
     /// The label a menu surface should display: the terse `menu_label`
@@ -45,8 +44,7 @@ pub trait CatalogTextExt {
 
 impl CatalogTextExt for CommandMetadata {
     fn headless_refusal(&self) -> Option<String> {
-        (self.headless_use() == Some(HeadlessUse::WindowOnly))
-            .then(|| format!("`{}` only works in a window", self.id))
+        self.window_only_refusal()
     }
 
     fn label_in(&self, i18n: &I18n) -> String {
@@ -80,46 +78,21 @@ pub fn category_title(i18n: &I18n, category: &str) -> String {
     }
 }
 
-/// The "did you mean" tail for an id the catalog does not have (ADR-0006
-/// slice 7): `; did you mean `a`, `b` or `c`?` with the closest catalog ids,
-/// or nothing when none is close. English, like the agent reply and the log
-/// line it ends.
-pub(crate) fn did_you_mean(unknown: &str) -> String {
-    let close: Vec<String> = signex_commands::catalog::closest_command_ids(unknown)
-        .iter()
-        .map(|id| format!("`{id}`"))
-        .collect();
-    match close.as_slice() {
-        [] => String::new(),
-        [one] => format!("; did you mean {one}?"),
-        [rest @ .., last] => format!("; did you mean {} or {last}?", rest.join(", ")),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn an_unknown_id_is_answered_with_its_closest_catalog_ids() {
-        assert_eq!(did_you_mean("redo_"), "; did you mean `redo`?");
-        assert_eq!(did_you_mean("redo"), "; did you mean `redo` or `undo`?");
-        assert_eq!(did_you_mean("zzzzzzzzzzzzzzzz"), "");
-        let tail = did_you_mean("plce_wire");
-        assert!(tail.starts_with("; did you mean `place_wire`"), "{tail}");
-    }
-
-    /// #2170: a new row with no headless decision fails here. Decide it: set
-    /// `GUI_ONLY` (window UI only), or give it an effect (a mutating flag,
-    /// operands, or `RUNS_HEADLESS`).
+    /// #2170: a new row with no headless decision fails here. Decide it: list
+    /// it in `signex_commands::catalog::window_only` (window UI only), or give
+    /// it an effect (a mutating flag, operands, or `RUNS_HEADLESS`).
     #[test]
     fn every_command_is_classified_for_headless_use() {
         let mut window_only = 0;
         for metadata in all_metadata() {
-            let flags = metadata.flags;
+            let needs_a_window = metadata.is_gui_only() || metadata.is_shown_in_a_window();
             assert!(
-                !(flags.gui_only && flags.runs_headless),
-                "`{}` is both gui_only and runs_headless",
+                !(needs_a_window && metadata.flags.runs_headless),
+                "`{}` both needs a window and is runs_headless",
                 metadata.id
             );
             match metadata.headless_use() {
@@ -129,8 +102,8 @@ mod tests {
             }
             assert_eq!(
                 metadata.headless_refusal().is_some(),
-                flags.gui_only,
-                "`{}`: the refusal follows gui_only",
+                needs_a_window,
+                "`{}`: the refusal follows what needs a window",
                 metadata.id
             );
         }

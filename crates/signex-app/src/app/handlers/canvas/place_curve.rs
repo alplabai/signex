@@ -6,10 +6,14 @@
 //! gestures agree.
 
 use signex_i18n::{MessageId, ids};
-use signex_types::schematic::{CurveShape, CurveTool, FillType, Point, SchCurve, SchDrawing};
+use signex_types::schematic::{CurveTool, Point};
 
 use super::super::super::*;
 use super::pre_placement_shape;
+use crate::app::command::RunShown;
+use crate::app::engine_ids::next_app_id;
+use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::state::commands::curves::curve_command;
 
 /// The curve tool a schematic `tool` arms; `None` for every other tool.
 pub(crate) fn curve_tool_of(tool: Tool) -> Option<CurveTool> {
@@ -58,17 +62,6 @@ impl Signex {
     fn drop_curve_of_another_window(&mut self) {
         drop_curve_of_another_window(self)
     }
-
-    /// Place `shape` as one drawing and one undo step: the id it got, or
-    /// `None` when nothing was placed. An open arc takes no fill.
-    pub(crate) fn place_curve_at(
-        &mut self,
-        shape: CurveShape,
-        width: f64,
-        fill: FillType,
-    ) -> Option<uuid::Uuid> {
-        place_curve_at(self, shape, width, fill)
-    }
 }
 
 fn curve_tool_point(app: &mut Signex, tool: CurveTool, p: Point) {
@@ -88,7 +81,8 @@ fn curve_tool_point(app: &mut Signex, tool: CurveTool, p: Point) {
     // A shape with no visible size is not placed; the tool starts over.
     if let Some(shape) = tool.placed(&clicked) {
         let (width, fill) = pre_placement_shape(&app.document_state, &app.document_view);
-        app.place_curve_at(shape, width, fill);
+        let place = curve_command(next_app_id(), shape, width, fill);
+        row_edit(app, RunShown::PLACED, vec![place]);
     }
     app.sync_annotation_draft();
 }
@@ -105,25 +99,4 @@ fn drop_curve_of_another_window(app: &mut Signex) {
         slot.annotation_draft = None;
         slot.clear_overlay_cache();
     }
-}
-
-fn place_curve_at(
-    app: &mut Signex,
-    shape: CurveShape,
-    width: f64,
-    fill: FillType,
-) -> Option<uuid::Uuid> {
-    let mut curve = SchCurve::new(uuid::Uuid::now_v7(), shape, width);
-    if shape.is_closed() {
-        curve.fill = fill;
-    }
-    let id = curve.uuid;
-    app.apply_engine_command(
-        signex_engine::Command::PlaceSchDrawing {
-            drawing: SchDrawing::Curve(curve),
-        },
-        false,
-        false,
-    )
-    .then_some(id)
 }

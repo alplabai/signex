@@ -772,6 +772,8 @@ mod tests {
         assert!(!refused(LibraryMessage::BrowserCommitPendingDone {
             library_path: "/w/a.snxlib".into(),
             result: Err("x".into()),
+            commits: None,
+            at: None,
         }));
     }
 
@@ -782,9 +784,10 @@ mod tests {
             app.library_background_write_running(std::path::Path::new(path), CaseFold::PRESERVE)
         };
         assert!(!running(&app, "/w/a.snxlib"));
+        let asked_by = app.command_subject();
         app.library
             .stock_copies_in_flight
-            .insert("/stock/r.snxsym".into());
+            .insert("/stock/r.snxsym".into(), asked_by);
         assert!(running(&app, "/w/a.snxlib"));
         assert!(!running(&app, "/w/a.snxsch"));
     }

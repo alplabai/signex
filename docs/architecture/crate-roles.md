@@ -104,9 +104,9 @@ rule 8 has its controls in `scripts/test_check_io_census.sh`.
 | Role | Crates |
 |---|---|
 | `domain` | pcb-geom, signex-3d-model-importer, signex-bake, signex-bom, signex-commands, signex-drc, signex-drc-dsl, signex-engine, signex-erc, signex-erc-dsl, signex-expr, signex-gerber, signex-history, signex-i18n-ids, signex-io, signex-library, signex-mcad, signex-net, signex-notebook, signex-output, signex-req, signex-sketch, signex-types, signex-vcs, signex-wavedrom |
-| `adapter` | signex-io-fs, signex-io-native |
+| `adapter` | signex-io-fs, signex-io-memory, signex-io-native |
 | `io-block` | signex-io-platform-fs |
-| `app` | signex-app, signex-batch, signex-cli, chrome-catalog; signex-cell-worker (outside the root workspace, so no gate reads it) |
+| `app` | signex-app, signex-batch, signex-cli, signex-textconv, chrome-catalog; signex-cell-worker (outside the root workspace, so no gate reads it) |
 | `mixed` | signex-cell-runtime, signex-gfx, signex-i18n, signex-library-server, signex-renderer, signex-widgets |
 
 ## Next steps (#3531)

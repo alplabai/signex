@@ -229,6 +229,66 @@ fn profiles_and_their_triggers_are_set_by_command() {
     assert_eq!(content.default_profile.as_deref(), Some("Release"));
 }
 
+/// A bad value is named before a path that is no job file, and the refusal
+/// then names no job.
+#[test]
+fn a_bad_value_is_refused_before_the_path_is_judged() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let sheet = dir.path().join("main.snxsch");
+    for (id, operands, word) in [
+        ("add_job_output", vec!["kind=photo"], "`kind` is one of"),
+        ("set_job_output", vec!["name=PDF", "dpi=5000"], "`dpi` is"),
+        (
+            "set_job_profile",
+            vec!["profile=Release", "on_errors=maybe"],
+            "`on_errors` is one of",
+        ),
+        (
+            "set_job_triggers",
+            vec!["profile=Release", "wait=soon"],
+            "`wait` is",
+        ),
+    ] {
+        let said = refusal(&run(&mut app, id, &sheet, &operands));
+        assert!(said.contains(word), "{id}: {said}");
+        assert!(!said.contains("main.snxsch"), "{id}: {said}");
+    }
+    // A value read against the job is judged after the path.
+    let said = refusal(&run(
+        &mut app,
+        "set_job_gerber_units",
+        &sheet,
+        &["name=Gerber", "units=mil"],
+    ));
+    assert!(said.contains("not an Export Job"), "{said}");
+}
+
+/// An edit refused halfway leaves the draft as it was, and not unsaved.
+#[test]
+fn a_refused_edit_leaves_the_open_draft_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &profile_job());
+    answered(run(&mut app, "open_output_job", &job, &[]));
+    let before = app.document_state.output_jobs[&job].clone();
+
+    let outcome = run(
+        &mut app,
+        "set_job_profile",
+        &job,
+        &["profile=New", "outputs=Nope"],
+    );
+
+    let said = refusal(&outcome);
+    assert!(
+        said.contains("the job has no output named \"Nope\""),
+        "{said}"
+    );
+    assert_eq!(app.document_state.output_jobs[&job], before);
+    assert!(!app.document_state.is_document_dirty(&job));
+}
+
 /// A job open in a tab is edited as its draft: the answer says unsaved,
 /// the file is untouched, and `read_output_job` reads the draft.
 #[test]

@@ -46,7 +46,7 @@ impl BuiltinClearance {
     pub(crate) fn of(board: &PcbBoard, classes: &[NetClass]) -> Option<Self> {
         let rules = signex_drc::DrcRules::for_board(board, &[]).ok()?;
         Some(Self::with_base(
-            crate::app::rules_tab::json::mm(rules.clearance),
+            crate::app::state::queries::rules::mm(rules.clearance),
             classes,
         ))
     }

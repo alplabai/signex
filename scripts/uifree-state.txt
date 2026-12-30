@@ -69,12 +69,17 @@ struct crates/signex-app/src/library/state/preview_history.rs RowHistory
 # answers rest on. ContentHash lives in signex-io, a DOMAIN crate (IO-1, #3655).
 struct crates/signex-app/src/app/core/dirty_documents.rs DirtyDocuments
 enum crates/signex-app/src/persist/disk_baseline.rs DiskDrift
-struct crates/signex-app/src/app/handlers/document_files/disk_poll.rs DiskPoll
+struct crates/signex-app/src/app/state/disk_watch.rs DiskPoll
 # Histories: project rules and undo groups. The project General history is
 # DocumentState::general_history (#2975); ProjectTabState is GUI-only since.
 struct crates/signex-app/src/app/core/rules_history.rs RulesHistory
 struct crates/signex-app/src/app/core/undo_groups.rs UndoGroupSheets
 enum crates/signex-app/src/app/core/undo_groups.rs UndoGroupKind
+# Settings (slice 4c, #3858 item 2): the values the core runs on, supplied by
+# the shell; held as DocumentState::settings. Every field of CoreSettings is
+# scanned, none is excluded: the Preferences drafts and the prefs.json read
+# stay with the shell and never become a field of it (ADR-0006 N11).
+struct crates/signex-app/src/app/core/settings.rs CoreSettings
 # Owed and in-flight work (ADR-0003 D1): the agent's owed refresh, its reads
 # and outcomes, git commits waiting to run, reads, path operations, case
 # probes and imports in flight, a parked Save All settle, recovery sidecars.
@@ -103,12 +108,12 @@ struct crates/signex-app/src/app/path_ops.rs PathOpId
 enum crates/signex-app/src/app/path_ops.rs PathOpKind
 struct crates/signex-app/src/app/core/dir_case.rs DirCases
 enum crates/signex-app/src/app/core/case_probe.rs CaseProbeOutcome
-struct crates/signex-app/src/app/contracts/state.rs SaveAllSettle
-enum crates/signex-app/src/app/contracts/state.rs SaveAllNext
-struct crates/signex-app/src/app/contracts/state.rs CaseVariants
-struct crates/signex-app/src/app/contracts/state.rs PinnedSpelling
+struct crates/signex-app/src/app/state/save_all.rs SaveAllSettle
+enum crates/signex-app/src/app/state/save_all.rs SaveAllNext
+struct crates/signex-app/src/app/state/save_all.rs CaseVariants
+struct crates/signex-app/src/app/state/save_all.rs PinnedSpelling
 struct crates/signex-app/src/app/state/sheet_refs.rs SheetRefs
-enum crates/signex-app/src/app/contracts/state.rs SaveAllWrite
+enum crates/signex-app/src/app/state/save_all.rs SaveAllWrite
 struct crates/signex-app/src/autosave/mod.rs AutosaveState
 struct crates/signex-app/src/autosave/mod.rs DocStamp
 struct crates/signex-app/src/autosave/mod.rs RecoveryOffer
@@ -136,6 +141,17 @@ struct crates/signex-app/src/app/state/mod.rs MovedProjectDir
 # result or saved file reads it (classification test step 3, H7).
 # `pending_profile_update` is an "Update from profile" confirmation waiting on
 # the person, so it stays out.
+# `default_rule_profile` (the profile a new project starts from, #4200) is
+# CoreSettings::default_rule_profile; the UiState line names it because its
+# name matches none of the globs, so a field of that name coming back on
+# UiState would otherwise be unscanned (ADR-0006 row 4, amended 2026-12-12).
+# The same line names the four 4c values that moved to CoreSettings (#4201):
+# `annotate_undo`, `cross_out_not_fitted`, `pcb_dimension_defaults` and
+# `paste_designators`. It keeps a glob that matches a field (`erc_*`): a
+# struct line whose globs match nothing reports MISSING. Not named, because
+# they stay in the shell: `move_keeps_wires` (every reader passes it as the
+# command's `keep_wires` operand) and `increment_step` (it only seeds the
+# Paste Array dialog and the next label or note text).
 struct crates/signex-app/src/app/core/check_runs.rs CheckRuns
 struct crates/signex-app/src/app/core/check_runs.rs KeptRun
 struct crates/signex-app/src/app/core/checks/erc.rs ErcRunOutcome
@@ -152,7 +168,7 @@ enum crates/signex-app/src/app/core/checks/profile_writes.rs QueuedWrite
 enum crates/signex-app/src/app/core/checks/rule_edit.rs RuleEdit
 struct crates/signex-app/src/app/state/rule_profile_ui.rs Dispatch
 struct crates/signex-app/src/app/state/rule_profile_ui.rs WriteGate
-struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,io
+struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,default_rule_profile,annotate_undo,cross_out_not_fitted,pcb_dimension_defaults,paste_designators,io
 # The agent journal (slice 5a).
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalQueue
 struct crates/signex-app/src/app/agent/journal/queue.rs ProjectQueue

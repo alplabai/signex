@@ -13,29 +13,33 @@ use signex_engine::{DocumentPatch, Engine, SubStep};
 
 use super::apply::{Prepared, Ran, file_name, refused};
 use super::end_cuts::Cuts;
-use super::final_state::{ListedRun, open_end_refusal};
+use super::final_state::{ListedRun, open_end_refusal, sheet_of};
 use super::item_nets::{ItemWatch, ListNets, Touched, settle_list_nets};
-use super::land::record_served_step;
+use super::land::{record_served_step, revision_now};
+use super::placed_run::AskedRun;
 use super::sub_steps::{Recorder, edit_steps_json, keep_sub_steps};
 use crate::app::command::core_route::run_route;
-use crate::app::projector::RefreshScope;
+use crate::app::command::window_values::with_window_values;
+use crate::app::projector::{RefreshScope, log_notice};
 use crate::app::state::sheet_change::{LandedStep, StepLanding, StepRefused};
 use crate::app::{Message, Signex};
+use crate::extension::EditKind;
 
 use super::super::CommandOutcome;
 
-/// Run `edits` on `sheets` (the call's own sheet is `call_path`). What their
-/// handlers say in Messages is true only if the list lands, so those Info
-/// lines are held and shown after the commit, or dropped with the rollback.
+/// Run `edits` on `sheets` (the call's own sheet is `call_path`), each at the
+/// revision `expected` names. What their handlers say in Messages is true only
+/// if the list lands, so those Info lines are held once the checks have passed
+/// ([`run_listed`]) and shown after the commit, or dropped with the rollback.
 pub(super) fn run_group(
     app: &mut Signex,
     call_path: &Path,
     sheets: &[PathBuf],
+    expected: &HashMap<PathBuf, u64>,
     edits: &[Prepared],
     label: String,
 ) -> Ran {
-    crate::diagnostics::hold_info();
-    let ran = run_listed(app, call_path, sheets, edits, label);
+    let ran = run_listed(app, call_path, sheets, expected, edits, label);
     crate::diagnostics::release_held_info(matches!(ran.0, CommandOutcome::Answered(_)));
     ran
 }
@@ -123,17 +127,22 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
         state.target = Some(edit.path.clone());
         state.owed = DocumentPatch::NONE;
         watch.before(app, &edit.path);
-        let done = run_route(app, edit.handler, &edit.args);
+        let args = with_window_values(app, &edit.id, &edit.args);
+        let asked = AskedRun::of(app, &edit.id, &args);
+        let done = run_route(app, &edit.id, edit.handler, &args);
         recorder.after_edit(app, sheets, index, edit.id.as_str());
         let taken = std::mem::take(&mut app.document_state.agent_edits.owed);
         (ran.touched).extend(watch.after(app, index, &edit.path, taken));
         *ran.owed.entry(edit.path.clone()).or_default() |= taken;
-        let placed = app.document_state.take_placed_runs();
-        ran.runs.extend(placed.into_iter().map(|run| ListedRun {
-            index,
-            path: edit.path.clone(),
-            run,
-        }));
+        if matches!(done.0, CommandOutcome::Answered(_))
+            && let (Some(asked), Some(sheet)) = (asked, sheet_of(app, &edit.path))
+        {
+            ran.runs.push(ListedRun {
+                index,
+                path: edit.path.clone(),
+                run: asked.landed_on(sheet),
+            });
+        }
         ran.cuts.note(app, &ran.runs, index);
         match done {
             (CommandOutcome::Ran, task) => {
@@ -171,13 +180,76 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
     ran
 }
 
+/// Why the list may not run on `sheet` as it is now: it is not loaded, or it
+/// is no longer at the revision `expected` names.
+fn stale_sheet(
+    app: &Signex,
+    call_path: &Path,
+    sheet: &Path,
+    expected: &HashMap<PathBuf, u64>,
+) -> Option<String> {
+    let Some(engine) = app.document_state.engines.get(sheet) else {
+        return Some(format!("{} is not loaded", sheet.display()));
+    };
+    let (wanted, revision) = (expected[sheet], engine.revision());
+    let which = if sheet == call_path {
+        String::new()
+    } else {
+        format!("{}: ", file_name(sheet))
+    };
+    (revision != wanted).then(|| {
+        format!(
+            "{which}the document changed since revision {wanted} (it is at {revision}); read it again and retry. Nothing was applied"
+        )
+    })
+}
+
+/// What the person is typing lands before the list's transactions open: the
+/// timing Source drafts of every sheet, from every Properties, each as its
+/// own undo step outside the agent's group, kept when the list refuses
+/// (#3577, as #3522 does for one command). After the revision checks, as a
+/// request checks `if_revision` before its own settle. Those steps are not
+/// the request's: its undo group is looked for after them (#3615).
+fn land_person_drafts(app: &mut Signex) {
+    app.commit_timing_drafts_where(&|_| true);
+    app.mark_person_drafts_landed();
+}
+
 fn run_listed(
     app: &mut Signex,
     call_path: &Path,
     sheets: &[PathBuf],
+    expected: &HashMap<PathBuf, u64>,
     edits: &[Prepared],
     label: String,
 ) -> Ran {
+    // The call's own sheet is always checked, and first; the others when an
+    // edit touches them. For each: read-only, then leased, then stale.
+    let others = sheets.iter().map(PathBuf::as_path);
+    let others = others.filter(|sheet| *sheet != call_path);
+    for sheet in std::iter::once(call_path).chain(others) {
+        if let Err(refusal) = app.document_state.admit_sheet(sheet) {
+            if let Some(notice) = &refusal.notice {
+                log_notice(&app.ui_state.i18n, notice);
+            }
+            return refused(refusal.reason);
+        }
+        let barred = app
+            .refuse_if_leased(sheet, EditKind::Edit)
+            .or_else(|| stale_sheet(app, call_path, sheet, expected));
+        if let Some(reason) = barred {
+            return refused(reason);
+        }
+    }
+    // A call that changed nothing answers `edit_steps: []`, an empty list
+    // included (#4208, docs/AGENT_EDITS.md).
+    if edits.is_empty() {
+        let revision = revision_now(app, call_path);
+        let answer = json!({"changed": false, "revision": revision, "group": null, "edits": 0, "results": [], "edit_steps": []});
+        return (CommandOutcome::Answered(answer), Task::none());
+    }
+    land_person_drafts(app);
+    crate::diagnostics::hold_info();
     if let Err(reason) = app.document_state.begin_sheets(sheets) {
         return refused(reason);
     }

@@ -380,11 +380,13 @@ fn a_sheet_and_a_board_keep_their_uuid_across_write_and_parse() {
 /// (project bodies, #2212), 1.7 (explicit No fill, #2511), 1.8 (Net
 /// Blanket board pours, #2664), 1.9 (pin inside marks, #3229), 1.10
 /// (directive Display, #3397), 1.11 (net parameters, #3482), 1.12 (timing
-/// diagrams, #3522), 1.13 (device sheet links, #3511) and 1.14 (parameter
-/// texts, #4070) are this build's own tokens.
+/// diagrams, #3522), 1.13 (device sheet links, #3511), 1.14 (parameter
+/// texts, #4070), 1.15 (directive flag look, #4358), 1.16 (symbol pictures,
+/// #4367) and 1.17 (note colours and author, #4368) are this build's own
+/// tokens.
 #[test]
 fn snxsch_1_3_is_read_and_a_newer_minor_opens_read_only() {
-    assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_FIELD_TEXTS);
+    assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_NOTE_STYLE);
     for own in [
         SNXSCH_FORMAT_CURVES,
         SNXSCH_FORMAT_PROJECT_BODIES,
@@ -396,6 +398,9 @@ fn snxsch_1_3_is_read_and_a_newer_minor_opens_read_only() {
         SNXSCH_FORMAT_TIMING_DIAGRAMS,
         SNXSCH_FORMAT_DEVICE_SHEETS,
         SNXSCH_FORMAT_FIELD_TEXTS,
+        SNXSCH_FORMAT_DIRECTIVE_LOOK,
+        SNXSCH_FORMAT_SYMBOL_IMAGES,
+        SNXSCH_FORMAT_NOTE_STYLE,
     ] {
         assert!(SNXSCH_VERSION.readable.contains(&own), "{own}");
     }

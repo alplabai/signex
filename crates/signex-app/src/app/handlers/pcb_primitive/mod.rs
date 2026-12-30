@@ -173,6 +173,14 @@ pub(crate) enum PrimitiveEdit {
     EndCap(EndCap),
     /// Whether a drawing is filled (#4324).
     Filled(bool),
+    /// A string's inverted margin, mm (#4383); `None` is the default share
+    /// of its height.
+    InvertedMargin(Option<f64>),
+    /// A string's TrueType family as typed; blank is the stroke font
+    /// (#4383).
+    FontFamily(String),
+    /// A pour's own board-edge clearance in mm (#4380); `None` clears it.
+    EdgeClearance(Option<f64>),
 }
 
 impl Signex {
@@ -438,10 +446,27 @@ fn submit_primitive_text(
         } else {
             PrimitiveEdit::Text(text.to_string())
         }
+    } else if field == PrimitiveField::FontFamily {
+        PrimitiveEdit::FontFamily(text.to_string())
+    } else if field == PrimitiveField::InvertedMargin && text.trim().is_empty() {
+        // An empty margin returns to the default share of the height.
+        PrimitiveEdit::InvertedMargin(None)
     } else if let Some(words) = dimension_style::words_edit(field, text) {
         PrimitiveEdit::DimensionStyle(words)
     } else if field.is_text() {
         PrimitiveEdit::Designator(text.to_string())
+    } else if field == PrimitiveField::EdgeClearance && text.trim().is_empty() {
+        // An empty Edge Clearance clears it: the pour follows the rule (#4380).
+        PrimitiveEdit::EdgeClearance(None)
+    } else if field == PrimitiveField::EdgeClearance {
+        match app.typed_number(target, field, text) {
+            Some(value) => PrimitiveEdit::EdgeClearance(Some(value)),
+            None => {
+                let line = t!(app.ui_state.i18n, ids::PCB_PRIM_NOT_A_NUMBER, "text" => text);
+                app.refuse_primitive_edit(what, line.into_string());
+                return;
+            }
+        }
     } else if let Some(kind) =
         pad_mask::mask_kind(field).filter(|_| pad_mask::is_pad_target(target))
     {
@@ -468,6 +493,9 @@ fn submit_primitive_text(
             }
             Some(value) if field.is_mask() => {
                 PrimitiveEdit::Mask(field, MaskExpansion::Manual { mm: value })
+            }
+            Some(value) if field == PrimitiveField::InvertedMargin => {
+                PrimitiveEdit::InvertedMargin(Some(value))
             }
             Some(value) => PrimitiveEdit::Number(field, value),
             None => {
@@ -589,6 +617,7 @@ fn field_name(field: PrimitiveField) -> MessageId {
         F::SizeY => ids::PCB_PRIM_Y_SIZE,
         F::TuneLength => ids::PCB_PRIM_TUNE_LENGTH,
         F::Clearance => ids::PCB_PRIM_CLEARANCE,
+        F::EdgeClearance => ids::PCB_PRIM_EDGE_CLEARANCE,
         F::MinThickness => ids::PCB_PRIM_MIN_THICKNESS,
         F::LayerSize(_) | F::LayerSizeY(_) => ids::PCB_PRIM_COPPER,
         F::PasteMask => ids::PCB_PRIM_PASTE_MASK,
@@ -605,6 +634,7 @@ fn field_name(field: PrimitiveField) -> MessageId {
         F::Precision => ids::PCB_PRIM_PRECISION,
         F::Priority => ids::PCB_PRIM_PRIORITY,
         F::MinIslandArea => ids::PCB_PRIM_MIN_ISLAND_AREA,
+        F::NeckWidth => ids::PCB_PRIM_NECK_WIDTH,
         F::CornerSize => ids::PCB_PRIM_POUR_CORNER_SIZE,
         F::HatchWidth => ids::PCB_PRIM_POUR_HATCH_WIDTH,
         F::HatchGap => ids::PCB_PRIM_POUR_HATCH_GAP,
@@ -620,6 +650,8 @@ fn field_name(field: PrimitiveField) -> MessageId {
         F::ExtensionWidth => ids::PCB_PRIM_DIM_EXT_WIDTH,
         F::Prefix => ids::PCB_PRIM_DIM_PREFIX,
         F::Suffix => ids::PCB_PRIM_DIM_SUFFIX,
+        F::FontFamily => ids::PCB_PRIM_STRING_FONT,
+        F::InvertedMargin => ids::PCB_PRIM_STRING_INVERTED_MARGIN,
     }
 }
 
@@ -787,5 +819,8 @@ fn flag_name(flag: PrimitiveFlag) -> MessageId {
         PrimitiveFlag::Locked => ids::PCB_PRIM_LOCK,
         PrimitiveFlag::TentedTop | PrimitiveFlag::TentedBottom => ids::PCB_PRIM_TENTED,
         PrimitiveFlag::FromHoleEdge => ids::PCB_PRIM_FROM_HOLE_EDGE,
+        PrimitiveFlag::Bold => ids::PCB_PRIM_STRING_BOLD,
+        PrimitiveFlag::Italic => ids::PCB_PRIM_STRING_ITALIC,
+        PrimitiveFlag::Inverted => ids::PCB_PRIM_STRING_INVERTED,
     }
 }

@@ -19,7 +19,9 @@ use crate::app::command::copper_findings;
 use crate::app::command::failed_pour_fixture::{POUR, with_failed_pour};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::handlers::pcb_tool::RouteMade;
+use crate::app::state::commands::board_route::order::RouteMade;
+use crate::app::state::commands::board_route::plan::route_copper;
+use crate::app::state::commands::board_then_check::checked_board;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -337,9 +339,8 @@ fn a_routes_copper_holds_the_tracks_it_pushed() {
         layer: CopperLayer::Top,
         width_mm: 0.25,
         nets: vec![1],
-        revision: 0,
     };
-    let copper = super::route_copper(&made);
+    let copper = route_copper(&made);
     let id = |n: u128| Uuid::from_u128(n).to_string();
     assert_eq!(copper, BTreeSet::from([id(31), id(32)]));
 }
@@ -351,8 +352,7 @@ fn a_check_that_cannot_run_answers_null_with_the_reason() {
     let board = crossing_board();
     let preview = Err("the command would not apply: a reason".to_string());
     let found: copper_findings::CheckResult =
-        copper_findings::checked_board(&board, Some(&preview))
-            .map(|_| unreachable!("the preview did not apply"));
+        checked_board(&board, Some(&preview)).map(|_| unreachable!("the preview did not apply"));
     let mut answer = json!({});
     copper_findings::answer_drc(&mut answer, &found);
 

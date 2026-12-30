@@ -141,6 +141,7 @@ pub(super) fn push_sections<'a>(
                         muted,
                         surface,
                     ))
+                    .push(super::directive_display::look_rows(ctx, panel, st))
             },
         )
         .boxed(),

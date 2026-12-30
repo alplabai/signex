@@ -84,6 +84,45 @@ fn an_unused_unreadable_file_is_listed_but_not_missing() {
     assert!(!broken.missing);
 }
 
+/// #4367: a picture only parts draw counts one use per part, and is
+/// missing when its file is not there.
+#[test]
+fn a_picture_of_placed_parts_counts_a_use_per_part() {
+    use crate::schematic::{Graphic, LibGraphic, LibSymbol, Point, SchImage, Symbol};
+
+    let picture = SchImage::new(
+        uuid::Uuid::from_u128(7),
+        Point::new(1.0, 1.0),
+        (4.0, 2.0),
+        "assets/images/logo.png".into(),
+        "ab".into(),
+    );
+    let mut body: LibSymbol = serde_json::from_str(r#"{"id":"lib:logo"}"#).unwrap();
+    body.graphics.push(LibGraphic {
+        unit: 0,
+        body_style: 1,
+        graphic: Graphic::Image(picture),
+        authored_fill: None,
+    });
+    let mut sheet = SchematicSheet::default();
+    sheet.lib_symbols.insert("lib:logo".into(), body);
+    for n in 0..2 {
+        sheet.symbols.push(Symbol {
+            uuid: uuid::Uuid::from_u128(100 + n),
+            lib_id: "lib:logo".into(),
+            unit: 1,
+            ..Default::default()
+        });
+    }
+    let path = PathBuf::from("/p/top.snxsch");
+    let uses = image_uses([(&path, &sheet)]);
+    assert_eq!(uses.len(), 2, "{uses:?}");
+    let report = asset_report(&[], &uses, &[]);
+    let logo = report.entry("assets/images/logo.png").unwrap();
+    assert_eq!(logo.uses, 2);
+    assert!(logo.missing);
+}
+
 #[test]
 fn a_pick_waiting_for_its_save_is_pending_not_missing() {
     let report = asset_report(

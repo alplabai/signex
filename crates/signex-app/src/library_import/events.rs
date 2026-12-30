@@ -4,8 +4,7 @@
 use std::path::PathBuf;
 
 use serde::Deserialize;
-
-use super::stream::Line;
+use signex_library::ports::ConverterLine;
 
 /// How a run ended, as its summary's `exit` says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,11 +159,11 @@ pub struct StreamFold {
 impl StreamFold {
     /// Take one line. Returns the progress event it carried, if any, and
     /// whether it was an event at all (what the silence rule counts).
-    pub fn take(&mut self, line: Line) -> (bool, Option<ProgressEvent>) {
+    pub fn take(&mut self, line: ConverterLine) -> (bool, Option<ProgressEvent>) {
         let text = match line {
-            Line::Text(text) if text.trim().is_empty() => return (false, None),
-            Line::Text(text) => text,
-            Line::Oversized(len) => {
+            ConverterLine::Text(text) if text.trim().is_empty() => return (false, None),
+            ConverterLine::Text(text) => text,
+            ConverterLine::Oversized(len) => {
                 log::warn!("library import: dropped a {len}-byte converter line");
                 self.rejected += 1;
                 self.last_summary = None;
@@ -197,7 +196,6 @@ impl StreamFold {
 
 #[cfg(test)]
 mod tests {
-    use super::super::stream::LineSplitter;
     use super::*;
 
     const PROGRESS_OK: &str =
@@ -205,14 +203,16 @@ mod tests {
     const SUMMARY_FAILED: &str =
         include_str!("../../../../docs/fixtures/library-converter/summary-failed.json");
 
-    fn fold(bytes: &[u8], max: usize) -> (StreamFold, Vec<ProgressEvent>) {
-        let mut splitter = LineSplitter::new(max);
-        let mut lines = Vec::new();
-        splitter.push(bytes, &mut lines);
-        lines.extend(splitter.finish());
+    /// Fold the lines of `text`, as a port that keeps `max` bytes of one
+    /// hands them over.
+    fn fold(text: &str, max: usize) -> (StreamFold, Vec<ProgressEvent>) {
         let mut fold = StreamFold::default();
-        let events = lines
-            .into_iter()
+        let events = text
+            .lines()
+            .map(|line| match line.len() {
+                len if len > max => ConverterLine::Oversized(len),
+                _ => ConverterLine::Text(line.into()),
+            })
             .filter_map(|line| fold.take(line).1)
             .collect();
         (fold, events)
@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn the_progress_fixture_yields_events_and_its_summary() {
-        let (fold, events) = fold(PROGRESS_OK.as_bytes(), 1 << 20);
+        let (fold, events) = fold(PROGRESS_OK, 1 << 20);
         assert_eq!(events.len(), 6);
         assert_eq!(
             events[1],
@@ -255,15 +255,9 @@ mod tests {
     }
 
     #[test]
-    fn a_partial_last_line_without_newline_still_counts() {
-        let trimmed = PROGRESS_OK.trim_end_matches('\n');
-        assert!(fold(trimmed.as_bytes(), 1 << 20).0.into_summary().is_some());
-    }
-
-    #[test]
     fn a_truncated_stream_has_no_summary() {
         let cut = &PROGRESS_OK[..PROGRESS_OK.len() - 40];
-        let (fold, events) = fold(cut.as_bytes(), 1 << 20);
+        let (fold, events) = fold(cut, 1 << 20);
         assert_eq!(events.len(), 6, "the complete lines still count");
         assert_eq!(fold.rejected, 1);
         assert!(fold.into_summary().is_none());
@@ -275,7 +269,7 @@ mod tests {
             "{}{{\"event\":\"progress\",\"done\":1,\"total\":null}}\n",
             PROGRESS_OK
         );
-        assert!(fold(text.as_bytes(), 1 << 20).0.into_summary().is_none());
+        assert!(fold(&text, 1 << 20).0.into_summary().is_none());
     }
 
     #[test]
@@ -287,7 +281,7 @@ mod tests {
         ));
         text.push_str("{\"event\":\"future\",\"x\":1}\n");
         text.push_str(SUMMARY_FAILED);
-        let (fold, events) = fold(text.as_bytes(), 256);
+        let (fold, events) = fold(&text, 256);
         assert_eq!(events, [ProgressEvent::Other("future".into())]);
         assert_eq!(fold.rejected, 3);
         assert!(fold.into_summary().is_some());
@@ -295,7 +289,7 @@ mod tests {
 
     #[test]
     fn an_oversized_summary_is_missing() {
-        let (fold, _) = fold(PROGRESS_OK.as_bytes(), 64);
+        let (fold, _) = fold(PROGRESS_OK, 64);
         assert!(fold.into_summary().is_none());
     }
 

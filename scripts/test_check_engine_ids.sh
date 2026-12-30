@@ -153,6 +153,23 @@ mod tests {
 }'
 run_app_case comment pass app/engine_ids.rs '// Not `UuidV7Ids` itself: the app source.'
 
+# A command handler of the core takes its ids from the call (#2326).
+run_app_case handler_now_v7 fail app/state/commands/drawing.rs 'fn draw() { let id = Uuid::now_v7(); }'
+run_app_case handler_label_new fail app/state/commands/drawing.rs 'fn draw() { Label::new("A", at, kind); }'
+run_app_case handler_next_app_id fail app/state/commands/drawing.rs 'fn draw() { let id = next_app_id(); }'
+run_app_case handler_app_ids fail app/state/commands/properties/text.rs 'fn draw() { place(at, &mut app_ids()); }'
+run_app_case handler_not_listed fail app/state/commands/drawing.rs 'fn draw() { let id = next_app_id(); }' 'app/state/commands/drawing.rs:draw'
+run_app_case handler_call_ids pass app/state/commands/drawing.rs 'fn draw(call: &CommandCall) { let id = (&call.ids).next_id(); }'
+run_app_case handler_longer_name pass app/state/commands/drawing.rs 'fn draw() { my_app_ids_of(x); NoteLabel::newer(y); }'
+run_app_case handler_name_elsewhere pass app/command/drawing.rs 'fn draw() { let id = next_app_id(); }'
+run_app_case handler_test_file pass app/state/commands/drawing_tests.rs 'fn t() { let id = next_app_id(); }'
+run_app_case handler_inline_test_mod pass app/state/commands/drawing.rs 'fn draw() {}
+#[cfg(test)]
+mod tests {
+    fn t() { let id = next_app_id(); }
+}'
+run_app_case handler_comment pass app/state/commands/drawing.rs '// Never app_ids here.'
+
 # A tree without the engine crate is an error, never a pass.
 mkdir -p "$TMP/no_engine"
 status=0

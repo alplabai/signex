@@ -24,9 +24,11 @@ signex-history = { workspace = true }
 signex-commands = { workspace = true }
 signex-io = { workspace = true }
 signex-vcs = { workspace = true }
-# The native ports, named only by the configurator file
-# `src/configure/native.rs` (scripts/io-census/adapter-users.txt).
+# The native ports and the headless run's in-memory record store, named only
+# by the configurator file `src/configure/native.rs`
+# (scripts/io-census/adapter-users.txt).
 signex-io-native = { workspace = true }
+signex-io-memory = { workspace = true }
 signex-renderer = { workspace = true }
 signex-gfx = { workspace = true }
 iced = { workspace = true }
@@ -58,9 +60,8 @@ signex-wavedrom = { workspace = true }
 # The notebook's Python cells (#2977): each runs in a worker process of the
 # installed runtime; the runtime installs from its pinned, signed download.
 signex-cell-runtime = { workspace = true }
-# Install Python runtime… downloads the runtime; `blocking` is the distributor
-# HTTP port's adapter (`library::http_transport`, #3329). Already in the lock.
-reqwest = { workspace = true, features = ["blocking"] }
+# Install Python runtime… downloads the runtime. Already in the lock.
+reqwest = { workspace = true }
 signex-net = { workspace = true }
 signex-output = { workspace = true }
 # The Gerber Viewer's reader and compare (#2539), UI-free.
@@ -87,7 +88,9 @@ rfd = { workspace = true }
 sha2 = { workspace = true }
 fontdb = "0.23"
 log = "0.4"
-image = { version = "0.25", default-features = false, features = ["png"] }
+# JPEG and GIF decode too: a mirrored symbol picture is decoded to flip it
+# (#4367, `app/images/mirror.rs`).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 # `render_view` (#3075) answers with its PNG as base64 text.
 base64 = "0.22"
 # `render_view` (#3147) rasterises the window's scene, replayed as SVG; same
@@ -95,7 +98,7 @@ base64 = "0.22"
 resvg = { version = "0.48", default-features = false, features = ["text"] }
 # UI-WS7 — Distributor APIs flows
 # `webbrowser` opens the DigiKey OAuth2 authorization URL in the user's
-# default browser (the localhost callback is a plain `TcpListener`);
+# default browser (the sign-in itself is `signex-io-native`'s);
 # `dirs` finds the OS config
 # directory for `distributors.toml` persistence; `toml` (de)serialises
 # the order-of-preference list. `tokio` is already a transitive dep
@@ -233,11 +236,9 @@ windows-sys = { version = "0.61", features = [
     # The agent journals (#2253): the link count of a journal file and the
     # final path of an opened handle, to refuse a hard link or a swapped folder.
     "Win32_Storage_FileSystem",
-    # The Job object a library converter runs in, so a stop or an exit kills
-    # what it started (#3134, `src/library_import/job.rs`).
-    "Win32_System_JobObjects",
-    # Resuming the converter started suspended once it is in its job.
-    "Win32_System_Diagnostics_ToolHelp",
+    # The person's text pointer and pointer size, read once at start
+    # (#4194, `src/chrome/text_pointer/source.rs`).
+    "Win32_System_Registry",
 ] }
 
 # NOT `[lints] workspace = true` — cargo rejects mixing inheritance with

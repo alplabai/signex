@@ -111,7 +111,7 @@ fn finish_folder_shown(app: &Signex, path: &Path, result: Result<(), String>) {
 
 fn copy_project_path(app: &mut Signex, path: &Path) -> iced::Task<Message> {
     app.interaction_state.start_row_menu = None;
-    iced::clipboard::write(path.display().to_string()).discard()
+    crate::io_ports::copy_text(path.display().to_string())
 }
 
 fn remove_recent_project(app: &mut Signex, path: &Path) -> iced::Task<Message> {

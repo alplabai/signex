@@ -80,7 +80,7 @@ fn a_grouped_step_of_display_only_edits_still_bumps_the_erc_epoch_once() {
     assert_eq!(epoch(&app), before + 2, "redo: the group's own bump");
 }
 
-// ---- A multi-sheet finisher (`commit_sheet_write`) and its grouped undo.
+// ---- A multi-sheet finisher (`land_group`) and its grouped undo.
 
 /// Number Schematic Sheets over an open, active parent and a closed second
 /// parent the run loads into a parked engine: a non-active member.
@@ -277,7 +277,7 @@ fn an_annotate_leaves_its_open_non_active_child_dirty_after_the_undo_today() {
     for sheet in [&root, &child] {
         app.document_state.mark_document_clean(sheet);
     }
-    app.ui_state.annotate_undo = crate::annotate_undo::AnnotateUndo::Project;
+    app.document_state.settings.annotate_undo = crate::annotate_undo::AnnotateUndo::Project;
     let task = app.handle_annotate(signex_engine::AnnotateMode::ResetAndRenumber);
     crate::app::path_ops::settle_task(&mut app, task);
     let record = app.document_state.undo_groups.values().next().cloned();

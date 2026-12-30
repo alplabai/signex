@@ -127,6 +127,21 @@ fn decode_array(
 }
 
 impl crate::component::ComponentRow {
+    /// Make `footprint` the row's default footprint. A different footprint
+    /// clears the version pin, so the row follows the new footprint's
+    /// version and a part placed from it is not refused for the old one's
+    /// (#4247); the same footprint keeps its pin. Returns whether the
+    /// footprint changed. The one rule the row edit command, the pickers
+    /// and Re-bind… use.
+    pub fn bind_footprint(&mut self, footprint: PrimitiveRef) -> bool {
+        if self.footprint_ref == Some(footprint) {
+            return false;
+        }
+        self.footprint_ref = Some(footprint);
+        self.footprint_version.clear();
+        true
+    }
+
     /// Every footprint the row can be built with: the default first, carrying
     /// the row's own version pin and pin map, then the alternates in order.
     /// Empty when the row binds no footprint.
@@ -261,6 +276,21 @@ mod tests {
             decode_footprint_cell(&cell).unwrap(),
             (Some(d), vec![other])
         );
+    }
+
+    /// #4247: another footprint clears the version pin; the same one keeps
+    /// it.
+    #[test]
+    fn binding_another_footprint_clears_the_pin_and_the_same_keeps_it() {
+        let mut row = crate::component::tests::fixture_row();
+        let (old, new) = (pr(), pr());
+        row.footprint_ref = Some(old);
+        row.footprint_version = "0.0.1".into();
+        assert!(!row.bind_footprint(old));
+        assert_eq!(row.footprint_version, "0.0.1");
+        assert!(row.bind_footprint(new));
+        assert_eq!(row.footprint_ref, Some(new));
+        assert_eq!(row.footprint_version, "");
     }
 
     #[test]

@@ -290,7 +290,7 @@ fn fit_sheets(app: &Signex, path: &Path) -> Vec<FitSheetKey> {
 }
 
 fn not_fitted_key_for(app: &Signex, path: &Path) -> NotFittedKey {
-    if !app.ui_state.cross_out_not_fitted {
+    if !app.document_state.settings.cross_out_not_fitted {
         return None;
     }
     let project = app.document_state.document_project(path);
@@ -310,12 +310,12 @@ fn not_fitted_key_for(app: &Signex, path: &Path) -> NotFittedKey {
 
 fn not_fitted_key_matches(app: &Signex, stored: &NotFittedKey, path: Option<&Path>) -> bool {
     let Some((sheet, sheets, variant, settings)) = stored else {
-        return !app.ui_state.cross_out_not_fitted;
+        return !app.document_state.settings.cross_out_not_fitted;
     };
     let Some(path) = path else {
         return false;
     };
-    if !app.ui_state.cross_out_not_fitted
+    if !app.document_state.settings.cross_out_not_fitted
         || app.designators_key_for(path) != *sheet
         || app.fit_sheets(path) != *sheets
     {

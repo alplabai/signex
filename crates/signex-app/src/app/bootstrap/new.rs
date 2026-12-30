@@ -2,28 +2,32 @@
 
 use super::super::*;
 
-use crate::canvas::CanvasSlot;
-
 use super::main_window::main_window_settings;
+use crate::app::core::ports::admission::Admission;
+use crate::canvas::CanvasSlot;
+use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
 
 impl Signex {
     /// [`Signex::new`] plus one `FileMsg::Opened` per command-line
     /// document (#317), so a file association opens its file through the
     /// same flow as File > Open — including its error notice.
     pub fn boot(startup_paths: Vec<std::path::PathBuf>) -> (Self, Task<Message>) {
-        let (app, task) = Self::boot_boxed(startup_paths);
+        let (app, task) = Self::boot_boxed(startup_paths, None);
         (*app, task)
     }
 
     /// [`Self::boot`] built in its box and kept there. The window's boot
     /// (`launch::boot_window`) hands iced the box, so no frame on the main
-    /// stack, 1 MB on Windows, holds the app (#3797).
+    /// stack, 1 MB on Windows, holds the app (#3797). The recovery pass needs `ports`.
     #[inline(never)]
-    pub(crate) fn boot_boxed(startup_paths: Vec<std::path::PathBuf>) -> (Box<Self>, Task<Message>) {
+    pub(crate) fn boot_boxed(
+        startup_paths: Vec<std::path::PathBuf>,
+        ports: Option<std::sync::Arc<crate::app::core::ports::effect::InstalledPorts>>,
+    ) -> (Box<Self>, Task<Message>) {
         let (mut app, boot_task) = Self::new_boxed();
-        // The window the person works in lists its open projects for the agent
-        // registry (#1924); an app made any other way (a test, a headless run)
-        // does not.
+        crate::app::root_binding::hold_ports(&mut app, ports);
+        // Only the window the person works in lists its open projects for the
+        // agent registry (#1924), not a test or a headless run.
         app.agent.lists_projects = true;
         // And journals what agents do in its projects (#2253).
         app.agent.journals_on = true;
@@ -65,11 +69,8 @@ impl Signex {
         // Before any document opens, so no open races a half-finished move.
         // Synchronous on purpose: boot runs before the event loop, so no open
         // message can be handled until it returns, which a Task could not
-        // promise. The work is bounded (`pending_move::MAX_ENTRIES_PER_PASS`)
-        // and touches only the recovery folder and the two document paths of
-        // each entry (pure key arithmetic plus a `stat`); it never probes a
-        // document's folder for its case rule. A recovery folder on a slow
-        // network home directory can still delay the first frame.
+        // promise. The store bounds the work (`RecoveryStore::finish_moves`);
+        // a recovery folder on a slow network home can still delay the start.
         app.autosave_finish_pending_moves();
         // The installed-font probe walks the system font directories, so it
         // runs off the update thread; until it lands, named families render
@@ -261,14 +262,9 @@ impl Signex {
         // the OS config dir, else fall back to the bundled Signex Standard /
         // Classic built-ins (which must always parse). The active
         // profile is compiled once here into a fast lookup table.
-        //
-        // An `Err` here never means "no shortcuts file" — `load_profile_set`
-        // returns `Ok` when the path does not exist. It always means a file
-        // IS there and could not be honoured, so the fallback set is missing
-        // custom profiles the user still has on disk. Booting with working
-        // keys is right, but the reason has to survive: it raises the
-        // Preferences banner and arms the backup-before-save guard that stops
-        // the next Apply from writing the fallback over their file (#595).
+        // An `Err` means a shortcuts file is there and could not be honoured
+        // (a missing file is `Ok`): boot on the built-ins, but keep the reason
+        // for the Preferences banner and the backup-before-save guard (#595).
         let (keymap_profiles, keymap_load_error) = match crate::keymap::load_profile_set() {
             Ok(set) => (set, None),
             Err(error) => (
@@ -336,13 +332,7 @@ impl Signex {
         let restored_geometry = remember_window_geometry
             .then(crate::app::window_geometry::load)
             .flatten();
-        // The desktop, the CLI and the test boot hold the unrestricted ceiling
-        // from construction, so their person is never denied (ADR-0008 D6);
-        // the person goes to the transports, which stamp it. No policy or
-        // timer adapter takes the service handle yet.
-        let (membership, configured_person) = signex_commands::admission::unrestricted();
-        let (admission, _service) =
-            crate::app::core::ports::admission::Admission::desktop(membership);
+        let (admission, configured_person) = desktop_admission();
         let io = crate::io_ports::IoPorts::default();
         let boot_clock = io.clock;
         let mut app = Box::new(Self {
@@ -400,6 +390,7 @@ impl Signex {
                 },
                 window_size: (1400.0, 900.0),
                 window_os_scales: std::collections::HashMap::new(),
+                text_pointer: Box::default(),
                 undocked_window_sizes: std::collections::HashMap::new(),
                 panel_list_open: false,
                 grid_snap_popover: None,
@@ -450,7 +441,6 @@ impl Signex {
                 preferences_draft_pcb_dim_others_percent: pcb_dim_others_percent,
                 pcb_ratsnest_tenth_px,
                 preferences_draft_pcb_ratsnest_tenth_px: pcb_ratsnest_tenth_px,
-                annotate_undo,
                 preferences_draft_annotate_undo: annotate_undo,
                 move_keeps_wires,
                 preferences_draft_move_keeps_wires: move_keeps_wires,
@@ -460,12 +450,10 @@ impl Signex {
                 preferences_draft_edge_pan: edge_pan,
                 symbol_body_fill,
                 preferences_draft_symbol_body_fill: symbol_body_fill,
-                cross_out_not_fitted,
                 preferences_draft_cross_out_not_fitted: cross_out_not_fitted,
                 preferences_pcb_defaults: Box::new(
                     crate::pcb_defaults_prefs::PcbDefaultsDraft::of(&pcb_dimension_defaults),
                 ),
-                pcb_dimension_defaults,
                 preferences_body_fill_palette_open: false,
                 preferences_body_fill_picker_open: false,
                 trackpad_pan,
@@ -493,7 +481,6 @@ impl Signex {
                 preferences_draft_drag_direction_select: drag_direction_select,
                 increment_step,
                 preferences_draft_increment_step: increment_step,
-                paste_designators,
                 preferences_draft_paste_designators: paste_designators,
                 window_controls_placement,
                 preferences_draft_window_controls_placement: window_controls_placement,
@@ -541,6 +528,7 @@ impl Signex {
                 preferences_keymap_recorder: None,
                 preferences_keymap_writing: None,
                 quit_wait_unsaved: None,
+                running_exports: Default::default(),
                 quit_prompt_unsaved: None,
                 preferences_dirty: false,
                 rename_dialog: None,
@@ -601,14 +589,12 @@ impl Signex {
                 rich_notes: Default::default(),
                 timing: Default::default(),
                 selection_filter_custom: None,
-                erc_violations: Vec::new(),
                 erc_waive_draft: None,
                 validation_panels: Default::default(),
                 erc_focus_global_index: None,
                 pending_profile_update: None,
                 live_erc: Box::new(crate::app::handlers::erc::LiveErc::new(live_erc)),
                 profile_manager: Default::default(),
-                default_rule_profile,
                 machine_rules_problem: None,
                 save_profile_dialog: None,
                 net_colors: std::collections::HashMap::new(),
@@ -704,7 +690,17 @@ impl Signex {
                 sheet_edit_epoch: 0,
                 sheet_content_epoch: 0,
                 symbol_editors_opened: 0,
-                undo_depth,
+                settings: crate::app::core::settings::CoreSettings {
+                    undo_depth,
+                    // No preference yet (#4202): today's fixed timings.
+                    live_erc_debounce: crate::app::core::settings::DEFAULT_LIVE_ERC_DEBOUNCE,
+                    autosave_interval: crate::app::core::settings::DEFAULT_AUTOSAVE_INTERVAL,
+                    default_rule_profile,
+                    annotate_undo,
+                    cross_out_not_fitted,
+                    pcb_dimension_defaults,
+                    paste_designators,
+                },
                 dirty_docs: Default::default(),
                 net_class_history: std::collections::HashMap::new(),
                 next_project_id: 0,
@@ -715,6 +711,7 @@ impl Signex {
                 pcb_revisions: std::collections::HashMap::new(),
                 boards: std::collections::HashMap::new(),
                 parked_pcb_boards: std::collections::HashMap::new(),
+                board_faces: Default::default(),
                 undo_groups: std::collections::HashMap::new(),
                 rail_rename: Default::default(),
                 agent_edits: Default::default(),
@@ -751,6 +748,7 @@ impl Signex {
                 generated_reports: std::collections::HashMap::new(),
                 output_jobs: Default::default(),
                 image_copies: Vec::new(),
+                pasted_pictures: Vec::new(),
                 save_as_landed_copies: Vec::new(),
             },
             document_view: DocumentViewState {
@@ -1015,6 +1013,7 @@ impl Signex {
                 pcb_layer_tab_menu: None,
                 pcb_layer_set_menu: None,
                 acting_window: None,
+                main_window_project: None,
                 pointer_window: None,
                 selection_filters: crate::active_bar::SelectionFilter::ALL
                     .iter()
@@ -1086,7 +1085,7 @@ impl Signex {
         );
         // Read once here, not in `DistributorSettings::default` or a view.
         app.library.settings.set_start_environment(
-            crate::library::settings::digikey_oauth::client_configured(),
+            crate::configure::native::digikey_client_configured(),
             crate::library::settings::persistence::config_path().as_deref(),
         );
         // v0.9 Stage 9: the globally-configured libraries and the bundled
@@ -1109,14 +1108,11 @@ impl Signex {
         let global_paths: Vec<std::path::PathBuf> = configured
             .into_iter()
             .filter(|path| {
-                app.library
-                    .request_mount(path, crate::library::mount::MountIntent::Silent)
-                    == crate::library::mount::MountRequest::Spawn
+                app.library.request_mount(path, MountIntent::Silent) == MountRequest::Spawn
             })
             .collect();
-        let mount_task = iced::Task::batch([crate::library::mount::spawn_pending_mounts(
-            stock_path.into_iter().chain(global_paths).collect(),
-        )]);
+        let mounts = stock_path.into_iter().chain(global_paths).collect();
+        let mount_task = spawn_pending_mounts(&mut app, mounts);
         // #630 — seed the two render surfaces that consume a grid style
         // from the saved preferences. Everything else the old
         // `render_config` global carried (canvas font/size/style) had no
@@ -1154,6 +1150,8 @@ impl Signex {
             app.load_project_thumbnails(),
             app.refresh_project_thumbnails(),
             app.prune_project_thumbnails(),
+            crate::chrome::text_pointer::read_source()
+                .map(|msg| Message::Window(WindowMsg::TextPointer(msg))),
         ]);
         // The panel context above was seeded with Signex tokens; point it at the
         // saved theme before the first frame, so a Graphite first launch does not
@@ -1161,6 +1159,16 @@ impl Signex {
         app.sync_theme();
         (app, boot_task)
     }
+}
+
+/// The desktop, the CLI and the test boot hold the unrestricted ceiling
+/// from construction, so their person is never denied (ADR-0008 D6);
+/// the person goes to the transports, which stamp it. No policy or
+/// timer adapter takes the service handle yet.
+pub(crate) fn desktop_admission() -> (Admission, signex_io::ActorId) {
+    let (membership, person) = signex_commands::admission::unrestricted();
+    let (admission, _service) = Admission::desktop(membership);
+    (admission, person)
 }
 
 /// The membership a standalone journal read is admitted under, and the

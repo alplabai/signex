@@ -19,46 +19,12 @@ use serde_json::{Value, json};
 use signex_engine::pcb::pour_edit;
 use signex_engine::pcb::primitive_edit::{ZoneEdit, zone_edit_command};
 use signex_i18n::{ids, t};
-use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
+use crate::app::state::pour_report::pour_report;
 use crate::app::{Message, Signex};
-
-/// What each pour of `board` (each in `only`, when given) holds under
-/// `fills`, in board order: its identity, net, layer and priority, whether
-/// it is shelved (#2523) or unfilled (#2506; either way not filled), the
-/// pieces and area of its copper, and the islands its rules dropped.
-pub(crate) fn pour_report(
-    board: &PcbBoard,
-    fills: &ZoneFills,
-    only: Option<&BTreeSet<Uuid>>,
-) -> Vec<Value> {
-    board
-        .zones
-        .iter()
-        .enumerate()
-        .filter(|(_, zone)| zone.is_pour())
-        .filter(|(_, zone)| only.is_none_or(|wanted| wanted.contains(&zone.uuid)))
-        .map(|(index, zone)| {
-            let fill = fills.of(index).filter(|f| f.zone == zone.uuid);
-            json!({
-                "zone": zone.uuid.to_string(),
-                "net": zone.net,
-                "net_name": zone.net_name,
-                "layer": zone.layer,
-                "priority": zone.priority,
-                "shelved": zone.shelved,
-                "unfilled": zone.is_unfilled_pour(),
-                "filled": fill.is_some(),
-                "pieces": fill.map_or(0, |f| f.pieces.len()),
-                "area_mm2": fill.map_or(0.0, |f| f.area_mm2()),
-                "islands_removed": fill.map_or(0, |f| f.islands.len()),
-            })
-        })
-        .collect()
-}
 
 /// The sum of `key` over the pours of a report.
 fn total(report: &[Value], key: &str) -> u64 {
@@ -218,7 +184,8 @@ fn report_pours(app: &mut Signex, path: &Path, only: Option<&BTreeSet<Uuid>>) {
     let fills = match app.current_pour_fills(path) {
         Some(fills) => fills,
         None => {
-            computed = pcb_geom::zone_fills(board);
+            let gaps = app.board_pour_edge_gaps(path, board);
+            computed = pcb_geom::zone_fills_keeping_edges(board, &gaps);
             &computed
         }
     };
@@ -291,7 +258,7 @@ pub(crate) fn repour_all(app: &mut Signex, args: &CommandArgs) -> (CommandOutcom
     let Some(board) = app.document_state.pcb_board(&path) else {
         return refused(format!("{} is not open: open the board first", entry.name));
     };
-    let fills = pcb_geom::zone_fills(board);
+    let fills = pcb_geom::zone_fills_keeping_edges(board, &app.board_pour_edge_gaps(&path, board));
     let pours = pour_report(board, &fills, None);
     let answer = json!({
         "document": path.display().to_string(),

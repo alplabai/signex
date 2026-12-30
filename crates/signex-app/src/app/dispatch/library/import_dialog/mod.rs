@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 use signex_i18n::{Translatable, ids};
 
 use super::*;
+use crate::app::converter_port::converter_access;
 use crate::ignore::IgnoreResult as _;
 use crate::library::import_dialog::notices::RunProblem;
 use crate::library::import_dialog::progress::{ends_item, item_in_flight};
@@ -19,6 +20,7 @@ use crate::library::import_dialog::{
     self as dialog, FolderAfter, ImportDialogMsg, ImportDialogState, ImportEnd, PreviewState,
     SourceKind, Step, TargetCheck,
 };
+use crate::library_import::run::DESCRIBE_FOLDER;
 use crate::library_import::run_state::{ImportFinished, MountTarget};
 use crate::library_import::snapshot::default_libraries_root;
 use crate::library_import::staging::stale_cutoff;
@@ -374,10 +376,11 @@ fn sweep_stale_previews(app: &Signex) -> Task<Message> {
 
 fn discover_converters(app: &mut Signex) -> Task<Message> {
     let cache = app.library.import.discovered.clone();
+    let converters = converter_access(app, DESCRIBE_FOLDER.as_ref());
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                crate::library_import::discovery::discover(cache.as_ref())
+                crate::library_import::discovery::discover(&converters, cache.as_ref())
             })
             .await
         },

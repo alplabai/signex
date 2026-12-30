@@ -186,7 +186,9 @@ bar (mockup row 161); More opens its strip under the filter row.
     took back is already out and what a redo did again is back in), a GUI
     row with no operands of its own (it acted on what the window showed, its
     selection or tool, which a script cannot name) and an extension's
-    command (the CLI does not run them).
+    command (the CLI does not run them). A command that only works in a
+    window, as `set_dock_panel` does, is left out for the same reason as that
+    GUI row, whoever sent it: a headless run refuses it and stops there.
   - Not repeatable: a line that names an object by an id minted earlier in
     the session (place, then move by id) or a document by its document id
     names something the copy does not have, since a fresh run mints its own
@@ -225,9 +227,10 @@ bar (mockup row 161); More opens its strip under the filter row.
   `drag_keep_connections`); view commands and tools; `undo` and `redo`; every
   footprint and symbol editor row, Move and Delete included, since they name
   pads and pins by index; `board_shape_from_selection` and `arrange_in_box`
-  (absolute writes over later edits); `set_board_graphic`, `add_board_graphic`
-  and `set_footprint_text` (operands resolve through the live origin or
-  designator); `set_via_span` and `set_layer_sizes` (layer names resolve by
+  (absolute writes over later edits); `set_board_graphic`, `add_board_graphic`,
+  `move_board_origin`, `add_board_pad`, `add_board_string`, `add_board_arc`,
+  `slice_board_pours`, `add_board_dimension` and `set_footprint_text`
+  (operands resolve through the live origin or designator); `set_via_span` and `set_layer_sizes` (layer names resolve by
   place in the live stack); `reset_board_origin` (reads the live outline);
   DRC waivers; `import_dxf` and `import_dxf_outline` (read a file again);
   `update_pcb_from_schematic`, tuning, teardrops, stitching, gloss and keepout

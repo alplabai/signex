@@ -45,6 +45,15 @@ fn esc_closes_the_part_menu() {
 }
 
 #[test]
+fn copy_library_id_puts_the_id_on_the_clipboard() {
+    let (mut app, _main) = app_with_part_menu((100.0, 100.0));
+    let mut driver = crate::task_driver::TaskDriver::new();
+    let copy = part(PartPanelMsg::LibraryIdCopyPicked("lib:sym".into()));
+    driver.send(&mut app, copy).expect("the copy settled");
+    assert_eq!(driver.clipboard_text(), Some("lib:sym"));
+}
+
+#[test]
 fn closing_every_context_menu_closes_the_part_menu() {
     let (mut app, main) = app_with_part_menu((100.0, 100.0));
     assert!(!app.part_menu_overlay(main).is_empty());

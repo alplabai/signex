@@ -215,9 +215,3 @@ pub(super) fn problem_refusal(problem: &ChecklistProblem) -> Translatable {
         P::Held(line) => crate::app::state::untranslated(line.as_str()),
     }
 }
-
-/// A refusal another part of the app worded, about the project the command
-/// names (`rules_project_named`).
-pub(super) fn project_refusal(reason: String) -> Translatable {
-    Translatable::new(ids::CHECKLIST_REFUSAL_PROJECT).arg("reason", reason)
-}

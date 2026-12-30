@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use signex_io::{
     ActorId, ArtifactSink, ArtifactWrite, BindEpoch, Confine, EffectScope, Failure,
-    FolderListOutcome, ListOutcome, ListedKind, OriginClass, PickedFolderOutcome,
+    FolderListOutcome, ListOutcome, Listed, ListedKind, OriginClass, PickedFolderOutcome,
     PickedFolderWrite, StoreKey,
 };
 
@@ -42,6 +42,62 @@ fn write(scope: &EffectScope, folder: &StoreKey, names: &[&str]) -> PickedFolder
     };
     let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
     answer(|reply| sink.write_folder_by_path(scope, write, reply))
+}
+
+/// What `folder` holds, by name, with nothing bound.
+fn list(scope: &EffectScope, folder: StoreKey) -> ListOutcome {
+    let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
+    let mut listed = answer(|reply| sink.list_folder_by_path(scope, folder, reply))?;
+    listed.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(listed)
+}
+
+#[test]
+fn a_folder_no_root_is_bound_for_is_listed_and_the_one_beside_it_is_not() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let out = dir.path().join("out");
+    std::fs::create_dir_all(out.join("sub")).expect("folders");
+    std::fs::write(out.join("a.gbr"), b"x").expect("a file");
+    std::fs::write(out.join("sub").join("b.gbr"), b"x").expect("a file");
+    let scope = agent_in(&out);
+
+    let entry = |name: &str, kind| Listed {
+        name: name.into(),
+        kind,
+    };
+    let there = vec![
+        entry("a.gbr", ListedKind::File),
+        entry("sub", ListedKind::Folder),
+    ];
+    assert_eq!(list(&scope, key_in(&out, &[])), Ok(there));
+    let below = list(&scope, key_in(&out, &["sub"]));
+    assert_eq!(below, Ok(vec![entry("b.gbr", ListedKind::File)]));
+    let beside = list(&scope, key_in(dir.path(), &[]));
+    assert_eq!(beside, Err(Failure::RefusedReference));
+    let gone = dir.path().join("gone");
+    let missing = list(&agent_in(&gone), key_in(&gone, &[]));
+    assert_eq!(missing, Err(Failure::NotFound));
+}
+
+/// A link is listed as neither a file nor a folder, and one that leads out
+/// of the confine is not listed through.
+#[cfg(unix)]
+#[test]
+fn a_listing_names_a_link_as_itself_and_follows_none_out() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let (project, elsewhere) = (dir.path().join("p"), dir.path().join("elsewhere"));
+    std::fs::create_dir(&project).expect("the project");
+    std::fs::create_dir(&elsewhere).expect("a folder");
+    std::os::unix::fs::symlink(&elsewhere, project.join("out")).expect("a link");
+    let scope = agent_in(&project);
+
+    let link = Listed {
+        name: "out".into(),
+        kind: ListedKind::Other,
+    };
+    assert_eq!(list(&scope, key_in(&project, &[])), Ok(vec![link]));
+    let through = list(&scope, key_in(&project, &["out"]));
+    assert_eq!(through, Err(Failure::RefusedReference));
 }
 
 #[test]
@@ -114,7 +170,8 @@ fn listing(scope: &EffectScope, folder: &StoreKey) -> FolderListOutcome {
     answer(|reply| sink.list_folder(scope, folder.clone(), reply))
 }
 
-fn list(scope: &EffectScope, folder: &StoreKey) -> ListOutcome {
+/// What a granted folder's listing holds ([`ArtifactSink::list_folder`]).
+fn granted_entries(scope: &EffectScope, folder: &StoreKey) -> ListOutcome {
     listing(scope, folder).map(|listed| listed.entries)
 }
 
@@ -172,7 +229,7 @@ fn a_granted_folder_is_listed_one_level_by_name() {
     std::fs::create_dir_all(dir.path().join("symbols/deep")).expect("folders");
     let folder = key_in(dir.path(), &[]);
 
-    let mut listed = list(&agent_in(dir.path()), &folder).expect("listed");
+    let mut listed = granted_entries(&agent_in(dir.path()), &folder).expect("listed");
     listed.sort_by(|a, b| a.name.cmp(&b.name));
 
     let names: Vec<(&str, ListedKind)> = (listed.iter())
@@ -202,7 +259,8 @@ fn a_link_is_listed_as_other() {
     .expect("a link to a file");
     std::os::unix::fs::symlink(elsewhere.path(), dir.path().join("lib")).expect("a link");
 
-    let mut listed = list(&agent_in(dir.path()), &key_in(dir.path(), &[])).expect("listed");
+    let mut listed =
+        granted_entries(&agent_in(dir.path()), &key_in(dir.path(), &[])).expect("listed");
     listed.sort_by(|a, b| a.name.cmp(&b.name));
 
     let names: Vec<(&str, ListedKind)> = (listed.iter())
@@ -225,7 +283,10 @@ fn a_missing_or_unreached_folder_is_not_listed() {
     let scope = agent_in(&project);
 
     let missing = key_in(&project, &["out"]);
-    assert_eq!(list(&scope, &missing), Err(Failure::NotFound));
+    assert_eq!(granted_entries(&scope, &missing), Err(Failure::NotFound));
     let beside = key_in(dir.path(), &["beside"]);
-    assert_eq!(list(&scope, &beside), Err(Failure::RefusedReference));
+    assert_eq!(
+        granted_entries(&scope, &beside),
+        Err(Failure::RefusedReference)
+    );
 }

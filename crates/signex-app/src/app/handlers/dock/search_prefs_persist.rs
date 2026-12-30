@@ -49,9 +49,9 @@ impl Signex {
     }
 
     /// End a headless session (#1932) the way the quit path ends the GUI:
-    /// the same pre-quit steps, then every pending and in-flight write is
-    /// flushed and the app exits. While a rename or delete runs the session
-    /// does not end (reported; call again once it finished). Unsaved
+    /// the same pre-quit steps, then the running exports end, every pending
+    /// and in-flight write is flushed and the app exits. While a rename or
+    /// delete runs the session does not end (reported; call again once it finished). Unsaved
     /// documents and library rows are not saved, as there is nobody to ask;
     /// each is reported, and so is each typed timing source its sheet
     /// refused (`unwritten_timing_draft_lines`, #3579).
@@ -135,7 +135,7 @@ fn end_headless_session(app: &mut Signex) -> Task<Message> {
             path.display()
         ));
     }
-    app.flush_quit_writes_then(iced::exit())
+    app.exit_once_exports_ended()
 }
 
 fn flush_quit_writes_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {

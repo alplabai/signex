@@ -119,8 +119,7 @@ fn open_picker(f: &mut Fixture) {
 fn bound_symbol(f: &Fixture) -> PrimitiveRef {
     f.app
         .library
-        .set
-        .get(f.library_id)
+        .stored(f.library_id)
         .unwrap()
         .read_row(TABLE, f.address.row_id)
         .unwrap()
@@ -215,7 +214,7 @@ fn declining_the_copy_changes_nothing() {
 fn a_symbol_whose_uuid_the_library_already_holds_is_copied_under_a_fresh_one() {
     let tmp = tempfile::tempdir().unwrap();
     let mut f = fixture(tmp.path());
-    let adapter = f.app.library.set.get(f.library_id).unwrap();
+    let adapter = f.app.library.stored(f.library_id).unwrap();
     adapter
         .save_symbol(f.symbol.clone(), "same uuid already there")
         .unwrap();
@@ -499,8 +498,7 @@ fn open_footprint_picker(f: &mut Fixture) {
 fn bound_footprint(f: &Fixture) -> Option<PrimitiveRef> {
     f.app
         .library
-        .set
-        .get(f.library_id)
+        .stored(f.library_id)
         .unwrap()
         .read_row(TABLE, f.address.row_id)
         .unwrap()

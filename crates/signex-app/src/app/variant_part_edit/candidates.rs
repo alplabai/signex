@@ -113,7 +113,7 @@ pub fn read_candidates(query: &CandidateQuery) -> Candidates {
     }
     let other = |library: Uuid| -> Option<Arc<dyn LibraryAdapter>> {
         let (_, path) = query.open_libraries.iter().find(|(id, _)| *id == library)?;
-        open_reader(path, &[]).ok()
+        open_reader(path).ok()
     };
     // The part's wired pins come from the one connectivity the app derives.
     let wired = query
@@ -125,7 +125,7 @@ pub fn read_candidates(query: &CandidateQuery) -> Candidates {
         ..Candidates::default()
     };
     for path in &paths {
-        let Ok(adapter) = open_reader(path, &[]) else {
+        let Ok(adapter) = open_reader(path) else {
             out.unread += 1;
             continue;
         };

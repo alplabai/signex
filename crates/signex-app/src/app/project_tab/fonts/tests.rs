@@ -12,6 +12,7 @@ use signex_i18n::RenderTranslatable;
 use signex_types::project::{MAX_PROJECT_FONT_BYTES, parse_project, write_project};
 
 use super::ProjectFontsMsg;
+use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::ProjectId;
@@ -21,14 +22,16 @@ use crate::keymap::AppCommandId;
 const ROBOTO: &[u8] = include_bytes!("../../../../assets/fonts/Roboto-Regular.ttf");
 
 /// A project tab over a project file written to a folder of its own; the
-/// folder lives as long as the returned guard. The logger is installed, so
-/// the lines the tests read reach Messages in a process of their own.
+/// folder lives as long as the returned guard, and is bound as a project
+/// open binds it. The logger is installed, so the lines the tests read reach
+/// Messages in a process of their own.
 fn app() -> (Signex, ProjectId, tempfile::TempDir) {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("a folder");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
     let project = &app.document_state.projects[0];
     write_project(&project.path, &project.data).expect("the project file");
+    bound_project(&mut app, dir.path());
     app.open_project_tab(0);
     let id = app.document_state.projects[0].id;
     (app, id, dir)
@@ -363,7 +366,6 @@ fn a_font_folder_that_links_out_of_the_project_is_refused_and_nothing_is_written
 #[test]
 fn a_fifo_picked_as_a_font_is_refused_without_hanging() {
     let outside = tempfile::tempdir().expect("a folder");
-    let project = tempfile::tempdir().expect("a project");
     let fifo = outside.path().join("Pipe.ttf");
     let made = std::process::Command::new("mkfifo")
         .arg(&fifo)
@@ -372,17 +374,15 @@ fn a_fifo_picked_as_a_font_is_refused_without_hanging() {
     assert!(made.success());
 
     let (sent, landed) = std::sync::mpsc::channel();
-    let project_path = project.path().to_path_buf();
     std::thread::spawn(move || {
-        let listed = std::collections::HashSet::new();
-        let stored = super::store::store_font_file(&fifo, &project_path, &listed);
-        let _ = sent.send(stored.map_err(|why| why.render_en_us()));
+        let read = super::store::read_font_file(&fifo);
+        let _ = sent.send(read.map_err(|why| why.render_en_us()));
     });
-    let stored = landed
+    let read = landed
         .recv_timeout(std::time::Duration::from_secs(10))
         .expect("the read did not hang");
 
-    let why = stored.expect_err("refused");
+    let why = read.expect_err("refused");
     assert!(why.contains("is not a regular file"), "{why}");
 }
 
@@ -714,6 +714,7 @@ fn held_app() -> (Signex, ProjectId, Book, tempfile::TempDir) {
     let mut app = app.with_extensions(host);
     let project = &app.document_state.projects[0];
     write_project(&project.path, &project.data).expect("the project file");
+    bound_project(&mut app, dir.path());
     app.open_project_tab(0);
     let id = app.document_state.projects[0].id;
     (app, id, book, dir)
@@ -815,16 +816,13 @@ fn used_by_reads_again_after_a_sheet_edit_while_fonts_is_shown() {
     assert_eq!(fonts.uses.as_ref().map(|(at, _)| *at), Some(1));
 }
 
-/// Add <family> to project's copy, as its worker runs it: `files` are what
-/// the system scan found for the family (`fonts::catalog::installed_files`).
+/// Add <family> to project, where `files` are what the system scan found for
+/// the family (`fonts::catalog::installed_files`).
 fn add_installed(app: &mut Signex, id: ProjectId, family: &str, files: &[PathBuf]) {
-    let listed = super::listed_font_paths(&app.document_state.projects[0].data).expect("readable");
-    let stored = super::store::store_font_files(files, &project_dir(app), &listed);
-    let landed = ProjectFontsMsg::InstalledFilesStored {
-        family: family.to_string(),
-        stored: std::sync::Arc::new(stored),
-    };
-    send(app, id, landed);
+    let found = files.to_vec();
+    let copy =
+        super::installed::copy_family_files(app, id, family.to_string(), move |_: &str| found);
+    settle(app, copy);
 }
 
 /// Caner (2026-12-02), #3401 Q3: Add <family> to project copies the
@@ -1110,7 +1108,7 @@ fn the_font_lists_add_family_entry_runs_through_update_for_the_active_sheets_pro
     const FAMILY: &str = "Nowhere Mono 3401 entry";
     let dir = tempfile::tempdir().expect("a folder");
     let (mut app, _top, _child) = placed_twice_on_disk(&dir);
-    let id = app.document_state.projects[0].id;
+    let (_, id) = bound_project(&mut app, dir.path());
     let pressed = || {
         Message::Dock(crate::dock::DockMessage::Panel(
             crate::panels::PanelMsg::ProjectFontAddInstalledRequested {
@@ -1143,4 +1141,82 @@ fn the_font_lists_add_family_entry_runs_through_update_for_the_active_sheets_pro
         bare.document_view.project_tabs.is_empty(),
         "no project reached"
     );
+}
+
+/// The project's board `b.snxpcb`, open, with one string in `family`.
+fn open_board_string(app: &mut Signex, family: &str) -> PathBuf {
+    let mut board: signex_types::pcb::PcbBoard =
+        serde_json::from_value(serde_json::json!({"uuid": uuid::Uuid::from_u128(1)}))
+            .expect("a board");
+    let mut text = signex_types::pcb::BoardText {
+        uuid: uuid::Uuid::from_u128(2),
+        text: "AB".into(),
+        position: signex_types::pcb::Point::new(0.0, 0.0),
+        layer: "TopSilkscreen".into(),
+        font_size: 1.0,
+        rotation: 0.0,
+        locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
+    };
+    text.face.font = Some(family.into());
+    board.texts.push(text);
+    let path = project_dir(app).join("b.snxpcb");
+    app.document_state.projects[0].data.pcb_file = Some("b.snxpcb".into());
+    app.open_pcb_tab(path.clone(), "board".into(), board);
+    path
+}
+
+fn string_is_outlined(app: &Signex, board: &Path) -> bool {
+    let board = app.document_state.pcb_board(board).expect("the board");
+    board.texts[0].glyphs().is_some()
+}
+
+/// #4383: an undo of a font removal reads the fonts again, so the board
+/// string is drawn in the family again.
+#[test]
+fn an_undone_removal_draws_the_board_string_in_its_font_again() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let board = open_board_string(&mut app, "Robotz");
+    let outside = tempfile::tempdir().expect("a folder");
+    pick(
+        &mut app,
+        id,
+        &source(outside.path(), "House.ttf", &spare_font('z')),
+    );
+    assert!(string_is_outlined(&app, &board), "control: drawn");
+    let removed = ProjectFontsMsg::Removed {
+        family: "Robotz".into(),
+    };
+    send(&mut app, id, removed);
+    assert!(!string_is_outlined(&app, &board), "removed: stroke font");
+
+    assert!(app.step_project_tab_history(id, true));
+    let task = app.update(Message::noop());
+    settle(&mut app, task);
+
+    assert!(string_is_outlined(&app, &board), "drawn after the undo");
+    crate::fonts::project_fonts::forget(&dir);
+}
+
+/// #4383: removing the last font clears the board outlines even when the
+/// Fonts tab refused the file for schematic text, so nothing is registered.
+#[test]
+fn removing_a_refused_last_font_clears_the_board_outlines() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let board = open_board_string(&mut app, "Roboto");
+    let outside = tempfile::tempdir().expect("a folder");
+    pick(&mut app, id, &source(outside.path(), "House.ttf", ROBOTO));
+    assert!(crate::fonts::project_fonts::of_project(&dir).is_empty());
+    assert!(string_is_outlined(&app, &board), "control: drawn");
+
+    let removed = ProjectFontsMsg::Removed {
+        family: "Roboto".into(),
+    };
+    send(&mut app, id, removed);
+
+    assert!(!string_is_outlined(&app, &board), "the outlines are gone");
+    crate::fonts::project_fonts::forget(&dir);
 }

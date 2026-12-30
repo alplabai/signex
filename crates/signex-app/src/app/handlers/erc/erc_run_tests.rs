@@ -1,7 +1,7 @@
 //! A child-sheet ERC finding carries child coordinates; it must be filed under
 //! the child sheet, not drawn or panned to on the parent's canvas (#956).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::{HAlign, Label, LabelType, Point, VAlign};
@@ -309,6 +309,187 @@ fn quick_fix_refuses_when_the_target_sheet_fails_to_open() {
         .len();
     std::fs::remove_dir_all(&dir).ok();
     assert_eq!(placed, 0, "NoConnect landed on the active sheet");
+}
+
+// ---- findings of sheets that are not open ----
+
+mod closed_sheet {
+    use super::*;
+    use crate::app::Message;
+    use crate::app::path_ops::settle_task;
+    use crate::panels::PanelMsg;
+    use signex_erc::{RuleId, RuleKind, Severity, Violation};
+    use signex_types::schematic::{SelectedItem, SelectedKind};
+
+    /// Where the finding of `a.snxsch` and of `b.snxsch` is.
+    const AT_A: (f64, f64) = (50.0, 40.0);
+    const AT_B: (f64, f64) = (150.0, 120.0);
+
+    /// `top.snxsch` is open and in view; `a.snxsch` and `b.snxsch` are only on
+    /// disk. The panel lists one unused pin of each: row 0 is `a`'s, row 1 `b`'s.
+    struct Scene {
+        app: Signex,
+        dir: tempfile::TempDir,
+        top: PathBuf,
+        a: PathBuf,
+        b: PathBuf,
+        part_of_a: SelectedItem,
+        part_of_b: SelectedItem,
+    }
+
+    fn scene() -> Scene {
+        let _ = crate::diagnostics::init_logging();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let [top, a, b] = ["top.snxsch", "a.snxsch", "b.snxsch"].map(|name| dir.path().join(name));
+        let write = |path: &Path, reference: &str| {
+            let sheet = sheet_with_net(reference, "NET", &[]);
+            let text = SnxSchematic::new(sheet.clone())
+                .write_string()
+                .expect("serialize");
+            std::fs::write(path, text).expect("write sheet");
+            sheet
+        };
+        let in_view = write(&top, "R1");
+        let part_of_a = SelectedItem::new(write(&a, "R2").symbols[0].uuid, SelectedKind::Symbol);
+        let part_of_b = SelectedItem::new(write(&b, "R3").symbols[0].uuid, SelectedKind::Symbol);
+
+        let mut app = app_workspace(
+            &dir.path().to_string_lossy(),
+            &["top.snxsch", "a.snxsch", "b.snxsch"],
+        );
+        app.open_schematic_tab(top.clone(), "top".to_string(), in_view);
+        for (path, at, part) in [(&a, AT_A, part_of_a), (&b, AT_B, part_of_b)] {
+            let mut finding = Violation::new(
+                RuleId::builtin(RuleKind::UnusedPin),
+                RuleKind::UnusedPin,
+                Severity::Warning,
+                "unused pin",
+                Point::new(at.0, at.1),
+            );
+            finding.primary = Some(part);
+            app.document_state
+                .erc
+                .violations_by_path
+                .insert(path.clone(), vec![finding]);
+        }
+        Scene {
+            app,
+            dir,
+            top,
+            a,
+            b,
+            part_of_a,
+            part_of_b,
+        }
+    }
+
+    impl Scene {
+        fn press(&mut self, row: PanelMsg) -> iced::Task<Message> {
+            self.app
+                .update(Message::Dock(crate::dock::DockMessage::Panel(row)))
+        }
+
+        fn has_tab(&self, path: &Path) -> bool {
+            self.app
+                .document_state
+                .tabs
+                .iter()
+                .any(|tab| tab.path == path)
+        }
+
+        /// `path` is in view with `part` selected and the view framing `at`.
+        fn assert_shows(&self, path: &Path, part: SelectedItem, at: (f64, f64)) {
+            assert_eq!(self.app.document_state.active_path.as_deref(), Some(path));
+            let selected = &self.app.interaction_state.active_canvas().selected;
+            assert_eq!(*selected, [part]);
+            let fit = self.app.interaction_state.canvas.pending_fit.get();
+            let fit = fit.expect("viewport fit staged");
+            let point = iced::Point::new(at.0 as f32, at.1 as f32);
+            assert!(fit.contains(point), "{fit:?} does not frame {point:?}");
+        }
+    }
+
+    #[test]
+    fn clicking_a_finding_opens_its_closed_sheet_and_shows_the_part() {
+        let mut s = scene();
+
+        let clicked = s.press(PanelMsg::FocusErcViolation(0));
+        settle_task(&mut s.app, clicked);
+
+        s.assert_shows(&s.a, s.part_of_a, AT_A);
+        assert!(s.has_tab(&s.a) && s.has_tab(&s.top));
+        assert!(!s.has_tab(&s.b), "only the clicked sheet opens");
+        assert!(!s.app.document_state.is_document_dirty(&s.a));
+    }
+
+    /// The person clicks a second finding before the first one's sheet is
+    /// shown: the second is what they see, whichever sheet arrives last.
+    #[test]
+    fn the_later_of_two_clicked_findings_is_the_one_shown() {
+        for second_lands_first in [false, true] {
+            let mut s = scene();
+
+            let first = s.press(PanelMsg::FocusErcViolation(0));
+            let second = s.press(PanelMsg::FocusErcViolation(1));
+            let landing = if second_lands_first {
+                [second, first]
+            } else {
+                [first, second]
+            };
+            for task in landing {
+                settle_task(&mut s.app, task);
+            }
+
+            s.assert_shows(&s.b, s.part_of_b, AT_B);
+            assert!(s.has_tab(&s.a), "the first sheet still has its tab");
+        }
+    }
+
+    #[test]
+    fn quick_fix_places_the_no_connect_on_the_closed_sheet_it_opens() {
+        let mut s = scene();
+
+        let fixed = s.press(PanelMsg::ErcQuickFix(0));
+        settle_task(&mut s.app, fixed);
+
+        assert_eq!(s.app.document_state.active_path.as_ref(), Some(&s.a));
+        let placed = &s.app.document_state.engines[&s.a].document().no_connects;
+        assert_eq!(placed.len(), 1);
+        assert_eq!(placed[0].position, Point::new(AT_A.0, AT_A.1));
+        assert!(s.app.document_state.is_document_dirty(&s.a), "unsaved");
+        let in_view_before = s.app.document_state.engines[&s.top].document();
+        assert!(in_view_before.no_connects.is_empty());
+    }
+
+    /// A sheet that is gone, or is not a schematic any more, opens no tab, is
+    /// told in Messages, and leaves the sheet in view where it is.
+    #[test]
+    fn a_finding_whose_sheet_cannot_be_opened_says_why_and_keeps_the_sheet_in_view() {
+        let mut s = scene();
+        std::fs::remove_file(&s.a).expect("remove");
+        std::fs::write(&s.b, "not a schematic").expect("write");
+
+        for (row, path, why) in [(0, &s.a, "read"), (1, &s.b, "parsed")] {
+            let clicked = s.app.update(Message::Dock(crate::dock::DockMessage::Panel(
+                PanelMsg::FocusErcViolation(row),
+            )));
+            settle_task(&mut s.app, clicked);
+
+            assert!(crate::diagnostics::said_whole(
+                path,
+                &format!("Sheet could not be {why}, ERC navigation skipped: "),
+            ));
+            assert_eq!(s.app.document_state.active_path.as_ref(), Some(&s.top));
+            assert_eq!(s.app.document_state.tabs.len(), 1, "no tab for {why}");
+        }
+        let gone = s.dir.path().join("a.snxsch");
+        let refused = s.press(PanelMsg::ErcQuickFix(0));
+        settle_task(&mut s.app, refused);
+        assert!(crate::diagnostics::said_whole(
+            &gone,
+            "ERC quick fix not applied: sheet did not open (",
+        ));
+    }
 }
 
 // ---- net-level findings (#1364) ----

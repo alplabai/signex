@@ -1,45 +1,43 @@
-//! Resolving primitives through shared adapter handles, for workers.
+//! Resolving primitives over every open library, for workers.
 //!
-//! `LibrarySet::resolve_*` borrows the set, so it cannot leave the UI
-//! thread. [`SharedResolver`] holds the same adapters as `Arc` handles and
-//! answers the same way: a library that is not mounted, or a primitive it
-//! does not hold, is `Ok(None)`; a failed lookup is an `Err` (#859).
+//! [`SharedResolver`] holds an access to each open library, so it can leave
+//! the UI thread. A library that is not mounted, or a primitive it does not
+//! hold, is `Ok(None)`; a failed lookup is an `Err` (#859).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use signex_library::{
-    Footprint, LibraryAdapter, LibraryError, PrimitiveRef, SimModel, Symbol, absence_is_none,
-};
+use signex_library::{Footprint, LibraryError, PrimitiveRef, SimModel, Symbol, absence_is_none};
 use uuid::Uuid;
 
+use super::access::{LibraryAccess, LibraryAsker};
 use super::state::LibraryState;
 
-/// Every mounted adapter, by library id.
+/// The way to every open library, by library id.
 pub struct SharedResolver {
-    adapters: HashMap<Uuid, Arc<dyn LibraryAdapter>>,
+    libraries: HashMap<Uuid, LibraryAccess>,
 }
 
 impl SharedResolver {
-    /// A symbol, as `LibrarySet::resolve_symbol` would answer.
+    /// The symbol `r` names.
     pub fn resolve_symbol(&self, r: &PrimitiveRef) -> Result<Option<Symbol>, LibraryError> {
-        match self.adapters.get(&r.library_id) {
+        match self.libraries.get(&r.library_id) {
             Some(lib) => absence_is_none(lib.get_symbol(r.uuid)),
             None => Ok(None),
         }
     }
 
-    /// A footprint, as `LibrarySet::resolve_footprint` would answer.
+    /// The footprint `r` names.
     pub fn resolve_footprint(&self, r: &PrimitiveRef) -> Result<Option<Footprint>, LibraryError> {
-        match self.adapters.get(&r.library_id) {
+        match self.libraries.get(&r.library_id) {
             Some(lib) => absence_is_none(lib.get_footprint(r.uuid)),
             None => Ok(None),
         }
     }
 
-    /// A simulation model, as `LibrarySet::resolve_sim` would answer.
+    /// The simulation model `r` names.
     pub fn resolve_sim(&self, r: &PrimitiveRef) -> Result<Option<SimModel>, LibraryError> {
-        match self.adapters.get(&r.library_id) {
+        match self.libraries.get(&r.library_id) {
             Some(lib) => absence_is_none(lib.get_sim(r.uuid)),
             None => Ok(None),
         }
@@ -47,14 +45,12 @@ impl SharedResolver {
 }
 
 impl LibraryState {
-    /// A resolver over everything mounted now.
-    pub fn shared_resolver(&self) -> SharedResolver {
-        let adapters = self
-            .set
-            .library_ids()
-            .filter_map(|id| self.set.get_shared(id).map(|adapter| (id, adapter)))
+    /// A resolver over everything mounted now, for the job of `asker`.
+    pub fn shared_resolver(&self, asker: &LibraryAsker<'_>) -> SharedResolver {
+        let libraries = (self.mounts.ids())
+            .filter_map(|id| Some((id, self.mounts.access(id, asker)?)))
             .collect();
-        SharedResolver { adapters }
+        SharedResolver { libraries }
     }
 }
 

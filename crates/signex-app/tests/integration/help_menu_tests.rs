@@ -82,3 +82,14 @@ fn copy_version_info_schedules_a_clipboard_write() {
     let task = app.update(Message::Overlay(OverlayMsg::CopyAboutInfo));
     assert_eq!(task.units(), 1);
 }
+
+#[test]
+fn copy_version_info_puts_the_version_block_on_the_clipboard() {
+    let (mut app, _startup) = Signex::new();
+    let mut driver = signex_app::task_driver::TaskDriver::new();
+    driver
+        .send(&mut app, Message::Overlay(OverlayMsg::CopyAboutInfo))
+        .expect("the copy settled");
+    let text = signex_app::about::version_info_text(&app.ui_state.branding.product_name);
+    assert_eq!(driver.clipboard_text(), Some(text.as_str()));
+}

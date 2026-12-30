@@ -212,6 +212,10 @@ fn a_link_a_fixed_box_clips_does_not_take_ctrl_click() {
             height_mm: 2.54,
             ..RichNoteLayout::default()
         },
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
         ..rich_note(text)
     };
     let link_point = |note: TextNote| {

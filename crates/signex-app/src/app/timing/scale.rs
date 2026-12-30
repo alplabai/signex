@@ -1,23 +1,13 @@
 //! The scale grip's drop (#3522, mockup #m231): one `UpdateSchDrawing` with
-//! the new scale and the size read again (`edit::edited`), one undo step, as
-//! the image handles drop (`images/edit.rs`). A locked diagram, or a scale
-//! the drag left as it was, sends nothing.
+//! the new scale and the size read again (`edited`), one undo step, as the
+//! image handles drop (`images/edit.rs`). A locked diagram, or a scale the
+//! drag left as it was, sends nothing.
 
-use signex_types::schematic::{
-    SchTimingDiagram, TIMING_SCALE_MAX_PERCENT, TIMING_SCALE_MIN_PERCENT,
-};
+use signex_types::schematic::{TIMING_SCALE_MAX_PERCENT, TIMING_SCALE_MIN_PERCENT};
 use uuid::Uuid;
 
-use super::edit::TimingEdit;
 use crate::app::Signex;
-
-/// The diagram `id` on `sheet`.
-pub(crate) fn timing_diagram_in(
-    sheet: &signex_types::schematic::SchematicSheet,
-    id: Uuid,
-) -> Option<&SchTimingDiagram> {
-    sheet.timing_diagrams().find(|diagram| diagram.uuid == id)
-}
+use crate::app::core::schematic::timing_diagrams::{TimingEdit, timing_diagram_in};
 
 impl Signex {
     /// The scale grip dropped the diagram `id` at `scale_percent`: one edit,
@@ -53,5 +43,5 @@ fn set_timing_scale(app: &mut Signex, id: Uuid, scale_percent: u16) -> Result<()
         scale_percent: Some(scale),
         ..TimingEdit::default()
     };
-    app.edit_timing_diagram(id, &edit).map(|_| ())
+    app.edit_timing_diagram(id, &edit)
 }

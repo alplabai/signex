@@ -99,8 +99,8 @@ pub use fonts::{
     BOARD_TEXT_FONT_KEY, FontEmbedding, FontFace, FontFileInfo, MAX_FONT_LICENSE_CHARS,
     MAX_PROJECT_FONT_BYTES, MAX_PROJECT_FONT_FILES, MAX_PROJECT_FONT_TOTAL_BYTES,
     PROJECT_FONT_EXTENSIONS, PROJECT_FONTS_DIR, PROJECT_FONTS_KEY, ProjectFontFamily,
-    ProjectFontFile, ProjectFontProblem, is_project_font_asset_path, project_font_asset_path,
-    project_font_extension,
+    ProjectFontFile, ProjectFontProblem, is_named_by_content_hash, is_project_font_asset_path,
+    project_font_asset_path, project_font_extension,
 };
 pub use layout::{LayoutProblem, Module, ProjectLayout};
 pub use layout_edit::{LayoutEditProblem, PolicyTarget};
@@ -151,8 +151,8 @@ pub use setup_profile::{
 pub use tasks::{MAX_TASK_CHARS, ProjectTask, TASKS_KEY, TaskProblem, TaskTarget};
 pub use token::{
     SNXPRJ_FORMAT_BOM_PICKS, SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL,
-    SNXPRJ_FORMAT_PIN_INSIDE_MARKS, SNXPRJ_FORMAT_SHEET_PREFIXES, SNXPRJ_FORMAT_TASKS,
-    SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_FORMAT_V1_2, SNXPRJ_VERSION,
+    SNXPRJ_FORMAT_PIN_INSIDE_MARKS, SNXPRJ_FORMAT_SHEET_PREFIXES, SNXPRJ_FORMAT_SYMBOL_IMAGES,
+    SNXPRJ_FORMAT_TASKS, SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_FORMAT_V1_2, SNXPRJ_VERSION,
     snxprj_opens_read_only, snxprj_token,
 };
 pub use unknown::UnknownJson;

@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 use signex_library::LibraryError;
 
 use super::{ComponentsPanelRowKey, EditorAddress, LibraryState, PrimitivePickerTarget, RowDrafts};
+use crate::app::core::ports::admission::Admitted;
+use crate::library::access::LibraryAsker;
 
 /// `path` moved from under `old` to under `new`, or `None` when it does
 /// not live at or below `old`. A library's own key equals `old`; the
@@ -73,19 +75,21 @@ fn change_picker_target(
 
 impl LibraryState {
     /// Move the library mounted at `old` to `new` (the same `.snxlib`,
-    /// renamed). The adapter is told its new path rather than re-opened,
-    /// so nothing is read from disk and the cached rows, open editors and
-    /// browser state all carry over.
+    /// renamed). The store is told its new path rather than asked to open it
+    /// again, so the cached rows, open editors and browser state all carry
+    /// over.
     ///
     /// A path that is not mounted has nothing to move and succeeds. A
     /// failure leaves every key on `old`. `drafts` is the core map of open
     /// rows (`DocumentState::row_drafts`): each row's draft and view move
-    /// together.
-    pub fn relocate_library_with_drafts(
+    /// together. `stamp` is the one the rename itself is admitted with, or why
+    /// there is none; only a mounted library needs it.
+    pub(crate) fn relocate_library_with_drafts(
         &mut self,
-        old: &Path,
-        new: &Path,
+        (old, new): (&Path, &Path),
         drafts: &mut RowDrafts,
+        asker: &LibraryAsker<'_>,
+        stamp: Result<Admitted, String>,
     ) -> Result<(), LibraryError> {
         if self.pending_mounts.contains_key(old) {
             return Err(LibraryError::Conflict(format!(
@@ -96,7 +100,10 @@ impl LibraryState {
         let Some(idx) = self.open_libraries.iter().position(|lib| lib.root == old) else {
             return Ok(());
         };
-        self.set.relocate(old, new)?;
+        let stamp = stamp.map_err(LibraryError::Unauthorized)?;
+        let library_id = self.open_libraries[idx].library_id;
+        self.mounts
+            .relocate(library_id, (old, new), asker, &stamp)?;
         self.open_libraries[idx].root = new.to_path_buf();
         if let Some(generation) = self.refresh_generations.remove(old) {
             self.refresh_generations
@@ -110,7 +117,6 @@ impl LibraryState {
         if let Some(pending) = self.pending_follow_ups.remove(old) {
             self.pending_follow_ups.insert(new.to_path_buf(), pending);
         }
-        let library_id = self.open_libraries[idx].library_id;
         self.preview_generations.remove(&library_id);
         self.touch_data();
 
@@ -179,7 +185,12 @@ impl LibraryState {
     /// in a core map: production always hands the map over.
     #[cfg(any(test, feature = "__internal_tests"))]
     pub fn relocate_library(&mut self, old: &Path, new: &Path) -> Result<(), LibraryError> {
-        self.relocate_library_with_drafts(old, new, &mut RowDrafts::new())
+        use crate::test_adapter::library::{as_person, rename_stamp};
+        let stamp = rename_stamp(old, new)?;
+        as_person(|person| {
+            let drafts = &mut RowDrafts::new();
+            self.relocate_library_with_drafts((old, new), drafts, person, Ok(stamp))
+        })
     }
 
     /// The table `old` of the library mounted at `library` is now called

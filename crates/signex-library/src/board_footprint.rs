@@ -7,13 +7,10 @@
 //! Nothing is guessed. A layer token, pad shape, drill or pad setting the
 //! board cannot hold, and a footprint feature it has no place for (anchor,
 //! pours and the like), refuse the whole footprint with
-//! [`FootprintResolveError::Unconvertible`]. Two things are not carried and
-//! do not refuse:
-//! - pad solder mask and paste margins (global and per side): the board model
-//!   has no field for them yet, so the board uses its own rules;
-//! - the 3D body and STEP model (maintainer decision, Caner, 2026-11-09): the
-//!   board footprint keeps `library_ref` to the library footprint, and the 3D
-//!   view reads the model from there. Nothing is copied, nothing is lost.
+//! [`FootprintResolveError::Unconvertible`]. The 3D body and STEP model are
+//! not carried and do not refuse (maintainer decision, Caner, 2026-11-09): the
+//! board footprint keeps `library_ref` to the library footprint, and the 3D
+//! view reads the model from there. Nothing is copied, nothing is lost.
 //!
 //! Mapping rules: `docs/architecture/library-footprint-bindings.md`, "Board footprints".
 
@@ -311,7 +308,9 @@ fn board_pad(pad: &Pad, ids: &mut impl IdSource) -> Result<pcb::Pad, FootprintRe
     // The shape is named before the pad settings when both refuse.
     pad_shape(&pad.shape)?;
     refuse_pad_settings(pad)?;
-    copper_pad(pad, ids)
+    let mut board = copper_pad(pad, ids)?;
+    board.mask = margins::pad_mask(pad, &board)?;
+    Ok(board)
 }
 
 /// The board pad of `pad`'s copper: shape, place, size, drill and layers.
@@ -348,6 +347,7 @@ fn copper_pad(pad: &Pad, ids: &mut impl IdSource) -> Result<pcb::Pad, FootprintR
         net_locked: false,
         // #2593: the pour connecting to the board pad reads these.
         thermal: pad.thermal,
+        // The caller that places the pad sets it (`board_pad`).
         mask: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
@@ -680,6 +680,12 @@ fn text_property(key: &str, layer: TechnicalLayer) -> PcbProperty {
     }
 }
 
+#[path = "board_footprint_margins.rs"]
+mod margins;
+
+#[cfg(test)]
+#[path = "board_footprint_margin_tests.rs"]
+mod margin_tests;
 #[cfg(test)]
 #[path = "board_footprint_slot_tests.rs"]
 mod slot_tests;

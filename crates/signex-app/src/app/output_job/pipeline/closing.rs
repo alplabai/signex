@@ -87,7 +87,7 @@ fn admit_closing_runs(app: &mut Signex, project: ProjectId) {
         }
         let admitted = admit_package(app, run);
         if let Some(run) = app.output_jobs_mut().runs.get_mut(id) {
-            run.admitted_at_close = Some(admitted);
+            run.package_work = Some(admitted);
         }
     }
 }

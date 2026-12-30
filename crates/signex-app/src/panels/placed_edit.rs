@@ -33,6 +33,48 @@ pub enum PlacedField {
     Parameter(String),
     /// A length of a rich text note's Frame or Size section (#1114).
     NoteLength(NoteLength),
+    /// A text note's Author (#4368): text, not a length.
+    NoteAuthor,
+}
+
+/// One of a text note's own colours (#4368).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteColorSlot {
+    Fill,
+    Border,
+    Text,
+}
+
+/// A text note's own colours and author as Properties shows them; `None` is
+/// the theme's colour or no author.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct NoteOwnStyle {
+    pub fill: Option<signex_types::theme::Color>,
+    pub border_color: Option<signex_types::theme::Color>,
+    pub text_color: Option<signex_types::theme::Color>,
+    pub author: Option<String>,
+}
+
+impl NoteOwnStyle {
+    /// The colour of `slot`.
+    pub fn color(&self, slot: NoteColorSlot) -> Option<signex_types::theme::Color> {
+        match slot {
+            NoteColorSlot::Fill => self.fill,
+            NoteColorSlot::Border => self.border_color,
+            NoteColorSlot::Text => self.text_color,
+        }
+    }
+}
+
+impl NoteColorSlot {
+    /// The edit that gives the note this colour, or the theme's for `None`.
+    pub fn pick(self, color: Option<signex_types::theme::Color>) -> NoteLayout {
+        match self {
+            Self::Fill => NoteLayout::Fill(color),
+            Self::Border => NoteLayout::BorderColor(color),
+            Self::Text => NoteLayout::TextColor(color),
+        }
+    }
 }
 
 /// The lengths of a rich note's Frame and Size sections (mockup row 203).
@@ -77,6 +119,13 @@ pub enum PlacedEditMsg {
         item: SelectedItem,
         layout: NoteLayout,
     },
+    /// A press on the swatch or chevron of a text note's colour field: its
+    /// preset popover opens, or closes when it is the open one.
+    NoteColorPickerToggled { slot: NoteColorSlot },
+    /// Custom in a text note's colour popover: the HSV / RGB picker.
+    NoteColorAdvancedOpened { slot: NoteColorSlot },
+    /// A press outside the open colour popover or picker.
+    NoteColorPickerCancelled,
     /// A keystroke in a power port's Name box: kept until Enter or until the
     /// port is left, so a rename is one undo step (mockup row 45).
     PortNameTyped { item: SelectedItem, text: String },
@@ -111,6 +160,12 @@ pub enum NoteLayout {
     /// A pick in a rich note's Frame or Size section: the sections as they
     /// become.
     Rich(RichNoteLayout),
+    /// The note's own box fill; `None` is the theme's (#4368).
+    Fill(Option<signex_types::theme::Color>),
+    /// The note's own frame line colour; `None` is the theme's (#4368).
+    BorderColor(Option<signex_types::theme::Color>),
+    /// The note's own text colour; `None` is the theme's (#4368).
+    TextColor(Option<signex_types::theme::Color>),
     /// Re-render beside the notice that the sheet's rich notes were written
     /// for another Typst release (#3029): record this build's.
     Rerender,
@@ -139,6 +194,18 @@ impl NoteLayout {
             },
             Self::Rich(layout) => signex_engine::TextNoteProps {
                 rich: Some(layout),
+                ..none
+            },
+            Self::Fill(color) => signex_engine::TextNoteProps {
+                fill: Some(color),
+                ..none
+            },
+            Self::BorderColor(color) => signex_engine::TextNoteProps {
+                border_color: Some(color),
+                ..none
+            },
+            Self::TextColor(color) => signex_engine::TextNoteProps {
+                text_color: Some(color),
                 ..none
             },
             Self::Rerender => signex_engine::TextNoteProps {
@@ -248,6 +315,10 @@ pub struct PlacedPanel {
     pub note_size_mm: Option<f64>,
     /// The Frame and Size sections of the selected text note (#1114).
     pub note_rich: Option<RichNoteLayout>,
+    /// The own colours and author of the selected text note (#4368).
+    pub note_style: Option<NoteOwnStyle>,
+    /// Which of the note's colour fields has its popover or picker open.
+    pub note_color_picker: Option<(NoteColorSlot, super::wire_style_rows::WireColorPicker)>,
     /// The Typst release the selected rich note's sheet was written for,
     /// when it is not this build's (#3029): Properties says so.
     pub other_typst_release: Option<String>,

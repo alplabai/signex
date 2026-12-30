@@ -23,7 +23,7 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -99,7 +99,7 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_REUSE_BLOCK),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -121,7 +121,7 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
-        operands: operands::AT,
+        operands: operands::DIFF_PAIR,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -164,7 +164,7 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_TEXT_FRAME),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     // #3522, mockup #m231: the timing skeleton on the cursor, anchored at
@@ -188,7 +188,7 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_NOTE),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     // #1116: an image as a project asset. Without operands it asks for the
@@ -227,7 +227,7 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_PAD),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     // #2410: two equivalent pins (the two selected pads) or gates of one

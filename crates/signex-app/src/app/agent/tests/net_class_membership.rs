@@ -282,7 +282,9 @@ fn the_membership_check_logs_no_refused_child_reference() {
     fixture::activate(&mut app, &person);
     let mark = crate::diagnostics::newest_entry_id();
 
-    let has = app.project_has_net(&dir.path().join("a.snxsch"), LONELY);
+    let has = app
+        .document_state
+        .project_has_net(&dir.path().join("a.snxsch"), LONELY);
 
     assert_eq!(has, Ok(true));
     let logged = crate::diagnostics::entries_since(mark)

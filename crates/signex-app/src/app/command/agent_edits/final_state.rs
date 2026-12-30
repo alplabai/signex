@@ -13,9 +13,9 @@ use signex_types::schematic::{Point, SchematicSheet, Wire, pin_tips};
 
 use super::apply::{Prepared, file_name};
 use super::end_cuts::{Cuts, cut_refusal};
+use super::placed_run::PlacedRun;
 use crate::app::Signex;
-use crate::app::command::wire_runs::{WIRE_ANCHORS, open_refusal};
-use crate::app::state::PlacedRun;
+use crate::app::state::commands::wires::{WIRE_ANCHORS, open_refusal};
 
 /// A point as `signex_net::pt_key` buckets it.
 type Key = (i64, i64);

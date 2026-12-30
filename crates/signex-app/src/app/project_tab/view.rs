@@ -81,7 +81,7 @@ fn view_project_tab(app: &Signex, project_id: ProjectId) -> Element<'_, Message>
             erc_annotation::view(project, &facts, i18n, tokens)
         }
         ProjectSection::VersionControl => {
-            let facts = app.version_control_facts(project);
+            let facts = app.document_state.version_control_facts(project);
             let git = version_control::GitView {
                 state: &app.ui_state.project_git,
                 now: app.library.clock,
@@ -107,7 +107,10 @@ fn view_project_tab(app: &Signex, project_id: ProjectId) -> Element<'_, Message>
         ProjectSection::Requirements => {
             requirements::view(project, tab.map(|tab| &tab.requirements), i18n, tokens)
         }
-        ProjectSection::Fonts => fonts::view(project, tab.map(|tab| &tab.fonts), i18n, tokens),
+        ProjectSection::Fonts => {
+            let board = fonts::board_strings(app, project);
+            fonts::view(project, tab.map(|tab| &tab.fonts), board, i18n, tokens)
+        }
         ProjectSection::Extension { key, .. } => app.view_extension_section(project, key),
     };
     // The Variant Manager fills the tab; the other sections sit on top.

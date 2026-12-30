@@ -13,13 +13,13 @@ use serde_json::{Value, json};
 use signex_engine::{Command, SheetSyncDirection, SheetSyncPreview};
 use signex_types::schematic::{ChildSheet, SchematicSheet};
 
-use super::hierarchy_operands::{applied, refuse_pin_ref};
 use super::placement_extras_operands::path_operand;
-use super::placement_operands::{run_edit, text};
+use super::placement_operands::{RunShown, run_edit, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::mutation_gateway::MutationOutcome;
+use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::app::project_sheets::resolve_child_reference_quiet;
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal};
+use crate::app::state::commands::sheet_entries::{refuse_pin_ref, sheet_symbol_named};
 use crate::app::{Signex, UndoGroupKind};
 
 use super::Ran;
@@ -188,13 +188,13 @@ impl Signex {
 }
 
 fn sheet_symbol_by_key<'app>(app: &'app Signex, key: &str) -> Result<&'app ChildSheet, String> {
-    let Ok(id) = uuid::Uuid::parse_str(key.trim()) else {
-        return app.sheet_symbol_named(key);
-    };
     let engine = app
         .document_state
         .edit_engine()
         .ok_or("no schematic is open")?;
+    let Ok(id) = uuid::Uuid::parse_str(key.trim()) else {
+        return sheet_symbol_named(engine.document(), key);
+    };
     engine
         .document()
         .child_sheets
@@ -211,7 +211,7 @@ fn symbol_from_sheet_from_operands(
     let file = sheet_file_operand(args)?;
     let at = match args.operand("at") {
         Some(_) => {
-            refuse_pin_ref(args, "at")?;
+            refuse_pin_ref(&args.operands.values, "at")?;
             Some(app.grid_point(args, "at")?)
         }
         None => None,
@@ -229,6 +229,7 @@ fn place_symbol_from_sheet_file(
     let reference = app.child_file_reference(file, allow_merge)?;
     let (_, path, _) = app.child_file_target(file)?;
     let child = app
+        .document_state
         .prefetched_sheet(&path)?
         .ok_or_else(|| format!("there is no file at {}", path.display()))?;
     let sheet = app
@@ -269,12 +270,14 @@ fn place_symbol_from_sheet_file(
     let command = Command::PlaceChildSheet {
         child_sheet: symbol,
     };
-    app.refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
+    app.document_state
+        .refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
     if !allow_merge {
         app.refuse_child_names(&command, &path, at)?;
     }
-    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], false, true);
-    applied(outcome, reason)?;
+    if !row_edit_reporting(app, RunShown::COMMAND_OVERLAY_KEPT, vec![command])? {
+        return Err("nothing was placed".to_string());
+    }
     Ok(placed)
 }
 
@@ -305,6 +308,7 @@ fn sync_sheet_entries_from_operands(
     })?;
     // The child file was read before the edit ran.
     let child = app
+        .document_state
         .prefetched_sheet(&child_path)?
         .ok_or_else(|| format!("child schematic not found: {}", child_path.display()))?;
     let preview = match direction {
@@ -354,12 +358,9 @@ fn sync_entries_to_symbol(
         .document();
     let ports = signex_engine::ports_for_pin_sync(child, parent, &symbol.filename);
     let command = signex_engine::sync_from_sheet_command(symbol, ports, preview);
-    app.refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
-    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
-    if outcome == MutationOutcome::Failed {
-        return Err(reason.unwrap_or_else(|| "the engine refused the sync".into()));
-    }
-    Ok(())
+    app.document_state
+        .refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
+    row_edit_reporting(app, RunShown::COMMAND, vec![command]).map(|_| ())
 }
 
 fn sync_ports_to_sheet(

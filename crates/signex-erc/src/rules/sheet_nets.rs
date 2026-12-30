@@ -26,6 +26,7 @@ impl SheetNets {
             &ctx.junctions,
             &ctx.symbols,
         );
+        full.join_harness_entries(&ctx.harness.entry_joins);
         Self { labelled, full }
     }
 
@@ -34,7 +35,8 @@ impl SheetNets {
         &mut self.labelled
     }
 
-    /// [`labelled`](Self::labelled) joined by power-port name too: membership
+    /// [`labelled`](Self::labelled) joined by power-port name and by the
+    /// harnesses too: membership
     /// as `build_netlist` derives it ([`crate::context::merged_connectivity`]).
     pub(crate) fn full(&mut self) -> &mut SheetConnectivity {
         &mut self.full

@@ -10,6 +10,7 @@ use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
 use super::{CommandArgs, CommandOutcome};
+use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{EditMsg, Message, Signex};
 use crate::keymap::AppCommandId;
@@ -59,6 +60,24 @@ fn zones(app: &Signex, path: &Path) -> usize {
 /// up, no corner on the track.
 const SQUARE: &str = "corners=1,-4;9,-4;9,4;1,4";
 
+/// The undo step each command of [`AREAS`] leaves, in the same order.
+const STEP_NAMES: [&str; 5] = [
+    "Fill",
+    "Solid Region",
+    "Polygon Pour",
+    "Keepout",
+    "Pour Cutout",
+];
+
+/// Every area command, with the operands of an outline it takes.
+const AREAS: [(&str, &[&str]); 5] = [
+    ("place_board_fill", &["start=1,0", "end=9,-4"]),
+    ("place_board_region", &[SQUARE]),
+    ("place_board_polygon_pour", &[SQUARE]),
+    ("place_board_keepout", &[SQUARE]),
+    ("place_board_pour_cutout", &[SQUARE]),
+];
+
 #[test]
 fn each_area_tool_adds_its_area_in_one_step_and_answers_with_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -92,6 +111,8 @@ fn each_area_tool_adds_its_area_in_one_step_and_answers_with_it() {
         assert!(Uuid::parse_str(answer["id"].as_str().unwrap()).is_ok());
         assert!(answer["zone"].is_object(), "{id}: {answer}");
         assert_eq!(zones(&app, &path), count + 1, "{id} adds one area");
+        let engine = app.document_state.board_engine(&path).expect("the board");
+        assert_eq!(engine.undo_label(), Some(STEP_NAMES[count]), "{id}");
     }
     let board = app.document_state.pcb_board(&path).unwrap();
     // The fill takes the net of the track under its first corner, the
@@ -224,6 +245,65 @@ fn a_refused_layer_lists_the_boards_copper_layers() {
         );
     }
     assert_eq!(zones(&app, &path), 0, "nothing added");
+}
+
+/// A board a newer Signex wrote is refused before the layer is read, under
+/// the area commands' own line.
+#[test]
+fn a_read_only_board_takes_no_area() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = app_with_board(dir.path());
+    let path = dir.path().join("newer.snxpcb");
+    let mut newer: PcbBoard =
+        serde_json::from_value(serde_json::json!({ "uuid": Uuid::from_u128(9) })).unwrap();
+    newer.unknown.newer_minor_source = Some("snxpcb/9.9".into());
+    app.open_pcb_tab(path.clone(), "newer".into(), newer);
+    let document = format!("document={}", path.display());
+    for (id, outline) in AREAS {
+        let operands: Vec<&str> = [document.as_str(), "layer=Top"]
+            .into_iter()
+            .chain(outline.iter().copied())
+            .collect();
+        let outcome = headless(&mut app, id, &operands);
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{id}: not refused: {outcome:?}");
+        };
+        assert_eq!(
+            reason.render_en_us(),
+            "Area not placed: This board opened read-only (a newer format), so it cannot be edited.",
+            "{id}"
+        );
+    }
+    assert_eq!(zones(&app, &path), 0);
+}
+
+/// A held board refuses at the run, under the area commands' own line.
+#[test]
+fn a_held_board_takes_no_area() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let (host, book) = holder_host();
+    app.install_extensions(host);
+    hold(&book, &path);
+    let document = format!("document={}", path.display());
+    for (id, outline) in AREAS {
+        let operands: Vec<&str> = [document.as_str(), "layer=TopCopper"]
+            .into_iter()
+            .chain(outline.iter().copied())
+            .collect();
+        let outcome = headless(&mut app, id, &operands);
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{id}: not refused: {outcome:?}");
+        };
+        assert_eq!(
+            reason.render_en_us(),
+            format!(
+                "Area not placed: Not changed: board.snxpcb cannot be edited now. {HELD_REASON}"
+            ),
+            "{id}"
+        );
+    }
+    assert_eq!(zones(&app, &path), 0);
 }
 
 #[test]

@@ -172,6 +172,7 @@ fn finding(
         required_nm: 0,
         keepout: None,
         rule: None,
+        length_group: None,
     }
 }
 

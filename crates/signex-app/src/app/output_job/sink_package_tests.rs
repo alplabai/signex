@@ -8,22 +8,17 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
-use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, FolderListOutcome,
-    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
-};
+use signex_io::ArtifactSink;
 use signex_io_native::{
-    NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
-    ScopedFs,
+    NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots, ScopedFs,
 };
 use signex_types::output_job::{JobOutput, JobProfile, OutputJob, OutputKind};
 
 use signex_i18n::RenderTranslatable;
 
 use super::pipeline_tests::{tree, write_job};
-use super::tests::{answer_picker, headless, project_app, project_app_with, unbound_project_app};
+use super::tests::{answer_picker, headless, project_app, unbound_project_app};
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::{open_with, sheet_with_net};
@@ -62,7 +57,7 @@ fn job_where(edit: impl FnOnce(&mut JobProfile)) -> OutputJob {
 
 /// The person runs `job` from the palette: its row opens the picker, which
 /// answers with the job.
-fn run_by_person(app: &mut Signex, job: &Path) {
+pub(super) fn run_by_person(app: &mut Signex, job: &Path) {
     answer_picker(app, job);
     let task = app.update(Message::Menu(MenuMessage::command("run_output_job")));
     settle(app, task);
@@ -221,72 +216,18 @@ fn a_link_at_the_third_place_writes_no_output_at_all() {
     assert!(!said.contains("stopped part-way"), "{said}");
 }
 
-/// A sink that fails its output write numbered `failing` and passes every
-/// other call to the native sink.
-struct FailingWrite {
-    inner: NativeArtifactSink,
-    failing: usize,
-    writes: AtomicUsize,
-}
+/// What a file no run can replace holds.
+const KEPT: &[u8] = b"kept";
 
-impl ArtifactSink for FailingWrite {
-    fn write(&self, scope: &EffectScope, write: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
-        match self.writes.fetch_add(1, Ordering::SeqCst) == self.failing {
-            true => reply.send(Err(Failure::Io("the disk is full".into()))),
-            false => self.inner.write(scope, write, reply),
-        }
-    }
-
-    fn write_picked(
-        &self,
-        scope: &EffectScope,
-        write: ArtifactWrite,
-        reply: Reply<ArtifactOutcome>,
-    ) {
-        self.inner.write_picked(scope, write, reply);
-    }
-
-    fn write_picked_folder(
-        &self,
-        scope: &EffectScope,
-        write: PickedFolderWrite,
-        reply: Reply<PickedFolderOutcome>,
-    ) {
-        self.inner.write_picked_folder(scope, write, reply);
-    }
-
-    fn write_folder_by_path(
-        &self,
-        scope: &EffectScope,
-        write: PickedFolderWrite,
-        reply: Reply<PickedFolderOutcome>,
-    ) {
-        self.inner.write_folder_by_path(scope, write, reply);
-    }
-
-    fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {
-        self.inner.make_folder(scope, folder, reply);
-    }
-
-    fn probe(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ProbeOutcome>) {
-        self.inner.probe(scope, key, reply);
-    }
-
-    fn list_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<FolderListOutcome>) {
-        self.inner.list_folder(scope, folder, reply);
-    }
-}
-
-/// The native ports with a sink that fails the output write numbered
-/// `failing`, from 0.
-fn ports_failing_write(failing: usize) -> PortSet {
-    let held = Arc::new(ScopedFs::default());
-    let sink = FailingWrite {
-        inner: NativeArtifactSink::new(Arc::clone(&held)),
-        failing,
-        writes: AtomicUsize::new(0),
-    };
-    ports_over(held, sink)
+/// Put a read-only file at `path`: the run finds nothing wrong with the
+/// place before it writes, and stops when it comes to replace the file.
+fn put_read_only(path: &Path) {
+    let folder = path.parent().expect("its folder");
+    std::fs::create_dir_all(folder).expect("a folder");
+    std::fs::write(path, KEPT).expect("a file");
+    let mut permissions = std::fs::metadata(path).expect("its mode").permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(path, permissions).expect("read-only");
 }
 
 /// The native ports over `held`, with `sink` as the artifact sink.
@@ -296,6 +237,8 @@ pub(super) fn ports_over(held: Arc<ScopedFs>, sink: impl ArtifactSink + 'static)
         .with_artifact_sink(Box::new(sink))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
+        .with_personal_store(Box::new(signex_io_memory::MemoryPersonalStore::new()))
+        .with_recovery_store(crate::configure::native::persons_recovery_store())
         .with_store_roots(Box::new(NativeRoots::new(held)))
 }
 
@@ -350,14 +293,16 @@ fn a_persons_run_from_the_tab_with_only_another_root_bound_writes_nothing() {
 #[test]
 fn a_write_failing_part_way_reports_the_outputs_written_before_it() {
     let dir = tempfile::tempdir().expect("a temp folder");
-    let mut app = project_app_with(dir.path(), ports_failing_write(1));
+    let mut app = project_app(dir.path());
     let job = write_job(dir.path(), &job());
+    let out = dir.path().join("out");
+    put_read_only(&out.join(NETLIST));
 
     run_by_person(&mut app, &job);
 
-    let out = dir.path().join("out");
     assert!(out.join(BOM).is_file(), "the first output was written");
-    assert!(!out.join(NETLIST).exists(), "the second was not");
+    let second = std::fs::read(out.join(NETLIST)).expect("kept");
+    assert_eq!(second, KEPT, "the second was not");
     assert!(
         !dir.path().join("out.zip").exists(),
         "no zip after the stop"
@@ -371,7 +316,7 @@ fn a_write_failing_part_way_reports_the_outputs_written_before_it() {
         .collect();
     assert_eq!(reported, [("BOM", [BOM.to_string()].as_slice())]);
     let why = stopped_because(&app, &job);
-    assert!(why.contains("the disk is full"), "{why}");
+    assert!(why.contains("it is read-only"), "{why}");
     assert!(
         why.contains(&out.join(NETLIST).display().to_string()),
         "{why}"
@@ -379,7 +324,7 @@ fn a_write_failing_part_way_reports_the_outputs_written_before_it() {
 }
 
 /// What the notice card of the person's run says.
-fn notice_text(app: &Signex) -> String {
+pub(super) fn notice_text(app: &Signex) -> String {
     let notice = app.document_view.error_notice.as_ref().expect("a notice");
     notice.detail.render_en_us()
 }
@@ -391,7 +336,7 @@ fn notice_text(app: &Signex) -> String {
 #[test]
 fn an_output_written_in_part_stays_out_of_date_and_is_not_called_written() {
     let dir = tempfile::tempdir().expect("a temp folder");
-    let mut app = project_app_with(dir.path(), ports_failing_write(1));
+    let mut app = project_app(dir.path());
     let main = dir.path().join("main.snxsch");
     let child = sheet_with_net("R2", "NET_B", &[]);
     open_with(
@@ -422,15 +367,17 @@ fn an_output_written_in_part_stays_out_of_date_and_is_not_called_written() {
     settle(&mut app, saved);
     let stale = |app: &Signex| app.output_jobs().auto.stale_count(&job, &["Pages".into()]);
     assert_eq!(stale(&app), 1, "the save made Pages out of date");
+    let out = dir.path().join("out");
+    put_read_only(&out.join("ProjectA-2.png"));
 
     run_by_person(&mut app, &job);
 
-    let out = dir.path().join("out");
     assert!(
         out.join("ProjectA-1.png").is_file(),
         "the first page landed"
     );
-    assert!(!out.join("ProjectA-2.png").exists(), "the second did not");
+    let second = std::fs::read(out.join("ProjectA-2.png")).expect("kept");
+    assert_eq!(second, KEPT, "the second did not");
     assert_eq!(stale(&app), 1, "Pages is still out of date");
     let run = app.output_jobs().runs.latest(&job).expect("the run");
     assert!(run.stopped.is_some(), "the run did not finish");
@@ -458,9 +405,9 @@ fn an_output_written_in_part_stays_out_of_date_and_is_not_called_written() {
 #[test]
 fn a_zip_failing_stops_the_run_before_clear_deletes_anything() {
     let dir = tempfile::tempdir().expect("a temp folder");
-    // The earlier run writes the BOM and the netlist, so the person's BOM is
-    // write 2 and their zip write 3.
-    let mut app = project_app_with(dir.path(), ports_failing_write(3));
+    let mut app = project_app(dir.path());
+    let zip = dir.path().join("out.zip");
+    put_read_only(&zip);
     let earlier = write_job(dir.path(), &job_where(|profile| profile.zip = false));
     let operand = format!("path={}", earlier.display());
     let outcome = headless(&mut app, "run_output_job", &[&operand]);
@@ -482,11 +429,12 @@ fn a_zip_failing_stops_the_run_before_clear_deletes_anything() {
 
     assert!(out.join(NETLIST).is_file(), "Clear deleted nothing");
     assert!(out.join(BOM).is_file(), "the BOM was written");
-    assert!(!dir.path().join("out.zip").exists(), "the zip was not");
+    let kept = std::fs::read(&zip).expect("kept");
+    assert_eq!(kept, KEPT, "the zip was not");
     let run = app.output_jobs().runs.latest(&job).expect("the run");
     assert!(run.report.removed.is_empty(), "{:?}", run.report.removed);
     let why = stopped_because(&app, &job);
-    assert!(why.contains("the disk is full"), "{why}");
+    assert!(why.contains("it is read-only"), "{why}");
 }
 
 /// A folder at the second output's name is refused before anything is

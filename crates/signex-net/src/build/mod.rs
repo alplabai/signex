@@ -41,7 +41,7 @@ pub use segment_index::SegmentIndex;
 mod wire_intent;
 pub use wire_intent::{
     EndSpec, ExtraItem, ExtraKind, IntentNet, JoinedPort, RunEnd, WireIntent,
-    has_connection_anchor, wire_intent,
+    has_connection_anchor, open_wire_ends, wire_intent,
 };
 pub(crate) mod name_choice;
 mod placement_contacts;
@@ -389,6 +389,13 @@ impl SheetConnectivity {
             }
         }
         Self { parent }
+    }
+
+    /// Join the nets wired to same-path harness entries, the last layer
+    /// `build_netlist` applies (#1280, #4374). `joins` must come from the
+    /// sheet this connectivity was built from.
+    pub fn join_harness_entries(&mut self, joins: &crate::HarnessEntryJoins) {
+        joins.join_into(&mut self.parent);
     }
 
     /// The union-find itself, for a derivation that reads it directly (see

@@ -40,7 +40,7 @@ fn parked_refs(app: &Signex, path: &Path) -> Option<Vec<String>> {
 /// file stays, and one undo restores both.
 fn one_undo_restores_both(root: &str, child: &str, done: (&str, &str), act: impl Fn(&mut Signex)) {
     let (mut app, dir) = project(vec![unit(root, 1, 0.0)], vec![unit(child, 1, 0.0)]);
-    app.ui_state.annotate_undo = AnnotateUndo::Project;
+    app.document_state.settings.annotate_undo = AnnotateUndo::Project;
     show_root_tab(&mut app, &dir);
     let child_file = child_path(&dir);
     let on_disk = std::fs::read(&child_file).expect("child");
@@ -140,7 +140,7 @@ fn the_force_annotate_command_leaves_the_sheet_unsaved_for_a_headless_run() {
 #[test]
 fn a_per_sheet_reset_parks_the_unopened_sheet_with_its_own_undo() {
     let (mut app, dir) = project(vec![unit("R5", 1, 0.0)], vec![unit("R7", 1, 0.0)]);
-    app.ui_state.annotate_undo = AnnotateUndo::PerSheet;
+    app.document_state.settings.annotate_undo = AnnotateUndo::PerSheet;
     let child = child_path(&dir);
     let on_disk = std::fs::read(&child).expect("child");
 
@@ -167,7 +167,7 @@ fn a_sheet_that_fails_while_resetting_rolls_the_whole_run_back() {
         let locked = unit("R4294967295", 1, 10.0);
         let locked_id = locked.uuid;
         let (mut app, dir) = project(vec![unit("C5", 1, 0.0), locked], vec![unit("R7", 1, 0.0)]);
-        app.ui_state.annotate_undo = undo;
+        app.document_state.settings.annotate_undo = undo;
         app.ui_state.annotate_locked.insert(locked_id);
         let child = child_path(&dir);
         let on_disk = std::fs::read(&child).expect("child");

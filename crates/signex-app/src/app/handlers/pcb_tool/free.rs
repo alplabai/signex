@@ -11,7 +11,8 @@
 //!   `free_dimension_listed`).
 //!
 //! What each places follows the values set in Properties (#2393,
-//! `BoardToolDefaults`).
+//! `BoardToolDefaults`), built by the functions `add_board_pad`,
+//! `add_board_arc` and `add_board_dimension` build with (#4418).
 
 use std::path::Path;
 
@@ -19,7 +20,7 @@ use signex_engine::pcb::BoardItem;
 use signex_engine::pcb::draw::{self, ArcMode};
 use signex_i18n::{MessageId, ids, t};
 use signex_types::object_id::IdSource;
-use signex_types::pcb::{BoardText, Pad, PadNet, PcbBoard, Point};
+use signex_types::pcb::{BoardText, Pad, PcbBoard, Point};
 use signex_types::pcb_arc::TrackArc;
 use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
@@ -30,7 +31,12 @@ use uuid::Uuid;
 use super::outline_preview::open_outline;
 use super::{BoardToolDefaults, BoardToolSession};
 use crate::app::Signex;
+use crate::app::engine_ids::next_app_id;
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_dimensions::{DimensionLook, styled};
+use crate::app::state::commands::board_free::{
+    ArcSpec, PadSpec, StringSpec, new_arc, new_pad, new_string,
+};
 
 /// The id of a dimension only previewed, never placed: nil.
 pub(super) struct PreviewId;
@@ -55,31 +61,16 @@ impl BoardToolDefaults {
     /// active: a surface pad on the top or bottom copper, else through-hole
     /// (Caner 2026-11-21).
     pub fn pad(&self, board: &PcbBoard, id: Uuid, at: Point, layer: PcbLayer) -> Pad {
-        let number = self.pad_designator.clone().unwrap_or_else(|| "1".into());
-        let mut pad = draw::new_free_pad_on(board, id, at, number, layer);
-        if let Some(shape) = self.pad_shape {
-            pad.shape = shape;
-        }
-        pad.size.x = self.pad_size_x_mm.unwrap_or(pad.size.x);
-        pad.size.y = self.pad_size_y_mm.unwrap_or(pad.size.y);
-        pad.rotation = self.pad_rotation.unwrap_or(pad.rotation);
-        if let (Some(hole), Some(drill)) = (self.pad_hole_mm, pad.drill.as_mut()) {
-            drill.diameter = hole;
-        }
-        match self.pad_net {
-            Some(0) => pad.net = None,
-            Some(number) => {
-                let name = board
-                    .nets
-                    .iter()
-                    .find(|n| n.number == number)
-                    .map(|n| n.name.clone())
-                    .unwrap_or_default();
-                pad.net = Some(PadNet { number, name });
-            }
-            None => {}
-        }
-        pad
+        let spec = PadSpec {
+            designator: self.pad_designator.clone(),
+            shape: self.pad_shape,
+            size_x_mm: self.pad_size_x_mm,
+            size_y_mm: self.pad_size_y_mm,
+            hole_mm: self.pad_hole_mm,
+            rotation: self.pad_rotation,
+            net: self.pad_net,
+        };
+        new_pad(board, id, at, layer, &spec)
     }
 
     /// The arc through `points` the Arc tool places on `layer`.
@@ -90,15 +81,12 @@ impl BoardToolDefaults {
         points: (Point, Point, Point),
         layer: PcbLayer,
     ) -> Option<TrackArc> {
-        let width = self
-            .arc_width_mm
-            .unwrap_or_else(|| draw::default_track_width(board));
-        let mut arc = draw::new_arc(board, id, points, layer, width)?;
-        if let Some(net) = self.arc_net.filter(|_| layer.is_copper()) {
-            arc.net = net;
-        }
-        arc.end_cap = self.arc_end_cap;
-        Some(arc)
+        let spec = ArcSpec {
+            width_mm: self.arc_width_mm,
+            net: self.arc_net,
+            end_cap: self.arc_end_cap,
+        };
+        new_arc(board, id, points, layer, spec)
     }
 
     /// The string the String tool places at `at` on `layer`; `None` on a
@@ -110,11 +98,12 @@ impl BoardToolDefaults {
         layer: PcbLayer,
         fallback: String,
     ) -> Option<BoardText> {
-        let words = self.text.clone().unwrap_or(fallback);
-        let mut text = draw::new_text(id, at, layer, words)?;
-        text.font_size = self.text_height_mm.unwrap_or(text.font_size);
-        text.rotation = self.text_rotation.unwrap_or(text.rotation);
-        Some(text)
+        let spec = StringSpec {
+            text: self.text.clone().unwrap_or(fallback),
+            height_mm: self.text_height_mm,
+            rotation: self.text_rotation,
+        };
+        new_string(id, at, layer, spec)
     }
 
     /// The dimension of `kind` the Dimension tool places from `start` to
@@ -158,19 +147,15 @@ impl BoardToolDefaults {
         base: &DimensionDefaults,
         dimension: BoardDimension,
     ) -> BoardDimension {
-        let mut dimension = dimension.with_defaults(base);
-        dimension.line_width = self.dimension_line_width_mm.unwrap_or(dimension.line_width);
-        dimension.text_height = self
-            .dimension_text_height_mm
-            .unwrap_or(dimension.text_height);
-        dimension.precision = self.dimension_precision.unwrap_or(dimension.precision);
-        if let Some(style) = &self.dimension_style {
-            dimension.style = style.clone();
-        }
-        dimension.text_at = self
-            .dimension_text_at
-            .unwrap_or_else(|| dimension.above_text_at());
-        dimension
+        let look = DimensionLook {
+            base,
+            line_width_mm: self.dimension_line_width_mm,
+            text_height_mm: self.dimension_text_height_mm,
+            precision: self.dimension_precision,
+            style: self.dimension_style.as_ref(),
+            text_at: self.dimension_text_at,
+        };
+        styled(look, dimension)
     }
 }
 
@@ -299,7 +284,7 @@ fn pad_clicked(app: &mut Signex, at: Point) {
     let pad = app
         .interaction_state
         .pcb_tool_defaults
-        .pad(board, Uuid::now_v7(), at, layer);
+        .pad(board, next_app_id(), at, layer);
     let name = t!(app.ui_state.i18n, ids::PCB_TOOL_PAD).into_string();
     app.run_placement(&name, Ok(vec![draw::place_item(BoardItem::FreePad(pad))]));
 }
@@ -314,7 +299,7 @@ fn arc_clicked(app: &mut Signex, at: Point) {
     };
     let defaults = &app.interaction_state.pcb_tool_defaults;
     let arc = draw::arc_points(mode, &clicks)
-        .and_then(|points| defaults.arc(board, Uuid::now_v7(), points, layer));
+        .and_then(|points| defaults.arc(board, next_app_id(), points, layer));
     match arc {
         Some(arc) => {
             let name = t!(app.ui_state.i18n, ids::PCB_TOOL_ARC).into_string();
@@ -352,7 +337,7 @@ fn dimension_clicked(app: &mut Signex, kind: DimensionKind, at: Point) {
     let base = app.tool_dimension_defaults();
     let defaults = &app.interaction_state.pcb_tool_defaults;
     let points = (clicks[0], clicks[1], clicks[2]);
-    match defaults.dimension(kind, &base, Uuid::now_v7(), points, layer) {
+    match defaults.dimension(kind, &base, next_app_id(), points, layer) {
         Some(dimension) => app.place_dimension(kind, dimension),
         None => {
             let note = t!(app.ui_state.i18n, ids::PCB_TOOL_NO_DIMENSION);
@@ -531,9 +516,12 @@ fn next_board_dimension(app: &Signex) -> Option<BoardDimension> {
 }
 
 fn dimension_defaults_for(app: &Signex, board: &Path) -> DimensionDefaults {
-    app.owning_project(board)
-        .and_then(|project| project.data.project_defaults.dimension.clone())
-        .unwrap_or_else(|| app.ui_state.pcb_dimension_defaults.clone())
+    let own = app
+        .owning_project(board)
+        .and_then(|project| project.data.project_defaults.dimension.as_ref());
+    app.document_state
+        .settings
+        .effective_pcb_dimension_defaults(own)
 }
 
 fn tool_dimension_defaults(app: &Signex) -> DimensionDefaults {
@@ -543,6 +531,6 @@ fn tool_dimension_defaults(app: &Signex) -> DimensionDefaults {
         .or_else(|| app.active_tab_path());
     match board {
         Some(board) => app.dimension_defaults_for(&board),
-        None => app.ui_state.pcb_dimension_defaults.clone(),
+        None => app.document_state.settings.pcb_dimension_defaults.clone(),
     }
 }

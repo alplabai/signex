@@ -84,6 +84,41 @@ fn a_move_each_past_the_storable_range_is_refused_whole() {
     );
 }
 
+/// R1 and R2 with a Net Blanket whose far corner is at `far_x` mm. The
+/// directive is built from its file form, so a later field takes its default.
+fn engine_with_blanket_to(far_x: f64) -> Engine {
+    let mut engine = engine();
+    let mut blanket: signex_types::schematic::SchDirective =
+        serde_json::from_value(serde_json::json!({
+            "type": "blanket",
+            "uuid": Uuid::from_u128(9),
+            "start": Point::new(0.0, 0.0),
+            "end": Point::new(10.0, 10.0),
+        }))
+        .expect("a blanket");
+    blanket.map_points(|p| if p.x > 5.0 { Point::new(far_x, p.y) } else { p });
+    let mut sheet = engine.document().clone();
+    sheet.directives.push(blanket);
+    engine.set_document(sheet);
+    engine
+}
+
+/// #4359: the guard counts sheet directives too, as the copy list does. A
+/// blanket near the limit refuses a move that would take the sheet past it,
+/// a small move still applies, and a directive point that is not finite
+/// refuses every move.
+#[test]
+fn a_directive_near_the_limit_bounds_a_move() {
+    let mut engine = engine_with_blanket_to(9.1e12);
+    assert_refused_whole(&mut engine, move_by(2e11, 0.0));
+    engine
+        .execute(move_by(1.0, 0.0))
+        .expect("a small move applies");
+
+    let mut engine = engine_with_blanket_to(f64::NAN);
+    assert_refused_whole(&mut engine, move_by(1.0, 0.0));
+}
+
 /// A large move that still lands inside the range is applied as before.
 #[test]
 fn a_large_storable_move_still_applies() {

@@ -61,9 +61,13 @@ impl DocumentState {
                 notice: None,
             });
         };
-        match self.refuse_read_only_at(&path) {
-            Some(refusal) => Err(refusal),
-            None => Ok(path),
-        }
+        self.admit_sheet(&path).map(|()| path)
+    }
+
+    /// Whether an edit may start on the sheet at `path`, or why not: it is
+    /// read-only. Like [`Self::admit_edit`] it does not ask the lease; a
+    /// sheet that is not loaded passes, and the caller says so.
+    pub(crate) fn admit_sheet(&mut self, path: &Path) -> Result<(), EditRefusal> {
+        self.refuse_read_only_at(path).map_or(Ok(()), Err)
     }
 }

@@ -1,10 +1,11 @@
 //! Edit locks of the Component rows open from a library server (#3425).
 //!
 //! Opening a row of a Database library takes its edit lock for as long as the
-//! editor tab is open; a timer renews it, and closing the tab gives it up. All
-//! network IO runs on the blocking pool ([`open`], [`tick`], [`release`]); this
-//! file is the state they report into, so `update` only moves values and the
-//! view reads [`EditLocks::blocked`].
+//! editor tab is open; a timer renews it, and closing the tab gives it up. The
+//! library store holds the locks and does the network IO, asked on the blocking
+//! pool ([`open`], [`tick`], [`release`]); this file is the state they report
+//! into, so `update` only moves values and the view reads
+//! [`EditLocks::blocked`]. Each lock is asked for as the subject that took it.
 //!
 //! The flow, with who runs what:
 //!
@@ -13,13 +14,16 @@
 //! * tick: [`tick::subscription`] fires while a lock is held; each due lock is
 //!   renewed on the pool. A lock lost to another user is [`Block::Lost`]: the
 //!   draft stays, Save is off.
-//! * save: the write funnel sends the lock; a final save asks the server to
+//! * save: a write goes under the lock; a final save asks the server to
 //!   release it with the write ([`EditLocks::begin_final_save`]).
 //! * marks: after a refresh, [`marks::list_task`] lists the library's live
 //!   locks in one request; the Library Browser marks the rows another user
 //!   holds ([`EditLocks::holders`], #3437).
 //! * close: after every update, [`EditLocks::retire`] hands each lock whose tab
 //!   is gone to [`release::release_task`]; quit releases the rest best-effort.
+//!   A library that closes gives its locks up first
+//!   (`LibraryState::give_up_locks`): the store keeps it open until each
+//!   release landed.
 
 pub mod marks;
 #[cfg(test)]
@@ -31,13 +35,16 @@ pub mod tick;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 
-use signex_library::adapters::database::{
-    DatabaseAdapter, ListedLock, LockTarget, RowLock, RowLockSession,
-};
+use signex_commands::admission::Subject;
+use signex_io::StoreKey;
+use signex_library::LibraryError;
+use signex_library::ports::{HeldRow, LockAsk, RowAt};
 
+use crate::library::access::{LibraryAccess, OpenAt};
 use crate::library::state::EditorAddress;
+use crate::library::writes::{Turn, WriteGate, row_label};
 
 pub use marks::RowHolders;
 pub use messages::{OpenedRow, RowLockMsg};
@@ -61,49 +68,73 @@ impl Block {
     }
 }
 
-/// A lock session a row editor holds, with the adapter that releases it.
+/// A lock a row editor holds: on which row, in which library, and who took
+/// it. The lock itself stays in the library store.
 #[derive(Debug, Clone)]
 pub struct Held {
-    adapter: Arc<DatabaseAdapter>,
-    session: Arc<Mutex<RowLockSession>>,
-    /// The lock as taken. Only its target is read, to ask for a release with
-    /// the next save without waiting for a renew that holds the session.
-    lock: RowLock,
+    at: OpenAt,
+    row: RowAt,
+    taken_by: Subject,
 }
 
 impl Held {
-    pub(crate) fn new(adapter: Arc<DatabaseAdapter>, session: RowLockSession) -> Self {
-        let lock = session.lock().clone();
-        Self {
-            adapter,
-            session: Arc::new(Mutex::new(session)),
-            lock,
-        }
+    /// The lock `taken_by` takes on the row at `address` of the library open
+    /// at `at`.
+    pub(crate) fn new(at: OpenAt, address: &EditorAddress, taken_by: Subject) -> Self {
+        let row = RowAt {
+            table: address.table.clone(),
+            row: address.row_id,
+        };
+        Self { at, row, taken_by }
     }
 
-    /// Release the lock. Blocking IO. A lost lock has nothing to release, and
-    /// a renew still running is waited for.
-    pub(crate) fn release(&self) -> Result<(), signex_library::LibraryError> {
-        let lock = {
-            let session = lock_session(&self.session);
-            if session.is_lost() {
-                return Ok(());
-            }
-            session.lock().clone()
-        };
-        self.adapter.release_lock(&lock)
+    pub(crate) fn at(&self) -> &OpenAt {
+        &self.at
+    }
+
+    pub(crate) fn row(&self) -> &RowAt {
+        &self.row
+    }
+
+    pub(crate) fn taken_by(&self) -> &Subject {
+        &self.taken_by
+    }
+
+    /// What the lock is on, for a Messages line. Never the lock id.
+    pub(crate) fn label(&self) -> String {
+        row_label(&self.row)
     }
 }
 
-/// Lock the session; a renew that panicked leaves it usable.
-pub(crate) fn lock_session(session: &Mutex<RowLockSession>) -> MutexGuard<'_, RowLockSession> {
-    session.lock().unwrap_or_else(PoisonError::into_inner)
+/// The way to a lock, as the subject that took it.
+pub(crate) struct TakerAccess {
+    pub held: Held,
+    pub library: LibraryAccess,
+}
+
+impl TakerAccess {
+    /// Release the lock. Waits for the server, and for a renew still running.
+    pub(crate) fn release(&self) -> Result<(), LibraryError> {
+        (self.library)
+            .lock(LockAsk::Release(self.held.row.clone()))
+            .map(drop)
+    }
+
+    /// Ask the server to release the lock with the row's next save. Sends
+    /// nothing.
+    pub(crate) fn release_with_next_save(&self) -> Result<(), LibraryError> {
+        (self.library)
+            .lock(LockAsk::ReleaseWithNextWrite(self.held.row.clone()))
+            .map(drop)
+    }
 }
 
 /// The lock state of the open rows of Database libraries, by address.
 #[derive(Debug, Default)]
 pub struct EditLocks {
     held: HashMap<EditorAddress, Entry>,
+    /// Locks given up whose release has not started yet.
+    leaving: Vec<Held>,
     blocked: HashMap<EditorAddress, Block>,
     /// Rows whose open (lock and read) is still on the pool.
     opening: HashSet<EditorAddress>,
@@ -112,6 +143,8 @@ pub struct EditLocks {
     marks: HashMap<PathBuf, RowHolders>,
     /// The newest list asked for per library; an older reply is dropped.
     lists_asked: HashMap<PathBuf, u64>,
+    /// The order of the opens and releases under way, per row.
+    order: HashMap<(StoreKey, RowAt), Arc<WriteGate>>,
 }
 
 #[derive(Debug)]
@@ -150,7 +183,7 @@ impl EditLocks {
         &mut self,
         path: &Path,
         generation: u64,
-        result: Result<Vec<ListedLock>, String>,
+        result: Result<Vec<HeldRow>, String>,
     ) -> Result<(), String> {
         if self.lists_asked.get(path) != Some(&generation) {
             return Ok(());
@@ -177,6 +210,15 @@ impl EditLocks {
         self.held.contains_key(address)
     }
 
+    /// The next place in the order of the row of `held`. A row opened again
+    /// while its last lock is still being given up takes the lock once that is
+    /// over, whoever held it.
+    pub(crate) fn next_turn(&mut self, held: &Held) -> Turn {
+        self.order.retain(|_, gate| gate.pending() > 0);
+        let row = (held.at.key().clone(), held.row.clone());
+        WriteGate::lock_turn(self.order.entry(row).or_default())
+    }
+
     /// Start opening `address`; `false` when an open of it is already running.
     pub(crate) fn begin_open(&mut self, address: &EditorAddress) -> bool {
         self.opening.insert(address.clone())
@@ -186,7 +228,12 @@ impl EditLocks {
         self.opening.remove(address);
     }
 
-    /// Keep the session of the row just opened.
+    /// The lock the editor at `address` holds.
+    pub(crate) fn held(&self, address: &EditorAddress) -> Option<&Held> {
+        self.held.get(address).map(|entry| &entry.held)
+    }
+
+    /// Keep the lock of the row just opened.
     pub(crate) fn hold(&mut self, address: EditorAddress, held: Held) {
         self.blocked.remove(&address);
         self.held.insert(
@@ -206,13 +253,13 @@ impl EditLocks {
     }
 
     /// The locks due for a renew now, each marked as renewing.
-    pub(crate) fn due(&mut self) -> Vec<(EditorAddress, Arc<Mutex<RowLockSession>>)> {
+    pub(crate) fn due(&mut self) -> Vec<(EditorAddress, Held)> {
         self.held
             .iter_mut()
             .filter(|(_, entry)| !entry.renewing && !entry.final_save)
             .map(|(address, entry)| {
                 entry.renewing = true;
-                (address.clone(), Arc::clone(&entry.held.session))
+                (address.clone(), entry.held.clone())
             })
             .collect()
     }
@@ -238,23 +285,17 @@ impl EditLocks {
         Some(holder.clone())
     }
 
-    /// The final save of the row starts: ask the server to release the lock
-    /// with it and stop renewing.
+    /// The final save of the row starts, which the server was asked to release
+    /// the lock with ([`TakerAccess::release_with_next_save`]): stop renewing.
     pub(crate) fn begin_final_save(&mut self, address: &EditorAddress) {
-        let Some(entry) = self.held.get_mut(address) else {
-            return;
-        };
-        entry.final_save = true;
-        entry
-            .held
-            .adapter
-            .release_lock_with_next_save(&entry.held.lock);
+        if let Some(entry) = self.held.get_mut(address) {
+            entry.final_save = true;
+        }
     }
 
     /// A save of the row finished. After the final save the server released
-    /// the lock, so the session is dropped; after a failed one renewing goes on
-    /// (the adapter still asks the next save to release, and a renew that finds
-    /// the lock gone takes it again).
+    /// the lock, so it is forgotten; after a failed one renewing goes on (the
+    /// next save still asks for the release).
     pub(crate) fn saved(&mut self, address: &EditorAddress, written: bool) {
         let Some(entry) = self.held.get_mut(address) else {
             return;
@@ -269,9 +310,9 @@ impl EditLocks {
         }
     }
 
-    /// No lock is held and no row is blocked.
+    /// No lock is held or being given up, and no row is blocked.
     pub(crate) fn is_empty(&self) -> bool {
-        self.held.is_empty() && self.blocked.is_empty()
+        self.held.is_empty() && self.blocked.is_empty() && self.leaving.is_empty()
     }
 
     /// Every row with a held lock or a block.
@@ -283,8 +324,27 @@ impl EditLocks {
             .collect()
     }
 
+    /// The rows of the library at `root` with a held lock.
+    pub(crate) fn held_in(&self, root: &Path) -> Vec<EditorAddress> {
+        self.held
+            .keys()
+            .filter(|address| address.library_path == root)
+            .cloned()
+            .collect()
+    }
+
+    /// `held` waits for its release to start.
+    pub(crate) fn leave(&mut self, held: Held) {
+        self.leaving.push(held);
+    }
+
+    /// The locks whose release starts now.
+    pub(crate) fn take_leaving(&mut self) -> Vec<Held> {
+        std::mem::take(&mut self.leaving)
+    }
+
     /// Forget the rows in `gone` (their editors closed) and take their
-    /// sessions, for release.
+    /// locks, for release.
     pub(crate) fn retire(&mut self, gone: &[EditorAddress]) -> Vec<Held> {
         let mut released = Vec::new();
         for address in gone {
@@ -296,14 +356,11 @@ impl EditLocks {
         released
     }
 
-    /// Take every session, for release at quit.
+    /// Take every lock, for release at quit.
     pub(crate) fn take_all(&mut self) -> Vec<Held> {
         self.blocked.clear();
-        self.held.drain().map(|(_, entry)| entry.held).collect()
+        let mut all = self.take_leaving();
+        all.extend(self.held.drain().map(|(_, entry)| entry.held));
+        all
     }
-}
-
-/// The lock target of the row at `address`.
-pub(crate) fn target_of(address: &EditorAddress) -> LockTarget {
-    LockTarget::row(&address.table, address.row_id.as_uuid())
 }

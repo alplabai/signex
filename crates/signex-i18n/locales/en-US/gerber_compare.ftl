@@ -27,6 +27,10 @@ gerber-compare-pick-button = Pick a board…
 gerber-compare-pick-title = Pick the board to compare with
 gerber-compare-failed-read = Gerber Viewer: the board { $board } could not be read ({ $why }); nothing was compared.
 gerber-compare-failed-parse = Gerber Viewer: { $board } is not a board { -brand-name } can read ({ $why }); nothing was compared.
+# #4383: a TrueType string's outlines are not drawn yet (the project's
+# fonts are still being read, or the outlines are not worked out), so its
+# copper and legend cannot be compared.
+gerber-compare-failed-fonts = Gerber Viewer: { $board } has strings in a TrueType font whose outlines are not drawn yet, so nothing was compared.
 # #4012: the board's copper cannot be drawn; $pours is the list of
 # fab-outputs-pour-not-filled items.
 gerber-compare-failed-pours = Gerber Viewer: the copper of { $count } pour(s) of { $board } could not be computed, so nothing was compared: { $pours }. Fix each pour, then compare again.
@@ -39,6 +43,9 @@ gerber-compare-failed-pads = Gerber Viewer: the shape of { $count } pad(s) of { 
 # #4328: the same for mask or paste openings that cannot be built; $openings
 # is the list of fab-outputs-opening-unbuildable-item items.
 gerber-compare-failed-openings = Gerber Viewer: { $count } mask or paste opening(s) of { $board } cannot be built, so nothing was compared: { $openings }. Reduce the shrink of each opening's expansion, then compare again.
+# #4216: the same for copper on a layer name this build does not know;
+# $items is the list of fab-outputs-unknown-layer-item items.
+gerber-compare-failed-unknown-layers = Gerber Viewer: { $count } copper item(s) of { $board } are on a layer name this build does not know, so nothing was compared: { $items }. Move each to a layer { -brand-name } knows, or correct the layer name in the board file, then compare again.
 
 ## The blue banner when the board was saved after the package was written.
 ## $saved and $written are local times.

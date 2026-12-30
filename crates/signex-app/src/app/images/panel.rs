@@ -1,8 +1,8 @@
 //! Properties ▸ Image (#1116, mockup row 204): the handlers of its rows and
-//! buttons. Every row ends in [`Signex::edit_image`], the method
-//! `set_image` runs, so a typed value and a CLI call are one edit and one
-//! undo step. Relink…, Replace… and Show in folder start their file work in
-//! a `Task`. What the panel shows is in `panels/element_properties/image.rs`.
+//! buttons. Every row ends in [`Signex::edit_image`], planned as `set_image`
+//! is, so a typed value and a CLI call are one edit and one undo step.
+//! Relink…, Replace… and Show in folder start their file work in a `Task`.
+//! What the panel shows is in `panels/element_properties/image.rs`.
 
 use iced::Task;
 use signex_engine::Command;
@@ -14,6 +14,8 @@ use uuid::Uuid;
 
 use super::edit::ImageFieldEdit;
 use super::relink::RelinkScope;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit;
 use crate::app::{Message, Signex};
 use crate::panels::{ImagePanelField, ImagePanelState};
 
@@ -211,7 +213,7 @@ fn remove_image(app: &mut Signex, id: Uuid) {
         );
         return;
     }
-    if app.apply_engine_command(command, true, true) {
+    if row_edit(app, RunShown::ONE_EDIT, vec![command]) {
         app.interaction_state
             .active_canvas_mut()
             .selected

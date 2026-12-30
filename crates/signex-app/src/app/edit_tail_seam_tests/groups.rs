@@ -78,6 +78,23 @@ fn a_grouped_undo_takes_a_parked_sheet_back_to_disk_clean_and_drops_its_engine()
     assert!(!dirty(&app, &child));
 }
 
+/// A Replace records the sheet it loaded as parked and, unlike the other
+/// runs over several sheets, does not note which sheets were clean before.
+#[test]
+fn a_replace_records_the_sheet_it_loaded_and_notes_no_clean_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, top, child) = after_replace(&dir);
+    let recorded: Vec<_> = app.document_state.undo_groups.values().collect();
+    let [group] = recorded[..] else {
+        panic!("one group: {recorded:?}");
+    };
+    assert_eq!(group.kind, crate::app::UndoGroupKind::Replace);
+    assert_eq!(group.live.len(), 2, "{:?}", group.live);
+    assert!(group.live.contains(&top) && group.live.contains(&child));
+    assert_eq!(group.parked, [child]);
+    assert!(group.clean_before.is_empty(), "{:?}", group.clean_before);
+}
+
 /// Kept, and still dirty today: the parked engine the replace loaded has no
 /// save point at its loaded state, so back at that state it reads unsaved
 /// and closing asks to save text equal to the file.

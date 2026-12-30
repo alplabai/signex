@@ -63,7 +63,7 @@ fn request_components_thumbnails(app: &mut Signex) -> Task<Message> {
     if missing.is_empty() {
         return Task::none();
     }
-    let libraries = app.library.shared_adapters();
+    let libraries = app.library.accesses(&asker_of(app));
     let asked = missing.clone();
     Task::perform(
         async move {

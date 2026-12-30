@@ -180,6 +180,23 @@ fn discard_deletes_the_copy_and_leaves_the_project_clean() {
 }
 
 #[test]
+fn decide_later_keeps_the_projects_copy_through_a_tick_and_a_save() {
+    let (f, mut next, on_disk) = next_run();
+    let earlier = std::fs::read(sidecar_of(&f)).unwrap();
+    answer(&mut next, RecoveryChoice::Later);
+    next.document_state.projects[0].data.description = Some("typed in this run".to_string());
+    next.document_state.mark_document_dirty(&f.prj);
+    tick(&mut next);
+    assert!(std::fs::read(sidecar_of(&f)).unwrap() == earlier);
+
+    signex_app::test_adapter::saves_to_disk(&mut next);
+    let task = next.update(Message::File(FileMsg::Save));
+    complete(&mut next, task);
+    assert_ne!(std::fs::read(&f.prj).unwrap(), on_disk, "saved");
+    assert!(std::fs::read(sidecar_of(&f)).unwrap() == earlier);
+}
+
+#[test]
 fn saving_the_project_removes_the_sidecar_with_autosave_off() {
     let mut f = fixture();
     let prj = f.prj.clone();

@@ -165,6 +165,25 @@ fn cycle_arc_mode_draws_by_edge_on_the_net_under_the_start() {
     assert_eq!(arcs[0].net, 3, "the start is on the net-3 track");
 }
 
+/// Start, end, then a point on the line between them: no arc.
+#[test]
+fn an_arc_through_three_points_on_one_line_places_nothing_and_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    grid_only(&mut app);
+    run(&mut app, "place_board_arc");
+    run(&mut app, "cycle_arc_mode");
+    run(&mut app, "cycle_arc_mode");
+    let before = live(&app, &path);
+    let needle = "Arc: those points make no arc, so nothing was added";
+    let said = crate::diagnostics::logged_count(needle);
+    for x in [1.0, 7.0, 4.0] {
+        click(&mut app, x, 5.0);
+    }
+    assert_eq!(live(&app, &path), before);
+    assert!(crate::diagnostics::logged_count(needle) > said);
+}
+
 #[test]
 fn a_dimension_measures_its_two_points_and_stands_off_at_the_third_on_the_active_layer() {
     let dir = tempfile::tempdir().unwrap();

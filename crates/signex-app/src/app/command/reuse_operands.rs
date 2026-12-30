@@ -56,9 +56,12 @@ pub(super) fn place_snippet(app: &mut Signex, args: &CommandArgs) -> Ran {
                 .map(Path::to_path_buf)
                 .ok_or("no schematic is open")?;
             let (scope, name, file) = snippet_file(app, args, &sheet)?;
-            let file = app.prefetched_snippet_file(&file);
+            let docs = &app.document_state;
+            let file = (docs.prefetched_snippet_file(&file).cloned())
+                .unwrap_or_else(|| app.reuse_file(ReuseKind::Snippet, &file));
             let at = app.grid_point(args, "at")?;
             let read = app
+                .document_state
                 .prefetched_sheet(&file)?
                 .ok_or_else(|| format!("the {} has no snippet named {name}", scope.token()))?;
             let block = app.design_block_from(&file, Ok(Arc::new(read)))?;

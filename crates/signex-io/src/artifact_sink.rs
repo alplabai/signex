@@ -5,7 +5,11 @@
 //! read confine, so placement checks run before anything is written. An
 //! Export Job's package is its first caller (IO grant series S3).
 
-use crate::{EffectScope, Failure, Listed, Reply, StoreKey};
+use crate::document_store::no_such_change;
+use crate::{
+    ClearOutputs, EffectScope, Failure, ListOutcome, Listed, NotCleared, OutputsCleared,
+    PackageStep, PackageStop, PackageWrite, PackageWritten, Reply, StoreKey,
+};
 
 /// One output file, landed crash-safely at `key`. The folder must be there;
 /// a link at the name is refused (`Failure::LinkAtName`), so an output never
@@ -17,6 +21,27 @@ pub struct ArtifactWrite {
     /// Whether a file at `key` is replaced. Without it the write lands only
     /// where nothing is, decided as the name is taken.
     pub replace: bool,
+}
+
+/// The one file a person picked, in a folder no root store bound.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickedFileWrite {
+    pub file: ArtifactWrite,
+    /// Whether the file's missing folders are made for this write. Only a
+    /// dialog whose own field names the file asks for it; without it a
+    /// missing folder is `Failure::MissingParentDir`.
+    pub makes_folder: bool,
+}
+
+/// One file landed by its path ([`ArtifactSink::write_file_by_path`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileByPathWrite {
+    pub file: ArtifactWrite,
+    /// Whether a link at the name is replaced, the file behind it kept: only
+    /// for a file the person picked on a volume without stable identity
+    /// (maintainer decision, 2026-12-23). Without it the link is
+    /// `Failure::LinkAtName`.
+    pub replaces_link: bool,
 }
 
 /// The files of one export into one folder no root store bound: one the
@@ -36,6 +61,18 @@ pub struct NotLanded {
     pub at: StoreKey,
     pub failure: Failure,
     pub landed: usize,
+}
+
+/// Why one file was not written by its path. Nothing at its name changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileNotWritten {
+    /// A file is there and the write may not replace it.
+    AlreadyThere,
+    /// A folder, a device or a pipe is at the name.
+    NotAFile,
+    /// The folder the file goes in could not be made.
+    FolderNotMade(Failure),
+    Failed(Failure),
 }
 
 /// What a probed place holds, its links followed.
@@ -67,6 +104,9 @@ pub type ArtifactOutcome = Result<(), Failure>;
 /// Every file of an export into a picked folder landed, or where it stopped.
 pub type PickedFolderOutcome = Result<(), NotLanded>;
 
+/// One file landed by its path, or why not.
+pub type FileByPathOutcome = Result<(), FileNotWritten>;
+
 /// A probe's placement, or why the place cannot be named.
 pub type ProbeOutcome = Result<Placement, Failure>;
 
@@ -87,15 +127,16 @@ pub trait ArtifactSink: Send + Sync {
     /// Land `write.bytes` at `write.key`, within `scope`'s write confine.
     fn write(&self, scope: &EffectScope, write: ArtifactWrite, reply: Reply<ArtifactOutcome>);
 
-    /// Land `write.bytes` at `write.key`, the one file `scope`'s write
-    /// confine names itself: a file the person picked, whose folder no root
-    /// store bound. The store reaches that folder for this one write and
-    /// keeps no hold on it. A key the confine does not name exactly is
-    /// `Failure::RefusedReference`.
+    /// Land `write.file`, the one file `scope`'s write confine names itself:
+    /// a file the person picked, whose folder no root store bound. The store
+    /// reaches that folder for this one write, making it when it is missing
+    /// and `write.makes_folder` says so, and keeps no hold on it. A key the
+    /// confine does not name exactly is `Failure::RefusedReference`, and
+    /// makes no folder.
     fn write_picked(
         &self,
         scope: &EffectScope,
-        write: ArtifactWrite,
+        write: PickedFileWrite,
         reply: Reply<ArtifactOutcome>,
     );
 
@@ -129,6 +170,88 @@ pub trait ArtifactSink: Send + Sync {
         write: PickedFolderWrite,
         reply: Reply<PickedFolderOutcome>,
     );
+
+    /// Land one file by its path, its missing folders made: a command's
+    /// outside every open project, or a picked file whose volume keeps no
+    /// stable identity. A caller asks for it by name, as for
+    /// [`Self::write_folder_by_path`]. `scope`'s write confine names the file
+    /// or its folder; when it names a folder further up, the file must lie in
+    /// that folder on the disk with links followed, else
+    /// `Failure::RefusedReference`, as for every link at the name, and lands
+    /// through that folder, held for the write. When the confine names the
+    /// file or its folder, a link at the name is `Failure::LinkAtName` and
+    /// kept, unless `write.replaces_link` says otherwise; one that leads to a
+    /// folder or a device is `FileNotWritten::NotAFile` then. A sink that
+    /// writes nothing this way says so.
+    fn write_file_by_path(
+        &self,
+        _scope: &EffectScope,
+        _write: FileByPathWrite,
+        reply: Reply<FileByPathOutcome>,
+    ) {
+        reply.send(Err(FileNotWritten::Failed(no_such_change())));
+    }
+
+    /// List what `folder` holds, by its path and on no held folder: for the
+    /// folders [`Self::write_folder_by_path`] and
+    /// [`Self::write_picked_folder`] write in, which no root store bound. A
+    /// folder under a bound root is listed by `DocumentStore::list`. The
+    /// folder must be the one `scope`'s read confine names, or lie in it on
+    /// the disk with links followed, else `Failure::RefusedReference`. A sink
+    /// that lists nothing says so.
+    fn list_folder_by_path(
+        &self,
+        _scope: &EffectScope,
+        _folder: StoreKey,
+        reply: Reply<ListOutcome>,
+    ) {
+        reply.send(Err(no_such_change()));
+    }
+
+    /// Write the package `write` in its folder, which must lie under the
+    /// bound root `write.project`, within `scope`'s write confine. Every
+    /// place is checked before anything is made: a link at a file's name is
+    /// `Failure::LinkAtName`, a link on the way that leads out of the folder
+    /// is refused, and no name the project keeps is written over. The files
+    /// land in their order, the zip last, each through its folder's own
+    /// handle. The earlier files `write.clear` lists are only looked for. A
+    /// sink that writes no package says so.
+    fn write_package(
+        &self,
+        _scope: &EffectScope,
+        write: PackageWrite,
+        reply: Reply<PackageWritten>,
+    ) {
+        let stop = PackageStop::Failed {
+            step: PackageStep::Reach,
+            at: write.folder.clone(),
+            failure: no_such_change(),
+        };
+        reply.send(PackageWritten {
+            stop: Some(stop),
+            ..PackageWritten::nothing(write.folder)
+        });
+    }
+
+    /// Delete the files of `clear` that are still the ones the package
+    /// found: a link, a file with another identity or nothing at the name is
+    /// passed over. The deleting stops at the first file that cannot go. A
+    /// sink that deletes nothing says so.
+    fn clear_outputs(
+        &self,
+        _scope: &EffectScope,
+        clear: ClearOutputs,
+        reply: Reply<OutputsCleared>,
+    ) {
+        let stop = clear.files.into_iter().next().map(|file| NotCleared {
+            at: file.key,
+            failure: no_such_change(),
+        });
+        reply.send(OutputsCleared {
+            removed: Vec::new(),
+            stop,
+        });
+    }
 
     /// Make the folder `folder` and every missing folder above it, within
     /// `scope`'s write confine.

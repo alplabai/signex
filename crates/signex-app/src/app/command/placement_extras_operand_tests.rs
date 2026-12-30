@@ -86,6 +86,10 @@ fn write_block(dir: &Path) -> PathBuf {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     });
     block.drawings.push(SchDrawing::Line {
         uuid: Uuid::now_v7(),
@@ -225,6 +229,16 @@ fn autoplace_fields_names_its_part_and_document() {
 
     assert_eq!(answer, json!({"id": id.to_string(), "moved": true}));
     assert!(!doc(&app).symbols[0].fields_user_placed);
+
+    let again = answered(run(
+        &mut app,
+        "autoplace_fields",
+        &[
+            format!("id={id}"),
+            format!("document={}", document.display()),
+        ],
+    ));
+    assert_eq!(again, json!({"id": id.to_string(), "moved": false}));
 
     let unknown = refusal(run(
         &mut app,

@@ -40,9 +40,13 @@ pub use ends::{
     pads_touched, reaches_pad_of, start_on_copper, via_fits, via_pad_end,
 };
 pub use gloss::{
-    GlossAsk, GlossEffort, GlossSkip, RouteGloss, checked_gloss, gloss_limits, gloss_skip,
+    GlossAsk, GlossEffort, GlossSkip, RouteGloss, checked_gloss, checked_gloss_keeping_edges,
+    gloss_limits, gloss_skip,
 };
-pub use loops::{LoopRemoval, LoopWork, loop_removal, loop_removal_counted};
+pub use loops::{
+    LoopRemoval, LoopWork, loop_removal, loop_removal_counted, loop_removal_counted_keeping_edges,
+    loop_removal_keeping_edges,
+};
 pub use pair::{
     PairIndex, PairNets, PairTuned, diff_pair_of, pair_name, pair_width_gap, tune_pair,
 };

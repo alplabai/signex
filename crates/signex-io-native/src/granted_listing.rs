@@ -17,7 +17,7 @@ use crate::scoped_fs::path_of;
 /// links and `..` followed, and the resolved folder is the one listed.
 pub(crate) fn list_now(scope: &EffectScope, folder: &StoreKey) -> FolderListOutcome {
     let path = path_of(folder).ok_or(Failure::UnsupportedKey)?;
-    if !reaches(scope, folder, &path) {
+    if !reaches(scope.confine().write(), folder, &path) {
         return Err(Failure::RefusedReference);
     }
     // Only the folder missing is `NotFound`, so the write that makes it may

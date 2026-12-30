@@ -175,6 +175,10 @@ fn unknown_tables_survive_adding_a_text_note() {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     });
     let again = load(&save(&sheet));
     assert_eq!(again.text_notes.len(), 1);
@@ -448,7 +452,9 @@ fn unknown_zone_keys_survive_a_round_trip() {
         clearance: 0.0,
         min_thickness: 0.0,
         min_island_area: 0.0,
+        neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),

@@ -9,14 +9,15 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use iced::Task;
-use signex_library::adapters::database::{DatabaseAdapter, ListedLock};
+use signex_library::LibraryError;
+use signex_library::ports::{HeldRow, LockAnswer, LockAsk};
 use uuid::Uuid;
 
 use super::RowLockMsg;
 use crate::app::Message;
+use crate::library::access::LibraryAccess;
 use crate::library::messages::LibraryMessage;
 
 /// The rows of one library that another user holds, by table and row id.
@@ -27,11 +28,11 @@ pub struct RowHolders {
 
 impl RowHolders {
     /// The marks of `locks`: only the locks another user holds.
-    pub fn from_listed(locks: Vec<ListedLock>) -> Self {
+    pub fn from_listed(locks: Vec<HeldRow>) -> Self {
         let by_row = locks
             .into_iter()
             .filter(|lock| !lock.mine)
-            .map(|lock| ((lock.table, lock.row_id), lock.holder))
+            .map(|lock| ((lock.at.table, lock.at.row.as_uuid()), lock.holder))
             .collect();
         Self { by_row }
     }
@@ -46,26 +47,29 @@ impl RowHolders {
 
 /// List the live row locks of the library at `path` on the blocking pool. The
 /// reply carries `generation`, so a list overtaken by a newer one is dropped.
-pub fn list_task(adapter: Arc<DatabaseAdapter>, path: PathBuf, generation: u64) -> Task<Message> {
-    let reply_path = path.clone();
+pub(crate) fn list_task(library: LibraryAccess, path: PathBuf, generation: u64) -> Task<Message> {
     Task::perform(
         async move {
-            // ast-grep-ignore: no-raw-blocking-spawn (DatabaseAdapter::list_row_locks does network IO itself; census edit rule)
-            tokio::task::spawn_blocking(move || adapter.list_row_locks())
+            crate::io_ports::worker::run_job(move || listed(&library))
                 .await
-                .unwrap_or_else(|join_error| {
-                    Err(signex_library::LibraryError::Backend(format!(
-                        "listing the locks failed: {join_error}"
-                    )))
-                })
-                .map_err(|error| error.to_string())
+                .map_err(|join_error| format!("listing the locks failed: {join_error}"))
+                .and_then(|listed| listed.map_err(|error| error.to_string()))
         },
         move |result| {
             Message::Library(LibraryMessage::Lock(RowLockMsg::Listed {
-                path: reply_path.clone(),
+                path,
                 generation,
                 result,
             }))
         },
     )
+}
+
+fn listed(library: &LibraryAccess) -> Result<Vec<HeldRow>, LibraryError> {
+    match library.lock(LockAsk::List)? {
+        LockAnswer::Listed(rows) => Ok(rows),
+        _ => Err(LibraryError::Backend(
+            "the library store answered something else".into(),
+        )),
+    }
 }

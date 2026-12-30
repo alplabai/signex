@@ -79,7 +79,10 @@ are the lines the command wrote to the Messages panel, its own only: those its
 work and its owed solve logged. Lines the person, another request or a
 background worker logged meanwhile that the request did not cause are not
 included (#3687). `changed` the documents
-whose content or unsaved state differ. `id` is `null` until the token has
+whose content or unsaved state differ; a document is listed on every edit
+that moves its revision, and one with no revision yet only when its
+unsaved state flips; a component row, which has no file of its own, is
+never listed ([CLI.md](CLI.md), the `changed` row, #4285). `id` is `null` until the token has
 proved the request is from a client that holds it. The statuses and the reading
 of a command's outcome are `signex_commands::agent::Status` and
 `signex_app::headless::outcome_verdict`, shared with `signex-cli`: one mapping,
@@ -178,7 +181,8 @@ client's own permission mode; it can only make the person's stricter
 
 One optional field is a precondition (#2495): `"if_revision"`, a whole number.
 The request runs only while the document its `document` argument names is
-still at that revision, the one `read_document` reports. Otherwise it is
+still at that revision, the one `read_document` reports (a board whose
+strings' glyphs alone moved its revision since still is). Otherwise it is
 refused (`refused`, with the revision it is at) and nothing runs. A request
 with `if_revision` and no `document` is refused too. The request goes through
 the same path as every other surface's (`docs/EXTENSION_API.md`, "One request
@@ -413,7 +417,8 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `show_used_layers_only`, `set_object_visible` and `set_object_transparency`
   (#2363; view state of the named board, no undo step), the Rules manager edits `rules_add`, `rules_set`,
   `rules_remove`, `rules_enable`, `rules_matrix_set`, `rules_set_create`,
-  `rules_set_edit`, `rules_set_apply` and `rules_preset_apply` (#2398;
+  `rules_set_edit`, `rules_set_apply`, `rules_set_unapply` (#4329) and
+  `rules_preset_apply` (#2398;
   `document` is the project or any document of it), the board's DRC
   results and net classes
   (#2399, #2400): `show_drc_violation`, `filter_drc_results`,
@@ -451,7 +456,12 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `place_board_fill`, `place_board_region`, `place_board_polygon_pour`,
   `place_board_keepout` and `place_board_pour_cutout` with their board,
   layer, corners and net (#2470; one board undo step each, answered with
-  the area as JSON, [CLI.md](CLI.md), "Board areas"), and `set_footprint_text` (#2368;
+  the area as JSON, [CLI.md](CLI.md), "Board areas"), the edits of the
+  board's click tools `move_board_origin`, `add_board_pad`,
+  `add_board_string`, `add_board_arc`, `slice_board_pours` and
+  `add_board_dimension` (#4418; one board undo step each, on a named layer,
+  [CLI.md](CLI.md), "Pads, strings, arcs and dimensions of a board"), and
+  `set_footprint_text` (#2368;
   a component's designator or comment placed, turned, sized or justified on
   its own, one board undo step, answered with the text as JSON), and the
   symbol editor's curve shapes `symbol_draw_elliptical_arc`,
@@ -469,7 +479,9 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   its nets, the tracks changed and the gap), the length-matching commands
   `length_matching` (the groups as JSON), `set_length_group` and
   `remove_length_group` (#2797; one undo step each,
-  [PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)), and
+  [PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)), the mechanical layer
+  pairs `set_mechanical_pair` (#4331; one undo step, answered with the
+  board's pairs, [PCB_BOARD_OPTIONS.md](PCB_BOARD_OPTIONS.md)), and
   `update_pcb_from_schematic` (#2470; for the project of the named sheet or
   board, `dry_run=true` or `apply=true`, answered with the change list once
   it is read; an apply is one undo step on the board, [CLI.md](CLI.md),
@@ -508,7 +520,16 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   the items `ids` names by uuid on the named sheet, or for a delete the named
   board, answered with `document`, `ids` and `changed`; a uuid that names
   nothing there refuses the whole command; [CLI.md](CLI.md), "Drawing order
-  and Delete by uuid"), and the Project tab edits `project_move_sheet`, `project_add_variant`,
+  and Delete by uuid"), and the align, distribute, rotate, mirror, flip and
+  drawing order commands of any object (#2326; one undo step on the objects
+  `ids` names on the named sheet or board, answered with `skipped` as well,
+  what stayed; [CLI.md](CLI.md), "Align, turn and order by uuid"), and
+  `split_wire`, `add_bus_entry`, `add_sheet_drawing`, `add_harness_wire`,
+  `add_harness_connector` and `add_harness_entry` (#4418; one undo step on the
+  named sheet; [CLI.md](CLI.md), "Edits of the click tools";
+  `add_sheet_table` names its sheet too and is refused, because no command
+  fills its cells yet), and the
+  Project tab edits `project_move_sheet`, `project_add_variant`,
   `project_rename_variant`, `project_remove_variant`,
   `project_set_active_variant`, `project_move_library`,
   `project_set_annotate_undo` and `project_set_version_control`
@@ -988,8 +1009,12 @@ that have ended stay in the quit path's list, which keeps the last 32.
   for identification only.
 - `Connection::ask` sends one request line and reads one reply line, in the
   wire format above. A reply that is not the documented shape is an error.
-  Replies are read by a thread of their own and awaited for at most 120 s on
-  every platform; a connect is bounded to 5 s (a full backlog blocks it).
+  Replies are read by a thread of their own, which reads a reply only once its
+  request is written: Windows runs the calls on one pipe one at a time, copies
+  of its handle included, so a read that waited first would hold the request
+  back. Dropping the connection ends that thread and closes the pipe once no
+  read is pending. Replies are awaited for at most 120 s on every platform; a
+  connect is bounded to 5 s (a full backlog blocks it).
   Replies are matched to requests by order: after any failure, a timeout above
   all, the connection is broken for good (a late reply must never be taken for
   the next answer) and every later `ask` fails; a reply that names another
@@ -1066,8 +1091,8 @@ reason that names a file outside its folders with the generic refusal.
 - The lock is a file lock (`flock`, `LockFileEx`): on a runtime folder on a
   network file system whose locks are not honoured, a hold is not seen.
 - A sheet opened loose, without its project, is not listed and not refused.
-- On Windows the client has not been run against a real app here (it is
-  compiled and linted for `x86_64-pc-windows-msvc`).
+- On Windows the client is tested over a real pipe against a stand-in server,
+  not against the app.
 - The Windows code (`transport/windows.rs`) is compiled and linted for
   `x86_64-pc-windows-msvc` on its own, and has transport-level tests that run
   on the Windows CI job (a round trip, a hundred clients that connect and close

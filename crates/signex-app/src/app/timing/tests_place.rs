@@ -12,8 +12,8 @@ use uuid::Uuid;
 
 use super::TimingMsg;
 use super::draw::TimingJob;
-use super::place::{SHEET_TIMING_SKELETON, template_named};
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::core::schematic::timing_diagrams::{SHEET_TIMING_SKELETON, template_named};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{EditMsg, Message, Signex};
 use crate::keymap::AppCommandId;
@@ -68,7 +68,7 @@ pub(super) fn undo(app: &mut Signex) {
 /// The text em diagrams are drawn with on the active sheet.
 fn text_mm(app: &Signex) -> f64 {
     let path = app.document_state.active_path.clone().expect("a sheet");
-    app.timing_text_mm(&path)
+    app.document_state.timing_text_mm(&path)
 }
 
 /// Decision 2026-12-05 #2: the skeleton on a sheet is the notebook's, one
@@ -114,6 +114,56 @@ fn place_puts_the_skeleton_on_the_cursor_and_one_click_places_it() {
 
     undo(&mut app);
     assert!(diagrams(&app).is_empty(), "one undo step");
+}
+
+/// A sheet that takes no edit gets no skeleton on the cursor, and Messages
+/// says why: the read-only sheet before the lease, the sheet's own line and
+/// then the tool's. A channel view refuses the click, not the tool.
+#[test]
+fn place_on_a_barred_sheet_puts_nothing_on_the_cursor() {
+    use crate::app::compiled_design::channel_view_tests::place_as_repeat;
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    use crate::diagnostics::{entries_since, newest_entry_id};
+    let _ = crate::diagnostics::init_logging();
+    let read_only_words = "is read-only";
+    for (read_only, leased, expected) in [
+        (true, true, read_only_words),
+        (true, false, read_only_words),
+        (false, true, HELD_REASON),
+    ] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (app, path) = app_in(dir.path());
+        let (host, book) = holder_host();
+        let mut app = app.with_extensions(host);
+        if read_only {
+            let mut newer = SchematicSheet::default();
+            newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
+            let engine = signex_engine::Engine::new(newer).expect("engine");
+            app.document_state.engines.insert(path.clone(), engine);
+        }
+        if leased {
+            hold(&book, &path);
+        }
+        let mark = newest_entry_id();
+        let _ = app.update(Message::from(TimingMsg::PlaceRequested));
+
+        assert!(app.interaction_state.placement.is_none(), "{expected}");
+        let said: Vec<String> = entries_since(mark)
+            .entries
+            .into_iter()
+            .map(|entry| entry.message)
+            .filter(|line| line.starts_with("Not changed: main.snxsch "))
+            .collect();
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(said.iter().all(|line| line.contains(expected)), "{said:?}");
+    }
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_in(dir.path());
+    place_as_repeat(&mut app, &path);
+    app.set_shown_channel(path, Some(1));
+    let _ = app.update(Message::from(TimingMsg::PlaceRequested));
+    assert!(app.interaction_state.placement.is_some(), "a channel view");
 }
 
 /// The operand form: a template at `at`, one undo step, answered with the
@@ -295,4 +345,57 @@ fn a_locked_diagram_refuses_set_timing_diagram() {
     let why = refused(run_id(&mut app, "set_timing_diagram", &[&id, "scale=200"]));
     assert!(!why.is_empty());
     assert_eq!(diagrams(&app)[0].scale_percent, 100);
+}
+
+/// What bars a `set_timing_diagram` is named in this order: the read-only
+/// sheet, the lease, the operand, then the channel view.
+#[test]
+fn set_timing_diagram_names_the_sheet_then_the_operand_then_the_channel() {
+    use crate::app::compiled_design::channel_view_tests::place_as_repeat;
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    for (read_only, leased, scale, expected) in [
+        (true, true, "scale=5", "is read-only"),
+        (false, true, "scale=5", HELD_REASON),
+        (false, false, "scale=5", "10 to 1000"),
+        (false, false, "scale=200", "is a compiled view"),
+    ] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (app, path) = app_in(dir.path());
+        let (host, book) = holder_host();
+        let mut app = app.with_extensions(host);
+        let placed = answered(run_id(&mut app, "place_timing_diagram", &["at=50.8,50.8"]));
+        let id = format!("id={}", placed["id"].as_str().expect("an id"));
+        if read_only {
+            let mut newer = app.document_state.engines[&path].document().clone();
+            newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
+            let engine = signex_engine::Engine::new(newer).expect("engine");
+            app.document_state.engines.insert(path.clone(), engine);
+        }
+        place_as_repeat(&mut app, &path);
+        app.set_shown_channel(path.clone(), Some(1));
+        if leased {
+            hold(&book, &path);
+        }
+
+        let why = refused(run_id(&mut app, "set_timing_diagram", &[&id, scale]));
+
+        assert!(why.contains(expected), "{expected}: {why}");
+        assert_eq!(diagrams(&app)[0].scale_percent, 100, "{expected}");
+    }
+}
+
+/// An edit that changes nothing answers so and leaves no undo step.
+#[test]
+fn set_timing_diagram_to_what_it_is_answers_unchanged() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_in(dir.path());
+    let placed = answered(run_id(&mut app, "place_timing_diagram", &["at=50.8,50.8"]));
+    let id = format!("id={}", placed["id"].as_str().expect("an id"));
+    let steps = app.document_state.engines[&path].undo_position();
+
+    let answer = answered(run_id(&mut app, "set_timing_diagram", &[&id, "scale=100"]));
+
+    assert_eq!(answer["changed"], false);
+    assert_eq!(answer["scale"], 100);
+    assert_eq!(app.document_state.engines[&path].undo_position(), steps);
 }

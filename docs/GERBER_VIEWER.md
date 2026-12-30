@@ -187,6 +187,12 @@ should come from (mockup row 193d).
   origin), the pad and track shapes, the zone fills and the layer functions
   are therefore decided once, by the exporter, and a package Signex wrote for
   an unchanged board compares with no difference at all.
+- **The pours keep the edge gap the export keeps (#4299).** The caller
+  passes the board-edge gap each pour keeps (`pcb_geom::EdgeGaps`, from
+  `signex_drc::DrcRules::pour_edge_gaps`), so the board side fills each pour
+  as the fabrication outputs do. The viewer reads the rules of the project
+  that holds the board (a loose board: this machine's) and compiles them on
+  the worker once the board is read; rules that do not compile give no gap.
 - **Layer matching.** Copper matches by its number L1..Ln, solder mask,
   paste and legend by side, the profile with the board shape, and a drill
   file with the holes of the same plating and span. A file whose function
@@ -461,7 +467,9 @@ key and no menu row. A palette or key call sends the toolbar's own message
 (Flip, Drills, Highlight net, Open) or clears the selection; a call with
 operands, a headless call and an agent's call run the operand handler and
 answer with the `open_gerber_viewer` JSON. They change session state only:
-no undo step, no dirty mark, the `read` capability on the CLI.
+no undo step, no dirty mark, the `read` capability on the CLI. The Open menu
+is the exception: it only shows in a window, so a headless call of
+`show_gerber_open_menu` is refused (#2326).
 
 | Command | Operands | What it sets |
 | --- | --- | --- |
@@ -469,7 +477,7 @@ no undo step, no dirty mark, the `read` capability on the CLI.
 | `flip_gerber_view` | `on` | the board seen from the bottom; without `on` it turns over |
 | `show_gerber_drills_on_top` | `on` | the holes drawn over everything; without `on` it turns over |
 | `highlight_gerber_net` | `net`, `on` | `net` keeps that X2 net at full strength; `on=false` lets the highlight go; otherwise the selected object's net, and without `on` a highlight already on is let go |
-| `show_gerber_open_menu` | `on` | the Open menu shows or closes; without `on` it toggles; showing it checks the recent packages |
+| `show_gerber_open_menu` | `on` | the Open menu shows or closes; without `on` it toggles; showing it checks the recent packages; in a window only |
 | `compare_gerber_with_board` | `on`, `board` (a board file) | Compare with board starts or stops (mockup row 193d, "Compare with board in the viewer"); without `on` it turns over; `board` compares with that file instead of the one found |
 
 - **Tolerance.** A point given by id lands within 10 µm of an object: a

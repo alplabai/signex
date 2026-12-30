@@ -1,7 +1,47 @@
 [
   {
+    "id": "add_board_arc",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "add_board_dimension",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
     "id": "add_board_graphic",
     "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "add_board_pad",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "add_board_string",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "add_bus_entry",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
+    "id": "add_harness_connector",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
+    "id": "add_harness_entry",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
+    "id": "add_harness_wire",
+    "group": "Schematic",
     "category": "place"
   },
   {
@@ -20,9 +60,19 @@
     "category": "design"
   },
   {
+    "id": "add_sheet_drawing",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
     "id": "add_sheet_keepout",
     "group": "General",
     "category": "design"
+  },
+  {
+    "id": "add_sheet_table",
+    "group": "Schematic",
+    "category": "place"
   },
   {
     "id": "add_table_of_contents",
@@ -1223,6 +1273,11 @@
     "id": "mirror_y",
     "group": "General",
     "category": "modify"
+  },
+  {
+    "id": "move_board_origin",
+    "group": "Pcb",
+    "category": "edit"
   },
   {
     "id": "move_object",
@@ -2520,6 +2575,11 @@
     "category": "design"
   },
   {
+    "id": "rules_set_unapply",
+    "group": "Pcb",
+    "category": "design"
+  },
+  {
     "id": "run_drc",
     "group": "Pcb",
     "category": "pcb"
@@ -2665,6 +2725,11 @@
     "category": "design"
   },
   {
+    "id": "set_board_string",
+    "group": "Pcb",
+    "category": "edit"
+  },
+  {
     "id": "set_diff_pair_width",
     "group": "Pcb",
     "category": "modify"
@@ -2773,6 +2838,11 @@
     "id": "set_library_document_options",
     "group": "General",
     "category": "view"
+  },
+  {
+    "id": "set_mechanical_pair",
+    "group": "Pcb",
+    "category": "pcb"
   },
   {
     "id": "set_module_core",
@@ -2985,6 +3055,11 @@
     "category": "view"
   },
   {
+    "id": "slice_board_pours",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
     "id": "smart_paste",
     "group": "General",
     "category": "edit"
@@ -3003,6 +3078,11 @@
     "id": "split_pane_right",
     "group": "General",
     "category": "window"
+  },
+  {
+    "id": "split_wire",
+    "group": "Schematic",
+    "category": "modify"
   },
   {
     "id": "stitch_vias",

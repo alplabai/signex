@@ -208,8 +208,11 @@ fn the_summary_says_an_unchecked_board_edge_from_the_catalog() {
         edge_unchecked: Some(pcb_geom::GeomError::Unrepresentable("board outline")),
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     let tail = signex_drc::notes::summary_edge_not_checked().render_en_us();
     let summary = super::pcb_drc::summary_line(&report);
@@ -244,8 +247,11 @@ fn a_landed_report_is_kept_without_a_copy() {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     let landed = report.violations.as_ptr();
 

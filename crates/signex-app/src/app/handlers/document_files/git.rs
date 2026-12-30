@@ -255,8 +255,7 @@ fn path_in_project(project: &LoadedProject, path: &Path) -> Option<PathBuf> {
 fn drain_pending_git_commits(app: &mut Signex) -> Task<Message> {
     app.forget_unused_closing_reads();
     if app.document_state.version_queue.queued().is_empty() {
-        app.hold_quit_for_commits();
-        return app.release_closed_folders();
+        return Task::batch([app.hold_quit_for_commits(), app.release_closed_folders()]);
     }
     let mut tasks = Vec::new();
     // A refused commit frees its repository at once, so the next one's turn
@@ -276,7 +275,7 @@ fn drain_pending_git_commits(app: &mut Signex) -> Task<Message> {
             break;
         }
     }
-    app.hold_quit_for_commits();
+    tasks.push(app.hold_quit_for_commits());
     tasks.push(app.release_closed_folders());
     Task::batch(tasks)
 }

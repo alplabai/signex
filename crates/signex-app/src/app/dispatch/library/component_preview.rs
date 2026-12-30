@@ -12,6 +12,7 @@ use crate::library::writes::{
     ModelSave, PreviewRowSave, RowEdit, RowStart, WriteFailure, WriteKind, WritePermit,
     row_edit_task,
 };
+use signex_commands::admission::Subject;
 
 /// One Component Preview row save, ready to run.
 struct RowWrite {
@@ -25,6 +26,14 @@ struct RowWrite {
     saved_hashes: Vec<String>,
     /// The edited SPICE model the row points at, written before it.
     sim: Option<ModelSave>,
+}
+
+/// What a row write is let in by.
+pub(super) enum RowStamp {
+    /// The permit the save got before its PDFs were stored.
+    Admitted(WritePermit),
+    /// Nothing yet: the write is admitted for who asked for the save.
+    For(Subject),
 }
 
 impl Signex {
@@ -88,16 +97,14 @@ impl Signex {
     /// pressed; edits made meanwhile stay unsaved. `batch` names the Save
     /// All whose settle step needs the outcome, recorded in
     /// `LibraryState::batch_row_failures` instead of raising a card.
-    /// `permit` is the one the save was let in with when its PDFs were
-    /// stored first; without one the write is admitted here.
     pub(super) fn begin_row_write(
         &mut self,
         address: &EditorAddress,
         written_assets: &[String],
-        permit: Option<WritePermit>,
+        stamp: RowStamp,
         batch: Option<u64>,
     ) -> anyhow::Result<Task<Message>> {
-        begin_row_write(self, address, written_assets, permit, batch)
+        begin_row_write(self, address, written_assets, stamp, batch)
     }
 
     /// A row save finished.
@@ -120,9 +127,9 @@ impl Signex {
         &mut self,
         address: &EditorAddress,
         written_assets: &[String],
-        permit: Option<WritePermit>,
+        stamp: RowStamp,
     ) -> anyhow::Result<Option<(RowWrite, WritePermit)>> {
-        prepare_row_write(self, address, written_assets, permit)
+        prepare_row_write(self, address, written_assets, stamp)
     }
 
     /// The row write, and the edited model it points at (attached by the
@@ -233,11 +240,8 @@ impl Signex {
     ) {
         self.forget_dirty_editors_of(library_path, rows);
         for address in self.clean_editors_of(library_path, rows) {
-            self.library.reload_editor_blocking(
-                &mut self.document_state.row_drafts,
-                &address,
-                true,
-            );
+            let (library, drafts, asker) = library_parts(self);
+            library.reload_editor_blocking(drafts, &asker, &address, true);
         }
     }
 
@@ -263,8 +267,8 @@ impl Signex {
         rows: &[RowId],
     ) {
         for address in self.dirty_editors_of(library_path, rows) {
-            self.library
-                .rebase_editor_blocking(&mut self.document_state.row_drafts, &address);
+            let (library, drafts, asker) = library_parts(self);
+            library.rebase_editor_blocking(drafts, &asker, &address);
         }
     }
 
@@ -502,12 +506,8 @@ fn handle_select_preview_tab(
         return Task::none();
     };
     state.gui.active_tab = tab;
-    crate::library::preview_reads::tab_resolve_task(
-        &mut app.library,
-        &app.document_state.row_drafts,
-        address,
-        tab,
-    )
+    let (library, drafts, asker) = library_parts(app);
+    crate::library::preview_reads::tab_resolve_task(library, drafts, &asker, address, tab)
 }
 
 fn show_first_unparsed_field(app: &mut Signex, address: &EditorAddress) -> Task<Message> {
@@ -550,10 +550,10 @@ fn begin_row_write(
     app: &mut Signex,
     address: &EditorAddress,
     written_assets: &[String],
-    permit: Option<WritePermit>,
+    stamp: RowStamp,
     batch: Option<u64>,
 ) -> anyhow::Result<Task<Message>> {
-    let Some((write, permit)) = app.prepare_row_write(address, written_assets, permit)? else {
+    let Some((write, permit)) = app.prepare_row_write(address, written_assets, stamp)? else {
         return Ok(Task::none());
     };
     let generation = app
@@ -663,7 +663,7 @@ fn prepare_row_write(
     app: &mut Signex,
     address: &EditorAddress,
     written_assets: &[String],
-    permit: Option<WritePermit>,
+    stamp: RowStamp,
 ) -> anyhow::Result<Option<(RowWrite, WritePermit)>> {
     if !app.document_state.row_drafts.contains_key(address) {
         return Ok(None);
@@ -676,9 +676,9 @@ fn prepare_row_write(
         .refuse_while_path_op(&library_path, "saved")
         .and_then(|()| app.refuse_while_table_renames(address))
         .and_then(|()| app.refuse_row_while_blocked(address))
-        .and_then(|()| match permit {
-            Some(permit) => Ok(permit),
-            None => app.admit_library_write(&library_path, app.command_subject()),
+        .and_then(|()| match stamp {
+            RowStamp::Admitted(permit) => Ok(permit),
+            RowStamp::For(asked_by) => app.admit_library_write(&library_path, asked_by),
         });
     let now = app.ui_state.io.clock.now().with_timezone(&chrono::Utc);
     let Some(mut state) = app.row_editor_mut(address) else {
@@ -778,9 +778,11 @@ fn reload_editor_from_server(
     address: &EditorAddress,
     require_clean: bool,
 ) -> Task<Message> {
+    let (library, drafts, asker) = library_parts(app);
     let task = crate::library::preview_reads::reload_task(
-        &mut app.library,
-        &app.document_state.row_drafts,
+        library,
+        drafts,
+        &asker,
         address,
         require_clean,
         true,
@@ -797,15 +799,12 @@ fn refresh_clean_editors(
 ) -> Task<Message> {
     app.forget_dirty_editors_of(library_path, rows);
     let clean = app.clean_editors_of(library_path, rows);
+    let (library, drafts, asker) = library_parts(app);
     let tasks: Vec<_> = clean
         .iter()
         .map(|address| {
             crate::library::preview_reads::reload_task(
-                &mut app.library,
-                &app.document_state.row_drafts,
-                address,
-                true,
-                false,
+                library, drafts, &asker, address, true, false,
             )
         })
         .collect();
@@ -819,15 +818,10 @@ fn rebase_dirty_editors(
     rows: &[RowId],
 ) -> Task<Message> {
     let dirty = app.dirty_editors_of(library_path, rows);
+    let (library, drafts, asker) = library_parts(app);
     let tasks: Vec<_> = dirty
         .iter()
-        .map(|address| {
-            crate::library::preview_reads::rebase_task(
-                &mut app.library,
-                &app.document_state.row_drafts,
-                address,
-            )
-        })
+        .map(|address| crate::library::preview_reads::rebase_task(library, drafts, &asker, address))
         .collect();
     app.sync_diagnostics_panel_ctx();
     Task::batch(tasks)

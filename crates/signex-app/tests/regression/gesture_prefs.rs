@@ -46,15 +46,24 @@ fn toggling_the_drafts_marks_preferences_dirty_and_discard_restores_them() {
         app.ui_state.remember_window_geometry,
     );
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
-    assert!(!app.ui_state.preferences_draft_differs());
+    assert!(
+        !app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
 
     let _ = app.update(inner(PrefMsg::DraftTrackpadPan(!pan)));
-    assert!(app.ui_state.preferences_draft_differs());
+    assert!(
+        app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
     assert_eq!(app.ui_state.trackpad_pan, pan, "a draft must not commit");
 
     let _ = app.update(inner(PrefMsg::DraftTrackpadPan(pan)));
     let _ = app.update(inner(PrefMsg::DraftRememberWindowGeometry(!geometry)));
-    assert!(app.ui_state.preferences_draft_differs());
+    assert!(
+        app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
     assert_eq!(app.ui_state.remember_window_geometry, geometry);
 
     // Leave both drafts differing from the committed values, then discard.
@@ -75,7 +84,10 @@ fn toggling_the_drafts_marks_preferences_dirty_and_discard_restores_them() {
     );
     assert_eq!(app.ui_state.trackpad_pan, pan);
     assert_eq!(app.ui_state.remember_window_geometry, geometry);
-    assert!(!app.ui_state.preferences_draft_differs());
+    assert!(
+        !app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
     assert!(!app.ui_state.preferences_dirty);
 }
 
@@ -108,10 +120,16 @@ fn the_wheel_mode_draft_marks_dirty_commits_on_save_and_discard_restores_it() {
         WheelMode::Zoom
     };
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
-    assert!(!app.ui_state.preferences_draft_differs());
+    assert!(
+        !app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
 
     let _ = app.update(inner(PrefMsg::DraftWheelMode(other)));
-    assert!(app.ui_state.preferences_draft_differs());
+    assert!(
+        app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
     assert_eq!(app.ui_state.wheel_mode, saved, "a draft must not commit");
 
     let _ = app.update(inner(PrefMsg::DiscardAndClose));

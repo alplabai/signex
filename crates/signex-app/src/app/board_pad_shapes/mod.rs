@@ -5,8 +5,8 @@
 //! run would take off (or put back) before anything changes. OK runs it as
 //! one undo step. The rings and the counts are
 //! `signex_engine::pcb::board_tools` (`unused_pad_shapes_preview`,
-//! `restore_pad_shapes`); the operand form is `board_tools`'s
-//! `pad_shape_operands.rs`.
+//! `restore_pad_shapes`); the operand form is planned in the core
+//! (`state/commands/pad_shapes.rs`).
 
 pub(crate) mod preview;
 mod update;

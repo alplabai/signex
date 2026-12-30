@@ -4,7 +4,7 @@
 
 use signex_i18n::RenderTranslatable;
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use signex_app::app::Signex;
@@ -21,7 +21,7 @@ use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
-use signex_app::keymap::capability::{Capability, capability_of};
+use signex_commands::capability::{Capability, capability_of};
 
 /// How much of a command line the audit log keeps.
 const AUDIT_LINE_CHARS: usize = 400;
@@ -108,6 +108,13 @@ impl Session {
     /// `answers`: for a run that holds `run-cells` only.
     pub fn allow_cells(&mut self, answers: signex_app::headless::CellTrustAnswers) {
         self.app.allow_headless_cells(answers);
+    }
+
+    /// Read, once and read-only, the person's own record of the project's
+    /// notebook results, so an export prints the saved ones their Signex
+    /// made (#4205). The run itself keeps no record.
+    pub fn start_with_the_persons_result_record(&mut self) {
+        self.app.seed_result_record();
     }
 
     /// A line that is not a command (too long, not UTF-8, malformed, over the
@@ -251,7 +258,10 @@ impl Session {
         }
         let (status, reason, mut data) = outcome.after_notice(notice).into_verdict();
         if let Some(data) = data.as_mut() {
-            scrub_sheets(data, &named_by_call);
+            // A project's sheet list is judged by the run's folders (#4186).
+            let (policy, roots) = (&self.policy, &self.roots);
+            let inside = |path: &str| policy.check_resolved(Path::new(path), roots, false).is_ok();
+            scrub_sheets(approved.command.as_str(), data, &named_by_call, &inside);
         }
         (status, reason, data)
     }
@@ -479,7 +489,7 @@ fn confine_library_target(
 mod tests {
     use super::*;
     use crate::input::Limits;
-    use signex_app::keymap::permission::AgentPermissionMode;
+    use signex_commands::permission::AgentPermissionMode;
 
     fn policy() -> Policy {
         Policy {

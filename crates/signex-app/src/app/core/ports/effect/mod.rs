@@ -2,8 +2,8 @@
 //! "The effect contract (N10)"). Each 5a slice adds its effect, its result
 //! and its port member. The root binds of a project open are the first
 //! effects a front end issues; a project tree's symbol open is the first
-//! document read, issued through a [`Performer`]; an Export Job package run
-//! by a person is the first output written (IO grant series S3); a
+//! document read, issued through a [`Performer`]; an Export Job package is
+//! the first output written (IO grant series S3), as one effect; a
 //! person's Ctrl+S of a project sheet is the first document write
 //! (write-ledger.md, Stage C).
 
@@ -14,11 +14,18 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, DocumentStore, DocumentWrite,
-    EffectScope, FolderListOutcome, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome,
-    JournalReader, JournalSink, ListOutcome, Made, OperationOutcome, PickedFolderOutcome,
-    PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey,
-    StoreRoots, Unsupported, WriteOutcome,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, ClearOutputs, DocumentStore,
+    DocumentWrite, EffectScope, FileByPathOutcome, FileByPathWrite, FolderListOutcome,
+    JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink,
+    ListOutcome, Made, OperationOutcome, OutputsCleared, PackageWrite, PackageWritten,
+    PersonalItem, PersonalReadOutcome, PersonalStore, PersonalWrite, PickedFileReader,
+    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome,
+    RecoveryStore, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots, Unsupported,
+    WriteOutcome,
+};
+use signex_library::ports::{
+    ConversionEnd, ConverterFailure, ConverterRun, CredentialChange, CredentialOutcome,
+    DistributorOutcome, DistributorRequest, LibraryOutcome, LibraryRequest, LockAsk,
 };
 use signex_vcs::change::{
     BranchRead, BranchReadOutcome, BranchSwitch, RepositoryChange, RepositoryChangeOutcome,
@@ -34,8 +41,12 @@ use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_ref
 use crate::app::core::project_id::ProjectId;
 
 mod performer;
+mod recovery;
+mod tool_ports;
 
 pub(crate) use performer::{NotPerformed, Performer};
+pub(crate) use recovery::{RecoveryOutcome, RecoveryRequest, RenamedFolder};
+use tool_ports::ToolPorts;
 
 /// How long a document save may go unanswered before the runner posts
 /// `Overdue` (write-ledger.md, Stage C; decided 2026-12-15, Hakan). A
@@ -49,12 +60,16 @@ pub(crate) enum Effect {
     WriteDocument(DocumentWrite),
     /// Read the whole document at a key.
     ReadDocument(StoreKey),
+    /// Read the one file a person picked, in a folder no root is bound for.
+    ReadPickedFile(StoreKey),
     /// List what one folder holds.
     ListFolder(StoreKey),
     /// List the names of what the one folder a picked or command folder
     /// grant names holds, a folder no root is bound for (#4306). Only that
     /// folder itself, one level, names and kinds alone.
     ListGrantedFolder(StoreKey),
+    /// List the folder of one export no root is bound for, by its path.
+    ListFolderByPath(StoreKey),
     /// Read a document as a past revision held it.
     ReadVersion(VersionRead),
     /// Read when a document was last recorded in its project's history.
@@ -82,15 +97,22 @@ pub(crate) enum Effect {
     /// Rewrite the project file without an entry, then bin its files
     /// (write-ledger.md, E2).
     RemoveEntry(RemoveEntry),
+    /// Write an Export Job's package: its folder, files and zip.
+    WritePackage(Box<PackageWrite>),
+    /// Delete the files of earlier runs a package found in its folder.
+    ClearOutputs(ClearOutputs),
     /// Land one output file.
     WriteArtifact(ArtifactWrite),
     /// Land the one file a person picked in a save dialog.
-    WritePickedFile(ArtifactWrite),
+    WritePickedFile(PickedFileWrite),
     /// Land the files of one export in the folder a person picked.
     WritePickedFolder(PickedFolderWrite),
     /// Land the files of one export by their paths: a command's outside
     /// every open project, or a picked folder's that cannot be held.
     WriteFolderByPath(PickedFolderWrite),
+    /// Land one export file by its path: a command's outside every open
+    /// project, or a picked file whose folder cannot be held.
+    WriteFileByPath(FileByPathWrite),
     /// Make an output folder and the missing folders above it.
     MakeArtifactFolder(StoreKey),
     /// Where an output's place really lies and what is there.
@@ -99,6 +121,21 @@ pub(crate) enum Effect {
     AppendJournal(JournalAppend),
     /// Read one of a project's journals (IO grant series S5a).
     ReadJournal(JournalRead),
+    /// Read one of a person's own records (ADR-0006 N11).
+    ReadPersonal(PersonalItem),
+    /// Write one of a person's own records (ADR-0006 N11).
+    WritePersonal(PersonalWrite),
+    /// Ask one thing of the store of recovery copies.
+    KeepRecovery(RecoveryRequest),
+    /// Open, close, read, write or lock one library.
+    UseLibrary(LibraryRequest),
+    /// Refresh a library's prices, or use the person's account with a
+    /// distributor.
+    AskDistributor(DistributorRequest),
+    /// Keep or forget one of the person's credentials.
+    ChangeCredential(CredentialChange),
+    /// Run a converter to its end.
+    RunConverter(ConverterRun),
     /// Bind a store root for `holder` at a trusted open or a run's start.
     BindRoot { root: StoreKey, holder: BindHolder },
     /// Release a store root when what bound it closes.
@@ -147,17 +184,37 @@ pub(crate) enum EffectResult {
     DocumentsChanged(ChangeOutcome),
     /// What a retarget or a removal did, key by key.
     PathOperation(OperationOutcome),
+    /// What of a package was written, and why it stopped if it did.
+    PackageWritten(Box<PackageWritten>),
+    /// Which files of earlier runs were deleted, and where that stopped.
+    OutputsCleared(OutputsCleared),
     /// An output written or its folder made, or why not.
     ArtifactWritten(ArtifactOutcome),
     /// The files of an export into a picked folder, or by path into a
     /// command's, landed, or where it stopped.
     PickedFolderWritten(PickedFolderOutcome),
+    /// An export file landed by its path, or why not.
+    FileByPathWritten(FileByPathOutcome),
     /// An output place's placement, or why it cannot be named.
     ArtifactProbed(ProbeOutcome),
     /// A journal line appended, or why not.
     JournalAppended(JournalOutcome),
     /// A journal's bytes, none, or why it could not be read.
     JournalRead(JournalReadOutcome),
+    /// A personal record, none, or why it could not be read.
+    PersonalRead(PersonalReadOutcome),
+    /// A personal record's write outcome.
+    PersonalWritten(WriteOutcome),
+    /// What the store of recovery copies answered.
+    RecoveryAnswered(RecoveryOutcome),
+    /// What a library request answered.
+    LibraryAnswered(LibraryOutcome),
+    /// What a distributor request answered.
+    DistributorAnswered(DistributorOutcome),
+    /// Whether a credential was kept or forgotten.
+    CredentialChanged(CredentialOutcome),
+    /// How a converter run ended.
+    ConverterEnded(Result<ConversionEnd, ConverterFailure>),
     /// A bind or rebind's answer, which only `perform` records.
     RootBound(BindCompletion),
     RootReleased(bool),
@@ -173,6 +230,8 @@ pub enum RequiredPort {
     StoreRoots,
     JournalSink,
     JournalReader,
+    PersonalStore,
+    RecoveryStore,
 }
 
 /// A configurator left out a required port: the shell refuses to start.
@@ -186,6 +245,8 @@ impl fmt::Display for MissingPort {
             RequiredPort::StoreRoots => "StoreRoots",
             RequiredPort::JournalSink => "JournalSink",
             RequiredPort::JournalReader => "JournalReader",
+            RequiredPort::PersonalStore => "PersonalStore",
+            RequiredPort::RecoveryStore => "RecoveryStore",
         };
         write!(f, "the required port {port} is not installed")
     }
@@ -200,13 +261,26 @@ pub struct PortSet {
     document_store: Option<Box<dyn DocumentStore>>,
     store_roots: Option<Box<dyn StoreRoots>>,
     artifact_sink: Option<Box<dyn ArtifactSink>>,
+    picked_files: Option<Box<dyn PickedFileReader>>,
     journal_sink: Option<Box<dyn JournalSink>>,
     journal_reader: Option<Box<dyn JournalReader>>,
+    personal_store: Option<Box<dyn PersonalStore>>,
+    recovery_store: Option<Box<dyn RecoveryStore>>,
     version_history: Option<Box<dyn VersionHistory>>,
     version_recorder: Option<Box<dyn VersionRecorder>>,
+    tools: ToolPorts,
 }
 
 impl PortSet {
+    /// The store of the person's own records (ADR-0006 N11).
+    #[must_use]
+    pub fn with_personal_store(self, store: Box<dyn PersonalStore>) -> Self {
+        Self {
+            personal_store: Some(store),
+            ..self
+        }
+    }
+
     #[must_use]
     pub fn with_journal_reader(self, reader: Box<dyn JournalReader>) -> Self {
         Self {
@@ -290,6 +364,15 @@ impl PortSet {
         }
     }
 
+    /// The optional `PickedFileReader` (ADR-0006, port table: "Required: no").
+    #[must_use]
+    pub fn with_picked_files(self, reader: Box<dyn PickedFileReader>) -> Self {
+        Self {
+            picked_files: Some(reader),
+            ..self
+        }
+    }
+
     /// The optional `VersionHistory` (ADR-0006, port table: "Required: no").
     #[must_use]
     pub fn with_version_history(self, history: Box<dyn VersionHistory>) -> Self {
@@ -318,12 +401,16 @@ pub(crate) struct InstalledPorts {
     document_store: Box<dyn DocumentStore>,
     store_roots: Box<dyn StoreRoots>,
     artifact_sink: Option<Box<dyn ArtifactSink>>,
+    picked_files: Option<Box<dyn PickedFileReader>>,
     journal_sink: Box<dyn JournalSink>,
     journal_reader: Box<dyn JournalReader>,
+    personal_store: Box<dyn PersonalStore>,
+    recovery_store: Box<dyn RecoveryStore>,
     version_history: Option<Box<dyn VersionHistory>>,
     /// Behind a lock so a host made headless loses it for good, a worker's
     /// clone of these ports included.
     version_recorder: Mutex<Option<Arc<dyn VersionRecorder>>>,
+    tools: ToolPorts,
     #[cfg(test)]
     probe: Option<Box<dyn tests::ProbePort>>,
 }
@@ -335,19 +422,27 @@ impl InstalledPorts {
             document_store,
             store_roots,
             artifact_sink,
+            picked_files,
             journal_sink,
             journal_reader,
+            personal_store,
+            recovery_store,
             version_history,
             version_recorder,
+            tools,
         } = set;
         Ok(Self {
             document_store: document_store.ok_or(MissingPort(RequiredPort::DocumentStore))?,
             store_roots: store_roots.ok_or(MissingPort(RequiredPort::StoreRoots))?,
             journal_sink: journal_sink.ok_or(MissingPort(RequiredPort::JournalSink))?,
             journal_reader: journal_reader.ok_or(MissingPort(RequiredPort::JournalReader))?,
+            personal_store: personal_store.ok_or(MissingPort(RequiredPort::PersonalStore))?,
+            recovery_store: recovery_store.ok_or(MissingPort(RequiredPort::RecoveryStore))?,
             artifact_sink,
+            picked_files,
             version_history,
             version_recorder: Mutex::new(version_recorder.map(Arc::from)),
+            tools,
             #[cfg(test)]
             probe: None,
         })
@@ -415,29 +510,41 @@ impl Effect {
     /// The capability group an effect of this kind needs (ADR-0008 D7).
     pub(crate) const fn needs(&self) -> Capability {
         match *self {
-            Self::WriteDocument(_)
+            Self::UseLibrary(ref request) if !request.writes() => Capability::Read,
+            Self::KeepRecovery(ref request) => request.needs(),
+            Self::UseLibrary(_)
+            | Self::AskDistributor(_)
+            | Self::ChangeCredential(_)
+            | Self::RunConverter(_)
+            | Self::WriteDocument(_)
             | Self::MakeDocumentFolder(_)
             | Self::TakeBack(_)
             | Self::RetargetEntry(_)
             | Self::RecordVersion(_)
             | Self::ChangeRepository(_)
             | Self::SwitchBranch(_)
-            | Self::AppendJournal(_) => Capability::Save,
-            Self::RemoveEntry(_) => Capability::Delete,
-            Self::WriteArtifact(_)
+            | Self::AppendJournal(_)
+            | Self::WritePersonal(_) => Capability::Save,
+            Self::RemoveEntry(_) | Self::ClearOutputs(_) => Capability::Delete,
+            Self::WritePackage(_)
+            | Self::WriteArtifact(_)
             | Self::WritePickedFile(_)
             | Self::WritePickedFolder(_)
             | Self::WriteFolderByPath(_)
+            | Self::WriteFileByPath(_)
             | Self::MakeArtifactFolder(_) => Capability::Export,
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
+            | Self::ReadPickedFile(_)
             | Self::ListFolder(_)
             | Self::ListGrantedFolder(_)
+            | Self::ListFolderByPath(_)
             | Self::ReadVersion(_)
             | Self::ReadLastRecorded(_)
             | Self::ViewHistory(_)
             | Self::ReadBranch(_)
             | Self::ReadJournal(_)
+            | Self::ReadPersonal(_)
             | Self::ProbeArtifact(_)
             | Self::BindRoot { .. }
             | Self::ReleaseRoot(_)
@@ -451,7 +558,12 @@ impl Effect {
 
     /// What a stamp must be for to issue this effect: a root's lifecycle
     /// only under a person's root grant, a folder's files by path only under
-    /// the two folder grants, everything else only under a command's stamp.
+    /// the two folder grants, one file by path only under a picked file's or
+    /// a command folder's (the picked file's alone when it replaces a link),
+    /// its listing by path only under a listing's own, a
+    /// library's requests and its price refresh under a command's stamp or a
+    /// library's own, an editor's row lock under those and its own,
+    /// everything else only under a command's stamp.
     const fn purposes(&self) -> &'static [Purpose] {
         match *self {
             Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
@@ -459,17 +571,44 @@ impl Effect {
             }
             Self::AppendJournal(_) => &[Purpose::JournalAppend],
             Self::ReadJournal(_) => &[Purpose::JournalRead],
+            Self::ReadPersonal(_) | Self::WritePersonal(_) => &[Purpose::PersonalRecord],
+            Self::KeepRecovery(_) => &[Purpose::RecoveryCopy],
             Self::WritePickedFile(_) => &[Purpose::PickedFile],
             Self::WritePickedFolder(_) => &[Purpose::PickedFolder],
+            Self::ReadPickedFile(_) => &[Purpose::PickedRead],
             Self::WriteFolderByPath(_) | Self::ListGrantedFolder(_) => {
                 &[Purpose::PickedFolder, Purpose::CommandFolder]
             }
+            // A command's export never replaces a link.
+            Self::WriteFileByPath(FileByPathWrite {
+                replaces_link: true,
+                ..
+            }) => &[Purpose::PickedFile],
+            Self::WriteFileByPath(_) => &[Purpose::PickedFile, Purpose::CommandFolder],
+            Self::ListFolderByPath(_) => &[Purpose::FolderListing],
             Self::RemoveEntry(_) => &[Purpose::Delete],
+            Self::ClearOutputs(_) => &[Purpose::ClearOutputs],
             Self::RecordVersion(_) | Self::ReadLastRecorded(_) => &[Purpose::VersionRecord],
             Self::ViewHistory(_) => &[Purpose::HistoryView],
             Self::ChangeRepository(_) | Self::SwitchBranch(_) | Self::ReadBranch(_) => {
                 &[Purpose::RepositoryWrite]
             }
+            Self::UseLibrary(LibraryRequest::Lock {
+                ask:
+                    LockAsk::Take(_)
+                    | LockAsk::Renew(_)
+                    | LockAsk::ReleaseWithNextWrite(_)
+                    | LockAsk::Release(_),
+                ..
+            }) => &[Purpose::Command, Purpose::Library, Purpose::RowLock],
+            Self::UseLibrary(_) | Self::AskDistributor(DistributorRequest::Refresh { .. }) => {
+                &[Purpose::Command, Purpose::Library]
+            }
+            Self::AskDistributor(
+                DistributorRequest::TestKey { .. } | DistributorRequest::SignIn { .. },
+            ) => &[Purpose::Distributor],
+            Self::ChangeCredential(_) => &[Purpose::Credentials],
+            Self::RunConverter(_) => &[Purpose::Converter],
             Self::RetargetEntry(_)
             | Self::WriteDocument(_)
             | Self::ReadDocument(_)
@@ -477,6 +616,7 @@ impl Effect {
             | Self::ReadVersion(_)
             | Self::MakeDocumentFolder(_)
             | Self::TakeBack(_)
+            | Self::WritePackage(_)
             | Self::WriteArtifact(_)
             | Self::MakeArtifactFolder(_)
             | Self::ProbeArtifact(_) => &[Purpose::Command],
@@ -500,7 +640,15 @@ impl Effect {
                     vec![&record.document]
                 }
             },
-            Self::WriteArtifact(write) | Self::WritePickedFile(write) => vec![&write.key],
+            // What lies below the folder, the zip of a release included, is
+            // named by the store and held to the folder there.
+            Self::WritePackage(write) => std::iter::once(&write.folder)
+                .chain(write.zip.as_ref().and_then(|zip| zip.beside.as_ref()))
+                .collect(),
+            Self::ClearOutputs(clear) => clear.files.iter().map(|file| &file.key).collect(),
+            Self::WriteArtifact(write) => vec![&write.key],
+            Self::WriteFileByPath(write) => vec![&write.file.key],
+            Self::WritePickedFile(write) => vec![&write.file.key],
             Self::WritePickedFolder(write) | Self::WriteFolderByPath(write) => {
                 std::iter::once(&write.folder)
                     .chain(write.files.iter().map(|file| &file.key))
@@ -508,13 +656,22 @@ impl Effect {
             }
             Self::AppendJournal(append) => vec![&append.project],
             Self::ReadJournal(read) => vec![&read.project],
+            Self::ReadPersonal(at) => vec![&at.item],
+            Self::WritePersonal(write) => vec![&write.at.item],
+            Self::KeepRecovery(request) => request.keys(),
             Self::TakeBack(made) => vec![made.key()],
             Self::RetargetEntry(retarget) => retarget.keys(),
             Self::RemoveEntry(removal) => removal.keys(),
+            Self::UseLibrary(request) => request.keys(),
+            Self::AskDistributor(request) => request.library().into_iter().collect(),
+            Self::RunConverter(run) => vec![&run.output],
+            Self::ChangeCredential(_) => Vec::new(),
             Self::ReadDocument(key)
+            | Self::ReadPickedFile(key)
             | Self::ReadLastRecorded(key)
             | Self::ListFolder(key)
             | Self::ListGrantedFolder(key)
+            | Self::ListFolderByPath(key)
             | Self::MakeDocumentFolder(key)
             | Self::MakeArtifactFolder(key)
             | Self::ProbeArtifact(key)
@@ -555,6 +712,15 @@ impl Effect {
         {
             return Err(IssueRefused::OutsideTarget(key.clone()));
         }
+        // A personal record's stamp is for one kind of its project.
+        let personal = match &self {
+            Self::ReadPersonal(at) => Some(&at.kind),
+            Self::WritePersonal(write) => Some(&write.at.kind),
+            _ => None,
+        };
+        if personal != admitted.personal_kind() {
+            return Err(IssueRefused::Rule(RuleId::EffectExceedsCapability));
+        }
         if let Some(outside) = self.keys().into_iter().find(|key| !admitted.holds(key)) {
             return Err(IssueRefused::OutsideTarget(outside.clone()));
         }
@@ -586,6 +752,16 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             let reply = reply.map(EffectResult::FolderListed);
             ports.document_store.list(scope, folder, reply);
         }
+        Effect::ReadPickedFile(file) => match &ports.picked_files {
+            Some(reader) => reader.read_picked(scope, file, reply.map(EffectResult::ReadDocument)),
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::ListFolderByPath(folder) => match &ports.artifact_sink {
+            Some(sink) => {
+                sink.list_folder_by_path(scope, folder, reply.map(EffectResult::FolderListed));
+            }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
         Effect::ReadVersion(read) => match &ports.version_history {
             Some(history) => history.read(scope, read, reply.map(EffectResult::VersionRead)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),
@@ -642,6 +818,19 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             let reply = reply.map(EffectResult::PathOperation);
             ports.document_store.remove_entry(scope, removal, reply);
         }
+        Effect::WritePackage(write) => match &ports.artifact_sink {
+            Some(sink) => {
+                let reply = reply.map(|done| EffectResult::PackageWritten(Box::new(done)));
+                sink.write_package(scope, *write, reply);
+            }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::ClearOutputs(clear) => match &ports.artifact_sink {
+            Some(sink) => {
+                sink.clear_outputs(scope, clear, reply.map(EffectResult::OutputsCleared));
+            }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
         Effect::WriteArtifact(write) => match &ports.artifact_sink {
             Some(sink) => sink.write(scope, write, reply.map(EffectResult::ArtifactWritten)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),
@@ -671,6 +860,13 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             }
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
+        Effect::WriteFileByPath(write) => match &ports.artifact_sink {
+            Some(sink) => {
+                let reply = reply.map(EffectResult::FileByPathWritten);
+                sink.write_file_by_path(scope, write, reply);
+            }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
         Effect::MakeArtifactFolder(folder) => match &ports.artifact_sink {
             Some(sink) => sink.make_folder(scope, folder, reply.map(EffectResult::ArtifactWritten)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),
@@ -689,6 +885,19 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
                 .journal_reader
                 .read(scope, read, reply.map(EffectResult::JournalRead));
         }
+        Effect::ReadPersonal(at) => {
+            let reply = reply.map(EffectResult::PersonalRead);
+            ports.personal_store.read(scope, at, reply);
+        }
+        Effect::WritePersonal(write) => {
+            let reply = reply.map(EffectResult::PersonalWritten);
+            ports.personal_store.write(scope, write, reply);
+        }
+        Effect::KeepRecovery(request) => request.perform(&*ports.recovery_store, scope, reply),
+        Effect::UseLibrary(request) => ports.tools.use_library(scope, request, reply),
+        Effect::AskDistributor(request) => ports.tools.ask_distributor(scope, request, reply),
+        Effect::ChangeCredential(change) => ports.tools.change_credential(scope, change, reply),
+        Effect::RunConverter(run) => ports.tools.run_converter(scope, run, reply),
         Effect::BindRoot { root, holder } => {
             let reply = bind_reply(reply, holder, root.clone());
             ports.store_roots.bind(scope, root, reply);
@@ -720,6 +929,8 @@ fn bind_reply(
     reply.map(move |outcome| EffectResult::RootBound(BindCompletion::of(holder, root, outcome)))
 }
 
+#[cfg(test)]
+pub(crate) mod recovery_tests;
 // `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
 #[cfg(test)]
 pub(crate) mod tests;

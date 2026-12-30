@@ -15,7 +15,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_NEXT_LAYER),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -26,7 +26,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PREV_LAYER),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -39,7 +39,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_NEXT_SIGNAL_LAYER),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -50,7 +50,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TOGGLE_SINGLE_LAYER_MODE),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -61,7 +61,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TOGGLE_LAYER_VISIBILITY),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -72,7 +72,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_SHOW_ALL_LAYERS),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -83,7 +83,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TOGGLE_LAYERS_PANEL),
         group: CommandGroup::Pcb,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -94,7 +94,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TOGGLE_RATSNEST),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -208,7 +208,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TOGGLE_LAYER_NUMBERS),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -221,7 +221,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_BOARD_LAYER_STACK),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -362,7 +362,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_EDIT_LAYER_COLOR),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

@@ -1,0 +1,145 @@
+//! What an edit's checks take from the disk reads made for it before it ran
+//! (`command/edit_reads.rs` plans and starts them). Nothing is read here.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use signex_library::PrimitiveRef;
+use signex_types::image_asset::{ImageReadError, PickedImage};
+use signex_types::pcb::Footprint;
+use signex_types::schematic::SchematicSheet;
+
+use super::DocumentState;
+use super::project_case::fold_of;
+use super::scope::{CaseFold, path_key_with};
+use crate::app::command::{EditReads, PartKey};
+use crate::app::core::resolved_placement::ResolvedPlacement;
+use crate::app::project_sheets::{
+    ProjectSheetSet, assemble_project_sheets_quiet, project_pages, resolve_child_reference_quiet,
+    resolve_netlist_root_for,
+};
+
+/// The refusal of a check whose read was not planned: never read in `update`.
+const NOT_READ: &str = "a file this edit's check needs was not read first; retry";
+
+impl DocumentState {
+    fn edit_reads(&self) -> Option<&EditReads> {
+        self.agent_edits.reads.as_deref()
+    }
+
+    /// The project of `sheet` for an edit's check: the prefetched read with
+    /// the open sheets in their live state, else, when every sheet is open,
+    /// assembled from memory. Never read here.
+    pub(crate) fn edit_project_set(&self, sheet: &Path) -> Result<ProjectSheetSet, String> {
+        let project = self
+            .document_project(sheet)
+            .ok_or("the sheet is in no project")?;
+        if let Some(read) = self.edit_reads().and_then(|reads| reads.project.as_ref()) {
+            return Ok(read
+                .with_live_sheets(|path| self.engines.get(path).map(|engine| engine.document())));
+        }
+        let fold = fold_of(Some(project));
+        let (pages, root) = (
+            project_pages(Some(project)),
+            resolve_netlist_root_for(self, sheet),
+        );
+        if self.project_in_memory(&pages, &root, fold) {
+            return Ok(assemble_project_sheets_quiet(self, &pages, &root, fold));
+        }
+        // `run_operands` reads the project and runs the command again.
+        self.agent_edits.project_wanted.set(true);
+        Err(NOT_READ.to_string())
+    }
+
+    /// Whether every sheet the project walk from `root` and `pages` reaches is
+    /// open, so assembling the project reads no file.
+    pub(crate) fn project_in_memory(&self, pages: &[PathBuf], root: &Path, fold: CaseFold) -> bool {
+        let mut queue: Vec<PathBuf> = pages.to_vec();
+        queue.push(root.to_path_buf());
+        let mut visited: HashSet<String> = HashSet::new();
+        while let Some(path) = queue.pop() {
+            if !visited.insert(path_key_with(&path, fold)) {
+                continue;
+            }
+            let Some(engine) = self.engines.get(&path) else {
+                return false;
+            };
+            let dir = path.parent().unwrap_or_else(|| Path::new(""));
+            queue.extend(
+                engine
+                    .document()
+                    .child_sheets
+                    .iter()
+                    .filter_map(|c| resolve_child_reference_quiet(dir, &c.filename).ok()),
+            );
+        }
+        true
+    }
+
+    /// For a loose target, what its sheet symbols' files place, as read.
+    pub(crate) fn prefetched_subtree(&self) -> Option<&ProjectSheetSet> {
+        self.edit_reads()?.subtree.as_ref()
+    }
+
+    /// The prefetched read of `key`.
+    pub(crate) fn prefetched_part(&self, key: &PartKey) -> Result<ResolvedPlacement, String> {
+        match self.edit_reads().and_then(|reads| reads.parts.get(key)) {
+            Some(read) => read.clone(),
+            None => Err(NOT_READ.to_string()),
+        }
+    }
+
+    /// The sheet at `path` for an edit: open, else the prefetched file.
+    pub(crate) fn prefetched_sheet(&self, path: &Path) -> Result<Option<SchematicSheet>, String> {
+        if let Some(engine) = self.engines.get(path) {
+            return Ok(Some(engine.document().clone()));
+        }
+        match (self.edit_reads()).and_then(|reads| reads.children.get(path)) {
+            Some(read) => read.clone(),
+            None => Err(NOT_READ.to_string()),
+        }
+    }
+
+    /// The file the snippet at `entry` (its entry path) is placed from
+    /// (#3756), as the edit's reads found it; `None` when they did not.
+    pub(crate) fn prefetched_snippet_file(&self, entry: &Path) -> Option<&PathBuf> {
+        self.edit_reads()?.snippet_files.get(entry)
+    }
+
+    /// The library footprint at `address` an edit swaps in or assigns, as
+    /// read (#2937).
+    pub(crate) fn prefetched_footprint(&self, address: &PrimitiveRef) -> Result<Footprint, String> {
+        match (self.edit_reads()).and_then(|reads| reads.footprints.get(address)) {
+            Some(read) => read.clone(),
+            None => Err(NOT_READ.to_string()),
+        }
+    }
+
+    /// The text file at `path` an edit imports, as read.
+    pub(crate) fn prefetched_text(&self, path: &Path) -> Result<String, String> {
+        match self.edit_reads().and_then(|reads| reads.texts.get(path)) {
+            Some(read) => read.clone(),
+            None => Err(NOT_READ.to_string()),
+        }
+    }
+
+    /// The image file at `path` an edit places, as read and checked, or the
+    /// typed reason it is none, which the shell words.
+    pub(crate) fn prefetched_image(
+        &self,
+        path: &Path,
+    ) -> Result<Result<Arc<PickedImage>, &ImageReadError>, String> {
+        match self.edit_reads().and_then(|reads| reads.images.get(path)) {
+            Some(read) => Ok(read.as_ref().map(Arc::clone)),
+            None => Err(NOT_READ.to_string()),
+        }
+    }
+
+    /// Whether `path` leaves its project folder through a link, as read.
+    pub(crate) fn prefetched_escape(&self, path: &Path) -> Result<bool, String> {
+        self.edit_reads()
+            .and_then(|reads| reads.escapes.get(path).copied())
+            .ok_or_else(|| NOT_READ.to_string())
+    }
+}

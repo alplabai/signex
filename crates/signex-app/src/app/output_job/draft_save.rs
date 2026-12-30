@@ -45,12 +45,7 @@ impl DraftSave {
 
 impl Signex {
     /// Ctrl+S, Save All or a command's save of `job`: write its draft for
-    /// the subject this update runs for; `Err` says why it did not begin.
-    pub(crate) fn save_output_job(&mut self, job: &Path) -> anyhow::Result<Task<Message>> {
-        self.begin_output_job_save(job, self.command_subject(), None)
-    }
-
-    /// [`Self::save_output_job`] for `asked_by`.
+    /// `asked_by`; `Err` says why it did not begin.
     pub(crate) fn begin_output_job_save(
         &mut self,
         job: &Path,

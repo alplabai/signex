@@ -16,28 +16,9 @@ use uuid::Uuid;
 
 use super::super::placement_operands::{run_edit, text};
 use super::super::{CommandArgs, OperandValue};
-use super::{Placed, PlacedRefusal, Ran, answered};
+use super::{Placed, PlacedRefusal, Ran, answered, properties};
 use crate::app::Signex;
-
-/// Which text of a part the `text` operand names.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum PartText {
-    Designator,
-    Value,
-    /// A parameter by its name, as the part's fields name it.
-    Parameter(String),
-}
-
-impl PartText {
-    /// `designator`, `value`, or else a parameter's name.
-    pub(crate) fn from_word(word: &str) -> Self {
-        match word.trim() {
-            "designator" => Self::Designator,
-            "value" => Self::Value,
-            name => Self::Parameter(name.to_string()),
-        }
-    }
-}
+use crate::app::core::sheet_target::PartText;
 
 /// What one call changes: each `Some` is set, the rest kept as stored.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -185,7 +166,7 @@ fn change_of(args: &CommandArgs) -> Result<PartTextChange, String> {
         _ => None,
     };
     let at = match args.operand("at") {
-        Some(_) => Some(super::coordinate(args, "at")?),
+        Some(_) => Some(properties::coordinate(&args.operands.values, "at")?),
         None => None,
     };
     let font = match args.operand("font") {
@@ -266,7 +247,7 @@ fn set_part_text_body(
         .iter()
         .find(|s| s.uuid == item.uuid)
         .ok_or_else(|| PlacedRefusal::new("the part is no longer on this sheet"))?;
-    let id = crate::app::engine_ids::app_ids().next_id();
+    let id = (&app.call_context(()).ids).next_id();
     let command = part_text_command(symbol, which, change, id).map_err(PlacedRefusal::new)?;
     app.apply_placed_edit(command)?;
     let mut answer = app.placed_answer(item)?;

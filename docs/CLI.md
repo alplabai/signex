@@ -241,16 +241,28 @@ older repository, in `.git/info/attributes`, so nothing tracked changes):
 *.snxfpt diff=snxfpt
 ```
 
-and, only when a `signex-cli` executable is found (an absolute `PATH` entry,
-or next to the running app), the local setting with the absolute path, quoted
-for git's shell:
+and, only when a program that prints this text is found (an absolute `PATH`
+entry, or next to the running app), the local setting with its absolute path,
+quoted for git's shell. The program is `signex-textconv`, which the release
+packages install beside the app (the AppImage does not: its folder exists only
+while it runs). It reads the file on standard input, prints the same text as
+this verb and hosts nothing else of Signex. The setting is a shell function
+that prints the file as it is once the program is gone, because git fails the
+whole diff when it cannot start a driver:
+
+```
+f() { if [ -x '/path/to/signex-textconv' ]; then '/path/to/signex-textconv'; else cat; fi <"$1"; }; f
+```
+
+Where only a `signex-cli` is found, the setting names this verb, as every
+repository set up before `signex-textconv` does; the verb stays for them:
 
 ```
 git config diff.snxfpt.textconv "'/path/to/signex-cli' library textconv"
 ```
 
-An ordinary library's repository keeps a driver it already names. Release
-builds ship the app without `signex-cli`; then the setting is not
+An ordinary library's repository keeps a driver it already names. When neither
+program is found the setting is not
 written (one line goes to the log) and git, given the attribute but no driver,
 shows the full text diff, which is correct, only long. The exit code is `0`, or `2` when the file cannot be read.
 
@@ -465,7 +477,7 @@ another sheet is refused. See [AGENT_EDITS.md](AGENT_EDITS.md), "Previews".
 | `status` | `ran`, `answered` (a query, or a wire or bus run; the answer is in `data`), `refused` (nothing ran; `reason` says why) or `failed` (it ran and did not succeed; `reason`) |
 | `code` | on a `refused` line only, the name of a refusal that has one, for a client to match on (#4132: the `revert` of chosen edits, [AGENT_EDITS.md](AGENT_EDITS.md) "Edits within a call"); absent on every other line |
 | `messages` | what the app logged to its Messages panel during the command |
-| `changed` | documents whose content or unsaved state differs after the command |
+| `changed` | documents whose content or unsaved state differs after the command: every document whose revision the command moved (a sheet, board, symbol, footprint, block diagram or project file), saved or not (#4285); the revision is the one `DocumentState::document_revision` keeps for every kind. A document with no revision yet is listed only when its unsaved state flips. A component row is never listed: it has no file of its own, and the list reads files only (`Signex::change_snapshot`) |
 | `events` | how the sheets among them changed (#2326): the document, the collections and whether it was an edit or an undo step; absent when there is none ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Events") |
 
 `open_document` and `new_document` take a `path` (a new project's `.snxprj`)
@@ -504,8 +516,9 @@ a command an extension adds.
 
 - The output schema is derived from the Rust type the answer is written from
   (`crates/signex-commands/src/reply/`), so the two cannot part. Typed today:
-  `check_erc`, `check_drc`, `check_requirements`, `describe` and
-  `list_documents`. A command without a type is on `scripts/untyped-replies.txt`,
+  `check_erc`, `check_drc`, `check_requirements`, `describe`,
+  `list_documents`, `set_board_string` and the six commands of "Pads,
+  strings, arcs and dimensions of a board". A command without a type is on `scripts/untyped-replies.txt`,
   which may only shrink.
 - The input schema comes from the command's catalog row. It covers the text
   form and the JSON forms of a number, a boolean, a point and `ids`. The JSON
@@ -531,7 +544,9 @@ below), `place_linear_dimension` and `place_aligned_dimension` (#2836, see
 `place_compile_mask`, `place_diff_pair` and `edit_blanket` (#2420) and
 `place_parameter_set` (#1489: `at` on a wire, refused off one; optional
 `class`, `diff_pair_class`, `width`, `clearance`, `via_diameter` and
-`via_hole` in mm, and `current` in A, information only), and
+`via_hole` in mm, and `current` in A, information only; `place_diff_pair`
+and `place_parameter_set` also take `color=#rrggbb`, the flag's own colour,
+#4405), and
 `edit_no_erc_rules` (#1699, see
 [SCHEMATIC_DIRECTIVES.md](SCHEMATIC_DIRECTIVES.md))) take an optional
 `document`, an id or a path as for `apply_edits`. Given, the command runs on that sheet and never on
@@ -684,9 +699,13 @@ So `place_wire` and `draw_wire` from operands apply the run to a copy of the
 sheet first and judge the result with the netlist derivation
 (`signex_net::wire_intent`; there is no second connectivity model):
 
-1. Only horizontal and vertical segments: the draw mode bends a run as it does a
-   click run, and a segment that is still diagonal (Angle45, FreeAngle) is
-   refused.
+1. Only horizontal and vertical segments: `corner` bends the run, and left out
+   the window's draw mode does, as it bends a click run. A segment that is still
+   diagonal (Angle45, FreeAngle) is refused. `corner` is `90` (the horizontal
+   leg first), `90_vertical` (the vertical leg first), `45_start`, `45_end` or
+   `any_angle` (`free` is read as `any_angle` too), the corner modes of the
+   board routes plus `90_vertical`; the last three only pass where they draw no
+   diagonal.
 2. No segment crosses the open interior of a symbol body, a power port
    included; running along a body edge or ending on one does not count.
 3. **Extra connection** (never allowed): the run pulls another pin, label,
@@ -878,7 +897,7 @@ One more refusal is for a power port by pin reference:
 ## Bus geometry
 
 `place_bus` and `draw_bus` from operands follow the geometry rules of a wire
-(orthogonal segments, no body crossing, no pin references) and refuse a
+(orthogonal segments, `corner`, no body crossing, no pin references) and refuse a
 dangling end: an end must sit on an existing bus (an end or its interior), a
 bus entry (either end), a bus-name label or a sheet entry, unless
 `allow_open=true`.
@@ -1325,7 +1344,9 @@ Junctions does, in one undo step; the answer is `{"added"}`.
 the Reset rows of the board menus on the board named: the origin to the
 bottom-left of the outline (answer `{"document", "origin"}`), and every
 layer back to the palette colour. A read-only board is refused, by
-`reset_layer_colors` and by `set_layer_color` alike (#2684).
+`reset_layer_colors` and by `set_layer_color` alike (#2684); so is a board
+that takes no edit now, because another program holds it, with that reason
+(#2326).
 
 A locked object is refused with the lock's reason before anything is sent.
 Without operands (the palette, a key) each says which Properties row to use.
@@ -1359,6 +1380,57 @@ delete_selection document=<sheet or board> ids=<uuids>
 - A headless run without operands acts on the session's own selection, as
   the window's key does. Delete in a footprint editor stays the editor's own
   route until slice S-L and takes no operands.
+
+### Align, turn and order by uuid
+
+Align, Distribute, Rotate, Mirror, Flip and the drawing order of any object
+act on the selection in a window; with operands they act on the objects `ids`
+names, by uuid, on the document named (#2326). Each is one undo step; the
+answer is `{"document", "ids", "changed", "skipped"}`. A headless run without
+operands acts on the session's own selection, so the catalog lists `document`
+and `ids` as optional; a call that gives any operand gives both, or it is
+refused, and the agent channel takes no call without them.
+
+```text
+align_left document=<sheet or board> ids=<uuids> [keep_wires=<true|false>]
+align_to_grid document=<sheet> ids=<uuids> [grid_spacing=<mm>] [keep_wires=..]
+rotate_clockwise document=<sheet or board> ids=<uuids>
+    [keep_wires=<true|false>] [grid_spacing=<mm>] [snap=<true|false>]
+flip_selection document=<board> ids=<footprint uuids> [snap=<true|false>]
+bring_to_front document=<sheet> ids=<uuids>
+```
+
+- As `align_left`: `align_right`, `align_top`, `align_bottom`,
+  `align_horizontal_centers`, `align_vertical_centers`,
+  `distribute_horizontally` and `distribute_vertically`.
+- As `rotate_clockwise`: `rotate_counterclockwise`, `mirror_x` (left to right)
+  and `mirror_y` (top to bottom). `rotate_selection_cw`, `rotate_selection`,
+  `flip_selected_x` and `flip_selected_y` are second names of the four. On a
+  board a mirror puts the footprint on the other side.
+- As `bring_to_front`: `move_to_front`, its second name, and `send_to_back`.
+  They order each object within its own kind; a board is refused.
+- On a sheet `ids` also takes a text of a part, as `<part uuid>/designator`,
+  `<part uuid>/value` or `<part uuid>/<parameter>`. Texts named alone turn in
+  place; named with its part a text goes with it. No alignment, mirror or
+  drawing order moves a text by itself. A text the part does not draw, and the
+  name or value of a power port, names nothing. The name of a parameter may
+  hold a comma: one starts a new entry only when a uuid follows.
+- What is left out is never read from the window: wires follow
+  (`keep_wires=true`), `grid_spacing` is the grid of the sheet named, and
+  footprints turn about a centre on the board's grid (`snap=true`).
+  `keep_wires` and `grid_spacing` are refused on a board, `snap` on a sheet.
+- A locked object on a sheet stays, and still sets the line an alignment goes
+  by. With nothing but locked objects an alignment answers `changed: false`
+  and a turn is refused. The drawing order moves a locked object too. A locked
+  footprint refuses the whole command on a board.
+- `skipped` names what stayed: a locked object as Messages names it (a part by
+  its designator), an object the command cannot act on by its uuid, such as a
+  drawing in an alignment or a junction in the drawing order.
+- A uuid that names nothing on the sheet refuses the whole command
+  (`sheet-target-unknown`), and so does one that is no footprint of the board,
+  or a document that is no open sheet or board (`arrange-document-not-open`).
+- A headless run without operands acts on the session's own selection, as the
+  window's key does.
 
 ### Thermal relief
 
@@ -1481,7 +1553,12 @@ new_library document=<project> path=<.snxlib> [git=true|false] [lfs=true|false]
   is an open, writable library. The copy is written off the UI thread and
   opens in its editor, as from the dialog. The command is answered once the
   copy is written, the answer then also carrying `copy` (the copy's file),
-  or refused with why the copy failed. It needs `save`.
+  `reused` (`true` when the library already held a current copy, which is
+  opened and nothing written) and `older_copy` (`null`, or the `path`,
+  `version` and `stock_version` of a copy older than the stock footprint:
+  a new copy is made beside it, the old one is left as it is and library
+  rows that use it still point at it, #4249), or refused with why the copy
+  failed. It needs `save`.
 - `recover_library` answers the recovery open for the library (row 138):
   Library Missing's Locate… (`locate`, with `located`), Remove from project
   (`remove`) and Skip for now (`skip`); Git Repository Missing's Re-init
@@ -1555,6 +1632,63 @@ same, is `refused`. The run answers with the drawing's `id` and its `kind`
 
 ```json
 {"id": "0192f3a4-...", "kind": "ellipse"}
+```
+
+## Edits of the click tools
+
+What the wiring and drawing tools of a sheet do with clicks (#4418). Each
+command is one undo step on the sheet `document` names, an id or a path. The
+operand is required: a call without it is refused, and the sheet in view is
+never used in its place. An edit of an `apply_edits` list that names none takes
+the list's.
+
+```text
+split_wire document=.. id=<wire> at=x,y
+add_bus_entry document=.. at=x,y [size=w,h]
+add_sheet_drawing document=.. kind=arc start=x,y middle=x,y end=x,y [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=circle center=x,y radius=mm [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=polygon points=x,y;x,y;.. [width=mm] [fill=..]
+add_sheet_drawing document=.. kind=bezier start=x,y control_1=x,y control_2=x,y end=x,y [width=mm]
+add_harness_wire document=.. start=x,y end=x,y [corner=..]
+add_harness_connector document=.. start=x,y end=x,y [harness_type=..]
+add_harness_entry document=.. connector=<id> [name=..] [at=x,y]
+add_sheet_table document=.. at=x,y
+```
+
+Points are refused off the grid of that sheet, as for a placement (see "Naming
+the sheet of a placement").
+
+- `split_wire` cuts the wire in two at a point between its ends. The first half
+  keeps the id, the answer names the second.
+- `add_bus_entry` puts the entry's bus end on the nearest bus within one grid
+  step of `at`; with no bus there it stays at `at`. The answer does not say
+  which of the two happened. A turned or mirrored entry has a negative width or
+  height in `size`.
+- `add_sheet_drawing` takes only the operands of its `kind`. `polygon` is the
+  Polyline tool's: at least two points, closed only if the last is the first.
+  Width and fill are the project's shape defaults when left out.
+- `add_harness_wire` bends like a bus, one harness wire per segment. A
+  left-out `corner` is `90`, the horizontal leg first, whatever draw mode the
+  window is in.
+- `add_harness_connector` takes the corner of the body and then its width: an
+  `end` left of `start` points the tip left, and the y of `end` is not used.
+  Without `harness_type` it is the project's first definition, else `HARNESS`.
+  A type the project does not define gives a connector without entries.
+- `add_harness_entry` goes to the slot nearest `at`, else after the last entry.
+  Without `name` it is the next entry of the definition the connector lacks,
+  else `ENTRY_n`.
+- `add_sheet_table` places an empty table of three columns by three rows. No
+  command fills its cells yet, so it is refused on the agent channel and in an
+  `apply_edits` list. The other commands run on both.
+
+A pin reference is taken by the points of `split_wire`, `add_sheet_table` and
+`add_sheet_drawing`, `points` excepted, and `refused` by the others. The run
+answers with the sheet, the kind and the ids of what was added; a harness
+connector's ids are its own and then its entries', and `name` is its type (for
+an entry, the entry's name):
+
+```json
+{"document": "/p/main.snxsch", "kind": "wire", "ids": ["0192f3a4-..."]}
 ```
 
 ## Symbol shapes
@@ -1711,8 +1845,10 @@ project, at the new file (Relink…), or the one image `id` (Replace…), one
 undo step; it answers `{"relinked", "sheets", "file", "hash", …}`.
 `show_image_in_folder` answers the file's `path` and `folder`; a headless
 run launches nothing. `list_image_assets` is a query: it scans the project's
-`assets/images/` and every file its images name off the UI thread and
-answers each file's facts, use count and whether it is missing. Without
+`assets/images/` and every file its images and its placed parts' pictures
+name off the UI thread and answers each file's facts, use count and whether
+it is missing. A picture of a placed part (#4367) counts one use per part
+that draws it, and its sheet is in `sheets`. Without
 operands, `set_image`, `relink_image` and `show_image_in_folder` say which
 Properties row runs them.
 
@@ -2242,14 +2378,18 @@ The answer is a check report (above), `"check": "drc"`:
   Run DRC's panel shows them), `waiver_key` (`signex_drc::waiver_key`, the
   id `waive_drc_violation` and the DRC panel name the finding by), `keepout`
   (the keepout's uuid) and `rule_source` (`written`, `net_class`,
-  `board_setup` or `default`; for a clearance or a written limit).
+  `board_setup` or `default`; for a clearance or a written limit). A length
+  finding (`builtin::matched_length`, `builtin::matched_length_skew`,
+  `builtin::matched_length_unrouted`, #4365) adds `length_group` (the
+  group's name) and, for one member's finding, `member` (the net name).
 - `key`: a hash of the board path, the rule id (and, for a written rule,
   the kind of limit broken), the items and the keepout, so moving an item
-  keeps it. The board path is the document entry's own: the tab's path when
-  the board is open, the project folder joined with `pcb_file` when it is
-  closed; another spelling of `document=` resolves to the same entry. A
-  finding that names no item (an unconnected link with no pad at either end)
-  is keyed by its message, as ERC keys one. An unconnected link with one pad
+  keeps it; a length finding's key adds its group and member. The board
+  path is the document entry's own: the tab's path when the board is open,
+  the project folder joined with `pcb_file` when it is closed; another
+  spelling of `document=` resolves to the same entry. A finding that names
+  no item (an unconnected link with no pad at either end) is keyed by its
+  message, as ERC keys one. An unconnected link with one pad
   that joins two islands can give two findings on the same items; those are
   told apart by report order (`#2`).
 - `warnings`: a board in no open project (checked with its own setup rules
@@ -3079,6 +3219,29 @@ folder, not a regular file, or too large), `too_large`, `not_a_file`,
 `read_failed`, `newer_format` (written by a newer Signex) or `not_a_sheet`.
 It is `[]` when every sheet was read.
 
+## Length matching groups
+
+`length_matching document=<board>` answers the board's groups, and
+`set_length_group document=<board> name=<group>` makes or changes one as
+one undo step ([PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md), "Commands").
+Its operands are `rename`, `target`, `tolerance`, `topology`, `members` and
+`skew` (#4366), the most the longest and shortest member may differ, in mm.
+A `skew` that is a number sets it, `skew=` with nothing after it clears it,
+and leaving `skew` out keeps it. A skew below zero, or not a number the
+board can store, is refused with the board file's own wording, "the skew
+cannot be negative". Each group in the answer carries `skew_mm` (`null`
+with none) and `spread_mm`, the longest minus the shortest measured member
+(`null` while fewer than two members are routed), the spread Run DRC checks
+against the skew.
+
+A new group needs `target` and `tolerance`, or a `skew` (#4365 item 1): a
+skew-only group is checked against its skew only, and its `target_mm` and
+`tolerance_mm` answer `null`. `target=` with nothing after it, alone or
+with `tolerance=` empty, drops the band of a group that keeps a skew; an
+emptied band field beside a value for the other, or `tolerance=` empty
+alone, is refused, and so is an edit that would leave a group with
+neither.
+
 ## Design Notebook
 
 `notebook <verb>` runs a Design Notebook command by its own name, as `run`
@@ -3582,6 +3745,60 @@ place_board_pour_cutout document=<board> layer=<copper> corners=..
   `pieces`, `area_mm2`, `islands_removed`, ...).
 
 Without operands, in a window, each command arms its tool, as before.
+
+## Pads, strings, arcs and dimensions of a board
+
+What the board's click tools make, from operands (#4418): the origin moved,
+a free pad, a string, a track arc or a dimension added, and the pours of a
+layer sliced. Each is one undo step on the open board `document` names, the
+same object a click with the same values makes, and is on the agent channel.
+The tools' own ids (`place_board_pad`, `set_board_origin`, ...) only arm a
+tool in a window.
+
+```text
+move_board_origin document=<board> at=x,y
+add_board_pad document=<board> at=x,y layer=<layer> [designator=..] [size=<w>,<h>] [hole=<mm>] [shape=<shape>] [degrees=<d>] [net=<name>]
+add_board_string document=<board> at=x,y layer=<layer> text=.. [font_size=<mm>] [degrees=<d>]
+add_board_arc document=<board> layer=<layer> start=x,y through=x,y end=x,y [width=<mm>] [net=<name>] [end_cap=round|square|flat]
+slice_board_pours document=<board> layer=<copper> start=x,y end=x,y
+add_board_dimension document=<board> kind=<kind> layer=<layer> <what it measures> [width=<mm>] [font_size=<mm>] [precision=0..6]
+```
+
+- Points are mm in the edit frame (see "Board coordinates"), and are not
+  moved onto the grid. `at` of `move_board_origin` counts from the origin the
+  board has now; points given afterwards count from the new one.
+- `layer` is always named: the person's active layer is not read. A pad on
+  `TopCopper` or `BottomCopper` is a surface pad of that side and takes no
+  `hole`; on any other layer it is a through-hole pad.
+- `shape` is `circle`, `rect`, `oval` or `roundrect`. A `circle` pad has two
+  equal sizes, and a hole fits inside its pad.
+- `net` names a board net, or is empty for no net. Left out, a pad takes the
+  net of the copper under it and an arc the net under its start, as a click
+  does. An arc off copper takes no net.
+- What a dimension measures depends on its `kind`:
+  - `aligned`, `horizontal`, `vertical`: `start`, `end` and `at`, where its
+    line passes.
+  - `radial`, `diameter`, `center_mark`: `target`, the id of an arc, a circle
+    or a round pad (with `pad_hole=true`, that pad's round hole), and `at`,
+    the side it runs to. A centre mark may leave `at` out.
+  - `angular`: `target=<edge id>,<edge id>`, two tracks or straight lines,
+    and `at`, where its arc passes.
+  - `baseline`, `datum`: `points=x,y;x,y;..`, the base or origin first.
+  - `leader`: `points`, its tip first and where its text goes last, and
+    `target`, the id of what it points at. Without `target` it follows
+    nothing, even with its tip on an object, and `follows` in the answer is
+    empty. Its text is set in Properties.
+- A dimension's look starts from the project's dimension defaults, else the
+  built-in ones, never from the person's Preferences.
+- The answers: `move_board_origin` gives `{"document", "origin", "changed"}`,
+  `origin` in the board file's own mm with Y down; a pad, string or arc gives
+  `{"document", "id", "kind", "layers", "net", "revision"}`; a dimension
+  `{"document", "id", "kind", "layer", "follows", "values", "revision"}`; a
+  slice `{"document", "layer", "cut", "added", "locked", "revision"}`, where
+  `locked` lists the locked pours the line crosses, which stay whole.
+- Where a click does nothing, the command is refused with the reason: a slice
+  that cuts no pour, three points that make no arc, a dimension that measures
+  nothing, a layer that takes no string.
 
 ## Board outline
 
@@ -4929,8 +5146,8 @@ in the middle of continues.
 - **Window layout.** The commands that act on the main window rather than a
   document (`tile_windows_horizontally`, `tile_windows_vertically`,
   `untile_documents`, `zoom_to_fit` and `set_dock_panel`) are sent by an
-  attached run though the first four only work in a window, which a
-  headless run refuses ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Allowlist").
+  attached run though they only work in a window, so a headless run refuses
+  them ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Allowlist").
   `set_dock_panel panel=<key> state=open|close|collapse|expand` names a
   panel by its layout key (`messages`, `properties`, `projects`, ...).
 - **Only this run's folders are shown.** The app answers a query across every
@@ -4951,6 +5168,17 @@ in the middle of continues.
   `global` one (the app reads it from its working folder) and one that does
   not resolve (no or an empty `path`, or no project folder to read a
   relative one from) are not.
+  The `sheets` of `document_info` and `project_settings` on a project list
+  the project's sheets: each is kept when its `path` is inside the run's
+  folders, headless and attached, though the call named only the project
+  file (#4186, #4187). `project_settings` gives each sheet its `file` as
+  the project stores it and its `path`, that file read from the project
+  folder, `..` kept as stored, judged where the system takes it (a link
+  before the `..`); an entry with no `path` is not shown, nor one whose
+  file is over `--max-file-bytes`, which every answer's paths are held to.
+  The `sheets` of any other
+  command (`apply_edits`, `revert`, one added later) keep only the sheets
+  the call named itself.
   Every query whose answer names a document as an object declares it, among
   them `render_view` and `query_provenance` (#3516). A test runs every query
   on one fixture and fails for an answer with an undeclared top-level
@@ -5184,7 +5412,12 @@ is enforced before the app sees a command.
   for that project folder in Signex (for those cells, the helper `.py`
   files under `notebook/` and the results Signex itself cached); otherwise
   it prints the results Signex cached and says why
-  (`docs/NOTEBOOK_CELLS.md`, "Who can run cells"). Whoever passes `--allow
+  (`docs/NOTEBOOK_CELLS.md`, "Who can run cells"). What those cells give goes
+  into the PDF only (#4205): the run writes neither the project's
+  `.signex/notebook-cells.json` nor the person's own record of it, and the
+  answer says so with `"cell_results_saved": false`. From an agent or an
+  attached command line, whose results the window saves, the same `false`
+  means that the save failed; Messages gives the reason. Whoever passes `--allow
   run-cells` is the person (Caner, 2026-11-28): the CLI is the person's own
   program or one they set up to act for them with a shell, and passing the
   flag is their say-so, as running any program is. Preferences ▸ Notebook ▸
@@ -5214,7 +5447,7 @@ is enforced before the app sees a command.
 - **No code execution, no network.** The run uses a throwaway config root,
   never the user's, and writes nothing in the user's config. A run never
   reads or writes the user's keyboard shortcuts: they are set only in
-  Preferences ▸ Keyboard shortcuts (#3451). Two read-only carve-outs: a run
+  Preferences ▸ Keyboard shortcuts (#3451). Three read-only carve-outs: a run
   that holds `run-cells` reads the Python-cell answers kept in the user's
   `prefs.json`, so its export runs only the cells the person allowed for
   that project folder (#2977). The second is used only on explicit request
@@ -5226,7 +5459,16 @@ is enforced before the app sees a command.
   profile reads none, so its checks give the same result on every machine
   (ADR-0006 N11). No command of the run writes, renames or deletes a
   profile, and `--rules` takes a profile name only, never a path, so no file
-  outside the library is read as rules. Nothing else in the run reads the
+  outside the library is read as rules. The third (#4205): at its start a
+  headless run reads the person's record of the one project it opened, which
+  says whether that project's saved cell results are the ones Signex itself
+  wrote on this computer (`cell-results/` in the app's data folder,
+  `docs/NOTEBOOK_CELLS.md`, "Asking before cells run"). It reads it once and
+  keeps the copy in memory; no command of the run writes the person's record.
+  A record it cannot read counts as no trust: the saved results are not used,
+  and the export's answer gives the reason in `"cell_results_unread"`. An
+  attached run uses the open Signex's own record and saves results as the
+  window does. Nothing else in the run reads the
   user's config.
   Launching a browser, viewer or file manager is refused by
   the app's headless ports. Every `library` command is `gui_only` but a
@@ -5239,7 +5481,11 @@ is enforced before the app sees a command.
 - **`gui_only` commands** (their whole effect is window UI, or they need a
   pointer and have no operand form) are `refused` with "`<id>` only works in
   a window"; `commands --json` lists them as `"headless": "gui_only"` with
-  that reason. Every catalog command is one or the other (#2170): window
+  that reason. Seven of them take operands and still change only what a
+  window shows, as `highlight_layer` does: a client attached to a window
+  runs those, except `highlight_board_net` and `show_gerber_open_menu`,
+  which name no document and are run only by the person at the window. The commands that show or hide a layer or a kind of object run
+  without a window, because `select_all` leaves out what they hide. Every catalog command is one or the other (#2170): window
   only, or it runs (a document change, operands, or the `runs_headless`
   flag); `every_command_is_classified_for_headless_use` fails otherwise.
 - **Input limits.** A line over `--max-line-bytes` (default 64 KiB), more than

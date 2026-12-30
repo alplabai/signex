@@ -44,8 +44,10 @@ fn handle_write_finished(app: &mut Signex, done: WriteDone) -> Task<Message> {
         outcome,
         row,
         cascaded_elsewhere,
+        commits,
         claim,
     } = done;
+    app.library.note_commits(commits);
     // Before what waits on this write resumes in this same update.
     drop(claim);
     let task = app.apply_write(library_path, kind, outcome, row, cascaded_elsewhere);

@@ -38,10 +38,10 @@ pub(crate) use refusals::{
 };
 use selection::apply_symbol_selection;
 use shapes::bezier_click;
-pub(crate) use shapes::place_shape;
 use transform::apply_symbol_transform;
 use ui::apply_symbol_ui;
 
+use crate::app::symbol_edit::{dist_sq, new_graphic};
 use crate::library::messages::{
     GraphicHandleMsg, SymbolContextSubmenuMsg, SymbolContextTargetMsg, SymbolEditorMsg,
     SymbolRotatePivotMsg,
@@ -122,23 +122,19 @@ fn push_graphic(
     kind: signex_library::SymbolGraphicKind,
     stroke_width: f64,
 ) {
-    push_undo(editor);
     // Phase C2: new shapes scope to the active unit and body so they only
     // draw on that sub-part and body, mirroring the render/hit-test visibility filter.
     // Legacy shared part-0 geometry from older files still draws on
     // every unit.
-    let view = editor.view();
-    editor
-        .primitive_mut()
-        .graphics
-        .push(signex_library::SymbolGraphic {
-            body_style: view.body_tag(),
-            kind,
-            stroke_width,
-            fill: None,
-            part_number: view.part,
-            unfilled: false,
-        });
+    let graphic = new_graphic(editor.view(), kind, stroke_width);
+    place_graphic(editor, graphic);
+}
+
+/// Push `graphic` as one undo step: every tool's click, and the
+/// `symbol_draw_*` commands with the graphic the core planned (#2838).
+pub(crate) fn place_graphic(editor: &mut SymEditor, graphic: signex_library::SymbolGraphic) {
+    push_undo(editor);
+    editor.primitive_mut().graphics.push(graphic);
     mark_dirty(editor);
 }
 
@@ -226,12 +222,6 @@ fn collapse_consecutive_duplicate_vertices(raw: Vec<[f64; 2]>) -> Vec<[f64; 2]> 
         points.pop();
     }
     points
-}
-
-fn dist_sq(a: [f64; 2], b: [f64; 2]) -> f64 {
-    let dx = a[0] - b[0];
-    let dy = a[1] - b[1];
-    dx * dx + dy * dy
 }
 
 /// `true` when every vertex in `points` lies within `eps` mm of the

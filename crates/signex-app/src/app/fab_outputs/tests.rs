@@ -185,6 +185,23 @@ fn older_files_of_the_same_stem_are_reported_and_left_in_place() {
     );
 }
 
+/// Only files are leftovers: a folder or a link with a leftover's name is
+/// not one.
+#[test]
+fn a_folder_or_a_link_named_like_an_older_file_is_not_reported() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("out");
+    let board = board(&[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]);
+    std::fs::create_dir_all(folder.join("b-folder.gbr")).unwrap();
+    std::fs::write(folder.join("b-old.gbr"), "old").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(folder.join("b-old.gbr"), folder.join("b-link.gbr")).unwrap();
+
+    let written = write_fab_outputs(&board, &FabOptions::all("b"), &folder).expect("written");
+
+    assert_eq!(written.stale, ["b-old.gbr"]);
+}
+
 #[test]
 fn a_set_with_notes_or_stale_files_is_a_warning_in_messages() {
     let i18n = signex_i18n::I18n::new(&signex_i18n::LanguagePref::Locale("en-US".into()));

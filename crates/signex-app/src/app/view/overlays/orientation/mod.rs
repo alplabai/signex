@@ -221,7 +221,7 @@ fn orientation_cluster(
         menu_ids::HOME_VIEW_HINT_SHEET
     };
     let labels = tile_labels(i18n);
-    let tile_size = tile::tile_size(orientation.axes(), &labels, caption.as_ref());
+    let tile_size = tile_size_of(orientation, i18n);
     let rects = cluster_rects(canvas, orientation.tile_shown().then_some(tile_size));
     let home = crate::canvas::zoom_pill::home_view(
         tokens,

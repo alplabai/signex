@@ -13,7 +13,7 @@ use iced::Rectangle;
 use iced::widget::canvas;
 use signex_engine::PlacementPayload;
 use signex_gfx::scene::Scene;
-use signex_types::schematic::SchematicSheet;
+use signex_types::schematic::{SchematicSheet, snap_to_grid};
 use signex_types::theme::CanvasColors;
 
 use crate::schematic_runtime::{ScreenTransform, build_schematic_scene, draw_built_scene};
@@ -36,11 +36,8 @@ const GHOST_BUILD_HALF_EXTENT_PX: f32 = 1.0e6;
 /// path and the commit path share.
 #[must_use]
 pub fn ghost_anchor(world: (f64, f64), snap_enabled: bool, grid_mm: f64) -> (f64, f64) {
-    if snap_enabled && grid_mm > 0.0 {
-        (
-            (world.0 / grid_mm).round() * grid_mm,
-            (world.1 / grid_mm).round() * grid_mm,
-        )
+    if snap_enabled {
+        snap_to_grid(world, grid_mm)
     } else {
         world
     }

@@ -190,6 +190,19 @@ fn apply_rules_panel_message(app: &mut Signex, msg: RulesTabMsg) {
         RulesTabMsg::SetApplied { project_id, set } => {
             let scope = app.rules_tab_mut(project_id).set_form.scope.clone();
             let result = app.apply_rule_set(project_id, &set, &scope);
+            if let Some(applied) = app.note_rules_result(project_id, result) {
+                // The width part of a class pair use never applies (#4329).
+                for note in super::sets::pair_use_notes(&set, &applied, &scope) {
+                    crate::diagnostics::log_warning(note);
+                }
+            }
+        }
+        RulesTabMsg::SetUseRemoved {
+            project_id,
+            set,
+            scope,
+        } => {
+            let result = app.unapply_rule_set(project_id, &set, &scope);
             app.note_rules_result(project_id, result);
         }
         RulesTabMsg::PresetPicked { project_id, preset } => {

@@ -6,8 +6,10 @@ use iced::Task;
 use signex_library::ComponentRow;
 
 use crate::app::{Message, Signex};
+use crate::library::access::{LibraryAsker, asker_of, library_parts};
+use crate::library::edit_locks::open::{RowOpen, open_task};
 use crate::library::edit_locks::{
-    Block, Held, OpenLock, OpenedRow, RowLockMsg, TickOutcome, marks, release, tick,
+    Block, Held, OpenLock, OpenedRow, RowLockMsg, TakerAccess, TickOutcome, marks, release, tick,
 };
 use crate::library::state::{ComponentPreviewState, EditorAddress};
 
@@ -21,6 +23,20 @@ impl Signex {
     /// the browser's lock icons (#3437). No task for a local library.
     pub(super) fn list_row_locks_after_refresh(&mut self, path: &std::path::Path) -> Task<Message> {
         list_row_locks_after_refresh(self, path)
+    }
+
+    /// Take the lock of the row at `address` and read it on the pool; its tab
+    /// opens when that lands. No task while an open of it is running.
+    pub(in crate::app::dispatch::library) fn open_locked_row(
+        &mut self,
+        address: EditorAddress,
+    ) -> Task<Message> {
+        open_locked_row(self, address)
+    }
+
+    /// The way to the lock `held`, as the subject that took it.
+    pub(in crate::app::dispatch::library) fn as_taker(&self, held: Held) -> TakerAccess {
+        as_taker(self, held)
     }
 
     /// The lock and the row of a library-server row came back: keep the
@@ -71,12 +87,22 @@ impl Signex {
     pub(super) fn note_final_save(&mut self, address: &EditorAddress) {
         note_final_save(self, address)
     }
+
+    /// The save that ends the row's lock starts. A request that is refused is
+    /// logged: renewing goes on, and closing the editor gives the lock up.
+    pub(in crate::app::dispatch::library) fn begin_final_save(&mut self, address: &EditorAddress) {
+        begin_final_save(self, address)
+    }
 }
 
 fn handle_row_lock(app: &mut Signex, msg: RowLockMsg) -> Task<Message> {
     match msg {
         RowLockMsg::Opened(opened) => app.row_opened(*opened),
-        RowLockMsg::Ticked => tick::renew_due(&mut app.library),
+        RowLockMsg::Ticked => {
+            let due = app.library.database.locks.due().into_iter();
+            let due = due.map(|(address, held)| (address, app.as_taker(held)));
+            tick::renew_task(due.collect())
+        }
         RowLockMsg::Renewed { address, outcome } => {
             app.row_lock_renewed(&address, &outcome);
             Task::none()
@@ -94,41 +120,104 @@ fn handle_row_lock(app: &mut Signex, msg: RowLockMsg) -> Task<Message> {
             }
             Task::none()
         }
-        RowLockMsg::Released { row, result } => {
+        RowLockMsg::Released { held, result } => {
             if let Err(why) = result {
                 crate::diagnostics::log_warning(format!(
-                    "Could not release the edit lock on {row} ({why}); it ends when it expires."
+                    "Could not release the edit lock on {} ({why}); it ends when it expires.",
+                    held.label()
                 ));
                 app.sync_diagnostics_panel_ctx();
             }
+            let (library, _, asker) = library_parts(app);
+            library.mounts.let_go(held.at(), &asker);
             Task::none()
         }
     }
+}
+
+fn as_taker(app: &Signex, held: Held) -> TakerAccess {
+    let docs = &app.document_state;
+    let taker = LibraryAsker::new(&docs.admission, &docs.projects, held.taken_by().clone());
+    let library = held.at().locks(&taker);
+    TakerAccess { held, library }
+}
+
+fn open_locked_row(app: &mut Signex, address: EditorAddress) -> Task<Message> {
+    let open = app.library.library_at(&address.library_path);
+    let Some(library_id) = open.map(|lib| lib.library_id) else {
+        return Task::none();
+    };
+    let mounts = &app.library.mounts;
+    let library = mounts.access(library_id, &asker_of(app));
+    let (Some(library), Some(at)) = (library, mounts.open_at(library_id)) else {
+        return Task::none();
+    };
+    if !app.library.database.locks.begin_open(&address) {
+        return Task::none();
+    }
+    app.library.mounts.keep_open(&at);
+    let held = Held::new(at, &address, app.command_subject());
+    let turn = app.library.database.locks.next_turn(&held);
+    open_task(RowOpen {
+        address,
+        taker: app.as_taker(held),
+        library,
+        turn,
+    })
+}
+
+/// Give each lock up on the pool, once the jobs before it on its row are over.
+fn release_all(app: &mut Signex, released: Vec<Held>) -> Task<Message> {
+    let released = released.into_iter().map(|held| {
+        let turn = app.library.database.locks.next_turn(&held);
+        (app.as_taker(held), turn)
+    });
+    release::release_task(released.collect())
 }
 
 fn list_row_locks_after_refresh(app: &mut Signex, path: &std::path::Path) -> Task<Message> {
     let Some(library_id) = app.library.library_at(path).map(|lib| lib.library_id) else {
         return Task::none();
     };
-    let Some(adapter) = app
-        .library
-        .database
-        .adapter_of(&app.library.set, library_id)
-        .cloned()
-    else {
+    if !app.library.mounts.is_on_server(library_id) {
+        return Task::none();
+    }
+    let Some(library) = (app.library.mounts).access(library_id, &asker_of(app)) else {
         return Task::none();
     };
     let generation = app.library.database.locks.begin_list(path);
-    marks::list_task(adapter, path.to_path_buf(), generation)
+    marks::list_task(library, path.to_path_buf(), generation)
 }
 
 fn row_opened(app: &mut Signex, opened: OpenedRow) -> Task<Message> {
-    let OpenedRow { address, row, lock } = opened;
+    let OpenedRow {
+        address,
+        at,
+        row,
+        lock,
+    } = opened;
     app.library.database.locks.end_open(&address);
-    let give_up = |lock: OpenLock| match lock {
-        OpenLock::Held(held) => release::release_task(vec![held]),
-        OpenLock::Refused { .. } | OpenLock::Unavailable(_) => Task::none(),
+    let task = keep_or_give_up(app, address, row, lock);
+    let (library, _, asker) = library_parts(app);
+    library.mounts.let_go(&at, &asker);
+    task
+}
+
+/// Release the lock of a row no editor opened for.
+fn give_up(app: &mut Signex, lock: OpenLock) -> Task<Message> {
+    let OpenLock::Held(held) = lock else {
+        return Task::none();
     };
+    app.library.mounts.keep_open(held.at());
+    release_all(app, vec![held])
+}
+
+fn keep_or_give_up(
+    app: &mut Signex,
+    address: EditorAddress,
+    row: Result<Box<ComponentRow>, String>,
+    lock: OpenLock,
+) -> Task<Message> {
     let row = match row {
         Ok(row) => *row,
         Err(why) => {
@@ -137,7 +226,7 @@ fn row_opened(app: &mut Signex, opened: OpenedRow) -> Task<Message> {
                 address.table
             ));
             app.sync_diagnostics_panel_ctx();
-            return give_up(lock);
+            return give_up(app, lock);
         }
     };
     // The library closed, or the tab opened some other way, while the
@@ -145,7 +234,7 @@ fn row_opened(app: &mut Signex, opened: OpenedRow) -> Task<Message> {
     let tab = address.synthetic_tab_path();
     let tab_open = app.document_state.tabs.iter().any(|t| t.path == tab);
     if app.library.library_at(&address.library_path).is_none() || tab_open {
-        return give_up(lock);
+        return give_up(app, lock);
     }
     let title = row.internal_pn.as_str().to_string();
     match lock {
@@ -242,15 +331,18 @@ fn sync_row_edit_locks(app: &mut Signex) -> Task<Message> {
             !open || app.library.library_at(&address.library_path).is_none()
         })
         .collect();
-    let released: Vec<Held> = app.library.database.locks.retire(&gone);
+    app.library.give_up_locks(&gone);
+    let released = app.library.database.locks.take_leaving();
     if released.is_empty() {
         return Task::none();
     }
-    release::release_task(released)
+    release_all(app, released)
 }
 
 fn release_row_locks_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
-    release::release_all_then(app.library.database.locks.take_all(), next)
+    let released = app.library.database.locks.take_all();
+    let released = released.into_iter().map(|held| app.as_taker(held));
+    release::release_all_then(released.collect(), next)
 }
 
 fn refuse_row_while_blocked(app: &Signex, address: &EditorAddress) -> anyhow::Result<()> {
@@ -277,6 +369,20 @@ fn note_final_save(app: &mut Signex, address: &EditorAddress) {
         .row_editor(address)
         .is_some_and(|state| state.draft.saving_row.is_some())
     {
-        app.library.database.locks.begin_final_save(address);
+        app.begin_final_save(address);
+    }
+}
+
+fn begin_final_save(app: &mut Signex, address: &EditorAddress) {
+    let Some(held) = app.library.database.locks.held(address).cloned() else {
+        return;
+    };
+    match app.as_taker(held).release_with_next_save() {
+        Ok(()) => app.library.database.locks.begin_final_save(address),
+        Err(why) => tracing::warn!(
+            target: "signex::library",
+            table = %address.table,
+            "could not ask to release an edit lock with the save: {why}"
+        ),
     }
 }

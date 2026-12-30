@@ -10,27 +10,27 @@
 # right above it with what:, evidence: and principle:. The rows behind each
 # count are section 1.3 of docs/architecture/adr-0006-command-inventory.md.
 
-# what: calls of apply_engine_commands_reporting, of apply_engine_commands and
-# of apply_engine_commands_noticing (0: no such function yet).
-# evidence: 21 + 24 on trunk e33264217 (inventory 1.2), less row 28 of the first,
-# rows 63 and 164 of the second, and row 189 (a timing lane's binding) (#2704),
-# whose commands the core's `run_edit_commands` runs.
+# what: calls of apply_engine_commands_reporting (1), of apply_engine_commands
+# (0: only tests call it) and of apply_engine_commands_noticing (0: no such
+# function yet).
+# evidence: 45 on trunk e33264217 (inventory 1.2); the core's
+# `run_edit_commands` runs the commands of all but row 37 (#2704, #2326).
 # principle: each goes with its area's handlers in slice 6.
-apply_engine_commands_reporting 41
+apply_engine_commands_reporting 1
 
-# what: calls of apply_engine_command (74), apply_engine_command_reporting (13)
-# and apply_engine_command_unrecorded (1).
-# evidence: 93 on trunk e33264217 (inventory 1.2), less row 19 (a move or a turn
-# from operands and the Rotation row, #2704), and less rows 55, 65, 66 and 67
-# (directives, no-connect, junction, No-ERC flag), whose command the core's
-# `run_edit_commands` runs.
+# what: calls of apply_engine_command (0: only tests call it),
+# apply_engine_command_reporting (1) and apply_engine_command_unrecorded (1).
+# evidence: 93 on trunk e33264217 (inventory 1.2); the core's
+# `run_edit_commands` runs the command of all but rows 35 and 36 (#2704, #2326).
 # principle: each goes with its area's handlers in slice 6.
-apply_engine_command_recording 88
+apply_engine_command_recording 2
 
 # what: calls of finish_schematic_mutation.
-# evidence: 5 on trunk e33264217 (inventory 1.2).
+# evidence: 5 on trunk e33264217 (inventory 1.2); 2 once the runs over several
+# sheets land through `Signex::land_group` (#2326): sheet_write.rs and
+# undo_groups.rs.
 # principle: each goes with its area's handlers in slice 6.
-finish_schematic_mutation 5
+finish_schematic_mutation 2
 
 # what: calls of apply_engine_undo (2) and apply_engine_redo (1).
 # evidence: 3 on trunk e33264217 (inventory 1.2).
@@ -44,9 +44,10 @@ mark_active_document_dirty 2
 
 # what: calls of execute_on_sheet.
 # evidence: 6 on trunk e33264217 (inventory 1.2), less row 184 (a swap on the
-# sheet, #2704), whose command the core's `run_edit_commands` runs.
+# sheet, #2704) and rows 12 and 14 (the net colours of a named sheet, #2326),
+# whose commands the core's `run_edit_commands` runs.
 # principle: each goes with its area's handlers in slice 6.
-execute_on_sheet 5
+execute_on_sheet 3
 
 # what: calls of step_sheet_on.
 # evidence: 2 on trunk e33264217 (inventory 1.2).
@@ -60,11 +61,12 @@ step_sheet_on 2
 # principle: each goes with its area's handlers in slice 6.
 after_sheet_change 2
 
-# what: calls of refuse_if_read_only_at (6) and refuse_if_active_read_only (9).
-# evidence: 17 on trunk e33264217 (inventory 1.2), less rows 23 (run_on_target)
-# and 183 (a swap on the sheet, #2704), which ask the core's `admit_edit`.
+# what: calls of refuse_if_read_only_at (2) and refuse_if_active_read_only (1).
+# evidence: 17 on trunk e33264217 (inventory 1.2); all but rows 93, 154 and 177
+# ask the core's `admit_edit`, or its `admit_sheet` for each sheet of an edit
+# list (row 3) (#2704, #2326).
 # principle: each goes with its area's handlers in slice 6.
-refuse_if_read_only_at 15
+refuse_if_read_only_at 3
 
 # what: calls of apply_loaded_schematic outside the load wrappers.
 # evidence: 0 on trunk e33264217 (inventory 1.2): its callers are load wrappers.

@@ -61,6 +61,9 @@ pub enum PrimitiveEditRefusal {
     OutOfRange,
     #[error("the value must not be below zero")]
     Negative,
+    /// A length past what the board geometry holds (1 km, #4380).
+    #[error("the value is beyond what the board geometry holds (1 km)")]
+    TooLarge,
     #[error("the value must be a whole number")]
     NotWhole,
     #[error("the area cannot be on that layer")]
@@ -95,6 +98,13 @@ pub enum PrimitiveEditRefusal {
     /// kind (#2906).
     #[error("that setting is not one of this dimension kind's")]
     NotOfDimensionKind,
+    /// Bold or italic on a string in the stroke font, which has one weight
+    /// and slant (#4383).
+    #[error("bold and italic need a font: the stroke font has one weight and slant")]
+    NoFamily,
+    /// An inverted margin past the bound a string may set (#4383).
+    #[error("an inverted margin is at most 100 mm")]
+    MarginTooLarge,
 }
 
 fn finite(value: f64) -> Result<f64, PrimitiveEditRefusal> {

@@ -379,7 +379,7 @@ fn a_save_writes_the_checklist_and_reads_back_the_same() {
     };
     let _ = send(&mut app, id, done);
     let path = app.document_state.projects[0].path.clone();
-    let task = app.save_project_at_path(&path).expect("the save starts");
+    let task = app.begin_project_save(id).expect("the save starts");
     settle(&mut app, task);
     assert!(!dirty(&app));
     let again = parse_project(&path).expect("the saved project");

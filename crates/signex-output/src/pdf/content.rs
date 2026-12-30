@@ -171,16 +171,28 @@ fn draw_element(
             y,
             width,
             height,
+            turn,
             opacity,
             picture,
-        } => surface.draw_image(
-            picture,
-            *x,
-            page_h_pt - y - height,
-            *width,
-            *height,
-            *opacity,
-        ),
+        } => {
+            // The page's y is down, the PDF's up: the picture's unit square
+            // (y up) goes to `origin + u * across + (1 - v) * down`, then y
+            // is flipped about the page's height.
+            let axes = crate::svg::PictureAxes::of((*x, *y, *width, *height), *turn);
+            let (ox, oy) = axes.origin;
+            surface.draw_image(
+                picture,
+                [
+                    axes.across.0,
+                    0.0 - axes.across.1,
+                    0.0 - axes.down.0,
+                    axes.down.1,
+                    ox + axes.down.0,
+                    page_h_pt - oy - axes.down.1,
+                ],
+                *opacity,
+            );
+        }
         SvgElement::Text {
             x,
             y,

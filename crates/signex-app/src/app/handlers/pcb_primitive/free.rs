@@ -24,7 +24,7 @@ use crate::app::Signex;
 use crate::app::handlers::pcb_tool::precision_of;
 use crate::panels::pcb_primitive_properties::{
     ArcFacts, AreaLayerChoice, DimensionFacts, Editability, PcbPrimitiveFacts, PrimitiveCommon,
-    PrimitiveField as F, PrimitiveTarget, TextFacts, shared,
+    PrimitiveField as F, PrimitiveFlag, PrimitiveTarget, TextFaceFacts, TextFacts, shared,
 };
 use crate::pcb_canvas::layer_style;
 
@@ -126,6 +126,21 @@ pub(super) fn text_facts(
         rotation: shared(texts.iter().map(|t| t.rotation)),
         layer: layer_choice(board, shared(texts.iter().map(|t| t.layer.as_str())), i18n),
         layers: layer_choices(board, i18n, PcbLayer::takes_text),
+        face: TextFaceFacts {
+            font: shared(
+                texts
+                    .iter()
+                    .map(|t| t.face.family().unwrap_or("").to_string()),
+            ),
+            bold: shared(texts.iter().map(|t| t.face.bold)),
+            italic: shared(texts.iter().map(|t| t.face.italic)),
+            inverted: shared(texts.iter().map(|t| t.face.inverted)),
+            margin: shared(texts.iter().map(|t| t.face.inverted_margin)),
+            default_margin: shared(texts.iter().map(|t| {
+                let size = signex_types::pcb_text_face::board_text_size_mm(t.font_size);
+                size * signex_types::pcb_text_face::INVERTED_MARGIN_EM
+            })),
+        },
         common,
     }
 }
@@ -343,6 +358,11 @@ fn text_edit(edit: &PrimitiveEdit) -> Option<TextEdit> {
         PrimitiveEdit::Number(F::TextHeight, v) => TextEdit::Height(*v),
         PrimitiveEdit::Number(F::Rotation, v) => TextEdit::Rotation(*v),
         PrimitiveEdit::AreaLayer(layer) => TextEdit::Layer(*layer),
+        PrimitiveEdit::FontFamily(family) => TextEdit::Font(family.clone()),
+        PrimitiveEdit::Flag(PrimitiveFlag::Bold, on) => TextEdit::Bold(*on),
+        PrimitiveEdit::Flag(PrimitiveFlag::Italic, on) => TextEdit::Italic(*on),
+        PrimitiveEdit::Flag(PrimitiveFlag::Inverted, on) => TextEdit::Inverted(*on),
+        PrimitiveEdit::InvertedMargin(margin) => TextEdit::InvertedMargin(*margin),
         _ => return None,
     })
 }

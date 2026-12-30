@@ -33,9 +33,9 @@ pub enum FileMsg {
     /// Completion of the off-thread `signex-altium-import` run.
     AltiumImportFinished(Result<crate::altium_import::ImportOutcome, String>),
     /// Completion of the async schematic read+parse kicked off by
-    /// `open_schematic_file` — the `fs::read_to_string` +
-    /// `SnxSchematic::parse` run in `spawn_blocking` so `update()`
-    /// never blocks on disk IO (mirrors the `HistoryLoaded` pattern).
+    /// `open_schematic_file` — a port reads the bytes and a worker
+    /// parses them so `update()` never blocks on disk IO (mirrors the
+    /// `HistoryLoaded` pattern).
     /// Carries the original path/title so the handler can open the
     /// tab exactly as the old synchronous path did; the error is the
     /// stringified `anyhow` context chain (`Message` is `Clone`,
@@ -95,7 +95,7 @@ pub enum FileMsg {
         result: Result<Box<crate::app::handlers::document_files::ReloadedFile>, String>,
     },
     /// An idle poll re-read the files of open documents (#1877).
-    DocumentDiskPolled(Vec<crate::app::handlers::document_files::DiskRead>),
+    DocumentDiskPolled(Vec<crate::app::state::disk_watch::DiskRead>),
     /// A save through the document store: overdue, ended, or its file read
     /// after a lost write (`handlers/document_files/save_port.rs`).
     PortSave(crate::app::handlers::document_files::PortSaveMsg),
@@ -477,9 +477,15 @@ impl ProjectRenameJob {
     }
 }
 
-/// What a wait for the commits queued behind a project's bind came to.
+/// What a wait for the project commits of a close or a quit came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommitWaitMsg {
+    /// The last commit a quit waited for before its teardown ended.
+    QuitCommitsEnded,
+    /// The quit's time for those commits ended first.
+    QuitCommitsTimedOut,
+    /// A quit that waits for the running exports looks at them again.
+    QuitLooksAtExports,
     /// The journal lines of the closing project were written.
     CloseFlushed(crate::app::state::ProjectId),
     /// The close's time for the bind of the closing project ran out.

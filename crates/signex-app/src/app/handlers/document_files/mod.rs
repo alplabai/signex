@@ -23,7 +23,6 @@ mod file_store_save;
 #[cfg(test)]
 mod file_store_save_tests;
 pub(crate) use dir_case::FoldAnswer;
-pub(crate) use disk_poll::{DiskPoll, DiskRead};
 pub(crate) use external_change::ReloadedFile;
 pub(crate) use file_store_save::{
     FileContent, FileSave, FileWrite, FileWriteEnd, WaitingFileWrites,
@@ -41,11 +40,17 @@ mod git_summary_tests;
 #[cfg(test)]
 mod git_tests;
 mod history;
+#[cfg(test)]
+pub(crate) use history::restore_kind_of;
 mod instance_note;
 #[cfg(test)]
 mod lfs_skipped_tests;
 pub(crate) mod new_project;
+#[cfg(test)]
+mod new_project_selection_tests;
 mod open;
+#[cfg(test)]
+mod open_asker_tests;
 mod open_behind;
 mod open_read;
 #[cfg(test)]
@@ -65,6 +70,8 @@ mod project_save_tests;
 mod project_store_save;
 #[cfg(test)]
 mod project_store_save_tests;
+#[cfg(test)]
+mod read_back_tests;
 mod recent;
 mod reload_pause;
 mod reload_sheet;
@@ -74,7 +81,6 @@ mod restore_cancel_tests;
 pub(crate) mod restore_commit_tests;
 #[cfg(test)]
 mod restore_epoch_tests;
-mod restore_fingerprint;
 #[cfg(test)]
 mod restore_kinds_tests;
 #[cfg(test)]
@@ -115,6 +121,8 @@ mod undocked_primitive_save_tests;
 pub(crate) use save::{
     begin_sheet_path_save, log_foreign_column_offenders, refuse_tab_save, save_sheet_and_project,
 };
+#[cfg(test)]
+mod save_all_store_tests;
 mod save_as_project;
 #[cfg(test)]
 mod save_as_project_tests;
@@ -135,7 +143,7 @@ mod save_fold_tests;
 #[cfg(test)]
 mod save_loose_tests;
 #[cfg(test)]
-mod save_port_tests;
+pub(crate) mod save_port_tests;
 #[cfg(test)]
 mod save_rest_tests;
 #[cfg(test)]

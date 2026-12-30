@@ -390,6 +390,7 @@ Each crate maps to an `area:` label (auto-applied to PRs by path — see
 | `signex-sketch` | 2D geometry, constraints, and the sketch solver. | `sketch` |
 | `signex-bake` | Pad baking, arrays, pad/via numbering. | `bake` |
 | `signex-library` / `signex-library-server` | Component library model + the library server. | `library` |
+| `signex-textconv` | The footprint diff filter git runs: standard input to standard output, no core. | `library` |
 | `signex-erc` / `signex-erc-dsl` | ERC rule engine + DSL compiler. | `erc` |
 | `signex-drc` / `signex-drc-dsl` | PCB design rule check (clearance, shorts, unconnected, keepouts, track width, via size), measured with `pcb-geom`, + the DRC rule language. | `pcb` |
 | `signex-bom` | Bill-of-materials generation. | `bom` |
@@ -547,8 +548,9 @@ them, so the rest is on the author.
   hand annotations of those writes live in `parity/owners.rs`.
   A second golden,
   `crates/signex-app/src/app/state/command_registry/testdata/not_moved.golden.txt`,
-  lists the catalog commands that no context registers yet and that are not in
-  the window-only table. A new command adds its line: regenerate it with
+  lists the catalog commands that no context registers yet and that are in
+  neither the window-only table nor the shell's own
+  (`command/shell_commands.rs`). A new command adds its line: regenerate it with
   `UPDATE_GOLDEN=1 cargo test -p signex-app every_built_in_command_is_in_one_place`.
 - **Deferred work**
   ([ADR-0003](docs/architecture/adr-0003-deferred-work-and-consistent-history.md)):

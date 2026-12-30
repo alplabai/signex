@@ -178,10 +178,11 @@ fn a_stopped_row_write_leaves_the_batch_rows_still_writing_alone() {
     in_flight.insert(7, (batch, stopped.clone()));
     in_flight.insert(8, (batch, running.clone()));
     // Each row's store keeps its permit for the row write that follows.
-    let permit = crate::library::writes::WritePermit::for_tests;
+    let permit =
+        crate::library::writes::WritePermit::for_tests(&app.library, &running.library_path);
     let permits = &mut app.library.staged_row_permits;
-    permits.insert(7, permit());
-    permits.insert(8, permit());
+    permits.insert(7, permit.clone());
+    permits.insert(8, permit);
 
     let task = super::save_all::writes_then_settle(
         vec![(

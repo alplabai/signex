@@ -298,6 +298,7 @@ impl Signex {
         let dirty_path = path;
         if front {
             self.document_state.active_tab = self.document_state.tabs.len() - 1;
+            self.follow_active_tab_project();
             self.apply_loaded_pcb_document(true, true);
         }
         if repaired {

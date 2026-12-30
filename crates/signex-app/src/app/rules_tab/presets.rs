@@ -268,7 +268,7 @@ fn rules_with_tier(app: &Signex, id: ProjectId, tier: FabTemplate) -> Result<Pro
         .data
         .rules
         .clone()
-        .unwrap_or_else(|| app.seeded_project_rules());
+        .unwrap_or_else(|| app.document_state.seeded_project_rules());
     rules.drc = with_tier(&rules.drc, tier).map_err(|e| edit_refusal(&e))?;
     Ok(rules)
 }

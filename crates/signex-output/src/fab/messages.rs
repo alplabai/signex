@@ -12,7 +12,7 @@ use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_sketch::PocketFault;
 use signex_types::sketch::attr::PocketSide;
 
-use super::{DrawnCopperFault, DrawnCopperItem, FabError, FabNote, FailedZone};
+use super::{DrawnCopperFault, DrawnCopperItem, FabError, FabNote, FailedZone, UnknownLayerItem};
 
 /// A catalog message with its named arguments.
 #[derive(Debug, Clone, PartialEq)]
@@ -80,39 +80,36 @@ pub fn refused_message(error: &FabError) -> FabMessage {
                 .arg("count", openings.len())
                 .arg("openings", unbuildable_openings_list(openings))
         }
+        FabError::UnknownLayers(items) => FabMessage::new(ids::FAB_OUTPUTS_UNKNOWN_LAYERS)
+            .arg("count", items.len())
+            .arg("items", unknown_layers_list(items)),
     }
 }
 
 /// Mask and paste openings that cannot be built (#4328) as one message:
 /// each by which opening, its face, its pad's number and designator (a free
 /// pad by its id) and the fault, each nesting the ones after it. Empty for
-/// no opening.
+/// no opening. The items are Run DRC's (`signex_drc::unbuildable_opening_item`).
 pub fn unbuildable_openings_list(openings: &[super::UnbuildableOpening]) -> Arg {
-    let list = (openings.iter().rev()).fold(None, |rest: Option<Translatable>, o| {
-        let id = match (&o.designator, rest.is_some()) {
-            (Some(_), false) => ids::FAB_OUTPUTS_OPENING_UNBUILDABLE_ITEM,
-            (Some(_), true) => ids::FAB_OUTPUTS_OPENING_UNBUILDABLE_ITEM_THEN,
-            (None, false) => ids::FAB_OUTPUTS_FREE_PAD_OPENING_UNBUILDABLE_ITEM,
-            (None, true) => ids::FAB_OUTPUTS_FREE_PAD_OPENING_UNBUILDABLE_ITEM_THEN,
+    signex_drc::unbuildable_openings_list(openings).map_or_else(|| Arg::from(""), Arg::from)
+}
+
+/// Copper items on an unknown layer name (#4216) as one message: each
+/// item's kind, id and layer name, nested as [`failed_zones_list`] nests
+/// the zones. Empty for no item.
+pub fn unknown_layers_list(items: &[UnknownLayerItem]) -> Arg {
+    let list = (items.iter().rev()).fold(None, |rest: Option<Translatable>, item| {
+        let id = match rest {
+            None => ids::FAB_OUTPUTS_UNKNOWN_LAYER_ITEM,
+            Some(_) => ids::FAB_OUTPUTS_UNKNOWN_LAYER_ITEM_THEN,
         };
-        let kind = match o.kind {
-            signex_types::pcb_pad_mask::MaskKind::Paste => "paste",
-            signex_types::pcb_pad_mask::MaskKind::Solder => "solder",
-        };
-        let side = match o.side {
-            signex_types::pcb_layer::BoardSide::Top => "top",
-            signex_types::pcb_layer::BoardSide::Bottom => "bottom",
-        };
-        let item = Translatable::new(id)
-            .arg("kind", kind)
-            .arg("side", side)
-            .arg("pad", o.pad.to_string())
-            .arg("number", o.number.as_str())
-            .arg("designator", o.designator.as_deref().unwrap_or(""))
-            .arg("fault", signex_drc::pad_shape_fault_message(o.fault));
+        let line = Translatable::new(id)
+            .arg("kind", item.kind.token())
+            .arg("id", item.id.as_str())
+            .arg("layer", item.layer.as_str());
         Some(match rest {
-            None => item,
-            Some(rest) => item.arg("rest", rest),
+            None => line,
+            Some(rest) => line.arg("rest", rest),
         })
     });
     list.map_or_else(|| Arg::from(""), Arg::from)
@@ -232,6 +229,30 @@ pub fn note_message(note: &FabNote) -> FabMessage {
                 .arg("designator", designator.as_str())
                 .arg("land", *land)
         }
+        FabNote::UnknownLayer { item } => FabMessage::new(ids::FAB_OUTPUTS_NOTE_UNKNOWN_LAYER)
+            .arg("kind", item.kind.token())
+            .arg("id", item.id.as_str())
+            .arg("layer", item.layer.as_str()),
+        FabNote::TextInStrokeFont { id, family, miss } => {
+            let (cause, why) = stroke_font_cause(miss);
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_TEXT_STROKE_FONT)
+                .arg("id", id.to_string())
+                .arg("family", family.as_str())
+                .arg("cause", cause)
+                .arg("why", why)
+        }
+    }
+}
+
+/// The `$cause` selector and the `$why` of a string's stroke-font note.
+fn stroke_font_cause(miss: &signex_types::pcb_text_face::GlyphMiss) -> (&'static str, String) {
+    use signex_types::pcb_text_face::{GlyphMiss, named_characters};
+    match miss {
+        GlyphMiss::NotInProject => ("missing", String::new()),
+        GlyphMiss::Unreadable(why) => ("unreadable", why.clone()),
+        GlyphMiss::TooComplex => ("complex", String::new()),
+        GlyphMiss::FontsLoading => ("loading", String::new()),
+        GlyphMiss::MissingCharacters(chars) => ("lacks", named_characters(chars)),
     }
 }
 

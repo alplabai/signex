@@ -6,9 +6,11 @@ use iced::Task;
 use signex_drc::WrittenRuleEdit;
 use signex_drc_dsl::table::{self, RuleDraft, RuleField, RuleKind};
 
-use super::source::{TEXT_UNAPPLIED, field_follow, rule_name};
+use super::source::TEXT_UNAPPLIED;
 use super::{CellEdit, RulesTabMsg, RulesTabState, RulesText};
 use crate::app::state::ProjectId;
+use crate::app::state::commands::drc_rules::{field_follow, rule_name};
+use crate::app::state::queries::rules::severity_str;
 use crate::app::{Message, Signex};
 
 impl Signex {
@@ -200,6 +202,7 @@ fn apply_rules_tab_message(app: &mut Signex, msg: RulesTabMsg) {
         // would then replace.
         RulesTabMsg::SetRedefined { project_id, .. }
         | RulesTabMsg::SetApplied { project_id, .. }
+        | RulesTabMsg::SetUseRemoved { project_id, .. }
         | RulesTabMsg::PresetApplied { project_id }
             if app.rules_text_unapplied(project_id) =>
         {
@@ -214,6 +217,7 @@ fn apply_rules_tab_message(app: &mut Signex, msg: RulesTabMsg) {
         | RulesTabMsg::SetCreated { .. }
         | RulesTabMsg::SetRedefined { .. }
         | RulesTabMsg::SetApplied { .. }
+        | RulesTabMsg::SetUseRemoved { .. }
         | RulesTabMsg::PresetPicked { .. }
         | RulesTabMsg::PresetApplied { .. }
         | RulesTabMsg::PresetDismissed { .. }
@@ -260,10 +264,11 @@ fn open_rule_cell(app: &mut Signex, id: ProjectId, rule: String, field: RuleFiel
         // The severity the cell shows: a layer entry outranks the word.
         RuleField::Severity => {
             let set = app
+                .document_state
                 .rules_drc_layer(id)
                 .and_then(|layer| signex_drc::written_rule_override(layer, &row.name))
                 .flatten();
-            super::json::severity_str(set.unwrap_or(row.severity)).to_string()
+            severity_str(set.unwrap_or(row.severity)).to_string()
         }
         RuleField::Message => row.message.clone().unwrap_or_default(),
         RuleField::Limit(limit) => row
@@ -389,6 +394,7 @@ fn run_rules_drc(app: &mut Signex, id: ProjectId) -> Task<Message> {
 
 fn show_rule_scope(app: &mut Signex, id: ProjectId, rule: &str) {
     let Some(items) = app
+        .document_state
         .rules_resolved(id)
         .ok()
         .zip(app.rules_board(id))
@@ -396,7 +402,7 @@ fn show_rule_scope(app: &mut Signex, id: ProjectId, rule: &str) {
     else {
         return;
     };
-    let Some(path) = app.rules_board_path(id) else {
+    let Some(path) = app.document_state.rules_board_path(id) else {
         return;
     };
     let Some(idx) = app

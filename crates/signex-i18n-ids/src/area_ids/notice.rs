@@ -89,6 +89,7 @@ define_ids! {
     NOTICE_DELETE_STILL_RESTORING = "notice-delete-still-restoring";
     NOTICE_QUIT_HELD_REWRITE = "notice-quit-held-rewrite";
     NOTICE_QUIT_HELD_PATH_OP = "notice-quit-held-path-op";
+    NOTICE_QUIT_HELD_EXPORT = "notice-quit-held-export";
     NOTICE_RENAME_FAILED_WHY = "notice-rename-failed-why";
     NOTICE_RENAME_READ_ONLY_PARENTS = "notice-rename-read-only-parents";
     NOTICE_RENAME_REFS_FAILED = "notice-rename-refs-failed";
@@ -133,6 +134,7 @@ define_ids! {
     NOTICE_NETLIST_EXPORT_FAILED = "notice-netlist-export-failed";
     NOTICE_OUTPUT_JOB_FAILED = "notice-output-job-failed";
     NOTICE_OUTPUT_JOB_STOPPED_PART_WAY = "notice-output-job-stopped-part-way";
+    NOTICE_OUTPUT_JOB_UNFINISHED = "notice-output-job-unfinished";
     NOTICE_OUTPUT_JOB_OUT_OF_DATE = "notice-output-job-out-of-date";
     NOTICE_SHEET_PNG_FAILED = "notice-sheet-png-failed";
     NOTICE_PREVIEW_NO_PAGES = "notice-preview-no-pages";
@@ -145,6 +147,7 @@ define_ids! {
     NOTICE_EDIT_LIBRARY_DEVICE = "notice-edit-library-device";
     NOTICE_EDIT_ITEM_LOCKED_ONE = "notice-edit-item-locked-one";
     NOTICE_EDIT_ITEM_LOCKED_MANY = "notice-edit-item-locked-many";
+    NOTICE_EDIT_JUNCTION_ALREADY_THERE = "notice-edit-junction-already-there";
     NOTICE_EDIT_COMMAND_EXECUTION_FAILED = "notice-edit-command-execution-failed";
     NOTICE_EDIT_COMMAND_FAILED = "notice-edit-command-failed";
     NOTICE_EDIT_UNDO_FAILED = "notice-edit-undo-failed";
@@ -156,9 +159,21 @@ define_ids! {
     NOTICE_EDIT_GROUP_REDO_BLOCKED = "notice-edit-group-redo-blocked";
     NOTICE_EDIT_GROUP_UNDO_OUT_OF_REACH = "notice-edit-group-undo-out-of-reach";
     NOTICE_EDIT_GROUP_REDO_OUT_OF_REACH = "notice-edit-group-redo-out-of-reach";
+    NOTICE_NET_COLORS_CLEARED = "notice-net-colors-cleared";
+    NOTICE_PIN_JUNCTIONS_ADDED = "notice-pin-junctions-added";
+    NOTICE_PIN_JUNCTIONS_NONE = "notice-pin-junctions-none";
     NOTICE_LOAD_NOT_INSTALLED = "notice-load-not-installed";
     NOTICE_LOAD_RESTORE_ENGINE_FAILED = "notice-load-restore-engine-failed";
     NOTICE_LOAD_EDITED_DURING_READ = "notice-load-edited-during-read";
+    NOTICE_SYNC_PINS_NO_SLOT = "notice-sync-pins-no-slot";
+    NOTICE_SYNC_PINS_BLANK_LABELS = "notice-sync-pins-blank-labels";
+    NOTICE_SYNC_PINS_NO_PORTS = "notice-sync-pins-no-ports";
+    NOTICE_SYNC_PINS_NO_PORTS_REMOVED = "notice-sync-pins-no-ports-removed";
+    NOTICE_SYNC_PINS_ADDED_REMOVED = "notice-sync-pins-added-removed";
+    NOTICE_SYNC_PINS_ADDED = "notice-sync-pins-added";
+    NOTICE_SYNC_PINS_REMOVED = "notice-sync-pins-removed";
+    NOTICE_SYNC_PINS_UPDATED = "notice-sync-pins-updated";
+    NOTICE_SYNC_PINS_MATCH = "notice-sync-pins-match";
     // chrome-copy-help
     NOTICE_SAVE_FAILED_EDITS_KEPT = "notice-save-failed-edits-kept";
     NOTICE_SAVE_FAILED_FILE = "notice-save-failed-file";

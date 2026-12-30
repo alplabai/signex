@@ -11,9 +11,12 @@ use signex_types::format::mm_as_stored_nm;
 use signex_types::typed_point::{PointRefused, is_bracketed_point, split_typed_point};
 use uuid::Uuid;
 
+use crate::app::core::operand_value::OperandValues;
+use crate::app::core::sheet_target::sheet_targets;
 use crate::app::document_ids::DocumentTarget;
 use crate::command::catalog::{
-    Operand, OperandKind, ids_take_designators, ids_take_item_refs, metadata_for,
+    Operand, OperandKind, ids_take_designators, ids_take_item_refs, ids_take_part_texts,
+    metadata_for, names_its_objects_or_none,
 };
 use crate::keymap::AppCommandId;
 
@@ -248,6 +251,8 @@ impl CommandArgs {
                 ids_take_designators(command.as_str()) || ids_take_item_refs(command.as_str());
             let value = if operand.name == "ids" && named {
                 parse_footprint_ids(text)?
+            } else if operand.name == "ids" && ids_take_part_texts(command.as_str()) {
+                parse_sheet_targets(text)?
             } else {
                 parse_value(operand, text)?
             };
@@ -256,10 +261,11 @@ impl CommandArgs {
             }
             texts.insert(name.to_string(), kept_text(operand, text));
         }
-        if let Some(op) = schema
-            .iter()
-            .find(|op| op.required && !values.contains_key(op.name))
-        {
+        let names_objects = !values.is_empty() && names_its_objects_or_none(command.as_str());
+        if let Some(op) = schema.iter().find(|op| {
+            let needed = op.required || (names_objects && matches!(op.name, "document" | "ids"));
+            needed && !values.contains_key(op.name)
+        }) {
             return Err(OperandError::Missing {
                 command: command.as_str().to_string(),
                 operand: op.name.to_string(),
@@ -275,6 +281,11 @@ impl CommandArgs {
     /// (#2182), by name.
     pub(crate) fn operand_texts(&self) -> &BTreeMap<String, String> {
         &self.operands.texts
+    }
+
+    /// The operands as parsed, for a planning function of the core.
+    pub(crate) fn operand_values(&self) -> &OperandValues {
+        &self.operands.values
     }
 
     /// The operand `name` as parsed, `None` when it was not given.
@@ -451,6 +462,27 @@ pub(crate) fn parse_targets(operand: &str, text: &str) -> Result<Vec<Uuid>, Oper
         }
     }
     Ok(ids)
+}
+
+/// An `ids` list whose entries may also be texts of parts
+/// (`IDS_TAKE_PART_TEXTS`, [`sheet_targets`]). Refused as a uuid list is.
+fn parse_sheet_targets(text: &str) -> Result<OperandValue, OperandError> {
+    let invalid = |got: &str| OperandError::Invalid {
+        operand: "ids".to_string(),
+        expected: ExpectedForm::Uuids,
+        got: got.to_string(),
+    };
+    let targets = sheet_targets(text).map_err(|entry| invalid(&entry))?;
+    if targets.is_empty() {
+        return Err(invalid(text));
+    }
+    if targets.len() > MAX_TARGETS {
+        return Err(OperandError::TooMany {
+            operand: "ids".to_string(),
+            max: MAX_TARGETS,
+        });
+    }
+    Ok(OperandValue::of_sheet_targets(targets))
 }
 
 /// A footprint `ids` list, uuids or designators (`IDS_TAKE_DESIGNATORS`),
@@ -861,7 +893,7 @@ mod tests {
             let meta: &CommandMetadata = metadata_for_str(id).unwrap();
             filled += usize::from(!meta.operands.is_empty());
             assert!(
-                !(meta.flags.gui_only && !meta.operands.is_empty() && id != "view_rotate"),
+                !(meta.is_gui_only() && !meta.operands.is_empty() && id != "view_rotate"),
                 "{id} is gui_only but has an operand form"
             );
             let mut seen = Vec::new();

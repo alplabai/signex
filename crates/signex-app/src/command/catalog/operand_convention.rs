@@ -212,6 +212,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("topology", OperandKind::Text),
     ("members", OperandKind::Text),
     ("rename", OperandKind::Text),
+    // #4366: the most a group's longest and shortest member may differ (mm).
+    ("skew", OperandKind::Text),
     // #2578, #2579: a pour's corner size, fill mode and hatch gap.
     ("corner_size", OperandKind::Text),
     ("fill", OperandKind::Text),
@@ -225,7 +227,10 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     // A pour's fill priority and island removal (#2216).
     ("priority", OperandKind::Text),
     ("islands_below", OperandKind::Text),
+    ("neck_width", OperandKind::Text),
     ("dead_copper", OperandKind::Bool),
+    // #4380: a pour's own board-edge clearance, mm or `rule`.
+    ("edge_clearance", OperandKind::Text),
     // #1298, #2609: the schematic PDF's watermark and its look, and the
     // link annotations switch.
     ("watermark", OperandKind::Text),
@@ -279,6 +284,11 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("corner_radius", OperandKind::Length),
     ("control_1", OperandKind::Point),
     ("control_2", OperandKind::Point),
+    // #4418: an arc's point between its ends, a harness connector's type and
+    // the connector an entry goes on (its id).
+    ("middle", OperandKind::Point),
+    ("harness_type", OperandKind::Text),
+    ("connector", OperandKind::Text),
     // #2817: the Pin table's Paste rows text (its paste `mode` is declared
     // with #2470 below).
     ("paste", OperandKind::Text),
@@ -435,6 +445,13 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("justify_v", OperandKind::Text),
     // A text's height in mm; `size` stays the w,h of a sheet symbol or block.
     ("font_size", OperandKind::Length),
+    // #4331: the mechanical layer `set_mechanical_pair` pairs `layer` with.
+    ("partner", OperandKind::Text),
+    // #4418: a free pad's hole, a track arc's end cap, and whether a circle
+    // dimension measures the hole of the pad it names.
+    ("hole", OperandKind::Length),
+    ("end_cap", OperandKind::Text),
+    ("pad_hole", OperandKind::Bool),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design

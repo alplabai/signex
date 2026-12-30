@@ -356,21 +356,18 @@ fn placing_a_diagram_from_operands_lands_the_typed_source_first() {
     assert_eq!(stored_on(&app, &path), STORED, "the draft was its own step");
 }
 
-const SAVED_WIDTH: f64 = 20.0;
+pub(super) const SAVED_WIDTH: f64 = 20.0;
 
-fn rect_width(app: &Signex, sheet: &Path) -> f64 {
+pub(super) fn rect_width(app: &Signex, sheet: &Path) -> f64 {
     match &app.document_state.engines[sheet].document().drawings[0] {
         SchDrawing::Rect { start, end, .. } => (end.x - start.x).abs(),
         other => panic!("not a rectangle: {other:?}"),
     }
 }
 
-/// A drawing value still being typed (a preview, no undo step yet) when a
-/// refused list arrives: the sheet keeps the typed value as its own step,
-/// marked unsaved, and the box's edit is ended with it.
-#[test]
-fn a_refused_agent_list_keeps_a_typed_drawing_value_as_its_own_step() {
-    let dir = tempfile::tempdir().expect("tempdir");
+/// A project whose one sheet `main.snxsch` holds a rectangle
+/// [`SAVED_WIDTH`] wide; the sheet's path and the rectangle's id.
+pub(super) fn project_with_rect(dir: &Path) -> (Signex, PathBuf, Uuid) {
     let rect = SchDrawing::Rect {
         uuid: Uuid::now_v7(),
         start: Point::new(10.0, 10.0),
@@ -387,8 +384,17 @@ fn a_refused_agent_list_keeps_a_typed_drawing_value_as_its_own_step() {
         drawings: vec![rect],
         ..Default::default()
     };
-    let (mut app, paths) = project_with(dir.path(), vec![("main.snxsch", sheet)]);
-    let path = paths[0].clone();
+    let (app, paths) = project_with(dir, vec![("main.snxsch", sheet)]);
+    (app, paths[0].clone(), rect_id)
+}
+
+/// A drawing value still being typed (a preview, no undo step yet) when a
+/// refused list arrives: the sheet keeps the typed value as its own step,
+/// marked unsaved, and the box's edit is ended with it.
+#[test]
+fn a_refused_agent_list_keeps_a_typed_drawing_value_as_its_own_step() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path, rect_id) = project_with_rect(dir.path());
     app.document_state
         .engines
         .get_mut(&path)

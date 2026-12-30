@@ -1563,7 +1563,7 @@ fn save_all_writes_dirty_snxprj_and_clears_dirty_marker() {
     );
 
     // The file on disk must exist, be non-empty, and round-trip.
-    let bytes = fs::read(&prj_path).expect("save_project_at_path must write the .snxprj");
+    let bytes = fs::read(&prj_path).expect("Save All must write the .snxprj");
     assert!(!bytes.is_empty(), "saved .snxprj must not be empty");
     let reloaded = signex_types::project::parse_project(&prj_path)
         .expect("saved .snxprj must parse back as valid project JSON");

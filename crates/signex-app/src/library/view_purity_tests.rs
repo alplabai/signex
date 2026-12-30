@@ -22,7 +22,7 @@ fn library_views_trigger_no_adapter_call() {
     let root = PathBuf::from("/tmp/purity/Purity.snxlib");
 
     let mut state = LibraryState::default();
-    state.set.mount(Box::new(adapter)).expect("mount");
+    state.mount_stub(&root, Box::new(adapter)).expect("mount");
     state.open_libraries.push(OpenLibrary {
         root: root.clone(),
         display_name: "Purity".into(),

@@ -77,6 +77,26 @@ fn drawn_box(
     )
 }
 
+/// Box of the plain note `note`, which prints `text` in `alias`: as many
+/// lines as the text has, as wide as its widest (#4368).
+pub(super) fn note_box(text: &str, alias: &str, note: &signex_types::schematic::TextNote) -> Aabb {
+    let size_mm = text_height_mm(note.font_size);
+    let width = text
+        .lines()
+        .map(|line| bundled_width_mm(line, alias, size_mm))
+        .fold(0.0, f64::max);
+    text_aabb_lines(
+        width,
+        text.lines().count(),
+        note.font_size,
+        (note.position.x, note.position.y),
+        note.rotation,
+        note.justify_h,
+        note.justify_v,
+        Some(alias_family(alias)),
+    )
+}
+
 /// Box of `label`'s text on `sheet`. A hierarchical label's flag is
 /// measured in the bundled face too, where the page asks the shaper.
 pub(crate) fn label_box(sheet: &SchematicSheet, label: &Label) -> Aabb {

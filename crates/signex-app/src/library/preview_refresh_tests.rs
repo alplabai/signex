@@ -11,11 +11,13 @@ use signex_library::{LibraryAdapter, LibraryError, PrimitiveRef, RowId, Symbol};
 use uuid::Uuid;
 
 use super::component_preview::test_row;
+use super::preview_refresh::PreviewRefreshPlan;
 use super::state::{
     ComponentPreviewState, EditorAddress, LibraryDisplaySettings, LibraryState, OpenLibrary,
     RowDrafts,
 };
 use super::test_adapters::ScriptedSymbolsAdapter;
+use crate::test_adapter::library::as_person;
 
 /// A library whose `get_symbol` answers with whatever the test last stored
 /// and counts the calls.
@@ -80,14 +82,12 @@ fn fixture() -> Fixture {
     let manifest = ScriptedSymbolsAdapter::new(library_id).0;
     let stored = Arc::new(Mutex::new(Symbol::empty("Old")));
     let reads = Arc::new(AtomicUsize::new(0));
-    state
-        .set
-        .mount(Box::new(SymbolStoreAdapter {
-            manifest: manifest_of(manifest),
-            symbol: stored.clone(),
-            reads: reads.clone(),
-        }))
-        .expect("mount");
+    let adapter = SymbolStoreAdapter {
+        manifest: manifest_of(manifest),
+        symbol: stored.clone(),
+        reads: reads.clone(),
+    };
+    state.mount_stub(&root, Box::new(adapter)).expect("mount");
     open(&mut state, &root, library_id);
     let mut row = test_row();
     row.symbol_ref = PrimitiveRef::new(library_id, Uuid::now_v7());
@@ -116,6 +116,14 @@ fn manifest_of(adapter: ScriptedSymbolsAdapter) -> signex_library::Manifest {
 }
 
 impl Fixture {
+    fn plan(&mut self, saved: &std::path::Path) -> Option<PreviewRefreshPlan> {
+        let fold = crate::app::CaseFold::host_default();
+        as_person(|person| {
+            self.state
+                .plan_preview_refresh(&self.drafts, person, saved, fold)
+        })
+    }
+
     fn store(&self, name: &str) {
         *self.stored.lock().expect("symbol lock") = Symbol::empty(name);
     }
@@ -134,10 +142,7 @@ fn planning_a_preview_refresh_reads_no_primitive() {
     let mut fx = fixture();
     let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
 
-    let plan = fx
-        .state
-        .plan_preview_refresh(&fx.drafts, &saved, crate::app::CaseFold::host_default())
-        .expect("a plan");
+    let plan = fx.plan(&saved).expect("a plan");
 
     assert_eq!(fx.reads.load(Ordering::SeqCst), 0, "update only plans");
     let _readout = plan.read();
@@ -148,10 +153,7 @@ fn planning_a_preview_refresh_reads_no_primitive() {
 fn a_fresh_readout_replaces_the_resolved_symbol() {
     let mut fx = fixture();
     let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
-    let plan = fx
-        .state
-        .plan_preview_refresh(&fx.drafts, &saved, crate::app::CaseFold::host_default())
-        .expect("a plan");
+    let plan = fx.plan(&saved).expect("a plan");
     fx.store("New");
 
     fx.state.apply_preview_readout(&mut fx.drafts, plan.read());
@@ -167,10 +169,7 @@ fn a_fresh_symbol_drops_the_match_by_name_report() {
     let view = fx.state.editors.get_mut(&fx.address).expect("open");
     view.pin_map_state.name_match = Some(signex_library::NameMatch::default());
     let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
-    let plan = fx
-        .state
-        .plan_preview_refresh(&fx.drafts, &saved, crate::app::CaseFold::host_default())
-        .expect("a plan");
+    let plan = fx.plan(&saved).expect("a plan");
     fx.store("New");
 
     fx.state.apply_preview_readout(&mut fx.drafts, plan.read());
@@ -189,14 +188,8 @@ fn a_readout_superseded_by_a_newer_plan_is_dropped() {
     let mut fx = fixture();
     let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
     fx.store("Middle");
-    let first = fx
-        .state
-        .plan_preview_refresh(&fx.drafts, &saved, crate::app::CaseFold::host_default())
-        .expect("first plan");
-    let second = fx
-        .state
-        .plan_preview_refresh(&fx.drafts, &saved, crate::app::CaseFold::host_default())
-        .expect("second plan");
+    let first = fx.plan(&saved).expect("first plan");
+    let second = fx.plan(&saved).expect("second plan");
     let early = first.read();
     fx.store("Newest");
     let late = second.read();
@@ -211,10 +204,7 @@ fn a_readout_superseded_by_a_newer_plan_is_dropped() {
 fn a_readout_for_a_library_closed_meanwhile_is_dropped() {
     let mut fx = fixture();
     let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
-    let plan = fx
-        .state
-        .plan_preview_refresh(&fx.drafts, &saved, crate::app::CaseFold::host_default())
-        .expect("a plan");
+    let plan = fx.plan(&saved).expect("a plan");
     fx.store("New");
     let readout = plan.read();
     fx.state.open_libraries.clear();
@@ -228,10 +218,7 @@ fn a_readout_for_a_library_closed_meanwhile_is_dropped() {
 fn a_preview_that_was_rebound_meanwhile_keeps_its_symbol() {
     let mut fx = fixture();
     let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
-    let plan = fx
-        .state
-        .plan_preview_refresh(&fx.drafts, &saved, crate::app::CaseFold::host_default())
-        .expect("a plan");
+    let plan = fx.plan(&saved).expect("a plan");
     fx.store("New");
     let readout = plan.read();
     let library_id = fx.state.open_libraries[0].library_id;
@@ -253,18 +240,18 @@ fn a_failed_lookup_keeps_the_previous_copy() {
     let library_id = fx.state.open_libraries[0].library_id;
     let mut state = LibraryState::default();
     let (adapter, _) = ScriptedSymbolsAdapter::new(library_id);
-    state.set.mount(Box::new(adapter)).expect("mount");
+    state
+        .mount_stub(&fx.root, Box::new(adapter))
+        .expect("mount");
     state.open_libraries = std::mem::take(&mut fx.state.open_libraries);
-    let mut drafts = std::mem::take(&mut fx.drafts);
     state.editors = std::mem::take(&mut fx.state.editors);
+    fx.state = state;
     let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
-    let plan = state
-        .plan_preview_refresh(&drafts, &saved, crate::app::CaseFold::host_default())
-        .expect("a plan");
+    let plan = fx.plan(&saved).expect("a plan");
 
-    state.apply_preview_readout(&mut drafts, plan.read());
+    fx.state.apply_preview_readout(&mut fx.drafts, plan.read());
 
-    let kept = state.editors[&fx.address]
+    let kept = fx.state.editors[&fx.address]
         .symbol
         .as_ref()
         .map(|s| s.name.clone());
@@ -280,21 +267,14 @@ fn a_preview_that_never_resolved_stays_lazy() {
         .symbol = None;
     let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
 
-    assert!(
-        fx.state
-            .plan_preview_refresh(&fx.drafts, &saved, crate::app::CaseFold::host_default())
-            .is_none()
-    );
+    assert!(fx.plan(&saved).is_none());
 }
 
 #[test]
 fn a_readout_planned_under_a_closed_mount_does_not_land_on_the_next_mount() {
     let mut fx = fixture();
     let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
-    let plan = fx
-        .state
-        .plan_preview_refresh(&fx.drafts, &saved, crate::app::CaseFold::host_default())
-        .expect("a plan");
+    let plan = fx.plan(&saved).expect("a plan");
     fx.store("New");
     let readout = plan.read();
     let library_id = fx.state.open_libraries[0].library_id;
@@ -302,14 +282,13 @@ fn a_readout_planned_under_a_closed_mount_does_not_land_on_the_next_mount() {
     fx.state.close_library(&fx.root.clone());
     // The same library (same id, same path) is opened again, with a
     // preview of its own that resolved "Old".
-    let manifest = manifest_of(ScriptedSymbolsAdapter::new(library_id).0);
+    let adapter = SymbolStoreAdapter {
+        manifest: manifest_of(ScriptedSymbolsAdapter::new(library_id).0),
+        symbol: fx.stored.clone(),
+        reads: fx.reads.clone(),
+    };
     fx.state
-        .set
-        .mount(Box::new(SymbolStoreAdapter {
-            manifest,
-            symbol: fx.stored.clone(),
-            reads: fx.reads.clone(),
-        }))
+        .mount_stub(&fx.root, Box::new(adapter))
         .expect("remount");
     open(&mut fx.state, &fx.root, library_id);
     let mut preview = ComponentPreviewState::from_row(row);
@@ -336,9 +315,7 @@ fn a_save_in_a_nested_library_refreshes_its_own_previews() {
     fx.state.open_libraries.rotate_right(1);
     let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
 
-    let plan =
-        fx.state
-            .plan_preview_refresh(&fx.drafts, &saved, crate::app::CaseFold::host_default());
+    let plan = fx.plan(&saved);
 
     assert!(
         plan.is_some(),
@@ -365,8 +342,11 @@ fn a_blocking_refresh_asks_for_the_libraries_thumbnails_again() {
     );
 
     let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
-    fx.state
-        .refresh_loaded_previews(&mut fx.drafts, &saved, crate::app::CaseFold::host_default());
+    let fold = crate::app::CaseFold::host_default();
+    as_person(|person| {
+        fx.state
+            .refresh_loaded_previews(&mut fx.drafts, person, &saved, fold)
+    });
 
     assert_eq!(
         fx.state.components_panel.thumbs.take_missing([symbol]),

@@ -1,14 +1,18 @@
 //! The messages of the edit-lock flow, folded into `LibraryMessage::Lock`.
 
 use signex_library::ComponentRow;
+use signex_library::ports::HeldRow;
 
-use super::{OpenLock, TickOutcome};
+use super::{Held, OpenLock, TickOutcome};
+use crate::library::access::OpenAt;
 use crate::library::state::EditorAddress;
 
 /// What the open of a row on a library server found.
 #[derive(Debug, Clone)]
 pub struct OpenedRow {
     pub address: EditorAddress,
+    /// The library it was opened in, kept open in the store until this lands.
+    pub(crate) at: OpenAt,
     /// The row as stored, or why it could not be read.
     pub row: Result<Box<ComponentRow>, String>,
     pub lock: OpenLock,
@@ -31,11 +35,11 @@ pub enum RowLockMsg {
     Listed {
         path: std::path::PathBuf,
         generation: u64,
-        result: Result<Vec<signex_library::adapters::database::ListedLock>, String>,
+        result: Result<Vec<HeldRow>, String>,
     },
     /// A lock was given up; `Err` says why it may linger until it expires.
     Released {
-        row: String,
+        held: Held,
         result: Result<(), String>,
     },
 }

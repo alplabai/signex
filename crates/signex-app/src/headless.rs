@@ -40,6 +40,7 @@ use crate::app::{Message, Signex};
 pub use crate::command::catalog::{CommandMetadata, metadata_for_str};
 use crate::io_ports::{HeadlessAnswers, Picker};
 use crate::keymap::AppCommandId;
+use crate::library::access::LibraryHandle;
 
 pub use signex_notebook::cell::TrustAnswers as CellTrustAnswers;
 
@@ -470,22 +471,13 @@ impl Signex {
     /// library is named or its server does not resolve.
     pub fn library_write_target(&self, text: &str) -> Result<LibraryWriteTarget, String> {
         let library = self.open_library_for_runner(text)?;
-        let Some(adapter) = self
-            .library
-            .database
-            .adapter_of(&self.library.set, library.library_id)
-        else {
+        let handle = self.library.mounts.get(library.library_id);
+        let Some((url, auth)) = handle.and_then(LibraryHandle::server) else {
             return Ok(LibraryWriteTarget::LocalFile(library.root.clone()));
         };
-        let origin = crate::library::database_mounts::origin_of(adapter.base_url())
+        let origin = crate::library::database_mounts::origin_of(url)
             .map_err(|why| format!("library `{}`: {why}", library.display_name))?;
-        let keychain_entry = crate::library::database_mounts::database_manifest_at(&library.root)
-            .and_then(|manifest| match manifest.mode {
-                signex_library::manifest::LibraryMode::Database { auth, .. } => {
-                    auth.strip_prefix("@signex-keychain:").map(str::to_owned)
-                }
-                _ => None,
-            });
+        let keychain_entry = auth.strip_prefix("@signex-keychain:").map(str::to_owned);
         Ok(LibraryWriteTarget::Server {
             file: library.root.clone(),
             origin,

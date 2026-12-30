@@ -5,6 +5,7 @@
 //! Split out of the library dispatcher (`dispatch/library`).
 
 use super::*;
+use crate::library::access::{LibraryAccess, asker_of, library_parts};
 
 impl Signex {
     /// Expand or collapse the library mounted at `root`.
@@ -323,9 +324,11 @@ fn start_components_details_load(
     app: &mut Signex,
     key: crate::library::state::ComponentsPanelRowKey,
 ) -> Task<Message> {
-    let libraries = app.library.shared_adapters();
+    let asker = asker_of(app);
+    let libraries = app.library.accesses(&asker);
+    let own = app.library.access_to(&key.library_path, &asker);
     let stamp = app.components_row_stamp(&key);
-    let Some(own) = app.library.shared_adapter_at(&key.library_path) else {
+    let Ok(own) = own else {
         let why = format!(
             "The library {} is not open, so the component details cannot be read.",
             key.library_path.display()
@@ -416,7 +419,7 @@ fn handle_components_panel_row_menu_picked(
         }
         ComponentsRowAction::SwapSelectedPart => app.swap_selected_part_with(k.row_id.0),
         ComponentsRowAction::CopyPartNumber => match app.components_row_part_number(&k) {
-            Some(part_number) => iced::clipboard::write(part_number).discard(),
+            Some(part_number) => crate::io_ports::copy_text(part_number),
             None => Task::none(),
         },
     }
@@ -659,11 +662,9 @@ fn handle_components_panel_add_library_at(
     };
     // Mount the library — same idempotent path the legacy
     // File ▸ Library ▸ Open Library… flow uses.
-    if let Err(e) = commands::open_library_with_drafts(
-        &mut app.library,
-        path.clone(),
-        &mut app.document_state.row_drafts,
-    ) {
+    let (library, drafts, asker) = library_parts(app);
+    let opened = commands::open_library_with_drafts(library, path.clone(), drafts, &asker);
+    if let Err(e) = opened {
         tracing::warn!(
             target: "signex::library",
             error = %e,
@@ -785,8 +786,8 @@ fn handle_components_panel_place(
 /// result)`. `worker` names the read when the worker itself fails.
 pub(super) fn details_read_task(
     key: crate::library::state::ComponentsPanelRowKey,
-    own: std::sync::Arc<dyn signex_library::LibraryAdapter>,
-    libraries: crate::library::details_read::MountedAdapters,
+    own: LibraryAccess,
+    libraries: crate::library::details_read::MountedLibraries,
     worker: &'static str,
     wrap: impl Fn(
         crate::library::state::ComponentsPanelRowKey,
@@ -799,7 +800,7 @@ pub(super) fn details_read_task(
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                crate::library::details_read::load_details(&read_key, own.as_ref(), &libraries)
+                crate::library::details_read::load_details(&read_key, &own, &libraries)
                     .map_err(|e| e.to_string())
             })
             .await

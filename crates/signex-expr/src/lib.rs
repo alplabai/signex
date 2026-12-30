@@ -23,6 +23,7 @@ pub mod ast;
 pub mod deps;
 pub mod dimension;
 pub mod eval;
+mod flat;
 mod format;
 mod func;
 mod lex;
@@ -65,18 +66,20 @@ pub const MAX_EXPR_CHAIN: usize = 256;
 /// reference it follows. An expression at the chain cap that names a body at
 /// the chain cap still evaluates; a longer chain of such bodies runs out of
 /// budget with [`ExprError::TooDeep`] instead of overflowing the stack. The
-/// budget is sized to fit a 1 MiB thread stack in a debug build (the Windows
-/// main thread); twice the full tree depth did not.
+/// evaluator keeps the levels on the heap (#4302), so the budget bounds work,
+/// not thread stack; its value is kept so results and refusals stay as they
+/// were.
 pub const MAX_EVAL_DEPTH: usize = 2 * MAX_EXPR_CHAIN + MAX_EXPR_DEPTH / 2;
 
 /// Evaluator levels of [`MAX_EVAL_DEPTH`] that one parser nesting level
 /// costs. A body the evaluator parses when it follows a reference is
 /// charged against the budget left, so a body that is deep to parse, met at
-/// the end of a long reference chain, is [`ExprError::TooDeep`] and not a
-/// stack overflow (#2682). The weight must be at least the stack bytes of
-/// one nesting level over those of one evaluator level in a debug build.
-/// It is an estimate, checked by a boundary test: see
-/// `docs/architecture/signex-expr.md`, "Parse weight".
+/// the end of a long reference chain, is [`ExprError::TooDeep`] (#2682).
+/// Since the evaluator keeps its levels on the heap (#4302) the weight no
+/// longer trades parser stack against evaluator stack; it is kept so
+/// results and refusals stay as they were, and the parser's recursion is
+/// capped by [`MAX_EXPR_DEPTH`] alone. See `docs/architecture/signex-expr.md`,
+/// "Parse weight".
 pub const PARSE_FRAME_WEIGHT: usize = 4;
 
 /// Longest expression source, in bytes, the parser accepts.

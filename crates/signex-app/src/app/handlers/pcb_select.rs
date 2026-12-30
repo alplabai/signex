@@ -3,6 +3,7 @@
 //! index and the selection live in `InteractionState::pcb_selection`.
 
 use iced::Task;
+use pcb_geom::EdgeGaps;
 use signex_i18n::{ids, t};
 use signex_renderer::pcb::{PcbLayerView, PcbSnapshot};
 use signex_types::pcb::PcbBoard;
@@ -106,8 +107,11 @@ fn dispatch_pcb_canvas_message(app: &mut Signex, msg: PcbCanvasMsg) -> Task<Mess
             if let Some(arranged) = app.pcb_arrange_box_clicked(at) {
                 return Task::batch([arranged, app.close_context_menu_on_press()]);
             }
-            if app.pcb_guide_place_clicked(at) || app.pcb_origin_place_clicked(at) {
+            if app.pcb_guide_place_clicked(at) {
                 return app.close_context_menu_on_press();
+            }
+            if let Some(moved) = app.pcb_origin_place_clicked(at) {
+                return Task::batch([moved, app.close_context_menu_on_press()]);
             }
             if let Some(placed) = app.board_tool_click(at) {
                 return Task::batch([placed, app.close_context_menu_on_press()]);
@@ -325,8 +329,12 @@ fn refresh_pcb_highlight(app: &mut Signex) {
     let ratsnest = view
         .ratsnest_drawn()
         .then_some((&interaction.pcb_ratsnest, path.as_path()));
+    let gaps = interaction.pcb_ratsnest.edge_gaps_of(&path);
     match board {
-        Some(board) => sync_drag_preview(canvas, board, &view, standard, ratsnest, carry.as_ref()),
+        Some(board) => {
+            let carry = carry.as_ref();
+            sync_drag_preview(canvas, board, &view, standard, ratsnest, &gaps, carry);
+        }
         None => canvas.end_drag_preview(),
     }
     // The Properties panel switches between the board and the selection.
@@ -365,6 +373,7 @@ fn refresh_undocked_pcb_highlights(app: &mut Signex, path: &std::path::Path) {
         .filter(|c| c.path.as_path() == path && c.window.is_some_and(|w| windows.contains(&w)))
         .and_then(|c| Some((c.window?, app.pcb_part_ghost(Some(c))?)));
     let interaction = &mut app.interaction_state;
+    let gaps = interaction.pcb_ratsnest.edge_gaps_of(path);
     for id in windows {
         let carry = interaction
             .pcb_carry
@@ -390,7 +399,7 @@ fn refresh_undocked_pcb_highlights(app: &mut Signex, path: &std::path::Path) {
             let ratsnest = view
                 .ratsnest_drawn()
                 .then_some((&interaction.pcb_ratsnest, path));
-            sync_drag_preview(canvas, board, &view, standard, ratsnest, carry);
+            sync_drag_preview(canvas, board, &view, standard, ratsnest, &gaps, carry);
         }
     }
 }
@@ -402,13 +411,15 @@ fn refresh_undocked_pcb_highlights(app: &mut Signex, path: &std::path::Path) {
 /// `ratsnest` is the cache and the board path when the view shows it: during
 /// the carry the ratsnest is drawn with the carried footprints, read off the
 /// board as the drop would leave it, so its lines stay on the carried pads
-/// (#2379). It is computed only when the offset changes.
+/// (#2379). It is computed only when the offset changes. The pours keep the
+/// board-edge clearance `gaps` gives them (#4299), as the board job fills.
 fn sync_drag_preview(
     canvas: &mut PcbCanvas,
     board: &PcbBoard,
     view: &PcbLayerView,
     standard: Option<signex_types::designator::DesignatorStandard>,
     ratsnest: Option<(&PcbRatsnest, &std::path::Path)>,
+    gaps: &EdgeGaps,
     carry: Option<&PcbCarry>,
 ) {
     let live = carry.filter(|c| c.anchor.is_some() && c.previews_on_board());
@@ -431,7 +442,7 @@ fn sync_drag_preview(
         rest.free
             .arcs
             .retain(|arc| !arcs.iter().any(|ends| ends.arc == arc.uuid));
-        let fills = pcb_geom::zone_fills(&rest);
+        let fills = pcb_geom::zone_fills_keeping_edges(&rest, gaps);
         let mut base = PcbSnapshot::from_board_with_view(&rest, view)
             .with_designator_standard(standard)
             .with_zone_fills(&fills);
@@ -440,7 +451,7 @@ fn sync_drag_preview(
             base.paint = base.paint.with_focus_of(&shown.paint);
         }
         canvas.begin_drag_preview(carried.clone(), carry.leaves_tracks, following, base);
-        canvas.keep_drag_pour_base(rest, fills);
+        canvas.keep_drag_pour_base(rest, fills, gaps.clone());
     }
     let following = canvas.drag_preview_following().to_vec();
     // A step refills only the pours the carried copper can change (#3957).
@@ -460,7 +471,7 @@ fn sync_drag_preview(
                 let after = with_arcs_replaced(after, &arcs);
                 let fills = match &pours {
                     Some(pours) => pours.fills_of(&after),
-                    None => pcb_geom::zone_fills(&after),
+                    None => pcb_geom::zone_fills_keeping_edges(&after, gaps),
                 };
                 cache.apply_uncached(path, &after, &fills, snapshot)
             }

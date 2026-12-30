@@ -162,7 +162,7 @@ pub(super) fn stored_at(file: &Path, table: &str, row: RowId) -> ComponentRow {
 
 /// Give row `row` a stored numeric parameter, in the library and its cache.
 pub(super) fn seed_number_param(f: &mut Fixture, row: usize) {
-    let adapter = f.app.library.set.get(f.library_id).expect("mounted");
+    let adapter = f.app.library.stored(f.library_id).expect("mounted");
     let mut stored = adapter.read_row(TABLE, f.rows[row]).unwrap();
     stored
         .parameters
@@ -466,7 +466,7 @@ fn reopening_a_clean_parked_draft_reads_the_newer_stored_row() {
         "the saved draft stays parked, clean"
     );
     // Another writer moves the stored row on behind the parked draft.
-    let adapter = f.app.library.set.get(f.library_id).expect("mounted");
+    let adapter = f.app.library.stored(f.library_id).expect("mounted");
     let mut stored = adapter.read_row(TABLE, f.rows[0]).unwrap();
     stored.description = "WRITTEN-ELSEWHERE".into();
     adapter

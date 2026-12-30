@@ -134,16 +134,15 @@ impl<'a> PdfSurface<'a> {
         }
     }
 
-    /// Paint `picture` stretched over the box with its bottom-left corner at
-    /// (`x`, `y`) and size `w` × `h` (points), at `opacity`. One picture of
-    /// the same file is one `/XObject`, however often it is painted.
+    /// Paint `picture` with the `cm` matrix `[a b c d e f]` that carries its
+    /// unit square onto the page (points), at `opacity`: `[w 0 0 h x y]`
+    /// stretches it over the box with its bottom-left corner at (`x`, `y`).
+    /// One picture of the same file is one `/XObject`, however often it is
+    /// painted.
     pub fn draw_image(
         &mut self,
         picture: &std::sync::Arc<crate::svg::SvgPicture>,
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
+        [a, b, c, d, e, f]: [f32; 6],
         opacity: f32,
     ) {
         let index = match self
@@ -160,7 +159,7 @@ impl<'a> PdfSurface<'a> {
         // Set before `q`, so `Q` leaves the tracked alpha true.
         self.set_fill_alpha(opacity);
         self.write_operator(&format!(
-            "q\n{w} 0 0 {h} {x} {y} cm\n/{} Do\nQ\n",
+            "q\n{a} {b} {c} {d} {e} {f} cm\n/{} Do\nQ\n",
             image_name(index)
         ));
     }

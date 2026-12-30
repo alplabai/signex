@@ -14,6 +14,8 @@ use signex_types::schematic::{LibSymbol, LinkStamp};
 
 #[cfg(test)]
 mod lease_tests;
+#[cfg(test)]
+mod picture_tests;
 mod project;
 #[cfg(test)]
 mod project_lease_tests;
@@ -267,9 +269,17 @@ impl Signex {
                         .is_none()
                         .then(|| self.project_followers(sheet, &fresh, closed))
                         .flatten();
+                    // The fresh body's pictures wait to be copied into the
+                    // project once the body has landed (#4367).
+                    let part =
+                        (self.library.drift).display_name(&r.lib_id, &self.library.open_libraries);
                     if let Some(followers) = followers {
-                        all_applied &=
+                        let adopted =
                             self.adopt_across_project(sheet, fresh, stamps, part_syncs, followers);
+                        if adopted {
+                            self.note_library_pictures(sheet, &part, &r.pictures);
+                        }
+                        all_applied &= adopted;
                         continue;
                     }
                     // An Update of every placement makes the body its project's
@@ -291,6 +301,7 @@ impl Signex {
                         true,
                     );
                     if landed {
+                        self.note_library_pictures(sheet, &part, &r.pictures);
                         lines.iter().for_each(crate::diagnostics::log_info);
                         if whole {
                             self.adopt_into_project_table(sheet, &body);
@@ -655,26 +666,29 @@ fn instance_row(
         }
         return None;
     };
-    let Some(adapter) = app.library.set.get(library_id) else {
+    let mounts = &app.library.mounts;
+    let handle = mounts.get(library_id);
+    let access = mounts.access(library_id, &asker_of(app));
+    let Some((handle, library)) = handle.zip(access) else {
         if warned.insert(library_id) {
             tracing::warn!(
                 target: "signex::library",
                 library_id = %library_id,
-                "library_updates_scan: adapter missing on LibrarySet; skipping"
+                "library_updates_scan: the library is not open in the store; skipping"
             );
         }
         return None;
     };
     // The table name isn't stored on the schematic side, so look for the
-    // row in each of the adapter's tables.
+    // row in each of the library's tables.
     // ponytail: sync `list_tables`/`read_row` (and the Personal-mode
     // symbol read below) on the open path; moving the whole open-time
     // scan off-thread is part of the #665 epic.
-    let row = adapter
+    let row = library
         .list_tables()
         .ok()?
         .iter()
-        .find_map(|name| adapter.read_row(name, symbol.row_id).ok());
+        .find_map(|name| library.read_row(name, symbol.row_id).ok());
     let Some(row) = row else {
         if warned.insert(library_id) {
             tracing::warn!(
@@ -688,7 +702,7 @@ fn instance_row(
     };
     Some(InstanceRow {
         stale: row.version != symbol.version,
-        mode: adapter.manifest().workflow.mode,
+        mode: handle.manifest().workflow.mode,
         library_name: open_lib.display_name.clone(),
         library_path: open_lib.root.clone(),
         row,
@@ -720,6 +734,18 @@ fn collect_personal_update(
         .entry(symbol.lib_id.clone())
         .or_insert_with(|| app.read_library_symbol(&symbol.lib_id));
     match read {
+        // This path reads on the UI thread and copies no picture, so a body
+        // with one is left to Update from library, which does (#4367).
+        Ok(fresh) if fresh.has_images() => {
+            let line = signex_i18n::t!(
+                &app.ui_state.i18n,
+                signex_i18n::ids::IMAGES_SYMBOL_PICTURE_NOT_AUTO_UPDATED,
+                "part" => symbol.reference.as_str()
+            )
+            .into_string();
+            crate::diagnostics::log_part_warning(line, sheet, symbol.uuid);
+            false
+        }
         Ok(fresh) => {
             let entry = queue
                 .entry(symbol.lib_id.clone())
@@ -745,8 +771,8 @@ fn read_library_symbol(app: &Signex, lib_id: &str) -> Result<LibSymbol, String> 
         .ok_or_else(|| "its id is not <library>:<symbol>".to_string())?;
     let adapter = app
         .library
-        .set
-        .get(library)
+        .mounts
+        .access(library, &asker_of(app))
         .ok_or_else(|| "its library is not open".to_string())?;
     adapter
         .get_symbol(symbol)

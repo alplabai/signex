@@ -129,7 +129,6 @@ get_schematic_layout_rules
 gloss_selected_routes
 hide_layer
 hide_layer_group
-highlight_board_net
 highlight_gerber_net
 highlight_layer
 import_dxf
@@ -398,7 +397,6 @@ set_timing_diagram
 set_via_span
 show_drc_violation
 show_gerber_drills_on_top
-show_gerber_open_menu
 show_image_in_folder
 show_layer_group
 show_layer_set
