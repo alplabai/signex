@@ -9,8 +9,8 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value};
 use signex_library::{PinDirection, PinOrientation, Symbol, SymbolPin};
 
-use super::pin_table_edit::remove_pins;
-use super::pin_table_ui::{PasteField, PasteMode};
+use super::pin_paste::{PasteField, PasteMode};
+use super::pins::remove_pins;
 
 /// The fields a row may set, in the order an error lists them.
 pub const ROW_FIELDS: [&str; 8] = [

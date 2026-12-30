@@ -236,6 +236,70 @@ fn closing_a_child_sheet_never_flips_a_binding() {
     assert!(probe.is_on("SPI_CS"));
 }
 
+/// The reason a net was not checked stands in the lane it is about, in
+/// English, and in no other; every key of a lane and of the answer is there.
+#[test]
+fn the_query_writes_the_reason_into_the_lane_that_was_not_checked() {
+    use signex_i18n::RenderTranslatable as _;
+    let mut s = scope_with(Vec::new());
+    let _close = s.close_child_unread();
+    let why = signex_i18n::Translatable::new(signex_i18n::ids::TIMING_LANES_NOT_CHECKED)
+        .arg("count", 1_usize)
+        .render_en_us();
+    let mut answer = s.query();
+    let mut diagram = answer["diagrams"][0].take();
+    assert_eq!(
+        diagram["lanes"].take(),
+        json!([
+            {
+                "index": 0,
+                "name": "CS",
+                "net": "SPI_CS",
+                "how": "bound",
+                "candidates": [],
+                "stale_as": null,
+                "not_checked": why,
+            },
+            {
+                "index": 1,
+                "name": "SEL",
+                "net": null,
+                "how": "none",
+                "candidates": [],
+                "stale_as": null,
+                "not_checked": null,
+            },
+        ])
+    );
+    // The frame is `tests_frame`'s matter.
+    assert!(diagram["size_mm"].take().is_array());
+    assert_eq!(
+        diagram,
+        json!({
+            "id": diagram_id().to_string(),
+            "name": "chip-select",
+            "kind": "signal",
+            "position": [100.0, 100.0],
+            "rotation": 0,
+            "scale_percent": 100,
+            "size_mm": null,
+            "locked": false,
+            "error": null,
+            "warnings": [],
+            "lanes": null,
+            "bindings": [{ "lane": 0, "lane_name": "CS", "net": "SPI_CS" }],
+        })
+    );
+    assert_eq!(
+        answer,
+        json!({
+            "document": s.top.display().to_string(),
+            "closed_project_sheets": 1,
+            "diagrams": [null],
+        })
+    );
+}
+
 /// `bind_timing_lane` to a net only a closed sheet names is accepted: it
 /// is a net of the design (#3626 reads the closed sheet).
 #[test]

@@ -25,10 +25,14 @@ fn a_new_area_and_a_new_length_group_take_their_id_from_the_call() {
     app.open_pcb_tab(path.clone(), "board".into(), board);
     let document = format!("document={}", path.display());
     let square = ["layer=TopCopper", "corners=1,-4;9,-4;9,4;1,4"];
+    let rectangle = ["layer=TopCopper", "start=1,-4", "end=9,4"];
     let group = ["name=DDR", "target=10", "tolerance=1", "members=GND,VCC"];
     let expected = SequentialIds::default().next_id().to_string();
 
     for (name, operands) in [
+        ("place_board_fill", rectangle.as_slice()),
+        ("place_board_region", square.as_slice()),
+        ("place_board_keepout", square.as_slice()),
         ("place_board_polygon_pour", square.as_slice()),
         ("place_board_pour_cutout", square.as_slice()),
         ("set_length_group", group.as_slice()),

@@ -9,32 +9,16 @@ use std::path::Path;
 use iced::Task;
 use serde_json::{Value, json};
 use signex_drc_dsl::table::catalog::Domain;
-use signex_engine::pcb::BoardCommand;
+use signex_engine::pcb::{BoardPatch, BoardPatchKind};
 use signex_i18n::{ids, t};
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb_layer::PcbLayer;
-use signex_types::pcb_options::{BoardOptions, DrcWaiver};
+use signex_types::pcb_options::BoardOptions;
 
+use crate::app::state::commands::board_waivers::DrcWaiverText;
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{Message, Signex};
 use crate::panels::{DrcFilter, DrcFilterChoice, DrcPanelMsg, DrcRow, DrcWaiveDraft, UserIdentity};
-
-/// What a DRC waiver says: why it is accepted, and who accepted it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct DrcWaiverText {
-    pub note: String,
-    pub author: String,
-}
-
-impl From<&str> for DrcWaiverText {
-    /// A note with no author (a command that names none).
-    fn from(note: &str) -> Self {
-        Self {
-            note: note.to_string(),
-            author: String::new(),
-        }
-    }
-}
 
 impl Signex {
     /// A DRC panel event, on the board in view.
@@ -101,24 +85,35 @@ impl Signex {
         show_drc_violation(self, board, key)
     }
 
-    /// Waive the last run's violation `key` on `board` with `waiver`'s note
-    /// and author, or take its waiver back (`None`): one board undo step.
-    /// The report stays current, since a waiver changes nothing the check
-    /// reads. A waiver is refused on a stale run: it would fingerprint
-    /// geometry the run never checked (#2307).
+    /// Waive the last run's violation `key` on `board`, or take its waiver
+    /// back (`None`), from the panel: one board undo step, planned as the
+    /// commands plan it (`DocumentState::drc_waiver_edit`).
     pub(crate) fn set_drc_waiver(
         &mut self,
         board: &Path,
         key: &str,
         waiver: Option<DrcWaiverText>,
-    ) -> Result<Value, String> {
+    ) -> Result<(), String> {
         set_drc_waiver(self, board, key, waiver)
     }
 
-    /// What [`Self::carry_drc_over_waiver_step`] needs from before an undo
-    /// or redo of `board`: its revision and options.
+    /// What [`Self::carry_drc_over_waiver_step`] and
+    /// [`Self::keep_drc_over_run`] need from before a step of `board`: its
+    /// revision and options.
     pub(crate) fn drc_waiver_step_start(&self, board: &Path) -> Option<(u64, BoardOptions)> {
         drc_waiver_step_start(self, board)
+    }
+
+    /// A run on `board` that made `patches` and changed at most its waivers or
+    /// its layout plan keeps the DRC results current, since the check reads
+    /// neither. A waiver stored again as it was does too.
+    pub(crate) fn keep_drc_over_run(
+        &mut self,
+        board: &Path,
+        before: Option<(u64, BoardOptions)>,
+        patches: &[BoardPatch],
+    ) {
+        keep_drc_over_run(self, board, before, patches)
     }
 
     /// An undo or redo of `board` that changed its waivers or its layout
@@ -396,89 +391,20 @@ fn set_drc_waiver(
     board: &Path,
     key: &str,
     waiver: Option<DrcWaiverText>,
-) -> Result<Value, String> {
-    let author = waiver
-        .as_ref()
-        .map(|w| w.author.trim().to_string())
-        .unwrap_or_default();
-    let note = waiver.map(|w| w.note);
-    let revision = app
-        .document_state
-        .pcb_revisions
-        .get(board)
-        .copied()
-        .unwrap_or(0);
-    let stale = app
-        .document_state
-        .pcb_drc
-        .done_for(board)
-        .is_some_and(|done| done.is_stale(revision, app.board_net_classes(board)));
-    if note.is_some() && stale {
-        return Err(
-            "the board changed since the last DRC run; run DRC again before waiving".into(),
-        );
-    }
-    let violation = app.document_state.pcb_drc.done_for(board).and_then(|done| {
-        done.report
-            .violations
-            .iter()
-            .find(|v| signex_drc::waiver_key(v) == key)
-    });
-    let engine = app
-        .document_state
-        .board_engine(board)
-        .ok_or_else(|| format!("{} is not open", board.display()))?;
-    let expected_revision = engine.revision();
-    let mut options = engine.board().options.clone();
-    let had = options.drc_waivers.len();
-    options.drc_waivers.retain(|w| w.key != key);
-    let note = note.map(|n| n.trim().to_string());
-    match &note {
-        Some(note) => {
-            let v = violation.ok_or_else(|| {
-                format!("the last DRC run of this board has no violation `{key}`")
-            })?;
-            // Its objects as they are now: a later change lapses it (#2307).
-            options.drc_waivers.push(DrcWaiver {
-                key: key.to_string(),
-                rule: signex_drc::rule_id(v).to_string(),
-                note: note.clone(),
-                fingerprint: signex_drc::fingerprint(v, engine.board()),
-                author: author.clone(),
-            });
-        }
-        None if options.drc_waivers.len() == had => {
-            return Err(format!("violation `{key}` is not waived"));
-        }
-        None => {}
-    }
-    let label = match note {
-        Some(_) => t!(app.ui_state.i18n, ids::DRC_PANEL_WAIVE_UNDO),
-        None => t!(app.ui_state.i18n, ids::DRC_PANEL_UNWAIVE_UNDO),
-    }
-    .into_string();
+) -> Result<(), String> {
+    let edit = app.document_state.drc_waiver_edit(board, key, waiver)?;
+    let engine = (app.document_state.board_engine(board)).ok_or("the board is not open")?;
+    let label = t!(app.ui_state.i18n, edit.label).into_string();
     let step = CheckedStep {
         label: &label,
-        expected_revision,
+        expected_revision: engine.revision(),
     };
-    let from = app.document_state.pcb_revisions.get(board).copied();
-    let command = BoardCommand::SetBoardOptions {
-        options: Box::new(options),
-    };
-    app.execute_board_commands(board, vec![command], Some(step))
+    let before = app.drc_waiver_step_start(board);
+    let patches = app
+        .execute_board_commands(board, vec![edit.command], Some(step))
         .map_err(|e| e.to_string())?;
-    let to = app.document_state.pcb_revisions.get(board).copied();
-    if let (Some(from), Some(to)) = (from, to) {
-        app.document_state.carry_pcb_drc_revision(board, from, to);
-    }
-    app.refresh_panel_ctx();
-    Ok(json!({
-        "board": board.display().to_string(),
-        "id": key,
-        "waived": note.is_some(),
-        "note": note,
-        "author": note.as_ref().map(|_| author),
-    }))
+    app.keep_drc_over_run(board, before, &patches);
+    Ok(())
 }
 
 fn drc_waiver_step_start(app: &Signex, board: &Path) -> Option<(u64, BoardOptions)> {
@@ -496,23 +422,57 @@ fn carry_drc_over_waiver_step(app: &mut Signex, board: &Path, before: Option<(u6
     let Some((from, options)) = before else {
         return;
     };
-    let Some(now) = app
-        .document_state
-        .board_engine(board)
-        .map(|e| &e.board().options)
-    else {
+    let Some(now) = app.document_state.pcb_board(board).map(|b| &b.options) else {
         return;
     };
-    let unchecked =
-        now.drc_waivers != options.drc_waivers || now.layout_plan != options.layout_plan;
-    let unchecked_only = unchecked
-        && BoardOptions {
-            drc_waivers: now.drc_waivers.clone(),
-            layout_plan: now.layout_plan.clone(),
-            ..options
-        } == *now;
-    let to = app.document_state.pcb_revisions.get(board).copied();
-    if let (true, Some(to)) = (unchecked_only, to) {
+    if *now != options && checks_alike(options, now) {
+        carry_drc_from(app, board, from);
+    }
+}
+
+fn keep_drc_over_run(
+    app: &mut Signex,
+    board: &Path,
+    before: Option<(u64, BoardOptions)>,
+    patches: &[BoardPatch],
+) {
+    let Some((from, options)) = before else {
+        return;
+    };
+    let Some(now) = app.document_state.pcb_board(board).map(|b| &b.options) else {
+        return;
+    };
+    let options_only = (patches.iter()).all(|p| p.kind == BoardPatchKind::OptionsChanged);
+    let is_same_plan = now.layout_plan == options.layout_plan;
+    let is_kept = if *now == options {
+        !patches.is_empty() && options_only
+    } else {
+        checks_alike(options, now)
+    };
+    if !is_kept {
+        return;
+    }
+    carry_drc_from(app, board, from);
+    // The edit made the panels say the results are stale. A step of the
+    // layout plan leaves them to their next refresh.
+    if is_same_plan {
+        app.refresh_panel_ctx();
+    }
+}
+
+/// Whether the check reads the same of `before` as of `now`: they differ at
+/// most in the waivers and the layout plan.
+fn checks_alike(before: BoardOptions, now: &BoardOptions) -> bool {
+    BoardOptions {
+        drc_waivers: now.drc_waivers.clone(),
+        layout_plan: now.layout_plan.clone(),
+        ..before
+    } == *now
+}
+
+/// The DRC results of `board` at revision `from` are those of the board now.
+fn carry_drc_from(app: &mut Signex, board: &Path, from: u64) {
+    if let Some(to) = app.document_state.pcb_revisions.get(board).copied() {
         app.document_state.carry_pcb_drc_revision(board, from, to);
     }
 }

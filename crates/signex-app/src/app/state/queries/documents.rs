@@ -62,8 +62,9 @@ pub(super) fn list_documents(
         .filter(|entry| filter.matches(entry))
         .map(DocumentEntry::row)
         .collect();
-    reply_data(&DocumentList {
+    let listed = DocumentList {
         count: documents.len(),
         documents,
-    })
+    };
+    Ok(reply_data(&listed)?.into())
 }

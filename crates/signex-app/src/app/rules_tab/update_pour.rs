@@ -85,6 +85,7 @@ fn clear_pour_clearance(app: &mut Signex, id: ProjectId) {
 
 fn set_pour_clearance(app: &mut Signex, id: ProjectId, mm: Option<f64>) -> Result<(), String> {
     let path = app
+        .document_state
         .rules_board_path(id)
         .ok_or("the project's board is not open")?;
     let board = app

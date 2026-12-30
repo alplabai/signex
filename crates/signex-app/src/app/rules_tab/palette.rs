@@ -8,10 +8,10 @@ use signex_drc_dsl::table::catalog::Domain;
 use signex_drc_dsl::table::{self, RuleRow};
 use signex_i18n::{I18n, ids};
 
-use super::grid::domain_of;
 use super::search::domain_label;
 use crate::app::command_palette::{CommandAction, CommandEntry, CommandSource};
 use crate::app::state::ProjectId;
+use crate::app::state::queries::rules::domain_of;
 use crate::app::{Message, Signex};
 
 /// The row of `rule` of `project`: the name, the first limit as written with

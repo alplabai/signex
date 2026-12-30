@@ -16,9 +16,10 @@ use signex_types::project::{
 };
 
 use super::ChecklistFilter;
-use super::words::{problem_refusal, project_refusal};
+use super::words::problem_refusal;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::state::ProjectId;
+use crate::app::state::queries::project_reads::checklist_project_refusal;
 use crate::app::{Message, Signex};
 
 pub(super) type Ran = (CommandOutcome, Task<Message>);
@@ -77,7 +78,8 @@ pub(super) fn named_project(
     app: &mut Signex,
     args: &CommandArgs,
 ) -> Result<ProjectId, Translatable> {
-    app.rules_project_named(args).map_err(project_refusal)
+    app.rules_project_named(args)
+        .map_err(checklist_project_refusal)
 }
 
 /// Apply `command` to project `id` and answer with the checklist and

@@ -82,8 +82,8 @@ fn the_shared_commit_refuses_a_kind_that_is_not_a_curve() {
         to: [2.54, 2.54],
     };
     assert_eq!(
-        place_shape(&mut editor, line),
-        Err(shapes::ShapeRefusal::NotACurve)
+        shapes::place_shape(&mut editor, line),
+        Err(crate::app::symbol_edit::ShapeRefusal::NotACurve)
     );
     assert!(editor.primitive().graphics.is_empty());
     assert_eq!(editor.draft.history.undo_len(), 0);

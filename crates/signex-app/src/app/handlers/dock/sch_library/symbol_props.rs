@@ -10,16 +10,12 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::*;
+use crate::app::symbol_edit::pin_length_ok;
 use crate::library::editor::symbol::{
     PartStep, PinTableMsg, PinTableUi, SymbolPropsMsg, add_table_pin, apply_bulk, apply_paste,
     drop_pin_selection, parse_mm, remove_pins,
 };
 use crate::library::messages::{SymbolEditorMsg, SymbolToolMsg};
-
-/// Whether a typed pin length can be stored, by the Properties field's rule.
-fn pin_length_ok(value: f64) -> bool {
-    crate::panels::NumericFieldKey::PinLength(0).accepts(value)
-}
 
 impl Signex {
     pub(super) fn handle_symbol_props(&mut self, msg: &SymbolPropsMsg) -> Task<Message> {

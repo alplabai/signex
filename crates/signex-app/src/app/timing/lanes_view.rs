@@ -11,8 +11,9 @@ use std::sync::Arc;
 use signex_net::{LaneHow, NetNames, is_auto_name, link_lanes, sheet_lane_nets, sheet_net_names};
 use signex_types::schematic::{SchematicSheet, parse_bus_name};
 
-use super::lanes::{lanes_of, links_of};
+use super::lanes::lanes_of;
 use crate::app::Signex;
+use crate::app::state::queries::timing::links_of;
 use crate::panels::{LaneRowView, TimingLanesView};
 
 /// The sheet's plain net names and its buses with their members.
