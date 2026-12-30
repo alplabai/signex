@@ -74,6 +74,10 @@ fn commit_now_in_an_unbound_project_is_refused_and_the_banner_stays() {
         .find(|line| line.starts_with("Commit now failed for Lib.snxlib") && line.contains(&folder))
         .expect("Messages says why");
     assert!(line.contains("is not bound for writing"), "{line}");
+    assert!(
+        line.ends_with("). The changes stay saved on disk."),
+        "{line}"
+    );
     assert!(!line.contains("was not saved"), "the file is saved: {line}");
 }
 

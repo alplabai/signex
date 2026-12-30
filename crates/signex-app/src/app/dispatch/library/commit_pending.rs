@@ -110,7 +110,8 @@ fn handle_browser_commit_pending_done(
         }
         CommitNowReport::NothingToCommit => {}
         CommitNowReport::StillNotCommitted(reason) => {
-            crate::diagnostics::log_warning(format!(
+            // Kept whole: a folder's path would push the end past the cut.
+            crate::diagnostics::log_worded_warning(format!(
                 "Commit now failed for {name}: {reason}. The changes stay saved on disk."
             ));
         }
