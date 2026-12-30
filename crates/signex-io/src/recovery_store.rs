@@ -181,7 +181,8 @@ pub enum CopyMove {
     TakenResolved,
 }
 
-/// One recorded move, as its record holds it.
+/// One recorded move, as its record holds it: each document's whole path as
+/// one root key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwedMove {
     /// The record's own name in the store.
