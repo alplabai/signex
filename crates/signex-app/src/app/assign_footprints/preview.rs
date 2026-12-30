@@ -11,6 +11,7 @@ use signex_library::primitive::{Footprint, PrimitiveRef};
 
 use super::AssignFootprintsMsg;
 use crate::app::{Message, Signex};
+use crate::library::access::asker_of;
 use crate::library::editor::footprint::PreviewFootprint;
 
 /// The size of pad 1, mm.
@@ -155,8 +156,8 @@ impl Signex {
             .ok_or_else(|| "the part names no library footprint".to_string())?;
         let adapter = self
             .library
-            .set
-            .get_shared(reference.library_id)
+            .mounts
+            .access(reference.library_id, &asker_of(self))
             .ok_or_else(|| "its library is not open".to_string())?;
         let root = self
             .library

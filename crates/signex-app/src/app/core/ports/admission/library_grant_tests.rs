@@ -9,7 +9,7 @@ use signex_commands::admission::{
     ConfineRule, Decision, RuleId, ScopeTarget, Subject, unrestricted,
 };
 use signex_commands::capability::Capability;
-use signex_io::{BindEpoch, StoreKey};
+use signex_io::{ActorId, BindEpoch, StoreKey};
 use signex_library::ports::{
     DistributorRequest, LibraryChange, LibraryRequest, LockAsk, RowAt, RowsToRefresh,
 };
@@ -239,6 +239,77 @@ fn a_row_lock_goes_under_a_save_stamp_and_the_list_of_locks_is_a_read() {
     assert_eq!(lock(LockAsk::List).issue(&read).err(), None);
 }
 
+/// Opening a row locks it, so whoever may read a library may ask; the stamp
+/// says who, and reaches that library alone.
+#[test]
+fn a_row_lock_stamp_is_decided_as_a_read() {
+    for subject in [person(), agent()] {
+        let stamp = desktop()
+            .admit_row_lock(&subject, library())
+            .expect("admitted");
+
+        assert_eq!(stamp.purpose(), Purpose::RowLock);
+        assert_eq!(*stamp.scope().origin(), subject.origin());
+        let confine = stamp.scope().confine();
+        for reached in [confine.read(), confine.write()] {
+            assert_eq!(reached.iter().collect::<Vec<_>>(), [&library()]);
+        }
+    }
+    let nobody = Subject::person(ActorId::opaque("nobody").expect("an id"));
+    let refused = desktop().admit_row_lock(&nobody, library()).err();
+    assert!(refused.is_some());
+    assert_eq!(
+        refused,
+        desktop().admit_library_read(&nobody, library()).err()
+    );
+}
+
+/// An editor's lock and nothing else: no write of the library, not even the
+/// lock a write takes for itself.
+#[test]
+fn a_row_lock_stamp_issues_an_editors_lock_and_no_write() {
+    let stamp = desktop()
+        .admit_row_lock(&person(), library())
+        .expect("admitted");
+    let at = RowAt {
+        table: "R".into(),
+        row: RowId::from_uuid(uuid::Uuid::nil()),
+    };
+    let lock_in =
+        |library: StoreKey, ask| Effect::UseLibrary(LibraryRequest::Lock { library, ask });
+
+    for ask in [
+        LockAsk::Take(at.clone()),
+        LockAsk::Renew(at.clone()),
+        LockAsk::ReleaseWithNextWrite(at.clone()),
+        LockAsk::Release(at.clone()),
+    ] {
+        assert_eq!(lock_in(library(), ask).issue(&stamp).err(), None);
+    }
+    for ask in [
+        LockAsk::TakeForWrite(at.clone()),
+        LockAsk::ReleaseAfterWrite(at.clone()),
+        LockAsk::List,
+    ] {
+        assert_eq!(lock_in(library(), ask).issue(&stamp).err(), exceeds());
+    }
+    for refused in [write_to(library()), refresh_of(library())] {
+        assert_eq!(refused.issue(&stamp).err(), exceeds());
+    }
+    let read = LibraryRequest::Read {
+        library: library(),
+        questions: Vec::new(),
+    };
+    assert_eq!(Effect::UseLibrary(read).issue(&stamp).err(), exceeds());
+    let other = library().join("other").expect("a key");
+    assert_eq!(
+        lock_in(other.clone(), LockAsk::Take(at))
+            .issue(&stamp)
+            .err(),
+        Some(IssueRefused::OutsideTarget(other))
+    );
+}
+
 /// The one grant whose stamps issue `effect`, of the library slice's.
 fn grant_of(effect: &Effect) -> Option<Purpose> {
     match effect {
@@ -267,5 +338,11 @@ pub(crate) fn each_stamp_issues_its_own_effects_and_no_other(now: Instant) {
             };
             assert_eq!(effect.issue(&stamp).err(), refused, "{:?}", stamp.purpose());
         }
+    }
+    let row_lock = admission
+        .admit_row_lock(&person(), library())
+        .expect("admitted");
+    for effect in one_of_each(now) {
+        assert_eq!(effect.issue(&row_lock).err(), exceeds());
     }
 }

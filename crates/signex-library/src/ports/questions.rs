@@ -1,14 +1,16 @@
 //! The questions of a `LibraryRequest::Read` or `ReadOnce`, asked of an open
 //! library.
 
-use signex_library::ports::{LibraryAnswer, LibraryQuestion, LibraryReply};
-use signex_library::{LibraryAdapter, LibraryError};
+use super::{LibraryQuestion, LibraryReply};
+use crate::adapter::{LibraryAdapter, LibraryError};
 
-pub(super) fn answers(
+/// The answers of `library` to `questions`, in their order, each with its
+/// own failure.
+pub fn answers(
     library: &dyn LibraryAdapter,
     questions: &[LibraryQuestion],
-) -> LibraryAnswer {
-    LibraryAnswer::Read(questions.iter().map(|asked| ask(library, asked)).collect())
+) -> Vec<Result<LibraryReply, LibraryError>> {
+    questions.iter().map(|asked| ask(library, asked)).collect()
 }
 
 fn ask(
@@ -40,5 +42,6 @@ fn ask(
         LibraryQuestion::Sims => LibraryReply::Sims(library.list_sims()?),
         LibraryQuestion::Classes => LibraryReply::Classes(library.library_classes()),
         LibraryQuestion::Uncommitted => LibraryReply::Uncommitted(library.uncommitted_changes()),
+        LibraryQuestion::HeldBack => LibraryReply::HeldBack(library.take_held_back_files()),
     })
 }

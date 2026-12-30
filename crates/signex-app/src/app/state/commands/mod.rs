@@ -66,10 +66,12 @@ mod net_class;
 pub(crate) mod net_classes;
 pub(crate) mod net_colors;
 mod pad_shapes;
+pub(crate) mod part_members;
 pub(crate) mod pin_junctions;
 pub(crate) mod pin_sync;
 pub(crate) mod place_room;
 pub(crate) mod placements;
+mod preview;
 pub(crate) mod project_data;
 pub(crate) mod project_lists;
 pub(crate) mod project_requirements;
@@ -82,6 +84,7 @@ mod run_shown;
 pub(crate) mod selection;
 mod sheet_answer;
 pub(crate) mod sheet_entries;
+mod sheet_swap;
 mod symbol_draw;
 mod symbol_pins;
 mod timing_diagrams;
@@ -107,6 +110,13 @@ pub(crate) type CommandCall = CallContext<Result<DocumentEntry, String>>;
 #[derive(Debug)]
 pub(crate) enum CommandPlan {
     Sheet(SheetPlan),
+    /// A sheet edit whose run, refused, is said as [`PlanRefusal::SaidAs`].
+    SheetSaidAs {
+        plan: SheetPlan,
+        refused_as: Translatable,
+    },
+    /// The edit preview of this sheet taken away: no edit of the sheet.
+    ClearPreview(PathBuf),
     Board(BoardPlan),
     Project(ProjectPlan),
     LayoutRules(LayoutRulesPlan),
@@ -229,6 +239,12 @@ pub(crate) enum PlanRefusal {
     /// English without a catalog id yet (#2644).
     Text(String),
     Named(Translatable),
+    /// Said as `refused_as` with the reason as its `$why`, in Messages too
+    /// unless a view runs the command: that one says it itself.
+    SaidAs {
+        refused_as: Translatable,
+        reason: Box<PlanRefusal>,
+    },
     /// Said only when `sheet` takes an edit; else what bars it is said.
     OnSheet {
         sheet: PathBuf,
@@ -583,6 +599,15 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     (
         "waive_drc_violation",
         DocumentState::plan_waive_drc_violation,
+    ),
+    ("clear_preview", DocumentState::plan_clear_preview),
+    (
+        "swap_schematic_gates",
+        DocumentState::plan_swap_schematic_gates,
+    ),
+    (
+        "swap_schematic_pins",
+        DocumentState::plan_swap_schematic_pins,
     ),
 ];
 

@@ -676,6 +676,8 @@ pub enum PrimitivePickerMsg {
     CopyFinished {
         pick: crate::library::state::CopyTarget,
         result: Result<PrimitiveRef, String>,
+        /// What no commit of the library holds after it, if that was told.
+        commits: Option<(uuid::Uuid, crate::library::access::CommitState)>,
     },
     /// The picked symbol's current version was read on a worker (#2572):
     /// bind it to the rows of `target`, pinned at it, or say why not.

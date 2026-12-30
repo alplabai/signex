@@ -22,6 +22,9 @@ pub(crate) struct CallContext<Target = PathBuf> {
     pub(crate) project_documents_only: bool,
     /// The documents shown in a window of their own.
     pub(crate) in_own_window: Vec<PathBuf>,
+    /// What a person is in the middle of on the sheet a command acts on, in
+    /// the words that refuse it. `None` when that person runs the command.
+    pub(crate) person_busy: Option<String>,
     /// Where a command that creates objects takes their ids from.
     pub(crate) ids: CallIds,
 }

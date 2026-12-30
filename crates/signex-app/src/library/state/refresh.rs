@@ -1,19 +1,26 @@
-//! Refreshing an open library's caches from its adapter.
+//! Refreshing an open library's caches from the library.
 //!
 //! The read ([`LibrarySnapshot::read`]) is split from the apply
-//! (`LibraryState::apply_snapshot`) so the read — `DiskStamp::of`,
-//! `list_tables`, `table_pricing`, `read_table`, the primitive listings —
-//! can run on the blocking pool while `update` only does the cheap
-//! assignment (#1374). Each request takes a generation; a result whose
-//! generation is no longer the latest for its library, or whose library
-//! was closed meanwhile, is dropped by [`LibraryState::finish_refresh`].
+//! (`LibraryState::apply_snapshot`) so the read — `DiskStamp::of`, the
+//! tables with their prices, the primitive listings — can run on the
+//! blocking pool while `update` only does the cheap assignment (#1374).
+//! Each request takes a generation; a result whose generation is no longer
+//! the latest for its library, or whose library was closed meanwhile, is
+//! dropped by [`LibraryState::finish_refresh`].
+
+use signex_library::LibraryAdapter;
+use signex_library::ports::{LibraryQuestion, LibraryReply, answers};
 
 use super::methods::{apply_primitive_listing, listings_complete, summarize_row};
-use super::table_scan::{TableScan, scan_tables};
+use super::table_scan::{next, scan_tables, table_questions, unasked};
 use super::*;
+use crate::library::access::{CommitState, LibraryAccess, LibraryAsker};
 use crate::library::refresh::RefreshFollowUp;
+use crate::persist::SaveClaim;
+#[cfg(any(test, feature = "__internal_tests"))]
+use crate::test_adapter::library::as_person;
 
-/// Everything a refresh reads from a library's adapter, not yet applied.
+/// Everything a refresh reads from a library, not yet applied.
 pub struct LibrarySnapshot {
     stamp: Option<signex_library::DiskStamp>,
     tables: HashMap<String, Vec<ComponentRow>>,
@@ -22,10 +29,9 @@ pub struct LibrarySnapshot {
     alternate_supply: HashMap<Uuid, signex_library::RowAlternateSupply>,
     unreadable_tables: Vec<String>,
     classes: Vec<signex_library::ClassEntry>,
-    symbols: Result<Vec<PrimitiveSummary>, LibraryError>,
-    symbols_partial: bool,
-    footprints: Result<Vec<PrimitiveSummary>, LibraryError>,
-    sims: Result<Vec<PrimitiveSummary>, LibraryError>,
+    primitives: PrimitiveListings,
+    /// What no commit of the open library holds yet, when it was asked.
+    pub(crate) commits: Option<CommitState>,
 }
 
 /// What [`LibraryState::finish_refresh`] decided.
@@ -46,10 +52,60 @@ pub struct RefreshStart {
     /// Identifies this request; hand it back to
     /// [`LibraryState::finish_refresh`].
     pub generation: u64,
-    /// The mounted adapter itself, so the read sees what a synchronous
+    /// The way to the open library, so the read sees what a synchronous
     /// refresh would see.
-    pub adapter: Arc<dyn LibraryAdapter>,
+    pub access: LibraryAccess,
 }
+
+/// The answers of one library, open in the store or for this read alone.
+type Ask<'a> = dyn Fn(Vec<LibraryQuestion>) -> Result<Vec<Result<LibraryReply, LibraryError>>, LibraryError>
+    + 'a;
+
+/// How a table that did not read is told of, by the library's path, the
+/// table and why.
+pub(crate) struct TableWarnings {
+    pricing: fn(&Path, &str, &LibraryError),
+    rows: fn(&str, &LibraryError),
+}
+
+/// The words of a refresh. Prices go to the Messages panel, not only the
+/// log: silently missing from the browser they look like "never refreshed".
+const REFRESHING: TableWarnings = TableWarnings {
+    pricing: |root, name, e| {
+        crate::diagnostics::log_warning(format!(
+            "Library {root:?} table {name}: cached prices could not be read ({e}); none are shown.",
+            root = root.display().to_string()
+        ));
+    },
+    rows: |name, e| {
+        tracing::warn!(
+            target: "signex::library",
+            table = %name,
+            error = %e,
+            "refresh_components: read_table failed; entry left empty"
+        );
+    },
+};
+
+/// The words of a library that opens.
+pub(crate) const OPENING: TableWarnings = TableWarnings {
+    pricing: |_, name, e| {
+        tracing::warn!(
+            target: "signex::library",
+            table = %name,
+            error = %e,
+            "reload_tables: cached prices could not be read; none are shown"
+        );
+    },
+    rows: |name, e| {
+        tracing::warn!(
+            target: "signex::library",
+            table = %name,
+            error = %e,
+            "read_table failed; entry left empty"
+        );
+    },
+};
 
 impl LibrarySnapshot {
     /// The picker summaries this read produced.
@@ -58,70 +114,203 @@ impl LibrarySnapshot {
         &self.summaries
     }
 
-    /// Read the library at `root` through `adapter`. Pure with respect to
-    /// app state; safe on any thread.
-    pub fn read(adapter: &dyn LibraryAdapter, root: &Path) -> Result<Self, LibraryError> {
+    /// Read the open library at `root` through `library`, and at the end
+    /// what no commit of it holds yet. Pure with respect to app state; safe
+    /// on any thread.
+    pub fn read(library: &LibraryAccess, root: &Path) -> Result<Self, LibraryError> {
+        Self::read_open(library, root, &REFRESHING)
+    }
+
+    /// [`Self::read`] with the words of `warnings`.
+    pub(crate) fn read_open(
+        library: &LibraryAccess,
+        root: &Path,
+        warnings: &TableWarnings,
+    ) -> Result<Self, LibraryError> {
+        let snapshot = Self::read_with(&|asked| library.ask(asked), root, warnings)?;
+        Ok(Self {
+            commits: library.commit_state(),
+            ..snapshot
+        })
+    }
+
+    /// [`Self::read`] through an `adapter` opened for this read alone, which
+    /// says nothing of the open library's commits.
+    pub fn read_through(adapter: &dyn LibraryAdapter, root: &Path) -> Result<Self, LibraryError> {
+        let ask = |asked: Vec<LibraryQuestion>| Ok(answers(adapter, &asked));
+        Self::read_with(&ask, root, &REFRESHING)
+    }
+
+    fn read_with(
+        ask: &Ask<'_>,
+        root: &Path,
+        warnings: &TableWarnings,
+    ) -> Result<Self, LibraryError> {
+        // Stamp before reading: a write racing the read then costs one
+        // extra refresh on the next poll, never a missed one.
         let stamp = signex_library::DiskStamp::of(root).ok();
-        let names = adapter.list_tables()?;
-        let TableScan {
-            tables,
-            summaries,
-            pricing,
-            alternate_supply,
-            unreadable,
-        } = scan_tables(
-            adapter,
+        let names = match next(&mut ask(vec![LibraryQuestion::Tables])?.into_iter())? {
+            LibraryReply::Tables(names) => names,
+            _ => return Err(unasked()),
+        };
+        let mut asked = table_questions(&names);
+        asked.extend(PRIMITIVE_LISTINGS);
+        asked.push(LibraryQuestion::Classes);
+        let mut answered = ask(asked)?.into_iter();
+        let scan = scan_tables(
             names,
+            &mut answered,
             summarize_row,
-            // To the Messages panel, not only the log: prices silently
-            // missing from the browser look like "never refreshed".
-            |name, e| {
-                crate::diagnostics::log_warning(format!(
-                    "Library {root:?} table {name}: cached prices could not be read ({e}); none are shown.",
-                    root = root.display().to_string()
-                ))
-            },
-            |name, e| {
-                tracing::warn!(
-                    target: "signex::library",
-                    table = %name,
-                    error = %e,
-                    "refresh_components: read_table failed; entry left empty"
-                )
-            },
+            |name, e| (warnings.pricing)(root, name, e),
+            warnings.rows,
         );
         Ok(Self {
             stamp,
-            tables,
-            summaries,
-            pricing,
-            alternate_supply,
-            unreadable_tables: unreadable,
-            symbols: adapter.list_symbols(),
-            symbols_partial: adapter.symbol_listing_is_partial(),
-            footprints: adapter.list_footprints(),
-            sims: adapter.list_sims(),
-            classes: adapter.library_classes(),
+            tables: scan.tables,
+            summaries: scan.summaries,
+            pricing: scan.pricing,
+            alternate_supply: scan.alternate_supply,
+            unreadable_tables: scan.unreadable,
+            primitives: PrimitiveListings::take(&mut answered),
+            classes: match next(&mut answered) {
+                Ok(LibraryReply::Classes(classes)) => classes,
+                _ => Vec::new(),
+            },
+            commits: None,
         })
+    }
+}
+
+/// What [`PrimitiveListings::take`] takes the answers of.
+const PRIMITIVE_LISTINGS: [LibraryQuestion; 3] = [
+    LibraryQuestion::Symbols,
+    LibraryQuestion::Footprints,
+    LibraryQuestion::Sims,
+];
+
+/// The symbols, footprints and sims a library listed, or why it did not.
+pub(super) struct PrimitiveListings {
+    symbols: Result<Vec<PrimitiveSummary>, LibraryError>,
+    symbols_partial: bool,
+    footprints: Result<Vec<PrimitiveSummary>, LibraryError>,
+    sims: Result<Vec<PrimitiveSummary>, LibraryError>,
+}
+
+impl PrimitiveListings {
+    /// Read them alone, off `library`.
+    #[cfg(test)]
+    pub(super) fn read(library: &LibraryAccess) -> Result<Self, LibraryError> {
+        let answered = library.ask(PRIMITIVE_LISTINGS.to_vec())?;
+        Ok(Self::take(&mut answered.into_iter()))
+    }
+
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub(super) fn read_through(adapter: &dyn LibraryAdapter) -> Self {
+        Self::take(&mut answers(adapter, &PRIMITIVE_LISTINGS).into_iter())
+    }
+
+    fn take(answers: &mut impl Iterator<Item = Result<LibraryReply, LibraryError>>) -> Self {
+        let (symbols, symbols_partial) = match next(answers) {
+            Ok(LibraryReply::Symbols { found, partial }) => (Ok(found), partial),
+            Ok(_) => (Err(unasked()), false),
+            Err(e) => (Err(e), false),
+        };
+        let footprints = next(answers).and_then(|reply| match reply {
+            LibraryReply::Footprints(found) => Ok(found),
+            _ => Err(unasked()),
+        });
+        let sims = next(answers).and_then(|reply| match reply {
+            LibraryReply::Sims(found) => Ok(found),
+            _ => Err(unasked()),
+        });
+        Self {
+            symbols,
+            symbols_partial,
+            footprints,
+            sims,
+        }
+    }
+}
+
+impl OpenLibrary {
+    /// Take what `snapshot` read of this library: tables and
+    /// `cached_components` together, so readers see one consistent snapshot
+    /// whichever they query. A failed listing keeps the previous cache and
+    /// warns; blanking it here would render a mounted library as empty (see
+    /// `apply_primitive_listing`).
+    pub(crate) fn fill(&mut self, snapshot: LibrarySnapshot) {
+        self.tables = snapshot.tables;
+        self.dangling.unreadable_tables = snapshot.unreadable_tables;
+        self.dangling.tables_not_listed = false;
+        self.pricing = snapshot.pricing;
+        self.alternate_supply = snapshot.alternate_supply;
+        self.cached_components = snapshot.summaries;
+        self.cached_classes = snapshot.classes;
+        self.observed_stamp = snapshot.stamp;
+        self.own_edit_stamp = None;
+        self.fill_primitives(snapshot.primitives);
+    }
+
+    /// Refresh the cached `(symbols, footprints, sims)` summary lists alone.
+    pub(super) fn fill_primitives(&mut self, listed: PrimitiveListings) {
+        let name = &self.display_name;
+        let ok = [
+            apply_primitive_listing(&mut self.cached_symbols, listed.symbols, name, "symbols"),
+            apply_primitive_listing(
+                &mut self.cached_footprints,
+                listed.footprints,
+                name,
+                "footprints",
+            ),
+            apply_primitive_listing(&mut self.cached_sims, listed.sims, name, "sims"),
+        ];
+        self.dangling.listings_complete = listings_complete(ok, listed.symbols_partial);
+    }
+
+    /// Fill the caches from `adapter`, for a test of the caches alone. A
+    /// table listing that fails is handed back and marks them not listed.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub fn reload_tables(&mut self, adapter: &dyn LibraryAdapter) -> Result<(), LibraryError> {
+        let ask = |asked: Vec<LibraryQuestion>| Ok(answers(adapter, &asked));
+        match LibrarySnapshot::read_with(&ask, &self.root, &OPENING) {
+            Ok(snapshot) => {
+                self.fill(snapshot);
+                Ok(())
+            }
+            Err(e) => {
+                self.dangling.tables_not_listed = true;
+                Err(e)
+            }
+        }
+    }
+
+    /// [`Self::fill_primitives`] from `adapter`, for a test of the caches
+    /// alone.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub fn reload_primitives(&mut self, adapter: &dyn LibraryAdapter) {
+        self.fill_primitives(PrimitiveListings::read_through(adapter));
     }
 }
 
 impl LibraryState {
     /// Refresh the cached table contents for a library — re-reads every
-    /// TSV via the mounted adapter's `list_tables` + `read_table`, on the
-    /// calling thread.
+    /// table of the open library, on the calling thread.
     ///
     /// For callers that need the caches current before they return. An
     /// `update` handler should use [`Self::begin_refresh`] instead.
     ///
     /// Returns `LibraryError::NotFound` when the library at `root`
-    /// isn't mounted, otherwise the underlying adapter error. The
+    /// isn't mounted, otherwise the library's error. The
     /// cached `Vec<ComponentSummary>` is rebuilt alongside `tables`
     /// so the picker (summary tier) and the panel grid (row tier)
     /// stay coherent.
-    pub fn refresh_components(&mut self, root: &Path) -> Result<(), LibraryError> {
-        let adapter = self.adapter_at(root)?;
-        let snapshot = match LibrarySnapshot::read(adapter, root) {
+    pub(crate) fn refresh_components_as(
+        &mut self,
+        root: &Path,
+        asker: &LibraryAsker<'_>,
+    ) -> Result<(), LibraryError> {
+        let access = self.access_to(root, asker)?;
+        let snapshot = match LibrarySnapshot::read(&access, root) {
             Ok(snapshot) => snapshot,
             Err(e) => {
                 self.mark_tables_not_listed(root);
@@ -133,8 +322,26 @@ impl LibraryState {
         Ok(())
     }
 
+    /// [`Self::refresh_components_as`] for a test with no app around it.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub fn refresh_components(&mut self, root: &Path) -> Result<(), LibraryError> {
+        as_person(|person| self.refresh_components_as(root, person))
+    }
+
+    /// Refresh the symbol, footprint and sim listings of the library at
+    /// `root` alone, on the calling thread (tests only).
+    #[cfg(test)]
+    pub(crate) fn refresh_primitives(&mut self, root: &Path, asker: &LibraryAsker<'_>) {
+        let listed = self
+            .access_to(root, asker)
+            .and_then(|library| PrimitiveListings::read(&library));
+        if let (Ok(listed), Some(lib)) = (listed, self.library_at_mut(root)) {
+            lib.fill_primitives(listed);
+        }
+    }
+
     /// Start an off-thread refresh of the library at `root`: records a new
-    /// generation and hands back the adapter to read through. The caller
+    /// generation and hands back the access to read through. The caller
     /// runs [`LibrarySnapshot::read`] on the blocking pool and sends the
     /// result to [`Self::finish_refresh`].
     ///
@@ -142,19 +349,13 @@ impl LibraryState {
     /// or the last one still in flight after a synchronous refresh
     /// superseded it), so a request that a newer one supersedes still gets
     /// its follow-up run.
-    pub fn begin_refresh(
+    pub(crate) fn begin_refresh_as(
         &mut self,
         root: &Path,
         follow_up: RefreshFollowUp,
+        asker: &LibraryAsker<'_>,
     ) -> Result<RefreshStart, LibraryError> {
-        let library_id = self
-            .library_at(root)
-            .map(|lib| lib.library_id)
-            .ok_or_else(|| LibraryError::NotFound(root.display().to_string()))?;
-        let adapter = self
-            .set
-            .get_shared(library_id)
-            .ok_or_else(|| LibraryError::NotFound(root.display().to_string()))?;
+        let access = self.access_to(root, asker)?;
         if follow_up != RefreshFollowUp::Nothing {
             self.pending_follow_ups
                 .entry(root.to_path_buf())
@@ -164,10 +365,17 @@ impl LibraryState {
         let generation = self.next_refresh_generation(root);
         self.refresh_in_flight
             .insert(generation, root.to_path_buf());
-        Ok(RefreshStart {
-            generation,
-            adapter,
-        })
+        Ok(RefreshStart { generation, access })
+    }
+
+    /// [`Self::begin_refresh_as`] for a test with no app around it.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub fn begin_refresh(
+        &mut self,
+        root: &Path,
+        follow_up: RefreshFollowUp,
+    ) -> Result<RefreshStart, LibraryError> {
+        as_person(|person| self.begin_refresh_as(root, follow_up, person))
     }
 
     /// An off-thread refresh of `root` has been started and has not
@@ -259,10 +467,27 @@ impl LibraryState {
         }
     }
 
-    fn adapter_at(&self, root: &Path) -> Result<&dyn LibraryAdapter, LibraryError> {
-        let not_found = || LibraryError::NotFound(root.display().to_string());
-        let library_id = self.library_at(root).ok_or_else(not_found)?.library_id;
-        self.set.get(library_id).ok_or_else(not_found)
+    /// The access of `asker` to the open library at `root`.
+    pub(crate) fn access_to(
+        &self,
+        root: &Path,
+        asker: &LibraryAsker<'_>,
+    ) -> Result<LibraryAccess, LibraryError> {
+        self.library_at(root)
+            .and_then(|lib| self.mounts.access(lib.library_id, asker))
+            .ok_or_else(|| LibraryError::NotFound(root.display().to_string()))
+    }
+
+    /// The access of `asker` to write the open library at `root`, admitted
+    /// with `claim` where there is one. `None` when none is open there.
+    pub(crate) fn access_to_write(
+        &self,
+        root: &Path,
+        asker: &LibraryAsker<'_>,
+        claim: Option<&SaveClaim>,
+    ) -> Option<LibraryAccess> {
+        let library_id = self.library_at(root)?.library_id;
+        self.mounts.access_to_write(library_id, asker, claim)
     }
 
     fn next_refresh_generation(&mut self, root: &Path) -> u64 {
@@ -283,39 +508,15 @@ impl LibraryState {
         self.touch_data();
         self.clock = chrono::Utc::now();
         if let Some(lib) = self.library_at_mut(root) {
-            lib.tables = snapshot.tables;
-            lib.dangling.unreadable_tables = snapshot.unreadable_tables;
-            lib.dangling.tables_not_listed = false;
-            lib.pricing = snapshot.pricing;
-            lib.alternate_supply = snapshot.alternate_supply;
-            lib.cached_components = snapshot.summaries;
-            lib.cached_classes = snapshot.classes;
-            lib.observed_stamp = snapshot.stamp;
-            lib.own_edit_stamp = None;
-            // A failed listing keeps the previous cache and warns —
-            // blanking it here would render a mounted library as
-            // empty. See `apply_primitive_listing`.
-            let name = lib.display_name.clone();
-            let ok = [
-                apply_primitive_listing(
-                    &mut lib.cached_symbols,
-                    snapshot.symbols,
-                    &name,
-                    "symbols",
-                ),
-                apply_primitive_listing(
-                    &mut lib.cached_footprints,
-                    snapshot.footprints,
-                    &name,
-                    "footprints",
-                ),
-                apply_primitive_listing(&mut lib.cached_sims, snapshot.sims, &name, "sims"),
-            ];
-            lib.dangling.listings_complete = listings_complete(ok, snapshot.symbols_partial);
+            let commits = snapshot.commits.clone();
+            lib.fill(snapshot);
             let library_id = lib.library_id;
             // The re-read listing follows a save or an external edit: the
             // row thumbnails of this library are read again (#2631).
             self.components_panel.thumbs.mark_library_stale(library_id);
+            if let Some(commits) = commits {
+                self.mounts.note_commits(library_id, commits);
+            }
         }
         self.sweep_dangling_refs();
         // The library's symbols may have changed on disk.

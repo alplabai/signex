@@ -240,11 +240,8 @@ impl Signex {
     ) {
         self.forget_dirty_editors_of(library_path, rows);
         for address in self.clean_editors_of(library_path, rows) {
-            self.library.reload_editor_blocking(
-                &mut self.document_state.row_drafts,
-                &address,
-                true,
-            );
+            let (library, drafts, asker) = library_parts(self);
+            library.reload_editor_blocking(drafts, &asker, &address, true);
         }
     }
 
@@ -270,8 +267,8 @@ impl Signex {
         rows: &[RowId],
     ) {
         for address in self.dirty_editors_of(library_path, rows) {
-            self.library
-                .rebase_editor_blocking(&mut self.document_state.row_drafts, &address);
+            let (library, drafts, asker) = library_parts(self);
+            library.rebase_editor_blocking(drafts, &asker, &address);
         }
     }
 
@@ -509,12 +506,8 @@ fn handle_select_preview_tab(
         return Task::none();
     };
     state.gui.active_tab = tab;
-    crate::library::preview_reads::tab_resolve_task(
-        &mut app.library,
-        &app.document_state.row_drafts,
-        address,
-        tab,
-    )
+    let (library, drafts, asker) = library_parts(app);
+    crate::library::preview_reads::tab_resolve_task(library, drafts, &asker, address, tab)
 }
 
 fn show_first_unparsed_field(app: &mut Signex, address: &EditorAddress) -> Task<Message> {
@@ -785,9 +778,11 @@ fn reload_editor_from_server(
     address: &EditorAddress,
     require_clean: bool,
 ) -> Task<Message> {
+    let (library, drafts, asker) = library_parts(app);
     let task = crate::library::preview_reads::reload_task(
-        &mut app.library,
-        &app.document_state.row_drafts,
+        library,
+        drafts,
+        &asker,
         address,
         require_clean,
         true,
@@ -804,15 +799,12 @@ fn refresh_clean_editors(
 ) -> Task<Message> {
     app.forget_dirty_editors_of(library_path, rows);
     let clean = app.clean_editors_of(library_path, rows);
+    let (library, drafts, asker) = library_parts(app);
     let tasks: Vec<_> = clean
         .iter()
         .map(|address| {
             crate::library::preview_reads::reload_task(
-                &mut app.library,
-                &app.document_state.row_drafts,
-                address,
-                true,
-                false,
+                library, drafts, &asker, address, true, false,
             )
         })
         .collect();
@@ -826,15 +818,10 @@ fn rebase_dirty_editors(
     rows: &[RowId],
 ) -> Task<Message> {
     let dirty = app.dirty_editors_of(library_path, rows);
+    let (library, drafts, asker) = library_parts(app);
     let tasks: Vec<_> = dirty
         .iter()
-        .map(|address| {
-            crate::library::preview_reads::rebase_task(
-                &mut app.library,
-                &app.document_state.row_drafts,
-                address,
-            )
-        })
+        .map(|address| crate::library::preview_reads::rebase_task(library, drafts, &asker, address))
         .collect();
     app.sync_diagnostics_panel_ctx();
     Task::batch(tasks)

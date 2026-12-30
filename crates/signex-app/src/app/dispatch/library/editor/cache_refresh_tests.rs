@@ -33,7 +33,9 @@ fn app_with_cached_library_over(
     // Bootstrap mounted the bundled stock library; these tests address
     // `open_libraries.first()`, so start from an empty set.
     app.library.open_libraries.clear();
-    app.library.set.mount(adapter).expect("mount stub adapter");
+    app.library
+        .mount_stub(&root, adapter)
+        .expect("mount stub adapter");
     app.library.open_libraries.push(OpenLibrary {
         root: root.clone(),
         display_name: "FailingLib".into(),
@@ -200,7 +202,9 @@ fn a_post_save_refresh_for_a_library_closed_before_it_lands_is_dropped() {
     app.library.writes = Default::default();
     app.library.close_library(&root);
     let (adapter, _symbols) = ScriptedSymbolsAdapter::new(library_id);
-    app.library.set.mount(Box::new(adapter)).expect("remount");
+    app.library
+        .mount_stub(&root, Box::new(adapter))
+        .expect("remount");
     app.library.open_libraries.push(OpenLibrary {
         root,
         display_name: "Remounted".into(),

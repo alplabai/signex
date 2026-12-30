@@ -37,6 +37,7 @@ fn existing_row(change: &LibraryChange) -> Option<RowAt> {
         | LibraryChange::DeleteTable(_)
         | LibraryChange::SaveSymbol(_)
         | LibraryChange::SaveSim(_)
+        | LibraryChange::StorePictures(_)
         | LibraryChange::ReplaceFile { .. }
         | LibraryChange::Cascade(_)
         | LibraryChange::CommitFile(_)
@@ -69,6 +70,10 @@ fn apply(
         LibraryChange::DeleteTable(table) => library.delete_empty_table(&table, message)?,
         LibraryChange::SaveSymbol(symbol) => library.save_symbol(*symbol, message)?,
         LibraryChange::SaveSim(sim) => library.save_sim(*sim, message)?,
+        LibraryChange::StorePictures(pictures) => {
+            let outcome = library.store_pictures(&pictures, message)?;
+            return Ok(LibraryWritten::Committed(outcome));
+        }
         LibraryChange::ReplaceFile { path, read, bytes } => {
             let file = file_in(library, &path)?;
             return replace_file(library, &file, read, bytes, message);
