@@ -243,7 +243,7 @@ impl RecoveryCopies for BoardKind {
         app.is_dirty_pcb(path)
     }
 
-    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
-        app.autosave_pcb_snapshot_task(dir, path)
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.autosave_pcb_snapshot_task(path)
     }
 }

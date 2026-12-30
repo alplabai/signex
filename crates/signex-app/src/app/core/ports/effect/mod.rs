@@ -19,8 +19,8 @@ use signex_io::{
     JournalRead, JournalReadOutcome, JournalReader, JournalSink, ListOutcome, Made,
     OperationOutcome, OutputsCleared, PackageWrite, PackageWritten, PersonalItem,
     PersonalReadOutcome, PersonalStore, PersonalWrite, PickedFileReader, PickedFileWrite,
-    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply,
-    RetargetEntry, StoreKey, StoreRoots, Unsupported, WriteOutcome,
+    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RecoveryStore, RemoveEntry,
+    Reply, RetargetEntry, StoreKey, StoreRoots, Unsupported, WriteOutcome,
 };
 use signex_library::ports::{
     ConversionEnd, ConverterFailure, ConverterRun, CredentialChange, CredentialOutcome,
@@ -40,9 +40,11 @@ use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_ref
 use crate::app::core::project_id::ProjectId;
 
 mod performer;
+mod recovery;
 mod tool_ports;
 
 pub(crate) use performer::{NotPerformed, Performer};
+pub(crate) use recovery::{RecoveryOutcome, RecoveryRequest, RenamedFolder};
 use tool_ports::ToolPorts;
 
 /// How long a document save may go unanswered before the runner posts
@@ -118,6 +120,8 @@ pub(crate) enum Effect {
     ReadPersonal(PersonalItem),
     /// Write one of a person's own records (ADR-0006 N11).
     WritePersonal(PersonalWrite),
+    /// Ask one thing of the store of recovery copies.
+    KeepRecovery(RecoveryRequest),
     /// Open, close, read, write or lock one library.
     UseLibrary(LibraryRequest),
     /// Refresh a library's prices, or use the person's account with a
@@ -193,6 +197,8 @@ pub(crate) enum EffectResult {
     PersonalRead(PersonalReadOutcome),
     /// A personal record's write outcome.
     PersonalWritten(WriteOutcome),
+    /// What the store of recovery copies answered.
+    RecoveryAnswered(RecoveryOutcome),
     /// What a library request answered.
     LibraryAnswered(LibraryOutcome),
     /// What a distributor request answered.
@@ -217,6 +223,7 @@ pub enum RequiredPort {
     JournalSink,
     JournalReader,
     PersonalStore,
+    RecoveryStore,
 }
 
 /// A configurator left out a required port: the shell refuses to start.
@@ -231,6 +238,7 @@ impl fmt::Display for MissingPort {
             RequiredPort::JournalSink => "JournalSink",
             RequiredPort::JournalReader => "JournalReader",
             RequiredPort::PersonalStore => "PersonalStore",
+            RequiredPort::RecoveryStore => "RecoveryStore",
         };
         write!(f, "the required port {port} is not installed")
     }
@@ -249,6 +257,7 @@ pub struct PortSet {
     journal_sink: Option<Box<dyn JournalSink>>,
     journal_reader: Option<Box<dyn JournalReader>>,
     personal_store: Option<Box<dyn PersonalStore>>,
+    recovery_store: Option<Box<dyn RecoveryStore>>,
     version_history: Option<Box<dyn VersionHistory>>,
     version_recorder: Option<Box<dyn VersionRecorder>>,
     tools: ToolPorts,
@@ -388,6 +397,7 @@ pub(crate) struct InstalledPorts {
     journal_sink: Box<dyn JournalSink>,
     journal_reader: Box<dyn JournalReader>,
     personal_store: Box<dyn PersonalStore>,
+    recovery_store: Box<dyn RecoveryStore>,
     version_history: Option<Box<dyn VersionHistory>>,
     /// Behind a lock so a host made headless loses it for good, a worker's
     /// clone of these ports included.
@@ -408,6 +418,7 @@ impl InstalledPorts {
             journal_sink,
             journal_reader,
             personal_store,
+            recovery_store,
             version_history,
             version_recorder,
             tools,
@@ -418,6 +429,7 @@ impl InstalledPorts {
             journal_sink: journal_sink.ok_or(MissingPort(RequiredPort::JournalSink))?,
             journal_reader: journal_reader.ok_or(MissingPort(RequiredPort::JournalReader))?,
             personal_store: personal_store.ok_or(MissingPort(RequiredPort::PersonalStore))?,
+            recovery_store: recovery_store.ok_or(MissingPort(RequiredPort::RecoveryStore))?,
             artifact_sink,
             picked_files,
             version_history,
@@ -491,6 +503,7 @@ impl Effect {
     pub(crate) const fn needs(&self) -> Capability {
         match *self {
             Self::UseLibrary(ref request) if !request.writes() => Capability::Read,
+            Self::KeepRecovery(ref request) => request.needs(),
             Self::UseLibrary(_)
             | Self::AskDistributor(_)
             | Self::ChangeCredential(_)
@@ -550,6 +563,7 @@ impl Effect {
             Self::AppendJournal(_) => &[Purpose::JournalAppend],
             Self::ReadJournal(_) => &[Purpose::JournalRead],
             Self::ReadPersonal(_) | Self::WritePersonal(_) => &[Purpose::PersonalRecord],
+            Self::KeepRecovery(_) => &[Purpose::RecoveryCopy],
             Self::WritePickedFile(_) => &[Purpose::PickedFile],
             Self::WritePickedFolder(_) => &[Purpose::PickedFolder],
             Self::ReadPickedFile(_) => &[Purpose::PickedRead],
@@ -633,6 +647,7 @@ impl Effect {
             Self::ReadJournal(read) => vec![&read.project],
             Self::ReadPersonal(at) => vec![&at.item],
             Self::WritePersonal(write) => vec![&write.at.item],
+            Self::KeepRecovery(request) => request.keys(),
             Self::TakeBack(made) => vec![made.key()],
             Self::RetargetEntry(retarget) => retarget.keys(),
             Self::RemoveEntry(removal) => removal.keys(),
@@ -852,6 +867,7 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             let reply = reply.map(EffectResult::PersonalWritten);
             ports.personal_store.write(scope, write, reply);
         }
+        Effect::KeepRecovery(request) => request.perform(&*ports.recovery_store, scope, reply),
         Effect::UseLibrary(request) => ports.tools.use_library(scope, request, reply),
         Effect::AskDistributor(request) => ports.tools.ask_distributor(scope, request, reply),
         Effect::ChangeCredential(change) => ports.tools.change_credential(scope, change, reply),
@@ -887,6 +903,8 @@ fn bind_reply(
     reply.map(move |outcome| EffectResult::RootBound(BindCompletion::of(holder, root, outcome)))
 }
 
+#[cfg(test)]
+pub(crate) mod recovery_tests;
 // `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
 #[cfg(test)]
 pub(crate) mod tests;

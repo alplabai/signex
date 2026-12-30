@@ -15,7 +15,6 @@ use std::path::Path;
 
 use iced::Task;
 
-use super::autosave::write_task;
 use crate::app::{FootprintDocument, Message, Signex, SymbolDocument};
 use crate::autosave::DocStamp;
 
@@ -37,10 +36,9 @@ impl Signex {
 
     pub(in crate::app) fn autosave_primitive_snapshot_task(
         &mut self,
-        dir: &Path,
         path: &Path,
     ) -> Option<Task<Message>> {
-        autosave_primitive_snapshot_task(self, dir, path)
+        autosave_primitive_snapshot_task(self, path)
     }
 
     /// Restore a symbol copy into the open editor as unsaved edits. The
@@ -104,11 +102,7 @@ fn primitive_autosave_bytes(app: &Signex, path: &Path) -> Option<Result<Vec<u8>,
     )
 }
 
-fn autosave_primitive_snapshot_task(
-    app: &mut Signex,
-    dir: &Path,
-    path: &Path,
-) -> Option<Task<Message>> {
+fn autosave_primitive_snapshot_task(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
     // A file that opened repaired gets no recovery copy: only the
     // person's Save writes its repair (#3129).
     if app.repaired_symbol_write_refusal(path).is_some() {
@@ -126,16 +120,7 @@ fn autosave_primitive_snapshot_task(
     if !app.document_state.autosave.needs_write(path, stamp) {
         return None;
     }
-    let superseded = app.document_state.autosave.begin(path);
-    let guard = app.document_state.autosave.track_job();
-    Some(write_task(
-        dir.to_path_buf(),
-        path.to_path_buf(),
-        stamp,
-        bytes,
-        superseded,
-        guard,
-    ))
+    app.autosave_write_task(path, stamp, bytes)
 }
 
 fn restore_symbol_copy(app: &mut Signex, path: &Path, file: signex_library::SymbolFile) -> bool {

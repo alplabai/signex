@@ -21,7 +21,7 @@ use signex_app::config_root::{
     ConfigRootOverrideError, config_root, default_config_root, set_config_root_override,
 };
 use signex_app::configure::native::{
-    credential_vault, distributors, native_project_lease, project_key,
+    credential_vault, distributors, headless_ports, native_project_lease, project_key,
 };
 use signex_app::io_ports::Opener;
 use signex_app::menu_bar::MenuMessage;
@@ -82,6 +82,11 @@ fn an_override_is_refused_after_the_first_config_read() {
 }
 
 #[test]
+fn an_override_is_taken_after_a_headless_runs_ports_are_built() {
+    run_probe("ports_first");
+}
+
+#[test]
 fn probe() {
     let Ok(scenario) = std::env::var(PROBE_ENV) else {
         return;
@@ -89,6 +94,7 @@ fn probe() {
     match scenario.as_str() {
         "untouched" => untouched(),
         "late" => late(),
+        "ports_first" => ports_first(),
         other => panic!("unknown scenario {other}"),
     }
 }
@@ -327,6 +333,14 @@ fn late() {
         Err(ConfigRootOverrideError::AfterFirstRead)
     );
     assert_eq!(config_root(), default_config_root(), "no override took");
+}
+
+/// Building the ports reads no config path, so the root may still be named.
+fn ports_first() {
+    let _ports = headless_ports();
+    let root = tempfile::tempdir().expect("override root");
+    assert_eq!(set_config_root_override(root.path().to_path_buf()), Ok(()));
+    assert_eq!(config_root().as_deref(), Some(root.path()));
 }
 
 /// Every config file a run would read or write, so a leak shows as a change.

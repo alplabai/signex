@@ -96,21 +96,16 @@ fn boot_window_with(
     ports: Option<Arc<InstalledPorts>>,
 ) -> (WindowApp, Task<Message>) {
     let (mut app, task) = match (bench, input_bench) {
-        (Some(config), _) => Signex::boot_pan_zoom_bench(config.clone()),
+        (Some(config), _) => Signex::boot_pan_zoom_bench(config.clone(), ports),
         #[cfg(feature = "input-bench")]
-        (None, Some(config)) => Signex::boot_input_bench(config.clone(), startup_paths),
+        (None, Some(config)) => Signex::boot_input_bench(config.clone(), startup_paths, ports),
         #[cfg(not(feature = "input-bench"))]
         (None, Some(never)) => match *never {},
-        (None, None) => Signex::boot_boxed(startup_paths),
+        (None, None) => Signex::boot_boxed(startup_paths, ports),
     };
     app.set_branding(branding);
     app.install_extensions(extensions);
     app.set_schematic_gpu_switch(schematic_gpu_switch);
-    // Before the boot task runs, so the first project open binds its root.
-    if let Some(ports) = &ports {
-        app.library.mounts.hold_ports(ports);
-    }
-    app.effect_ports = ports;
     // Logs and written files name this launch's product too.
     signex_i18n::I18n::install_off_screen(app.off_screen_i18n());
     (WindowApp(app), task)

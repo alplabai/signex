@@ -13,6 +13,7 @@ use signex_types::object_id::IdSource;
 use signex_types::schematic::{
     BlanketPour, DirectiveDisplay, NetRules, Point, SchDirective, SchematicSheet,
 };
+use signex_types::theme::Color;
 use uuid::Uuid;
 
 use super::drawing::erc_rule_ids;
@@ -135,7 +136,7 @@ impl DocumentState {
         })
     }
 
-    /// `place_diff_pair at=x,y [document=..]`.
+    /// `place_diff_pair at=x,y [color=#rrggbb] [document=..]`.
     pub(super) fn plan_place_diff_pair(
         &self,
         call: &CommandCall,
@@ -144,14 +145,18 @@ impl DocumentState {
         plan_on_edit_sheet(self, call, operands, |sheet| {
             let at = self.grid_point(call, operands, "at")?;
             let id = (&call.ids).next_id();
-            Ok(placed(sheet, diff_pair_directive(id, at)))
+            let mut directive = diff_pair_directive(id, at);
+            if let SchDirective::DiffPair { color, .. } = &mut directive {
+                *color = own_color(operands);
+            }
+            Ok(placed(sheet, directive))
         })
     }
 
     /// `place_parameter_set at=x,y [class=..] [diff_pair_class=..] [width=..]
     /// [clearance=..] [via_diameter=..] [via_hole=..] [current=..]
-    /// [document=..]` (#1489): a Net Parameters flag on the wire under `at`;
-    /// refused off a wire. Lengths are mm, `current` is A.
+    /// [color=#rrggbb] [document=..]` (#1489): a Net Parameters flag on the
+    /// wire under `at`; refused off a wire. Lengths are mm, `current` is A.
     pub(super) fn plan_place_parameter_set(
         &self,
         call: &CommandCall,
@@ -164,9 +169,11 @@ impl DocumentState {
                 net_class,
                 diff_pair_class,
                 rules,
+                color,
                 ..
             } = &mut directive
             {
+                *color = own_color(operands);
                 *net_class = optional_text(operands, "class");
                 *diff_pair_class = optional_text(operands, "diff_pair_class");
                 rules.width_mm = number(operands, "width")?;
@@ -297,6 +304,16 @@ fn optional_text(operands: &OperandValues, name: &str) -> Option<String> {
         Some(OperandValue::Text(value)) if !value.trim().is_empty() => {
             Some(value.trim().to_string())
         }
+        _ => None,
+    }
+}
+
+/// The directive's own flag colour from `color` (#4405), opaque as the
+/// Properties colour field sets it; `None` (the theme's directive colour)
+/// when absent.
+fn own_color(operands: &OperandValues) -> Option<Color> {
+    match operands.get("color") {
+        Some(OperandValue::Color(r, g, b)) => Some(Color::new(*r, *g, *b, 255)),
         _ => None,
     }
 }
