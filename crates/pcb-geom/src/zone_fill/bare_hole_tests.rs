@@ -55,6 +55,18 @@ fn a_pour_clears_a_bare_unplated_hole_by_its_clearance_on_every_layer() {
     }
 }
 
+/// A mounting hole on the pour's own net (a GND hole under a GND pour) is
+/// still cleared: a hole is no copper for the pour to join.
+#[test]
+fn a_bare_hole_of_the_pours_net_is_still_cleared() {
+    for layer in ["TopCopper", "BottomCopper"] {
+        let board = board(layer, PadType::NpThru, &[], 1);
+        assert!(!copper_at(&board, 5.0, 5.0), "{layer}: over the hole");
+        assert!(!copper_at(&board, 5.65, 5.0), "{layer}: in the clearance");
+        assert!(copper_at(&board, 5.8, 5.0), "{layer}: past the clearance");
+    }
+}
+
 /// The part's own side still clears the bare hole's pad, wider than its
 /// drill: a 2 mm pad (1.2 mm with its clearance) over a 1 mm drill (0.7
 /// mm), so 1.1 mm out is bare on top and copper below.

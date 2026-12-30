@@ -427,3 +427,24 @@ fn a_joined_track_keeps_its_own_nets_and_layers_edge_clearance() {
     assert!(!gloss_with(&boxed, &both(), clearance, &edge(1, bottom)).is_empty());
     assert!(!gloss_with(&boxed, &both(), clearance, &edge(2, top)).is_empty());
 }
+
+/// #4416 review: an older oval drill with no exact slot runs along its
+/// 3 x 1 mm pad, as the drill file, the fill and the DRC cut it, not a
+/// disc of its 1 mm width.
+#[test]
+fn a_bare_oval_drill_with_no_slot_cuts_along_its_pad() {
+    let mut part = pad_part(60, (2.5, 2.5), 1.0, 0);
+    let hole = &mut part.pads[0];
+    hole.pad_type = PadType::NpThru;
+    hole.layers.clear();
+    hole.size = Point::new(3.0, 1.0);
+    hole.drill = Some(DrillDef {
+        diameter: 1.0,
+        shape: "oval".into(),
+        slot: None,
+    });
+    let cut = drill_cut(&part, &part.pads[0]).expect("a drill");
+    assert!(matches!(cut, Shape::Capsule { .. }), "{cut:?}");
+    let drawn = crate::drill_slot::pad_hole_shape(&part, &part.pads[0]);
+    assert_eq!(Some(cut), drawn.expect("a hole"));
+}
