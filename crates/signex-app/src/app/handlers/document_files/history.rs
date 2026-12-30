@@ -14,7 +14,7 @@ use crate::app::restore_job::{
     EditStamp, RestoreFailure, RestoreJob, RestoreJobDocument, RestoreKind, RestoredFile, Revision,
 };
 use crate::app::state::ReloadInput;
-use crate::app::state::document_kinds::document_kind_shown;
+use crate::app::state::document_kinds::{ReadAs, document_kind_shown};
 use crate::library::server_gate::ServerFeature;
 
 #[cfg(any(test, feature = "__internal_tests"))]
@@ -158,6 +158,11 @@ impl Signex {
             ));
             return Task::none();
         }
+        // Picked here: the worker cannot reach the kinds.
+        let Some(kind) = ReadAs::of(kind) else {
+            self.report_restore_failure(format!("{} was not restored", file_label(&full_path)));
+            return Task::none();
+        };
         let revision = Revision {
             project_root,
             rel_path,
@@ -191,7 +196,7 @@ impl Signex {
         let Some(tab) = self.document_state.tabs.get(idx) else {
             return;
         };
-        let Some(kind) = restore_kind_of(&tab.kind) else {
+        let Some(kind) = restore_kind_of(&tab.kind).and_then(ReadAs::of) else {
             log_project_restore_unsupported(&tab.path);
             return;
         };
@@ -520,7 +525,7 @@ fn start_restore(app: &mut Signex, revision: Revision) -> Task<Message> {
     if app.document_state.pending_restores.contains(&path) {
         return still_running(&path);
     }
-    let route = match restore_store::admit_restore(app, &path, revision.kind) {
+    let route = match restore_store::admit_restore(app, &path, revision.kind.restore_kind()) {
         Ok(route) => route,
         Err(refused) => {
             restore_store::report_refused(app, &refused);
