@@ -321,3 +321,34 @@ fn a_blanket_look_is_one_step_each_and_survives_a_save() {
     assert_eq!(kept.color(), Some(teal()));
     assert_eq!(kept.region_fill(), Some(teal()));
 }
+
+/// #4423 review: picking Dashed, the style an unset blanket draws, stores
+/// none, so a sheet set to Solid and back saves under its older token.
+#[test]
+fn picking_dashed_again_returns_the_blanket_to_the_older_token() {
+    use signex_types::format::snxsch_token;
+    use signex_types::net_class::NetLineStyle;
+    let (mut app, path, recorder) = app_on(sheet_with_blanket());
+    let solid = DirectivePanelMsg::LineStylePicked(BLANKET, NetLineStyle::Solid);
+    send(&mut app, solid);
+    assert_eq!(
+        directive(&app, &path, BLANKET).region_line_style(),
+        NetLineStyle::Solid
+    );
+    let dashed = DirectivePanelMsg::LineStylePicked(BLANKET, NetLineStyle::Dashed);
+    send(&mut app, dashed);
+    let SchDirective::Blanket { line_style, .. } = directive(&app, &path, BLANKET) else {
+        panic!("still a blanket");
+    };
+    assert_eq!(line_style, None, "Dashed is stored as unset");
+
+    let task = app.update(Message::File(FileMsg::Save));
+    for message in run(task) {
+        let _ = app.update(message);
+    }
+    let written = recorder.0.lock().unwrap().last().cloned();
+    let written = written.expect("Save wrote the sheet");
+    let older = snxsch_token(&sheet_with_blanket());
+    let header = format!("format = \"{older}\"");
+    assert!(written.starts_with(&header), "{written}");
+}

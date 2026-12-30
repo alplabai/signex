@@ -309,24 +309,55 @@ fn a_gerber_outputs_settings_round_trip_and_default_to_the_writers_own() {
     ));
 }
 
-/// #4426: the legend clip is off unless the output says so, is written only
-/// while on, and round-trips.
+/// #4426: the legend clip and its clearance are the board's unless the
+/// output sets them, are written only while set, and round-trip.
 #[test]
-fn the_legend_clip_is_off_by_default_and_written_only_while_on() {
+fn the_legend_clip_is_the_boards_unless_set_and_written_only_while_set() {
     let mut job = sample();
     let mut gerber = JobOutput::new("Gerber", OutputKind::Gerber);
-    assert!(!gerber.gerber_settings().clip_legend);
+    assert_eq!(gerber.gerber_settings().clip_legend, None);
+    assert_eq!(gerber.gerber_settings().legend_clearance_nm, None);
     job.outputs.push(gerber.clone());
-    let off = encode_output_job(&job).unwrap();
-    assert!(!off.contains("gerber_clip_legend"), "{off}");
+    let unset = encode_output_job(&job).unwrap();
+    assert!(!unset.contains("gerber_clip_legend"), "{unset}");
+    assert!(!unset.contains("gerber_legend_clearance"), "{unset}");
 
-    gerber.gerber_clip_legend = Some(true);
-    job.outputs[4] = gerber;
-    let on = encode_output_job(&job).unwrap();
-    assert!(on.contains("gerber_clip_legend = true"), "{on}");
-    let back = parse_output_job(&on).unwrap();
-    assert_eq!(back, job);
-    assert!(back.outputs[4].gerber_settings().clip_legend);
-    let plan = back.plan("demo", Some("Gerber")).unwrap();
-    assert!(plan.outputs[0].gerber.clip_legend);
+    for clip in [true, false] {
+        gerber.gerber_clip_legend = Some(clip);
+        gerber.gerber_legend_clearance = Some(50_000);
+        job.outputs[4] = gerber.clone();
+        let set = encode_output_job(&job).unwrap();
+        assert!(
+            set.contains(&format!("gerber_clip_legend = {clip}")),
+            "{set}"
+        );
+        assert!(set.contains("gerber_legend_clearance = 50000"), "{set}");
+        let back = parse_output_job(&set).unwrap();
+        assert_eq!(back, job);
+        let plan = back.plan("demo", Some("Gerber")).unwrap();
+        assert_eq!(plan.outputs[0].gerber.clip_legend, Some(clip));
+        assert_eq!(plan.outputs[0].gerber.legend_clearance_nm, Some(50_000));
+    }
+}
+
+/// #4426: a job's own legend clearance outside 0 to 10 mm is a fault.
+#[test]
+fn a_legend_clearance_out_of_range_is_a_fault() {
+    let mut job = sample();
+    let mut gerber = JobOutput::new("Gerber", OutputKind::Gerber);
+    for (nm, fault) in [
+        (0, false),
+        (10_000_000, false),
+        (-1, true),
+        (10_000_001, true),
+    ] {
+        gerber.gerber_legend_clearance = Some(nm);
+        job.outputs.retain(|o| o.name != "Gerber");
+        job.outputs.push(gerber.clone());
+        assert_eq!(
+            matches!(job.fault(), Some(OutputJobFault::BadLegendClearance { .. })),
+            fault,
+            "{nm}"
+        );
+    }
 }

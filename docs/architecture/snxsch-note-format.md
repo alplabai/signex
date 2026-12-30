@@ -95,7 +95,10 @@ the paper, truncated.
 | Shadow | `fade(85, shade(fill, black, 0.2), paper)` | as the fold's line |
 
 The shadow is drawn at 125 of 255 opacity; a page has no opacity, so the SVG
-and the PDF print it already mixed into the paper.
+and the PDF print it already mixed into the paper. That mix is opaque, so on
+a note whose own fill is not solid (alpha below 255, clear included) the page
+prints the shadow at the back, under the circuit, with the body's
+see-through box, and what the note lies over still shows, as on the canvas.
 
 A sheet with a sticky note writes `snxsch/1.18` (`docs/FORMAT_VERSIONS.md`).
 

@@ -27,9 +27,10 @@ pub(super) enum NotDrawn {
 
 /// A compiled rich note as the page prints it.
 pub(super) struct RichPrint {
-    /// A see-through fill of its own (#4368, alpha 1 to 254): its box, at
-    /// the back under the circuit, so the circuit shows through it.
-    pub(super) back: Option<SvgElement>,
+    /// What prints at the back, under the circuit, so the circuit shows
+    /// through: a see-through fill's box (#4368, alpha 1 to 254), and the
+    /// sticky shadow of a note whose fill is not solid (#4423 review).
+    pub(super) back: Vec<SvgElement>,
     /// Its frame, then its shapes, above the circuit.
     pub(super) front: Vec<SvgElement>,
 }
@@ -71,7 +72,7 @@ pub(super) fn drawing_elements(
         y: xform.px_y(p[1]),
     };
     let mut out = Vec::with_capacity(drawing.shapes.len() + 1);
-    let mut back = None;
+    let mut back = Vec::new();
     // The note's own colours replace the page's; a colour of its own draws
     // what it colours whatever the frame (#4368). A set fill wins over the
     // Filled frame's paper, a fully clear one too.
@@ -112,15 +113,22 @@ pub(super) fn drawing_elements(
                 );
                 [r, g, b]
             };
-            out.push(sticky_piece(
+            let shadow = sticky_piece(
                 closed(&placed.sticky_shadow(), point),
                 over_paper(tints.shadow_fill),
                 over_paper(tints.shadow_stroke),
                 width,
-            ));
+            );
+            // Under a body that is not solid the opaque shadow would hide
+            // the circuit, so it goes to the back with the body.
+            if note.fill.as_ref().is_some_and(|f| f.a < u8::MAX) {
+                back.push(shadow);
+            } else {
+                out.push(shadow);
+            }
         }
         if see_through {
-            back = fill.map(|fill_rgb| SvgElement::Path {
+            back.extend(fill.map(|fill_rgb| SvgElement::Path {
                 commands: commands.clone(),
                 style: SvgStyle {
                     stroke_alpha: 1.0,
@@ -128,7 +136,7 @@ pub(super) fn drawing_elements(
                     fill_rgb: Some(fill_rgb),
                     stroke_width: 0.0,
                 },
-            });
+            }));
         }
         let stroke_rgb = (framed || note.border_color.is_some()).then_some(frame_rgb);
         let fill_rgb = fill.filter(|_| !see_through);
@@ -396,9 +404,18 @@ mod tests {
     /// How many pixels of a blue wire show on the page where a rich note
     /// filled in `fill` lies over it.
     fn rev4381_wire_pixels_under_a_note(fill: Option<signex_types::theme::Color>) -> usize {
+        wire_pixels_under_a_framed_note(NoteFrame::None, fill)
+    }
+
+    /// How many pixels of a blue wire show on the page where a rich note
+    /// with `frame`, filled in `fill`, lies over it.
+    fn wire_pixels_under_a_framed_note(
+        frame: NoteFrame,
+        fill: Option<signex_types::theme::Color>,
+    ) -> usize {
         use signex_types::theme::Color;
 
-        let mut note = rich_note("Notes\n\nMore\n\nMore", NoteFrame::None);
+        let mut note = rich_note("Notes\n\nMore\n\nMore", frame);
         note.fill = fill;
         note.text_color = Some(Color::new(0, 0, 0, 255));
         let mut ctx = crate::pdf::tests::sample_ctx(1);
@@ -447,6 +464,26 @@ mod tests {
         assert!(
             clear > 0 && see_through > 0,
             "wire pixels: no fill {bare}, alpha 0 {clear}, alpha 64 {see_through}, solid {solid}"
+        );
+    }
+
+    /// #4423 review: a sticky note whose fill is not solid prints its
+    /// shadow at the back with its body, so the wire under it still shows;
+    /// a Filled frame with the same fill is the control.
+    #[test]
+    fn a_see_through_sticky_note_leaves_the_wire_under_it_visible() {
+        use signex_types::theme::Color;
+
+        let yellow = |alpha| Some(Color::new(255, 255, 0, alpha));
+        let filled = wire_pixels_under_a_framed_note(NoteFrame::Filled, yellow(64));
+        assert!(filled > 0, "control: a Filled frame at alpha 64 shows it");
+        let solid = wire_pixels_under_a_framed_note(NoteFrame::Sticky, yellow(255));
+        assert_eq!(solid, 0, "control: a solid sticky body covers it");
+        let see_through = wire_pixels_under_a_framed_note(NoteFrame::Sticky, yellow(64));
+        let clear = wire_pixels_under_a_framed_note(NoteFrame::Sticky, yellow(0));
+        assert!(
+            see_through > 0 && clear > 0,
+            "wire pixels: filled {filled}, sticky alpha 64 {see_through}, alpha 0 {clear}"
         );
     }
 

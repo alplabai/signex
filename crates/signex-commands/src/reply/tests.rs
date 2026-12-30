@@ -100,7 +100,10 @@ fn the_schema_of_the_legend_clip_leaves_out_only_the_fault() {
         listed(&settings["required"]),
         names(&settings["properties"])
     );
-    assert_eq!(settings["properties"]["legend_clip"]["type"], "boolean");
+    let legend_clip = &settings["properties"]["legend_clip"]["type"];
+    assert_eq!(legend_clip, &json!(["boolean", "null"]));
+    let clearance = &settings["properties"]["legend_clearance_mm"]["type"];
+    assert_eq!(clearance, &json!(["number", "null"]));
 }
 
 /// The serde attributes of the report hold in its schema: a field not in the

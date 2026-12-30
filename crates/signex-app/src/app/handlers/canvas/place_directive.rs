@@ -409,7 +409,10 @@ fn edit_blanket_line_style(
     id: uuid::Uuid,
     style: signex_types::net_class::NetLineStyle,
 ) {
-    edit_directive_look(app, id, |d| d.set_region_line_style(Some(style)));
+    // Dashed is what an unset style draws: store none, so the sheet keeps
+    // its older format token.
+    let own = (style != signex_types::net_class::NetLineStyle::Dashed).then_some(style);
+    edit_directive_look(app, id, |d| d.set_region_line_style(own));
 }
 
 fn edit_directive_direction(

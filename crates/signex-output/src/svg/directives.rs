@@ -144,8 +144,8 @@ pub(super) fn push_directives(
 
 /// Append the see-through fill of every Net Blanket the options draw that
 /// has one (#4423), mixed into the paper since the page has no alpha. They
-/// go at the back, under the circuit, so what a blanket covers still
-/// prints; a black-and-white page prints none.
+/// go at the back, under the circuit and under what is placed behind it, so
+/// what a blanket covers still prints; a black-and-white page prints none.
 pub(super) fn push_blanket_fills(
     elements: &mut Vec<SvgElement>,
     sheet: &SchematicSheet,

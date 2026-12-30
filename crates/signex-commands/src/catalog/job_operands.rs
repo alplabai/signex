@@ -122,9 +122,11 @@ pub const JOB_GERBER_APERTURES: &[Operand] = &[
 ];
 
 /// Whether a Gerber output cuts its legend at the solder mask openings
-/// (#4426); off by default.
+/// (#4426), and how far past them in mm (`clearance`, 0 to 10); each the
+/// board's own until set.
 pub const JOB_GERBER_LEGEND_CLIP: &[Operand] = &[
     required("path", OperandKind::Path),
     required("name", OperandKind::Text),
     required("clip", OperandKind::Bool),
+    optional("clearance", OperandKind::Text),
 ];

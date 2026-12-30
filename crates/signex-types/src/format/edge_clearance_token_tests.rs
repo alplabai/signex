@@ -118,8 +118,9 @@ fn an_older_build_opens_a_1_26_board_read_only() {
     assert!(older.read(Some(token)).is_ok());
     assert!(older.is_newer_minor(token));
     assert!(older.refuse_save(SNXPCB_FORMAT_V1_26).is_err());
-    // 1.27 (#4383) came after it: this build reads 1.26 as its own.
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_27);
+    // 1.27 (#4383) and 1.28 (#4426) came after it: this build reads 1.26 as
+    // its own.
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_LEGEND_CLIP);
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_V1_26));
 }
 

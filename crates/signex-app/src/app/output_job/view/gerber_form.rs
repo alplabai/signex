@@ -182,7 +182,7 @@ pub(super) fn fields<'a>(
         kit::head(look, ids::OUTPUT_JOB_FORM_GERBER_APERTURES),
         apertures,
         kit::tick(
-            settings.clip_legend,
+            settings.clip_legend == Some(true),
             look.t(ids::OUTPUT_JOB_FORM_GERBER_LEGEND_CLIP),
             Some(send(GerberEdit::LegendClipToggled)),
         ),

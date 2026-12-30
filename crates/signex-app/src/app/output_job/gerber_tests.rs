@@ -86,7 +86,8 @@ fn each_gerber_setting_is_a_command_that_writes_the_job_file() {
             zeros: GerberZeros::Trailing,
             layers: Some(vec!["copper".into(), "profile".into()]),
             apertures: GerberApertures::Macros,
-            clip_legend: false,
+            clip_legend: None,
+            legend_clearance_nm: None,
         }
     );
     let all = answered(run(
@@ -259,11 +260,13 @@ fn the_gerber_form_shows_its_settings_fields() {
     }
 }
 
-/// #4426: the legend clip is a command and a tick of the form; off is left
-/// out of the job file, and a value that is not true or false does not
-/// parse.
+/// #4426: the legend clip is a command and a tick of the form. The command
+/// stores on and off alike, as either wins over the board's setting, and
+/// its clearance in whole nm; the tick's off is the board's setting again.
+/// A value that is not true or false does not parse, and a clearance out of
+/// range is refused.
 #[test]
-fn the_legend_clip_is_a_command_and_a_tick_and_off_is_left_out() {
+fn the_legend_clip_is_a_command_and_a_tick_of_the_form() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = project_app(dir.path());
     let job = write_job(dir.path(), &gerber_job());
@@ -292,9 +295,43 @@ fn the_legend_clip_is_a_command_and_a_tick_and_off_is_left_out() {
     assert_eq!(off["result"]["legend_clip"], false);
     assert_eq!(
         gerber_of(&job).gerber_clip_legend,
-        None,
-        "off is the default"
+        Some(false),
+        "off wins over a board's on"
     );
+    let clearance = answered(run(
+        &mut app,
+        "set_job_gerber_legend_clip",
+        &job,
+        &["name=Gerber", "clip=true", "clearance=0.05"],
+    ));
+    assert_eq!(clearance["result"]["legend_clearance_mm"], 0.05);
+    assert_eq!(gerber_of(&job).gerber_legend_clearance, Some(50_000));
+    let kept = answered(run(
+        &mut app,
+        "set_job_gerber_legend_clip",
+        &job,
+        &["name=Gerber", "clip=true"],
+    ));
+    assert_eq!(
+        kept["result"]["legend_clearance_mm"], 0.05,
+        "kept unless given"
+    );
+    for bad in ["clearance=-0.1", "clearance=10.5", "clearance=wide"] {
+        let refused = run(
+            &mut app,
+            "set_job_gerber_legend_clip",
+            &job,
+            &["name=Gerber", "clip=true", bad],
+        );
+        assert!(refusal(&refused).contains("clearance"), "{bad}");
+    }
+    assert_eq!(gerber_of(&job).gerber_legend_clearance, Some(50_000));
+    answered(run(
+        &mut app,
+        "set_job_gerber_legend_clip",
+        &job,
+        &["name=Gerber", "clip=false"],
+    ));
 
     let task = app.open_output_job_tab(job.clone());
     settle(&mut app, task);
@@ -330,9 +367,9 @@ fn typed_legend_clip(reply: serde_json::Value) -> serde_json::Value {
     reply
 }
 
-/// #4426: the legend clip answers with its reply type on both paths, the
-/// same JSON as before it had one: a file edit names no fault, a draft
-/// edit names its fault or `null`.
+/// #4426: the legend clip answers with its reply type on both paths: a
+/// file edit names no fault, a draft edit names its fault or `null`. An
+/// unset clearance answers `null`, the board's own.
 #[test]
 fn the_legend_clip_answers_as_its_schema_says_on_both_paths() {
     let dir = tempfile::tempdir().unwrap();
@@ -354,6 +391,7 @@ fn the_legend_clip_answers_as_its_schema_says_on_both_paths() {
                 "layers": "all",
                 "apertures": "standard",
                 "legend_clip": true,
+                "legend_clearance_mm": null,
             },
         })
     );
@@ -366,5 +404,5 @@ fn the_legend_clip_answers_as_its_schema_says_on_both_paths() {
     assert_eq!(draft["saved"], false);
     assert!(draft.get("fault").is_some(), "a draft edit names its fault");
     assert_eq!(draft["result"]["legend_clip"], false);
-    assert_eq!(draft_gerber(&app, &job).gerber_clip_legend, None);
+    assert_eq!(draft_gerber(&app, &job).gerber_clip_legend, Some(false));
 }

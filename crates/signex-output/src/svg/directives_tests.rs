@@ -162,6 +162,54 @@ fn a_blanket_look_prints_its_colour_solid_line_and_mixed_fill() {
     assert!(fills.is_empty());
 }
 
+/// How many pixels of a blue line, placed behind the circuit by default,
+/// show on the page inside a blanket filled in `fill`.
+fn line_pixels_in_a_blanket(fill: Option<signex_types::theme::Color>) -> usize {
+    use signex_types::schematic::{SchDrawing, StrokeColor};
+
+    let mut directive = blanket(None);
+    directive.set_region_fill(fill);
+    let mut ctx = crate::pdf::tests::sample_ctx(1);
+    let snapshot = &mut ctx.sheets[0];
+    snapshot.schematic = sheet(vec![directive]);
+    snapshot.schematic.drawings.push(SchDrawing::Line {
+        uuid: Uuid::from_u128(9),
+        start: Point::new(30.0, 30.0),
+        end: Point::new(50.0, 30.0),
+        width: 0.5,
+        stroke_color: Some(StrokeColor {
+            r: 0,
+            g: 0,
+            b: 255,
+            a: 255,
+        }),
+        locked: false,
+    });
+    let opts = PdfOptions::default();
+    let (w_mm, h_mm) = opts.page_size.dimensions_mm(opts.orientation);
+    let scale = 4.0;
+    let page = crate::svg::SvgRenderContext::from_sheet(snapshot, &opts, w_mm, h_mm, scale, None);
+    let xform = PageTransform::new(snapshot, w_mm, h_mm, &opts, scale);
+    let (w, h) = (page.width.ceil() as usize, page.height.ceil() as usize);
+    let rgba = page.rasterize_rgba(w as u32, h as u32).expect("a raster");
+    let columns = xform.x(31.0) as usize..xform.x(49.0) as usize;
+    let rows = xform.px_y(29.0) as usize..xform.px_y(31.0) as usize;
+    rows.flat_map(|y| columns.clone().map(move |x| (y * w + x) * 4))
+        .filter(|&at| u16::from(rgba[at + 2]) > u16::from(rgba[at]) + 60)
+        .count()
+}
+
+/// #4423 review: a blanket's fill goes under the drawings placed behind
+/// the circuit, so a line inside a filled blanket still prints.
+#[test]
+fn a_drawing_behind_the_circuit_prints_over_a_filled_blanket() {
+    let bare = line_pixels_in_a_blanket(None);
+    assert!(bare > 0, "control: the line shows with no fill");
+    let yellow = signex_types::theme::Color::new(255, 255, 0, 255);
+    let filled = line_pixels_in_a_blanket(Some(yellow));
+    assert!(filled > 0, "line pixels: no fill {bare}, filled {filled}");
+}
+
 /// #4358: a flag with its own colour prints in it, strokes and text alike.
 #[test]
 fn a_flag_with_its_own_colour_prints_in_it() {

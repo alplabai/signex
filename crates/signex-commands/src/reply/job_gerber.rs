@@ -25,7 +25,7 @@ pub struct JobEditReply<R> {
 pub type JobGerberReply = JobEditReply<JobGerberSettings>;
 
 /// The settings of one Gerber output.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 pub struct JobGerberSettings {
     /// The output's name.
     pub output: String,
@@ -39,6 +39,10 @@ pub struct JobGerberSettings {
     pub layers: String,
     /// `standard` or `macros`.
     pub apertures: String,
-    /// Whether the legend is cut at the mask openings.
-    pub legend_clip: bool,
+    /// Whether the legend is cut at the mask openings; `null` is the
+    /// board's own setting.
+    pub legend_clip: Option<bool>,
+    /// How far past each opening the cut reaches, in mm; `null` is the
+    /// board's own clearance.
+    pub legend_clearance_mm: Option<f64>,
 }

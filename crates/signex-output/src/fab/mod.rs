@@ -538,6 +538,8 @@ fn gerber_files(
     for copper in stack.layers() {
         images.entry(FabLayer::Copper(*copper)).or_default();
     }
+    // The output's legend clip, each part it leaves unset the board's.
+    let legend_cut = settings.legend_cut_nm(&board.options.legend_clip);
     for (layer, marks) in &images {
         // An Export Job may write only some layers (#1299).
         if !settings.writes_layer(&layer_id(*layer), layer.is_copper()) {
@@ -550,11 +552,9 @@ fn gerber_files(
             }
             continue;
         }
-        let cuts = if settings.clip_legend {
-            legend_clip::cuts(&images, *layer)
-        } else {
-            Vec::new()
-        };
+        let cuts = legend_cut.map_or_else(Vec::new, |clearance| {
+            legend_clip::cuts(&images, *layer, clearance)
+        });
         files.push(FabFile {
             name: format!("{name}-{}.gbr", file_suffix(*layer, stack)),
             kind: FabFileKind::Gerber {

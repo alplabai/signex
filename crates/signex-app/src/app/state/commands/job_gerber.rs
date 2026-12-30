@@ -9,6 +9,7 @@ use signex_types::output_job::{
     GerberApertures, GerberFormat, GerberUnits, GerberZeros, JobOutput, OutputJob, OutputKind,
     gerber_layers_text, parse_gerber_layers,
 };
+use signex_types::pcb_legend_clip::{MAX_LEGEND_CLEARANCE_MM, is_legend_clearance};
 
 use super::job_edits::{JobEdit, flag, given_text, trimmed_text};
 use crate::app::core::operand_value::OperandValues;
@@ -27,6 +28,7 @@ fn gerber_answer(output: &JobOutput) -> Result<Value, String> {
         layers: gerber_layers_text(settings.layers.as_deref()),
         apertures: settings.apertures.id().to_string(),
         legend_clip: settings.clip_legend,
+        legend_clearance_mm: settings.legend_clearance_nm.map(|nm| nm as f64 / 1e6),
     };
     serde_json::to_value(answer)
         .map_err(|error| format!("the answer could not be written: {error}"))
@@ -135,13 +137,35 @@ pub(crate) fn change_apertures(operands: &OperandValues) -> Result<JobEdit, Stri
     gerber_edit(operands, "apertures", set_apertures)
 }
 
-/// `name= clip=true|false`: the legend cut at the mask openings (#4426).
-/// Off is left out of the file, the default.
+/// `name= clip=true|false [clearance=<mm>]`: the legend cut at the mask
+/// openings (#4426), and how far past them. Either one set is the output's
+/// own; until then it is the board's.
 pub(crate) fn change_legend_clip(operands: &OperandValues) -> Result<JobEdit, String> {
     let name = gerber_name(operands)?;
     let clip = flag(operands, "clip").ok_or("needs the operand `clip`: true or false")?;
+    let clearance = given_text(operands, "clearance")
+        .map(legend_clearance_nm)
+        .transpose()?;
     Ok(on_gerber_output(name, move |output| {
-        output.gerber_clip_legend = clip.then_some(true);
+        output.gerber_clip_legend = Some(clip);
+        if clearance.is_some() {
+            output.gerber_legend_clearance = clearance;
+        }
         Ok(())
     }))
+}
+
+/// A typed clearance in mm as the job file stores it, in whole nm.
+fn legend_clearance_nm(text: &str) -> Result<i64, String> {
+    let refused = || {
+        format!(
+            "`clearance` is a length in mm from 0 to {MAX_LEGEND_CLEARANCE_MM}, not `{}`",
+            text.trim()
+        )
+    };
+    let mm: f64 = text.trim().parse().map_err(|_| refused())?;
+    if !is_legend_clearance(mm) {
+        return Err(refused());
+    }
+    Ok((mm * 1e6).round() as i64)
 }

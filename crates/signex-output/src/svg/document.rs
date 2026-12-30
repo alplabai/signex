@@ -116,6 +116,15 @@ impl SvgRenderContext {
             },
         ));
 
+        // A blanket's fill is opaque, so it goes under everything placed
+        // behind the circuit, which still prints over it.
+        super::directives::push_blanket_fills(
+            &mut elements,
+            &sheet.schematic,
+            &xform,
+            palette,
+            opts,
+        );
         push_placed_drawings(
             &mut elements,
             &sheet.schematic,
@@ -147,13 +156,6 @@ impl SvgRenderContext {
             &xform,
             opts,
             palette,
-        );
-        super::directives::push_blanket_fills(
-            &mut elements,
-            &sheet.schematic,
-            &xform,
-            palette,
-            opts,
         );
         // The parts not fitted in the printed variant: in the Not-fitted
         // parts layer (#2610), and greyed and crossed out (#1294).
