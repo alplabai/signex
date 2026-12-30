@@ -3,16 +3,21 @@
 //! was made in. The edit, its undo step, the dirty mark, a refusal and the
 //! repaint all follow that sheet, and the other open one is left alone.
 
+use std::collections::{BTreeMap, HashMap};
+
 use iced::Task;
 use iced::window::Id;
+use signex_engine::Command;
 use signex_i18n::RenderTranslatable;
+use signex_types::schematic::{Junction, Point};
 
 use super::groups::undock;
 use super::{dirty, fresh_cache};
-use crate::app::Signex;
 use crate::app::command::queries::tests::{app_with, path, sheet};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver as colours;
+use crate::app::sheet_write::SheetWrite;
+use crate::app::{Signex, UndoGroupKind};
 use crate::canvas::CanvasSlot;
 use crate::keymap::AppCommandId;
 
@@ -191,6 +196,65 @@ fn an_undo_and_a_redo_leave_the_other_sheets_own_step_alone() {
         };
         assert!(redone, "{case}: redone");
         assert_own(&app, own_before + 1, true);
+    }
+}
+
+/// Place one junction on both sheets as one step, from the main window or
+/// the undocked one.
+fn place_on_both(app: &mut Signex, window: Id, from: Origin) {
+    let write = |app: &mut Signex| {
+        let loaded = HashMap::new();
+        let run = SheetWrite {
+            label: "Test run",
+            outcome: "written",
+            kind: UndoGroupKind::Parameters,
+            loaded: &loaded,
+        };
+        let edits = BTreeMap::from([(path(IN_VIEW), 1_u128), (path(IN_WINDOW), 2)]);
+        app.write_sheets_as_group(&run, edits, |_, id| {
+            let junction = Junction {
+                uuid: uuid::Uuid::from_u128(0xC0DE + id),
+                position: Point::new(50.8, 50.8),
+                ..Default::default()
+            };
+            vec![Command::PlaceJunction { junction }]
+        })
+    };
+    let mut written = None;
+    if matches!(from, Origin::Window) {
+        let _task = app.run_in_window(window, true, |app| {
+            written = Some(write(app));
+            Task::none()
+        });
+    } else {
+        written = Some(write(app));
+    }
+    assert_eq!(written, Some(Ok(2)), "{from:?}: both sheets changed");
+}
+
+/// A run over both sheets is one step, whichever window it starts in: both
+/// change, and the window it starts in draws its own.
+#[test]
+fn a_run_over_both_sheets_is_one_step_from_either_window() {
+    for from in [Origin::InView, Origin::Window] {
+        let case = format!("{from:?}");
+        let (mut app, window) = two_shown();
+        let (own, _) = from.sheets();
+        let before = [IN_VIEW, IN_WINDOW].map(|file| junctions(&app, file));
+
+        place_on_both(&mut app, window, from);
+
+        let after = [IN_VIEW, IN_WINDOW].map(|file| junctions(&app, file));
+        assert_eq!(after, before.map(|count| count + 1), "{case}");
+        assert_eq!(drawn(&app, window, own), junctions(&app, own), "{case}");
+        for file in [IN_VIEW, IN_WINDOW] {
+            assert!(dirty(&app, &path(file)), "{case}: {file} dirty");
+        }
+        assert_eq!(app.document_state.undo_groups.len(), 1, "{case}: one group");
+
+        assert!(undo(&mut app, window, from), "{case}: undone");
+        let undone = [IN_VIEW, IN_WINDOW].map(|file| junctions(&app, file));
+        assert_eq!(undone, before, "{case}: both went back");
     }
 }
 

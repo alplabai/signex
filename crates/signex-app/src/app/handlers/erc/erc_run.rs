@@ -300,7 +300,9 @@ fn begin_erc_run(app: &mut Signex) -> (u64, super::erc_job::ErcRunInputs) {
     // This run reads the sheets as they are now; an edit from here on
     // leaves its results stale. The cached results keep their own epoch
     // until this run's are applied.
-    let generation = app.document_state.begin_erc_run(main_window_project(app));
+    let project = app.document_state.active_document_project().map(|p| p.id);
+    let main_view = main_window_project(app);
+    let generation = app.document_state.begin_erc_run(project, main_view);
     // This run replaces every finding: a live check still out is dropped.
     app.ui_state.live_erc.supersede();
     app.refresh_panel_ctx();
@@ -404,7 +406,9 @@ fn apply_erc_run_result(
     }
     // The run's project closed, or another came into view: what it found
     // belongs to sheets no longer in view, so nothing is kept.
-    if !app.document_state.erc_run_lands_here() {
+    let docs = &app.document_state;
+    let in_view = docs.active_document_project().map(|p| p.id);
+    if !docs.erc_run_lands_here(in_view) {
         match result {
             Ok(_) => crate::diagnostics::log_info(ERC_RUN_DROPPED_NOTE),
             // A failed run's own error stays in the line, kept whole.
