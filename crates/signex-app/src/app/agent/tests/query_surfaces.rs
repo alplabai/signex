@@ -619,6 +619,8 @@ fn the_pairs_of_a_closed_page_are_answered_alike_on_the_socket_and_the_cli() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
     save(dir.path(), "c.snxsch", nets(&["CLK+", "CLK-"]));
+    // The child the open sheets place: read too, and it has no pairs.
+    save(dir.path(), "power.snxsch", nets(&[]));
     app.document_state.projects[0]
         .data
         .sheets
