@@ -1,8 +1,24 @@
 # id	form	route	owner	implicit_inputs	basis
+add_board_arc	operand_handler	run_operands: named document	core	origin	handler
+add_board_arc	refusal_needs	Pcb	core	active document,window	routing
+add_board_arc	refusal_needs_operands	needs_operands_reason	gui	none	routing
+add_board_arc	headless_missing_operand	needs `document`	core	none	routing
+add_board_dimension	operand_handler	run_operands: named document	core	origin	handler
+add_board_dimension	refusal_needs	Pcb	core	active document,window	routing
+add_board_dimension	refusal_needs_operands	needs_operands_reason	gui	none	routing
+add_board_dimension	headless_missing_operand	needs `document`	core	none	routing
 add_board_graphic	operand_handler	run_operands: named document	core	tool state,origin	handler
 add_board_graphic	refusal_needs	Pcb	core	active document,window	routing
 add_board_graphic	refusal_needs_operands	needs_operands_reason	gui	none	routing
 add_board_graphic	headless_missing_operand	needs `document`	core	none	routing
+add_board_pad	operand_handler	run_operands: named document	core	origin	handler
+add_board_pad	refusal_needs	Pcb	core	active document,window	routing
+add_board_pad	refusal_needs_operands	needs_operands_reason	gui	none	routing
+add_board_pad	headless_missing_operand	needs `document`	core	none	routing
+add_board_string	operand_handler	run_operands: named document	core	origin	handler
+add_board_string	refusal_needs	Pcb	core	active document,window	routing
+add_board_string	refusal_needs_operands	needs_operands_reason	gui	none	routing
+add_board_string	headless_missing_operand	needs `document`	core	none	routing
 add_job_output	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
 add_job_output	refusal_needs_operands	needs_operands_reason	gui	none	routing
 add_job_output	headless_missing_operand	needs `kind`	core	none	routing
@@ -864,6 +880,10 @@ mirror_y	in_window_rewrite	document_window	gui	window	routing
 mirror_y	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
 mirror_y	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
 mirror_y	split_core_command	the core command after the router	core	active document,selection,tool state	declared
+move_board_origin	operand_handler	run_operands: named document	core	origin	handler
+move_board_origin	refusal_needs	Pcb	core	active document,window	routing
+move_board_origin	refusal_needs_operands	needs_operands_reason	gui	none	routing
+move_board_origin	headless_missing_operand	needs `document`	core	none	routing
 move_object	active_bar	Move	gui	active document,window	gate
 move_object	in_window_rewrite	document_window	gui	window	routing
 move_object	refusal_needs	MoveObject	gui	active document,window	routing
@@ -2155,6 +2175,10 @@ show_used_layers_only	refusal_needs	Pcb	gui	active document	routing
 show_used_layers_only	refusal_needs_operands	needs_operands_reason	gui	none	routing
 show_used_layers_only	headless_refusal	headless_refusal	gui	none	routing
 show_used_layers_only	headless_missing_operand	needs `on`	gui	none	routing
+slice_board_pours	operand_handler	run_operands: named document	core	origin	handler
+slice_board_pours	refusal_needs	Pcb	core	active document,window	routing
+slice_board_pours	refusal_needs_operands	needs_operands_reason	gui	none	routing
+slice_board_pours	headless_missing_operand	needs `document`	core	none	routing
 smart_paste	bridge	Edit(SmartPaste)	split	active document,window,selection,tool state,render cache,clipboard	handler
 smart_paste	operand_handler	run_operands: active-tab gate unless a document is named	split	active document,window,selection,tool state,clipboard,origin	handler
 smart_paste	in_window_rewrite	document_window	gui	window	routing

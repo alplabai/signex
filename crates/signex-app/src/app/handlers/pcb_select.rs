@@ -107,8 +107,11 @@ fn dispatch_pcb_canvas_message(app: &mut Signex, msg: PcbCanvasMsg) -> Task<Mess
             if let Some(arranged) = app.pcb_arrange_box_clicked(at) {
                 return Task::batch([arranged, app.close_context_menu_on_press()]);
             }
-            if app.pcb_guide_place_clicked(at) || app.pcb_origin_place_clicked(at) {
+            if app.pcb_guide_place_clicked(at) {
                 return app.close_context_menu_on_press();
+            }
+            if let Some(moved) = app.pcb_origin_place_clicked(at) {
+                return Task::batch([moved, app.close_context_menu_on_press()]);
             }
             if let Some(placed) = app.board_tool_click(at) {
                 return Task::batch([placed, app.close_context_menu_on_press()]);

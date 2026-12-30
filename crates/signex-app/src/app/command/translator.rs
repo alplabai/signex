@@ -27,7 +27,9 @@ use super::Ran;
 /// row of one `translator`. `arrange_in_box` translates too, but on its
 /// second board click (`pcb_arrange_box_clicked`); its bridge arm only arms
 /// the box, so that row stays `bridge`. `place_board_reuse_block` has no
-/// bridge row: a context-menu row carries the block name. Each id's GUI
+/// bridge row: a context-menu row carries the block name. `move_board_origin`
+/// has none either and is not listed: Edit ▸ Origin ▸ Set and Snap, ids of
+/// their own, run it with the point they found (#4418). Each id's GUI
 /// route test checks [`ran`], so a route that calls the engine itself
 /// fails it. `delete_selection` on a footprint editor tab is the one GUI
 /// half that does not translate: the editor deletes on its own until slice

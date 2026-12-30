@@ -261,10 +261,7 @@ fn filled_field(graphic: &BoardGraphic, value: &str) -> Result<GraphicEdit, Stri
 /// `end_cap=round|square|flat` on `graphic`: only a line has ends, as
 /// Properties shows its Ends row (#2575).
 fn end_cap_field(graphic: &BoardGraphic, value: &str) -> Result<GraphicEdit, String> {
-    let cap = EndCap::from_token(value).ok_or_else(|| {
-        let caps: Vec<&str> = EndCap::ALL.iter().map(|cap| cap.token()).collect();
-        format!("`{value}` is not an end cap (one of {})", caps.join(", "))
-    })?;
+    let cap = end_cap_named(value)?;
     if graphic.kind() != Some(BoardGraphicKind::Line) {
         return Err(format!(
             "drawing {} is not a line: only a line has an end cap",
@@ -272,6 +269,14 @@ fn end_cap_field(graphic: &BoardGraphic, value: &str) -> Result<GraphicEdit, Str
         ));
     }
     Ok(GraphicEdit::EndCap(cap))
+}
+
+/// The line end a command's `end_cap` names.
+pub(super) fn end_cap_named(token: &str) -> Result<EndCap, String> {
+    EndCap::from_token(token).ok_or_else(|| {
+        let caps: Vec<&str> = EndCap::ALL.iter().map(|cap| cap.token()).collect();
+        format!("`{token}` is not an end cap (one of {})", caps.join(", "))
+    })
 }
 
 /// The catalog name of a drawing field, for the undo label.

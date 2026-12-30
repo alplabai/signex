@@ -681,7 +681,11 @@ const MENU_SESSION: &[&str] = &[
 /// Operand handlers that write a document, a project or check results, or
 /// write an export of one.
 const OPERAND_DOCUMENT: &[&str] = &[
+    "add_board_arc",
+    "add_board_dimension",
     "add_board_graphic",
+    "add_board_pad",
+    "add_board_string",
     "add_job_output",
     "add_net_class",
     "add_teardrops",
@@ -796,6 +800,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "mark_notebook_attachment_valid",
     "mirror_x",
     "mirror_y",
+    "move_board_origin",
     "move_to_front",
     "new_block_diagram",
     "new_document",
@@ -974,6 +979,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "set_text_note_size",
     "set_timing_diagram",
     "set_via_span",
+    "slice_board_pours",
     "stitch_vias",
     "swap_gates",
     "swap_pins",

@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 use signex_types::check::CheckReport;
 
+mod board_objects;
 mod board_string;
 mod describe;
 mod documents;
@@ -18,6 +19,9 @@ mod rule_sets;
 #[cfg(test)]
 mod tests;
 
+pub use board_objects::{
+    BoardDimensionReply, BoardObjectReply, BoardOriginReply, BoardPourSliceReply,
+};
 pub use board_string::{BoardStringFace, BoardStringReply};
 pub use describe::{DescribeReply, describe};
 pub use documents::{DocumentList, DocumentProject, DocumentRow};
@@ -27,6 +31,23 @@ pub use rule_sets::{RuleSetReply, RuleSetRow, RuleSetUseRow};
 /// The answer of the commands [`Self::COMMANDS`] names.
 pub trait CommandReply: Serialize + JsonSchema {
     const COMMANDS: &'static [&'static str];
+}
+
+impl CommandReply for BoardDimensionReply {
+    const COMMANDS: &'static [&'static str] = &["add_board_dimension"];
+}
+
+impl CommandReply for BoardObjectReply {
+    const COMMANDS: &'static [&'static str] =
+        &["add_board_arc", "add_board_pad", "add_board_string"];
+}
+
+impl CommandReply for BoardOriginReply {
+    const COMMANDS: &'static [&'static str] = &["move_board_origin"];
+}
+
+impl CommandReply for BoardPourSliceReply {
+    const COMMANDS: &'static [&'static str] = &["slice_board_pours"];
 }
 
 impl CommandReply for BoardStringReply {
@@ -61,6 +82,10 @@ const fn typed<T: CommandReply>() -> TypedReply {
 }
 
 const TYPED: &[TypedReply] = &[
+    typed::<BoardDimensionReply>(),
+    typed::<BoardObjectReply>(),
+    typed::<BoardOriginReply>(),
+    typed::<BoardPourSliceReply>(),
     typed::<BoardStringReply>(),
     typed::<CheckReport>(),
     typed::<DescribeReply>(),

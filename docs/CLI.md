@@ -517,7 +517,8 @@ a command an extension adds.
 - The output schema is derived from the Rust type the answer is written from
   (`crates/signex-commands/src/reply/`), so the two cannot part. Typed today:
   `check_erc`, `check_drc`, `check_requirements`, `describe`,
-  `list_documents` and `set_board_string`. A command without a type is on `scripts/untyped-replies.txt`,
+  `list_documents`, `set_board_string` and the six commands of "Pads,
+  strings, arcs and dimensions of a board". A command without a type is on `scripts/untyped-replies.txt`,
   which may only shrink.
 - The input schema comes from the command's catalog row. It covers the text
   form and the JSON forms of a number, a boolean, a point and `ids`. The JSON
@@ -3682,6 +3683,60 @@ place_board_pour_cutout document=<board> layer=<copper> corners=..
   `pieces`, `area_mm2`, `islands_removed`, ...).
 
 Without operands, in a window, each command arms its tool, as before.
+
+## Pads, strings, arcs and dimensions of a board
+
+What the board's click tools make, from operands (#4418): the origin moved,
+a free pad, a string, a track arc or a dimension added, and the pours of a
+layer sliced. Each is one undo step on the open board `document` names, the
+same object a click with the same values makes, and is on the agent channel.
+The tools' own ids (`place_board_pad`, `set_board_origin`, ...) only arm a
+tool in a window.
+
+```text
+move_board_origin document=<board> at=x,y
+add_board_pad document=<board> at=x,y layer=<layer> [designator=..] [size=<w>,<h>] [hole=<mm>] [shape=<shape>] [degrees=<d>] [net=<name>]
+add_board_string document=<board> at=x,y layer=<layer> text=.. [font_size=<mm>] [degrees=<d>]
+add_board_arc document=<board> layer=<layer> start=x,y through=x,y end=x,y [width=<mm>] [net=<name>] [end_cap=round|square|flat]
+slice_board_pours document=<board> layer=<copper> start=x,y end=x,y
+add_board_dimension document=<board> kind=<kind> layer=<layer> <what it measures> [width=<mm>] [font_size=<mm>] [precision=0..6]
+```
+
+- Points are mm in the edit frame (see "Board coordinates"), and are not
+  moved onto the grid. `at` of `move_board_origin` counts from the origin the
+  board has now; points given afterwards count from the new one.
+- `layer` is always named: the person's active layer is not read. A pad on
+  `TopCopper` or `BottomCopper` is a surface pad of that side and takes no
+  `hole`; on any other layer it is a through-hole pad.
+- `shape` is `circle`, `rect`, `oval` or `roundrect`. A `circle` pad has two
+  equal sizes, and a hole fits inside its pad.
+- `net` names a board net, or is empty for no net. Left out, a pad takes the
+  net of the copper under it and an arc the net under its start, as a click
+  does. An arc off copper takes no net.
+- What a dimension measures depends on its `kind`:
+  - `aligned`, `horizontal`, `vertical`: `start`, `end` and `at`, where its
+    line passes.
+  - `radial`, `diameter`, `center_mark`: `target`, the id of an arc, a circle
+    or a round pad (with `pad_hole=true`, that pad's round hole), and `at`,
+    the side it runs to. A centre mark may leave `at` out.
+  - `angular`: `target=<edge id>,<edge id>`, two tracks or straight lines,
+    and `at`, where its arc passes.
+  - `baseline`, `datum`: `points=x,y;x,y;..`, the base or origin first.
+  - `leader`: `points`, its tip first and where its text goes last, and
+    `target`, the id of what it points at. Without `target` it follows
+    nothing, even with its tip on an object, and `follows` in the answer is
+    empty. Its text is set in Properties.
+- A dimension's look starts from the project's dimension defaults, else the
+  built-in ones, never from the person's Preferences.
+- The answers: `move_board_origin` gives `{"document", "origin", "changed"}`,
+  `origin` in the board file's own mm with Y down; a pad, string or arc gives
+  `{"document", "id", "kind", "layers", "net", "revision"}`; a dimension
+  `{"document", "id", "kind", "layer", "follows", "values", "revision"}`; a
+  slice `{"document", "layer", "cut", "added", "locked", "revision"}`, where
+  `locked` lists the locked pours the line crosses, which stay whole.
+- Where a click does nothing, the command is refused with the reason: a slice
+  that cuts no pour, three points that make no arc, a dimension that measures
+  nothing, a layer that takes no string.
 
 ## Board outline
 

@@ -589,7 +589,11 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 
 | command id | label | category | Signex Standard | Classic |
 | --- | --- | --- | --- | --- |
+| `add_board_arc` | Add a track arc through three points to the board | place | — | — |
+| `add_board_dimension` | Add a dimension to the board | place | — | — |
 | `add_board_graphic` | Add a line, arc, circle, rectangle or text frame to a board | place | — | — |
+| `add_board_pad` | Add a free pad to the board | place | — | — |
+| `add_board_string` | Add a text string to the board | place | — | — |
 | `add_net_class` | Add a net class | design | — | — |
 | `add_teardrops` | Add teardrops where tracks of the selected nets, or of every net, enter a pad or via | pcb | — | — |
 | `arrange_in_box` | Arrange the selected components inside a box drawn on the board | modify | — | — |
@@ -644,6 +648,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `length_matching` | Open the Length Matching tab of the board: each length-matching group with its members' routed lengths against the target band | pcb | — | — |
 | `lock_board_items` | Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas | modify | — | — |
 | `measure_board` | Measure on a board | search | — | — |
+| `move_board_origin` | Move the board origin to a given point | edit | — | — |
 | `new_pcb_document` | New PCB in the project | file | — | — |
 | `new_pcb_with_different_setup` | New PCB with different setup… | file | — | — |
 | `next_layer` | Make the next layer of the board active | view | `+`, `Shift++` | `+`, `Shift++` |
@@ -758,6 +763,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `show_layer_group` | Show every layer of one kind | view | — | — |
 | `show_layer_set` | Show a layer set on the board view | view | — | — |
 | `show_used_layers_only` | List only the layers the board uses in the Layers panel | view | — | — |
+| `slice_board_pours` | Cut the pours on a copper layer along a line | place | — | — |
 | `snap_board_origin_to_corner` | Move the board origin to the outline corner nearest the pointer | edit | — | — |
 | `stitch_vias` | Fill the selected areas, or every pour, with vias of their net on a grid, clear of other nets | pcb | — | — |
 | `swap_gates` | Swap two equivalent gates of a component, on the board and on its schematic | modify | — | — |

@@ -19,6 +19,7 @@ use uuid::Uuid;
 use super::BoardToolSession;
 use super::outline_preview::open_outline;
 use crate::app::Signex;
+use crate::app::engine_ids::next_app_id;
 use crate::app::pcb_tools::BoardPlaceTool;
 
 impl Signex {
@@ -122,7 +123,7 @@ fn slice_pour_clicked(app: &mut Signex, at: Point) {
     let Some(board) = app.active_pcb() else {
         return;
     };
-    let commands = slice_pours(board, layer, first, at, Uuid::now_v7);
+    let commands = slice_pours(board, layer, first, at, next_app_id);
     app.run_pour_edit(tool, commands);
 }
 

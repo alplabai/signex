@@ -207,20 +207,9 @@ pub(super) fn named_pads(board: &PcbBoard, pads: &[Uuid]) -> Result<Vec<(Uuid, U
 
 /// The `shape`, `delta` and `corners` operands as one pad edit.
 fn pad_geometry(operands: &OperandValues) -> Result<PadEdit, String> {
-    let shape = match text(operands, "shape").map(str::trim) {
-        Some("circle") => PadShape::Circle,
-        Some("rect") => PadShape::Rect,
-        Some("oval") => PadShape::Oval,
-        Some("roundrect") => PadShape::RoundRect,
-        Some("trapezoid") => PadShape::Trapezoid,
-        Some("custom") => PadShape::Custom,
-        Some(other) => {
-            return Err(format!(
-                "`{other}` is not a pad shape (circle, rect, oval, roundrect, trapezoid, custom)"
-            ));
-        }
-        None => return Err("`set_pad_shape` needs the operand `shape`".to_string()),
-    };
+    let shape = text(operands, "shape")
+        .ok_or_else(|| "`set_pad_shape` needs the operand `shape`".to_string())
+        .and_then(pad_shape_named)?;
     let trapezoid_delta = match text(operands, "delta") {
         None => Point::ZERO,
         Some(raw) => mm_pair(raw, ',')
@@ -231,6 +220,23 @@ fn pad_geometry(operands: &OperandValues) -> Result<PadEdit, String> {
         shape,
         trapezoid_delta,
         custom_outline,
+    })
+}
+
+/// The pad shape a command's `shape` names.
+pub(super) fn pad_shape_named(token: &str) -> Result<PadShape, String> {
+    Ok(match token.trim() {
+        "circle" => PadShape::Circle,
+        "rect" => PadShape::Rect,
+        "oval" => PadShape::Oval,
+        "roundrect" => PadShape::RoundRect,
+        "trapezoid" => PadShape::Trapezoid,
+        "custom" => PadShape::Custom,
+        other => {
+            return Err(format!(
+                "`{other}` is not a pad shape (circle, rect, oval, roundrect, trapezoid, custom)"
+            ));
+        }
     })
 }
 

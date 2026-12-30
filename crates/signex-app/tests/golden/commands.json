@@ -1,6 +1,26 @@
 [
   {
+    "id": "add_board_arc",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "add_board_dimension",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
     "id": "add_board_graphic",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "add_board_pad",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "add_board_string",
     "group": "Pcb",
     "category": "place"
   },
@@ -1223,6 +1243,11 @@
     "id": "mirror_y",
     "group": "General",
     "category": "modify"
+  },
+  {
+    "id": "move_board_origin",
+    "group": "Pcb",
+    "category": "edit"
   },
   {
     "id": "move_object",
@@ -2998,6 +3023,11 @@
     "id": "show_used_layers_only",
     "group": "Pcb",
     "category": "view"
+  },
+  {
+    "id": "slice_board_pours",
+    "group": "Pcb",
+    "category": "place"
   },
   {
     "id": "smart_paste",

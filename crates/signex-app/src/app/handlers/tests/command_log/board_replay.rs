@@ -587,6 +587,8 @@ fn the_commands_with_no_proof_are_off_the_list() {
         "set_layer_sizes",
         "set_board_outline",
         "reset_board_origin",
+        "move_board_origin",
+        "slice_board_pours",
         "waive_drc_violation",
     ] {
         assert_eq!(replay_proof(id), None, "{id}");

@@ -47,7 +47,12 @@ fn lists(areas: &[&[&str]], id: &str) -> bool {
     areas.iter().any(|area| area.contains(&id))
 }
 
-const BOARD: &[&str] = &["polygon_manager"];
+const BOARD: &[&str] = &[
+    "place_board_slice_pour",
+    "polygon_manager",
+    "set_board_origin",
+    "snap_board_origin_to_corner",
+];
 
 const CHECKLIST: &[&str] = &["open_design_checklist"];
 
@@ -63,10 +68,22 @@ const DOCUMENTS: &[&str] = &[
 ];
 
 const DRAWING: &[&str] = &[
+    "place_board_arc",
     "place_board_circle",
+    "place_board_dimension",
+    "place_board_dimension_angular",
+    "place_board_dimension_baseline",
+    "place_board_dimension_center_mark",
+    "place_board_dimension_datum",
+    "place_board_dimension_diameter",
+    "place_board_dimension_horizontal",
+    "place_board_dimension_leader",
+    "place_board_dimension_radial",
+    "place_board_dimension_vertical",
     "place_board_graphic_arc",
     "place_board_line",
     "place_board_rectangle",
+    "place_board_string",
     "place_board_text_frame",
 ];
 
@@ -148,6 +165,7 @@ const NOTEBOOK: &[&str] = &["open_design_notebook", "toggle_notebook_badges"];
 const PCB_SYNC: &[&str] = &["assign_footprints", "compare_board_with_schematic"];
 
 const PLACEMENT: &[&str] = &[
+    "place_board_pad",
     "place_note",
     "place_reuse_block",
     "place_symbol",

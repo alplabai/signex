@@ -427,6 +427,10 @@ signex_standard	hint	-	-	place_board_text_frame
 signex_standard	hint	-	-	add_board_graphic
 signex_standard	hint	-	-	set_board_graphic
 signex_standard	hint	-	-	set_board_string
+signex_standard	hint	-	-	add_board_pad
+signex_standard	hint	-	-	add_board_string
+signex_standard	hint	-	-	add_board_arc
+signex_standard	hint	-	-	add_board_dimension
 signex_standard	hint	-	-	set_footprint_text
 signex_standard	hint	-	-	import_dxf
 signex_standard	hint	-	-	import_dxf_outline
@@ -525,6 +529,7 @@ signex_standard	hint	-	1	board_sketch
 signex_standard	hint	-	P G	place_board_polygon_pour
 signex_standard	hint	-	-	place_board_pour_cutout
 signex_standard	hint	-	-	place_board_slice_pour
+signex_standard	hint	-	-	slice_board_pours
 signex_standard	hint	-	-	repour_selected
 signex_standard	hint	-	-	repour_all
 signex_standard	hint	-	-	set_pour_properties
@@ -647,6 +652,7 @@ signex_standard	hint	-	-	toggle_origin_marker
 signex_standard	hint	-	E O S	set_board_origin
 signex_standard	hint	-	-	reset_board_origin
 signex_standard	hint	-	-	snap_board_origin_to_corner
+signex_standard	hint	-	-	move_board_origin
 signex_standard	hint	-	Ctrl+M	measure_distance
 signex_standard	hint	-	-	measure_board
 signex_standard	hint	-	-	reset_local_coordinates
@@ -1225,6 +1231,10 @@ classic	hint	-	-	place_board_text_frame
 classic	hint	-	-	add_board_graphic
 classic	hint	-	-	set_board_graphic
 classic	hint	-	-	set_board_string
+classic	hint	-	-	add_board_pad
+classic	hint	-	-	add_board_string
+classic	hint	-	-	add_board_arc
+classic	hint	-	-	add_board_dimension
 classic	hint	-	-	set_footprint_text
 classic	hint	-	-	import_dxf
 classic	hint	-	-	import_dxf_outline
@@ -1323,6 +1333,7 @@ classic	hint	-	1	board_sketch
 classic	hint	-	Shift+G	place_board_polygon_pour
 classic	hint	-	-	place_board_pour_cutout
 classic	hint	-	-	place_board_slice_pour
+classic	hint	-	-	slice_board_pours
 classic	hint	-	-	repour_selected
 classic	hint	-	-	repour_all
 classic	hint	-	-	set_pour_properties
@@ -1445,6 +1456,7 @@ classic	hint	-	-	toggle_origin_marker
 classic	hint	-	Shift+O	set_board_origin
 classic	hint	-	-	reset_board_origin
 classic	hint	-	-	snap_board_origin_to_corner
+classic	hint	-	-	move_board_origin
 classic	hint	-	Ctrl+M	measure_distance
 classic	hint	-	-	measure_board
 classic	hint	-	Space	reset_local_coordinates

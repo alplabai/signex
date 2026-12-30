@@ -116,6 +116,13 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ("set_layer_color", BOARD_EDIT),
     ("reset_layer_colors", BOARD_EDIT),
     ("reset_board_origin", BOARD_EDIT),
+    // #4418: the edits of the board's click tools, each a board step.
+    ("add_board_arc", BOARD_EDIT),
+    ("add_board_dimension", BOARD_EDIT),
+    ("add_board_pad", BOARD_EDIT),
+    ("add_board_string", BOARD_EDIT),
+    ("move_board_origin", BOARD_EDIT),
+    ("slice_board_pours", BOARD_EDIT),
     ("board_shape_from_selection", BOARD_EDIT),
     ("set_board_outline", BOARD_EDIT),
     ("keepout_from_selection", BOARD_EDIT),

@@ -1091,6 +1091,8 @@ Both work on the active copper layer and are one undo step each.
   `pcb_geom::slice_area`). The largest piece keeps the pour (its uuid and
   settings); every other piece becomes a new pour with the same settings.
   When nothing is cut, Messages says so and the board is unchanged.
+  `slice_board_pours` makes the same cut on a named board and layer
+  ([The click tools as commands](#click-tool-commands)).
 
 #### Pour cutouts in the board file
 
@@ -1777,6 +1779,26 @@ tool armed. A value is checked as an edit of a placed object is (a size not
 above zero, a hole wider than the pad, a precision that is not a whole number
 from 0 to 6 are refused and say why). A Layer pick moves the active layer.
 The values stay the tool's for the session (`BoardToolDefaults`).
+
+## The click tools as commands {#click-tool-commands}
+
+The edit of each click tool has a command that takes a named board and a
+named layer (#4418; [CLI.md](CLI.md), "Pads, strings, arcs and dimensions of
+a board"). The tool's own id only arms the tool in a window.
+
+| Tool | Command | What both build with |
+| --- | --- | --- |
+| Pad | `add_board_pad` | `state/commands/board_free.rs`, `new_pad` |
+| String | `add_board_string` | `state/commands/board_free.rs`, `new_string` |
+| Arc | `add_board_arc` | `state/commands/board_free.rs`, `new_arc` |
+| Slice Pour | `slice_board_pours` | `signex_engine::pcb::pour_edit::slice_pours` |
+| Dimension, every kind | `add_board_dimension` | `signex_engine::pcb::draw` and `state/commands/board_dimensions.rs`, `styled` |
+| Edit ▸ Origin ▸ Set and Snap | `move_board_origin` | they run the command |
+
+A click keeps what the window gives it: the active layer, the grid, the
+placement form and the person's dimension defaults. Its messages and its undo
+step, which has no name, are as before; a command's step has the tool's name.
+`handlers/pcb_tool/click_command_tests.rs` holds each click to its command.
 
 ## Saving free primitives
 

@@ -52,7 +52,10 @@ On the agent socket both are edits for the person's permission mode, which may a
   `place_board_diff_pair`, `place_board_multi_route`, `place_board_via`,
   #2470), and the rooms commands (`place_board_room`,
   `create_rooms_from_sheets`, `arrange_in_room`, `auto_place`,
-  `set_board_room`, #2457, #2941): each is one step on the named board. A command
+  `set_board_room`, #2457, #2941), and the edits of the board's click tools
+  (`move_board_origin`, `add_board_pad`, `add_board_string`, `add_board_arc`,
+  `slice_board_pours`, `add_board_dimension`, #4418): each is one step on the
+  named board. A command
   that takes a file path (`place_design_block`, `import_graphics`, #1667)
   is refused: an edit list does not read a file it names. The schematic
   swaps (`swap_schematic_pins`, `swap_schematic_gates`, #1261) run as their
