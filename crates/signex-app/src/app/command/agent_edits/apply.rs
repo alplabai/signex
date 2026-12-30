@@ -16,7 +16,7 @@ use super::wire::{board_step_refusal, edit_refusal};
 use crate::app::Signex;
 use crate::app::agent::{AgentPeer, peer_of};
 use crate::app::command::document_operands::named_sheet;
-use crate::app::command::operand_handlers::{OperandHandler, operand_handler};
+use crate::app::command::operand_handlers::{OperandHandler, operand_route};
 use crate::app::command::request::admission_reason;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentKind, DocumentTarget};
@@ -115,7 +115,7 @@ pub(super) fn prepare(
         .map(|(index, spec)| {
             let at = |why: String| format!("edit {} (`{}`): {why}", index + 1, spec.id);
             let id = AppCommandId::new(spec.id.as_str()).map_err(|e| at(e.to_string()))?;
-            if let Some(reason) = edit_refusal(&id) {
+            if let Some(reason) = edit_refusal(app, &id) {
                 return Err(at(reason));
             }
             if admit {
@@ -164,7 +164,8 @@ pub(super) fn prepare(
             }
             let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
             let args = CommandArgs::parse_operands(&id, &refs).map_err(|e| at(e.render_en_us()))?;
-            let handler = operand_handler(&id).ok_or_else(|| at("has no operand form".into()))?;
+            let handler = operand_route(&app.commands, &id)
+                .ok_or_else(|| at("has no operand form".into()))?;
             Ok(Prepared {
                 id,
                 args,

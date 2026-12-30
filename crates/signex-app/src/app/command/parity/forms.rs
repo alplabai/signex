@@ -7,12 +7,13 @@ use std::path::PathBuf;
 use super::super::args::InvocationContext;
 use super::super::routing::{self, InWindowRoute, WindowFacts};
 use super::super::{
-    CommandArgs, active_bar, bridge, enablement, needs, opened, operand_handlers, operands,
-    queries, translator, window_document,
+    CommandArgs, OperandHandler, active_bar, bridge, enablement, needs, opened, operand_handlers,
+    operands, queries, translator, window_document,
 };
 use super::inputs::Input;
 use crate::app::document::{DocumentKey, UndoTarget};
 use crate::app::state::ProjectId;
+use crate::app::state::command_registry::CommandRegistry;
 use crate::app::{Message, PcbMsg};
 use crate::command::catalog::{CatalogTextExt, metadata_for};
 use crate::keymap::AppCommandId;
@@ -186,8 +187,12 @@ impl Owner {
     }
 }
 
-/// Every `(form, route)` the routing code gives `command`.
-pub(super) fn routes_of(command: &AppCommandId) -> Vec<(Form, String)> {
+/// Every `(form, route)` the routing code gives `command`, its operand
+/// handler looked up in `commands`.
+pub(super) fn routes_of(
+    commands: &CommandRegistry<OperandHandler>,
+    command: &AppCommandId,
+) -> Vec<(Form, String)> {
     let id = command.as_str();
     let mut routes = Vec::new();
     if let Some(message) = bridge::resolve(command, &CommandArgs::none()) {
@@ -204,7 +209,7 @@ pub(super) fn routes_of(command: &AppCommandId) -> Vec<(Form, String)> {
         }
         routes.push((Form::InWindow, in_window_kinds(&message).join("|")));
     }
-    if operand_handlers::operand_handler(command).is_some() {
+    if operand_handlers::operand_route(commands, command).is_some() {
         let route = if operand_handlers::names_its_document(command) {
             "run_operands: named document"
         } else if operand_handlers::picks_its_own_project(command) {

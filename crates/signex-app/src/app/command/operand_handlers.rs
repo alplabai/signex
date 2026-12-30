@@ -50,7 +50,7 @@ use crate::app::state::command_registry::{
     CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY,
 };
 use crate::app::state::commands::CORE_COMMANDS;
-use crate::app::state::queries::{CORE_QUERIES, CoreQuery};
+use crate::app::state::queries::CORE_QUERIES;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -498,28 +498,17 @@ fn board_net_request(
     (CommandOutcome::Ran, task)
 }
 
-/// How `command` runs its operands, if it does. A query command does not: it
-/// is asked through `run_query`.
-pub(crate) fn operand_handler(command: &AppCommandId) -> Option<CommandRoute<OperandHandler>> {
-    let id = command.as_str();
-    if let Some((_, handler)) = CORE_COMMANDS.iter().find(|(core, _)| *core == id) {
-        return Some(CommandRoute::Core(*handler));
+/// How `command`, registered in `commands`, runs its operands, if it does. A
+/// query command does not: it is asked through `run_query`.
+pub(super) fn operand_route(
+    commands: &CommandRegistry<OperandHandler>,
+    command: &AppCommandId,
+) -> Option<CommandRoute<OperandHandler>> {
+    match commands.route(command.as_str())? {
+        CommandRoute::GuiOnly | CommandRoute::Shell(None) => None,
+        CommandRoute::Query(_) if super::queries::is_query(command) => None,
+        route => Some(*route),
     }
-    if let Some((_, query)) = queries_run_as_commands().find(|(query, _)| *query == id) {
-        return Some(CommandRoute::Query(query));
-    }
-    if let Some((_, handler)) = SHELL_COMMANDS.iter().find(|(own, _)| *own == id) {
-        return handler.map(|run| CommandRoute::Shell(Some(run)));
-    }
-    (HANDLERS.iter().find(|(old, _)| *old == id))
-        .map(|(_, handler)| CommandRoute::Handler(*handler))
-}
-
-/// The queries of the core whose ids are no query commands: a board's reports
-/// and its length-matching groups, which run from their operands.
-fn queries_run_as_commands() -> impl Iterator<Item = (&'static str, CoreQuery)> {
-    let is_query_command = |id: &str| super::queries::query_command_ids().any(|query| query == id);
-    (CORE_QUERIES.iter().copied()).filter(move |(id, _)| !is_query_command(id))
 }
 
 /// The built-in commands as the app registers them: the window's own, the
@@ -573,7 +562,9 @@ pub(crate) fn runs_headless_without_operands(command: &AppCommandId) -> bool {
 #[cfg(test)]
 pub(super) fn handled_ids() -> impl Iterator<Item = &'static str> {
     let core = CORE_COMMANDS.iter().map(|(id, _)| *id);
-    let queries = queries_run_as_commands().map(|(id, _)| id);
+    // A board's reports and its length-matching groups: no query commands.
+    let queries = (CORE_QUERIES.iter().map(|(id, _)| *id))
+        .filter(|id| !super::queries::query_command_ids().any(|query| query == *id));
     let shell = (SHELL_COMMANDS.iter()).filter_map(|(id, handler)| handler.map(|_| *id));
     (HANDLERS.iter().map(|(id, _)| *id))
         .chain(core)
@@ -617,13 +608,8 @@ impl Signex {
 }
 
 fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
-    let route = match app.commands.route(command.as_str()) {
-        None | Some(CommandRoute::GuiOnly | CommandRoute::Shell(None)) => return refused(NOT_RUN),
-        // A query command is asked through `run_query`, never run here.
-        Some(CommandRoute::Query(_)) if super::queries::is_query(command) => {
-            return refused(NOT_RUN);
-        }
-        Some(route) => *route,
+    let Some(route) = operand_route(&app.commands, command) else {
+        return refused(NOT_RUN);
     };
     if names_its_document(command) || args.operand("document").is_some() {
         app.reconcile_document_ids();
@@ -650,7 +636,7 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     app.document_state.take_project_wanted();
     // The socket only: a headless run has no person, and its own `undo`
     // refuses a grouped agent step (docs/AGENT_EDITS.md, "Origin").
-    let ran = if app.agent.serving && agent::runs_as_one_step(command) {
+    let ran = if app.agent.serving && agent::runs_as_one_step(&app.commands, command) {
         agent::run_as_one_step(app, command, args, route, StepOrigin::Socket)
     } else {
         run_route(app, command, route, args)

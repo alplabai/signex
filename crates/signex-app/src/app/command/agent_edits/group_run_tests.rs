@@ -15,7 +15,7 @@ use super::apply::Prepared;
 use super::group_run::run_group;
 use crate::app::Signex;
 use crate::app::command::agent_edit_cross_sheet_tests::{kid, top, two_sheets};
-use crate::app::command::operand_handlers::operand_handler;
+use crate::app::command::operand_handlers::operand_route;
 use crate::app::command::queries::tests::path;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
@@ -154,7 +154,7 @@ fn a_wire_the_list_places_and_then_deletes_is_not_judged() {
     let edits = [
         Prepared {
             args: CommandArgs::parse_operands(&wire, &["start=34,34", "end=36,34"]).unwrap(),
-            handler: operand_handler(&wire).expect("a handler"),
+            handler: operand_route(&app.commands, &wire).expect("a handler"),
             path: sheet.clone(),
             id: wire,
         },

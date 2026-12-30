@@ -36,10 +36,11 @@ On the agent socket both are edits for the person's permission mode, which may a
   again and retries.
 - Which commands may be edits is derived from the catalog (`edit_refusal`): an
   undoable edit (`mutates_doc` and `undoable`) that runs headless through an
-  operand handler. Queries, `undo`, `redo`, `revert`, save, open, close and
-  `apply_edits` itself are refused with the reason. `assign_net_class` is
-  refused too: it writes the project's net classes, which no sheet's undo step
-  covers (a decision for a follow-up, see Known limits).
+  operand handler, looked up in the command registry the app holds. Queries,
+  `undo`, `redo`, `revert`, save, open, close and `apply_edits` itself are
+  refused with the reason. `assign_net_class` is refused too: it writes the
+  project's net classes, which no sheet's undo step covers (a decision for a
+  follow-up, see Known limits).
   `update_pcb_from_schematic` is refused as well: it edits the project's
   board, which no sheet's undo step covers; it runs as its own command. So
   are the board net-class edits (`add_net_class`, `rename_net_class`,
