@@ -345,6 +345,21 @@ impl AutosaveState {
     /// itself the target of a rename still running waits for it, and so does
     /// one whose target's copy is still being moved out.
     pub fn take_moves(&mut self) -> (Vec<SidecarMove>, Vec<PathBuf>) {
+        self.take_moves_where(|_| true)
+    }
+
+    /// [`Self::take_moves`] for when a copy landed: a move that failed before
+    /// stays owed for the next tick, so what lands beside it never uses up
+    /// its attempts.
+    pub fn take_untried_moves(&mut self) -> (Vec<SidecarMove>, Vec<PathBuf>) {
+        self.take_moves_where(|owed| owed.attempts == 0)
+    }
+
+    /// The moves `due` now, and the old keys of obsolete copies.
+    fn take_moves_where(
+        &mut self,
+        due: impl Fn(&SidecarMove) -> bool,
+    ) -> (Vec<SidecarMove>, Vec<PathBuf>) {
         self.drop_released_from_reused_keys();
         let (mut start, mut obsolete, mut wait) = (Vec::new(), Vec::new(), Vec::new());
         for mut owed in std::mem::take(&mut self.moves) {
@@ -364,8 +379,10 @@ impl AutosaveState {
                     Self::release(&mut self.removing, &owed.new);
                 }
                 obsolete.push(owed.old);
-            } else {
+            } else if due(&owed) {
                 start.push(owed);
+            } else {
+                wait.push(owed);
             }
         }
         self.moves = wait;
