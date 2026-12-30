@@ -1384,7 +1384,10 @@ delete_selection document=<sheet or board> ids=<uuids>
 Align, Distribute, Rotate, Mirror, Flip and the drawing order of any object
 act on the selection in a window; with operands they act on the objects `ids`
 names, by uuid, on the document named (#2326). Each is one undo step; the
-answer is `{"document", "ids", "changed", "skipped"}`.
+answer is `{"document", "ids", "changed", "skipped"}`. A headless run without
+operands acts on the session's own selection, so the catalog lists `document`
+and `ids` as optional; a call that gives any operand gives both, or it is
+refused, and the agent channel takes no call without them.
 
 ```text
 align_left document=<sheet or board> ids=<uuids> [keep_wires=<true|false>]

@@ -16,7 +16,7 @@ use crate::app::core::sheet_target::sheet_targets;
 use crate::app::document_ids::DocumentTarget;
 use crate::command::catalog::{
     Operand, OperandKind, ids_take_designators, ids_take_item_refs, ids_take_part_texts,
-    metadata_for,
+    metadata_for, names_its_objects_or_none,
 };
 use crate::keymap::AppCommandId;
 
@@ -261,10 +261,11 @@ impl CommandArgs {
             }
             texts.insert(name.to_string(), kept_text(operand, text));
         }
-        if let Some(op) = schema
-            .iter()
-            .find(|op| op.required && !values.contains_key(op.name))
-        {
+        let names_objects = !values.is_empty() && names_its_objects_or_none(command.as_str());
+        if let Some(op) = schema.iter().find(|op| {
+            let needed = op.required || (names_objects && matches!(op.name, "document" | "ids"));
+            needed && !values.contains_key(op.name)
+        }) {
             return Err(OperandError::Missing {
                 command: command.as_str().to_string(),
                 operand: op.name.to_string(),

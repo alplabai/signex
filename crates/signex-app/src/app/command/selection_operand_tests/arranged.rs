@@ -448,6 +448,27 @@ fn a_board_command_refuses_whole() {
     }
 }
 
+/// A call without operands is still the one on the session's selection; one
+/// that gives any operand names its document and its objects, and is never
+/// taken as one on the document in view.
+#[test]
+fn a_call_names_its_document_and_its_objects_or_gives_no_operand() {
+    let ids = format!("ids={}", id(PART));
+    let commands = (ON_A_SHEET.iter().map(|(command, _)| *command)).chain(["flip_selection"]);
+    for name in commands {
+        let command = AppCommandId::new(name).expect("a catalog id");
+        assert!(CommandArgs::parse_operands(&command, &[]).is_ok(), "{name}");
+        for (given, left_out) in [(ids.as_str(), "document"), ("document=a.snxsch", "ids")] {
+            let refused = CommandArgs::parse_operands(&command, &[given]);
+            let missing = crate::app::command::OperandError::Missing {
+                command: name.to_string(),
+                operand: left_out.to_string(),
+            };
+            assert_eq!(refused.err(), Some(missing), "{name}");
+        }
+    }
+}
+
 /// An object drawn in no order is passed over and the answer names it.
 #[test]
 fn an_object_without_a_drawing_order_is_named_in_the_answer() {

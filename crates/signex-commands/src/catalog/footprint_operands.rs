@@ -65,6 +65,14 @@ pub fn ids_take_part_texts(command: &str) -> bool {
     IDS_TAKE_PART_TEXTS.contains(&command)
 }
 
+/// Whether `command` takes its `document` and `ids` both or not at all
+/// (#2326). A call with no operand still acts on the selection, as before
+/// they were added, so the catalog lists both as optional; a call that gives
+/// any operand names both, and never falls back on the document in view.
+pub fn names_its_objects_or_none(command: &str) -> bool {
+    command == "flip_selection" || ids_take_part_texts(command)
+}
+
 /// `set_footprint_position`: the footprint goes to `at` (`x,y` in mm from
 /// the board origin, Y up); with `ids` (uuids or designators), `points`
 /// holds one `x,y` per footprint, `;` separated, and the list is one undo

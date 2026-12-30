@@ -10,6 +10,7 @@ use crate::app::command::queries::is_query;
 use crate::app::state::commands::sheet_table::EMPTY_TABLE;
 use crate::command::catalog::{
     CatalogTextExt, CommandMetadata, NETWORK_READ_GRANT, OperandKind, metadata_for,
+    names_its_objects_or_none,
 };
 use crate::keymap::AppCommandId;
 
@@ -98,10 +99,11 @@ pub fn is_agent_window_command(id: &str) -> bool {
 }
 
 /// Does the channel take `id` only with its optional `document` named
-/// ([`DOCUMENT_NAMED_ON_CHANNEL`])? `signex-cli run --attach` then sends it
-/// as a command, not as an edit of `apply_edits`.
+/// ([`DOCUMENT_NAMED_ON_CHANNEL`], and the commands that act on the selection
+/// or on the objects named)? `signex-cli run --attach` then sends it as a
+/// command, not as an edit of `apply_edits`.
 pub fn names_document_on_channel(id: &str) -> bool {
-    DOCUMENT_NAMED_ON_CHANNEL.contains(&id)
+    DOCUMENT_NAMED_ON_CHANNEL.contains(&id) || names_its_objects_or_none(id)
 }
 
 /// Does `id` write into its `path` inside the project ([`WRITES_IN_PROJECT`])?
@@ -167,12 +169,12 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
         ));
     }
     // A required `document`: a placement's optional one does not open it, so a
-    // placement stays reachable only through `apply_edits` (#2199). A
-    // [`DOCUMENT_NAMED_ON_CHANNEL`] command counts as required here.
+    // placement stays reachable only through `apply_edits` (#2199). One of a
+    // command the channel takes only with it named counts as required here.
     let names_document = meta.operands.iter().any(|op| {
         op.name == "document"
             && op.kind == OperandKind::Document
-            && (op.required || DOCUMENT_NAMED_ON_CHANNEL.contains(&id))
+            && (op.required || names_document_on_channel(id))
     });
     if !names_document {
         return Some(format!(

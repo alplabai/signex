@@ -12,7 +12,8 @@ pub use signex_commands::catalog::{
     CommandFlags, CommandGroup, CommandMetadata, HeadlessUse, IDS_TAKE_DESIGNATORS,
     IDS_TAKE_ITEM_REFS, NETWORK_READ_GRANT, Operand, OperandKind, PathKey, PathShape,
     all_command_ids, command_menu_message, fallback_label, ids_take_designators,
-    ids_take_item_refs, ids_take_part_texts, metadata_for, metadata_for_str, offered_in,
+    ids_take_item_refs, ids_take_part_texts, metadata_for, metadata_for_str,
+    names_its_objects_or_none, offered_in,
 };
 
 #[cfg(test)]
