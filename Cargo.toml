@@ -276,39 +276,39 @@ unused_must_use = "deny"
 # level, which scripts/check_lint_lockstep.sh now fails CI over (#570).
 
 # Signex fork of iced (upstream master + cherry-picked PRs, see FORK.md in alplabai/iced).
-# Fork commit 914b55d48 = the signex branch after alplabai/iced#165: a66abc962 plus alplabai/iced#162 (marks in the event loop for the input bench, a subscription that loses no press, release or key and merges what waits of moves, wheel steps and key repeats, no endless redraw while a button is held, #3946) and alplabai/iced#165 (a cached mesh moved by its transformation alone uploads only its uniforms, #3946). Before it, a66abc962 = the signex release branch after alplabai/iced#160: tag iced-signex-v0.15.0-alpha.11 (d8aa6f0ba) plus alplabai/iced#157 (outline glyphs drawn without hinting, so a scaled rotated-text layer matches a fresh one, #2128) and alplabai/iced#159 (`system::graphics()` reports what draws the windows, with the graphics API, alplabai/iced#158; Hardware acceleration and the GPU Render fallback read it, #199, #3698). Pinned by rev, not tag: a tag can be moved. It includes MonitorData::size() dividing by the scale factor (alplabai/iced#49), which the window placement code relies on, the canvas glyph mesh cache (alplabai/iced#79) for rotated text (#2128), and the native menu API (`iced::menu`, quit requests, `system::menu_failures`; failure report alplabai/iced#93).
+# Fork commit 596a11cdc = the signex branch after alplabai/iced#167: 914b55d48 plus alplabai/iced#166 (wgpu 30.0.2 and seven upstream iced commits) and alplabai/iced#155 (`window::Event::GraphicsDeviceLost`, not handled here yet, alplabai/iced#48). Before it, 914b55d48 = the signex branch after alplabai/iced#165: a66abc962 plus alplabai/iced#162 (marks in the event loop for the input bench, a subscription that loses no press, release or key and merges what waits of moves, wheel steps and key repeats, no endless redraw while a button is held, #3946) and alplabai/iced#165 (a cached mesh moved by its transformation alone uploads only its uniforms, #3946). Before it, a66abc962 = the signex release branch after alplabai/iced#160: tag iced-signex-v0.15.0-alpha.11 (d8aa6f0ba) plus alplabai/iced#157 (outline glyphs drawn without hinting, so a scaled rotated-text layer matches a fresh one, #2128) and alplabai/iced#159 (`system::graphics()` reports what draws the windows, with the graphics API, alplabai/iced#158; Hardware acceleration and the GPU Render fallback read it, #199, #3698). Pinned by rev, not tag: a tag can be moved. It includes MonitorData::size() dividing by the scale factor (alplabai/iced#49), which the window placement code relies on, the canvas glyph mesh cache (alplabai/iced#79) for rotated text (#2128), and the native menu API (`iced::menu`, quit requests, `system::menu_failures`; failure report alplabai/iced#93).
 [patch.crates-io]
 iced_fonts = { path = "vendor/iced_fonts" }
-iced = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
-iced_core = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
-iced_futures = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
-iced_graphics = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
-iced_program = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
-iced_renderer = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
-iced_runtime = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
-iced_vello_cpu = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
-iced_wgpu = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
-iced_widget = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
-iced_winit = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
-iced_debug = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
+iced = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
+iced_core = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
+iced_futures = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
+iced_graphics = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
+iced_program = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
+iced_renderer = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
+iced_runtime = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
+iced_vello_cpu = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
+iced_wgpu = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
+iced_widget = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
+iced_winit = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
+iced_debug = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
 # The headless test harness (`iced_test::Simulator`) and the widget selectors
 # it finds by, for the stable widget id tests (#2426, docs/WIDGET_IDS.md).
-iced_selector = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
-iced_test = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
-# Same alplabai/wgpu rev as alplabai/iced's root Cargo.toml (alplabai/iced#133, #2848): wgpu 30.0.1 plus DX12 window
+iced_selector = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
+iced_test = { git = "https://github.com/alplabai/iced", rev = "596a11cdc835634362621682fd5f6a288670c9d2" }
+# Same alplabai/wgpu rev as alplabai/iced's root Cargo.toml (alplabai/iced#133, #2848): wgpu 30.0.2 plus DX12 window
 # swapchains with DXGI_SCALING_NONE, so a resize shows no stretched frame. The whole family comes from one
 # rev so there is one copy of each crate. A stale patch only warns: after every iced re-pin or wgpu bump,
 # `cargo tree -i wgpu-hal` must still show the alplabai/wgpu source.
-naga = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
-naga-types = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
-wgpu = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
-wgpu-core = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
-wgpu-core-deps-apple = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
-wgpu-core-deps-emscripten = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
-wgpu-core-deps-windows-linux-android = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
-wgpu-hal = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
-wgpu-naga-bridge = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
-wgpu-types = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
+naga = { git = "https://github.com/alplabai/wgpu.git", rev = "4d0faadf7160b8afe011fbf16dd80dac720146d6" }
+naga-types = { git = "https://github.com/alplabai/wgpu.git", rev = "4d0faadf7160b8afe011fbf16dd80dac720146d6" }
+wgpu = { git = "https://github.com/alplabai/wgpu.git", rev = "4d0faadf7160b8afe011fbf16dd80dac720146d6" }
+wgpu-core = { git = "https://github.com/alplabai/wgpu.git", rev = "4d0faadf7160b8afe011fbf16dd80dac720146d6" }
+wgpu-core-deps-apple = { git = "https://github.com/alplabai/wgpu.git", rev = "4d0faadf7160b8afe011fbf16dd80dac720146d6" }
+wgpu-core-deps-emscripten = { git = "https://github.com/alplabai/wgpu.git", rev = "4d0faadf7160b8afe011fbf16dd80dac720146d6" }
+wgpu-core-deps-windows-linux-android = { git = "https://github.com/alplabai/wgpu.git", rev = "4d0faadf7160b8afe011fbf16dd80dac720146d6" }
+wgpu-hal = { git = "https://github.com/alplabai/wgpu.git", rev = "4d0faadf7160b8afe011fbf16dd80dac720146d6" }
+wgpu-naga-bridge = { git = "https://github.com/alplabai/wgpu.git", rev = "4d0faadf7160b8afe011fbf16dd80dac720146d6" }
+wgpu-types = { git = "https://github.com/alplabai/wgpu.git", rev = "4d0faadf7160b8afe011fbf16dd80dac720146d6" }
 # Signex fork of solidcore: 1.0.1 plus the planar-face index that speeds up the board body
 # build with many drilled holes (#2498), offered upstream. Pinned by rev, not branch:
 # a branch can move. Back to the crates.io release once upstream ships it.
