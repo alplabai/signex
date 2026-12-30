@@ -23,7 +23,7 @@ impl DocumentState {
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |path| {
             refuse_pin_ref(operands, "at")?;
-            let at = self.grid_point(call, operands, "at")?;
+            let at = self.grid_point(call, path, operands, "at")?;
             let sheet_name = text(operands, "sheet")?;
             let name = text(operands, "name")?;
             let direction = text(operands, "direction").ok();
@@ -41,7 +41,7 @@ impl DocumentState {
                 sheet_id: symbol.uuid,
                 pin,
             };
-            self.refuse_contacts(std::slice::from_ref(&command), "sheet entry")?;
+            self.refuse_contacts(path, std::slice::from_ref(&command), "sheet entry")?;
             Ok(SheetPlan {
                 sheet: path.to_path_buf(),
                 commands: vec![command],

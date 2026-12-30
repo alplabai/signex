@@ -36,7 +36,7 @@ impl DocumentState {
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
-            let (start, end) = self.harness_ends(operands)?;
+            let (start, end) = self.harness_ends(sheet, operands)?;
             let corner = match operands.get("corner") {
                 Some(_) => corner_of(operands)?,
                 None => CornerRule::default(),
@@ -69,7 +69,7 @@ impl DocumentState {
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
-            let corners = self.harness_ends(operands)?;
+            let corners = self.harness_ends(sheet, operands)?;
             let asked = named_text(operands, "harness_type")?;
             let definitions = self.harness_definitions_of(sheet);
             let connector = new_connector(asked, &definitions, corners, &mut &call.ids);
@@ -101,7 +101,9 @@ impl DocumentState {
             let connector = (engine.document().harness.connector(id))
                 .ok_or_else(|| format!("no harness connector {id} on this sheet"))?;
             let at = match operands.get("at") {
-                Some(_) => Some(self.coordinate_on_grid("at", coordinate(operands, "at")?)?),
+                Some(_) => {
+                    Some(self.coordinate_on_grid(sheet, "at", coordinate(operands, "at")?)?)
+                }
                 None => None,
             };
             if let Some(at) = at.filter(|at| !is_in_reach(connector, *at)) {
@@ -129,8 +131,12 @@ impl DocumentState {
 
     /// `start` and `end` on the sheet's grid. A harness joins connectors and
     /// sheet entries, so neither may name a pin.
-    fn harness_ends(&self, operands: &OperandValues) -> Result<(Point, Point), String> {
-        let end_of = |name: &str| self.coordinate_on_grid(name, coordinate(operands, name)?);
+    fn harness_ends(
+        &self,
+        sheet: &Path,
+        operands: &OperandValues,
+    ) -> Result<(Point, Point), String> {
+        let end_of = |name: &str| self.coordinate_on_grid(sheet, name, coordinate(operands, name)?);
         Ok((end_of("start")?, end_of("end")?))
     }
 

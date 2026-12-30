@@ -43,7 +43,7 @@ impl DocumentState {
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
-            let at = self.grid_point(call, operands, "at")?;
+            let at = self.grid_point(call, sheet, operands, "at")?;
             let source =
                 source_operand(operands)?.unwrap_or_else(|| SHEET_TIMING_SKELETON.to_string());
             let scale = scale_operand(operands)?;

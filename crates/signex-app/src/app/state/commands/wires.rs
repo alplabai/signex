@@ -25,7 +25,7 @@ use super::{
 use crate::app::core::call_context::CallContext;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::state::DocumentState;
-use crate::app::state::placement_checks::{NAMED_EXTRAS, extra_refusal, sheet_after};
+use crate::app::state::placement_checks::{NAMED_EXTRAS, SnapOnSheet, extra_refusal, sheet_after};
 use crate::app::state::project_names::{aliases_of, needing_merge, project_change_refusal};
 
 type Segments = Vec<(Point, Point)>;
@@ -71,34 +71,34 @@ impl DocumentState {
         })
     }
 
-    /// The two ends a wire's operands name on the sheet edits go to.
+    /// The two ends a wire's operands name on the sheet at `sheet`.
     pub(crate) fn wire_ends<T>(
         &self,
         call: &CallContext<T>,
+        sheet: &Path,
         operands: &OperandValues,
     ) -> Result<(Point, Point), String> {
-        self.run_ends(call, operands, Self::snap_wire_on_edit_sheet)
+        self.run_ends(call, sheet, operands, Self::snap_wire_on_sheet)
     }
 
     fn run_ends<T>(
         &self,
         call: &CallContext<T>,
+        sheet: &Path,
         operands: &OperandValues,
-        snap: fn(&Self, f64, f64) -> (f64, f64),
+        snap: SnapOnSheet,
     ) -> Result<(Point, Point), String> {
-        let start = self.point_where_a_click_lands(call, operands, "start", snap)?;
-        let end = self.point_where_a_click_lands(call, operands, "end", snap)?;
+        let start = self.point_where_a_click_lands(call, sheet, operands, "start", snap)?;
+        let end = self.point_where_a_click_lands(call, sheet, operands, "end", snap)?;
         if start == end {
             return Err("`start` and `end` are the same point".to_string());
         }
         Ok((start, end))
     }
 
-    /// The sheet the run is judged on. The router makes the sheet a command
-    /// names the edit target, which the shared checks read too.
+    /// The sheet the run is judged on.
     fn run_sheet(&self, sheet: &Path) -> Result<&SchematicSheet, String> {
-        debug_assert_eq!(self.edit_path(), Some(sheet), "planned on the edit target");
-        Ok((self.edit_engine().ok_or("no schematic is open")?).document())
+        Ok((self.engines.get(sheet).ok_or("no schematic is open")?).document())
     }
 
     fn wire_plan(
@@ -107,7 +107,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<SheetPlan, String> {
-        let (start, end) = self.wire_ends(call, operands)?;
+        let (start, end) = self.wire_ends(call, sheet, operands)?;
         let before = self.run_sheet(sheet)?;
         let segments = checked_segments(before, corner_of(operands)?, (start, end), "wire")?;
         let commands = wire_commands(&segments, DEFAULT_WIRE_STYLE, &mut &call.ids);
@@ -115,10 +115,10 @@ impl DocumentState {
         let intent = wire_intent(
             before,
             &after,
-            self.end_spec(call, operands, "start", start),
-            self.end_spec(call, operands, "end", end),
+            self.end_spec(call, sheet, operands, "start", start),
+            self.end_spec(call, sheet, operands, "end", end),
         );
-        let names = self.wire_names(&after, (start, end), &intent, operands)?;
+        let names = self.wire_names(sheet, &after, (start, end), &intent, operands)?;
         // In an edit list a later edit may connect or disconnect an end, so the
         // list judges both ends once every edit has run; a dry run lands nothing.
         let listed = self.agent_edits.listing && !flag(operands, "dry_run");
@@ -145,13 +145,14 @@ impl DocumentState {
     fn end_spec(
         &self,
         call: &CommandCall,
+        sheet: &Path,
         operands: &OperandValues,
         name: &str,
         at: Point,
     ) -> EndSpec {
         match operands.get(name) {
             Some(OperandValue::PinRef { designator, pin }) => self
-                .pin_ref(call, designator, pin)
+                .pin_ref(call, sheet, designator, pin)
                 .map_or_else(|_| EndSpec::at(at), |resolved| resolved.end_spec(at)),
             _ => EndSpec::at(at),
         }
@@ -161,6 +162,7 @@ impl DocumentState {
     /// without `allow_merge`; else the names its net has.
     fn wire_names(
         &self,
+        sheet: &Path,
         after: &SchematicSheet,
         (start, end): (Point, Point),
         intent: &WireIntent,
@@ -179,7 +181,7 @@ impl DocumentState {
         // On a project sheet whose net reaches other sheets the project check
         // alone judges names; the per-sheet verdict only for the rest.
         let sheet_short = intent.short();
-        if sheet_short && !allow_merge && !self.project_judges_names(after, &[start, end]) {
+        if sheet_short && !allow_merge && !self.project_judges_names(sheet, after, &[start, end]) {
             return Err(format!(
                 "the wire would join the nets {} and {}; pass allow_merge=true if that is intended (see docs/CLI.md, \"Why allow_merge\")",
                 quoted(&intent.end_names[0], ", "),
@@ -187,7 +189,7 @@ impl DocumentState {
             ));
         }
         // Names on other sheets: a name that reaches the net from there counts.
-        let judged = self.project_name_changes(after, &[start, end], allow_merge)?;
+        let judged = self.project_name_changes(sheet, after, &[start, end], allow_merge)?;
         let project_judged = judged.is_some();
         let project = judged.unwrap_or_default();
         let rename = needing_merge(&project);
@@ -227,7 +229,7 @@ impl DocumentState {
                 "a bus does not connect to pins; give `start` and `end` as coordinates".to_string(),
             );
         }
-        let (start, end) = self.run_ends(call, operands, Self::snap_to_edit_sheet_grid)?;
+        let (start, end) = self.run_ends(call, sheet, operands, Self::snap_to_sheet_grid)?;
         let before = self.run_sheet(sheet)?;
         let segments = checked_segments(before, corner_of(operands)?, (start, end), "bus")?;
         let commands = bus_commands(&segments, &mut &call.ids);
@@ -245,7 +247,7 @@ impl DocumentState {
         }
         // Member nets joined across sheets by the run, with names that differ.
         let project = self
-            .project_name_changes(&after, &[start, end], allow_merge)?
+            .project_name_changes(sheet, &after, &[start, end], allow_merge)?
             .unwrap_or_default();
         if let Some(change) = needing_merge(&project)
             && !allow_merge

@@ -144,6 +144,8 @@ mod library_update_operands;
 #[cfg(test)]
 mod live_erc_operand_tests;
 mod live_erc_operands;
+#[cfg(test)]
+mod named_sheet_check_tests;
 mod need_context;
 mod needs;
 #[cfg(test)]

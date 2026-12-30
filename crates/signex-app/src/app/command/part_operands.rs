@@ -344,6 +344,7 @@ fn component_commands(app: &Signex, args: &CommandArgs) -> Result<Vec<Command>, 
     let commands = payload
         .place_commands(at, &mut app_ids())
         .map_err(|e| e.to_string())?;
-    app.document_state.refuse_contacts(&commands, "part")?;
+    app.document_state
+        .refuse_contacts(&sheet, &commands, "part")?;
     Ok(commands)
 }

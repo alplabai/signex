@@ -93,9 +93,9 @@ impl DocumentState {
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
             let style = style(operands)?;
-            let from = self.grid_point(call, operands, "start")?;
-            let to = self.grid_point(call, operands, "end")?;
-            let at = self.grid_point(call, operands, "at")?;
+            let from = self.grid_point(call, sheet, operands, "start")?;
+            let to = self.grid_point(call, sheet, operands, "end")?;
+            let at = self.grid_point(call, sheet, operands, "at")?;
             let id = (&call.ids).next_id();
             let dimension = dimension_through(id, kind, [from, to, at], style);
             // The click places nothing here; an operand caller is told why.

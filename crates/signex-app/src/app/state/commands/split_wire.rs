@@ -23,7 +23,7 @@ impl DocumentState {
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
             let wire = object_id(operands)?;
-            let at = self.grid_point(call, operands, "at")?;
+            let at = self.grid_point(call, sheet, operands, "at")?;
             let engine =
                 (self.engines.get(sheet)).ok_or_else(|| "no schematic is open".to_string())?;
             let before = engine.document();

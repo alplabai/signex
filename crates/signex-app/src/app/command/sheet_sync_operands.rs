@@ -270,8 +270,9 @@ fn place_symbol_from_sheet_file(
     let command = Command::PlaceChildSheet {
         child_sheet: symbol,
     };
-    app.document_state
-        .refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
+    let docs = &app.document_state;
+    let target = docs.edit_path().ok_or("no schematic is open")?;
+    docs.refuse_contacts(target, std::slice::from_ref(&command), "sheet symbol")?;
     if !allow_merge {
         app.refuse_child_names(&command, &path, at)?;
     }
@@ -358,8 +359,9 @@ fn sync_entries_to_symbol(
         .document();
     let ports = signex_engine::ports_for_pin_sync(child, parent, &symbol.filename);
     let command = signex_engine::sync_from_sheet_command(symbol, ports, preview);
-    app.document_state
-        .refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
+    let docs = &app.document_state;
+    let target = docs.edit_path().ok_or("no schematic is open")?;
+    docs.refuse_contacts(target, std::slice::from_ref(&command), "synced entries")?;
     row_edit_reporting(app, RunShown::COMMAND, vec![command]).map(|_| ())
 }
 

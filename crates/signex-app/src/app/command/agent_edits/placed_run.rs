@@ -49,8 +49,10 @@ impl AskedRun {
             return None;
         }
         let docs = &app.document_state;
-        let (start, end) = docs.wire_ends(&app.call_context(()), operands).ok()?;
-        let sheet = docs.edit_engine()?.document();
+        let path = docs.edit_path()?;
+        let ends = docs.wire_ends(&app.call_context(()), path, operands);
+        let (start, end) = ends.ok()?;
+        let sheet = docs.engines.get(path)?.document();
         Some(Self {
             run: PlacedRun {
                 start,

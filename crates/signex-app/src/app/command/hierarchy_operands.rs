@@ -206,8 +206,9 @@ fn planned_sheet_symbol(app: &Signex, args: &CommandArgs) -> Result<(Command, Va
     let (id, at, size) = (child_sheet.uuid, child_sheet.position, child_sheet.size);
     let (name, filename) = (child_sheet.name.clone(), child_sheet.filename.clone());
     let command = Command::PlaceChildSheet { child_sheet };
-    app.document_state
-        .refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
+    let docs = &app.document_state;
+    let sheet = docs.edit_path().ok_or("no schematic is open")?;
+    docs.refuse_contacts(sheet, std::slice::from_ref(&command), "sheet symbol")?;
     if !allow_merge {
         let (_, path, _) = app.child_file_target(&text(args, "file")?)?;
         app.refuse_child_names(&command, &path, at)?;

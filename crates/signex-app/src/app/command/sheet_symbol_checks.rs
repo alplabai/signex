@@ -203,7 +203,7 @@ fn refuse_child_names(
     let after = sheet_after(engine.document(), std::slice::from_ref(command))?;
     let changes = app
         .document_state
-        .project_name_changes_of(&after, false)?
+        .project_name_changes_of(sheet, &after, false)?
         .unwrap_or_default();
     let Some(change) = needing_merge(&changes) else {
         return Ok(());

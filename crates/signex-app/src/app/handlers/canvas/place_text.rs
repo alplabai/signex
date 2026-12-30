@@ -22,9 +22,8 @@ impl Signex {
 }
 
 fn text_note_from_form(app: &Signex, at: Point, text: String) -> TextNote {
-    let note = app
-        .document_state
-        .text_note_from_defaults(next_app_id(), at, text);
+    let docs = &app.document_state;
+    let note = docs.text_note_from_defaults(docs.edit_path(), next_app_id(), at, text);
     let note = with_ghost_colours(app, note);
     match app.document_view.panel_ctx.pre_placement.as_ref() {
         Some(pp) => TextNote {

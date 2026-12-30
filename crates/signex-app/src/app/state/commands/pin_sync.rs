@@ -45,7 +45,7 @@ impl DocumentState {
             let load = |path: &Path| self.prefetched_sheet(path);
             let sync = PendingFileSync::prepare(parent, filename, Some(&child), &load)?;
             let command = sync.command();
-            self.refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
+            self.refuse_contacts(path, std::slice::from_ref(&command), "synced entries")?;
             let after = sheet_after(parent, std::slice::from_ref(&command))?;
             // Entries that match already are no edit, and are said to match. A
             // channel view refuses the command either way.

@@ -67,14 +67,15 @@ impl DocumentState {
         shape: &str,
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
-            let at = self.grid_point(call, operands, "at")?;
+            let at = self.grid_point(call, sheet, operands, "at")?;
             let label = text(operands, "text")?.to_string();
-            let mut spec = self.label_spec_from_defaults(kind, shape.to_string(), label);
+            let mut spec =
+                self.label_spec_from_defaults(Some(sheet), kind, shape.to_string(), label);
             if let Some(OperandValue::Angle(degrees)) = operands.get("rotation") {
                 spec.rotation = *degrees;
             }
             let commands = vec![label_command((&call.ids).next_id(), at, spec)];
-            self.check_placement(call, operands, at, &commands, "label")?;
+            self.check_placement(call, sheet, operands, at, &commands, "label")?;
             Ok(placed(sheet, RunShown::PLACED, commands))
         })
     }
@@ -86,7 +87,7 @@ impl DocumentState {
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
-            let at = self.grid_point(call, operands, "at")?;
+            let at = self.grid_point(call, sheet, operands, "at")?;
             let lib_id = text(operands, "lib_id")?;
             // A click only picks a `power:` style; any other id would turn
             // a real part's library entry into a power port.
@@ -97,10 +98,10 @@ impl DocumentState {
                 .into());
             }
             let net_name = text(operands, "net_name")?;
-            self.refuse_unconnected_pin(operands, at, "power port")?;
+            self.refuse_unconnected_pin(sheet, operands, at, "power port")?;
             // A power flag never names a net, so the check finds no rename.
             let commands = power_commands(at, net_name, lib_id, &mut &call.ids);
-            self.check_placement(call, operands, at, &commands, "power port")?;
+            self.check_placement(call, sheet, operands, at, &commands, "power port")?;
             Ok(placed(sheet, RunShown::PLACED_BATCH, commands))
         })
     }
@@ -112,9 +113,9 @@ impl DocumentState {
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
-            let at = self.grid_point(call, operands, "at")?;
+            let at = self.grid_point(call, sheet, operands, "at")?;
             let commands = vec![no_connect_command((&call.ids).next_id(), at)];
-            self.check_placement(call, operands, at, &commands, "no-connect")?;
+            self.check_placement(call, sheet, operands, at, &commands, "no-connect")?;
             Ok(placed(sheet, RunShown::PLACED, commands))
         })
     }
@@ -127,7 +128,7 @@ impl DocumentState {
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
-            let at = self.grid_point(call, operands, "at")?;
+            let at = self.grid_point(call, sheet, operands, "at")?;
             let there =
                 (self.engines.get(sheet)).and_then(|engine| junction_on(engine.document(), at));
             if let Some(id) = there {
@@ -137,7 +138,7 @@ impl DocumentState {
                 });
             }
             let commands = vec![junction_command((&call.ids).next_id(), at)];
-            self.check_placement(call, operands, at, &commands, "junction")?;
+            self.check_placement(call, sheet, operands, at, &commands, "junction")?;
             Ok(placed(sheet, RunShown::PLACED, commands))
         })
     }
@@ -150,7 +151,7 @@ impl DocumentState {
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
-            let at = self.grid_point(call, operands, "at")?;
+            let at = self.grid_point(call, sheet, operands, "at")?;
             let rules = match operands.get("rules") {
                 Some(OperandValue::Text(listed)) => erc_rule_ids("rules", listed)?,
                 _ => Vec::new(),
@@ -171,9 +172,10 @@ impl DocumentState {
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
-            let at = self.grid_point(call, operands, "at")?;
+            let at = self.grid_point(call, sheet, operands, "at")?;
             let words = text(operands, "text")?.to_string();
-            let text_note = self.text_note_from_defaults((&call.ids).next_id(), at, words);
+            let text_note =
+                self.text_note_from_defaults(Some(sheet), (&call.ids).next_id(), at, words);
             let commands = vec![Command::PlaceTextNote { text_note }];
             Ok(placed(sheet, RunShown::PLACED, commands))
         })
@@ -208,12 +210,16 @@ impl DocumentState {
         draw: impl FnOnce(Uuid, [Point; 2], (f64, FillType)) -> SchDrawing,
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
-            let start = self.grid_point(call, operands, "start")?;
-            let end = self.grid_point(call, operands, "end")?;
+            let start = self.grid_point(call, sheet, operands, "start")?;
+            let end = self.grid_point(call, sheet, operands, "end")?;
             if start == end {
                 return Err("`start` and `end` are the same point".to_string().into());
             }
-            let drawing = draw((&call.ids).next_id(), [start, end], default_shape(self));
+            let drawing = draw(
+                (&call.ids).next_id(),
+                [start, end],
+                default_shape(&self.schematic_defaults_for(sheet)),
+            );
             let commands = vec![Command::PlaceSchDrawing { drawing }];
             Ok(placed(sheet, RunShown::PLACED, commands))
         })

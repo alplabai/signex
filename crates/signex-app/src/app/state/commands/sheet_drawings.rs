@@ -4,6 +4,8 @@
 //! previews use too. Width and fill come from the project defaults when left
 //! out, never the pre-placement form.
 
+use std::path::Path;
+
 use signex_engine::Command;
 use signex_types::object_id::IdSource;
 use signex_types::schematic::{FillType, Point, SchBezier, SchDrawing};
@@ -95,7 +97,7 @@ impl DocumentState {
             };
             let fill = choice(operands, "fill", &FILLS)?.unwrap_or(defaults.shape_fill);
             let id = (&call.ids).next_id();
-            let point = |name: &str| self.grid_point(call, operands, name);
+            let point = |name: &str| self.grid_point(call, sheet, operands, name);
             let drawing = match kind {
                 DrawingKind::Arc => {
                     let through = [point("start")?, point("middle")?, point("end")?];
@@ -108,7 +110,7 @@ impl DocumentState {
                     })?
                 }
                 DrawingKind::Polygon => {
-                    polyline_drawing(id, self.polygon_points(operands)?, width, fill)
+                    polyline_drawing(id, self.polygon_points(sheet, operands)?, width, fill)
                 }
                 DrawingKind::Bezier => {
                     let points = [
@@ -131,7 +133,7 @@ impl DocumentState {
     }
 
     /// The `points` operand, at least two, each where a click lands.
-    fn polygon_points(&self, operands: &OperandValues) -> Result<Vec<Point>, String> {
+    fn polygon_points(&self, sheet: &Path, operands: &OperandValues) -> Result<Vec<Point>, String> {
         let raw = text(operands, "points")?;
         let points = mm_points(raw)
             .filter(|points| points.len() >= 2)
@@ -139,7 +141,9 @@ impl DocumentState {
                 format!("`points` is at least two points <x>,<y>;<x>,<y>;.. in mm, not `{raw}`")
             })?;
         (points.iter().enumerate())
-            .map(|(i, p)| self.coordinate_on_grid(&format!("points[{i}]"), Point::new(p.x, p.y)))
+            .map(|(i, p)| {
+                self.coordinate_on_grid(sheet, &format!("points[{i}]"), Point::new(p.x, p.y))
+            })
             .collect()
     }
 }

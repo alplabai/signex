@@ -40,9 +40,8 @@ fn label_spec_from_form(app: &Signex) -> LabelSpec {
         .map(|pp| pp.label_text.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| default_text.to_string());
-    let spec = app
-        .document_state
-        .label_spec_from_defaults(label_type, shape, text);
+    let docs = &app.document_state;
+    let spec = docs.label_spec_from_defaults(docs.edit_path(), label_type, shape, text);
     match pre {
         Some(pp) => LabelSpec {
             rotation: pp.rotation,

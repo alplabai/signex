@@ -321,6 +321,7 @@ impl Signex {
 }
 
 fn grid_point(app: &Signex, args: &CommandArgs, name: &str) -> Result<Point, String> {
-    app.document_state
-        .grid_point(&app.call_context(()), &args.operands.values, name)
+    let docs = &app.document_state;
+    let sheet = docs.edit_path().ok_or("no schematic is open")?;
+    docs.grid_point(&app.call_context(()), sheet, &args.operands.values, name)
 }

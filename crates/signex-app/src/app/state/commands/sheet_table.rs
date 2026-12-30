@@ -23,7 +23,7 @@ impl DocumentState {
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
-            let at = self.grid_point(call, operands, "at")?;
+            let at = self.grid_point(call, sheet, operands, "at")?;
             let id = (&call.ids).next_id();
             let commands = vec![table_command(id, at)];
             added_plan(sheet, commands, RunShown::PLACED, Added::one("table", id))
