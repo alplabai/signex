@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use signex_commands::admission::Subject;
 #[cfg(any(test, feature = "__internal_tests"))]
 use signex_io::{ActorId, BindEpoch, EffectScope, OriginClass};
-use signex_io::{Confine, StoreKey};
+use signex_io::{Confine, CopyReach, StoreKey};
 
 use super::history_view::confine_to;
 use super::repository_write::SAVE;
@@ -19,7 +19,9 @@ use super::{Admission, Admitted};
 
 impl Admission {
     /// The stamp of a check or a read of the copy of `document`. Its scope
-    /// writes nothing: a copy it finds different stays.
+    /// writes no document. It tidies the copy ([`CopyReach::TidiesRead`]): one
+    /// that holds nothing new goes, also beside a read-only document, and one
+    /// it finds different stays.
     ///
     /// # Errors
     ///
@@ -29,14 +31,38 @@ impl Admission {
         subject: &Subject,
         document: StoreKey,
     ) -> Result<Admitted, NotAdmitted> {
-        self.record_scope(subject, &SAVE, confine_to(&document))
-            .map(|scope| Admitted::stamp_recovery_copy(scope, BTreeSet::from([document])))
+        let scope = self.record_scope(subject, &SAVE, confine_to(&document))?;
+        let scope = scope.reaching_copies(CopyReach::TidiesRead);
+        let documents = BTreeSet::from([document]);
+        Ok(Admitted::stamp_recovery_copy(scope, documents))
+    }
+
+    /// The stamp of the start's pass over the whole store, kept in `folder`:
+    /// the owed moves of every document and the temp files a stopped write
+    /// left.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::admit_recovery_check`], and `Decided` (`PersonOnly`) for
+    /// every subject but the person in the window.
+    pub(crate) fn admit_recovery_store(
+        &self,
+        subject: &Subject,
+        folder: StoreKey,
+    ) -> Result<Admitted, NotAdmitted> {
+        let scope = self.record_scope(subject, &SAVE, confine_to(&folder))?;
+        self.only_the_person_in_the_window(subject)?;
+        let scope = scope.reaching_copies(CopyReach::WholeStore);
+        Ok(Admitted::stamp_recovery_copy(
+            scope,
+            BTreeSet::from([folder]),
+        ))
     }
 
     /// The stamp of one job that keeps, moves or drops the copies of
-    /// `documents`, or that tidies the store under the folder's own key. The
-    /// scope names them to write, since a store changes a copy only under a
-    /// scope that does (`RecoveryNames::writable_in`).
+    /// `documents`, each one document or all of those below a folder
+    /// (`signex_io::documents_below`). The scope names them to write, since
+    /// the store changes a copy only under a scope that does.
     ///
     /// # Errors
     ///
@@ -52,12 +78,16 @@ impl Admission {
     }
 }
 
-/// The stamp of a test's job over its own folder, which no app admits.
+/// The stamp of a test's job over its own folder, which no app admits. Its
+/// scope reaches the copies `reach` says.
 #[cfg(any(test, feature = "__internal_tests"))]
-pub(crate) fn recovery_stamp_for_tests(documents: BTreeSet<StoreKey>) -> Admitted {
+pub(crate) fn recovery_stamp_for_tests(
+    documents: BTreeSet<StoreKey>,
+    reach: CopyReach,
+) -> Admitted {
     let confine = Confine::new(documents.clone(), documents.clone()).expect("a document");
     // ast-grep-ignore: no-raw-literal-widget (an actor id, not a widget)
     let actor = ActorId::opaque("recovery-tests").expect("an actor id");
     let scope = EffectScope::new(OriginClass::Person, actor, confine, BindEpoch::new(1));
-    Admitted::stamp_recovery_copy(scope, documents)
+    Admitted::stamp_recovery_copy(scope.reaching_copies(reach), documents)
 }

@@ -88,9 +88,10 @@ pub(crate) enum Purpose {
     /// row gives and which issues that record's read and, for a save, its
     /// write, and no other effect.
     PersonalRecord,
-    /// The recovery copies of the documents one job names: the stamp
-    /// `Admission::admit_recovery_check` and
-    /// `Admission::admit_recovery_copies` alone make, which no command row
+    /// The recovery copies of the documents one job names, or of the whole
+    /// store at the start: the stamp `Admission::admit_recovery_check`,
+    /// `Admission::admit_recovery_copies` and
+    /// `Admission::admit_recovery_store` alone make, which no command row
     /// gives and which issues recovery effects and no other effect.
     RecoveryCopy,
     /// One library outside every open project: the stamp

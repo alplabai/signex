@@ -20,13 +20,13 @@ use crate::app::core::ports::admission::{Admission, Admitted};
 use crate::app::core::ports::effect::{
     Effect, EffectResult, InstalledPorts, RecoveryOutcome, RecoveryRequest, RenamedFolder,
 };
-use crate::app::core::recovery_names::{document_key, recovery_names};
+use crate::app::core::project::paths::path_key_with;
+use crate::app::core::recovery_names::{document_key, folder_key, recovery_names};
 use crate::app::root_binding::perform_here;
 use crate::app::{CaseFold, Signex};
 use crate::autosave::RestoredDocument;
 use crate::autosave::recovery::{self, LoadError, Recoverable, SweepReport};
 use crate::autosave::wording::{self, Step, document_path};
-use crate::configure::native::HOST_IGNORES_CASE;
 use crate::diagnostics::log_warning;
 
 /// The requests of one background job over the recovery copies.
@@ -40,8 +40,18 @@ pub(crate) struct RecoveryJob {
 impl RecoveryJob {
     /// A job that writes, removes or moves the copies of `documents`.
     pub(crate) fn keeping(app: &Signex, documents: &[&Path]) -> Self {
+        Self::keeping_keys(app, keys_of(documents))
+    }
+
+    /// A job that carries the copies of the closed documents of a folder
+    /// renamed from `old_dir` to `new_dir`, on a volume compared by `fold`.
+    pub(crate) fn carrying(app: &Signex, old_dir: &Path, new_dir: &Path, fold: CaseFold) -> Self {
+        Self::keeping_keys(app, keys_below(old_dir, new_dir, fold))
+    }
+
+    fn keeping_keys(app: &Signex, keys: Result<BTreeSet<StoreKey>, String>) -> Self {
         Self::granted(app, |admission, subject| {
-            let admitted = admission.admit_recovery_copies(subject, keys_of(documents)?);
+            let admitted = admission.admit_recovery_copies(subject, keys?);
             admitted.map_err(|refused| refused.to_string())
         })
     }
@@ -55,10 +65,15 @@ impl RecoveryJob {
         })
     }
 
-    /// A job that tidies the recovery folder and is about no one document.
+    /// The start's job over the whole recovery folder. It is about no one
+    /// document, and only the person in the window gets it.
     pub(crate) fn tidying(app: &Signex) -> Self {
         let dir = app.document_state.autosave.dir().unwrap_or(Path::new(""));
-        Self::keeping(app, &[dir])
+        Self::granted(app, |admission, subject| {
+            let folder = folder_key(dir).map_err(|error| error.to_string())?;
+            let admitted = admission.admit_recovery_store(subject, folder);
+            admitted.map_err(|refused| refused.to_string())
+        })
     }
 
     fn granted(
@@ -177,7 +192,7 @@ impl RecoveryJob {
         }
         Ok(match self.compare(names, CompareWith::Document)? {
             CopyState::Differs(copy) => Some(Recoverable::beside_a_file(&copy, now)),
-            CopyState::NoCopy | CopyState::RemovedIdentical => None,
+            CopyState::NoCopy | CopyState::RemovedIdentical | CopyState::KeptIdentical => None,
         })
     }
 
@@ -192,7 +207,7 @@ impl RecoveryJob {
         let with = CompareWith::Bytes(baseline.clone());
         Ok(match self.compare(self.names(document)?, with)? {
             CopyState::Differs(copy) => Some(Recoverable::beside_a_row(&copy, &baseline, now)),
-            CopyState::NoCopy | CopyState::RemovedIdentical => None,
+            CopyState::NoCopy | CopyState::RemovedIdentical | CopyState::KeptIdentical => None,
         })
     }
 
@@ -206,23 +221,19 @@ impl RecoveryJob {
     /// Read and parse the copy of `document` for a Restore.
     pub(crate) fn load(&self, document: &Path) -> Result<RestoredDocument, LoadError> {
         let names = self.names(document).map_err(LoadError::Unreadable)?;
-        // shortcut: named by the host's usual case rule, since the store does
-        // not say which name it read; make `RecoveryStore::read` answer it
-        // when a copy on another kind of volume must be named exactly.
-        let copy = self.dir.join(&names.current(HOST_IGNORES_CASE).name);
         let noted = match self.ask(RecoveryRequest::Read(names)) {
             Ok(RecoveryOutcome::Read(noted)) => noted,
             Ok(_) => return Err(LoadError::Unreadable(unexpected())),
             Err(why) => return Err(LoadError::Unreadable(why)),
         };
-        let bytes = self.settled(Step::Copies, noted).map_err(|refusal| {
+        let copy = self.settled(Step::Copies, noted).map_err(|refusal| {
             let reason = wording::refusal(&self.dir, Step::Copies, &refusal);
             match refusal {
                 RecoveryRefusal::CopyMissing { .. } => LoadError::Missing(reason),
                 _ => LoadError::Unreadable(reason),
             }
         })?;
-        recovery::parse_copy(document, bytes, &copy)
+        recovery::parse_copy(document, copy.bytes, &self.dir.join(copy.name))
     }
 
     /// Remove the temp files a stopped write left, those at least `min_age`
@@ -235,13 +246,8 @@ impl RecoveryJob {
         Ok(SweepReport {
             removed: swept.removed,
             failed: swept.failed,
-            first_failure: swept.first_failure.map(|kept| {
-                format!(
-                    "{}: could not remove stranded temp file {}",
-                    kept.why,
-                    self.dir.join(kept.name).display()
-                )
-            }),
+            first_failure: (swept.first_failure)
+                .map(|kept| wording::temp_file_kept(&self.dir, &kept)),
         })
     }
 
@@ -286,14 +292,21 @@ impl RecoveryJob {
         }
     }
 
-    /// Every recorded move; one that cannot be read is logged.
+    /// Every recorded move the job may know of. A folder that cannot be
+    /// listed gives none: the request that needs them meets it and says so.
     pub(crate) fn owed_moves(&self) -> Vec<OwedMove> {
-        let owed = self.listed();
-        owed.and_then(|noted| self.worded(Step::Copies, noted))
-            .unwrap_or_else(|why| {
-                log_warning(why);
-                Vec::new()
-            })
+        let owed = self
+            .listed()
+            .and_then(|noted| match self.settled(Step::Copies, noted) {
+                Err(RecoveryRefusal::FolderUnusable { .. }) => Ok(Vec::new()),
+                other => {
+                    other.map_err(|refusal| wording::refusal(&self.dir, Step::Copies, &refusal))
+                }
+            });
+        owed.unwrap_or_else(|why| {
+            log_warning(why);
+            Vec::new()
+        })
     }
 
     fn listed(&self) -> Result<RecoveryNoted<Vec<OwedMove>>, String> {
@@ -381,6 +394,21 @@ fn keys_of(documents: &[&Path]) -> Result<BTreeSet<StoreKey>, String> {
         .map_err(|error| error.to_string())
 }
 
+/// Every document below `old_dir`, also as the volume's own key spells it,
+/// and below `new_dir`.
+fn keys_below(
+    old_dir: &Path,
+    new_dir: &Path,
+    fold: CaseFold,
+) -> Result<BTreeSet<StoreKey>, String> {
+    let keyed = PathBuf::from(path_key_with(old_dir, fold));
+    [old_dir, new_dir, &keyed]
+        .into_iter()
+        .map(folder_key)
+        .collect::<Result<_, _>>()
+        .map_err(|error| error.to_string())
+}
+
 /// The ports the copies are kept through.
 fn ports_of(app: &Signex) -> Option<Arc<InstalledPorts>> {
     #[cfg(any(test, feature = "__internal_tests"))]
@@ -393,6 +421,8 @@ fn ports_of(app: &Signex) -> Option<Arc<InstalledPorts>> {
 /// Jobs over a test's own folder, without an app.
 #[cfg(any(test, feature = "__internal_tests"))]
 pub(crate) mod support {
+    use signex_io::CopyReach;
+
     use super::*;
     use crate::app::core::ports::admission::recovery_stamp_for_tests;
 
@@ -422,11 +452,41 @@ pub(crate) mod support {
             Self::through(ports_in(dir, probe), dir, documents)
         }
 
+        /// The job of the start over the whole of `dir`.
+        pub(crate) fn over_store(dir: &Path) -> Self {
+            let folder = folder_key(dir).map(|key| BTreeSet::from([key]));
+            let folder = folder.map_err(|error| error.to_string());
+            let ports = ports_in(dir, crate::app::probe_directory_case);
+            Self::stamped(ports, dir, folder, CopyReach::WholeStore)
+        }
+
+        /// [`Self::carrying`] over the copies in `dir`.
+        #[cfg(test)]
+        pub(crate) fn carrying_in_folder(
+            dir: &Path,
+            old_dir: &Path,
+            new_dir: &Path,
+            fold: CaseFold,
+        ) -> Self {
+            let ports = ports_in(dir, crate::app::probe_directory_case);
+            let keys = keys_below(old_dir, new_dir, fold);
+            Self::stamped(ports, dir, keys, CopyReach::AsConfined)
+        }
+
         /// A job over `ports`, whose texts name `dir`.
         pub(crate) fn through(ports: Arc<InstalledPorts>, dir: &Path, documents: &[&Path]) -> Self {
+            Self::stamped(ports, dir, keys_of(documents), CopyReach::AsConfined)
+        }
+
+        fn stamped(
+            ports: Arc<InstalledPorts>,
+            dir: &Path,
+            keys: Result<BTreeSet<StoreKey>, String>,
+            reach: CopyReach,
+        ) -> Self {
             Self {
                 dir: dir.to_path_buf(),
-                grant: keys_of(documents).map(|keys| (ports, recovery_stamp_for_tests(keys))),
+                grant: keys.map(|keys| (ports, recovery_stamp_for_tests(keys, reach))),
             }
         }
 

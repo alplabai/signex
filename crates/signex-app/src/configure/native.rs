@@ -55,9 +55,11 @@ pub fn headless_ports() -> PortSet {
 /// gives one answer every time.
 pub(crate) const HOST_IGNORES_CASE: bool = cfg!(any(windows, target_os = "macos"));
 
-/// The store of the recovery copies in the person's recovery folder.
+/// The store of the recovery copies in the person's recovery folder. The
+/// first request asks for that folder: a run that builds its ports first may
+/// still name another config root (`set_config_root_override`).
 pub(crate) fn persons_recovery_store() -> Box<dyn RecoveryStore> {
-    let dir = crate::autosave::default_recovery_dir();
+    let dir = crate::autosave::default_recovery_dir;
     let probe = crate::app::probe_directory_case;
     Box::new(NativeRecoveryStore::new(dir, HOST_IGNORES_CASE, probe))
 }
@@ -69,7 +71,7 @@ pub(crate) fn ports_keeping_copies_in(
     dir: PathBuf,
     probe: fn(&std::path::Path) -> Result<Option<bool>, String>,
 ) -> PortSet {
-    let store = NativeRecoveryStore::new(Some(dir), HOST_IGNORES_CASE, probe);
+    let store = NativeRecoveryStore::new(move || Some(dir), HOST_IGNORES_CASE, probe);
     headless_ports().with_recovery_store(Box::new(store))
 }
 

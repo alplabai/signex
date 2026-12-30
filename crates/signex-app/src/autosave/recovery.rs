@@ -239,7 +239,7 @@ mod support {
         _now: SystemTime,
         min_age: Duration,
     ) -> Result<SweepReport, String> {
-        RecoveryJob::in_folder(recovery_dir, &[recovery_dir]).sweep(min_age)
+        RecoveryJob::over_store(recovery_dir).sweep(min_age)
     }
 }
 

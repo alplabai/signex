@@ -722,10 +722,10 @@ fn begin_project_folder_rename(app: &mut Signex, job: ProjectRenameJob) -> Task<
     let journal = app.journal_rename_started(job.project_id);
     let journal_wait = app.agent.rename_journal_wait;
     let run = job.clone();
-    let recovery = (app.document_state.autosave.dir().is_some())
-        .then(|| RecoveryJob::keeping(app, &[&job.old_dir, &job.new_dir]));
-    let open = app.open_document_paths();
     let fold = app.fold_for_path(&job.old_dir);
+    let recovery = (app.document_state.autosave.dir().is_some())
+        .then(|| RecoveryJob::carrying(app, &job.old_dir, &job.new_dir, fold));
+    let open = app.open_document_paths();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {

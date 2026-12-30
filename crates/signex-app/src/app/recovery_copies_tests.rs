@@ -8,10 +8,12 @@ use std::time::{Duration, SystemTime};
 
 use futures::StreamExt as _;
 use iced::Task;
+use signex_commands::admission::ConfineRule;
 
 use crate::app::core::ports::effect::recovery_tests::LostRecovery;
 use crate::app::core::ports::effect::{InstalledPorts, PortSet};
 use crate::app::recovery_copies::RecoveryJob;
+use crate::app::recovery_copies::support::CaseProbe;
 use crate::app::{FileMsg, Message, Signex};
 use crate::autosave::recovery::LoadError;
 use crate::autosave::{AutosaveMsg, DocStamp};
@@ -72,6 +74,46 @@ fn every_request_whose_answer_is_lost_fails_with_a_reason() {
     }
     assert!(matches!(job.load(&from), Err(LoadError::Unreadable(_))));
     assert_eq!(job.finish_moves(), Default::default());
+}
+
+/// On a volume with another case rule than this host usually has, too.
+#[test]
+fn a_copy_that_does_not_parse_is_named_by_the_file_it_was_read_from() {
+    let tmp = tempfile::tempdir().expect("a temp folder");
+    let (dir, sheet) = (tmp.path().join("recovery"), tmp.path().join("Main.snxsch"));
+    let either_rule: [CaseProbe; 2] = [|_| Ok(Some(true)), |_| Ok(Some(false))];
+    for probe in either_rule {
+        let job = RecoveryJob::in_folder_probed(&dir, &[&sheet], probe);
+        job.write(&sheet, b"no sheet".to_vec()).expect("kept");
+        let mut files = std::fs::read_dir(&dir).expect("the folder").flatten();
+        let copy = files.next().expect("one copy").path();
+        match job.load(&sheet) {
+            Err(LoadError::Invalid(why)) => {
+                assert!(why.ends_with(&copy.display().to_string()), "{why}");
+            }
+            other => panic!("it does not parse: {other:?}"),
+        }
+        job.remove(&sheet).expect("removed");
+    }
+}
+
+/// A run confined to its project gets no job over the whole store, and each
+/// of its requests says why.
+#[test]
+fn a_run_confined_to_its_project_does_not_tidy_the_store() {
+    let tmp = tempfile::tempdir().expect("a temp folder");
+    let dir = tmp.path().join("recovery");
+    std::fs::create_dir_all(&dir).expect("the folder");
+    let temp_file = dir.join("a.recovery.1-0.tmp");
+    std::fs::write(&temp_file, b"x").expect("a temp file");
+    let (mut app, _boot) = Signex::new();
+    app.document_state.autosave.set_dir(Some(dir));
+    (app.document_state.admission).narrow_confine(&ConfineRule::project_only());
+
+    let swept = RecoveryJob::tidying(&app).sweep(Duration::ZERO);
+
+    assert!(swept.is_err(), "{swept:?}");
+    assert!(temp_file.exists());
 }
 
 #[test]

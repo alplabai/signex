@@ -7,8 +7,8 @@ use std::time::Duration;
 use signex_commands::admission::{Subject, unrestricted};
 use signex_io::{
     CompareWith, CopyMove, CopyState, EffectScope, FinishedMoves, FolderMoves, Lost, OwedMove,
-    OwedMoveNames, RecordedMove, RecoveryNames, RecoveryNoted, RecoveryStore, Reply, StoreKey,
-    SweptTempFiles,
+    OwedMoveNames, ReadCopy, RecordedMove, RecoveryNames, RecoveryNoted, RecoveryStore, Reply,
+    StoreKey, SweptTempFiles,
 };
 
 use super::tests::probe_ports;
@@ -83,7 +83,7 @@ impl<F: Fn() + Send + Sync> RecoveryStore for LostRecovery<F> {
     ) {
         self.lose(reply);
     }
-    fn read(&self, _: &EffectScope, _: RecoveryNames, reply: Reply<RecoveryNoted<Vec<u8>>>) {
+    fn read(&self, _: &EffectScope, _: RecoveryNames, reply: Reply<RecoveryNoted<ReadCopy>>) {
         self.lose(reply);
     }
     fn sweep_temp_files(

@@ -11,7 +11,7 @@ use signex_io::{ClosedCopy, RecordedMove};
 
 use crate::app::ProjectRenameJob;
 use crate::app::core::ports::effect::RenamedFolder;
-use crate::app::core::recovery_names::document_key;
+use crate::app::core::recovery_names::folder_key;
 use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::CaseFold;
 use crate::app::state::document_kinds::recovery_kinds;
@@ -106,8 +106,8 @@ pub(super) fn take_back_closed_moves(
 }
 
 fn renamed_folder(old_dir: &Path, new_dir: &Path) -> Option<RenamedFolder> {
-    let folder = document_key(old_dir)
-        .and_then(|from| document_key(new_dir).map(|to| RenamedFolder { from, to }));
+    let folder = folder_key(old_dir)
+        .and_then(|from| folder_key(new_dir).map(|to| RenamedFolder { from, to }));
     folder
         .map_err(|error| crate::diagnostics::log_warning(error.to_string()))
         .ok()
@@ -149,7 +149,7 @@ mod in_folder {
         open: &HashSet<PathBuf>,
         fold: CaseFold,
     ) {
-        let job = RecoveryJob::in_folder(recovery, &[old_dir, new_dir]);
+        let job = RecoveryJob::carrying_in_folder(recovery, old_dir, new_dir, fold);
         carry_closed_moves(&job, old_dir, new_dir, open, fold);
     }
 
@@ -160,15 +160,16 @@ mod in_folder {
         open: &HashSet<PathBuf>,
         fold: CaseFold,
     ) -> Vec<RecordedMove> {
-        let job = RecoveryJob::in_folder(recovery, &[old_dir, new_dir]);
+        let job = RecoveryJob::carrying_in_folder(recovery, old_dir, new_dir, fold);
         record_closed_moves(&job, old_dir, new_dir, open, fold)
     }
 
-    /// The store takes back by the records alone; the folder names only the
-    /// job, and any will do.
+    /// The store takes back by the records alone. The test's documents lie
+    /// beside its recovery folder, so the folder above covers them.
     pub(crate) fn unjournal_closed_copies(recovery: &Path, journalled: &[RecordedMove]) {
-        let job = RecoveryJob::in_folder(recovery, &[recovery]);
-        take_back_closed_moves(&job, recovery, recovery, journalled.to_vec());
+        let all = recovery.parent().expect("a folder above");
+        let job = RecoveryJob::carrying_in_folder(recovery, all, all, CaseFold::PRESERVE);
+        take_back_closed_moves(&job, all, all, journalled.to_vec());
     }
 }
 #[cfg(test)]

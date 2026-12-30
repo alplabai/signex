@@ -39,7 +39,11 @@ pub fn clear(recovery_dir: &Path, old: &Path) {
 /// Drop the record of the copy leaving `old` only if it still names one of
 /// `targets`.
 pub fn clear_if(recovery_dir: &Path, old: &Path, targets: &[PathBuf]) {
-    let job = RecoveryJob::in_folder(recovery_dir, &[old]);
+    let documents: Vec<&Path> = [old]
+        .into_iter()
+        .chain(targets.iter().map(PathBuf::as_path))
+        .collect();
+    let job = RecoveryJob::in_folder(recovery_dir, &documents);
     if let Err(why) = job.forget_move(old, targets) {
         log_warning(why);
     }
@@ -47,8 +51,7 @@ pub fn clear_if(recovery_dir: &Path, old: &Path, targets: &[PathBuf]) {
 
 /// Every recorded move as (old, new) documents.
 pub fn owed(recovery_dir: &Path) -> Vec<(PathBuf, PathBuf)> {
-    let job = RecoveryJob::in_folder(recovery_dir, &[recovery_dir]);
-    paths_of(&job.owed_moves())
+    paths_of(&RecoveryJob::over_store(recovery_dir).owed_moves())
 }
 
 /// Outcome of the startup pass.
@@ -62,7 +65,7 @@ pub struct Finished {
 
 /// Finish every recorded move, as the start of the app does.
 pub fn finish_all(recovery_dir: &Path) -> Finished {
-    let done = RecoveryJob::in_folder(recovery_dir, &[recovery_dir]).finish_moves();
+    let done = RecoveryJob::over_store(recovery_dir).finish_moves();
     Finished {
         moved: done.moved,
         failed: paths_of(&done.failed),

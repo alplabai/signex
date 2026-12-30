@@ -7,13 +7,14 @@ use std::time::Duration;
 use signex_commands::capability::Capability;
 use signex_io::{
     CompareWith, CopyMove, CopyState, EffectScope, FinishedMoves, FolderMoves, OwedMove,
-    OwedMoveNames, RecordedMove, RecoveryNames, RecoveryNoted, RecoveryStore, Reply, StoreKey,
-    SweptTempFiles,
+    OwedMoveNames, ReadCopy, RecordedMove, RecoveryNames, RecoveryNoted, RecoveryStore, Reply,
+    StoreKey, SweptTempFiles,
 };
 
 use super::{EffectResult, PortSet};
 
-/// The old and the new path of a renamed project folder.
+/// The old and the new path of a renamed project folder, each as the key of
+/// the documents below it (`core::recovery_names::folder_key`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RenamedFolder {
     pub(crate) from: StoreKey,
@@ -73,7 +74,7 @@ pub(crate) enum RecoveryOutcome {
     Owed(RecoveryNoted<Vec<OwedMove>>),
     Finished(RecoveryNoted<FinishedMoves>),
     Checked(RecoveryNoted<CopyState>),
-    Read(RecoveryNoted<Vec<u8>>),
+    Read(RecoveryNoted<ReadCopy>),
     Swept(RecoveryNoted<SweptTempFiles>),
     Recorded(RecoveryNoted<Vec<RecordedMove>>),
 }
@@ -97,9 +98,10 @@ impl RecoveryRequest {
         }
     }
 
-    /// The documents, or the renamed folder, the request is about. A pass
-    /// over the store's own records names none: which documents they hold
-    /// is the store's to say.
+    /// The documents, or the renamed folder, the request is about. The names
+    /// inside a list of moves are not here, and a pass over the store's own
+    /// records names none: the store checks each of those against the scope
+    /// (`RecoveryStore`).
     pub(super) fn keys(&self) -> Vec<&StoreKey> {
         match self {
             Self::Write { names, .. }

@@ -12,7 +12,7 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_io::{RecoveryName, RecoveryNames, StoreKey, StoreKeyError};
+use signex_io::{RecoveryName, RecoveryNames, StoreKey, StoreKeyError, documents_below};
 use signex_types::lexical_path::normalize_clamped;
 use signex_types::path_key::CaseFold;
 
@@ -102,6 +102,15 @@ pub(crate) fn recovery_names(
 /// As [`recovery_names`].
 pub(crate) fn document_key(document: &Path) -> Result<StoreKey, StoreKeyError> {
     StoreKey::root(document.as_os_str().as_encoded_bytes())
+}
+
+/// The key a grant names every document below `folder` by.
+///
+/// # Errors
+///
+/// The path holds NUL.
+pub(crate) fn folder_key(folder: &Path) -> Result<StoreKey, StoreKeyError> {
+    documents_below(folder.as_os_str().as_encoded_bytes())
 }
 
 #[cfg(test)]

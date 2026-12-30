@@ -440,7 +440,11 @@ fn autosave_flush_journal_clears(app: &mut Signex) -> Task<Message> {
     let clears = app.document_state.autosave.take_journal_clears();
     Task::batch(clears.into_iter().map(|(old, targets)| {
         let guard = app.document_state.autosave.track_job();
-        let job = RecoveryJob::keeping(app, &[&old]);
+        let documents: Vec<&Path> = std::iter::once(&old)
+            .chain(&targets)
+            .map(PathBuf::as_path)
+            .collect();
+        let job = RecoveryJob::keeping(app, &documents);
         clear_journal_task(job, old, targets, guard)
     }))
 }
@@ -723,6 +727,51 @@ mod tests {
             "no entry left to move the copy away at the next start"
         );
         assert!(sidecar::sidecar_path(&dir, &a).exists(), "the copy stays");
+    }
+
+    /// The record a refused move left goes after a rename back: the flush of
+    /// the clears alone drops it, without a word in the Messages panel.
+    #[test]
+    fn the_flush_of_the_clears_drops_the_record_of_a_move_renamed_back() {
+        use crate::autosave::{DocStamp, pending_move};
+        use futures::StreamExt;
+        let run = |task: Task<Message>| {
+            let mut stream = iced_runtime::task::into_stream(task).expect("a real task");
+            tokio::runtime::Runtime::new()
+                .unwrap()
+                .block_on(async { while stream.next().await.is_some() {} });
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("recovery");
+        let (a, t) = (tmp.path().join("a.snxsch"), tmp.path().join("t.snxsch"));
+        sidecar::write(&dir, &a, b"unsaved").unwrap();
+        std::fs::create_dir_all(sidecar::sidecar_path(&dir, &t).join("blocker")).unwrap();
+
+        let (mut app, _boot) = Signex::new();
+        let autosave = &mut app.document_state.autosave;
+        autosave.set_dir(Some(dir.clone()));
+        autosave.begin(&a);
+        autosave.finish(&a, DocStamp::of_bytes(b"unsaved"), true);
+        autosave.rekey(&a, &t);
+        let (mut start, _) = autosave.take_moves();
+        let owed = start.remove(0);
+        let guard = autosave.track_job();
+        let job = RecoveryJob::keeping(&app, &[&owed.old, &owed.new]);
+        run(move_task(job, owed.clone(), guard));
+        assert_eq!(pending_move::owed(&dir), [(a.clone(), t.clone())]);
+        let autosave = &mut app.document_state.autosave;
+        assert!(autosave.move_failed(owed).is_none());
+        autosave.rekey(&t, &a);
+
+        // Every line about these documents names the test's own folder.
+        let folder = tmp.path().file_name().unwrap().to_string_lossy();
+        let said = crate::diagnostics::logged_count(&folder);
+        let clears = app.autosave_flush_journal_clears();
+        run(clears);
+
+        assert!(pending_move::owed(&dir).is_empty(), "the record is gone");
+        assert!(sidecar::sidecar_path(&dir, &a).exists(), "the copy stays");
+        assert_eq!(crate::diagnostics::logged_count(&folder), said);
     }
 
     /// A save of the new path while the rename into it runs: the task removes

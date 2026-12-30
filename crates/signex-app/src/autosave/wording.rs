@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_io::{RecoveryNote, RecoveryRefusal, StoreKey};
+use signex_io::{RecoveryNote, RecoveryRefusal, StoreKey, TempFileKept};
 
 /// What the store was doing, where one answer reads differently by it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +79,7 @@ fn refusal_of_no_copy(dir: &Path, step: Step, refusal: &RecoveryRefusal) -> Stri
             "{why}: could not journal the recovery copy move from {}",
             at(record)
         ),
+        R::RecordNotEncoded { why } => format!("pending move not saved: {why}"),
         R::FolderUnusable { why } => {
             let dir = dir.display();
             match step {
@@ -93,7 +94,29 @@ fn refusal_of_no_copy(dir: &Path, step: Step, refusal: &RecoveryRefusal) -> Stri
             "the recovery copy of {} is not this request's to use",
             shown(document)
         ),
+        R::StoreNotPermitted => format!(
+            "all the copies in recovery folder {} are not this request's to use",
+            dir.display()
+        ),
         other => format!("the recovery store refused: {other:?}"),
+    }
+}
+
+/// What the sweep says of its first failure.
+pub(crate) fn temp_file_kept(dir: &Path, kept: &TempFileKept) -> String {
+    let why = &kept.why;
+    match &kept.name {
+        Some(name) => {
+            let file = dir.join(name);
+            format!(
+                "{why}: could not remove stranded temp file {}",
+                file.display()
+            )
+        }
+        None => format!(
+            "{why}: could not read an entry of recovery folder {}",
+            dir.display()
+        ),
     }
 }
 
