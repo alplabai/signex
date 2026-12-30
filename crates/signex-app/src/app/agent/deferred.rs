@@ -10,9 +10,10 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_commands::admission::{Decision, RuleId, Subject};
+use signex_commands::admission::{RuleId, Subject};
 use signex_i18n::{Translatable, ids, t};
 
+use super::answered_refusal::{PROJECT_MOVED, journal_answered_denial, project_moved};
 use super::reply::{RequestMessages, outcome_verdict};
 use super::{AgentReply, ChangeSnapshot};
 use crate::app::command::queries::CheckFinished;
@@ -647,16 +648,17 @@ fn run_after_approval(
     let id = command.as_str().to_string();
     let gate = match consent {
         Err(rule) => {
-            let subject = (app.agent.waiting.get(&ticket))
-                .map_or_else(|| app.agent_subject(), |w| w.subject.clone());
-            let what = (command.as_str(), Some(&args));
-            app.journal_decision(
-                &subject,
-                &super::peer_of(&origin),
-                what,
-                Decision::deny(rule),
-            );
+            journal_answered_denial(app, ticket, &origin, (&command, &args), rule);
             Some(admission_reason(&command, rule))
+        }
+        // The person was asked about the project the document was in then
+        // (#4338): which project an open board is in follows its tab, so a
+        // tab closed or opened meanwhile can move it. The request then runs
+        // nowhere; the agent asks again.
+        Ok(_) if project_moved(app, &args, project.as_deref()) => {
+            let rule = RuleId::ConsentStale;
+            journal_answered_denial(app, ticket, &origin, (&command, &args), rule);
+            Some(PROJECT_MOVED.to_string())
         }
         Ok(proof) => {
             let answered = OwedWork::Answered(proof);

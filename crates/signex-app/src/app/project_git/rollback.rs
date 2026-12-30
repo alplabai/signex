@@ -30,13 +30,20 @@ fn settle_unrestored(app: &mut Signex, root: &Path, lost: &[PathBuf]) -> Task<Me
     app.reload_clean_documents(root, lost)
 }
 
-/// The open projects owning a file of `lost`: the one that lists or reaches
-/// it, and the one whose folder holds it.
+/// The open projects owning a file of `lost`: every one that lists it (a
+/// board two projects list is behind disk in both, whichever its tab is
+/// in, #4338), the one that reaches it, and the one whose folder holds it.
 fn projects_owning(app: &Signex, root: &Path, lost: &[PathBuf]) -> Vec<ProjectId> {
     let d = &app.document_state;
     let mut owners = Vec::new();
     for rel in lost {
         let path = root.join(rel);
+        let index = d.ownership_index();
+        let listing = (d.projects.iter().enumerate())
+            .filter(|(at, _)| index.lists(*at, &path))
+            .map(|(_, project)| project.id);
+        owners.extend(listing);
+        drop(index);
         owners.extend(d.project_of(&path).map(|p| p.id));
         owners.extend(d.project_owning(&path).map(|p| p.id));
     }
