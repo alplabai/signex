@@ -1,9 +1,11 @@
 # Library writes off the UI thread (#893)
 
 `update` never takes a library's write lock or runs its git work. Every
-library mutation snapshots what it needs, runs the adapter call on the
+library mutation snapshots what it needs, asks the library store on the
 blocking pool and comes back as `LibraryMessage::WriteFinished`
-(`signex-app` `library/writes/`).
+(`signex-app` `library/writes/`). The store (`LibraryStore`) holds the
+adapter of each open library and the row edit locks; the app holds a
+`LibraryAccess`, the way to one library for one job and one subject.
 
 ## Order: one queue per library
 
@@ -34,13 +36,13 @@ library cancels the walk (`cancel_pricing_refresh_of`).
 A write of a library inside an open project also joins the save ledger
 ([write-ledger.md](write-ledger.md), Stage D). `admit_library_write` admits
 it for the subject that asked; the permit's `SaveClaim` keeps that stamp and
-counts the write as saving. The worker makes the adapter call inside
-`Turn::hold`, under the order slot a document save of the same file holds
-(`DocumentSaves`, keyed by `order_key`), so the two never run at once. The
-adapter still does the IO.
+counts the write as saving. The worker asks the store under that stamp and
+inside `Turn::hold`, under the order slot a document save of the same file
+holds (`DocumentSaves`, keyed by `order_key`), so the two never run at once.
+The adapter in the store does the IO.
 
 - **One slot at a time.** A worker takes a slot only once its turn is up,
-  holds it around one adapter call, and waits for no turn meanwhile. A save
+  holds it around one request, and waits for no turn meanwhile. A save
   that writes several libraries (the version cascade, a SPICE model in
   another library) takes and releases each library's slot in turn, so two
   such saves cannot wait for each other.

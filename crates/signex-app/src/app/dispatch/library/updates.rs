@@ -674,7 +674,7 @@ fn instance_row(
             tracing::warn!(
                 target: "signex::library",
                 library_id = %library_id,
-                "library_updates_scan: adapter missing on LibrarySet; skipping"
+                "library_updates_scan: the library is not open in the store; skipping"
             );
         }
         return None;

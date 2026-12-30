@@ -388,7 +388,7 @@ fn handle_primitive_editor_event(
     match msg {
         // Save is a sibling of the canvas-mutation messages — route
         // through the standalone save path which writes JSON back to
-        // disk and (when applicable) reloads in the LibrarySet. When
+        // disk and (when applicable) reloads its open library. When
         // the file doesn't exist on disk yet (newly-minted in-memory
         // tab from `Add New ▸ Symbol` / `Add New ▸ Footprint`), spawn
         // the Save-As dialog instead so the user picks where it lands
