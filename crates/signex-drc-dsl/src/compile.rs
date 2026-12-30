@@ -174,6 +174,11 @@ impl Checker<'_> {
                     continue;
                 }
                 ("layer", CondOp::Is) => {
+                    if let Some(kind) = target.filter(|k| k.is_scoped() && !k.takes_layer()) {
+                        let msg = messages::no_layer(kind.keyword());
+                        self.error(&cond.subject.span, msg);
+                        continue;
+                    }
                     if layers.is_some() {
                         let msg = messages::one_layer();
                         self.error(&cond.subject.span, msg);

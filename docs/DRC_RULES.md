@@ -68,11 +68,15 @@ The language has no comments yet.
 | `paste` | `expansion >= <length>`, `expansion <= <length>` |
 | `courtyard` | `spacing >= <length>` |
 | `component` | `height <= <length>` (component height), `clearance >= <length>` (3D body clearance) |
+| `matched_length` | `skew <= <length>` (the skew of a length-matching group, #4388) |
 
 A `silk`, `mask`, `paste` or `courtyard` rule is board-wide: it takes no
 `when` condition. A `component` rule takes one condition only, the side its
-parts sit on: `layer == TopCopper` or `layer == BottomCopper`. What each one
-measures is under [The base rules](#the-base-rules) and, for `component`,
+parts sit on: `layer == TopCopper` or `layer == BottomCopper`. A
+`matched_length` rule takes a net, class or net pattern condition but no
+layer condition: a group's skew is over every layer its members run on.
+What each one measures is under [The base rules](#the-base-rules) and, for
+`component`,
 [Component height and 3D body clearance](#component-height-and-3d-body-clearance).
 
 A length is a number with its unit: `0.2mm` or `0.2 mm`, `8mil`, `150um`
@@ -273,6 +277,21 @@ two members, the spread and the skew; a spread equal to the skew passes
 lapses when the length, the target or the skew changes. A board without
 groups gets the report it got before. The groups:
 [PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md#design-rule-check).
+
+A group that sets no skew of its own is held to the skew of a written
+`matched_length` rule (#4388), for example
+`rule ddr_skew on matched_length when class == "DDR" require skew <= 0.25mm then error`.
+A rule takes part only when its condition covers every member net the
+board has (a member the board does not have is left out); a rule whose
+scope misses one member holds no skew for that group. Among the rules that
+cover the whole group, the usual order picks one: the more specific scope
+first (a net, then a class, then a net pattern, then board-wide), the
+stricter skew between equals. The group's own skew always wins over a
+rule. The finding then says where its skew came from: `(group skew)`, or
+`(rule ddr_skew)` with the rule as its rule (`user::ddr_skew`), so the
+rule's severity applies. A group with no skew and no rule that covers it
+checks no spread. A rule's skew is not shown in the Length Matching tab or
+in the `set_length_group` answer yet.
 
 **Pour clearance** (#3616) is always checked and needs no rule text: a
 pour's fill against every other net's copper on its layer (tracks, arcs,

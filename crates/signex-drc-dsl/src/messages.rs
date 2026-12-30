@@ -169,6 +169,11 @@ pub fn side_only(target: &str) -> Translatable {
     Translatable::new(ids::DRC_DSL_SIDE_ONLY).arg("target", target)
 }
 
+/// A `target` rule narrows by nets only, never by a layer (#4388).
+pub fn no_layer(target: &str) -> Translatable {
+    Translatable::new(ids::DRC_DSL_NO_LAYER).arg("target", target)
+}
+
 pub fn board_wide(target: &str) -> Translatable {
     Translatable::new(ids::DRC_DSL_BOARD_WIDE).arg("target", target)
 }
