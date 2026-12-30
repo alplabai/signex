@@ -9,9 +9,9 @@
 //! is refused by the catalog's lists alone
 //! (`signex_commands::catalog::window_only`).
 
-use super::operand_handlers::{OperandHandler, view_rotate};
+use super::operand_handlers::{OperandHandler, highlight_board_net, select_board_net, view_rotate};
 use super::{
-    board_view_operands as board_view, layer_strip_operands as strip,
+    board_operands as board, board_view_operands as board_view, layer_strip_operands as strip,
     selection_filter_operands as filter, start_project_operands as start_rows,
 };
 use crate::app::gerber_viewer as gerber;
@@ -90,4 +90,12 @@ pub(super) const SHELL_COMMANDS: &[(&str, Option<OperandHandler>)] = &[
         "show_image_in_folder",
         Some(super::image_operands::show_image_in_folder),
     ),
+    // The board's DRC list, the routing tool's options and the selection.
+    ("show_drc_violation", Some(board::show_drc_violation)),
+    ("filter_drc_results", Some(board::filter_drc_results)),
+    ("route_options", Some(board::route_options)),
+    ("select_board_net", Some(select_board_net)),
+    ("highlight_board_net", Some(highlight_board_net)),
+    ("select_all", None),
+    ("unselect_all", None),
 ];

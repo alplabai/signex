@@ -73,7 +73,6 @@ export_parameters
 export_schematic_pdf
 export_sheet_png
 fabrication_outputs
-filter_drc_results
 find_and_replace
 fix_drc
 fix_drc_violation
@@ -86,7 +85,6 @@ footprint_sketch_move
 force_annotate_all_schematics
 generate_block_diagram
 generate_design_notebook
-highlight_board_net
 import_dxf
 import_dxf_outline
 import_graphics
@@ -218,7 +216,6 @@ rotate_clockwise
 rotate_counterclockwise
 rotate_selection
 rotate_selection_cw
-route_options
 rules_preset_apply
 rules_preset_diff
 run_drc
@@ -232,8 +229,6 @@ save_document_as
 save_project_as
 save_snippet
 search_parts
-select_all
-select_board_net
 send_to_back
 send_to_back_of
 set_board_origin
@@ -256,7 +251,6 @@ set_object_text
 set_part_text
 set_sheet_variable
 set_symbol_parameter
-show_drc_violation
 smart_paste
 snap_board_origin_to_corner
 stop_output_job
@@ -269,7 +263,6 @@ tune_diff_pair
 tune_net_length
 undo
 unfill_selected
-unselect_all
 update_pcb_from_schematic
 variant_bom
 wrap_rich_note_selection

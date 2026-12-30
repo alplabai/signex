@@ -255,18 +255,12 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("library_remove_row", lib_rows::library_remove_row),
     ("library_set_state", lib_rows::library_set_state),
     ("library_set_part", lib_rows::library_set_part),
-    ("show_drc_violation", board::show_drc_violation),
     // #2939: each part's height and where it came from.
     ("query_part_heights", part_heights::query_part_heights),
     ("fix_drc_violation", board::fix_drc_violation),
     ("fix_drc", board::fix_drc),
     // #4123: Run DRC on the named board.
     ("run_drc", board::run_drc),
-    ("filter_drc_results", board::filter_drc_results),
-    // #2719: the Interactive Routing options, read and set.
-    ("route_options", board::route_options),
-    ("select_board_net", select_board_net),
-    ("highlight_board_net", highlight_board_net),
     // #2470: the routing tools and the via, net by net on a named board.
     ("place_board_via", route::place_board_via),
     ("place_board_track", route::place_board_track),
@@ -508,13 +502,13 @@ fn named_board_net(app: &Signex, args: &CommandArgs) -> Result<Option<String>, R
 
 /// `select_board_net net=..` (#2403): what the Net Inspector row's Select
 /// sends.
-fn select_board_net(app: &mut Signex, args: &CommandArgs) -> Ran {
+pub(super) fn select_board_net(app: &mut Signex, args: &CommandArgs) -> Ran {
     board_net_request(app, args, crate::app::BoardNetMsg::SelectRequested)
 }
 
 /// `highlight_board_net net=..` (#2403): what the Net Inspector row's
 /// Highlight sends.
-fn highlight_board_net(app: &mut Signex, args: &CommandArgs) -> Ran {
+pub(super) fn highlight_board_net(app: &mut Signex, args: &CommandArgs) -> Ran {
     board_net_request(app, args, crate::app::BoardNetMsg::HighlightRequested)
 }
 
