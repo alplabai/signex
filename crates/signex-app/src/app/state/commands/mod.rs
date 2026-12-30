@@ -32,10 +32,13 @@ pub(crate) mod autoplace_fields;
 pub(crate) mod block_diagram;
 pub(crate) mod board;
 pub(crate) mod board_areas;
+pub(crate) mod board_dimensions;
+pub(crate) mod board_free;
 pub(crate) mod board_graphics;
 pub(crate) mod board_items;
 pub(crate) mod board_layers;
 mod board_layout_plan;
+mod board_operands;
 pub(crate) mod board_origin;
 mod board_outline;
 pub(crate) mod board_panel;
@@ -74,6 +77,7 @@ pub(crate) mod pin_junctions;
 pub(crate) mod pin_sync;
 pub(crate) mod place_room;
 pub(crate) mod placements;
+mod pour_slice;
 mod preview;
 pub(crate) mod project_data;
 pub(crate) mod project_lists;
@@ -477,7 +481,16 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         "repair_pin_junctions",
         DocumentState::plan_repair_pin_junctions,
     ),
+    ("add_board_arc", DocumentState::plan_add_board_arc),
+    (
+        "add_board_dimension",
+        DocumentState::plan_add_board_dimension,
+    ),
+    ("add_board_pad", DocumentState::plan_add_board_pad),
+    ("add_board_string", DocumentState::plan_add_board_string),
+    ("move_board_origin", DocumentState::plan_move_board_origin),
     ("reset_board_origin", DocumentState::plan_reset_board_origin),
+    ("slice_board_pours", DocumentState::plan_slice_board_pours),
     ("sync_sheet_pins", DocumentState::plan_sync_sheet_pins),
     (
         "place_board_polygon_pour",

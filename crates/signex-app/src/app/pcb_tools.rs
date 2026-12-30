@@ -7,6 +7,7 @@ use signex_i18n::{MessageId, ids};
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_graphic::BoardGraphicKind;
 
+use crate::app::state::commands::board_dimensions::dimension_name;
 use crate::app::state::commands::board_route::route_tool::RouteTool;
 
 /// A board placement tool, in the Place menu's order, then the Graphics
@@ -162,16 +163,7 @@ impl BoardPlaceTool {
             Self::PourCutout => ids::PCB_TOOL_POUR_CUTOUT,
             Self::SlicePour => ids::PCB_TOOL_SLICE_POUR,
             Self::TextString => ids::PCB_TOOL_STRING,
-            Self::Dimension(DimensionKind::Aligned) => ids::PCB_TOOL_DIMENSION,
-            Self::Dimension(DimensionKind::Horizontal) => ids::PCB_TOOL_DIMENSION_HORIZONTAL,
-            Self::Dimension(DimensionKind::Vertical) => ids::PCB_TOOL_DIMENSION_VERTICAL,
-            Self::Dimension(DimensionKind::Radial) => ids::PCB_TOOL_DIMENSION_RADIAL,
-            Self::Dimension(DimensionKind::Diameter) => ids::PCB_TOOL_DIMENSION_DIAMETER,
-            Self::Dimension(DimensionKind::Angular) => ids::PCB_TOOL_DIMENSION_ANGULAR,
-            Self::Dimension(DimensionKind::Baseline) => ids::PCB_TOOL_DIMENSION_BASELINE,
-            Self::Dimension(DimensionKind::Datum) => ids::PCB_TOOL_DIMENSION_DATUM,
-            Self::Dimension(DimensionKind::Leader) => ids::PCB_TOOL_DIMENSION_LEADER,
-            Self::Dimension(DimensionKind::CenterMark) => ids::PCB_TOOL_DIMENSION_CENTER_MARK,
+            Self::Dimension(kind) => dimension_name(kind),
             Self::Keepout => ids::PCB_TOOL_KEEPOUT,
             Self::Room => ids::ROOMS_TOOL,
             Self::Line => ids::PCB_TOOL_LINE,

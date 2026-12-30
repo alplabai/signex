@@ -612,6 +612,13 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "add_board_graphic",
                     "set_board_graphic",
                     "set_board_string",
+                    // #4418: the edits of the board's click tools.
+                    "add_board_arc",
+                    "add_board_dimension",
+                    "add_board_pad",
+                    "add_board_string",
+                    "move_board_origin",
+                    "slice_board_pours",
                     // #2470: the area tools on the named board.
                     "place_board_fill",
                     "place_board_region",

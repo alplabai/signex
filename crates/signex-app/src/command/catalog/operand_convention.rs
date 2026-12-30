@@ -442,6 +442,11 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("font_size", OperandKind::Length),
     // #4331: the mechanical layer `set_mechanical_pair` pairs `layer` with.
     ("partner", OperandKind::Text),
+    // #4418: a free pad's hole, a track arc's end cap, and whether a circle
+    // dimension measures the hole of the pad it names.
+    ("hole", OperandKind::Length),
+    ("end_cap", OperandKind::Text),
+    ("pad_hole", OperandKind::Bool),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design

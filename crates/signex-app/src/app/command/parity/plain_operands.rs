@@ -51,6 +51,14 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "set_object_transparency",
     "set_board_graphic",
     "set_board_string",
+    // #4418: the layer and every value come from operands, never from the
+    // view or a tool's form.
+    "add_board_arc",
+    "add_board_dimension",
+    "add_board_pad",
+    "add_board_string",
+    "move_board_origin",
+    "slice_board_pours",
     "set_footprint_text",
     "footprint_move_pads",
     "footprint_align_pads",

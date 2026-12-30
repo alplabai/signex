@@ -213,6 +213,32 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`set_board_string` needs the operands `document`, `id`, `field` and `value`; \
              select the string and use Properties",
         ),
+        // #4418: a person clicks with the board's Place tools, and uses
+        // Edit ▸ Origin.
+        "add_board_pad" => Some(
+            "`add_board_pad` needs the operands `document`, `at` and `layer`; \
+             use Place ▸ Pad on a board",
+        ),
+        "add_board_string" => Some(
+            "`add_board_string` needs the operands `document`, `at`, `layer` and `text`; \
+             use Place ▸ String on a board",
+        ),
+        "add_board_arc" => Some(
+            "`add_board_arc` needs the operands `document`, `layer`, `start`, `through` and \
+             `end`; use Place ▸ Arc on a board",
+        ),
+        "add_board_dimension" => Some(
+            "`add_board_dimension` needs the operands `document`, `kind` and `layer` and what \
+             the kind measures; use Place ▸ Dimension on a board",
+        ),
+        "slice_board_pours" => Some(
+            "`slice_board_pours` needs the operands `document`, `layer`, `start` and `end`; \
+             use the Slice Pour tool on a board",
+        ),
+        "move_board_origin" => Some(
+            "`move_board_origin` needs the operands `document` and `at`; \
+             use Edit ▸ Origin ▸ Set on a board",
+        ),
         "set_footprint_text" => Some(
             "`set_footprint_text` needs the operands `document`, `designator`, `text`, \
              `field` and `value` — drag the designator or comment on the board",

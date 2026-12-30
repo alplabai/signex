@@ -1,7 +1,11 @@
 # Every accepted command id, sorted with LC_ALL=C. Checked by
 # scripts/check_catalog_ids.sh (#2447): adding a command adds its line here;
 # removing a line removes a command and needs a maintainer decision.
+add_board_arc
+add_board_dimension
 add_board_graphic
+add_board_pad
+add_board_string
 add_job_output
 add_module_members
 add_net_class
@@ -246,6 +250,7 @@ measure_distance
 measure_gerber
 mirror_x
 mirror_y
+move_board_origin
 move_object
 move_selection
 move_selection_xy
@@ -601,6 +606,7 @@ show_layer_group
 show_layer_set
 show_project_in_folder
 show_used_layers_only
+slice_board_pours
 smart_paste
 snap_board_origin_to_corner
 split_pane_down

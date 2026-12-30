@@ -306,9 +306,15 @@ mod tests {
         assert_eq!(
             allowed(),
             [
+                // #4418: the edits of the board's click tools, on the named
+                // board.
+                "add_board_arc",
+                "add_board_dimension",
                 // #2424: a drawing added to, or a field of one set on, the
                 // named board.
                 "add_board_graphic",
+                "add_board_pad",
+                "add_board_string",
                 // #3666: the named project's layout rules and modules.
                 "add_module_members",
                 "add_net_class",
@@ -462,6 +468,7 @@ mod tests {
                 "measure_board",
                 "mirror_x",
                 "mirror_y",
+                "move_board_origin",
                 "move_tab_to_other_pane",
                 "move_to_front",
                 // #2795, mockup rows 195-199: the Design Notebook tab, its
@@ -677,6 +684,7 @@ mod tests {
                 "show_layer_group",
                 "show_layer_set",
                 "show_used_layers_only",
+                "slice_board_pours",
                 "split_pane_down",
                 "split_pane_right",
                 "stitch_vias",

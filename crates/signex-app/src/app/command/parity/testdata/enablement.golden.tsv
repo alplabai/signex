@@ -1,5 +1,9 @@
 # id	gate	enablement over the sampled contexts (FNV-1a)
+add_board_arc	Pcb	0cb63c9a2aad9cbf
+add_board_dimension	Pcb	0cb63c9a2aad9cbf
 add_board_graphic	Pcb	0cb63c9a2aad9cbf
+add_board_pad	Pcb	0cb63c9a2aad9cbf
+add_board_string	Pcb	0cb63c9a2aad9cbf
 add_job_output	-	f2929686b07ef725
 add_module_members	-	4e7c417219dca1bf
 add_net_class	-	4e7c417219dca1bf
@@ -244,6 +248,7 @@ measure_distance	MeasureTarget	ac2868db6f01027f
 measure_gerber	-	f2929686b07ef725
 mirror_x	Turn	5981fbbf293997ca
 mirror_y	Turn	5981fbbf293997ca
+move_board_origin	Pcb	0cb63c9a2aad9cbf
 move_object	MoveObject	92d53ad3a0729b86
 move_selection	MoveSelection	1c08359685a4c4b8
 move_selection_xy	-	4e7c417219dca1bf
@@ -599,6 +604,7 @@ show_layer_group	Pcb	119d310e454dd5e4
 show_layer_set	Pcb	119d310e454dd5e4
 show_project_in_folder	-	f2929686b07ef725
 show_used_layers_only	Pcb	119d310e454dd5e4
+slice_board_pours	Pcb	0cb63c9a2aad9cbf
 smart_paste	PasteTarget	bc85d3b3ebefe068
 snap_board_origin_to_corner	EditablePcb	22ecd9f10a206528
 split_pane_down	TileableWindows	6e7eba047edf7a70
