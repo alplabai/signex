@@ -93,7 +93,7 @@ fn an_edit_with_no_engine_behind_it_is_refused_without_a_notice() {
 fn a_read_only_target_is_refused_with_one_notice() {
     let mut app = two_sheets();
     make_read_only(&mut app, "b.snxsch", 101);
-    assert!(app.document_state.admit_edit().is_ok(), "a is writable");
+    assert!(admit(&mut app).is_ok(), "a is writable");
 
     app.document_state.agent_edits.target = Some(path("b.snxsch"));
     let first = admit(&mut app).expect_err("read-only");
