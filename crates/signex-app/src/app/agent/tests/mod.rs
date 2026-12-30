@@ -21,6 +21,7 @@ mod command_log_script;
 mod consent;
 mod consent_project;
 mod deferred;
+mod edit_routes;
 mod events;
 mod extension_read;
 mod footprint_gate;
