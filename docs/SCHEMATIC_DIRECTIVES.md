@@ -222,11 +222,15 @@ shows it is invalid.
 | Surface | Net Blanket | Compile Mask | Differential Pair | Net Parameters |
 |---|---|---|---|---|
 | Active Bar (Directives), Place ▸ Directives and the canvas Place flyout | two corner clicks | two corner clicks | one click | one click on a wire; off a wire nothing is placed and Messages says so |
-| Command | `place_blanket start end [class] [exclude] [document]` | `place_compile_mask start end [document]` | `place_diff_pair at [document]` | `place_parameter_set at [class] [diff_pair_class] [width] [clearance] [via_diameter] [via_hole] [current] [document]`, refused off a wire |
+| Command | `place_blanket start end [class] [exclude] [document]` | `place_compile_mask start end [document]` | `place_diff_pair at [color] [document]` | `place_parameter_set at [class] [diff_pair_class] [width] [clearance] [via_diameter] [via_hole] [current] [color] [document]`, refused off a wire |
 | Edit | Properties, or `edit_blanket id [start] [end] [class] [exclude] [document]` | move or delete | move or delete | Properties |
 
 `exclude` is a comma-separated list of ERC rule ids; an unknown id is
-refused. Lengths are mm, `current` is A. The commands answer with the
+refused. Lengths are mm, `current` is A. `color` (`#rrggbb` or `rrggbb`,
+#4405) is the flag's own colour, opaque, as the Color row sets it; left
+out, the directive is drawn in the theme's directive colour ([Flag
+look](#flag-look)). Only placing takes it: a colour is changed or cleared
+in Properties. The commands answer with the
 directive as stored (its `id` for a later `edit_blanket`); `place_diff_pair`
 also answers with the pair it found, `place_parameter_set` with its net.
 `read_document kinds=directive` lists them.

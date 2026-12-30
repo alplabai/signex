@@ -121,7 +121,7 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
-        operands: operands::AT,
+        operands: operands::DIFF_PAIR,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
