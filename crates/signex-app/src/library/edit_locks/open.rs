@@ -1,14 +1,12 @@
 //! Opening a row of a library-server library: take its lock, read it.
 
-use std::sync::Arc;
-use std::time::Instant;
-
 use iced::Task;
-use signex_library::adapters::database::{DatabaseAdapter, RowLockSession};
-use signex_library::{LibraryAdapter, LibraryError};
+use signex_library::LibraryError;
+use signex_library::ports::{LockAnswer, LockAsk};
 
-use super::{Held, OpenedRow, RowLockMsg, target_of};
+use super::{Held, OpenedRow, RowLockMsg, TakerAccess};
 use crate::app::Message;
+use crate::library::access::LibraryAccess;
 use crate::library::messages::LibraryMessage;
 use crate::library::state::EditorAddress;
 
@@ -24,50 +22,64 @@ pub enum OpenLock {
     Unavailable(String),
 }
 
-/// Take the lock on the row at `address`, then read the row, so what the
-/// editor shows is what it holds. Blocking IO.
-pub fn open_blocking(
-    adapter: &Arc<DatabaseAdapter>,
-    address: &EditorAddress,
-    now: Instant,
-) -> OpenedRow {
-    let started = RowLockSession::start(Arc::clone(adapter), target_of(address), None, now);
-    let mut lock = match started {
-        Ok(session) => OpenLock::Held(Held::new(Arc::clone(adapter), session)),
-        Err(LibraryError::Locked { holder, .. }) => OpenLock::Refused { holder },
+/// An open of the row at `address`: the way to its lock, as the subject that
+/// opens it, and the way to read it.
+pub(crate) struct RowOpen {
+    pub address: EditorAddress,
+    pub taker: TakerAccess,
+    pub library: LibraryAccess,
+}
+
+fn take(taker: &TakerAccess) -> OpenLock {
+    match (taker.library).lock(LockAsk::Take(taker.held.row().clone())) {
+        Ok(LockAnswer::Held) => OpenLock::Held(taker.held.clone()),
+        Ok(LockAnswer::HeldBy { holder }) | Err(LibraryError::Locked { holder, .. }) => {
+            OpenLock::Refused { holder }
+        }
+        Ok(_) => OpenLock::Unavailable("the library store answered something else".into()),
         Err(error) => OpenLock::Unavailable(error.to_string()),
-    };
-    let row = adapter
+    }
+}
+
+/// Take the lock on the row, then read the row, so what the editor shows is
+/// what it holds. Waits for the server.
+fn open_blocking(open: &RowOpen) -> OpenedRow {
+    let RowOpen {
+        address,
+        taker,
+        library,
+    } = open;
+    let mut lock = take(taker);
+    let row = library
         .read_row(&address.table, address.row_id)
         .map(Box::new)
         .map_err(|error| error.to_string());
     // No editor opens, so nothing would ever give the lock up.
-    if row.is_err()
-        && let OpenLock::Held(held) = &lock
-    {
+    if row.is_err() && matches!(lock, OpenLock::Held(_)) {
         // A failed release is reported, not retried: the lock lapses.
-        if let Err(error) = held.release() {
-            tracing::warn!(target: "signex::library", row = %held.label(), %error, "row lock release failed; it lapses on the server");
+        if let Err(error) = taker.release() {
+            tracing::warn!(target: "signex::library", row = %taker.held.label(), %error, "row lock release failed; it lapses on the server");
         }
         lock = OpenLock::Unavailable("the row could not be read".into());
     }
     OpenedRow {
         address: address.clone(),
+        at: taker.held.at().clone(),
         row,
         lock,
     }
 }
 
-/// [`open_blocking`] on the blocking pool.
-pub fn open_task(adapter: Arc<DatabaseAdapter>, address: EditorAddress) -> Task<Message> {
+/// Open the row on the blocking pool.
+pub(crate) fn open_task(open: RowOpen) -> Task<Message> {
+    let failed = (open.address.clone(), open.taker.held.at().clone());
     Task::perform(
         async move {
-            let failed = address.clone();
-            // ast-grep-ignore: no-raw-blocking-spawn (Instant::now on this line is a clock read; census edit rule)
-            tokio::task::spawn_blocking(move || open_blocking(&adapter, &address, Instant::now()))
+            crate::io_ports::worker::run_job(move || open_blocking(&open))
                 .await
                 .unwrap_or_else(|join_error| OpenedRow {
-                    address: failed,
+                    address: failed.0,
+                    at: failed.1,
                     row: Err(format!("opening the row failed: {join_error}")),
                     lock: OpenLock::Unavailable("the open did not finish".into()),
                 })

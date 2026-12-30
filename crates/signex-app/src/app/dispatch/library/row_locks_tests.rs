@@ -6,17 +6,19 @@
 //! The server is the loopback one of the write-funnel tests.
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
 use iced::Size;
 use signex_library::RowId;
-use signex_library::adapters::database::LockTarget;
+use signex_library::adapters::database::{DatabaseAdapter, LockTarget};
 use signex_types::theme::{ThemeId, theme_tokens};
-use uuid::Uuid;
 
+use crate::app::core::origin::Origin;
 use crate::app::{Message, Signex};
 use crate::layout_probe::lay_out_texts;
-use crate::library::edit_locks::{Block, RowLockMsg, tick};
+use crate::library::access::asker_of;
+use crate::library::edit_locks::{Block, RowLockMsg, TickOutcome, tick};
 use crate::library::messages::{EditorMsg, LibraryMessage};
 use crate::library::state::EditorAddress;
 use crate::library::writes::lock_server_tests::{
@@ -29,7 +31,7 @@ use crate::persist::run_task::outputs;
 struct Fixture {
     app: Signex,
     file: PathBuf,
-    library_id: Uuid,
+    server: Arc<DatabaseAdapter>,
     log: Log,
     _dir: tempfile::TempDir,
 }
@@ -40,14 +42,14 @@ fn fixture(policy: Policy) -> Fixture {
         row_present: true,
         ..policy
     });
-    let (file, library_id) = database_file(dir.path(), &url);
+    let (file, _) = database_file(dir.path(), &url);
     let (mut app, _task) = Signex::new();
     app.library.open_libraries.clear();
-    mount(&mut app.library, &file);
+    let server = mount(&mut app.library, &file);
     Fixture {
         app,
         file,
-        library_id,
+        server,
         log,
         _dir: dir,
     }
@@ -86,24 +88,29 @@ impl Fixture {
         run_task(&mut self.app, task);
     }
 
+    fn close_library(&mut self) -> iced::Task<Message> {
+        let close = LibraryMessage::CloseLibrary(self.file.clone());
+        self.app.update(Message::Library(close))
+    }
+
     fn holds(&self, address: &EditorAddress) -> bool {
-        self.app
-            .library
-            .database
-            .adapter_of(&self.app.library.set, self.library_id)
-            .expect("a Database library")
+        self.server
             .holds_lock(&LockTarget::row(&address.table, address.row_id.as_uuid()))
     }
 
     /// A write of the row through the funnel, as the CLI and the browser make
     /// one (a delete stands for any row write).
     fn funnel_write(&mut self, address: &EditorAddress) -> WriteDone {
+        let permit = WritePermit::for_tests(&self.app.library, &self.file);
+        self.funnel_write_under(address, permit)
+    }
+
+    fn funnel_write_under(&mut self, address: &EditorAddress, permit: WritePermit) -> WriteDone {
         let (table, row_id) = (address.table.clone(), address.row_id);
         let kind = WriteKind::RowDeleted {
             table: table.clone(),
             row_id,
         };
-        let permit = WritePermit::for_tests();
         let library = &mut self.app.library;
         let task = write_task(library, &self.file, permit, kind, move |a| {
             a.delete_row(&table, row_id, None, "delete row")
@@ -123,6 +130,17 @@ impl Fixture {
         self.app.document_state.tabs.iter().any(|t| t.path == path)
     }
 }
+
+/// Locks due for a renew [`UNTIL_DUE`] after they were taken: the shortest
+/// interval a lock is renewed at is a second.
+fn short_lived() -> Policy {
+    Policy {
+        ttl_secs: Some(3),
+        ..Policy::default()
+    }
+}
+
+const UNTIL_DUE: Duration = Duration::from_millis(1100);
 
 fn posts_lock(line: &str) -> bool {
     line.starts_with("post ") && line.contains("/lock")
@@ -167,12 +185,113 @@ fn a_write_through_the_funnel_does_not_release_the_editors_lock() {
 }
 
 #[test]
+fn an_agents_write_goes_under_the_lock_of_the_persons_editor() {
+    let mut f = fixture(Policy::default());
+    let address = f.address();
+    f.open(&address);
+    let before = f.log.lock_traffic().len();
+
+    let file = f.file.clone();
+    let permit = f.app.with_origin(Origin::agent(None), |app| WritePermit {
+        asked_by: app.command_subject(),
+        claim: None,
+        library: (app.library)
+            .access_to_write(&file, &asker_of(app), None)
+            .map(Arc::new),
+    });
+    let done = f.funnel_write_under(&address, permit);
+
+    assert!(done.outcome.is_ok(), "{:?}", done.outcome);
+    let traffic = f.log.lock_traffic();
+    assert_eq!(traffic.len(), before + 1, "only the write: {traffic:?}");
+    assert!(traffic[before].starts_with("delete ") && traffic[before].ends_with("lock=yes"));
+    assert!(f.holds(&address), "the editor still holds its lock");
+}
+
+#[test]
+fn a_lock_is_renewed_as_who_took_it_whoever_acts_since() {
+    let mut f = fixture(short_lived());
+    let address = f.address();
+    f.open(&address);
+    std::thread::sleep(UNTIL_DUE);
+
+    let outcome = f.app.with_origin(Origin::agent(None), |app| {
+        let due = app.library.database.locks.due().pop();
+        let (_, held) = due.expect("a lock to renew");
+        tick::tick_blocking(&app.as_taker(held))
+    });
+
+    assert_eq!(outcome, TickOutcome::Held);
+    let traffic = f.log.lock_traffic();
+    assert!(
+        traffic
+            .iter()
+            .any(|l| l.starts_with("put ") && l.contains("/lock")),
+        "the server renewed it: {traffic:?}"
+    );
+}
+
+#[test]
+fn closing_a_library_gives_its_locks_up_before_the_store_lets_it_go() {
+    let mut f = fixture(Policy::default());
+    let address = f.address();
+    f.open(&address);
+
+    let task = f.close_library();
+
+    assert!(f.app.library.library_at(&f.file).is_none());
+    assert!(f.holds(&address), "update asks the server nothing");
+    assert!(Arc::strong_count(&f.server) > 1, "the store keeps it open");
+    run_task(&mut f.app, task);
+    assert!(!f.holds(&address));
+    let traffic = f.log.lock_traffic();
+    assert_eq!(
+        traffic.iter().filter(|l| deletes_lock(l)).count(),
+        1,
+        "{traffic:?}"
+    );
+    assert_eq!(Arc::strong_count(&f.server), 1, "the store let it go");
+}
+
+#[test]
+fn a_row_read_after_its_library_closed_opens_nothing_and_gives_its_lock_up() {
+    let mut f = fixture(Policy::default());
+    let address = f.address();
+    let opening = f
+        .app
+        .update(Message::Library(LibraryMessage::OpenComponentRow {
+            library_path: address.library_path.clone(),
+            table: address.table.clone(),
+            row_id: address.row_id,
+        }));
+    assert!(
+        f.log.lock_traffic().is_empty(),
+        "update asks the server nothing"
+    );
+    let closing = f.close_library();
+    run_task(&mut f.app, closing);
+    assert!(Arc::strong_count(&f.server) > 1, "the open is on its way");
+
+    run_task(&mut f.app, opening);
+
+    assert!(!f.tab_is_open(&address));
+    assert!(!f.app.library.database.locks.is_held(&address));
+    assert!(!f.holds(&address));
+    let traffic = f.log.lock_traffic();
+    assert!(
+        traffic.iter().any(|l| posts_lock(l)) && traffic.iter().any(|l| deletes_lock(l)),
+        "{traffic:?}"
+    );
+    assert_eq!(Arc::strong_count(&f.server), 1, "the store let it go");
+}
+
+#[test]
 fn the_final_save_releases_the_lock_in_the_same_request() {
     let mut f = fixture(Policy::default());
     let address = f.address();
     f.open(&address);
 
-    f.app.library.database.locks.begin_final_save(&address);
+    f.app.begin_final_save(&address);
     let done = f.funnel_write(&address);
     f.app
         .library
@@ -204,7 +323,7 @@ fn a_failed_final_save_keeps_the_lock_renewing() {
     let address = f.address();
     f.open(&address);
 
-    f.app.library.database.locks.begin_final_save(&address);
+    f.app.begin_final_save(&address);
     assert!(
         f.app.library.database.locks.due().is_empty(),
         "no renew while the final save runs"
@@ -282,7 +401,7 @@ fn a_row_another_user_holds_opens_read_only_naming_them() {
 #[test]
 fn a_lock_lost_mid_edit_keeps_the_draft_and_turns_save_off() {
     let _ = crate::diagnostics::init_logging();
-    let mut f = fixture(Policy::default());
+    let mut f = fixture(short_lived());
     let address = f.address();
     f.open(&address);
     f.app
@@ -293,7 +412,7 @@ fn a_lock_lost_mid_edit_keeps_the_draft_and_turns_save_off() {
 
     // Another user takes the row; the renew that is due next finds out.
     f.log.lose_locks();
-    let (due, session) = f
+    let (due, held) = f
         .app
         .library
         .database
@@ -302,8 +421,8 @@ fn a_lock_lost_mid_edit_keeps_the_draft_and_turns_save_off() {
         .pop()
         .expect("a lock to renew");
     assert_eq!(due, address);
-    let later = Instant::now() + Duration::from_secs(3600);
-    let outcome = tick::tick_blocking(&session, later);
+    std::thread::sleep(UNTIL_DUE);
+    let outcome = tick::tick_blocking(&f.app.as_taker(held));
     drop(f.app.update(Message::Library(LibraryMessage::Lock(
         RowLockMsg::Renewed {
             address: address.clone(),

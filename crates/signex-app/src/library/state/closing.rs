@@ -124,6 +124,8 @@ impl LibraryState {
         if let Some(idx) = self.open_libraries.iter().position(|lib| lib.root == root) {
             let entry = self.open_libraries.remove(idx);
             self.touch_data();
+            let locked = self.database.locks.held_in(root);
+            self.give_up_locks(&locked);
             // What its last commits left out is reported as it goes.
             self.mounts.close(entry.library_id, asker);
             // A preview readout planned under this mount must not apply to a
@@ -140,6 +142,15 @@ impl LibraryState {
             self.drift.check_pending = true;
             // Its tabs show nothing once it is gone (#1844).
             self.unmounted.push(root.to_path_buf());
+        }
+    }
+
+    /// The editors of the rows in `gone` closed: their edit locks wait for
+    /// their release, and the store keeps each library open until it landed.
+    pub(crate) fn give_up_locks(&mut self, gone: &[EditorAddress]) {
+        for held in self.database.locks.retire(gone) {
+            self.mounts.keep_open(held.at());
+            self.database.locks.leave(held);
         }
     }
 

@@ -726,16 +726,8 @@ fn handle_open_component_row(
     };
     // A library server answers over the network: take the row's lock and
     // read it on the blocking pool, and open the tab when that lands.
-    if let Some(adapter) = app
-        .library
-        .database
-        .adapter_of(&app.library.set, library_id)
-        .cloned()
-    {
-        if !app.library.database.locks.begin_open(&address) {
-            return Task::none();
-        }
-        return crate::library::edit_locks::open::open_task(adapter, address);
+    if app.library.mounts.is_on_server(library_id) {
+        return app.open_locked_row(address);
     }
     let row_result = app
         .library

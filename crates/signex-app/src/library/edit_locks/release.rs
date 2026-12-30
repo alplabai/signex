@@ -7,34 +7,25 @@ use std::time::Duration;
 
 use iced::Task;
 
-use super::{Held, RowLockMsg};
+use super::{RowLockMsg, TakerAccess};
 use crate::app::Message;
 use crate::library::messages::LibraryMessage;
 
 /// How long quit waits for the releases.
 const QUIT_RELEASE_WAIT: Duration = Duration::from_secs(5);
 
-impl Held {
-    /// What the lock is on, for a Messages line. Never the lock id.
-    pub(crate) fn label(&self) -> String {
-        self.lock.target().to_string()
-    }
-}
-
 /// Release each lock on the blocking pool, one task per lock.
-pub fn release_task(released: Vec<Held>) -> Task<Message> {
-    Task::batch(released.into_iter().map(|held| {
+pub(crate) fn release_task(released: Vec<TakerAccess>) -> Task<Message> {
+    Task::batch(released.into_iter().map(|taker| {
+        let held = taker.held.clone();
         Task::perform(
             async move {
-                let row = held.label();
-                let result = crate::io_ports::worker::run_job(move || held.release())
+                crate::io_ports::worker::run_job(move || taker.release())
                     .await
-                    .map_err(|join_error| join_error.to_string())
-                    .and_then(|result| result.map_err(|error| error.to_string()));
-                (row, result)
+                    .and_then(|result| result.map_err(|error| error.to_string()))
             },
-            |(row, result)| {
-                Message::Library(LibraryMessage::Lock(RowLockMsg::Released { row, result }))
+            move |result| {
+                Message::Library(LibraryMessage::Lock(RowLockMsg::Released { held, result }))
             },
         )
     }))
@@ -42,16 +33,16 @@ pub fn release_task(released: Vec<Held>) -> Task<Message> {
 
 /// Release every lock before the app exits, then run `next`. Bounded by
 /// [`QUIT_RELEASE_WAIT`]: a server that does not answer must not hold quit.
-pub fn release_all_then(released: Vec<Held>, next: Task<Message>) -> Task<Message> {
+pub(crate) fn release_all_then(released: Vec<TakerAccess>, next: Task<Message>) -> Task<Message> {
     if released.is_empty() {
         return next;
     }
     Task::perform(
         async move {
             let release = crate::io_ports::worker::run_job(move || {
-                for held in &released {
-                    if let Err(error) = held.release() {
-                        tracing::warn!(target: "signex::library", row = %held.label(), %error, "row lock release at quit failed; it lapses on the server");
+                for taker in &released {
+                    if let Err(error) = taker.release() {
+                        tracing::warn!(target: "signex::library", row = %taker.held.label(), %error, "row lock release at quit failed; it lapses on the server");
                     }
                 }
             });

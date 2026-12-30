@@ -6,15 +6,20 @@
 //! of it at the open. Whatever needs the library itself is made a
 //! [`LibraryAccess`] on the update thread, for one job and the one subject
 //! that asked for it, and drops it with the job. Its methods wait for the
-//! store's answer on the calling thread, as the adapter's own did.
+//! store's answer on the calling thread, as the adapter's own did. What a
+//! write and an edit lock add is in [`writing`].
+
+mod writing;
+
+pub(crate) use writing::OpenAt;
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use signex_commands::admission::Subject;
 use signex_io::StoreKey;
-use signex_library::manifest::LibraryMode;
+use signex_library::manifest::{LibraryMode, WorkflowMode};
 use signex_library::ports::{
     LibraryAnswer, LibraryOutcome, LibraryQuestion, LibraryReply, LibraryRequest, MountAccess,
     MountedLibrary, RowAt,
@@ -31,11 +36,12 @@ use uuid::Uuid;
 
 use super::held_back::log_held_back;
 use super::state::{LibraryState, RowDrafts};
-use crate::app::core::ports::admission::{Admission, Admitted};
+use crate::app::core::ports::admission::{Admission, Admitted, NotAdmitted};
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts};
 use crate::app::distributor_port::library_key;
 use crate::app::root_binding::perform_here;
 use crate::app::{LoadedProject, Signex};
+use crate::persist::SaveClaim;
 
 /// The ports the library effects go to: the app's own set. Shared, because
 /// the mounts of the start are planned before the configurator's ports are
@@ -123,10 +129,35 @@ impl<'a> LibraryAsker<'a> {
         })
     }
 
-    fn stamp(&self, key: &StoreKey) -> Result<Admitted, String> {
-        (self.admission)
-            .admit_library_read(&self.subject, key.clone())
-            .map_err(|refused| refused.to_string())
+    fn stamp(&self, key: &StoreKey) -> Stamp {
+        Stamp::own((self.admission).admit_library_read(&self.subject, key.clone()))
+    }
+}
+
+/// What the requests of one [`LibraryAccess`] go under.
+enum Stamp {
+    Own(Box<Admitted>),
+    /// The one the claim of its write was admitted with.
+    Claimed(SaveClaim),
+    /// Why there is none: each request is then refused with it.
+    Refused(String),
+}
+
+impl Stamp {
+    fn own(stamp: Result<Admitted, NotAdmitted>) -> Self {
+        match stamp {
+            Ok(stamp) => Self::Own(Box::new(stamp)),
+            Err(refused) => Self::Refused(refused.to_string()),
+        }
+    }
+
+    fn admitted(&self) -> Result<&Admitted, LibraryError> {
+        let stamp = match self {
+            Self::Own(stamp) => Some(&**stamp),
+            Self::Claimed(claim) => claim.stamp(),
+            Self::Refused(why) => return Err(LibraryError::Unauthorized(why.clone())),
+        };
+        stamp.ok_or_else(|| LibraryError::Unauthorized("the write was not admitted".into()))
     }
 }
 
@@ -158,6 +189,11 @@ impl LibraryHandle {
 
     pub(crate) fn is_on_server(&self) -> bool {
         self.library.on_server
+    }
+
+    /// The folder that holds its files; `None` on a library server.
+    pub(crate) fn folder(&self) -> Option<&Path> {
+        self.library.folder.as_deref()
     }
 
     /// The address and the auth its `.snxlib` names, for one on a library
@@ -214,14 +250,25 @@ impl LibraryMounts {
         library_id: Uuid,
         asker: &LibraryAsker<'_>,
     ) -> Option<LibraryAccess> {
+        self.access_under(library_id, |key| asker.stamp(key))
+    }
+
+    fn access_under(
+        &self,
+        library_id: Uuid,
+        stamp: impl FnOnce(&StoreKey) -> Stamp,
+    ) -> Option<LibraryAccess> {
         let handle = self.get(library_id)?;
         Some(LibraryAccess {
             ports: handle.ports.clone(),
-            stamp: asker.stamp(&handle.key),
+            stamp: stamp(&handle.key),
             key: handle.key.clone(),
             library_id,
             name: handle.library.manifest.library.name.clone(),
             on_server: handle.library.on_server,
+            read_only: handle.read_only,
+            workflow: handle.library.manifest.workflow.mode,
+            folder: handle.library.folder.clone(),
             _reader: Arc::clone(&handle.readers),
         })
     }
@@ -251,6 +298,9 @@ impl LibraryMounts {
             library_id: Uuid::nil(),
             name: file_name(path),
             on_server: false,
+            read_only: false,
+            workflow: WorkflowMode::default(),
+            folder: None,
             _reader: Arc::default(),
         }
     }
@@ -355,6 +405,9 @@ impl LibraryMounts {
             LibraryAnswer::Relocated => handle.key = to,
             _ => return Err(other_answer()),
         }
+        if handle.library.folder.is_some() {
+            handle.library.folder = new.parent().map(Path::to_path_buf);
+        }
         let access = self.access(library_id, asker);
         if let Some(commits) = access.and_then(|access| access.commit_state()) {
             self.note_commits(library_id, commits);
@@ -375,14 +428,16 @@ fn file_name(path: &Path) -> String {
 /// and waits: background reads call them on a worker.
 pub struct LibraryAccess {
     ports: LibraryPorts,
-    /// The admitted read, or why there is none: each question is then
-    /// refused with it.
-    stamp: Result<Admitted, String>,
+    stamp: Stamp,
     key: StoreKey,
-    /// Nil until the store opened the library.
+    /// Nil until the store opened the library, as what follows is empty.
     library_id: Uuid,
     name: String,
     on_server: bool,
+    read_only: bool,
+    workflow: WorkflowMode,
+    /// The folder that holds its files; `None` on a library server.
+    folder: Option<PathBuf>,
     _reader: Arc<()>,
 }
 
@@ -398,9 +453,7 @@ impl LibraryAccess {
     }
 
     fn run(&self, request: LibraryRequest) -> LibraryOutcome {
-        let stamp =
-            (self.stamp.as_ref()).map_err(|refused| LibraryError::Unauthorized(refused.clone()))?;
-        self.ports.run(stamp, request)
+        self.ports.run(self.stamp.admitted()?, request)
     }
 
     /// Open the library, or be told what the one open there is.
@@ -411,6 +464,9 @@ impl LibraryAccess {
                 self.name.clone_from(&mounted.manifest.library.name);
                 self.library_id = mounted.manifest.library.library_id;
                 self.on_server = mounted.on_server;
+                self.read_only = mounted.read_only;
+                self.workflow = mounted.manifest.workflow.mode;
+                self.folder.clone_from(&mounted.folder);
                 Ok(*mounted)
             }
             _ => Err(other_answer()),
@@ -501,18 +557,7 @@ impl LibraryAccess {
         change: LibraryChange,
         message: &str,
     ) -> Result<LibraryWritten, LibraryError> {
-        let request = LibraryRequest::Write {
-            library: self.key.clone(),
-            change,
-            message: message.to_owned(),
-        };
-        match self.ports.run(stamp, request)? {
-            LibraryAnswer::Written { written, held_back } => {
-                log_held_back(&self.name, held_back);
-                Ok(written)
-            }
-            _ => Err(other_answer()),
-        }
+        self.write_under(stamp, change, message)
     }
 
     /// The saved changes no commit holds, and a Messages line for each file
@@ -526,6 +571,8 @@ impl LibraryAccess {
         let asked = vec![LibraryQuestion::Uncommitted, LibraryQuestion::HeldBack];
         let answers = match self.ask(asked) {
             Ok(answers) => answers,
+            // It was closed meanwhile.
+            Err(LibraryError::NotFound(_)) => return None,
             Err(error) => {
                 crate::diagnostics::log_warning(format!(
                     "Library {}: its uncommitted changes could not be read ({error})",
