@@ -27,7 +27,7 @@ use crate::command::catalog::CatalogTextExt;
 
 pub use crate::app::agent::{
     ChangeSnapshot, changed_between, is_agent_window_command, journal as agent_journal,
-    messages_since, names_document_on_channel, outcome_verdict,
+    messages_since, names_document_on_channel,
 };
 use crate::app::command::{AppCommands, built_in_commands};
 pub use crate::app::command::{

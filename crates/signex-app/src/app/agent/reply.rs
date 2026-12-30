@@ -17,8 +17,9 @@ use crate::command::catalog::InstalledCatalog;
 /// What a dispatch outcome means for the result line. A `Ran` that left an
 /// error notice failed; nothing unknown is ever reported as ran. This is the
 /// one reading, [`RequestOutcome`], as a reply's status, reason and data;
-/// `catalog` is the rows the app was built with.
-pub fn outcome_verdict(
+/// `catalog` is the rows the app was built with. A caller outside this crate
+/// asks [`Signex::outcome_verdict`], which has them.
+pub(crate) fn outcome_verdict(
     catalog: &InstalledCatalog,
     id: &str,
     outcome: CommandOutcome,
@@ -27,6 +28,30 @@ pub fn outcome_verdict(
     RequestOutcome::of(catalog, id, outcome)
         .after_notice(notice)
         .into_verdict()
+}
+
+impl Signex {
+    /// What the outcome of the command `id` means for a result line: its
+    /// status, reason and data. A `Ran` that left the error `notice` failed.
+    /// An unknown id is answered with the close ids of this app's catalog.
+    #[must_use]
+    pub fn outcome_verdict(
+        &self,
+        id: &str,
+        outcome: CommandOutcome,
+        notice: Option<String>,
+    ) -> (Status, Option<String>, Option<Value>) {
+        app_outcome_verdict(self, id, outcome, notice)
+    }
+}
+
+fn app_outcome_verdict(
+    app: &Signex,
+    id: &str,
+    outcome: CommandOutcome,
+    notice: Option<String>,
+) -> (Status, Option<String>, Option<Value>) {
+    outcome_verdict(app.commands.catalog(), id, outcome, notice)
 }
 
 /// The state a command can change, per document: engine revision and unsaved

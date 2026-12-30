@@ -275,6 +275,9 @@ fn an_edit_installed_only_at_construction_is_refused_under_a_surface() {
             reason: ids::COMMAND_NEEDS_DOCUMENTS_SHOWN.into(),
         })
     );
+    // The agent's window-layout runner asks the same gate.
+    let (layout, _task) = app.run_agent_window_layout(&edit, &CommandArgs::none());
+    assert_eq!(refusal_text(&layout).as_deref(), Some(HIDDEN));
     let gate = disabled_reason(app.commands.catalog(), &edit, &app.command_context(None));
     assert_eq!(gate, Some(ids::COMMAND_NEEDS_DOCUMENTS_SHOWN));
 }

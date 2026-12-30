@@ -164,4 +164,10 @@ fn an_unknown_id_is_answered_with_a_close_installed_id() {
         refused(built_in_rows()).as_deref(),
         Some("unknown command `greet_from_outsde`")
     );
+    // The readings a caller outside the crate has.
+    let app = app_with_the_row(&[]);
+    let typed = app.request_outcome(TYPO, CommandOutcome::UnknownId);
+    assert_eq!(typed.into_verdict().1.as_deref(), Some(SUGGESTION));
+    let (_, reason, _) = app.outcome_verdict(TYPO, CommandOutcome::UnknownId, None);
+    assert_eq!(reason.as_deref(), Some(SUGGESTION));
 }

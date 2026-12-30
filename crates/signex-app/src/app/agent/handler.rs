@@ -15,9 +15,7 @@ use super::journal::{AccessEntry, Lane};
 use super::reply::{RequestMessages, changed_between};
 use super::wire::request_refusal;
 use super::{AgentCall, AgentMsg, Input, allow, listener};
-use crate::app::command::{
-    AgentGatePassed, CommandArgs, CommandRequest, RequestOutcome, RequestSurface,
-};
+use crate::app::command::{AgentGatePassed, CommandRequest, RequestOutcome, RequestSurface};
 use crate::app::{Message, Signex};
 use crate::configure::native::project_key;
 use crate::keymap::AppCommandId;

@@ -53,9 +53,9 @@ pub(crate) use deferred::{OwedWork, WaitingCommand};
 pub(crate) use owed_copper::CheckedEdit;
 pub use permission::{AgentModeDraft, AgentPeer, ApprovalAnswer};
 pub(crate) use permission::{agent_peer_label, mode_label, peer_of};
-pub use reply::{
-    ChangeSnapshot, RequestMessages, changed_between, messages_since, outcome_verdict,
-};
+#[cfg(test)]
+pub(crate) use reply::outcome_verdict;
+pub use reply::{ChangeSnapshot, RequestMessages, changed_between, messages_since};
 pub(crate) use request_events::{as_step_events, outside_request_events};
 pub use save_settled::SaveSettled;
 pub(crate) use signex_commands::agent::{MessageLine, Status};
