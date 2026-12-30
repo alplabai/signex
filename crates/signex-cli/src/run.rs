@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use signex_app::config_root::set_config_root_override;
 use signex_app::diagnostics;
 use signex_app::fonts::catalog::{FontSet, install_before_boot};
+use signex_app::headless::InstalledCommands;
 
 use crate::attach::Attached;
 use crate::channel::Connection;
@@ -23,13 +24,17 @@ use signex_commands::capability::Capability;
 /// `--dry-run`: `request` with `dry_run=true`, or why it cannot be one: only a
 /// command with a `dry_run` operand can promise to change nothing. A read-only
 /// query and `open_document` (it opens a sheet, changes none) run as given.
-fn with_dry_run(mut request: Request, dry_run: bool) -> Result<Request, String> {
+fn with_dry_run(
+    mut request: Request,
+    dry_run: bool,
+    commands: &InstalledCommands,
+) -> Result<Request, String> {
     if !dry_run {
         return Ok(request);
     }
     let harmless = request.id == "open_document"
         || signex_commands::AppCommandId::new(request.id.as_str())
-            .is_ok_and(|id| signex_app::headless::is_query(&id));
+            .is_ok_and(|id| commands.is_query(&id));
     if harmless {
         return Ok(request);
     }
@@ -139,6 +144,7 @@ pub fn run(
         limits: options.limits,
     };
     let run_id = uuid::Uuid::now_v7().to_string();
+    let commands = InstalledCommands::built_in()?;
 
     // The hold lives to the end of the run, however it ends.
     match place(options.route, &project)? {
@@ -162,9 +168,11 @@ pub fn run(
             // are recorded there.
             let connection = Connection::to(&*lease, &app)?;
             let mut attached = Attached::new(connection, "signex-cli", policy, run_id, &project)?;
-            drive(&mut attached, &options, input, out)
+            drive(&mut attached, &commands, &options, input, out)
         }
-        Placement::Headless(_hold) => run_headless(project, policy, run_id, &options, input, out),
+        Placement::Headless(_hold) => {
+            run_headless(project, policy, run_id, &commands, &options, input, out)
+        }
     }
 }
 
@@ -172,6 +180,7 @@ fn run_headless(
     project: PathBuf,
     policy: Policy,
     run_id: String,
+    commands: &InstalledCommands,
     options: &RunOptions,
     input: &mut impl BufRead,
     out: &mut impl Write,
@@ -214,7 +223,7 @@ fn run_headless(
     // The session ends whether or not the drive did: its journals get their
     // end entry and the unsaved documents are named, then the drive's error
     // is the run's error.
-    let driven = drive(&mut session, options, input, out);
+    let driven = drive(&mut session, commands, options, input, out);
     let finished = session.finish();
     let mut report = match driven {
         Ok(report) => report,
@@ -279,6 +288,7 @@ fn unwritten_lines_to_print(label: &str, lines: Vec<String>) -> Vec<String> {
 /// line for each, stopping at the first that is not ok unless `--keep-going`.
 fn drive(
     runner: &mut impl Runner,
+    commands: &InstalledCommands,
     options: &RunOptions,
     input: &mut impl BufRead,
     out: &mut impl Write,
@@ -300,7 +310,8 @@ fn drive(
     };
 
     if let Some((id, args)) = &options.single {
-        let line = match request_from_args(id, args).and_then(|r| with_dry_run(r, options.dry_run))
+        let line = match request_from_args(id, args)
+            .and_then(|request| with_dry_run(request, options.dry_run, commands))
         {
             Ok(request) => runner.execute(1, &request, id),
             Err(reason) => runner.reject(1, id, reason),
@@ -337,7 +348,7 @@ fn drive(
             } else {
                 match text
                     .and_then(|text| parse_request(&text))
-                    .and_then(|request| with_dry_run(request, options.dry_run))
+                    .and_then(|request| with_dry_run(request, options.dry_run, commands))
                 {
                     Ok(request) => runner.execute(seq, &request, &raw),
                     Err(reason) => runner.reject(seq, &raw, reason),
@@ -428,8 +439,30 @@ mod tests {
             panic!("{line:?} is a run");
         };
         let mut runner = Answers(json!({ "status": status }));
-        let report = drive(&mut runner, &options, &mut &b""[..], &mut Vec::new()).expect("runs");
-        report.not_ok
+        let commands = built_in();
+        let (mut input, mut out) = (&b""[..], Vec::new());
+        let report = drive(&mut runner, &commands, &options, &mut input, &mut out);
+        report.expect("runs").not_ok
+    }
+
+    fn built_in() -> InstalledCommands {
+        InstalledCommands::built_in().expect("no built-in id is registered twice")
+    }
+
+    /// `--dry-run` passes a query on as given and refuses a command that has
+    /// no `dry_run` operand.
+    #[test]
+    fn a_dry_run_lets_a_query_through_as_it_is() {
+        let ask = |id: &str| {
+            let request = request_from_args(id, &[]).expect("a request");
+            with_dry_run(request, true, &built_in())
+        };
+        for id in ["document_info", "notebook_timeline", "rules_list"] {
+            let request = ask(id).expect("a query changes nothing");
+            assert!(request.operands.is_empty(), "{id}");
+        }
+        let why = ask("delete_selection").expect_err("it changes the document");
+        assert!(why.contains("--dry-run needs a command"), "{why}");
     }
 
     /// Mockup row 201: `notebook generate` exits 1 when the summary's

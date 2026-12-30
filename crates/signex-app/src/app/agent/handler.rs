@@ -925,7 +925,7 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
     let Ok(command) = AppCommandId::new(request.id.as_str()) else {
         return (refused("not a command id"), none());
     };
-    if let Some(why) = allow::refusal(&command) {
+    if let Some(why) = allow::refusal(&app.commands, &command) {
         return (refused(why), none());
     }
     if let Some(why) = crate::command::catalog::metadata_for(&command).and_then(|meta| {
