@@ -15,6 +15,7 @@ use crate::app::command::{
 };
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::save_sheet_and_project;
+use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -33,6 +34,19 @@ impl OpenDocumentKind for BoardKind {
             tab,
             TabKind::Pcb | TabKind::LayerStack | TabKind::PolygonManager | TabKind::LengthMatching
         )
+    }
+
+    /// The board's own tab; a page follows its board.
+    fn reloads(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::Pcb)
+    }
+
+    fn probes_folder(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::Pcb)
+    }
+
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
+        matches!(tab, TabKind::Pcb).then_some(RestoreKind::Pcb)
     }
 
     /// A board in sketch mode takes its sketch; a refused bake holds the

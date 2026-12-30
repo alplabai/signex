@@ -10,6 +10,7 @@ use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::refuse_tab_save;
+use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -23,6 +24,19 @@ impl OpenDocumentKind for BlockDiagramKind {
 
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::BlockDiagram(_))
+    }
+
+    fn reloads(&self, tab: &TabKind) -> bool {
+        self.shows(tab)
+    }
+
+    /// Not probed ahead today, unlike a sheet's folder.
+    fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
+        self.shows(tab).then_some(RestoreKind::BlockDiagram)
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
