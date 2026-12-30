@@ -321,11 +321,11 @@ pub(crate) fn pick_between(
 /// covers every one of `nets`; among those, the usual precedence
 /// ([`UserRule::wins_over`]). A rule with a layer or an object pair takes
 /// no part, and an empty `nets` matches no rule.
-pub(crate) fn pick_for_nets(
-    rules: &[ScopedRule],
+pub(crate) fn pick_for_nets<'a>(
+    rules: &'a [ScopedRule],
     kind: LimitKind,
     nets: &[u32],
-) -> Option<(i64, &ScopedRule)> {
+) -> Option<(i64, &'a ScopedRule)> {
     if nets.is_empty() {
         return None;
     }
