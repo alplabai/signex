@@ -105,7 +105,7 @@ fab-outputs-zone-not-held-then = zone { $zone } on { $layer }: its outline has a
 # Copper items on a layer name this build does not know (#4216); $items is
 # the list of fab-outputs-unknown-layer-item items. The name could be
 # copper, so a set that writes copper is refused.
-fab-outputs-unknown-layers = Nothing was written: { $count } copper item(s) are on a layer name this build does not know, and the files would leave them out (a footprint: place it on the top side): { $items }. Move each to a layer { -brand-name } knows, or correct the layer name in the board file.
+fab-outputs-unknown-layers = Nothing was written: { $count } copper item(s) are on a layer name this build does not know, and the files would leave them out: { $items }. Move each to a layer { -brand-name } knows, or correct the layer name in the board file.
 # One item of that list: its kind, its id and the layer name as the board
 # file has it; the -then form is followed by the next items, $rest.
 fab-outputs-unknown-layer-item = { $kind ->
