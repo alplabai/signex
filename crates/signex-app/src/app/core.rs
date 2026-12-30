@@ -39,6 +39,7 @@ pub(crate) mod power_tree_read;
 pub(crate) mod project;
 pub(crate) mod project_id;
 pub(crate) mod rail_rename;
+pub(crate) mod recovery_names;
 pub(crate) mod resolved_placement;
 pub(crate) mod rule_state;
 pub(crate) mod rules_history;

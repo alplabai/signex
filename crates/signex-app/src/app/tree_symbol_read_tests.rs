@@ -319,7 +319,8 @@ fn a_tree_symbol_read_the_store_never_answers_is_overdue() {
         .with_store_roots(Box::new(keeping::NoRoots))
         .with_journal_sink(Box::new(crate::app::core::ports::effect::tests::NoJournal))
         .with_journal_reader(Box::new(crate::app::core::ports::effect::tests::NoJournal))
-        .with_personal_store(Box::new(crate::app::core::ports::effect::tests::NoPersonal));
+        .with_personal_store(Box::new(crate::app::core::ports::effect::tests::NoPersonal))
+        .with_recovery_store(crate::app::core::ports::effect::recovery_tests::no_recovery());
     let ports = InstalledPorts::install(set).expect("every required port is given");
     let path = Path::new("/g.snxsym");
 
