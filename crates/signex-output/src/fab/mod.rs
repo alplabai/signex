@@ -67,7 +67,7 @@ pub use notes::{DrawnCopperItem, FabNote, stale_stock_land_notes, stroke_font_te
 pub use pcb_geom::DrawnCopperFault;
 pub use unknown_layers::{UnknownLayerItem, UnknownLayerKind, unknown_layer_items};
 
-use layers::{CopperStack, FabLayer, file_function, file_polarity, file_suffix, layer_id};
+use layers::{CopperStack, FabLayer, Face, file_function, file_polarity, file_suffix, layer_id};
 use notes::Tally;
 
 /// Which files to generate, and the name every file starts with.
@@ -536,6 +536,17 @@ fn gerber_files(
     let mut images = collect::collect(board, extras, stack, tally);
     for copper in stack.layers() {
         images.entry(FabLayer::Copper(*copper)).or_default();
+    }
+    // Each side's legend, mask and paste image is written even when it
+    // holds nothing, so a board house always gets the full set (#4420).
+    for face in [Face::Top, Face::Bottom] {
+        for layer in [
+            FabLayer::Legend(face),
+            FabLayer::Mask(face),
+            FabLayer::Paste(face),
+        ] {
+            images.entry(layer).or_default();
+        }
     }
     for (layer, marks) in &images {
         // An Export Job may write only some layers (#1299).

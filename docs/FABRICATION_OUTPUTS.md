@@ -105,7 +105,7 @@ Generate's goes to Messages. The operands and the answer:
 | File | Holds |
 |---|---|
 | `<name>-copper-l1-top.gbr`, `<name>-copper-l<n>.gbr`, `<name>-copper-l<n>-bottom.gbr` | one per copper layer of the stack, named by its stack name (#3331) |
-| `<name>-legend-<top\|bottom>.gbr` | silkscreen graphics, when there are any |
+| `<name>-legend-<top\|bottom>.gbr` | silkscreen graphics |
 | `<name>-soldermask-<top\|bottom>.gbr` | mask openings (negative polarity) |
 | `<name>-paste-<top\|bottom>.gbr` | paste apertures |
 | `<name>-profile.gbr` | board outline and through cutouts |
@@ -124,8 +124,11 @@ Generate's goes to Messages. The operands and the answer:
 | `<name>-board.step` | the board and its parts as a STEP model (#2489) |
 
 The copper stack is top and bottom always, every inner layer the board's
-layer table lists, and any inner layer an item is drawn on. Legend, mask and
-paste images are written only when they hold something.
+layer table lists, and any inner layer an item is drawn on. Each side's
+legend, mask and paste image is always written, and the job file lists it
+(#4420): one that holds nothing is a valid image with its header and end
+and no drawing, so a board house gets the full set. An Export Job's layer
+list still writes only the images it names.
 
 ## Frame
 

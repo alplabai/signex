@@ -101,9 +101,12 @@ fn every_written_file_is_named_once_and_listed_in_the_job() {
         [
             "fab-copper-l1-top.gbr",
             "fab-copper-l2-bottom.gbr",
+            "fab-legend-top.gbr",
+            "fab-legend-bottom.gbr",
             "fab-soldermask-top.gbr",
             "fab-soldermask-bottom.gbr",
             "fab-paste-top.gbr",
+            "fab-paste-bottom.gbr",
             "fab-profile.gbr",
             "fab-pth.drl",
             "fab-drill-table.csv",
