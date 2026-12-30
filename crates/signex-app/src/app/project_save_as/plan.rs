@@ -145,14 +145,17 @@ pub(crate) fn copy_bytes(data: &ProjectData, name: &str, folder: &Path) -> Resul
 }
 
 /// The positions in `data.libraries` of the shared and global entries the
-/// copy writes as full paths: each stored relative. A `C:\…` entry read off
-/// Windows is kept as written: both folders read it as no file, and on
-/// Windows it names the same one (`windows_rooted_on_another_host`).
+/// copy writes as full paths: each stored relative, with no root. A rooted
+/// entry keeps its text on every host: `/home/…` read on Windows is another
+/// host's full path, and a `C:\…` entry read off Windows names no file in
+/// either folder (`windows_rooted_on_another_host`). Cost: a hand-typed
+/// `\Libs\…` copied to another drive takes the copy's drive.
 pub(crate) fn rewritten_libraries(data: &ProjectData) -> Vec<usize> {
     (data.libraries.iter().enumerate())
         .filter(|(_, entry)| {
             entry.kind != LibraryEntryKind::ProjectLocal
                 && !entry.path.is_absolute()
+                && !entry.path.has_root()
                 && !windows_rooted_on_another_host(&entry.path)
         })
         .map(|(index, _)| index)

@@ -116,3 +116,29 @@ fn a_relative_shared_or_global_library_is_written_as_its_full_path() {
     };
     assert_eq!(files(&copy), files(&data));
 }
+
+/// Review of #4217: on Windows a full path another host wrote (`/opt/…`,
+/// rooted but with no drive) is not rewritten onto the copy's drive; the
+/// copy keeps its text, as a mixed-OS team needs.
+#[cfg(windows)]
+#[test]
+fn a_rooted_shared_library_with_no_drive_is_written_as_stored() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (dir, on_disk) = newer_project(tmp.path());
+    let mut value: Value = serde_json::from_str(&on_disk).expect("json");
+    let libraries = value["libraries"].as_array_mut().expect("a list");
+    libraries.push(json!({"path": "/opt/libs/X.snxlib", "kind": "shared"}));
+    let prj = dir.join("P.snxprj");
+    put(&prj, &serde_json::to_vec_pretty(&value).expect("json"));
+    let data = parse_project(&prj).expect("parse");
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+
+    let plan = plan_copy(&data, &prj, "Copy", &out, Vec::new()).expect("plan");
+    let CopyOutcome::Written(written) = write_copy(&plan).expect("the copy") else {
+        panic!("nothing is dropped");
+    };
+
+    let copy: Value = serde_json::from_slice(&fs::read(&written).expect("read")).expect("json");
+    assert_eq!(copy["libraries"][1]["path"], json!("/opt/libs/X.snxlib"));
+}
