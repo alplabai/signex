@@ -348,8 +348,9 @@ pub use super::draw_free::{
 };
 
 pub use super::draw_dimension_kinds::{
-    AngularRefusal, EDGE_PICK_REACH_MM, LEADER_PICK_REACH_MM, angular_edge, angular_edges,
-    new_angular_dimension, new_circle_dimension, new_listed_dimension, with_leader_object,
+    AngularRefusal, EDGE_PICK_REACH_MM, LEADER_PICK_REACH_MM, angular_dimension_between,
+    angular_edge, angular_edges, circle_dimension_on, new_angular_dimension, new_circle_dimension,
+    new_listed_dimension, with_leader_object,
 };
 
 /// Whether the polygon encloses any area, in integer nm (exact): false for

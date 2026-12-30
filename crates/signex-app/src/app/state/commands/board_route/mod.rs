@@ -1,8 +1,10 @@
 //! The planning of a board route (#2389), from the board, the route's draft
 //! so far and the rules it keeps: one leg and the via at its end here, a pair
 //! or bus in `bus`, gloss while routing in `gloss`. The routing tools' clicks
-//! and their operand forms plan with the same functions. Ids come from the
-//! caller. Rules: `docs/PCB_TOOLS.md`, "Interactive Routing".
+//! and their operand forms plan with the same functions; a route or a via
+//! asked for in full is read in `operands`, planned in `order`, `pair_order`
+//! and `via`, and its commands are in `plan`. Ids come from the caller.
+//! Rules: `docs/PCB_TOOLS.md`, "Interactive Routing".
 
 use pcb_geom::CopperItem;
 use signex_drc::DrcRules;
@@ -19,9 +21,16 @@ use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::pcb::{PCB_GRID_MM, PcbBoard, Via};
 use uuid::Uuid;
 
+pub(crate) mod answer;
 pub(crate) mod bus;
 pub(crate) mod gloss;
+pub(crate) mod operands;
+pub(crate) mod order;
+mod pair_order;
+pub(crate) mod plan;
+pub(crate) mod route_tool;
 mod selected_gloss;
+mod via;
 
 /// Route `leg` after `draft` with the route's rules, in the corner rule and
 /// mode given, expanding at most `budget` lattice points.

@@ -8,14 +8,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use signex_io::{BindEpoch, Failure, ProjectLease, StoreKey};
-use signex_io_memory::MemoryPersonalStore;
+use signex_io::{BindEpoch, Failure, ProjectLease, RecoveryStore, StoreKey};
+use signex_io_memory::{MemoryPersonalStore, MemoryRecoveryStore};
 use signex_io_native::{
     Bin, DistributorClients, Keychain, LibraryOpener, NativeArtifactSink, NativeConverter,
     NativeDistributors, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
-    NativeLibraryStore, NativePersonalStore, NativePickedFiles, NativeProjectLease, NativeRoots,
-    NativeVault, NativeVersionHistory, NativeVersionRecorder, OpenedLibrary, OsBin, OsKeychain,
-    ScopedFs, open_library, open_server,
+    NativeLibraryStore, NativePersonalStore, NativePickedFiles, NativeProjectLease,
+    NativeRecoveryStore, NativeRoots, NativeVault, NativeVersionHistory, NativeVersionRecorder,
+    OpenedLibrary, OsBin, OsKeychain, ScopedFs, open_library, open_server,
 };
 use signex_library::adapters::database::DatabaseAdapter;
 use signex_library::distributors::keyring::KeyringError;
@@ -34,9 +34,9 @@ use crate::library::database_mounts::{self, DatabaseOpenEnv};
 /// The native document store, artifact sink, journal sink, journal reader,
 /// version history, version recorder and root store over one set of held
 /// roots, the reader of picked files, which holds none, the store of the
-/// person's own records, which holds their data folder alone, the
-/// distributors, the person's credentials and the runner of library
-/// converters.
+/// person's own records, which holds their data folder alone, the store of
+/// the recovery copies, which holds its own folder, the distributors, the
+/// person's credentials and the runner of library converters.
 pub fn native_ports() -> PortSet {
     native_ports_binning_into(RecycleBin::default())
 }
@@ -51,6 +51,39 @@ pub fn headless_ports() -> PortSet {
     let held = Arc::new(ScopedFs::default());
     ports_over(held, RecycleBin::default(), Opener::Refuse)
         .with_personal_store(Box::new(MemoryPersonalStore::new()))
+        .with_recovery_store(persons_recovery_store())
+}
+
+/// What a volume whose case rule cannot be probed is taken for: the rule of
+/// the volumes this host normally has, so a probe that fails now and then
+/// gives one answer every time.
+pub(crate) const HOST_IGNORES_CASE: bool = cfg!(any(windows, target_os = "macos"));
+
+/// The store of the recovery copies in the person's recovery folder. The
+/// first request asks for that folder: a run that builds its ports first may
+/// still name another config root (`set_config_root_override`).
+pub(crate) fn persons_recovery_store() -> Box<dyn RecoveryStore> {
+    let dir = crate::autosave::default_recovery_dir;
+    recovery_store_in(dir, crate::app::probe_directory_case)
+}
+
+/// The recovery store in the folder `dir` names, where `probe` says whether
+/// a volume ignores case and the host's usual rule stands in for it.
+fn recovery_store_in(
+    dir: impl FnOnce() -> Option<PathBuf> + Send + 'static,
+    probe: fn(&std::path::Path) -> Result<Option<bool>, String>,
+) -> Box<dyn RecoveryStore> {
+    Box::new(NativeRecoveryStore::new(dir, HOST_IGNORES_CASE, probe))
+}
+
+/// [`headless_ports`] with the recovery copies in `dir`, a test's own folder,
+/// where `probe` says whether a volume ignores case.
+#[cfg(any(test, feature = "__internal_tests"))]
+pub(crate) fn ports_keeping_copies_in(
+    dir: PathBuf,
+    probe: fn(&std::path::Path) -> Result<Option<bool>, String>,
+) -> PortSet {
+    headless_ports().with_recovery_store(recovery_store_in(move || Some(dir), probe))
 }
 
 /// The store of the person's own records in their real data folder, for the
@@ -65,6 +98,7 @@ pub(crate) fn native_ports_binning_into(bin: RecycleBin) -> PortSet {
     let held = Arc::new(ScopedFs::default());
     ports_over(Arc::clone(&held), bin, Opener::Native)
         .with_personal_store(Box::new(NativePersonalStore::new(data_root())))
+        .with_recovery_store(persons_recovery_store())
         .with_version_recorder(Box::new(NativeVersionRecorder::new(held)))
         .with_foreign_converter(Box::new(NativeConverter))
 }
@@ -134,7 +168,8 @@ pub(crate) fn native_ports_holding(root: StoreKey) -> Result<(PortSet, BindEpoch
     let held = Arc::new(ScopedFs::default());
     let epoch = held.bind(root).map_err(|refused| refused.failure)?;
     let ports = ports_over(held, RecycleBin::default(), Opener::Refuse)
-        .with_personal_store(Box::new(MemoryPersonalStore::new()));
+        .with_personal_store(Box::new(MemoryPersonalStore::new()))
+        .with_recovery_store(Box::new(MemoryRecoveryStore::new(|_| None)));
     Ok((ports, epoch))
 }
 

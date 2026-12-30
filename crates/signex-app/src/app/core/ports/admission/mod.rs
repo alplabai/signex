@@ -21,6 +21,7 @@ mod library_grants;
 mod loose_roots;
 mod personal_record;
 mod picked_file;
+mod recovery_copy;
 mod repository_write;
 mod root_grants;
 mod stamp;
@@ -43,6 +44,8 @@ pub(crate) use bind_completion::{BindCompletion, BindHolder};
 pub(crate) use bound_roots::BoundRoots;
 pub(crate) use clear_outputs::ClearGrant;
 pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
+#[cfg(any(test, feature = "__internal_tests"))]
+pub(crate) use recovery_copy::recovery_stamp_for_tests;
 pub(crate) use root_grants::{BindRecorded, OwedRelease};
 pub(crate) use stamp::NotAdmitted;
 pub(crate) use tickets::ConsentTickets;
@@ -330,6 +333,9 @@ mod monotonicity_tests;
 pub(crate) mod personal_record_tests;
 #[cfg(test)]
 mod picked_file_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod recovery_copy_tests;
 #[cfg(test)]
 mod refusal_table_tests;
 // `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.

@@ -112,7 +112,18 @@ pub(super) const BOARD: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_SLICE_POUR),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
+    },
+    // #4418: the cut of the Slice Pour tool, on a named layer.
+    CommandMetadata {
+        id: "slice_board_pours",
+        category: "place",
+        label: command_ids::CMD_SLICE_BOARD_POURS,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: operands::BOARD_POUR_SLICE,
         ..CommandMetadata::DEFAULT
     },
     // #2216: fill the pours again and report their copper. Repour Selected

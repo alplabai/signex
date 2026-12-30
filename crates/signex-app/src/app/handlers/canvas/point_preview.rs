@@ -10,12 +10,12 @@ use signex_types::schematic::{
 };
 use uuid::Uuid;
 
-use super::place_harness::harness_entry_at;
 use super::sheet_tool::sheet_entry_at;
 use crate::app::Tool;
 use crate::app::state::commands::directives::{
     diff_pair_directive, is_on_wire, net_parameters_directive,
 };
+use crate::app::state::commands::harness::harness_entry_at;
 use crate::app::state::commands::placements::{junction_at, junction_on, no_connect_at};
 
 /// The object a click of `tool` at `at` (snapped) places on `sheet`, alone

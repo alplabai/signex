@@ -26,6 +26,7 @@ use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::state::commands::board_route::gloss::{
     GlossInputs, checked_route_gloss, click_pins,
 };
+use crate::app::state::commands::board_route::route_tool::RouteTool;
 
 /// What a route keeps for its gloss: the corner rule it started with, the
 /// rule each of its tracks was laid with, and the glossed copy drawn.
@@ -64,11 +65,8 @@ impl RouteGlossState {
 }
 
 /// Whether `tool` glosses its route (not Track, not a pair or bus).
-pub(super) fn glosses(tool: BoardPlaceTool) -> bool {
-    matches!(
-        tool,
-        BoardPlaceTool::InteractiveRouting | BoardPlaceTool::QuickRoute
-    )
+fn glosses(tool: BoardPlaceTool) -> bool {
+    tool.route_tool().is_some_and(RouteTool::glosses)
 }
 
 impl Signex {

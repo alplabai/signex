@@ -13,6 +13,8 @@
 //! - [`NativePickedFiles`]: the `PickedFileReader` port, which holds no root.
 //! - [`NativeProjectLease`]: the `ProjectLease` port, in the user's runtime
 //!   folder.
+//! - [`NativeRecoveryStore`]: the `RecoveryStore` port, in the recovery
+//!   folder under the person's configuration.
 //! - [`NativeVersionHistory`]: the `VersionHistory` port of `signex-vcs`
 //!   under them.
 //! - [`NativeVersionRecorder`]: the `VersionRecorder` port of `signex-vcs`
@@ -48,6 +50,7 @@ mod personal_store;
 mod picked_file_reader;
 mod picked_folder;
 mod project_lease;
+mod recovery_store;
 mod repository_change;
 mod roots;
 mod scoped_fs;
@@ -85,6 +88,10 @@ mod tests_picked_read;
 #[cfg(test)]
 mod tests_ports;
 #[cfg(test)]
+mod tests_recovery_moves;
+#[cfg(test)]
+mod tests_recovery_store;
+#[cfg(test)]
 mod tests_repository_change;
 #[cfg(test)]
 mod tests_version_history;
@@ -109,6 +116,7 @@ pub use named_folder::named_project_folder;
 pub use personal_store::NativePersonalStore;
 pub use picked_file_reader::NativePickedFiles;
 pub use project_lease::NativeProjectLease;
+pub use recovery_store::NativeRecoveryStore;
 pub use roots::NativeRoots;
 pub use scoped_fs::{RootRefused, Scoped, ScopedFs};
 pub use version_history::NativeVersionHistory;

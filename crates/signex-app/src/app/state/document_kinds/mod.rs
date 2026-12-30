@@ -1,10 +1,16 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
 //! "Stage C", slice 6). Settle, save, close, discard, recovery copies,
-//! re-key, undo and `revert` ask [`document_kinds`]; for these a new kind is
-//! one line in [`KINDS`] and one [`OpenDocumentKind`]. It still needs its
-//! `TabKind` and `DocumentKey` arms, and an arm at each boundary not moved
-//! yet (status, saved, open and others). Extensions cannot add a kind yet:
-//! [`KINDS`] is fixed.
+//! re-key, undo, `revert`, which tabs a reload, the folder probe and a
+//! restore act on, and the parser both use ask [`document_kinds`]; for these
+//! a new kind is one line in [`KINDS`] and one [`OpenDocumentKind`]. It still
+//! needs its `TabKind` and `DocumentKey` arms, and an arm at each boundary
+//! not moved yet (status, saved, open and others). Of a reload and a restore
+//! these are not moved: `reload_kind` (`external_change.rs`), which picks the
+//! kind by extension and takes any other file as a sheet; the `RestoreKind`
+//! and `RestoreJobDocument` variants (`restore_job.rs`); the route a restore
+//! writes by (`restore_store.rs`); and the arm that installs what was read
+//! (`install_reload_outcome`, `history.rs`). Extensions cannot add a kind
+//! yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
 //! its own file. The hooks that start IO still take the whole app and answer
@@ -21,10 +27,12 @@ use signex_commands::admission::Subject;
 
 use super::DocumentState;
 use crate::app::document::UnsavedDocuments;
+use crate::app::restore_job::RestoreKind;
 use crate::app::{Message, Signex, TabKind};
 
 mod block_diagram;
 mod board;
+mod file_reader;
 mod output_job;
 mod primitives;
 mod project;
@@ -34,6 +42,7 @@ mod settle;
 mod sheet;
 mod steps;
 
+pub(crate) use file_reader::{FileReader, ReadAs, ReadRefusal};
 pub(crate) use settle::{SettleFor, SettleScope, settle_open_documents, settle_open_sketch};
 pub(crate) use steps::{
     AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
@@ -48,6 +57,23 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// Does a tab of `tab`'s kind show a document of this kind, itself or as
     /// one of its pages?
     fn shows(&self, tab: &TabKind) -> bool;
+
+    /// Does a Reload read back from disk land in `tab`, one this kind shows?
+    /// This and the next two take the tab: a page shares its document's path
+    /// and answers for itself.
+    fn reloads(&self, tab: &TabKind) -> bool;
+
+    /// Is the folder of `tab`, one this kind shows, probed ahead for whether
+    /// it ignores case?
+    fn probes_folder(&self, tab: &TabKind) -> bool;
+
+    /// What a History restore reads the file of `tab`, one this kind shows,
+    /// back as; `None` for a tab it never restores.
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind>;
+
+    /// The reader of this kind's files, for a Reload and a History restore
+    /// alike; `None` for a kind neither reads back.
+    fn file_reader(&self) -> Option<&'static dyn FileReader>;
 
     /// Put what is held apart from the document at `path`, by a mode or a
     /// typed draft, into it. `Err` says why the save or close must wait; the
@@ -155,9 +181,9 @@ pub(crate) trait RecoveryCopies: Sync {
     /// any other document is removed.
     fn holds_edits(&self, app: &Signex, path: &Path) -> bool;
 
-    /// Start the write of `path`'s copy under `dir`. `None` when the copy
+    /// Start the write of `path`'s copy. `None` when the copy
     /// there is up to date, or nothing can be encoded.
-    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>>;
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>>;
 }
 
 /// The registry: one line per kind.

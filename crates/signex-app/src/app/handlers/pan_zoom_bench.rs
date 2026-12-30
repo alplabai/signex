@@ -3,8 +3,11 @@
 //! drag or a pinch does, write the report in a task and quit. The script and
 //! the maths are in `crate::pan_zoom_bench`; `docs/PERFORMANCE.md` has the how.
 
+use std::sync::Arc;
+
 use iced::{Subscription, Task};
 
+use crate::app::core::ports::effect::InstalledPorts;
 use crate::app::{Message, Signex};
 use crate::canvas::CanvasEvent;
 use crate::pan_zoom_bench::{
@@ -14,8 +17,11 @@ use crate::pan_zoom_bench::{
 impl Signex {
     /// [`Signex::boot`] with the bench's board open and the bench armed,
     /// boxed like the window's own boot (#3797).
-    pub fn boot_pan_zoom_bench(config: BenchConfig) -> (Box<Self>, Task<Message>) {
-        boot_pan_zoom_bench(config)
+    pub(crate) fn boot_pan_zoom_bench(
+        config: BenchConfig,
+        ports: Option<Arc<InstalledPorts>>,
+    ) -> (Box<Self>, Task<Message>) {
+        boot_pan_zoom_bench(config, ports)
     }
 
     /// One message per frame of any window while the bench runs; none
@@ -35,8 +41,11 @@ impl Signex {
     }
 }
 
-fn boot_pan_zoom_bench(config: BenchConfig) -> (Box<Signex>, Task<Message>) {
-    let (mut app, task) = Signex::boot_boxed(vec![config.board.clone()]);
+fn boot_pan_zoom_bench(
+    config: BenchConfig,
+    ports: Option<Arc<InstalledPorts>>,
+) -> (Box<Signex>, Task<Message>) {
+    let (mut app, task) = Signex::boot_boxed(vec![config.board.clone()], ports);
     app.benches.pan_zoom = Some(PanZoomBench::new(config));
     (app, task)
 }

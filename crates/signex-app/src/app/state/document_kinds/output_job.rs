@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::document::UnsavedDocuments;
+use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -20,6 +21,24 @@ impl OpenDocumentKind for OutputJobKind {
 
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::OutputJob)
+    }
+
+    /// Not here: a job reads its file back itself (`reload_output_job_at`).
+    fn reloads(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// None today: an Export Job is not restored from History yet.
+    fn restored_as(&self, _tab: &TabKind) -> Option<RestoreKind> {
+        None
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        None
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {

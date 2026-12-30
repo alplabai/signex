@@ -94,10 +94,12 @@ const OTHERS: &[&str] = &[
 
 /// Commands that run from operands and change only what a window shows.
 const SHOWN: &[&str] = &[
+    "highlight_board_net",
     "highlight_layer",
     "notebook_view",
     "set_dock_panel",
     "set_object_transparency",
+    "show_gerber_open_menu",
     "show_used_layers_only",
 ];
 
@@ -285,6 +287,10 @@ impl Session {
         sheet.wires.len() + sheet.symbols.len() + sheet.junctions.len()
     }
 
+    fn undo_position(&self) -> usize {
+        self.app.document_state.engines[&self.path].undo_position()
+    }
+
     fn drops(&self) -> u64 {
         self.driver.dropped_window_actions()
     }
@@ -368,6 +374,13 @@ fn selection_copy_check() {
         "smart_paste after copy adds elements: {count} -> {}",
         session.element_count()
     );
+    // Without operands these act on the session's own selection.
+    for name in ["rotate_clockwise", "align_left"] {
+        assert_eq!(session.run("select_all"), CommandOutcome::Ran);
+        let before = session.undo_position();
+        assert_eq!(session.run(name), CommandOutcome::Ran, "{name}");
+        assert_eq!(session.undo_position(), before + 1, "{name}");
+    }
     assert_eq!(session.run("unselect_all"), CommandOutcome::Ran);
     assert_eq!(session.selected(), 0);
     assert!(session.app.document_state.erc.rule_set.is_none());

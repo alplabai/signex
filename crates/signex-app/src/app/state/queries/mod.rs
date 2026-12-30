@@ -1,7 +1,8 @@
 //! The queries that moved into the core (ADR-0006, "Commands, queries and
 //! operands"). Each reads the core and answers with data or with why not; it
-//! changes nothing and reads no file. The router asks here first and falls
-//! back to its own `match` for the queries that have not moved
+//! changes nothing and reads no file. They are registered while the app is
+//! made (`state/command_registry/`); the router asks that registry first and
+//! falls back to its own `match` for the queries that have not moved
 //! (`command/queries/mod.rs`).
 
 use std::path::PathBuf;
@@ -118,7 +119,7 @@ impl CoreQuery {
     }
 }
 
-/// The queries of the core, by id.
+/// The queries of the core as the app registers them, by id.
 pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[
     ("describe", CoreQuery::reading_heads(describe::describe)),
     (
@@ -202,12 +203,6 @@ pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[
         CoreQuery::new(length_groups::length_matching),
     ),
 ];
-
-/// The query `id`; `None` when the core has no such query.
-pub(crate) fn core_query(id: &str) -> Option<CoreQuery> {
-    let (_, query) = CORE_QUERIES.iter().find(|(query, _)| *query == id)?;
-    Some(*query)
-}
 
 impl DocumentState {
     /// The document the required `document` operand names.

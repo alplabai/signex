@@ -12,7 +12,6 @@ use super::Annotation;
 const SWITCHES: &[&str] = &[
     "flip_gerber_view",
     "show_gerber_drills_on_top",
-    "show_gerber_open_menu",
     "measure_gerber",
     // Mockup row 193d: without `on` it turns over by what is shown.
     "compare_gerber_with_board",
@@ -26,6 +25,9 @@ pub(super) const GERBER_VIEWER: &[Annotation] = &[
     (SWITCHES, Bridge, &[ToolState]),
     (SWITCHES, Operand, &[ToolState]),
     (SWITCHES, HeadlessWithoutOperands, &[ToolState]),
+    // The same switch, but a run with no window refuses it.
+    (&["show_gerber_open_menu"], Bridge, &[ToolState]),
+    (&["show_gerber_open_menu"], Operand, &[ToolState]),
     // The palette form only clears the selection.
     (&["select_gerber_object"], Bridge, &[]),
     (&["select_gerber_object"], Operand, &[ToolState]),

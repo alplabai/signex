@@ -20,6 +20,7 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::theme::Color;
 
 use crate::app::state::WindowKind;
+use crate::app::state::commands::board_layer_colors::LayerColorChange;
 use crate::app::{PcbViewMsg, Signex};
 use crate::pcb_canvas::layer_style;
 
@@ -34,11 +35,11 @@ impl Signex {
         apply_pcb_view_event(self, window, event)
     }
 
-    /// A layer colour event on the board at `path`: one `SetBoardOptions`
+    /// A layer colour change on the board at `path`: one `SetBoardOptions`
     /// undo step, which marks the board dirty and redraws it. Nothing when
     /// the colours already stand so.
-    fn set_board_layer_colours(&mut self, path: &Path, event: PcbViewMsg) {
-        set_board_layer_colours(self, path, event)
+    fn set_board_layer_colours(&mut self, path: &Path, change: LayerColorChange) {
+        set_board_layer_colours(self, path, change)
     }
 
     /// What the view of the board at `path` shows of its layers; the default
@@ -175,28 +176,17 @@ impl Signex {
 }
 
 fn apply_pcb_view_event(app: &mut Signex, window: Option<iced::window::Id>, event: PcbViewMsg) {
-    if is_colour_event(event) {
+    if let Some(change) = colour_change(event) {
         if let Some(path) = app.pcb_view_target(window).map(|(path, _)| path) {
-            app.set_board_layer_colours(&path, event);
+            app.set_board_layer_colours(&path, change);
         }
         return;
     }
     app.edit_pcb_view(window, |view, copper| apply_event(view, copper, event));
 }
 
-fn set_board_layer_colours(app: &mut Signex, path: &Path, event: PcbViewMsg) {
-    app.edit_pcb_board_options_at(path, |options| match event {
-        PcbViewMsg::LayerColourSet { layer, colour } => {
-            let colour = colour.map(|[r, g, b]| Color::new(r, g, b, 0xFF));
-            options.set_layer_color(layer, colour)
-        }
-        PcbViewMsg::LayerColoursReset => {
-            let had = !options.layer_colors.is_empty();
-            options.layer_colors.clear();
-            had
-        }
-        _ => false,
-    });
+fn set_board_layer_colours(app: &mut Signex, path: &Path, change: LayerColorChange) {
+    app.edit_pcb_board_options_at(path, |options| change.apply(options));
     app.refresh_panel_ctx();
 }
 
@@ -361,11 +351,11 @@ fn edit_pcb_view_with(
 }
 
 fn apply_pcb_view_event_at(app: &mut Signex, path: &Path, event: PcbViewMsg) -> bool {
-    if is_colour_event(event) {
+    if let Some(change) = colour_change(event) {
         if app.document_state.pcb_board(path).is_none() {
             return false;
         }
-        app.set_board_layer_colours(path, event);
+        app.set_board_layer_colours(path, change);
         return true;
     }
     app.edit_pcb_view_at(path, |view, layers| apply_event(view, layers, event))
@@ -406,12 +396,17 @@ fn copper_layers(layers: &[LayerDef]) -> Vec<PcbLayer> {
         .collect()
 }
 
-/// Whether `event` sets layer colours, which are board data.
-fn is_colour_event(event: PcbViewMsg) -> bool {
-    matches!(
-        event,
-        PcbViewMsg::LayerColourSet { .. } | PcbViewMsg::LayerColoursReset
-    )
+/// The change of the board's layer colours `event` asks for: board data, not
+/// a view.
+fn colour_change(event: PcbViewMsg) -> Option<LayerColorChange> {
+    match event {
+        PcbViewMsg::LayerColourSet { layer, colour } => {
+            let color = colour.map(|[r, g, b]| Color::new(r, g, b, 0xFF));
+            Some(LayerColorChange::Set { layer, color })
+        }
+        PcbViewMsg::LayerColoursReset => Some(LayerColorChange::ResetAll),
+        _ => None,
+    }
 }
 
 /// What `event` changes in `view`; `layers` is the board's stackup.

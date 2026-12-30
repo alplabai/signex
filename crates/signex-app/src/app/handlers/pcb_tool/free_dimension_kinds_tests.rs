@@ -137,6 +137,23 @@ fn an_angular_dimension_takes_two_edges_then_the_arc() {
     assert_eq!(live(&app, &path), before, "one undo step");
 }
 
+/// Each refused edge click says why and places nothing.
+#[test]
+fn an_angular_dimension_says_why_an_edge_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = armed(dir.path(), DimensionKind::Angular);
+    let before = live(&app, &path);
+    click(&mut app, 20.0, 25.0);
+    let not_straight = "Angular: pick two straight edges (tracks or lines)";
+    assert_eq!(note(&app).as_deref(), Some(not_straight));
+    click(&mut app, 5.0, 0.0);
+    click(&mut app, 35.0, 30.0);
+    let parallel = "Angular: the two edges are parallel, so there is no angle";
+    assert_eq!(note(&app).as_deref(), Some(parallel));
+    assert_eq!(clicks_kept(&app), 1, "the first edge stays picked");
+    assert_eq!(live(&app, &path), before);
+}
+
 #[test]
 fn a_baseline_takes_its_points_until_esc() {
     let dir = tempfile::tempdir().unwrap();

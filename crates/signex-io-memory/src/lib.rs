@@ -5,7 +5,10 @@
 //!
 //! - [`MemoryPersonalStore`]: the `PersonalStore` port, empty when it is
 //!   made and gone with the process.
+//! - [`MemoryRecoveryStore`]: the `RecoveryStore` port, likewise.
 
 mod personal_store;
+mod recovery_store;
 
 pub use personal_store::MemoryPersonalStore;
+pub use recovery_store::MemoryRecoveryStore;

@@ -887,6 +887,7 @@ fn the_glb_file_is_written_through_the_installed_sink() {
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
         .with_personal_store(Box::new(signex_io_memory::MemoryPersonalStore::new()))
+        .with_recovery_store(crate::configure::native::persons_recovery_store())
         .with_store_roots(Box::new(NativeRoots::new(held)));
     let mut app = crate::app::handlers::menu::export::tests::app_workspace(
         &dir.path().to_string_lossy(),

@@ -6,6 +6,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
 
+use super::file_reader::{FileReader, ReadRefusal, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_saved_by_path,
@@ -15,6 +16,7 @@ use crate::app::command::{
 };
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::save_sheet_and_project;
+use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -33,6 +35,23 @@ impl OpenDocumentKind for BoardKind {
             tab,
             TabKind::Pcb | TabKind::LayerStack | TabKind::PolygonManager | TabKind::LengthMatching
         )
+    }
+
+    /// The board's own tab; a page follows its board.
+    fn reloads(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::Pcb)
+    }
+
+    fn probes_folder(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::Pcb)
+    }
+
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
+        matches!(tab, TabKind::Pcb).then_some(RestoreKind::Pcb)
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        Some(&BoardKind)
     }
 
     /// A board in sketch mode takes its sketch; a refused bake holds the
@@ -156,6 +175,18 @@ impl OpenDocumentKind for BoardKind {
     }
 }
 
+impl FileReader for BoardKind {
+    fn reads(&self) -> RestoreKind {
+        RestoreKind::Pcb
+    }
+
+    fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
+        let parsed =
+            signex_types::format::SnxPcb::parse(text_of(bytes)?).map_err(ReadRefusal::malformed)?;
+        Ok(RestoreJobDocument::Pcb(Box::new(parsed.board)))
+    }
+}
+
 impl StepHistory for BoardKind {
     /// In sketch mode Undo steps the sketch, not the board (#2234).
     fn availability(&self, app: &Signex, key: &DocumentKey) -> Option<(bool, bool)> {
@@ -243,7 +274,7 @@ impl RecoveryCopies for BoardKind {
         app.is_dirty_pcb(path)
     }
 
-    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
-        app.autosave_pcb_snapshot_task(dir, path)
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.autosave_pcb_snapshot_task(path)
     }
 }

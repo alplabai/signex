@@ -573,6 +573,12 @@ define_ids! {
         CMD_MENU_RESET_BOARD_ORIGIN = "cmd-menu-reset-board-origin";
         CMD_SNAP_BOARD_ORIGIN_TO_CORNER = "cmd-snap-board-origin-to-corner";
         CMD_MENU_SNAP_BOARD_ORIGIN_TO_CORNER = "cmd-menu-snap-board-origin-to-corner";
+        CMD_MOVE_BOARD_ORIGIN = "cmd-move-board-origin";
+        CMD_ADD_BOARD_PAD = "cmd-add-board-pad";
+        CMD_ADD_BOARD_STRING = "cmd-add-board-string";
+        CMD_ADD_BOARD_ARC = "cmd-add-board-arc";
+        CMD_ADD_BOARD_DIMENSION = "cmd-add-board-dimension";
+        CMD_SLICE_BOARD_POURS = "cmd-slice-board-pours";
         CMD_MENU_TOGGLE_ORIGIN_MARKER = "cmd-menu-toggle-origin-marker";
         CMD_NEXT_LAYER = "cmd-next-layer";
         CMD_MENU_NEXT_LAYER = "cmd-menu-next-layer";
@@ -1028,5 +1034,13 @@ define_ids! {
         CMD_REMOVE_MODULE_MEMBERS = "cmd-remove-module-members";
         CMD_DELETE_MODULE = "cmd-delete-module";
         CMD_SET_PART_TEXT = "cmd-set-part-text";
+        // the edits of the sheet's click tools (#4418)
+        CMD_SPLIT_WIRE = "cmd-split-wire";
+        CMD_ADD_BUS_ENTRY = "cmd-add-bus-entry";
+        CMD_ADD_SHEET_DRAWING = "cmd-add-sheet-drawing";
+        CMD_ADD_HARNESS_WIRE = "cmd-add-harness-wire";
+        CMD_ADD_SHEET_TABLE = "cmd-add-sheet-table";
+        CMD_ADD_HARNESS_CONNECTOR = "cmd-add-harness-connector";
+        CMD_ADD_HARNESS_ENTRY = "cmd-add-harness-entry";
     }
 }
