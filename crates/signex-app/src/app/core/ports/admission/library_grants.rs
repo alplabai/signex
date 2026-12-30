@@ -51,6 +51,24 @@ impl Admission {
             .map(|scope| Admitted::stamp_library_save(scope, library))
     }
 
+    /// The stamp of the edit locks of `library`'s rows that an editor of
+    /// `subject` takes, keeps and gives up, and of nothing else. Opening a
+    /// row takes its lock, so this is decided as the read it goes with; the
+    /// row itself is written under [`Self::admit_library_save`].
+    ///
+    /// # Errors
+    ///
+    /// `Decided` with the rule when `subject` may not read.
+    pub(crate) fn admit_row_lock(
+        &self,
+        subject: &Subject,
+        library: StoreKey,
+    ) -> Result<Admitted, NotAdmitted> {
+        let confine = Confine::new([library.clone()], [library.clone()]);
+        self.record_scope(subject, &READ, confine)
+            .map(|scope| Admitted::stamp_row_lock(scope, library))
+    }
+
     /// The stamp of a key test or a sign-in with a distributor.
     ///
     /// # Errors

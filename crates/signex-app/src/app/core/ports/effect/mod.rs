@@ -24,7 +24,7 @@ use signex_io::{
 };
 use signex_library::ports::{
     ConversionEnd, ConverterFailure, ConverterRun, CredentialChange, CredentialOutcome,
-    DistributorOutcome, DistributorRequest, LibraryOutcome, LibraryRequest,
+    DistributorOutcome, DistributorRequest, LibraryOutcome, LibraryRequest, LockAsk,
 };
 use signex_vcs::change::{
     BranchRead, BranchReadOutcome, BranchSwitch, RepositoryChange, RepositoryChangeOutcome,
@@ -540,7 +540,8 @@ impl Effect {
     /// a command folder's (the picked file's alone when it replaces a link),
     /// its listing by path only under a listing's own, a
     /// library's requests and its price refresh under a command's stamp or a
-    /// library's own, everything else only under a command's stamp.
+    /// library's own, an editor's row lock under those and its own,
+    /// everything else only under a command's stamp.
     const fn purposes(&self) -> &'static [Purpose] {
         match *self {
             Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
@@ -567,6 +568,14 @@ impl Effect {
             Self::ChangeRepository(_) | Self::SwitchBranch(_) | Self::ReadBranch(_) => {
                 &[Purpose::RepositoryWrite]
             }
+            Self::UseLibrary(LibraryRequest::Lock {
+                ask:
+                    LockAsk::Take(_)
+                    | LockAsk::Renew(_)
+                    | LockAsk::ReleaseWithNextWrite(_)
+                    | LockAsk::Release(_),
+                ..
+            }) => &[Purpose::Command, Purpose::Library, Purpose::RowLock],
             Self::UseLibrary(_) | Self::AskDistributor(DistributorRequest::Refresh { .. }) => {
                 &[Purpose::Command, Purpose::Library]
             }
