@@ -15,6 +15,7 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::restore_job::{
     RestoreFailure, RestoreJobDocument, RestoreKind, Revision, read_back,
 };
+use crate::app::state::document_kinds::ReadAs;
 use crate::app::{FileMsg, Message, Signex};
 use crate::persist::ContentHash;
 
@@ -132,7 +133,7 @@ fn is_read_back(kind: RestoreKind) -> bool {
 /// route its kind takes.
 fn restore(kind: RestoreKind, path: &Path) -> Result<RestoreJobDocument, RestoreFailure> {
     if is_read_back(kind) {
-        return read_back(kind, path);
+        return read_back(read_as(kind), path);
     }
     let bytes = std::fs::read(path).expect("the file is there");
     let restored = revision(kind, path).parsed(bytes.clone())?;
@@ -146,8 +147,12 @@ fn revision(kind: RestoreKind, path: &Path) -> Revision {
         rel_path: path.file_name().expect("a name").into(),
         full_path: path.to_path_buf(),
         sha: SHA.into(),
-        kind,
+        kind: read_as(kind),
     }
+}
+
+fn read_as(kind: RestoreKind) -> ReadAs {
+    ReadAs::of(kind).expect("a document kind reads it")
 }
 
 /// How a restore of `sample` says `why`.

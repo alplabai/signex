@@ -15,7 +15,7 @@ use iced::Task;
 use super::reload_sheet::{FinishedRead, ReadSource};
 use super::save::file_label;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind, read_document};
-use crate::app::state::document_kinds::ReadRefusal;
+use crate::app::state::document_kinds::{FileReader, ReadAs, ReadRefusal};
 use crate::app::state::{DiskReloadEnd, ErrorNotice, NoticeAction};
 use crate::app::{FileMsg, Message, Signex};
 use crate::persist::{ContentHash, DiskDrift};
@@ -50,17 +50,17 @@ fn is_primitive(kind: RestoreKind) -> bool {
 }
 
 /// Blocking half of a Reload; run it on a worker.
-fn read_for_reload(path: &Path, kind: RestoreKind) -> Result<Box<ReloadedFile>, String> {
-    if is_primitive(kind) {
+fn read_for_reload(path: &Path, reader: &dyn FileReader) -> Result<Box<ReloadedFile>, String> {
+    if is_primitive(reader.reads()) {
         let bytes = std::fs::read(path).map_err(|e| format!("could not be read: {e}"))?;
-        let document = read_document(kind, &bytes, path).map_err(not_reloaded)?;
+        let document = read_document(reader, &bytes, path).map_err(not_reloaded)?;
         return Ok(Box::new(ReloadedFile {
             document,
             hash: ContentHash::of(&bytes),
         }));
     }
     let text = std::fs::read_to_string(path).map_err(|e| format!("could not be read: {e}"))?;
-    let document = read_document(kind, text.as_bytes(), path).map_err(not_reloaded)?;
+    let document = read_document(reader, text.as_bytes(), path).map_err(not_reloaded)?;
     Ok(Box::new(ReloadedFile {
         document,
         hash: ContentHash::of(text.as_bytes()),
@@ -573,7 +573,14 @@ fn handle_disk_conflict_reload(app: &mut Signex) -> Task<Message> {
 
 fn start_disk_reload(app: &mut Signex, path: PathBuf) -> Task<Message> {
     let read_path = path.clone();
-    let kind = reload_kind(&path);
+    // The reader of the file's kind; the worker cannot look it up.
+    let Some(ReadAs::File(kind)) = ReadAs::of(reload_kind(&path)) else {
+        crate::diagnostics::log_warning(format!(
+            "[reload] {} could not be applied; the document keeps its edits",
+            file_label(&path)
+        ));
+        return Task::none();
+    };
     let edit_stamp = app.document_state.begin_disk_reload(&path);
     Task::perform(
         async move {

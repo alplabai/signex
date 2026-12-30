@@ -12,7 +12,7 @@ use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
 use signex_types::pcb::PcbBoard;
 use signex_types::schematic::SchematicSheet;
 
-use crate::app::state::document_kinds::{ReadRefusal, read_as};
+use crate::app::state::document_kinds::{FileReader, ReadAs, ReadRefusal};
 use crate::persist::{DiskDrift, SaveClaim};
 
 /// Fingerprint of a document's in-memory content when a restore started,
@@ -96,7 +96,7 @@ pub struct Revision {
     pub rel_path: PathBuf,
     pub full_path: PathBuf,
     pub sha: String,
-    pub kind: RestoreKind,
+    pub(crate) kind: ReadAs,
 }
 
 impl Revision {
@@ -194,11 +194,8 @@ fn empty(what: &str) -> RestoreFailure {
     }
 }
 
-pub(crate) fn read_back(
-    kind: RestoreKind,
-    path: &Path,
-) -> Result<RestoreJobDocument, RestoreFailure> {
-    if kind == RestoreKind::Library {
+pub(crate) fn read_back(kind: ReadAs, path: &Path) -> Result<RestoreJobDocument, RestoreFailure> {
+    if matches!(kind, ReadAs::Library) {
         return Ok(RestoreJobDocument::Library);
     }
     let text = std::fs::read_to_string(path).map_err(unreadable)?;
@@ -206,15 +203,11 @@ pub(crate) fn read_back(
 }
 
 /// The document `text` holds, as the file at `path`.
-fn parse_text(
-    kind: RestoreKind,
-    text: &str,
-    path: &Path,
-) -> Result<RestoreJobDocument, RestoreFailure> {
-    if kind == RestoreKind::Library {
+fn parse_text(kind: ReadAs, text: &str, path: &Path) -> Result<RestoreJobDocument, RestoreFailure> {
+    let ReadAs::File(reader) = kind else {
         return Ok(RestoreJobDocument::Library);
-    }
-    read_document(kind, text.as_bytes(), path).map_err(|refusal| match refusal {
+    };
+    read_document(reader, text.as_bytes(), path).map_err(|refusal| match refusal {
         ReadRefusal::NotText(e) => unreadable(e),
         ReadRefusal::Malformed(e) => unparsable(e),
         ReadRefusal::Empty(what) => empty(what),
@@ -225,11 +218,11 @@ fn parse_text(
 /// its bodies from its project file. Blocking. A restore and a Reload both
 /// read through here, and each words a refusal itself.
 pub(crate) fn read_document(
-    kind: RestoreKind,
+    reader: &dyn FileReader,
     bytes: &[u8],
     path: &Path,
 ) -> Result<RestoreJobDocument, ReadRefusal> {
-    let mut document = read_as(kind, bytes)?;
+    let mut document = reader.read(bytes)?;
     if let RestoreJobDocument::Schematic(sheet) = &mut document {
         crate::app::project_bodies::hydrate_from_disk(sheet, path);
     }

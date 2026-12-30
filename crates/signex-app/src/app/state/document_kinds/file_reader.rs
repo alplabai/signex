@@ -37,17 +37,40 @@ pub(super) fn text_of(bytes: &[u8]) -> Result<&str, ReadRefusal> {
     std::str::from_utf8(bytes).map_err(ReadRefusal::NotText)
 }
 
-/// The document in the `bytes` of a file read as `kind`, by the reader of
-/// its document kind. No kind reads a library: its tab reloads it.
-pub(crate) fn read_as(kind: RestoreKind, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
-    let reader = document_kinds()
-        .into_iter()
-        .filter_map(|document| document.file_reader())
-        .find(|reader| reader.reads() == kind);
-    match reader {
-        Some(reader) => reader.read(bytes),
-        None => Err(ReadRefusal::Malformed(
-            format!("no kind of document reads {kind:?} files").into(),
-        )),
+/// How a file is read back. Picked where the job is made and carried to its
+/// worker, which cannot reach the registry of kinds.
+#[derive(Clone, Copy)]
+pub(crate) enum ReadAs {
+    /// A library, which has no reader: its tab reloads it.
+    Library,
+    /// A file of the kind its reader reads.
+    File(&'static dyn FileReader),
+}
+
+impl ReadAs {
+    /// How a file of `kind` is read back; `None` when no document kind has a
+    /// reader of it.
+    pub(crate) fn of(kind: RestoreKind) -> Option<Self> {
+        if kind == RestoreKind::Library {
+            return Some(Self::Library);
+        }
+        document_kinds()
+            .into_iter()
+            .filter_map(|document| document.file_reader())
+            .find(|reader| reader.reads() == kind)
+            .map(Self::File)
+    }
+
+    pub(crate) fn restore_kind(self) -> RestoreKind {
+        match self {
+            Self::Library => RestoreKind::Library,
+            Self::File(reader) => reader.reads(),
+        }
+    }
+}
+
+impl std::fmt::Debug for ReadAs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("ReadAs").field(&self.restore_kind()).finish()
     }
 }
