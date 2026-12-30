@@ -7,7 +7,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::app::file_extension::has_extension;
-use signex_library::{LibraryAdapter, PrimitiveRef, SymbolFile};
+use crate::library::access::LibraryAccess;
+use signex_library::{PrimitiveRef, SymbolFile};
 use uuid::Uuid;
 
 /// One symbol of a file that is in no library.
@@ -92,13 +93,12 @@ pub(crate) fn read_loose_symbol(
         .ok_or_else(|| format!("{} no longer holds that symbol.", file.display()))
 }
 
-/// Copy `symbol` of `file` into the library of `adapter` through its save
-/// path (container write inside the library, commit), with the pictures it
-/// names (`symbol_pictures`). The symbol keeps its uuid unless the library
-/// already has one with it. The source is left untouched. Returns the
-/// reference the row binds.
+/// Copy `symbol` of `file` into `library` (container write inside the
+/// library, commit), with the pictures it names (`symbol_pictures`). The
+/// symbol keeps its uuid unless the library already has one with it. The
+/// source is left untouched. Returns the reference the row binds.
 pub fn copy_into_library(
-    adapter: &dyn LibraryAdapter,
+    library: &LibraryAccess,
     file: &Path,
     symbol: Uuid,
 ) -> Result<PrimitiveRef, String> {
@@ -107,7 +107,7 @@ pub fn copy_into_library(
         .get_symbol(symbol)
         .cloned()
         .ok_or_else(|| format!("{} no longer holds that symbol.", file.display()))?;
-    if adapter.get_symbol(copy.uuid).is_ok() {
+    if library.get_symbol(copy.uuid).is_ok() {
         copy.uuid = Uuid::now_v7();
     }
     let uuid = copy.uuid;
@@ -122,16 +122,15 @@ pub fn copy_into_library(
     let pictures = crate::library::symbol_pictures::carried_pictures(root, [&copy])
         .map_err(|why| format!("Could not copy the symbol into the library: {why}"))?;
     if !pictures.is_empty() {
-        let outcome = adapter
-            .store_pictures(&pictures, &message)
+        let outcome = library
+            .store_pictures(pictures, &message)
             .map_err(|e| format!("Could not copy the symbol's pictures into the library: {e}"))?;
-        let library = &adapter.manifest().library.name;
-        crate::library::symbol_pictures::report_picture_commit(library, &outcome);
+        crate::library::symbol_pictures::report_picture_commit(library.name(), &outcome);
     }
-    adapter
+    library
         .save_symbol(copy, &message)
         .map_err(|e| format!("Could not copy the symbol into the library: {e}"))?;
-    Ok(PrimitiveRef::new(adapter.library_id(), uuid))
+    Ok(PrimitiveRef::new(library.library_id(), uuid))
 }
 
 #[cfg(test)]

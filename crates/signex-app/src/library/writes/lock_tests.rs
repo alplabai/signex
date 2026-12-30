@@ -4,13 +4,17 @@
 //! not asked of a local library.
 
 use std::path::Path;
+use std::sync::Arc;
 
-use signex_library::adapters::database::LockTarget;
-use signex_library::{LibraryAdapter, LibraryError, RowId};
+use signex_library::adapters::database::{DatabaseAdapter, LockTarget};
+use signex_library::{LibraryAdapter, LibraryError, PrimitiveRef, RowId, SimKind, SimModel};
 use uuid::Uuid;
 
 use super::lock_server_tests::{HOLDER, Log, Policy, database_file, mount, mount_local, serve};
-use super::{WriteDone, WriteKind, WritePermit, write_task};
+use super::{
+    ModelSave, ModelWrite, RowEdit, RowStart, WriteDone, WriteKind, WritePermit, row_edit_task,
+    write_task,
+};
 use crate::app::Message;
 use crate::library::messages::LibraryMessage;
 use crate::library::state::LibraryState;
@@ -19,7 +23,7 @@ use crate::persist::run_task::outputs;
 struct Fixture {
     state: LibraryState,
     root: std::path::PathBuf,
-    library_id: Uuid,
+    server: Arc<DatabaseAdapter>,
     log: Log,
     _dir: tempfile::TempDir,
 }
@@ -27,13 +31,13 @@ struct Fixture {
 fn fixture(policy: Policy) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let (url, log) = serve(policy);
-    let (root, library_id) = database_file(dir.path(), &url);
+    let (root, _) = database_file(dir.path(), &url);
     let mut state = LibraryState::default();
-    mount(&mut state, &root);
+    let server = mount(&mut state, &root);
     Fixture {
         state,
         root,
-        library_id,
+        server,
         log,
         _dir: dir,
     }
@@ -44,7 +48,7 @@ fn delete(f: &mut Fixture, row_id: Uuid) -> WriteDone {
         table: "R".into(),
         row_id: RowId::from_uuid(row_id),
     };
-    let (root, permit) = (f.root.clone(), WritePermit::for_tests());
+    let (root, permit) = (f.root.clone(), WritePermit::for_tests(&f.state, &f.root));
     let task = write_task(&mut f.state, &root, permit, kind, move |adapter| {
         adapter
             .delete_row("R", RowId::from_uuid(row_id), None, "delete row")
@@ -82,12 +86,7 @@ fn a_row_write_takes_the_lock_and_releases_it() {
         "the write carries the lock: {traffic:?}"
     );
     assert!(traffic[2].starts_with("delete ") && traffic[2].contains("/lock"));
-    let adapter = f
-        .state
-        .database
-        .adapter_of(&f.state.set, f.library_id)
-        .expect("a Database library");
-    assert!(!adapter.holds_lock(&LockTarget::row("R", row)));
+    assert!(!f.server.holds_lock(&LockTarget::row("R", row)));
 }
 
 #[test]
@@ -110,15 +109,64 @@ fn a_row_another_user_holds_is_refused_naming_them_and_nothing_is_written() {
 }
 
 #[test]
+fn a_row_another_user_holds_stores_no_spice_model() {
+    let mut f = fixture(Policy {
+        held_by_other: true,
+        ..Policy::default()
+    });
+    let mut row = crate::library::component_preview::test_row();
+    let sim = SimModel {
+        uuid: Uuid::now_v7(),
+        name: "edited".into(),
+        kind: SimKind::Spice3,
+        body: ".model edited".into(),
+        default_node_map: Default::default(),
+        version: "0.0.1".into(),
+        released: false,
+        created: row.updated,
+        updated: row.updated,
+    };
+    row.sim_ref = Some(PrimitiveRef::new(row.symbol_ref.library_id, sim.uuid));
+    let row_id = RowId::from_uuid(row.row_id);
+    let kind = WriteKind::RowCommand {
+        table: "R".into(),
+        row_id,
+        saved: Box::new(row.clone()),
+    };
+    let edit = RowEdit {
+        table: "R".into(),
+        row_id,
+        start: RowStart::Full(Box::new(row)),
+        patch: None,
+        assets: Vec::new(),
+        sim: Some(ModelSave::Edited(Box::new(ModelWrite {
+            sim,
+            base: None,
+            library: None,
+            cascade_elsewhere: None,
+        }))),
+        message: "edit",
+    };
+    let permit = WritePermit::for_tests(&f.state, &f.root);
+    let before = f.log.lines().len();
+    let task = row_edit_task(&mut f.state, &f.root, permit, kind, edit);
+    let done = finished(outputs(task));
+
+    let reason = reason(&done);
+    assert!(
+        reason.contains(&format!("is being edited by {HOLDER}")),
+        "{reason}"
+    );
+    let sent = f.log.lines().split_off(before);
+    assert_eq!(sent.len(), 1, "only the acquire: {sent:?}");
+    assert!(sent[0].starts_with("post ") && sent[0].contains("/lock"));
+}
+
+#[test]
 fn a_row_this_adapter_holds_is_written_without_taking_or_releasing_it() {
     let mut f = fixture(Policy::default());
     let row = Uuid::now_v7();
-    let adapter = f
-        .state
-        .database
-        .adapter_of(&f.state.set, f.library_id)
-        .expect("a Database library")
-        .clone();
+    let adapter = Arc::clone(&f.server);
     adapter
         .acquire_row_lock("R", row, None)
         .expect("the session's lock");
@@ -146,12 +194,9 @@ fn a_write_succeeds_where_the_server_requires_locks_because_it_locks() {
     assert!(done.outcome.is_ok(), "{:?}", done.outcome);
 
     // The same write with no lock is what the server refuses.
-    let adapter = f
-        .state
-        .database
-        .adapter_of(&f.state.set, f.library_id)
-        .expect("a Database library");
-    let lockless = adapter.delete_row("R", RowId::from_uuid(Uuid::now_v7()), None, "x");
+    let lockless = f
+        .server
+        .delete_row("R", RowId::from_uuid(Uuid::now_v7()), None, "x");
     assert!(
         matches!(lockless, Err(LibraryError::Backend(_))),
         "{lockless:?}"
@@ -205,7 +250,7 @@ fn a_row_being_added_takes_no_lock() {
         unbound: Vec::new(),
         then: super::AfterRowCreated::Stay,
     };
-    let (root, permit) = (f.root.clone(), WritePermit::for_tests());
+    let (root, permit) = (f.root.clone(), WritePermit::for_tests(&f.state, &f.root));
     let task = write_task(&mut f.state, &root, permit, kind, |_| Ok(None));
     let done = finished(outputs(task));
     assert!(done.outcome.is_ok());
@@ -226,7 +271,7 @@ fn a_local_library_write_is_unchanged() {
         table: "R".into(),
         row_id: RowId::from_uuid(row),
     };
-    let permit = WritePermit::for_tests();
+    let permit = WritePermit::for_tests(&state, &root);
     let task = write_task(&mut state, Path::new(&root), permit, kind, |_| Ok(Some(5)));
     let done = finished(outputs(task));
     assert_eq!(done.outcome.expect("written"), Some(5));

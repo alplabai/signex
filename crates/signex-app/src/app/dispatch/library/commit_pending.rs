@@ -1,13 +1,14 @@
 //! "Commit now": retry the git commit of saved changes no commit holds (#858).
 //!
 //! A save whose file write succeeded stays a save when its commit fails; the
-//! adapter lists the file as uncommitted and the browser shows a banner. This
+//! library lists the file as uncommitted and the browser shows a banner. This
 //! is that banner's button. The commit runs off the update thread, like every
 //! git write, and reports to the Messages panel.
 
 use iced::Task;
 
 use crate::app::{Message, Signex};
+use crate::library::access::asker_of;
 use crate::library::messages::LibraryMessage;
 use crate::library::server_gate::ServerFeature;
 use crate::library::state::CommitNowReport;
@@ -44,21 +45,27 @@ fn handle_browser_commit_pending(
         crate::diagnostics::log_warning(format!("[library] commit refused: {why}"));
         return Task::none();
     }
-    let Some(adapter) = app.library.begin_commit_pending(&library_path) else {
+    let library = (app.library).access_to_write(&library_path, &asker_of(app), None);
+    let Some(library) = library else {
         return Task::none();
     };
-    let done_path = library_path.clone();
+    if app.library.begin_commit_pending(&library_path).is_none() {
+        return Task::none();
+    }
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || adapter.commit_pending(""))
-                .await
-                .map_err(|e| format!("commit task failed: {e}"))
-                .and_then(|result| result.map_err(|e| e.to_string()))
+            crate::io_ports::worker::run_job(move || {
+                let result = library.commit_pending("").map_err(|e| e.to_string());
+                (result, library.noted_commits())
+            })
+            .await
+            .unwrap_or_else(|e| (Err(format!("commit task failed: {e}")), None))
         },
-        move |result: Result<CommitOutcome, String>| {
+        move |(result, commits)| {
             Message::Library(LibraryMessage::BrowserCommitPendingDone {
-                library_path: done_path.clone(),
+                library_path,
                 result,
+                commits,
             })
         },
     )

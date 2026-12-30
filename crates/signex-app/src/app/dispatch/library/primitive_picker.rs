@@ -115,7 +115,7 @@ impl Signex {
     }
 
     /// Component Preview tab — apply a freshly-picked primitive ref to
-    /// the row, resolve through the LibrarySet, save via update_row.
+    /// the row, resolve through the open libraries, save via update_row.
     pub(super) fn apply_primitive_pick_to_preview(
         &mut self,
         address: EditorAddress,
@@ -241,7 +241,14 @@ fn handle_primitive_picker_msg(app: &mut Signex, msg: PrimitivePickerMsg) -> Tas
         PrimitivePickerMsg::CopyConfirmed => app.handle_copy_confirmed(),
         PrimitivePickerMsg::OpenLibraryConfirmed => app.handle_open_library_confirmed(),
         PrimitivePickerMsg::CopyDeclined => app.handle_copy_declined(),
-        PrimitivePickerMsg::CopyFinished { pick, result } => app.handle_copy_finished(pick, result),
+        PrimitivePickerMsg::CopyFinished {
+            pick,
+            result,
+            commits,
+        } => {
+            app.library.note_commits(commits);
+            app.handle_copy_finished(pick, result)
+        }
         PrimitivePickerMsg::SymbolVersionRead {
             target,
             symbol,
@@ -529,7 +536,8 @@ fn read_symbol_version_then(
     target: PrimitivePickerTarget,
     symbol: PrimitiveRef,
 ) -> Task<Message> {
-    let Some(adapter) = app.library.set.get_shared(symbol.library_id) else {
+    let library = (app.library.mounts).access(symbol.library_id, &asker_of(app));
+    let Some(library) = library else {
         crate::diagnostics::log_warning(
             "The symbol was not bound: the library that holds it is not open.",
         );
@@ -539,7 +547,7 @@ fn read_symbol_version_then(
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                adapter
+                library
                     .get_symbol(symbol.uuid)
                     .map(|s| s.version)
                     .map_err(|e| e.to_string())

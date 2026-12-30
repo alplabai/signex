@@ -16,6 +16,7 @@ use super::table_scan::{next, scan_tables, table_questions, unasked};
 use super::*;
 use crate::library::access::{CommitState, LibraryAccess, LibraryAsker};
 use crate::library::refresh::RefreshFollowUp;
+use crate::persist::SaveClaim;
 #[cfg(any(test, feature = "__internal_tests"))]
 use crate::test_adapter::library::as_person;
 
@@ -475,6 +476,18 @@ impl LibraryState {
         self.library_at(root)
             .and_then(|lib| self.mounts.access(lib.library_id, asker))
             .ok_or_else(|| LibraryError::NotFound(root.display().to_string()))
+    }
+
+    /// The access of `asker` to write the open library at `root`, admitted
+    /// with `claim` where there is one. `None` when none is open there.
+    pub(crate) fn access_to_write(
+        &self,
+        root: &Path,
+        asker: &LibraryAsker<'_>,
+        claim: Option<&SaveClaim>,
+    ) -> Option<LibraryAccess> {
+        let library_id = self.library_at(root)?.library_id;
+        self.mounts.access_to_write(library_id, asker, claim)
     }
 
     fn next_refresh_generation(&mut self, root: &Path) -> u64 {

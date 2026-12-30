@@ -296,7 +296,11 @@ fn route_library_message(app: &mut Signex, msg: LibraryMessage) -> Task<Message>
         LibraryMessage::BrowserCommitPendingDone {
             library_path,
             result,
-        } => app.handle_browser_commit_pending_done(&library_path, result),
+            commits,
+        } => {
+            app.library.note_commits(commits);
+            app.handle_browser_commit_pending_done(&library_path, result)
+        }
         LibraryMessage::BrowserBeginRenameTable {
             library_path,
             table,

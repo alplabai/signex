@@ -132,10 +132,11 @@ fn edit_manufacturer(
         sim: None,
         message: "edit",
     };
+    let permit = WritePermit::for_tests(&f.state, &f.root);
     let task = row_edit_task(
         &mut f.state,
         &f.root,
-        WritePermit::for_tests(),
+        permit,
         WriteKind::CellSaved {
             table: "R".into(),
             row_id: RowId::from_uuid(f.row.row_id),

@@ -1,10 +1,13 @@
 //! Library writes on the save ledger and admission (#2326, write-ledger.md,
 //! Stage D): a write of a library inside an open project is admitted for the
 //! subject that asked, counted as saving, and takes the library's order slot
-//! while it writes. Its library's adapter still does the IO, in its write
-//! order. A library outside every open project keeps only that order.
+//! while it writes. A library outside every open project keeps only its own
+//! write order. The permit carries the way to the open library: the worker
+//! asks the library store under the claim's stamp, or under a library's own
+//! where there is no claim.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
 use signex_io::{OriginClass, StoreKey};
@@ -13,6 +16,7 @@ use crate::app::Signex;
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::handlers::document_files::UnboundSave;
 use crate::app::root_binding::folder_key;
+use crate::library::access::LibraryAsker;
 use crate::library::writes::WritePermit;
 
 /// The catalog row a library write is admitted as.
@@ -84,7 +88,13 @@ fn admit_library_write(
     let docs = &app.document_state;
     let claim =
         (docs.project_owning(library_path)).map(|_| docs.document_saves.claim(library_path, stamp));
-    Ok(WritePermit { asked_by, claim })
+    let asker = LibraryAsker::new(&docs.admission, &docs.projects, asked_by.clone());
+    let library = (app.library).access_to_write(library_path, &asker, claim.as_ref());
+    Ok(WritePermit {
+        asked_by,
+        claim,
+        library: library.map(Arc::new),
+    })
 }
 
 fn permit_library_write(app: &mut Signex, library_path: &Path) -> Result<WritePermit, String> {

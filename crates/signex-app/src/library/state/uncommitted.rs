@@ -8,12 +8,12 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use signex_library::{CommitOutcome, LibraryAdapter, UncommittedChanges};
+use signex_library::{CommitOutcome, UncommittedChanges};
+use uuid::Uuid;
 
 use super::LibraryState;
-use crate::library::access::LibraryHandle;
+use crate::library::access::{CommitState, LibraryHandle};
 
 /// Per-library "saved, not committed" state, keyed by the `.snxlib` path.
 #[derive(Debug, Default)]
@@ -67,18 +67,27 @@ impl LibraryState {
             .retain(|root| open.contains(root));
     }
 
-    /// Start a "Commit now": the adapter to run it on, or `None` when the
-    /// library has nothing pending, is unmounted or is already committing.
-    pub fn begin_commit_pending(&mut self, root: &Path) -> Option<Arc<dyn LibraryAdapter>> {
+    /// The store told a finished job what no commit of these libraries holds.
+    /// One closed meanwhile is dropped.
+    pub(crate) fn note_commits(&mut self, told: impl IntoIterator<Item = (Uuid, CommitState)>) {
+        for (library_id, commits) in told {
+            self.mounts.note_commits(library_id, commits);
+        }
+    }
+
+    /// Start a "Commit now" of the library at `root`: the id of the library
+    /// to run it on, or `None` when it has nothing pending, is unmounted or
+    /// is already committing.
+    pub fn begin_commit_pending(&mut self, root: &Path) -> Option<Uuid> {
         if self.uncommitted.committing.contains(root)
             || !self.uncommitted.pending.contains_key(root)
         {
             return None;
         }
         let library_id = self.library_at(root)?.library_id;
-        let adapter = self.set.get_shared(library_id)?;
+        self.mounts.get(library_id)?;
         self.uncommitted.committing.insert(root.to_path_buf());
-        Some(adapter)
+        Some(library_id)
     }
 
     /// A "Commit now" finished: refresh the state and say what happened.
