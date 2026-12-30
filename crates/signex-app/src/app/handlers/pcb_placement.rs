@@ -218,6 +218,27 @@ fn transform_pcb_selection(app: &mut Signex, transform: PlacementTransform) -> b
     true
 }
 
+/// Run `command` on the selected footprints of the board in view, through
+/// its operand handler (`command::translator`); `what` names it in a refusal.
+/// An empty selection runs too, so its refusal is said.
+pub(super) fn run_on_selected_footprints(
+    app: &mut Signex,
+    command: &str,
+    what: &str,
+    mut operands: Vec<(&'static str, OperandValue)>,
+) -> Task<Message> {
+    let ids = app.pcb_selected_footprints().into_iter().collect();
+    let Some(path) = app.active_tab_path() else {
+        return Task::none();
+    };
+    operands.push(("ids", OperandValue::Targets(ids)));
+    let (outcome, task) = translator::run(app, command, &path, operands);
+    if let CommandOutcome::Disabled { reason } = outcome {
+        refuse(what, &reason.render(&app.ui_state.i18n));
+    }
+    task
+}
+
 fn delete_pcb_selection(app: &mut Signex) -> Option<Task<Message>> {
     if !app.has_active_pcb() {
         return None;

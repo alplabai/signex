@@ -2,6 +2,7 @@ use iced::Task;
 
 use super::super::super::*;
 use super::super::drawing_order::order_selection;
+use super::super::selection_transform::align_selection;
 use signex_engine::ReorderDirection;
 
 impl Signex {
@@ -255,10 +256,7 @@ fn handle_active_bar_action(
         | ActiveBarAction::AlignVerticalCenters
         | ActiveBarAction::DistributeHorizontally
         | ActiveBarAction::DistributeVertically
-        | ActiveBarAction::AlignToGrid => {
-            app.align_selected(&action);
-            Task::none()
-        }
+        | ActiveBarAction::AlignToGrid => align_selection(app, &action),
         ActiveBarAction::SelectAll => app.update(Message::Selection(
             selection_request::SelectionRequest::SelectAll,
         )),

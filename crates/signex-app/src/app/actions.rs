@@ -1,5 +1,4 @@
 use super::*;
-use crate::app::handlers::selection_transform::align_sheet_selection;
 
 impl Signex {
     /// Clear every cursor-following ghost preview. Call before arming a new
@@ -308,13 +307,6 @@ impl Signex {
             return (p.x, p.y);
         }
         self.snap_to_grid(x, y)
-    }
-
-    pub(crate) fn align_selected(&mut self, action: &crate::active_bar::ActiveBarAction) {
-        // On a board the footprints line up instead (#2373).
-        if !self.align_pcb_selection(action) {
-            align_sheet_selection(self, action);
-        }
     }
 }
 

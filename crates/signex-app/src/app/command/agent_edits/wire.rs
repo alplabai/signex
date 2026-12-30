@@ -439,7 +439,18 @@ const NOT_YET_IN_LISTS: &[&str] = &[
 
 /// Commands a list carries on a sheet that also edit a board their
 /// `document` names (#2877): a list step naming a board is refused.
-const SHEET_OR_BOARD: &[&str] = &["delete_selection"];
+const SHEET_OR_BOARD: &[&str] = &[
+    "align_bottom",
+    "align_horizontal_centers",
+    "align_left",
+    "align_right",
+    "align_to_grid",
+    "align_top",
+    "align_vertical_centers",
+    "delete_selection",
+    "distribute_horizontally",
+    "distribute_vertically",
+];
 
 /// Why a list step of `command` whose `document` names a board is refused,
 /// or `None` when the command acts on sheets only (the sheet check then
@@ -566,6 +577,14 @@ mod tests {
     #[test]
     fn the_editable_commands_are_the_sheet_placements_and_net_colours() {
         let expected = [
+            // #2326; a step naming a board is refused (`board_step_refusal`).
+            "align_bottom",
+            "align_horizontal_centers",
+            "align_left",
+            "align_right",
+            "align_to_grid",
+            "align_top",
+            "align_vertical_centers",
             "autoplace_fields",
             // #3522: a timing lane bound to a net, by diagram `uuid`.
             "bind_timing_lane",
@@ -594,6 +613,8 @@ mod tests {
             "color_net",
             // #2877; a step naming a board is refused (`board_step_refusal`).
             "delete_selection",
+            "distribute_horizontally",
+            "distribute_vertically",
             "draw_bus",
             // #1267: the curve drawings, placements like the rectangle.
             "draw_ellipse",
@@ -678,8 +699,8 @@ mod tests {
     }
 
     /// #2877: an agent's own run of the drawing order or Delete is one
-    /// labelled undo step, and a list carries them too; only Delete also
-    /// acts on a board, which a list step may not name.
+    /// labelled undo step, and a list carries them too; Delete also acts on
+    /// a board, as the commands beside it do, which a list step may not name.
     #[test]
     fn the_drawing_order_and_delete_run_as_one_step_in_a_list_too() {
         for command in [
@@ -697,8 +718,11 @@ mod tests {
             let board = board_step_refusal(&id(command));
             assert_eq!(board.is_some(), command == "delete_selection", "{command}");
         }
-        let reason = board_step_refusal(&id("delete_selection")).unwrap();
-        assert!(reason.contains(BOARD_EDIT), "{reason}");
+        for command in SHEET_OR_BOARD {
+            assert!(super::super::runs_as_one_step(&id(command)), "{command}");
+            let reason = board_step_refusal(&id(command)).unwrap();
+            assert!(reason.contains(BOARD_EDIT), "{reason}");
+        }
         assert_eq!(board_step_refusal(&id("place_junction")), None);
     }
 

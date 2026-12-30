@@ -164,15 +164,15 @@ bring_to_front	modify	Bring to front	Bring To Front	Schematic	-	-	RequiresSelect
 send_to_back	modify	Send to back	Send To Back	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets	edit
 bring_to_front_of	modify	Bring to front of	Bring To Front Of	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
 send_to_back_of	modify	Send to back of	Send To Back Of	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
-align_left	modify	Align left	Align Left	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-align_right	modify	Align right	Align Right	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-align_horizontal_centers	modify	Align horizontal centers	Align Horizontal Centers	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-distribute_horizontally	modify	Distribute horizontally	Distribute Horizontally	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-align_top	modify	Align top	Align Top	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-align_bottom	modify	Align bottom	Align Bottom	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-align_vertical_centers	modify	Align vertical centers	Align Vertical Centers	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-distribute_vertically	modify	Distribute vertically	Distribute Vertically	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-align_to_grid	modify	Align to grid	Align To Grid	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+align_left	modify	Align left	Align Left	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?	edit
+align_right	modify	Align right	Align Right	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?	edit
+align_horizontal_centers	modify	Align horizontal centers	Align Horizontal Centers	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?	edit
+distribute_horizontally	modify	Distribute horizontally	Distribute Horizontally	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?	edit
+align_top	modify	Align top	Align Top	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?	edit
+align_bottom	modify	Align bottom	Align Bottom	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?	edit
+align_vertical_centers	modify	Align vertical centers	Align Vertical Centers	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?	edit
+distribute_vertically	modify	Distribute vertically	Distribute Vertically	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?	edit
+align_to_grid	modify	Align to grid	Align To Grid	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?,grid_spacing:length?	edit
 arrange_in_box	modify	Arrange the selected components inside a box drawn on the board	Arrange in Box	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,start:point/mm,end:point/mm	edit
 drag	modify	Drag	Drag	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
 drag_selection	modify	Drag selection	Drag Selection	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit

@@ -3,13 +3,6 @@ add_job_output
 add_module_members
 add_table_of_contents
 add_to_union
-align_bottom
-align_horizontal_centers
-align_left
-align_right
-align_to_grid
-align_top
-align_vertical_centers
 annotate_schematic
 annotate_schematic_quietly
 apply_board_schematic_differences
@@ -55,8 +48,6 @@ create_sheet_symbol_from_sheet
 create_union
 cut
 delete_layer_set
-distribute_horizontally
-distribute_vertically
 document_info
 draw_arc
 draw_bezier

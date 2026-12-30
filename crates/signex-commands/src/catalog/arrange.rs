@@ -152,6 +152,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: super::operands::ALIGN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -162,6 +163,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: super::operands::ALIGN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -172,6 +174,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: super::operands::ALIGN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -182,6 +185,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: super::operands::ALIGN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -192,6 +196,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: super::operands::ALIGN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -202,6 +207,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: super::operands::ALIGN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -212,6 +218,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: super::operands::ALIGN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -222,6 +229,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: super::operands::ALIGN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -232,6 +240,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: super::operands::ALIGN_ITEMS_TO_GRID,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

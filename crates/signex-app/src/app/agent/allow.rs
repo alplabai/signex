@@ -314,6 +314,15 @@ mod tests {
                 "add_net_class",
                 "add_sheet_keepout",
                 "add_teardrops",
+                // #2326: objects of the named sheet or footprints of the
+                // named board lined up, by `ids`.
+                "align_bottom",
+                "align_horizontal_centers",
+                "align_left",
+                "align_right",
+                "align_to_grid",
+                "align_top",
+                "align_vertical_centers",
                 // #2470: numbering on the named sheet's project.
                 "annotate_schematic_quietly",
                 // #2462: Compare Board with Schematic's Apply, by row id.
@@ -393,6 +402,8 @@ mod tests {
                 "delete_selection",
                 // #2326: a command's operands and answer, as JSON schemas.
                 "describe",
+                "distribute_horizontally",
+                "distribute_vertically",
                 "document_info",
                 // #2817: the pins of the named symbol file, one undo step.
                 "edit_symbol_pins",

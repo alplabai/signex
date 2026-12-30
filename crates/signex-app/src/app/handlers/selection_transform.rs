@@ -1,9 +1,11 @@
 //! Rotate / mirror / align the selection (Space / Shift+Space, R / Shift+R,
 //! X / Y, Active Bar). On a PCB tab the board path in `pcb_placement` takes
 //! the request instead. What a sheet's selection does is planned in
-//! `state/commands/transform.rs` and `state/commands/arrange.rs`; here the
+//! `state/commands/transform.rs` and `state/commands/align.rs`; here the
 //! window gives its selection, its grid and the person's "keep wires" choice.
 
+use iced::Task;
+use signex_engine::pcb::align::AlignTo;
 use signex_engine::pcb::placement::PlacementTransform;
 use signex_engine::{Command, MirrorAxis, SelectionTransform};
 
@@ -12,11 +14,13 @@ use signex_types::schematic::BusEntry;
 use super::dock::row_edit::row_batch;
 use super::editing_commands::run_one_edit;
 use super::pcb_align::align_to;
+use super::selection_targets::sheet_selection;
 use crate::active_bar::ActiveBarAction;
-use crate::app::command::RunShown;
+use crate::app::command::active_bar::id_for_action;
+use crate::app::command::{OperandValue, RunShown, translator};
 use crate::app::state::commands::arrange::align_command;
 use crate::app::state::commands::transform::{placed_texts_command, transform_command};
-use crate::app::{Signex, Tool};
+use crate::app::{Message, Signex, Tool};
 
 impl Signex {
     /// Whether a rotate key from `window` (`None`: the main window) bends a
@@ -184,18 +188,44 @@ fn selection_transform(
     transform_command(engine, selected, transform, keep_wires, grid_mm)
 }
 
-/// Line the selection of the sheet in view up as `action` says. A batch, so a
-/// locked object is skipped and named.
-pub(crate) fn align_sheet_selection(app: &mut Signex, action: &ActiveBarAction) {
+/// Line the selection up as `action` says: the footprints of the board in
+/// view (#2373), else the objects of the sheet in view.
+pub(crate) fn align_selection(app: &mut Signex, action: &ActiveBarAction) -> Task<Message> {
+    let (Some(to), Some(command)) = (align_to(action), id_for_action(action)) else {
+        return Task::none();
+    };
+    if let Some(task) = app.align_pcb_selection(command) {
+        return task;
+    }
+    align_sheet_selection(app, command, to)
+}
+
+/// Run the Align command `command` on the selection of the sheet in view,
+/// with the person's grid and "keep wires" choice. Objects already in line are
+/// silent whatever the sheet takes, so then nothing is asked.
+fn align_sheet_selection(app: &mut Signex, command: &str, to: AlignTo) -> Task<Message> {
     let grid_mm = crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm);
     let keep_wires = app.ui_state.move_keeps_wires;
-    let selected = &app.interaction_state.active_canvas().selected;
-    let command = align_to(action)
-        .zip(app.document_state.active_engine())
-        .and_then(|(to, engine)| align_command(engine, selected, to, keep_wires, grid_mm));
-    if let Some(command) = command {
-        row_batch(app, RunShown::COMMAND_PROPERTIES_KEPT, vec![command]);
+    let Some(selection) = sheet_selection(app) else {
+        return Task::none();
+    };
+    let moves = (app.document_state.active_engine())
+        .and_then(|engine| align_command(engine, &selection.items, to, keep_wires, grid_mm));
+    let Some(moves) = moves else {
+        return Task::none();
+    };
+    let Some(ids) = selection.ids() else {
+        row_batch(app, RunShown::COMMAND_PROPERTIES_KEPT, vec![moves]);
+        return Task::none();
+    };
+    let mut operands = vec![
+        ("ids", OperandValue::Targets(ids)),
+        ("keep_wires", OperandValue::Bool(keep_wires)),
+    ];
+    if to == AlignTo::Grid {
+        operands.push(("grid_spacing", OperandValue::Length(grid_mm)));
     }
+    translator::run(app, command, &selection.sheet, operands).1
 }
 
 #[cfg(test)]

@@ -36,6 +36,13 @@ use super::Ran;
 /// picked footprint as `footprint`, `unmatched=keep` (#2937).
 #[cfg(test)]
 pub(crate) const TRANSLATED: &[&str] = &[
+    "align_bottom",
+    "align_horizontal_centers",
+    "align_left",
+    "align_right",
+    "align_to_grid",
+    "align_top",
+    "align_vertical_centers",
     "arrange_in_room",
     "auto_place",
     "board_shape_from_selection",
@@ -44,6 +51,8 @@ pub(crate) const TRANSLATED: &[&str] = &[
     "bring_to_front",
     "change_footprint",
     "delete_selection",
+    "distribute_horizontally",
+    "distribute_vertically",
     "generate_block_diagram",
     "gloss_selected_routes",
     "keepout_from_selection",
@@ -65,10 +74,19 @@ pub(crate) const TRANSLATED: &[&str] = &[
 /// session's own selection, as before they took operands (#2326 decision 2:
 /// the CLI keeps its own selection): their bridge arm translates it.
 const ON_THE_SESSION_SELECTION: &[&str] = &[
+    "align_bottom",
+    "align_horizontal_centers",
+    "align_left",
+    "align_right",
+    "align_to_grid",
+    "align_top",
+    "align_vertical_centers",
     "bring_drawings_forward",
     "bring_drawings_to_front",
     "bring_to_front",
     "delete_selection",
+    "distribute_horizontally",
+    "distribute_vertically",
     "move_to_front",
     "send_drawings_backward",
     "send_drawings_to_back",
