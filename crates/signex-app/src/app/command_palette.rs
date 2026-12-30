@@ -256,6 +256,7 @@ pub fn build_catalog(app: &super::Signex) -> Vec<CommandEntry> {
     let window = app.ui_state.command_palette.window;
     let contexts = app.shortcut_contexts(window);
     let command_ctx = app.command_context(window);
+    let gate = crate::app::command::CommandGate::of(app, &command_ctx);
     for id in crate::command::catalog::all_command_ids() {
         let Ok(command) = AppCommandId::new(id) else {
             continue;
@@ -281,7 +282,7 @@ pub fn build_catalog(app: &super::Signex) -> Vec<CommandEntry> {
         // editor context and stay. An edit the ERC dialog would send to a
         // sheet a full-window surface hides is left out too (#3175).
         if !crate::command::catalog::offered_in(&command, &contexts)
-            || !crate::app::command::is_enabled(&command, &command_ctx)
+            || !gate.allows(&command)
             || app.surface_refusal(&command, window).is_some()
         {
             continue;

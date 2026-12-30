@@ -8,6 +8,7 @@ use signex_widgets::active_bar_dropdown::DropdownEntry;
 
 use super::{TID, board_ctx, disabled_of, row_message, shortcuts};
 use crate::app::ReuseBlockMsg;
+use crate::app::command::CommandGate;
 use crate::app::handlers::pcb_placement::PcbTargets;
 use crate::app::view::context_menu::menus::pcb_canvas_menu_entries;
 use crate::app::view::context_menu::menus::pcb_canvas_menu_with_blocks;
@@ -446,7 +447,7 @@ fn the_board_place_flyout_runs_the_tools_and_greys_them_when_read_only() {
         shown: true,
         ..PcbTargets::default()
     });
-    let place = board_place_entries(i18n, &live, &hint);
+    let place = board_place_entries(i18n, CommandGate::built_in(&live), &hint);
     assert!(runs(row_message(&place, "Via"), "place_board_via"));
     assert!(runs(row_message(&place, "Keepout"), "place_board_keepout"));
     assert!(runs(row_message(&place, "Board Sketch"), "board_sketch"));
@@ -462,7 +463,7 @@ fn the_board_place_flyout_runs_the_tools_and_greys_them_when_read_only() {
         read_only: true,
         ..PcbTargets::default()
     });
-    let place = board_place_entries(i18n, &read_only, &hint);
+    let place = board_place_entries(i18n, CommandGate::built_in(&read_only), &hint);
     for label in ["Component…", "Via", "Track", "Keepout", "Board Sketch"] {
         assert!(disabled_of(&place, label), "{label}");
     }

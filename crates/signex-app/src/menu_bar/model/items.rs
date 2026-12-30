@@ -192,7 +192,7 @@ pub(super) fn cmd_item(ctx: &MenuContext, cmd: Cmd) -> MenuEntry {
 }
 
 /// A keymap-backed row enabled exactly when its command is
-/// ([`crate::app::command::is_enabled`]); it runs the command.
+/// ([`crate::app::command::CommandGate`]); it runs the command.
 pub(super) fn cmd_item_gated(ctx: &MenuContext, cmd: Cmd) -> MenuEntry {
     command_row(
         ctx,

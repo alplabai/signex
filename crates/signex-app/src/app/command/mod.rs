@@ -1,7 +1,7 @@
 //! Home of the Command Registry (#278): the id->[`crate::app::Message`] bridge
 //! (`bridge.rs`), the dispatch entry point ([`Signex::dispatch_command`]) and
 //! its argument type ([`CommandArgs`]), and the enablement gate
-//! ([`enablement::is_enabled`]) the menu bar reads too. The palette and the
+//! ([`enablement::CommandGate`]) the menu bar reads too. The palette and the
 //! keymap run commands through [`Signex::dispatch_command`], and so do the
 //! context menus' command rows (`ContextAction::Command`, #1727), which pass
 //! the click point and project in [`InvocationContext`]. The menu bar's rows
@@ -286,8 +286,9 @@ pub(crate) use copper_findings::{CheckedAnswer, answer_landed_check, answer_stal
 pub(crate) use drc_coverage::{answered_row_outcome, checked_row_outcome};
 pub(crate) use edit_reads::PartKey;
 pub use edit_reads::{EditReads, ReadsLoaded};
-pub(crate) use enablement::CommandContext;
-pub(crate) use enablement::{disabled_reason, is_enabled};
+#[cfg(test)]
+pub(crate) use enablement::is_enabled;
+pub(crate) use enablement::{CommandContext, CommandGate, disabled_reason, needs_met};
 pub(crate) use opened::answers_with_the_new_document;
 #[cfg(test)]
 pub(crate) use operand_handlers::with_built_in_routes;

@@ -139,8 +139,19 @@ pub(super) fn canvas_rows(app: &Signex) -> Vec<DropdownEntry<Message>> {
     let sc = CanvasShortcuts::resolve(|id| app.keymap_shortcut_label(id));
     let i18n = signex_i18n::I18n::en_us_ref();
     let mut rows = canvas_menu_entries(i18n, TID, selection, None, project_key, &sc);
-    rows.extend(part_actions_entries(i18n, selection, &hint(app)));
-    rows.extend(sheet_actions_entries(i18n, TID, selection, &hint(app)));
+    rows.extend(part_actions_entries(
+        i18n,
+        selection,
+        app.commands.catalog(),
+        &hint(app),
+    ));
+    rows.extend(sheet_actions_entries(
+        i18n,
+        TID,
+        selection,
+        app.commands.catalog(),
+        &hint(app),
+    ));
     rows
 }
 

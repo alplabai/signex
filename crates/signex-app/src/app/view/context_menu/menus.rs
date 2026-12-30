@@ -15,7 +15,8 @@ use super::*;
 
 use super::items::{dd_cmd_disabled, dd_command, dd_ruled, submenu_launcher, text};
 use super::layout_rows::LayoutMenuFacts;
-use crate::app::command::CommandContext;
+use crate::app::command::{CommandContext, CommandGate};
+use crate::command::catalog::InstalledCatalog;
 use crate::icons as ic;
 use iced::widget::svg::Handle;
 use signex_i18n::{I18n, MessageId, menu_ids};
@@ -217,7 +218,7 @@ fn view_context_menu(app: &Signex, window_id: iced::window::Id) -> super::placem
         let entries = super::board_menu::board_canvas_menu(
             &app.ui_state.i18n,
             tid,
-            &context,
+            CommandGate::of(app, &context),
             active_submenu,
             &sc,
             &blocks,
@@ -231,15 +232,15 @@ fn view_context_menu(app: &Signex, window_id: iced::window::Id) -> super::placem
         &app.canvas_menu_context(window_id),
     ))];
     let variant = app.canvas_menu_variant(window_id);
-    entries.extend(canvas_menu_with_variant(
-        &app.ui_state.i18n,
+    let rows = SheetRows {
+        i18n: &app.ui_state.i18n,
         tid,
-        selection,
+        sc: &sc,
+        gate: selection.gate(app.commands.catalog()),
         active_submenu,
-        project_key,
-        &sc,
-        variant.as_ref(),
-    ));
+        variant: variant.as_ref(),
+    };
+    entries.extend(rows.entries(selection, project_key));
     super::placement::menu_card(entries, tokens, ui_font)
 }
 
@@ -311,6 +312,16 @@ pub(super) struct CanvasSelection {
     pub(super) device_sheet: Option<super::device_sheet_rows::DeviceSheetRows>,
 }
 
+impl CanvasSelection {
+    /// What greys the menu's command rows, by the app's `installed` rows.
+    pub(super) fn gate<'a>(&'a self, installed: &'a InstalledCatalog) -> CommandGate<'a> {
+        CommandGate {
+            installed,
+            ctx: &self.commands,
+        }
+    }
+}
+
 /// The project variant the selection menu's "In variant" row names
 /// (mockup row 62).
 #[derive(Debug, Clone, PartialEq)]
@@ -376,14 +387,8 @@ pub(super) fn canvas_menu_entries(
     canvas_menu_with_variant(i18n, tid, selection, active_submenu, project_key, sc, None)
 }
 
-/// Pure sheet-menu data builder (Graphite mockup #62). Rows and their enable state come
-/// only from the passed selection flags, command facts and shortcut hints,
-/// so the menu's shape is unit-testable without a window. With nothing
-/// selected it is the short sheet menu; with a selection it opens on the
-/// selection's own rows. Which rows show follows the selection and what the
-/// right-click hit; whether a shown row is live follows the command's own
-/// rule (#2419). With `variant` the selection menu gains "In variant:
-/// <name> ›" after Part Actions (mockup row 62).
+/// [`SheetRows::entries`] by the built-in rows, for a test with no app.
+#[cfg(test)]
 pub(super) fn canvas_menu_with_variant(
     i18n: &I18n,
     tid: ThemeId,
@@ -397,15 +402,11 @@ pub(super) fn canvas_menu_with_variant(
         i18n,
         tid,
         sc,
-        commands: selection.commands,
+        gate: CommandGate::built_in(&selection.commands),
         active_submenu,
         variant,
     };
-    if selection.has_selection {
-        rows.selection_menu(selection)
-    } else {
-        rows.sheet_menu(selection, project_key)
-    }
+    rows.entries(selection, project_key)
 }
 
 /// What every row of the sheet menu is built from.
@@ -413,13 +414,33 @@ struct SheetRows<'a> {
     i18n: &'a I18n,
     tid: ThemeId,
     sc: &'a CanvasShortcuts,
-    commands: CommandContext,
+    gate: CommandGate<'a>,
     active_submenu: Option<ContextSubmenu>,
     /// The project's active variant; `None` hides the In variant row.
     variant: Option<&'a MenuVariant>,
 }
 
 impl SheetRows<'_> {
+    /// Pure sheet-menu data builder (Graphite mockup #62). Rows and their
+    /// enable state come only from the passed selection flags, the gate and
+    /// shortcut hints, so the menu's shape is unit-testable without a window.
+    /// With nothing selected it is the short sheet menu; with a selection it
+    /// opens on the selection's own rows. Which rows show follows the
+    /// selection and what the right-click hit; whether a shown row is live
+    /// follows the command's own rule (#2419). With a variant the selection
+    /// menu gains "In variant: <name> ›" after Part Actions (mockup row 62).
+    fn entries(
+        &self,
+        selection: CanvasSelection,
+        project_key: Option<signex_widgets::tree_view::TreeKey>,
+    ) -> Vec<DropdownEntry<Message>> {
+        if selection.has_selection {
+            self.selection_menu(selection)
+        } else {
+            self.sheet_menu(selection, project_key)
+        }
+    }
+
     /// A row for `command_id`, live by the command's own rule.
     fn ruled(&self, icon: Option<Handle>, command_id: &'static str) -> DropdownEntry<Message> {
         dd_ruled(
@@ -427,7 +448,7 @@ impl SheetRows<'_> {
             icon,
             command_id,
             self.sc.of(command_id),
-            &self.commands,
+            self.gate,
             true,
         )
     }
@@ -716,11 +737,11 @@ impl SheetRows<'_> {
 pub(super) fn unions_entries(
     i18n: &I18n,
     selection: CanvasSelection,
+    installed: &InstalledCatalog,
     hint: &dyn Fn(&str) -> String,
 ) -> Vec<DropdownEntry<Message>> {
-    let row = |id: &'static str, applies: bool| {
-        dd_ruled(i18n, None, id, &hint(id), &selection.commands, applies)
-    };
+    let gate = selection.gate(installed);
+    let row = |id: &'static str, applies: bool| dd_ruled(i18n, None, id, &hint(id), gate, applies);
     vec![
         row("create_union", selection.has_selection),
         row("add_to_union", selection.has_selection),

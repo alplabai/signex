@@ -333,7 +333,7 @@ fn a_right_click_opens_and_closes_the_dropdown() {
 pub(super) fn entries(app: &Signex, menu: PcbBarMenu) -> Vec<DropdownEntry<Message>> {
     let ctx = app.command_context(None);
     let sources = MenuSources {
-        ctx: &ctx,
+        gate: CommandGate::of(app, &ctx),
         filter: &app.ui_state.pcb_pick_filter,
         presets: &app.ui_state.pcb_filter_presets,
         editing: app.ui_state.pcb_filter_preset_editing,
