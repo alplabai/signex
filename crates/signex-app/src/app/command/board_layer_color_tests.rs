@@ -10,7 +10,7 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::theme::Color;
 use uuid::Uuid;
 
-use super::{CommandArgs, CommandOutcome};
+use super::{CommandArgs, CommandOutcome, OperandError};
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::tests::app_workspace;
@@ -157,8 +157,14 @@ fn a_colour_command_refuses_in_its_order() {
         ("set_layer_color", nowhere.as_slice()),
         ("reset_layer_colors", NONE.as_slice()),
     ] {
-        let none = run(&mut app, name, operands);
-        assert_eq!(refusal(&none), "the operand `document` is needed", "{name}");
+        // Refused before the command runs: a call always names its board.
+        let command = AppCommandId::new(name).expect("a command id");
+        let missing = OperandError::Missing {
+            command: name.to_string(),
+            operand: "document".to_string(),
+        };
+        let parsed = CommandArgs::parse_operands(&command, operands);
+        assert_eq!(parsed.err(), Some(missing), "{name}");
         assert_eq!(
             refusal(&run_on(&mut app, &sheet, name, operands)),
             "the layer strip belongs to a board, and sheet is a schematic",

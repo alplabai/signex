@@ -16,7 +16,6 @@ use signex_engine::StepOrigin;
 
 use super::agent_edits as agent;
 use super::board_operands as board;
-use super::board_view_operands as board_view;
 use super::core_route::{NOT_RUN, run_route};
 use super::document_operands as doc;
 use super::file_operands as file;

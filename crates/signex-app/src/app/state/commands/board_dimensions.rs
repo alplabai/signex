@@ -182,7 +182,7 @@ impl Measure<'_> {
             }
             DimensionKind::Angular => self.between_edges(),
             DimensionKind::Baseline | DimensionKind::Datum => {
-                self.from_points().map(|made| (made, Vec::new()))
+                self.through_points().map(|made| (made, Vec::new()))
             }
             DimensionKind::Leader => self.leader(),
         }
@@ -268,7 +268,7 @@ impl Measure<'_> {
             .ok_or_else(|| format!("{id} is not a track or a straight line of the board"))
     }
 
-    fn from_points(&self) -> Result<BoardDimension, PlanRefusal> {
+    fn through_points(&self) -> Result<BoardDimension, PlanRefusal> {
         let raw = text(self.operands, "points").ok_or_else(|| missing("points"))?;
         let points = mm_points(raw)
             .ok_or_else(|| format!("`points` must be <x>,<y>;<x>,<y>;.. in mm, not `{raw}`"))?
@@ -281,7 +281,7 @@ impl Measure<'_> {
 
     /// A leader points at nothing it was not given (Hakan, 2026-12-30).
     fn leader(&self) -> Result<Measured, PlanRefusal> {
-        let mut leader = self.from_points()?;
+        let mut leader = self.through_points()?;
         if !self.operands.contains_key("target") {
             return Ok((leader, Vec::new()));
         }
