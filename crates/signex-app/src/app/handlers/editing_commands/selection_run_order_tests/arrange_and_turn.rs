@@ -114,7 +114,7 @@ fn only_locked_parts_are_named_by_an_alignment_and_refuse_a_turn() {
     let (before, before_steps) = (document(&app), steps(&app));
     select_parts(&mut app, &[TEXT_PART, LOCKED]);
     let runs: [(fn(&mut Signex), &str); 3] = [
-        (align_right, "Skipped 2 locked object(s)"),
+        (align_centres, "Skipped 2 locked object(s)"),
         (turn_clockwise, "are locked and cannot be rotated"),
         (mirror_left_right, "are locked and cannot be mirrored"),
     ];
@@ -131,6 +131,11 @@ fn only_locked_parts_are_named_by_an_alignment_and_refuse_a_turn() {
 
 fn align_right(app: &mut Signex) {
     bar(app, A::AlignRight);
+}
+
+/// Moves both ends of the row, so a locked one at either end is passed over.
+fn align_centres(app: &mut Signex) {
+    bar(app, A::AlignHorizontalCenters);
 }
 
 fn turn_clockwise(app: &mut Signex) {

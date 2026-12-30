@@ -611,12 +611,12 @@ mod tests {
                 // a revision as one undo step.
                 "restore_revisions",
                 "revert",
-                // #2719: the routing options on the named board.
-                "route_options",
                 "rotate_clockwise",
                 "rotate_counterclockwise",
                 "rotate_selection",
                 "rotate_selection_cw",
+                // #2719: the routing options on the named board.
+                "route_options",
                 "rules_add",
                 "rules_conflicts",
                 "rules_effective",
@@ -953,7 +953,7 @@ mod tests {
             ("place_wire", "does not name a document"),
             ("next_grid", "only works in a window"),
             ("select_all", "does not name a document"),
-            ("move_selection", "does not name a document"),
+            ("move_selection", "only works in a window"),
         ] {
             let why = refusal(&id(name)).unwrap_or_else(|| panic!("`{name}` was accepted"));
             assert!(why.contains(wanted), "{name}: {why}");

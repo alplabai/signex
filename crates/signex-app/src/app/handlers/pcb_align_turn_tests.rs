@@ -50,6 +50,8 @@ fn pad_of(footprint: Uuid) -> Uuid {
 }
 
 fn app_with(dir: &Path, newer: bool) -> (Signex, PathBuf) {
+    // Messages takes a line only once the logger runs.
+    let _ = crate::diagnostics::init_logging();
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     let path = dir.join("board.snxpcb");
     app.open_pcb_tab(path.clone(), "board".into(), board(newer));

@@ -64,7 +64,8 @@ impl Case {
 /// at (0, 30) and P2 at (10, 30), with net A's track from P1 up to (0, 36).
 fn test_board() -> Value {
     json!({
-        "uuid": Uuid::from_u128(1),
+        // Clear of the first ids a call hands out.
+        "uuid": Uuid::from_u128(0x1000),
         "setup": {"grid_size": 0.5, "trace_width": 0.25, "clearance": 0.2},
         "nets": [
             {"number": 1, "name": "USB_P"}, {"number": 2, "name": "USB_N"},
