@@ -18,18 +18,14 @@ impl Signex {
 
     /// [`Self::boot`] built in its box and kept there. The window's boot
     /// (`launch::boot_window`) hands iced the box, so no frame on the main
-    /// stack, 1 MB on Windows, holds the app (#3797). `ports` are in before
-    /// the recovery pass, which works through them.
+    /// stack, 1 MB on Windows, holds the app (#3797). The recovery pass needs `ports`.
     #[inline(never)]
     pub(crate) fn boot_boxed(
         startup_paths: Vec<std::path::PathBuf>,
         ports: Option<std::sync::Arc<crate::app::core::ports::effect::InstalledPorts>>,
     ) -> (Box<Self>, Task<Message>) {
         let (mut app, boot_task) = Self::new_boxed();
-        if let Some(ports) = &ports {
-            app.library.mounts.hold_ports(ports);
-        }
-        app.effect_ports = ports;
+        crate::app::root_binding::hold_ports(&mut app, ports);
         // Only the window the person works in lists its open projects for the
         // agent registry (#1924), not a test or a headless run.
         app.agent.lists_projects = true;
