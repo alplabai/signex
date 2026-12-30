@@ -231,6 +231,7 @@ mod sheet_sync_operand_tests;
 mod sheet_sync_operands;
 #[cfg(test)]
 mod sheet_variable_operand_tests;
+mod shell_commands;
 #[cfg(test)]
 mod smart_paste_operand_tests;
 mod smart_paste_operands;

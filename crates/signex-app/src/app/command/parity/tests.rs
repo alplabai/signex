@@ -3,11 +3,13 @@
 use std::collections::BTreeSet;
 
 use super::super::CommandContext;
+use super::super::shell_commands::SHELL_COMMANDS;
 use super::annotations;
 use super::forms::{Form, Owner};
 use super::inputs::{FACTS, Input};
 use super::owners::{OwnerBasis, WRITES, owner};
 use super::{Basis, HEADER, rows, table_text};
+use crate::command::catalog::metadata_for_str;
 
 const GOLDEN: &str = include_str!("testdata/parity.golden.tsv");
 const MISMATCH_NOTE: &str = "The parity table follows the routing code, so it changes whenever a route, \
@@ -305,6 +307,25 @@ fn every_writes_annotation_names_its_rows_once() {
             row.id,
             row.form.name()
         );
+    }
+}
+
+/// #2326: the shell's own table is no way round the core. A row names a
+/// command the catalog says edits nothing and undoes nothing, and each of its
+/// routes writes only what the shell holds. There is no exception list: a
+/// command that edits a document gets a plan in the core.
+#[test]
+fn the_shell_registers_no_command_that_edits() {
+    let rows = rows();
+    for (id, _) in SHELL_COMMANDS {
+        let meta = metadata_for_str(id).unwrap_or_else(|| panic!("{id} is not in the catalog"));
+        assert!(!meta.flags.mutates_doc, "{id} edits a document");
+        assert!(!meta.flags.undoable, "{id} makes an undo step");
+        let own: Vec<_> = rows.iter().filter(|row| row.id == *id).collect();
+        assert!(!own.is_empty(), "{id} has no route");
+        for row in own {
+            assert_eq!(row.owner, Owner::Gui, "{id} {}", row.form.name());
+        }
     }
 }
 

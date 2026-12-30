@@ -50,8 +50,8 @@ pub(super) fn run_route(
     args: &CommandArgs,
 ) -> Ran {
     match route {
-        CommandRoute::GuiOnly => refused(NOT_RUN),
-        CommandRoute::Handler(handler) => handler(app, args),
+        CommandRoute::GuiOnly | CommandRoute::Shell(None) => refused(NOT_RUN),
+        CommandRoute::Handler(handler) | CommandRoute::Shell(Some(handler)) => handler(app, args),
         CommandRoute::Core(handler) => run_core(app, command, handler, args, None),
         CommandRoute::Query(query) => run_core_query(app, command, query, args),
     }

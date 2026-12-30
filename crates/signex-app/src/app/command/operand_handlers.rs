@@ -1,7 +1,8 @@
 //! The commands that run their operands (#1934, #2155): a command acts on the
 //! operands a caller parsed ([`CommandArgs::parse_operands`]) only if it has
-//! a handler here, or a handler or a query in the core (`state/commands/`,
-//! `state/queries/`). One that declares operands and has none is refused
+//! a handler here or in the shell's own table (`shell_commands.rs`), or a
+//! handler or a query in the core (`state/commands/`, `state/queries/`). One
+//! that declares operands and has none is refused
 //! ([`Signex::run_operands`]), so no caller is ever told `Ran` for operands
 //! nobody read. There is no flag to switch: a handler is code that reads them.
 //!
@@ -25,7 +26,6 @@ use super::footprint_assign_operands as fp_assign;
 use super::footprint_place_operands as fp_place;
 use super::footprint_sketch_operands as fp_sketch;
 use super::hierarchy_operands as hierarchy;
-use super::layer_strip_operands as strip;
 use super::library_dialog_operands as lib_dialog;
 use super::library_recovery_operands as lib_recovery;
 use super::library_row_operands as lib_rows;
@@ -40,6 +40,7 @@ use super::reuse_operands as snippet;
 use super::rich_note_operands as rich_note;
 use super::selection_filter_operands as filter;
 use super::sheet_sync_operands as sheet_sync;
+use super::shell_commands::SHELL_COMMANDS;
 use super::smart_paste_operands as smart_paste;
 use super::start_project_operands as start_rows;
 use super::{CommandArgs, CommandOutcome, enablement};
@@ -69,7 +70,8 @@ use super::Ran;
 /// Runs one command from its parsed operands.
 pub(crate) type OperandHandler = fn(&mut Signex, &CommandArgs) -> Ran;
 
-/// Every command that runs its operands, by id. Each needs a click-equivalence
+/// The commands that run their operands and have not moved to the core or to
+/// the shell's own table, by id. Each needs a click-equivalence
 /// test (`operand_handler_tests`, `placement_operand_tests`);
 /// `every_operand_command_has_a_handler_or_is_refused`
 /// keeps this table and the catalog in step.
@@ -200,25 +202,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     // #1288: the live ERC preference.
     ("toggle_live_erc", live_erc::toggle_live_erc),
     ("reset_layer_colors", repair_reset::reset_layer_colors),
-    ("view_rotate", view_rotate),
-    ("show_layer_set", strip::show_layer_set),
-    ("save_layer_set", strip::save_layer_set),
-    ("delete_layer_set", strip::delete_layer_set),
-    ("hide_layer", strip::hide_layer),
-    ("highlight_layer", strip::highlight_layer),
-    ("hide_layer_group", strip::hide_layer_group),
-    ("show_layer_group", strip::show_layer_group),
-    ("set_layer_tab_names", strip::set_layer_tab_names),
-    // #2363: the Layers panel's board view configuration.
-    ("set_layer_visible", board_view::set_layer_visible),
-    ("set_active_layer", board_view::set_active_layer),
     ("set_layer_color", board_view::set_layer_color),
-    ("show_used_layers_only", board_view::show_used_layers_only),
-    ("set_object_visible", board_view::set_object_visible),
-    (
-        "set_object_transparency",
-        board_view::set_object_transparency,
-    ),
     ("export_board_report", output::export_board_report),
     ("export_board_pdf", output::export_board_pdf),
     ("export_schematic_pdf", sheet_pdf::export_schematic_pdf),
@@ -286,11 +270,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("set_footprint_position", fp_place::set_footprint_position),
     ("assign_footprint", fp_assign::assign_footprint),
     ("change_footprint", fp_assign::change_footprint),
-    // #2470: a dock panel by its layout key.
-    (
-        "set_dock_panel",
-        crate::app::handlers::dock::panel_command::set_dock_panel,
-    ),
     // #3720: the sketch drag on a named Point or Line.
     ("footprint_sketch_move", fp_sketch::footprint_sketch_move),
     // #3013: the library dialogs' actions (mockup rows 132-138).
@@ -476,7 +455,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         crate::app::notebook_tab::notebook_compile,
     ),
     ("notebook_insert", crate::app::notebook_tab::notebook_insert),
-    ("notebook_view", crate::app::notebook_tab::notebook_view),
     // #2977: Run cell, Run all and stop on the named project's notebook.
     (
         "run_notebook_cells",
@@ -534,7 +512,7 @@ pub(super) fn view_turn_degrees(args: &CommandArgs) -> f32 {
 /// button send, so the board view turns the same way on every surface. A
 /// named `document` turns the window that shows that board and answers its
 /// angle (#2550).
-fn view_rotate(app: &mut Signex, args: &CommandArgs) -> Ran {
+pub(super) fn view_rotate(app: &mut Signex, args: &CommandArgs) -> Ran {
     let degrees = view_turn_degrees(args);
     if let Some(super::OperandValue::Document(target)) = args.operand("document") {
         let entry = match app.resolve_document_target(target) {
@@ -606,6 +584,9 @@ pub(crate) fn operand_handler(command: &AppCommandId) -> Option<CommandRoute<Ope
     if let Some((_, query)) = queries_run_as_commands().find(|(query, _)| *query == id) {
         return Some(CommandRoute::Query(query));
     }
+    if let Some((_, handler)) = SHELL_COMMANDS.iter().find(|(own, _)| *own == id) {
+        return handler.map(|run| CommandRoute::Shell(Some(run)));
+    }
     (HANDLERS.iter().find(|(old, _)| *old == id))
         .map(|(_, handler)| CommandRoute::Handler(*handler))
 }
@@ -618,10 +599,12 @@ fn queries_run_as_commands() -> impl Iterator<Item = (&'static str, CoreQuery)> 
 }
 
 /// The built-in commands as the app registers them: the window's own, the
-/// core's commands and queries, then every handler of the table above.
+/// shell's, the core's commands and queries, then every handler of the table
+/// above.
 pub(crate) fn built_in_commands() -> Result<CommandRegistry<OperandHandler>, DuplicateCommand> {
     CommandRegistryBuilder::new()
         .gui_only(GUI_ONLY.iter().copied().flatten().copied())
+        .shell(SHELL_COMMANDS.iter().copied())
         .core(CORE_COMMANDS.iter().copied())
         .queries(CORE_QUERIES.iter().copied())
         .handlers(HANDLERS.iter().copied())
@@ -668,9 +651,11 @@ pub(crate) fn runs_headless_without_operands(command: &AppCommandId) -> bool {
 pub(super) fn handled_ids() -> impl Iterator<Item = &'static str> {
     let core = CORE_COMMANDS.iter().map(|(id, _)| *id);
     let queries = queries_run_as_commands().map(|(id, _)| id);
+    let shell = (SHELL_COMMANDS.iter()).filter_map(|(id, handler)| handler.map(|_| *id));
     (HANDLERS.iter().map(|(id, _)| *id))
         .chain(core)
         .chain(queries)
+        .chain(shell)
 }
 
 /// Does `command` always name its document (a required `document` operand)?
@@ -709,7 +694,7 @@ impl Signex {
 
 fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
     let route = match app.commands.route(command.as_str()) {
-        None | Some(CommandRoute::GuiOnly) => return refused(NOT_RUN),
+        None | Some(CommandRoute::GuiOnly | CommandRoute::Shell(None)) => return refused(NOT_RUN),
         // A query command is asked through `run_query`, never run here.
         Some(CommandRoute::Query(_)) if super::queries::is_query(command) => {
             return refused(NOT_RUN);

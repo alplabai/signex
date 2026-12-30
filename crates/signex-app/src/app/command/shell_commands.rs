@@ -1,0 +1,48 @@
+//! The commands the shell registers itself: each changes only what the shell
+//! holds (the view, the selection, a window's layout, the person's own
+//! lists), never a document (ADR-0006, H7 and the note of 2026-12-30 under
+//! "Contexts register"). A command that edits a document is planned in the
+//! core and has no row here; `the_shell_registers_no_command_that_edits`
+//! (`parity/tests.rs`) checks that.
+//!
+//! A row does not say whether the command needs a window: a run without one
+//! is refused by the catalog's lists alone
+//! (`signex_commands::catalog::window_only`).
+
+use super::operand_handlers::{OperandHandler, view_rotate};
+use super::{board_view_operands as board_view, layer_strip_operands as strip};
+
+/// Each id with the handler of its operands; `None` when it takes none, so
+/// the window's own message (`bridge.rs`) runs it.
+pub(super) const SHELL_COMMANDS: &[(&str, Option<OperandHandler>)] = &[
+    // The board view: its layers, its layer sets and its turn.
+    ("hide_layer", Some(strip::hide_layer)),
+    ("highlight_layer", Some(strip::highlight_layer)),
+    ("hide_layer_group", Some(strip::hide_layer_group)),
+    ("show_layer_group", Some(strip::show_layer_group)),
+    ("show_layer_set", Some(strip::show_layer_set)),
+    ("save_layer_set", Some(strip::save_layer_set)),
+    ("delete_layer_set", Some(strip::delete_layer_set)),
+    ("set_layer_tab_names", Some(strip::set_layer_tab_names)),
+    ("set_layer_visible", Some(board_view::set_layer_visible)),
+    ("set_active_layer", Some(board_view::set_active_layer)),
+    (
+        "show_used_layers_only",
+        Some(board_view::show_used_layers_only),
+    ),
+    ("set_object_visible", Some(board_view::set_object_visible)),
+    (
+        "set_object_transparency",
+        Some(board_view::set_object_transparency),
+    ),
+    ("view_rotate", Some(view_rotate)),
+    // The notebook tab's view, and the dock.
+    (
+        "notebook_view",
+        Some(crate::app::notebook_tab::notebook_view),
+    ),
+    (
+        "set_dock_panel",
+        Some(crate::app::handlers::dock::panel_command::set_dock_panel),
+    ),
+];

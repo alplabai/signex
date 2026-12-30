@@ -55,7 +55,6 @@ create_sheet_from_sheet_symbol
 create_sheet_symbol_from_sheet
 create_union
 cut
-delete_layer_set
 distribute_horizontally
 distribute_vertically
 document_info
@@ -91,11 +90,8 @@ footprint_sketch_move
 force_annotate_all_schematics
 generate_block_diagram
 generate_design_notebook
-hide_layer
-hide_layer_group
 highlight_board_net
 highlight_gerber_net
-highlight_layer
 import_dxf
 import_dxf_outline
 import_graphics
@@ -136,7 +132,6 @@ notebook_reference_picker
 notebook_references
 notebook_timeline
 notebook_timing_svg
-notebook_view
 number_schematic_sheets
 open_document
 open_gerber_viewer
@@ -243,7 +238,6 @@ save_all
 save_board_reuse_block
 save_document
 save_document_as
-save_layer_set
 save_project_as
 save_snippet
 search_parts
@@ -252,10 +246,8 @@ select_board_net
 select_gerber_object
 send_to_back
 send_to_back_of
-set_active_layer
 set_board_origin
 set_diff_pair_width
-set_dock_panel
 set_footprint_position
 set_job_gerber_apertures
 set_job_gerber_format
@@ -266,15 +258,11 @@ set_job_output
 set_job_profile
 set_job_triggers
 set_layer_color
-set_layer_tab_names
-set_layer_visible
 set_library_document_options
 set_net_drawing_policy
 set_object_position
 set_object_rotation
 set_object_text
-set_object_transparency
-set_object_visible
 set_part_text
 set_selection_filters
 set_sheet_variable
@@ -283,10 +271,7 @@ show_drc_violation
 show_gerber_drills_on_top
 show_gerber_open_menu
 show_image_in_folder
-show_layer_group
-show_layer_set
 show_project_in_folder
-show_used_layers_only
 smart_paste
 snap_board_origin_to_corner
 stop_output_job
@@ -303,5 +288,4 @@ unselect_all
 update_pcb_from_schematic
 variant_bom
 view_output_job_run
-view_rotate
 wrap_rich_note_selection
