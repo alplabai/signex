@@ -39,18 +39,18 @@ mod annotation_plan_tests;
 mod args;
 #[cfg(test)]
 mod board_area_operand_tests;
-mod board_area_operands;
-mod board_edit_operands;
+#[cfg(test)]
+mod board_call_id_tests;
 #[cfg(test)]
 mod board_graphic_operand_tests;
 mod board_graphic_operands;
 pub(crate) mod board_layers;
 mod board_operands;
 mod board_route_operands;
-mod board_rule_operands;
+#[cfg(test)]
+mod board_rule_operand_tests;
 #[cfg(test)]
 mod board_string_operand_tests;
-mod board_string_operands;
 #[cfg(test)]
 mod board_undo_step_tests;
 #[cfg(test)]
@@ -64,14 +64,13 @@ mod component_operand;
 mod copper_findings;
 mod core_route;
 #[cfg(test)]
+mod core_route_tests;
+#[cfg(test)]
 mod curve_operand_tests;
-mod curve_operands;
 #[cfg(test)]
 mod dimension_operand_tests;
-mod dimension_operands;
 #[cfg(test)]
 mod directive_operand_tests;
-mod directive_operands;
 #[cfg(test)]
 mod document_operand_tests;
 mod document_operands;
@@ -199,10 +198,9 @@ mod placement_operands;
 mod placement_refusal_tests;
 #[cfg(test)]
 mod placement_run_order_tests;
-mod pour_operands;
+mod primitive_runs;
 #[cfg(test)]
 pub(crate) mod project_name_tests;
-mod project_names;
 pub(crate) mod queries;
 mod reorder_noop;
 #[cfg(test)]
@@ -225,7 +223,6 @@ mod selection_operand_tests;
 mod sheet_entry_ref_tests;
 #[cfg(test)]
 mod sheet_grid_snap_tests;
-mod sheet_swap_operands;
 #[cfg(test)]
 mod sheet_symbol_check_tests;
 mod sheet_symbol_checks;
@@ -244,10 +241,8 @@ mod start_project_operand_tests;
 mod start_project_operands;
 #[cfg(test)]
 mod symbol_pin_operand_tests;
-mod symbol_pin_operands;
 #[cfg(test)]
 mod symbol_shape_operand_tests;
-mod symbol_shape_operands;
 #[cfg(test)]
 mod text_note_format_tests;
 #[cfg(test)]
@@ -266,13 +261,13 @@ mod wire_runs;
 #[cfg(test)]
 mod wire_snap_sheet_tests;
 
+pub(crate) use crate::app::core::typed_mm::mm_points;
 pub use agent_edits::edit_refusal;
 pub(crate) use agent_edits::{
     TakenBack, board_step_refusal, sheet_step_refusal, take_back_on_board, take_back_on_sheet,
 };
 pub use args::CommandArgs;
 pub(crate) use args::InvocationContext;
-pub(crate) use board_edit_operands::mm_points;
 use bridge::core_to_message;
 pub(crate) use component_operand::component_by_uuid;
 pub use copper_findings::CopperChecked;
@@ -280,16 +275,16 @@ pub use copper_findings::CopperChecked;
 pub(crate) use copper_findings::{CheckFailure, CheckResult};
 pub(crate) use copper_findings::{CheckedAnswer, answer_landed_check, answer_stale_check};
 pub(crate) use drc_coverage::{answered_row_outcome, checked_row_outcome};
+pub(crate) use edit_reads::PartKey;
 pub use edit_reads::{EditReads, ReadsLoaded};
 pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};
-pub(crate) use footprint_ids::footprint_ids;
 pub(crate) use opened::answers_with_the_new_document;
 pub(crate) use operand_handlers::{
     OperandHandler, built_in_commands, refused, runs_headless_without_operands,
 };
 pub use operands::{OperandError, OperandValue};
-pub(crate) use operands::{missing_headless_operand, operand_str, parse_targets};
+pub(crate) use operands::{missing_headless_operand, operand_str};
 pub(crate) use part_operands::library_row;
 pub(crate) use placed_operands::PlacedRefusal;
 pub(crate) use placed_operands::field_text::{set_parameter_font, set_parameter_shown};

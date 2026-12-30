@@ -23,7 +23,7 @@ mod operand_tests;
 pub(crate) mod tests;
 
 pub(crate) use corners::CornerDrag;
-pub(crate) use operands::{RoomsRequest, create_rooms_by_operands, place_room_by_operands};
+pub(crate) use operands::{RoomsRequest, create_rooms_by_operands};
 pub(crate) use state::{CreateRoomsDialog, MarginProblem, RoomRow, RoomsUi};
 
 use pcb_geom::ItemRef;

@@ -1,5 +1,6 @@
-//! The sheet's part of the edit stamp (#859): what a read of a sheet's file
-//! compares before its result replaces the open sheet.
+//! The edit stamp of an open document (#859): what a read of its file
+//! compares before its result replaces the document. Any difference means
+//! the user edited it meanwhile, whichever route the edit took.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
@@ -8,7 +9,7 @@ use super::DocumentState;
 use crate::app::restore_job::EditStamp;
 
 /// Hash `value` as it serializes.
-pub(in crate::app) fn feed<T: serde::Serialize>(hasher: &mut impl Hasher, value: &T) {
+fn feed<T: serde::Serialize>(hasher: &mut impl Hasher, value: &T) {
     // A value that fails to serialize hashes as empty and then compares equal
     // to itself; the engine revision and editor undo depth hashed alongside
     // still move on an edit.
@@ -28,6 +29,36 @@ impl DocumentState {
             let mut colours: Vec<_> = engine.document().net_colors.iter().collect();
             colours.sort_by_key(|(id, _)| **id);
             feed(&mut hasher, &colours);
+        }
+        EditStamp(hasher.finish())
+    }
+
+    /// Hash of everything an edit to `path` can change in memory: the engine
+    /// document and its colours, the open editor's container and undo depth,
+    /// an open block diagram and its undo depth, and a PCB tab's board. Dirty
+    /// flags are left out: saving unchanged content clears them and is not an
+    /// edit.
+    pub(crate) fn edit_stamp(&self, path: &Path) -> EditStamp {
+        // No other kind of document shares a sheet's path.
+        if self.engines.contains_key(path) {
+            return self.sheet_stamp(path);
+        }
+        let mut hasher = DefaultHasher::new();
+        if let Some(editor) = self.symbol_editors.get(path) {
+            feed(&mut hasher, &editor.draft.file);
+            editor.draft.history.undo_len().hash(&mut hasher);
+        }
+        if let Some(editor) = self.footprint_editors.get(path) {
+            feed(&mut hasher, &editor.draft.file);
+            editor.draft.history.undo_len().hash(&mut hasher);
+        }
+        if let Some(editor) = self.block_diagrams.editors.get(path) {
+            feed(&mut hasher, &editor.diagram);
+            editor.undo.len().hash(&mut hasher);
+        }
+        let at_path = (0..self.tabs.len()).filter(|&idx| self.tabs[idx].path == path);
+        for engine in at_path.filter_map(|idx| self.tab_board_engine(idx)) {
+            feed(&mut hasher, engine.board());
         }
         EditStamp(hasher.finish())
     }

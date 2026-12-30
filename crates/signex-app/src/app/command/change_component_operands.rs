@@ -128,7 +128,9 @@ fn change_component_from_operands(
         .ok_or("no schematic is open")?;
     let library = app.open_library_scoped(&text(args, "library")?, args)?;
     let (table, row_id) = library_row(library, &text(args, "part")?)?;
-    let resolved = app.prefetched_part(&(library.root.clone(), table, row_id))?;
+    let resolved = app
+        .document_state
+        .prefetched_part(&(library.root.clone(), table, row_id))?;
     if resolved.is_power {
         return Err(format!(
             "{} is a power symbol: pick a component",

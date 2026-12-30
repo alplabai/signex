@@ -16,7 +16,7 @@ use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_stack::parse_layer_sizes;
 use uuid::Uuid;
 
-use super::board::{BoardAnswer, BoardRead, item_ids, labelled_edit};
+use super::board::{BoardAnswer, item_ids, labelled_edit};
 use super::{CommandCall, CommandPlan, PlanRefusal};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::core::typed_mm::{mm_corners, mm_pair, parse_number};
@@ -53,7 +53,9 @@ impl DocumentState {
         let [from, to] = span(operands)?;
         let command = via_edit_command(board, vias, ViaEdit::Span(from, to))
             .map_err(|refusal| refusal.to_string())?;
-        let answer = BoardAnswer::Read(BoardRead::ViaSpans(vias.to_vec()));
+        let held = vias.to_vec();
+        let answer =
+            BoardAnswer::read(move |path, engine, _| via_spans(path, engine.board(), &held));
         labelled_edit(path, board, command, ids::PCB_PRIM_VIA_NAME, answer)
     }
 
@@ -81,7 +83,9 @@ impl DocumentState {
             return Err(reason.to_string().into());
         };
         let command = command.map_err(|refusal| refusal.to_string())?;
-        let answer = BoardAnswer::Read(BoardRead::LayerSizes(items.to_vec()));
+        let held = items.to_vec();
+        let answer =
+            BoardAnswer::read(move |path, engine, _| layer_sizes(path, engine.board(), &held));
         labelled_edit(path, board, command, label, answer)
     }
 
@@ -101,7 +105,9 @@ impl DocumentState {
         let pads = named_pads(board, named)?;
         let command =
             pad_edit_command(board, &pads, &edit).map_err(|refusal| refusal.to_string())?;
-        let answer = BoardAnswer::Read(BoardRead::PadShapes(named.to_vec()));
+        let held = named.to_vec();
+        let answer =
+            BoardAnswer::read(move |path, engine, _| pad_shapes(path, engine.board(), &held));
         labelled_edit(path, board, command, ids::PCB_PRIM_SHAPE, answer)
     }
 }
@@ -229,7 +235,7 @@ fn pad_geometry(operands: &OperandValues) -> Result<PadEdit, String> {
 }
 
 /// The span and type of `vias` as the board holds them.
-pub(super) fn via_spans(path: &Path, board: &PcbBoard, vias: &[Uuid]) -> Value {
+fn via_spans(path: &Path, board: &PcbBoard, vias: &[Uuid]) -> Value {
     let vias: Vec<Value> = board
         .vias
         .iter()
@@ -240,7 +246,7 @@ pub(super) fn via_spans(path: &Path, board: &PcbBoard, vias: &[Uuid]) -> Value {
 }
 
 /// The per-layer sizes of the vias and pads `items` names.
-pub(super) fn layer_sizes(path: &Path, board: &PcbBoard, items: &[Uuid]) -> Value {
+fn layer_sizes(path: &Path, board: &PcbBoard, items: &[Uuid]) -> Value {
     let vias = board
         .vias
         .iter()
@@ -253,7 +259,7 @@ pub(super) fn layer_sizes(path: &Path, board: &PcbBoard, items: &[Uuid]) -> Valu
 }
 
 /// The shape of `pads` and what it reads.
-pub(super) fn pad_shapes(path: &Path, board: &PcbBoard, pads: &[Uuid]) -> Value {
+fn pad_shapes(path: &Path, board: &PcbBoard, pads: &[Uuid]) -> Value {
     let held: Vec<Value> = pads_named(board, pads)
         .map(|p| {
             json!({

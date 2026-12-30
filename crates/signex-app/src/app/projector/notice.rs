@@ -18,7 +18,9 @@ pub(crate) fn notice_line(i18n: &I18n, notice: &Notice) -> String {
 pub(crate) fn log_notice(i18n: &I18n, notice: &Notice) {
     let line = notice_line(i18n, notice);
     match notice.level {
+        NoticeLevel::Info => crate::diagnostics::log_info(line),
         NoticeLevel::Warning => crate::diagnostics::log_warning(line),
+        NoticeLevel::WordedWarning => crate::diagnostics::log_worded_warning(line),
         NoticeLevel::Error => crate::diagnostics::log_error_line(&line),
     }
 }

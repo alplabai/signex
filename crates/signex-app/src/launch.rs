@@ -107,6 +107,9 @@ fn boot_window_with(
     app.install_extensions(extensions);
     app.set_schematic_gpu_switch(schematic_gpu_switch);
     // Before the boot task runs, so the first project open binds its root.
+    if let Some(ports) = &ports {
+        app.library.mounts.hold_ports(ports);
+    }
     app.effect_ports = ports;
     // Logs and written files name this launch's product too.
     signex_i18n::I18n::install_off_screen(app.off_screen_i18n());

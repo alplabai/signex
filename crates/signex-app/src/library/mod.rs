@@ -21,6 +21,7 @@
 //! * the **Distributor APIs settings** panel
 //!   (`settings/distributor_apis.rs`).
 
+pub mod access;
 pub mod alternate_reads;
 pub mod alternate_supply_words;
 pub mod bom_prices;

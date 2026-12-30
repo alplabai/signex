@@ -34,6 +34,12 @@
 # That list only shrinks the same way. Test code is skipped as above, and so
 # are files under a `tests/` or `*_tests/` folder.
 #
+# The command handlers of the core (#2326) go one step further: production code
+# under crates/signex-app/src/app/state/commands/ takes its ids from the call
+# (`call.ids`), so naming `now_v7`, `Label::new`, `next_app_id` or `app_ids`
+# there is a hit, with no allowlist. Blind spot: a helper outside that folder
+# that mints for it.
+#
 # Usage: scripts/check_engine_ids.sh   (ENGINE_IDS_ROOT overrides the tree,
 # for scripts/test_check_engine_ids.sh)
 set -euo pipefail
@@ -223,6 +229,23 @@ app_found="$(
     done < <(app_source_fns "$f")
   done < <(app_list_files) | sort -u
 )"
+# Prints `<line>: <code>` for each production line of `$1` that mints an id or
+# names the app's own source.
+handler_mints() {
+  awk "$TEST_MOD_AWK"'
+    /^[[:space:]]*\/\// { next }
+    /(^|[^A-Za-z0-9_])(now_v7|Label::new|next_app_id|app_ids)([^A-Za-z0-9_]|$)/ { print FNR ": " $0 }
+  ' "$1"
+}
+
+handler_found="$(
+  while IFS= read -r f; do
+    [[ "$f" == "$APP_SRC"/app/state/commands/* ]] || continue
+    while IFS= read -r hit; do
+      echo "${f#"$APP_SRC"/}:$hit"
+    done < <(handler_mints "$f")
+  done < <(app_list_files)
+)"
 app_listed="$(
   if [[ -f "$APP_ALLOWLIST" ]]; then
     grep -vE '^[[:space:]]*(#|$)' "$APP_ALLOWLIST" | awk '{ print $1 }' | sort -u || true
@@ -265,6 +288,11 @@ fi
 if [[ -n "$app_stale" ]]; then
   echo "Engine id gate: FAIL — these app allowlist entries no longer name UuidV7Ids; delete them from $APP_ALLOWLIST:"
   printf '%s\n' "$app_stale" | awk '{ print "  " $0 }'
+  status=1
+fi
+if [[ -n "$handler_found" ]]; then
+  echo "Engine id gate: FAIL — a command handler of the core makes its own ids here; take them from the call (call.ids):"
+  printf '%s\n' "$handler_found" | awk '{ print "  " $0 }'
   status=1
 fi
 if [[ $status -eq 0 ]]; then

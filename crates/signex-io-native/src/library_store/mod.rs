@@ -4,7 +4,7 @@
 //! runner's worker.
 
 mod change;
-mod question;
+mod open;
 mod row_locks;
 
 use std::collections::HashMap;
@@ -15,17 +15,31 @@ use signex_io::{EffectScope, Reply, StoreKey};
 use signex_library::adapters::database::DatabaseAdapter;
 use signex_library::ports::{
     LibraryAnswer, LibraryOutcome, LibraryQuestion, LibraryRequest, LibraryStore, MountAccess,
-    MountedLibrary,
+    MountedLibrary, answers,
 };
 use signex_library::{LibraryAdapter, LibraryError, LibraryProvenance, LocalGitAdapter};
 
 use crate::scoped_fs::path_of;
+pub use open::{open_library, open_server};
 use row_locks::{LockOwner, RowLocks};
 
 /// A library as the host opened it.
 pub enum OpenedLibrary {
-    Local(Box<LocalGitAdapter>),
+    /// Kept in files, with the provenance its file held at the open.
+    Local {
+        library: Box<dyn LibraryAdapter>,
+        provenance: LibraryProvenance,
+    },
     Server(Arc<DatabaseAdapter>),
+}
+
+impl From<LocalGitAdapter> for OpenedLibrary {
+    fn from(local: LocalGitAdapter) -> Self {
+        Self::Local {
+            provenance: local.provenance(),
+            library: Box::new(local),
+        }
+    }
 }
 
 /// How the host opens a library: which library server it trusts, and with
@@ -66,7 +80,8 @@ impl NativeLibraryStore {
             LibraryRequest::Release { library } => self.release(&file_of(&library)?),
             LibraryRequest::Read { library, questions } => {
                 let mounted = self.mounted(&file_of(&library)?)?;
-                Ok(mounted.with(|library| question::answers(library, &questions)))
+                let answers = mounted.with(|library| answers(library, &questions));
+                Ok(LibraryAnswer::Read(answers))
             }
             LibraryRequest::ReadOnce { library, questions } => {
                 self.read_once(&file_of(&library)?, &questions)
@@ -126,7 +141,9 @@ impl NativeLibraryStore {
     /// Read the library's own files, past the open libraries.
     fn read_once(&self, file: &Path, questions: &[LibraryQuestion]) -> LibraryOutcome {
         match (self.opener).open(file, MountAccess::ReadOnlyWithoutHistory)? {
-            OpenedLibrary::Local(library) => Ok(question::answers(&*library, questions)),
+            OpenedLibrary::Local { library, .. } => {
+                Ok(LibraryAnswer::Read(answers(&*library, questions)))
+            }
             OpenedLibrary::Server(_) => Err(LibraryError::InvalidData(format!(
                 "{} lives on a library server and has no files to read; open it first",
                 file.display()
@@ -188,15 +205,24 @@ struct Mounted {
 }
 
 enum Backing {
-    /// Behind a lock only a relocation takes for writing.
-    Local(RwLock<Box<LocalGitAdapter>>),
+    Local {
+        /// Behind a lock only a relocation takes for writing.
+        library: RwLock<Box<dyn LibraryAdapter>>,
+        provenance: LibraryProvenance,
+    },
     Server(Arc<DatabaseAdapter>),
 }
 
 impl From<OpenedLibrary> for Backing {
     fn from(opened: OpenedLibrary) -> Self {
         match opened {
-            OpenedLibrary::Local(local) => Self::Local(RwLock::new(local)),
+            OpenedLibrary::Local {
+                library,
+                provenance,
+            } => Self::Local {
+                library: RwLock::new(library),
+                provenance,
+            },
             OpenedLibrary::Server(server) => Self::Server(server),
         }
     }
@@ -205,9 +231,9 @@ impl From<OpenedLibrary> for Backing {
 impl Mounted {
     fn with<T>(&self, run: impl FnOnce(&dyn LibraryAdapter) -> T) -> T {
         match &self.backing {
-            Backing::Local(local) => {
-                let local = local.read().unwrap_or_else(PoisonError::into_inner);
-                run(&**local)
+            Backing::Local { library, .. } => {
+                let library = library.read().unwrap_or_else(PoisonError::into_inner);
+                run(&**library)
             }
             Backing::Server(server) => run(&**server),
         }
@@ -226,10 +252,7 @@ impl Mounted {
 
     fn describe(&self) -> LibraryAnswer {
         let provenance = match &self.backing {
-            Backing::Local(local) => {
-                let local = local.read().unwrap_or_else(PoisonError::into_inner);
-                local.provenance()
-            }
+            Backing::Local { provenance, .. } => provenance.clone(),
             // A server library records none: it has no repository or remote.
             Backing::Server(_) => LibraryProvenance::default(),
         };
@@ -256,14 +279,14 @@ impl Mounted {
 
     fn relocate(&self, from: &Path, to: &Path) -> Result<(), LibraryError> {
         self.may_write()?;
-        let Backing::Local(local) = &self.backing else {
+        let Backing::Local { library, .. } = &self.backing else {
             return Err(LibraryError::Backend(
                 "a library on a server cannot follow a renamed file; open it again".into(),
             ));
         };
         // Never waits: a read still running is told of, not waited for.
-        let mut local = match local.try_write() {
-            Ok(local) => local,
+        let mut library = match library.try_write() {
+            Ok(library) => library,
             Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
             Err(TryLockError::WouldBlock) => {
                 return Err(LibraryError::Conflict(format!(
@@ -272,7 +295,7 @@ impl Mounted {
                 )));
             }
         };
-        local.relocate_library_file(to)
+        library.relocate_library_file(to)
     }
 }
 

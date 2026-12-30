@@ -269,8 +269,7 @@ fn a_stored_row_already_pinning_a_missing_pdf_saves_with_a_warning() {
     dangling.datasheet = DatasheetRef::hash_pinned(datasheet_hash(PDF), "stored-guard.pdf");
     f.app
         .library
-        .set
-        .get(library_id)
+        .stored(library_id)
         .unwrap()
         .update_row(TABLE, dangling, "pin without its file")
         .unwrap();

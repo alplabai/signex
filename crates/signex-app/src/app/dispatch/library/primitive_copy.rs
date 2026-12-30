@@ -375,43 +375,45 @@ fn handle_copy_confirmed(app: &mut Signex) -> Task<Message> {
     {
         return Task::none();
     }
-    let adapter = app
-        .library
-        .library_at(&library_path)
-        .and_then(|lib| app.library.set.get_shared(lib.library_id));
-    let Some(adapter) = adapter else {
-        return app.copy_failed(format!(
-            "Open the library {} to copy a symbol into it.",
-            library_path.display()
-        ));
-    };
-    let permit = match app.permit_library_write(&library_path) {
+    let not_open = format!(
+        "Open the library {} to copy a symbol into it.",
+        library_path.display()
+    );
+    let open = (app.library.library_at(&library_path)).map(|lib| lib.library_id);
+    if open.is_none_or(|library_id| app.library.mounts.get(library_id).is_none()) {
+        return app.copy_failed(not_open);
+    }
+    let mut permit = match app.permit_library_write(&library_path) {
         Ok(permit) => permit,
         Err(why) => return app.copy_failed(why),
+    };
+    let Some(library) = permit.library.take() else {
+        return app.copy_failed(not_open);
     };
     if let Some(picker) = app.library.primitive_picker.as_mut() {
         picker.copying = true;
     }
     let turn = (app.library.writes).library_write_turn(&library_path, permit);
+    let fresh = crate::app::engine_ids::next_app_id();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 turn.wait();
                 turn.hold(|| {
-                    let result = copy_into_library(adapter.as_ref(), &symbol.file, symbol.uuid);
-                    crate::library::held_back::report_held_back(
-                        &adapter.manifest().library.name,
-                        adapter.as_ref(),
-                    );
-                    result
+                    let result = copy_into_library(&library, &symbol.file, symbol.uuid, fresh);
+                    (result, library.noted_commits())
                 })
             })
             .await
-            .unwrap_or_else(|e| Err(format!("the copy task failed: {e}")))
+            .unwrap_or_else(|e| (Err(format!("the copy task failed: {e}")), None))
         },
-        move |result| {
+        move |(result, commits)| {
             Message::Library(LibraryMessage::PrimitivePicker(
-                PrimitivePickerMsg::CopyFinished { pick, result },
+                PrimitivePickerMsg::CopyFinished {
+                    pick,
+                    result,
+                    commits,
+                },
             ))
         },
     )

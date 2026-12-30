@@ -250,8 +250,7 @@ impl Signex {
 
     /// Walk `path`'s ancestors looking for a `.snxlib` directory and,
     /// if found, make sure the active project has a `LibraryEntry`
-    /// pointing at it. Mounts the library on the `LibrarySet` if it's
-    /// not mounted yet. Logs and skips when there's no `.snxlib`
+    /// pointing at it. Mounts the library if it's not mounted yet. Logs and skips when there's no `.snxlib`
     /// ancestor (loose-file save outside the library system) or when
     /// no project is active to attach to.
     pub(crate) fn attach_library_for_path(&mut self, path: &std::path::Path) {
@@ -272,18 +271,18 @@ impl Signex {
         // Mount through `state.open_library` (idempotent — re-opening a
         // mounted library is a no-op). Bail on failure: an invalid
         // library directory shouldn't poison the project's library list.
-        if self.library.library_at(lib_dir).is_none()
-            && let Err(e) = crate::library::commands::open_library_with_drafts(
-                &mut self.library,
-                lib_dir.to_path_buf(),
-                &mut self.document_state.row_drafts,
-            )
-        {
-            crate::diagnostics::log_warning(format!(
-                "[save-as] could not open library {} ({e}) — project left untouched",
-                lib_dir.display()
-            ));
-            return;
+        if self.library.library_at(lib_dir).is_none() {
+            let (library, drafts, asker) = crate::library::access::library_parts(self);
+            let root = lib_dir.to_path_buf();
+            let opened =
+                crate::library::commands::open_library_with_drafts(library, root, drafts, &asker);
+            if let Err(e) = opened {
+                crate::diagnostics::log_warning(format!(
+                    "[save-as] could not open library {} ({e}) — project left untouched",
+                    lib_dir.display()
+                ));
+                return;
+            }
         }
         let library_id = self.library.library_at(lib_dir).map(|l| l.library_id);
 

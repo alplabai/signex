@@ -40,10 +40,12 @@ of each history, `app::command::request::provenance` (stamping) and
   field, a project's General field) is closed, so the request's edit is a
   step of its own and the person's next keystroke starts a new one.
 - **A window request may join the person's typing run.** A request from the
-  window (the command palette, a keybinding) is the person's own and closes
-  no run, so its edit can merge into the step their typing opened before the
-  request. That step keeps no command: it answers `"command": null` with the
-  origin `window`, so the edit is never credited to a CLI or socket client.
+  window (the command palette, a keybinding) is the person's own, so its edit
+  can merge into the step their typing opened before the request. That step
+  keeps no command: it answers `"command": null` with the origin `window`, so
+  the edit is never credited to a CLI or socket client. A command that moved
+  into the core closes the run on the sheet it acts on, before and after it
+  and also when it is refused, so its edit is always a step of its own.
 - **Origin.** It comes from the transport, never from what the request says
   (#3685, ADR-0008 D3). A window request is `window`. A headless run is
   `cli`. An agent socket request is `socket`, whatever `client` name it

@@ -2,29 +2,23 @@
 //! name the board does not have is refused with the layers it has, in the
 //! board's own order, so a command client can pick one without asking
 //! again. The route, via and area commands, `set_active_layer`,
-//! `filter_drc_results layer=`, `restore_pad_shapes layers=` and the Rules
-//! reads' `layer` share it.
+//! `filter_drc_results layer=` and the Rules reads' `layer` share it; the
+//! copper half is the core's (`state/commands/board_layers.rs`).
 
-use signex_i18n::{Translatable, ids};
-use signex_renderer::pcb::{board_copper_layers, board_layers};
+use signex_renderer::pcb::board_layers;
 use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+use signex_types::pcb_layer::PcbLayer;
+
+pub(crate) use crate::app::state::commands::board_layers::{
+    board_copper_layer, board_copper_names,
+};
 
 /// The layers of `board` as a command names them, in its own order (the
 /// layer tabs'), comma separated: `TopCopper, BottomCopper, TopSilkscreen`.
 pub(crate) fn board_layer_names(board: &PcbBoard) -> String {
     (board_layers(&board.layers).into_iter())
         .map(pcb_layer_token)
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// The board's copper layer names as a command takes them, in stack order,
-/// comma separated: `TopCopper, BottomCopper`.
-pub(crate) fn board_copper_names(board: &PcbBoard) -> String {
-    (board_copper_layers(&board.layers).into_iter())
-        .map(|layer| pcb_layer_token(PcbLayer::Copper(layer)))
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -43,27 +37,12 @@ pub(crate) fn board_layer(board: &PcbBoard, token: &str) -> Result<PcbLayer, Str
         })
 }
 
-/// The copper layer of `board` that `token` names; refused through the
-/// catalog (`pcb-route-order-layer`), naming the board's copper layers.
-pub(crate) fn board_copper_layer(
-    board: &PcbBoard,
-    token: &str,
-) -> Result<CopperLayer, Translatable> {
-    parse_pcb_layer(token.trim())
-        .and_then(PcbLayer::copper)
-        .filter(|layer| board_copper_layers(&board.layers).contains(layer))
-        .ok_or_else(|| {
-            Translatable::new(ids::PCB_ROUTE_ORDER_LAYER)
-                .arg("layer", token.trim().to_string())
-                .arg("layers", board_copper_names(board))
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use signex_i18n::RenderTranslatable;
+    use signex_i18n::{RenderTranslatable, ids};
     use signex_types::pcb::LayerDef;
+    use signex_types::pcb_layer::CopperLayer;
 
     fn board(names: &[&str]) -> PcbBoard {
         let mut board = signex_types::project::SetupProfile::Standard

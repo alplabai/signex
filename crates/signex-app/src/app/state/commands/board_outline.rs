@@ -10,9 +10,9 @@ use signex_engine::pcb::BoardEngine;
 use signex_engine::pcb::board_tools::{
     OutlineCornersRefusal, check_outline_corners, outline_from_corners,
 };
-use signex_types::pcb::Point;
+use signex_types::pcb::{PcbBoard, Point};
 
-use super::board::{BoardAnswer, BoardPlan, BoardRead};
+use super::board::{BoardAnswer, BoardPlan};
 use super::{CommandCall, CommandPlan, PlanRefusal, named};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::core::typed_mm::{mm_points, parse_typed_number, storable_point};
@@ -27,10 +27,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        let path = board_path(call)?;
-        let board = self
-            .pcb_board(path)
-            .ok_or_else(|| format!("no board is open at {}", path.display()))?;
+        let (path, board) = tools_board(self, call)?;
         let typed = typed_corners(operands)?;
         check_outline_corners(&typed).map_err(|why| why.to_string())?;
         // Range-checked as stored, past the board origin, as the route points.
@@ -47,27 +44,41 @@ impl DocumentState {
             commands: edit.commands,
             label: None,
             refused_as: None,
-            answer: BoardAnswer::Read(BoardRead::Outline { replaced }),
+            logs_refusal: false,
+            notices: Vec::new(),
+            answer: BoardAnswer::read(move |path, engine, _| {
+                outline_answer(path, engine, replaced)
+            }),
         }))
     }
 }
 
-/// The path of the loaded board the call names, in the words of the board
+/// The loaded board the call names and its path, in the words of the board
 /// Tools commands.
-fn board_path(call: &CommandCall) -> Result<&Path, String> {
+pub(super) fn tools_board<'a>(
+    docs: &'a DocumentState,
+    call: &'a CommandCall,
+) -> Result<(&'a Path, &'a PcbBoard), String> {
     let entry = named(call)?;
-    match &entry.key {
-        Some(DocumentKey::Pcb(path)) => Ok(path),
-        Some(_) => Err(format!(
-            "this acts on a board, and {} is a {}",
-            entry.name,
-            entry.kind.as_str()
-        )),
-        None => Err(format!(
-            "{} is referenced by a project but not loaded; open it first",
-            entry.name
-        )),
-    }
+    let path = match &entry.key {
+        Some(DocumentKey::Pcb(path)) => path.as_path(),
+        Some(_) => {
+            return Err(format!(
+                "this acts on a board, and {} is a {}",
+                entry.name,
+                entry.kind.as_str()
+            ));
+        }
+        None => {
+            return Err(format!(
+                "{} is referenced by a project but not loaded; open it first",
+                entry.name
+            ));
+        }
+    };
+    let board =
+        (docs.pcb_board(path)).ok_or_else(|| format!("no board is open at {}", path.display()))?;
+    Ok((path, board))
 }
 
 /// The corners `corners`, or `start` and `end`, give, in the user's frame.
@@ -94,7 +105,7 @@ fn typed_corners(operands: &OperandValues) -> Result<Vec<Point>, String> {
 }
 
 /// The board point the operand `name` gives, if any.
-fn point(operands: &OperandValues, name: &str) -> Result<Option<Point>, String> {
+pub(super) fn point(operands: &OperandValues, name: &str) -> Result<Option<Point>, String> {
     match operands.get(name) {
         None => Ok(None),
         Some(OperandValue::Point(x, y)) => Ok(Some(Point::new(*x, *y))),
@@ -125,7 +136,7 @@ fn corner_list(raw: &str) -> Result<Vec<Point>, String> {
 }
 
 /// The outline of the board of `engine`, in the user's frame.
-pub(super) fn outline_answer(path: &Path, engine: &BoardEngine, replaced: bool) -> Value {
+fn outline_answer(path: &Path, engine: &BoardEngine, replaced: bool) -> Value {
     let board = engine.board();
     let outline: Vec<Point> = (board.outline.iter())
         .map(|p| board.options.origin.to_user(*p))

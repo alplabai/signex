@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_i18n::RenderTranslatable;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
@@ -95,6 +96,85 @@ fn setting_a_field_to_what_it_reads_changes_nothing() {
     let same = answered(set(&mut app, &path, "bold", "false"));
     assert_eq!(same["changed"], false);
     assert_eq!(revision(&app), before, "no undo step for no change");
+}
+
+/// Each field names its undo step as Properties names the field.
+#[test]
+fn the_undo_step_has_the_name_of_the_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_string(dir.path());
+    for (steps, (field, value, label)) in [
+        ("font", "Roboto", "Font"),
+        ("bold", "true", "Bold"),
+        ("italic", "true", "Italic"),
+        ("inverted", "true", "Inverted"),
+        ("inverted_margin", "0.25", "Margin"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        answered(set(&mut app, &path, field, value));
+        let engine = app.document_state.board_engine(&path).expect("board");
+        assert_eq!(engine.undo_len(), steps + 1, "{field}");
+        assert_eq!(engine.undo_label(), Some(label), "{field}");
+    }
+}
+
+/// The refusals in the order they are found: a read-only board before the
+/// operands, the operands before the string they name.
+#[test]
+fn each_refusal_says_its_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_string(dir.path());
+    let document = format!("document={}", path.display());
+    let string = format!("id={}", Uuid::from_u128(STRING));
+    let absent = Uuid::from_u128(STRING + 1);
+    let elsewhere = format!("id={absent}");
+    let no_string = format!("no string {absent} on the board");
+    let cases: [([&str; 3], &str); 5] = [
+        (
+            ["id=seven", "field=colour", "value=x"],
+            "`id` is a string's uuid",
+        ),
+        (
+            [&elsewhere, "field=colour", "value=x"],
+            "`field` is one of font, bold, italic, inverted, inverted_margin",
+        ),
+        (
+            [&elsewhere, "field=bold", "value=maybe"],
+            "`bold` takes `true` or `false`",
+        ),
+        (
+            [&string, "field=inverted_margin", "value=wide"],
+            "`inverted_margin` is a length in mm or `default`",
+        ),
+        ([&elsewhere, "field=bold", "value=true"], &no_string),
+    ];
+    for ([id, field, value], expected) in cases {
+        let refused = refusal(&mut app, &[&document, id, field, value]);
+        assert_eq!(refused, expected, "{id} {field} {value}");
+    }
+
+    let newer_path = dir.path().join("newer.snxpcb");
+    let mut newer = app.document_state.pcb_board(&path).expect("board").clone();
+    newer.unknown.newer_minor_source = Some("snxpcb/1.999".into());
+    app.open_pcb_tab(newer_path.clone(), "newer".into(), newer);
+    let document = format!("document={}", newer_path.display());
+    let operands = [document.as_str(), "id=seven", "field=colour", "value=x"];
+    assert_eq!(
+        refusal(&mut app, &operands),
+        "This board opened read-only (a newer format), so it cannot be edited."
+    );
+}
+
+/// The en-US text `set_board_string` refuses `operands` with.
+fn refusal(app: &mut Signex, operands: &[&str]) -> String {
+    let command = AppCommandId::new("set_board_string").unwrap();
+    let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
+    match app.run_headless_command_in_test(&command, args).0 {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("not refused: {other:?}"),
+    }
 }
 
 #[test]

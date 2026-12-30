@@ -316,6 +316,81 @@ fn a_blanket_command_that_changes_nothing_still_ends_the_typing_run() {
     }
 }
 
+/// A command of the core the person runs, refused, ends the typing run on
+/// its sheet: the next keystroke is an undo step of its own.
+#[test]
+fn a_refused_core_command_from_the_window_ends_the_typing_run() {
+    use crate::panels::{BlanketEdit, PanelMsg};
+    let mut app = tool_app();
+    bar(&mut app, ActiveBarAction::PlaceBlanket);
+    for at in [grid(8.0, 16.0), grid(24.0, 24.0)] {
+        click(&mut app, (at.x, at.y));
+    }
+    let id = doc(&app).directives[0].uuid();
+    let typed = |app: &mut Signex, class: &str| {
+        let edit = BlanketEdit::NetClass(class.to_string());
+        let msg = PanelMsg::EditBlanket(id, edit);
+        let _ = app.update(Message::Dock(crate::dock::DockMessage::Panel(msg)));
+    };
+    typed(&mut app, "H");
+    let sheet = app.document_state.active_path.clone().expect("a sheet");
+    let missing = OperandValue::Targets(vec![uuid::Uuid::from_u128(9)]);
+    let (outcome, _) = translator::run(
+        &mut app,
+        "send_drawings_to_back",
+        &sheet,
+        vec![("ids", missing)],
+    );
+    assert!(
+        matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+    typed(&mut app, "Hi");
+
+    for class in [Some("Hi"), Some("H"), None] {
+        assert_eq!(doc(&app).directives[0].net_class(), class);
+        undo(&mut app);
+    }
+}
+
+/// `clear_preview` edits nothing: the typing run on its sheet goes on, so
+/// what was typed around it is one undo step. It is no agent step either.
+#[test]
+fn clear_preview_between_two_typed_values_leaves_one_undo_step() {
+    use crate::panels::{BlanketEdit, PanelMsg};
+    let mut app = tool_app();
+    // An operand names a document by its full path.
+    let sheet = std::env::temp_dir().join("placement.snxsch");
+    let docs = &mut app.document_state;
+    let bare = docs.active_path.replace(sheet.clone()).expect("a sheet");
+    let engine = docs.engines.remove(&bare).expect("its engine");
+    docs.engines.insert(sheet.clone(), engine);
+    docs.tabs[0].path.clone_from(&sheet);
+    bar(&mut app, ActiveBarAction::PlaceBlanket);
+    for at in [grid(8.0, 16.0), grid(24.0, 24.0)] {
+        click(&mut app, (at.x, at.y));
+    }
+    let id = doc(&app).directives[0].uuid();
+    let typed = |app: &mut Signex, class: &str| {
+        let edit = BlanketEdit::NetClass(class.to_string());
+        let msg = PanelMsg::EditBlanket(id, edit);
+        let _ = app.update(Message::Dock(crate::dock::DockMessage::Panel(msg)));
+    };
+    let document = format!("document={}", sheet.display());
+
+    typed(&mut app, "H");
+    let answer = answered(run(&mut app, "clear_preview", &[&document]));
+    typed(&mut app, "Hi");
+
+    assert_eq!(answer, json!({"cleared": false}));
+    assert_eq!(doc(&app).directives[0].net_class(), Some("Hi"));
+    undo(&mut app);
+    assert_eq!(doc(&app).directives[0].net_class(), None);
+    assert!(!super::agent_edits::runs_as_one_step(&command(
+        "clear_preview"
+    )));
+}
+
 #[test]
 fn an_agent_edit_list_places_directives_as_one_step_it_can_revert() {
     use super::queries::tests::{app_with_grid, path};
@@ -358,6 +433,41 @@ fn an_agent_edit_list_places_directives_as_one_step_it_can_revert() {
             .directives
             .is_empty()
     );
+}
+
+/// A directive placed on a sheet behind the active one is judged by the named
+/// sheet's grid and wires, not by those of the sheet in view.
+#[test]
+fn a_directive_on_a_named_sheet_is_judged_by_that_sheet() {
+    use super::queries::tests::{app_with_grid, path};
+    use signex_types::schematic::Wire;
+    let mut app = app_with_grid(&[("behind.snxsch", 301), ("shown.snxsch", 302)], 1.0);
+    let (behind, shown) = (path("behind.snxsch"), path("shown.snxsch"));
+    let engine = (app.document_state.engines.get_mut(&shown)).expect("the shown sheet");
+    let mut sheet = engine.document().clone();
+    sheet.grid_mm = 2.54;
+    engine.set_document(sheet);
+    let engine = (app.document_state.engines.get_mut(&behind)).expect("the sheet behind");
+    let mut sheet = engine.document().clone();
+    sheet.wires.push(Wire {
+        uuid: uuid::Uuid::from_u128(1),
+        start: Point::new(200.0, 101.0),
+        end: Point::new(210.0, 101.0),
+        ..Default::default()
+    });
+    engine.set_document(sheet);
+    assert_eq!(app.document_state.active_path.as_ref(), Some(&shown));
+    let document = format!("document={}", behind.display());
+
+    for id in ["place_diff_pair", "place_parameter_set"] {
+        answered(run(&mut app, id, &[&document, "at=205,101"]));
+    }
+
+    let directives = |file: &std::path::PathBuf| {
+        let sheet = app.document_state.engines[file].document();
+        sheet.directives.len()
+    };
+    assert_eq!((directives(&behind), directives(&shown)), (2, 0));
 }
 
 /// A resistor library entry with one pin at its origin.

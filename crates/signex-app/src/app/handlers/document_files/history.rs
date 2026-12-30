@@ -227,7 +227,7 @@ impl Signex {
     ) -> Task<Message> {
         let path = self.document_state.tabs[idx].path.clone();
         let read = FinishedRead {
-            read_from: self.edit_stamp(&path),
+            read_from: self.document_state.edit_stamp(&path),
             source: ReadSource::Restore(restored_bytes),
         };
         self.apply_reloaded_reporting(idx, outcome, read).0
@@ -529,7 +529,7 @@ fn start_restore(app: &mut Signex, revision: Revision) -> Task<Message> {
     let Some(generation) = app.document_state.pending_restores.begin(path.clone()) else {
         return still_running(&path);
     };
-    let edit_stamp = app.edit_stamp(&path);
+    let edit_stamp = app.document_state.edit_stamp(&path);
     let request = ReadRequest { path, generation };
     let (asked_by, claim) = match route {
         RestoreRoute::Library(asked_by, claim) => (asked_by, claim),
@@ -637,14 +637,15 @@ pub(super) fn restore_finished(
         }
         _ => {}
     }
-    if finished == Finished::Current && wrote && app.edit_stamp(&path) != edit_stamp {
+    if finished == Finished::Current && wrote && app.document_state.edit_stamp(&path) != edit_stamp
+    {
         app.report_restore_over_edits(&path, sha);
         return Task::none();
     }
     // A tab reopened while the cancelled restore ran holds no edits: what it
     // shows now is what the restored file replaces.
     let read_from = if reopened_clean {
-        app.edit_stamp(&path)
+        app.document_state.edit_stamp(&path)
     } else {
         edit_stamp
     };
@@ -836,7 +837,7 @@ fn reload_library_tab(app: &mut Signex, kind: &crate::app::TabKind) -> Task<Mess
         return Task::none();
     }
     let refresh = crate::library::refresh::refresh_task_from(
-        &mut app.library,
+        app,
         &lib_path,
         crate::library::refresh::RefreshFollowUp::HistoryRestored,
         crate::library::refresh::RefreshSource::Reopened,

@@ -2,12 +2,10 @@
 //! a requirement in the Project tab's Requirements section, the ERC or DRC
 //! run in its panel and the title block in Parameters; a design-object link
 //! cross-probes, opening the sheet that holds the part, pin or net and
-//! selecting it, or opening the named sheet or the board. The link picker
-//! offers the checks, the project's requirements, and the parts, nets and
-//! sheets of the project's open documents. Catalog: the
-//! `project_checklist_link_choices` query and `project_open_checklist_link`.
+//! selecting it, or opening the named sheet or the board. Catalog:
+//! `project_open_checklist_link`. What the link picker offers is
+//! `DocumentState::checklist_link_choices` (`state/queries/project_reads.rs`).
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use iced::Task;
 use serde_json::{Value, json};
 use signex_i18n::{Translatable, ids};
-use signex_types::project::{ChecklistLink, ChecklistProblem, ObjectTarget, sheet_targets};
+use signex_types::project::{ChecklistLink, ChecklistProblem, ObjectTarget};
 use signex_types::schematic::SelectedItem;
 
 use super::commands::{Ran, named_project, refused, required};
@@ -26,51 +24,10 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::document_read::OpenFailure;
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
 use crate::app::notebook_project::because;
+use crate::app::state::queries::project_reads::{board_path, sheet_paths};
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{FileMsg, Message, OverlayMsg, ProjectMsg, ProjectSection, ProjectTabMsg, Signex};
 use crate::keymap::AppCommandId;
-
-/// The groups of the link picker, in the order it lists them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum ChoiceGroup {
-    Check,
-    Requirement,
-    Part,
-    Net,
-    Sheet,
-    Board,
-}
-
-impl ChoiceGroup {
-    /// The group's name in a command's answer.
-    pub const fn key(self) -> &'static str {
-        match self {
-            Self::Check => "check",
-            Self::Requirement => "requirement",
-            Self::Part => "part",
-            Self::Net => "net",
-            Self::Sheet => "sheet",
-            Self::Board => "board",
-        }
-    }
-}
-
-/// One row of the link picker.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LinkChoice {
-    pub group: ChoiceGroup,
-    pub link: ChecklistLink,
-}
-
-fn choice(group: ChoiceGroup, link: ChecklistLink) -> LinkChoice {
-    LinkChoice { group, link }
-}
-
-fn object(target: &ObjectTarget) -> ChecklistLink {
-    ChecklistLink::Object {
-        target: target.to_text(),
-    }
-}
 
 /// Where a link leads.
 #[derive(Debug, Clone, PartialEq)]
@@ -100,36 +57,6 @@ impl Destination {
             Self::NotFound(_) => "not_found",
         }
     }
-}
-
-/// The project's sheet files, in its list order.
-fn sheet_paths(project: &LoadedProject) -> Vec<PathBuf> {
-    project
-        .data
-        .sheets
-        .iter()
-        .map(|sheet| project.dir().join(&sheet.filename))
-        .collect()
-}
-
-/// The project's board file, when it lists one.
-fn board_path(project: &LoadedProject) -> Option<PathBuf> {
-    project
-        .data
-        .pcb_file
-        .as_deref()
-        .filter(|file| !file.trim().is_empty())
-        .map(|file| project.dir().join(file))
-}
-
-/// `project_checklist_link_choices {document}`: the link picker's rows,
-/// each with its group and the text `project_set_checklist_item` takes.
-pub(crate) fn link_choices_json(choices: &[LinkChoice]) -> Value {
-    let rows: Vec<Value> = choices
-        .iter()
-        .map(|choice| json!({"group": choice.group.key(), "link": choice.link.to_text()}))
-        .collect();
-    json!({ "choices": rows })
 }
 
 /// What Open on an item's link did.
@@ -269,21 +196,6 @@ fn read_finished(message: &Message, document: &Path) -> Option<Option<String>> {
 }
 
 impl Signex {
-    /// The link picker's rows for project `id`: the checks, the project's
-    /// requirements, the parts and nets of its open sheets, its sheets and
-    /// its board.
-    pub(crate) fn checklist_link_choices(&self, id: ProjectId) -> Vec<LinkChoice> {
-        checklist_link_choices(self, id)
-    }
-
-    /// `project_checklist_link_choices {document}`.
-    pub(crate) fn project_checklist_link_choices(
-        &mut self,
-        args: &CommandArgs,
-    ) -> Result<Value, Translatable> {
-        project_checklist_link_choices(self, args)
-    }
-
     /// Where `link` of `project` leads.
     fn link_destination(&self, project: &LoadedProject, link: &ChecklistLink) -> Destination {
         link_destination(self, project, link)
@@ -333,53 +245,6 @@ impl Signex {
     ) -> Task<Message> {
         open_project_section(self, project_id, section)
     }
-}
-
-fn checklist_link_choices(app: &Signex, id: ProjectId) -> Vec<LinkChoice> {
-    let Some(project) = app.document_state.project_by_id(id) else {
-        return Vec::new();
-    };
-    let mut choices = vec![
-        choice(ChoiceGroup::Check, ChecklistLink::Erc),
-        choice(ChoiceGroup::Check, ChecklistLink::Drc),
-        choice(ChoiceGroup::Check, ChecklistLink::TitleBlock),
-    ];
-    for entry in project.data.requirements.iter() {
-        if let Some(requirement) = entry.id() {
-            let link = ChecklistLink::Requirement {
-                id: requirement.to_string(),
-            };
-            choices.push(choice(ChoiceGroup::Requirement, link));
-        }
-    }
-    let (mut parts, mut nets) = (BTreeSet::new(), BTreeSet::new());
-    for path in sheet_paths(project) {
-        if let Some(engine) = app.document_state.engines.get(&path) {
-            let targets = sheet_targets(engine.document());
-            parts.extend(targets.parts);
-            nets.extend(targets.nets);
-        }
-    }
-    let parts = parts.into_iter().map(ObjectTarget::Part);
-    choices.extend(parts.map(|t| choice(ChoiceGroup::Part, object(&t))));
-    let nets = nets.into_iter().map(ObjectTarget::Net);
-    choices.extend(nets.map(|t| choice(ChoiceGroup::Net, object(&t))));
-    for sheet in &project.data.sheets {
-        let target = ObjectTarget::Sheet(sheet.filename.clone());
-        choices.push(choice(ChoiceGroup::Sheet, object(&target)));
-    }
-    if board_path(project).is_some() {
-        choices.push(choice(ChoiceGroup::Board, object(&ObjectTarget::Board)));
-    }
-    choices
-}
-
-fn project_checklist_link_choices(
-    app: &mut Signex,
-    args: &CommandArgs,
-) -> Result<Value, Translatable> {
-    let id = named_project(app, args)?;
-    Ok(link_choices_json(&app.checklist_link_choices(id)))
 }
 
 fn link_destination(app: &Signex, project: &LoadedProject, link: &ChecklistLink) -> Destination {

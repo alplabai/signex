@@ -5,6 +5,7 @@
 //! Split out of the library dispatcher (`dispatch/library`).
 
 use super::*;
+use crate::library::access::library_parts;
 
 impl Signex {
     /// File ▸ Library ▸ Open Library… — runs the file picker on
@@ -204,12 +205,15 @@ fn open_library_at_as(
     if as_project {
         project_paths.push(path.clone());
     }
-    if let Err(e) = commands::open_library_among_with_drafts(
-        &mut app.library,
+    let (library, drafts, asker) = library_parts(app);
+    let opened = commands::open_library_among_with_drafts(
+        library,
         path.clone(),
         &project_paths,
-        &mut app.document_state.row_drafts,
-    ) {
+        drafts,
+        &asker,
+    );
+    if let Err(e) = opened {
         tracing::warn!(target: "signex::library", error = %e, path = %path.display(), "open_library failed");
         // Recoverable failures open their recovery dialog; anything
         // else must still reach the user, so raise the error card.
@@ -261,7 +265,11 @@ fn handle_mount_finished(
     path: std::path::PathBuf,
     prepared: crate::library::mount::PreparedMountCell,
 ) -> Task<Message> {
-    let task = app.finish_one_mount(path, prepared);
+    app.library.end_preparation(&prepared);
+    let task = app.finish_one_mount(path.clone(), prepared.clone());
+    // Dropped, refused or failed: the store must not keep it open.
+    let (library, _, asker) = library_parts(app);
+    library.release_unmounted(&path, &prepared, &asker);
     app.report_required_libraries_once_settled();
     task
 }
@@ -339,11 +347,10 @@ fn finish_one_mount(
             let library_id = prepared.entry.library_id;
             let newly_mounted = app.library.library_at(&prepared.entry.root).is_none();
             let project_paths = app.open_project_library_paths();
-            if let Err(e) = app.library.mount_prepared_among_with_drafts(
-                prepared,
-                &project_paths,
-                &mut app.document_state.row_drafts,
-            ) {
+            let (library, drafts, asker) = library_parts(app);
+            let mounted =
+                library.mount_prepared_among_with_drafts(prepared, &project_paths, drafts, &asker);
+            if let Err(e) = mounted {
                 report(app, &path, &e);
                 return app.readmit_stock_copies(&path);
             }
@@ -392,7 +399,7 @@ fn readmit_stock_copies(app: &mut Signex, path: &std::path::Path) -> Task<Messag
     if copies.is_empty() {
         return Task::none();
     }
-    crate::library::mount::spawn_pending_mounts(copies)
+    crate::library::mount::spawn_pending_mounts(app, copies)
 }
 
 fn handle_close_library(app: &mut Signex, path: std::path::PathBuf) -> Task<Message> {

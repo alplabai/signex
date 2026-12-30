@@ -292,6 +292,32 @@ fn ctrl_s_on_a_board_also_saves_the_other_project_that_names_it() {
     assert!(!f.app.document_state.is_document_dirty(&active));
 }
 
+/// #4387: a board of Q opening in front of P's sheet makes Q the active
+/// project, so Ctrl+S writes Q's project file and leaves P's unsaved.
+#[test]
+fn ctrl_s_on_a_board_just_opened_saves_its_project_and_not_the_last_active_one() {
+    let mut f = setup(Kind::Schematic, true, false);
+    let elsewhere = tempfile::tempdir().unwrap();
+    super::project_at(&mut f.app, elsewhere.path());
+    let docs = &mut f.app.document_state;
+    docs.projects[1].data.pcb_file = Some("q.snxpcb".into());
+    let of_q = docs.projects[1].path.clone();
+    docs.mark_document_dirty(&of_q);
+    let path = elsewhere.path().join("q.snxpcb");
+    for file in [&of_q, &path] {
+        std::fs::write(file, OLD).unwrap();
+    }
+    f.app.open_pcb_tab(path.clone(), "q".into(), board());
+    f.app.document_state.mark_document_dirty(&path);
+
+    assert_eq!(ctrl_s(&mut f), Vec::<String>::new(), "nothing of P");
+    assert!(f.app.document_state.is_document_dirty(&f.project));
+    for file in [&of_q, &path] {
+        assert_ne!(bytes(file).as_deref(), Some(OLD), "{file:?}");
+        assert!(!f.app.document_state.is_document_dirty(file), "{file:?}");
+    }
+}
+
 /// A new symbol or footprint with no file yet asks where to save (a dialog
 /// task) and writes nothing; its dirty marker stays.
 #[test]

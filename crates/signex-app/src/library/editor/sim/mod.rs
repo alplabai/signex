@@ -3,7 +3,7 @@
 //! Backed by the typed `SimModel` primitive bound through
 //! `ComponentRow::sim_ref`. The view operates on `state.sim`
 //! (resolved lazily by the dispatcher's `PreviewTab::Simulation` arm
-//! via `LibrarySet::resolve_sim`) and `state.sim_body`, the live
+//! via the open libraries' `resolve_sim`) and `state.sim_body`, the live
 //! `text_editor::Content` mirror of the SPICE deck.
 //!
 //! The pin/node table iterates `state.symbol.pins`; the SPICE-node

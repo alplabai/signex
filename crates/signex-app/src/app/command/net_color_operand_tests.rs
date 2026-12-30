@@ -26,8 +26,6 @@ const OFF_A_WIRE: &[&str] = &["at=200,200", "color=#336699"];
 const COMMANDS: [(&str, &[&str]); 2] = [(COLOR, ON_A_WIRE), (CLEAR, &[])];
 const CHANNEL: &str = "is a compiled view";
 const READ_ONLY: &str = "is read-only";
-/// How `clear_all_net_colors` starts its refusal of a sheet it may not edit.
-const KEPT: &str = "the sheet is read-only: its net colours were kept (";
 
 /// What stands in the way of an edit of the named sheet.
 #[derive(Clone, Copy, Debug)]
@@ -125,15 +123,21 @@ fn a_net_colour_names_read_only_then_the_lease_then_the_channel() {
             let reason = refusal(&mut app, name, operands);
 
             assert!(reason.contains(expected), "{name} {bars:?}: {reason}");
-            // Only a sheet that may not be edited keeps its colours "as
-            // read-only"; the channel view is named as it is.
-            let is_kept = name == CLEAR && expected != CHANNEL;
-            assert_eq!(reason.starts_with(KEPT), is_kept, "{bars:?}: {reason}");
             let said = said_since(mark);
             assert_eq!(said.len(), 1, "{name} {bars:?}: {said:?}");
             assert!(said[0].contains(expected), "{name} {bars:?}: {said:?}");
             assert_eq!(document(&app), before, "{name} {bars:?}");
         }
+    }
+}
+
+/// Clearing a barred sheet is refused with the reason every edit of it gets.
+#[test]
+fn a_clear_of_a_barred_sheet_gives_the_usual_reason() {
+    for bars in [ALL, LEASED_CHANNEL, ONLY_CHANNEL] {
+        let usual = refusal(&mut coloured(bars), COLOR, ON_A_WIRE);
+        let clear = refusal(&mut coloured(bars), CLEAR, &[]);
+        assert_eq!(clear, usual, "{bars:?}");
     }
 }
 
@@ -148,6 +152,10 @@ fn a_net_colour_with_nothing_to_do_is_said_before_the_channel_view() {
     let mut app = coloured(ONLY_CHANNEL);
     let off = refusal(&mut app, COLOR, OFF_A_WIRE);
     assert_eq!(off, "there is no wire at 200,200");
+
+    // A colour the net has is found by the run, so the view is named first.
+    let same = refusal(&mut app, COLOR, &["at=5,0", "color=#ff0000"]);
+    assert!(same.contains(CHANNEL), "{same}");
 
     let (host, _book) = holder_host();
     let mut app = app_with(&[(FILE, 100)]).with_extensions(host);

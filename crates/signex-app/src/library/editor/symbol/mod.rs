@@ -27,9 +27,9 @@ pub(crate) use updates::{
 /// The tool a person arms, which the commands' tests compare against.
 #[cfg(test)]
 pub(crate) use canvas::SymbolTool;
-/// Place a curve shape as the tool's last click does (#2838): the
-/// `symbol_draw_*` commands' commit.
-pub(crate) use updates::place_shape;
+/// Push a graphic as a tool's click does (#2838): the `symbol_draw_*`
+/// commands' commit.
+pub(crate) use updates::place_graphic;
 
 /// The Snap ▾ targets the editor document keeps for the session (#3506).
 pub use state::SymbolSnapTargets;
@@ -43,13 +43,6 @@ pub use state::{
 /// The selection the undo history keeps beside each symbol snapshot, and the
 /// field key it names: Undo and Redo restore the selection.
 pub use state::{FieldKey, SymbolSelectionHistory, SymbolSelectionRecord};
-/// The rows `edit_symbol_pins` sets and pastes (#2817), read and applied
-/// by the same rules as the Pin table tab.
-pub use state::{
-    PartView, PinRow, PinRowChange, RowsApplied, apply_rows, comma_lengths, electrical_id,
-    orientation_id, parse_paste_fields, parse_paste_mode, parse_pin_rows, read_mapped,
-    unescape_paste,
-};
 /// The Pin table document tab's state, messages and edits (mockup row 122b).
 pub use state::{
     PasteDraft, PasteField, PasteMode, PinTableMsg, PinTableUi, add_table_pin, apply_bulk,

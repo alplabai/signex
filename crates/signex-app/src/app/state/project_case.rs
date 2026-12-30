@@ -59,17 +59,23 @@ pub(crate) fn fold_of(project: Option<&LoadedProject>) -> CaseFold {
     project.map_or_else(CaseFold::host_default, |p| p.case_fold)
 }
 
+/// The one of `projects` whose directory holds `path`; the deepest one when
+/// directories nest (the inner volume is the one the file lives on). An
+/// empty dir would claim every path, so it is skipped.
+pub(crate) fn project_owning<'a>(
+    projects: &'a [LoadedProject],
+    path: &Path,
+) -> Option<&'a LoadedProject> {
+    projects
+        .iter()
+        .filter(|p| !p.dir().as_os_str().is_empty() && path_is_under(path, p.dir(), p.case_fold))
+        .max_by_key(|p| p.dir().components().count())
+}
+
 impl DocumentState {
-    /// The project whose directory holds `path`; the deepest one when
-    /// directories nest (the inner volume is the one the file lives on). An
-    /// empty dir would claim every path, so it is skipped.
+    /// [`project_owning`] of the open projects.
     pub(crate) fn project_owning(&self, path: &Path) -> Option<&LoadedProject> {
-        self.projects
-            .iter()
-            .filter(|p| {
-                !p.dir().as_os_str().is_empty() && path_is_under(path, p.dir(), p.case_fold)
-            })
-            .max_by_key(|p| p.dir().components().count())
+        project_owning(&self.projects, path)
     }
 
     /// The volume rule of the project that owns `path`. A loose document has

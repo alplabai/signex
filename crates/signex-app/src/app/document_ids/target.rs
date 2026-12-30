@@ -8,15 +8,16 @@ use signex_types::document_id::DocumentId;
 
 use super::entries::DocumentEntry;
 use crate::app::Signex;
-use crate::app::core::call_context::CallContext;
+use crate::app::core::call_context::{CallContext, CallIds};
 use crate::app::document::DocumentKey;
+use crate::app::engine_ids::app_ids;
 use crate::app::state::scope::path_key_with;
 use crate::app::state::{DocumentState, WindowKind};
 
 impl Signex {
     /// What the shell tells the core with a call on `target` (`()` for a
-    /// query): whether an agent's request is being served, and the documents
-    /// with a window of their own.
+    /// query): whether an agent's request is being served, the documents with
+    /// a window of their own, and the app's id source.
     pub(crate) fn call_context<Target>(&self, target: Target) -> CallContext<Target> {
         call_context(self, target)
     }
@@ -66,6 +67,8 @@ fn call_context<Target>(app: &Signex, target: Target) -> CallContext<Target> {
         target,
         project_documents_only: app.agent.serving,
         in_own_window: shown.collect(),
+        person_busy: None,
+        ids: CallIds::new(app_ids()),
     }
 }
 

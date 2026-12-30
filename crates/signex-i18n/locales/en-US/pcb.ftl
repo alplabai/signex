@@ -719,6 +719,8 @@ pcb-area-command-refused = Area not placed: { $why }
 pcb-footprint-command-refused = Footprint not changed: { $why }
 # A `reannotate_board` run that changed nothing; $why is the reason in words.
 pcb-reannotate-command-refused = Re-Annotate did not run: { $why }
+# The same when the board refused the renames; $why is the board's reason.
+pcb-reannotate-command-nothing-renamed = Re-Annotate did not run: `reannotate_board`: nothing was renamed: { $why }
 # A pocket whose depth the layer stack cannot place (a copper or dielectric
 # row with no thickness): the pours leave its outline empty on every copper
 # layer. $id is the pocket's id.

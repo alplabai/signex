@@ -30,7 +30,7 @@ impl Signex {
 }
 
 fn handle_picker_row_highlighted(app: &mut Signex, choice: PrimitiveChoice) -> Task<Message> {
-    let libraries = app.library.shared_adapters();
+    let libraries = app.library.accesses(&asker_of(app));
     let Some(picker) = app.library.primitive_picker.as_mut() else {
         return Task::none();
     };

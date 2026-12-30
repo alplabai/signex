@@ -28,6 +28,20 @@ pub fn hotspot_capture_radius(grid_mm: f64) -> f64 {
     }
 }
 
+/// `at` (mm) on the nearest point of a grid of `grid_mm`; unchanged when the
+/// grid is `0.0` or less.
+#[must_use]
+pub fn snap_to_grid(at: (f64, f64), grid_mm: f64) -> (f64, f64) {
+    if grid_mm > 0.0 {
+        (
+            (at.0 / grid_mm).round() * grid_mm,
+            (at.1 / grid_mm).round() * grid_mm,
+        )
+    } else {
+        at
+    }
+}
+
 /// The electrical hotspot nearest to `point` strictly within `radius` (mm), if any.
 ///
 /// Candidates are every placed symbol pin tip (of the instance's unit), both

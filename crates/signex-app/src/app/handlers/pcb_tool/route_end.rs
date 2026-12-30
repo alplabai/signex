@@ -4,20 +4,16 @@
 //! end, in the same undo step. Rules: `docs/PCB_TOOLS.md`, "Interactive
 //! Routing".
 
-use pcb_geom::CopperItem;
 use signex_drc::DrcRules;
 use signex_engine::pcb::draw::TrackStyle;
-use signex_engine::pcb::route::{
-    PadAt, PadEnd, RouteRefusal, RoutedLeg, pad_end, via_fits, via_pad_end,
-};
+use signex_engine::pcb::route::{PadAt, PadEnd, pad_end, via_pad_end};
 use signex_i18n::{Arg, I18n, ids, t};
-use signex_types::corner::CornerRule;
 use signex_types::pcb::{PcbBoard, Point, Via};
 use uuid::Uuid;
 
 use super::BoardToolDefaults;
-use super::router::{RouterState, rule_via, walk_rules};
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_route::rule_via;
 
 /// What a leg ending at a point does there: the style it routes with (a
 /// route of no net yet takes the net of a pad off its layer), the pad of
@@ -67,46 +63,6 @@ pub(super) fn end_via(
     signex_engine::pcb::route::end_via(board, to, style, |at| {
         defaults.via(board, Uuid::now_v7(), at)
     })
-}
-
-/// `leg`, and after it the via at its end when there is one, checked
-/// against the board with the route so far and the leg on it.
-pub(super) fn with_end_via(
-    board: &PcbBoard,
-    router: &RouterState,
-    leg: RoutedLeg,
-    via: Option<Via>,
-    corner: CornerRule,
-) -> Result<Vec<RoutedLeg>, RouteRefusal> {
-    let Some(via) = via else {
-        return Ok(vec![leg]);
-    };
-    let mut draft = router.draft.clone();
-    draft.add(leg.clone());
-    let rules = &router.rules;
-    let clearance = |a: &CopperItem, b: &CopperItem| rules.clearance_between(a, b);
-    let route = walk_rules(board, &clearance, rules, corner);
-    via_fits(board, &draft, &via, &route)?;
-    let end = RoutedLeg {
-        via: Some(via),
-        ..RoutedLeg::default()
-    };
-    Ok(vec![leg, end])
-}
-
-/// [`with_end_via`], except that a leg that stopped short of an obstacle
-/// (#3497) ends where it stopped, with no end via.
-pub(super) fn with_end_via_unless_stopped(
-    board: &PcbBoard,
-    router: &RouterState,
-    leg: RoutedLeg,
-    via: Option<Via>,
-    corner: CornerRule,
-) -> Result<Vec<RoutedLeg>, RouteRefusal> {
-    if leg.stopped_at.is_some() {
-        return Ok(vec![leg]);
-    }
-    with_end_via(board, router, leg, via, corner)
 }
 
 /// `why`, said as Interactive Routing's.

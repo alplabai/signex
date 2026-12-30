@@ -234,7 +234,7 @@ impl DocumentState {
     ///
     /// For an agent's request (#1924) only the documents of an open project:
     /// the queries and the `document` operand never see a loose sheet.
-    pub(crate) fn document_entries(&self, call: &CallContext<()>) -> Vec<DocumentEntry> {
+    pub(crate) fn document_entries<T>(&self, call: &CallContext<T>) -> Vec<DocumentEntry> {
         let mut entries = self.all_document_entries(&call.in_own_window);
         if call.project_documents_only {
             entries.retain(|entry| entry.project.is_some());

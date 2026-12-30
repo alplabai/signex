@@ -41,7 +41,7 @@ fn track(id: Uuid, net: u32, a: (f64, f64), b: (f64, f64)) -> Segment {
 
 /// Two violations on the Standard setup (0.15 mm clearance): GND and VCC
 /// 0.1 mm apart (a clearance), AUX across GND (a short).
-fn board() -> PcbBoard {
+pub(super) fn board() -> PcbBoard {
     let mut board = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();
@@ -66,7 +66,7 @@ pub(super) fn board_app(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
 }
 
 /// [`board_app`] with `board` in the tab.
-fn board_app_with(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf) {
+pub(super) fn board_app_with(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     // The built-in severities, whatever the shared test prefs hold.
@@ -83,7 +83,7 @@ fn board_app_with(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf)
     (app, path)
 }
 
-fn run_drc(app: &mut Signex) {
+pub(super) fn run_drc(app: &mut Signex) {
     let task = app.handle_pcb_drc_requested();
     crate::task_driver::TaskDriver::new()
         .settle(app, task)
@@ -167,7 +167,7 @@ fn rows(app: &Signex) -> Vec<crate::panels::DrcRow> {
     app.pcb_drc_panel().expect("a board in view").rows
 }
 
-fn key_of(app: &Signex, rule: &str) -> String {
+pub(super) fn key_of(app: &Signex, rule: &str) -> String {
     rows(app)
         .into_iter()
         .find(|r| r.rule == rule)
@@ -199,20 +199,20 @@ pub(super) fn panel_texts(app: &Signex) -> Vec<String> {
         .collect()
 }
 
-fn run(app: &mut Signex, command: &str, operands: &[&str]) -> CommandOutcome {
+pub(super) fn run(app: &mut Signex, command: &str, operands: &[&str]) -> CommandOutcome {
     let id = AppCommandId::new(command).expect("a catalog id");
     let args = CommandArgs::parse_operands(&id, operands).expect("operands parse");
     app.run_operands_settled(&id, &args).0
 }
 
-fn answer(outcome: CommandOutcome) -> Value {
+pub(super) fn answer(outcome: CommandOutcome) -> Value {
     match outcome {
         CommandOutcome::Answered(value) => value,
         other => panic!("not answered: {other:?}"),
     }
 }
 
-fn document(path: &Path) -> String {
+pub(super) fn document(path: &Path) -> String {
     format!("document={}", path.display())
 }
 
@@ -870,7 +870,7 @@ fn waive_clearance(app: &mut Signex, note: &str) -> String {
 
 /// The VCC track 0.05 mm closer to GND: still a clearance finding, of
 /// changed geometry.
-fn nudge_vcc(app: &mut Signex, path: &Path) {
+pub(super) fn nudge_vcc(app: &mut Signex, path: &Path) {
     let moved = track(VCC_TRACK, 2, (0.0, 0.30), (10.0, 0.30));
     let command = signex_engine::pcb::BoardCommand::ReplaceItems {
         items: vec![signex_engine::pcb::BoardItem::Segment(moved)],
@@ -1182,7 +1182,7 @@ fn a_findings_place_is_answered_in_the_edit_frame() {
 }
 
 /// The en-US text of a refusal.
-fn refusal(outcome: &CommandOutcome) -> String {
+pub(super) fn refusal(outcome: &CommandOutcome) -> String {
     match outcome {
         CommandOutcome::Disabled { reason } => {
             signex_i18n::RenderTranslatable::render_en_us(reason)

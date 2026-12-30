@@ -11,6 +11,7 @@ use crate::app::command_palette::{
 };
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::ProjectId;
+use crate::app::state::queries::rules::domain_of;
 use crate::app::{Signex, TabKind};
 
 /// A width rule named after a net, as the mock draws it, and a clearance
@@ -79,7 +80,7 @@ fn a_rule_with_no_domain_is_not_a_row() {
     let text = format!("{TEXT}rule odd on glue require width >= 1mm then error\n");
     let odd = signex_drc_dsl::table::table(&text);
     assert_eq!(odd.rows.len(), 3, "the odd rule is a row of the table");
-    assert_eq!(super::grid::domain_of(&odd.rows[2]), None);
+    assert_eq!(domain_of(&odd.rows[2]), None);
     if let Some(rules) = app.document_state.projects[0].data.rules.as_mut() {
         rules.drc.dsl = Some(text);
     }

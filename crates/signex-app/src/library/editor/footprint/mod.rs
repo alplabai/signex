@@ -149,7 +149,6 @@ pub(crate) use updates::reset_overrides;
 
 // What `footprint_move_pads` and `footprint_align_pads` (#3013) name.
 pub use state::AlignOp;
-pub(crate) use updates::pads_needed;
 
 #[cfg(test)]
 mod tests;

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_i18n::{Translatable, ids};
-use signex_output::{BoardReport, BoardReportKind, ReportCell, ReportColumn, board_report};
+use signex_output::{BoardReport, BoardReportKind, ReportCell, ReportColumn};
 use signex_types::designator::compare_references;
 
 use super::{BoardOutputDialog, BoardOutputMsg, BoardReportsState};
@@ -126,7 +126,7 @@ impl Signex {
             self.explain_no_board();
             return;
         };
-        let Some(report) = self.board_report_of(&board, kind) else {
+        let Some(report) = self.document_state.board_report_of(&board, kind) else {
             self.refuse_board_gone(&board);
             return;
         };
@@ -155,7 +155,7 @@ impl Signex {
             return;
         };
         let board = state.board.clone();
-        let Some(report) = self.board_report_of(&board, kind) else {
+        let Some(report) = self.document_state.board_report_of(&board, kind) else {
             self.refuse_board_gone(&board);
             return;
         };
@@ -169,18 +169,6 @@ impl Signex {
             state.report = report;
             state.refresh_shown();
         }
-    }
-
-    /// Report `kind` of the open board at `board`; `None` when it is not
-    /// open.
-    pub(super) fn board_report_of(
-        &self,
-        board: &Path,
-        kind: BoardReportKind,
-    ) -> Option<BoardReport> {
-        self.document_state
-            .pcb_board_shown(board)
-            .map(|b| board_report(&b, kind))
     }
 
     /// What a CSV export writes: the table in view; with Board Print open,
@@ -250,7 +238,7 @@ impl Signex {
         kind: BoardReportKind,
         path: crate::io_ports::SavePick,
     ) -> Task<Message> {
-        let Some(report) = self.board_report_of(board, kind) else {
+        let Some(report) = self.document_state.board_report_of(board, kind) else {
             self.refuse_board_gone(board);
             return Task::none();
         };

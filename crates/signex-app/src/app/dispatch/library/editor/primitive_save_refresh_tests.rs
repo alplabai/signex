@@ -55,7 +55,9 @@ fn fixture() -> Fixture {
     .expect("init");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     app.library.open_libraries.clear();
-    app.library.set.mount(Box::new(adapter)).expect("mount");
+    app.library
+        .mount_stub(&file, Box::new(adapter))
+        .expect("mount");
     app.library.open_libraries.push(OpenLibrary {
         root: file.clone(),
         display_name: "Lib".into(),

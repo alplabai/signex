@@ -193,7 +193,7 @@ impl RecoveryCopies for RowKind {
     }
 
     fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
-        app.is_dirty_row(path)
+        app.document_state.is_row_unsaved(path)
     }
 
     fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {

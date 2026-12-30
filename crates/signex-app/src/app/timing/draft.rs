@@ -19,10 +19,9 @@ use std::path::Path;
 use signex_i18n::{ids, t};
 use signex_types::schematic::{SchDrawing, SelectedKind};
 
-use super::edit::TimingEdit;
-use super::scale::timing_diagram_in;
 use crate::app::Signex;
 use crate::app::agent::outside_request_events;
+use crate::app::core::schematic::timing_diagrams::{TimingEdit, timing_diagram_in};
 use crate::panels::{TimingPanelState, TimingSource};
 
 /// What became of a draft's commit.
@@ -344,7 +343,7 @@ fn write_timing_draft(app: &mut Signex, draft: &TimingSource) -> Landed {
     }
     let id = draft.diagram;
     match app.on_edit_target(&draft.sheet, |app| app.edit_timing_diagram(id, &edit)) {
-        Ok(_) => Landed::Written,
+        Ok(()) => Landed::Written,
         Err(reason) => Landed::Refused(reason),
     }
 }

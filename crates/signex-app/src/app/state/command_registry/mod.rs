@@ -5,13 +5,15 @@
 //! names iced.
 //!
 //! An id is GUI-only, runs a handler of the core (`state/commands/`) or one
-//! of the old table (`command/operand_handlers.rs`), or is not registered (a
-//! query, or a command the bridge alone runs).
+//! of the old table (`command/operand_handlers.rs`), is answered by a query
+//! of the core (`state/queries/`), or is not registered (a query that has not
+//! moved, or a command the bridge alone runs).
 
 use std::collections::BTreeMap;
 use std::fmt;
 
 use super::commands::CoreHandler;
+use super::queries::CoreQuery;
 
 /// The commands of the window alone, one list per area. The table sits with
 /// the catalog, whose headless refusal the command line reads without the app.
@@ -27,6 +29,9 @@ pub(crate) enum CommandRoute<H> {
     GuiOnly,
     /// This handler of the core plans it, and the router runs the plan.
     Core(CoreHandler),
+    /// This query of the core answers it. An id of the query commands
+    /// (`command/queries`) is asked there, never as a command.
+    Query(CoreQuery),
     /// This handler runs it.
     Handler(H),
 }
@@ -78,6 +83,15 @@ impl<H> CommandRegistryBuilder<H> {
     pub(crate) fn core(self, table: impl IntoIterator<Item = (&'static str, CoreHandler)>) -> Self {
         let routes = table.into_iter();
         self.with(routes.map(|(id, handler)| (id, CommandRoute::Core(handler))))
+    }
+
+    /// Register each id with the query of the core that answers it.
+    pub(crate) fn queries(
+        self,
+        table: impl IntoIterator<Item = (&'static str, CoreQuery)>,
+    ) -> Self {
+        let routes = table.into_iter();
+        self.with(routes.map(|(id, query)| (id, CommandRoute::Query(query))))
     }
 
     /// Register each id with the handler that runs it.

@@ -279,6 +279,99 @@ fn an_edit_of_a_background_sheet_during_the_read_survives() {
     assert!(app.document_state.is_document_dirty(&path));
 }
 
+/// The same for a board: what was edited while its file was read stays, unsaved,
+/// and the card comes back.
+#[test]
+fn an_edit_of_a_board_during_the_read_survives() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("reload_edited_board.snxpcb");
+    let text = "format = \"snxpcb/1\"\npcb_id = \"00000000-0000-0000-0000-000000000009\"\n";
+    std::fs::write(&path, text).expect("write");
+    let board = signex_types::format::SnxPcb::parse(text)
+        .expect("parses")
+        .board;
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    app.open_pcb_tab(path.clone(), "board".into(), board.clone());
+    app.record_disk_baseline(&path, ContentHash::of(b"as opened"));
+
+    let read = collect_messages(app.start_disk_reload(path.clone()));
+    let mut edited = board;
+    edited.thickness = 2.4;
+    let index = app.document_state.active_tab;
+    app.document_state.set_unsaved_pcb_board(index, edited);
+    app.document_state.mark_document_dirty(&path);
+    deliver(&mut app, read);
+
+    let kept = app.document_state.pcb_board(&path).expect("open");
+    assert!((kept.thickness - 2.4).abs() < 1e-9, "the edit is kept");
+    assert!(app.document_state.is_document_dirty(&path));
+    assert!(app.document_view.error_notice.is_some(), "asked again");
+    assert_disk_poll_resumes(&mut app);
+}
+
+/// A History restore that starts while a poll reads writes the file itself:
+/// that is no outside change, during the read or after it.
+#[test]
+fn a_poll_result_for_a_sheet_being_restored_raises_no_card() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("poll_restoring.snxsch");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    open(&mut app, &path, IN_MEMORY);
+    app.record_disk_baseline(&path, ContentHash::of(b"as opened"));
+    write_disk_revision(&path);
+
+    let polled = collect_messages(app.start_document_disk_poll());
+    assert_eq!(polled.len(), 1, "the poll read the file");
+    let restores = &mut app.document_state.pending_restores;
+    let generation = restores.begin(path.clone()).expect("no restore runs");
+    for message in polled {
+        let _ = app.update(message);
+    }
+    assert!(app.document_view.error_notice.is_none(), "dropped");
+    assert!(
+        collect_messages(app.start_document_disk_poll()).is_empty(),
+        "the file is left alone while the restore runs"
+    );
+
+    let restores = &mut app.document_state.pending_restores;
+    assert!(restores.finish(&path, generation));
+    for message in collect_messages(app.start_document_disk_poll()) {
+        let _ = app.update(message);
+    }
+    assert!(
+        app.document_view.error_notice.is_some(),
+        "a file that still differs is told once the restore ended"
+    );
+}
+
+/// Two sheets changed outside before one poll: one card at a time, and the
+/// second is told after the first is dismissed.
+#[test]
+fn two_sheets_changed_before_one_poll_are_both_told() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let paths = ["poll_first.snxsch", "poll_second.snxsch"].map(|name| dir.path().join(name));
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    for path in &paths {
+        open(&mut app, path, IN_MEMORY);
+        app.record_disk_baseline(path, ContentHash::of(b"as opened"));
+        write_disk_revision(path);
+    }
+
+    let mut told = Vec::new();
+    for _ in &paths {
+        for message in collect_messages(app.start_document_disk_poll()) {
+            let _ = app.update(message);
+        }
+        let card = app.document_view.error_notice.take().expect("a card");
+        let Some(crate::app::state::NoticeAction::DiskChanged { path, .. }) = card.action else {
+            panic!("the card asks about a file");
+        };
+        told.push(path);
+    }
+
+    assert_eq!(told, paths);
+}
+
 /// A failed restore dropped the sheet and left its tab: a Reload fills it.
 #[test]
 fn a_reload_brings_back_a_sheet_that_a_failed_restore_dropped() {
@@ -320,7 +413,7 @@ fn a_repaired_reload_behind_a_tab_stays_modified() {
         )),
         hash,
     };
-    let stamp = app.edit_stamp(&path);
+    let stamp = app.document_state.edit_stamp(&path);
 
     let _ = app.handle_disk_reload_finished(path.clone(), stamp, Ok(Box::new(reloaded)));
 

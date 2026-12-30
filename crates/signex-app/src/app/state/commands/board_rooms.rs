@@ -93,6 +93,8 @@ pub(super) fn room_step(
         commands,
         label: Some(label),
         refused_as: Some(ids::ROOMS_REFUSED),
+        logs_refusal: false,
+        notices: Vec::new(),
         answer: BoardAnswer::Planned(answer),
     })
 }
@@ -158,7 +160,7 @@ fn corners(text: &str) -> Option<Vec<Point>> {
 /// (its origin, Y up, #2985), as the model stores it. An outline the board
 /// file cannot store, a corner or a rectangle's width or height, is
 /// refused (#3044).
-pub(crate) fn outline(
+pub(super) fn outline(
     board: &PcbBoard,
     operands: &OperandValues,
 ) -> Result<RoomOutline, Translatable> {

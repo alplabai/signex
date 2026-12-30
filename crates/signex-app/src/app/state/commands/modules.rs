@@ -1,15 +1,19 @@
-//! The module edits of a project (#3666) as the core plans them, and
-//! `delete_module document= id= [dry_run=]`. The other module commands still
-//! run in the shell (`project_tab/layout/modules.rs`), as the Modules panel
-//! and the canvas menus do, on the same [`DocumentState::plan_modules`].
+//! The module edits of a project (#3666) as the core plans them:
+//! `rename_module`, `set_module_core`, `remove_module_members` and
+//! `delete_module`. `create_module` and `add_module_members` still run in the
+//! shell (`project_tab/layout/modules.rs`), as the Modules panel and the
+//! canvas menus do, on the same [`DocumentState::plan_modules`].
 
 use serde_json::{Value, json};
 use signex_engine::ProjectModulesCommand;
 use signex_i18n_ids::{Translatable, ids};
-use signex_types::project::{LayoutEditProblem, Module, MovedPart, ProjectLayout};
+use signex_types::project::{LayoutEditProblem, Module, MovedPart, ProjectLayout, member_list};
 
-use super::{CommandCall, CommandPlan, PlanRefusal, ProjectPlan, named};
-use crate::app::core::operand_value::{OperandValue, OperandValues};
+use super::{
+    CommandCall, CommandPlan, PlanRefusal, ProjectAnswer, ProjectEdit, ProjectPlan, named,
+};
+use crate::app::core::operand_value::OperandValues;
+use crate::app::state::queries::{flag, text};
 use crate::app::state::{DocumentState, ProjectId};
 
 /// What a module edit answers besides the modules: the module it made or
@@ -91,34 +95,98 @@ impl DocumentState {
         })
     }
 
-    /// Answers the module as it was.
+    /// `delete_module document= id= [dry_run=]`: answers the module as it was.
     pub(super) fn plan_delete_module(
         &self,
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        let refused = |why: String| PlanRefusal::Named(refused_why(why));
-        let entry = named(call).map_err(refused)?;
-        let project = (self.project_of_entry(entry))
-            .map_err(|why| refused(why.english()))?
-            .id;
-        let module = match operands.get("id") {
-            Some(OperandValue::Text(id)) => id.trim(),
-            _ => "",
-        };
-        let dry_run = matches!(operands.get("dry_run"), Some(OperandValue::Bool(true)));
+        self.plan_module_edit(call, operands, |layout, module| {
+            layout.delete_module(module)?;
+            Ok(())
+        })
+    }
+
+    /// `rename_module document= id= title= [dry_run=]`: the id stays.
+    pub(super) fn plan_rename_module(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        self.plan_module_edit(call, operands, |layout, module| {
+            layout.rename_module(module, typed(operands, "title"))
+        })
+    }
+
+    /// `set_module_core document= id= core= [dry_run=]`; `core=none` clears
+    /// it.
+    pub(super) fn plan_set_module_core(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let core = Some(typed(operands, "core")).filter(|core| !core.is_empty() && *core != "none");
+        self.plan_module_edit(call, operands, |layout, module| {
+            layout.set_module_core(module, core)
+        })
+    }
+
+    /// `remove_module_members document= id= members= [dry_run=]`.
+    pub(super) fn plan_remove_module_members(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let members = member_list(typed(operands, "members"));
+        self.plan_module_edit(call, operands, |layout, module| {
+            layout.remove_module_members(module, &members)
+        })
+    }
+
+    /// The plan of `edit`, made on the module the operand `id` names.
+    fn plan_module_edit(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+        edit: impl FnOnce(&mut ProjectLayout, &str) -> Result<(), LayoutEditProblem>,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let project = named_project(self, call)?;
+        let module = typed(operands, "id");
+        let dry_run = is_dry_run(operands);
         let edit = self
             .plan_modules(project, |layout| {
-                layout.delete_module(module)?;
+                edit(layout, module)?;
                 Ok(Edited::module(module))
             })
             .map_err(PlanRefusal::Named)?;
         Ok(CommandPlan::Project(ProjectPlan {
             project,
-            modules: edit.command(dry_run),
-            answer: edit.answer(dry_run, None),
+            edit: edit.command(dry_run).map(ProjectEdit::Modules),
+            answer: ProjectAnswer::Planned(edit.answer(dry_run, None)),
         }))
     }
+}
+
+/// The project the call's document names, or the refusal.
+pub(super) fn named_project(
+    docs: &DocumentState,
+    call: &CommandCall,
+) -> Result<ProjectId, PlanRefusal> {
+    let refused = |why: String| PlanRefusal::Named(refused_why(why));
+    let entry = named(call).map_err(refused)?;
+    (docs.project_of_entry(entry))
+        .map(|project| project.id)
+        .map_err(|why| refused(why.english()))
+}
+
+/// The text operand `name` without the spaces around it; empty when it was
+/// not given.
+pub(super) fn typed<'a>(operands: &'a OperandValues, name: &str) -> &'a str {
+    text(operands, name).unwrap_or_default().trim()
+}
+
+pub(super) fn is_dry_run(operands: &OperandValues) -> bool {
+    flag(operands, "dry_run") == Some(true)
 }
 
 /// What a layout edit answers: whether it changed the project (or would, on

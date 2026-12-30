@@ -545,8 +545,7 @@ fn act_on_rules_drawing(app: &mut Signex, id: ProjectId, msg: PreviewMsg) -> Tas
 fn refresh_rules_drawing(app: &mut Signex, id: ProjectId) {
     // Borrowed: this runs on every update while the tab shows.
     let no_sets = std::collections::BTreeMap::new();
-    let sets =
-        super::source::drc_rules_in(&app.document_state, id).map_or(&no_sets, |drc| &drc.sets);
+    let sets = (app.document_state.drc_rules_of(id)).map_or(&no_sets, |drc| &drc.sets);
     let i18n = &app.ui_state.i18n;
     let Some(tab) = app.document_view.project_tabs.get_mut(&id) else {
         return;

@@ -17,12 +17,13 @@ mod state;
 mod sync;
 // #3522 W5: placing a diagram, its Properties and the Source draft.
 mod draft;
-pub(crate) mod edit;
+mod edit;
 // #3578, #3579: a refused draft asks before a close or a quit.
 mod held;
 mod panel;
 pub(crate) mod place;
-// #3522 W6: lane ↔ net links, the cross-probe, bindings and the query.
+// #3522 W6: lane ↔ net links, the cross-probe and bindings; the query is
+// the core's (`state/queries/timing.rs`).
 mod bind;
 // #3626: the closed project sheets' nets, read in a task; kept in
 // `core/schematic/lane_nets.rs`.
@@ -30,7 +31,6 @@ mod closed_nets_sync;
 mod lanes;
 mod lanes_view;
 mod probe;
-mod query;
 
 #[cfg(test)]
 mod tests;
@@ -71,9 +71,9 @@ mod tests_place;
 #[cfg(test)]
 mod tests_window;
 
+pub(crate) use crate::app::state::queries::timing::not_checked;
 pub use bind::TimingLaneMsg;
 pub use held::{HeldDraftsWait, HeldTimingDraft};
-pub(crate) use lanes::not_checked;
 pub use panel::TimingPanelMsg;
 pub use probe::{LaneMarks, LaneProbe};
 

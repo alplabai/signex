@@ -5,6 +5,7 @@
 pub(crate) mod block_diagram_edit;
 pub(crate) mod block_diagram_editor;
 pub(crate) mod block_diagram_export_vocab;
+pub(crate) mod block_diagram_fields;
 pub(crate) mod block_diagram_refusal;
 pub(crate) mod board_faces;
 pub(crate) mod call_context;
@@ -33,7 +34,6 @@ pub(crate) mod origin;
 pub(crate) mod parked_boards;
 pub(crate) mod pasted_picture;
 pub(crate) mod pending_library;
-pub(crate) mod placed_run;
 pub(crate) mod ports;
 pub(crate) mod power_tree_read;
 pub(crate) mod project;

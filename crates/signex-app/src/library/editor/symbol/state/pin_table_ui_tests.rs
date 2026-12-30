@@ -13,36 +13,6 @@ fn draft(text: &str) -> PasteDraft {
 }
 
 #[test]
-fn columns_split_on_a_tab_or_a_run_of_spaces() {
-    assert_eq!(split_columns("1\tOUTA\tO"), ["1", "OUTA", "O"]);
-    assert_eq!(
-        split_columns("7  OUTB   O  Output channel B"),
-        ["7", "OUTB", "O", "Output channel B"]
-    );
-    assert_eq!(split_columns("single spaced name"), ["single spaced name"]);
-}
-
-#[test]
-fn type_words_map_to_electrical_types() {
-    assert_eq!(type_of_word("I"), PinDirection::Input);
-    assert_eq!(type_of_word(" out "), PinDirection::Output);
-    assert_eq!(type_of_word("I/O"), PinDirection::Bidirectional);
-    assert_eq!(type_of_word("PWR"), PinDirection::PowerInput);
-    assert_eq!(type_of_word("\u{2014}"), PinDirection::PowerInput);
-    assert_eq!(type_of_word("OC"), PinDirection::OpenDrainLow);
-    assert_eq!(type_of_word("output"), PinDirection::Output);
-    assert_eq!(type_of_word("NC"), PinDirection::Passive);
-}
-
-#[test]
-fn pasted_names_get_the_minus_sign() {
-    assert_eq!(typographic_minus("\u{2013}INA"), "\u{2212}INA");
-    assert_eq!(typographic_minus("-INB"), "\u{2212}INB");
-    assert_eq!(typographic_minus("V\u{2013}"), "V\u{2212}");
-    assert_eq!(typographic_minus("A-B"), "A-B");
-}
-
-#[test]
 fn rows_are_read_through_the_default_column_map() {
     let rows = draft(SHEET).rows();
     assert_eq!(rows.len(), 3, "the blank line is skipped");
@@ -67,32 +37,6 @@ fn a_remapped_column_is_read_as_its_new_field() {
     assert_eq!(rows[0].part, Some(2));
     assert_eq!(rows[0].length, Some(3.5));
     assert_eq!(rows[0].electrical, None);
-}
-
-#[test]
-fn the_map_offers_the_widest_line_and_at_least_four_columns() {
-    assert_eq!(column_count(""), 4);
-    assert_eq!(column_count("1\t2\t3\t4\t5\t6"), 6);
-}
-
-#[test]
-fn the_preview_counts_updates_and_additions_by_mode() {
-    let rows = draft(SHEET).rows();
-    let numbers = ["1", "2", "3"];
-    assert_eq!(
-        paste_preview(&rows, PasteMode::UpdateByNumber, &numbers),
-        PastePreview {
-            rows: 3,
-            updated: 2,
-            added: 1,
-            replaced: 0
-        }
-    );
-    assert_eq!(paste_preview(&rows, PasteMode::Append, &numbers).added, 3);
-    assert_eq!(
-        paste_preview(&rows, PasteMode::ReplaceAll, &numbers).replaced,
-        3
-    );
 }
 
 #[test]
@@ -151,45 +95,6 @@ fn ticks_left_after_a_delete_follow_their_pins() {
     ui.checked.extend([0, 1, 2, 3, 6]);
     ui.forget_removed(&[0, 3].into_iter().collect());
     assert_eq!(ui.checked.iter().copied().collect::<Vec<_>>(), [0, 1, 4]);
-}
-
-/// #2182: `.` is the only decimal separator (decision 2026-11-08); a
-/// comma is refused with the reason, never read.
-#[test]
-fn a_number_parses_with_a_decimal_point_only() {
-    assert_eq!(parse_mm(" 2,54 "), None);
-    assert_eq!(
-        signex_types::measure::parse_engineering_number(" 2,54 ")
-            .unwrap_err()
-            .to_string(),
-        "Use '.' as the decimal separator."
-    );
-    assert_eq!(parse_mm(" 2.54 "), Some(2.54));
-    assert_eq!(parse_mm("nan"), None);
-    assert_eq!(parse_mm("x"), None);
-}
-
-/// #2182: a pasted table still splits on its tabs; only a length cell
-/// typed with a comma is refused, and the row's other cells are read.
-#[test]
-fn a_pasted_table_splits_as_before_and_refuses_only_a_comma_length() {
-    let fields = [PasteField::Number, PasteField::Name, PasteField::Length];
-    let rows = read_rows("1\tVCC\t2,54\n2\tGND\t2.54\n", &fields);
-    assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0].number.as_deref(), Some("1"));
-    assert_eq!(rows[0].name.as_deref(), Some("VCC"));
-    assert_eq!(rows[0].length, None, "a comma length is refused");
-    assert_eq!(rows[1].length, Some(2.54));
-}
-
-/// #2182: only length cells refused for a comma are counted; another
-/// unreadable length and a comma in another column are not.
-#[test]
-fn only_comma_lengths_are_counted() {
-    let columns = [PasteField::Number, PasteField::Name, PasteField::Length];
-    let text = "1\tA,B\t2,54\n2\tC\twide\n3\tD\t1,000\n4\tE\t2.54\n";
-    assert_eq!(comma_lengths(text, &columns), 2);
-    assert_eq!(comma_lengths(text, &[]), 0, "no length column by default");
 }
 
 /// #2817: `edit_symbol_pins` reads its `paste` text through the same map

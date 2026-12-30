@@ -15,7 +15,7 @@ use signex_types::pcb::PcbBoard;
 use signex_types::pcb_options::BoardOptions;
 use uuid::Uuid;
 
-use super::board::{BoardAnswer, BoardRead, item_ids, labelled_edit};
+use super::board::{BoardAnswer, item_ids, labelled_edit};
 use super::board_items::{named_pads, pads_named};
 use super::{CommandCall, CommandPlan, PlanRefusal};
 use crate::app::core::operand_mm::operand_mm;
@@ -41,14 +41,12 @@ impl DocumentState {
             let needed = "needs at least one of `on`, `spoke_width` and `air_gap`";
             return Err(format!("{WHAT} {needed}").into());
         }
-        let is_pour = |id: &Uuid| (board.zones.iter()).any(|z| z.uuid == *id && z.is_pour());
-        if !pours.iter().all(is_pour) {
-            let reason = "`ids` names polygon pours of the board and nothing else";
-            return Err(reason.to_string().into());
-        }
+        check_pours(board, pours)?;
         let command =
             zone_edits_command(board, pours, &edits).map_err(|refusal| refusal.to_string())?;
-        let answer = BoardAnswer::Read(BoardRead::PourThermals(pours.to_vec()));
+        let held = pours.to_vec();
+        let answer =
+            BoardAnswer::read(move |path, engine, _| pour_thermals(path, engine.board(), &held));
         labelled_edit(path, board, command, ids::PCB_PRIM_POUR_THERMAL, answer)
     }
 
@@ -70,7 +68,9 @@ impl DocumentState {
         let pads = named_pads(board, named)?;
         let command =
             pad_edit_command(board, &pads, &edit).map_err(|refusal| refusal.to_string())?;
-        let answer = BoardAnswer::Read(BoardRead::PadThermals(named.to_vec()));
+        let held = named.to_vec();
+        let answer =
+            BoardAnswer::read(move |path, engine, _| pad_thermals(path, engine.board(), &held));
         labelled_edit(path, board, command, ids::PCB_PRIM_POUR_THERMAL, answer)
     }
 
@@ -99,7 +99,7 @@ impl DocumentState {
         rule.check().map_err(|why| why.to_string())?;
         let command = options_command(board, options);
         let label = ids::PCB_BOARD_TEARDROP_RULE_UNDO;
-        let answer = BoardAnswer::Read(BoardRead::TeardropRule);
+        let answer = BoardAnswer::read(|path, engine, _| teardrop_rule(path, engine.board()));
         labelled_edit(path, board, command, label, answer)
     }
 
@@ -122,21 +122,35 @@ impl DocumentState {
         }
         let command = options_command(board, options);
         let label = ids::PCB_BOARD_PAD_TEARDROP_UNDO;
-        let answer = BoardAnswer::Read(BoardRead::PadTeardrops(pads.to_vec()));
+        let held = pads.to_vec();
+        let answer =
+            BoardAnswer::read(move |path, engine, _| pad_teardrops(path, engine.board(), &held));
         labelled_edit(path, board, command, label, answer)
     }
 }
 
 /// The command that gives `board` `options`; `None` when it has them.
-fn options_command(board: &PcbBoard, options: BoardOptions) -> Option<BoardCommand> {
+pub(super) fn options_command(board: &PcbBoard, options: BoardOptions) -> Option<BoardCommand> {
     (board.options != options).then(|| BoardCommand::SetBoardOptions {
         options: Box::new(options),
     })
 }
 
+pub(super) fn is_pour(board: &PcbBoard, id: Uuid) -> bool {
+    board.zones.iter().any(|z| z.uuid == id && z.is_pour())
+}
+
+/// Refused when `ids` names anything but polygon pours of `board`.
+pub(super) fn check_pours(board: &PcbBoard, ids: &[Uuid]) -> Result<(), String> {
+    if ids.iter().all(|id| is_pour(board, *id)) {
+        return Ok(());
+    }
+    Err("`ids` names polygon pours of the board and nothing else".to_string())
+}
+
 /// The plain number operand `name`, `Ok(None)` when not given. A comma is
 /// refused with its own reason (#2182).
-fn number(operands: &OperandValues, name: &str) -> Result<Option<f64>, PlanRefusal> {
+pub(super) fn number(operands: &OperandValues, name: &str) -> Result<Option<f64>, PlanRefusal> {
     let Some(raw) = text(operands, name) else {
         return Ok(None);
     };
@@ -225,7 +239,7 @@ fn pad_word(setting: Option<bool>) -> &'static str {
 }
 
 /// The thermal relief of `pours` as the board holds it.
-pub(super) fn pour_thermals(path: &Path, board: &PcbBoard, pours: &[Uuid]) -> Value {
+fn pour_thermals(path: &Path, board: &PcbBoard, pours: &[Uuid]) -> Value {
     let pours: Vec<Value> = board
         .zones
         .iter()
@@ -243,7 +257,7 @@ pub(super) fn pour_thermals(path: &Path, board: &PcbBoard, pours: &[Uuid]) -> Va
 }
 
 /// The own thermal values of `pads`.
-pub(super) fn pad_thermals(path: &Path, board: &PcbBoard, pads: &[Uuid]) -> Value {
+fn pad_thermals(path: &Path, board: &PcbBoard, pads: &[Uuid]) -> Value {
     let pads: Vec<Value> = pads_named(board, pads)
         .map(|p| pad_json(p.uuid, &p.thermal))
         .collect();
@@ -263,7 +277,7 @@ fn pad_json(id: Uuid, thermal: &PadThermal) -> Value {
 }
 
 /// The board's teardrop rule.
-pub(super) fn teardrop_rule(path: &Path, board: &PcbBoard) -> Value {
+fn teardrop_rule(path: &Path, board: &PcbBoard) -> Value {
     let rule = &board.options.teardrops;
     let overrides: Vec<Value> = rule
         .pad_overrides
@@ -281,7 +295,7 @@ pub(super) fn teardrop_rule(path: &Path, board: &PcbBoard) -> Value {
 }
 
 /// The teardrop setting of `pads`, in the order named.
-pub(super) fn pad_teardrops(path: &Path, board: &PcbBoard, pads: &[Uuid]) -> Value {
+fn pad_teardrops(path: &Path, board: &PcbBoard, pads: &[Uuid]) -> Value {
     let rule = &board.options.teardrops;
     let pads: Vec<Value> = pads
         .iter()

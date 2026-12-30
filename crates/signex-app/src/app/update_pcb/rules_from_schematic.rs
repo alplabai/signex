@@ -106,7 +106,7 @@ fn prepare_update_pcb_rules(
     if pending(rows) == 0 {
         return Ok(None);
     }
-    app.rules_writable(project)?;
+    app.document_state.rules_writable(project)?;
     let dsl = app
         .rules_text_of(project)
         .map(|(text, _)| text)

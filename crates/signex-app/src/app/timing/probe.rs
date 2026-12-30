@@ -16,8 +16,8 @@ use signex_net::lanes_on_net;
 use signex_output::timing::TimingPlacement;
 use uuid::Uuid;
 
-use super::lanes::links_of;
 use crate::app::state::ProjectId;
+use crate::app::state::queries::timing::links_of;
 use crate::app::{Message, Signex, Tool};
 
 /// The lit lanes by sheet file, then diagram: a copied sheet holds the
