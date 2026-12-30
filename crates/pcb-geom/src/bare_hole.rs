@@ -1,12 +1,18 @@
-//! Unplated holes that list no copper layer (#4416): no copper of their
-//! own, but a hole through every layer. Route gloss and the pour fill ask
-//! here, so both agree on which pads are bare holes.
+//! Unplated holes (#4416). Every pour clears the drill of an unplated pad
+//! on every layer and for every net, whatever copper the pad lists
+//! ([`is_unplated`]); route gloss reads one that lists no copper layer as a
+//! bare hole ([`is_bare_hole`]), whose pad shape blocks as well.
 
 use signex_types::pcb::{Pad, PadType};
 
 use crate::copper::layer_mask;
 
+/// Whether `pad` is an unplated hole.
+pub(crate) fn is_unplated(pad: &Pad) -> bool {
+    pad.pad_type == PadType::NpThru
+}
+
 /// Whether `pad` is an unplated hole that lists no copper layer.
 pub(crate) fn is_bare_hole(pad: &Pad) -> bool {
-    pad.pad_type == PadType::NpThru && layer_mask(pad.layers.iter().map(String::as_str)) == 0
+    is_unplated(pad) && layer_mask(pad.layers.iter().map(String::as_str)) == 0
 }

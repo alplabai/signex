@@ -3,8 +3,9 @@
 //! included: #2883; footprints' copper drawings, of their pad's net:
 //! #2912), keepouts grown by the clearance too (#4419), pour cutouts as
 //! drawn (#2871), the fills of other nets' pours filled before it, the
-//! pockets that cut into its layer (#3206), and the drills of unplated
-//! holes with no copper (#4416).
+//! pockets that cut into its layer (#3206), and the drill of every unplated
+//! hole, pads and the board sketch's mounting holes alike, on every layer
+//! and for every net (#4416).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -17,7 +18,7 @@ use signex_types::pcb_layer::PcbLayer;
 
 use super::splice::rings;
 use super::{ZoneFill, ring_nm, zone_area, zone_area_pieces};
-use crate::bare_hole::is_bare_hole;
+use crate::bare_hole::is_unplated;
 use crate::copper::{layer_mask, pad_pieces, pieces_on, via_pieces};
 use crate::drawn_copper::drawn_copper;
 use crate::drill_slot::pad_hole_shape;
@@ -28,7 +29,7 @@ use crate::pocket_copper::pocket_copper;
 use crate::rect::RectNm;
 use crate::region::{Polygon, chord_sag, offset, twice_signed_area};
 use crate::shape::Shape;
-use crate::units::PointNm;
+use crate::units::{PointNm, mm_to_nm};
 
 /// Points per quarter turn of a round obstacle's clearance ring.
 const OBSTACLE_ARC_STEPS: usize = 8;
@@ -235,10 +236,10 @@ impl Obstacles<'_> {
             .flat_map(|fp| fp.pads.iter().map(move |pad| (fp, pad)))
             .chain(self.board.free.pads.iter().map(|pad| (&frame, pad)));
         for (footprint, pad) in pads {
-            // #4416: an unplated hole listing no copper layer blocks only
-            // its frame's side as a pad; the pour clears its hole (as the
-            // drill file cuts it) on every layer too, as copper of no net.
-            if is_bare_hole(pad) {
+            // #4416: the pour clears an unplated pad's hole (as the drill
+            // file cuts it) on every layer and for every net, its own too,
+            // whatever copper the pad lists; that copper is cleared below.
+            if is_unplated(pad) {
                 let hole = pad_hole_shape(footprint, pad).ok().flatten();
                 out.extend(hole.and_then(|s| self.grown(s)));
             }
@@ -277,8 +278,29 @@ impl Obstacles<'_> {
         self.zones(&mut out);
         self.earlier_fills(&mut out);
         self.sketch_keepouts(&mut out);
+        self.mounting_holes(&mut out);
         self.pockets(&mut out);
         out
+    }
+
+    /// The board sketch's unplated mounting holes (#4416), their drill
+    /// grown by the clearance on every layer, as the drill file cuts them.
+    fn mounting_holes(&self, out: &mut Vec<Polygon>) {
+        let Some(sketch) = &self.board.sketch else {
+            return;
+        };
+        for hole in sketch.holes.iter().filter(|h| !h.plated) {
+            let Ok(center) = PointNm::from_mm(hole.position, "hole.position") else {
+                continue;
+            };
+            let Ok(diameter) = mm_to_nm(hole.drill, "hole.drill") else {
+                continue;
+            };
+            if diameter != 0 {
+                let radius = diameter.abs() / 2;
+                out.extend(self.grown(Shape::Disc { center, radius }));
+            }
+        }
     }
 
     /// The pockets (#3206) that cut into the pour's layer, grown by the
@@ -367,7 +389,9 @@ impl Obstacles<'_> {
                 && self.keeps_out(&keepout.layers)
                 && let Some(area) = ring_nm(&keepout.boundary).filter(|r| r.len() >= 3)
             {
-                self.grown_areas(&[Polygon::new(area, Vec::new())], out);
+                // As for a solid zone (#4266): a figure-eight keeps both lobes.
+                let pieces = crate::region::drawn_or_normalised(Polygon::new(area, Vec::new()));
+                self.grown_areas(&pieces, out);
             }
         }
     }

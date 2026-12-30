@@ -341,6 +341,39 @@ fn a_sketch_keepout_keeps_the_clearance_only_when_it_forbids_pours() {
     assert_eq!(with(false), FULL);
 }
 
+/// A sketch keepout drawn as a figure-eight, crossing itself at the
+/// origin: a big lobe to the left and a small one, wound the other way, to
+/// the right. Both keep the pour out. Grown from the raw ring, the offset's
+/// positive rule dropped the small lobe and the pour filled it.
+#[test]
+fn a_figure_eight_sketch_keepout_keeps_both_lobes_clear() {
+    let mut b = board(Vec::new());
+    b.sketch = Some(BoardSketch {
+        keepouts: vec![PcbKeepout {
+            uuid: Uuid::from_u128(9),
+            boundary: vec![
+                Point::new(-6.0, 3.0),
+                Point::new(-6.0, -3.0),
+                Point::new(3.0, 1.5),
+                Point::new(3.0, -1.5),
+            ],
+            layers: vec![PcbLayer::Copper(CopperLayer::Top)],
+            forbids: KeepoutKinds {
+                no_pours: true,
+                ..KeepoutKinds::default()
+            },
+        }],
+        ..Default::default()
+    });
+    let fill = pieces(&b);
+    let at = |x: f64| PointNm::new((x * MM as f64) as i64, 0);
+    let copper = |x: f64| fill.iter().any(|p| p.contains_point(at(x)));
+    assert!(!copper(-4.0), "in the big lobe");
+    assert!(!copper(2.0), "in the small lobe");
+    assert!(!copper(3.3), "in the small lobe's clearance");
+    assert!(copper(4.0), "past the small lobe");
+}
+
 /// A sketch keepout on two layers keeps the clearance on the second one
 /// too: an Inner1 pour under a Top + Inner1 keepout stops short of it.
 #[test]

@@ -1,10 +1,15 @@
-//! #4416: a pour clears an unplated hole that lists no copper layer by its
-//! clearance, on every copper layer; a plated hole is unchanged.
+//! #4416: a pour clears the drill of every unplated hole by its clearance,
+//! on every copper layer and for every net: pads with or without copper
+//! listed, and the board sketch's mounting holes. A plated hole is
+//! unchanged.
 
 use signex_types::pcb::{DrillDef, PadType, PcbBoard, Point, Zone};
 use signex_types::pcb_drill_slot::DrillSlot;
+use signex_types::pcb_sketch::{BoardSketch, PcbHole};
 use signex_types::zone_pour::POUR_FILL;
+use uuid::Uuid;
 
+use crate::drill_slot::pad_hole_shape;
 use crate::tool_fixture::{empty_board, pad_part, zone};
 use crate::units::PointNm;
 use crate::zone_fill::zone_fills;
@@ -102,8 +107,9 @@ fn a_bare_slot_is_cleared_along_its_length() {
     assert!(copper_at(&board, 5.0, 5.8), "beside it");
 }
 
-/// An unplated hole that lists a copper layer is copper there, as before,
-/// and a plated hole of the pour's net is joined: the pour runs over it.
+/// An unplated hole that lists a copper layer is cleared there as copper,
+/// as before, and a plated hole of the pour's net is joined: the pour runs
+/// over it.
 #[test]
 fn holes_with_copper_are_unchanged() {
     let listed = board("TopCopper", PadType::NpThru, &["TopCopper"], 0);
@@ -119,4 +125,120 @@ fn holes_with_copper_are_unchanged() {
         copper_at(&plated, 5.0, 5.0),
         "a plated pad of the net is joined"
     );
+}
+
+/// An unplated pad that lists the top and bottom copper still has a hole
+/// through the inner layers: an inner pour clears its drill. Before, it
+/// ran over the hole.
+#[test]
+fn an_inner_pour_clears_an_unplated_pad_that_lists_the_outer_layers() {
+    let outer = ["TopCopper", "BottomCopper"];
+    let board = board("Inner1Copper", PadType::NpThru, &outer, 0);
+    assert!(!copper_at(&board, 5.0, 5.0), "over the hole");
+    assert!(!copper_at(&board, 5.65, 5.0), "in the clearance");
+    assert!(copper_at(&board, 5.8, 5.0), "past the clearance");
+}
+
+/// A 2.2 mm drill in a 1 mm pad: the pour clears the drill (1.3 mm out
+/// with its clearance), not only the pad (0.7 mm out), on the pad's own
+/// layer too.
+#[test]
+fn a_drill_wider_than_its_unplated_pad_is_cleared() {
+    let outer = ["TopCopper", "BottomCopper"];
+    for layer in ["TopCopper", "Inner1Copper"] {
+        let mut board = board(layer, PadType::NpThru, &outer, 0);
+        board.footprints[0].pads[0].drill = Some(DrillDef {
+            diameter: 2.2,
+            shape: String::new(),
+            slot: None,
+        });
+        assert!(!copper_at(&board, 5.0, 5.0), "{layer}: over the hole");
+        assert!(!copper_at(&board, 6.2, 5.0), "{layer}: in the clearance");
+        assert!(copper_at(&board, 6.4, 5.0), "{layer}: past the clearance");
+    }
+}
+
+/// An unplated pad of the pour's own net lists copper the pour may join,
+/// but its drill is a hole: the pour clears it. Before, it ran over it.
+#[test]
+fn an_unplated_pad_of_the_pours_net_has_its_drill_cleared() {
+    let outer = ["TopCopper", "BottomCopper"];
+    for layer in ["TopCopper", "Inner1Copper"] {
+        let board = board(layer, PadType::NpThru, &outer, 1);
+        assert!(!copper_at(&board, 5.0, 5.0), "{layer}: over the hole");
+        assert!(!copper_at(&board, 5.65, 5.0), "{layer}: in the clearance");
+        assert!(copper_at(&board, 5.8, 5.0), "{layer}: past the clearance");
+    }
+}
+
+/// The corpus pad: an unplated oval 2.2 mm drill in a 1.6 x 1.0 mm pad
+/// listing both outer layers. A pour on the bottom and on an inner layer
+/// clears its drill, 1.1 mm out across the slot, by the clearance.
+#[test]
+fn the_corpus_unplated_pad_is_cleared_on_every_layer() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../signex-types/tests/corpus/pcb/pad-type-np-thru.snxpcb");
+    let text = std::fs::read_to_string(path).expect("corpus file");
+    let parsed = signex_types::format::SnxPcb::parse(&text).expect("board parses");
+    let footprint = &parsed.board.footprints[0];
+    let hole = pad_hole_shape(footprint, &footprint.pads[0]).expect("a hole");
+    let bounds = hole.expect("a drill").aabb();
+    let mid = |a: i64, b: i64| (a + b) as f64 / 2e6;
+    let (x, y) = (
+        mid(bounds.min.x, bounds.max.x),
+        mid(bounds.min.y, bounds.max.y),
+    );
+    for layer in ["BottomCopper", "Inner1Copper"] {
+        let mut board = parsed.board.clone();
+        board.zones = vec![Zone {
+            clearance: 0.2,
+            layer: layer.into(),
+            ..zone(1, 1, POUR_FILL, (x - 10.0, y - 10.0, x + 10.0, y + 10.0))
+        }];
+        assert!(!copper_at(&board, x, y), "{layer}: over the hole");
+        assert!(!copper_at(&board, x, y + 1.25), "{layer}: in the clearance");
+        assert!(
+            copper_at(&board, x, y + 1.45),
+            "{layer}: past the clearance"
+        );
+    }
+}
+
+/// A 20 x 20 mm pour 0.2 mm clear, and the board sketch's unplated 3.2 mm
+/// mounting hole at its centre (10, 10).
+fn sketch_holed(layer: &str) -> PcbBoard {
+    let mut board = empty_board();
+    board.zones.push(Zone {
+        clearance: 0.2,
+        layer: layer.into(),
+        ..zone(1, 1, POUR_FILL, (0.0, 0.0, 20.0, 20.0))
+    });
+    board.sketch = Some(BoardSketch {
+        holes: vec![PcbHole {
+            uuid: Uuid::from_u128(4416),
+            position: Point::new(10.0, 10.0),
+            drill: 3.2,
+            plated: false,
+            net: None,
+            unknown_columns: Default::default(),
+        }],
+        ..Default::default()
+    });
+    board
+}
+
+/// The drill reaches 1.6 mm out, its clearance 1.8 mm: no copper inside,
+/// copper past it, on the top and an inner layer. Before, the pour ran
+/// over the hole on every layer.
+#[test]
+fn a_pour_clears_a_sketch_mounting_hole_on_every_layer() {
+    for layer in ["TopCopper", "Inner1Copper"] {
+        let board = sketch_holed(layer);
+        assert!(!copper_at(&board, 10.0, 10.0), "{layer}: over the hole");
+        for (dx, dy) in [(1.75, 0.0), (0.0, -1.75), (-1.2, 1.2)] {
+            let (x, y) = (10.0 + dx, 10.0 + dy);
+            assert!(!copper_at(&board, x, y), "{layer}: at ({x}, {y})");
+        }
+        assert!(copper_at(&board, 11.9, 10.0), "{layer}: past the clearance");
+    }
 }
