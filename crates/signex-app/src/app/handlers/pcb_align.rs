@@ -52,3 +52,6 @@ fn align_pcb_selection(app: &mut Signex, action: &ActiveBarAction) -> bool {
 #[cfg(test)]
 #[path = "pcb_align_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "pcb_align_turn_tests.rs"]
+mod turn_tests;
