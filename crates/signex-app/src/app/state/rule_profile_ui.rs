@@ -497,6 +497,20 @@ impl Dispatch {
         claim_end(&self.end).unwrap_or_else(|| self.gate.claim_log(self.seq))
     }
 
+    /// How the write ended, as [`run_in_order`] reports it, once a runner ran
+    /// it; `None` while it has not ended. Read from its shared end, which no
+    /// runner holds across IO, so a wait may ask while the write runs.
+    pub fn ended(&self) -> Option<EndedWrite> {
+        let failed = lock_end(&self.end).as_ref()?.0.clone();
+        Some(EndedWrite {
+            key: self.key.clone(),
+            seq: self.seq,
+            target: self.target(),
+            replaced: failed.is_some() && self.replaced(),
+            failed,
+        })
+    }
+
     /// Whether a newer machine-rules write of this profile has landed, which
     /// makes a failure of this one stale ([`EndedWrites::failures`]).
     fn replaced(&self) -> bool {

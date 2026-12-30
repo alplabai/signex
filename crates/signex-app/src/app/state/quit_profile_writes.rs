@@ -52,9 +52,10 @@ pub struct QuitProfileWrites {
     /// The Exit confirm lists the rows. Cancel ends it, and the next quit
     /// tries them again before it asks.
     pub asking: bool,
-    /// Discard All dropped them: the quit under way does not wait for the
-    /// profile writes again (its flush still does, with its limit).
-    pub discarded: bool,
+    /// The writes Discard All gave up: the quit under way does not wait for
+    /// them again (its flush still does, with its limit). A write made since
+    /// is waited for.
+    pub discarded: Vec<u64>,
     /// A quit's wait runs; a second quit request does not start another.
     pub waiting: bool,
     /// The writes this quit already waited for. The queue lists a write
@@ -69,6 +70,27 @@ pub struct QuitProfileWrites {
 pub struct ProfileQuitRun {
     pub writes: Vec<QuitProfileWrite>,
     pub got: Collected<Result<EndedWrites, String>>,
+    /// When the wait gave up: how each write that had ended by then ended.
+    /// Empty otherwise.
+    pub ended_by_limit: EndedWrites,
+    /// How long the wait waited at most.
+    pub limit: std::time::Duration,
+}
+
+impl ProfileQuitRun {
+    /// The writes still running when the wait gave up; none when it did not.
+    pub fn still_running(&self) -> Vec<QuitProfileWrite> {
+        if !matches!(self.got, Collected::GaveUp) {
+            return Vec::new();
+        }
+        let ended = |write: &&QuitProfileWrite| {
+            (self.ended_by_limit.0.iter()).any(|end| end.seq == write.seq)
+        };
+        (self.writes.iter())
+            .filter(|write| !ended(write))
+            .cloned()
+            .collect()
+    }
 }
 
 impl QuitProfileWrites {
@@ -100,12 +122,16 @@ impl QuitProfileWrites {
         }
     }
 
-    /// Take the writes that failed, for a quit to run them again; the ones
-    /// still running stay listed (the queue still holds them).
-    pub fn take_failed(&mut self) -> Vec<QuitProfileWrite> {
+    /// Take the writes that failed and `may_run_again` allows, for a quit to
+    /// run them again. The others stay listed: a failed one that may not run
+    /// again, and the ones still running (the queue still holds them).
+    pub fn take_failed(
+        &mut self,
+        may_run_again: impl Fn(&QuitProfileWrite) -> bool,
+    ) -> Vec<QuitProfileWrite> {
         let (failed, kept) = std::mem::take(&mut self.rows)
             .into_iter()
-            .partition(|(_, how)| *how == NotSavedAtQuit::Failed);
+            .partition(|(write, how)| *how == NotSavedAtQuit::Failed && may_run_again(write));
         self.rows = kept;
         failed.into_iter().map(|(write, _)| write).collect()
     }
@@ -141,7 +167,8 @@ enum Handed<T> {
 pub enum Collected<T> {
     /// The worker's result, in time.
     Ran(T),
-    /// The worker ended in time without a result (it panicked).
+    /// The worker ended in time without a result (it panicked). Its panic can
+    /// still reach the slot after the wait, so a late `Ran(Err)` may follow.
     Lost,
     /// The worker was still running at the limit; it reports itself.
     GaveUp,

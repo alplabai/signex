@@ -72,10 +72,25 @@ fn only_failed_writes_are_taken_to_run_again() {
     writes.record_run(&[machine_rules(1)], &[1]);
     writes.record_timed_out(&[machine_rules(2)]);
 
-    let taken: Vec<u64> = writes.take_failed().iter().map(|write| write.seq).collect();
+    let taken: Vec<u64> = (writes.take_failed(|_| true).iter())
+        .map(|write| write.seq)
+        .collect();
 
     assert_eq!(taken, vec![1]);
     assert_eq!(seqs(&writes), vec![(2, NotSavedAtQuit::StillRunning)]);
+}
+
+#[test]
+fn a_failed_write_that_may_not_run_again_stays_listed() {
+    let mut writes = QuitProfileWrites::default();
+    writes.record_run(&[machine_rules(1), machine_rules(3)], &[1, 3]);
+
+    let taken: Vec<u64> = (writes.take_failed(|write| write.seq == 3).iter())
+        .map(|write| write.seq)
+        .collect();
+
+    assert_eq!(taken, vec![3]);
+    assert_eq!(seqs(&writes), vec![(1, NotSavedAtQuit::Failed)]);
 }
 
 #[test]

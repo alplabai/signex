@@ -20,6 +20,12 @@ impl DocumentState {
         self.profile_writes.submit(name, write)
     }
 
+    /// Whether the failed write `seq` of the profile `key` may run again
+    /// (`ProfileWriteOrder::may_run_again`).
+    pub(crate) fn may_run_profile_write_again(&self, key: &str, seq: u64) -> bool {
+        self.profile_writes.may_run_again(key, seq)
+    }
+
     /// The running write ended; returns the next one to start, if any.
     pub(crate) fn finish_profile_write(&mut self) -> Option<OrderedWrite> {
         self.profile_writes.finished()

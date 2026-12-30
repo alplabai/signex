@@ -13,10 +13,10 @@ use std::time::Duration;
 use iced::Task;
 use signex_erc::Severity;
 
-use super::profile_quit_wait::{flush_then, wait_before_quit_within};
+use super::profile_quit_wait::{flush_then, listed, timed_out_line, wait_before_quit_within};
 use crate::app::state::rule_profile_ui::QueuedWrite;
 use crate::app::state::{Collected, NotSavedAtQuit, ProfileQuitRun};
-use crate::app::{ErcMsg, FileMsg, Message, ProjectCloseChoice, Signex};
+use crate::app::{ErcMsg, FileMsg, Message, ProjectCloseChoice, ProjectMsg, Signex, WindowMsg};
 use crate::config_root::scoped::TestConfigRoot;
 use crate::persist::run_task::outputs;
 use crate::rule_profiles::RuleEdit;
@@ -82,13 +82,17 @@ fn waited_and_late(messages: &[Message]) -> (Arc<ProfileQuitRun>, Option<Arc<Pro
     (waited.expect("the wait reported"), late)
 }
 
-/// Release a stalled write after `after`, from another thread.
-fn release_after(
-    release: std::sync::mpsc::Sender<()>,
-    after: Duration,
-) -> std::thread::JoinHandle<()> {
+/// The wait's limit in the tests of a stalled write.
+const TEST_LIMIT: Duration = Duration::from_millis(50);
+
+/// When a stalled write is released: far past [`TEST_LIMIT`], so the wait
+/// has given up by then on a loaded machine too.
+const STALL: Duration = Duration::from_secs(2);
+
+/// Release a stalled write after [`STALL`], from another thread.
+fn release_later(release: std::sync::mpsc::Sender<()>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        std::thread::sleep(after);
+        std::thread::sleep(STALL);
         drop(release);
     })
 }
@@ -151,10 +155,9 @@ fn a_profile_write_still_running_at_the_limit_is_listed_as_not_saved_yet() {
     let (_root, mut app) = app_with_a_window();
     let (_worker, seq) = queue_machine_rules(&mut app);
     let release = app.profile_write_gate.stall_write(seq);
-    let releaser = release_after(release, Duration::from_millis(400));
+    let releaser = release_later(release);
 
-    let wait =
-        wait_before_quit_within(&mut app, Duration::from_millis(50)).expect("the quit waits");
+    let wait = wait_before_quit_within(&mut app, TEST_LIMIT).expect("the quit waits");
     let messages = outputs(wait);
     releaser.join().unwrap();
     let (waited, _late) = waited_and_late(&messages);
@@ -188,10 +191,9 @@ fn a_profile_write_landing_after_the_wait_gave_up_leaves_the_exit_confirm() {
     // An earlier write of the machine's rules failed.
     app.ui_state.machine_rules_problem = Some("an earlier write failed".into());
     let release = app.profile_write_gate.stall_write(seq);
-    let releaser = release_after(release, Duration::from_millis(400));
+    let releaser = release_later(release);
 
-    let wait =
-        wait_before_quit_within(&mut app, Duration::from_millis(50)).expect("the quit waits");
+    let wait = wait_before_quit_within(&mut app, TEST_LIMIT).expect("the quit waits");
     let messages = outputs(wait);
     releaser.join().unwrap();
     let (waited, late) = waited_and_late(&messages);
@@ -271,6 +273,141 @@ fn discard_all_gives_the_failed_profile_write_up_and_closes() {
     assert!(rows(&app).is_empty());
 }
 
+/// Discard All gives up only what the prompt listed: a write made behind it
+/// is still waited for, and when it fails the prompt asks about it.
+#[test]
+fn discard_all_still_waits_for_a_write_made_behind_the_prompt() {
+    let (_root, mut app) = app_with_a_window();
+    let listed_name = missing_profile("listed");
+    let worker = queue_failing_edit(&mut app, &listed_name);
+    let mut driver = TaskDriver::new();
+    let quit = app.handle_app_quit_started();
+    driver
+        .settle(&mut app, Task::batch([worker, quit]))
+        .expect("the quit settles");
+    assert_eq!(rows(&app).len(), 1, "setup");
+    let behind_name = missing_profile("behind");
+    let behind = queue_failing_edit(&mut app, &behind_name);
+
+    let discard = app.handle_app_quit_confirm(ProjectCloseChoice::DiscardAll);
+    driver
+        .settle(&mut app, Task::batch([behind, discard]))
+        .expect("settles");
+
+    assert!(
+        !driver.has_exited(),
+        "the quit closed over a write it never showed"
+    );
+    assert_eq!(
+        rows(&app),
+        vec![(Some(behind_name), NotSavedAtQuit::Failed)]
+    );
+}
+
+/// Done when 3, a run in part: of two writes, the first lands and the
+/// second is still running at the limit. Only the second is listed.
+#[test]
+fn only_the_writes_not_ended_by_the_limit_are_listed_as_not_saved_yet() {
+    let (_root, mut app) = app_with_a_window();
+    let (_machine, _) = queue_machine_rules(&mut app);
+    let name = missing_profile("stalled second");
+    let _second = queue_failing_edit(&mut app, &name);
+    let second = (app.pending_profile_writes().into_iter())
+        .find(|write| write.key == name.to_lowercase())
+        .expect("setup: queued second");
+    let releaser = release_later(app.profile_write_gate.stall_write(second.seq));
+
+    // Long enough for the first write to land on a loaded machine, and
+    // still well short of the stall.
+    let limit = STALL / 2;
+    let wait = wait_before_quit_within(&mut app, limit).expect("the quit waits");
+    let messages = outputs(wait);
+    releaser.join().unwrap();
+    let (waited, _late) = waited_and_late(&messages);
+    assert!(
+        matches!(waited.got, Collected::GaveUp),
+        "setup: {:?}",
+        waited.got
+    );
+    let _ = app.update(Message::Erc(ErcMsg::ProfileWritesWaitedAtQuit(waited)));
+
+    assert_eq!(rows(&app), vec![(Some(name), NotSavedAtQuit::StillRunning)]);
+}
+
+/// The pin matrix the "Company" profile file holds.
+fn company_pin_matrix(lib: &std::path::Path) -> std::collections::BTreeMap<String, String> {
+    let file = lib.join(crate::rule_profiles::file_name_for("Company"));
+    let bytes = std::fs::read(file).unwrap();
+    let profile = signex_types::project::RuleProfile::from_json_bytes(&bytes).unwrap();
+    profile.erc.pin_matrix
+}
+
+fn company_cell(severity: Severity) -> QueuedWrite {
+    QueuedWrite::ProfileEdit {
+        name: "Company".into(),
+        edit: RuleEdit::PinCell(1, 1, severity),
+    }
+}
+
+/// A failed edit is never run again over a newer edit of its profile: edit
+/// A fails at quit and is listed; after Cancel, edit B of the same cell
+/// lands; the next quit leaves the file holding B and still lists A.
+#[test]
+fn a_failed_edit_is_not_run_again_over_a_newer_edit_of_its_profile() {
+    let (_root, mut app) = app_with_a_window();
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
+    std::fs::create_dir_all(&lib).unwrap();
+    crate::rule_profiles::save_named_profile(&lib, "Company", "1.0", Default::default(), false)
+        .unwrap();
+    let mut driver = TaskDriver::new();
+    let edit_a = app.submit_profile_write("Company", company_cell(Severity::Warning));
+    let seq_a = app.running_profile_write().expect("setup: A queued").seq;
+    app.profile_write_gate
+        .fail_write(seq_a, "the disk was full");
+    let quit = app.update(Message::Window(WindowMsg::CloseMainWindow));
+    driver
+        .settle(&mut app, Task::batch([edit_a, quit]))
+        .expect("the quit settles");
+    assert_eq!(
+        rows(&app),
+        vec![(Some("Company".into()), NotSavedAtQuit::Failed)],
+        "setup"
+    );
+    let cancel = app.update(Message::Project(ProjectMsg::AppQuitConfirm(
+        ProjectCloseChoice::Cancel,
+    )));
+    driver.settle(&mut app, cancel).expect("settles");
+
+    let edit_b = app.submit_profile_write("Company", company_cell(Severity::Error));
+    driver.settle(&mut app, edit_b).expect("B lands");
+    let mut with_b = signex_types::project::ErcRules::default();
+    RuleEdit::PinCell(1, 1, Severity::Error).apply(&mut with_b);
+    assert_eq!(
+        company_pin_matrix(&lib),
+        with_b.pin_matrix,
+        "setup: B landed"
+    );
+    let again = app.update(Message::Window(WindowMsg::CloseMainWindow));
+    driver
+        .settle(&mut app, again)
+        .expect("the second quit settles");
+
+    assert_eq!(
+        company_pin_matrix(&lib),
+        with_b.pin_matrix,
+        "the file keeps B"
+    );
+    assert!(!driver.has_exited(), "A is still not saved");
+    assert!(
+        app.ui_state.app_quit_confirm.is_some(),
+        "the Exit confirm asks"
+    );
+    assert_eq!(
+        rows(&app),
+        vec![(Some("Company".into()), NotSavedAtQuit::Failed)]
+    );
+}
+
 fn quit_end() -> Message {
     Message::File(FileMsg::DocumentSaveWaitFailed("the quit went on".into()))
 }
@@ -324,15 +461,19 @@ fn the_flush_logs_a_profile_write_still_running_at_the_limit_and_goes_on() {
     let _worker = queue_failing_edit(&mut app, &name);
     let running = app.running_profile_write().expect("setup: queued");
     let release = app.profile_write_gate.stall_write(running.seq);
-    let releaser = release_after(release, Duration::from_millis(400));
+    let releaser = release_later(release);
     let dir = crate::rule_profiles::profiles_dir().expect("setup: a config root");
-    let line = format!("{name:?} did not finish saving");
+    let line = timed_out_line(&listed(&running), TEST_LIMIT);
+    assert!(
+        line.contains(&name),
+        "setup: the line names the profile: {line}"
+    );
     let before = crate::diagnostics::logged_count(&line);
 
     let messages = outputs(flush_then(
         dir,
         vec![running],
-        Duration::from_millis(50),
+        TEST_LIMIT,
         Task::done(quit_end()),
     ));
     releaser.join().unwrap();

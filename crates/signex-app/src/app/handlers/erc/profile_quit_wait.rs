@@ -3,7 +3,8 @@
 //! the main window open, a write that fails, or is still running at
 //! [`PROFILE_WRITE_QUIT_LIMIT`], keeps the app open and the Exit confirm
 //! lists its profile. Cancel keeps it open, and the next quit runs a failed
-//! write again before it asks. Without a window, or in the flush after it
+//! write again before it asks, unless a newer write of its profile was made
+//! since: then it stays listed. Without a window, or in the flush after it
 //! closed, a failed or timed-out write is logged and the quit goes on.
 //!
 //! The writes run on one worker and their result is handed to the wait
@@ -16,6 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use iced::Task;
+use signex_i18n::{RenderTranslatable, Translatable, ids};
 
 use crate::app::core::checks::profile_writes::QueuedWrite;
 use crate::app::rule_profile_ui::{
@@ -25,6 +27,7 @@ use crate::app::state::{
     Collected, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot, WriteEnded,
 };
 use crate::app::{ErcMsg, Message, Signex};
+use crate::rule_profiles::USER_DEFAULT_PROFILE_NAME;
 
 /// How long a quit waits for the queued profile writes. Each is one small
 /// file written in place, and none waits on a lock of its own, so a run
@@ -36,7 +39,9 @@ const RUN_LOST: &str = "profile worker failed: it stopped before it reported";
 
 /// With the main window open and profile writes queued (or one a quit could
 /// not save before), wait for them before any quit teardown. The task ends
-/// in `ErcMsg::ProfileWritesWaitedAtQuit`. `None`: the quit goes on.
+/// in `ErcMsg::ProfileWritesWaitedAtQuit`, or opens the Exit confirm when
+/// only failed writes that may not run again are left. `None`: the quit
+/// goes on.
 pub(crate) fn wait_before_quit(app: &mut Signex) -> Option<Task<Message>> {
     wait_before_quit_within(app, PROFILE_WRITE_QUIT_LIMIT)
 }
@@ -46,11 +51,7 @@ pub(crate) fn wait_before_quit_within(app: &mut Signex, limit: Duration) -> Opti
     if !app.ui_state.main_window_opened {
         return None;
     }
-    let state = writes_of(app);
-    if state.discarded {
-        return None;
-    }
-    if state.waiting {
+    if writes_of(app).waiting {
         // A second quit request while the wait runs starts no other.
         return Some(Task::none());
     }
@@ -59,9 +60,18 @@ pub(crate) fn wait_before_quit_within(app: &mut Signex, limit: Duration) -> Opti
     let retried = retry_failed(app);
     let mut writes = app.pending_profile_writes();
     let state = writes_of(app);
-    writes.retain(|write| !state.waited.contains(&write.seq));
+    writes.retain(|write| {
+        !state.waited.contains(&write.seq) && !state.discarded.contains(&write.seq)
+    });
     if writes.is_empty() {
-        return None;
+        // Every write run again is queued, so none was: only a failed write
+        // that may not run again can be left. It is asked about.
+        if state.rows.is_empty() {
+            return None;
+        }
+        state.asking = true;
+        let ask = app.handle_app_quit_requested();
+        return Some(Task::batch(retried.into_iter().chain([ask])));
     }
     state.waited.extend(writes.iter().map(|write| write.seq));
     state.waiting = true;
@@ -99,8 +109,15 @@ pub(crate) fn handle_waited(app: &mut Signex, run: &ProfileQuitRun) -> Task<Mess
         Collected::Ran(ran) => apply_run(app, &run.writes, ran),
         Collected::Lost => apply_run(app, &run.writes, &Err(RUN_LOST.into())),
         Collected::GaveUp => {
-            log_timed_out(&run.writes, PROFILE_WRITE_QUIT_LIMIT);
-            writes_of(app).record_timed_out(&run.writes);
+            // Only the writes not ended by the limit are still running.
+            let running = run.still_running();
+            log_still_running(&running, run.limit);
+            let done: Vec<_> = (run.writes.iter())
+                .filter(|write| !running.iter().any(|still| still.seq == write.seq))
+                .cloned()
+                .collect();
+            apply_run(app, &done, &Ok(run.ended_by_limit.clone()));
+            writes_of(app).record_timed_out(&running);
         }
     }
     if !app.ui_state.main_window_opened {
@@ -135,7 +152,7 @@ pub(crate) fn is_asking(app: &Signex) -> bool {
 /// writes are waited for again.
 pub(crate) fn start_quit(app: &mut Signex) {
     if let Some(state) = app.ui_state.quit_profile_writes.as_deref_mut() {
-        state.discarded = false;
+        state.discarded.clear();
         state.waited.clear();
     }
 }
@@ -151,20 +168,17 @@ pub(crate) fn stop_asking(app: &mut Signex) {
 }
 
 /// Discard All: the listed writes are given up on, and this quit does not
-/// wait for the profile writes again.
+/// wait for them again. A write made behind the prompt is still waited for.
 pub(crate) fn discard(app: &mut Signex) {
     let state = writes_of(app);
-    if state.rows.is_empty() {
-        return;
-    }
     for (write, _) in std::mem::take(&mut state.rows) {
-        crate::diagnostics::log_info(format!(
-            "Exit: the unsaved change to {} was discarded",
-            shown_name(&write)
-        ));
+        let line = Translatable::new(ids::DIALOG_QUIT_PROFILE_WRITE_DISCARDED_LOG)
+            .arg("profile", log_name(&write).to_string())
+            .render_en_us();
+        crate::diagnostics::log_info(line);
+        state.discarded.push(write.seq);
     }
     state.asking = false;
-    state.discarded = true;
 }
 
 /// Log the failure of `write`, met at quit, unless a runner logged it
@@ -176,13 +190,25 @@ pub(crate) fn log_failed_at_quit(app: &Signex, write: &FailedWrite, profile: &st
     }
 }
 
-/// The name a row and a log line give `write`: the library profile's name,
-/// or the machine's rules.
-pub(crate) fn shown_name(write: &QuitProfileWrite) -> String {
-    match write.profile_name() {
-        Some(name) => format!("{name:?}"),
-        None => "User Default".to_string(),
+/// The Messages line of `write`, still saving when a quit stopped waiting
+/// for it after `limit`.
+pub(crate) fn timed_out_line(write: &QuitProfileWrite, limit: Duration) -> String {
+    Translatable::new(ids::DIALOG_QUIT_PROFILE_WRITE_TIMED_OUT_LOG)
+        .arg("profile", log_name(write).to_string())
+        .arg("seconds", limit.as_secs().to_string())
+        .render_en_us()
+}
+
+fn log_still_running(writes: &[QuitProfileWrite], limit: Duration) {
+    for write in writes {
+        crate::diagnostics::log_warning(timed_out_line(write, limit));
     }
+}
+
+/// The profile's name a log line gives `write`: the library profile's, or
+/// the machine's rules' profile.
+fn log_name(write: &QuitProfileWrite) -> &str {
+    write.profile_name().unwrap_or(USER_DEFAULT_PROFILE_NAME)
 }
 
 fn writes_of(app: &mut Signex) -> &mut QuitProfileWrites {
@@ -190,12 +216,19 @@ fn writes_of(app: &mut Signex) -> &mut QuitProfileWrites {
 }
 
 /// Queue again each write an earlier quit could not save, returning the
-/// workers it starts. The machine's rules are written once, as they are now;
-/// a library-profile edit is the same change again.
+/// workers it starts. The machine's rules are written once, as they are now.
+/// A library-profile edit is the same change again, so it runs again only
+/// while no newer write of its profile was made: else it would put the older
+/// value back over the newer one, and it stays listed instead.
 fn retry_failed(app: &mut Signex) -> Vec<Task<Message>> {
+    let docs = &app.document_state;
+    let state = app.ui_state.quit_profile_writes.get_or_insert_default();
+    let failed = state.take_failed(|write| match write.write {
+        QueuedWrite::UserDefault(_) => true,
+        QueuedWrite::ProfileEdit { .. } => docs.may_run_profile_write_again(&write.key, write.seq),
+    });
     let mut tasks = Vec::new();
     let mut machine_rules = false;
-    let failed = writes_of(app).take_failed();
     for write in failed {
         match &write.write {
             QueuedWrite::UserDefault(_) if !machine_rules => {
@@ -234,15 +267,11 @@ fn run_and_wait(
     let ended = WriteEnded::default();
     let slot: ResultSlot<Result<EndedWrites, String>> = ResultSlot::default();
     let (guard, worker_side, done_side) = (ended.guard(), slot.clone(), slot.clone());
-    let late_writes = shown.clone();
+    let (late_writes, watched) = (shown.clone(), writes.clone());
     let run = Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                let ran = run_in_order(&dir, &writes);
-                if ran.failures().is_ok() {
-                    guard.mark_saved();
-                }
-                let reported = worker_side.deliver(Ok(ran));
+                let reported = worker_side.deliver(Ok(run_in_order(&dir, &writes)));
                 drop(guard);
                 reported
             })
@@ -257,6 +286,8 @@ fn run_and_wait(
                 Some(ran) => late(ProfileQuitRun {
                     writes: late_writes,
                     got: Collected::Ran(ran),
+                    ended_by_limit: EndedWrites::default(),
+                    limit,
                 }),
                 None => Message::noop(),
             }
@@ -264,11 +295,27 @@ fn run_and_wait(
     );
     let wait = Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || slot.collect(ended.wait(limit)))
-                .await
-                .unwrap_or(Collected::Lost)
+            crate::io_ports::worker::run_job(move || {
+                let got = slot.collect(ended.wait(limit));
+                // The writes a stuck run had ended by the limit, read from
+                // their shared ends without waiting on the stuck one.
+                let ended_by_limit = match got {
+                    Collected::GaveUp => watched.iter().filter_map(Dispatch::ended).collect(),
+                    _ => Vec::new(),
+                };
+                (got, EndedWrites(ended_by_limit))
+            })
+            .await
+            .unwrap_or((Collected::Lost, EndedWrites::default()))
         },
-        move |got| waited(ProfileQuitRun { writes: shown, got }),
+        move |(got, ended_by_limit)| {
+            waited(ProfileQuitRun {
+                writes: shown,
+                got,
+                ended_by_limit,
+                limit,
+            })
+        },
     );
     (run, wait)
 }
@@ -276,9 +323,9 @@ fn run_and_wait(
 /// The flush's report (`ErcMsg::ProfileWritesFlushed`), or nothing when the
 /// wait gave up (logged; a late run reports itself).
 fn flushed(run: ProfileQuitRun) -> Message {
-    if matches!(run.got, Collected::GaveUp) {
-        log_timed_out(&run.writes, PROFILE_WRITE_QUIT_LIMIT);
-    }
+    // The late run reports every write itself, so only the stuck ones are
+    // logged here.
+    log_still_running(&run.still_running(), run.limit);
     match flush_result(run.got, &run.writes) {
         Some(result) => Message::Erc(ErcMsg::ProfileWritesFlushed(Arc::new(result))),
         None => Message::noop(),
@@ -295,20 +342,22 @@ pub(crate) fn flush_result(
 ) -> Option<Result<(), FailedWrites>> {
     match got {
         Collected::Ran(Ok(ended)) => Some(ended.failures()),
-        Collected::Ran(Err(why)) => Some(Err(all_failed(writes, &why))),
-        Collected::Lost => Some(Err(all_failed(writes, RUN_LOST))),
+        Collected::Ran(Err(why)) => Some(all_failed(writes, &why).failures()),
+        Collected::Lost => Some(all_failed(writes, RUN_LOST).failures()),
         Collected::GaveUp => None,
     }
 }
 
-fn all_failed(writes: &[QuitProfileWrite], why: &str) -> FailedWrites {
-    FailedWrites(
+/// Every one of `writes` ended failed for `why`.
+fn all_failed(writes: &[QuitProfileWrite], why: &str) -> EndedWrites {
+    EndedWrites(
         (writes.iter())
-            .map(|write| FailedWrite {
+            .map(|write| EndedWrite {
                 key: write.key.clone(),
                 seq: write.seq,
                 target: write.target(),
-                why: why.to_string(),
+                failed: Some(why.to_string()),
+                replaced: false,
             })
             .collect(),
     )
@@ -319,37 +368,16 @@ fn all_failed(writes: &[QuitProfileWrite], why: &str) -> FailedWrites {
 fn apply_run(app: &mut Signex, writes: &[QuitProfileWrite], ran: &Result<EndedWrites, String>) {
     let ended = match ran {
         Ok(ended) => ended.clone(),
-        Err(why) => EndedWrites(
-            (writes.iter())
-                .map(|write| EndedWrite {
-                    key: write.key.clone(),
-                    seq: write.seq,
-                    target: write.target(),
-                    failed: Some(why.clone()),
-                    replaced: false,
-                })
-                .collect(),
-        ),
+        Err(why) => all_failed(writes, why),
     };
     let failed = ended.failures().err().map(|f| f.0).unwrap_or_default();
     for write in &failed {
         let shown = (writes.iter())
             .find(|listed| listed.seq == write.seq)
-            .map_or_else(|| format!("{:?}", write.key), shown_name);
-        log_failed_at_quit(app, write, &shown);
+            .map_or_else(|| write.key.clone(), |listed| log_name(listed).to_string());
+        log_failed_at_quit(app, write, &format!("{shown:?}"));
     }
     app.end_ran_profile_writes(&ended);
     let seqs: Vec<u64> = failed.iter().map(|write| write.seq).collect();
     writes_of(app).record_run(writes, &seqs);
-}
-
-fn log_timed_out(writes: &[QuitProfileWrite], limit: Duration) {
-    for write in writes {
-        crate::diagnostics::log_warning(format!(
-            "The change to rule profile {} did not finish saving within {} s; it may still \
-             land (at quit)",
-            shown_name(write),
-            limit.as_secs()
-        ));
-    }
 }

@@ -63,6 +63,8 @@ pub struct ProfileWriteOrder {
     /// The newest write whose end was applied, per profile key: an end of
     /// that write or an older one is stale (a late or repeated report).
     ended: HashMap<String, u64>,
+    /// The newest write submitted, per profile key.
+    submitted: HashMap<String, u64>,
 }
 
 impl ProfileWriteOrder {
@@ -75,6 +77,7 @@ impl ProfileWriteOrder {
             seq: self.next_seq,
             write,
         };
+        self.submitted.insert(write.key.clone(), write.seq);
         if self.running.is_some() {
             self.waiting.push_back(write);
             None
@@ -104,6 +107,13 @@ impl ProfileWriteOrder {
             .chain(self.waiting.iter())
             .cloned()
             .collect()
+    }
+
+    /// Whether the failed write `seq` of the profile `key` may run again: only
+    /// while no newer write of that profile was submitted. Run again after a
+    /// newer edit, it would put the older value back over it (#4269).
+    pub fn may_run_again(&self, key: &str, seq: u64) -> bool {
+        self.submitted.get(key).is_none_or(|newest| *newest <= seq)
     }
 
     pub fn is_idle(&self) -> bool {
@@ -220,6 +230,20 @@ mod tests {
 
     fn submit(order: &mut ProfileWriteOrder, name: &str) -> Option<u64> {
         order.submit(name, edit(name)).map(|write| write.seq)
+    }
+
+    #[test]
+    fn a_failed_write_may_run_again_only_while_it_is_its_profiles_newest() {
+        let mut order = ProfileWriteOrder::default();
+        submit(&mut order, "P");
+        submit(&mut order, "Q");
+        assert!(order.may_run_again("p", 1), "no newer write of P");
+        submit(&mut order, "p");
+        assert!(!order.may_run_again("p", 1), "write 3 of P is newer");
+        assert!(
+            order.may_run_again("q", 2),
+            "another profile's write is not"
+        );
     }
 
     #[test]
