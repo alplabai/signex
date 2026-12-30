@@ -590,3 +590,7 @@ mod edit_check_reuse_tests;
 #[cfg(test)]
 #[path = "route_drc_golden.rs"]
 mod drc_golden_tests;
+
+#[cfg(test)]
+#[path = "board_then_check_tests.rs"]
+mod board_then_check_tests;
