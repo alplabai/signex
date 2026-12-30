@@ -6,6 +6,7 @@
 //! places what the operands do is in `command/placement_operand_tests.rs` and
 //! its neighbours.
 
+mod boards;
 mod refusals;
 
 use serde_json::{Map, Value, json};
@@ -254,11 +255,16 @@ fn as_a_list(f: &mut Fixture, edits: &Value) -> Result<(), String> {
 }
 
 fn on_the_command_line(f: &mut Fixture, case: &Case) -> Result<(), String> {
-    let command = id(case.id);
     let document = ("document", f.doc(SHEET));
     let texts: Vec<String> = (case.operands.iter().chain([&document]))
         .map(|(name, text)| format!("{name}={text}"))
         .collect();
+    by_command_line(f, case.id, &texts)
+}
+
+/// Run `name` with `texts`, its `document` among them, as `signex-cli` does.
+fn by_command_line(f: &mut Fixture, name: &str, texts: &[String]) -> Result<(), String> {
+    let command = id(name);
     let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&command, &texts).expect("operands parse");
     let (outcome, task) = f.app.run_headless_command_in_test(&command, args);
@@ -268,7 +274,7 @@ fn on_the_command_line(f: &mut Fixture, case: &Case) -> Result<(), String> {
     match outcome {
         CommandOutcome::Ran | CommandOutcome::Answered(_) => Ok(()),
         CommandOutcome::Disabled { reason } => Err(reason.render_en_us()),
-        other => panic!("{}: neither run nor refused: {other:?}", case.id),
+        other => panic!("{name}: neither run nor refused: {other:?}"),
     }
 }
 
@@ -333,8 +339,10 @@ fn assert_allowed_as_the_agent(f: &Fixture, id: &str, what: &str) {
     );
 }
 
-/// Every route in `routes` leaves the same sheet for every case, as one step.
-fn assert_the_routes_agree(cases: &[Case], routes: &[Route]) {
+/// Every route in `routes` leaves the same sheet, as `read` gives it, for
+/// every case, as one step: [`written`] for edits that make no object, and
+/// [`shape`] where each run gives a new object its own id.
+fn assert_the_routes_agree(cases: &[Case], routes: &[Route], read: fn(&Fixture) -> Value) {
     for case in cases {
         let mut first: Option<(Route, Value)> = None;
         for route in routes.iter().copied() {
@@ -347,7 +355,7 @@ fn assert_the_routes_agree(cases: &[Case], routes: &[Route]) {
             if matches!(route, Route::Socket | Route::EditList) {
                 assert_allowed_as_the_agent(&f, case.id, &what);
             }
-            let made = shape(&f);
+            let made = read(&f);
             match &first {
                 Some((other, same)) => assert_eq!(made, *same, "{what} and by {other:?}"),
                 None => first = Some((route, made)),
@@ -360,18 +368,20 @@ fn assert_the_routes_agree(cases: &[Case], routes: &[Route]) {
 #[test]
 fn an_arrangement_is_the_same_step_by_every_route() {
     use Route::{CommandLine, EditList, Socket, Window};
-    assert_the_routes_agree(&arranged(), &[Window, Socket, EditList, CommandLine]);
+    let routes = [Window, Socket, EditList, CommandLine];
+    assert_the_routes_agree(&arranged(), &routes, written);
 }
 
 #[test]
 fn a_tool_edit_is_the_same_step_by_every_client_route() {
     use Route::{CommandLine, EditList, Socket};
-    assert_the_routes_agree(&tool_edits(), &[Socket, EditList, CommandLine]);
+    assert_the_routes_agree(&tool_edits(), &[Socket, EditList, CommandLine], shape);
 }
 
 #[test]
 fn a_placement_is_the_same_step_in_a_list_and_on_the_command_line() {
-    assert_the_routes_agree(&placements(), &[Route::EditList, Route::CommandLine]);
+    let routes = [Route::EditList, Route::CommandLine];
+    assert_the_routes_agree(&placements(), &routes, shape);
 }
 
 /// A list that places, moves, colours and draws is still one step.

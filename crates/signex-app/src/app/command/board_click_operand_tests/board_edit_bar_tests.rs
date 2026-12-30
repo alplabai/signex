@@ -20,7 +20,7 @@ const LOOP: [Uuid; 4] = [
 /// GND pour; a GND via with a track out of it and no copper on the inner
 /// layers; a bent SIG route; four lines without a net that close a loop; a
 /// circle, a string and the part R1.
-fn full_board() -> PcbBoard {
+pub(in crate::app) fn full_board() -> PcbBoard {
     let at = |x: f64, y: f64| json!({"x": x, "y": y});
     let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
         json!([at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)])
@@ -66,19 +66,19 @@ fn full_board() -> PcbBoard {
 
 /// One command, the texts of its operands besides `document`, and the board
 /// it edits.
-struct Edit {
-    id: &'static str,
-    operands: Vec<String>,
-    board: PcbBoard,
+pub(in crate::app) struct Edit {
+    pub(in crate::app) id: &'static str,
+    pub(in crate::app) operands: Vec<String>,
+    pub(in crate::app) board: PcbBoard,
 }
 
-fn list(name: &str, ids: &[Uuid]) -> String {
+pub(in crate::app) fn list(name: &str, ids: &[Uuid]) -> String {
     let ids: Vec<String> = ids.iter().map(Uuid::to_string).collect();
     format!("{name}={}", ids.join(","))
 }
 
 /// The board once `id` ran on it: what the command that takes it back needs.
-fn after(id: &str, operands: &[&str]) -> PcbBoard {
+pub(in crate::app) fn after(id: &str, operands: &[&str]) -> PcbBoard {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path, _) = open(dir.path(), full_board());
     assert_ran(&run(&mut app, &path, id, operands), id);
@@ -163,6 +163,17 @@ fn edits() -> Vec<Edit> {
     edits
 }
 
+/// [`edits`] and the click tools' [`EDITS`], for the route table
+/// (`agent/tests/edit_routes/boards.rs`).
+pub(in crate::app) fn every_edit() -> Vec<Edit> {
+    let clicked = EDITS.into_iter().map(|(id, operands, _)| Edit {
+        id,
+        operands: operands.iter().map(|text| (*text).to_string()).collect(),
+        board: board(),
+    });
+    edits().into_iter().chain(clicked).collect()
+}
+
 fn assert_ran(outcome: &CommandOutcome, what: &str) {
     assert!(
         matches!(outcome, CommandOutcome::Ran | CommandOutcome::Answered(_)),
@@ -216,9 +227,7 @@ fn assert_each_refused(bar: fn(&mut Signex, &Path), read_only: bool, expected: &
 
 #[test]
 fn each_board_edit_is_one_step_undone_and_redone_exactly() {
-    let edits = edits();
-    assert_eq!(edits.len(), 19);
-    for edit in edits {
+    for edit in edits() {
         let operands: Vec<&str> = edit.operands.iter().map(String::as_str).collect();
         assert_undone_and_redone(edit.id, &operands, edit.board);
     }

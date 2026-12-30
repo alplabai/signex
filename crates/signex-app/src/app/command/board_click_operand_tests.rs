@@ -21,7 +21,7 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::commands::CORE_COMMANDS;
 use crate::keymap::AppCommandId;
 
-mod board_edit_bar_tests;
+pub(in crate::app) mod board_edit_bar_tests;
 
 const TRACK: Uuid = Uuid::from_u128(0x10);
 const LEVEL: Uuid = Uuid::from_u128(0x11);

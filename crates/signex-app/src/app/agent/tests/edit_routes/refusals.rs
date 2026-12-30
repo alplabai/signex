@@ -15,7 +15,7 @@ use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 const CLIENT_ROUTES: &[Route] = &[Route::Socket, Route::EditList, Route::CommandLine];
 
 /// The lines of the project's edit journal.
-fn edit_lines(f: &Fixture) -> Vec<EditEntry> {
+pub(super) fn edit_lines(f: &Fixture) -> Vec<EditEntry> {
     let folder = f.dir.path().join(".signex");
     let report: Report<EditEntry> =
         sink_read(&folder.join(Journal::Edits.file_name())).expect("the edit journal reads");
