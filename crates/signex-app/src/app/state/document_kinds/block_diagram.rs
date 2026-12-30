@@ -6,11 +6,12 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
+use super::file_reader::{FileReader, ReadRefusal, text_of};
 use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::refuse_tab_save;
-use crate::app::restore_job::RestoreKind;
+use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -37,6 +38,10 @@ impl OpenDocumentKind for BlockDiagramKind {
 
     fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
         self.shows(tab).then_some(RestoreKind::BlockDiagram)
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        Some(&BlockDiagramKind)
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
@@ -154,6 +159,18 @@ impl OpenDocumentKind for BlockDiagramKind {
                 *path = new.to_path_buf();
             }
         }
+    }
+}
+
+impl FileReader for BlockDiagramKind {
+    fn reads(&self) -> RestoreKind {
+        RestoreKind::BlockDiagram
+    }
+
+    fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
+        let read = signex_types::block_diagram::parse_block_diagram(text_of(bytes)?)
+            .map_err(ReadRefusal::malformed)?;
+        Ok(RestoreJobDocument::BlockDiagram(Box::new(read)))
     }
 }
 
