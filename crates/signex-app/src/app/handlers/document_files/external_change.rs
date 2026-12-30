@@ -14,7 +14,8 @@ use iced::Task;
 
 use super::reload_sheet::{FinishedRead, ReadSource};
 use super::save::file_label;
-use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
+use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind, read_document};
+use crate::app::state::document_kinds::ReadRefusal;
 use crate::app::state::{DiskReloadEnd, ErrorNotice, NoticeAction};
 use crate::app::{FileMsg, Message, Signex};
 use crate::persist::{ContentHash, DiskDrift};
@@ -52,32 +53,27 @@ fn is_primitive(kind: RestoreKind) -> bool {
 fn read_for_reload(path: &Path, kind: RestoreKind) -> Result<Box<ReloadedFile>, String> {
     if is_primitive(kind) {
         let bytes = std::fs::read(path).map_err(|e| format!("could not be read: {e}"))?;
-        let document = crate::app::restore_job::parse_primitive(kind, &bytes)
-            .map_err(|failure| failure.reason())?;
+        let document = read_document(kind, &bytes, path).map_err(not_reloaded)?;
         return Ok(Box::new(ReloadedFile {
             document,
             hash: ContentHash::of(&bytes),
         }));
     }
     let text = std::fs::read_to_string(path).map_err(|e| format!("could not be read: {e}"))?;
-    let parse_failed = |e: &dyn std::fmt::Display| format!("could not be parsed: {e}");
-    let document = if kind == RestoreKind::Pcb {
-        let parsed = signex_types::format::SnxPcb::parse(&text).map_err(|e| parse_failed(&e))?;
-        RestoreJobDocument::Pcb(Box::new(parsed.board))
-    } else if kind == RestoreKind::BlockDiagram {
-        let read = signex_types::block_diagram::parse_block_diagram(&text)
-            .map_err(|e| parse_failed(&e))?;
-        RestoreJobDocument::BlockDiagram(Box::new(read))
-    } else {
-        let mut parsed =
-            signex_types::format::SnxSchematic::parse(&text).map_err(|e| parse_failed(&e))?;
-        crate::app::project_bodies::hydrate_from_disk(&mut parsed.sheet, path);
-        RestoreJobDocument::Schematic(Box::new(parsed.sheet))
-    };
+    let document = read_document(kind, text.as_bytes(), path).map_err(not_reloaded)?;
     Ok(Box::new(ReloadedFile {
         document,
         hash: ContentHash::of(text.as_bytes()),
     }))
+}
+
+/// Why a Reload could not take the file, after its name.
+fn not_reloaded(refusal: ReadRefusal) -> String {
+    match refusal {
+        ReadRefusal::NotText(e) => format!("could not be read: {e}"),
+        ReadRefusal::Malformed(e) => format!("could not be parsed: {e}"),
+        ReadRefusal::Empty(what) => format!("contains zero {what}"),
+    }
 }
 
 /// The file a Save As dialog result names, if `picked` is one.

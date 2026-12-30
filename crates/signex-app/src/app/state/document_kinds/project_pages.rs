@@ -8,7 +8,8 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::{
-    AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_saved_by_path,
+    AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
+    not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::save_sheet_and_project;
@@ -42,6 +43,10 @@ impl OpenDocumentKind for NotebookKind {
 
     /// None today: a restore would replace text the tab holds.
     fn restored_as(&self, _tab: &TabKind) -> Option<RestoreKind> {
+        None
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
         None
     }
 
@@ -172,6 +177,10 @@ impl OpenDocumentKind for DesignReportKind {
 
     /// None: a report is generated again (#2978).
     fn restored_as(&self, _tab: &TabKind) -> Option<RestoreKind> {
+        None
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
         None
     }
 

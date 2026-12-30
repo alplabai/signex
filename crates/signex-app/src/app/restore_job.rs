@@ -12,6 +12,7 @@ use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
 use signex_types::pcb::PcbBoard;
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::state::document_kinds::{ReadRefusal, read_as};
 use crate::persist::{DiskDrift, SaveClaim};
 
 /// Fingerprint of a document's in-memory content when a restore started,
@@ -210,49 +211,27 @@ fn parse_text(
     text: &str,
     path: &Path,
 ) -> Result<RestoreJobDocument, RestoreFailure> {
-    match kind {
-        RestoreKind::Schematic => {
-            let mut parsed = signex_types::format::SnxSchematic::parse(text).map_err(unparsable)?;
-            crate::app::project_bodies::hydrate_from_disk(&mut parsed.sheet, path);
-            Ok(RestoreJobDocument::Schematic(Box::new(parsed.sheet)))
-        }
-        RestoreKind::Pcb => {
-            let parsed = signex_types::format::SnxPcb::parse(text).map_err(unparsable)?;
-            Ok(RestoreJobDocument::Pcb(Box::new(parsed.board)))
-        }
-        RestoreKind::Footprint | RestoreKind::Symbol => parse_primitive(kind, text.as_bytes()),
-        RestoreKind::BlockDiagram => {
-            let read =
-                signex_types::block_diagram::parse_block_diagram(text).map_err(unparsable)?;
-            Ok(RestoreJobDocument::BlockDiagram(Box::new(read)))
-        }
-        RestoreKind::Library => Ok(RestoreJobDocument::Library),
+    if kind == RestoreKind::Library {
+        return Ok(RestoreJobDocument::Library);
     }
+    read_document(kind, text.as_bytes(), path).map_err(|refusal| match refusal {
+        ReadRefusal::NotText(e) => unreadable(e),
+        ReadRefusal::Malformed(e) => unparsable(e),
+        ReadRefusal::Empty(what) => empty(what),
+    })
 }
 
-/// A symbol or footprint file's `bytes`, parsed as a restore or a
-/// disk-conflict Reload (#3197) installs them. `kind` is `Symbol` or
-/// `Footprint`; any other kind is refused.
-pub(crate) fn parse_primitive(
+/// The document in the `bytes` read from the file at `path`, a sheet given
+/// its bodies from its project file. Blocking. A restore and a Reload both
+/// read through here, and each words a refusal itself.
+pub(crate) fn read_document(
     kind: RestoreKind,
     bytes: &[u8],
-) -> Result<RestoreJobDocument, RestoreFailure> {
-    match kind {
-        RestoreKind::Footprint => {
-            let text = std::str::from_utf8(bytes).map_err(unreadable)?;
-            let file = signex_library::FootprintFile::from_toml_str(text).map_err(unparsable)?;
-            if file.footprints.is_empty() {
-                return Err(empty("footprints"));
-            }
-            Ok(RestoreJobDocument::Footprint(Box::new(file)))
-        }
-        RestoreKind::Symbol => {
-            let file = signex_library::SymbolFile::from_bytes(bytes).map_err(unparsable)?;
-            if file.symbols.is_empty() {
-                return Err(empty("symbols"));
-            }
-            Ok(RestoreJobDocument::Symbol(Box::new(file)))
-        }
-        _ => Err(unparsable(format!("{kind:?} is not a symbol or footprint"))),
+    path: &Path,
+) -> Result<RestoreJobDocument, ReadRefusal> {
+    let mut document = read_as(kind, bytes)?;
+    if let RestoreJobDocument::Schematic(sheet) = &mut document {
+        crate::app::project_bodies::hydrate_from_disk(sheet, path);
     }
+    Ok(document)
 }
