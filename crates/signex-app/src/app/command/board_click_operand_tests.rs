@@ -360,11 +360,6 @@ fn a_refused_edit_says_why_and_changes_nothing() {
             "takes no string",
         ),
         (
-            "add_board_string",
-            vec!["at=1,1", "layer=TopSilkscreen", "text= "],
-            "`text` is empty",
-        ),
-        (
             arc,
             vec![top, "start=0,0", "through=3,0", "end=6,0"],
             "make no arc",
@@ -432,6 +427,21 @@ fn a_refused_edit_says_why_and_changes_nothing() {
         assert!(reason.contains(needle), "{id} {operands:?}: {reason}");
     }
     assert_eq!(live(&app, &path), before);
+}
+
+/// An empty string is refused before the board is looked at.
+#[test]
+fn an_empty_board_string_is_refused_with_its_operand() {
+    let command = AppCommandId::new("add_board_string").expect("a catalog id");
+    let operands = [
+        "document=board.snxpcb",
+        "at=1,1",
+        "layer=TopSilkscreen",
+        "text= ",
+    ];
+    let refused = CommandArgs::parse_operands(&command, &operands);
+    let named = matches!(&refused, Err(OperandError::Invalid { operand, .. }) if operand == "text");
+    assert!(named, "{refused:?}");
 }
 
 #[test]

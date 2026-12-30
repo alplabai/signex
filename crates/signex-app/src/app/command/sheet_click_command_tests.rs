@@ -347,16 +347,23 @@ fn an_edit_of_a_list_takes_the_document_of_the_list() {
     }
 }
 
+/// Ids in order, from past the one [`seeded`] gives the sheet of [`in_view`].
+fn unused_ids() -> SequentialIds {
+    let mut ids = SequentialIds::default();
+    assert_eq!(ids.next_id(), Uuid::from_u128(1));
+    ids
+}
+
 #[test]
 fn what_a_command_makes_takes_its_id_from_the_call() {
-    let expected = SequentialIds::default().next_id().to_string();
+    let expected = unused_ids().next_id().to_string();
     for case in cases() {
         let app = in_view(Tool::Select);
         let operands = on(FILE, &case.operands);
         let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
         let args = CommandArgs::parse_operands(&id(case.command), &operands).expect("operands");
         let mut call = app.call_context(named(&app, &args));
-        call.ids = CallIds::new(SequentialIds::default());
+        call.ids = CallIds::new(unused_ids());
         let (_, handler) = (CORE_COMMANDS.iter())
             .find(|(name, _)| *name == case.command)
             .expect("a command of the core");

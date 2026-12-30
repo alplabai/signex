@@ -62,19 +62,26 @@ add_to_union	bridge	Edit(Unions(AddSelectionRequested))	core	active document,win
 add_to_union	in_window_rewrite	document_window	gui	window	routing
 add_to_union	refusal_needs	Schematic	core	active document,window	routing
 add_to_union	headless_refusal	headless_refusal	core	none	routing
-align_bottom	active_bar	AlignBottom	core	active document,window,selection	handler
+align_bottom	translator	ActiveBar(Action(AlignBottom))	gui	active document,window,selection	handler
+align_bottom	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 align_bottom	in_window_rewrite	document_window	gui	window	routing
-align_horizontal_centers	active_bar	AlignHorizontalCenters	core	active document,window,selection	handler
+align_horizontal_centers	translator	ActiveBar(Action(AlignHorizontalCenters))	gui	active document,window,selection	handler
+align_horizontal_centers	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 align_horizontal_centers	in_window_rewrite	document_window	gui	window	routing
-align_left	active_bar	AlignLeft	core	active document,window,selection	handler
+align_left	translator	ActiveBar(Action(AlignLeft))	gui	active document,window,selection	handler
+align_left	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 align_left	in_window_rewrite	document_window	gui	window	routing
-align_right	active_bar	AlignRight	core	active document,window,selection	handler
+align_right	translator	ActiveBar(Action(AlignRight))	gui	active document,window,selection	handler
+align_right	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 align_right	in_window_rewrite	document_window	gui	window	routing
-align_to_grid	active_bar	AlignToGrid	core	active document,window,selection	handler
+align_to_grid	translator	ActiveBar(Action(AlignToGrid))	gui	active document,window,selection	handler
+align_to_grid	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 align_to_grid	in_window_rewrite	document_window	gui	window	routing
-align_top	active_bar	AlignTop	core	active document,window,selection	handler
+align_top	translator	ActiveBar(Action(AlignTop))	gui	active document,window,selection	handler
+align_top	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 align_top	in_window_rewrite	document_window	gui	window	routing
-align_vertical_centers	active_bar	AlignVerticalCenters	core	active document,window,selection	handler
+align_vertical_centers	translator	ActiveBar(Action(AlignVerticalCenters))	gui	active document,window,selection	handler
+align_vertical_centers	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 align_vertical_centers	in_window_rewrite	document_window	gui	window	routing
 annotate_schematic	bridge	Annotate(OpenDialog)	gui	window	handler
 annotate_schematic	in_window_rewrite	document_window	gui	window	routing
@@ -87,7 +94,7 @@ annotate_schematic_quietly	disabled_still_runs	explains_when_unavailable	core	ac
 apply_board_schematic_differences	operand_handler	run_operands: named document	core	origin	handler
 apply_board_schematic_differences	refusal_needs_operands	needs_operands_reason	gui	none	routing
 apply_board_schematic_differences	headless_missing_operand	needs `document`	core	none	routing
-apply_edits	operand_handler	run_operands: named document	core	active document,window,tool state,origin	handler
+apply_edits	operand_handler	run_operands: named document	core	active document,window,selection,tool state,in-progress edit,origin	handler
 apply_edits	refusal_needs_operands	needs_operands_reason	gui	none	routing
 apply_edits	headless_missing_operand	needs `document`	core	none	routing
 apply_layout_board	bridge	DockLayout(Workspace(ApplyRequested(Builtin(Layout))))	gui	window,settings	handler
@@ -261,7 +268,8 @@ bring_drawings_to_front	translator	Edit(ArrangeDrawings(ToFront))	gui	active doc
 bring_drawings_to_front	operand_handler	run_operands: named document	core	origin	handler
 bring_drawings_to_front	in_window_rewrite	document_window	gui	window	routing
 bring_drawings_to_front	refusal_needs	DrawingSelection	gui	active document,window,selection	routing
-bring_to_front	active_bar	BringToFront	core	active document,window,selection	handler
+bring_to_front	translator	ActiveBar(Action(BringToFront))	gui	active document,window,selection	handler
+bring_to_front	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 bring_to_front	in_window_rewrite	document_window	gui	window	routing
 bring_to_front_of	active_bar	BringToFrontOf	gui	window,selection	handler
 bring_to_front_of	in_window_rewrite	document_window	gui	window	routing
@@ -444,9 +452,11 @@ delete_selection	refusal_needs	DeleteTarget	core	active document,window,selectio
 delete_selection	disabled_still_runs_refusal	explains_refusal_in	core	active document,window,selection	handler
 describe	query	run_query	core	none	handler
 describe	headless_missing_operand	needs `command`	core	none	routing
-distribute_horizontally	active_bar	DistributeHorizontally	core	active document,window,selection	handler
+distribute_horizontally	translator	ActiveBar(Action(DistributeHorizontally))	gui	active document,window,selection	handler
+distribute_horizontally	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 distribute_horizontally	in_window_rewrite	document_window	gui	window	routing
-distribute_vertically	active_bar	DistributeVertically	core	active document,window,selection	handler
+distribute_vertically	translator	ActiveBar(Action(DistributeVertically))	gui	active document,window,selection	handler
+distribute_vertically	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 distribute_vertically	in_window_rewrite	document_window	gui	window	routing
 document_info	query	run_query	core	window,origin	handler
 document_info	headless_missing_operand	needs `document`	core	none	routing
@@ -682,21 +692,21 @@ flip_gerber_view	bridge	GerberViewer(FlipToggled)	gui	tool state	handler
 flip_gerber_view	operand_handler	run_operands: active-tab gate unless a document is named	gui	tool state	handler
 flip_gerber_view	in_window_rewrite	document_window	gui	window	routing
 flip_gerber_view	headless_without_operands	run_operands	gui	tool state	handler
-flip_selected_x	active_bar	FlipSelectedX	split	active document,window,selection,tool state,in-progress edit	handler
+flip_selected_x	translator	ActiveBar(Action(FlipSelectedX))	gui	active document,window,selection,tool state,in-progress edit	handler
+flip_selected_x	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,selection,tool state,in-progress edit,origin	handler
 flip_selected_x	in_window_rewrite	document_window	gui	window	routing
-flip_selected_x	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
-flip_selected_x	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
-flip_selected_x	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-flip_selected_y	active_bar	FlipSelectedY	split	active document,window,selection,tool state,in-progress edit	handler
+flip_selected_x	refusal_needs	Turn	gui	active document,window,selection,tool state,in-progress edit	routing
+flip_selected_x	disabled_still_runs_refusal	explains_refusal_in	gui	active document,window,selection,tool state,in-progress edit	handler
+flip_selected_y	translator	ActiveBar(Action(FlipSelectedY))	gui	active document,window,selection,tool state,in-progress edit	handler
+flip_selected_y	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,selection,tool state,in-progress edit,origin	handler
 flip_selected_y	in_window_rewrite	document_window	gui	window	routing
-flip_selected_y	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
-flip_selected_y	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
-flip_selected_y	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-flip_selection	bridge	Edit(FlipSelection)	split	active document,window,selection,tool state	handler
+flip_selected_y	refusal_needs	Turn	gui	active document,window,selection,tool state,in-progress edit	routing
+flip_selected_y	disabled_still_runs_refusal	explains_refusal_in	gui	active document,window,selection,tool state,in-progress edit	handler
+flip_selection	translator	Edit(FlipSelection)	gui	active document,window,selection,tool state	handler
+flip_selection	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,selection,tool state,origin	handler
 flip_selection	in_window_rewrite	document_window	gui	window	routing
-flip_selection	refusal_needs	PcbPlacement	split	active document,window,selection,tool state	routing
-flip_selection	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state	handler
-flip_selection	split_core_command	the core command after the router	core	active document,selection	declared
+flip_selection	refusal_needs	PcbPlacement	gui	active document,window,selection,tool state	routing
+flip_selection	disabled_still_runs_refusal	explains_refusal_in	gui	active document,window,selection,tool state	handler
 footprint_align_pads	operand_handler	run_operands: named document	core	origin	handler
 footprint_align_pads	refusal_needs_operands	needs_operands_reason	gui	none	routing
 footprint_align_pads	headless_missing_operand	needs `document`	core	none	routing
@@ -888,16 +898,16 @@ measure_gerber	bridge	GerberViewer(Measure(Toggled))	gui	tool state	handler
 measure_gerber	operand_handler	run_operands: active-tab gate unless a document is named	gui	tool state	handler
 measure_gerber	in_window_rewrite	document_window	gui	window	routing
 measure_gerber	headless_without_operands	run_operands	gui	tool state	handler
-mirror_x	bridge	Edit(MirrorSelectedY)	split	active document,window,selection,tool state,in-progress edit	handler
+mirror_x	translator	Edit(MirrorSelectedY)	gui	active document,window,selection,tool state,in-progress edit	handler
+mirror_x	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,selection,tool state,in-progress edit,origin	handler
 mirror_x	in_window_rewrite	document_window	gui	window	routing
-mirror_x	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
-mirror_x	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
-mirror_x	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-mirror_y	bridge	Edit(MirrorSelectedX)	split	active document,window,selection,tool state,in-progress edit	handler
+mirror_x	refusal_needs	Turn	gui	active document,window,selection,tool state,in-progress edit	routing
+mirror_x	disabled_still_runs_refusal	explains_refusal_in	gui	active document,window,selection,tool state,in-progress edit	handler
+mirror_y	translator	Edit(MirrorSelectedX)	gui	active document,window,selection,tool state,in-progress edit	handler
+mirror_y	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,selection,tool state,in-progress edit,origin	handler
 mirror_y	in_window_rewrite	document_window	gui	window	routing
-mirror_y	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
-mirror_y	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
-mirror_y	split_core_command	the core command after the router	core	active document,selection,tool state	declared
+mirror_y	refusal_needs	Turn	gui	active document,window,selection,tool state,in-progress edit	routing
+mirror_y	disabled_still_runs_refusal	explains_refusal_in	gui	active document,window,selection,tool state,in-progress edit	handler
 move_board_origin	operand_handler	run_operands: named document	core	origin	handler
 move_board_origin	refusal_needs	Pcb	core	active document,window	routing
 move_board_origin	refusal_needs_operands	needs_operands_reason	gui	none	routing
@@ -919,7 +929,8 @@ move_tab_to_other_pane	in_window_rewrite	document_window	gui	window	routing
 move_tab_to_other_pane	refusal_needs	Tiled	gui	window	routing
 move_tab_to_other_pane	headless_refusal	headless_refusal	gui	none	routing
 move_tab_to_other_pane	agent_window_layout	run_agent_window_layout	gui	active document,window,origin	handler
-move_to_front	active_bar	MoveToFront	core	active document,window,selection	handler
+move_to_front	translator	ActiveBar(Action(MoveToFront))	gui	active document,window,selection	handler
+move_to_front	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 move_to_front	in_window_rewrite	document_window	gui	window	routing
 navigate_up_hierarchy	bridge	Menu(AscendToParentSheet)	gui	active document	gate
 navigate_up_hierarchy	in_window_rewrite	document_window	gui	window	routing
@@ -1485,7 +1496,7 @@ prev_layer	bridge	Pcb(View(ActiveLayerStepped { forward: false }))	gui	active do
 prev_layer	in_window_rewrite	board_view_in_window|document_window	gui	window	routing
 prev_layer	refusal_needs	Pcb	gui	active document	routing
 prev_layer	headless_refusal	headless_refusal	gui	none	routing
-preview_edits	operand_handler	run_operands: named document	core	active document,window,tool state,origin	handler
+preview_edits	operand_handler	run_operands: named document	core	active document,window,selection,tool state,in-progress edit,origin	handler
 preview_edits	refusal_needs_operands	needs_operands_reason	gui	none	routing
 preview_edits	headless_missing_operand	needs `document`	core	none	routing
 previous_document_tab	bridge	Menu(PreviousDocumentTab)	gui	window	handler
@@ -1780,26 +1791,26 @@ restore_workspace_snapshot	headless_refusal	headless_refusal	gui	none	routing
 revert	operand_handler	run_operands: named document	core	active document,window,in-progress edit,origin	handler
 revert	refusal_needs_operands	needs_operands_reason	gui	none	routing
 revert	headless_missing_operand	needs `document`	core	none	routing
-rotate_clockwise	bridge	Edit(RotateSelectedClockwise)	split	active document,window,selection,tool state,in-progress edit	handler
+rotate_clockwise	translator	Edit(RotateSelectedClockwise)	gui	active document,window,selection,tool state,in-progress edit	handler
+rotate_clockwise	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,selection,tool state,in-progress edit,origin	handler
 rotate_clockwise	in_window_rewrite	document_window	gui	window	routing
-rotate_clockwise	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
-rotate_clockwise	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
-rotate_clockwise	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-rotate_counterclockwise	bridge	Edit(RotateSelectedCounterclockwise)	split	active document,window,selection,tool state,in-progress edit	handler
+rotate_clockwise	refusal_needs	Turn	gui	active document,window,selection,tool state,in-progress edit	routing
+rotate_clockwise	disabled_still_runs_refusal	explains_refusal_in	gui	active document,window,selection,tool state,in-progress edit	handler
+rotate_counterclockwise	translator	Edit(RotateSelectedCounterclockwise)	gui	active document,window,selection,tool state,in-progress edit	handler
+rotate_counterclockwise	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,selection,tool state,in-progress edit,origin	handler
 rotate_counterclockwise	in_window_rewrite	document_window	gui	window	routing
-rotate_counterclockwise	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
-rotate_counterclockwise	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
-rotate_counterclockwise	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-rotate_selection	active_bar	RotateSelection	split	active document,window,selection,tool state,in-progress edit	handler
+rotate_counterclockwise	refusal_needs	Turn	gui	active document,window,selection,tool state,in-progress edit	routing
+rotate_counterclockwise	disabled_still_runs_refusal	explains_refusal_in	gui	active document,window,selection,tool state,in-progress edit	handler
+rotate_selection	translator	ActiveBar(Action(RotateSelection))	gui	active document,window,selection,tool state,in-progress edit	handler
+rotate_selection	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,selection,tool state,in-progress edit,origin	handler
 rotate_selection	in_window_rewrite	document_window	gui	window	routing
-rotate_selection	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
-rotate_selection	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
-rotate_selection	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-rotate_selection_cw	active_bar	RotateSelectionCW	split	active document,window,selection,tool state,in-progress edit	handler
+rotate_selection	refusal_needs	Turn	gui	active document,window,selection,tool state,in-progress edit	routing
+rotate_selection	disabled_still_runs_refusal	explains_refusal_in	gui	active document,window,selection,tool state,in-progress edit	handler
+rotate_selection_cw	translator	ActiveBar(Action(RotateSelectionCW))	gui	active document,window,selection,tool state,in-progress edit	handler
+rotate_selection_cw	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,selection,tool state,in-progress edit,origin	handler
 rotate_selection_cw	in_window_rewrite	document_window	gui	window	routing
-rotate_selection_cw	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
-rotate_selection_cw	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
-rotate_selection_cw	split_core_command	the core command after the router	core	active document,selection,tool state	declared
+rotate_selection_cw	refusal_needs	Turn	gui	active document,window,selection,tool state,in-progress edit	routing
+rotate_selection_cw	disabled_still_runs_refusal	explains_refusal_in	gui	active document,window,selection,tool state,in-progress edit	handler
 route_options	operand_handler	run_operands: named document	gui	tool state,pre-placement form,origin	handler
 route_options	refusal_needs_operands	needs_operands_reason	gui	none	routing
 route_options	headless_missing_operand	needs `document`	gui	none	routing
@@ -1932,7 +1943,8 @@ send_drawings_to_back	translator	Edit(ArrangeDrawings(ToBack))	gui	active docume
 send_drawings_to_back	operand_handler	run_operands: named document	core	origin	handler
 send_drawings_to_back	in_window_rewrite	document_window	gui	window	routing
 send_drawings_to_back	refusal_needs	DrawingSelection	gui	active document,window,selection	routing
-send_to_back	active_bar	SendToBack	core	active document,window,selection	handler
+send_to_back	translator	ActiveBar(Action(SendToBack))	gui	active document,window,selection	handler
+send_to_back	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 send_to_back	in_window_rewrite	document_window	gui	window	routing
 send_to_back_of	active_bar	SendToBackOf	gui	window,selection	handler
 send_to_back_of	in_window_rewrite	document_window	gui	window	routing

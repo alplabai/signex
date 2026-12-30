@@ -453,12 +453,18 @@ fn a_board_command_refuses_whole() {
 /// taken as one on the document in view.
 #[test]
 fn a_call_names_its_document_and_its_objects_or_gives_no_operand() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, a, b) = two_sheets(dir.path());
+    let before = (parts(&app, &a), parts(&app, &b), undo_len(&app, &b));
     let ids = format!("ids={}", id(PART));
+    let document = format!("document={}", a.display());
     let commands = (ON_A_SHEET.iter().map(|(command, _)| *command)).chain(["flip_selection"]);
     for name in commands {
         let command = AppCommandId::new(name).expect("a catalog id");
-        assert!(CommandArgs::parse_operands(&command, &[]).is_ok(), "{name}");
-        for (given, left_out) in [(ids.as_str(), "document"), ("document=a.snxsch", "ids")] {
+        let none = CommandArgs::parse_operands(&command, &[]).expect("no operand");
+        // Past its operands it is not run on the document in view either.
+        refusal(app.run_operands(&command, &none).0);
+        for (given, left_out) in [(&ids, "document"), (&document, "ids")] {
             let refused = CommandArgs::parse_operands(&command, &[given]);
             let missing = crate::app::command::OperandError::Missing {
                 command: name.to_string(),
@@ -467,6 +473,8 @@ fn a_call_names_its_document_and_its_objects_or_gives_no_operand() {
             assert_eq!(refused.err(), Some(missing), "{name}");
         }
     }
+    let after = (parts(&app, &a), parts(&app, &b), undo_len(&app, &b));
+    assert_eq!(after, before);
 }
 
 /// An object drawn in no order is passed over and the answer names it.

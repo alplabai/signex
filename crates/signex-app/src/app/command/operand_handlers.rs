@@ -581,13 +581,14 @@ pub(super) fn handled_ids() -> impl Iterator<Item = &'static str> {
         .chain(shell)
 }
 
-/// Does `command` always name its document (a required `document` operand)?
+/// Does every run of `command` from operands name its document: by a required
+/// `document`, or because a call that gives any operand must give it
+/// (`names_its_objects_or_none`)?
 /// A placement takes an optional one and keeps the active tab's gate without it.
 pub(crate) fn names_its_document(command: &AppCommandId) -> bool {
     crate::command::catalog::metadata_for(command).is_some_and(|meta| {
-        meta.operands
-            .iter()
-            .any(|op| op.name == "document" && op.required)
+        crate::command::catalog::names_its_objects_or_none(meta.id)
+            || (meta.operands.iter()).any(|op| op.name == "document" && op.required)
     })
 }
 
