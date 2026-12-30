@@ -16,7 +16,7 @@
 //! command answers when the check lands (`agent::owed_copper`).
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use iced::Task;
@@ -27,12 +27,16 @@ use signex_drc_dsl::hermetic::{CheckedReport, check_report_after};
 use signex_types::check::CheckReport;
 use signex_types::pcb::PcbBoard;
 
+use super::core_route::run_board;
 use super::drc_coverage;
-use super::operand_handlers::refused;
-use super::{CommandOutcome, Ran};
+use super::{CommandArgs, CommandOutcome, Ran};
 use crate::app::agent::{AgentMsg, CheckedEdit};
 use crate::app::core::checks::edit_checks::CheckedBoard;
 use crate::app::state::DrawnBoard;
+use crate::app::state::commands::board_route::operands::tool_refusal;
+pub(crate) use crate::app::state::commands::board_then_check::{CheckFailure, CheckedAnswer};
+use crate::app::state::commands::board_then_check::{CheckStart, CopperCheck};
+use crate::app::state::commands::{BoardThenCheckPlan, PlanRefusal};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -46,30 +50,6 @@ thread_local! {
 #[cfg(test)]
 pub(super) fn report_runs() -> usize {
     REPORT_RUNS.with(std::cell::Cell::get)
-}
-
-/// Why an edit's check did not run (#4141): `code`, what a client reads in
-/// `drc_coverage`, and the reason in words. Never a failed edit.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct CheckFailure {
-    pub(crate) code: &'static str,
-    pub(crate) why: String,
-}
-
-impl CheckFailure {
-    /// A dry run's commands would not apply, so it has no board to check.
-    pub(crate) const PREVIEW_NOT_APPLIED: &'static str = "preview_not_applied";
-    /// The board's design rules did not compile.
-    pub(crate) const RULES_NOT_COMPILED: &'static str = "rules_not_compiled";
-    /// The check ran and failed, or its worker did not finish.
-    pub(crate) const CHECK_FAILED: &'static str = "check_failed";
-
-    pub(crate) fn new(code: &'static str, why: impl Into<String>) -> Self {
-        Self {
-            code,
-            why: why.into(),
-        }
-    }
 }
 
 /// What a landed check says: what it found and covered, or why it did
@@ -120,7 +100,7 @@ fn checked(
     Ok(Arc::new(check))
 }
 
-/// What [`CopperCheck::run`] finds with no earlier check to reuse.
+/// What [`CheckJob::run`] finds with no earlier check to reuse.
 #[cfg(test)]
 pub(super) fn findings_on(
     path: &Path,
@@ -129,10 +109,15 @@ pub(super) fn findings_on(
     after: &PcbBoard,
     copper: &BTreeSet<String>,
 ) -> CheckResult {
-    let (rules, before) = (rules.clone(), before.cloned());
-    CopperCheck::new(path, rules, before, after, copper.clone())
-        .run()
-        .found
+    let check = CopperCheck {
+        path: path.to_path_buf(),
+        rules: rules.clone(),
+        before: before.cloned(),
+        after: after.clone(),
+        copper: copper.clone(),
+        dry_run: false,
+    };
+    CheckJob::of(check).run().found
 }
 
 /// The findings on `copper` of the check `after`, with the check `before`
@@ -157,41 +142,9 @@ pub(super) fn edit_findings_of(
     }
 }
 
-/// The board a command's DRC checks: `board`, the board after it, or for a
-/// dry run its `preview`, the board it would leave (or why not).
-pub(super) fn checked_board<'a>(
-    board: &'a PcbBoard,
-    preview: Option<&'a Result<PcbBoard, String>>,
-) -> Result<&'a PcbBoard, CheckFailure> {
-    match preview {
-        Some(preview) => (preview.as_ref())
-            .map_err(|why| CheckFailure::new(CheckFailure::PREVIEW_NOT_APPLIED, why.clone())),
-        None => Ok(board),
-    }
-}
-
-/// The design rules of the board at `path`, or why they did not compile.
-pub(super) fn board_rules(
-    app: &Signex,
-    path: &Path,
-    board: &PcbBoard,
-) -> Result<DrcRules, CheckFailure> {
-    (app.board_design_rules(path, board))
-        .map(|(rules, _)| rules)
-        .map_err(|why| CheckFailure::new(CheckFailure::RULES_NOT_COMPILED, why))
-}
-
-/// What an answer's check reads, owned, for the worker: the board at
-/// `path` after the edit, the board before it when the edit moved copper the
-/// board had, the compiled rules and the ids of the edit's copper.
-pub(crate) struct CopperCheck {
-    path: PathBuf,
-    rules: DrcRules,
-    before: Option<PcbBoard>,
-    after: PcbBoard,
-    copper: BTreeSet<String>,
-    /// `after` is a dry run's preview: no edit starts from it.
-    dry_run: bool,
+/// A check on its worker, and what it can start from.
+struct CheckJob {
+    check: CopperCheck,
     /// The checks kept of this board when the check started.
     earlier: Vec<Arc<CheckedBoard>>,
     /// The board in view then and the one in view before it, each with its
@@ -199,7 +152,7 @@ pub(crate) struct CopperCheck {
     drawn: Vec<DrawnBoard>,
 }
 
-/// What a [`CopperCheck`] found, and the checks it leaves for the next edit,
+/// What a [`CheckJob`] found, and the checks it leaves for the next edit,
 /// newest first.
 struct Landed {
     found: CheckResult,
@@ -215,29 +168,14 @@ impl Landed {
     }
 }
 
-impl CopperCheck {
-    pub(super) fn new(
-        path: &Path,
-        rules: DrcRules,
-        before: Option<PcbBoard>,
-        after: &PcbBoard,
-        copper: BTreeSet<String>,
-    ) -> Self {
+impl CheckJob {
+    /// `check` with nothing to start from.
+    fn of(check: CopperCheck) -> Self {
         Self {
-            path: path.to_path_buf(),
-            rules,
-            before,
-            after: after.clone(),
-            copper,
-            dry_run: false,
+            check,
             earlier: Vec::new(),
             drawn: Vec::new(),
         }
-    }
-
-    /// This check, of a dry run's preview when `dry_run`.
-    pub(super) fn of_dry_run(self, dry_run: bool) -> Self {
-        Self { dry_run, ..self }
     }
 
     /// The findings of the board after the edit that name its copper; with
@@ -246,16 +184,20 @@ impl CopperCheck {
     /// board before is checked first, so the check of the board after can
     /// start from it (#4139).
     fn run(self) -> Landed {
-        let drawn = &self.drawn;
-        let check = |board, earlier: &[_]| checked(&self.path, &self.rules, board, earlier, drawn);
-        let mut earlier = self.earlier;
-        let before = self.before.map(|board| check(board, &earlier));
+        let Self {
+            check: asked,
+            mut earlier,
+            drawn,
+        } = self;
+        let check =
+            |board, earlier: &[_]| checked(&asked.path, &asked.rules, board, earlier, &drawn);
+        let before = asked.before.map(|board| check(board, &earlier));
         if crate::io_ports::cores::reuse_checks()
             && let Some(Ok(before)) = &before
         {
             earlier.insert(0, Arc::clone(before));
         }
-        let after = match check(self.after, &earlier) {
+        let after = match check(asked.after, &earlier) {
             Ok(after) => after,
             Err(failure) => return Landed::failed(failure),
         };
@@ -266,9 +208,9 @@ impl CopperCheck {
         let found = Ok(edit_findings_of(
             after.report(),
             report_before,
-            &self.copper,
+            &asked.copper,
         ));
-        let after = (!self.dry_run).then_some(after);
+        let after = (!asked.dry_run).then_some(after);
         Landed {
             found,
             checks: (after.into_iter())
@@ -276,16 +218,6 @@ impl CopperCheck {
                 .collect(),
         }
     }
-}
-
-/// What a landed check adds to the answer that waited for it.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum CheckedAnswer {
-    /// A route or a via: `drc` and `drc_summary`.
-    Route,
-    /// A footprint move: a WARN line per new short on the copper it dragged,
-    /// these ids.
-    Drag(BTreeSet<String>),
 }
 
 /// A check that landed: the ticket its command waits on, and what it
@@ -298,29 +230,58 @@ pub struct CopperChecked {
     pub(crate) checks: Vec<Arc<CheckedBoard>>,
 }
 
-/// The catalog id `id` of the command whose answer waits for a check, or
-/// why it is no id; asked before the edit lands.
-pub(super) fn checked_command(id: &str) -> Result<AppCommandId, Ran> {
-    AppCommandId::new(id).map_err(refused)
+/// Run `plan` for `command` from `args`: the edit as one undo step, then the
+/// check of its copper, when the plan finds one to run. The command waits for
+/// it; one that cannot run is said in the answer now.
+pub(super) fn run_board_then_check(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    plan: BoardThenCheckPlan,
+) -> Result<Ran, PlanRefusal> {
+    let BoardThenCheckPlan { edit, tool, check } = plan;
+    let board = edit.board.clone();
+    let mut answer = run_board(app, edit).map_err(|refusal| match (tool, refusal) {
+        (Some(tool), PlanRefusal::Named(why)) => PlanRefusal::Named(tool_refusal(tool, why)),
+        (_, refusal) => refusal,
+    })?;
+    let start = (app.document_state).copper_check(&board, *check, &mut answer);
+    Ok(match start {
+        CheckStart::Nothing => (CommandOutcome::Answered(answer), Task::none()),
+        CheckStart::Run(check, shape) => {
+            let edit = CheckedEdit {
+                command,
+                args,
+                board: &board,
+                answer,
+                shape,
+            };
+            start_check(app, edit, *check)
+        }
+        CheckStart::CannotRun(failure, shape) => {
+            answer_landed_check(&mut answer, &shape, &Err(failure));
+            (CommandOutcome::Answered(answer), Task::none())
+        }
+    })
 }
 
 /// Start `check` off the UI thread for `edit`, which landed: its command
 /// waits on the ticket and is answered when the check lands.
-pub(super) fn start_check(app: &mut Signex, edit: CheckedEdit<'_>, check: CopperCheck) -> Ran {
-    let check = if crate::io_ports::cores::reuse_checks() {
+fn start_check(app: &mut Signex, edit: CheckedEdit<'_>, check: CopperCheck) -> Ran {
+    let job = if crate::io_ports::cores::reuse_checks() {
         let view = &app.interaction_state.pcb_ratsnest;
-        CopperCheck {
+        CheckJob {
             earlier: app.document_state.edit_checks.of(&check.path),
             drawn: (view.drawn().into_iter())
                 .chain(view.drawn_before())
                 .collect(),
-            ..check
+            check,
         }
     } else {
-        check
+        CheckJob::of(check)
     };
     let ticket = app.owe_copper_check(edit);
-    let task = check_task(ticket, move || check.run());
+    let task = check_task(ticket, move || job.run());
     (CommandOutcome::Deferred { ticket }, task)
 }
 
@@ -350,24 +311,6 @@ pub(super) fn panicking_check(ticket: u64, reason: &'static str) -> Task<Message
         workers.run(4, &|at| assert!(at != 3, "{reason}"));
         unreachable!("a job panicked")
     })
-}
-
-/// A route command's answer once its edit landed: its `check` started, or,
-/// for a check that cannot run, the answer now with the reason.
-pub(super) fn answer_route(
-    app: &mut Signex,
-    mut edit: CheckedEdit<'_>,
-    check: Result<CopperCheck, CheckFailure>,
-) -> Ran {
-    match check {
-        Ok(check) => start_check(app, edit, check),
-        Err(failure) => {
-            let found = Err(failure);
-            answer_drc(&mut edit.answer, &found);
-            drc_coverage::warn_route(&found);
-            (CommandOutcome::Answered(edit.answer), Task::none())
-        }
-    }
 }
 
 /// `answer` with what the check that landed `found`, on the board the edit
@@ -437,3 +380,35 @@ fn summary(count: usize) -> String {
         n => format!("DRC: {n} new findings on the new copper, listed in `drc`"),
     }
 }
+
+#[cfg(test)]
+#[path = "board_route_loop_operand_tests.rs"]
+mod loop_operand_tests;
+
+#[cfg(test)]
+#[path = "route_drc_answer_tests.rs"]
+mod drc_answer_tests;
+
+#[cfg(test)]
+#[path = "route_joined_pads_tests.rs"]
+mod joined_pads_tests;
+
+#[cfg(test)]
+#[path = "route_corner_tests.rs"]
+mod corner_tests;
+
+#[cfg(test)]
+#[path = "route_drc_coverage_tests.rs"]
+mod drc_coverage_tests;
+
+#[cfg(test)]
+#[path = "edit_check_reuse_tests.rs"]
+mod edit_check_reuse_tests;
+
+#[cfg(test)]
+#[path = "route_drc_golden.rs"]
+mod drc_golden_tests;
+
+#[cfg(test)]
+#[path = "board_then_check_tests.rs"]
+mod board_then_check_tests;

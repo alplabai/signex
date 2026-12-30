@@ -17,13 +17,11 @@ use signex_engine::StepOrigin;
 use super::agent_edits as agent;
 use super::board_graphic_operands as graphic;
 use super::board_operands as board;
-use super::board_route_operands as route;
 use super::board_view_operands as board_view;
 use super::core_route::{NOT_RUN, run_route};
 use super::document_operands as doc;
 use super::file_operands as file;
 use super::footprint_assign_operands as fp_assign;
-use super::footprint_place_operands as fp_place;
 use super::footprint_sketch_operands as fp_sketch;
 use super::hierarchy_operands as hierarchy;
 use super::library_dialog_operands as lib_dialog;
@@ -222,8 +220,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         crate::app::fab_outputs::fabrication_outputs,
     ),
     ("add_board_graphic", graphic::add_board_graphic),
-    // #2936, #2937: board footprints by id, and footprint assignment.
-    ("set_footprint_position", fp_place::set_footprint_position),
+    // #2937: footprint assignment.
     ("assign_footprint", fp_assign::assign_footprint),
     ("change_footprint", fp_assign::change_footprint),
     // #3720: the sketch drag on a named Point or Line.
@@ -249,13 +246,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("fix_drc", board::fix_drc),
     // #4123: Run DRC on the named board.
     ("run_drc", board::run_drc),
-    // #2470: the routing tools and the via, net by net on a named board.
-    ("place_board_via", route::place_board_via),
-    ("place_board_track", route::place_board_track),
-    ("place_board_route", route::place_board_route),
-    ("place_board_diff_pair", route::place_board_diff_pair),
-    ("place_board_quick_route", route::place_board_quick_route),
-    ("place_board_multi_route", route::place_board_multi_route),
     // #2457, #2941, #2935: rooms on the board `document` names.
     ("create_rooms_from_sheets", rooms::create_rooms_by_operands),
     (

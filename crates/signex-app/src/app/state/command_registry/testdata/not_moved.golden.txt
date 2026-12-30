@@ -129,7 +129,6 @@ paste
 paste_special
 place_board_arc
 place_board_component
-place_board_diff_pair
 place_board_dimension
 place_board_dimension_angular
 place_board_dimension_baseline
@@ -140,15 +139,10 @@ place_board_dimension_horizontal
 place_board_dimension_leader
 place_board_dimension_radial
 place_board_dimension_vertical
-place_board_multi_route
 place_board_pad
-place_board_quick_route
 place_board_reuse_block
-place_board_route
 place_board_slice_pour
 place_board_string
-place_board_track
-place_board_via
 place_bus_entry
 place_component
 place_design_block
@@ -231,7 +225,6 @@ send_to_back
 send_to_back_of
 set_board_origin
 set_diff_pair_width
-set_footprint_position
 set_job_gerber_apertures
 set_job_gerber_format
 set_job_gerber_layers

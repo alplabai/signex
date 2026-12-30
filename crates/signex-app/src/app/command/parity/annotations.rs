@@ -121,8 +121,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     ),
     // The routing tools from their operands (#2470): the rules the route
     // keeps come from `board_design_rules` -> `drc_setup`; none reads the
-    // person's tool form, corner rule or route mode (handlers/pcb_tool/
-    // route_order.rs). A via reads nothing past its operands and the board.
+    // person's tool form, corner rule or route mode (state/commands/
+    // board_route). A via reads nothing past its operands and the board.
     (
         &[
             "place_board_track",
