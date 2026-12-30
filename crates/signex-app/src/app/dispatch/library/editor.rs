@@ -643,8 +643,12 @@ fn handle_footprint_primitive_edit(
         // The tool reads the symbol pins once, as it starts: off loaded
         // library state, else by a read on a worker (#3286).
         let pins = if starts_renumber {
-            let documents = &app.document_state;
-            let asker = LibraryAsker::new(&documents.admission, &documents.projects, asked_by);
+            // Field by field: `editor` borrows the document state too.
+            let asker = LibraryAsker::new(
+                &app.document_state.admission,
+                &app.document_state.projects,
+                asked_by,
+            );
             crate::library::renumber_pins::fill_session(editor, &mut app.library, &asker)
         } else {
             Task::none()
