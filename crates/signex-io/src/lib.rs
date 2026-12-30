@@ -17,6 +17,10 @@ mod personal_store;
 pub mod personal_store_conformance;
 mod picked_file_reader;
 mod project_lease;
+mod recovery_names;
+mod recovery_store;
+#[cfg(feature = "test-support")]
+pub mod recovery_store_conformance;
 mod reply;
 mod scope;
 mod store_key;
@@ -57,6 +61,12 @@ pub use picked_file_reader::PickedFileReader;
 pub use project_lease::{
     ChannelAccess, ChannelToken, LeaseFence, OpenProjects, ProjectClaim, ProjectHold,
     ProjectHolder, ProjectLease, RunningApp,
+};
+pub use recovery_names::{RECOVERY_EXTENSION, RecoveryName, RecoveryNames};
+pub use recovery_store::{
+    ClosedCopy, CompareWith, CopyMove, CopyState, DifferingCopy, FinishedMoves, FolderMoves,
+    MAX_OWED_MOVES_PER_PASS, OwedMove, OwedMoveNames, RecordedMove, RecoveryNote, RecoveryNoted,
+    RecoveryRefusal, RecoveryStore, SweptTempFiles, TempFileKept,
 };
 pub use reply::{Lost, Reply, Unsupported, answer_inline};
 pub use scope::{ActorId, BindEpoch, Confine, ConfineError, EffectScope, OriginClass};
