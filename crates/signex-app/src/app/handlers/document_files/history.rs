@@ -975,7 +975,7 @@ fn log_cancelled_restore_finished(
 
 /// What a restore reads back for `kind`; `None` for a Project tab, whose
 /// `.snxprj` is never restored from History.
-fn restore_kind_of(kind: &crate::app::TabKind) -> Option<RestoreKind> {
+pub(crate) fn restore_kind_of(kind: &crate::app::TabKind) -> Option<RestoreKind> {
     match kind {
         crate::app::TabKind::Schematic => Some(RestoreKind::Schematic),
         crate::app::TabKind::Pcb => Some(RestoreKind::Pcb),
