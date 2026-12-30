@@ -87,6 +87,11 @@ pub enum RecoveryRefusal {
         copy: String,
         why: String,
     },
+    /// The copy is there and the volume does not say when it was written.
+    AgeUnreadable {
+        copy: String,
+        why: String,
+    },
     /// The copy could not be compared; it stays.
     DocumentUnreadable {
         document: StoreKey,
@@ -186,6 +191,15 @@ impl EffectScope {
         }
     }
 
+    /// Whether the scope is told of a record that cannot be read, which
+    /// nobody knows the documents of: one over the whole store, or one that
+    /// writes every document below a folder ([`documents_below`]).
+    pub fn hears_of_unreadable_records(&self) -> bool {
+        let mut writes = self.confine().write().iter();
+        self.reaches_whole_store().is_ok()
+            || writes.any(|root| root.names().len() == 0 && root.root_bytes().ends_with(b"/"))
+    }
+
     /// Whether the request may be about every copy and record there is.
     pub fn reaches_whole_store(&self) -> Result<(), RecoveryRefusal> {
         match self.copy_reach() {
@@ -228,6 +242,13 @@ pub enum RecoveryNote {
     RecordUnreadable { record: String, why: String },
     /// The record of a finished move could not be removed.
     RecordNotCleared { record: String, why: String },
+    /// The move onto `to` was made and the old name `copy` could not go: the
+    /// content is under both.
+    LeftWithTwoNames {
+        copy: String,
+        to: String,
+        why: String,
+    },
     /// `to` is not where `from` moved to: the record is gone, the copy stays.
     MoveDropped { from: StoreKey, to: StoreKey },
     /// The copy still waits for its move; the record stays.
@@ -425,8 +446,10 @@ pub trait RecoveryStore: Send + Sync {
     );
 
     /// The recorded moves into a document the scope reads, or every one for a
-    /// scope that reaches the whole store. Only that one gets a note of a
-    /// record that cannot be read, since nobody knows whose it is.
+    /// scope that reaches the whole store. That one, and a scope that writes
+    /// the documents of a folder, get a note of each record that cannot be
+    /// read ([`EffectScope::hears_of_unreadable_records`]); it names the
+    /// record alone.
     fn owed_moves(&self, scope: &EffectScope, reply: Reply<RecoveryNoted<Vec<OwedMove>>>);
 
     /// Finish the given moves, at most [`MAX_OWED_MOVES_PER_PASS`], and with
@@ -478,8 +501,9 @@ pub trait RecoveryStore: Send + Sync {
     /// Before a folder is renamed: record the move of each closed document's
     /// copy. The scope writes every name of the closed documents. A copy an
     /// earlier move still owes one of them is used only while its record on
-    /// disk says so, and one owed to a document outside the scope keeps its
-    /// record.
+    /// disk says so. The new record replaces that of an earlier move, also of
+    /// one to a document outside the scope: the copy goes with the document
+    /// it is filed under now.
     fn record_folder_moves(
         &self,
         scope: &EffectScope,
@@ -488,8 +512,10 @@ pub trait RecoveryStore: Send + Sync {
     );
 
     /// The folder was not renamed: take the records back, and restore the
-    /// ones they replaced. The scope writes where each led and leads; one
-    /// that changed since it was recorded stays.
+    /// ones they replaced. The scope writes where each leads. It writes where
+    /// each led before too, or this store replaced that very record itself: a
+    /// caller's word alone owes no copy to a document outside its scope. A
+    /// record that changed since stays.
     fn take_back_folder_moves(
         &self,
         scope: &EffectScope,

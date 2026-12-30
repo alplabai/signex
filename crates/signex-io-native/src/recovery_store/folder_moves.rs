@@ -1,6 +1,8 @@
 //! The copies of a renamed folder's closed documents: their moves are recorded
 //! before the folder goes, made once it went, and taken back when it did not.
 
+use std::collections::HashMap;
+
 use signex_io::{
     ClosedCopy, EffectScope, FolderMoves, OwedMoveNames, RecordedMove, RecoveryNames, RecoveryNote,
     RecoveryRefusal, StoreKey,
@@ -10,11 +12,16 @@ use super::Work;
 use super::case_rule::document_path;
 use super::records::{key_of, record_name};
 
+/// The last folder move the store recorded under each record's name, so that
+/// what it replaced can come back: a record may have led outside the scope,
+/// and the caller's word for that is not enough.
+pub(super) type Replaced = HashMap<String, RecordedMove>;
+
 impl Work<'_> {
     pub(super) fn record_folder_moves(
         &mut self,
-        scope: &EffectScope,
         moves: &FolderMoves,
+        replaced: &mut Replaced,
     ) -> Vec<RecordedMove> {
         let mut recorded = Vec::new();
         for closed in &moves.copies {
@@ -22,19 +29,18 @@ impl Work<'_> {
                 continue;
             };
             let previous = self.owed_to(from);
-            // Owed to a document outside the scope: that move's.
-            if (previous.as_ref()).is_some_and(|to| !self.writes(scope, to)) {
+            let to = closed.to.document();
+            if let Err(refusal) = self.record(from, to) {
+                self.notes.push(RecoveryNote::WentOnWithout(refusal));
                 continue;
             }
-            let to = closed.to.document();
-            match self.record(from, to) {
-                Ok(()) => recorded.push(RecordedMove {
-                    from: from.clone(),
-                    to: to.clone(),
-                    previous,
-                }),
-                Err(refusal) => self.notes.push(RecoveryNote::WentOnWithout(refusal)),
-            }
+            let owed = RecordedMove {
+                from: from.clone(),
+                to: to.clone(),
+                previous,
+            };
+            replaced.insert(record_name(&self.case.current(from)), owed.clone());
+            recorded.push(owed);
         }
         recorded
     }
@@ -53,14 +59,20 @@ impl Work<'_> {
         &mut self,
         scope: &EffectScope,
         recorded: &[RecordedMove],
+        replaced: &mut Replaced,
     ) -> Result<(), RecoveryRefusal> {
-        let mut ends =
-            (recorded.iter()).flat_map(|owed| [&owed.to].into_iter().chain(&owed.previous));
-        if let Some(outside) = ends.find(|document| !self.writes(scope, document)) {
-            return Err(RecoveryRefusal::NotPermitted {
-                document: outside.clone(),
-            });
+        let record_of = |owed: &RecordedMove| record_name(&self.case.current(&owed.from));
+        for owed in recorded {
+            let is_own = replaced.get(&record_of(owed)) == Some(owed);
+            let previous = owed.previous.as_ref().filter(|_| !is_own);
+            let mut ends = [&owed.to].into_iter().chain(previous);
+            if let Some(outside) = ends.find(|document| !self.writes(scope, document)) {
+                return Err(RecoveryRefusal::NotPermitted {
+                    document: outside.clone(),
+                });
+            }
         }
+        replaced.retain(|_, own| !recorded.contains(own));
         for owed in recorded {
             self.take_back(&owed.from, &owed.to, owed.previous.as_ref());
         }

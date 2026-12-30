@@ -452,17 +452,29 @@ fn a_name_that_cannot_be_replaced_is_refused_in_the_platforms_words() {
     });
 }
 
+/// The copy takes the place of a link at its name, one that leads nowhere
+/// too, and what the link led to stays as it was.
 #[cfg(unix)]
 #[test]
 fn no_link_at_a_copys_name_leads_a_write_elsewhere() {
-    let b = Bench::new(SENSITIVE, false);
-    let doc = b.doc("main.snxsch");
-    let other = b.doc("other.txt");
-    put(&other, b"not ours");
-    std::fs::create_dir_all(&b.rec).expect("the folder");
-    std::os::unix::fs::symlink(&other, b.current(&doc)).expect("a link");
-    assert!(b.write(&doc, b"edits").outcome.is_err());
-    assert_eq!(bytes_at(&other), b"not ours");
+    both_ways(SENSITIVE, |b| {
+        std::fs::create_dir_all(&b.rec).expect("the folder");
+        let (other, inside) = (b.doc("other.txt"), b.rec.join("inside.txt"));
+        put(&other, b"not ours");
+        put(&inside, b"not ours");
+        for target in [&other, &inside, &b.doc("nothing")] {
+            let doc = b.doc("main.snxsch");
+            std::os::unix::fs::symlink(target, b.current(&doc)).expect("a link");
+            assert_eq!(b.write(&doc, b"edits").outcome, Ok(()));
+            let copy = std::fs::symlink_metadata(b.current(&doc)).expect("the copy");
+            assert!(copy.is_file(), "a file of its own");
+            assert_eq!(bytes_at(&b.current(&doc)), b"edits");
+            std::fs::remove_file(b.current(&doc)).expect("the copy goes");
+        }
+        assert_eq!(bytes_at(&other), b"not ours");
+        assert_eq!(bytes_at(&inside), b"not ours");
+        assert!(!b.doc("nothing").exists());
+    });
 }
 
 #[test]

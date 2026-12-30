@@ -6,7 +6,7 @@ use signex_io::{ReadCopy, RecoveryNames, RecoveryNote, RecoveryRefusal, StoreKey
 
 use super::Work;
 use super::case_rule::{document_path, has_case_variant};
-use super::folder::Guard;
+use super::folder::{Guard, Why};
 
 /// What a copy is called that a newer one of the same document displaced:
 /// `.older`, `.older.1`, ... `.older.99`, the first that is free.
@@ -93,7 +93,8 @@ impl Work<'_> {
         document: &StoreKey,
         loser: Loser,
     ) -> Result<(), RecoveryRefusal> {
-        if self.folder.is_taken(current) {
+        // A dangling link there is no copy to weigh; the move refuses it.
+        if self.folder.metadata(current).is_ok() {
             if self.folder.is_same_file(old, current) {
                 return self.drop_second_name(old, current);
             }
@@ -112,13 +113,25 @@ impl Work<'_> {
                 };
             }
         }
-        self.folder
-            .move_new(old, current, Guard::Look)
+        self.move_new(old, current, Guard::Look)
             .map_err(|why| RecoveryRefusal::NotAdopted {
                 copy: old.to_string(),
                 to: current.to_string(),
                 why: why.text,
             })
+    }
+
+    /// [`Folder::move_new`](super::folder::Folder::move_new), with a note
+    /// when the old name could not go.
+    pub(super) fn move_new(&mut self, from: &str, to: &str, guard: Guard) -> Result<(), Why> {
+        if let Some(why) = self.folder.move_new(from, to, guard)? {
+            self.notes.push(RecoveryNote::LeftWithTwoNames {
+                copy: from.to_string(),
+                to: to.to_string(),
+                why: why.text,
+            });
+        }
+        Ok(())
     }
 
     /// Both names are one file: the content is kept under `current`.
@@ -151,7 +164,7 @@ impl Work<'_> {
         document: &StoreKey,
     ) -> Result<(), RecoveryRefusal> {
         for aside in aside_names(beside) {
-            match self.folder.move_new(older, &aside, Guard::Claim) {
+            match self.move_new(older, &aside, Guard::Claim) {
                 Ok(()) => {
                     self.notes.push(RecoveryNote::SetAside {
                         document: document.clone(),

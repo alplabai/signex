@@ -42,11 +42,15 @@ impl Work<'_> {
             copy: copy.clone(),
             why: why.text,
         };
-        let written = match self.folder.written(&copy) {
-            Ok(written) => written,
+        let metadata = match self.folder.metadata(&copy) {
+            Ok(metadata) => metadata,
             Err(why) if why.is_missing() => return Ok(CopyState::NoCopy),
             Err(why) => return Err(unreadable(why)),
         };
+        let written = (metadata.modified()).map_err(|error| RecoveryRefusal::AgeUnreadable {
+            copy: copy.clone(),
+            why: error.to_string(),
+        })?;
         let baseline = baseline(names, with)?;
         let bytes = self.folder.read(&copy).map_err(unreadable)?;
         if baseline.bytes.as_ref() == Some(&bytes) {

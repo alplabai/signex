@@ -38,6 +38,9 @@ struct Kept {
     copies: HashMap<String, KeptCopy>,
     /// The documents of each owed move, under the name of the copy to move.
     owed: BTreeMap<String, (StoreKey, StoreKey)>,
+    /// The last folder move recorded under each name, so that what it
+    /// replaced can come back.
+    replaced: HashMap<String, RecordedMove>,
     last_write: Option<SystemTime>,
 }
 
@@ -456,21 +459,15 @@ impl RecoveryStore for MemoryRecoveryStore {
                 let Some(from) = kept.find_copy(closed, &moves.owed, notes) else {
                     continue;
                 };
-                let previous = kept.owed.get(current(from)).map(|(_, to)| to.clone());
-                // Owed to a document outside the scope: that move's.
-                if previous
-                    .as_ref()
-                    .is_some_and(|to| scope.writes_copy_of(to).is_err())
-                {
-                    continue;
-                }
-                let to = closed.to.document();
-                kept.record(from, to);
-                recorded.push(RecordedMove {
+                let owed = RecordedMove {
                     from: from.clone(),
-                    to: to.clone(),
-                    previous,
-                });
+                    to: closed.to.document().clone(),
+                    previous: kept.owed.get(current(from)).map(|(_, to)| to.clone()),
+                };
+                kept.record(from, &owed.to);
+                kept.replaced
+                    .insert(current(from).to_string(), owed.clone());
+                recorded.push(owed);
             }
             Ok(recorded)
         });
@@ -483,9 +480,14 @@ impl RecoveryStore for MemoryRecoveryStore {
         reply: Reply<RecoveryNoted<()>>,
     ) {
         self.answer(reply, |kept, _| {
-            (recorded.iter())
-                .flat_map(|owed| [&owed.to].into_iter().chain(&owed.previous))
-                .try_for_each(|document| scope.writes_copy_of(document))?;
+            for owed in &recorded {
+                scope.writes_copy_of(&owed.to)?;
+                let is_own = kept.replaced.get(current(&owed.from)) == Some(owed);
+                if let Some(previous) = owed.previous.as_ref().filter(|_| !is_own) {
+                    scope.writes_copy_of(previous)?;
+                }
+            }
+            kept.replaced.retain(|_, own| !recorded.contains(own));
             for owed in &recorded {
                 let name = current(&owed.from);
                 let is_ours = |(from, to): &(StoreKey, StoreKey)| {

@@ -52,7 +52,7 @@ impl Work<'_> {
             return Ok(CopyMove::NothingToMove);
         }
         self.record_or_note(from, to.document());
-        let moved = match self.folder.move_new(&copy, &target, Guard::Look) {
+        let moved = match self.move_new(&copy, &target, Guard::Look) {
             Ok(()) => CopyMove::Landed,
             Err(why) if why.is_missing() => CopyMove::NothingToMove,
             Err(why) if why.is_taken() && self.folder.is_file(&target) => {
@@ -210,7 +210,7 @@ impl Work<'_> {
     }
 
     fn carry_one(&mut self, found: &Found, document: &StoreKey) -> Result<(), RecoveryRefusal> {
-        match (self.folder).move_new(&found.copy, &found.to, Guard::Look) {
+        match self.move_new(&found.copy, &found.to, Guard::Look) {
             Ok(()) => Ok(()),
             Err(why) if why.is_taken() && self.folder.is_file(&found.to) => {
                 self.adopt_one(&found.to, &found.copy, document, Loser::SetAside)

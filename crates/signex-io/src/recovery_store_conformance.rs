@@ -37,7 +37,8 @@ pub fn recovery_store_keeps_its_contract<G: RecoveryGround>(ground: impl Fn() ->
     only_a_scope_over_the_store_lists_every_move(&ground());
     a_scope_that_only_reads_changes_no_copy(&ground());
     a_record_that_changed_since_is_not_taken_back(&ground());
-    a_copy_owed_outside_the_scope_keeps_its_record(&ground());
+    a_copy_owed_outside_the_scope_is_recorded_and_taken_back(&ground());
+    an_earlier_move_the_store_did_not_replace_is_refused(&ground());
     an_earlier_move_no_record_holds_is_not_believed(&ground());
     a_copy_moves_to_the_new_name(&ground());
     of_two_copies_the_newest_wins_and_the_other_is_kept(&ground(), true);
@@ -401,17 +402,46 @@ fn a_record_that_changed_since_is_not_taken_back(ground: &impl RecoveryGround) {
     assert_eq!(owed_pairs(ground), [(a, c)]);
 }
 
-fn a_copy_owed_outside_the_scope_keeps_its_record(ground: &impl RecoveryGround) {
+/// The scope of a folder rename does not name where an earlier move of the
+/// copy leads. The new move is recorded all the same, and the store brings
+/// back the record it replaced, once.
+fn a_copy_owed_outside_the_scope_is_recorded_and_taken_back(ground: &impl RecoveryGround) {
     let ends = owed_copy(ground);
+    let [a, b] = &ends;
     let c = ground.document("c.snxsch");
-    let moves = FolderMoves {
-        copies: vec![closed(&ends[0], &c)],
-        owed: Vec::new(),
+    let scope = scope_of(&[a, &c]);
+    let record = || {
+        let moves = FolderMoves {
+            copies: vec![closed(a, &c)],
+            owed: Vec::new(),
+        };
+        done(|reply| (ground.store()).record_folder_moves(&scope, moves, reply))
     };
-    let scope = scope_of(&[&ends[0], &c]);
-    let recorded = done(|reply| (ground.store()).record_folder_moves(&scope, moves, reply));
-    assert!(recorded.is_empty(), "{recorded:?}");
+
+    let recorded = record();
+    assert_eq!(owed_pairs(ground), [(a.clone(), c.clone())]);
+    take_back(ground, &scope, recorded.clone());
     still_owed(ground, &ends);
+
+    let again = |recorded| {
+        ask(|reply| (ground.store()).take_back_folder_moves(&scope, recorded, reply)).outcome
+    };
+    assert_eq!(again(recorded), outside(b), "it was taken back already");
+    still_owed(ground, &ends);
+}
+
+/// What the store recorded vouches for no other earlier move.
+fn an_earlier_move_the_store_did_not_replace_is_refused(ground: &impl RecoveryGround) {
+    let [a, b, c] = ["a.snxsch", "b.snxsch", "c.snxsch"].map(|name| ground.document(name));
+    write(ground, names_of(&a), b"edits");
+    let mut changed = owe(ground, &a, &b);
+    for recorded in &mut changed {
+        recorded.previous = Some(c.clone());
+    }
+    let scope = scope_of(&[&a, &b]);
+    let taken = ask(|reply| (ground.store()).take_back_folder_moves(&scope, changed, reply));
+    assert_eq!(taken.outcome, outside(&c));
+    assert_eq!(owed_pairs(ground), [(a.clone(), b.clone())]);
 }
 
 fn an_earlier_move_no_record_holds_is_not_believed(ground: &impl RecoveryGround) {

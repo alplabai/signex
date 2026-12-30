@@ -167,6 +167,53 @@ fn a_failed_move_keeps_the_copy_and_its_record() {
     });
 }
 
+/// A link at either name of a move is moved or set aside itself; what it
+/// leads to outside the folder stays as it was.
+#[cfg(unix)]
+#[test]
+fn a_move_onto_or_from_a_link_handles_the_link_alone() {
+    use std::os::unix::fs::symlink;
+    both_ways(SENSITIVE, |b| {
+        let (old, new) = (b.doc("a.snxsch"), b.doc("b.snxsch"));
+        let (from, to) = (b.current(&old), b.current(&new));
+        let other = b.doc("other.txt");
+        put_aged(&other, b"not ours", 60);
+        put(&from, b"edits");
+        symlink(&other, &to).expect("a link at the new name");
+
+        let moved = move_copy(&b, &old, &new).outcome;
+        assert_eq!(moved, Ok(CopyMove::TakenResolved));
+        assert_eq!(bytes_at(&to), b"edits");
+        let aside = suffixed(&to, ".older");
+        assert_eq!(std::fs::read_link(&aside).expect("the link"), other);
+
+        std::fs::remove_file(&to).expect("the copy goes");
+        symlink(&other, &from).expect("a link at the old name");
+        assert_eq!(move_copy(&b, &old, &new).outcome, Ok(CopyMove::Landed));
+        assert_eq!(std::fs::read_link(&to).expect("the link"), other);
+        assert!(std::fs::symlink_metadata(&from).is_err());
+        assert_eq!(bytes_at(&other), b"not ours");
+        assert!(owed(&b.store).is_empty());
+    });
+}
+
+/// A link that leads nowhere is no copy: the move fails and the copy stays.
+#[cfg(unix)]
+#[test]
+fn a_dangling_link_at_the_new_name_keeps_the_copy() {
+    both_ways(SENSITIVE, |b| {
+        let (old, new) = (b.doc("a.snxsch"), b.doc("b.snxsch"));
+        put(&b.current(&old), b"edits");
+        std::os::unix::fs::symlink(b.doc("nothing"), b.current(&new)).expect("a link");
+        assert!(matches!(
+            move_copy(&b, &old, &new).outcome,
+            Err(RecoveryRefusal::NotMoved { .. })
+        ));
+        assert_eq!(bytes_at(&b.current(&old)), b"edits");
+        assert_eq!(owed(&b.store), [(old, new)]);
+    });
+}
+
 /// One of two files whose names differ only in case; `None` on a volume that
 /// cannot hold both.
 fn one_of_twins(b: &Bench) -> Option<PathBuf> {
@@ -277,13 +324,24 @@ fn a_move_into_another_spelling_is_seen_only_where_the_volume_ignores_case() {
     }
 }
 
+/// Nobody knows whose it is: a check of one document is not told, the start
+/// of the app and a folder rename are.
 #[test]
-fn a_record_that_cannot_be_read_is_told_only_to_a_scope_over_the_store() {
+fn a_record_that_cannot_be_read_is_not_told_to_a_scope_of_one_document() {
     both_ways(SENSITIVE, |b| {
         put(&b.rec.join("a.snxsch-00.recovery.move"), b"not a record");
-        let listed = answer(|reply| b.store.owed_moves(&all_of(&b), reply));
-        assert_eq!((listed.outcome, listed.notes), (Ok(Vec::new()), Vec::new()));
-        assert_eq!(owed_moves(&b.store).notes.len(), 1);
+        let document = root_key(&b.doc("a.snxsch"));
+        let check = reading_scope_of(&document).reaching_copies(CopyReach::TidiesRead);
+        for (scope, told) in [
+            (check, 0),
+            (scope_of(&[&document]), 0),
+            (all_of(&b), 1),
+            (whole_store(), 1),
+        ] {
+            let listed = answer(|reply| b.store.owed_moves(&scope, reply));
+            assert_eq!(listed.outcome, Ok(Vec::new()));
+            assert_eq!(listed.notes.len(), told, "{scope:?}");
+        }
     });
 }
 

@@ -22,7 +22,7 @@ mod records;
 
 use std::hash::{BuildHasher as _, Hasher as _, RandomState};
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use signex_io::{
@@ -35,6 +35,7 @@ use signex_io_platform_fs::{ConfineKind, Root};
 use crate::scoped_fs::ScopedFs;
 use case_rule::CaseRule;
 use folder::{Folder, Why};
+use folder_moves::Replaced;
 
 /// The folder, asked for by the first request.
 type Dir = LazyLock<Option<PathBuf>, Box<dyn FnOnce() -> Option<PathBuf> + Send>>;
@@ -51,6 +52,7 @@ pub struct NativeRecoveryStore {
     by_path: bool,
     /// Where a pass over too many owed moves starts.
     seed: fn() -> u64,
+    replaced: Mutex<Replaced>,
 }
 
 impl NativeRecoveryStore {
@@ -73,7 +75,12 @@ impl NativeRecoveryStore {
             },
             by_path: false,
             seed: random_seed,
+            replaced: Mutex::default(),
         }
+    }
+
+    fn replaced(&self) -> MutexGuard<'_, Replaced> {
+        self.replaced.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     #[cfg(test)]
@@ -316,7 +323,7 @@ impl RecoveryStore for NativeRecoveryStore {
     ) {
         self.answer(false, reply, unusable, |work| {
             moves.writable_in(scope)?;
-            Ok(work.record_folder_moves(scope, &moves))
+            Ok(work.record_folder_moves(&moves, &mut self.replaced()))
         });
     }
 
@@ -327,7 +334,7 @@ impl RecoveryStore for NativeRecoveryStore {
         reply: Reply<RecoveryNoted<()>>,
     ) {
         self.answer(false, reply, unusable, |work| {
-            work.take_back_folder_moves(scope, &recorded)
+            work.take_back_folder_moves(scope, &recorded, &mut self.replaced())
         });
     }
 

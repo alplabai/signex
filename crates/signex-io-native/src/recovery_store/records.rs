@@ -174,8 +174,7 @@ impl Work<'_> {
     }
 
     /// The recorded moves into a document `scope` reads, or every one for a
-    /// scope over the whole store, in the order of their names. Only that
-    /// one is told of a record that cannot be read.
+    /// scope over the whole store, in the order of their names.
     pub(super) fn owed_moves(
         &mut self,
         scope: &EffectScope,
@@ -191,7 +190,9 @@ impl Work<'_> {
                         owed.push(OwedMove { record, from, to });
                     }
                 }
-                Err(why) if lists_all => self.note_unreadable(record, why),
+                Err(why) if scope.hears_of_unreadable_records() => {
+                    self.note_unreadable(record, why);
+                }
                 Ok(None) | Err(_) => {}
             }
         }
