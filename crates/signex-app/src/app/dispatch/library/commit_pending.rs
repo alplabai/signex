@@ -8,7 +8,7 @@
 use iced::Task;
 
 use crate::app::{Message, Signex};
-use crate::library::access::asker_of;
+use crate::library::access::{LibraryAccess, asker_of};
 use crate::library::messages::LibraryMessage;
 use crate::library::server_gate::ServerFeature;
 use crate::library::state::CommitNowReport;
@@ -45,13 +45,15 @@ fn handle_browser_commit_pending(
         crate::diagnostics::log_warning(format!("[library] commit refused: {why}"));
         return Task::none();
     }
-    let library = (app.library).access_to_write(&library_path, &asker_of(app), None);
-    let Some(library) = library else {
-        return Task::none();
-    };
     if app.library.begin_commit_pending(&library_path).is_none() {
         return Task::none();
     }
+    let library = match access_to_commit(app, &library_path) {
+        Ok(library) => library,
+        Err(why) => {
+            return app.handle_browser_commit_pending_done(&library_path, Err(format!("{why:#}")));
+        }
+    };
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
@@ -69,6 +71,18 @@ fn handle_browser_commit_pending(
             })
         },
     )
+}
+
+/// The way to the library at `library_path` for its commit: under the stamp
+/// of its project's folder inside an open project, as every save there.
+fn access_to_commit(app: &Signex, library_path: &std::path::Path) -> anyhow::Result<LibraryAccess> {
+    let stamp = app.admit_into_project_folder(library_path, &app.command_subject())?;
+    let docs = &app.document_state;
+    let claim =
+        (docs.project_owning(library_path)).map(|_| docs.document_saves.claim(library_path, stamp));
+    (app.library)
+        .access_to_write(library_path, &asker_of(app), claim.as_ref())
+        .ok_or_else(|| anyhow::anyhow!("the library is not open"))
 }
 
 fn handle_browser_commit_pending_done(

@@ -23,6 +23,8 @@ use crate::library::state::{
 use crate::library::writes::test_support::{run_task, run_write};
 use crate::persist::run_task::outputs;
 
+mod commit_now_tests;
+mod read_only_tests;
 mod rebind_pin_tests;
 mod save_admission_tests;
 
@@ -290,22 +292,23 @@ fn start_preview_save(f: &mut Fixture) -> Task<Message> {
     f.app.handle_save_row(&address)
 }
 
+const MUTATIONS: [(&str, Start); 11] = [
+    ("delete row", start_delete_row),
+    ("cell edit", start_cell_edit),
+    ("modal save", start_modal_save),
+    ("add table", start_add_table),
+    ("rename table", start_rename_table),
+    ("delete table", start_delete_table),
+    ("add row", start_add_row),
+    ("new component", start_new_component),
+    ("bind in the browser", start_browser_bind),
+    ("bind in the preview", start_preview_bind),
+    ("preview save", start_preview_save),
+];
+
 #[test]
 fn every_library_mutation_returns_a_task_and_leaves_the_disk_alone_until_it_runs() {
-    let mutations: [(&str, Start); 11] = [
-        ("delete row", start_delete_row),
-        ("cell edit", start_cell_edit),
-        ("modal save", start_modal_save),
-        ("add table", start_add_table),
-        ("rename table", start_rename_table),
-        ("delete table", start_delete_table),
-        ("add row", start_add_row),
-        ("new component", start_new_component),
-        ("bind in the browser", start_browser_bind),
-        ("bind in the preview", start_preview_bind),
-        ("preview save", start_preview_save),
-    ];
-    for (name, start) in mutations {
+    for (name, start) in MUTATIONS {
         let mut f = fixture();
         let before = f.on_disk();
         let task = start(&mut f);
