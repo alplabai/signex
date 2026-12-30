@@ -10,7 +10,11 @@
 //! (`signex_commands::catalog::window_only`).
 
 use super::operand_handlers::{OperandHandler, view_rotate};
-use super::{board_view_operands as board_view, layer_strip_operands as strip};
+use super::{
+    board_view_operands as board_view, layer_strip_operands as strip,
+    selection_filter_operands as filter,
+};
+use crate::app::gerber_viewer as gerber;
 
 /// Each id with the handler of its operands; `None` when it takes none, so
 /// the window's own message (`bridge.rs`) runs it.
@@ -44,5 +48,31 @@ pub(super) const SHELL_COMMANDS: &[(&str, Option<OperandHandler>)] = &[
     (
         "set_dock_panel",
         Some(crate::app::handlers::dock::panel_command::set_dock_panel),
+    ),
+    // #2417: the schematic selection filter.
+    ("set_selection_filters", Some(filter::set_selection_filters)),
+    (
+        "apply_selection_filter_preset",
+        Some(filter::apply_selection_filter_preset),
+    ),
+    // #2896, mockup row 193: the Gerber Viewer, each answered with what it
+    // shows. The files are read, never written.
+    ("open_gerber_viewer", Some(gerber::open_gerber_viewer)),
+    ("select_gerber_object", Some(gerber::select_gerber_object)),
+    ("flip_gerber_view", Some(gerber::flip_gerber_view)),
+    (
+        "show_gerber_drills_on_top",
+        Some(gerber::show_gerber_drills_on_top),
+    ),
+    ("highlight_gerber_net", Some(gerber::highlight_gerber_net)),
+    ("show_gerber_open_menu", Some(gerber::show_gerber_open_menu)),
+    ("measure_gerber", Some(gerber::measure_gerber)),
+    (
+        "compare_gerber_with_board",
+        Some(gerber::compare_gerber_with_board),
+    ),
+    (
+        "view_output_job_run",
+        Some(crate::app::output_job::view_output_job_run),
     ),
 ];

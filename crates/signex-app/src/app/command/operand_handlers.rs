@@ -38,7 +38,6 @@ use super::placement_extras_operands as extras;
 use super::repair_reset_operands as repair_reset;
 use super::reuse_operands as snippet;
 use super::rich_note_operands as rich_note;
-use super::selection_filter_operands as filter;
 use super::sheet_sync_operands as sheet_sync;
 use super::shell_commands::SHELL_COMMANDS;
 use super::smart_paste_operands as smart_paste;
@@ -47,7 +46,6 @@ use super::{CommandArgs, CommandOutcome, enablement};
 use crate::app::block_diagram as diagram;
 use crate::app::board_output as output;
 use crate::app::board_reuse as reuse;
-use crate::app::gerber_viewer as gerber;
 use crate::app::handlers::menu::export::pdf_operands as sheet_pdf;
 use crate::app::handlers::pcb_component::part_swap_operands as swap;
 use crate::app::handlers::pcb_tune as tune;
@@ -86,27 +84,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("save_document_as", doc::save_as),
     ("close_active_document", doc::close),
     ("open_document", file::open),
-    // #2896: the Gerber Viewer, empty or on the package `path` names.
-    (
-        "open_gerber_viewer",
-        crate::app::gerber_viewer::open_gerber_viewer,
-    ),
-    // Mockup row 193: the viewer's states, each answered with what it shows.
-    ("select_gerber_object", gerber::select_gerber_object),
-    ("flip_gerber_view", gerber::flip_gerber_view),
-    (
-        "show_gerber_drills_on_top",
-        gerber::show_gerber_drills_on_top,
-    ),
-    ("highlight_gerber_net", gerber::highlight_gerber_net),
-    ("show_gerber_open_menu", gerber::show_gerber_open_menu),
-    // #3310: Measure on the viewer's board.
-    ("measure_gerber", gerber::measure_gerber),
-    // Mockup row 193d: Compare with board, answered with the compare's state.
-    (
-        "compare_gerber_with_board",
-        gerber::compare_gerber_with_board,
-    ),
     ("new_document", file::new_project),
     (
         "new_pcb_document",
@@ -246,10 +223,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         crate::app::output_job::set_job_gerber_apertures,
     ),
     ("stop_output_job", crate::app::output_job::stop_output_job),
-    (
-        "view_output_job_run",
-        crate::app::output_job::view_output_job_run,
-    ),
     // #2796: a block diagram's saved file as SVG or PDF.
     (
         "export_block_diagram",
@@ -292,11 +265,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("copy_project_path", start_rows::copy_project_path),
     ("remove_recent_project", start_rows::remove_recent_project),
     ("locate_project", start_rows::locate_project),
-    ("set_selection_filters", filter::set_selection_filters),
-    (
-        "apply_selection_filter_preset",
-        filter::apply_selection_filter_preset,
-    ),
     ("show_drc_violation", board::show_drc_violation),
     // #2939: each part's height and where it came from.
     ("query_part_heights", part_heights::query_part_heights),

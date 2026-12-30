@@ -16,7 +16,6 @@ apply_board_schematic_differences
 apply_edits
 apply_library_updates
 apply_rich_note_edit
-apply_selection_filter_preset
 assign_footprint
 attach_notebook_file
 back_annotate_schematics
@@ -41,7 +40,6 @@ check_requirements
 clear_net_color
 close_active_document
 close_all_documents
-compare_gerber_with_board
 compare_variants
 compile_project
 compile_rich_note
@@ -80,7 +78,6 @@ filter_drc_results
 find_and_replace
 fix_drc
 fix_drc_violation
-flip_gerber_view
 flip_selected_x
 flip_selected_y
 flip_selection
@@ -91,7 +88,6 @@ force_annotate_all_schematics
 generate_block_diagram
 generate_design_notebook
 highlight_board_net
-highlight_gerber_net
 import_dxf
 import_dxf_outline
 import_graphics
@@ -110,7 +106,6 @@ list_snippets
 list_templates
 locate_project
 mark_notebook_attachment_valid
-measure_gerber
 mirror_x
 mirror_y
 move_to_front
@@ -134,7 +129,6 @@ notebook_timeline
 notebook_timing_svg
 number_schematic_sheets
 open_document
-open_gerber_viewer
 open_output_job
 open_rich_note_link
 paste
@@ -243,7 +237,6 @@ save_snippet
 search_parts
 select_all
 select_board_net
-select_gerber_object
 send_to_back
 send_to_back_of
 set_board_origin
@@ -264,12 +257,9 @@ set_object_position
 set_object_rotation
 set_object_text
 set_part_text
-set_selection_filters
 set_sheet_variable
 set_symbol_parameter
 show_drc_violation
-show_gerber_drills_on_top
-show_gerber_open_menu
 show_image_in_folder
 show_project_in_folder
 smart_paste
@@ -287,5 +277,4 @@ unfill_selected
 unselect_all
 update_pcb_from_schematic
 variant_bom
-view_output_job_run
 wrap_rich_note_selection
