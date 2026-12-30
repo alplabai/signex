@@ -739,6 +739,38 @@ mod tests {
         }
     }
 
+    /// Nor does a write that ends under the old name of a renamed document.
+    #[test]
+    fn a_write_that_lands_after_a_rename_starts_no_retry_of_a_move_that_failed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let [sheet, new_sheet, project, new_project] =
+            ["a.snxsch", "b.snxsch", "a.snxprj", "b.snxprj"].map(|name| tmp.path().join(name));
+        let stamp = DocStamp::of_bytes(b"unsaved");
+        let (mut app, _boot) = Signex::new();
+        let autosave = &mut app.document_state.autosave;
+        autosave.set_dir(Some(tmp.path().join("recovery")));
+        autosave.begin(&sheet);
+        autosave.finish(&sheet, stamp, true);
+        autosave.rekey(&sheet, &new_sheet);
+        let (mut running, _) = autosave.take_moves();
+        assert!(autosave.move_failed(running.remove(0)).is_none());
+        autosave.begin(&project);
+        autosave.rekey(&project, &new_project);
+
+        let _task = autosave_written(
+            &mut app,
+            AutosaveDone {
+                path: project,
+                stamp,
+                result: Ok(()),
+            },
+        );
+
+        let (retry, _) = app.document_state.autosave.take_moves();
+        let retried: Vec<_> = retry.iter().map(|owed| &owed.old).collect();
+        assert_eq!(retried, [&sheet], "still owed");
+    }
+
     /// A failing move whose document was renamed back to the copy's key is
     /// dropped, and the completion clears its journal entry: the next start
     /// must not move the copy away from the document it belongs to.
