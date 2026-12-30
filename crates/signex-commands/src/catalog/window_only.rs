@@ -165,6 +165,7 @@ const NOTEBOOK: &[&str] = &["open_design_notebook", "toggle_notebook_badges"];
 const PCB_SYNC: &[&str] = &["assign_footprints", "compare_board_with_schematic"];
 
 const PLACEMENT: &[&str] = &[
+    "place_board_pad",
     "place_note",
     "place_reuse_block",
     "place_symbol",
