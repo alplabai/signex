@@ -97,6 +97,10 @@ impl OpenDocumentKind for NotebookKind {
         save_sheet_and_project(app, path, None, asked_by)
     }
 
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.overwrite_notebook_at(path)
+    }
+
     /// None: a notebook has no [`DocumentKey`](crate::app::document::DocumentKey),
     /// so no window's Undo steps it.
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
@@ -244,6 +248,11 @@ impl OpenDocumentKind for DesignReportKind {
         };
         let save = ReportTabMsg::SavePressed { project_id };
         Ok(Task::done(save.into()))
+    }
+
+    /// None: a report's own save raises no such card.
+    fn begin_overwrite(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     /// None: a report is generated, not edited.

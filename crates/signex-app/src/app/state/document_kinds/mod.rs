@@ -1,15 +1,16 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
 //! "Stage C", slice 6). Settle, save, close, discard, recovery copies,
 //! re-key, undo, `revert`, the extensions a kind claims, which tabs a reload,
-//! the folder probe, the History panel and a restore act on, and the parser
-//! of a file read back ask [`document_kinds`]; for these a new kind is one
-//! line in [`KINDS`] and one [`OpenDocumentKind`]. It still needs its
-//! `TabKind` and `DocumentKey` arms, and an arm at each boundary not moved
-//! yet (status, saved, open and others). Of a reload and a restore these are
-//! not moved: the `RestoreKind` and `RestoreJobDocument` variants
-//! (`restore_job.rs`); the route a restore writes by (`restore_store.rs`);
-//! and the arm that installs what was read (`install_reload_outcome`,
-//! `history.rs`). Extensions cannot add a kind yet: [`KINDS`] is fixed.
+//! the folder probe, the History panel and a restore act on, the parser of a
+//! file read back, the route a restore writes by, and Overwrite of a file
+//! changed on disk ask [`document_kinds`]; for these a new kind is one line
+//! in [`KINDS`] and one [`OpenDocumentKind`]. It still needs its `TabKind`
+//! and `DocumentKey` arms, and an arm at each boundary not moved yet
+//! (status, saved, open and others). Of a reload and a restore these are not
+//! moved: the `RestoreKind` and `RestoreJobDocument` variants
+//! (`restore_job.rs`), and the arm that installs what was read
+//! (`install_reload_outcome`, `history.rs`). Extensions cannot add a kind
+//! yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
 //! its own file. The hooks that start IO still take the whole app and answer
@@ -115,6 +116,11 @@ pub(crate) trait OpenDocumentKind: Sync {
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>>;
+
+    /// Overwrite on the File Changed on Disk card: save the document over
+    /// the file at `path`, and say why when the save cannot begin. `None`
+    /// for a file this kind does not take. At most one kind takes a path.
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>>;
 
     /// The Undo and Redo of this kind; `None` for a kind no Undo steps.
     fn step_history(&self) -> Option<&'static dyn StepHistory>;
@@ -253,12 +259,17 @@ pub(crate) fn document_kind_shown(tab: &TabKind) -> Option<&'static dyn OpenDocu
     document_kinds().into_iter().find(|kind| kind.shows(tab))
 }
 
-/// The kinds that claim the extension of `path`, in any letter case.
+/// Does `kind` claim the extension of `path`, in any letter case?
+fn claims(kind: &dyn OpenDocumentKind, path: &Path) -> bool {
+    let mut claimed = kind.file_extensions().iter();
+    claimed.any(|extension| has_extension(path, extension))
+}
+
+/// The kinds that claim the extension of `path`.
 pub(crate) fn kinds_claiming(path: &Path) -> impl Iterator<Item = &'static dyn OpenDocumentKind> {
-    document_kinds().into_iter().filter(move |kind| {
-        let mut claimed = kind.file_extensions().iter();
-        claimed.any(|extension| has_extension(path, extension))
-    })
+    document_kinds()
+        .into_iter()
+        .filter(move |kind| claims(*kind, path))
 }
 
 /// The reader of the kind that claims `path`; `None` when no kind claims it,

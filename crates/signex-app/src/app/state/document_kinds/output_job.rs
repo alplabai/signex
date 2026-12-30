@@ -84,6 +84,10 @@ impl OpenDocumentKind for OutputJobKind {
         app.begin_output_job_save(path, asked_by, None)
     }
 
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.overwrite_output_job_at(path)
+    }
+
     /// None: an Export Job keeps no undo steps.
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
         None
