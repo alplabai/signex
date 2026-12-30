@@ -162,10 +162,11 @@ fn a_blanket_look_prints_its_colour_solid_line_and_mixed_fill() {
     assert!(fills.is_empty());
 }
 
-/// How many pixels of a blue line, placed behind the circuit by default,
-/// show on the page inside a blanket filled in `fill`.
+/// How many pixels of a line, placed behind the circuit by default, show
+/// on the page inside a blanket filled in `fill`. A line prints in the
+/// palette's drawing ink, not its own colour, so the count looks for that.
 fn line_pixels_in_a_blanket(fill: Option<signex_types::theme::Color>) -> usize {
-    use signex_types::schematic::{SchDrawing, StrokeColor};
+    use signex_types::schematic::SchDrawing;
 
     let mut directive = blanket(None);
     directive.set_region_fill(fill);
@@ -177,12 +178,7 @@ fn line_pixels_in_a_blanket(fill: Option<signex_types::theme::Color>) -> usize {
         start: Point::new(30.0, 30.0),
         end: Point::new(50.0, 30.0),
         width: 0.5,
-        stroke_color: Some(StrokeColor {
-            r: 0,
-            g: 0,
-            b: 255,
-            a: 255,
-        }),
+        stroke_color: None,
         locked: false,
     });
     let opts = PdfOptions::default();
@@ -194,8 +190,10 @@ fn line_pixels_in_a_blanket(fill: Option<signex_types::theme::Color>) -> usize {
     let rgba = page.rasterize_rgba(w as u32, h as u32).expect("a raster");
     let columns = xform.x(31.0) as usize..xform.x(49.0) as usize;
     let rows = xform.px_y(29.0) as usize..xform.px_y(31.0) as usize;
+    let ink = opts.palette.symbol_stroke;
+    let ink = [ink.0, ink.1, ink.2].map(|c| (c * 255.0).round() as i16);
     rows.flat_map(|y| columns.clone().map(move |x| (y * w + x) * 4))
-        .filter(|&at| u16::from(rgba[at + 2]) > u16::from(rgba[at]) + 60)
+        .filter(|&at| (0..3).all(|c| (i16::from(rgba[at + c]) - ink[c]).abs() <= 8))
         .count()
 }
 

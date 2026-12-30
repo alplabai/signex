@@ -49,7 +49,7 @@ set_job_gerber_format	design	Set the number format of an Export Job's Gerber out
 set_job_gerber_zeros	design	Set which zeros an Export Job's Gerber output leaves out	-	General	-	-	Always	-	path:path,name:text,zeros:text	save
 set_job_gerber_layers	design	Set the layers an Export Job's Gerber output writes	-	General	-	-	Always	-	path:path,name:text,layers:text	save
 set_job_gerber_apertures	design	Set how an Export Job's Gerber output defines its apertures	-	General	-	-	Always	-	path:path,name:text,apertures:text	save
-set_job_gerber_legend_clip	design	Set whether an Export Job's Gerber output clips its legend at mask openings	-	General	-	-	Always	-	path:path,name:text,clip:bool	save
+set_job_gerber_legend_clip	design	Set whether an Export Job's Gerber output clips its legend at mask openings	-	General	-	-	Always	-	path:path,name:text,clip:bool,clearance:text?	save
 export_block_diagram	reports	Export a block diagram as an SVG or PDF file	-	General	-	-	Always	-	document:document,path:path,kind:text?,monochrome:bool?,title_block:bool?,pages:text?,paper:text?,orientation:text?,variant:text?	export
 project_settings	design	Read the settings of the project	-	General	-	-	Always	-	document:document	read
 project_move_sheet	design	Move a sheet in the page order of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,sheet:text,direction:text	edit
