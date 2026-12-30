@@ -455,7 +455,11 @@ fn a_board_command_refuses_whole() {
 fn a_call_names_its_document_and_its_objects_or_gives_no_operand() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, a, b) = two_sheets(dir.path());
-    let before = (parts(&app, &a), parts(&app, &b), undo_len(&app, &b));
+    let held = |app: &Signex| {
+        let sheet = |path| serde_json::to_string(sheet_at(app, path)).unwrap();
+        (sheet(&a), sheet(&b))
+    };
+    let before = held(&app);
     let ids = format!("ids={}", id(PART));
     let document = format!("document={}", a.display());
     let commands = (ON_A_SHEET.iter().map(|(command, _)| *command)).chain(["flip_selection"]);
@@ -473,7 +477,7 @@ fn a_call_names_its_document_and_its_objects_or_gives_no_operand() {
             assert_eq!(refused.err(), Some(missing), "{name}");
         }
     }
-    let after = (parts(&app, &a), parts(&app, &b), undo_len(&app, &b));
+    let after = held(&app);
     assert_eq!(after, before);
 }
 
