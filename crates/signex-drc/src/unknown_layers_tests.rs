@@ -203,11 +203,12 @@ fn a_surface_pad_with_known_copper_stays_and_an_unplated_pad_is_listed() {
 fn a_footprint_on_an_unknown_layer_name_is_noted_as_checked_on_the_top() {
     let mut part = footprint(1, vec![pad(1, (0.0, 0.0), 1, PadType::Smd, "TopCopper")]);
     part.layer = "Bottom Copper".into();
-    let report = report_of(&board(
+    let b = board(
         vec![part],
         vec![track(2, (5.0, 0.0), (8.0, 0.0), 1, "Bottom Copper")],
         vec![],
-    ));
+    );
+    let report = report_of(&b);
 
     assert_eq!(
         report.unknown_layers,
@@ -215,6 +216,22 @@ fn a_footprint_on_an_unknown_layer_name_is_noted_as_checked_on_the_top() {
             listed(UnknownLayerKind::Track, id(2002), "Bottom Copper"),
             listed(UnknownLayerKind::Footprint, id(1001), "Bottom Copper"),
         ]
+    );
+    // `check_drc` reports it as a gap under its own code.
+    let check = super::findings::check_report(
+        &report,
+        &b,
+        &std::collections::BTreeMap::new(),
+        "/p/board.snxpcb",
+        Vec::new(),
+        serde_json::Map::new(),
+        &*signex_i18n::I18n::en_us(),
+    );
+    let gap = (check.gaps.iter()).find(|gap| gap.code == "drc-note-unknown-layer-footprint");
+    assert!(
+        gap.is_some_and(|gap| gap.message.contains("Bottom Copper")),
+        "{:?}",
+        check.gaps
     );
     assert!(!report.is_clean());
     let notes = en_us(&unknown_layer_notes(&report.unknown_layers));
