@@ -154,6 +154,36 @@ fn read_font_sheets(
     read
 }
 
+/// How many symbol body texts asking for `family` the open sheets among
+/// `paths` hold, each sheet counted once.
+fn open_body_texts<'a>(
+    app: &Signex,
+    paths: impl IntoIterator<Item = &'a Path>,
+    family: &str,
+) -> usize {
+    let paths: HashSet<&Path> = paths.into_iter().collect();
+    let engines = &app.document_state.engines;
+    (paths.into_iter())
+        .filter_map(|path| engines.get(path))
+        .map(|engine| body_texts_asking_for(engine.document(), family))
+        .sum()
+}
+
+/// Say how many symbol body texts keep the family, if any: they are
+/// changed in the library symbol, not by the Replace (#4401).
+fn log_kept_body_texts(app: &Signex, replace: &FontReplace, kept: usize) {
+    if kept == 0 {
+        return;
+    }
+    let line = t!(
+        &app.ui_state.i18n,
+        ids::PROJECT_FONTS_BODY_TEXTS_KEPT,
+        "family" => replace.family.as_str(),
+        "count" => kept
+    );
+    crate::diagnostics::log_info(line.into_string());
+}
+
 impl Signex {
     /// Replace with another font...: every text of the project of the sheet
     /// at `document` that asks for `family` asks for `with` instead, as one
@@ -184,7 +214,7 @@ impl Signex {
             self.log_font_sheet_not_open(document);
             return Task::none();
         }
-        let kept = self.open_body_texts([document], family);
+        let kept = open_body_texts(self, [document], family);
         let edits = BTreeMap::from([(document.to_path_buf(), ())]);
         self.write_font_replace(&replace, edits, &HashMap::new(), kept);
         Task::none()
@@ -357,23 +387,8 @@ impl Signex {
         }
         let open = (read.open.iter()).chain(std::iter::once(&replace.sheet));
         let open = open.map(PathBuf::as_path);
-        let kept = read.body_texts + self.open_body_texts(open, &replace.family);
+        let kept = read.body_texts + open_body_texts(self, open, &replace.family);
         self.write_font_replace(replace, edits, &read.loaded, kept);
-    }
-
-    /// How many symbol body texts asking for `family` the open sheets among
-    /// `paths` hold, each sheet counted once.
-    fn open_body_texts<'a>(
-        &self,
-        paths: impl IntoIterator<Item = &'a Path>,
-        family: &str,
-    ) -> usize {
-        let paths: HashSet<&Path> = paths.into_iter().collect();
-        let engines = &self.document_state.engines;
-        (paths.into_iter())
-            .filter_map(|path| engines.get(path))
-            .map(|engine| body_texts_asking_for(engine.document(), family))
-            .sum()
     }
 
     /// The first sheet of `edits` another open project also holds, with
@@ -431,26 +446,11 @@ impl Signex {
                     "sheets" => sheets
                 );
                 crate::diagnostics::log_info(line.into_string());
-                self.log_kept_body_texts(replace, kept);
+                log_kept_body_texts(self, replace, kept);
                 self.report_missing_fonts_for_active_document();
             }
             Err(refusal) => self.refuse_font_replace(replace, &ReplaceProblem::Refused(refusal)),
         }
-    }
-
-    /// Say how many symbol body texts keep the family, if any: they are
-    /// changed in the library symbol, not by the Replace (#4401).
-    fn log_kept_body_texts(&self, replace: &FontReplace, kept: usize) {
-        if kept == 0 {
-            return;
-        }
-        let line = t!(
-            &self.ui_state.i18n,
-            ids::PROJECT_FONTS_BODY_TEXTS_KEPT,
-            "family" => replace.family.as_str(),
-            "count" => kept
-        );
-        crate::diagnostics::log_info(line.into_string());
     }
 
     /// Say that no text asks for the family any more: on the sheet when it is
@@ -458,7 +458,7 @@ impl Signex {
     /// for it, say that instead.
     fn log_no_replace_texts(&self, replace: &FontReplace, kept: usize) {
         if kept > 0 {
-            self.log_kept_body_texts(replace, kept);
+            log_kept_body_texts(self, replace, kept);
             return;
         }
         if self
