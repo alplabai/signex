@@ -509,11 +509,84 @@ fn a_failed_folder_move_restores_the_entry_it_replaced() {
     );
 
     // The folder move fails: S is owed to Bar again.
-    super::project_rename_fs::unjournal_closed_copies(&m.recovery, &journalled);
+    super::project_rename_fs::unjournal_closed_copies(&m.recovery, &m.new_dir, &baz, &journalled);
     assert_eq!(
         crate::autosave::pending_move::owed(&m.recovery),
         vec![(s_doc, m.new_doc.clone())]
     );
+}
+
+/// The Messages lines of a rename of Foo to Bar: the records before it and
+/// the carry after it.
+fn lines_of_a_rename(m: &Moved) -> Vec<String> {
+    let _ = crate::diagnostics::init_logging();
+    // Before the move the sheet is still under Foo.
+    std::fs::create_dir_all(m.old_doc.parent().expect("sub")).expect("sub");
+    std::fs::rename(&m.new_doc, &m.old_doc).expect("sheet back under Foo");
+    let caught = crate::diagnostics::Capture::begin();
+    super::project_rename_fs::journal_closed_copies(
+        &m.recovery,
+        &m.old_dir,
+        &m.new_dir,
+        &Default::default(),
+        CaseFold::PRESERVE,
+    );
+    std::fs::rename(&m.old_doc, &m.new_doc).expect("the sheet moves");
+    carry(m, CaseFold::PRESERVE);
+    caught.finish().into_iter().map(|l| l.message).collect()
+}
+
+#[test]
+fn a_rename_says_once_that_the_recovery_folder_cannot_be_used() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let m = moved(root.path());
+    std::fs::write(&m.recovery, b"not a folder").expect("a file");
+    let why = std::fs::read_dir(&m.recovery).expect_err("no folder");
+    let line = format!(
+        "{why}: could not use recovery folder {}",
+        m.recovery.display()
+    );
+    assert_eq!(
+        lines_of_a_rename(&m),
+        [crate::diagnostics::compact_message(&line)]
+    );
+}
+
+/// Without a closed document there is no copy to ask the store about.
+#[test]
+fn a_rename_without_closed_documents_asks_nothing_of_the_recovery_folder() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let m = moved(root.path());
+    std::fs::write(&m.recovery, b"not a folder").expect("a file");
+    let _ = crate::diagnostics::init_logging();
+    let open = std::collections::HashSet::from([m.old_doc.clone()]);
+    let caught = crate::diagnostics::Capture::begin();
+    carry_closed_copies(
+        &m.recovery,
+        &m.old_dir,
+        &m.new_dir,
+        &open,
+        CaseFold::PRESERVE,
+    );
+    let lines: Vec<String> = caught.finish().into_iter().map(|l| l.message).collect();
+    assert!(lines.is_empty(), "{lines:?}");
+}
+
+/// Said before the folder moves and again after it.
+#[test]
+fn a_rename_names_a_move_record_that_cannot_be_read() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let m = moved(root.path());
+    let record = m.recovery.join("a.recovery.move");
+    std::fs::create_dir_all(&m.recovery).expect("the folder");
+    std::fs::write(&record, b"{").expect("a record");
+    let why = serde_json::from_slice::<serde_json::Value>(b"{").expect_err("cut short");
+    let line = crate::diagnostics::compact_message(&format!(
+        "The pending recovery copy move {} could not be read ({why}); it was left.",
+        record.display()
+    ));
+    assert_eq!(lines_of_a_rename(&m), [line.clone(), line]);
+    assert_eq!(std::fs::read(&record).expect("it stays"), b"{");
 }
 
 #[test]

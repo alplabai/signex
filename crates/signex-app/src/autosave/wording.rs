@@ -71,6 +71,9 @@ fn refusal_of_no_copy(dir: &Path, step: Step, refusal: &RecoveryRefusal) -> Stri
         R::CopyMissing { copy, why } | R::CopyUnreadable { copy, why } => {
             format!("{why}: could not read recovery copy {}", at(copy))
         }
+        R::AgeUnreadable { copy, why } => {
+            format!("{why}: could not read the age of {}", at(copy))
+        }
         R::DocumentUnreadable { document, why } => format!(
             "{why}: could not read {} to compare its recovery copy",
             shown(document)
@@ -181,6 +184,9 @@ fn note_of_a_move(dir: &Path, step: Step, note: &RecoveryNote) -> String {
             "{why}: could not clear the finished move entry {}",
             at(record)
         ),
+        N::LeftWithTwoNames { copy, to, why } => {
+            format!("{why}: {} now also exists as {}", at(copy), at(to))
+        }
         N::MoveDropped { from, to } => format!(
             "The pending move of the recovery copy of {} was dropped: {} is not where the \
              document moved to. The copy stays under its old name.",

@@ -252,15 +252,19 @@ impl RecoveryJob {
     }
 
     /// Before `folder` is renamed: record the move of each closed document's
-    /// copy. What could not be recorded is logged; the rename goes on.
+    /// copy. What could not be recorded is logged; the rename goes on. A
+    /// folder that cannot be used is left for the carry to say.
     pub(crate) fn record_folder_moves(
         &self,
         folder: RenamedFolder,
         copies: Vec<ClosedCopy>,
     ) -> Vec<RecordedMove> {
+        if copies.is_empty() {
+            return Vec::new();
+        }
         let moves = self.folder_moves(copies);
         let recorded = match self.ask(RecoveryRequest::RecordFolderMoves { folder, moves }) {
-            Ok(RecoveryOutcome::Recorded(noted)) => self.worded(Step::Copies, noted),
+            Ok(RecoveryOutcome::Recorded(noted)) => self.none_if_unusable(noted),
             Ok(_) => Err(unexpected()),
             Err(why) => Err(why),
         };
@@ -276,11 +280,16 @@ impl RecoveryJob {
         folder: RenamedFolder,
         recorded: Vec<RecordedMove>,
     ) {
-        self.done_or_logged(RecoveryRequest::TakeBackFolderMoves { folder, recorded });
+        if !recorded.is_empty() {
+            self.done_or_logged(RecoveryRequest::TakeBackFolderMoves { folder, recorded });
+        }
     }
 
     /// `folder` was renamed: move each closed document's copy.
     pub(crate) fn carry_folder_moves(&self, folder: RenamedFolder, copies: Vec<ClosedCopy>) {
+        if copies.is_empty() {
+            return;
+        }
         let moves = self.folder_moves(copies);
         self.done_or_logged(RecoveryRequest::CarryFolderMoves { folder, moves });
     }
@@ -295,18 +304,20 @@ impl RecoveryJob {
     /// Every recorded move the job may know of. A folder that cannot be
     /// listed gives none: the request that needs them meets it and says so.
     pub(crate) fn owed_moves(&self) -> Vec<OwedMove> {
-        let owed = self
-            .listed()
-            .and_then(|noted| match self.settled(Step::Copies, noted) {
-                Err(RecoveryRefusal::FolderUnusable { .. }) => Ok(Vec::new()),
-                other => {
-                    other.map_err(|refusal| wording::refusal(&self.dir, Step::Copies, &refusal))
-                }
-            });
+        let owed = self.listed().and_then(|noted| self.none_if_unusable(noted));
         owed.unwrap_or_else(|why| {
             log_warning(why);
             Vec::new()
         })
+    }
+
+    /// The value of `noted`, or none from a recovery folder that cannot be
+    /// used, where a later request of the job says so.
+    fn none_if_unusable<T: Default>(&self, noted: RecoveryNoted<T>) -> Result<T, String> {
+        match self.settled(Step::Copies, noted) {
+            Err(RecoveryRefusal::FolderUnusable { .. }) => Ok(T::default()),
+            other => other.map_err(|refusal| wording::refusal(&self.dir, Step::Copies, &refusal)),
+        }
     }
 
     fn listed(&self) -> Result<RecoveryNoted<Vec<OwedMove>>, String> {

@@ -60,7 +60,15 @@ pub(crate) const HOST_IGNORES_CASE: bool = cfg!(any(windows, target_os = "macos"
 /// still name another config root (`set_config_root_override`).
 pub(crate) fn persons_recovery_store() -> Box<dyn RecoveryStore> {
     let dir = crate::autosave::default_recovery_dir;
-    let probe = crate::app::probe_directory_case;
+    recovery_store_in(dir, crate::app::probe_directory_case)
+}
+
+/// The recovery store in the folder `dir` names, where `probe` says whether
+/// a volume ignores case and the host's usual rule stands in for it.
+fn recovery_store_in(
+    dir: impl FnOnce() -> Option<PathBuf> + Send + 'static,
+    probe: fn(&std::path::Path) -> Result<Option<bool>, String>,
+) -> Box<dyn RecoveryStore> {
     Box::new(NativeRecoveryStore::new(dir, HOST_IGNORES_CASE, probe))
 }
 
@@ -71,8 +79,7 @@ pub(crate) fn ports_keeping_copies_in(
     dir: PathBuf,
     probe: fn(&std::path::Path) -> Result<Option<bool>, String>,
 ) -> PortSet {
-    let store = NativeRecoveryStore::new(move || Some(dir), HOST_IGNORES_CASE, probe);
-    headless_ports().with_recovery_store(Box::new(store))
+    headless_ports().with_recovery_store(recovery_store_in(move || Some(dir), probe))
 }
 
 /// The store of the person's own records in their real data folder, for the

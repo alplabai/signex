@@ -164,12 +164,14 @@ mod in_folder {
         record_closed_moves(&job, old_dir, new_dir, open, fold)
     }
 
-    /// The store takes back by the records alone. The test's documents lie
-    /// beside its recovery folder, so the folder above covers them.
-    pub(crate) fn unjournal_closed_copies(recovery: &Path, journalled: &[RecordedMove]) {
-        let all = recovery.parent().expect("a folder above");
-        let job = RecoveryJob::carrying_in_folder(recovery, all, all, CaseFold::PRESERVE);
-        take_back_closed_moves(&job, all, all, journalled.to_vec());
+    pub(crate) fn unjournal_closed_copies(
+        recovery: &Path,
+        old_dir: &Path,
+        new_dir: &Path,
+        journalled: &[RecordedMove],
+    ) {
+        let job = RecoveryJob::carrying_in_folder(recovery, old_dir, new_dir, CaseFold::PRESERVE);
+        take_back_closed_moves(&job, old_dir, new_dir, journalled.to_vec());
     }
 }
 #[cfg(test)]

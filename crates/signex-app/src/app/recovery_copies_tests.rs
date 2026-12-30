@@ -97,6 +97,20 @@ fn a_copy_that_does_not_parse_is_named_by_the_file_it_was_read_from() {
     }
 }
 
+/// Where a volume does not say whether it ignores case, the copy is filed as
+/// on the volumes this host usually has.
+#[test]
+fn an_undecided_volume_is_taken_for_the_usual_one_of_the_host() {
+    let tmp = tempfile::tempdir().expect("a temp folder");
+    let (dir, sheet) = (tmp.path().join("recovery"), tmp.path().join("Main.snxsch"));
+    let job = RecoveryJob::in_folder_probed(&dir, &[&sheet], |_| Ok(None));
+    job.write(&sheet, b"edits".to_vec()).expect("kept");
+    let names = job.names(&sheet).expect("a document");
+    let usual = cfg!(any(windows, target_os = "macos"));
+    assert!(dir.join(&names.current(usual).name).is_file());
+    assert!(!dir.join(&names.current(!usual).name).exists());
+}
+
 /// A run confined to its project gets no job over the whole store, and each
 /// of its requests says why.
 #[test]

@@ -5,10 +5,13 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use signex_io::{RecoveryNote, RecoveryRefusal};
+
 use super::keys::{self, KeyForm};
 use super::pending_move::{self, MAX_ENTRIES_PER_PASS};
 use super::recovery::{STRANDED_TEMP_MIN_AGE, reconcile, sweep_stranded_temp_files};
 use super::sidecar::{self, sidecar_path};
+use super::wording::{self, Step};
 use crate::diagnostics::{Capture, compact_message};
 
 /// A recovery folder and two documents, under a path short enough that a
@@ -75,6 +78,32 @@ fn lines_of(work: impl FnOnce()) -> Vec<String> {
 
 fn assert_line(lines: &[String], expected: &str) {
     assert_eq!(lines, [compact_message(expected)]);
+}
+
+/// Neither can be brought about on every volume, so the texts alone.
+#[test]
+fn an_age_that_cannot_be_read_and_a_copy_with_two_names_say_which_files() {
+    let (dir, why) = (Path::new("r"), String::from("denied"));
+    let shown = |name: &str| dir.join(name).display().to_string();
+    let (copy, to) = (String::from("a.recovery"), String::from("b.recovery"));
+
+    let unread = RecoveryRefusal::AgeUnreadable {
+        copy: copy.clone(),
+        why: why.clone(),
+    };
+    assert_eq!(
+        wording::refusal(dir, Step::Copies, &unread),
+        format!("denied: could not read the age of {}", shown(&copy))
+    );
+    let (old, new) = (shown(&copy), shown(&to));
+    assert_eq!(
+        wording::note(
+            dir,
+            Step::Copies,
+            &RecoveryNote::LeftWithTwoNames { copy, to, why }
+        ),
+        format!("denied: {old} now also exists as {new}")
+    );
 }
 
 #[test]
