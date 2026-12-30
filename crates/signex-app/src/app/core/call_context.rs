@@ -19,10 +19,11 @@ use uuid::Uuid;
 pub(crate) struct CallContext<Target = PathBuf> {
     /// The document the edit acts on.
     pub(crate) target: Target,
-    /// The sheet an edit acts on when the call names no `document`, as the
-    /// shell filled it in: the sheet in view, or the one an edit list runs on.
-    /// `None` with no schematic open, and for a call that names a document or
-    /// edits nothing.
+    /// The sheet a schematic edit acts on when the call names no `document`:
+    /// the sheet in view, or the one an edit list runs on. The router fills it
+    /// in for every command without a `document`, whatever the command edits;
+    /// only the schematic edits read it. `None` for a command that names a
+    /// document, with no schematic in view, and for a query.
     pub(crate) implied_sheet: Option<PathBuf>,
     /// Only the documents of an open project are listed (an agent's request,
     /// #1924).
