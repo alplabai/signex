@@ -1,6 +1,6 @@
 //! #4311: a custom pad's opening is its outline offset by its expansion.
 
-use signex_types::pcb::{LayerSizes, Pad, PadShape, PcbBoard, Point};
+use signex_types::pcb::{LayerSize, LayerSizes, Pad, PadShape, PcbBoard, Point};
 use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
 use signex_types::pcb_pad_shape::outline_fault;
@@ -8,7 +8,9 @@ use signex_types::pcb_pad_shape::outline_fault;
 use super::{pad_openings_on, simple_pieces};
 use crate::rect::RectNm;
 use crate::region::Polygon;
+use crate::shape::Shape;
 use crate::tool_fixture::{empty_board, pad_part};
+use crate::transform::pad_shape;
 use crate::units::PointNm;
 
 fn outline(corners: &[(f64, f64)]) -> Vec<Point> {
@@ -63,6 +65,59 @@ fn custom(corners: Vec<Point>, size: (f64, f64), mm: f64) -> (PcbBoard, Pad) {
     let mut board = empty_board();
     board.footprints.push(part);
     (board, pad)
+}
+
+/// #4429: the corner radius, nm, of the opening a 1.4 x 2.6 mm rounded
+/// rectangle at ratio 0.25 (r 0.35 mm) grown by 0.1016 mm draws on `face`,
+/// with `sizes` per layer, as the outputs draw it.
+fn round_rect_opening_radius(sizes: Option<LayerSizes<Point>>, face: CopperLayer) -> i64 {
+    let mut part = pad_part(1, (0.0, 0.0), 1.0, 1);
+    let pad = &mut part.pads[0];
+    pad.shape = PadShape::RoundRect;
+    pad.size = Point::new(1.4, 2.6);
+    pad.roundrect_ratio = 0.25;
+    pad.layer_sizes = sizes;
+    pad.mask.solder = Some(MaskValue::Length { mm: 0.1016 });
+    let pad = pad.clone();
+    let mut board = empty_board();
+    board.footprints.push(part);
+    let opened = pad_openings_on(&board, &pad, MaskKind::Solder, face);
+    let [opening] = opened.as_slice() else {
+        panic!("one opening: {opened:?}");
+    };
+    match pad_shape(&board.footprints[0], &opening.sized_on(face)).unwrap() {
+        Shape::RoundRect { radius, .. } => radius,
+        other => panic!("a rounded rectangle: {other:?}"),
+    }
+}
+
+/// The opening's radius is the copper's plus the expansion (0.4516 mm), not
+/// the ratio of the grown box (0.25 x 1.6032 = 0.4008 mm).
+#[test]
+fn a_round_rect_opens_with_its_radius_grown_by_the_expansion() {
+    assert_eq!(round_rect_opening_radius(None, CopperLayer::Top), 451_600);
+}
+
+/// With per-layer sizes the radius is the face's: a 1 x 1 mm bottom size
+/// has r 0.25 mm, so its opening's is 0.3516 mm, whether the sizes are
+/// given top, middle and bottom or per listed layer.
+#[test]
+fn a_round_rect_opens_with_the_radius_of_the_faces_size() {
+    let bottom = Point::new(1.0, 1.0);
+    let three = LayerSizes::TopMiddleBottom {
+        top: Point::new(1.4, 2.6),
+        middle: Point::new(1.4, 2.6),
+        bottom,
+    };
+    let face = CopperLayer::Bottom;
+    assert_eq!(round_rect_opening_radius(Some(three), face), 351_600);
+    let listed = LayerSizes::Full {
+        layers: vec![LayerSize {
+            layer: "BottomCopper".into(),
+            size: bottom,
+        }],
+    };
+    assert_eq!(round_rect_opening_radius(Some(listed), face), 351_600);
 }
 
 fn openings(board: &PcbBoard, pad: &Pad) -> Vec<Pad> {

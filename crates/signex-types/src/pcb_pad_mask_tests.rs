@@ -124,22 +124,14 @@ fn round_rect(size: Point, ratio: f64) -> Pad {
     pad
 }
 
-/// The corner radius, mm, `pad` grown by `value` opens with on `face`.
+/// The corner radius, mm, `pad` (one size, no per-layer sizes) grown by
+/// `value` opens with: the clamps of `grown_ratio`. The radius drawn
+/// through `pad_box_opening_on`, per face, is pinned in pcb-geom's
+/// `pad_opening_tests`.
 fn opened_radius(pad: &Pad, value: MaskValue, face: CopperLayer) -> f64 {
     let mut opening = pad.clone();
     opening.size = value.opening(pad.size);
-    if let Some(LayerSizes::TopMiddleBottom {
-        top,
-        middle,
-        bottom,
-    }) = opening.layer_sizes.as_mut()
-    {
-        for size in [top, middle, bottom] {
-            *size = value.opening(*size);
-        }
-    }
-    let sized = opening.size_on(face);
-    grown_ratio(pad, &opening, value, face) * sized.x.min(sized.y)
+    grown_ratio(pad, &opening, value, face) * opening.size.x.min(opening.size.y)
 }
 
 /// #4429: growing a rounded rectangle by e grows its corner radius by e,
@@ -166,20 +158,21 @@ fn a_round_rect_opening_grows_its_corner_radius_by_the_expansion() {
     assert!((pct - (0.35 + 0.07)).abs() < 1e-9, "{pct}");
 }
 
-/// The radius is taken from the sizes on the face the opening is drawn on.
+/// A size a board file may hold that has no short edge (negative, not a
+/// number) keeps its ratio rather than panicking.
 #[test]
-fn a_round_rect_opening_takes_its_radius_from_the_faces_size() {
-    let mut pad = round_rect(Point::new(1.4, 2.6), 0.25);
-    pad.layer_sizes = Some(LayerSizes::TopMiddleBottom {
-        top: Point::new(1.4, 2.6),
-        middle: Point::new(1.4, 2.6),
-        bottom: Point::new(1.0, 1.0),
-    });
+fn a_round_rect_with_no_short_edge_keeps_its_ratio() {
     let value = MaskValue::Length { mm: 0.1 };
-    let bottom = opened_radius(&pad, value, CopperLayer::Bottom);
-    assert!((bottom - 0.35).abs() < 1e-9, "{bottom}");
-    let top = opened_radius(&pad, value, CopperLayer::Top);
-    assert!((top - 0.45).abs() < 1e-9, "{top}");
+    // `f64::min` skips one NaN, so only two give no short edge.
+    for size in [Point::new(-1.0, 2.6), Point::new(f64::NAN, f64::NAN)] {
+        // Set after the JSON, which writes NaN as null.
+        let mut pad = round_rect(Point::new(1.0, 1.0), 0.25);
+        pad.size = size;
+        let mut opening = pad.clone();
+        opening.size = Point::new(1.0, 1.0);
+        let ratio = grown_ratio(&pad, &opening, value, CopperLayer::Top);
+        assert_eq!(ratio, 0.25, "{size:?}");
+    }
 }
 
 /// Any other shape keeps its ratio.
