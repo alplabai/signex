@@ -1,7 +1,7 @@
-//! "Did you mean": the catalog ids closest to an unknown one (ADR-0006
+//! "Did you mean": the installed ids closest to an unknown one (ADR-0006
 //! slice 7), for the agent reply and the keymap-profile warning.
 
-use super::all_command_ids;
+use super::InstalledCatalog;
 
 /// How many close ids an unknown id is answered with, at most.
 const MAX_CLOSE_IDS: usize = 3;
@@ -14,40 +14,47 @@ const MAX_DISTANCE: usize = 3;
 /// computed: no catalog id comes near, and an agent may send up to 1 MiB.
 const MAX_UNKNOWN_CHARS: usize = 64;
 
-/// Up to [`MAX_CLOSE_IDS`] catalog ids within [`max_distance`] edits of
-/// `unknown`, nearest first, ties by id.
-pub fn closest_command_ids(unknown: &str) -> Vec<&'static str> {
-    let len = unknown.chars().take(MAX_UNKNOWN_CHARS + 1).count();
-    if len > MAX_UNKNOWN_CHARS {
-        return Vec::new();
+impl InstalledCatalog {
+    /// Up to [`MAX_CLOSE_IDS`] installed ids within [`max_distance`] edits of
+    /// `unknown`, nearest first, ties by id.
+    #[must_use]
+    pub fn closest_ids(&self, unknown: &str) -> Vec<&'static str> {
+        let len = unknown.chars().take(MAX_UNKNOWN_CHARS + 1).count();
+        if len > MAX_UNKNOWN_CHARS {
+            return Vec::new();
+        }
+        let limit = max_distance(len);
+        let mut close: Vec<(usize, &'static str)> = self
+            .rows()
+            .map(|row| row.id)
+            .filter(|id| id.chars().count().abs_diff(len) <= limit)
+            .map(|id| (edit_distance(unknown, id), id))
+            .filter(|(distance, _)| *distance <= limit)
+            .collect();
+        close.sort_unstable();
+        close
+            .into_iter()
+            .take(MAX_CLOSE_IDS)
+            .map(|(_, id)| id)
+            .collect()
     }
-    let limit = max_distance(len);
-    let mut close: Vec<(usize, &'static str)> = all_command_ids()
-        .filter(|id| id.chars().count().abs_diff(len) <= limit)
-        .map(|id| (edit_distance(unknown, id), id))
-        .filter(|(distance, _)| *distance <= limit)
-        .collect();
-    close.sort_unstable();
-    close
-        .into_iter()
-        .take(MAX_CLOSE_IDS)
-        .map(|(_, id)| id)
-        .collect()
-}
 
-/// The "did you mean" tail for an id the catalog does not have (ADR-0006
-/// slice 7): `; did you mean `a`, `b` or `c`?` with the closest catalog ids,
-/// or nothing when none is close. English, like the agent reply and the log
-/// line it ends.
-pub fn did_you_mean(unknown: &str) -> String {
-    let close: Vec<String> = closest_command_ids(unknown)
-        .iter()
-        .map(|id| format!("`{id}`"))
-        .collect();
-    match close.as_slice() {
-        [] => String::new(),
-        [one] => format!("; did you mean {one}?"),
-        [rest @ .., last] => format!("; did you mean {} or {last}?", rest.join(", ")),
+    /// The "did you mean" tail for an id that is not installed (ADR-0006
+    /// slice 7): `; did you mean `a`, `b` or `c`?` with the closest installed
+    /// ids, or nothing when none is close. English, like the agent reply and
+    /// the log line it ends.
+    #[must_use]
+    pub fn did_you_mean(&self, unknown: &str) -> String {
+        let close: Vec<String> = self
+            .closest_ids(unknown)
+            .iter()
+            .map(|id| format!("`{id}`"))
+            .collect();
+        match close.as_slice() {
+            [] => String::new(),
+            [one] => format!("; did you mean {one}?"),
+            [rest @ .., last] => format!("; did you mean {} or {last}?", rest.join(", ")),
+        }
     }
 }
 
@@ -76,14 +83,39 @@ fn edit_distance(a: &str, b: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::{CommandMetadata, all_metadata};
+
+    fn built_in() -> InstalledCatalog {
+        InstalledCatalog::built_in().expect("each built-in id has one row")
+    }
 
     #[test]
     fn an_unknown_id_is_answered_with_its_closest_catalog_ids() {
-        assert_eq!(did_you_mean("redo_"), "; did you mean `redo`?");
-        assert_eq!(did_you_mean("redo"), "; did you mean `redo` or `undo`?");
-        assert_eq!(did_you_mean("zzzzzzzzzzzzzzzz"), "");
-        let tail = did_you_mean("plce_wire");
+        let catalog = built_in();
+        assert_eq!(catalog.did_you_mean("redo_"), "; did you mean `redo`?");
+        assert_eq!(
+            catalog.did_you_mean("redo"),
+            "; did you mean `redo` or `undo`?"
+        );
+        assert_eq!(catalog.did_you_mean("zzzzzzzzzzzzzzzz"), "");
+        let tail = catalog.did_you_mean("plce_wire");
         assert!(tail.starts_with("; did you mean `place_wire`"), "{tail}");
+    }
+
+    /// A row given beside the built-in ones is offered; without it, it is not.
+    #[test]
+    fn an_installed_row_is_offered_like_a_built_in_one() {
+        static OUTSIDE: CommandMetadata = CommandMetadata {
+            id: "ext.sample.say_hello",
+            ..CommandMetadata::DEFAULT
+        };
+        let typo = "ext.sample.say_helo";
+        assert_eq!(built_in().did_you_mean(typo), "");
+        let catalog = InstalledCatalog::new(all_metadata().chain([&OUTSIDE])).expect("one row");
+        assert_eq!(
+            catalog.did_you_mean(typo),
+            "; did you mean `ext.sample.say_hello`?"
+        );
     }
 
     #[test]
@@ -98,34 +130,37 @@ mod tests {
 
     #[test]
     fn a_typo_is_answered_with_the_nearest_ids_first() {
-        let close = closest_command_ids("plce_wire");
+        let catalog = built_in();
+        let close = catalog.closest_ids("plce_wire");
         assert_eq!(close.first(), Some(&"place_wire"), "{close:?}");
         assert!(close.len() <= MAX_CLOSE_IDS);
-        assert_eq!(closest_command_ids("redo"), ["redo", "undo"]);
+        assert_eq!(catalog.closest_ids("redo"), ["redo", "undo"]);
     }
 
     #[test]
     fn an_id_far_from_every_command_gets_no_suggestion() {
-        assert!(closest_command_ids("zzzzzzzzzzzzzzzz").is_empty());
+        assert!(built_in().closest_ids("zzzzzzzzzzzzzzzz").is_empty());
     }
 
     /// `x` is three edits from `cut`; a short id may only miss by half of
     /// itself.
     #[test]
     fn a_short_id_gets_no_unrelated_suggestion() {
+        let catalog = built_in();
         for short in ["", "x", "zz", "abc"] {
-            assert!(closest_command_ids(short).is_empty(), "{short:?}");
+            assert!(catalog.closest_ids(short).is_empty(), "{short:?}");
         }
-        assert_eq!(closest_command_ids("redo_"), ["redo"]);
+        assert_eq!(catalog.closest_ids("redo_"), ["redo"]);
     }
 
     /// An agent may send an id of up to 1 MiB: it is answered at once, with
     /// nothing, instead of a distance to every catalog id.
     #[test]
     fn a_huge_id_is_answered_at_once_with_nothing() {
+        let catalog = built_in();
         let huge = "a".repeat(1 << 20);
         let started = std::time::Instant::now();
-        assert!(closest_command_ids(&huge).is_empty());
+        assert!(catalog.closest_ids(&huge).is_empty());
         assert!(
             started.elapsed() < std::time::Duration::from_millis(100),
             "{:?}",

@@ -10,7 +10,7 @@ use super::operand_text;
 pub const MAX_EDITS: usize = 256;
 
 /// One edit of the list: a command id and its operands as the text
-/// `CommandArgs::parse_operands` reads.
+/// `Signex::parse_operands` reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditSpec {
     pub id: String,

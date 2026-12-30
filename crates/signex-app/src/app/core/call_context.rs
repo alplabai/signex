@@ -4,7 +4,9 @@
 use std::cell::RefCell;
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use signex_commands::catalog::InstalledCatalog;
 use signex_types::object_id::IdSource;
 use uuid::Uuid;
 
@@ -27,6 +29,9 @@ pub(crate) struct CallContext<Target = PathBuf> {
     pub(crate) person_busy: Option<String>,
     /// Where a command that creates objects takes their ids from.
     pub(crate) ids: CallIds,
+    /// The catalog rows the app was built with, for a query that answers
+    /// about a command (`describe`).
+    pub(crate) catalog: Arc<InstalledCatalog>,
 }
 
 /// The id source the shell hands over with a call. A handler holds the call

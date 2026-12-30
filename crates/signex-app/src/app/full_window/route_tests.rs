@@ -11,7 +11,7 @@ use super::key_tests::{app_with_selected_symbol, symbol_count};
 use super::tests::{FOCUS, surface};
 use crate::app::command::enablement;
 use crate::app::command::{
-    CommandArgs, CommandContext, CommandOutcome, disabled_reason, is_enabled,
+    CommandArgs, CommandContext, CommandOutcome, Ran, disabled_reason, is_enabled,
     steps_the_erc_rule_history,
 };
 use crate::app::command_palette::{CommandAction, build_catalog};
@@ -277,6 +277,35 @@ fn an_edit_installed_only_at_construction_is_refused_under_a_surface() {
     );
     let gate = disabled_reason(app.commands.catalog(), &edit, &app.command_context(None));
     assert_eq!(gate, Some(ids::COMMAND_NEEDS_DOCUMENTS_SHOWN));
+}
+
+/// The operand route asks the same gate by the installed row: under a surface
+/// the handler of such an edit is not reached.
+#[test]
+fn an_installed_edit_run_by_its_operands_is_refused_under_a_surface() {
+    static ROW: CommandMetadata = CommandMetadata {
+        id: "edit_from_outside",
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
+    };
+    fn runs(_: &mut Signex, _: &CommandArgs) -> Ran {
+        (CommandOutcome::Ran, iced::Task::none())
+    }
+    let mut app = app_with_selected_symbol();
+    let catalog = InstalledCatalog::new([&ROW]).expect("one row");
+    app.commands = CommandRegistryBuilder::new(catalog)
+        .handlers([(ROW.id, runs as fn(&mut Signex, &CommandArgs) -> Ran)])
+        .build()
+        .expect("one id");
+    let run = |app: &mut Signex| app.run_operands(&id(ROW.id), &CommandArgs::none()).0;
+    assert_eq!(run(&mut app), CommandOutcome::Ran);
+    enter(&mut app);
+    assert_eq!(
+        run(&mut app),
+        CommandOutcome::Disabled {
+            reason: ids::COMMAND_NEEDS_DOCUMENTS_SHOWN.into(),
+        }
+    );
 }
 
 /// Over the whole catalog: hiding the documents turns off exactly the

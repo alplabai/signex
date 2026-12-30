@@ -947,7 +947,7 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
         texts.push("behind=true".to_string());
     }
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-    let mut args = match CommandArgs::parse_operands(&command, &refs) {
+    let mut args = match app.parse_operands(&command, &refs) {
         Ok(args) => args,
         Err(error) => return (refused(error.render_en_us()), none()),
     };

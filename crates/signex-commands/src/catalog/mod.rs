@@ -5,7 +5,6 @@ use crate::{AppCommandId, Modifiers, ShortcutContext};
 use signex_i18n_ids::{MessageId, command_ids};
 
 pub use categories::{category_title_id, title_words};
-pub use closest::{closest_command_ids, did_you_mean};
 pub use footprint_operands::{
     IDS_TAKE_DESIGNATORS, IDS_TAKE_ITEM_REFS, IDS_TAKE_PART_TEXTS, ids_take_designators,
     ids_take_item_refs, ids_take_part_texts, names_its_objects_or_none,

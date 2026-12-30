@@ -115,6 +115,8 @@ mod hierarchy_operand_tests;
 mod hierarchy_operands;
 mod image_operands;
 #[cfg(test)]
+mod installed_rows_answer_tests;
+#[cfg(test)]
 mod installed_rows_tests;
 #[cfg(test)]
 pub(in crate::app) mod interaction_snapshot_tests;

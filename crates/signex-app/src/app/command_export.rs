@@ -176,7 +176,7 @@ fn route_of(
     };
     let admitted = app.document_state.admit_in_project(
         &app.subject_of(&waiting.origin),
-        &action_of(waiting),
+        &action_of(app, waiting),
         project.id,
         EffectTarget::Under(folder.clone()),
     );
@@ -191,10 +191,9 @@ fn route_of(
     CommandRoute::Project(export.map_err(|refused| refused.to_string()))
 }
 
-/// The action of the catalog row of the command `waiting`.
-pub(super) fn action_of(waiting: &WaitingCommand) -> Action {
-    let command = waiting.command.as_str();
-    Action::of(crate::command::catalog::metadata_for_str(command))
+/// The action of the installed catalog row of the command `waiting`.
+pub(super) fn action_of(app: &Signex, waiting: &WaitingCommand) -> Action {
+    Action::of(app.commands.row(waiting.command.as_str()))
 }
 
 /// The grant of an export into `folder`, outside every open project.
@@ -219,7 +218,7 @@ fn grant_outside(
         .admission
         .admit_command_folder(
             &app.subject_of(&waiting.origin),
-            &action_of(waiting),
+            &action_of(app, waiting),
             key.clone(),
             within,
         )

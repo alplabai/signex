@@ -36,8 +36,9 @@ pub(crate) struct InvocationContext {
 }
 
 /// Values a command acts on, parsed and checked against the catalog's
-/// operand descriptor ([`CommandArgs::parse_operands`]); only the `command`
-/// module can read or set them. GUI modules cannot construct a
+/// operand descriptor
+/// ([`Signex::parse_operands`](crate::app::Signex::parse_operands)); only the
+/// `command` module can read or set them. GUI modules cannot construct a
 /// non-empty one, so a context-menu row that carries the click point in
 /// [`InvocationContext::origin`] can never trigger an operand form of the
 /// same command.

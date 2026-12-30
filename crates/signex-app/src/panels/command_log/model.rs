@@ -276,7 +276,7 @@ impl LogRow {
         serde_json::to_string_pretty(&Value::Object(self.operands.clone())).ok()
     }
 
-    /// The `name=value` texts `CommandArgs::parse_operands` reads, to run the
+    /// The `name=value` texts `Signex::parse_operands` reads, to run the
     /// command again.
     pub fn operand_texts(&self) -> Vec<String> {
         self.argument_pairs()

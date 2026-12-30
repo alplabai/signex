@@ -336,7 +336,7 @@ new board".
 
 An argument is a string, a number, a boolean, or `[x, y]` for a point (mm).
 The names, kinds and units of a command's arguments are in
-`signex-cli commands --json`; the same checks as `CommandArgs::parse_operands`
+`signex-cli commands --json`; the same checks as `Signex::parse_operands`
 apply. Each entry there also gives its `capability`, `headless` (`runnable`
 or `gui_only`, with the `reason`) and `writes_user_config` (`true` for a row
 that writes the person's own config, which a run needs `save` for; #3686,

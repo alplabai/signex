@@ -1,10 +1,13 @@
 //! Which catalog commands are registered, and how each runs from its
 //! operands (ADR-0006, "Contexts register; boundaries iterate a contract").
 //! It is filled once, while the app is made, with the catalog rows it is made
-//! for, and an id registered twice fails that. Dispatch, its enablement, edit
-//! lists, the agent channel, the journal and the Command Log look a row up
-//! here, never in the built-in table. `H` is what the shell runs a command by
-//! and `Q` what it answers a query by, so nothing here names iced.
+//! for, and an id registered twice fails that. Dispatch and its gate, operand
+//! parsing, edit lists, the agent channel, admission, the journal, the Command
+//! Log, `describe` and "did you mean" look a row up here, never in the
+//! built-in table; what greys a menu, button or palette row
+//! (`enablement::is_enabled`) still reads that table. `H` is what the shell
+//! runs a command by and `Q` what it answers a query by, so nothing here names
+//! iced.
 //!
 //! An id is GUI-only, is the shell's own (`command/shell_commands.rs`), runs
 //! a handler of the core (`state/commands/`) or one of the old table
@@ -17,6 +20,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 use signex_commands::catalog::{CommandMetadata, DuplicateRow, InstalledCatalog};
 
@@ -103,14 +107,15 @@ impl From<DuplicateRow> for DuplicateCommand {
 /// The registered commands, by id, and the catalog rows they were built with.
 #[derive(Debug)]
 pub(crate) struct CommandRegistry<H, Q> {
-    catalog: InstalledCatalog,
+    /// Shared with the call context of a query (`describe`).
+    catalog: Arc<InstalledCatalog>,
     routes: BTreeMap<&'static str, CommandRoute<H, Q>>,
 }
 
 impl<H, Q> CommandRegistry<H, Q> {
     /// The catalog rows the registry was built with, those of the commands
     /// the bridge alone runs too.
-    pub(crate) fn catalog(&self) -> &InstalledCatalog {
+    pub(crate) fn catalog(&self) -> &Arc<InstalledCatalog> {
         &self.catalog
     }
 
@@ -255,7 +260,7 @@ impl<H, Q> CommandRegistryBuilder<H, Q> {
             }
         }
         Ok(CommandRegistry {
-            catalog: self.catalog,
+            catalog: Arc::new(self.catalog),
             routes,
         })
     }

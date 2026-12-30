@@ -1,5 +1,5 @@
 //! The commands that run their operands (#1934, #2155): a command acts on the
-//! operands a caller parsed ([`CommandArgs::parse_operands`]) only if it has
+//! operands a caller parsed ([`Signex::parse_operands`]) only if it has
 //! a handler here or in the shell's own table (`shell_commands.rs`), or a
 //! handler or a query in the core (`state/commands/`, `state/queries/`). One
 //! that declares operands and has none is refused

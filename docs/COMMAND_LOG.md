@@ -242,7 +242,7 @@ bar (mockup row 161); More opens its strip under the filter row.
   - **Operands:** runs through the command's operand handler by one
     sanctioned entry in `app/command` (`replay_operands`, as the person's
     command, #2731), as the CLI does. `scripts/check_command_entry.sh` fails
-    on a `run_operands(` or `CommandArgs::parse_operands(` in production app
+    on a `run_operands(` or `parse_operands(` in production app
     code outside `app/command` and `app/agent`. A row that edited a board
     keeps the targets it wrote, and is refused with nothing run once one has
     changed.
