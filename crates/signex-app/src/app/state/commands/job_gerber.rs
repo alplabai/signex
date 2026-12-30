@@ -28,7 +28,8 @@ fn gerber_answer(output: &JobOutput) -> Result<Value, String> {
         apertures: settings.apertures.id().to_string(),
         legend_clip: settings.clip_legend,
     };
-    serde_json::to_value(answer).map_err(|error| format!("the answer could not be written: {error}"))
+    serde_json::to_value(answer)
+        .map_err(|error| format!("the answer could not be written: {error}"))
 }
 
 fn set_units(output: &mut JobOutput, text: &str) -> Result<(), String> {

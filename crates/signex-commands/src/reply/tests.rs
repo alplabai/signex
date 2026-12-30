@@ -96,7 +96,10 @@ fn the_schema_of_the_legend_clip_leaves_out_only_the_fault() {
     let fault = &schema["properties"]["fault"]["type"];
     assert_eq!(fault, &json!(["string", "null"]));
     let settings = &schema["$defs"]["JobGerberSettings"];
-    assert_eq!(listed(&settings["required"]), names(&settings["properties"]));
+    assert_eq!(
+        listed(&settings["required"]),
+        names(&settings["properties"])
+    );
     assert_eq!(settings["properties"]["legend_clip"]["type"], "boolean");
 }
 
