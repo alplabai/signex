@@ -199,6 +199,7 @@ fn a_body_the_engine_refuses_changes_nothing_and_says_why() {
         let reference = short_unique("U");
         sheet.symbols[0].reference.clone_from(&reference);
         let (path, _) = in_view(&mut app, sheet);
+        let before = logged_count(&reference);
 
         assert!(!adopt(
             &mut app,
@@ -208,7 +209,7 @@ fn a_body_the_engine_refuses_changes_nothing_and_says_why() {
         ));
 
         assert_untouched(&mut app, &path);
-        assert_eq!(logged_count(&reference), 1, "the reason, once");
+        assert_eq!(logged_count(&reference), before + 1, "the reason, once");
         assert!(said(&reference, line), "{line}");
     }
 }
@@ -306,11 +307,17 @@ fn an_update_at_open_the_engine_refuses_changes_nothing_and_says_why() {
             put_behind(&mut app);
         }
 
+        let before = logged_count(&reference);
+
         let gone = body_without_units("new");
         assert!(!adopt_at_open(&mut app, &path, gone), "{line}");
 
         assert_untouched(&mut app, &path);
-        assert_eq!(logged_count(&reference), 1, "{line}: the reason, once");
+        assert_eq!(
+            logged_count(&reference),
+            before + 1,
+            "{line}: the reason, once"
+        );
         assert!(said(&reference, line), "{line}");
     }
 }
