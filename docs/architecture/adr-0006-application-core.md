@@ -398,6 +398,7 @@ Rules:
   - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 5):* replaced by ADR-0008 D1 and D4: one instance per session serves every member, and the per-person ports route by acting user.
 
 Every core command names its document and its targets in its arguments (epic D1). A front end fills in what a person leaves implicit before it calls `execute`: the active document, the selection, the pre-placement form. A front end that must protect a person's in-progress drag or text edit passes that as plain data in the arguments, never as a callback into the GUI.
+- *Note 2026-12-30* ([#2326](https://github.com/alplabai/signex/issues/2326), Hakan; Caner's approval is asked in the PR that adds this note): the shell passes the values of its window as arguments, and the core never picks one. Where a command takes such a value and the caller left it out, the shell adds it as that command's operand before the core plans (`command/window_values.rs`): `corner` of a wire or bus run, `layer` and `text` of `add_board_graphic`. A handler that finds one missing refuses and names it. The command stays recorded as the caller gave it.
 
 *Amended 2026-12-02:* `active_path` and `active_project` are transitional core fields. No core command sets them, their reads in the seam modules are counted the way the `tabs` reads are, and both are deleted in slice 6 together with the active-document operand. `picks_own_project` (its fallback to the active project) is removed in slice 6 too.
 

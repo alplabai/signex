@@ -28,7 +28,7 @@ use signex_types::reuse::ReuseKind;
 use signex_types::schematic::SchematicSheet;
 use uuid::Uuid;
 
-use super::document_operands::named_sheet;
+use super::document_operands::{editable_named_board, named_sheet};
 use super::placement_operands::text;
 use super::{CommandArgs, CommandOutcome};
 use crate::app::agent::{AgentMsg, Origin};
@@ -439,7 +439,9 @@ fn read_plan(
     let target = match args.operand("document") {
         // `change_footprint` (#2937) names a board: its footprint is read
         // first, and no sheet of the project.
-        Some(_) if command.as_str() == "change_footprint" => app.editable_named_board(args).ok()?,
+        Some(_) if command.as_str() == "change_footprint" => {
+            editable_named_board(app, args).ok()?
+        }
         Some(_) => named_sheet(app, args, "the edit").ok()?,
         None => app.document_state.edit_path()?.to_path_buf(),
     };

@@ -1,4 +1,3 @@
-add_board_graphic
 add_job_output
 add_module_members
 add_table_of_contents
@@ -184,7 +183,6 @@ remove_last_vertex
 render_view
 repour_all
 repour_selected
-reset_layer_colors
 reset_schematic_designators
 restore_revisions
 revert
@@ -212,7 +210,6 @@ set_job_gerber_zeros
 set_job_output
 set_job_profile
 set_job_triggers
-set_layer_color
 set_library_document_options
 set_net_drawing_policy
 set_object_position

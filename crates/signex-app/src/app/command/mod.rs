@@ -43,7 +43,6 @@ mod board_area_operand_tests;
 mod board_call_id_tests;
 #[cfg(test)]
 mod board_graphic_operand_tests;
-mod board_graphic_operands;
 #[cfg(test)]
 mod board_layer_color_tests;
 pub(crate) mod board_layers;
@@ -206,7 +205,6 @@ pub(crate) mod queries;
 mod reorder_noop;
 #[cfg(test)]
 mod repair_reset_operand_tests;
-mod repair_reset_operands;
 mod replay;
 pub mod request;
 mod reuse_operands;
@@ -257,9 +255,11 @@ pub(crate) mod translator;
 #[cfg(test)]
 mod undo_agreement_tests;
 mod window_document;
+mod window_values;
+#[cfg(test)]
+mod window_values_tests;
 #[cfg(test)]
 mod wire_run_tests;
-mod wire_runs;
 #[cfg(test)]
 mod wire_snap_sheet_tests;
 

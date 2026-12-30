@@ -241,10 +241,12 @@ pub(super) fn run_board_then_check(
 ) -> Result<Ran, PlanRefusal> {
     let BoardThenCheckPlan { edit, tool, check } = plan;
     let board = edit.board.clone();
-    let mut answer = run_board(app, edit).map_err(|refusal| match (tool, refusal) {
+    let ran = run_board(app, edit).map_err(|refusal| match (tool, refusal) {
         (Some(tool), PlanRefusal::Named(why)) => PlanRefusal::Named(tool_refusal(tool, why)),
         (_, refusal) => refusal,
     })?;
+    // An edit that only ran is still checked: the check fills in the answer.
+    let mut answer = ran.unwrap_or_default();
     let start = (app.document_state).copper_check(&board, *check, &mut answer);
     Ok(match start {
         CheckStart::Nothing => (CommandOutcome::Answered(answer), Task::none()),

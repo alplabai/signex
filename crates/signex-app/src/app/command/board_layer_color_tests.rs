@@ -264,9 +264,10 @@ fn an_undocked_boards_canvas_and_chip_follow_a_colour_command() {
     assert_eq!(chip(&app), palette);
 }
 
-/// Another program holds the board: the colours stay and Messages says why.
+/// Another program holds the board: the command is refused with the reason,
+/// Messages says it too, and the board stays as it was.
 #[test]
-fn a_colour_command_on_a_held_board_says_why_in_messages() {
+fn a_colour_command_on_a_held_board_is_refused_with_the_reason() {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let (host, book) = holder_host();
@@ -281,11 +282,12 @@ fn a_colour_command_on_a_held_board_says_why_in_messages() {
 
         let outcome = run_on(&mut app, &path, name, operands);
 
-        assert_eq!(outcome, CommandOutcome::Ran, "{name}");
-        let said = entries_since(mark).entries;
         let is_said = |message: &str| {
             message.starts_with("Board option not changed:") && message.contains(HELD_REASON)
         };
+        let reason = refusal(&outcome);
+        assert!(is_said(&reason), "{name}: {reason}");
+        let said = entries_since(mark).entries;
         assert!(
             said.iter().any(|line| is_said(&line.message)),
             "{name}: {said:?}"
