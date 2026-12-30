@@ -320,6 +320,7 @@ fn a_query_outside_the_ceiling_is_refused_as_the_agent_and_answers_nothing() {
     assert!(reply["data"].is_null(), "{reply}");
     assert_outside_the_ceiling(&outcome);
     let lines = lines_on(&f, "read_document");
+    assert!(!lines.is_empty());
     let denied = line_of("agent", "deny", "outside-ceiling");
     assert!(lines.iter().all(|line| *line == denied), "{lines:?}");
 }
