@@ -3,23 +3,20 @@
 //!
 //! The open runs on the blocking pool (`mount::prepare_mount`), reads the
 //! token from the OS keychain only for a server origin the user confirmed, and
-//! mounts the adapter shared so [`DatabaseMounts`] keeps the typed handle a
-//! row-lock session needs. A server that does not answer, a keychain entry
-//! that is missing or an unconfirmed origin fails the mount with a reason; a
-//! Database file never opens as a local copy.
+//! leaves the open library in the library store, which holds its row locks. A
+//! server that does not answer, a keychain entry that is missing or an
+//! unconfirmed origin fails the mount with a reason; a Database file never
+//! opens as a local copy.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use signex_library::adapters::database::{
-    DatabaseAdapter, KeychainReadError, KeychainReader, keychain_account,
-};
+use signex_library::adapters::database::{KeychainReadError, KeychainReader, keychain_account};
 use signex_library::adapters::open::open_for_read;
 use signex_library::distributors::keyring::read_library_token;
 use signex_library::manifest::LibraryMode;
-use signex_library::{LibraryAdapter, LibraryError, LibraryFile, LibrarySet, SnxlibManifest};
-use uuid::Uuid;
+use signex_library::{LibraryAdapter, LibraryError, LibraryFile, SnxlibManifest};
 
 /// What a Database open needs from the host: where tokens come from and which
 /// server origins the user confirmed.
@@ -35,36 +32,16 @@ pub(crate) struct DatabaseOpenEnv<'a> {
     pub headless_trusted: Option<&'a [String]>,
 }
 
-/// The mounted Database libraries by `library_id`, and which server origins
-/// the user was already asked about this session.
+/// The edit locks on library servers, and which server origins the user was
+/// already asked about this session.
 #[derive(Default)]
 pub struct DatabaseMounts {
-    typed: HashMap<Uuid, Arc<DatabaseAdapter>>,
     asked: BTreeSet<String>,
     /// The edit locks of the rows open from these libraries.
     pub locks: crate::library::edit_locks::EditLocks,
 }
 
 impl DatabaseMounts {
-    /// Keep the typed handle of a Database adapter just mounted on the set.
-    pub(crate) fn record(&mut self, library_id: Uuid, adapter: Arc<DatabaseAdapter>) {
-        self.typed.insert(library_id, adapter);
-    }
-
-    /// The Database adapter mounted for `library_id`, if the library is one
-    /// and still the mounted one. A handle left behind by a closed library,
-    /// or by one replaced under the same id, is not returned.
-    pub fn adapter_of(&self, set: &LibrarySet, library_id: Uuid) -> Option<&Arc<DatabaseAdapter>> {
-        let typed = self.typed.get(&library_id)?;
-        let mounted = set.get_shared(library_id)?;
-        std::ptr::addr_eq(Arc::as_ptr(typed), Arc::as_ptr(&mounted)).then_some(typed)
-    }
-
-    /// Whether `library_id` is mounted from a library server.
-    pub fn is_database(&self, set: &LibrarySet, library_id: Uuid) -> bool {
-        self.adapter_of(set, library_id).is_some()
-    }
-
     /// Whether the user should be asked to confirm `origin` now: the first
     /// time it is seen this session and while it stays unconfirmed. A second
     /// library on the same server, or a retry, does not ask again.
@@ -126,7 +103,7 @@ pub(crate) fn database_manifest_at(path: &Path) -> Option<SnxlibManifest> {
 /// `${env:...}` reference could hand a confirmed-but-unrelated server whatever
 /// secret that variable holds. The variable is never read here, and its name
 /// stays out of the message.
-fn ensure_openable(
+pub(crate) fn ensure_openable(
     manifest: &SnxlibManifest,
     path: &Path,
     env: &DatabaseOpenEnv<'_>,
@@ -206,25 +183,6 @@ fn untrusted_origin_error(origin: &str, trusted: &[String], path: &Path) -> Libr
          {trusted}); it was not opened and no token was sent; pass --trust-origin {origin}",
         path.display()
     ))
-}
-
-/// Open the Database library `manifest` names, off the UI thread: the origin
-/// must be confirmed, the token comes from the keychain reader, and the server
-/// must answer. Blocking network IO.
-pub(crate) fn open_database(
-    path: &Path,
-    manifest: SnxlibManifest,
-    env: &DatabaseOpenEnv<'_>,
-) -> Result<Arc<DatabaseAdapter>, LibraryError> {
-    ensure_openable(&manifest, path, env)?;
-    let adapter = DatabaseAdapter::from_snxlib_with_keychain(manifest, env.keychain)?;
-    adapter.list_tables().map_err(|e| {
-        LibraryError::Backend(format!(
-            "library server for {} did not answer: {e}",
-            path.display()
-        ))
-    })?;
-    Ok(Arc::new(adapter))
 }
 
 /// A fresh read adapter for the library at `path` when it is a Database

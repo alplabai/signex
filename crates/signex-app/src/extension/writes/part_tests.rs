@@ -26,9 +26,10 @@ use crate::extension::{
     PermissionClass, Requester,
 };
 use crate::library::component_preview::test_row;
-use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+use crate::library::state::{LibraryDisplaySettings, LibraryState, OpenLibrary};
 use crate::library::test_adapters::FailingListingAdapter;
 use crate::task_driver::TaskDriver;
+use crate::test_adapter::library::as_person;
 
 const TABLE: &str = "R";
 
@@ -126,7 +127,7 @@ fn fixture(read_only: bool) -> Fixture {
     } else {
         Box::new(adapter)
     };
-    app.library.set.mount(mounted).expect("mount");
+    app.library.mount_stub(&file, mounted).expect("mount");
     app.library.open_libraries.push(OpenLibrary {
         root: file.clone(),
         display_name: "Lib".into(),
@@ -374,10 +375,20 @@ impl LibraryAdapter for LandsThenUnreadable {
 #[test]
 fn a_part_that_landed_is_not_refused_when_its_revision_cannot_be_read() {
     let landed = Arc::new(Mutex::new(0));
+    let library_id = Uuid::now_v7();
     let adapter = LandsThenUnreadable {
-        inner: FailingListingAdapter::new(Uuid::now_v7()),
+        inner: FailingListingAdapter::new(library_id),
         landed: Arc::clone(&landed),
     };
+    let mut state = LibraryState::default();
+    state
+        .mount_stub(
+            &std::env::temp_dir().join("lands.snxlib"),
+            Box::new(adapter),
+        )
+        .expect("mount");
+    let library = as_person(|person| state.mounts.access_to_write(library_id, person, None))
+        .expect("the library is open");
     let row = test_row();
     let write = PartWrite {
         table: TABLE.into(),
@@ -387,7 +398,7 @@ fn a_part_that_landed_is_not_refused_when_its_revision_cannot_be_read() {
         footprint: FootprintFile::from_footprint(Footprint::empty("U-1 footprint")),
         message: "new part U-1".into(),
     };
-    let written = write.write(&adapter);
+    let written = write.write(&library);
     assert_eq!(*landed.lock().expect("the count"), 1);
     assert!(matches!(written, Ok(None)), "{written:?}");
 }

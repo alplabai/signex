@@ -21,6 +21,7 @@ fn a_new_diagram_takes_its_id_from_the_call() {
         target: Err("no document named".to_string()),
         project_documents_only: false,
         in_own_window: Vec::new(),
+        person_busy: None,
         ids: CallIds::new(SequentialIds::default()),
     };
     let at = ("at".to_string(), OperandValue::Point(50.8, 50.8));

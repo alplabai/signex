@@ -265,7 +265,7 @@ fn a_read_reported_after_a_rename_does_not_pin_the_poll_off() {
         .library
         .begin_refresh(&snxlib, RefreshFollowUp::Nothing)
         .expect("a refresh is on its way");
-    let snapshot = LibrarySnapshot::read(start.adapter.as_ref(), &snxlib);
+    let snapshot = LibrarySnapshot::read(&start.access, &snxlib);
     let generation = start.generation;
     drop(start); // the read is done; relocating needs the adapter unshared
     let renamed = tmp.path().join("renamed.snxlib");

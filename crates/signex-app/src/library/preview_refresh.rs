@@ -11,18 +11,17 @@
 //! [`LibraryState::apply_preview_readout`] applies the answer if it is
 //! still the newest one for its library (#859).
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use signex_library::{
-    Footprint, LibraryAdapter, LibraryError, PrimitiveRef, Symbol, absence_is_none,
-};
+use signex_library::{Footprint, LibraryError, PrimitiveRef, Symbol};
 use uuid::Uuid;
 
 use crate::app::CaseFold;
 
+use super::access::LibraryAsker;
 use super::resolve::{ResolvedKind, report_read_failure};
+use super::shared_resolver::SharedResolver;
 use super::state::{EditorAddress, LibraryState, RowDrafts, row_editor, row_editor_mut};
 
 /// One preview primitive to re-resolve.
@@ -38,7 +37,7 @@ pub struct PreviewRefreshPlan {
     generation: u64,
     root: PathBuf,
     items: Vec<PreviewItem>,
-    adapters: HashMap<Uuid, Arc<dyn LibraryAdapter>>,
+    resolver: SharedResolver,
 }
 
 enum Resolved {
@@ -80,30 +79,23 @@ impl std::fmt::Debug for PreviewReadoutCell {
 
 impl PreviewRefreshPlan {
     /// Resolve every planned primitive. Pure with respect to app state;
-    /// safe on any thread. A library that is not mounted answers
-    /// `Ok(None)`, as `LibrarySet::resolve_*` does.
+    /// safe on any thread. A library that is not mounted answers `Ok(None)`.
     pub fn read(self) -> PreviewReadout {
         let Self {
             saved_library,
             generation,
             items,
-            adapters,
+            resolver,
             ..
         } = self;
         let resolved = items
             .into_iter()
             .map(|item| {
-                let adapter = adapters.get(&item.reference.library_id);
-                let uuid = item.reference.uuid;
                 let answer = match item.kind {
-                    ResolvedKind::Footprint => Resolved::Footprint(Box::new(match adapter {
-                        Some(a) => absence_is_none(a.get_footprint(uuid)),
-                        None => Ok(None),
-                    })),
-                    _ => Resolved::Symbol(Box::new(match adapter {
-                        Some(a) => absence_is_none(a.get_symbol(uuid)),
-                        None => Ok(None),
-                    })),
+                    ResolvedKind::Footprint => {
+                        Resolved::Footprint(Box::new(resolver.resolve_footprint(&item.reference)))
+                    }
+                    _ => Resolved::Symbol(Box::new(resolver.resolve_symbol(&item.reference))),
                 };
                 (item, answer)
             })
@@ -130,6 +122,7 @@ impl LibraryState {
     pub fn plan_preview_refresh(
         &mut self,
         drafts: &RowDrafts,
+        asker: &LibraryAsker<'_>,
         saved: &Path,
         fold: CaseFold,
     ) -> Option<PreviewRefreshPlan> {
@@ -163,13 +156,7 @@ impl LibraryState {
         if items.is_empty() {
             return None;
         }
-        let adapters = items
-            .iter()
-            .filter_map(|item| {
-                let id = item.reference.library_id;
-                self.set.get_shared(id).map(|adapter| (id, adapter))
-            })
-            .collect();
+        let resolver = self.shared_resolver(asker);
         self.refresh_generation_counter += 1;
         let generation = self.refresh_generation_counter;
         self.preview_generations.insert(saved_library, generation);
@@ -178,7 +165,7 @@ impl LibraryState {
             generation,
             root,
             items,
-            adapters,
+            resolver,
         })
     }
 
@@ -229,6 +216,7 @@ impl LibraryState {
     pub fn refresh_loaded_previews(
         &mut self,
         drafts: &mut RowDrafts,
+        asker: &LibraryAsker<'_>,
         saved: &Path,
         fold: CaseFold,
     ) {
@@ -243,7 +231,7 @@ impl LibraryState {
         {
             self.components_panel.thumbs.mark_library_stale(id);
         }
-        if let Some(plan) = self.plan_preview_refresh(drafts, saved, fold) {
+        if let Some(plan) = self.plan_preview_refresh(drafts, asker, saved, fold) {
             self.apply_preview_readout(drafts, plan.read());
         }
     }
@@ -254,10 +242,11 @@ impl LibraryState {
 pub fn preview_refresh_task(
     state: &mut LibraryState,
     drafts: &RowDrafts,
+    asker: &LibraryAsker<'_>,
     saved: &Path,
     fold: CaseFold,
 ) -> iced::Task<crate::app::Message> {
-    let Some(plan) = state.plan_preview_refresh(drafts, saved, fold) else {
+    let Some(plan) = state.plan_preview_refresh(drafts, asker, saved, fold) else {
         return iced::Task::none();
     };
     // Behind every write of this library started so far, so the read never

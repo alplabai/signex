@@ -78,16 +78,14 @@ fn fixture(read: Read) -> Fixture {
     let reads = Arc::new(AtomicUsize::new(0));
     let writes = Arc::new(Mutex::new(Vec::new()));
     let mut state = LibraryState::default();
-    state
-        .set
-        .mount(Box::new(RowStore {
-            manifest: ScriptedSymbolsAdapter::new(library_id).0.manifest().clone(),
-            row: row.clone(),
-            read,
-            reads: reads.clone(),
-            writes: writes.clone(),
-        }))
-        .expect("mount");
+    let store = RowStore {
+        manifest: ScriptedSymbolsAdapter::new(library_id).0.manifest().clone(),
+        row: row.clone(),
+        read,
+        reads: reads.clone(),
+        writes: writes.clone(),
+    };
+    state.mount_stub(&root, Box::new(store)).expect("mount");
     state.open_libraries.push(OpenLibrary {
         root: root.clone(),
         display_name: "Lib".into(),
@@ -134,10 +132,11 @@ fn edit_manufacturer(
         sim: None,
         message: "edit",
     };
+    let permit = WritePermit::for_tests(&f.state, &f.root);
     let task = row_edit_task(
         &mut f.state,
         &f.root,
-        WritePermit::for_tests(),
+        permit,
         WriteKind::CellSaved {
             table: "R".into(),
             row_id: RowId::from_uuid(f.row.row_id),

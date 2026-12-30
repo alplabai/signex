@@ -20,8 +20,9 @@ use signex_library::ports::{
     LibraryWritten, LockAnswer, LockAsk, MountAccess, RowAt, Secret,
 };
 use signex_library::{
-    ClientResult, ComponentRow, DistributorSource, FORMAT_TOKEN, LibraryAdapter, LibraryError,
-    LibraryMode, LibrarySection, LocalGitAdapter, SnxlibManifest, UsersConfig, WorkflowConfig,
+    ClientResult, ComponentRow, DistributorSource, FORMAT_TOKEN, HeldBackFile, LibraryAdapter,
+    LibraryError, LibraryMode, LibrarySection, LocalGitAdapter, Manifest, SnxlibManifest,
+    UsersConfig, WorkflowConfig,
 };
 
 use crate::tests::{key_in, scope_at};
@@ -45,7 +46,7 @@ impl LibraryOpener for Opener {
             MountAccess::ReadOnlyWithoutHistory => LocalGitAdapter::open_to_read(path)?,
             MountAccess::ReadWrite | MountAccess::ReadOnly => LocalGitAdapter::open(path)?,
         };
-        Ok(OpenedLibrary::Local(Box::new(local)))
+        Ok(local.into())
     }
 }
 
@@ -201,6 +202,64 @@ fn another_library_answers_while_one_is_being_moved() {
         assert!(matches!(moved, Ok(LibraryAnswer::Relocated)), "{moved:?}");
     });
     insert(&store, &to, row("R-1"));
+}
+
+/// The files a commit left out are told of once, whichever answer asks first.
+#[test]
+fn files_a_commit_left_out_are_told_of_once() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (file, library) = versioned_library_in(dir.path());
+    let left_out = HeldBackFile {
+        path: "symbols/a.snxsym".into(),
+        reason: "denied".into(),
+    };
+    let told = || LibraryQuestion::HeldBack;
+    let store = NativeLibraryStore::new(Box::new(LeavesOut {
+        files: vec![left_out.clone()],
+    }));
+    mount(&store, &library, MountAccess::ReadWrite);
+
+    let mut answers = read(&store, &library, vec![told(), told()]);
+
+    assert!(file.exists());
+    let second = answers.pop();
+    assert!(matches!(second, Some(Ok(LibraryReply::HeldBack(files))) if files.is_empty()));
+    let first = answers.pop();
+    assert!(matches!(first, Some(Ok(LibraryReply::HeldBack(files))) if files == [left_out]));
+}
+
+/// Opens one library that says it left `files` out of a commit.
+struct LeavesOut {
+    files: Vec<HeldBackFile>,
+}
+
+impl LibraryOpener for LeavesOut {
+    fn open(&self, path: &Path, _access: MountAccess) -> Result<OpenedLibrary, LibraryError> {
+        let local = LocalGitAdapter::open(path)?;
+        Ok(OpenedLibrary::Local {
+            provenance: local.provenance(),
+            library: Box::new(LeftOut {
+                local,
+                files: Mutex::new(self.files.clone()),
+            }),
+        })
+    }
+}
+
+/// A library behind the store that is not the local adapter itself.
+struct LeftOut {
+    local: LocalGitAdapter,
+    files: Mutex<Vec<HeldBackFile>>,
+}
+
+impl LibraryAdapter for LeftOut {
+    fn manifest(&self) -> &Manifest {
+        self.local.manifest()
+    }
+
+    fn take_held_back_files(&self) -> Vec<HeldBackFile> {
+        std::mem::take(&mut *self.files.lock().expect("lock"))
+    }
 }
 
 /// A library writes below its own folder alone, by plain names.
@@ -544,6 +603,118 @@ mod row_locks {
             seen(&log),
             ["post lock", "delete row locked", "delete lock locked"]
         );
+    }
+
+    /// One job locks once, however many writes it makes.
+    #[test]
+    fn a_job_that_holds_a_row_writes_under_its_one_lock_and_ends_it() {
+        let (store, library, log) = serve(grants);
+        let at = at();
+
+        let taken = lock(&store, &library, LockAsk::TakeForWrite(at.clone()));
+        change(&store, &library, delete(&at)).expect("written");
+        change(&store, &library, delete(&at)).expect("written");
+        let ended = lock(&store, &library, LockAsk::ReleaseAfterWrite(at.clone()));
+        let again = lock(&store, &library, LockAsk::ReleaseAfterWrite(at));
+
+        assert_eq!(taken.expect("taken"), LockAnswer::Held);
+        assert_eq!(ended.expect("ended"), LockAnswer::Released);
+        assert_eq!(again.expect("nothing left"), LockAnswer::Released);
+        assert_eq!(
+            seen(&log),
+            [
+                "post lock",
+                "delete row locked",
+                "delete row locked",
+                "delete lock locked"
+            ]
+        );
+    }
+
+    /// An agent's job on a row a person has open.
+    #[test]
+    fn a_job_uses_a_lock_already_held_and_leaves_it_held() {
+        let (store, library, log) = serve(grants);
+        let at = at();
+        lock(&store, &library, LockAsk::Take(at.clone())).expect("taken");
+        let agent = scope_at(&std::env::temp_dir(), BindEpoch::NONE);
+        let as_agent = |asked| {
+            let request = LibraryRequest::Lock {
+                library: library.clone(),
+                ask: asked,
+            };
+            ask(&store, &agent, request)
+        };
+
+        let taken = as_agent(LockAsk::TakeForWrite(at.clone()));
+        as_agent(LockAsk::ReleaseAfterWrite(at.clone())).expect("nothing of its own");
+
+        assert!(
+            matches!(taken, Ok(LibraryAnswer::Lock(LockAnswer::AlreadyHeld))),
+            "{taken:?}"
+        );
+        let renewed = lock(&store, &library, LockAsk::Renew(at));
+        assert_eq!(renewed.expect("still the person's"), LockAnswer::Held);
+        assert_eq!(seen(&log), ["post lock"]);
+    }
+
+    /// A lock taken for a job is no editor's: it is not renewed, and another
+    /// subject does not end it.
+    #[test]
+    fn a_lock_taken_for_a_job_is_the_jobs_alone() {
+        let (store, library, log) = serve(grants);
+        let at = at();
+        lock(&store, &library, LockAsk::TakeForWrite(at.clone())).expect("taken");
+
+        let renewed = lock(&store, &library, LockAsk::Renew(at.clone()));
+        let released = lock(&store, &library, LockAsk::Release(at.clone()));
+        let agent = scope_at(&std::env::temp_dir(), BindEpoch::NONE);
+        let request = LibraryRequest::Lock {
+            library: library.clone(),
+            ask: LockAsk::ReleaseAfterWrite(at.clone()),
+        };
+        let ended_by_another = ask(&store, &agent, request);
+
+        assert!(matches!(renewed, Err(LibraryError::NotFound(_))));
+        assert_eq!(released.expect("no editor's lock"), LockAnswer::Released);
+        assert!(matches!(
+            ended_by_another,
+            Err(LibraryError::Unauthorized(_))
+        ));
+        assert_eq!(seen(&log), ["post lock"], "it is still held");
+        lock(&store, &library, LockAsk::ReleaseAfterWrite(at)).expect("ended");
+    }
+
+    #[test]
+    fn a_row_not_on_the_server_yet_is_written_without_a_lock() {
+        let (store, library, log) = serve(|method, _| match method {
+            "delete" => (204, String::new()),
+            _ => (404, "{}".into()),
+        });
+        let at = at();
+
+        let taken = lock(&store, &library, LockAsk::TakeForWrite(at.clone()));
+        change(&store, &library, delete(&at)).expect("written");
+        lock(&store, &library, LockAsk::ReleaseAfterWrite(at)).expect("ended");
+
+        assert_eq!(taken.expect("answered"), LockAnswer::NotThereYet);
+        assert_eq!(seen(&log), ["post lock", "get row", "delete row"]);
+    }
+
+    #[test]
+    fn a_job_takes_no_row_that_is_held_or_could_not_be_read() {
+        let (store, library, _) = serve(|_, _| (423, ADA_HAS_IT.into()));
+        let taken = lock(&store, &library, LockAsk::TakeForWrite(at()));
+        let holder = "Ada".to_owned();
+        assert_eq!(taken.expect("answered"), LockAnswer::HeldBy { holder });
+
+        let (store, library, _) = serve(|_, what| match what {
+            "lock" => (404, "{}".into()),
+            _ => (500, "{}".into()),
+        });
+        let refused =
+            lock(&store, &library, LockAsk::TakeForWrite(at())).expect_err("no proof it is new");
+        assert!(refused.to_string().contains("could not take the row lock"));
     }
 
     #[test]

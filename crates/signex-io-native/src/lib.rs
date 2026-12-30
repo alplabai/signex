@@ -102,7 +102,9 @@ pub use document_store::{NativeDocumentStore, token_of};
 pub use http_transport::ReqwestTransport;
 pub use journal_reader::NativeJournalReader;
 pub use journal_sink::NativeJournalSink;
-pub use library_store::{LibraryOpener, NativeLibraryStore, OpenedLibrary};
+pub use library_store::{
+    LibraryOpener, NativeLibraryStore, OpenedLibrary, open_library, open_server,
+};
 pub use named_folder::named_project_folder;
 pub use personal_store::NativePersonalStore;
 pub use picked_file_reader::NativePickedFiles;

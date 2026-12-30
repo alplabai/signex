@@ -16,10 +16,10 @@ use serde_json::{Value, json};
 use signex_i18n::{Translatable, ids};
 use signex_types::pcb::PcbBoard;
 
-use super::board::named_board_at;
 use super::{refused, text_operand};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::state::RatsnestKey;
+use crate::app::state::queries::named_board;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -94,7 +94,11 @@ fn connection_json(
 /// The board revision `args` asks about, with the answer from the counts
 /// the board job kept for that revision; `None` while none are kept.
 fn read_counts(app: &Signex, args: &CommandArgs) -> Result<(RatsnestKey, Option<Value>), String> {
-    let (board, path, name) = named_board_at(app, args)?;
+    let (board, path, name) = named_board(
+        &app.document_state,
+        &app.call_context(()),
+        args.operand("document"),
+    )?;
     let wanted = match text_operand(args, "net").map(str::trim) {
         Some(net) => Some(
             pcb_geom::net_named(board, net)

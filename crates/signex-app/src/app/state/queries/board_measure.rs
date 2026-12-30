@@ -1,24 +1,22 @@
 //! `measure_board` (#2403): reads the one board it names, through the same
-//! domain functions as the Measure tool, answers with data and changes
-//! nothing. The other board queries answer from the core
-//! (`state/queries/board_nets.rs`); this one needs the typed text of `ids`,
-//! which a core query is not given. Shapes: `docs/CLI.md`, "Board queries".
+//! domain functions as the Measure tool. Shapes: `docs/CLI.md`, "Board
+//! queries".
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use pcb_geom::{ItemRef, Span};
 use serde_json::{Value, json};
 use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
-use super::Answer;
-use crate::app::Signex;
-use crate::app::command::footprint_ids::footprint_by_designator;
-use crate::app::command::{CommandArgs, OperandValue};
-use crate::app::state::queries::{item_by_uuid, item_id, named_board};
+use super::{
+    CallContext, DocumentState, OperandValue, OperandValues, QueryAnswer, item_by_uuid, item_id,
+    named_board,
+};
+use crate::app::state::commands::footprints::footprint_by_designator;
 
-fn point_operand(args: &CommandArgs, name: &str) -> Option<Point> {
-    match args.operand(name) {
+fn point_operand(operands: &OperandValues, name: &str) -> Option<Point> {
+    match operands.get(name) {
         Some(OperandValue::Point(x, y)) => Some(Point::new(*x, *y)),
         _ => None,
     }
@@ -40,30 +38,17 @@ fn span_json(kind: &str, document: &str, board: &PcbBoard, span: &Span) -> Value
     })
 }
 
-impl Signex {
-    /// `measure_board document= start= end=`: point to point; `ids=a,b`:
-    /// edge to edge between two items; `ids=a`: one item's place, box and
-    /// outline gap (#4107).
-    pub(super) fn measure_board(&self, args: &CommandArgs) -> Answer {
-        measure_board(self, args)
-    }
-}
-
-/// The loaded board `document` names, its path and its name.
-pub(super) fn named_board_at<'app>(
-    app: &'app Signex,
-    args: &CommandArgs,
-) -> Result<(&'app PcbBoard, PathBuf, String), String> {
-    named_board(
-        &app.document_state,
-        &app.call_context(()),
-        args.operand("document"),
-    )
-}
-
-fn measure_board(app: &Signex, args: &CommandArgs) -> Answer {
-    let (board, path, name) = named_board_at(app, args)?;
-    if let Some((items, given)) = measured_items(app, &path, board, args)? {
+/// `measure_board document= start= end=`: point to point; `ids=a,b`:
+/// edge to edge between two items; `ids=a`: one item's place, box and
+/// outline gap (#4107). The router gives `ids` as it was typed
+/// (`command/footprint_ids.rs`), so an item named twice is told from one.
+pub(super) fn measure_board(
+    docs: &DocumentState,
+    call: &CallContext<()>,
+    operands: &OperandValues,
+) -> QueryAnswer {
+    let (board, path, name) = named_board(docs, call, operands.get("document"))?;
+    if let Some((items, given)) = measured_items(docs, &path, board, operands)? {
         // One part given: that item alone (#4107). An item named twice is
         // still one item, not two.
         if let ([item], 1) = (items.as_slice(), given) {
@@ -74,65 +59,69 @@ fn measure_board(app: &Signex, args: &CommandArgs) -> Answer {
         };
         let span = pcb_geom::edge_gap(board, *a, *b)
             .ok_or("an item has no geometry the board can measure")?;
-        return Ok(span_json("edge_to_edge", &name, board, &span));
+        return Ok(span_json("edge_to_edge", &name, board, &span).into());
     }
-    let (Some(start), Some(end)) = (point_operand(args, "start"), point_operand(args, "end"))
-    else {
+    let (Some(start), Some(end)) = (
+        point_operand(operands, "start"),
+        point_operand(operands, "end"),
+    ) else {
         return Err("`measure_board` needs `start` and `end`, or `ids`".into());
     };
     // `start` and `end` count from the board origin, Y up, as typed
     // board points do elsewhere.
     let origin = board.options.origin;
     let span = Span::between(origin.from_user(start), origin.from_user(end));
-    Ok(span_json("point_to_point", &name, board, &span))
-}
-
-/// The comma parts of an `ids` list, trimmed, empty ones skipped.
-fn list_parts(text: &str) -> impl Iterator<Item = &str> {
-    text.split(',')
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
+    Ok(span_json("point_to_point", &name, board, &span).into())
 }
 
 /// The items `ids` names (#4107), each once in the order given, and how
 /// many parts the list was given with; `None` when `ids` was not given.
 fn measured_items(
-    app: &Signex,
+    docs: &DocumentState,
     path: &Path,
     board: &PcbBoard,
-    args: &CommandArgs,
+    operands: &OperandValues,
 ) -> Result<Option<(Vec<ItemRef>, usize)>, String> {
-    let parts: Vec<String> = match args.operand("ids") {
+    let parts: Vec<String> = match operands.get("ids") {
         None => return Ok(None),
         Some(OperandValue::Targets(ids)) => ids.iter().map(Uuid::to_string).collect(),
-        Some(OperandValue::Text(text)) => list_parts(text).map(str::to_string).collect(),
+        Some(OperandValue::Text(text)) => text
+            .split(',')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .map(str::to_string)
+            .collect(),
         Some(_) => return Err("`ids` lists items by uuid, designator or pad reference".into()),
     };
-    let given = (args.operand_texts().get("ids")).map_or(parts.len(), |t| list_parts(t).count());
     let mut items = Vec::new();
     for part in &parts {
-        let item = item_by_ref(app, path, board, part)?;
+        let item = item_by_ref(docs, path, board, part)?;
         if !items.contains(&item) {
             items.push(item);
         }
     }
-    Ok(Some((items, given)))
+    Ok(Some((items, parts.len())))
 }
 
 /// The item one `ids` part names: a uuid, a designator (its footprint) or
 /// a pad reference `<designator>.<pad number>` (`J1.A6`).
-fn item_by_ref(app: &Signex, path: &Path, board: &PcbBoard, part: &str) -> Result<ItemRef, String> {
+fn item_by_ref(
+    docs: &DocumentState,
+    path: &Path,
+    board: &PcbBoard,
+    part: &str,
+) -> Result<ItemRef, String> {
     if let Ok(id) = Uuid::parse_str(part) {
         return item_by_uuid(board, id);
     }
-    let why = match footprint_by_designator(app, path, part) {
+    let why = match footprint_by_designator(docs, path, part) {
         Ok(footprint) => return Ok(ItemRef::Footprint(footprint)),
         Err(why) => why,
     };
     let Some((designator, number)) = part.split_once('.') else {
         return Err(format!("`ids`: {why}"));
     };
-    let footprint = footprint_by_designator(app, path, designator)
+    let footprint = footprint_by_designator(docs, path, designator)
         .map_err(|_| format!("`ids`: {why}; nor is {part} a pad of a component"))?;
     let pads: Vec<Uuid> = (board.footprints.iter())
         .filter(|f| f.uuid == footprint)
@@ -170,7 +159,7 @@ fn item_uuid(item: ItemRef) -> Option<Uuid> {
 /// to the nearest board outline edge, all in the edit frame. A footprint is
 /// at its origin, any other item at the centre of its box; `to_outline` is
 /// `null` on a board with no outline.
-fn measure_item(document: &str, board: &PcbBoard, item: ItemRef) -> Answer {
+fn measure_item(document: &str, board: &PcbBoard, item: ItemRef) -> QueryAnswer {
     let unmeasured = "the item has no geometry the board can measure";
     let id = item_uuid(item).ok_or(unmeasured)?;
     let rect = pcb_geom::item_box(board, id).ok_or(unmeasured)?;
@@ -209,5 +198,5 @@ fn measure_item(document: &str, board: &PcbBoard, item: ItemRef) -> Answer {
             answer["pad"] = json!(format!("{}.{}", f.reference, p.number));
         }
     }
-    Ok(answer)
+    Ok(answer.into())
 }

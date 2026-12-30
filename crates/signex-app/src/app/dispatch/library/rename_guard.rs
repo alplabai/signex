@@ -772,6 +772,8 @@ mod tests {
         assert!(!refused(LibraryMessage::BrowserCommitPendingDone {
             library_path: "/w/a.snxlib".into(),
             result: Err("x".into()),
+            commits: None,
+            at: None,
         }));
     }
 

@@ -503,11 +503,7 @@ fn branch_switch_held_paths(app: &Signex, root: &Path) -> Vec<PathBuf> {
         // A library-server library holds its library file only: its
         // rows are on the server, whatever the branch checks out
         // beside it.
-        if app
-            .library
-            .database
-            .is_database(&app.library.set, library.library_id)
-        {
+        if app.library.mounts.is_on_server(library.library_id) {
             Some(library.root.as_path())
         } else {
             library.root_dir()

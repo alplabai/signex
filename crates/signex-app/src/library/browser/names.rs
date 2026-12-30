@@ -48,6 +48,7 @@ fn listed_name<'a>(
 mod tests {
     use super::super::columns::ColumnKind;
     use crate::library::state::LibraryState;
+    use crate::test_adapter::library::as_person;
 
     #[test]
     fn a_stock_rows_symbol_and_footprint_cells_show_the_primitive_names() {
@@ -120,11 +121,9 @@ mod tests {
             .find(|l| l.root == stock)
             .expect("mounted")
             .cached_footprints = footprints;
-        state.refresh_loaded_previews(
-            &mut crate::library::state::RowDrafts::new(),
-            &stock,
-            crate::app::CaseFold::host_default(),
-        );
+        let drafts = &mut crate::library::state::RowDrafts::new();
+        let fold = crate::app::CaseFold::host_default();
+        as_person(|person| state.refresh_loaded_previews(drafts, person, &stock, fold));
 
         let lib = state.library_at(&stock).expect("mounted");
         let table = active_table(lib, &browser);
