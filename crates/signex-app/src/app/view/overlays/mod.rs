@@ -360,6 +360,7 @@ fn active_bar_menu_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Ele
             ui.active_bar_size,
         )
         .map(Message::ActiveBar)
+        .into()
     };
     let metrics = ui.active_bar_size.metrics();
     // Bar bottom: the canvas top (under a tiled pane's strip) + top
