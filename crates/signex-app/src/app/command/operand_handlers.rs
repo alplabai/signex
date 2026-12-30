@@ -31,6 +31,7 @@ use super::part_height_operands as part_heights;
 use super::part_operands as part;
 use super::placed_operands as placed;
 use super::placement_extras_operands as extras;
+use super::queries::{SHELL_QUERIES, ShellQueryHandler};
 use super::reuse_operands as snippet;
 use super::rich_note_operands as rich_note;
 use super::sheet_sync_operands as sheet_sync;
@@ -50,7 +51,7 @@ use crate::app::state::command_registry::{
     CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY,
 };
 use crate::app::state::commands::CORE_COMMANDS;
-use crate::app::state::queries::CORE_QUERIES;
+use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -61,6 +62,12 @@ use super::Ran;
 
 /// Runs one command from its parsed operands.
 pub(crate) type OperandHandler = fn(&mut Signex, &CommandArgs) -> Ran;
+
+/// The registry the app holds, with the handlers of this shell.
+pub(crate) type AppCommands = CommandRegistry<OperandHandler, ShellQueryHandler>;
+
+/// How a command registered in [`AppCommands`] runs.
+pub(crate) type AppRoute = CommandRoute<OperandHandler, ShellQueryHandler>;
 
 /// The commands that run their operands and have not moved to the core or to
 /// the shell's own table, by id. Each needs a click-equivalence
@@ -499,27 +506,25 @@ fn board_net_request(
 }
 
 /// How `command`, registered in `commands`, runs its operands, if it does. A
-/// query command does not: it is asked through `run_query`.
-pub(super) fn operand_route(
-    commands: &CommandRegistry<OperandHandler>,
-    command: &AppCommandId,
-) -> Option<CommandRoute<OperandHandler>> {
+/// query does not: it is asked through `run_query`.
+pub(super) fn operand_route(commands: &AppCommands, command: &AppCommandId) -> Option<AppRoute> {
     match commands.route(command.as_str())? {
-        CommandRoute::GuiOnly | CommandRoute::Shell(None) => None,
-        CommandRoute::Query(_) if super::queries::is_query(command) => None,
+        CommandRoute::GuiOnly | CommandRoute::Shell(None) | CommandRoute::Query(_) => None,
         route => Some(*route),
     }
 }
 
 /// The built-in commands as the app registers them: the window's own, the
-/// shell's, the core's commands and queries, then every handler of the table
-/// above.
-pub(crate) fn built_in_commands() -> Result<CommandRegistry<OperandHandler>, DuplicateCommand> {
+/// shell's, the core's commands, queries and reports, the shell's queries,
+/// then every handler of the table above.
+pub(crate) fn built_in_commands() -> Result<AppCommands, DuplicateCommand> {
     CommandRegistryBuilder::new()
         .gui_only(GUI_ONLY.iter().copied().flatten().copied())
         .shell(SHELL_COMMANDS.iter().copied())
         .core(CORE_COMMANDS.iter().copied())
         .queries(CORE_QUERIES.iter().copied())
+        .reports(CORE_REPORTS.iter().copied())
+        .shell_queries(SHELL_QUERIES.iter().copied())
         .handlers(HANDLERS.iter().copied())
         .build()
 }
@@ -562,13 +567,11 @@ pub(crate) fn runs_headless_without_operands(command: &AppCommandId) -> bool {
 #[cfg(test)]
 pub(super) fn handled_ids() -> impl Iterator<Item = &'static str> {
     let core = CORE_COMMANDS.iter().map(|(id, _)| *id);
-    // A board's reports and its length-matching groups: no query commands.
-    let queries = (CORE_QUERIES.iter().map(|(id, _)| *id))
-        .filter(|id| !super::queries::query_command_ids().any(|query| query == *id));
+    let reports = CORE_REPORTS.iter().map(|(id, _)| *id);
     let shell = (SHELL_COMMANDS.iter()).filter_map(|(id, handler)| handler.map(|_| *id));
     (HANDLERS.iter().map(|(id, _)| *id))
         .chain(core)
-        .chain(queries)
+        .chain(reports)
         .chain(shell)
 }
 
