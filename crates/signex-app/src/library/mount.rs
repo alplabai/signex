@@ -123,7 +123,7 @@ pub struct PreparedMountCell {
 
 impl PreparedMountCell {
     /// The cell of a mount a test prepared, which nothing counts.
-    #[cfg(any(test, feature = "__internal_tests"))]
+    #[cfg(test)]
     pub(crate) fn new(result: Result<PreparedMount, LibraryError>) -> Self {
         Self::of(result, None)
     }
@@ -247,7 +247,7 @@ pub fn prepare_mount(path: &Path) -> Result<PreparedMount, LibraryError> {
 }
 
 /// [`prepare_mount`] of a library server's, opened with `env`.
-#[cfg(any(test, feature = "__internal_tests"))]
+#[cfg(test)]
 pub(crate) fn prepare_database_mount(
     path: &Path,
     manifest: signex_library::SnxlibManifest,
@@ -476,7 +476,7 @@ impl LibraryState {
         self.refuse_stock_copy(&prepared.entry.root, prepared.entry.library_id)?;
         self.resolve_id_clash(
             &prepared.entry.root,
-            prepared.entry.library_id,
+            &prepared.access,
             project_paths,
             drafts,
             asker,

@@ -237,6 +237,7 @@ fn opened_stub(stub: crate::test_adapter::library::StubLibrary) -> OpenedLibrary
             library,
             provenance: signex_library::LibraryProvenance::default(),
         },
+        #[cfg(test)]
         StubLibrary::Server(server) => OpenedLibrary::Server(server),
     }
 }

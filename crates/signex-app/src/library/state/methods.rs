@@ -573,7 +573,7 @@ impl LibraryState {
         let library_id = library.manifest.library.library_id;
         let settled = self
             .refuse_stock_copy(&root, library_id)
-            .and_then(|()| self.resolve_id_clash(&root, library_id, project_paths, drafts, asker));
+            .and_then(|()| self.resolve_id_clash(&root, &access, project_paths, drafts, asker));
         if let Err(refused) = settled {
             self.mounts.release_unused(&access);
             return Err(refused);

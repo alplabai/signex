@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use signex_commands::admission::Subject;
 use signex_commands::capability::Capability;
+#[cfg(test)]
 use signex_library::adapters::database::DatabaseAdapter;
 use signex_library::ports::{LibraryChange, LibraryQuestion, LibraryReply, LibraryWritten};
 use signex_library::{
@@ -24,6 +25,7 @@ use crate::library::state::LibraryState;
 /// What a mount opens instead of the file it names.
 pub(crate) enum StubLibrary {
     Local(Box<dyn LibraryAdapter>),
+    #[cfg(test)]
     Server(Arc<DatabaseAdapter>),
 }
 
@@ -174,6 +176,25 @@ impl LibraryState {
         }
         self.sync_uncommitted();
     }
+}
+
+/// Every file under `dir`, with its bytes.
+#[cfg(test)]
+pub(crate) fn bytes_under(dir: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut files = std::collections::BTreeMap::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).expect("a folder") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let bytes = std::fs::read(&path).expect("a file");
+                files.insert(path, bytes);
+            }
+        }
+    }
+    files
 }
 
 /// The stamp a rename in the folder of `file` is admitted with.
