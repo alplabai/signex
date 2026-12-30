@@ -17,6 +17,7 @@ const PROBE_PX: f32 = 100.0;
 /// A font system holding the faces text is drawn with.
 pub struct TextMeasurer {
     font_system: cryoglyph::FontSystem,
+    weights: super::held_weight::WeightRanges,
 }
 
 impl TextMeasurer {
@@ -35,6 +36,7 @@ impl TextMeasurer {
         }
         Self {
             font_system: cryoglyph::FontSystem::new_with_locale_and_db("en-US".to_string(), db),
+            weights: Default::default(),
         }
     }
 
@@ -65,9 +67,10 @@ impl TextMeasurer {
 
     /// The weight a bold text in `family` draws in: the family's face
     /// nearest bold (#4403 review). `None` when no face of `family` is held.
-    pub fn held_bold_weight(&self, family: &str, italic: bool) -> Option<u16> {
+    pub fn held_bold_weight(&mut self, family: &str, italic: bool) -> Option<u16> {
         let bold = cryoglyph::fontdb::Weight::BOLD;
-        super::held_weight::held_weight(self.font_system.db(), family, italic, bold)
+        let db = self.font_system.db();
+        super::held_weight::held_weight(db, &mut self.weights, family, italic, bold)
             .map(|weight| weight.0)
     }
 
@@ -86,7 +89,8 @@ impl TextMeasurer {
             italic,
             ..Default::default()
         };
-        let attrs = super::held_weight::held_attrs(self.font_system.db(), &item, family);
+        let db = self.font_system.db();
+        let attrs = super::held_weight::held_attrs(db, &mut self.weights, &item, family);
         let metrics = cryoglyph::Metrics::new(PROBE_PX, PROBE_PX * 1.2);
         let buffer = shaped_buffer(
             &mut self.font_system,
