@@ -1,7 +1,7 @@
 //! Gerber RS-274X images with X2 attributes. By default millimetres, six
 //! decimals (`%FSLAX46Y46*%`), so a coordinate is the integer nm itself; an
 //! Export Job's Gerber settings (#1299) choose the units, the format, the
-//! zeros, the layers and the aperture form. See
+//! zeros, the layers, the aperture form and the legend clip. See
 //! `docs/FABRICATION_OUTPUTS.md`, "Gerber".
 
 use pcb_geom::PointNm;
@@ -42,15 +42,18 @@ fn digits_before_decimals(scaled: u64, decimal: u8) -> u8 {
 /// One image as a Gerber file, written with `settings`. With trailing or
 /// no zero suppression every coordinate written, not only the outline's,
 /// must fit the format's integer digits, else a reader places it wrongly:
-/// `Err` then (#3247).
+/// `Err` then (#3247). `cuts` are drawn last in clear polarity, taking
+/// away what the marks drew under them (the legend clip, #4426); each is
+/// a mark with no hole, as a hole would be drawn dark again.
 pub(crate) fn write_image(
     layer: FabLayer,
     marks: &[Mark],
+    cuts: &[Mark],
     stack: &CopperStack,
     settings: &GerberSettings,
 ) -> Result<String, FabError> {
     let numbers = Numbers::of(settings);
-    let apertures = Apertures::of(marks, settings.apertures);
+    let apertures = Apertures::of(marks.iter().chain(cuts), settings.apertures);
     let mut out = String::new();
     header(&mut out, layer, stack, numbers);
     apertures.define(&mut out, numbers);
@@ -65,6 +68,13 @@ pub(crate) fn write_image(
     };
     for mark in marks {
         writer.mark(mark, &apertures);
+    }
+    if !cuts.is_empty() {
+        writer.out.push_str("%LPC*%\n");
+        for cut in cuts {
+            writer.mark(cut, &apertures);
+        }
+        writer.out.push_str("%LPD*%\n");
     }
     let needed = digits_before_decimals(writer.widest, settings.format.decimal);
     if settings.zeros != GerberZeros::Leading && needed > settings.format.integer {
@@ -168,7 +178,7 @@ struct Apertures {
 }
 
 impl Apertures {
-    fn of(marks: &[Mark], form: GerberApertures) -> Self {
+    fn of<'a>(marks: impl IntoIterator<Item = &'a Mark>, form: GerberApertures) -> Self {
         let mut list = Vec::new();
         for mark in marks {
             if let Some(key) = aperture_of(mark)

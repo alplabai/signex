@@ -75,8 +75,8 @@ pub(crate) use commands::{
 };
 pub use document::{JobDocMsg, ListPurpose};
 pub(crate) use gerber_commands::{
-    set_job_gerber_apertures, set_job_gerber_format, set_job_gerber_layers, set_job_gerber_units,
-    set_job_gerber_zeros,
+    set_job_gerber_apertures, set_job_gerber_format, set_job_gerber_layers,
+    set_job_gerber_legend_clip, set_job_gerber_units, set_job_gerber_zeros,
 };
 pub(crate) use operands::{export_sheet_png, run_output_job};
 pub use pipeline::{Built, Packaged, RunMsg, ValidateOutcome};

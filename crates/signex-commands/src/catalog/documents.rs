@@ -672,6 +672,17 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         operands: super::job_operands::JOB_GERBER_APERTURES,
         ..CommandMetadata::DEFAULT
     },
+    CommandMetadata {
+        id: "set_job_gerber_legend_clip",
+        capability: Some(crate::capability::Capability::Save),
+        category: "design",
+        label: command_ids::CMD_SET_JOB_GERBER_LEGEND_CLIP,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: super::job_operands::JOB_GERBER_LEGEND_CLIP,
+        ..CommandMetadata::DEFAULT
+    },
     // #2796, mockup row 171: a block diagram (`.snxblk`) as an SVG or PDF
     // file. In a window it asks for the diagram and the file; headless it
     // writes `document` to `path`. No menu row: the diagram tab's toolbar

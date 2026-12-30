@@ -364,6 +364,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_job_gerber_apertures` | Set how an Export Job's Gerber output defines its apertures | design | — | — |
 | `set_job_gerber_format` | Set the number format of an Export Job's Gerber output | design | — | — |
 | `set_job_gerber_layers` | Set the layers an Export Job's Gerber output writes | design | — | — |
+| `set_job_gerber_legend_clip` | Set whether an Export Job's Gerber output clips its legend at mask openings | design | — | — |
 | `set_job_gerber_units` | Set the units of an Export Job's Gerber output | design | — | — |
 | `set_job_gerber_zeros` | Set which zeros an Export Job's Gerber output leaves out | design | — | — |
 | `set_job_output` | Change or remove an Export Job output | design | — | — |

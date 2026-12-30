@@ -108,6 +108,8 @@ pub enum GerberEdit {
     /// A layer id ticked or unticked in the list; `None` is "Every layer".
     LayerToggled(Option<String>),
     AperturesPicked(GerberApertures),
+    /// "Clip legend at mask openings" ticked or unticked (#4426).
+    LegendClipToggled,
 }
 
 /// A switch of the shown profile's container (mockup row 114, "Output

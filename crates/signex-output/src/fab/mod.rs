@@ -28,6 +28,7 @@ mod ipc2581;
 mod ipc356;
 mod job;
 mod layers;
+mod legend_clip;
 mod marks;
 mod messages;
 mod naming;
@@ -549,13 +550,18 @@ fn gerber_files(
             }
             continue;
         }
+        let cuts = if settings.clip_legend {
+            legend_clip::cuts(&images, *layer)
+        } else {
+            Vec::new()
+        };
         files.push(FabFile {
             name: format!("{name}-{}.gbr", file_suffix(*layer, stack)),
             kind: FabFileKind::Gerber {
                 function: file_function(*layer, stack),
                 polarity: file_polarity(*layer),
             },
-            contents: gerber::write_image(*layer, marks, stack, settings)?,
+            contents: gerber::write_image(*layer, marks, &cuts, stack, settings)?,
         });
     }
     Ok(())

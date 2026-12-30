@@ -1,4 +1,5 @@
-//! What the `set_job_gerber_*` commands change in an Export Job (#1299),
+//! What the `set_job_gerber_*` commands change in an Export Job (#1299,
+//! the legend clip #4426),
 //! read from their operands into a [`JobEdit`]: each names the Gerber output
 //! by `name`. Rules: docs/OUTPUT_JOBS.md, "Gerber settings".
 
@@ -8,7 +9,7 @@ use signex_types::output_job::{
     gerber_layers_text, parse_gerber_layers,
 };
 
-use super::job_edits::{JobEdit, given_text, trimmed_text};
+use super::job_edits::{JobEdit, flag, given_text, trimmed_text};
 use crate::app::core::operand_value::OperandValues;
 
 /// One Gerber setting as a command reads it from its operand.
@@ -24,6 +25,7 @@ fn gerber_answer(output: &JobOutput) -> Value {
         "zeros": settings.zeros.id(),
         "layers": gerber_layers_text(settings.layers.as_deref()),
         "apertures": settings.apertures.id(),
+        "legend_clip": settings.clip_legend,
     })
 }
 
@@ -74,21 +76,35 @@ fn set_apertures(output: &mut JobOutput, text: &str) -> Result<(), String> {
 
 /// Set the Gerber setting `operand` of the output `name` with `set`.
 fn gerber_edit(operands: &OperandValues, operand: &str, set: SetGerber) -> Result<JobEdit, String> {
-    let name =
-        trimmed_text(operands, "name").ok_or("needs the operand `name`: the Gerber output")?;
+    let name = gerber_name(operands)?;
     let value = given_text(operands, operand)
         .ok_or_else(|| format!("needs the operand `{operand}`"))?
         .to_string();
-    Ok(Box::new(move |job: &mut OutputJob| {
+    Ok(on_gerber_output(name, move |output| set(output, &value)))
+}
+
+/// The operand `name`: the Gerber output a command changes.
+fn gerber_name(operands: &OperandValues) -> Result<String, String> {
+    trimmed_text(operands, "name")
+        .ok_or_else(|| "needs the operand `name`: the Gerber output".into())
+}
+
+/// The edit that applies `set` to the Gerber output `name` and answers its
+/// settings.
+fn on_gerber_output(
+    name: String,
+    set: impl FnOnce(&mut JobOutput) -> Result<(), String> + Send + 'static,
+) -> JobEdit {
+    Box::new(move |job: &mut OutputJob| {
         let output = job
             .output_mut(&name)
             .ok_or_else(|| format!("the job has no output named {name:?}"))?;
         if output.known_kind() != Some(OutputKind::Gerber) {
             return Err(format!("output {name:?} is not a Gerber output"));
         }
-        set(output, &value)?;
+        set(output)?;
         Ok(gerber_answer(output))
-    }))
+    })
 }
 
 /// `name= units=mm|inch`.
@@ -114,4 +130,15 @@ pub(crate) fn change_layers(operands: &OperandValues) -> Result<JobEdit, String>
 /// `name= apertures=standard|macros`.
 pub(crate) fn change_apertures(operands: &OperandValues) -> Result<JobEdit, String> {
     gerber_edit(operands, "apertures", set_apertures)
+}
+
+/// `name= clip=true|false`: the legend cut at the mask openings (#4426).
+/// Off is left out of the file, the default.
+pub(crate) fn change_legend_clip(operands: &OperandValues) -> Result<JobEdit, String> {
+    let name = gerber_name(operands)?;
+    let clip = flag(operands, "clip").ok_or("needs the operand `clip`: true or false")?;
+    Ok(on_gerber_output(name, move |output| {
+        output.gerber_clip_legend = clip.then_some(true);
+        Ok(())
+    }))
 }

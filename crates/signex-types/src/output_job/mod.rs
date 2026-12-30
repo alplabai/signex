@@ -131,6 +131,10 @@ pub struct JobOutput {
     pub gerber_layers: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gerber_apertures: Option<GerberApertures>,
+    /// The legend cut at the mask openings (#4426); off when absent, and
+    /// written only while on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gerber_clip_legend: Option<bool>,
     #[serde(default, flatten, skip_serializing_if = "UnknownFields::is_empty")]
     pub unknown: UnknownFields,
 }
@@ -150,6 +154,7 @@ impl JobOutput {
             gerber_zeros: None,
             gerber_layers: None,
             gerber_apertures: None,
+            gerber_clip_legend: None,
             unknown: UnknownFields::default(),
         }
     }
@@ -168,6 +173,7 @@ impl JobOutput {
             zeros: self.gerber_zeros.unwrap_or_default(),
             layers: self.gerber_layers.clone(),
             apertures: self.gerber_apertures.unwrap_or_default(),
+            clip_legend: self.gerber_clip_legend.unwrap_or(false),
         }
     }
 }

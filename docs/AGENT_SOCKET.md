@@ -673,7 +673,8 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   tab's commands (`new_output_job`, `open_output_job`, `read_output_job`,
   `add_job_output`, `set_job_output`, `set_job_profile`, `set_job_triggers`,
   `set_job_gerber_units`, `set_job_gerber_format`, `set_job_gerber_zeros`,
-  `set_job_gerber_layers`, `set_job_gerber_apertures`, `stop_output_job`,
+  `set_job_gerber_layers`, `set_job_gerber_apertures`,
+  `set_job_gerber_legend_clip`, `stop_output_job`,
   `view_output_job_run`), which name the job by `path` (#1299,
   `docs/OUTPUT_JOBS.md`).
 
