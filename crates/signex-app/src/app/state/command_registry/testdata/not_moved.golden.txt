@@ -39,7 +39,6 @@ check_drc
 check_erc
 check_requirements
 clear_net_color
-clear_preview
 close_active_document
 close_all_documents
 compare_gerber_with_board
@@ -293,8 +292,6 @@ snap_board_origin_to_corner
 stop_output_job
 swap_gates
 swap_pins
-swap_schematic_gates
-swap_schematic_pins
 sync_sheet_entries
 toggle_live_erc
 toggle_part_fit

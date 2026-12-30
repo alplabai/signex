@@ -353,6 +353,38 @@ fn a_refused_core_command_from_the_window_ends_the_typing_run() {
     }
 }
 
+/// `clear_preview` edits nothing: the typing run on its sheet goes on, so
+/// what was typed around it is one undo step. It is no agent step either.
+#[test]
+fn clear_preview_between_two_typed_values_leaves_one_undo_step() {
+    use crate::panels::{BlanketEdit, PanelMsg};
+    let mut app = tool_app();
+    bar(&mut app, ActiveBarAction::PlaceBlanket);
+    for at in [grid(8.0, 16.0), grid(24.0, 24.0)] {
+        click(&mut app, (at.x, at.y));
+    }
+    let id = doc(&app).directives[0].uuid();
+    let typed = |app: &mut Signex, class: &str| {
+        let edit = BlanketEdit::NetClass(class.to_string());
+        let msg = PanelMsg::EditBlanket(id, edit);
+        let _ = app.update(Message::Dock(crate::dock::DockMessage::Panel(msg)));
+    };
+    let sheet = app.document_state.active_path.clone().expect("a sheet");
+    let document = format!("document={}", sheet.display());
+
+    typed(&mut app, "H");
+    let answer = answered(run(&mut app, "clear_preview", &[&document]));
+    typed(&mut app, "Hi");
+
+    assert_eq!(answer, json!({"cleared": false}));
+    assert_eq!(doc(&app).directives[0].net_class(), Some("Hi"));
+    undo(&mut app);
+    assert_eq!(doc(&app).directives[0].net_class(), None);
+    assert!(!super::agent_edits::runs_as_one_step(&command(
+        "clear_preview"
+    )));
+}
+
 #[test]
 fn an_agent_edit_list_places_directives_as_one_step_it_can_revert() {
     use super::queries::tests::{app_with_grid, path};

@@ -67,6 +67,7 @@ fn call_context<Target>(app: &Signex, target: Target) -> CallContext<Target> {
         target,
         project_documents_only: app.agent.serving,
         in_own_window: shown.collect(),
+        person_busy: None,
         ids: CallIds::new(app_ids()),
     }
 }

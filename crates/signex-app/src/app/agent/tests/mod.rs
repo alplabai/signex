@@ -67,6 +67,7 @@ mod request_path;
 mod round_trip;
 mod save_settled;
 mod sheet_entry_sync;
+mod sheet_swap;
 mod timing_draft_close;
 mod update_pcb;
 mod view_rotate;
