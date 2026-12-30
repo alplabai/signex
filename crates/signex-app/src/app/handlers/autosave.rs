@@ -15,8 +15,8 @@ use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::document_kinds::recovery_kinds;
 use crate::app::{Message, Signex};
 use crate::autosave::{
-    AutosaveDone, AutosaveMoved, AutosaveMsg, AutosaveRemoved, DocStamp, InFlight, QUIT_WAIT_LIMIT,
-    SidecarMove, recovery,
+    AutosaveDone, AutosaveMoved, AutosaveMsg, AutosaveRemoved, AutosaveState, DocStamp, InFlight,
+    QUIT_WAIT_LIMIT, SidecarMove, recovery,
 };
 
 impl Signex {
@@ -419,27 +419,24 @@ fn autosave_after_disk_write(app: &mut Signex, path: &Path) -> Task<Message> {
 }
 
 fn autosave_flush_moves(app: &mut Signex) -> Task<Message> {
-    if app.document_state.autosave.dir().is_none() {
-        return Task::none();
-    }
-    let owed = app.document_state.autosave.take_moves();
-    start_moves(app, owed)
+    flush_moves(app, AutosaveState::take_moves)
 }
 
 /// What waited for a copy that landed can start now, timer or not. A move
 /// that failed before still waits for the timer.
 fn flush_untried_moves(app: &mut Signex) -> Task<Message> {
-    if app.document_state.autosave.dir().is_none() {
-        return Task::none();
-    }
-    let owed = app.document_state.autosave.take_untried_moves();
-    start_moves(app, owed)
+    flush_moves(app, AutosaveState::take_untried_moves)
 }
 
-fn start_moves(
+fn flush_moves(
     app: &mut Signex,
-    (start, obsolete): (Vec<SidecarMove>, Vec<PathBuf>),
+    take: fn(&mut AutosaveState) -> (Vec<SidecarMove>, Vec<PathBuf>),
 ) -> Task<Message> {
+    let autosave = &mut app.document_state.autosave;
+    if autosave.dir().is_none() {
+        return Task::none();
+    }
+    let (start, obsolete) = take(autosave);
     let mut tasks: Vec<Task<Message>> = obsolete
         .into_iter()
         .map(|old| app.start_remove(old))
