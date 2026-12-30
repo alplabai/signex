@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::document::UnsavedDocuments;
 use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
@@ -34,6 +34,10 @@ impl OpenDocumentKind for OutputJobKind {
 
     /// None today: an Export Job is not restored from History yet.
     fn restored_as(&self, _tab: &TabKind) -> Option<RestoreKind> {
+        None
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
         None
     }
 

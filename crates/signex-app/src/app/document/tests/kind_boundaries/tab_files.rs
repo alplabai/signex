@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::app::handlers::document_files::restore_kind_of;
 use crate::app::restore_job::RestoreKind;
-use crate::app::state::document_kinds::in_reverse_order;
+use crate::app::state::document_kinds::{document_kinds, in_reverse_order};
 use crate::app::state::{DiskReloadEnd, ProjectId};
 use crate::app::{ComponentEditorTab, Signex, TabKind};
 
@@ -143,6 +143,23 @@ fn the_folder_of_a_sheet_a_board_and_a_library_draft_is_probed() {
 fn a_restore_reads_each_tab_as_what_it_shows() {
     for tab in every_tab() {
         assert_eq!(restore_kind_of(&tab), rule_of(&tab).restored_as, "{tab:?}");
+    }
+}
+
+/// A library has no reader here: its tab reloads it from its adapter.
+#[test]
+fn every_tab_restored_as_a_file_has_the_one_reader_of_it() {
+    for tab in every_tab() {
+        let Some(kind) = rule_of(&tab).restored_as else {
+            continue;
+        };
+        let readers = document_kinds()
+            .into_iter()
+            .filter_map(|document| document.file_reader())
+            .filter(|reader| reader.reads() == kind)
+            .count();
+        let want = usize::from(kind != RestoreKind::Library);
+        assert_eq!(readers, want, "{tab:?}");
     }
 }
 
