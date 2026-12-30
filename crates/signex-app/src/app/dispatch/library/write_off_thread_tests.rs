@@ -83,7 +83,9 @@ fn fixture() -> Fixture {
     let cached = adapter.read_table(TABLE).unwrap();
     let (mut app, _task) = Signex::new();
     app.library.open_libraries.clear();
-    app.library.set.mount(Box::new(adapter)).expect("mount");
+    app.library
+        .mount_stub(&file, Box::new(adapter))
+        .expect("mount");
     app.library.open_libraries.push(OpenLibrary {
         root: file.clone(),
         display_name: "Lib".into(),

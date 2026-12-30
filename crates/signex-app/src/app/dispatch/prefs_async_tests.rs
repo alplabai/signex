@@ -356,7 +356,7 @@ fn a_library_opened_right_after_save_takes_the_saved_defaults() {
         .expect("create");
     let prepared = crate::library::mount::prepare_mount(&created).expect("prepare created");
     app.library.mount_prepared(prepared).expect("mount created");
-    let adapter = app.library.set.get(id).expect("created library is mounted");
+    let adapter = app.library.stored(id).expect("created library is mounted");
     let keys: Vec<String> = adapter
         .library_classes()
         .into_iter()

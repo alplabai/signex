@@ -247,9 +247,10 @@ fn a_stock_copy_refused_while_stock_mounts_takes_over_when_stock_then_fails() {
         "refused while the bundled stock mounts"
     );
 
-    for m in run(signex_app::library::mount::spawn_pending_mounts(vec![
-        missing,
-    ])) {
+    for m in run(signex_app::library::mount::spawn_pending_mounts(
+        &mut app,
+        vec![missing],
+    )) {
         settle(&mut app, m);
     }
 
@@ -303,11 +304,7 @@ fn two_sources(
 fn land(app: &mut Signex, path: &Path, project_paths: &[PathBuf]) -> Result<(), String> {
     let prepared = signex_app::library::mount::prepare_mount(path).expect("prepare");
     app.library
-        .mount_prepared_among_with_drafts(
-            prepared,
-            project_paths,
-            &mut app.document_state.row_drafts,
-        )
+        .mount_prepared_among(prepared, project_paths)
         .map_err(|e| e.to_string())
 }
 

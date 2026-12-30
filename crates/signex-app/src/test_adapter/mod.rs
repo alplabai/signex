@@ -17,6 +17,7 @@ mod disk;
 mod gestures;
 #[cfg(test)]
 mod hostile_tests;
+pub(crate) mod library;
 #[cfg(test)]
 mod render_snapshot_at_rest_tests;
 mod store;

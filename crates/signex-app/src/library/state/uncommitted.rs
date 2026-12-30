@@ -1,10 +1,10 @@
 //! Libraries with saved changes no git commit holds yet (#858).
 //!
-//! The adapter keeps the truth (`LibraryAdapter::uncommitted_changes`); this
-//! is the copy `view` reads, because `view` must not call the adapter. It is
-//! refreshed after every update (see `sync_view_caches_in`), so a save from any
-//! surface shows up on the next frame, and the "Commit now" retry runs off
-//! the update thread like every other git write.
+//! The library store keeps the truth; a job that read or wrote a library asks
+//! for it last (`LibraryAccess::commit_state`) and leaves it in the library's
+//! handle. This is the copy `view` reads, refreshed after every update (see
+//! `sync_view_caches_in`), and the "Commit now" retry runs off the update
+//! thread like every other git write.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -13,6 +13,7 @@ use std::sync::Arc;
 use signex_library::{CommitOutcome, LibraryAdapter, UncommittedChanges};
 
 use super::LibraryState;
+use crate::library::access::LibraryHandle;
 
 /// Per-library "saved, not committed" state, keyed by the `.snxlib` path.
 #[derive(Debug, Default)]
@@ -47,23 +48,14 @@ impl LibraryState {
         self.uncommitted.committing.iter().map(PathBuf::as_path)
     }
 
-    /// Re-read every mounted library's uncommitted state from its adapter,
-    /// and report in Messages each pending file a commit had to leave out
-    /// (#1729). One short lock per library; no IO.
+    /// Copy every open library's uncommitted state from its handle, where
+    /// the last read or write of the library left it. Asks nothing.
     pub fn sync_uncommitted(&mut self) {
         let mut pending = HashMap::new();
         for lib in &self.open_libraries {
-            // A library on a server commits nothing to git: no banner, no
-            // held-back report, whatever its adapter would answer.
-            if self.database.is_database(&self.set, lib.library_id) {
-                continue;
-            }
-            let Some(adapter) = self.set.get(lib.library_id) else {
-                continue;
-            };
-            crate::library::held_back::report_held_back(&lib.display_name, adapter);
-            if let Some(changes) = adapter.uncommitted_changes() {
-                pending.insert(lib.root.clone(), changes);
+            let changes = (self.mounts.get(lib.library_id)).and_then(LibraryHandle::uncommitted);
+            if let Some(changes) = changes {
+                pending.insert(lib.root.clone(), changes.clone());
             }
         }
         if pending != self.uncommitted.pending {

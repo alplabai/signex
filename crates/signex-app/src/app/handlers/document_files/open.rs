@@ -698,7 +698,8 @@ fn load_or_activate_project(
     // fires. Errors are logged inside `auto_mount_project_libraries`
     // and never bubble: a missing library shouldn't block the
     // project from loading.
-    let outcome = crate::library::commands::auto_mount_project_libraries(&mut app.library, &data);
+    let (library, _, asker) = crate::library::access::library_parts(app);
+    let outcome = crate::library::commands::auto_mount_project_libraries_as(library, &data, &asker);
     if outcome.refreshed > 0 || !outcome.pending.is_empty() {
         tracing::info!(
             target: "signex::library",
@@ -713,7 +714,7 @@ fn load_or_activate_project(
     // hardware that does GB/s), so six libraries are embarrassingly
     // parallel. `request_mount` already recorded each path as pending
     // inside `auto_mount_project_libraries`, so no path spawns twice.
-    let mount_tasks = crate::library::mount::spawn_pending_mounts(outcome.pending);
+    let mount_tasks = crate::library::mount::spawn_pending_mounts(app, outcome.pending);
     // Probe the project's volume once, off-thread (#694); `update` only
     // stores the answer on the project.
     let case_probe = super::dir_case::spawn_case_probe(

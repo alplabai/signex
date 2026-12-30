@@ -226,7 +226,7 @@ fn commit_now_succeeds_when_every_pending_file_was_deleted() {
         .open_library(snxlib.clone())
         .expect("mount library");
     let id = app.library.library_at(&snxlib).unwrap().library_id;
-    let adapter = app.library.set.get_shared(id).unwrap();
+    let adapter = app.library.stored(id).unwrap();
 
     let note = root.join("note.txt");
     std::fs::write(&note, "v1").unwrap();
@@ -235,7 +235,7 @@ fn commit_now_succeeds_when_every_pending_file_was_deleted() {
     let lock = fail_commits(&root);
     adapter.commit_external_change(&note, "edit").unwrap();
     std::fs::remove_file(lock).unwrap();
-    app.library.sync_uncommitted();
+    app.library.ask_uncommitted();
     assert!(app.library.uncommitted_in(&snxlib).is_some());
 
     std::fs::remove_file(&note).unwrap();

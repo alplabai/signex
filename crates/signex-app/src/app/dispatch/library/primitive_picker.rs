@@ -337,8 +337,9 @@ fn offer_parameters_of(
     primitive_ref: PrimitiveRef,
 ) -> Task<Message> {
     use crate::library::editor::footprint::parameters_table::SketchParametersMsg;
+    let libraries = app.library.shared_resolver(&asker_of(app));
     let Some(footprint) = report_read_failure(
-        app.library.set.resolve_footprint(&primitive_ref),
+        libraries.resolve_footprint(&primitive_ref),
         ResolvedKind::Footprint,
         &primitive_ref,
         "sketch parameters import",
@@ -654,6 +655,7 @@ fn apply_primitive_pick_to_preview(
     let Ok(permit) = app.permit_library_write(&address.library_path) else {
         return Task::none();
     };
+    let libraries = app.library.shared_resolver(&asker_of(app));
     let Some(state) = row_editor_mut(
         &mut app.document_state.row_drafts,
         &mut app.library.editors,
@@ -681,7 +683,7 @@ fn apply_primitive_pick_to_preview(
         PrimitiveKind::Symbol => {
             state.draft.row.bind_default_symbol(primitive_ref);
             state.gui.set_symbol(report_read_failure(
-                app.library.set.resolve_symbol(&primitive_ref),
+                libraries.resolve_symbol(&primitive_ref),
                 ResolvedKind::Symbol,
                 &primitive_ref,
                 "primitive pick",
@@ -690,7 +692,7 @@ fn apply_primitive_pick_to_preview(
         PrimitiveKind::Footprint => {
             state.draft.row.bind_footprint(primitive_ref);
             state.gui.set_footprint(report_read_failure(
-                app.library.set.resolve_footprint(&primitive_ref),
+                libraries.resolve_footprint(&primitive_ref),
                 ResolvedKind::Footprint,
                 &primitive_ref,
                 "primitive pick",
@@ -699,7 +701,7 @@ fn apply_primitive_pick_to_preview(
         PrimitiveKind::Sim => {
             state.draft.row.sim_ref = Some(primitive_ref);
             state.draft.sim = report_read_failure(
-                app.library.set.resolve_sim(&primitive_ref),
+                libraries.resolve_sim(&primitive_ref),
                 ResolvedKind::Sim,
                 &primitive_ref,
                 "primitive pick",

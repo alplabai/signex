@@ -837,7 +837,7 @@ fn reload_library_tab(app: &mut Signex, kind: &crate::app::TabKind) -> Task<Mess
         return Task::none();
     }
     let refresh = crate::library::refresh::refresh_task_from(
-        &mut app.library,
+        app,
         &lib_path,
         crate::library::refresh::RefreshFollowUp::HistoryRestored,
         crate::library::refresh::RefreshSource::Reopened,

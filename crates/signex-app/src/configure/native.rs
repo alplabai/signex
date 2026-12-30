@@ -5,19 +5,21 @@
 //! The window keeps the person's own records in their data folder; a
 //! headless run keeps its records in memory (ADR-0006 N11).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_io::{BindEpoch, Failure, ProjectLease, StoreKey};
 use signex_io_memory::MemoryPersonalStore;
 use signex_io_native::{
-    Bin, DistributorClients, Keychain, NativeArtifactSink, NativeConverter, NativeDistributors,
-    NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativePersonalStore,
-    NativePickedFiles, NativeProjectLease, NativeRoots, NativeVault, NativeVersionHistory,
-    NativeVersionRecorder, OsBin, OsKeychain, ScopedFs,
+    Bin, DistributorClients, Keychain, LibraryOpener, NativeArtifactSink, NativeConverter,
+    NativeDistributors, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
+    NativeLibraryStore, NativePersonalStore, NativePickedFiles, NativeProjectLease, NativeRoots,
+    NativeVault, NativeVersionHistory, NativeVersionRecorder, OpenedLibrary, OsBin, OsKeychain,
+    ScopedFs,
 };
 use signex_library::distributors::keyring::KeyringError;
-use signex_library::ports::{CredentialName, CredentialVault, DistributorService};
+use signex_library::ports::{CredentialName, CredentialVault, DistributorService, MountAccess};
+use signex_library::{LibraryError, LocalGitAdapter};
 
 use super::PortSet;
 use crate::config_root::{
@@ -26,6 +28,7 @@ use crate::config_root::{
 #[cfg(any(test, feature = "__internal_tests"))]
 use crate::io_ports::BinRefusal;
 use crate::io_ports::{Opener, RecycleBin};
+use crate::library::{database_mounts, read_open};
 
 /// The native document store, artifact sink, journal sink, journal reader,
 /// version history, version recorder and root store over one set of held
@@ -185,8 +188,8 @@ impl Keychain for PersonKeychain {
 }
 
 /// The ports that work in projects, over one set of held roots, and the
-/// distributors with the person's credentials. The caller adds the store of
-/// the person's own records.
+/// distributors with the person's credentials, and the libraries. The caller
+/// adds the store of the person's own records.
 fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin, browser: Opener) -> PortSet {
     PortSet::default()
         .with_document_store(Box::new(
@@ -200,4 +203,40 @@ fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin, browser: Opener) -> PortSet 
         .with_store_roots(Box::new(NativeRoots::new(held)))
         .with_distributors(distributors(browser))
         .with_credential_vault(credential_vault())
+        .with_library_store(Box::new(NativeLibraryStore::new(Box::new(AppLibraries))))
+}
+
+/// How the app opens a library: a server's only at an origin the person
+/// confirmed, with the token of their keychain, and never as a local copy.
+struct AppLibraries;
+
+impl LibraryOpener for AppLibraries {
+    fn open(&self, path: &Path, access: MountAccess) -> Result<OpenedLibrary, LibraryError> {
+        #[cfg(any(test, feature = "__internal_tests"))]
+        if let Some(stub) = crate::test_adapter::library::next_stub() {
+            return Ok(opened_stub(stub));
+        }
+        if access == MountAccess::ReadOnlyWithoutHistory {
+            return Ok(read_open::open_local_to_read(path)?.into());
+        }
+        if let Some(manifest) = database_mounts::database_manifest_at(path) {
+            return database_mounts::with_production_env(|env| {
+                database_mounts::open_database(path, manifest, env)
+            })
+            .map(OpenedLibrary::Server);
+        }
+        Ok(LocalGitAdapter::open(path)?.into())
+    }
+}
+
+#[cfg(any(test, feature = "__internal_tests"))]
+fn opened_stub(stub: crate::test_adapter::library::StubLibrary) -> OpenedLibrary {
+    use crate::test_adapter::library::StubLibrary;
+    match stub {
+        StubLibrary::Local(library) => OpenedLibrary::Local {
+            library,
+            provenance: signex_library::LibraryProvenance::default(),
+        },
+        StubLibrary::Server(server) => OpenedLibrary::Server(server),
+    }
 }

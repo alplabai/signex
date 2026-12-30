@@ -356,7 +356,7 @@ fn a_local_library_row_opens_at_once_with_no_lock() {
     app.library.open_libraries.clear();
     let file = mount_local(&mut app.library, dir.path());
     let library_id = app.library.open_libraries[0].library_id;
-    let adapter = app.library.set.get(library_id).expect("mounted");
+    let adapter = app.library.stored(library_id).expect("mounted");
     adapter.create_empty_table("R", "seed").expect("table");
     let row = crate::library::component_preview::test_row();
     let row_id = RowId::from_uuid(row.row_id);

@@ -22,13 +22,6 @@ impl Admission {
     /// # Errors
     ///
     /// `Decided` with the rule when `subject` may not read.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "library unit L4 opens and reads libraries with it"
-        )
-    )]
     pub(crate) fn admit_library_read(
         &self,
         subject: &Subject,

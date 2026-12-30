@@ -218,6 +218,11 @@ impl StoreFiles {
         &self.folder
     }
 
+    /// The stamp alone, for the library store to follow a rename.
+    pub(crate) fn into_stamp(self) -> Admitted {
+        self.admitted
+    }
+
     pub(super) fn under(save: StoreSave, folder: PathBuf) -> Self {
         Self {
             ports: save.ports,

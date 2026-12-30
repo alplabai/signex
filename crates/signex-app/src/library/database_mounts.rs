@@ -121,6 +121,19 @@ pub(crate) fn database_manifest_at(path: &Path) -> Option<SnxlibManifest> {
     matches!(file.manifest.mode, LibraryMode::Database { .. }).then_some(file.manifest)
 }
 
+/// Refuse a Database library where it would open on the update thread: its
+/// server is only asked from the blocking pool.
+pub(crate) fn refuse_server_library(path: &Path) -> Result<(), LibraryError> {
+    if database_manifest_at(path).is_none() {
+        return Ok(());
+    }
+    Err(LibraryError::Backend(format!(
+        "{} belongs to a library server (mode = database) and cannot be opened as a \
+         local library; open it through the library server",
+        path.display()
+    )))
+}
+
 /// Refuse before any keychain read or request: a file may take its token only
 /// from a keychain entry (bound to the server's origin), or from nowhere. An
 /// `${env:...}` reference could hand a confirmed-but-unrelated server whatever

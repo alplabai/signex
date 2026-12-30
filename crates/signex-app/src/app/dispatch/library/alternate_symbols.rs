@@ -7,6 +7,7 @@ use iced::Task;
 
 use super::super::super::Message;
 use super::super::super::state::Signex;
+use crate::library::access::library_parts;
 use crate::library::alternate_reads::{AlternateOutcome, alternate_symbol_task};
 use crate::library::shared_resolver::OneShotCell;
 use crate::library::state::EditorAddress;
@@ -20,12 +21,8 @@ impl Signex {
         address: EditorAddress,
         picked: PrimitiveRef,
     ) -> Task<Message> {
-        alternate_symbol_task(
-            &mut self.library,
-            &self.document_state.row_drafts,
-            &address,
-            picked,
-        )
+        let (library, drafts, asker) = library_parts(self);
+        alternate_symbol_task(library, drafts, &asker, &address, picked)
     }
 
     /// Apply the symbols a worker looked up for an alternate pick.

@@ -191,16 +191,8 @@ fn handle_open_library_browser(app: &mut Signex, path: std::path::PathBuf) -> Ta
             Task::none()
         }
         MountRequest::Spawn => {
-            let spawn_path = path.clone();
-            Task::perform(
-                crate::library::mount::prepare_mount_off_thread(spawn_path),
-                move |prepared| {
-                    Message::Library(LibraryMessage::MountFinished {
-                        path: path.clone(),
-                        prepared,
-                    })
-                },
-            )
+            let (library, _, asker) = library_parts(app);
+            library.mount_off_thread(path, false, &asker)
         }
     }
 }
@@ -326,8 +318,8 @@ fn handle_browser_add_component(
             .library
             .open_libraries
             .get(library_idx)
-            .and_then(|lib| app.library.set.get(lib.library_id))
-            .map(|adapter| adapter.manifest().table_for_class(generic.as_str()))
+            .and_then(|lib| app.library.mounts.get(lib.library_id))
+            .map(|handle| handle.manifest().table_for_class(generic.as_str()))
         {
             Some(t) => t,
             None => {
@@ -354,9 +346,9 @@ fn handle_browser_add_component(
         .library
         .open_libraries
         .get(library_idx)
-        .and_then(|lib| app.library.set.get(lib.library_id))
-        .and_then(|adapter| {
-            let manifest = adapter.manifest();
+        .and_then(|lib| app.library.mounts.get(lib.library_id))
+        .and_then(|handle| {
+            let manifest = handle.manifest();
             resolved_table.strip_suffix('s').and_then(|stem| {
                 if manifest.table_for_class(stem) == resolved_table {
                     Some(signex_library::ComponentClass::new(stem))
@@ -747,10 +739,8 @@ fn handle_open_component_row(
     }
     let row_result = app
         .library
-        .set
-        .get(library_id)
-        .ok_or_else(|| signex_library::LibraryError::NotFound(library_path.display().to_string()))
-        .and_then(|adapter| adapter.read_row(&table, row_id));
+        .access_to(&library_path, &asker_of(app))
+        .and_then(|library| library.read_row(&table, row_id));
     let row = match row_result {
         Ok(r) => r,
         Err(e) => {
@@ -789,12 +779,8 @@ fn resolve_open_preview_tab(app: &mut Signex, address: &EditorAddress) -> Task<M
     let Some(tab) = app.row_editor(address).map(|e| e.gui.active_tab) else {
         return Task::none();
     };
-    crate::library::preview_reads::tab_resolve_task(
-        &mut app.library,
-        &app.document_state.row_drafts,
-        address,
-        tab,
-    )
+    let (library, drafts, asker) = library_parts(app);
+    crate::library::preview_reads::tab_resolve_task(library, drafts, &asker, address, tab)
 }
 
 /// `s` with each run of control characters replaced by one space: a tab or

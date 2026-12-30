@@ -3,12 +3,14 @@
 //! "Library rename".
 
 use super::*;
+use crate::app::handlers::document_files::store_create::StoreFiles;
 use crate::app::path_op_jobs::{RetargetJob, run_blocking};
 use crate::app::path_ops::{
     LibraryRenameDone, LibraryRenameRequest, LibraryRollbackDone, PathOpKind, RenameIoError,
 };
 use crate::app::project_entry_disk::EntryPatch;
 use crate::app::state::{ErrorNotice, ProjectId};
+use crate::library::access::library_parts;
 use crate::library::state::rebase_path;
 use crate::persist::ContentHash;
 use signex_commands::admission::Subject;
@@ -131,17 +133,19 @@ impl Signex {
     }
 
     /// Re-point the mounted library, the project entry and every open
-    /// document at `new_path` (the file is already there and the saved
+    /// document at the new path (the file is already there and the saved
     /// `.snxprj` already patched by the worker). All-or-nothing: an `Err`
-    /// leaves every in-memory key on `old_path`; the caller then undoes the
+    /// leaves every in-memory key on the old path; the caller then undoes the
     /// disk side.
     fn apply_library_rename(
         &mut self,
-        project: crate::app::ProjectId,
-        old_path: &Path,
-        new_path: &Path,
+        request: &LibraryRenameRequest,
         is_patched: bool,
     ) -> Result<(), String> {
+        let LibraryRenameRequest {
+            project, asked_by, ..
+        } = request;
+        let (project, old_path, new_path) = (*project, &*request.old, &*request.new);
         let new_name = new_path
             .file_name()
             .ok_or_else(|| "the new library path has no file name".to_string())?;
@@ -170,8 +174,13 @@ impl Signex {
             (loaded.path.clone(), entry_idxs)
         };
 
-        self.library
-            .relocate_library_with_drafts(old_path, new_path, &mut self.document_state.row_drafts)
+        // As the rename was admitted: for the project's folder, both names.
+        let stamp = self
+            .path_op_files(project, old_path, "renamed", asked_by.clone())
+            .map(StoreFiles::into_stamp);
+        let (library, drafts, asker) = library_parts(self);
+        library
+            .relocate_library_with_drafts((old_path, new_path), drafts, &asker, stamp)
             .map_err(|e| format!("the mounted library could not follow the rename: {e}"))?;
 
         for idx in entry_idxs {
@@ -384,7 +393,6 @@ fn handle_library_renamed(app: &mut Signex, done: LibraryRenameDone) -> iced::Ta
     }
     // The worker may have moved the library and rewritten the `.snxprj`.
     app.document_state.note_document_written_behind_engines();
-    let (old, new) = (request.old.clone(), request.new.clone());
     let patch = match result {
         Ok(patch) => patch,
         Err(error) => {
@@ -394,9 +402,9 @@ fn handle_library_renamed(app: &mut Signex, done: LibraryRenameDone) -> iced::Ta
         }
     };
     note_library_patch(app, &request, &patch);
-    app.close_library_dialog(&old);
+    app.close_library_dialog(&request.old);
     let is_patched = matches!(patch, EntryPatch::Patched(..));
-    match app.apply_library_rename(request.project, &old, &new, is_patched) {
+    match app.apply_library_rename(&request, is_patched) {
         Ok(()) => {
             app.document_state.pending_path_ops.finish(request.id);
             app.report_library_renamed(&request, patch);

@@ -56,7 +56,7 @@ fn preview_tab_labels_are_short_and_distinct() {
 
 #[test]
 fn library_set_mount_unmount_is_symmetric() {
-    let mut set = LibrarySet::new();
+    let mut set = signex_library::LibrarySet::new();
     assert!(set.is_empty());
     // Mounting requires a real adapter; testing only the bookkeeping
     // shape here. (Full end-to-end test lives in `commands.rs`.)
@@ -307,8 +307,7 @@ fn refresh_components_keeps_the_caches_when_the_listings_fail() {
     let library_id = Uuid::now_v7();
     let mut state = LibraryState::default();
     state
-        .set
-        .mount(Box::new(FailingListingAdapter::new(library_id)))
+        .mount_stub(&root, Box::new(FailingListingAdapter::new(library_id)))
         .expect("mount stub adapter");
     state
         .open_libraries
@@ -446,7 +445,8 @@ fn refresh_snapshot_carries_row_descriptions() {
     row.description = "100 nF 50 V X7R".into();
     let adapter =
         crate::library::test_adapters::PricedAdapter::new(Uuid::now_v7()).with_rows(vec![row]);
-    let snapshot = LibrarySnapshot::read(&adapter, Path::new("/tmp/desc.snxlib")).expect("read");
+    let snapshot =
+        LibrarySnapshot::read_through(&adapter, Path::new("/tmp/desc.snxlib")).expect("read");
 
     assert_eq!(snapshot.summaries()[0].description, "100 nF 50 V X7R");
 }

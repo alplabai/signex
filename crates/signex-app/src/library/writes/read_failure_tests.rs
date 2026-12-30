@@ -78,16 +78,14 @@ fn fixture(read: Read) -> Fixture {
     let reads = Arc::new(AtomicUsize::new(0));
     let writes = Arc::new(Mutex::new(Vec::new()));
     let mut state = LibraryState::default();
-    state
-        .set
-        .mount(Box::new(RowStore {
-            manifest: ScriptedSymbolsAdapter::new(library_id).0.manifest().clone(),
-            row: row.clone(),
-            read,
-            reads: reads.clone(),
-            writes: writes.clone(),
-        }))
-        .expect("mount");
+    let store = RowStore {
+        manifest: ScriptedSymbolsAdapter::new(library_id).0.manifest().clone(),
+        row: row.clone(),
+        read,
+        reads: reads.clone(),
+        writes: writes.clone(),
+    };
+    state.mount_stub(&root, Box::new(store)).expect("mount");
     state.open_libraries.push(OpenLibrary {
         root: root.clone(),
         display_name: "Lib".into(),

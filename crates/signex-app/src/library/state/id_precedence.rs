@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use signex_library::LibraryError;
 
 use super::{ComponentsMountSource, LibraryState, RowDrafts};
+use crate::library::access::LibraryAsker;
 
 /// A library kept out of the mounted set because another one shares its
 /// `library_id`; shown in the Components panel until dismissed.
@@ -63,6 +64,7 @@ impl LibraryState {
         library_id: uuid::Uuid,
         project_paths: &[PathBuf],
         drafts: &mut RowDrafts,
+        asker: &LibraryAsker<'_>,
     ) -> Result<(), LibraryError> {
         let Some(other) = self
             .open_libraries
@@ -99,7 +101,7 @@ impl LibraryState {
         if self.writes.pending(&other) > 0 {
             return keep_other(self, " and is still being written");
         }
-        self.close_library_with_drafts(&other, drafts);
+        self.close_library_with_drafts(&other, drafts, asker);
         self.push_id_clash_notice(IdClashNotice {
             kept: root.to_path_buf(),
             set_aside: other,

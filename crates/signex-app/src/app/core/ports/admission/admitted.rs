@@ -499,7 +499,7 @@ impl Admitted {
 
     /// A command stamp for the effect tests, which test `perform` apart
     /// from admission.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub(crate) fn for_effect_tests(
         scope: EffectScope,
         capability: Capability,

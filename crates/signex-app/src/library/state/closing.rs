@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::app::CaseFold;
+use crate::library::access::LibraryAsker;
 
 impl LibraryState {
     /// Libraries whose close was deferred and whose writes are all done.
@@ -75,7 +76,7 @@ impl LibraryState {
         self.reopened.push(root.to_path_buf());
     }
 
-    /// Drop the library backing `root` — unmounts it from `set` and drops
+    /// Drop the library backing `root` — closes it in the store and drops
     /// every Component Preview editor pointing at it. The dispatcher asks
     /// about dirty editors first (`dirty_editors_for_library`), both when
     /// Close is requested and again when a deferred close comes due.
@@ -87,7 +88,12 @@ impl LibraryState {
     ///
     /// `drafts` is the core map of open rows (`DocumentState::row_drafts`):
     /// the library's rows close with it, draft and view together.
-    pub fn close_library_with_drafts(&mut self, root: &Path, drafts: &mut RowDrafts) {
+    pub fn close_library_with_drafts(
+        &mut self,
+        root: &Path,
+        drafts: &mut RowDrafts,
+        asker: &LibraryAsker<'_>,
+    ) {
         // A pricing walk of this library must not write after it is closed.
         self.cancel_pricing_refresh_of(&[root.to_path_buf()]);
         // Never unmount under a running write (ADR-0003 D2): the close
@@ -118,11 +124,8 @@ impl LibraryState {
         if let Some(idx) = self.open_libraries.iter().position(|lib| lib.root == root) {
             let entry = self.open_libraries.remove(idx);
             self.touch_data();
-            // What its last commits left out is reported before it goes.
-            if let Some(adapter) = self.set.get(entry.library_id) {
-                crate::library::held_back::report_held_back(&entry.display_name, adapter);
-            }
-            self.set.unmount(entry.library_id);
+            // What its last commits left out is reported as it goes.
+            self.mounts.close(entry.library_id, asker);
             // A preview readout planned under this mount must not apply to a
             // later mount of the same library id.
             self.preview_generations.remove(&entry.library_id);
@@ -144,7 +147,9 @@ impl LibraryState {
     /// a core map: production always hands the map over.
     #[cfg(any(test, feature = "__internal_tests"))]
     pub fn close_library(&mut self, root: &Path) {
-        self.close_library_with_drafts(root, &mut RowDrafts::new());
+        crate::test_adapter::library::as_person(|person| {
+            self.close_library_with_drafts(root, &mut RowDrafts::new(), person);
+        });
     }
 
     /// Drop what the Components and Library panels hold for the closed

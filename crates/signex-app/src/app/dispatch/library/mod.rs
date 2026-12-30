@@ -18,6 +18,7 @@ use iced::Task;
 use signex_i18n::RenderTranslatable;
 
 use super::super::*;
+use crate::library::access::{asker_of, library_parts};
 use crate::library::commands;
 use crate::library::component_preview::apply_inline_edit;
 use crate::library::editor::footprint::sketch_redundancy_task::dispatch_redundancy;

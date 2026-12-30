@@ -119,10 +119,6 @@ pub(crate) enum Effect {
     /// Write one of a person's own records (ADR-0006 N11).
     WritePersonal(PersonalWrite),
     /// Open, close, read, write or lock one library.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library units L4 and L5 issue it first")
-    )]
     UseLibrary(LibraryRequest),
     /// Refresh a library's prices, or use the person's account with a
     /// distributor.
@@ -198,10 +194,6 @@ pub(crate) enum EffectResult {
     /// A personal record's write outcome.
     PersonalWritten(WriteOutcome),
     /// What a library request answered.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L4 reads it first")
-    )]
     LibraryAnswered(LibraryOutcome),
     /// What a distributor request answered.
     DistributorAnswered(DistributorOutcome),

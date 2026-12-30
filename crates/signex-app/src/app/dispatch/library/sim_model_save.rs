@@ -371,9 +371,11 @@ fn reread_model_of(app: &mut Signex, bound: &[EditorAddress]) -> Vec<Task<Messag
             state.draft.sim = None;
             state.gui.sim_body = None;
             state.draft.sim_base = None;
+            let (library, drafts, asker) = library_parts(app);
             tasks.push(crate::library::preview_reads::tab_resolve_task(
-                &mut app.library,
-                &app.document_state.row_drafts,
+                library,
+                drafts,
+                &asker,
                 address,
                 PreviewTab::Simulation,
             ));

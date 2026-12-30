@@ -1,7 +1,7 @@
 //! Off-thread library refresh (#1374).
 //!
-//! `LibraryState::refresh_components` re-reads a library's tables, prices
-//! and primitive listings through its adapter — disk IO that must not run
+//! `LibraryState::refresh_components_as` re-reads a library's tables, prices
+//! and primitive listings through the store — disk IO that must not run
 //! inside `update`. [`refresh_task`] runs the same read on the blocking
 //! pool and reports back as
 //! [`LibraryMessage::RefreshFinished`](super::LibraryMessage::RefreshFinished);
@@ -17,7 +17,9 @@ use std::sync::{Arc, Mutex};
 
 use signex_library::{DiskStamp, LibraryError, RowId};
 
-use super::state::{LibrarySnapshot, LibraryState};
+use super::access::library_parts;
+use super::state::LibrarySnapshot;
+use crate::app::{Message, Signex};
 
 /// What the completion handler does besides applying the snapshot.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,10 +52,10 @@ pub enum RefreshFollowUp {
 /// words the two differently.
 pub(crate) const REOPEN_FAILED: &str = "could not reopen the library: ";
 
-/// Which adapter a refresh reads through.
+/// What a refresh reads through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefreshSource {
-    /// The adapter mounted for the library: what a synchronous refresh sees.
+    /// The library as it is open: what a synchronous refresh sees.
     Mounted,
     /// A new adapter opened on the worker: a `LocalGitAdapter`, or the
     /// library server's through `open_for_read`. After a History restore the
@@ -97,31 +99,32 @@ fn reopen_snapshot(path: &Path) -> Result<LibrarySnapshot, LibraryError> {
     match database {
         Some(opened) => opened
             .map_err(reopen_failed)
-            .and_then(|adapter| LibrarySnapshot::read(adapter.as_ref(), path)),
+            .and_then(|adapter| LibrarySnapshot::read_through(adapter.as_ref(), path)),
         None => signex_library::LocalGitAdapter::open(path)
             .map_err(reopen_failed)
-            .and_then(|adapter| LibrarySnapshot::read(&adapter, path)),
+            .and_then(|adapter| LibrarySnapshot::read_through(&adapter, path)),
     }
 }
 
 /// Refresh the library at `root` off the UI thread. A library that is not
 /// mounted logs a warning and yields no task.
 pub fn refresh_task(
-    state: &mut LibraryState,
+    app: &mut Signex,
     root: &Path,
     follow_up: RefreshFollowUp,
-) -> iced::Task<crate::app::Message> {
-    refresh_task_from(state, root, follow_up, RefreshSource::Mounted)
+) -> iced::Task<Message> {
+    refresh_task_from(app, root, follow_up, RefreshSource::Mounted)
 }
 
 /// [`refresh_task`] reading through `source`.
 pub fn refresh_task_from(
-    state: &mut LibraryState,
+    app: &mut Signex,
     root: &Path,
     follow_up: RefreshFollowUp,
     source: RefreshSource,
-) -> iced::Task<crate::app::Message> {
-    let start = match state.begin_refresh(root, follow_up) {
+) -> iced::Task<Message> {
+    let (state, _, asker) = library_parts(app);
+    let start = match state.begin_refresh_as(root, follow_up, &asker) {
         Ok(start) => start,
         Err(error) => {
             crate::diagnostics::log_warning(format!(
@@ -142,9 +145,7 @@ pub fn refresh_task_from(
             let result = crate::io_ports::worker::run_job(move || {
                 turn.wait();
                 match source {
-                    RefreshSource::Mounted => {
-                        LibrarySnapshot::read(start.adapter.as_ref(), &read_path)
-                    }
+                    RefreshSource::Mounted => LibrarySnapshot::read(&start.access, &read_path),
                     RefreshSource::Reopened => reopen_snapshot(&read_path),
                 }
             })
@@ -153,7 +154,7 @@ pub fn refresh_task_from(
             RefreshSnapshotCell::new(result)
         },
         move |snapshot| {
-            crate::app::Message::Library(super::LibraryMessage::RefreshFinished {
+            Message::Library(super::LibraryMessage::RefreshFinished {
                 path: path.clone(),
                 generation,
                 snapshot,

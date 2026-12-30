@@ -126,7 +126,7 @@ fn fixture(read_only: bool) -> Fixture {
     } else {
         Box::new(adapter)
     };
-    app.library.set.mount(mounted).expect("mount");
+    app.library.mount_stub(&file, mounted).expect("mount");
     app.library.open_libraries.push(OpenLibrary {
         root: file.clone(),
         display_name: "Lib".into(),

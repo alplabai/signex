@@ -301,7 +301,7 @@ fn apply_created_libraries(
             to_mount.push(spec.lib_path);
         }
     }
-    (spawn_pending_mounts(to_mount), failed)
+    (spawn_pending_mounts(app, to_mount), failed)
 }
 
 fn say_lfs_rules_skipped(app: &Signex, library: &str) {

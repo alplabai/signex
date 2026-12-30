@@ -30,6 +30,8 @@ pub(crate) mod board_tools;
 // #2793: the BOM Studio page tab.
 pub(crate) mod bom_tab;
 mod bootstrap;
+#[cfg(any(test, feature = "__internal_tests"))]
+pub(crate) use bootstrap::desktop_admission;
 pub(crate) use bootstrap::standalone_journal::{read_access_journal, read_edit_journal};
 pub(crate) mod branch_checkout;
 pub(crate) mod channel_view;
@@ -142,7 +144,7 @@ mod repository_port;
 #[cfg(test)]
 mod repository_port_tests;
 pub(crate) mod reserved_variables;
-mod root_binding;
+pub(crate) mod root_binding;
 #[cfg(test)]
 mod root_binding_tests;
 mod store_failure;
