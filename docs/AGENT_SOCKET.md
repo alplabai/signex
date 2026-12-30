@@ -456,7 +456,12 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `place_board_fill`, `place_board_region`, `place_board_polygon_pour`,
   `place_board_keepout` and `place_board_pour_cutout` with their board,
   layer, corners and net (#2470; one board undo step each, answered with
-  the area as JSON, [CLI.md](CLI.md), "Board areas"), and `set_footprint_text` (#2368;
+  the area as JSON, [CLI.md](CLI.md), "Board areas"), the edits of the
+  board's click tools `move_board_origin`, `add_board_pad`,
+  `add_board_string`, `add_board_arc`, `slice_board_pours` and
+  `add_board_dimension` (#4418; one board undo step each, on a named layer,
+  [CLI.md](CLI.md), "Pads, strings, arcs and dimensions of a board"), and
+  `set_footprint_text` (#2368;
   a component's designator or comment placed, turned, sized or justified on
   its own, one board undo step, answered with the text as JSON), and the
   symbol editor's curve shapes `symbol_draw_elliptical_arc`,

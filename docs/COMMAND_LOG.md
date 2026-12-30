@@ -227,9 +227,10 @@ bar (mockup row 161); More opens its strip under the filter row.
   `drag_keep_connections`); view commands and tools; `undo` and `redo`; every
   footprint and symbol editor row, Move and Delete included, since they name
   pads and pins by index; `board_shape_from_selection` and `arrange_in_box`
-  (absolute writes over later edits); `set_board_graphic`, `add_board_graphic`
-  and `set_footprint_text` (operands resolve through the live origin or
-  designator); `set_via_span` and `set_layer_sizes` (layer names resolve by
+  (absolute writes over later edits); `set_board_graphic`, `add_board_graphic`,
+  `move_board_origin`, `add_board_pad`, `add_board_string`, `add_board_arc`,
+  `slice_board_pours`, `add_board_dimension` and `set_footprint_text`
+  (operands resolve through the live origin or designator); `set_via_span` and `set_layer_sizes` (layer names resolve by
   place in the live stack); `reset_board_origin` (reads the live outline);
   DRC waivers; `import_dxf` and `import_dxf_outline` (read a file again);
   `update_pcb_from_schematic`, tuning, teardrops, stitching, gloss and keepout
