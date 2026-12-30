@@ -3,12 +3,10 @@
 
 use std::time::SystemTime;
 
-use signex_library::ports::LockAsk;
 use signex_library::{CommitOutcome, LibraryError};
 
 use super::*;
 use crate::app::agent::journal::tests_support::{bound_project, loaded, with_native_ports};
-use crate::test_adapter::library::as_person;
 
 /// The fixture with a deleted row that is saved and that no commit holds: a
 /// branch lock a crashed git left behind failed the commit.
@@ -99,14 +97,14 @@ fn commit_now_while_the_folder_is_being_bound_says_the_changes_stay_saved() {
 #[test]
 fn commit_now_of_a_library_closed_before_it_starts_still_commits() {
     let mut f = uncommitted();
-    let library_id = f.library_id;
-    let at = f.app.library.mounts.open_at(library_id).expect("open");
+    let stored = f.app.library.stored(f.library_id).expect("open");
     let repo = git2::Repository::open(f.file.parent().expect("its folder")).expect("a repository");
     let head = || repo.head().and_then(|h| h.peel_to_commit()).map(|c| c.id());
     let before = head().expect("a commit");
-    let is_in_store = || {
-        let answer = as_person(|person| at.locks(person).lock(LockAsk::List));
-        !matches!(answer, Err(LibraryError::NotFound(_)))
+    let is_in_store = || match stored.read_table(TABLE) {
+        Ok(_) => true,
+        Err(LibraryError::NotFound(_)) => false,
+        Err(other) => panic!("{other}"),
     };
 
     let task = commit_now(&mut f);
