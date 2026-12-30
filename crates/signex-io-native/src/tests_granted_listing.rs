@@ -5,10 +5,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use signex_io::{
-    ActorId, ArtifactSink, BindEpoch, Confine, EffectScope, Failure, FolderListAsk, FolderListing,
-    OriginClass,
-};
+#[cfg(unix)]
+use signex_io::{ActorId, BindEpoch, Confine, EffectScope, OriginClass};
+use signex_io::{ArtifactSink, Failure, FolderListAsk, FolderListing};
 
 use crate::scoped_fs::path_of;
 use crate::tests::key_in;

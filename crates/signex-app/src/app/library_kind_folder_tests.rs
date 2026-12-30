@@ -5,11 +5,15 @@
 
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
 use super::folder_export::FolderTarget;
+#[cfg(unix)]
+use super::library_folder_check_tests::fab_command;
 use super::library_folder_check_tests::{
-    both_targets, fab_command, library_folder, refused_as_library, write_b,
+    both_targets, library_folder, refused_as_library, write_b,
 };
 use super::picked_file_tests::window_app;
+#[cfg(unix)]
 use crate::app::handlers::menu::export::tests::{app_workspace, bind_projects};
 
 /// `Strobe/` holding `Strobe.snxlib`, with `rel` made below it.
