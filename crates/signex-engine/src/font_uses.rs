@@ -169,6 +169,15 @@ pub fn has_replaceable_text(sheet: &SchematicSheet, family: &str) -> bool {
         .any(|text| text.source != FamilySource::SymbolBody)
 }
 
+/// How many symbol body texts of `sheet` ask for `family`: the texts a
+/// Replace leaves, since they are changed in the library symbol.
+pub fn body_texts_asking_for(sheet: &SchematicSheet, family: &str) -> usize {
+    texts_asking_for(sheet, family)
+        .iter()
+        .filter(|text| text.source == FamilySource::SymbolBody)
+        .count()
+}
+
 /// The edits that make every text of `sheet` asking for `from` ask for `to`
 /// instead, for one undo step: each text that names `from` itself, and the
 /// sheet default when it names `from` (the texts that inherit it follow).

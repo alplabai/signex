@@ -866,6 +866,13 @@ project-fonts-no-bold-face =
         }
     }
 
+# Replace leaves symbol body texts as they are: they are changed in the
+# library symbol (#4401). $count is how many of them still use $family.
+project-fonts-body-texts-kept = { $count ->
+    [one] 1 symbol body text still uses { $family }: Replace does not change body texts, so change it in its library symbol.
+   *[other] { $count } symbol body texts still use { $family }: Replace does not change body texts, so change them in their library symbols.
+}
+
 ## A Replace that changed nothing, and why. $why is one of the lines below;
 ## $path is a sheet, or the system's reason when the sheets could not be read.
 project-fonts-no-texts-in-project = No text in the project uses { $family } now

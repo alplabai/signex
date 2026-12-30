@@ -289,3 +289,22 @@ fn a_body_text_naming_a_family_is_walked_and_not_replaced() {
     assert!(!has_replaceable_text(&sheet, "Ghost"));
     assert!(replace_family_commands(&sheet, "Ghost", "Inter").is_empty());
 }
+
+/// The body texts a Replace leaves are counted per text, whatever the case
+/// of the family, and only those of the family asked.
+#[test]
+fn body_texts_asking_for_counts_the_body_texts_of_the_family() {
+    let mut sheet = test_sheet();
+    let texts = [(Some("Ghost"), 0), (Some("ghost"), 0), (Some("Other"), 0)];
+    sheet.lib_symbols.insert("lib:note".into(), body(&texts));
+    sheet.symbols = vec![Symbol {
+        uuid: Uuid::now_v7(),
+        lib_id: "lib:note".into(),
+        unit: 1,
+        ..Default::default()
+    }];
+    sheet.labels = vec![label(Uuid::now_v7(), Some("Ghost"))];
+    assert_eq!(body_texts_asking_for(&sheet, "Ghost"), 2);
+    assert_eq!(body_texts_asking_for(&sheet, "Other"), 1);
+    assert_eq!(body_texts_asking_for(&sheet, "Inter"), 0);
+}

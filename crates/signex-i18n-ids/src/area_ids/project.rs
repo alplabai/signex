@@ -573,6 +573,7 @@ define_ids! {
     // A family whose bold text draws in a lighter weight it holds (#4403)
     PROJECT_FONTS_NO_BOLD_FACE = "project-fonts-no-bold-face";
     PROJECT_FONTS_NO_TEXTS_IN_PROJECT = "project-fonts-no-texts-in-project";
+    PROJECT_FONTS_BODY_TEXTS_KEPT = "project-fonts-body-texts-kept";
     PROJECT_FONTS_REPLACE_REFUSED = "project-fonts-replace-refused";
     PROJECT_FONTS_REPLACE_WHY_STALE = "project-fonts-replace-why-stale";
     PROJECT_FONTS_REPLACE_WHY_READ_FAILED = "project-fonts-replace-why-read-failed";

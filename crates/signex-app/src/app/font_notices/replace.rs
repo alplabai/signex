@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use signex_engine::font_uses::{has_replaceable_text, replace_family_commands};
+use signex_engine::font_uses::{
+    body_texts_asking_for, has_replaceable_text, replace_family_commands,
+};
 use signex_i18n::{MessageId, ids, t};
 use signex_types::schematic::SchematicSheet;
 
@@ -50,6 +52,9 @@ pub struct FontSheetsRead {
     pub(crate) stamps: DiskStamps,
     /// Sheets that exist but could not be parsed: `(path, why)`.
     pub(crate) unreadable: Vec<(PathBuf, String)>,
+    /// The symbol body texts of the closed sheets asking for the family,
+    /// which the Replace leaves; a sheet holding only those is not loaded.
+    pub(crate) body_texts: usize,
 }
 
 /// The Replace whose read is running.
@@ -137,7 +142,10 @@ fn read_font_sheets(
         // The engine's spelling: the walk has the sheet symbol's.
         if let Some(held_path) = held.get(&fold_key(&path, fold)) {
             read.open.push((*held_path).clone());
-        } else if has_replaceable_text(&sheet, family) {
+            continue;
+        }
+        read.body_texts += body_texts_asking_for(&sheet, family);
+        if has_replaceable_text(&sheet, family) {
             let stamp = read_stamps.remove(&path).flatten();
             read.stamps.insert(path.clone(), stamp);
             read.loaded.insert(path, sheet);
@@ -176,8 +184,9 @@ impl Signex {
             self.log_font_sheet_not_open(document);
             return Task::none();
         }
+        let kept = self.open_body_texts([document], family);
         let edits = BTreeMap::from([(document.to_path_buf(), ())]);
-        self.write_font_replace(&replace, edits, &HashMap::new());
+        self.write_font_replace(&replace, edits, &HashMap::new(), kept);
         Task::none()
     }
 
@@ -346,7 +355,25 @@ impl Signex {
             self.refuse_font_replace(replace, &problem);
             return;
         }
-        self.write_font_replace(replace, edits, &read.loaded);
+        let open = (read.open.iter()).chain(std::iter::once(&replace.sheet));
+        let open = open.map(PathBuf::as_path);
+        let kept = read.body_texts + self.open_body_texts(open, &replace.family);
+        self.write_font_replace(replace, edits, &read.loaded, kept);
+    }
+
+    /// How many symbol body texts asking for `family` the open sheets among
+    /// `paths` hold, each sheet counted once.
+    fn open_body_texts<'a>(
+        &self,
+        paths: impl IntoIterator<Item = &'a Path>,
+        family: &str,
+    ) -> usize {
+        let paths: HashSet<&Path> = paths.into_iter().collect();
+        let engines = &self.document_state.engines;
+        (paths.into_iter())
+            .filter_map(|path| engines.get(path))
+            .map(|engine| body_texts_asking_for(engine.document(), family))
+            .sum()
     }
 
     /// The first sheet of `edits` another open project also holds, with
@@ -370,15 +397,18 @@ impl Signex {
         })
     }
 
-    /// One undo group over `edits`, all or nothing.
+    /// One undo group over `edits`, all or nothing. `kept` is how many symbol
+    /// body texts of the scope ask for the family: the Replace leaves them,
+    /// and its answer says so.
     fn write_font_replace(
         &mut self,
         replace: &FontReplace,
         edits: BTreeMap<PathBuf, ()>,
         loaded: &HashMap<PathBuf, SchematicSheet>,
+        kept: usize,
     ) {
         if edits.is_empty() {
-            self.log_no_replace_texts(replace);
+            self.log_no_replace_texts(replace, kept);
             return;
         }
         let write = SheetWrite {
@@ -391,7 +421,7 @@ impl Signex {
         match self.write_sheets_as_group(&write, edits, |doc, _| {
             replace_family_commands(doc, from, to)
         }) {
-            Ok(0) => self.log_no_replace_texts(replace),
+            Ok(0) => self.log_no_replace_texts(replace, kept),
             Ok(sheets) => {
                 let line = t!(
                     &self.ui_state.i18n,
@@ -401,15 +431,36 @@ impl Signex {
                     "sheets" => sheets
                 );
                 crate::diagnostics::log_info(line.into_string());
+                self.log_kept_body_texts(replace, kept);
                 self.report_missing_fonts_for_active_document();
             }
             Err(refusal) => self.refuse_font_replace(replace, &ReplaceProblem::Refused(refusal)),
         }
     }
 
+    /// Say how many symbol body texts keep the family, if any: they are
+    /// changed in the library symbol, not by the Replace (#4401).
+    fn log_kept_body_texts(&self, replace: &FontReplace, kept: usize) {
+        if kept == 0 {
+            return;
+        }
+        let line = t!(
+            &self.ui_state.i18n,
+            ids::PROJECT_FONTS_BODY_TEXTS_KEPT,
+            "family" => replace.family.as_str(),
+            "count" => kept
+        );
+        crate::diagnostics::log_info(line.into_string());
+    }
+
     /// Say that no text asks for the family any more: on the sheet when it is
-    /// in no project, else in the project.
-    fn log_no_replace_texts(&self, replace: &FontReplace) {
+    /// in no project, else in the project. When symbol body texts still ask
+    /// for it, say that instead.
+    fn log_no_replace_texts(&self, replace: &FontReplace, kept: usize) {
+        if kept > 0 {
+            self.log_kept_body_texts(replace, kept);
+            return;
+        }
         if self
             .document_state
             .document_project(&replace.sheet)
