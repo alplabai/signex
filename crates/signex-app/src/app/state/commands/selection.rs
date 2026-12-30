@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use serde::Serialize;
 use serde_json::{Value, json};
 use signex_engine::pcb::{BoardItemId, placement, rooms};
 use signex_engine::{Command, Engine};
@@ -136,6 +137,10 @@ pub(super) fn answer(path: &Path, targets: &[Uuid]) -> Value {
 }
 
 /// [`answer`] with what the command passed over.
-pub(super) fn answer_passing_over(path: &Path, targets: &[Uuid], skipped: &[String]) -> Value {
+pub(super) fn answer_passing_over(
+    path: &Path,
+    targets: &[impl Serialize],
+    skipped: &[String],
+) -> Value {
     json!({ "document": path, "ids": targets, "changed": false, "skipped": skipped })
 }

@@ -18,26 +18,7 @@ use super::super::placement_operands::{run_edit, text};
 use super::super::{CommandArgs, OperandValue};
 use super::{Placed, PlacedRefusal, Ran, answered, properties};
 use crate::app::Signex;
-
-/// Which text of a part the `text` operand names.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum PartText {
-    Designator,
-    Value,
-    /// A parameter by its name, as the part's fields name it.
-    Parameter(String),
-}
-
-impl PartText {
-    /// `designator`, `value`, or else a parameter's name.
-    pub(crate) fn from_word(word: &str) -> Self {
-        match word.trim() {
-            "designator" => Self::Designator,
-            "value" => Self::Value,
-            name => Self::Parameter(name.to_string()),
-        }
-    }
-}
+use crate::app::core::sheet_target::PartText;
 
 /// What one call changes: each `Some` is set, the rest kept as stored.
 #[derive(Debug, Clone, Default, PartialEq)]

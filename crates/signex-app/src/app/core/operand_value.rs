@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use signex_commands::DocumentTarget;
 use uuid::Uuid;
 
+use super::sheet_target::SheetTarget;
+
 /// A command's operands by name.
 pub(crate) type OperandValues = BTreeMap<String, OperandValue>;
 
@@ -33,4 +35,21 @@ pub enum OperandValue {
     Length(f64),
     /// The items a command acts on, each once, in the order first given.
     Targets(Vec<Uuid>),
+    /// The same list when a text of a part is in it (#2326).
+    SheetTargets(Vec<SheetTarget>),
+}
+
+impl OperandValue {
+    /// The value of an `ids` list that may name texts of parts: plain uuids
+    /// when it names none.
+    pub(crate) fn of_sheet_targets(targets: Vec<SheetTarget>) -> Self {
+        let object = |target: &SheetTarget| match target {
+            SheetTarget::Object(id) => Some(*id),
+            SheetTarget::PartText { .. } => None,
+        };
+        match targets.iter().map(object).collect() {
+            Some(ids) => Self::Targets(ids),
+            None => Self::SheetTargets(targets),
+        }
+    }
 }

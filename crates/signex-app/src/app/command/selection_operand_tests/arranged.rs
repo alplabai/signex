@@ -340,6 +340,57 @@ fn a_turn_names_the_locked_part_it_left() {
     assert_eq!(app.document_state.engines[&a].undo_position(), 1);
 }
 
+/// Run `command` on the texts and objects `ids` names, as written.
+fn by_named(app: &mut Signex, command: &str, document: &Path, ids: &str) -> CommandOutcome {
+    let command = AppCommandId::new(command).expect("a catalog id");
+    let texts = [
+        format!("document={}", document.display()),
+        format!("ids={ids}"),
+    ];
+    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&command, &texts).expect("operands parse");
+    app.run_operands(&command, &args).0
+}
+
+/// A text of a part is named by the part and which text (#2326): alone it
+/// turns in place, its part not at all, and an alignment leaves it and says
+/// so. A text the part does not draw names nothing, and a board has none.
+#[test]
+fn a_text_of_a_part_is_turned_by_its_name() {
+    const TEXT: u128 = 40;
+    let dir = tempfile::tempdir().unwrap();
+    let (a, c) = (dir.path().join("a.snxsch"), dir.path().join("c.snxpcb"));
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    let mut drawn = sheet(0xa00);
+    let part = drawn.symbols.iter_mut().find(|s| s.uuid == id(PART));
+    let part = part.expect("the free part");
+    let text = part.new_field_text("Tolerance", id(TEXT));
+    part.field_texts.push(text);
+    add_sheet_with(&mut app, &a, drawn);
+    app.open_pcb_tab(c.clone(), "c".into(), free_board());
+    let named = format!("{}/Tolerance", id(PART));
+
+    let answer = answered(by_named(&mut app, "rotate_counterclockwise", &a, &named));
+    assert_eq!(answer["changed"], true, "{answer}");
+    assert_eq!(answer["ids"], serde_json::json!([named]));
+    assert_eq!(answer["skipped"], serde_json::json!([]));
+    let symbols = &sheet_at(&app, &a).symbols;
+    let part = symbols.iter().find(|s| s.uuid == id(PART)).unwrap();
+    assert_eq!(part.field_texts[0].text.rotation, 90.0);
+    assert_eq!(part.rotation, 0.0, "the part does not turn");
+
+    let with_wire = format!("{named},{},{}", id(PART), id(WIRE));
+    let answer = answered(by_named(&mut app, "align_left", &a, &with_wire));
+    assert_eq!(answer["changed"], true, "{answer}");
+    assert_eq!(answer["skipped"], serde_json::json!([named]));
+
+    let not_drawn = format!("{}/Voltage", id(PART));
+    let why = refusal(by_named(&mut app, "mirror_x", &a, &not_drawn));
+    assert!(why.contains(&not_drawn), "{why}");
+    let why = refusal(by_named(&mut app, "mirror_x", &c, &named));
+    assert!(why.contains(&named), "{why}");
+}
+
 /// `snap` is a board's; a sheet turns on `grid_spacing`.
 #[test]
 fn a_turn_on_a_sheet_refuses_the_operand_of_a_board() {

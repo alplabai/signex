@@ -2,29 +2,18 @@
 //! themselves (#1583), and of each object within its own kind.
 
 use super::super::*;
-use super::editing_commands::run_one_edit;
 use super::selection_targets::sheet_selection;
-use crate::app::command::{OperandValue, RunShown, translator};
-use signex_engine::{Command, DrawingArrange, ReorderDirection};
+use crate::app::command::{OperandValue, translator};
+use signex_engine::DrawingArrange;
 use signex_types::schematic::SelectedKind;
 
-/// Run `command`, which moves objects per `direction`, on the selection of
-/// the sheet in view, one undo step.
-pub(super) fn order_selection(
-    app: &mut Signex,
-    command: &str,
-    direction: ReorderDirection,
-) -> Task<Message> {
+/// Run the drawing order `command` on the selection of the sheet in view, one
+/// undo step.
+pub(super) fn order_selection(app: &mut Signex, command: &str) -> Task<Message> {
     let Some(selection) = sheet_selection(app) else {
         return Task::none();
     };
-    let Some(ids) = selection.ids() else {
-        let items = selection.items;
-        let reorder = Command::ReorderObjects { items, direction };
-        run_one_edit(app, RunShown::ONE_EDIT_OVERLAY_KEPT, reorder);
-        return Task::none();
-    };
-    let operands = vec![("ids", OperandValue::Targets(ids))];
+    let operands = vec![("ids", selection.ids)];
     translator::run(app, command, &selection.sheet, operands).1
 }
 

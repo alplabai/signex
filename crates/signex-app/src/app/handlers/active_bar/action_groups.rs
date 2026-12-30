@@ -3,7 +3,6 @@ use iced::Task;
 use super::super::super::*;
 use super::super::drawing_order::order_selection;
 use super::super::selection_transform::align_selection;
-use signex_engine::ReorderDirection;
 
 impl Signex {
     pub(crate) fn handle_active_bar_action(
@@ -174,15 +173,9 @@ fn handle_active_bar_action(
         // Schematic render order = file order, so Bring-To-Front pushes
         // items to the end of their Vec; Send-To-Back moves them to the
         // front.
-        ActiveBarAction::BringToFront => {
-            order_selection(app, "bring_to_front", ReorderDirection::ToFront)
-        }
-        ActiveBarAction::MoveToFront => {
-            order_selection(app, "move_to_front", ReorderDirection::ToFront)
-        }
-        ActiveBarAction::SendToBack => {
-            order_selection(app, "send_to_back", ReorderDirection::ToBack)
-        }
+        ActiveBarAction::BringToFront => order_selection(app, "bring_to_front"),
+        ActiveBarAction::MoveToFront => order_selection(app, "move_to_front"),
+        ActiveBarAction::SendToBack => order_selection(app, "send_to_back"),
         // Reference picker — next canvas click on a qualifying item
         // becomes the z-order anchor. See `handle_canvas_left_click`
         // for the pick site.

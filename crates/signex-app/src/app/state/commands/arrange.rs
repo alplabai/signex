@@ -11,7 +11,7 @@ use signex_types::corner::DragWiringMode;
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 use super::selection::{answer, answer_passing_over};
-use super::sheet_targets::{sheet_items, unknown_on_sheet};
+use super::sheet_targets::{named_items, named_targets, names_where, unknown_on_sheet};
 use super::{
     AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetAnswer, SheetPlan, named,
     targets,
@@ -113,19 +113,16 @@ impl DocumentState {
         direction: ReorderDirection,
     ) -> Result<CommandPlan, PlanRefusal> {
         let sheet = named(call)?.sheet("the drawing order")?;
-        let targets = targets(operands);
+        let targets = named_targets(operands);
         let items = (self.engines.get(sheet))
-            .map(|engine| sheet_items(engine, targets))
+            .map(|engine| named_items(engine, &targets))
             .transpose()?
             .unwrap_or_default();
-        let skipped: Vec<String> = (items.iter())
-            .filter(|item| !has_drawing_order(item.kind))
-            .map(|item| item.uuid.to_string())
-            .collect();
+        let skipped = names_where(&targets, &items, |item| !has_drawing_order(item.kind));
         Ok(CommandPlan::Sheet(SheetPlan {
             sheet: sheet.to_path_buf(),
             commands: vec![Command::ReorderObjects { items, direction }],
-            answer: SheetAnswer::Planned(answer_passing_over(sheet, targets, &skipped)),
+            answer: SheetAnswer::Planned(answer_passing_over(sheet, &targets, &skipped)),
             shown: RunShown::ONE_EDIT_OVERLAY_KEPT,
             asked: AskedAs::Click,
             notices: Vec::new(),

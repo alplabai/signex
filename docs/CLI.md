@@ -1401,6 +1401,12 @@ bring_to_front document=<sheet> ids=<uuids>
   board a mirror puts the footprint on the other side.
 - As `bring_to_front`: `move_to_front`, its second name, and `send_to_back`.
   They order each object within its own kind; a board is refused.
+- On a sheet `ids` also takes a text of a part, as `<part uuid>/designator`,
+  `<part uuid>/value` or `<part uuid>/<parameter>`. Texts named alone turn in
+  place; named with its part a text goes with it. No alignment, mirror or
+  drawing order moves a text by itself. A text the part does not draw, and the
+  name or value of a power port, names nothing. The name of a parameter may
+  hold a comma: one starts a new entry only when a uuid follows.
 - What is left out is never read from the window: wires follow
   (`keep_wires=true`), `grid_spacing` is the grid of the sheet named, and
   footprints turn about a centre on the board's grid (`snap=true`).

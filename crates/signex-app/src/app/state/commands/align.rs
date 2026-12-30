@@ -12,10 +12,10 @@ use signex_types::pcb::PcbBoard;
 
 use super::arrange::align_command;
 use super::selection::{answer_passing_over, refuse_given};
-use super::sheet_targets::sheet_items;
+use super::sheet_targets::{footprint_targets, named_items, named_targets, names_where};
 use super::{
     AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetAnswer,
-    SheetPlan, targets,
+    SheetPlan,
 };
 
 use crate::app::core::event::{Notice, NoticeLevel, locked_skips};
@@ -136,17 +136,18 @@ fn align_on_sheet(
     operands: &OperandValues,
     to: AlignTo,
 ) -> Result<SheetPlan, PlanRefusal> {
-    let targets = targets(operands);
-    let items = sheet_items(engine, targets)?;
+    let targets = named_targets(operands);
+    let items = named_items(engine, &targets)?;
     let grid_mm = sheet_grid_mm(engine, operands);
     let command = align_command(engine, &items, to, keeps_wires(operands), grid_mm);
     let (kept, skipped) = locked_items_pruned(engine, command.clone().into_iter().collect());
-    // A drawing, a sheet symbol and the like have no single point to line up.
-    let without_point = (items.iter())
-        .filter(|item| engine.selection_anchors(&[**item]).is_empty())
-        .map(|item| item.uuid.to_string());
+    // A drawing, a sheet symbol, a text of a part and the like have no single
+    // point to line up.
+    let without_point = names_where(&targets, &items, |item| {
+        engine.selection_anchors(&[*item]).is_empty()
+    });
     let passed_over: Vec<String> = skipped.iter().cloned().chain(without_point).collect();
-    let answer = answer_passing_over(path, targets, &passed_over);
+    let answer = answer_passing_over(path, &targets, &passed_over);
     // The run names what it skips; with nothing left to move there is none.
     let (commands, notices) = if kept.is_empty() {
         let line = locked_skips(&skipped).map(|text| Notice::new(NoticeLevel::Warning, text));
@@ -174,7 +175,7 @@ fn align_on_board(
     to: AlignTo,
 ) -> Result<BoardPlan, PlanRefusal> {
     refuse_given(operands, &["keep_wires", "grid_spacing"], "a board")?;
-    let targets = targets(operands);
+    let targets = footprint_targets(operands)?;
     let footprints: BTreeSet<_> = targets.iter().copied().collect();
     let commands = align_commands(board, &footprints, to).map_err(|refusal| refusal.to_string())?;
     Ok(BoardPlan {

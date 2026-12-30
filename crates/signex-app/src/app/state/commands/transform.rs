@@ -16,10 +16,10 @@ use signex_types::schematic::{Point, SelectedItem, SelectedKind};
 
 use super::align::{keeps_wires, sheet_grid_mm};
 use super::selection::{answer_passing_over, refuse_given};
-use super::sheet_targets::sheet_items;
+use super::sheet_targets::{footprint_targets, named_items, named_targets, names_where};
 use super::{
     AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetAnswer,
-    SheetPlan, targets,
+    SheetPlan,
 };
 use crate::app::core::locked_items::locked_items_pruned;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
@@ -124,26 +124,46 @@ fn turn_on_sheet(
     transform: SelectionTransform,
 ) -> Result<SheetPlan, PlanRefusal> {
     refuse_given(operands, &["snap"], "a sheet")?;
-    let targets = targets(operands);
-    let items = sheet_items(engine, targets)?;
+    let targets = named_targets(operands);
+    let items = named_items(engine, &targets)?;
     let grid_mm = sheet_grid_mm(engine, operands);
     let command = transform_command(engine, &items, transform, keeps_wires(operands), grid_mm);
     let commands: Vec<Command> = command.into_iter().collect();
     let (_, mut skipped) = locked_items_pruned(engine, commands.clone());
-    // What has no point to turn about stays, and the answer names it.
-    skipped.extend(
-        (items.iter())
-            .filter(|item| engine.selection_anchor_count(&[**item]) == 0)
-            .map(|item| item.uuid.to_string()),
-    );
+    skipped.extend(names_where(&targets, &items, |item| {
+        stays_in_turn(engine, &items, item, transform)
+    }));
     Ok(SheetPlan {
         sheet: path.to_path_buf(),
         commands,
-        answer: SheetAnswer::Planned(answer_passing_over(path, targets, &skipped)),
+        answer: SheetAnswer::Planned(answer_passing_over(path, &targets, &skipped)),
         shown: RunShown::ONE_EDIT,
         asked: AskedAs::Click,
         notices: Vec::new(),
     })
+}
+
+/// Whether `item`, one of `items`, is left as it is by [`transform_command`]:
+/// it has no point to turn about. A text of a part goes with its part, and
+/// turns in place when only texts are named.
+fn stays_in_turn(
+    engine: &Engine,
+    items: &[SelectedItem],
+    item: &SelectedItem,
+    transform: SelectionTransform,
+) -> bool {
+    let is_text = matches!(
+        item.kind,
+        SelectedKind::SymbolRefField
+            | SelectedKind::SymbolValField
+            | SelectedKind::SymbolParamField
+    );
+    if !is_text {
+        return engine.selection_anchor_count(&[*item]) == 0;
+    }
+    let part = engine.document().part_of_item(item);
+    let with_part = (items.iter()).any(|i| i.kind == SelectedKind::Symbol && Some(i.uuid) == part);
+    !with_part && !turns_texts_in_place(engine, items, transform)
 }
 
 /// Turn or flip the footprints named on the board at `path` about their
@@ -156,7 +176,7 @@ fn turn_on_board(
     transform: PlacementTransform,
 ) -> Result<BoardPlan, PlanRefusal> {
     refuse_given(operands, &["keep_wires", "grid_spacing"], "a board")?;
-    let targets = targets(operands);
+    let targets = footprint_targets(operands)?;
     let footprints: BTreeSet<_> = targets.iter().copied().collect();
     let on_grid = !matches!(operands.get("snap"), Some(OperandValue::Bool(false)));
     let commands = placement::transform_commands_with(board, &footprints, transform, on_grid)
@@ -175,7 +195,7 @@ fn turn_on_board(
 /// The one command that does `transform` to `items`; `None` when there is
 /// nothing to turn. An object that cannot turn is left in: the engine refuses
 /// the whole command and names it.
-pub(crate) fn transform_command(
+fn transform_command(
     engine: &Engine,
     items: &[SelectedItem],
     transform: SelectionTransform,
@@ -187,8 +207,7 @@ pub(crate) fn transform_command(
         return with_texts.or_else(|| Some(in_place(vec![part], transform, keep_wires)));
     }
     // An entry turns about its bus end, so it stays on its bus.
-    if engine.selection_is_single_bus_entry(items)
-        || (!matches!(transform, SelectionTransform::Mirror(_)) && only_part_texts(engine, items))
+    if engine.selection_is_single_bus_entry(items) || turns_texts_in_place(engine, items, transform)
     {
         return Some(in_place(items.to_vec(), transform, keep_wires));
     }
@@ -275,6 +294,16 @@ fn lone_symbol(engine: &Engine, items: &[SelectedItem]) -> Option<SelectedItem> 
     let sheet = engine.document();
     let only_own_fields = (items.iter()).all(|i| sheet.part_of_item(i) == Some(symbol.uuid));
     (only_own_fields && engine.selection_is_single_symbol(&[symbol])).then_some(symbol)
+}
+
+/// Whether `transform` turns each of `items`, all part texts, in place: a
+/// quarter turn does, a mirror leaves a text alone.
+fn turns_texts_in_place(
+    engine: &Engine,
+    items: &[SelectedItem],
+    transform: SelectionTransform,
+) -> bool {
+    !matches!(transform, SelectionTransform::Mirror(_)) && only_part_texts(engine, items)
 }
 
 /// Whether `items` are only part texts (designators, values, parameter

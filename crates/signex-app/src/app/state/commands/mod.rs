@@ -86,12 +86,12 @@ pub(crate) mod selection;
 mod sheet_answer;
 pub(crate) mod sheet_entries;
 mod sheet_swap;
-mod sheet_targets;
+pub(crate) mod sheet_targets;
 mod symbol_draw;
 mod symbol_pins;
 mod timing_diagrams;
 mod timing_lanes;
-pub(crate) mod transform;
+mod transform;
 pub(crate) mod wires;
 
 pub(crate) use board::{BoardAnswer, BoardPlan};
