@@ -18,7 +18,9 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::restore_job::{RestoreFailure, RestoreJobDocument};
 use crate::app::state::ErrorNotice;
 use crate::app::state::document_kinds::in_reverse_order;
-use crate::app::{FootprintDocument, Signex, SymbolDocument, TabInfo, TabKind};
+use crate::app::{
+    BoardSketchMsg, FootprintDocument, Message, PcbMsg, Signex, SymbolDocument, TabInfo, TabKind,
+};
 use crate::persist::ContentHash;
 
 const DCDC: &str =
@@ -406,6 +408,53 @@ fn a_failure_landed_in_a_page_drops_nothing() {
     assert_eq!(open.said(), Some(card(&path, why, ADVICE_MALFORMED)));
 }
 
+/// #2234: a sketch drawn on the old board must not be applied to what the
+/// file holds, so sketch mode ends, whether or not the file could be read.
+#[test]
+fn a_board_read_back_ends_its_sketch_mode() {
+    let bad = || Err(not_reloaded("could not be parsed: bad", false));
+    let read = || Ok((BOARD.read)());
+    let reads: [(ReadSource, Result<_, _>); 3] =
+        [(restore(), read()), (reload(), read()), (restore(), bad())];
+    for (source, outcome) in reads {
+        let at = format!("{source:?}, read: {}", outcome.is_ok());
+        let mut open = Open::new(&BOARD, true);
+        let toggled = Message::Pcb(PcbMsg::Sketch(BoardSketchMsg::ModeToggled));
+        let _entered = open.app.update(toggled);
+        assert!(open.app.interaction_state.board_sketch.is_some(), "{at}");
+        open.land(outcome, source);
+        assert!(open.app.interaction_state.board_sketch.is_none(), "{at}");
+    }
+}
+
+/// #897: a zone hole the renderer cannot cut out is said when a board is
+/// read back, as when it opens.
+#[test]
+fn a_board_read_back_with_an_unusable_zone_hole_lists_the_report() {
+    let mut open = Open::new(&BOARD, true);
+    let mut read = board(NEW);
+    let zone = serde_json::json!({
+        "uuid": uuid::Uuid::now_v7(), "net": 1, "net_name": "GND", "layer": "TopCopper",
+        "outline": [{"x": 0.0, "y": 0.0}, {"x": 9.0, "y": 0.0}, {"x": 9.0, "y": 9.0}],
+        "holes": [[{"x": 1.0, "y": 1.0}, {"x": 2.0, "y": 1.0}]]
+    });
+    read.zones = vec![serde_json::from_value(zone).expect("a zone")];
+    let report = format!("{}: zone GND on TopCopper", open.path.display());
+    let before = crate::diagnostics::logged_count(&report);
+    open.land(Ok(RestoreJobDocument::Pcb(Box::new(read))), restore());
+    assert_eq!(crate::diagnostics::logged_count(&report), before + 1);
+}
+
+/// The editor made for the file read back follows the app's snap switch.
+#[test]
+fn a_footprint_read_back_keeps_snapping_switched_off() {
+    let mut open = Open::new(&FOOTPRINT, true);
+    open.app.ui_state.snap_enabled = false;
+    open.land(Ok((FOOTPRINT.read)()), restore());
+    let editor = &open.app.document_state.footprint_editors[&open.path];
+    assert!(editor.gui.state.global_snap_disabled);
+}
+
 /// A library is read again by its tab, through its adapter; with none open
 /// at the path there is nothing to do.
 #[test]
@@ -428,13 +477,16 @@ fn a_restored_library_is_left_to_its_tab() {
 /// ADR-0006: "a test permutes the order of the kinds".
 #[test]
 fn every_read_lands_the_same_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 7] = [
+    let checks: [fn(); 10] = [
         a_restore_puts_the_file_in_the_place_of_the_document_and_commits_it,
         a_reload_puts_the_file_in_the_place_of_the_document_and_commits_nothing,
         a_repaired_document_stays_unsaved,
         a_file_that_cannot_be_read_back_drops_the_document_and_says_why,
         a_restore_that_wrote_nothing_keeps_the_document,
         a_failure_landed_in_a_page_drops_nothing,
+        a_board_read_back_ends_its_sketch_mode,
+        a_board_read_back_with_an_unusable_zone_hole_lists_the_report,
+        a_footprint_read_back_keeps_snapping_switched_off,
         a_restored_library_is_left_to_its_tab,
     ];
     for check in checks {
