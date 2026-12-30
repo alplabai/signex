@@ -92,7 +92,8 @@ impl Signex {
         target: InputTarget,
         command: &AppCommandId,
     ) -> bool {
-        self.surface_hides_documents_from(target) && edits_documents(command)
+        self.surface_hides_documents_from(target)
+            && edits_documents(self.commands.catalog(), command)
     }
 
     /// Whether the commands run from `window` act on documents a surface
@@ -132,10 +133,10 @@ impl Signex {
         command: &AppCommandId,
         window: Option<iced::window::Id>,
     ) -> Option<CommandOutcome> {
-        (self.surface_hides_documents_for(command, window) && edits_documents(command)).then(|| {
-            CommandOutcome::Disabled {
-                reason: ids::COMMAND_NEEDS_DOCUMENTS_SHOWN.into(),
-            }
+        let hidden = self.surface_hides_documents_for(command, window)
+            && edits_documents(self.commands.catalog(), command);
+        hidden.then(|| CommandOutcome::Disabled {
+            reason: ids::COMMAND_NEEDS_DOCUMENTS_SHOWN.into(),
         })
     }
 
