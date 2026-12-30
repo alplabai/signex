@@ -3,8 +3,12 @@
 
 use std::time::SystemTime;
 
+use signex_library::ports::LockAsk;
+use signex_library::{CommitOutcome, LibraryError};
+
 use super::*;
 use crate::app::agent::journal::tests_support::{bound_project, loaded, with_native_ports};
+use crate::test_adapter::library::as_person;
 
 /// The fixture with a deleted row that is saved and that no commit holds: a
 /// branch lock a crashed git left behind failed the commit.
@@ -65,15 +69,55 @@ fn commit_now_in_an_unbound_project_is_refused_and_the_banner_stays() {
     assert!(!f.app.library.is_committing(&f.file));
     assert!(f.app.library.uncommitted_in(&f.file).is_some());
     let folder = f._dir.path().display().to_string();
-    assert!(
-        crate::diagnostics::recent_entries().iter().any(|entry| {
-            entry
-                .message
-                .starts_with("Commit now failed for Lib.snxlib")
-                && entry.message.contains(&folder)
-        }),
-        "Messages says why"
-    );
+    let entries = crate::diagnostics::recent_entries();
+    let line = entries
+        .iter()
+        .map(|entry| entry.message.as_str())
+        .find(|line| line.starts_with("Commit now failed for Lib.snxlib") && line.contains(&folder))
+        .expect("Messages says why");
+    assert!(line.contains("is not bound for writing"), "{line}");
+    assert!(!line.contains("was not saved"), "the file is saved: {line}");
+}
+
+#[test]
+fn commit_now_while_the_folder_is_being_bound_says_the_changes_stay_saved() {
+    let binding = super::super::save_admission::NotLetIn::Binding.reason();
+    let _ = crate::diagnostics::init_logging();
+    let mut f = uncommitted();
+    let file = f.file.clone();
+
+    let refused = Ok(CommitOutcome::NotCommitted { reason: binding });
+    drop(f.app.handle_browser_commit_pending_done(&file, refused));
+
+    let expected = "Commit now failed for Lib.snxlib: its project folder is still being bound, \
+                    try again in a moment. The changes stay saved on disk.";
+    let entries = crate::diagnostics::recent_entries();
+    assert!(entries.iter().any(|entry| entry.message == expected));
+}
+
+/// The library is closed between the click and the start of the job.
+#[test]
+fn commit_now_of_a_library_closed_before_it_starts_still_commits() {
+    let mut f = uncommitted();
+    let library_id = f.library_id;
+    let at = f.app.library.mounts.open_at(library_id).expect("open");
+    let repo = git2::Repository::open(f.file.parent().expect("its folder")).expect("a repository");
+    let head = || repo.head().and_then(|h| h.peel_to_commit()).map(|c| c.id());
+    let before = head().expect("a commit");
+    let is_in_store = || {
+        let answer = as_person(|person| at.locks(person).lock(LockAsk::List));
+        !matches!(answer, Err(LibraryError::NotFound(_)))
+    };
+
+    let task = commit_now(&mut f);
+    f.app.library.close_library(&f.file);
+    assert!(f.app.library.library_at(&f.file).is_none());
+    assert!(is_in_store(), "kept open for the job");
+    assert_eq!(head().expect("a commit"), before);
+    finish(&mut f.app, task);
+
+    assert_ne!(head().expect("a commit"), before, "the commit landed");
+    assert!(!is_in_store(), "and let go of after it");
 }
 
 #[test]

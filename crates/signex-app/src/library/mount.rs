@@ -253,7 +253,7 @@ pub(crate) fn prepare_database_mount(
     manifest: signex_library::SnxlibManifest,
     env: &super::database_mounts::DatabaseOpenEnv<'_>,
 ) -> Result<PreparedMount, LibraryError> {
-    let server = super::database_mounts::open_database(path, manifest, env)?;
+    let server = crate::configure::native::open_database(path, manifest, env)?;
     opening(StubLibrary::Server(server), || prepare_mount(path))
 }
 
@@ -419,20 +419,8 @@ impl LibraryState {
     /// path while this preparation was in flight.
     #[cfg(any(test, feature = "__internal_tests"))]
     pub fn mount_prepared(&mut self, prepared: PreparedMount) -> Result<(), LibraryError> {
-        self.mount_prepared_among(prepared, &[], &mut RowDrafts::new())
-    }
-
-    /// [`Self::mount_prepared_among_with_drafts`] for a test, as the person
-    /// of the app.
-    #[cfg(any(test, feature = "__internal_tests"))]
-    pub fn mount_prepared_among(
-        &mut self,
-        prepared: PreparedMount,
-        project_paths: &[PathBuf],
-        drafts: &mut RowDrafts,
-    ) -> Result<(), LibraryError> {
         as_person(|person| {
-            self.mount_prepared_among_with_drafts(prepared, project_paths, drafts, person)
+            self.mount_prepared_among_with_drafts(prepared, &[], &mut RowDrafts::new(), person)
         })
     }
 

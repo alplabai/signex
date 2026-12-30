@@ -303,9 +303,11 @@ fn two_sources(
 
 fn land(app: &mut Signex, path: &Path, project_paths: &[PathBuf]) -> Result<(), String> {
     let prepared = signex_app::library::mount::prepare_mount(path).expect("prepare");
-    app.library
-        .mount_prepared_among(prepared, project_paths, &mut app.document_state.row_drafts)
-        .map_err(|e| e.to_string())
+    signex_app::test_adapter::as_person(|person| {
+        let drafts = &mut app.document_state.row_drafts;
+        (app.library).mount_prepared_among_with_drafts(prepared, project_paths, drafts, person)
+    })
+    .map_err(|e| e.to_string())
 }
 
 fn assert_strong_wins(strong: Source, weak: Source, strong_first: bool) {

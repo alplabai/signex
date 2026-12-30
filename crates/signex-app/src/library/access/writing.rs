@@ -11,7 +11,7 @@ use super::*;
 /// Where a library is open in the store, for a job on an edit lock that may
 /// outlive the library's handle.
 #[derive(Clone)]
-pub(crate) struct OpenAt {
+pub struct OpenAt {
     ports: LibraryPorts,
     key: StoreKey,
     name: String,

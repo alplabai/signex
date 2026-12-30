@@ -31,6 +31,7 @@ use signex_app::app::{
 use signex_app::diagnostics;
 use signex_app::library::messages::{LibraryMessage, PrimitiveEdit};
 use signex_app::library::mount::{MountIntent, prepare_mount};
+use signex_app::library::refresh::{RefreshFollowUp, refresh_task};
 use signex_commands::admission::Subject;
 use signex_io::ActorId;
 use signex_types::project::{
@@ -1384,7 +1385,8 @@ fn a_failed_rename_commit_leaves_the_index_and_head_untouched() {
         tree.get_name(".gitignore").is_some(),
         "the ignore block is still committed"
     );
-    f.app.library.ask_uncommitted();
+    let task = refresh_task(&mut f.app, &renamed, RefreshFollowUp::Nothing);
+    settle_task(&mut f.app, task);
     assert!(f.app.library.uncommitted_in(&renamed).is_none());
 }
 

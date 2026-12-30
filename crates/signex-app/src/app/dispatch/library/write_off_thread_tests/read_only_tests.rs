@@ -3,6 +3,7 @@
 
 use super::commit_now_tests::{commit_now, uncommitted};
 use super::*;
+use crate::library::refresh::{RefreshFollowUp, refresh_task};
 use crate::test_adapter::library::bytes_under;
 
 /// Open the library of `f` again, read-only.
@@ -41,7 +42,8 @@ fn a_read_only_library_shows_no_banner_and_commit_now_leaves_it() {
     // As the end of every update does.
     f.app.library.sync_uncommitted();
     assert!(f.app.library.uncommitted_in(&f.file).is_none());
-    f.app.library.ask_uncommitted();
+    let task = refresh_task(&mut f.app, &f.file, RefreshFollowUp::Nothing);
+    finish(&mut f.app, task);
     assert!(f.app.library.uncommitted_in(&f.file).is_none());
     let before = bytes_under(f._dir.path());
 

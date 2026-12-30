@@ -12,9 +12,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use signex_library::adapters::database::{
-    DatabaseAdapter, KeychainReadError, KeychainReader, keychain_account,
-};
+use signex_library::adapters::database::{KeychainReadError, KeychainReader, keychain_account};
 use signex_library::adapters::open::open_for_read;
 use signex_library::distributors::keyring::read_library_token;
 use signex_library::manifest::LibraryMode;
@@ -100,25 +98,12 @@ pub(crate) fn database_manifest_at(path: &Path) -> Option<SnxlibManifest> {
     matches!(file.manifest.mode, LibraryMode::Database { .. }).then_some(file.manifest)
 }
 
-/// Refuse a Database library where it would open on the update thread: its
-/// server is only asked from the blocking pool.
-pub(crate) fn refuse_server_library(path: &Path) -> Result<(), LibraryError> {
-    if database_manifest_at(path).is_none() {
-        return Ok(());
-    }
-    Err(LibraryError::Backend(format!(
-        "{} belongs to a library server (mode = database) and cannot be opened as a \
-         local library; open it through the library server",
-        path.display()
-    )))
-}
-
 /// Refuse before any keychain read or request: a file may take its token only
 /// from a keychain entry (bound to the server's origin), or from nowhere. An
 /// `${env:...}` reference could hand a confirmed-but-unrelated server whatever
 /// secret that variable holds. The variable is never read here, and its name
 /// stays out of the message.
-fn ensure_openable(
+pub(crate) fn ensure_openable(
     manifest: &SnxlibManifest,
     path: &Path,
     env: &DatabaseOpenEnv<'_>,
@@ -198,25 +183,6 @@ fn untrusted_origin_error(origin: &str, trusted: &[String], path: &Path) -> Libr
          {trusted}); it was not opened and no token was sent; pass --trust-origin {origin}",
         path.display()
     ))
-}
-
-/// Open the Database library `manifest` names, off the UI thread: the origin
-/// must be confirmed, the token comes from the keychain reader, and the server
-/// must answer. Blocking network IO.
-pub(crate) fn open_database(
-    path: &Path,
-    manifest: SnxlibManifest,
-    env: &DatabaseOpenEnv<'_>,
-) -> Result<Arc<DatabaseAdapter>, LibraryError> {
-    ensure_openable(&manifest, path, env)?;
-    let adapter = DatabaseAdapter::from_snxlib_with_keychain(manifest, env.keychain)?;
-    adapter.list_tables().map_err(|e| {
-        LibraryError::Backend(format!(
-            "library server for {} did not answer: {e}",
-            path.display()
-        ))
-    })?;
-    Ok(Arc::new(adapter))
 }
 
 /// A fresh read adapter for the library at `path` when it is a Database

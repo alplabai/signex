@@ -485,6 +485,16 @@ impl LibraryAccess {
         }
     }
 
+    /// Refuse a library server's library where it would open on the update
+    /// thread: its server is only asked from the blocking pool. A read of the
+    /// library's own files, which such a library has not got, asks no server.
+    pub(crate) fn refuse_server_library(&self) -> Result<(), LibraryError> {
+        let library = self.key.clone();
+        let questions = Vec::new();
+        self.run(LibraryRequest::ReadOnce { library, questions })
+            .map(drop)
+    }
+
     fn release(&self) -> Result<(), LibraryError> {
         let library = self.key.clone();
         match self.run(LibraryRequest::Release { library })? {

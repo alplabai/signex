@@ -591,15 +591,11 @@ fn a_failed_commit_still_saves_the_row_and_commit_now_commits_the_pdf() {
     assert!(datasheet_asset_path(&file, &hash).unwrap().is_file());
 
     std::fs::write(&head, good_head).unwrap();
-    let library_id = app.library.library_at(&file).unwrap().library_id;
-    let outcome = app
-        .library
-        .stored(library_id)
-        .unwrap()
-        .commit_pending("")
-        .unwrap();
-    assert_eq!(outcome, signex_library::CommitOutcome::Committed);
-    app.library.ask_uncommitted();
+    let commit_now = LibraryMessage::BrowserCommitPending {
+        library_path: file.clone(),
+    };
+    let task = app.update(Message::Library(commit_now));
+    run_task(&mut app, task);
     assert!(app.library.uncommitted_in(&file).is_none());
     assert!(head_has(&file, &hash));
 }

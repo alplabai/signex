@@ -297,8 +297,13 @@ fn route_library_message(app: &mut Signex, msg: LibraryMessage) -> Task<Message>
             library_path,
             result,
             commits,
+            at,
         } => {
             app.library.note_commits(commits);
+            if let Some(at) = at {
+                let (library, _, asker) = crate::library::access::library_parts(app);
+                library.mounts.let_go(&at, &asker);
+            }
             app.handle_browser_commit_pending_done(&library_path, result)
         }
         LibraryMessage::BrowserBeginRenameTable {

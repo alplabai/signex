@@ -5,7 +5,6 @@ use signex_library::ports::MountAccess;
 use super::*;
 use crate::app::CaseFold;
 use crate::library::access::{CommitState, LibraryAccess, LibraryAsker, LibraryHandle};
-use crate::library::database_mounts::refuse_server_library;
 use crate::library::mount::{fill_opened, new_entry};
 #[cfg(any(test, feature = "__internal_tests"))]
 use crate::test_adapter::library::as_person;
@@ -567,8 +566,8 @@ impl LibraryState {
             self.note_reopened(&root);
             return Ok(());
         }
-        refuse_server_library(&root)?;
         let mut access = self.mounts.access_to_open(&root, asker)?;
+        access.refuse_server_library()?;
         let library = access.mount(MountAccess::ReadWrite)?;
         let library_id = library.manifest.library.library_id;
         let settled = self

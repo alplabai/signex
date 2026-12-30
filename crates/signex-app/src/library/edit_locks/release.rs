@@ -9,6 +9,7 @@ use iced::Task;
 
 use super::{RowLockMsg, TakerAccess};
 use crate::app::Message;
+use crate::io_ports::worker::{NoAnswer, run_detached_within, run_job};
 use crate::library::messages::LibraryMessage;
 use crate::library::writes::Turn;
 
@@ -45,15 +46,16 @@ pub(crate) fn release_all_then(released: Vec<TakerAccess>, next: Task<Message>) 
     }
     Task::perform(
         async move {
-            let release = crate::io_ports::worker::run_job(move || {
+            let release = move || {
                 for taker in &released {
                     if let Err(error) = taker.release() {
                         tracing::warn!(target: "signex::library", row = %taker.held.label(), %error, "row lock release at quit failed; it lapses on the server");
                     }
                 }
-            });
+            };
             // The locks lapse on their own when this gives up.
-            if tokio::time::timeout(QUIT_RELEASE_WAIT, release).await.is_err() {
+            let waited = run_job(|| run_detached_within(QUIT_RELEASE_WAIT, release)).await;
+            if let Ok(Err(NoAnswer::TimedOut)) = waited {
                 tracing::warn!(target: "signex::library", "row lock releases at quit timed out; they lapse on the server");
             }
         },

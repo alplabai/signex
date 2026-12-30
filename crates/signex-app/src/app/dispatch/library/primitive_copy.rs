@@ -394,12 +394,13 @@ fn handle_copy_confirmed(app: &mut Signex) -> Task<Message> {
         picker.copying = true;
     }
     let turn = (app.library.writes).library_write_turn(&library_path, permit);
+    let fresh = crate::app::engine_ids::next_app_id();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 turn.wait();
                 turn.hold(|| {
-                    let result = copy_into_library(&library, &symbol.file, symbol.uuid);
+                    let result = copy_into_library(&library, &symbol.file, symbol.uuid, fresh);
                     (result, library.noted_commits())
                 })
             })

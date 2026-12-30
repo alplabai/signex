@@ -95,12 +95,14 @@ pub(crate) fn read_loose_symbol(
 
 /// Copy `symbol` of `file` into `library` (container write inside the
 /// library, commit), with the pictures it names (`symbol_pictures`). The
-/// symbol keeps its uuid unless the library already has one with it. The
+/// symbol keeps its uuid unless the library already has one with it; then it
+/// goes in as `fresh`. The
 /// source is left untouched. Returns the reference the row binds.
 pub fn copy_into_library(
     library: &LibraryAccess,
     file: &Path,
     symbol: Uuid,
+    fresh: Uuid,
 ) -> Result<PrimitiveRef, String> {
     let container = read_container(file)?;
     let mut copy = container
@@ -108,7 +110,7 @@ pub fn copy_into_library(
         .cloned()
         .ok_or_else(|| format!("{} no longer holds that symbol.", file.display()))?;
     if library.get_symbol(copy.uuid).is_ok() {
-        copy.uuid = Uuid::now_v7();
+        copy.uuid = fresh;
     }
     let uuid = copy.uuid;
     let from = file.file_name().map_or_else(

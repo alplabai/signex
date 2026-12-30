@@ -184,7 +184,7 @@ fn a_symbol_whose_pictures_are_not_stored_is_not_sent() {
         .library
         .expect("the library is open");
 
-    let copied = copy_into_library(&library, &file, symbol);
+    let copied = copy_into_library(&library, &file, symbol, Uuid::now_v7());
 
     let why = copied.expect_err("the pictures are refused");
     assert!(

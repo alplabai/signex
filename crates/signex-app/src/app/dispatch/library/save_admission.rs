@@ -113,11 +113,62 @@ fn permit_library_write(app: &mut Signex, library_path: &Path) -> Result<WritePe
     Err(format!("{error:#}"))
 }
 
+/// Why a file is not let into its project's folder.
+pub(super) enum NotLetIn {
+    /// The folder's bind has not come back yet.
+    Binding,
+    NoKey,
+    Unbound(UnboundSave),
+    Refused(NotAdmitted),
+}
+
+impl NotLetIn {
+    /// The reason alone, for a job on a file that is already saved.
+    pub(super) fn reason(&self) -> String {
+        match self {
+            Self::Binding => {
+                "its project folder is still being bound, try again in a moment".to_owned()
+            }
+            Self::NoKey => "it cannot be named as a store key".to_owned(),
+            Self::Unbound(unbound) => format!(
+                "its project folder {} is not bound for writing ({})",
+                unbound.folder.display(),
+                unbound.why()
+            ),
+            Self::Refused(refused) => refused.to_string(),
+        }
+    }
+
+    /// What a refused save of the file at `path` says.
+    fn of_save(self, path: &Path) -> anyhow::Error {
+        let path = path.display();
+        match self {
+            Self::Binding => anyhow::anyhow!(
+                "{path} was not saved: its project folder is still being bound. Save again in a moment."
+            ),
+            Self::NoKey => anyhow::anyhow!("{path} cannot be named as a store key"),
+            Self::Unbound(unbound) => unbound.into(),
+            Self::Refused(refused) => {
+                anyhow::anyhow!("{path} was not saved: it was not admitted: {refused}")
+            }
+        }
+    }
+}
+
 fn admit_into_project_folder(
     app: &Signex,
     path: &Path,
     asked_by: &Subject,
 ) -> anyhow::Result<Option<Admitted>> {
+    let_into_project_folder(app, path, asked_by).map_err(|refused| refused.of_save(path))
+}
+
+/// [`Signex::admit_into_project_folder`], with the refusal in its parts.
+pub(super) fn let_into_project_folder(
+    app: &Signex,
+    path: &Path,
+    asked_by: &Subject,
+) -> Result<Option<Admitted>, NotLetIn> {
     // A shell without ports admits nothing, as for every save.
     if app.effect_ports.is_none() {
         return Ok(None);
@@ -127,13 +178,9 @@ fn admit_into_project_folder(
     };
     let id = project.id;
     if app.agent.journal_binds_running.contains(&id) {
-        anyhow::bail!(
-            "{} was not saved: its project folder is still being bound. Save again in a moment.",
-            path.display()
-        );
+        return Err(NotLetIn::Binding);
     }
-    let key = key_in_project(project.dir(), path)
-        .ok_or_else(|| anyhow::anyhow!("{} cannot be named as a store key", path.display()))?;
+    let key = key_in_project(project.dir(), path).ok_or(NotLetIn::NoKey)?;
     let admission = &app.document_state.admission;
     let admitted = admission.admit(
         asked_by,
@@ -151,17 +198,15 @@ fn admit_into_project_folder(
         {
             Ok(Some(admitted))
         }
-        Ok(_) | Err(NotAdmitted::Scope(ScopeRefusal::RootNotBound(_))) => Err(UnboundSave {
-            project: Some(id),
-            sheet: path.to_path_buf(),
-            folder: project.dir().to_path_buf(),
-            reason: admission.project_refusal(id).cloned(),
+        Ok(_) | Err(NotAdmitted::Scope(ScopeRefusal::RootNotBound(_))) => {
+            Err(NotLetIn::Unbound(UnboundSave {
+                project: Some(id),
+                sheet: path.to_path_buf(),
+                folder: project.dir().to_path_buf(),
+                reason: admission.project_refusal(id).cloned(),
+            }))
         }
-        .into()),
-        Err(refused) => Err(anyhow::anyhow!(
-            "{} was not saved: it was not admitted: {refused}",
-            path.display()
-        )),
+        Err(refused) => Err(NotLetIn::Refused(refused)),
     }
 }
 

@@ -443,10 +443,16 @@ fn summarize_row_carries_the_row_description() {
 fn refresh_snapshot_carries_row_descriptions() {
     let mut row = fixture_row("C1");
     row.description = "100 nF 50 V X7R".into();
+    let library_id = Uuid::now_v7();
     let adapter =
-        crate::library::test_adapters::PricedAdapter::new(Uuid::now_v7()).with_rows(vec![row]);
-    let snapshot =
-        LibrarySnapshot::read_through(&adapter, Path::new("/tmp/desc.snxlib")).expect("read");
+        crate::library::test_adapters::PricedAdapter::new(library_id).with_rows(vec![row]);
+    let root = std::env::temp_dir().join("desc.snxlib");
+    let mut state = LibraryState::default();
+    state.mount_stub(&root, Box::new(adapter)).expect("mount");
+    let library =
+        crate::test_adapter::library::as_person(|person| state.mounts.access(library_id, person))
+            .expect("open");
+    let snapshot = LibrarySnapshot::read(&library, &root).expect("read");
 
     assert_eq!(snapshot.summaries()[0].description, "100 nF 50 V X7R");
 }

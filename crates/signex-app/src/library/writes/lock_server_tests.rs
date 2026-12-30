@@ -14,7 +14,8 @@ use signex_library::library_file::{FORMAT_TOKEN, LibrarySection, SnxlibManifest}
 use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
 use uuid::Uuid;
 
-use crate::library::database_mounts::{DatabaseOpenEnv, database_manifest_at, open_database};
+use crate::configure::native::open_database;
+use crate::library::database_mounts::{DatabaseOpenEnv, database_manifest_at};
 use crate::library::mount::prepare_mount;
 use crate::library::state::LibraryState;
 use crate::test_adapter::library::{StubLibrary, opening};

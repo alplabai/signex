@@ -54,7 +54,7 @@ pub(crate) fn library_ports() -> Arc<InstalledPorts> {
 }
 
 /// Run `ask` as the person of a desktop app with no project open.
-pub(crate) fn as_person<T>(ask: impl FnOnce(&LibraryAsker<'_>) -> T) -> T {
+pub fn as_person<T>(ask: impl FnOnce(&LibraryAsker<'_>) -> T) -> T {
     let (admission, person) = crate::app::desktop_admission();
     ask(&LibraryAsker::new(&admission, &[], Subject::person(person)))
 }
@@ -165,16 +165,6 @@ impl LibraryState {
     /// Close `library_id` in the store and leave it listed as open.
     pub fn unmount(&mut self, library_id: Uuid) {
         as_person(|person| self.mounts.close(library_id, person));
-    }
-
-    /// Ask the store what no commit of an open library holds, as a finished
-    /// write does: for a test that wrote through [`StoredLibrary`].
-    pub fn ask_uncommitted(&mut self) {
-        for (library_id, library) in as_person(|person| self.accesses(person)) {
-            let commits = library.commit_state().expect("the store answers");
-            self.mounts.note_commits(library_id, commits);
-        }
-        self.sync_uncommitted();
     }
 }
 

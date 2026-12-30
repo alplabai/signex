@@ -4,6 +4,7 @@
 //! runner's worker.
 
 mod change;
+mod open;
 mod row_locks;
 
 use std::collections::HashMap;
@@ -19,6 +20,7 @@ use signex_library::ports::{
 use signex_library::{LibraryAdapter, LibraryError, LibraryProvenance, LocalGitAdapter};
 
 use crate::scoped_fs::path_of;
+pub use open::{open_library, open_server};
 use row_locks::{LockOwner, RowLocks};
 
 /// A library as the host opened it.

@@ -15,11 +15,12 @@ use signex_io_native::{
     NativeDistributors, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
     NativeLibraryStore, NativePersonalStore, NativePickedFiles, NativeProjectLease, NativeRoots,
     NativeVault, NativeVersionHistory, NativeVersionRecorder, OpenedLibrary, OsBin, OsKeychain,
-    ScopedFs,
+    ScopedFs, open_library, open_server,
 };
+use signex_library::adapters::database::DatabaseAdapter;
 use signex_library::distributors::keyring::KeyringError;
 use signex_library::ports::{CredentialName, CredentialVault, DistributorService, MountAccess};
-use signex_library::{LibraryError, LocalGitAdapter};
+use signex_library::{LibraryError, SnxlibManifest};
 
 use super::PortSet;
 use crate::config_root::{
@@ -28,7 +29,7 @@ use crate::config_root::{
 #[cfg(any(test, feature = "__internal_tests"))]
 use crate::io_ports::BinRefusal;
 use crate::io_ports::{Opener, RecycleBin};
-use crate::library::{database_mounts, read_open};
+use crate::library::database_mounts::{self, DatabaseOpenEnv};
 
 /// The native document store, artifact sink, journal sink, journal reader,
 /// version history, version recorder and root store over one set of held
@@ -216,17 +217,22 @@ impl LibraryOpener for AppLibraries {
         if let Some(stub) = crate::test_adapter::library::next_stub() {
             return Ok(opened_stub(stub));
         }
-        if access == MountAccess::ReadOnlyWithoutHistory {
-            return Ok(read_open::open_local_to_read(path)?.into());
-        }
-        if let Some(manifest) = database_mounts::database_manifest_at(path) {
-            return database_mounts::with_production_env(|env| {
-                database_mounts::open_database(path, manifest, env)
-            })
-            .map(OpenedLibrary::Server);
-        }
-        Ok(LocalGitAdapter::open(path)?.into())
+        open_library(path, access, |manifest| {
+            database_mounts::with_production_env(|env| open_database(path, manifest, env))
+        })
     }
+}
+
+/// Open the Database library `manifest` names, off the UI thread: the origin
+/// must be confirmed, the token comes from the keychain reader, and the server
+/// must answer.
+pub(crate) fn open_database(
+    path: &Path,
+    manifest: SnxlibManifest,
+    env: &DatabaseOpenEnv<'_>,
+) -> Result<Arc<DatabaseAdapter>, LibraryError> {
+    database_mounts::ensure_openable(&manifest, path, env)?;
+    open_server(path, manifest, env.keychain)
 }
 
 #[cfg(any(test, feature = "__internal_tests"))]

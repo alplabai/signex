@@ -18,6 +18,7 @@ mod gestures;
 #[cfg(test)]
 mod hostile_tests;
 pub(crate) mod library;
+pub use library::as_person;
 #[cfg(test)]
 mod render_snapshot_at_rest_tests;
 mod store;
