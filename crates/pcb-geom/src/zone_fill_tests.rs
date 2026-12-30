@@ -3,7 +3,7 @@ use crate::rect::RectNm;
 use crate::transform::pad_shape;
 use signex_types::pcb::{Footprint, Pad, PadNet, PadShape, PadType, Point, Segment};
 use signex_types::pcb_arc::TrackArc;
-use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+use signex_types::pcb_layer::{CopperLayer, InnerCopper, PcbLayer};
 use signex_types::pcb_sketch::{BoardSketch, PcbKeepout};
 use signex_types::sketch::attr::KeepoutKinds;
 use signex_types::zone_cutout::POUR_CUTOUT_FILL;
@@ -339,6 +339,33 @@ fn a_sketch_keepout_keeps_the_clearance_only_when_it_forbids_pours() {
     };
     assert_near(with(true), FULL - grown_square(6.0));
     assert_eq!(with(false), FULL);
+}
+
+/// A sketch keepout on two layers keeps the clearance on the second one
+/// too: an Inner1 pour under a Top + Inner1 keepout stops short of it.
+#[test]
+fn a_keepout_on_two_layers_keeps_the_clearance_on_its_second_layer() {
+    let inner1 = CopperLayer::Inner(InnerCopper::new(1).expect("an inner layer"));
+    let mut b = board(Vec::new());
+    b.zones[0] = zone(1, 1, POUR_FILL, "Inner1Copper", (-10.0, -10.0, 10.0, 10.0));
+    b.sketch = Some(BoardSketch {
+        keepouts: vec![PcbKeepout {
+            uuid: Uuid::from_u128(9),
+            boundary: vec![
+                Point::new(2.0, 2.0),
+                Point::new(8.0, 2.0),
+                Point::new(8.0, 8.0),
+                Point::new(2.0, 8.0),
+            ],
+            layers: vec![PcbLayer::Copper(CopperLayer::Top), PcbLayer::Copper(inner1)],
+            forbids: KeepoutKinds {
+                no_pours: true,
+                ..KeepoutKinds::default()
+            },
+        }],
+        ..Default::default()
+    });
+    assert_near(twice_area(&pieces(&b)), FULL - grown_square(6.0));
 }
 
 /// #2871: a pour cutout on the pour's layer is left empty as drawn, with no
