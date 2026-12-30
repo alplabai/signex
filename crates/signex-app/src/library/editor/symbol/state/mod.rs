@@ -150,9 +150,6 @@ pub fn handle_interaction(handle: GraphicHandle) -> mouse::Interaction {
     }
 }
 
-/// Default new-pin layout: place new pins to the right of the body.
-pub(crate) const DEFAULT_PIN_LENGTH_MM: f64 = 2.54;
-
 /// v0.13 — SchLib editor active-bar dropdown menu identifier. One
 /// per chevron-bearing button on the unified active bar. Mirrors the
 /// footprint editor's `FpActiveBarMenu`.
@@ -527,32 +524,6 @@ pub fn selected_is_alignable(selected: &Option<SymbolSelection>) -> bool {
     !matches!(selected, None | Some(SymbolSelection::Field(_)))
 }
 
-/// Add a pin at the given canvas coordinates and return its index in
-/// `Symbol::pins`. Auto-assigns the next free numeric pin number and
-/// scopes it to the editor's active sub-part and body (`view`).
-pub fn add_pin(sym: &mut Symbol, x: f64, y: f64, view: PartView) -> usize {
-    let next_num = next_pin_number(sym);
-    let mut pin = SymbolPin::new(next_num.clone(), format!("PIN{next_num}"));
-    pin.position = [x, y];
-    pin.length = DEFAULT_PIN_LENGTH_MM;
-    pin.part_number = view.part;
-    pin.body_style = view.body_tag();
-    sym.pins.push(pin);
-    sym.pins.len() - 1
-}
-
-/// Pick the next integer pin number — one above the highest numeric
-/// pin number, or `"1"` if no numeric pins exist.
-fn next_pin_number(sym: &Symbol) -> String {
-    let highest = sym
-        .pins
-        .iter()
-        .filter_map(|p| p.number.parse::<u32>().ok())
-        .max()
-        .unwrap_or(0);
-    (highest + 1).to_string()
-}
-
 mod align;
 mod body;
 mod bounds;
@@ -563,8 +534,6 @@ mod flip;
 mod hit_test;
 mod in_progress;
 mod movement;
-mod part_view;
-mod pin_rows;
 mod pin_table_edit;
 mod pin_table_ui;
 mod props_ui;
@@ -576,6 +545,14 @@ mod snap_targets;
 #[cfg(test)]
 mod tests;
 
+/// The part and body in view, the pins and the pasted pin rows live in the
+/// UI-free `crate::app::symbol_edit`, which the core plans with too; they are
+/// re-exported here at their old paths.
+pub(crate) use crate::app::symbol_edit::DEFAULT_PIN_LENGTH_MM;
+pub use crate::app::symbol_edit::{
+    PartView, PasteField, PasteMode, add_pin, add_table_pin, apply_paste, parse_mm, paste_preview,
+    remove_pins,
+};
 pub use align::{SymbolAlign, align_selected, selected_len};
 pub use body::{BodyScope, BodyScopeRow, assign_body, body_assign_targets, body_scope_row};
 pub use bounds::symbol_bbox;
@@ -584,16 +561,8 @@ pub use fields::*;
 pub use flip::{flip_selected_horizontal, move_selected_by, selected_items};
 pub use hit_test::*;
 pub use movement::*;
-pub use part_view::PartView;
-pub use pin_rows::{
-    PinFields, PinRow, PinRowChange, RowsApplied, apply_rows, electrical_id, orientation_id,
-    parse_paste_fields, parse_paste_mode, parse_pin_rows, unescape_paste,
-};
-pub use pin_table_edit::{add_table_pin, apply_bulk, apply_paste, drop_pin_selection, remove_pins};
-pub use pin_table_ui::{
-    PasteDraft, PasteField, PasteMode, PastedRow, PinTableMsg, PinTableUi, comma_lengths, parse_mm,
-    paste_preview, read_mapped,
-};
+pub use pin_table_edit::{apply_bulk, drop_pin_selection};
+pub use pin_table_ui::{PasteDraft, PinTableMsg, PinTableUi};
 pub use props_ui::{PartChip, PartStep, SymbolPropsMsg, SymbolPropsTab, SymbolPropsUi};
 pub use rect_extent::{rect_end_for_extent, rect_extent};
 pub use rotation::*;

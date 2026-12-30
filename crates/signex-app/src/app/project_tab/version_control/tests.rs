@@ -138,7 +138,7 @@ fn a_missing_project_folder_is_not_an_absent_repository() {
 
     assert!(!facts.may_enable_git(&folder));
     let project = &app.document_state.projects[0];
-    let repository = app.version_control_facts(project).repository;
+    let repository = app.document_state.version_control_facts(project).repository;
     assert_eq!(repository, Repository::FolderMissing);
     assert_eq!(repository.token(), Repository::Absent.token());
     assert_eq!(
@@ -146,7 +146,11 @@ fn a_missing_project_folder_is_not_an_absent_repository() {
         (ids::PROJECT_VCS_STATE_FOLDER_MISSING, PillTone::Warn)
     );
     assert!(!may_toggle_commit_on_save(false, repository));
-    assert!(app.version_control_refusal(id, true).is_some());
+    assert!(
+        app.document_state
+            .version_control_refusal(id, true)
+            .is_some()
+    );
     let _ = app.open_version_control_from_tab(id);
     assert!(app.ui_state.enable_version_control.is_none());
     let _ = app.view_project_tab(id);
@@ -177,7 +181,8 @@ fn the_section_renders_with_and_without_a_repository() {
             Repository::Absent
         };
         let project = &app.document_state.projects[0];
-        assert_eq!(app.version_control_facts(project).repository, expected);
+        let facts = app.document_state.version_control_facts(project);
+        assert_eq!(facts.repository, expected);
         let _ = app.view_project_tab(id);
     }
 }

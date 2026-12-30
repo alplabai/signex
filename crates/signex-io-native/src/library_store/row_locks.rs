@@ -15,6 +15,16 @@ use signex_library::{LibraryAdapter, LibraryError, RowId};
 #[derive(Default)]
 pub(super) struct RowLocks {
     held: Mutex<HashMap<RowAt, HeldLock>>,
+    /// The rows held for one job's write alone, apart from the editors'.
+    for_writes: Mutex<HashMap<RowAt, (LockOwner, ForWrite)>>,
+}
+
+/// What one job holds a row by.
+#[derive(Clone)]
+enum ForWrite {
+    Taken(RowLock),
+    /// The server does not have the row yet, so there is nothing to lock.
+    NewRow,
 }
 
 /// The subject a lock belongs to: who asked, for which user.
@@ -46,10 +56,7 @@ impl RowLocks {
     fn lock_of(&self, asked_by: &LockOwner, at: &RowAt) -> Result<Option<HeldLock>, LibraryError> {
         let held = self.held().get(at).cloned();
         if held.as_ref().is_some_and(|held| held.owner != *asked_by) {
-            return Err(LibraryError::Unauthorized(format!(
-                "the edit lock on {} was taken by another subject",
-                target_of(at)
-            )));
+            return Err(taken_by_another(at));
         }
         Ok(held)
     }
@@ -75,6 +82,8 @@ impl RowLocks {
                 Ok(LockAnswer::Released)
             }
             LockAsk::Release(at) => self.release(server, asked_by, &at),
+            LockAsk::TakeForWrite(at) => self.take_for_write(server, asked_by, at),
+            LockAsk::ReleaseAfterWrite(at) => self.release_after_write(server, asked_by, &at),
             LockAsk::List => {
                 let listed = server.list_row_locks()?;
                 let rows = listed.into_iter().map(|lock| HeldRow {
@@ -147,6 +156,63 @@ impl RowLocks {
         Ok(LockAnswer::Released)
     }
 
+    fn for_writes(&self) -> MutexGuard<'_, HashMap<RowAt, (LockOwner, ForWrite)>> {
+        self.for_writes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Hold `at` for one job. Any lock this host holds on it serves, whoever
+    /// took it: taking it again would end that one with the job's.
+    fn take_for_write(
+        &self,
+        server: &DatabaseAdapter,
+        asked_by: &LockOwner,
+        at: RowAt,
+    ) -> Result<LockAnswer, LibraryError> {
+        let target = target_of(&at);
+        if server.holds_lock(&target) {
+            return Ok(LockAnswer::AlreadyHeld);
+        }
+        let (held, answer) = match server.acquire_lock(target, None) {
+            Ok(lock) => (ForWrite::Taken(lock), LockAnswer::Held),
+            Err(LibraryError::Locked { holder, .. }) => return Ok(LockAnswer::HeldBy { holder }),
+            Err(LibraryError::NotFound(_)) => {
+                must_be_new(server, &at)?;
+                (ForWrite::NewRow, LockAnswer::NotThereYet)
+            }
+            Err(error) => return Err(error),
+        };
+        self.for_writes().insert(at, (asked_by.clone(), held));
+        Ok(answer)
+    }
+
+    fn release_after_write(
+        &self,
+        server: &DatabaseAdapter,
+        asked_by: &LockOwner,
+        at: &RowAt,
+    ) -> Result<LockAnswer, LibraryError> {
+        let held = {
+            let mut for_writes = self.for_writes();
+            let is_anothers = for_writes
+                .get(at)
+                .is_some_and(|(owner, _)| owner != asked_by);
+            if is_anothers {
+                return Err(taken_by_another(at));
+            }
+            for_writes.remove(at)
+        };
+        if let Some((_, ForWrite::Taken(lock))) = held {
+            server.release_lock(&lock)?;
+        }
+        Ok(LockAnswer::Released)
+    }
+
+    fn is_new_row(&self, at: &RowAt) -> bool {
+        matches!(self.for_writes().get(at), Some((_, ForWrite::NewRow)))
+    }
+
     /// Run `write`, a write of the row `at`, under the row's lock: the one
     /// held already, or one taken for this write. A row the server does not
     /// have yet has none to take and is written as it is.
@@ -164,6 +230,9 @@ impl RowLocks {
                 self.held().remove(at);
             }
             return Ok(written);
+        }
+        if self.is_new_row(at) {
+            return write();
         }
         let mut write = Some(write);
         let locked = with_row_lock(server, target, |_| {
@@ -193,6 +262,13 @@ fn must_be_new(server: &DatabaseAdapter, at: &RowAt) -> Result<(), LibraryError>
     Err(LibraryError::Backend(format!(
         "could not take the row lock: {why}"
     )))
+}
+
+fn taken_by_another(at: &RowAt) -> LibraryError {
+    LibraryError::Unauthorized(format!(
+        "the edit lock on {} was taken by another subject",
+        target_of(at)
+    ))
 }
 
 fn target_of(at: &RowAt) -> LockTarget {

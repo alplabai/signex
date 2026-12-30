@@ -12,12 +12,13 @@ use signex_library::ports::{
     CredentialChange, CredentialOutcome, DistributorAnswer, DistributorOutcome, DistributorRequest,
     RowsToRefresh,
 };
-use signex_types::lexical_path::lexically_normalize;
+use signex_types::lexical_path::normalize_clamped;
 
-use super::Signex;
 use super::core::ports::admission::{Admitted, NotAdmitted};
 use super::core::ports::effect::{Effect, EffectResult, InstalledPorts, Issued};
 use super::root_binding::perform_here;
+use super::state::project_case::project_owning;
+use super::{LoadedProject, Signex};
 use crate::library::held_back::log_held_back;
 use crate::library::writes::WritePermit;
 use crate::persist::SaveClaim;
@@ -38,7 +39,7 @@ pub(crate) fn price_refresh(
     rows: RowsToRefresh,
     cancel: &Arc<AtomicBool>,
 ) -> ReadyRequest {
-    let Some(library) = library_key(app, path) else {
+    let Some(library) = library_key(&app.document_state.projects, path) else {
         let why = format!("{} cannot be named as a store key", path.display());
         return ready(app, Err(why));
     };
@@ -61,12 +62,20 @@ pub(crate) fn price_refresh(
     ready(app, issued)
 }
 
-/// The key the library at `path` is written under, as admission names it.
-fn library_key(app: &Signex, path: &Path) -> Option<StoreKey> {
-    match app.document_state.project_owning(path) {
-        Some(project) => super::dispatch::library::key_in_project(project.dir(), path),
-        None => super::root_binding::folder_key(&lexically_normalize(path)),
+/// The key the library at `path` goes by while `projects` are open, as
+/// admission names it. A relative path is a root of its own: the store reads
+/// it from the working directory.
+pub(crate) fn library_key(projects: &[LoadedProject], path: &Path) -> Option<StoreKey> {
+    if let Some(project) = project_owning(projects, path) {
+        // A project opened as `../board/x.snxprj` keeps the `..` in its folder.
+        let dir = normalize_clamped(project.dir());
+        return super::dispatch::library::key_in_project(&dir, path);
     }
+    let path = normalize_clamped(path);
+    if path.is_relative() && !path.has_root() {
+        return super::folder_export::named_key(&path);
+    }
+    super::root_binding::folder_key(&path)
 }
 
 /// A key test or a sign-in, for the person in the window.

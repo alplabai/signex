@@ -162,6 +162,10 @@ pub enum LibraryMessage {
     BrowserCommitPendingDone {
         library_path: PathBuf,
         result: Result<signex_library::CommitOutcome, String>,
+        /// What no commit of the library holds after it, if that was told.
+        commits: Option<(uuid::Uuid, crate::library::access::CommitState)>,
+        /// Where the store kept the library open for it.
+        at: Option<crate::library::access::OpenAt>,
     },
     /// Rename, from a sidebar table row's right-click menu — flip the
     /// matching row into edit mode (text input replaces label).

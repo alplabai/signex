@@ -194,7 +194,7 @@ fn handle_store_erc_rules_in_project(app: &mut Signex) -> Task<Message> {
         );
         return Task::none();
     }
-    let rules = app.seeded_project_rules();
+    let rules = app.document_state.seeded_project_rules();
     app.replace_project_rules(Some(rules), true)
         .ignore("a held project file refused it; the lease line is already in Messages");
     Task::none()

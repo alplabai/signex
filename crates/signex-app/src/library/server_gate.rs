@@ -51,7 +51,7 @@ impl LibraryState {
     /// server. `false` for a library that is not mounted.
     pub fn is_server_library_at(&self, root: &Path) -> bool {
         self.library_at(root)
-            .is_some_and(|lib| self.database.is_database(&self.set, lib.library_id))
+            .is_some_and(|lib| self.mounts.is_on_server(lib.library_id))
     }
 
     /// The server library a write to the file `path` would go through: the
@@ -59,6 +59,6 @@ impl LibraryState {
     /// library.
     pub fn server_library_owning(&self, path: &Path, fold: CaseFold) -> Option<&OpenLibrary> {
         self.write_target_library(path, fold)
-            .filter(|lib| self.database.is_database(&self.set, lib.library_id))
+            .filter(|lib| self.mounts.is_on_server(lib.library_id))
     }
 }

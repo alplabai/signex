@@ -9,7 +9,7 @@ use signex_i18n::RenderTranslatable;
 use serde_json::Value;
 
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex};
 use crate::keymap::AppCommandId;
@@ -268,6 +268,171 @@ fn project_set_version_control_refuses_without_a_repository() {
     let value = answer(&mut app, "project_set_version_control", &["on=true"]);
     assert_eq!(value["version_control"]["commit_on_save"], true);
     assert_eq!(value["version_control"]["repository"], "present");
+    assert_eq!(value["version_control"]["pending_commits"], 0);
+    assert_eq!(value["changed"], true);
+    // Already on, a repository that went away does not matter; off neither.
+    app.document_state
+        .project_fs
+        .facts
+        .set_exists(crate::app::state::project_fs::git_marker(&folder), false);
+    let value = answer(&mut app, "project_set_version_control", &["on=true"]);
+    assert_eq!(value["changed"], false, "{value}");
+    let value = answer(&mut app, "project_set_version_control", &["on=false"]);
+    assert_eq!(value["changed"], true, "{value}");
+    assert_eq!(value["version_control"]["commit_on_save"], false);
+}
+
+/// The whole block is answered, also when the sheet is already at the end.
+#[test]
+fn project_move_sheet_answers_the_sheets_in_order() {
+    let (mut app, id) = app();
+    let operands = ["sheet=b.snxsch", "direction=up"];
+    let moved = answer(&mut app, "project_move_sheet", &operands);
+    assert_eq!(moved["changed"], true, "{moved}");
+    let again = answer(&mut app, "project_move_sheet", &operands);
+    assert_eq!(again["changed"], false, "already first");
+    assert_eq!(again["sheets"], moved["sheets"]);
+    let settings = answer(&mut app, "project_settings", &[]);
+    assert_eq!(settings["sheets"], moved["sheets"]);
+    assert_eq!(settings["sheets"][0]["file"], "b.snxsch");
+    assert!(app.step_project_tab_history(id, true));
+    assert!(!app.step_project_tab_history(id, true), "one step");
+}
+
+#[test]
+fn project_set_font_license_answers_the_fonts() {
+    let (mut app, id) = app();
+    app.document_state.projects[0]
+        .data
+        .restore_project_fonts_raw(Some(serde_json::json!([{ "family": "House" }])));
+    let operands = ["family=house", "value=OFL-1.1"];
+    let set = answer(&mut app, "project_set_font_license", &operands);
+    assert_eq!(set["changed"], true, "{set}");
+    assert_eq!(set["fonts"][0]["license"], "OFL-1.1");
+    assert_eq!(set["fonts_unreadable"], false);
+    let again = answer(&mut app, "project_set_font_license", &operands);
+    assert_eq!(again["changed"], false, "{again}");
+    assert_eq!(again["fonts"], set["fonts"]);
+    assert_eq!(
+        refusal(
+            &mut app,
+            "project_set_font_license",
+            &["family=Other", "value=OFL-1.1"]
+        ),
+        "The project has no font Other"
+    );
+    assert!(app.step_project_tab_history(id, true));
+    assert!(!app.step_project_tab_history(id, true), "one step");
+}
+
+/// A sheet of the project names it as well, and one that takes no edit does
+/// not bar the project's.
+#[test]
+fn a_read_only_sheet_of_the_project_names_it() {
+    let (mut app, id) = app();
+    let sheet = app.document_state.projects[0].dir().join("a.snxsch");
+    let mut newer = signex_types::schematic::SchematicSheet::default();
+    newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
+    open_with(&mut app.document_state, &sheet, newer);
+    let document = format!("document={}", sheet.display());
+    for (name, operands) in [
+        ("project_add_variant", ["name=Lite", ""]),
+        ("project_set_rail", ["net=+3V3", "voltage=3.3"]),
+        ("project_add_requirement", ["kind=bom_cost", "id=cost"]),
+    ] {
+        let command = AppCommandId::new(name).expect("a catalog id");
+        let all: Vec<&str> = (std::iter::once(document.as_str()).chain(operands))
+            .filter(|operand| !operand.is_empty())
+            .collect();
+        let args = CommandArgs::parse_operands(&command, &all).expect("operands parse");
+
+        let (outcome, _task) = app.run_operands(&command, &args);
+
+        assert!(
+            matches!(&outcome, CommandOutcome::Answered(answer) if answer["changed"] == true),
+            "{name}: {outcome:?}"
+        );
+        assert!(app.step_project_tab_history(id, true), "{name}: one step");
+        assert!(!app.step_project_tab_history(id, true), "{name}: no other");
+    }
+}
+
+/// What is wrong with an Annotate value is said before a project that is not
+/// open; a requirement is looked up before the field it sets.
+#[test]
+fn a_command_with_two_mistakes_names_the_first() {
+    let (mut app, _) = app();
+    let nowhere = app.document_state.projects[0]
+        .path
+        .with_file_name("none.snxprj");
+    let document = format!("document={}", nowhere.display());
+    for (name, value, said) in [
+        ("project_set_annotate_undo", "value=each", "per_sheet"),
+        (
+            "project_set_annotate_numbering",
+            "value=sheet",
+            "page_thousands",
+        ),
+    ] {
+        let command = AppCommandId::new(name).expect("a catalog id");
+        let operands = [document.as_str(), value];
+        let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
+        let (outcome, _task) = app.run_operands(&command, &args);
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{name} was not refused: {outcome:?}");
+        };
+        let why = reason.render_en_us();
+        assert!(why.contains(said), "{why}");
+    }
+    let why = refusal(
+        &mut app,
+        "project_set_requirement",
+        &["requirement=ghost", "field=nothing", "value=1"],
+    );
+    assert!(why.contains("no requirement `ghost`"), "{why}");
+}
+
+/// A project that is not open: it lists no sheet, a font command names the
+/// document as given, and a wrong direction is said first.
+#[test]
+fn a_project_that_is_not_open_is_refused_in_each_commands_words() {
+    let (mut app, _) = app();
+    let nowhere = app.document_state.projects[0]
+        .path
+        .with_file_name("none.snxprj");
+    let nowhere = nowhere.display().to_string();
+    let document = format!("document={nowhere}");
+    for (name, operands, said) in [
+        (
+            "project_move_sheet",
+            vec!["sheet=a.snxsch", "direction=up"],
+            "the project lists no sheet `a.snxsch`".to_string(),
+        ),
+        (
+            "project_move_sheet",
+            vec!["sheet=a.snxsch", "direction=left"],
+            "`direction` is up or down".to_string(),
+        ),
+        (
+            "project_set_version_control",
+            vec!["on=true"],
+            format!("not an open or referenced document: {nowhere}"),
+        ),
+        (
+            "project_set_font_license",
+            vec!["family=House", "value=OFL-1.1"],
+            format!("{nowhere} is not an open project or a document of one"),
+        ),
+    ] {
+        let command = AppCommandId::new(name).expect("a catalog id");
+        let operands: Vec<&str> = (std::iter::once(document.as_str()).chain(operands)).collect();
+        let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
+        let (outcome, _task) = app.run_operands(&command, &args);
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{name} was not refused: {outcome:?}");
+        };
+        assert_eq!(reason.render_en_us(), said, "{name}");
+    }
 }
 
 /// From the palette or a key, with no operands, an edit points at the tab.

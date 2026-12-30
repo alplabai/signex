@@ -11,7 +11,7 @@ use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind}
 use uuid::Uuid;
 
 use super::{SheetSwapMsg, SwapReady};
-use crate::app::command::{CommandArgs, CommandOutcome, translator};
+use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, translator};
 use crate::app::compiled_design::channel_view_tests::place_as_repeat;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
@@ -383,6 +383,121 @@ fn a_swap_with_nothing_on_either_pin_answers_unchanged_on_a_channel_view_too() {
         assert_eq!(answer["changed"], false, "{answer}");
         assert!(!app.document_state.is_document_dirty(&path));
     }
+}
+
+/// It makes no undo step, and Messages says that nothing was there.
+#[test]
+fn a_swap_with_nothing_on_either_pin_is_no_undo_step_and_says_so() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = sheet_app(dir.path());
+    let steps = app.document_state.engines[&path].undo_position();
+    let document = format!("document={}", path.display());
+    let ids = format!("ids={UNIT_B}");
+    let mark = crate::diagnostics::newest_entry_id();
+
+    answered(headless(
+        &mut app,
+        "swap_schematic_pins",
+        &[&document, &ids, "pins=3,4"],
+    ));
+
+    assert_eq!(app.document_state.engines[&path].undo_position(), steps);
+    let said = crate::diagnostics::entries_since(mark).entries;
+    assert!(
+        (said.iter()).any(|e| e.level == crate::diagnostics::DiagnosticLevel::Info
+            && e.message.contains("nothing ends on pins")),
+        "{said:?}"
+    );
+}
+
+/// What the person is in the middle of on the sheet, each in its own words,
+/// refuses a swap from operands and is left as it was.
+#[test]
+fn each_thing_the_person_is_busy_with_refuses_a_swap_from_operands() {
+    type Begin = fn(&mut Signex);
+    let typing: Begin = |app| {
+        app.interaction_state.editing_text = Some(crate::app::TextEditState {
+            uuid: UNIT_A,
+            kind: SelectedKind::Symbol,
+            text: "U1".into(),
+            original_text: "U1".into(),
+            world_x: 0.0,
+            world_y: 0.0,
+            sheet: None,
+            placement: None,
+        });
+    };
+    let moving: Begin = |app| {
+        let armed = Some(crate::canvas::MovePick::Object);
+        app.interaction_state.active_canvas_mut().move_pick = armed;
+    };
+    let drawing: Begin = |app| app.interaction_state.wire_drawing = true;
+    for (begin, says) in [
+        (
+            drawing,
+            "the person is drawing on this sheet; try again when the wire is done",
+        ),
+        (
+            typing,
+            "the person is typing into an item of this sheet; try again when done",
+        ),
+        (
+            moving,
+            "the person has a move armed on this sheet; try again when it is done",
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, path) = sheet_app(dir.path());
+        begin(&mut app);
+        let before = live(&app, &path);
+        let document = format!("document={}", path.display());
+
+        let why = refusal(headless(
+            &mut app,
+            "swap_schematic_gates",
+            &[&document, "designator=U1", "units=1,2"],
+        ));
+
+        assert!(why.ends_with(says), "{why}");
+        assert_eq!(live(&app, &path).symbols, before.symbols);
+        assert_eq!(app.person_busy_on(&path), Some(says), "still at it");
+    }
+}
+
+/// The warnings that say a swap did nothing because of `why`.
+fn warned(why: &str) -> usize {
+    crate::diagnostics::recent_entries()
+        .iter()
+        .filter(|e| e.level == crate::diagnostics::DiagnosticLevel::Warning)
+        .filter(|e| e.message.contains("did nothing") && e.message.contains(why))
+        .count()
+}
+
+/// A refusal is one line in Messages when operands ran the swap, and none
+/// when a view did: that one says it itself.
+#[test]
+fn a_refused_swap_warns_once_from_operands_and_not_for_a_view() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = sheet_app(dir.path());
+    let document = format!("document={}", path.display());
+
+    let why = refusal(headless(
+        &mut app,
+        "swap_schematic_pins",
+        &[&document, "designator=UOPERANDS", "pins=1,2"],
+    ));
+    assert!(why.contains("did nothing"), "{why}");
+    assert_eq!(warned("no part UOPERANDS on this sheet"), 1);
+
+    let operands = vec![
+        ("designator", OperandValue::Text("UVIEW".into())),
+        ("pins", OperandValue::Text("1,2".into())),
+    ];
+    let (outcome, _) = translator::run(&mut app, "swap_schematic_pins", &path, operands);
+    assert!(refusal(outcome).contains("no part UVIEW on this sheet"));
+    assert_eq!(warned("no part UVIEW on this sheet"), 0);
 }
 
 /// The canvas menu's rows are live by what the clicked pin and the

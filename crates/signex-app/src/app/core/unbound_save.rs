@@ -21,10 +21,7 @@ pub(crate) struct UnboundSave {
 
 impl std::fmt::Display for UnboundSave {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let reason = self.reason.as_ref().map_or_else(
-            || "Messages says why the folder was not bound".to_string(),
-            ToString::to_string,
-        );
+        let reason = self.why();
         let (whose, way_out) = if self.project.is_some() {
             (
                 "its project folder",
@@ -51,6 +48,14 @@ impl std::fmt::Display for UnboundSave {
 impl std::error::Error for UnboundSave {}
 
 impl UnboundSave {
+    /// Why the folder is not bound, as far as the store said.
+    pub(crate) fn why(&self) -> String {
+        self.reason.as_ref().map_or_else(
+            || "Messages says why the folder was not bound".to_string(),
+            ToString::to_string,
+        )
+    }
+
     /// The refusal inside `error`'s chain, if the save failed on one.
     pub(crate) fn find(error: &anyhow::Error) -> Option<&Self> {
         error.chain().find_map(|cause| cause.downcast_ref::<Self>())

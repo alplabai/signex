@@ -300,6 +300,7 @@ define_ids! {
     PCB_AREA_COMMAND_REFUSED = "pcb-area-command-refused";
     PCB_FOOTPRINT_COMMAND_REFUSED = "pcb-footprint-command-refused";
     PCB_REANNOTATE_COMMAND_REFUSED = "pcb-reannotate-command-refused";
+    PCB_REANNOTATE_COMMAND_NOTHING_RENAMED = "pcb-reannotate-command-nothing-renamed";
     PCB_POCKET_DEPTH_UNPLACED = "pcb-pocket-depth-unplaced";
     PCB_PASTE_LAYER_MISSING = "pcb-paste-layer-missing";
     PCB_CUT_KEPT_BLANKET_POURS = "pcb-cut-kept-blanket-pours";

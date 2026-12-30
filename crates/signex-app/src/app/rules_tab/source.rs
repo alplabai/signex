@@ -1,53 +1,27 @@
-//! Where the Rules tab and the `rules_*` commands read and write rules:
-//! the project's stored rule text (or this machine's, which Run DRC reads
-//! while the project stores none), its board, and the one write path, an
-//! undo step on the project's rule history.
+//! Where the Rules tab reads its rules, through the core
+//! (`state/queries/rules/sources.rs`), and the one write path of the tab
+//! and the `rules_*` commands, an undo step on the project's rule history.
 
 use std::path::PathBuf;
 
 use iced::Task;
-use signex_drc::{DrcRules, WrittenRuleEdit};
-use signex_drc_dsl::table::{self, RuleField};
+use signex_drc::WrittenRuleEdit;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::DrcRuleSet;
 
 use super::RulesText;
 use crate::app::command::{CommandArgs, OperandValue};
 use crate::app::document::{DocumentKey, UndoTarget};
+use crate::app::state::ProjectId;
+use crate::app::state::commands::drc_rules::set_rule_text;
+pub(crate) use crate::app::state::queries::rules::RulesOrigin;
 use crate::app::state::rules_history::RuleState;
-use crate::app::state::{DocumentState, ProjectId};
-use crate::app::{Message, Signex, TabKind};
+use crate::app::{Message, Signex};
 
 /// Why an undo, redo or a switch to the table waits: the text view holds
 /// typed text not applied, which it would drop.
 pub(crate) const TEXT_UNAPPLIED: &str =
     "the text view holds typed text that is not applied: Apply or Discard it first";
-
-/// The severity entry edit that follows setting `field` of rule `rule` (a
-/// name or `user::<name>`) to `value`, for the tab's cells and `rules_set`.
-pub(crate) fn field_follow<'a>(
-    rule: &'a str,
-    field: RuleField,
-    value: &'a str,
-) -> Option<WrittenRuleEdit<'a>> {
-    let name = rule_name(rule);
-    match field {
-        RuleField::Severity => Some(WrittenRuleEdit::SeveritySet(name)),
-        RuleField::Name => Some(WrittenRuleEdit::Renamed {
-            from: name,
-            to: value.trim(),
-        }),
-        RuleField::Enabled => table::parse_bool(value.trim())
-            .filter(|on| *on)
-            .map(|_| WrittenRuleEdit::SwitchedOn(name)),
-        _ => None,
-    }
-}
-
-/// The name in a rule id: `user::<name>` or the name itself.
-pub(crate) fn rule_name(rule: &str) -> &str {
-    rule.strip_prefix(table::RULE_ID_PREFIX).unwrap_or(rule)
-}
 
 #[cfg(test)]
 thread_local! {
@@ -61,62 +35,15 @@ pub(crate) fn count_rules_copy() {
     RULES_COPIES.with(|copies| copies.set(copies.get() + 1));
 }
 
-/// `id`'s DRC rules, borrowed: the project's, else this machine's (what
-/// Run DRC reads while the project stores none).
-pub(crate) fn drc_rules_in(docs: &DocumentState, id: ProjectId) -> Option<&DrcRuleSet> {
-    let project = docs.project_by_id(id)?;
-    Some(match &project.data.rules {
-        Some(rules) => &rules.drc,
-        None => &docs.machine_rules.drc,
-    })
-}
-
-/// Where the rule text shown comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RulesOrigin {
-    /// The project stores its rules (`rules.drc.dsl` in the `.snxprj`).
-    Project,
-    /// The project stores none: Run DRC reads this machine's profile, and
-    /// the first edit stores the rules in the project.
-    Machine,
-}
-
-impl RulesOrigin {
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            RulesOrigin::Project => "project",
-            RulesOrigin::Machine => "machine",
-        }
-    }
-}
-
 impl Signex {
-    /// The DRC rule text of `id` as Run DRC reads it, and where it is from.
+    /// A copy of [`DocumentState::rules_text`](crate::app::state::DocumentState::rules_text).
     pub(crate) fn rules_text_of(&self, id: ProjectId) -> Option<(String, RulesOrigin)> {
         rules_text_of(self, id)
     }
 
-    /// The path of `id`'s board: its `pcb_file`, else an open board tab of
-    /// the project.
-    pub(crate) fn rules_board_path(&self, id: ProjectId) -> Option<PathBuf> {
-        rules_board_path(self, id)
-    }
-
     /// `id`'s board when it is open (or parked with edits).
     pub(crate) fn rules_board(&self, id: ProjectId) -> Option<(PathBuf, &PcbBoard)> {
-        rules_board(self, id)
-    }
-
-    /// The DRC rule layer `id`'s rules are read from: the project's, else
-    /// this machine's. Its `severity` entries outrank a rule's own word.
-    pub(crate) fn rules_drc_layer(&self, id: ProjectId) -> Option<&DrcRuleSet> {
-        rules_drc_layer(self, id)
-    }
-
-    /// The rules Run DRC would check `id`'s board against, resolved
-    /// against the board's nets, or why there are none.
-    pub(crate) fn rules_resolved(&self, id: ProjectId) -> Result<DrcRules, String> {
-        rules_resolved(self, id)
+        self.document_state.rules_board(id)
     }
 
     /// Store `text` as `id`'s DRC rule text: one undo step on the project's
@@ -166,16 +93,6 @@ impl Signex {
         commit_fab_section(self, id, edit, router, min_slot)
     }
 
-    /// `id` when its stored rules can take a write, else why not. A caller
-    /// with a second step to land asks first, so it can refuse with nothing
-    /// applied.
-    pub(crate) fn rules_writable(
-        &self,
-        id: ProjectId,
-    ) -> Result<&crate::app::state::LoadedProject, String> {
-        rules_writable(self, id)
-    }
-
     /// Whether `id`'s text view holds typed text not applied yet.
     pub(crate) fn rules_text_unapplied(&self, id: ProjectId) -> bool {
         rules_text_unapplied(self, id)
@@ -211,80 +128,8 @@ impl Signex {
 fn rules_text_of(app: &Signex, id: ProjectId) -> Option<(String, RulesOrigin)> {
     #[cfg(test)]
     count_rules_copy();
-    let project = app.document_state.project_by_id(id)?;
-    Some(match &project.data.rules {
-        Some(rules) => (
-            rules.drc.dsl.clone().unwrap_or_default(),
-            RulesOrigin::Project,
-        ),
-        None => (
-            app.document_state
-                .machine_rules
-                .drc
-                .dsl
-                .clone()
-                .unwrap_or_default(),
-            RulesOrigin::Machine,
-        ),
-    })
-}
-
-fn rules_board_path(app: &Signex, id: ProjectId) -> Option<PathBuf> {
-    let docs = &app.document_state;
-    let project = docs.project_by_id(id)?;
-    let named = project
-        .data
-        .pcb_file
-        .as_ref()
-        .map(|file| project.dir().join(file));
-    if let Some(path) = named.filter(|path| docs.pcb_board(path).is_some()) {
-        return Some(path);
-    }
-    docs.tabs
-        .iter()
-        .find(|tab| matches!(tab.kind, TabKind::Pcb) && tab.project_id == Some(id))
-        .map(|tab| tab.path.clone())
-        .or_else(|| {
-            project
-                .data
-                .pcb_file
-                .as_ref()
-                .map(|file| project.dir().join(file))
-        })
-}
-
-fn rules_board(app: &Signex, id: ProjectId) -> Option<(PathBuf, &PcbBoard)> {
-    let path = app.rules_board_path(id)?;
-    let board = app.document_state.pcb_board(&path)?;
-    Some((path, board))
-}
-
-fn rules_drc_layer(app: &Signex, id: ProjectId) -> Option<&DrcRuleSet> {
-    let project = app.document_state.project_by_id(id)?;
-    let (profile, layer) = crate::app::handlers::pcb_drc::drc_layers(
-        project.data.rules.as_ref(),
-        &app.document_state.machine_rules.drc,
-    );
-    layer.or(profile)
-}
-
-fn rules_resolved(app: &Signex, id: ProjectId) -> Result<DrcRules, String> {
-    let (_, board) = app
-        .rules_board(id)
-        .ok_or("the project's board is not open")?;
-    let project = app
-        .document_state
-        .project_by_id(id)
-        .ok_or("the project is no longer open")?;
-    let classes = &project.data.net_classes;
-    let (profile, layer) = crate::app::handlers::pcb_drc::drc_layers(
-        project.data.rules.as_ref(),
-        &app.document_state.machine_rules.drc,
-    );
-    let written = signex_drc_dsl::compile_layers(profile, layer);
-    let rules = DrcRules::for_board(board, classes)
-        .map_err(|e| format!("the board's clearance rules are not usable: {e}"))?;
-    Ok(rules.with_user_rules(board, classes, written.rules))
+    let (text, origin) = app.document_state.rules_text(id)?;
+    Some((text.to_string(), origin))
 }
 
 fn commit_rules_text(
@@ -293,18 +138,23 @@ fn commit_rules_text(
     text: String,
     follows: &[WrittenRuleEdit<'_>],
 ) -> Result<(), String> {
-    app.commit_drc_section(id, |drc| {
-        drc.dsl = (!text.trim().is_empty()).then_some(text);
-        for edit in follows {
-            signex_drc::follow_written_rule_edit(drc, *edit);
-        }
-    })
+    app.commit_drc_section(id, |drc| set_rule_text(drc, text, follows))
+}
+
+/// Store `after`, the DRC rules an edit planned in the core leaves, as one
+/// undo step ([`Signex::commit_drc_section`]).
+pub(super) fn store_drc_rules(
+    app: &mut Signex,
+    id: ProjectId,
+    after: DrcRuleSet,
+) -> Result<(), String> {
+    app.commit_drc_section(id, |drc| *drc = after)
 }
 
 fn rules_drc_of(app: &Signex, id: ProjectId) -> Option<DrcRuleSet> {
     #[cfg(test)]
     count_rules_copy();
-    drc_rules_in(&app.document_state, id).cloned()
+    app.document_state.drc_rules_of(id).cloned()
 }
 
 fn commit_drc_section(
@@ -322,11 +172,13 @@ fn commit_fab_section(
     router: Option<f64>,
     min_slot: Option<f64>,
 ) -> Result<(), String> {
-    let project = app.rules_writable(id)?;
+    let project = app.document_state.rules_writable(id)?;
     let before = project.data.rules.clone();
     let router_before = project.data.router_tool_diameter();
     let router_after = router.or(router_before);
-    let mut after = before.clone().unwrap_or_else(|| app.seeded_project_rules());
+    let mut after = before
+        .clone()
+        .unwrap_or_else(|| app.document_state.seeded_project_rules());
     edit(&mut after.drc);
     if min_slot.is_some() {
         after.set_min_slot(min_slot);
@@ -345,24 +197,6 @@ fn commit_fab_section(
         router_tool_unread,
     };
     app.replace_rule_state_of(id, state, true)
-}
-
-fn rules_writable(
-    app: &Signex,
-    id: ProjectId,
-) -> Result<&crate::app::state::LoadedProject, String> {
-    let project = app
-        .document_state
-        .project_by_id(id)
-        .ok_or_else(|| "the project is no longer open".to_string())?;
-    if project.data.has_unreadable_rules() {
-        return Err(
-            "this project holds a rule set from a newer Signex, which storing \
-                        rules would replace"
-                .to_string(),
-        );
-    }
-    Ok(project)
 }
 
 fn rules_text_unapplied(app: &Signex, id: ProjectId) -> bool {

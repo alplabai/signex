@@ -17,7 +17,7 @@ use super::{
     ConverterFailure, ConverterLine, ConverterRun, CredentialChange, CredentialName,
     CredentialVault, DistributorAnswer, DistributorOutcome, DistributorRequest, DistributorService,
     ForeignConverter, LibraryAnswer, LibraryChange, LibraryOutcome, LibraryQuestion, LibraryReply,
-    LibraryRequest, LibraryStore, LibraryWritten, MountAccess, MountedLibrary, RowAt,
+    LibraryRequest, LibraryStore, LibraryWritten, LockAsk, MountAccess, MountedLibrary, RowAt,
     RowsToRefresh, Secret,
 };
 use crate::adapter::LibraryError;
@@ -28,6 +28,7 @@ use crate::lifecycle::LifecycleState;
 use crate::manifest::{LibraryMeta, LibraryMode, Manifest, UsersConfig, WorkflowConfig};
 use crate::manufacturer::{DistributorListing, ManufacturerPart};
 use crate::param::ParamMap;
+use crate::picture_asset::{PICTURE_ASSET_DIR, PictureFile};
 use crate::primitive::PrimitiveRef;
 
 /// A person's scope that reads and writes `library` alone.
@@ -221,10 +222,24 @@ pub fn library_store_keeps_its_contract(store: &dyn LibraryStore, library: &Stor
     a_scope_that_does_not_reach_it_is_refused(store, library);
     a_row_is_kept_and_a_stale_write_refused(store, library);
     a_file_is_replaced_only_as_it_was_read(store, library);
+    a_picture_is_never_stored_over_another(store, library);
+    if !opened.on_server {
+        a_library_kept_in_files_locks_no_row(store, library);
+    }
+    nothing_left_out_is_told_of(store, library);
     an_open_library_stays_open_as_it_is(store, library);
     release(store, library);
     a_library_opened_read_only_keeps_what_it_has(store, library);
     a_library_that_is_not_open_answers_nothing(store, library);
+}
+
+/// No commit of the contract leaves a file out.
+fn nothing_left_out_is_told_of(store: &dyn LibraryStore, library: &StoreKey) {
+    let answer = read(store, library, vec![LibraryQuestion::HeldBack]).pop();
+    assert!(
+        matches!(&answer, Some(Ok(LibraryReply::HeldBack(files))) if files.is_empty()),
+        "{answer:?}"
+    );
 }
 
 fn release(store: &dyn LibraryStore, library: &StoreKey) {
@@ -427,6 +442,52 @@ fn a_file_is_replaced_only_as_it_was_read(store: &dyn LibraryStore, library: &St
     for outside in ["../notes.txt", "/notes.txt", "a/../../notes.txt"] {
         let refused = change(store, library, replace(outside, None, b"x"));
         assert!(refused.is_err(), "{outside} is not in the library's folder");
+    }
+}
+
+fn a_picture_is_never_stored_over_another(store: &dyn LibraryStore, library: &StoreKey) {
+    let picture = |name: &str, bytes: &[u8]| -> PictureFile {
+        (format!("{PICTURE_ASSET_DIR}/{name}"), Arc::from(bytes))
+    };
+    let keep = |pictures| change(store, library, LibraryChange::StorePictures(pictures));
+
+    for _ in 0..2 {
+        let stored = keep(vec![picture("a.png", b"a")]).expect("stored");
+        assert!(matches!(stored, LibraryWritten::Committed(_)), "{stored:?}");
+    }
+    let refused = keep(vec![picture("b.png", b"b"), picture("a.png", b"other")]);
+    assert!(
+        matches!(refused, Err(LibraryError::Conflict(_))),
+        "{refused:?}"
+    );
+    let (b, _) = picture("b.png", b"b");
+    let made = change(store, library, replace(&b, None, b"new")).expect("answered");
+    assert_eq!(made, LibraryWritten::Done, "the refused ones left no file");
+}
+
+fn a_library_kept_in_files_locks_no_row(store: &dyn LibraryStore, library: &StoreKey) {
+    let at = RowAt {
+        table: "R".into(),
+        row: next_id().into(),
+    };
+    for asked in [
+        LockAsk::Take(at.clone()),
+        LockAsk::Renew(at.clone()),
+        LockAsk::ReleaseWithNextWrite(at.clone()),
+        LockAsk::Release(at.clone()),
+        LockAsk::TakeForWrite(at.clone()),
+        LockAsk::ReleaseAfterWrite(at),
+        LockAsk::List,
+    ] {
+        let request = LibraryRequest::Lock {
+            library: library.clone(),
+            ask: asked,
+        };
+        let refused = ask(store, &scope_of(library), request);
+        assert!(
+            matches!(refused, Err(LibraryError::Backend(_))),
+            "{refused:?}"
+        );
     }
 }
 

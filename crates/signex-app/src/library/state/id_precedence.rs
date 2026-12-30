@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use signex_library::LibraryError;
 
 use super::{ComponentsMountSource, LibraryState, RowDrafts};
+use crate::library::access::{LibraryAccess, LibraryAsker};
 
 /// A library kept out of the mounted set because another one shares its
 /// `library_id`; shown in the Components panel until dismissed.
@@ -53,17 +54,20 @@ impl LibraryState {
     /// Settle a shared `library_id` before the library at `root` is
     /// mounted. `Ok` when the id is free, or when the library mounted under
     /// it was closed because `root` outranks it; the caller then mounts
-    /// `root`. `Err(Conflict)` when `root` must not mount. Either way a
+    /// `root`, which `opened` reaches in the store and which stays open there.
+    /// `Err(Conflict)` when `root` must not mount. Either way a
     /// clash leaves an [`IdClashNotice`]. `drafts` is the core map of open
     /// rows: the other library is kept while any of its rows holds unsaved
     /// work, and its rows close with it otherwise.
     pub(crate) fn resolve_id_clash(
         &mut self,
         root: &Path,
-        library_id: uuid::Uuid,
+        opened: &LibraryAccess,
         project_paths: &[PathBuf],
         drafts: &mut RowDrafts,
+        asker: &LibraryAsker<'_>,
     ) -> Result<(), LibraryError> {
+        let library_id = opened.library_id();
         let Some(other) = self
             .open_libraries
             .iter()
@@ -99,7 +103,11 @@ impl LibraryState {
         if self.writes.pending(&other) > 0 {
             return keep_other(self, " and is still being written");
         }
-        self.close_library_with_drafts(&other, drafts);
+        // `other` may be the same file under another spelling: the store has it
+        // open once, for `opened` too.
+        self.mounts.preparing(opened.key());
+        self.close_library_with_drafts(&other, drafts, asker);
+        self.mounts.prepared(opened.key());
         self.push_id_clash_notice(IdClashNotice {
             kept: root.to_path_buf(),
             set_aside: other,

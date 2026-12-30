@@ -8,6 +8,7 @@ mod conversion;
 mod credentials;
 mod distributors;
 mod library;
+mod questions;
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod conformance;
@@ -28,3 +29,4 @@ pub use library::{
     LibraryRequest, LibraryStore, LibraryWritten, LockAnswer, LockAsk, MountAccess, MountedLibrary,
     RowAt,
 };
+pub use questions::answers;

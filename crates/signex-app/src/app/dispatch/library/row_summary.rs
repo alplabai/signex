@@ -27,7 +27,7 @@ impl Signex {
 
 fn start_row_summary_read(app: &mut Signex) -> Option<Task<Message>> {
     let (generation, request) = app.library.row_summary_job.begin()?;
-    let resolver = app.library.shared_resolver();
+    let resolver = app.library.shared_resolver(&asker_of(app));
     let turn = app.library.writes.read_turn(request.root());
     Some(Task::perform(
         async move {

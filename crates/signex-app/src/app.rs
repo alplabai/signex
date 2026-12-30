@@ -30,6 +30,8 @@ pub(crate) mod board_tools;
 // #2793: the BOM Studio page tab.
 pub(crate) mod bom_tab;
 mod bootstrap;
+#[cfg(any(test, feature = "__internal_tests"))]
+pub(crate) use bootstrap::desktop_admission;
 pub(crate) use bootstrap::standalone_journal::{read_access_journal, read_edit_journal};
 pub(crate) mod branch_checkout;
 pub(crate) mod channel_view;
@@ -111,6 +113,7 @@ pub mod notebook_tab;
 pub use notebook_tab::NotebookMsg;
 // #3845: objects outside the sheet border, as the canvas cues them.
 pub(crate) mod off_sheet;
+pub(crate) mod pad_align;
 pub(crate) mod page_tab;
 pub(crate) mod parameter_io;
 pub mod parent_reference_disk;
@@ -141,7 +144,7 @@ mod repository_port;
 #[cfg(test)]
 mod repository_port_tests;
 pub(crate) mod reserved_variables;
-mod root_binding;
+pub(crate) mod root_binding;
 #[cfg(test)]
 mod root_binding_tests;
 mod store_failure;
@@ -262,6 +265,7 @@ pub(crate) mod footprint_solve;
 mod footprint_split_tests;
 pub(crate) mod stitched_netlist;
 mod symbol_draft;
+pub(crate) mod symbol_edit;
 mod symbol_history;
 #[cfg(test)]
 mod symbol_selection_undo_tests;

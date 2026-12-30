@@ -10,7 +10,7 @@ use signex_widgets::text;
 
 use super::{SP, TS};
 use crate::library::browser::PreviewLook;
-use crate::library::details_read::MountedAdapters;
+use crate::library::details_read::MountedLibraries;
 use crate::library::editor::footprint::canvas::PreviewFootprint;
 use crate::library::editor::kit;
 use crate::library::messages::LibraryMessage;
@@ -28,7 +28,7 @@ const TILE_H: f32 = PREVIEW_W * 0.6;
 pub(crate) fn read_drawing(
     kind: PrimitiveKind,
     choice: &PrimitiveChoice,
-    libraries: &MountedAdapters,
+    libraries: &MountedLibraries,
 ) -> Result<Option<PrimitiveDrawing>, String> {
     match (kind, choice) {
         (PrimitiveKind::Symbol, PrimitiveChoice::Pick(reference)) => {
@@ -55,13 +55,13 @@ pub(crate) fn read_drawing(
 }
 
 fn owner<'a>(
-    libraries: &'a MountedAdapters,
+    libraries: &'a MountedLibraries,
     reference: &PrimitiveRef,
-) -> Result<&'a dyn signex_library::LibraryAdapter, String> {
+) -> Result<&'a crate::library::access::LibraryAccess, String> {
     libraries
         .iter()
         .find(|(id, _)| *id == reference.library_id)
-        .map(|(_, adapter)| adapter.as_ref())
+        .map(|(_, library)| library)
         .ok_or_else(|| format!("library {} is not open", reference.library_id))
 }
 

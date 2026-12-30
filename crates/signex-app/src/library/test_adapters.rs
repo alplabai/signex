@@ -97,7 +97,7 @@ pub(crate) struct CountingAdapter {
 
 impl CountingAdapter {
     /// The adapter plus a handle on its counter — the adapter itself is
-    /// boxed into a `LibrarySet` and cannot be asked afterwards.
+    /// boxed into the library store and cannot be asked afterwards.
     pub(crate) fn new(library_id: Uuid) -> (Self, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
         let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let adapter = Self {

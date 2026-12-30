@@ -19,25 +19,26 @@
 //! the staged bytes (`app/handlers/autosave_row.rs`), so its pin is new.
 
 use signex_i18n::{RenderTranslatable as _, Translatable, ids};
-use signex_library::{ComponentRow, DatasheetRef, LibraryAdapter, LibraryError};
+use signex_library::{ComponentRow, DatasheetRef, LibraryError, datasheet_asset_rel_path};
 
-/// Refuse `row` when one of its documents pins a PDF the library behind
-/// `adapter` does not hold and `stored` (the row as stored, if any) does not
-/// pin it already, naming the file and the fix. `Ok` carries the warnings
+use crate::library::access::LibraryAccess;
+
+/// Refuse `row` when one of its documents pins a PDF `library` does not hold
+/// and `stored` (the row as stored, if any) does not pin it already, naming
+/// the file and the fix. `Ok` carries the warnings
 /// for the missing PDFs the stored row already pinned, to log once the row
 /// is written. Blocking IO (one file check per pin): call from the write
 /// worker.
 pub(super) fn refuse_missing_datasheet(
-    adapter: &dyn LibraryAdapter,
+    library: &LibraryAccess,
     stored: Option<&ComponentRow>,
     row: &ComponentRow,
 ) -> Result<Vec<String>, LibraryError> {
-    let library_file = adapter.library_file_path();
     let stored_pins = stored.map(pins).unwrap_or_default();
     let mut kept = Vec::new();
     for (hash, filename) in pins(row) {
-        let held = library_file
-            .and_then(|file| signex_library::datasheet_asset_path(file, &hash))
+        let held = (library.folder())
+            .and_then(|folder| Some(folder.join(datasheet_asset_rel_path(&hash)?)))
             .is_some_and(|path| path.is_file());
         if held {
             continue;

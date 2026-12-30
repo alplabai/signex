@@ -7,12 +7,9 @@
 //! What reaches past the board (the Rules manager, the board tab, the
 //! confirm's rule removal) is in `links`.
 
-mod commands;
 mod links;
 #[cfg(test)]
 mod tests;
-
-pub(crate) use commands::length_matching;
 
 use std::path::{Path, PathBuf};
 

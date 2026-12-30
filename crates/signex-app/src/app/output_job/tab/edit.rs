@@ -10,22 +10,12 @@ use iced::Task;
 use signex_types::output_job::{
     DEFAULT_SAVE_WAIT_SECONDS, GERBER_ALL_COPPER, GerberApertures, GerberFormat, GerberUnits,
     GerberZeros, JobOutput, JobProfile, MAX_PNG_DPI, MAX_SAVE_WAIT_SECONDS, MIN_PNG_DPI, OnErrors,
-    OutputJob, OutputKind,
+    OutputJob,
 };
 
 use super::{GerberEdit, JobTabMsg, NamingMode, PackagingSwitch, TriggerEdit};
+use crate::app::state::commands::job_edits::{fresh_output_name, kind_base_name};
 use crate::app::{Message, Signex};
-
-/// A new output's name: the kind's catalog name, numbered when taken.
-pub(crate) fn fresh_output_name(job: &OutputJob, base: &str) -> String {
-    let mut name = base.to_string();
-    let mut n = 2;
-    while job.output(&name).is_some() {
-        name = format!("{base} {n}");
-        n += 1;
-    }
-    name
-}
 
 /// A new profile's name, numbered when taken.
 fn fresh_profile_name(job: &OutputJob, base: &str) -> String {
@@ -36,25 +26,6 @@ fn fresh_profile_name(job: &OutputJob, base: &str) -> String {
         n += 1;
     }
     name
-}
-
-/// The English name a new output of `kind` takes in the file; the tab
-/// shows the kind's catalog name beside it.
-pub(crate) fn kind_base_name(kind: OutputKind) -> &'static str {
-    match kind {
-        OutputKind::SchematicPdf => "Schematic PDF",
-        OutputKind::SchematicPng => "Schematic PNG",
-        OutputKind::Bom => "BOM",
-        OutputKind::Netlist => "Netlist",
-        OutputKind::Gerber => "Gerber",
-        OutputKind::NcDrill => "NC Drill",
-        OutputKind::PickAndPlace => "Pick and Place",
-        OutputKind::TestPoints => "Test points",
-        OutputKind::Ipc2581 => "IPC-2581",
-        OutputKind::Odb => "ODB++",
-        OutputKind::Step => "3D STEP",
-        OutputKind::AssemblyPdf => "Assembly drawings",
-    }
 }
 
 /// The profile `name` of `job`, made when the job has none yet: a job

@@ -3,7 +3,7 @@
 //! a request it has no memory for is refused by name.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::{Component, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -175,6 +175,7 @@ impl Kept {
                 LibraryReply::Rows(rows.collect())
             }
             LibraryQuestion::Uncommitted => LibraryReply::Uncommitted(None),
+            LibraryQuestion::HeldBack => LibraryReply::HeldBack(Vec::new()),
             other => return Err(missing(&format!("the fake keeps no answer to {other:?}"))),
         })
     }
@@ -215,6 +216,19 @@ impl Kept {
                     return Ok(LibraryWritten::FileChanged { current });
                 }
                 self.files.insert(path, bytes);
+            }
+            LibraryChange::StorePictures(pictures) => {
+                for (file, bytes) in &pictures {
+                    let there = self.files.get(Path::new(file));
+                    if there.is_some_and(|there| there[..] != bytes[..]) {
+                        return Err(LibraryError::Conflict(format!("{file} is another picture")));
+                    }
+                }
+                let stored = pictures
+                    .into_iter()
+                    .map(|(file, bytes)| (PathBuf::from(file), bytes.to_vec()));
+                self.files.extend(stored);
+                return Ok(LibraryWritten::Committed(CommitOutcome::NothingToCommit));
             }
             LibraryChange::CommitFile(_) | LibraryChange::CommitPending => {
                 return Ok(LibraryWritten::Committed(CommitOutcome::NothingToCommit));

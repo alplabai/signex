@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_i18n::{Translatable, ids};
-use signex_types::output_job::{MAX_PNG_DPI, MIN_PNG_DPI, OUTPUT_JOB_EXTENSION, RunTrigger};
+use signex_types::output_job::{OUTPUT_JOB_EXTENSION, RunTrigger};
 
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
+use crate::app::state::commands::job_edits::parse_dpi;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -64,20 +65,6 @@ pub(super) fn check_job_file(path: &Path) -> Result<(), String> {
             path.display()
         )),
     }
-}
-
-/// `dpi` as written: whole dots per inch within the range a PNG takes.
-pub(super) fn parse_dpi(text: Option<&str>) -> Result<u32, String> {
-    let Some(text) = text else {
-        return Ok(signex_types::output_job::DEFAULT_PNG_DPI);
-    };
-    text.trim()
-        .parse::<u32>()
-        .ok()
-        .filter(|dpi| (MIN_PNG_DPI..=MAX_PNG_DPI).contains(dpi))
-        .ok_or_else(|| {
-            format!("`dpi` is a whole number from {MIN_PNG_DPI} to {MAX_PNG_DPI}, not `{text}`")
-        })
 }
 
 /// `run_output_job path=<job> [name=<output>] [profile=<profile>]

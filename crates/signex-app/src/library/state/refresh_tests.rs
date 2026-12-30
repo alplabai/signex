@@ -25,7 +25,9 @@ fn open_scripted(
 ) -> std::sync::Arc<std::sync::Mutex<Vec<PrimitiveSummary>>> {
     let library_id = Uuid::now_v7();
     let (adapter, symbols) = ScriptedSymbolsAdapter::new(library_id);
-    state.set.mount(Box::new(adapter)).expect("mount stub");
+    state
+        .mount_stub(root, Box::new(adapter))
+        .expect("mount stub");
     state.open_libraries.push(OpenLibrary {
         root: root.to_path_buf(),
         display_name: "Scripted".into(),
@@ -63,7 +65,7 @@ fn cached_symbol_names(state: &LibraryState, root: &Path) -> Vec<String> {
 
 /// Reads through the handle `begin_refresh` returned, as the task does.
 fn read(start: &RefreshStart, root: &Path) -> Result<LibrarySnapshot, LibraryError> {
-    LibrarySnapshot::read(start.adapter.as_ref(), root)
+    LibrarySnapshot::read(&start.access, root)
 }
 
 #[test]
@@ -248,11 +250,9 @@ fn a_refresh_whose_table_listing_fails_marks_the_tables_not_listed() {
     let root = PathBuf::from("/tmp/refresh-unlisted.snxlib");
     let mut state = LibraryState::default();
     let library_id = Uuid::now_v7();
+    let adapter = crate::library::test_adapters::FailingTableListAdapter::new(library_id);
     state
-        .set
-        .mount(Box::new(
-            crate::library::test_adapters::FailingTableListAdapter::new(library_id),
-        ))
+        .mount_stub(&root, Box::new(adapter))
         .expect("mount stub");
     state.open_libraries.push(OpenLibrary {
         root: root.clone(),

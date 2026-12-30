@@ -148,7 +148,7 @@ fn section_facts(app: &Signex, project: &LoadedProject) -> SectionFacts {
             .iter()
             .any(|row| row.mount == super::libraries::LibraryMount::Missing),
         libraries: libraries.len(),
-        repository: app.version_control_facts(project).repository,
+        repository: app.document_state.version_control_facts(project).repository,
         requirements_failed: requirements::failed_count(
             &project.data.requirements,
             tab.map(|tab| &tab.requirements),

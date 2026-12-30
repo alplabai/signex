@@ -223,6 +223,40 @@ fn the_status_judges_each_stage_and_names_the_next() {
     assert_eq!(status["next"], "routing");
 }
 
+/// The whole answer, every key of every stage.
+#[test]
+fn the_status_answers_every_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path());
+    let status = answer(headless(&mut app, "layout_plan_status", &[&doc(&path)]));
+    let revision = app
+        .document_state
+        .board_engine(&path)
+        .expect("the board is open")
+        .revision();
+    assert_eq!(
+        status,
+        json!({
+            "document": path.display().to_string(),
+            "revision": revision,
+            "drc_current": false,
+            "stages": [
+                {"stage": "placement", "state": "done", "reasons": [], "set": false,
+                 "parts": 1, "placed": 1},
+                {"stage": "routing", "state": "not_started",
+                 "reasons": ["no net is in scope"], "set": false, "nets": 0, "routed": 0},
+                {"stage": "pours", "state": "not_started",
+                 "reasons": ["the board has no pour in scope"], "set": false,
+                 "pours": 0, "filled": 0},
+                {"stage": "checks", "state": "not_started",
+                 "reasons": ["the board has no DRC run since its last change; run check_drc or run_drc"],
+                 "set": false, "findings": 0, "waived": 0},
+            ],
+            "next": "routing",
+        })
+    );
+}
+
 /// The plan is not checked by DRC, so setting it keeps the board's last DRC
 /// run current, as a waiver does.
 #[test]

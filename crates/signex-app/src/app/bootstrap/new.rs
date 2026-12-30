@@ -2,9 +2,10 @@
 
 use super::super::*;
 
-use crate::canvas::CanvasSlot;
-
 use super::main_window::main_window_settings;
+use crate::app::core::ports::admission::Admission;
+use crate::canvas::CanvasSlot;
+use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
 
 impl Signex {
     /// [`Signex::new`] plus one `FileMsg::Opened` per command-line
@@ -331,13 +332,7 @@ impl Signex {
         let restored_geometry = remember_window_geometry
             .then(crate::app::window_geometry::load)
             .flatten();
-        // The desktop, the CLI and the test boot hold the unrestricted ceiling
-        // from construction, so their person is never denied (ADR-0008 D6);
-        // the person goes to the transports, which stamp it. No policy or
-        // timer adapter takes the service handle yet.
-        let (membership, configured_person) = signex_commands::admission::unrestricted();
-        let (admission, _service) =
-            crate::app::core::ports::admission::Admission::desktop(membership);
+        let (admission, configured_person) = desktop_admission();
         let io = crate::io_ports::IoPorts::default();
         let boot_clock = io.clock;
         let mut app = Box::new(Self {
@@ -1113,14 +1108,11 @@ impl Signex {
         let global_paths: Vec<std::path::PathBuf> = configured
             .into_iter()
             .filter(|path| {
-                app.library
-                    .request_mount(path, crate::library::mount::MountIntent::Silent)
-                    == crate::library::mount::MountRequest::Spawn
+                app.library.request_mount(path, MountIntent::Silent) == MountRequest::Spawn
             })
             .collect();
-        let mount_task = iced::Task::batch([crate::library::mount::spawn_pending_mounts(
-            stock_path.into_iter().chain(global_paths).collect(),
-        )]);
+        let mounts = stock_path.into_iter().chain(global_paths).collect();
+        let mount_task = spawn_pending_mounts(&mut app, mounts);
         // #630 — seed the two render surfaces that consume a grid style
         // from the saved preferences. Everything else the old
         // `render_config` global carried (canvas font/size/style) had no
@@ -1167,6 +1159,16 @@ impl Signex {
         app.sync_theme();
         (app, boot_task)
     }
+}
+
+/// The desktop, the CLI and the test boot hold the unrestricted ceiling
+/// from construction, so their person is never denied (ADR-0008 D6);
+/// the person goes to the transports, which stamp it. No policy or
+/// timer adapter takes the service handle yet.
+pub(crate) fn desktop_admission() -> (Admission, signex_io::ActorId) {
+    let (membership, person) = signex_commands::admission::unrestricted();
+    let (admission, _service) = Admission::desktop(membership);
+    (admission, person)
 }
 
 /// The membership a standalone journal read is admitted under, and the

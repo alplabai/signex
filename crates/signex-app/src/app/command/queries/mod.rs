@@ -41,7 +41,6 @@
 
 mod annotations;
 pub use annotations::AnnotationsListed;
-mod board;
 mod board_status;
 mod bom;
 mod bom_lines;
@@ -72,10 +71,13 @@ mod unrouted;
 
 use iced::Task;
 use serde_json::Value;
+use signex_i18n::RenderTranslatable;
 
+use super::footprint_ids::with_typed_ids;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 #[cfg(test)]
 use crate::app::state::queries::sheet_view;
+use crate::app::state::queries::{CoreQuery, QueryData, QueryRefusal, core_query};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -226,8 +228,9 @@ fn run_query(
     // Ids are made unique before anything is listed or addressed.
     app.reconcile_document_ids();
     // A query that moved into the core has no arm below.
-    if let Some(answer) = core_answer(app, id, args) {
-        return Some(answered(app, answer));
+    if let Some(query) = core_query(id) {
+        let args = with_typed_ids(command, args);
+        return Some(run_core_query(app, command, query, &args));
     }
     match id {
         "check_erc" => return Some(app.check_erc(command, args)),
@@ -257,29 +260,6 @@ fn run_query(
         "query_rail_budget" => return Some(app.query_rail_budget(command, args)),
         // A sheet or a board drawn off the UI thread (#3075).
         "render_view" => return Some(app.render_view(command, args)),
-        // The Rules manager's reads (#2398).
-        "rules_list" | "rules_get" | "rules_effective" | "rules_explain" | "rules_conflicts" => {
-            let outcome = match app.rules_query(id, args) {
-                Ok(value) => CommandOutcome::Answered(value),
-                Err(reason) => CommandOutcome::disabled(reason),
-            };
-            return Some((outcome, Task::none()));
-        }
-        "rules_matrix_get" => {
-            let outcome = match app.rules_matrix_get(args) {
-                Ok(value) => CommandOutcome::Answered(value),
-                Err(reason) => CommandOutcome::disabled(reason),
-            };
-            return Some((outcome, Task::none()));
-        }
-        // The project's layout rules and modules (#3666).
-        "get_schematic_layout_rules" | "list_modules" => {
-            let outcome = match app.schematic_layout_query(id, args) {
-                Ok(value) => CommandOutcome::Answered(value),
-                Err(reason) => CommandOutcome::Disabled { reason },
-            };
-            return Some((outcome, Task::none()));
-        }
         // The project's differential pairs (#2952), answered once its sheets
         // that are not open are read (#4112).
         "list_diff_pairs" => return Some(app.list_diff_pairs(command, args)),
@@ -296,14 +276,9 @@ fn run_query(
             };
             return Some((outcome, Task::none()));
         }
-        // The Design Checklist tab (#1291) and its link picker.
-        "project_checklist" | "project_checklist_link_choices" => {
-            let answer = if id == "project_checklist" {
-                app.project_checklist(args)
-            } else {
-                app.project_checklist_link_choices(args)
-            };
-            let outcome = match answer {
+        // The Design Checklist tab (#1291).
+        "project_checklist" => {
+            let outcome = match app.project_checklist(args) {
                 Ok(value) => CommandOutcome::Answered(value),
                 Err(reason) => CommandOutcome::Disabled { reason },
             };
@@ -318,14 +293,6 @@ fn run_query(
                 Err(reason) => refused(reason),
             });
         }
-        // #2796: a block diagram, answered by its slice; one not open is
-        // read first.
-        "query_block_diagram" => {
-            if let Some(waiting) = app.open_diagram_first(id, args) {
-                return Some(waiting);
-            }
-            return Some((app.query_block_diagram_outcome(args), Task::none()));
-        }
         "list_snippets" => return Some(app.list_snippets(command, args)),
         "list_templates" => return Some(app.list_templates(command, args)),
         // #2938: answered once the BOM, built off the UI thread, lands.
@@ -335,26 +302,58 @@ fn run_query(
     let answer = match id {
         "document_info" => app.document_info(args),
         "bom_lines" => app.bom_lines(args),
-        "measure_board" => app.measure_board(args),
         "query_footprint_assignments" => app.query_footprint_assignments(args),
-        "layout_plan_status" => app.layout_plan_status(args),
         "search_parts" => app.search_parts_query(args),
         "query_library" => app.query_library(args),
         "query_provenance" => app.query_provenance(args),
         "query_document_holders" => app.query_document_holders(args),
-        "query_timing_diagrams" => {
-            super::document_operands::named_sheet(app, args, "`query_timing_diagrams`")
-                .and_then(|sheet| app.query_timing_diagrams(&sheet))
-        }
         _ => app.read_document(args),
     };
     Some(answered(app, answer))
 }
 
-/// The answer of the core, when `id` is one of its queries.
-fn core_answer(app: &Signex, id: &str, args: &CommandArgs) -> Option<Answer> {
-    app.document_state
-        .query(id, &app.call_context(()), &args.operands.values)
+/// Ask `query` of the core for `command`, and put its answer or its refusal
+/// into words. A block diagram that is not open is read first where it can be.
+pub(crate) fn run_core_query(
+    app: &mut Signex,
+    command: &AppCommandId,
+    query: CoreQuery,
+    args: &CommandArgs,
+) -> (CommandOutcome, Task<Message>) {
+    let call = app.call_context(());
+    let answer = (query.answer)(&app.document_state, &call, &args.operands.values);
+    if matches!(answer, Err(QueryRefusal::DiagramNotOpen(_)))
+        && let Some(waiting) = app.open_diagram_first(command.as_str(), args)
+    {
+        return waiting;
+    }
+    let outcome = match answer {
+        Ok(answer) => CommandOutcome::Answered(in_words(answer)),
+        Err(QueryRefusal::Text(reason)) => CommandOutcome::disabled(reason),
+        Err(QueryRefusal::Named(reason) | QueryRefusal::DiagramNotOpen(reason)) => {
+            CommandOutcome::Disabled { reason }
+        }
+    };
+    let task = if query.reads_heads {
+        app.read_all_missing_document_headers()
+    } else {
+        Task::none()
+    };
+    (outcome, task)
+}
+
+/// The data of `answer` with its catalog texts written in, in English as
+/// every answer is.
+pub(crate) fn in_words(answer: QueryData) -> Value {
+    let QueryData { mut data, texts } = answer;
+    for (at, text) in texts {
+        let slot = data.pointer_mut(&at);
+        debug_assert!(slot.is_some(), "the answer has no slot at `{at}`");
+        if let Some(slot) = slot {
+            *slot = text.render_en_us().into();
+        }
+    }
+    data
 }
 
 /// `answer` as an outcome. The heads of referenced files that were never

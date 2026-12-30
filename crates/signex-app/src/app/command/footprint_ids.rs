@@ -1,33 +1,28 @@
-//! A board command's footprint `ids` list, by uuid or by designator, mixed
-//! in one list (`IDS_TAKE_DESIGNATORS`), for the commands that have not moved
-//! into the core. The core reads both (`state/commands/footprints.rs`).
+//! What the router adds to an `ids` list of board items before the core reads
+//! it (`state/queries/board_measure.rs`): the list as it was typed.
 
-use std::path::Path;
+use std::borrow::Cow;
 
-use uuid::Uuid;
+use super::{CommandArgs, OperandValue};
+use crate::command::catalog::ids_take_item_refs;
+use crate::keymap::AppCommandId;
 
-use super::CommandArgs;
-use crate::app::Signex;
-use crate::app::state::commands::footprints;
-
-/// The footprints the `ids` of `args` names on the board at `path`, each
-/// once, in the order given; `None` when `ids` was not given.
-pub(crate) fn footprint_ids(
-    app: &Signex,
-    path: &Path,
-    args: &CommandArgs,
-) -> Option<Result<Vec<Uuid>, String>> {
-    footprints::footprint_ids(&app.document_state, path, args.operand_values())
-}
-
-/// The one footprint of the board at `path` whose designator is `typed`, as
-/// the board shows it.
-pub(crate) fn footprint_by_designator(
-    app: &Signex,
-    path: &Path,
-    typed: &str,
-) -> Result<Uuid, String> {
-    footprints::footprint_by_designator(&app.document_state, path, typed)
+/// `args` with `ids` as its typed text, when `command` takes item references.
+/// A parsed uuid list holds each uuid once, so it does not say that one was
+/// named twice.
+pub(super) fn with_typed_ids<'a>(
+    command: &AppCommandId,
+    args: &'a CommandArgs,
+) -> Cow<'a, CommandArgs> {
+    let Some(typed) = args.operand_texts().get("ids") else {
+        return Cow::Borrowed(args);
+    };
+    if !ids_take_item_refs(command.as_str()) {
+        return Cow::Borrowed(args);
+    }
+    let mut filled = args.clone();
+    (filled.operands.values).insert("ids".to_string(), OperandValue::Text(typed.clone()));
+    Cow::Owned(filled)
 }
 
 #[cfg(test)]
