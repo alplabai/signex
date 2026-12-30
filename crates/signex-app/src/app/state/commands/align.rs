@@ -126,9 +126,8 @@ pub(super) fn sheet_grid_mm(engine: &Engine, operands: &OperandValues) -> f64 {
 }
 
 /// Line up the objects named on the sheet at `path`. A locked object, and a
-/// part on a locked wire, stays and still sets the line, as for a person; how
-/// an agent's call should take one is asked (#2326), and here is the one place
-/// to change it. The answer names what stayed: a locked object as Messages
+/// part on a locked wire, stays and still sets the line, for an agent as for
+/// a person (docs/DECISIONS.md, 2026-12-30). The answer names what stayed: a locked object as Messages
 /// does, one no alignment moves by its uuid.
 fn align_on_sheet(
     engine: &Engine,

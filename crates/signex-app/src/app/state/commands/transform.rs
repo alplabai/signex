@@ -114,9 +114,8 @@ impl DocumentState {
 }
 
 /// Turn the objects named on the sheet at `path`. A locked object stays and
-/// is named; when all are, or one cannot turn, the run refuses, as for a
-/// person. How an agent's call should take a locked one is asked (#2326), and
-/// here is the one place to change it.
+/// is named; when all are, or one cannot turn, the run refuses, for an agent
+/// as for a person (docs/DECISIONS.md, 2026-12-30).
 fn turn_on_sheet(
     engine: &Engine,
     path: &Path,

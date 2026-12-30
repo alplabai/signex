@@ -102,9 +102,8 @@ impl DocumentState {
     }
 
     /// Move the objects `ids` names per `direction`, each within its own
-    /// kind, in the order named. A locked object moves too: whether the lock
-    /// should hold the drawing order is asked (#2326), and here is the one
-    /// place to change it. An object of a kind drawn in no order is passed
+    /// kind, in the order named. A locked object moves too: the lock does not
+    /// hold the drawing order (docs/DECISIONS.md, 2026-12-30). An object of a kind drawn in no order is passed
     /// over, and the answer names it.
     fn plan_order(
         &self,
