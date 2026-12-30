@@ -1,8 +1,8 @@
 //! #2854: the schematic and symbol Active Bars centre on the canvas between
 //! the docks, as the footprint bar does (#2843): with the docks open,
 //! collapsed to their rails and undocked to floating panels. A bar wider
-//! than the canvas stays whole and inside the window, and its dropdowns
-//! open under their buttons.
+//! than the canvas is fitted to it, the tools that do not fit in an overflow
+//! menu (#4183, `overflow`), and its dropdowns open under their buttons.
 
 use std::path::PathBuf;
 
@@ -100,16 +100,6 @@ fn assert_centred(left: f32, width: f32, span: BarSpan, docks: Docks) {
     );
 }
 
-/// A bar wider than the canvas is kept whole and inside the window.
-fn assert_whole_in_window(left: f32, width: f32, span: BarSpan, window: Size) {
-    assert!(width > span.width, "the canvas is too wide: {span:?}");
-    assert!(left >= 0.0, "{left} leaves the window");
-    assert!(
-        left + width <= window.width,
-        "{left}+{width} leaves the window"
-    );
-}
-
 fn right_press() -> [iced::Event; 1] {
     [iced::Event::Mouse(iced::mouse::Event::ButtonPressed(
         Button::Right,
@@ -187,8 +177,9 @@ fn the_schematic_bar_centres_on_the_canvas_at_every_dock_state() {
     }
 }
 
-/// In a window too narrow for the bar beside the docks, the bar passes over
-/// them, and its last button still takes a press.
+/// In a window too narrow for the bar beside the docks, the bar stays on the
+/// canvas (#4183): its last tool still on the bar takes a press, and the
+/// tools after it are the entries of its overflow menu.
 #[test]
 fn the_schematic_bars_last_button_takes_a_press_in_a_narrow_window() {
     let (app, main) = schematic_app(NARROW, Docks::Open);
@@ -196,13 +187,28 @@ fn the_schematic_bars_last_button_takes_a_press_in_a_narrow_window() {
     let tool = app.interaction_state.current_tool;
     let m = Metrics::GRAPHITE;
     let left = crate::active_bar::bar_left_in(tool, span, &m);
-    assert_whole_in_window(
-        left,
-        crate::active_bar::bar_width_for(tool, &m),
-        span,
-        NARROW,
+    assert_on_canvas(left, crate::active_bar::bar_width_in(tool, span, &m), span);
+    let tid = app.ui_state.effective_theme_id();
+    let drawn: Vec<ActiveBarMenu> = crate::active_bar::drawn_trigger_centres_in(tool, span, tid)
+        .into_iter()
+        .map(|(menu, _)| menu)
+        .collect();
+    let (more, kept) = drawn.split_last().expect("the more button");
+    assert!(matches!(more, ActiveBarMenu::More(_)), "{drawn:?}");
+    let last_kept = *kept.last().expect("a tool on the bar");
+    schematic_press_opens(&app, main, NARROW, last_kept);
+    let whole = crate::active_bar::drawn_trigger_centres_in(tool, BarSpan::window(4000.0), tid);
+    let hidden: Vec<ActiveBarMenu> = whole[kept.len()..].iter().map(|(menu, _)| *menu).collect();
+    assert_eq!(overflow::menu_rows(&app, main), hidden);
+}
+
+/// A bar `width` wide at `left` lies on the canvas `span` covers.
+fn assert_on_canvas(left: f32, width: f32, span: BarSpan) {
+    assert!(left >= span.x, "{left} starts left of {span:?}");
+    assert!(
+        left + width <= span.x + span.width,
+        "{left}+{width} ends right of {span:?}"
     );
-    schematic_press_opens(&app, main, NARROW, ActiveBarMenu::NetColor);
 }
 
 /// A right press on the main window's schematic canvas, at the drawn centre
@@ -469,13 +475,37 @@ fn in_a_tiled_window_the_symbol_bar_sits_on_its_panes_canvas() {
 }
 
 /// In a window too narrow for the bar beside the docks, the symbol bar
-/// stays whole and its last control takes a press.
+/// stays on the canvas (#4183) and its last control, the more button, takes
+/// a press that opens the overflow menu.
 #[test]
 fn the_symbol_bars_last_control_takes_a_press_in_a_narrow_window() {
     let (app, main) = symbol_app(NARROW, Docks::Open);
-    let (left, width, _) = symbol_bar(&app, main);
-    assert_whole_in_window(left, width, app.active_bar_span(main), NARROW);
-    assert_place_pin_takes_a_press(&app, main, NARROW);
+    let span = app.active_bar_span(main);
+    let (drawn, hidden) = overflow::symbol_fit(&app, main);
+    assert!(!hidden.is_empty(), "the bar fits {span:?}");
+    let (offsets, width) = signex_widgets::active_bar::slot_offsets(&drawn, &Metrics::GRAPHITE);
+    let left = span.bar_left(width);
+    assert_on_canvas(left, width, span);
+    let more = offsets[offsets.len() - 1];
+    let at = Point::new(
+        left + more + Metrics::GRAPHITE.btn / 2.0,
+        symbol_slot_centre(&app, main, 0).y,
+    );
+    let layers = app.symbol_editor_active_bar_overlay(main);
+    let clicked = messages_for_events(
+        iced::widget::Stack::with_children(layers).boxed(),
+        NARROW,
+        at,
+        &left_click(),
+    );
+    assert!(
+        symbol_msgs(&clicked).iter().any(|msg| matches!(
+            msg,
+            SymbolEditorMsg::ToggleActiveBarMenu(SymActiveBarMenu::More(kept))
+                if *kept == drawn.len() - 1
+        )),
+        "the more button at {at:?}: {clicked:?}"
+    );
 }
 
 /// The symbol editor with its Filter card open: the card's texts laid out
@@ -679,15 +709,33 @@ fn the_board_bar_centres_on_the_canvas_at_every_dock_state() {
     }
 }
 
-/// In a window too narrow for the bar beside the docks, the board bar
-/// passes over them whole, and its last button still takes a click.
+/// In a window too narrow for the bar beside the docks, the board bar stays
+/// on the canvas (#4183), and its last button, the more button, takes a
+/// click that opens the overflow menu.
 #[test]
 fn the_board_bars_last_button_takes_a_click_in_a_narrow_window() {
     let (app, main) = board_app(NARROW, Docks::Open);
-    let (left, width, slots) = board_bar(&app, main);
-    assert_whole_in_window(left, width, app.active_bar_span(main), NARROW);
-    let last = board_click(&app, main, NARROW, slots.len() - 1);
-    assert!(rotates_the_view(&last), "{last:?}");
+    let span = app.active_bar_span(main);
+    let (drawn, hidden) = overflow::board_fit(&app);
+    assert!(!hidden.is_empty(), "the bar fits {span:?}");
+    let (offsets, width) = signex_widgets::active_bar::slot_offsets(&drawn, &Metrics::GRAPHITE);
+    let left = span.bar_left(width);
+    assert_on_canvas(left, width, span);
+    let at = Point::new(
+        left + offsets[offsets.len() - 1] + Metrics::GRAPHITE.btn / 2.0,
+        board_bar_y(&app),
+    );
+    let overlay = app.pcb_active_bar_overlay(main).expect("the board bar");
+    let clicked = messages_for_events(overlay, NARROW, at, &left_click());
+    let more = crate::app::PcbBarMenu::More(drawn.len() - 1);
+    assert!(
+        clicked.iter().any(|m| matches!(
+            m,
+            Message::Pcb(crate::app::PcbMsg::Bar(crate::app::PcbBarMsg::MenuToggled(menu)))
+                if *menu == more
+        )),
+        "the more button at {at:?}: {clicked:?}"
+    );
 }
 
 /// The View dropdown opens below the bar as drawn and stays within its
@@ -734,3 +782,5 @@ fn another_window_mounts_no_board_bar() {
             .is_none()
     );
 }
+
+mod overflow;

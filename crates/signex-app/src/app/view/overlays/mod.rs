@@ -16,6 +16,7 @@ const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 mod agent_approval;
+mod bar_overflow;
 mod bars;
 #[cfg(test)]
 mod dismiss_tests;
@@ -341,21 +342,26 @@ fn active_bar_menu_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Ele
         presets: &interaction.custom_filter_presets,
         editing: app.edited_custom_filter(),
     };
-    let dropdown = crate::active_bar::view_dropdown(
-        &app.ui_state.i18n,
-        ab_menu,
-        &document.panel_ctx.tokens,
-        &filter,
-        app.ui_state.effective_theme_id(),
-        has_selection,
-        has_net_colors,
-        &|id| app.keymap_shortcut_label(id),
-        ui.active_bar_size,
-    )
-    .map(Message::ActiveBar)
-    .boxed();
+    let dropdown = if let crate::active_bar::ActiveBarMenu::More(kept) = ab_menu {
+        let Some(card) = bar_overflow::schematic_overflow_card(app, window_id, kept) else {
+            return Vec::new();
+        };
+        card
+    } else {
+        crate::active_bar::view_dropdown(
+            &app.ui_state.i18n,
+            ab_menu,
+            &document.panel_ctx.tokens,
+            &filter,
+            app.ui_state.effective_theme_id(),
+            has_selection,
+            has_net_colors,
+            &|id| app.keymap_shortcut_label(id),
+            ui.active_bar_size,
+        )
+        .map(Message::ActiveBar)
+    };
     let metrics = ui.active_bar_size.metrics();
-    let x_off = crate::active_bar::dropdown_x_offset(ab_menu, &metrics);
     // Bar bottom: the canvas top (under a tiled pane's strip) + top
     // margin + bar height, plus a small gap so the dropdown touches.
     let ab_y: f32 = app.active_bar_canvas_top(window_id)
@@ -363,10 +369,11 @@ fn active_bar_menu_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Ele
         + crate::active_bar::bar_height_for(&metrics)
         + ui.active_bar_size
             .px(crate::active_bar::BAR_DROPDOWN_GAP_PX);
-    // Under the trigger of the bar as drawn: centred on the canvas.
+    // Under the trigger of the bar as drawn, fitted to the canvas and
+    // centred on it; a hidden tool's dropdown under the more button.
     let span = app.active_bar_span(window_id);
-    let bar_left = crate::active_bar::bar_left_in(interaction.current_tool, span, &metrics);
-    let adjusted_x = x_off + bar_left;
+    let adjusted_x =
+        crate::active_bar::trigger_x_in(ab_menu, interaction.current_tool, span, &metrics);
     Signex::flyout_and_place(
         Message::ActiveBar(crate::active_bar::ActiveBarMsg::CloseMenus),
         Message::ActiveBar(crate::active_bar::ActiveBarMsg::FlyoutRightPressed),

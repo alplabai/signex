@@ -262,6 +262,9 @@ pub enum PcbBarMenu {
     Move,
     /// Turn the board view.
     View,
+    /// The overflow menu of a bar that keeps its first `n` buttons (#4183),
+    /// drawn only while the bar keeps that many.
+    More(usize),
 }
 
 /// What the user did on the PCB Active Bar's dropdowns (#2352). Its buttons
