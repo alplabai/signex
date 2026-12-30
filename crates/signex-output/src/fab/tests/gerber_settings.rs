@@ -211,10 +211,9 @@ fn the_legend_clip_cuts_the_legend_at_its_sides_mask_openings() {
         assert!(cuts.contains(opening), "{opening}: {legend_on}");
     }
     assert!(cuts.ends_with("%LPD*%\nM02*\n"), "{legend_on}");
-    assert!(
-        legend_on.contains("%TA.AperFunction,Other,PadOpening*%"),
-        "the cut apertures are defined in the legend file: {legend_on}"
-    );
+    // The cuts are legend graphics: no mask pad function, no net or pin.
+    assert!(!legend_on.contains("PadOpening"), "{legend_on}");
+    assert!(!legend_on.contains("%TO."), "{legend_on}");
     for (name, contents) in gerbers(&on) {
         if name != "fab-legend-top.gbr" {
             assert_eq!(Some(contents), file(&off, name), "{name}");

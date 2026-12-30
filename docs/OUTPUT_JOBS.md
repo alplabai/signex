@@ -128,7 +128,11 @@ each; picking a default stores the setting as left out.
 With `gerber_clip_legend`, a legend image ends with its side's solder mask
 image written again in clear polarity (`%LPC*%`, then `%LPD*%`), so no ink
 is printed where the mask opens: a pad's opening, a hole's opening, a mask
-region. The legend's own marks are written as without the setting, and the
+region. The cuts are plain legend graphics: they carry no net, pin or pad
+opening attribute. A mask region with holes is cut in pieces around the
+mask kept in its holes; one that cannot be split (a degenerate or
+self-touching outline) is cut whole, holes included, rather than not at
+all. The legend's own marks are written as without the setting, and the
 other images are not changed. The setting is the Gerber output's only: the
 ODB++, IPC-2581 and PDF outputs keep the whole legend.
 
