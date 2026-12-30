@@ -3,8 +3,11 @@
 //! snapshot to refresh: read it first. Regenerate with
 //! `UPDATE_GOLDEN=1 cargo test -p signex-output fab`.
 
+mod board_text_faces;
 mod copper_drawings;
+mod custom_pad_openings;
 mod drill_slots;
+mod edge_gaps;
 mod end_caps;
 mod failed_fills;
 pub(crate) mod fixture;
@@ -13,6 +16,7 @@ mod footprint_pockets;
 mod gerber_settings;
 mod ipc2581;
 mod layer_sizes;
+mod mask_cover;
 mod odb;
 mod odb_eda;
 mod origin;
@@ -23,6 +27,10 @@ mod reference_sign;
 mod removed_rings;
 mod same_net;
 mod self_crossing;
+mod unbuildable_openings;
+mod unbuildable_pads;
+mod uncomputed_copper_count;
+mod unknown_layers;
 mod via_protection;
 mod via_protection_spec;
 
@@ -254,7 +262,9 @@ fn zone(layer: &str) -> Zone {
         clearance: 0.0,
         min_thickness: 0.0,
         min_island_area: 0.0,
+        neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),
@@ -361,6 +371,8 @@ fn board_text_is_written_on_its_legend_in_the_stroke_font() {
         font_size: 1.0,
         rotation: 0.0,
         locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
     });
     let set = generated(&board);
     assert!(set.notes.is_empty(), "{:?}", set.notes);
@@ -402,6 +414,24 @@ fn board_drawing(kind: &str, text: &str) -> signex_types::pcb::BoardGraphic {
     .expect("a board drawing")
 }
 
+/// #4324: a filled rectangle on the top paste is a region (G36 ... G37) in
+/// the paste Gerber; the same rectangle unfilled is its outline only.
+#[test]
+fn a_filled_paste_rectangle_is_a_gerber_region() {
+    let regions = |filled: bool| {
+        let mut board = fixture_board();
+        let mut rect = board_drawing("rect", "");
+        rect.layer = "TopPaste".into();
+        rect.filled = filled;
+        board.graphics.push(rect);
+        let set = generated(&board);
+        let paste = file(&set, "fab-paste-top.gbr").expect("a top paste file");
+        paste.matches("G36*").count()
+    };
+    let unfilled = regions(false);
+    assert_eq!(regions(true), unfilled + 1);
+}
+
 #[test]
 fn a_full_width_text_frame_line_stays_inside_its_box() {
     // 1 mm text in a 20 mm box wraps at 32 characters; the stroke font is
@@ -414,7 +444,8 @@ fn a_full_width_text_frame_line_stays_inside_its_box() {
     let mut images = super::collect::Images::new();
     let mut tally = super::notes::Tally::default();
     let names = super::net_names::NetNames::first_entry(&board);
-    super::text::texts(&mut images, (&board, &names), frame, &mut tally);
+    let stack = super::layers::CopperStack::of(&board, std::iter::empty());
+    super::text::texts(&mut images, (&board, &names), &stack, frame, &mut tally);
     assert_eq!(tally.skipped, 0);
     let left = frame.of_mm(p(0.0, 0.0), "left").unwrap().x;
     let right = frame.of_mm(p(20.0, 0.0), "right").unwrap().x;
@@ -457,7 +488,8 @@ fn a_text_frame_line_break_writes_a_second_line_below_the_first() {
         let mut images = super::collect::Images::new();
         let mut tally = super::notes::Tally::default();
         let names = super::net_names::NetNames::first_entry(&board);
-        super::text::texts(&mut images, (&board, &names), frame, &mut tally);
+        let stack = super::layers::CopperStack::of(&board, std::iter::empty());
+        super::text::texts(&mut images, (&board, &names), &stack, frame, &mut tally);
         assert_eq!(tally.skipped, 0, "{text:?}");
         let mut ys: Vec<f64> = Vec::new();
         for mark in images.values().flatten() {

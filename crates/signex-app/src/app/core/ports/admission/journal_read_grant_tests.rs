@@ -6,8 +6,9 @@
 //! The checks that build a document write take the time from
 //! `app/effect_clock_tests.rs`, since the core reads no clock.
 
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use signex_commands::admission::{
     Ceiling, Decision, Membership, RuleId, ScopeRefusal, Subject, unrestricted,
@@ -16,11 +17,17 @@ use signex_commands::capability::Capability;
 use signex_commands::permission::AgentPermissionMode;
 use signex_io::{
     ActorId, AppendCutoff, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome,
-    Confine, DocumentStore, DocumentWrite, EffectScope, Expect, JOURNAL_FOLDER, JournalAppend,
-    JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink, Made,
-    OriginClass, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry,
+    ClearOutputs, Confine, DocumentStore, DocumentWrite, EffectScope, Expect, FileByPathWrite,
+    JOURNAL_FOLDER, JournalAppend, JournalKind, JournalOutcome, JournalRead, JournalReadOutcome,
+    JournalReader, JournalSink, Made, OldFile, OriginClass, PackageWrite, PersonalItem,
+    PersonalKind, PersonalReadOutcome, PersonalStore, PersonalWrite, PickedFileWrite,
+    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RecoveryNames, RemoveEntry,
     Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken,
     WriteOutcome,
+};
+use signex_library::DistributorSource;
+use signex_library::ports::{
+    ConverterRun, CredentialChange, CredentialName, DistributorRequest, LibraryRequest,
 };
 use signex_vcs::change::{
     BranchQuery, BranchRead, BranchSwitch, BranchTarget, Change, RepositoryChange,
@@ -31,8 +38,9 @@ use signex_vcs::{RecordedContent, VersionRead, VersionRecord};
 use super::bound_roots::Recorded;
 use super::stamp::NotAdmitted;
 use super::{Admission, Admitted, BindHolder, EffectTarget};
+use crate::app::core::ports::effect::recovery_tests::LostRecovery;
 use crate::app::core::ports::effect::{
-    Effect, EffectResult, InstalledPorts, IssueRefused, PortSet, perform,
+    Effect, EffectResult, InstalledPorts, IssueRefused, PortSet, RecoveryRequest, perform,
 };
 use crate::app::core::project_id::ProjectId;
 
@@ -107,10 +115,13 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             bytes: b"x".to_vec(),
             replace: true,
         }),
-        Effect::WritePickedFile(ArtifactWrite {
-            key: root(),
-            bytes: b"x".to_vec(),
-            replace: true,
+        Effect::WritePickedFile(PickedFileWrite {
+            file: ArtifactWrite {
+                key: root(),
+                bytes: b"x".to_vec(),
+                replace: true,
+            },
+            makes_folder: true,
         }),
         Effect::WritePickedFolder(PickedFolderWrite {
             folder: root(),
@@ -119,6 +130,21 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
         Effect::WriteFolderByPath(PickedFolderWrite {
             folder: root(),
             files: Vec::new(),
+        }),
+        Effect::WriteFileByPath(FileByPathWrite {
+            file: ArtifactWrite {
+                key: root(),
+                bytes: b"x".to_vec(),
+                replace: true,
+            },
+            replaces_link: false,
+        }),
+        Effect::WritePackage(Box::new(package_into(root()))),
+        Effect::ClearOutputs(ClearOutputs {
+            files: vec![OldFile {
+                key: root(),
+                id: None,
+            }],
         }),
         Effect::MakeArtifactFolder(root()),
         Effect::ProbeArtifact(root()),
@@ -185,6 +211,34 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             target: BranchTarget::Local("side".into()),
             query: BranchQuery::ChangedPaths,
         }),
+        Effect::ReadPickedFile(root()),
+        Effect::ListFolderByPath(root()),
+        Effect::ReadPersonal(results_item()),
+        Effect::WritePersonal(PersonalWrite {
+            at: results_item(),
+            bytes: b"x".to_vec(),
+            expect: Expect::Absent,
+        }),
+        Effect::UseLibrary(LibraryRequest::Read {
+            library: root(),
+            questions: Vec::new(),
+        }),
+        Effect::AskDistributor(DistributorRequest::SignIn {
+            source: DistributorSource::DigiKey,
+            cancel: Arc::default(),
+        }),
+        Effect::ChangeCredential(CredentialChange::Forget(CredentialName::MouserKey)),
+        Effect::RunConverter(ConverterRun {
+            output: root(),
+            program: "converter".into(),
+            args: Vec::new(),
+            folder: "/".into(),
+            silence: Duration::from_secs(1),
+            stdout_cap: 1 << 10,
+            cancel: Arc::default(),
+            lines: channel().0,
+        }),
+        Effect::KeepRecovery(RecoveryRequest::Remove(recovery_names(root()))),
     ];
     let mut seen: Vec<usize> = effects.iter().map(variant).collect();
     seen.sort_unstable();
@@ -196,8 +250,34 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
     effects
 }
 
+/// An empty package into `folder` of the project at [`root`].
+pub(super) fn package_into(folder: StoreKey) -> PackageWrite {
+    PackageWrite {
+        project: root(),
+        folder,
+        release: Vec::new(),
+        files: Vec::new(),
+        zip: None,
+        clear: None,
+        is_check_only: false,
+    }
+}
+
+fn results_item() -> PersonalItem {
+    PersonalItem {
+        kind: PersonalKind::NOTEBOOK_RESULTS,
+        item: root(),
+    }
+}
+
+/// Names for the recovery copy of `document`.
+pub(super) fn recovery_names(document: StoreKey) -> RecoveryNames {
+    let name = "p.recovery".to_string();
+    RecoveryNames::new(document, name.clone(), name, []).expect("plain names")
+}
+
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 26;
+const VARIANTS_LAST: usize = 38;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -231,6 +311,18 @@ fn variant(effect: &Effect) -> usize {
         Effect::ChangeRepository(_) => 24,
         Effect::SwitchBranch(_) => 25,
         Effect::ReadBranch(_) => 26,
+        Effect::ReadPickedFile(_) => 27,
+        Effect::ListFolderByPath(_) => 28,
+        Effect::ReadPersonal(_) => 29,
+        Effect::WritePersonal(_) => 30,
+        Effect::UseLibrary(_) => 31,
+        Effect::AskDistributor(_) => 32,
+        Effect::ChangeCredential(_) => 33,
+        Effect::RunConverter(_) => 34,
+        Effect::WritePackage(_) => 35,
+        Effect::ClearOutputs(_) => 36,
+        Effect::WriteFileByPath(_) => 37,
+        Effect::KeepRecovery(_) => 38,
     }
 }
 
@@ -450,6 +542,22 @@ fn recording_ports(seen: &Seen) -> PortSet {
         .with_artifact_sink(Box::new(seen.clone()))
         .with_journal_sink(Box::new(seen.clone()))
         .with_journal_reader(Box::new(seen.clone()))
+        .with_personal_store(Box::new(seen.clone()))
+        .with_recovery_store(Box::new(LostRecovery({
+            let seen = seen.clone();
+            move || seen.saw("recovery store")
+        })))
+}
+
+impl PersonalStore for Seen {
+    fn read(&self, _: &EffectScope, _: PersonalItem, reply: Reply<PersonalReadOutcome>) {
+        self.saw("personal read");
+        drop(reply);
+    }
+    fn write(&self, _: &EffectScope, _: PersonalWrite, reply: Reply<WriteOutcome>) {
+        self.saw("personal write");
+        drop(reply);
+    }
 }
 
 impl DocumentStore for Seen {
@@ -486,7 +594,7 @@ impl ArtifactSink for Seen {
         self.saw("artifact write");
         drop(reply);
     }
-    fn write_picked(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+    fn write_picked(&self, _: &EffectScope, _: PickedFileWrite, reply: Reply<ArtifactOutcome>) {
         self.saw("picked file write");
         drop(reply);
     }

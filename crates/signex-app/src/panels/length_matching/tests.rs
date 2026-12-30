@@ -39,6 +39,9 @@ fn facts() -> LengthMatchingFacts {
                 member("DDR_DQ0", 28.40, MemberStatus::InBand),
                 member("DDR_DQ6", 28.91, MemberStatus::Over),
             ],
+            skew_mm: None,
+            spread: None,
+            spread_mm: Some(0.51),
             has_rule: true,
         }],
         nets: vec!["CLK".into(), "DDR_DQ0".into(), "DDR_DQ6".into()],
@@ -103,6 +106,120 @@ fn the_out_of_band_filter_keeps_groups_with_a_member_outside() {
     in_band.members.truncate(1);
     assert!(!LengthFilter::OutOfBand.shows(&in_band));
     assert!(LengthFilter::All.shows(&in_band));
+}
+
+/// One group with both members in the band and its spread over its skew,
+/// checked to be so: DRC's rule fails it and the tab's pill says so.
+fn rev4381_over_skew_context() -> PanelContext {
+    use signex_engine::pcb::length_match::Skew;
+
+    let mut rows = facts();
+    let group = &mut rows.groups[0];
+    group.members.truncate(1);
+    let dq6 = member("DDR_DQ6", 28.743, MemberStatus::InBand);
+    group.members.push(dq6);
+    group.skew_mm = Some(0.25);
+    group.spread_mm = Some(0.343);
+    group.spread = Some(Skew {
+        longest: "DDR_DQ6".into(),
+        longest_mm: 28.743,
+        shortest: "DDR_DQ0".into(),
+        shortest_mm: 28.4,
+        spread_mm: 0.343,
+        skew_mm: 0.25,
+        is_over: true,
+    });
+    assert_eq!(group.out_of_band(), 0, "control: both members in band");
+    assert!(
+        LengthFilter::OutOfBand.shows(group),
+        "control: Out of band only lists the group"
+    );
+    let ctx = context(Some(rows));
+    let tab = texts(tab_view(&ctx));
+    assert!(
+        shows(&tab, "skew 0.343 / 0.25 mm"),
+        "control: the tab's pill: {tab:?}"
+    );
+    ctx
+}
+
+#[test]
+fn rev4381_the_panel_never_calls_a_group_over_its_skew_all_in_band() {
+    let panel = texts(panel_view(&rev4381_over_skew_context()));
+    assert!(shows(&panel, "DDR_DQ"), "control: the group: {panel:?}");
+    assert!(!shows(&panel, "all in band"), "panel: {panel:?}");
+}
+
+#[test]
+fn rev4381_the_panel_names_the_spread_of_a_group_over_its_skew() {
+    let panel = texts(panel_view(&rev4381_over_skew_context()));
+    assert!(shows(&panel, "DDR_DQ"), "control: the group: {panel:?}");
+    assert!(panel.iter().any(|t| t.contains("0.343")), "{panel:?}");
+}
+
+#[test]
+fn rev4381_the_tab_toolbar_never_calls_a_board_over_its_skew_all_in_band() {
+    let tab = texts(tab_view(&rev4381_over_skew_context()));
+    assert!(!shows(&tab, "all in band"), "tab: {tab:?}");
+}
+
+/// #4365: a group with a skew shows its spread against the skew in the
+/// tab's header, and one over its skew passes the out-of-band filter even
+/// with every member in the band.
+#[test]
+fn a_skew_group_shows_its_spread_and_is_out_of_band_when_over() {
+    use signex_engine::pcb::length_match::Skew;
+
+    let mut rows = facts();
+    let group = &mut rows.groups[0];
+    group.members.truncate(1);
+    let dq6 = member("DDR_DQ6", 28.743, MemberStatus::InBand);
+    group.members.push(dq6);
+    group.skew_mm = Some(0.25);
+    group.spread = Some(Skew {
+        longest: "DDR_DQ6".into(),
+        longest_mm: 28.743,
+        shortest: "DDR_DQ0".into(),
+        shortest_mm: 28.4,
+        spread_mm: 0.343,
+        skew_mm: 0.25,
+        is_over: true,
+    });
+    assert_eq!(group.out_of_band(), 0);
+    assert!(LengthFilter::OutOfBand.shows(group));
+    let shown = texts(tab_view(&context(Some(rows.clone()))));
+    let over = "skew 0.343 / 0.25 mm";
+    assert!(shown.iter().any(|t| t == over), "{shown:?}");
+
+    let group = &mut rows.groups[0];
+    group.spread = None;
+    assert!(!LengthFilter::OutOfBand.shows(group));
+    let shown = texts(tab_view(&context(Some(rows))));
+    assert!(shown.iter().any(|t| t == "skew max 0.25 mm"), "{shown:?}");
+}
+
+/// #4366: the rule box carries a Skew label and the header reads the
+/// group's spread from `spread_mm`, a dash while there is none; a group
+/// with a skew shows the spread once, in its pill.
+#[test]
+fn the_header_shows_the_skew_field_and_the_spread() {
+    let mut rows = facts();
+    let shown = texts(tab_view(&context(Some(rows.clone()))));
+    assert!(shows(&shown, "Skew"), "{shown:?}");
+    assert!(shows(&shown, "spread 0.51 mm"), "{shown:?}");
+    rows.groups[0].spread_mm = None;
+    let shown = texts(tab_view(&context(Some(rows.clone()))));
+    assert!(shows(&shown, "spread -"), "{shown:?}");
+
+    let group = &mut rows.groups[0];
+    group.skew_mm = Some(0.25);
+    group.spread_mm = Some(0.51);
+    let shown = texts(tab_view(&context(Some(rows))));
+    assert!(shows(&shown, "skew max 0.25 mm"), "the pill: {shown:?}");
+    assert!(
+        !shown.iter().any(|t| t.starts_with("spread ")),
+        "no separate readout: {shown:?}"
+    );
 }
 
 #[test]

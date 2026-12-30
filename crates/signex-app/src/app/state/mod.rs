@@ -5,6 +5,7 @@ use super::TabInfo;
 mod agent_edits;
 mod benches;
 mod board_3d;
+pub(crate) mod board_faces;
 mod board_net_classes;
 mod board_project;
 mod board_sketch;
@@ -17,15 +18,20 @@ mod case_fold_tests;
 mod channel_views;
 mod command_refusal;
 pub(crate) mod command_registry;
+pub(crate) mod commands;
 mod confine;
 mod consent;
 #[cfg(test)]
 mod consent_tests;
 pub(crate) mod cross_select;
+mod default_rule_profile;
 mod dirty;
 #[cfg(test)]
 mod dirty_tests;
+mod disk_reload;
+pub(crate) mod disk_watch;
 mod document;
+mod document_close;
 pub(crate) mod document_kinds;
 mod document_load;
 pub(crate) mod document_memos;
@@ -34,6 +40,10 @@ mod document_view;
 mod draft_ownership_tests;
 mod edit_checks;
 mod edit_preview;
+mod edit_reads;
+pub(crate) mod editing_settings;
+#[cfg(test)]
+mod editing_settings_tests;
 mod effect_admission;
 mod erc_run;
 mod error_notice;
@@ -66,10 +76,12 @@ pub(crate) mod ownership_index;
 mod page_saves;
 mod pane_canvases;
 mod parameter_table;
+mod pasted_pictures;
 mod pcb_board;
 mod pcb_board_job;
 mod pcb_board_job_slot;
 mod pcb_drc;
+mod pcb_edge_gaps;
 pub(crate) mod pcb_edit;
 pub(crate) mod pcb_query;
 mod pcb_ratsnest;
@@ -77,7 +89,10 @@ mod pcb_revision;
 mod pdf_dialog;
 mod pdf_page_setup;
 mod pdf_preview_raster;
+pub(crate) mod pin_refs;
 mod placement;
+pub(crate) mod placement_checks;
+pub(crate) mod pour_report;
 mod preview;
 mod profile_update;
 mod profile_writes;
@@ -88,24 +103,33 @@ mod project_extension_data;
 pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
 mod project_modules;
+pub(crate) mod project_names;
 mod project_task;
+pub(crate) mod queries;
 mod quit_wait_unsaved;
 mod rail_checks;
+mod recovery_landing;
 mod reference_policy;
 mod revisions;
 mod root_binds;
 mod row_retable;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
+mod save_all;
+mod save_landing;
+mod save_plan;
 pub(crate) mod scope;
 mod setup_profile_names;
 pub(crate) mod sheet_change;
+pub(crate) mod sheet_group;
 mod sheet_read;
 pub(crate) mod sheet_refs;
+pub(crate) mod sheet_stamp;
 mod step_provenance;
 mod store_saves;
 mod tab_placements;
 mod ui;
+pub(crate) mod undo_group_step;
 pub(crate) mod untrusted_file;
 mod version_commits;
 pub(crate) mod volume_case;
@@ -119,10 +143,11 @@ mod window_tab;
 pub(crate) use crate::app::core::checks::drc::{DrcDone, DrcInput};
 pub use crate::app::core::document_times::DocumentTimes;
 pub(crate) use crate::app::core::edit_preview::EditPreview;
+pub(crate) use crate::app::core::unbound_save::UnboundSave;
 pub use agent_edits::AgentEdits;
-pub(crate) use agent_edits::{CallSteps, JoinedSheet, PlacedRun};
+pub(crate) use agent_edits::CallSteps;
 pub use benches::Benches;
-pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, MatteBackdrop};
+pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, GapInputs, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;
 pub use board_sketch::{BoardSketchRefusalToast, BoardSketchSession, RefusedGap};
 pub use board_sketch_dxf::{
@@ -134,8 +159,9 @@ pub use bom_columns::{
     stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
+pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
-pub(crate) use document_load::SheetInstall;
+pub(crate) use document_load::{ReloadInput, SheetInstall};
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
 pub use exclude_saves::ExcludeSaves;
@@ -152,6 +178,7 @@ pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState}
 pub(crate) use pcb_board_job::tests::poured_board;
 pub(crate) use pcb_board_job::{BoardWorked, Landed};
 pub(crate) use pcb_board_job_slot::JobTicket;
+pub(crate) use pcb_drc::{DrcAsker, DrcSetup, DrcStart};
 pub(crate) use pcb_ratsnest::{DrawnBoard, PcbRatsnest, RatsnestKey, RouteRatsKey};
 pub use pdf_dialog::{
     ANGLE_PRESETS, PdfDialogState, PdfSection, WATERMARK_SWATCHES, WatermarkDraft, WatermarkPreset,
@@ -170,7 +197,13 @@ pub use placement::{
 };
 pub use preview::{PdfQuality, PreviewState};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
+pub(crate) use project_bodies::Hoisted;
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
+pub(crate) use recovery_landing::{CopyRead, RecoveryAnswer};
+pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
+pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
+pub(crate) use save_landing::{ProjectWriteEnd, SaveEnd};
+pub(crate) use save_plan::{AdmittedSave, DiskCheck, SaveExpect, SavePlace, SavePlan};
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
 pub use signex_types::path_key::CaseFold;
@@ -521,7 +554,7 @@ pub struct DocumentState {
     /// Disk facts behind the project tree's `(missing)` marks (#111).
     pub project_fs: project_fs::ProjectFsCache,
     /// Idle check of open documents against the disk (#1877).
-    pub disk_poll: crate::app::handlers::document_files::DiskPoll,
+    pub disk_poll: disk_watch::DiskPoll,
     /// Cached sheet-path -> owning-project index, rebuilt when its inputs
     /// change (#1470); see `state/ownership_index.rs`.
     pub(crate) ownership: std::cell::RefCell<Option<ownership_index::OwnershipIndex>>,
@@ -542,9 +575,15 @@ pub struct DocumentState {
         std::collections::HashMap<ProjectId, crate::app::core::rules_history::RulesHistory>,
     /// Undo / redo of each project's General settings (engine-owned).
     pub general_history: std::collections::HashMap<ProjectId, signex_engine::ProjectGeneralHistory>,
-    /// How many undo steps every history keeps (`undo_depth`); see
+    /// The settings the core runs on, supplied by the shell. `undo_depth` is how
+    /// many undo steps every history keeps; see
     /// [`Signex::set_undo_depth`](crate::app::Signex::set_undo_depth).
-    pub undo_depth: usize,
+    /// `default_rule_profile` names the profile new projects start from; see
+    /// [`Signex::set_default_rule_profile`](crate::app::Signex::set_default_rule_profile).
+    /// The annotate scope, the not-fitted cross-out, the PCB dimension
+    /// defaults and the paste designators default change only through
+    /// `DocumentState::commit_editing_settings` (#4201).
+    pub settings: crate::app::core::settings::CoreSettings,
     /// Engines (`Engine::instance_id`) already told, once per open, that an
     /// edit was refused because the sheet is read-only (#1402).
     pub read_only_refusal_noted: std::collections::HashSet<u64>,
@@ -641,6 +680,8 @@ pub struct DocumentState {
     pub(crate) boards: std::collections::HashMap<PathBuf, signex_engine::pcb::BoardEngine>,
     /// The engines of PCB tabs closed while dirty; see `state/pcb_board.rs`.
     pub(crate) parked_pcb_boards: crate::app::core::parked_boards::ParkedBoards,
+    /// The faces board strings are drawn in (#4383); see `state/board_faces.rs`.
+    pub(crate) board_faces: crate::app::core::board_faces::BoardFaces,
     /// The sheets each undo group touched. Undo/redo of a
     /// grouped entry consults this to find the sheets that must move with it.
     pub undo_groups: std::collections::HashMap<
@@ -756,6 +797,9 @@ pub struct DocumentState {
     /// Picked image files waiting to be copied into their project, each when
     /// the sheet that places it is saved (#1116).
     pub image_copies: Vec<signex_types::image_asset::PendingImageCopy>,
+    /// The pictures of parts pasted into another project (#4367), to read
+    /// off the UI thread before a copy is owed (`images::paste_pictures`).
+    pub pasted_pictures: Vec<crate::app::core::pasted_picture::PastedPicture>,
     /// The copies a Save As landed, by its target, until its write lands:
     /// owed again there when the project no longer lists the target (#3275).
     pub save_as_landed_copies: Vec<(PathBuf, signex_types::image_asset::PendingImageCopy)>,

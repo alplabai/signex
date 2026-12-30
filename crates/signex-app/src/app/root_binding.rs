@@ -133,8 +133,17 @@ fn configure_ports(app: &mut Signex, ports: PortSet) -> Result<(), MissingPort> 
     if app.confines_every_subject_to_project() {
         ports.drop_version_recorder();
     }
-    app.effect_ports = Some(Arc::new(ports));
+    hold_ports(app, Some(Arc::new(ports)));
     Ok(())
+}
+
+/// Give the app the ports its effects and its library mounts work through;
+/// `None` for an app without any.
+pub(super) fn hold_ports(app: &mut Signex, ports: Option<Arc<InstalledPorts>>) {
+    if let Some(ports) = &ports {
+        app.library.mounts.hold_ports(ports);
+    }
+    app.effect_ports = ports;
 }
 
 fn bind_project_root(app: &mut Signex, project: ProjectId, folder: &Path) -> Task<Message> {

@@ -244,6 +244,7 @@ describe command text required
 document_info document document required
 draw_bus allow_merge bool optional
 draw_bus allow_open bool optional
+draw_bus corner text optional
 draw_bus document document optional
 draw_bus dry_run bool optional
 draw_bus end point required
@@ -273,6 +274,7 @@ draw_round_rectangle end point required
 draw_round_rectangle start point required
 draw_wire allow_merge bool optional
 draw_wire allow_open bool optional
+draw_wire corner text optional
 draw_wire document document optional
 draw_wire dry_run bool optional
 draw_wire end point required
@@ -700,6 +702,7 @@ place_board_via via_diameter text optional
 place_board_via via_drill text optional
 place_bus allow_merge bool optional
 place_bus allow_open bool optional
+place_bus corner text optional
 place_bus document document optional
 place_bus dry_run bool optional
 place_bus end point required
@@ -720,6 +723,7 @@ place_design_block at point required
 place_design_block document document optional
 place_design_block path path required
 place_diff_pair at point required
+place_diff_pair color color optional
 place_diff_pair document document optional
 place_global_label allow_merge bool optional
 place_global_label at point required
@@ -765,6 +769,7 @@ place_no_erc rules text optional
 place_parameter_set at point required
 place_parameter_set class text optional
 place_parameter_set clearance text optional
+place_parameter_set color color optional
 place_parameter_set current text optional
 place_parameter_set diff_pair_class text optional
 place_parameter_set document document optional
@@ -805,6 +810,7 @@ place_timing_diagram source text optional
 place_timing_diagram template text optional
 place_wire allow_merge bool optional
 place_wire allow_open bool optional
+place_wire corner text optional
 place_wire document document optional
 place_wire dry_run bool optional
 place_wire end point required
@@ -1087,6 +1093,9 @@ rules_set_edit document document required
 rules_set_edit set text required
 rules_set_edit severity text optional
 rules_set_edit values text required
+rules_set_unapply document document required
+rules_set_unapply scope text required
+rules_set_unapply set text required
 run_drc document document optional
 run_notebook_cells cell text optional
 run_notebook_cells document document required
@@ -1146,6 +1155,10 @@ set_board_room end point optional
 set_board_room locked bool optional
 set_board_room room text required
 set_board_room start point optional
+set_board_string document document required
+set_board_string field text required
+set_board_string id text required
+set_board_string value text required
 set_diff_pair_width document document required
 set_diff_pair_width net text optional
 set_diff_pair_width width text required
@@ -1241,6 +1254,7 @@ set_length_group document document required
 set_length_group members text optional
 set_length_group name text required
 set_length_group rename text optional
+set_length_group skew text optional
 set_length_group target text optional
 set_length_group tolerance text optional
 set_length_group topology text optional
@@ -1249,6 +1263,9 @@ set_library_document_options grid_spacing length optional
 set_library_document_options library text required
 set_library_document_options sheet_color text optional
 set_library_document_options unit text optional
+set_mechanical_pair document document required
+set_mechanical_pair layer text required
+set_mechanical_pair partner text optional
 set_module_core core text required
 set_module_core document document required
 set_module_core dry_run bool optional
@@ -1324,8 +1341,10 @@ set_pour_fill ids targets required
 set_pour_fill width text optional
 set_pour_properties dead_copper bool optional
 set_pour_properties document document required
+set_pour_properties edge_clearance text optional
 set_pour_properties ids targets required
 set_pour_properties islands_below text optional
+set_pour_properties neck_width text optional
 set_pour_properties priority text optional
 set_pour_thermal_relief air_gap text optional
 set_pour_thermal_relief document document required

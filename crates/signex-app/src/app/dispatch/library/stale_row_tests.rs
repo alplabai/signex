@@ -80,8 +80,7 @@ fn app_with_row_and_symbol(stored: u64, read: u64) -> (Signex, EditorAddress, Sy
     adapter.store(row.clone());
     let symbol = adapter.symbol_cell();
     app.library
-        .set
-        .mount(Box::new(adapter))
+        .mount_stub(&root, Box::new(adapter))
         .expect("mount stub adapter");
     let address = EditorAddress::new(root.clone(), TABLE.into(), RowId::from_uuid(row.row_id));
     app.library.open_libraries.push(OpenLibrary {
@@ -206,8 +205,7 @@ fn stored_pn(app: &Signex, address: &EditorAddress) -> String {
         .unwrap()
         .library_id;
     app.library
-        .set
-        .get(library_id)
+        .stored(library_id)
         .unwrap()
         .read_row(TABLE, address.row_id)
         .unwrap()
@@ -312,8 +310,7 @@ fn a_cascade_refreshes_a_clean_preview_and_rebases_a_dirty_one() {
     let mut bumped = editor(&app, &address).draft.row.clone();
     bumped.symbol_version = "9.9.9".into();
     app.library
-        .set
-        .get(library_id)
+        .stored(library_id)
         .unwrap()
         .update_row(TABLE, bumped, "cascade")
         .unwrap();
@@ -466,8 +463,7 @@ fn an_off_thread_save_refreshes_the_previews_of_the_rows_it_cascaded() {
     let mut bumped = editor(&app, &address).draft.row.clone();
     bumped.symbol_version = "9.9.9".into();
     app.library
-        .set
-        .get(library_id)
+        .stored(library_id)
         .unwrap()
         .update_row(TABLE, bumped, "cascade")
         .unwrap();
@@ -490,7 +486,7 @@ fn an_off_thread_save_refreshes_the_previews_of_the_rows_it_cascaded() {
     let task = app.handle_save_row(&address);
     run_write(&mut app, task);
     assert!(app.document_view.error_notice.is_none(), "not refused");
-    let stored = app.library.set.get(library_id).unwrap();
+    let stored = app.library.stored(library_id).unwrap();
     let stored = stored.read_row(TABLE, address.row_id).expect("stored row");
     assert_eq!(stored.description, "Mine");
     assert_eq!(stored.symbol_version, "9.9.9");
@@ -666,8 +662,7 @@ fn a_dirty_preview_on_tab_draws_the_rewritten_symbol(tab: crate::library::state:
     let mut bumped = editor(&app, &address).draft.row.clone();
     bumped.symbol_version = "9.9.9".into();
     app.library
-        .set
-        .get(library_id)
+        .stored(library_id)
         .unwrap()
         .update_row(TABLE, bumped, "cascade")
         .unwrap();
@@ -715,7 +710,7 @@ fn a_reload_of_a_row_whose_library_is_gone_warns_in_the_messages_panel() {
         .library_at(&address.library_path)
         .expect("open")
         .library_id;
-    app.library.set.unmount(library_id);
+    app.library.unmount(library_id);
     app.document_view.panel_ctx.diagnostics.clear();
 
     drop(app.reload_editor_from_server(&address, false));

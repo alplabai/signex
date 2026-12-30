@@ -96,6 +96,39 @@ fn an_agent_placement_snaps_to_the_sheet_grid_while_the_persons_grid_differs() {
     assert_eq!(notes(&app), vec![Point::new(1.27, 1.27)]);
 }
 
+/// The grid asked is that of the sheet `document` names, not of the one shown.
+#[test]
+fn a_placement_on_a_named_sheet_snaps_to_that_sheets_grid() {
+    let named = path("grid-named.snxsch");
+    let mut app = app();
+    let sheet = SchematicSheet {
+        uuid: uuid::Uuid::from_u128(2876),
+        paper_size: "A4".into(),
+        grid_mm: 1.0,
+        ..Default::default()
+    };
+    fixture::add_sheet_with(&mut app, &named, sheet);
+    fixture::activate(&mut app, &path(FILE));
+    let place = |app: &mut Signex, at: &str| {
+        let operands = [
+            format!("document={}", named.display()),
+            format!("at={at}"),
+            "text=grid".to_string(),
+        ];
+        run(app, "place_text", &operands)
+    };
+
+    let outcome = place(&mut app, "3,3");
+    assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
+    let reason = refusal(place(&mut app, "1.27,1.27"));
+    assert!(reason.contains("lands on 1,1"), "{reason}");
+
+    let placed = &app.document_state.engines[&named].document().text_notes;
+    assert_eq!(placed.len(), 1);
+    assert_eq!(placed[0].position, Point::new(3.0, 3.0));
+    assert!(notes(&app).is_empty(), "the shown sheet is untouched");
+}
+
 #[test]
 fn a_point_on_the_persons_grid_but_off_the_sheet_grid_is_refused() {
     let mut app = app();

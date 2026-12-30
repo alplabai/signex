@@ -5,10 +5,12 @@
 //! them). The cell results themselves live in the project's cache file,
 //! never here.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use signex_cell_runtime::{CellLimits, InstalledRuntime, RuntimeProblem, StopFlag};
+use signex_commands::admission::Subject;
 use signex_notebook::cell::{
     RunInputs, RunReport, RuntimeStatus, Trigger, TrustAnswers, TrustQuestion, TrustSession,
 };
@@ -133,6 +135,10 @@ pub struct CellsShared {
     /// answers, read from their preferences by the CLI. `None` (every
     /// other headless run) runs no cell (security review 2026-11-27, M4).
     pub headless_answers: Option<TrustAnswers>,
+    /// A headless run whose start could not read the person's record of the
+    /// results of the project in this folder, and why: the project's saved
+    /// results are then not trusted (#4205).
+    pub unread_record: Option<(PathBuf, String)>,
     /// A test's stand-in for [`signex_cell_runtime::cells_run_here`]
     /// (`None`: the platform's own answer), so the gate below is tested on
     /// every platform, both ways.
@@ -154,6 +160,11 @@ impl CellsShared {
 pub struct Running {
     pub generation: u64,
     pub trigger: Trigger,
+    /// Who asked for it: a run checked again on landing is still theirs.
+    pub asker: Subject,
+    /// The folder it stays inside, if any: a run that starts again keeps
+    /// what the first one was given.
+    pub confine: Option<PathBuf>,
     pub stop: StopFlag,
 }
 

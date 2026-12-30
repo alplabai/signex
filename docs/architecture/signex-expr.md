@@ -72,7 +72,18 @@ while it is still being evaluated is `ExprError::Cycle`, and a reference
 chain deeper than `MAX_EXPR_DEPTH` is `ExprError::TooDeep`. One recursion
 budget, `MAX_EVAL_DEPTH` tree levels, is shared by every body a reference
 chain leads into, so a chain of full-size bodies is also `TooDeep` rather
-than a stack overflow that aborts the process. A body the evaluator parses
+than a stack overflow that aborts the process. The evaluator does not
+recurse (#4302: a Windows debug build overflowed a 1 MiB thread at the
+budget when each level was a pair of recursive frames, and a debug build
+overflowed 256 KiB following `MAX_EXPR_DEPTH` references when each was a
+nested walk). Every body, the caller's and each one a reference leads
+into, is laid out flat (`flat.rs`: its nodes in one vector, children by
+index, laid out and dropped without recursion) and walked on one work
+stack on the heap; a reference pushes its body and name and a marker that
+takes both off once the body's value is done. So neither the tree levels
+nor the references followed cost thread stack. The budget, the order of
+the walk, cycle detection and the reference cap, and so every result and
+every `TooDeep`, are as they were. A body the evaluator parses
 on the way is charged too: each parser nesting level costs
 `PARSE_FRAME_WEIGHT` evaluator levels of what is left (#2682), so a body
 that is deep to parse at the end of a long chain is `TooDeep` as well.
@@ -86,21 +97,19 @@ of a full-chain body there overflowed a 1 MiB thread. Wrappers such as
 
 ### Parse weight
 
-`PARSE_FRAME_WEIGHT` (4) is an estimate, not a measurement. One parser
-nesting level runs the whole precedence ladder (ternary down to primary,
-about nine frames in a debug build), so the true ratio of its stack bytes
-to an evaluator level's may be larger. The test
-`caps::the_deepest_body_the_budget_accepts_evaluates_on_a_small_stack`
-checks the weight where it matters: behind reference chains of several
-lengths, it evaluates the deepest body the budget accepts on a 1 MiB thread.
-A weight that is too small overflows there and aborts the test binary.
-
-Still to do: record the measured bytes per parser level and per evaluator
-level (debug build, 1 MiB thread) here. The test
+`PARSE_FRAME_WEIGHT` (4) was sized when every evaluator level was a pair of
+recursive frames: a parser nesting level, which runs the whole precedence
+ladder, had to cost at least its stack bytes over an evaluator level's.
+Since #4302 the evaluator keeps its levels on the heap, so the weight no
+longer trades one stack against the other. It is kept, so every result and
+every `TooDeep` stays as it was, and the parser's recursion is capped by
+`MAX_EXPR_DEPTH` alone. The test
+`caps::the_deepest_body_the_budget_accepts_evaluates_on_a_small_stack` still
+evaluates the deepest body the budget accepts on a 1 MiB thread, and
 `caps::a_full_chain_body_naming_a_body_at_the_depth_cap_still_evaluates`
-asserts `MAX_EXPR_DEPTH * PARSE_FRAME_WEIGHT + MAX_EXPR_CHAIN < MAX_EVAL_DEPTH`,
-which holds only for a weight of 4 or less. If the measurement needs more,
-someone has to choose between that guarantee and a larger `MAX_EVAL_DEPTH`.
+asserts `MAX_EXPR_DEPTH * PARSE_FRAME_WEIGHT + MAX_EXPR_CHAIN < MAX_EVAL_DEPTH`.
+The tests in `eval_stack.rs` run the deepest walks, a chain of
+`MAX_EXPR_DEPTH` references included, on a 256 KiB thread on Linux.
 
 The markup lookups (`${refdes:key}`, `@{name}`, `NET_NAME()`) and the
 output-side refdes tables read the same resolvers (#1987): every table is a

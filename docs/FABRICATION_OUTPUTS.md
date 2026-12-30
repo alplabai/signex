@@ -60,11 +60,13 @@ The ticks of a board its project names are saved in the project: the
 `assembly_pdf`, `assembly_svg`, `step`; a missing one takes its default).
 The key is absent while the ticks are the defaults, so a project that never
 changed them re-saves byte-identical; a value that cannot be read opens as
-the defaults. A tick change is a project edit like the Project tab's: one
-undo step in the project's General history, the project marked dirty, and
-nothing written until Save. The dialog always shows the project's ticks,
-so an undo shows at once. A board no project names keeps its ticks in the
-open dialog only. The name and the folder are the board's own each time.
+the defaults, is named in Messages and is written back unchanged until a
+tick changes (#4210, `docs/PROJECT_SETUP.md`). A tick change is a project
+edit like the Project tab's: one undo step in the project's General
+history, the project marked dirty, and nothing written until Save. The
+dialog always shows the project's ticks, so an undo shows at once. A board
+no project names keeps its ticks in the open dialog only. The name and the
+folder are the board's own each time.
 
 Generate makes every ticked file first and only then writes them, so a file
 that cannot be made (no outline, a bad name, a drawing or a model that
@@ -169,8 +171,11 @@ a pad's flash on a mask or paste image is `Other,PadOpening`.
 - Mask and paste: the mask and paste layers a pad lists; a pad that lists
   none opens the mask (and takes paste, for a surface pad) on its
   footprint's side, a hole on both faces. An opening takes the pad's size on
-  the outer copper layer of its face. No expansion is applied: the board
-  has no mask or paste rule yet. Vias are tented. A panel fiducial lists the
+  the outer copper layer of its face, grown by the pad's resolved
+  expansion (#3228); a custom pad's opening is its outline offset by it,
+  each piece flashed when it shrinks apart, none when it vanishes (#4311,
+  `pcb_geom::pad_openings_on`; rules in `docs/PCB_TOOLS.md`, "Pad mask
+  and paste expansion"). Vias are tented. A panel fiducial lists the
   top mask, so it opens the mask and takes no paste.
 - Tracks are drawn with a round aperture of their width; vias flashed on
   every copper layer they span, at their diameter there (#2401).
@@ -353,7 +358,10 @@ and its Gerber flash agree.
 IPC-D-356, fixed 80-column records, `UNITS CUST 1` (millimetres, coordinates
 and sizes in micrometres). Record 317 for a hole (pad or via, `VIA` for a
 via), 327 for a surface pad; access `A00` for a hole, `A01` top, `A<n>`
-bottom; `S0`–`S3` from the mask openings. A net name longer than 14
+bottom; `S0`–`S3` from the mask openings: a pad is open on a face exactly
+when the soldermask image of that face flashes it, the same openings sized
+by the pad's expansion, so a pad whose expansion shrinks its opening to
+nothing is covered there (#4298). A net name longer than 14
 characters gets an `NNAME<k>` alias header. An unconnected pad is `N/C`. A
 record's size is the pad's or via's size on the probed layer (#2401): the
 top copper for a hole (`A00`) or a top pad, the bottom copper for a bottom
@@ -541,3 +549,55 @@ test, the zone named by id and layer (its stack name, #2569), a panel's
 copies once. The canvas does not index such a zone, so it cannot be picked
 there: delete it by its id with `signex-cli` (`delete_selection`, operands `document`
 and `ids`), or correct its corners in the board file. A board that also has failed pours reports the pours first.
+
+An item on a layer name this build does not know (#4216; a board edited by
+hand or written by another tool, `Top Copper` or `Inner01Copper`) is in no
+image. An item whose copper the name could carry is refused: a track, arc
+or copper zone, a blind or micro via (its span is read from known names
+only), a non-plated hole's pad, and a surface pad with no known copper
+name (it falls back to its footprint's side). A set that asks for Gerber
+(when its list names any copper layer of the stack, inner layers the
+board's items use included), IPC-2581 or ODB++ writes nothing, drill files
+included, and names each item by kind, id and layer name
+(`FabError::UnknownLayers`, after the failed pours and zones, a panel's
+copies once, by the board's own ids); a set that asks for none of them is
+written. A through via or plated through pad (copper on every layer
+whatever its list holds), a surface pad with a known copper name, and a
+board drawing, string or footprint drawing are named in a note
+(`FabNote::UnknownLayer`): nothing is written on that name, at most a mask
+or paste opening, or the drawing, is lost. A refusing item in a set that
+writes images but no copper is named in a note too. The Gerber Viewer's
+Compare with board refuses such a board the same way. An item on a layer this
+build knows that has no image (a mechanical layer) is no such item and
+gets no note, and an empty layer name is no layer. A footprint's own
+layer and its property texts are not checked. The design rule check reads
+no copper layer from such a name and checks nothing of the item.
+
+A pad whose shape cannot be built (#4288, `FabError::PadsUnbuildable`): a
+trapezoid or custom pad whose parameters make no copper, as
+`pcb_pad_shape::pad_shape_fault` judges it (a custom pad with fewer than
+three corners, say). The board reader refuses such a pad (#2242), so only a
+board made in memory holds one. The Gerber images, the test netlist,
+IPC-2581 and ODB++ would leave the pad out, so a set with any of them
+writes nothing and names each pad: its number and its footprint's
+designator (a free pad by its id) and what is wrong with its shape, a
+whole panel's copies once. The drill files and the pick and place file
+read no pad shape and are written. A board that also has failed pours or
+zones reports those first. A part with no designator is named by its id, a
+panel copy by the board's own part. The Gerber Viewer's Compare with board
+refuses such a board the same way and names each pad.
+
+A mask or paste opening that cannot be built (#4328,
+`FabError::OpeningsUnbuildable`): a trapezoid whose expansion shrinks it
+past what its edge delta allows (a 1.0 x 1.2 mm trapezoid with a 0.1 mm
+narrow edge at -0.05 mm paste, say), from values a board file can hold. A
+set with an output that draws or places pads writes nothing and names each
+opening: paste or solder mask, its face, its pad's number and designator
+(a free pad by its id) and what is wrong with the opening's shape, asking
+for less shrink. The openings checked are the ones the images flash, each
+at its size on its own face; the check is the design rule check's
+(`signex_drc::unbuildable_openings`, #4335), so a run names the same
+openings and is not clean. The pad's copper is never left out of an
+image for its opening. A board whose copper also cannot be built reports
+the pads first. The Gerber Viewer's Compare with board refuses such a
+board the same way and names each opening.

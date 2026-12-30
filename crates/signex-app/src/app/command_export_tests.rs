@@ -1,11 +1,13 @@
 //! A command's export inside an open project goes through the sink: it
 //! replaces a file only when asked, follows no link, and writes nothing into
-//! a project whose folder is not bound. Outside every open project an export
-//! of one file keeps its direct write.
+//! a project whose folder is not bound. Outside every open project it lands
+//! by path under the same rules.
 
 use std::path::Path;
 
-use super::command_export::{CommandRoute, write_admitted};
+use futures::executor::block_on;
+
+use super::command_export::CommandRoute;
 use super::folder_export::{FolderFile, FolderTarget};
 use super::folder_export_tests::dir_link;
 use crate::app::Signex;
@@ -21,20 +23,30 @@ fn project_app(dir: &Path) -> Signex {
     app
 }
 
-/// The route of an export `command` asks for into `folder`.
-fn route(app: &mut Signex, command: &str, folder: &Path) -> CommandRoute {
-    let command = AppCommandId::new(command).expect("a catalog id");
+/// The route of the export of the one file `path`.
+fn route(app: &mut Signex, path: &Path, confine: Option<&Path>) -> CommandRoute {
+    let command = AppCommandId::new(COMMAND).expect("a catalog id");
     let waiting = app.wait_for_command(&command, &CommandArgs::default());
-    app.admit_command_export(&waiting, folder, None)
+    app.admit_command_file(&waiting, path, confine)
+}
+
+fn land(route: CommandRoute, path: &Path, replace: bool) -> Result<(), String> {
+    let written = block_on(route.write_file(path, b"new".to_vec(), replace));
+    written.map_err(|refusal| refusal.worded(|why| why))
 }
 
 /// Export `new` to `path`, a file in the project.
 fn export(app: &mut Signex, path: &Path, replace: bool) -> Result<(), String> {
-    let folder = path.parent().expect("a folder");
-    let CommandRoute::Project(export) = route(app, COMMAND, folder) else {
-        panic!("the export does not go through the sink");
-    };
-    write_admitted(export, path, b"new", replace).map_err(|refusal| refusal.worded(|why| why))
+    let route = route(app, path, None);
+    assert!(matches!(route, CommandRoute::Project(_)));
+    land(route, path, replace)
+}
+
+/// Export `new` to `path`, a file outside every open project.
+fn export_outside(app: &mut Signex, path: &Path, replace: bool) -> Result<(), String> {
+    let route = route(app, path, None);
+    assert!(matches!(route, CommandRoute::Outside(_)));
+    land(route, path, replace)
 }
 
 #[test]
@@ -85,14 +97,54 @@ fn a_project_that_is_not_bound_takes_no_export() {
 }
 
 #[test]
-fn a_folder_outside_every_open_project_keeps_the_direct_write() {
+fn a_file_outside_every_open_project_is_replaced_only_when_the_command_asks() {
     let dir = tempfile::tempdir().expect("tempdir");
     let outside = tempfile::tempdir().expect("tempdir");
     let mut app = project_app(dir.path());
+    let file = outside.path().join("out/bom.csv");
+    let made = export_outside(&mut app, &file, false);
+    assert_eq!(made, Ok(()), "its folder is made");
+    std::fs::write(&file, "mine").expect("the person's file");
 
-    let route = route(&mut app, COMMAND, outside.path());
+    let refused = export_outside(&mut app, &file, false).expect_err("a file is there");
 
-    assert!(matches!(route, CommandRoute::Direct { confine: None }));
+    assert!(refused.contains("overwrite=true"), "{refused}");
+    assert_eq!(std::fs::read(&file).expect("kept"), b"mine");
+    assert_eq!(export_outside(&mut app, &file, true), Ok(()));
+    assert_eq!(std::fs::read(&file).expect("replaced"), b"new");
+}
+
+/// An export never replaces a link (2026-12-28).
+#[cfg(unix)]
+#[test]
+fn a_link_outside_every_open_project_is_kept() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let outside = tempfile::tempdir().expect("tempdir");
+    let mut app = project_app(dir.path());
+    let kept = outside.path().join("kept.csv");
+    std::fs::write(&kept, "mine").expect("a file");
+    let link = outside.path().join("bom.csv");
+    std::os::unix::fs::symlink(&kept, &link).expect("a link");
+
+    let refused = export_outside(&mut app, &link, true).expect_err("a link is refused");
+
+    assert!(refused.contains("link"), "{refused}");
+    assert_eq!(std::fs::read(&kept).expect("kept"), b"mine");
+    assert!(link.is_symlink());
+}
+
+/// An agent's export outside its project's folder makes nothing there.
+#[test]
+fn a_confined_export_outside_its_folder_writes_nothing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let outside = tempfile::tempdir().expect("tempdir");
+    let mut app = project_app(dir.path());
+    let file = outside.path().join("out/bom.csv");
+
+    let route = route(&mut app, &file, Some(dir.path()));
+
+    assert!(land(route, &file, true).is_err());
+    assert!(!outside.path().join("out").exists(), "nothing made");
 }
 
 /// The ODB++ folder form in the project: its folders are made, and a link on
@@ -111,7 +163,7 @@ fn files_land_below_the_folder_unless_a_link_is_on_their_way() {
         let waiting = app.wait_for_command(&command, &CommandArgs::default());
         let target = app.admit_command_folder(&waiting, out.to_path_buf(), None);
         assert!(matches!(target, FolderTarget::Project { .. }));
-        target.write(files.into())
+        block_on(target.write(files.into()))
     };
     let clear = dir.path().join("fab/out");
     assert_eq!(write(&clear), Ok(()));

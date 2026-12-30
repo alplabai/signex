@@ -606,10 +606,12 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "rules_set_create",
                     "rules_set_edit",
                     "rules_set_apply",
+                    "rules_set_unapply",
                     "rules_preset_diff",
                     "rules_preset_apply",
                     "add_board_graphic",
                     "set_board_graphic",
+                    "set_board_string",
                     // #2470: the area tools on the named board.
                     "place_board_fill",
                     "place_board_region",
@@ -814,6 +816,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "length_matching",
                     "set_length_group",
                     "remove_length_group",
+                    // #4331: the named board's mechanical layer pairs.
+                    "set_mechanical_pair",
                     // #2470: the routing tools and the via on the named board.
                     "place_board_via",
                     "place_board_track",

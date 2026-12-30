@@ -103,6 +103,13 @@ fn is_refused(outcome: &CommandOutcome) -> bool {
     matches!(outcome, CommandOutcome::Disabled { .. })
 }
 
+fn refusal(outcome: &CommandOutcome) -> String {
+    match outcome {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
 /// Add Teardrops' menu row, as a click runs it.
 fn add_teardrops_from_the_menu(app: &mut Signex) {
     let id = AppCommandId::new("add_teardrops").expect("a catalog id");
@@ -246,21 +253,30 @@ fn a_pour_takes_its_priority_and_island_rules_in_one_step() {
             ids.as_str(),
             "priority=3",
             "islands_below=2.5",
+            "neck_width=0.25",
             "dead_copper=true",
         ],
     ));
     assert_eq!(
         answered["pours"],
-        json!([{"id": POUR, "priority": 3, "islands_below_mm2": 2.5, "dead_copper": true}])
+        json!([{
+            "id": POUR,
+            "priority": 3,
+            "islands_below_mm2": 2.5,
+            "neck_width_mm": 0.25,
+            "dead_copper": true,
+            "edge_clearance_mm": null
+        }])
     );
     let pour = &board_of(&app, &path).zones[0];
     assert_eq!(
         (
             pour.priority,
             pour.min_island_area,
+            pour.neck_width,
             pour.remove_dead_islands
         ),
-        (3, 2.5, true)
+        (3, 2.5, 0.25, true)
     );
     undo(&mut app);
     assert_eq!(live(&app, &path), before, "one step");
@@ -268,6 +284,8 @@ fn a_pour_takes_its_priority_and_island_rules_in_one_step() {
     for operands in [
         vec![ids.as_str(), "priority=1.5"],
         vec![ids.as_str(), "islands_below=-1"],
+        vec![ids.as_str(), "neck_width=-0.1"],
+        vec![ids.as_str(), "neck_width=nan"],
         vec![ids.as_str()],
     ] {
         let outcome = agent(&mut app, &path, "set_pour_properties", &operands);
@@ -282,6 +300,149 @@ fn a_pour_takes_its_priority_and_island_rules_in_one_step() {
     );
     assert!(is_refused(&not_a_pour), "{not_a_pour:?}");
     assert_eq!(live(&app, &path), before);
+}
+
+/// #4380: `edge_clearance` sets a pour's own board-edge clearance and
+/// `edge_clearance=rule` clears it, so the pour follows the edge rule
+/// again and the board is as it was; a negative value is refused.
+#[test]
+fn a_pour_takes_its_own_edge_clearance_and_gives_it_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let before = live(&app, &path);
+    let ids = format!("ids={POUR}");
+    let set = answer(agent(
+        &mut app,
+        &path,
+        "set_pour_properties",
+        &[ids.as_str(), "edge_clearance=0.8"],
+    ));
+    assert_eq!(set["pours"][0]["edge_clearance_mm"], json!(0.8));
+    assert_eq!(board_of(&app, &path).zones[0].edge_clearance, Some(0.8));
+    let negative = agent(
+        &mut app,
+        &path,
+        "set_pour_properties",
+        &[ids.as_str(), "edge_clearance=-1"],
+    );
+    assert!(is_refused(&negative), "{negative:?}");
+    for (bad, says) in [
+        ("edge_clearance=NaN", "rule"),
+        ("edge_clearance=Rule", "`rule`"),
+        ("edge_clearance=2000000", "1 km"),
+    ] {
+        let outcome = agent(&mut app, &path, "set_pour_properties", &[ids.as_str(), bad]);
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{bad} refused: {outcome:?}");
+        };
+        let reason = reason.render_en_us();
+        assert!(reason.contains(says), "{bad}: {reason}");
+        assert_eq!(
+            board_of(&app, &path).zones[0].edge_clearance,
+            Some(0.8),
+            "{bad}"
+        );
+    }
+    let cleared = answer(agent(
+        &mut app,
+        &path,
+        "set_pour_properties",
+        &[ids.as_str(), "edge_clearance=rule"],
+    ));
+    assert_eq!(cleared["pours"][0]["edge_clearance_mm"], json!(null));
+    assert_eq!(live(&app, &path), before, "cleared: as it was");
+}
+
+/// The words `edge_clearance` is refused with, which name `rule` as the
+/// other thing to type.
+#[test]
+fn an_edge_clearance_that_is_no_number_is_refused_with_both_ways_to_type_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let ids = format!("ids={POUR}");
+    for (typed, why) in [
+        (
+            "wide",
+            "`edge_clearance` must be a number, not `wide`, or `rule` to follow the board's \
+             edge rule",
+        ),
+        (
+            "0,8",
+            "operand `edge_clearance` got `0,8`: Use '.' as the decimal separator., or `rule` \
+             to follow the board's edge rule",
+        ),
+    ] {
+        let operand = format!("edge_clearance={typed}");
+        let outcome = agent(&mut app, &path, "set_pour_properties", &[&ids, &operand]);
+        assert_eq!(refusal(&outcome), why);
+    }
+}
+
+/// The corner and fill words are read before the pours are looked up, the
+/// pours before their properties' own check.
+#[test]
+fn a_pour_command_names_the_first_thing_wrong() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let not_a_pour = format!("ids={FILL}");
+    let only_pours = "`ids` names polygon pours of the board and nothing else".to_string();
+    for (command, operand, why) in [
+        (
+            "set_pour_corners",
+            "corners=round",
+            "`round` is not a corner style (sharp, rounded, chamfer)".to_string(),
+        ),
+        ("set_pour_corners", "corners=sharp", only_pours.clone()),
+        (
+            "set_pour_fill",
+            "fill=none",
+            "`none` is not a pour fill (solid, hatched); a pour that keeps only its outline \
+             is shelved"
+                .to_string(),
+        ),
+        ("set_pour_fill", "fill=solid", only_pours),
+        (
+            "set_pour_properties",
+            "priority=1",
+            format!("{FILL} is not a polygon pour of the board"),
+        ),
+    ] {
+        let outcome = agent(&mut app, &path, command, &[&not_a_pour, operand]);
+        assert_eq!(refusal(&outcome), why, "{command} {operand}");
+    }
+}
+
+/// A board a newer Signex wrote takes no pour edit; a setting the pour
+/// already has is still answered.
+#[test]
+fn a_read_only_board_refuses_a_pour_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = app_with_board(dir.path());
+    let path = dir.path().join("newer.snxpcb");
+    let mut newer = board();
+    newer.uuid = Uuid::from_u128(1001);
+    newer.unknown.newer_minor_source = Some("snxpcb/9.9".into());
+    app.open_pcb_tab(path.clone(), "newer".into(), newer);
+    let ids = format!("ids={POUR}");
+    for (command, operand) in [
+        ("set_pour_corners", "corners=rounded"),
+        ("set_pour_fill", "fill=hatched"),
+        ("set_pour_properties", "priority=7"),
+    ] {
+        let outcome = agent(&mut app, &path, command, &[&ids, operand]);
+        assert_eq!(
+            refusal(&outcome),
+            "This board opened read-only (a newer format), so it cannot be edited.",
+            "{command}"
+        );
+    }
+    let same = agent(
+        &mut app,
+        &path,
+        "set_pour_corners",
+        &[&ids, "corners=sharp"],
+    );
+    assert_eq!(answer(same)["pours"][0]["corners"], json!("sharp"));
 }
 
 #[test]

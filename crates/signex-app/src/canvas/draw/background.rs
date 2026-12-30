@@ -80,6 +80,7 @@ impl SchematicCanvas<'_> {
             // Graphite: the sheet is the workspace, so it has no border.
             border: paper != self.prefs.theme_bg,
             fine_dots: true,
+            over_canvas: false,
         }
     }
 

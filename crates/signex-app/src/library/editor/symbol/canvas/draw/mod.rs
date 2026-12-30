@@ -9,11 +9,14 @@
 //! once; the arithmetic is unchanged.
 //!
 //! - [`background`] — background fill, adaptive grid, origin crosshair.
-//! - [`scene`] — resize handles for the selected graphic(s).
+//! - [`scene`] — the symbol body, and resize handles for the selected
+//!   graphic(s).
 //! - [`overlays`] — tool hint, rubber-band box selection, and the
 //!   line / circle / arc multi-click placement previews.
+//! - [`pictures`] — the pictures of the symbol's image graphics.
 
 mod background;
 mod curves;
 mod overlays;
+mod pictures;
 mod scene;

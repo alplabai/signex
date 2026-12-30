@@ -30,6 +30,8 @@ pub(crate) mod board_tools;
 // #2793: the BOM Studio page tab.
 pub(crate) mod bom_tab;
 mod bootstrap;
+#[cfg(any(test, feature = "__internal_tests"))]
+pub(crate) use bootstrap::desktop_admission;
 pub(crate) use bootstrap::standalone_journal::{read_access_journal, read_edit_journal};
 pub(crate) mod branch_checkout;
 pub(crate) mod channel_view;
@@ -42,6 +44,7 @@ pub(crate) mod commit_waits;
 pub(crate) mod compare_board;
 pub(crate) mod compiled_design;
 pub mod contracts;
+pub(crate) mod converter_port;
 pub(crate) mod core;
 mod dir_listing;
 pub(crate) mod dispatch;
@@ -61,10 +64,12 @@ pub(crate) mod diff_pair_classes;
 pub use diff_pair_classes::{
     DiffPairClassesMsg, DiffPairClassesState, PairClassField, PairClassProblem, PairMemberRow,
 };
+mod export_stamp;
 pub(crate) mod file_extension;
 pub(crate) mod folder_export;
 #[cfg(test)]
 mod folder_export_tests;
+pub(crate) mod folder_listing;
 // #3401: a missing font's notice and Replace across the project.
 pub(crate) mod font_notices;
 pub use font_notices::{FontReplaces, MissingFontMsg};
@@ -108,6 +113,7 @@ pub mod notebook_tab;
 pub use notebook_tab::NotebookMsg;
 // #3845: objects outside the sheet border, as the canvas cues them.
 pub(crate) mod off_sheet;
+pub(crate) mod pad_align;
 pub(crate) mod page_tab;
 pub(crate) mod parameter_io;
 pub mod parent_reference_disk;
@@ -126,17 +132,22 @@ mod power_tree;
 pub(crate) mod project_bodies;
 pub mod project_entry_disk;
 pub(crate) mod project_git;
+pub(crate) mod project_open_notes;
 pub(crate) mod project_save_as;
 mod project_tab;
 pub(crate) mod projector;
 pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
+pub(crate) mod distributor_port;
 mod history_port;
+pub(crate) mod recovery_copies;
+#[cfg(test)]
+mod recovery_copies_tests;
 mod repository_port;
 #[cfg(test)]
 mod repository_port_tests;
 pub(crate) mod reserved_variables;
-mod root_binding;
+pub(crate) mod root_binding;
 #[cfg(test)]
 mod root_binding_tests;
 mod store_failure;
@@ -152,9 +163,11 @@ pub use timing::TimingMsg;
 pub(crate) mod rooms;
 mod row_editors;
 mod rules_tab;
+pub(crate) mod running_exports;
 pub(crate) mod sch_tables;
 // #3666: the Layout page of the ERC dialog, the Modules panel, keepouts.
 pub mod schematic_layout;
+pub(crate) mod sheet_frame_notes;
 pub(crate) mod sheet_numbering;
 pub(crate) mod sheet_repairs;
 pub(crate) mod sheet_swap;
@@ -255,6 +268,7 @@ pub(crate) mod footprint_solve;
 mod footprint_split_tests;
 pub(crate) mod stitched_netlist;
 mod symbol_draft;
+pub(crate) mod symbol_edit;
 mod symbol_history;
 #[cfg(test)]
 mod symbol_selection_undo_tests;
@@ -263,6 +277,7 @@ mod symbol_split_tests;
 // The shared toast surface (#3350).
 pub(crate) mod toast;
 pub use toast::ToastMsg;
+mod default_rule_profile;
 mod undo_depth;
 mod undo_groups;
 pub(crate) mod unread_sheets;
@@ -397,6 +412,9 @@ impl Signex {
         // D9).
         self.readmit_owed_solves_before(&message);
         let mut tasks = vec![self.dispatch_update(message)];
+        // The 3D view's pour edge gaps follow the board and its rules here,
+        // never in the view (#4382).
+        self.sync_board_3d_edge_gaps();
         if self.ui_state.command_replay.leave_update() {
             self.expire_replay_pending();
         }
@@ -535,6 +553,9 @@ impl Signex {
         }
         // The admission lines this message's decisions left (ADR-0008 D7).
         tasks.push(self.start_admission_lines());
+        // Board strings in a project font get their glyphs first, so the
+        // board job below works on the copper they draw (#4383).
+        tasks.push(self.sync_board_glyphs());
         // The board in view owes its fills and ratsnest: worked out off
         // this thread, one job per board revision (#3971).
         tasks.push(self.sync_board_work());

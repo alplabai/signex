@@ -1,6 +1,5 @@
-//! The commands that act on a document an agent names (#2172): `color_net`,
-//! `clear_all_net_colors`, `undo`, `redo`, `save_document`,
-//! `save_document_as` and `close_active_document`.
+//! The commands that act on a document an agent names (#2172): `undo`,
+//! `redo`, `save_document`, `save_document_as` and `close_active_document`.
 //!
 //! Run from operands, each needs the `document` operand (an id or a path) and
 //! acts on exactly that document, never on the active one: nothing is looked
@@ -13,14 +12,13 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_types::theme::Color;
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::document::{DocumentKey, UndoTarget};
+use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
-use crate::app::handlers::canvas::net_color_click::net_elements_in;
-use crate::app::rules_tab::TEXT_UNAPPLIED;
-use crate::app::state::ProjectId;
+use crate::app::state::document_kinds::{
+    SettleFor, document_kind_at, not_stepped_by_command, step_histories,
+};
 use crate::app::{Message, Signex};
 
 /// What running one command from its operands did, and any follow-up task.
@@ -42,98 +40,12 @@ pub(super) fn named(app: &Signex, args: &CommandArgs) -> Result<DocumentEntry, S
 
 /// The path of the loaded sheet `args` names.
 pub(super) fn named_sheet(app: &Signex, args: &CommandArgs, what: &str) -> Result<PathBuf, String> {
-    let entry = named(app, args)?;
-    match entry.key {
-        Some(DocumentKey::Schematic(path)) => Ok(path),
-        Some(_) => Err(format!(
-            "{what} acts on a sheet, and {} is a {}",
-            entry.name,
-            entry.kind.as_str()
-        )),
-        None => Err(format!(
-            "{} is referenced by a project but not loaded; open it first",
-            entry.name
-        )),
-    }
+    named(app, args)?.sheet(what).map(Path::to_path_buf)
 }
 
 fn file_name(path: &Path) -> String {
     path.file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-}
-
-/// `color_net at=x,y color=#rrggbb document=..`: colour the net whose wire is
-/// under the point, on that sheet, as a pen click does on the active one.
-pub(super) fn color_net(app: &mut Signex, args: &CommandArgs) -> Ran {
-    if matches!(args.operand("at"), Some(OperandValue::PinRef { .. })) {
-        return refused("`color_net` takes `at` as a coordinate, not a pin reference");
-    }
-    let (Some(OperandValue::Point(x, y)), Some(OperandValue::Color(r, g, b))) =
-        (args.operand("at"), args.operand("color"))
-    else {
-        return refused("`color_net` needs the operands `at` and `color`");
-    };
-    let path = match named_sheet(app, args, "`color_net`") {
-        Ok(path) => path,
-        Err(reason) => return refused(reason),
-    };
-    if let Some(reason) = app.refuse_if_read_only_at(&path) {
-        return refused(reason);
-    }
-    let Some(engine) = app.document_state.engines.get(&path) else {
-        return refused(format!("{} is not loaded", path.display()));
-    };
-    let net = net_elements_in(engine.document(), *x, *y);
-    if net.is_empty() {
-        return refused(format!("there is no wire at {x},{y}"));
-    }
-    let color = Color::new(*r, *g, *b, 255);
-    let mut colors = engine.document().net_colors.clone();
-    colors.extend(net.into_iter().map(|id| (id, color)));
-    match app.execute_on_sheet(&path, signex_engine::Command::SetNetColors { colors }) {
-        Ok(true) => ran(Task::none()),
-        Ok(false) => refused("the net already has that colour"),
-        Err(reason) => refused(reason),
-    }
-}
-
-/// `clear_all_net_colors document=..`: clear the net colours of that sheet.
-pub(super) fn clear_all_net_colors(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let path = match named_sheet(app, args, "`clear_all_net_colors`") {
-        Ok(path) => path,
-        Err(reason) => return refused(reason),
-    };
-    if let Some(reason) = app.refuse_if_read_only_at(&path) {
-        return refused(format!(
-            "the sheet is read-only: its net colours were kept ({reason})"
-        ));
-    }
-    let painted = app.document_state.engines.get(&path).is_some_and(|engine| {
-        let sheet = engine.document();
-        sheet
-            .wires
-            .iter()
-            .map(|w| w.uuid)
-            .chain(sheet.junctions.iter().map(|j| j.uuid))
-            .any(|id| sheet.net_colors.contains_key(&id))
-    });
-    if !painted {
-        return refused("there are no net colours to clear");
-    }
-    let cleared = signex_engine::Command::SetNetColors {
-        colors: Default::default(),
-    };
-    match app.execute_on_sheet(&path, cleared) {
-        Ok(true) => {
-            crate::diagnostics::log_info(format!(
-                "Cleared net-color overrides on {}",
-                file_name(&path)
-            ));
-            ran(Task::none())
-        }
-        Ok(false) => refused("there are no net colours to clear"),
-        Err(reason) => refused(reason),
-    }
 }
 
 /// `undo document=..` / `redo document=..`: one step of that document's own
@@ -143,104 +55,17 @@ fn step(app: &mut Signex, args: &CommandArgs, undo: bool) -> Ran {
         Ok(entry) => entry,
         Err(reason) => return refused(reason),
     };
-    if let (DocumentKind::BlockDiagram, Some(path)) = (entry.kind, entry.path.as_deref()) {
-        return crate::app::block_diagram::step_by_command(app, path, undo);
-    }
-    let Some(key) = entry.key else {
+    // A diagram that is not loaded has no key, and says so itself.
+    let key = match (entry.kind, entry.path) {
+        (DocumentKind::BlockDiagram, Some(path)) => Some(DocumentKey::BlockDiagram(path)),
+        _ => entry.key,
+    };
+    let Some(key) = key else {
         return refused(format!("{} is not loaded", entry.name));
     };
-    if let DocumentKey::Pcb(path) = &key
-        && !app.document_state.has_pcb_tab(path)
-    {
-        return refused(format!(
-            "{} is closed with unsaved edits kept for saving; reopen it to undo",
-            entry.name
-        ));
-    }
-    if let DocumentKey::Project(id) = &key {
-        return step_project(app, *id, undo);
-    }
-    let (can_undo, can_redo) = app.undo_availability(&UndoTarget::Document(key.clone()));
-    if !(if undo { can_undo } else { can_redo }) {
-        return refused(if undo {
-            "Nothing to undo"
-        } else {
-            "Nothing to redo"
-        });
-    }
-    // What the person draws, types into or has armed on the sheet, in any
-    // window, is anchored to what is there; stepping the sheet under it would
-    // leave it on an undone segment (#1831). It is not the caller's to cancel;
-    // `revert` waits on the same check (#2548).
-    if let DocumentKey::Schematic(path) = &key
-        && let Some(busy) = app.person_busy_on(path)
-    {
-        return refused(busy);
-    }
-    match &key {
-        DocumentKey::Schematic(path) => match app.step_sheet_on(path, undo) {
-            Ok(true) => ran(Task::none()),
-            Ok(false) => refused(if undo {
-                "Nothing to undo"
-            } else {
-                "Nothing to redo"
-            }),
-            Err(reason) => refused(reason),
-        },
-        DocumentKey::Pcb(path) => {
-            if app.step_board_history(path, undo) {
-                ran(Task::none())
-            } else {
-                refused(if undo {
-                    "Nothing to undo"
-                } else {
-                    "Nothing to redo"
-                })
-            }
-        }
-        // #2817: a symbol file's own history, as Undo on its tab steps it;
-        // `edit_symbol_pins` is one step of it.
-        DocumentKey::Symbol(_) => {
-            if app.step_undo_target(&UndoTarget::Document(key.clone()), undo) {
-                ran(Task::none())
-            } else {
-                refused(if undo {
-                    "Nothing to undo"
-                } else {
-                    "Nothing to redo"
-                })
-            }
-        }
-        _ => refused(format!(
-            "{} is a {}: undo by document is not available for that kind yet",
-            entry.name,
-            entry.kind.as_str()
-        )),
-    }
-}
-
-/// A project's step: its rule history (the Rules tab, `rules_*`, the ERC
-/// dialog) or its Project tab's, whichever holds the nearer edit; the
-/// other when that one has nothing to step.
-fn step_project(app: &mut Signex, id: ProjectId, undo: bool) -> Ran {
-    let target = UndoTarget::Document(DocumentKey::Project(id));
-    let (can_undo, can_redo) = app.undo_availability(&target);
-    if !(if undo { can_undo } else { can_redo }) {
-        return refused(if undo {
-            "Nothing to undo"
-        } else {
-            "Nothing to redo"
-        });
-    }
-    if !app.project_step_is_rules(id, undo) {
-        app.step_project_tab_history(id, undo);
-        return ran(Task::none());
-    }
-    // The step would replace what the person typed in the text view.
-    if app.rules_text_unapplied(id) {
-        return refused(TEXT_UNAPPLIED);
-    }
-    ran(app.step_rules_tab(id, undo))
+    step_histories()
+        .find_map(|history| history.step_by_command(app, &key, &entry.name, undo))
+        .unwrap_or_else(|| not_stepped_by_command(&key, &entry.name))
 }
 
 pub(super) fn undo(app: &mut Signex, args: &CommandArgs) -> Ran {
@@ -266,10 +91,11 @@ pub(super) fn save(app: &mut Signex, args: &CommandArgs) -> Ran {
             entry.name
         ));
     };
-    // A board in sketch mode takes its sketch first, as Ctrl+S does; a
-    // refused bake holds the save with the same notice (#2543).
-    if matches!(key, DocumentKey::Pcb(_)) && !app.settle_board_sketch_of(Some(path.as_path())) {
-        return refused(app.board_sketch_held_reason(&path));
+    // As Ctrl+S does; a refusal holds the save with the same notice (#2543).
+    if let Some(kind) = document_kind_at(app, &path)
+        && let Err(reason) = kind.settle(app, &path, SettleFor::Save)
+    {
+        return refused(reason);
     }
     let primitive = matches!(key, DocumentKey::Symbol(_) | DocumentKey::Footprint(_));
     let started = match key {
@@ -404,25 +230,4 @@ pub(super) fn close(app: &mut Signex, args: &CommandArgs) -> Ran {
         return refused(app.board_sketch_held_reason(&tab_path));
     }
     ran(task)
-}
-
-/// `assign_net_class document=.. net_name=N [class=C]`: put the net in the
-/// class (or take it out of its listed one) of the project that sheet belongs
-/// to, as the label picker does; the pick lands on that sheet's timeline.
-pub(super) fn assign_net_class(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let Some(OperandValue::Text(net)) = args.operand("net_name") else {
-        return refused("`assign_net_class` needs the operand `net_name`");
-    };
-    let path = match named_sheet(app, args, "`assign_net_class`") {
-        Ok(path) => path,
-        Err(reason) => return refused(reason),
-    };
-    let class = match args.operand("class") {
-        Some(OperandValue::Text(class)) => Some(class.as_str()),
-        _ => None,
-    };
-    match app.assign_net_to_class(Some(&path), net, class) {
-        Ok(()) => ran(Task::none()),
-        Err(reason) => refused(reason),
-    }
 }

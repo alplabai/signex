@@ -657,6 +657,17 @@ does not see the key. `None`, the default, leaves it to the keymap, so a
 view that does not implement the method changes nothing. A Start-screen
 section, a title bar item and a Project Options section are not asked.
 
+#### The text pointer {#surface-text-pointer}
+
+An extension's text boxes get the app's text pointer with nothing to do
+(#4194). On Windows, when the person has no text pointer of their own, the
+host shows its own outlined I-beam over every widget in any window that asks
+for `mouse::Interaction::Text` (`text_input`, `text_editor`, a combo box), in
+a dropdown or menu the view opens too. A view does not set the pointer itself
+for a text box; a view that asks for another pointer keeps it, except in a
+nested or overlapping sibling overlay over a text box (a known limit:
+`docs/RENDERING_RULES.md`, "Text pointer").
+
 ### Dock panels
 
 ```rust
@@ -1381,14 +1392,19 @@ A `CanvasMark` has an anchor, a style and a tone:
   and parameter texts with the body, so it frames the part rather than
   tracing the body; both grow with the Text size preference.
   It marks a group of objects, such as edits a command client made that
-  the person has not kept yet. On a point it is a ring.
+  the person has not kept yet. On a point it is a ring. The wash lies
+  under the drawing, so the objects keep their own colours, and the
+  dashed line over it (#4189). Group boxes of one tone that meet form one
+  area: washed once and outlined once around the whole. Boxes of
+  different tones keep their own areas.
 - **Tone.** `Accent` (the default), `Info`, `Warning`, `Error` or
   `Success` (#4039): the Graphite theme's status tokens, so marks follow
   the theme. `Success` is the theme's `success` ink with its soft fill
   (`ok_soft`).
 
 The schematic and board canvases draw the marks of the document they show on
-a layer of their own, above the content and below the selection, placed with
+a layer of their own, above the content and below the selection (a `Group`
+mark's wash alone on a layer under the content), placed with
 the canvas's camera every frame, so they follow zoom and pan. With no mark
 on a document no layer is drawn. Marks are never written to the document,
 its undo history or any file, and a save, an undo or a revision never sees
@@ -1878,13 +1894,17 @@ The edit paths that ask, by where they check:
 
 | Path | Where it asks | Kind |
 |---|---|---|
-| Schematic gateway (every canvas, panel and menu edit of the active sheet, an agent's edit list and every agent or command-line operand edit run on its target) | `mutation_gateway.rs`, `apply_engine_commands_reporting` and `apply_engine_command_recording` | Edit |
-| Edits made outside an engine command that check the sheet first (field and drawing-field edits, the Parameter Manager, placement extras, Autoplace, sheet sync, the document operands, `apply_edits` for every sheet it names, panel controls) | `read_only_refusal.rs`, `refuse_if_read_only_at` | Edit |
-| By-path edit and step of a sheet (agent socket, command line) | `sheet_on.rs`, `execute_on_sheet` and `step_sheet_on` | Edit, Undo, Redo |
+| Schematic edits of the active sheet or the edit target (every canvas tool, panel, dialog and menu edit, and every agent or command-line operand edit run on its target) | `command/placement_operands.rs`, `run_on_target`; a click, a Properties row, a panel and a dialog ask in `run_click` first. The content of a file, copied attributes, a timing diagram, an image, the editor in place, a drawing field's preview and the dialog of a new sheet symbol or a device sheet ask before there is a command, in `run_on_target` too | Edit |
+| A symbol adopted from its library, the one schematic edit still on the gateway | `mutation_gateway.rs`, `apply_engine_commands_reporting` and `apply_engine_command_recording` | Edit |
+| An agent's edit list, for every sheet it names | `command/agent_edits/group_run.rs`, `run_listed` | Edit |
+| Edits that check the sheet first (a Parameter Manager cell and a pending Page Options or panel edit of a sheet not in view), and the rich text editor before it opens | `read_only_refusal.rs`, `refuse_if_read_only_at` | Edit |
+| Pin and gate swap from the sheet, by menu or from operands | `command/placement_operands.rs`, `run_on_target` | Edit |
+| An edit of another sheet by its path (a Parameter Manager cell, a table's CSV import, a union) | `sheet_on.rs`, `execute_on_sheet` | Edit |
+| Undo and redo of a sheet by its path (agent socket, command line) | `sheet_on.rs`, `step_sheet_on` | Undo, Redo |
 | Undo and redo of the active sheet, its net-class picks and grouped steps | `mutation_gateway.rs`, `apply_engine_step`; `pick_undo.rs`, `step_net_class_pick` | Undo, Redo |
 | Board edits, undo and redo, grouped board steps | `handlers/pcb_edit.rs`, `execute_board_commands`, `execute_board_commands_grouped`, `step_board_once`; `undo_groups.rs`, `step_board_undo_group` | Edit, Undo, Redo |
 | Multi-sheet runs (sheet sync, rail rename, sheet numbering, the Parameter Manager's write, Reset Duplicates' write) | `sheet_write.rs`, `write_sheets_as_group` | Edit |
-| Assign Footprints, Replace All across sheets, a footprint swap's linked parts, pin and gate swap, Clear All Net Colors on a sheet that is not active, a library update of a sheet that is not active, a harness type rename | each run's own check before it changes a sheet | Edit |
+| Assign Footprints, Replace All across sheets, a footprint swap's linked parts, a pin or gate swap from the board, Clear All Net Colors on a sheet that is not active, a library update of a sheet that is not active, a harness type rename | each run's own check before it changes a sheet | Edit |
 | Annotate, Re-prefix and Reset Duplicates | the passes keep a held sheet as they keep a read-only one | Edit |
 | An agent's `revert` | `agent_edits/revert.rs`, every sheet of the group | Undo |
 | A parent sheet's reference to a renamed child: a rename is refused before the file moves; a Save As leaves a held parent's reference as it is | `rename.rs`, `refuse_rename_of_held_parents`; `sheet_references.rs`, `drop_held_parents`, `disk_parent_candidates` and `apply_one_rewrite` | Edit |

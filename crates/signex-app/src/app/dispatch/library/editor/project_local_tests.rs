@@ -186,6 +186,40 @@ fn completion(task: iced::Task<crate::app::Message>) -> crate::persist::Primitiv
     }
 }
 
+/// A footprint file a Save All writes after its folders were probed is the
+/// save of who asked for the Save All, not of the message that starts it.
+#[test]
+fn a_save_all_writes_a_footprint_for_who_asked_after_its_probe() {
+    use crate::app::contracts::{SaveAllNext, SaveAllPlan};
+    use crate::app::{FileMsg, Message};
+    for as_agent in [true, false] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut app, path, _) = project_with_library_footprint(dir.path(), true);
+        let asked_by = match as_agent {
+            true => app.agent_subject(),
+            false => app.window_subject(),
+        };
+        app.document_state.begin_save_all_probe();
+        let plan = SaveAllPlan {
+            context: "Save All".into(),
+            asked_by: asked_by.clone(),
+            paths: vec![path],
+            rows: Vec::new(),
+            next: SaveAllNext::Nothing,
+            probes: Default::default(),
+            undecided: Vec::new(),
+        };
+        let task = app.update(Message::File(FileMsg::SaveAllProbed(Box::new(plan))));
+        let askers: Vec<_> = (outputs(task).into_iter())
+            .filter_map(|message| match message {
+                Message::File(FileMsg::PrimitiveSaved(done)) => Some(done.asked_by),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(askers, [asked_by], "agent: {as_agent}");
+    }
+}
+
 /// An agent's save asked while the person's write of the file still runs is
 /// queued and runs after the agent's request returned: it is still the
 /// agent's, and refused.

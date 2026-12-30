@@ -65,18 +65,21 @@ fn save_commits_the_draft_and_a_refused_field_stops_it() {
     let (mut app, _boot) = Signex::new();
     // Save commits only while Preferences is open (#4039).
     app.ui_state.preferences_open = true;
-    let saved = app.ui_state.pcb_dimension_defaults.clone();
+    let saved = app.document_state.settings.pcb_dimension_defaults.clone();
     let pick = PcbDefaultsMsg::Picked(DimensionStyleEdit::ArrowStyle(ArrowStyle::None));
     send(&mut app, PrefMsg::PcbDefaults(pick));
     let bad = PcbDefaultsMsg::Typed(F::TextWidth, "0".into());
     send(&mut app, PrefMsg::PcbDefaults(bad));
     assert!(app.ui_state.preferences_dirty);
     send(&mut app, PrefMsg::Save);
-    assert_eq!(app.ui_state.pcb_dimension_defaults, saved, "refused");
+    assert_eq!(
+        app.document_state.settings.pcb_dimension_defaults, saved,
+        "refused"
+    );
     let good = PcbDefaultsMsg::Typed(F::TextWidth, "0.7".into());
     send(&mut app, PrefMsg::PcbDefaults(good));
     send(&mut app, PrefMsg::Save);
-    let now = &app.ui_state.pcb_dimension_defaults;
+    let now = &app.document_state.settings.pcb_dimension_defaults;
     assert_eq!(now.style.arrow_style, ArrowStyle::None);
     assert_eq!(now.style.text_width, 0.7);
 }

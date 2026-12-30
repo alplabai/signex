@@ -25,6 +25,7 @@ mod pour_clearance_corpus;
 mod report;
 mod rng;
 mod session;
+mod silk_logo_time;
 mod soak;
 mod stats;
 mod stress_report;

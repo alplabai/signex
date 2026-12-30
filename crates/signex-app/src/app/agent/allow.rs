@@ -124,7 +124,7 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     let Some(meta) = metadata_for(command) else {
         return Some(format!(
             "unknown command `{id}`{}",
-            crate::command::catalog::did_you_mean(id)
+            signex_commands::catalog::did_you_mean(id)
         ));
     };
     if PERSON_ONLY.contains(&id) {
@@ -146,7 +146,11 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
             "`{id}` opens a dialog; on the agent channel send `{form}` with its `document`"
         ));
     }
-    if let Some(reason) = meta.headless_refusal() {
+    // The channel is a window's: a command that needs one to show what it
+    // does passes on to the checks below.
+    if !meta.is_shown_in_a_window()
+        && let Some(reason) = meta.headless_refusal()
+    {
         return Some(reason);
     }
     if opens_in_project(id) {
@@ -585,6 +589,7 @@ mod tests {
                 "rules_set_apply",
                 "rules_set_create",
                 "rules_set_edit",
+                "rules_set_unapply",
                 // #4123: Run DRC on the named board, kept as its last run.
                 "run_drc",
                 // #2977 (DECISIONS 2026-11-27, Q66): on the named project,
@@ -605,6 +610,8 @@ mod tests {
                 "set_board_panel",
                 // A room moved, reshaped or locked on the named board.
                 "set_board_room",
+                // #4383: a string's face on the named board.
+                "set_board_string",
                 // #2585: a differential pair's track width.
                 "set_diff_pair_width",
                 // #2470: a dock panel opened, closed, collapsed or expanded.
@@ -619,6 +626,8 @@ mod tests {
                 "set_layer_stack",
                 "set_layer_visible",
                 "set_length_group",
+                // #4331: a board's mechanical layer pairs.
+                "set_mechanical_pair",
                 "set_module_core",
                 "set_net_class_rules",
                 "set_net_drawing_policy",
@@ -907,6 +916,16 @@ mod tests {
                 .unwrap()
                 .contains("unknown command")
         );
+    }
+
+    /// #2326: a command refused without a window is taken by the channel, so
+    /// an attached client still runs it.
+    #[test]
+    fn every_command_shown_in_a_window_is_on_the_channel() {
+        use signex_commands::catalog::window_only::SHOWN_IN_A_WINDOW;
+        for name in SHOWN_IN_A_WINDOW.iter().copied().flatten().copied() {
+            assert_eq!(refusal(&id(name)), None, "{name}");
+        }
     }
 
     /// #2326: a command an agent can run, headless or on the channel, answers

@@ -27,15 +27,18 @@ use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
 
-use super::route_end::with_end_via;
-use super::route_gloss::{
-    GlossInputs, checked_route_gloss, first_and_last, glosses, moved_by_gloss,
-};
-use super::route_loops::{removes_loops, route_commands};
-use super::router::{RouterState, refusal_line, route_on, rule_via, rule_width};
-use super::side_by_side::net_name;
+use super::route_gloss::glosses;
+use super::route_loops::removes_loops;
 use crate::app::Signex;
+use crate::app::engine_ids::next_app_id;
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_route::bus::net_name;
+use crate::app::state::commands::board_route::gloss::{
+    GlossInputs, checked_route_gloss, first_and_last, moved_by_gloss,
+};
+use crate::app::state::commands::board_route::{
+    refusal_line, route_commands, route_on, rule_via, rule_width, with_end_via,
+};
 use crate::app::state::pcb_edit::CheckedStep;
 
 /// A route of one net, a pair or several nets, named in full.
@@ -214,7 +217,9 @@ fn run_route_order(
         } else {
             LoopRemoval::default()
         };
-        let (mut commands, removed) = route_commands(board, &made.draft, &made.nets, loops);
+        // The island check reads pours as the board shows them (#4382).
+        let gaps = rules.pour_edge_gaps(board);
+        let (mut commands, removed) = route_commands(board, &made.draft, &made.nets, loops, &gaps);
         let joins: Vec<(Uuid, Uuid, u32)> = (made.joined.iter())
             .map(|(pad, net)| (pad.footprint, pad.pad, *net))
             .collect();
@@ -405,23 +410,13 @@ fn plan_single(
     let mut start_via = (style.layer != layer).then(|| Via {
         attributes: Default::default(),
         net: style.net,
-        ..draw::new_via(board, Uuid::now_v7(), start)
+        ..draw::new_via(board, next_app_id(), start)
     });
     if tool != BoardPlaceTool::Track {
         start_via = start_via.map(|via| rule_via(via, rules));
     }
     style.layer = layer;
-    let mut router = RouterState {
-        draft: RouteDraft::default(),
-        rules: rules.clone(),
-        revision: 0,
-        refused: false,
-        preview: None,
-        bus: None,
-        joined: Vec::new(),
-        joined_lines: Vec::new(),
-        gloss: Default::default(),
-    };
+    let mut draft = RouteDraft::default();
     let mut joined = Vec::new();
     let mut anchor = start;
     for &to in rest {
@@ -438,18 +433,19 @@ fn plan_single(
                 ..RoutedLeg::default()
             }],
             _ => {
-                let (legs, pad) = router_leg(board, &router, (anchor, to), &mut style, via, order)?;
+                let so_far = (&draft, rules);
+                let (legs, pad) = router_leg(board, so_far, (anchor, to), &mut style, via, order)?;
                 joined.extend(pad.map(|pad| (pad, style.net)));
                 legs
             }
         };
         for leg in legs {
-            router.draft.add(leg);
+            draft.add(leg);
         }
         anchor = to;
     }
     Ok(RouteMade {
-        draft: router.draft,
+        draft,
         joined,
         layer,
         width_mm: style.width_mm,
@@ -469,7 +465,7 @@ fn track_leg(
     order: &RouteOrder,
 ) -> Result<Vec<RoutedLeg>, Translatable> {
     let end = end_via(board, to, style, |at| {
-        draw::new_via(board, Uuid::now_v7(), at)
+        draw::new_via(board, next_app_id(), at)
     });
     if let Some(refusal) = start_conflict(board, start.as_ref(), style.net, order.tool) {
         return Err(refusal);
@@ -477,7 +473,7 @@ fn track_leg(
     if let PadEnd::OtherNet { pad, route_net } = pad_end(board, to, style, end.as_ref()) {
         return Err(other_net(order.tool, board, &pad, route_net));
     }
-    let tracks = draw::track_run(anchor, to, order.corner, *style, Uuid::now_v7);
+    let tracks = draw::track_run(anchor, to, order.corner, *style, next_app_id);
     if tracks.is_empty() && start.is_none() {
         return Ok(Vec::new());
     }
@@ -493,19 +489,20 @@ fn track_leg(
     Ok(vec![run, end])
 }
 
-/// One Interactive Routing leg, routed against the route so far, and the
-/// pad of no net it joins (`router::router_clicked`, `route_end::leg_end`).
+/// One Interactive Routing leg, routed against the route so far, `draft`,
+/// and the pad of no net it joins (`router::router_clicked`,
+/// `route_end::leg_end`).
 fn router_leg(
     board: &PcbBoard,
-    router: &RouterState,
+    (draft, rules): (&RouteDraft, &DrcRules),
     (anchor, to): (Point, Point),
     style: &mut TrackStyle,
     start: Option<Via>,
     order: &RouteOrder,
 ) -> Result<(Vec<RoutedLeg>, Option<PadAt>), Translatable> {
     let tool = order.tool;
-    let new_via = |at| draw::new_via(board, Uuid::now_v7(), at);
-    let end = end_via(board, to, style, new_via).map(|via| rule_via(via, &router.rules));
+    let new_via = |at| draw::new_via(board, next_app_id(), at);
+    let end = end_via(board, to, style, new_via).map(|via| rule_via(via, rules));
     if let Some(refusal) = start_conflict(board, start.as_ref(), style.net, tool) {
         return Err(refusal);
     }
@@ -521,8 +518,8 @@ fn router_leg(
         via: start,
     };
     let modes = (order.corner, order.mode, SEARCH_BUDGET);
-    let legs = route_on(board, router, leg, modes, Uuid::now_v7)
-        .and_then(|leg| with_end_via(board, router, leg, end, order.corner))
+    let legs = route_on(board, draft, rules, leg, modes, next_app_id)
+        .and_then(|leg| with_end_via(board, draft, rules, leg, end, order.corner))
         .map_err(|refusal| Translatable::new(refusal_line(refusal)))?;
     Ok((legs, joins))
 }
@@ -545,7 +542,7 @@ fn start_conflict(
 /// what a click with an empty form places), then its net, size and span.
 fn plan_via(board: &PcbBoard, order: &ViaOrder) -> Result<Via, Translatable> {
     let tool = BoardPlaceTool::Via;
-    let mut via = draw::new_via(board, Uuid::now_v7(), order.at);
+    let mut via = draw::new_via(board, next_app_id(), order.at);
     if let Some(net) = order.net {
         via.net = net;
     }

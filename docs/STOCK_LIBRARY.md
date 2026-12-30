@@ -409,7 +409,11 @@ design that uses one of those rows shows as changed once it is opened with
 the new library; nothing is written until it is saved. A board keeps the
 pads it placed: Update PCB lists a linked part on one of these lands as
 another library version, unticked, and replaces it only when that row is
-ticked. A part placed without a library reference is matched by name and
+ticked. The row says under its detail how many of its pads move ("8 pads
+move with this version", for SOIC-8 from 0.0.1 to 0.0.2): the copper
+changes, so a routed board needs rerouting and a new DRC run after it is
+executed (`docs/UPDATE_PCB.md`, "Another library version whose pads
+move"). A part placed without a library reference is matched by name and
 gets no row: its footprint has to be replaced by hand.
 
 Releases that carry the mirrored lands: every tag from v1.0.0-rc.1 to
@@ -443,22 +447,25 @@ link the parts there. A library row binds its footprint by library and
 footprint uuid (`PrimitiveRef`, `component.rs`), and a copy gives every
 footprint a new uuid (`FootprintFile::copy_for_library`), so the board's
 footprint still names the old uuid and Update PCB offers the footprint
-change (`ChangeReason::Footprint`, `signex-engine` `pcb/eco/diff.rs`). Two
-traps:
+change (`ChangeReason::Footprint`, `signex-engine` `pcb/eco/diff.rs`).
+Re-bind… and the footprint pickers clear the row's `footprint_version` pin
+when they change its footprint (#4247, `ComponentRow::bind_footprint`, the
+rule the row edit command uses too), so a part linked to the new copy is
+placed with it and not refused for the old copy's version; picking the
+footprint the row already has keeps its pin.
 
-- Re-bind… and the footprint pickers change only the row's footprint and
-  keep its `footprint_version` pin (`app/dispatch/library/primitive_picker.rs`
-  lines 279, 398, 427, 676 and 722). A part is refused when the pinned
-  version is not the footprint's (`FootprintResolveError::VersionMismatch`,
-  `signex-library` `part_footprint.rs`), so a part linked to the new copy
-  (0.0.2) while its row still pins the old copy's version (0.0.1, or later
-  if the copy was edited) can be refused.
-- Copy to Library into a library that already holds a copy finds the old
-  copy and makes no new one, and the old copy cannot be deleted in the app
-  when it is its file's only footprint (the footprint editor refuses to
-  delete the last footprint in a file:
-  `app/handlers/dock/sch_library/footprint/library.rs`). So copy into
-  another library.
+Copy to Library into a library that already holds a copy reuses that copy
+only when its footprint is not older than the stock footprint (#4249). A
+copy made before the fix (0.0.1) is older than the fixed stock footprint
+(0.0.2), so a new copy is made beside it at 0.0.2, Messages names the old
+copy and both versions, and the old copy is left as it is. A copy edited
+past the stock version is reused. The check reads only the copy's own
+version, and every footprint save bumps the patch version: an old mirrored
+copy (0.0.1) that was saved once reads 0.0.2, counts as not older, and is
+reused while still mirrored. Copy Again on its editor bar (#4248) is the
+way out: it always makes a fresh copy. The old copy cannot be deleted in the app when it
+is its file's only footprint (the footprint editor refuses to delete the
+last footprint in a file: `app/handlers/dock/sch_library/footprint/library.rs`).
 
 DRC names each board footprint that still has one of the eight old lands
 (#4244): its name is the land's, or the land's with the suffix a copy gets

@@ -1,19 +1,16 @@
 //! Locks of tracks and vias (#2407), and of arcs, strings, dimensions,
-//! drawings and copper areas (#2582), and the steps the agent commands
-//! share with the Properties rows: the lock, the via span and per-layer
-//! copper sizes (#2401). Each is one board undo step through
-//! `run_board_step`.
+//! drawings and copper areas (#2582), from a click: one board undo step
+//! through `run_board_step`, planned as the agent commands plan it
+//! (`state/commands/board_items.rs`).
 
 use std::path::Path;
 
 use pcb_geom::ItemRef;
-use signex_engine::pcb::primitive_edit::{PadEdit, ViaEdit, pad_edit_command, via_edit_command};
-use signex_engine::pcb::{BoardCommand, BoardItemId};
+use signex_engine::pcb::BoardItemId;
 use signex_i18n::{MessageId, ids, t};
-use signex_types::pcb::PcbBoard;
-use uuid::Uuid;
 
 use crate::app::Signex;
+use crate::app::state::commands::board_items::lock_command;
 
 /// The lockable items of a board selection: what a lock acts on.
 pub(crate) fn lockable_items(selection: &pcb_geom::Selection) -> Vec<BoardItemId> {
@@ -43,24 +40,6 @@ pub(crate) fn lock_targets(items: &[ItemRef]) -> Vec<BoardItemId> {
         .collect()
 }
 
-/// The lockable item with uuid `id` on `board`: a track, via, arc, string,
-/// dimension, drawing or copper area.
-pub(crate) fn lockable_item(board: &PcbBoard, id: Uuid) -> Option<BoardItemId> {
-    let free = &board.free;
-    [
-        (board.segments.iter().any(|s| s.uuid == id)).then_some(BoardItemId::Segment(id)),
-        (board.vias.iter().any(|v| v.uuid == id)).then_some(BoardItemId::Via(id)),
-        (board.zones.iter().any(|z| z.uuid == id)).then_some(BoardItemId::Zone(id)),
-        (board.texts.iter().any(|t| t.uuid == id)).then_some(BoardItemId::Text(id)),
-        (free.arcs.iter().any(|a| a.uuid == id)).then_some(BoardItemId::Arc(id)),
-        (free.dimensions.iter().any(|d| d.uuid == id)).then_some(BoardItemId::Dimension(id)),
-        (board.graphics.iter().any(|g| g.uuid == id)).then_some(BoardItemId::Graphic(id)),
-    ]
-    .into_iter()
-    .flatten()
-    .next()
-}
-
 impl Signex {
     /// `lock_board_items` / `unlock_board_items` from a menu, a key or the
     /// palette: the lockable items selected on the board in view. Says why
@@ -79,30 +58,6 @@ impl Signex {
         locked: bool,
     ) -> Result<(), String> {
         set_items_locked(self, path, items, locked)
-    }
-
-    /// Run a via edit on `vias` of the board at `path` as one step labelled
-    /// `what`. Nothing to change is no step.
-    pub(crate) fn edit_vias(
-        &mut self,
-        path: &Path,
-        vias: &[Uuid],
-        edit: ViaEdit,
-        what: MessageId,
-    ) -> Result<(), String> {
-        edit_vias(self, path, vias, edit, what)
-    }
-
-    /// Run a pad edit on `pads` (footprint, pad) of the board at `path` as
-    /// one step labelled `what`.
-    pub(crate) fn edit_pads(
-        &mut self,
-        path: &Path,
-        pads: &[(Uuid, Uuid)],
-        edit: &PadEdit,
-        what: MessageId,
-    ) -> Result<(), String> {
-        edit_pads(self, path, pads, edit, what)
     }
 
     fn board_gone(&self, what: MessageId) -> String {
@@ -143,54 +98,10 @@ fn set_items_locked(
         .document_state
         .pcb_board(path)
         .ok_or_else(|| app.board_gone(ids::PCB_PRIM_LOCK))?;
-    let changes: Vec<(BoardItemId, bool)> = items
-        .iter()
-        .filter(|id| signex_engine::pcb::lock::is_locked(board, **id) != locked)
-        .map(|id| (*id, locked))
-        .collect();
-    if changes.is_empty() {
+    let Some(command) = lock_command(board, items, locked) else {
         return Ok(());
-    }
+    };
     let label = t!(app.ui_state.i18n, ids::PCB_PRIM_LOCK).into_string();
-    let command = BoardCommand::SetItemsLocked { items: changes };
-    app.run_board_step(path, vec![command], &label)
-}
-
-fn edit_vias(
-    app: &mut Signex,
-    path: &Path,
-    vias: &[Uuid],
-    edit: ViaEdit,
-    what: MessageId,
-) -> Result<(), String> {
-    let board = app
-        .document_state
-        .pcb_board(path)
-        .ok_or_else(|| app.board_gone(what))?;
-    let command = via_edit_command(board, vias, edit).map_err(|r| r.to_string())?;
-    let Some(command) = command else {
-        return Ok(());
-    };
-    let label = t!(app.ui_state.i18n, what).into_string();
-    app.run_board_step(path, vec![command], &label)
-}
-
-fn edit_pads(
-    app: &mut Signex,
-    path: &Path,
-    pads: &[(Uuid, Uuid)],
-    edit: &PadEdit,
-    what: MessageId,
-) -> Result<(), String> {
-    let board = app
-        .document_state
-        .pcb_board(path)
-        .ok_or_else(|| app.board_gone(what))?;
-    let command = pad_edit_command(board, pads, edit).map_err(|r| r.to_string())?;
-    let Some(command) = command else {
-        return Ok(());
-    };
-    let label = t!(app.ui_state.i18n, what).into_string();
     app.run_board_step(path, vec![command], &label)
 }
 
@@ -217,3 +128,7 @@ mod tests;
 #[cfg(test)]
 #[path = "pcb_item_locks_tests.rs"]
 mod item_locks_tests;
+
+#[cfg(test)]
+#[path = "pcb_graphic_fill_tests.rs"]
+mod graphic_fill_tests;

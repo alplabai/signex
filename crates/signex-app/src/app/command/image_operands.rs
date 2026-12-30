@@ -6,28 +6,31 @@
 //!   `at` (refused off the grid, as any placement), `width` wide or at its
 //!   first size, and a file from outside the project is copied in when the
 //!   sheet is saved.
-//! - `set_image id=.. field=.. value=.. [document=..]`: one field, as the
-//!   Properties ▸ Image row of the same name sets it.
 //! - `relink_image path=<image> (file=<asset> | id=..) [document=..]`:
 //!   Relink… (every image naming `file`, on every sheet of the project) or
 //!   Replace… (the image `id`), one undo step.
 //! - `show_image_in_folder id=.. [document=..]`: the file's paths; a window
 //!   also shows it in the file manager.
 //!
-//! Each answers with JSON; see docs/CLI.md, "Images".
+//! Each answers with JSON; see docs/CLI.md, "Images". `set_image` is planned
+//! in the core (`state/commands/images.rs`).
 
 use std::collections::HashSet;
+use std::path::Path;
+use std::sync::Arc;
 
 use iced::Task;
 use serde_json::json;
+use signex_types::image_asset::PickedImage;
 use signex_types::schematic::SchDrawing;
 use uuid::Uuid;
 
+use super::part_operands::place_from_payload;
 use super::placement_extras_operands::path_operand;
-use super::placement_operands::{run_edit, text};
+use super::placement_operands::{run_edit, run_on_document, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
-use crate::app::images::RelinkScope;
+use crate::app::images::{RelinkScope, read_error_text};
 
 use super::Ran;
 
@@ -71,21 +74,30 @@ fn image_ids(app: &Signex) -> HashSet<Uuid> {
         .unwrap_or_default()
 }
 
+/// The image file at `path` an edit places, as read and checked; a refusal
+/// is said in the person's language.
+fn read_image(app: &Signex, path: &Path) -> Result<Arc<PickedImage>, String> {
+    (app.document_state.prefetched_image(path)?)
+        .map_err(|error| read_error_text(&app.ui_state.i18n, error))
+}
+
 /// `place_graphic path=<image> at=x,y [width=<mm>] [document=..]`.
 pub(super) fn place_graphic(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let path = path_operand(args)?;
-        let at = app.grid_point(args, "at")?;
-        let width = width_operand(args)?;
-        let picked = app.prefetched_image(&path)?;
-        let target = app
-            .document_state
-            .edit_path()
-            .map(std::path::Path::to_path_buf)
-            .ok_or_else(|| "no schematic is open".to_string())?;
-        let copied = app.image_fragment(&picked, width, &target)?;
-        let before = image_ids(app);
-        app.place_fragment_at(&copied, at)?;
+    run_on_document(app, args, |app| {
+        let (_, (picked, before)) = place_from_payload(app, |app| {
+            let path = path_operand(args)?;
+            let at = app.grid_point(args, "at")?;
+            let width = width_operand(args)?;
+            let picked = read_image(app, &path)?;
+            let target = app
+                .document_state
+                .edit_path()
+                .map(std::path::Path::to_path_buf)
+                .ok_or_else(|| "no schematic is open".to_string())?;
+            let copied = app.image_fragment(&picked, width, &target)?;
+            let before = image_ids(app);
+            Ok((app.fragment_commands(&copied, at)?, (picked, before)))
+        })?;
         app.note_image_copy(&picked);
         let placed = app.document_state.edit_engine().and_then(|engine| {
             engine.document().drawings.iter().find_map(|d| match d {
@@ -107,17 +119,6 @@ pub(super) fn place_graphic(app: &mut Signex, args: &CommandArgs) -> Ran {
             "size": [image.width, image.height],
             "copied_on_save": picked.needs_copy,
         })))
-    })
-}
-
-/// `set_image id=.. field=.. value=.. [document=..]`.
-pub(super) fn set_image(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let id = image_id(args)?;
-        let field = text(args, "field")?;
-        let value = text(args, "value")?;
-        let edit = crate::app::images::edit::parse_image_field(field.trim(), &value)?;
-        app.edit_image(id, &edit).map(CommandOutcome::Answered)
     })
 }
 
@@ -143,7 +144,7 @@ pub(super) fn relink_image(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_edit(app, args, |app| {
         let path = path_operand(args)?;
         let scope = relink_scope(args)?;
-        let picked = app.prefetched_image(&path)?;
+        let picked = read_image(app, &path)?;
         let target = app
             .document_state
             .edit_path()
@@ -151,7 +152,9 @@ pub(super) fn relink_image(app: &mut Signex, args: &CommandArgs) -> Ran {
             .ok_or_else(|| "no schematic is open".to_string())?;
         let in_project = app.document_state.document_project(&target).is_some();
         let project = match &scope {
-            RelinkScope::File(_) if in_project => Some(app.edit_project_set(&target)?.sheets),
+            RelinkScope::File(_) if in_project => {
+                Some(app.document_state.edit_project_set(&target)?.sheets)
+            }
             _ => None,
         };
         app.relink_images(&target, &scope, &picked, project.as_ref())

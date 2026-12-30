@@ -4,8 +4,15 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_engine::UndoGroupId;
 
-use super::{OpenDocumentKind, RecoveryCopies, not_saved_by_path};
+use super::steps::{nothing_to_step, refuse_no_step};
+use super::{
+    AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_saved_by_path,
+};
+use crate::app::command::{
+    CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
+};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::state::DocumentState;
@@ -28,6 +35,16 @@ impl OpenDocumentKind for BoardKind {
         )
     }
 
+    /// A board in sketch mode takes its sketch; a refused bake holds the
+    /// save, or keeps the tab open (#2234).
+    fn settle(&self, app: &mut Signex, path: &Path, _why: SettleFor) -> Result<(), String> {
+        if app.settle_board_sketch_of(Some(path)) {
+            Ok(())
+        } else {
+            Err(app.board_sketch_held_reason(path))
+        }
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -38,7 +55,12 @@ impl OpenDocumentKind for BoardKind {
     }
 
     /// Refused: a board is saved from its tab or by Save All.
-    fn begin_path_save(&self, _app: &mut Signex, _path: &Path) -> anyhow::Result<Task<Message>> {
+    fn begin_path_save(
+        &self,
+        _app: &mut Signex,
+        _path: &Path,
+        _asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
         Err(not_saved_by_path())
     }
 
@@ -47,8 +69,17 @@ impl OpenDocumentKind for BoardKind {
         app: &mut Signex,
         _tab: &TabKind,
         path: &Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        save_sheet_and_project(app, path, Some(path.to_path_buf()))
+        save_sheet_and_project(app, path, Some(path.to_path_buf()), asked_by)
+    }
+
+    fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        Some(&BoardKind)
+    }
+
+    fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps> {
+        (app.document_state.board_engine(path)).map(|_| &BoardKind as &dyn AgentSteps)
     }
 
     fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
@@ -119,12 +150,87 @@ impl OpenDocumentKind for BoardKind {
         app.rekey_board_sketch(old, new);
         app.rekey_board_3d(old, new);
         app.rekey_only_unrouted(old, new);
+        (app.interaction_state.pcb_ratsnest).rekey_gaps_now(old, new);
         // A DRC check an answer waits for follows its board (#4114).
         app.rekey_copper_checks(old, new);
     }
 }
 
+impl StepHistory for BoardKind {
+    /// In sketch mode Undo steps the sketch, not the board (#2234).
+    fn availability(&self, app: &Signex, key: &DocumentKey) -> Option<(bool, bool)> {
+        let DocumentKey::Pcb(path) = key else {
+            return None;
+        };
+        let sketch = app.board_sketch_history(path);
+        Some(sketch.unwrap_or_else(|| app.document_state.board_history_available(path)))
+    }
+
+    fn step(&self, app: &mut Signex, key: &DocumentKey, undo: bool) -> Option<bool> {
+        let DocumentKey::Pcb(path) = key else {
+            return None;
+        };
+        let sketch = app.step_board_sketch_history(path, undo);
+        Some(sketch.unwrap_or_else(|| app.step_board_history(path, undo)))
+    }
+
+    fn step_by_command(
+        &self,
+        app: &mut Signex,
+        key: &DocumentKey,
+        name: &str,
+        undo: bool,
+    ) -> Option<Ran> {
+        let DocumentKey::Pcb(path) = key else {
+            return None;
+        };
+        if !app.document_state.has_pcb_tab(path) {
+            return Some(refused(format!(
+                "{name} is closed with unsaved edits kept for saving; reopen it to undo"
+            )));
+        }
+        if let Some(refusal) = refuse_no_step(self.availability(app, key)?, undo) {
+            return Some(refusal);
+        }
+        Some(if app.step_board_history(path, undo) {
+            (CommandOutcome::Ran, Task::none())
+        } else {
+            nothing_to_step(undo)
+        })
+    }
+}
+
+/// Boards are documents of a client's step too (#4075).
+impl AgentSteps for BoardKind {
+    fn refusal(&self, app: &Signex, path: &Path, group: UndoGroupId) -> Option<String> {
+        board_step_refusal(app, path, group)
+    }
+
+    fn is_older(&self, app: &Signex, path: &Path, group: UndoGroupId) -> bool {
+        (app.document_state.board_engine(path)).is_some_and(|board| {
+            board.next_undo_group() != Some(group) && board.has_undo_group(group)
+        })
+    }
+
+    fn takes_back_as_new_step(&self) -> bool {
+        false
+    }
+
+    fn take_back(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        group: UndoGroupId,
+    ) -> (Option<TakenBack>, Option<String>) {
+        take_back_on_board(app, path, group)
+    }
+}
+
 impl RecoveryCopies for BoardKind {
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxpcb", "standard_pcb"]
+    }
+
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         app.open_pcb_paths()
     }
@@ -137,7 +243,7 @@ impl RecoveryCopies for BoardKind {
         app.is_dirty_pcb(path)
     }
 
-    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
-        app.autosave_pcb_snapshot_task(dir, path)
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.autosave_pcb_snapshot_task(path)
     }
 }

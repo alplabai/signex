@@ -89,7 +89,9 @@ fn temp_beside(dir: &Path) -> io::Result<tempfile::NamedTempFile> {
 /// fails, so a refused move leaves one name. Where hard links are not to be
 /// had (a folder, a file system without them) the rename is used, refused
 /// when anything is at `to`; only that fallback keeps a window between the
-/// look and the rename.
+/// look and the rename. For tests only since the recovery copies moved behind
+/// `RecoveryStore`: they hold its reasons against this move's.
+#[cfg(test)]
 pub(crate) fn move_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     match std::fs::hard_link(from, to) {
         Ok(()) => {

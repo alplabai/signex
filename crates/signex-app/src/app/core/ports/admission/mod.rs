@@ -10,14 +10,18 @@
 mod admitted;
 mod bind_completion;
 mod bound_roots;
+mod clear_outputs;
 mod command_folder;
 mod consent;
 mod delete;
 mod history_view;
 mod journal_grant;
 mod journal_read_grant;
+mod library_grants;
 mod loose_roots;
+mod personal_record;
 mod picked_file;
+mod recovery_copy;
 mod repository_write;
 mod root_grants;
 mod stamp;
@@ -38,7 +42,10 @@ pub use admitted::Admitted;
 pub(crate) use admitted::{EffectTarget, Purpose};
 pub(crate) use bind_completion::{BindCompletion, BindHolder};
 pub(crate) use bound_roots::BoundRoots;
+pub(crate) use clear_outputs::ClearGrant;
 pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
+#[cfg(any(test, feature = "__internal_tests"))]
+pub(crate) use recovery_copy::recovery_stamp_for_tests;
 pub(crate) use root_grants::{BindRecorded, OwedRelease};
 pub(crate) use stamp::NotAdmitted;
 pub(crate) use tickets::ConsentTickets;
@@ -292,6 +299,8 @@ pub(crate) fn effect_refusal(row: Capability, needs: Capability) -> Option<RuleI
 }
 
 #[cfg(test)]
+mod clear_outputs_tests;
+#[cfg(test)]
 mod command_folder_tests;
 #[cfg(test)]
 mod consent_tests;
@@ -314,10 +323,19 @@ mod journal_grant_tests;
 // `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
 #[cfg(test)]
 pub(crate) mod journal_read_grant_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod library_grant_tests;
 #[cfg(test)]
 mod monotonicity_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod personal_record_tests;
 #[cfg(test)]
 mod picked_file_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod recovery_copy_tests;
 #[cfg(test)]
 mod refusal_table_tests;
 // `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.

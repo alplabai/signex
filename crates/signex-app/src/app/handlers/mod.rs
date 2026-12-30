@@ -16,6 +16,7 @@ pub(crate) mod board_3d;
 #[cfg(test)]
 pub(crate) mod board_3d_model_tests;
 mod board_3d_screenshot;
+mod board_glyphs;
 pub(crate) mod board_net_classes;
 mod board_sketch;
 mod board_sketch_refusal;
@@ -68,6 +69,8 @@ pub mod library_drift;
 pub mod library_footprint_choice;
 pub mod library_place;
 pub mod library_symbol_choice;
+#[cfg(test)]
+mod mechanical_pairs_tests;
 pub mod menu;
 pub mod missing_fonts;
 mod mixed_versions;
@@ -98,7 +101,11 @@ pub(crate) mod pcb_board_job_tests;
 pub mod pcb_drc;
 pub(crate) mod pcb_drc_bodies;
 mod pcb_drc_check;
+#[cfg(test)]
+mod pcb_drc_edge_gap_tests;
 pub(crate) mod pcb_drc_fix;
+#[cfg(test)]
+mod pcb_drc_length_tests;
 #[cfg(test)]
 mod pcb_drc_note_parity_tests;
 mod pcb_drc_results;
@@ -109,12 +116,13 @@ mod pcb_drc_room_tests;
 pub(crate) mod pcb_drc_run;
 #[cfg(test)]
 mod pcb_drc_run_tests;
+#[cfg(test)]
+mod pcb_drc_waiver_command_tests;
 pub(crate) mod pcb_dxf_import;
 pub(crate) mod pcb_dxf_sketch;
 pub(crate) use pcb_drc_check::DRC_CHECK;
 pub(crate) use pcb_drc_check::DrcRunOutput;
 pub(crate) use pcb_drc_check::LOOSE_BOARD_WARNING;
-pub(crate) use pcb_drc_results::DrcWaiverText;
 #[cfg(test)]
 mod held_rotate_window_tests;
 mod home_view;

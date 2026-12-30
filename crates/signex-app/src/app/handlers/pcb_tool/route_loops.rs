@@ -1,6 +1,6 @@
-//! Loop removal when a route lands (#3498): the commands a landing route
-//! runs, with the old run it makes redundant taken off in the same step
-//! (`signex_engine::pcb::route::loop_removal`). Clicks of Interactive
+//! Loop removal when a route lands (#3498): the old run a landing route
+//! makes redundant is taken off in the same step (`route_commands` in
+//! `state/commands/board_route`). Clicks of Interactive
 //! Routing, Quick Route, Differential Pair Routing and Multi-Route read the
 //! person's switches at the moment the route lands; their operand forms
 //! read only their own operands, off unless given; Track never removes a
@@ -8,10 +8,8 @@
 
 use std::path::Path;
 
-use signex_engine::pcb::route::{LoopRemoval, RouteDraft, loop_removal};
-use signex_engine::pcb::{BoardCommand, BoardItemId};
+use signex_engine::pcb::route::LoopRemoval;
 use signex_i18n::{ids, t};
-use signex_types::pcb::PcbBoard;
 
 use crate::app::Signex;
 use crate::app::pcb_tools::BoardPlaceTool;
@@ -25,20 +23,6 @@ pub(super) fn removes_loops(tool: BoardPlaceTool) -> bool {
             | BoardPlaceTool::DiffPairRouting
             | BoardPlaceTool::MultiRoute
     )
-}
-
-/// The commands that land `draft` (the glossed draft when it was glossed,
-/// #3498) on `board` for the nets `nets`, with the old runs `loops` takes
-/// off, judged on that draft; and those runs' items. The tracks gloss
-/// merged away and the old runs go in ONE removal.
-pub(super) fn route_commands(
-    board: &PcbBoard,
-    draft: &RouteDraft,
-    nets: &[u32],
-    loops: LoopRemoval,
-) -> (Vec<BoardCommand>, Vec<BoardItemId>) {
-    let removed = loop_removal(board, draft, nets, loops);
-    (draft.commands_removing(&removed), removed)
 }
 
 impl Signex {

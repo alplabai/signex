@@ -11,7 +11,7 @@ use signex_types::schematic::{Point, SchematicSheet, Wire};
 use signex_types::theme::Color;
 use uuid::Uuid;
 
-use super::operand_handlers::{built_in_commands, handled_ids, operand_handler};
+use super::operand_handlers::{OperandHandler, built_in_commands, handled_ids, operand_handler};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::handlers::editing_commands::net_color_driver as colours;
@@ -416,16 +416,29 @@ fn run_operands_refuses_the_nets_commands_of_the_window() {
 }
 
 /// `run_operands` takes its handler from the registry, the agent edits take
-/// theirs from `operand_handler`: both give each catalog id the same one.
+/// theirs from `operand_handler`: both give each catalog id the same one. A
+/// query command has no handler, only the query of the core once it moved.
 #[test]
 fn the_registry_and_the_handler_table_agree_on_every_command() {
     let commands = built_in_commands().expect("no built-in id is registered twice");
+    let runs = |route: CommandRoute<OperandHandler>| match route {
+        CommandRoute::Handler(handler) => Some(("shell", handler as usize)),
+        CommandRoute::Core(handler) => Some(("core", handler as usize)),
+        CommandRoute::Query(query) => Some(("query", query.answer as usize)),
+        CommandRoute::GuiOnly => None,
+    };
     for name in all_command_ids() {
-        let registered = match commands.route(name) {
-            Some(CommandRoute::Handler(handler)) => Some(*handler as usize),
-            Some(CommandRoute::GuiOnly) | None => None,
-        };
-        let listed = operand_handler(&id(name)).map(|handler| handler as usize);
+        if super::queries::is_query(&id(name)) {
+            let route = commands.route(name);
+            assert!(
+                matches!(route, None | Some(CommandRoute::Query(_))),
+                "{name}"
+            );
+            assert!(operand_handler(&id(name)).is_none(), "{name} is a query");
+            continue;
+        }
+        let registered = commands.route(name).copied().and_then(runs);
+        let listed = operand_handler(&id(name)).and_then(runs);
         assert_eq!(registered, listed, "{name}");
     }
 }

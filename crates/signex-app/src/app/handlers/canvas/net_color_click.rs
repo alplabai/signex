@@ -1,39 +1,9 @@
-//! The net under a point on the active sheet: what a net-colour pen click and
-//! the headless `color_net` command both colour.
+//! The net under a point on the active sheet, which a net-colour pen click
+//! colours.
 
 use super::super::super::*;
-
-/// How near a wire a point must be to sit on it, in mm.
-pub(crate) const PEN_TOLERANCE_MM: f64 = 0.05;
-
-/// Is (`px`, `py`) within [`PEN_TOLERANCE_MM`] of the segment
-/// (`ax`, `ay`)-(`bx`, `by`)?
-pub(crate) fn point_on_segment(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> bool {
-    let dx = bx - ax;
-    let dy = by - ay;
-    let len2 = dx * dx + dy * dy;
-    let t = if len2 == 0.0 {
-        0.0
-    } else {
-        (((px - ax) * dx + (py - ay) * dy) / len2).clamp(0.0, 1.0)
-    };
-    let (cx, cy) = (ax + t * dx, ay + t * dy);
-    let (ddx, ddy) = (px - cx, py - cy);
-    (ddx * ddx + ddy * ddy).sqrt() < PEN_TOLERANCE_MM
-}
-
-/// The wire of `sheet` that passes through (`x`, `y`). The test is strict
-/// (a wire directly under the pen): the general `hit_test` has a 1.5 mm
-/// tolerance, so parallel wires on adjacent grid points could each register.
-pub(crate) fn wire_at(
-    sheet: &signex_types::schematic::SchematicSheet,
-    x: f64,
-    y: f64,
-) -> Option<uuid::Uuid> {
-    sheet.wires.iter().find_map(|w| {
-        point_on_segment(x, y, w.start.x, w.start.y, w.end.x, w.end.y).then_some(w.uuid)
-    })
-}
+use crate::app::core::schematic::wire_point::{PEN_TOLERANCE_MM, point_on_segment};
+use crate::app::state::commands::net_colors::net_elements_in;
 
 #[cfg(test)]
 thread_local! {
@@ -50,7 +20,7 @@ fn point_cell(v: f64) -> i64 {
     (v / POINT_CELL_MM).floor() as i64
 }
 
-/// [`wire_at`] for each of `points`: the first wire of `sheet`, in sheet
+/// `wire_point::wire_at` for each of `points`: the first wire of `sheet`, in sheet
 /// order, that passes through it. One pass over the wires, each tested
 /// against the points in the grid cells it crosses, instead of a scan of
 /// every wire for every point (#3740).
@@ -107,21 +77,6 @@ pub(crate) fn wires_through(
         }
     }
     found
-}
-
-/// The wires and junctions of the net whose wire passes through (`x`, `y`)
-/// on `sheet`; empty when no wire is there. Net membership comes from the
-/// connectivity core (`signex_net::flood_net_elements`), the one build_netlist
-/// and ERC read.
-pub(crate) fn net_elements_in(
-    sheet: &signex_types::schematic::SchematicSheet,
-    x: f64,
-    y: f64,
-) -> Vec<uuid::Uuid> {
-    wire_at(sheet, x, y)
-        .and_then(|wire| signex_net::flood_net_elements(sheet, wire))
-        .map(|f| f.wires.into_iter().chain(f.junctions).collect())
-        .unwrap_or_default()
 }
 
 impl Signex {

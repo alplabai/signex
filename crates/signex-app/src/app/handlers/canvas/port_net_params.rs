@@ -7,6 +7,8 @@
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind};
 
 use super::super::super::*;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit;
 use crate::app::sheet_hierarchy::SheetNodeKind;
 use crate::panels::{PortNetParams, PortNetParamsMsg, net_of_object, orphan_parameters};
 
@@ -223,17 +225,17 @@ fn keep_left_name_draft(app: &mut Signex, old: &PortNetParams) -> bool {
     if !held {
         return false;
     }
-    // Not through the selection refresh: this runs inside it. The
-    // gateway logs a refusal itself.
-    app.apply_engine_command_reporting(
-        signex_engine::Command::UpdateNetParameter {
+    // Not through the selection refresh: this runs inside it. The run
+    // logs a refusal itself.
+    row_edit(
+        app,
+        RunShown::ONE_EDIT_PROPERTIES_KEPT,
+        vec![signex_engine::Command::UpdateNetParameter {
             net: old.net.clone(),
             name: stored.clone(),
             new_name: Some(text.clone()),
             value: None,
-        },
-        true,
-        false,
+        }],
     );
     true
 }
@@ -347,14 +349,14 @@ fn port_net_params_event(app: &mut Signex, event: &PortNetParamsMsg) {
             }
         }
         PortNetParamsMsg::ParameterRemoveClicked { net, name } => {
-            // The gateway logs a refusal itself.
-            app.apply_engine_command_reporting(
-                signex_engine::Command::RemoveNetParameter {
+            // The run logs a refusal itself.
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::RemoveNetParameter {
                     net: net.clone(),
                     name: name.clone(),
-                },
-                true,
-                true,
+                }],
             );
         }
         PortNetParamsMsg::GoToDirectiveClicked(id) => {
@@ -399,15 +401,15 @@ fn add_net_parameter(app: &mut Signex) {
         crate::diagnostics::log_info(line.into_string());
         return;
     }
-    // The gateway logs a refusal itself.
-    app.apply_engine_command_reporting(
-        signex_engine::Command::AddNetParameter {
+    // The run logs a refusal itself.
+    row_edit(
+        app,
+        RunShown::ONE_EDIT,
+        vec![signex_engine::Command::AddNetParameter {
             net,
             name: free_parameter_name(&taken),
             value: String::new(),
-        },
-        true,
-        true,
+        }],
     );
 }
 
@@ -426,16 +428,16 @@ fn update_net_parameter(
     else {
         return;
     };
-    // The gateway logs a refusal itself.
-    app.apply_engine_command_reporting(
-        signex_engine::Command::UpdateNetParameter {
+    // The run logs a refusal itself.
+    row_edit(
+        app,
+        RunShown::ONE_EDIT,
+        vec![signex_engine::Command::UpdateNetParameter {
             net,
             name: name.to_string(),
             new_name,
             value,
-        },
-        true,
-        true,
+        }],
     );
 }
 
@@ -453,7 +455,7 @@ fn add_net_parameters_directive(app: &mut Signex, owner: uuid::Uuid) {
         return;
     };
     // The point is on a wire of the net, so the Net Parameters tool's
-    // click places the flag there (its gateway logs a refusal itself).
+    // click places the flag there (its run logs a refusal itself).
     app.net_parameters_click(at);
 }
 

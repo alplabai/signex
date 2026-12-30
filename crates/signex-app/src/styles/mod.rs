@@ -20,6 +20,7 @@ mod dialog_shell;
 pub mod disabled;
 mod graphite;
 pub mod metrics;
+pub(crate) mod pass_through;
 mod pixel_snap;
 pub mod radii;
 pub mod scrollbar;

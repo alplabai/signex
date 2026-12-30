@@ -21,6 +21,7 @@
 //! * the **Distributor APIs settings** panel
 //!   (`settings/distributor_apis.rs`).
 
+pub mod access;
 pub mod alternate_reads;
 pub mod alternate_supply_words;
 pub mod bom_prices;
@@ -46,7 +47,6 @@ pub mod external_poll;
 #[cfg(test)]
 mod headless_trust_tests;
 pub mod held_back;
-pub mod http_transport;
 pub mod import_dialog;
 pub(crate) mod lock_glyph;
 pub mod loose_symbols;
@@ -92,6 +92,7 @@ pub mod shared_resolver;
 pub mod state;
 pub mod stock_copy;
 pub mod symbol_delete;
+pub(crate) mod symbol_pictures;
 #[cfg(test)]
 pub(crate) mod test_adapters;
 pub(crate) mod unit_choice;

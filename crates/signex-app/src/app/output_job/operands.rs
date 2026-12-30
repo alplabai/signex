@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_i18n::{Translatable, ids};
-use signex_types::output_job::{MAX_PNG_DPI, MIN_PNG_DPI, OUTPUT_JOB_EXTENSION, RunTrigger};
+use signex_types::output_job::{OUTPUT_JOB_EXTENSION, RunTrigger};
 
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
-use crate::app::notebook_project::protected_target;
+use crate::app::state::commands::job_edits::parse_dpi;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -67,20 +67,6 @@ pub(super) fn check_job_file(path: &Path) -> Result<(), String> {
     }
 }
 
-/// `dpi` as written: whole dots per inch within the range a PNG takes.
-pub(super) fn parse_dpi(text: Option<&str>) -> Result<u32, String> {
-    let Some(text) = text else {
-        return Ok(signex_types::output_job::DEFAULT_PNG_DPI);
-    };
-    text.trim()
-        .parse::<u32>()
-        .ok()
-        .filter(|dpi| (MIN_PNG_DPI..=MAX_PNG_DPI).contains(dpi))
-        .ok_or_else(|| {
-            format!("`dpi` is a whole number from {MIN_PNG_DPI} to {MAX_PNG_DPI}, not `{text}`")
-        })
-}
-
 /// `run_output_job path=<job> [name=<output>] [profile=<profile>]
 /// [selected=<bool>]`: checked now, answered once the job file is read and
 /// its run has ended ([`CommandOutcome::Deferred`]). A profile's Validate
@@ -121,7 +107,8 @@ pub(crate) fn run_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// of the sheet's project (or the open loose sheets) as PNG files in the
 /// folder, drawn and written off the UI thread, then answered with the
 /// files ([`CommandOutcome::Deferred`]). A folder no export writes into
-/// ([`protected_target`]) is refused before anything is made.
+/// ([`Signex::refuse_command_export_folder`]) is refused before anything is
+/// made.
 pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
     let refused = |reason: String| (png_refusal(reason), Task::none());
     let source = match app.named_png_sheet(args) {
@@ -131,7 +118,7 @@ pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(folder) = path_operand(args) else {
         return refused("needs the operand `path`".to_string());
     };
-    if let Err(reason) = protected_target(&folder) {
+    if let Err(reason) = app.refuse_command_export_folder(&folder) {
         return (CommandOutcome::Disabled { reason }, Task::none());
     }
     let dpi = match parse_dpi(text_operand(args, "dpi")) {

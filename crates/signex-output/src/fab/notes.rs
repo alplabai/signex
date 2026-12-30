@@ -7,6 +7,7 @@ use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_sketch::PocketFault;
+use signex_types::pcb_text_face::GlyphMiss;
 use signex_types::sketch::attr::PocketSide;
 use uuid::Uuid;
 
@@ -70,11 +71,40 @@ pub enum FabNote {
         /// The stock land's name.
         land: &'static str,
     },
+    /// A board drawing, string or footprint drawing on a layer name this
+    /// build does not know (#4216): no image takes it, so the files leave
+    /// it out.
+    UnknownLayer { item: super::UnknownLayerItem },
+    /// A board string in a TrueType family that drew no glyphs (#4383): it
+    /// is written in the board's stroke font, as the canvas shows it.
+    /// `miss` says why, so the note gives the fix.
+    TextInStrokeFont {
+        id: Uuid,
+        family: String,
+        miss: GlyphMiss,
+    },
+}
+
+/// A [`FabNote::TextInStrokeFont`] for each board string of `board` the
+/// glyph pass left without glyphs, with why, in board order. A string the
+/// pass has not reached yet (its budget carried it over) gives no note.
+pub fn stroke_font_text_notes(board: &PcbBoard) -> Vec<FabNote> {
+    (board.texts.iter())
+        .filter_map(|text| {
+            let miss = text.glyph_miss()?;
+            Some(FabNote::TextInStrokeFont {
+                id: text.uuid,
+                family: text.face.family()?.to_owned(),
+                miss: miss.clone(),
+            })
+        })
+        .collect()
 }
 
 /// A [`FabNote::StaleStockLand`] for each footprint of `board` that still
-/// has an old mirrored stock land, in board order.
-pub(crate) fn stale_stock_land_notes(board: &PcbBoard) -> Vec<FabNote> {
+/// has an old mirrored stock land, in board order. The glTF export says the
+/// same notes (#4272).
+pub fn stale_stock_land_notes(board: &PcbBoard) -> Vec<FabNote> {
     (signex_drc::stale_stock_lands(board).into_iter())
         .map(|stale| FabNote::StaleStockLand {
             designator: stale.designator,
@@ -220,7 +250,9 @@ impl FabNote {
             | FabNote::FootprintCopperSkipped { .. }
             | FabNote::PocketSkipped { .. }
             | FabNote::PocketImageNotListed { .. }
-            | FabNote::StaleStockLand { .. } => 1,
+            | FabNote::StaleStockLand { .. }
+            | FabNote::UnknownLayer { .. }
+            | FabNote::TextInStrokeFont { .. } => 1,
         }
     }
 }

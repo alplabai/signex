@@ -372,6 +372,7 @@ fn scene_texts() -> Vec<TextItem> {
         family: None,
         h_align: TextHAlign::Left,
         v_align: TextVAlign::Top,
+        overbars: Vec::new(),
     })
     .collect()
 }

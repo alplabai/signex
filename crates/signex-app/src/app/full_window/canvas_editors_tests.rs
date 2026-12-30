@@ -46,6 +46,10 @@ fn app_with_a_note(dir: &Path, locked: bool) -> Signex {
         locked,
         format: TextNoteFormat::Typst,
         rich: RichNoteLayout::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     };
     let sheet = SchematicSheet {
         paper_size: "A4".into(),

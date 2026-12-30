@@ -236,6 +236,10 @@ pub struct InteractionState {
     /// `None` for the main window. Stamps what the action opens (a Components
     /// drag) and keeps the app-wide refreshes on the main window.
     pub acting_window: Option<iced::window::Id>,
+    /// The project the main window shows, set by `run_in_window` while
+    /// `acting_window` is set (the main window's sheet is out of
+    /// `active_path` then); read only while it is set.
+    pub main_window_project: Option<crate::app::state::ProjectId>,
     /// The window the pointer was last seen in during a pointer drag; `None`
     /// until one reports it. `last_mouse_pos` is in that window's coordinates.
     pub pointer_window: Option<iced::window::Id>,

@@ -63,6 +63,7 @@ pub fn run_all_with_config(ctx: &ErcContext, config: &ErcConfig) -> Vec<Diagnost
     rules::repeat_entry_needs_bus(ctx, &mut out);
     rules::harness_entry_mismatch(ctx, &config.harness_definitions, &mut out);
     rules::harness_type_conflict(ctx, &mut out);
+    rules::harness_port_unjoined(ctx, &mut out);
     crate::images::image_file_missing(ctx, &config.missing_images, &mut out);
     crate::timing::timing_lanes(ctx, &config.project_net_names, &mut out);
     rules::net_class_conflict(ctx, &mut out);

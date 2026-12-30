@@ -1,7 +1,8 @@
 //! Library import (#3113, #3114): start a converter run on a worker, then
 //! mount what it wrote. The Import Library dialog calls
-//! [`Signex::start_library_import`]; the process, git and the global list
-//! write all happen in `crate::library_import`, off the update thread.
+//! [`Signex::start_library_import`]; the run is admitted here, and the
+//! converter's port, git and the global list write are reached from
+//! `crate::library_import`, off the update thread.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,6 +11,7 @@ use iced::futures::SinkExt as _;
 use signex_i18n::{Translatable, ids};
 
 use super::*;
+use crate::app::converter_port::converter_access;
 use crate::app::state::ErrorNotice;
 use crate::ignore::IgnoreResult as _;
 use crate::library::import_dialog::result::{Mounted, RequiredLibrary};
@@ -109,8 +111,9 @@ impl Signex {
     }
 
     /// Quitting: the worker and its converter would outlive the window, so
-    /// the run is told to stop and the converter's process group is killed
-    /// now. Synchronous: it only sends signals.
+    /// the run is told to stop. Its converter and what that started are
+    /// killed at the next poll, which
+    /// [`Self::wait_for_library_import_then`] waits for.
     pub(crate) fn stop_library_import_at_quit(&mut self) {
         stop_library_import_at_quit(self)
     }
@@ -292,10 +295,10 @@ fn run_library_import(app: &mut Signex, job: ImportJob, target: MountTarget) -> 
         mode: job.request.mode,
         target: target.clone(),
         cancel: cancel.clone(),
-        group: job.group.clone(),
         stage: job.stage.clone(),
         progress: None,
     });
+    let converter = (job.converter_folder()).map(|folder| converter_access(app, &folder));
     log::info!(
         "Library import: {} into {}",
         job.converter,
@@ -305,7 +308,7 @@ fn run_library_import(app: &mut Signex, job: ImportJob, target: MountTarget) -> 
         let mut progress = out.clone();
         let failed_target = target.clone();
         let worker = crate::io_ports::worker::run_job(move || {
-            let result = job.run(&cancel, &mut |event| {
+            let result = job.run(converter, &cancel, &mut |event| {
                 progress
                     .try_send(import_message(LibraryImportMsg::ProgressReported(
                         event.clone(),
@@ -481,7 +484,6 @@ fn stop_library_import_at_quit(app: &mut Signex) {
     if let Some(run) = &app.library.import.running {
         log::info!("Library import: stopped by quit ({})", run.output.display());
         run.cancel.store(true, Ordering::Relaxed);
-        run.group.kill();
     }
 }
 
@@ -570,10 +572,8 @@ fn mount_imported_library(
     app.log_import_result(outcome, &file, shown);
     tasks.push(
         match app.library.request_mount(&file, MountIntent::Silent) {
-            MountRequest::Spawn => spawn_pending_mounts(vec![file]),
-            MountRequest::AlreadyMounted => {
-                refresh_task(&mut app.library, &file, RefreshFollowUp::Nothing)
-            }
+            MountRequest::Spawn => spawn_pending_mounts(app, vec![file]),
+            MountRequest::AlreadyMounted => refresh_task(app, &file, RefreshFollowUp::Nothing),
             MountRequest::InFlight => Task::none(),
         },
     );

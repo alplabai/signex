@@ -5,7 +5,7 @@
 use signex_i18n::RenderTranslatable;
 use uuid::Uuid;
 
-use super::copper_tests::{app_with_board, id, live, run_operands};
+use super::copper_tests::{app_with, app_with_board, board, id, live, run_operands};
 use crate::app::command::CommandOutcome;
 
 /// `command` with `ids` refused for `unknown`, the board left as it was.
@@ -32,6 +32,32 @@ fn gloss_with_an_unknown_id_is_refused_whole() {
     // Before #2326 the two routes were glossed and the third id skipped.
     let unknown = id(9999);
     refused_for("gloss_selected_routes", &[id(30), id(31), unknown], unknown);
+}
+
+/// Gloss names an id it does not know before it says the clearance rule
+/// cannot be read, and changes nothing either way.
+#[test]
+fn gloss_on_an_unreadable_clearance_names_an_unknown_id_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut board = board();
+    board.setup.as_mut().expect("a setup").clearance = 1e30;
+    let (mut app, path) = app_with(dir.path(), board);
+    let before = live(&app, &path);
+    let known = format!("ids={},{}", id(30), id(31));
+    let unknown = format!("ids={},{}", id(30), id(9999));
+    let id_9999 = id(9999).to_string();
+    for (ids, expected) in [
+        (&unknown, id_9999.as_str()),
+        (&known, "the clearance rule cannot be read: "),
+    ] {
+        let outcome = run_operands(&mut app, &path, "gloss_selected_routes", &[ids]);
+        let CommandOutcome::Disabled { reason } = &outcome else {
+            panic!("{ids}: {outcome:?}");
+        };
+        let reason = reason.render_en_us();
+        assert!(reason.contains(expected), "{ids}: {reason}");
+    }
+    assert_eq!(live(&app, &path), before);
 }
 
 #[test]

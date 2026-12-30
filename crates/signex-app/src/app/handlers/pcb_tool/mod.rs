@@ -111,6 +111,8 @@ mod pour_shape_tests;
 #[cfg(test)]
 mod pour_tests;
 #[cfg(test)]
+mod route_end_via_tests;
+#[cfg(test)]
 mod route_gloss_tests;
 #[cfg(test)]
 mod route_options_tests;

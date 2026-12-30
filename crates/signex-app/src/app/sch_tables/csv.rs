@@ -97,15 +97,9 @@ fn csv_export_picked(
 ) -> Task<Message> {
     let file = app.admit_picked_file(&path);
     let path = path.into_path();
-    Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || file.write(text.as_bytes())),
-        move |written| {
-            Message::from(TablesMsg::CsvExported {
-                path,
-                result: written.and_then(std::convert::identity),
-            })
-        },
-    )
+    Task::perform(file.write(text.into_bytes()), move |result| {
+        Message::from(TablesMsg::CsvExported { path, result })
+    })
 }
 
 impl Signex {

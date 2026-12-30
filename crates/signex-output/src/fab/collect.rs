@@ -17,7 +17,7 @@ use signex_types::pcb_pad_mask::MaskKind;
 use super::draw::{Drawing, Drawn, Pen, draw};
 use super::end_caps::capped_marks;
 use super::frame::{FabFrame, fab_angle_udeg, is_quarter_turn, swaps_axes};
-use super::layers::{CopperStack, FabLayer, Face};
+use super::layers::{CopperStack, FabLayer};
 use super::marks::{ApertureShape, Attributes, Function, Mark, PadKey, Step, doubled_area};
 use super::net_names::NetNames;
 use super::notes::{DrawnCopperItem, Tally};
@@ -69,8 +69,8 @@ pub(crate) fn collect(
     tracks(&mut images, board, &names, frame, tally);
     arcs(&mut images, board, &names, frame, tally);
     vias(&mut images, board, &names, stack, frame, tally);
-    board_graphics(&mut images, board, frame, tally);
-    super::text::texts(&mut images, (board, &names), frame, tally);
+    board_graphics(&mut images, board, stack, frame, tally);
+    super::text::texts(&mut images, (board, &names), stack, frame, tally);
     extra_strokes(&mut images, extras, frame, tally);
     profile(&mut images, board, frame, tally);
     super::pockets::pockets(&mut images, board, frame, tally);
@@ -120,7 +120,10 @@ pub(crate) fn used_copper(board: &PcbBoard, extras: &FabExtras) -> Vec<CopperLay
         .map(|f| f.layer)
         .chain(extras.strokes.iter().map(|s| s.layer))
         .filter_map(PcbLayer::copper);
-    named.chain(extra).collect()
+    named
+        .chain(extra)
+        .chain(super::layers::uncomputed_copper(board, extras))
+        .collect()
 }
 
 pub(super) fn push(images: &mut Images, layer: FabLayer, mark: Mark) {
@@ -249,7 +252,7 @@ fn footprint_marks(
                 match copper.iter().find(|drawing| drawing.index == at) {
                     Some(drawing) => names.get(drawing.net),
                     None => {
-                        tally.skip_footprint_copper((footprint, at), (on, &board.copper_order()));
+                        tally.skip_footprint_copper((footprint, at), (on, stack.order()));
                         continue;
                     }
                 }
@@ -336,31 +339,26 @@ fn pad_copper(footprint: &Footprint, pad: &Pad) -> u32 {
     reach & !pad_removed_layers(footprint, pad)
 }
 
-/// The mask openings and paste of a pad: the mask and paste layers it
-/// lists, or, when it lists none, its type's default (a surface pad opens
-/// the mask and takes paste on its footprint's side, a connector pad only
-/// opens the mask, a hole opens the mask on both faces).
-pub(crate) fn pad_openings(footprint: &Footprint, pad: &Pad) -> Vec<FabLayer> {
-    let listed: Vec<FabLayer> = pad
-        .layers
-        .iter()
-        .filter_map(|t| FabLayer::of_token(t))
-        .filter(|l| matches!(l, FabLayer::Mask(_) | FabLayer::Paste(_)))
-        .collect();
-    if !listed.is_empty() {
-        return listed;
-    }
-    let side = match Side::of_layer(&footprint.layer) {
-        Side::Top => Face::Top,
-        Side::Bottom => Face::Bottom,
-    };
-    match pad.pad_type {
-        PadType::Smd => vec![FabLayer::Mask(side), FabLayer::Paste(side)],
-        PadType::Connect => vec![FabLayer::Mask(side)],
-        PadType::Thru | PadType::NpThru => {
-            vec![FabLayer::Mask(Face::Top), FabLayer::Mask(Face::Bottom)]
-        }
-    }
+/// The mask and paste openings `pad` makes, each on its image with the
+/// outer copper whose size it flashes at: the one sweep Run DRC reads too
+/// (`signex_drc::grown_openings`, #4335), so a custom pad whose outline
+/// shrinks apart opens each piece (#3228, #4311) and a face its expansion
+/// closes has none. The images draw these, and the test netlist marks a
+/// pad uncovered on a face only when one is there (#4298).
+pub(crate) fn pad_mask_openings(
+    board: &PcbBoard,
+    footprint: &Footprint,
+    pad: &Pad,
+) -> Vec<(FabLayer, CopperLayer, Pad)> {
+    (signex_drc::grown_openings(board, footprint, pad).into_iter())
+        .map(|grown| {
+            let layer = match grown.kind {
+                MaskKind::Solder => FabLayer::Mask(grown.side.into()),
+                MaskKind::Paste => FabLayer::Paste(grown.side.into()),
+            };
+            (layer, grown.copper, grown.opening)
+        })
+        .collect()
 }
 
 /// A pad's aperture at `size` (its size on the layer flashed, #2401) and
@@ -412,15 +410,6 @@ pub(crate) fn pad_aperture(
     Ok((shape, at))
 }
 
-/// The outer copper layer under a mask or paste opening: the one whose pad
-/// size the opening follows.
-fn face_copper(layer: FabLayer) -> CopperLayer {
-    match layer {
-        FabLayer::Mask(Face::Bottom) | FabLayer::Paste(Face::Bottom) => CopperLayer::Bottom,
-        _ => CopperLayer::Top,
-    }
-}
-
 /// A round-rect pad's corner radius in nm, as `pcb_geom::pad_shape` reads it.
 fn round_radius(pad: &Pad, w: i64, h: i64) -> i64 {
     let short = w.min(h);
@@ -437,7 +426,8 @@ fn pad_marks(
     stack: &CopperStack,
     frame: FabFrame,
 ) -> Result<(), GeomError> {
-    // Every size first, so a pad the geometry refuses is skipped whole.
+    // Copper the geometry refuses is skipped whole; an opening that cannot
+    // be built never takes the copper (#4328: `unbuildable_openings` refuses it).
     let flashes = copper_layers(stack, pad_copper(footprint, pad))
         .map(|copper| {
             Ok((
@@ -447,20 +437,14 @@ fn pad_marks(
         })
         .collect::<Result<Vec<_>, GeomError>>()?;
     // Each opening is the copper grown by the pad's resolved expansion
-    // (#3228); one shrunk to nothing opens nothing.
-    let openings = pad_openings(footprint, pad)
+    // (#3228, #4311); one shrunk to nothing opens nothing.
+    let openings = pad_mask_openings(board, footprint, pad)
         .into_iter()
-        .filter_map(|layer| {
-            let kind = match layer {
-                FabLayer::Paste(_) => MaskKind::Paste,
-                _ => MaskKind::Solder,
-            };
-            let copper = pad.size_on(face_copper(layer));
-            let size = board.pad_mask_value(pad, kind).opening(copper);
-            (size.x > 0.0 && size.y > 0.0).then_some((layer, size))
+        .map(|(layer, copper, opening)| {
+            let size = opening.size_on(copper);
+            Ok((layer, pad_aperture(frame, footprint, &opening, size)?))
         })
-        .map(|(layer, size)| Ok((layer, pad_aperture(frame, footprint, pad, size)?)))
-        .collect::<Result<Vec<_>, GeomError>>()?;
+        .collect::<Result<Vec<_>, GeomError>>();
     let function = pad_function(pad);
     let pin = (!footprint.reference.is_empty())
         .then(|| (footprint.reference.clone(), pad.number.clone()));
@@ -482,7 +466,7 @@ fn pad_marks(
             },
         );
     }
-    for (layer, (shape, at)) in openings {
+    for (layer, (shape, at)) in openings? {
         push(
             images,
             layer,
@@ -644,7 +628,13 @@ fn via_flash(via: &Via, copper: CopperLayer, frame: FabFrame) -> Result<(PointNm
     Ok((at, mm_to_nm(via.diameter_on(copper), "via.diameter")?.abs()))
 }
 
-fn board_graphics(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Tally) {
+fn board_graphics(
+    images: &mut Images,
+    board: &PcbBoard,
+    stack: &CopperStack,
+    frame: FabFrame,
+    tally: &mut Tally,
+) {
     let board_to_fab = |p: Point| frame.of_mm(p, "graphic");
     for graphic in &board.graphics {
         let Some(layer) = FabLayer::of_token(&graphic.layer) else {
@@ -659,7 +649,7 @@ fn board_graphics(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally:
                 id: graphic.uuid,
                 kind: graphic.kind(),
             };
-            tally.skip_drawn_copper(item, (copper, &board.copper_order()), fault);
+            tally.skip_drawn_copper(item, (copper, stack.order()), fault);
             continue;
         }
         let pen = Pen {

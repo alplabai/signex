@@ -34,6 +34,7 @@ mkdir -p "$MACOS" "$RESOURCES"
 # Binary goes into MacOS/, named exactly what Info.plist CFBundleExecutable says.
 cp "$BINARY_PATH" "$MACOS/$PRODUCT_BIN"
 chmod +x "$MACOS/$PRODUCT_BIN"
+copy_textconv "$MACOS"
 
 # Info.plist with version and product substituted. Apple specifies both
 # CFBundleShortVersionString and CFBundleVersion as period-separated integers,
@@ -110,6 +111,9 @@ if [[ -n "$SIGN_IDENTITY" ]]; then
     fi
     if [[ -n "${MACOS_ENTITLEMENTS:-}" ]]; then
         CODESIGN_ARGS+=(--entitlements "$MACOS_ENTITLEMENTS")
+    fi
+    if [[ -n "$TEXTCONV_PATH" ]]; then
+        codesign_retry "${CODESIGN_ARGS[@]}" "$MACOS/signex-textconv"
     fi
     codesign_retry "${CODESIGN_ARGS[@]}" "$MACOS/$PRODUCT_BIN"
     codesign_retry "${CODESIGN_ARGS[@]}" "$APP_BUNDLE"

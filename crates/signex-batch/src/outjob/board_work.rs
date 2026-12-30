@@ -8,9 +8,11 @@
 //! with a panel is written whole. The STEP model and the assembly PDF are not
 //! here; `plan::refuse_unsupported` refuses them.
 
+use signex_drc::EdgeGaps;
 use signex_i18n::I18n;
 use signex_output::fab::{
-    BuildRequest, FabMessage, build_files, kinds_of, note_message, variant_refusal,
+    BuildRequest, FabMessage, GaplessPours, build_files, kinds_of, note_message, pour_edge_gaps,
+    variant_refusal,
 };
 use signex_types::designator::DesignatorStandard;
 use signex_types::output_job::{GerberSettings, OutputKind, PlannedOutput};
@@ -34,6 +36,13 @@ pub(super) struct BoardWork {
     whole_panel: bool,
     designator_standard: Option<DesignatorStandard>,
     gerber: GerberSettings,
+    /// The board-edge clearance each pour keeps (#4299): that of the rules
+    /// Validate's DRC applies.
+    edge_gaps: EdgeGaps,
+    /// The line that says the pours keep less gap than the rule text asks:
+    /// the rules do not compile, so the pours are written with none, or
+    /// apply only in part (#4389). Said with the output's warnings.
+    gaps_refused: Option<String>,
 }
 
 /// Whether the run needs the project's board: a board output, or a BOM,
@@ -68,9 +77,13 @@ pub(super) fn load(
         return Ok(None);
     }
     match load_board(files, project) {
-        Ok(loaded) => {
+        Ok(mut loaded) => {
             if let Some(note) = loaded.as_ref().and_then(|board| board.note.as_ref()) {
                 notes.push(format!("signex-batch: {note}"));
+            }
+            // Its strings in a project font get their glyphs first (#4383).
+            if let Some(loaded) = loaded.as_mut() {
+                crate::fonts::fill_board_glyphs(files, project, &mut loaded.board, notes);
             }
             Ok(loaded)
         }
@@ -99,6 +112,14 @@ pub(super) fn plan(
             output.name, project.data.name
         )
     })?;
+    // Rules that do not compile fail Validate's DRC, so no file is made
+    // when it runs; without it the files say they keep no gap.
+    let compiled = super::validate::drc_rules(project, &loaded.board);
+    let (edge_gaps, gaps_refused) = pour_edge_gaps(
+        &loaded.board,
+        compiled.as_ref().map_err(String::as_str),
+        GaplessPours::Written,
+    );
     Ok(BoardWork {
         output: output.name.clone(),
         name: output.file.clone(),
@@ -107,6 +128,8 @@ pub(super) fn plan(
         kinds: kinds_of(output.kind, output.odb_folder),
         designator_standard: project.data.designator_standard(),
         gerber: output.gerber.clone(),
+        edge_gaps,
+        gaps_refused,
     })
 }
 
@@ -121,6 +144,8 @@ pub(super) fn make(work: BoardWork) -> Result<(Vec<Made>, Vec<String>), String> 
         whole_panel,
         designator_standard,
         gerber,
+        edge_gaps,
+        gaps_refused,
     } = work;
     let request = BuildRequest {
         kinds: &kinds,
@@ -128,14 +153,18 @@ pub(super) fn make(work: BoardWork) -> Result<(Vec<Made>, Vec<String>), String> 
         whole_panel,
         designator_standard,
         gerber: &gerber,
+        edge_gaps: &edge_gaps,
     };
     let built = build_files(board, &request)
         .map_err(|problem| format!("{output}: {}", said(&problem.message())))?;
-    let warnings = built
+    let mut warnings: Vec<String> = built
         .notes
         .iter()
         .map(|note| format!("{output}: {}", said(&note_message(note))))
         .collect();
+    if let Some(line) = gaps_refused {
+        warnings.push(format!("{output}: {line}"));
+    }
     let made = built
         .files
         .into_iter()

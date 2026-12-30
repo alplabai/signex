@@ -1,5 +1,6 @@
 //! Paste Array (#1264): the dialog's handler and the one-undo-step commit.
 
+use crate::app::command::{Planned, RunShown, run_click};
 use crate::app::engine_ids::app_ids;
 use iced::Task;
 use signex_engine::Command;
@@ -40,7 +41,7 @@ impl Signex {
             dx_mm,
             0.0,
             self.ui_state.increment_step,
-            self.ui_state.paste_designators,
+            self.document_state.settings.paste_designators,
             copied.payload.item_count(),
             self.document_state.active_path.clone(),
         );
@@ -181,7 +182,14 @@ impl Signex {
                 return;
             }
         };
-        if self.apply_engine_commands(commands, true, true) {
+        let planned = Planned {
+            commands,
+            kept: (),
+            step: None,
+        };
+        if run_click(self, RunShown::COMMAND, planned).is_ok_and(|landed| landed.changed) {
+            // A part from another project brings its picture (#4367).
+            self.note_pasted_pictures(payload.fragment(), &target);
             self.ui_state.paste_array = None;
             crate::diagnostics::log_info(format!(
                 "Paste Array: placed {} copies as one undo step.",

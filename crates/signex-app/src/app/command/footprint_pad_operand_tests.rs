@@ -316,6 +316,54 @@ fn what_cannot_be_done_is_refused_with_nothing_moved() {
     assert!(!editor(&app, &path).is_dirty());
 }
 
+#[test]
+fn a_zero_offset_answers_unchanged_and_makes_no_step() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with_footprint(dir.path(), &PADS);
+    let doc = document(&path);
+    let answered = answer(headless(
+        &mut app,
+        "footprint_move_pads",
+        &[doc.as_str(), "pad_numbers=3,1", "by=0,0"],
+    ));
+    assert_eq!(answered["changed"], false);
+    assert_eq!(answered["pads"][0]["number"], "3", "in the order named");
+    assert_eq!(answered["pads"][1]["number"], "1");
+    assert!(answered.get("skipped").is_none(), "{answered}");
+    assert_eq!(editor(&app, &path).draft.history.undo_len(), 0);
+    assert!(!editor(&app, &path).is_dirty());
+}
+
+#[test]
+fn another_kind_of_document_is_refused_by_name() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _footprint) = app_with_footprint(dir.path(), &PADS);
+    let path = dir.path().join("r.snxsym");
+    let file = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("R"));
+    app.document_state.symbol_editors.insert(
+        path.clone(),
+        crate::app::SymbolDocument::new(path.clone(), file),
+    );
+    app.document_state.tabs.push(crate::app::TabInfo {
+        title: "r".into(),
+        path: path.clone(),
+        project_id: None,
+        kind: crate::app::TabKind::SymbolEditor(path.clone()),
+    });
+    let doc = document(&path);
+    for (id, edit) in [
+        ("footprint_move_pads", "by=1,1"),
+        ("footprint_align_pads", "horizontal=left"),
+    ] {
+        let args = [doc.as_str(), "pad_numbers=1", edit];
+        let reason = refusal(operands(&mut app, id, &args));
+        assert!(
+            reason.contains("the command acts on a footprint, and"),
+            "{id}: {reason}"
+        );
+    }
+}
+
 /// Without operands a headless run is told the operand it lacks; the palette
 /// is told to use the dialogs.
 #[test]

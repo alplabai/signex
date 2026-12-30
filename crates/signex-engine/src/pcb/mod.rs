@@ -51,6 +51,7 @@ pub mod item_move;
 mod items;
 pub mod length_match;
 pub mod lock;
+pub mod mechanical_pairs;
 mod options;
 pub mod pad_swap;
 mod panel;
@@ -82,11 +83,15 @@ mod board_sketch_tests;
 #[cfg(test)]
 mod content_tests;
 #[cfg(test)]
+mod drawn_glyphs_tests;
+#[cfg(test)]
 mod engine_tests;
 #[cfg(test)]
 mod footprint_cutouts_tests;
 #[cfg(test)]
 mod grid_tests;
+#[cfg(test)]
+mod mechanical_pair_flip_tests;
 #[cfg(test)]
 mod pad_shape_tests;
 #[cfg(test)]

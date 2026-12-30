@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use futures::executor::block_on;
 use iced::futures::channel::mpsc;
 use signex_renderer::board3d::{BuildStage, BuildWatch};
 use signex_types::pcb::PcbBoard;
@@ -11,9 +12,8 @@ use uuid::Uuid;
 
 use super::stop::FabStepWatch;
 use super::update::{stopped_or, watched_job};
-use super::write::run_generate;
+use super::write::{GenerateInto, run_generate};
 use super::{FabOutputKinds, FabOutputsMsg, FabOutputsState, FabProblem, StopFlag};
-use crate::app::folder_export::FolderTarget;
 use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, PcbMsg, Signex};
@@ -183,7 +183,7 @@ fn the_jobs_step_model_reports_its_progress_through_the_watch() {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("fab");
     let (job, mut receiver) = watched(dir.path(), &folder, &StopFlag::default());
-    run_generate(job, FolderTarget::outside_projects(&folder)).expect("written");
+    block_on(run_generate(job, GenerateInto::outside_projects(&folder))).expect("written");
     let mut percents = Vec::new();
     while let Ok(message) = receiver.try_recv() {
         if let Message::Pcb(PcbMsg::FabOutputs(FabOutputsMsg::Progressed {
@@ -208,8 +208,8 @@ fn the_kernel_stops_the_model_and_the_dialog_reports_it_stopped() {
     let (mut job, _receiver) = watched(dir.path(), &folder, &stop);
     job.stop = None;
     stop.set();
-    let problem =
-        run_generate(job, FolderTarget::outside_projects(&folder)).expect_err("the kernel stopped");
+    let ran = block_on(run_generate(job, GenerateInto::outside_projects(&folder)));
+    let problem = ran.expect_err("the kernel stopped");
     assert!(
         matches!(problem, FabProblem::StepRefused(_)),
         "the kernel's stop: {problem:?}"

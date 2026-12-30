@@ -12,6 +12,9 @@ i_overlay = { version = "9.1", default-features = false }
 rstar = "0.12"
 serde.workspace = true
 signex-types.workspace = true
+# Glyph outlines of a board string's TrueType face (#4383), from bytes the
+# caller passes in; no file is read here.
+ttf-parser = { workspace = true }
 uuid.workspace = true
 
 [lints]

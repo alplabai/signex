@@ -1880,7 +1880,8 @@ a sheet cycle), the netlist export stops and lists them with the reason.
 **Cancel**, the default, writes nothing; **Export anyway (incomplete)** writes
 the partial netlist and reports the omitted pages in the Messages panel.
 The ERC report writes the results of the newest ERC run and does not run ERC
-itself: run it first (section 9), or the menu says so and writes nothing. It
+itself: run it first (section 9), or the menu says so and writes nothing. A run
+of another open project does not count for the project in view. It
 lists the rows the ERC panel shows, and when you have edited the sheet since the
 run it says so in the file and in the Messages panel. The
 save dialog is titled **Export ERC Report**, proposes

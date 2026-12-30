@@ -1,8 +1,9 @@
 //! The board output commands from their operands (#2404, #2402, #2488): an
-//! agent or the CLI names the board (`document`) and gets the table as JSON,
-//! or the CLI writes the CSV, PDF or STEP model to `path`. The same builders
-//! and export write path as the dialogs. The CSV and the PDF are answered
-//! once written (#2470), so an agent on the socket may run them.
+//! agent or the CLI names the board (`document`) and the CSV, PDF or STEP
+//! model is written to `path`. The same builders and export write path as the
+//! dialogs. The CSV and the PDF are answered once written (#2470), so an
+//! agent on the socket may run them. The tables as JSON are the core's
+//! (`state/queries/board_reports.rs`).
 
 use std::path::{Path, PathBuf};
 
@@ -17,7 +18,6 @@ use signex_renderer::board3d::StepSchema;
 use super::glb::GlbRun;
 use super::step::StepTarget;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::menu::export::command_file::CommandFile;
 use crate::app::handlers::menu::export::write::{CommandTarget, WriteRule};
 use crate::app::notebook_project::{
@@ -57,25 +57,13 @@ impl Signex {
     /// names none, names another kind, or the board is not open. Length
     /// tuning (#2389) reads its board the same way.
     pub(crate) fn named_output_board(&self, args: &CommandArgs) -> Result<PathBuf, String> {
-        let Some(OperandValue::Document(named)) = args.operand("document") else {
-            return Err("needs the operand `document`".to_string());
-        };
-        let entry = self.resolve_document_target(named)?;
-        if entry.kind != DocumentKind::Pcb {
-            return Err(format!(
-                "{} is a {}, not a board",
-                entry.name,
-                entry.kind.as_str()
-            ));
-        }
-        let path = entry
-            .path
-            .ok_or_else(|| format!("{} has no file", entry.name))?;
-        if self.document_state.pcb_board(&path).is_none() {
-            return Err(format!("{} is not open: open the board first", entry.name));
-        }
-        Ok(path)
+        named_output_board(self, args)
     }
+}
+
+fn named_output_board(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
+    app.document_state
+        .named_output_board(&app.call_context(()), args.operand("document"))
 }
 
 /// [`Signex::named_output_board`], refused with the same reasons as every
@@ -83,36 +71,6 @@ impl Signex {
 pub(crate) fn output_board(app: &Signex, args: &CommandArgs) -> Result<PathBuf, CommandOutcome> {
     app.named_output_board(args)
         .map_err(|reason| refused(reason).0)
-}
-
-/// `board_report_<kind> document=<board>`: the table as JSON.
-fn report_answer(app: &mut Signex, args: &CommandArgs, kind: BoardReportKind) -> Ran {
-    let board = match app.named_output_board(args) {
-        Ok(board) => board,
-        Err(reason) => return refused(reason),
-    };
-    let Some(report) = app.board_report_of(&board, kind) else {
-        return refused("the board is not open");
-    };
-    let mut answer = serde_json::to_value(&report).unwrap_or(Value::Null);
-    answer["document"] = json!(board.display().to_string());
-    (CommandOutcome::Answered(answer), Task::none())
-}
-
-pub(crate) fn board_report_bom(app: &mut Signex, args: &CommandArgs) -> Ran {
-    report_answer(app, args, BoardReportKind::Bom)
-}
-
-pub(crate) fn board_report_netlist(app: &mut Signex, args: &CommandArgs) -> Ran {
-    report_answer(app, args, BoardReportKind::Netlist)
-}
-
-pub(crate) fn board_report_net_length(app: &mut Signex, args: &CommandArgs) -> Ran {
-    report_answer(app, args, BoardReportKind::NetLength)
-}
-
-pub(crate) fn board_report_components(app: &mut Signex, args: &CommandArgs) -> Ran {
-    report_answer(app, args, BoardReportKind::Components)
 }
 
 /// `export_board_report document=<board> kind=<kind> path=<file>
@@ -134,7 +92,7 @@ pub(crate) fn export_board_report(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(found) => found,
         Err(ran) => return ran,
     };
-    let Some(report) = app.board_report_of(&board, kind) else {
+    let Some(report) = app.document_state.board_report_of(&board, kind) else {
         return refused("the board is not open");
     };
     let answer = json!({
@@ -333,7 +291,7 @@ pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
         replace: true,
     };
     let (owed, outcome) = app.owe_export("export_board_step", args, &board, answer);
-    let target = CommandTarget::of(app, owed.waiting(), path.clone(), rule);
+    let target = CommandTarget::of(app, owed.waiting(), path.clone(), rule).kept_while_made();
     let target = StepTarget::Command {
         target: Box::new(target),
         owed: Box::new(owed),
@@ -372,7 +330,7 @@ pub(crate) fn export_board_glb(app: &mut Signex, args: &CommandArgs) -> Ran {
         "vias": include_vias,
     });
     let (owed, outcome) = app.owe_export("export_board_glb", args, &board, answer);
-    let target = CommandTarget::of(app, owed.waiting(), path.clone(), rule);
+    let target = CommandTarget::of(app, owed.waiting(), path.clone(), rule).kept_while_made();
     let run = GlbRun { path, target, owed };
     (outcome, app.build_board_glb(&board, run, include_vias))
 }

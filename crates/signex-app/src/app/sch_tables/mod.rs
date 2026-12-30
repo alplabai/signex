@@ -27,6 +27,8 @@ mod pin_edit_golden_tests;
 #[cfg(test)]
 mod tests;
 
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit;
 use crate::app::{Message, Signex};
 
 impl From<TablesMsg> for Message {
@@ -118,7 +120,7 @@ impl Signex {
     }
 
     /// Apply `edit` to drawing `id` of the open sheet at `sheet` as one undo
-    /// step (through the gateway when it is the sheet in view). `None` when
+    /// step (run by the core when it is the sheet in view). `None` when
     /// the sheet is not open or holds no such drawing; `Some(false)` when
     /// the edit does not apply or changes nothing.
     pub(crate) fn apply_annotation_edit_on(
@@ -134,7 +136,7 @@ impl Signex {
         };
         let command = signex_engine::Command::UpdateSchDrawing { drawing: next };
         if self.document_state.active_path.as_deref() == Some(sheet) {
-            return Some(self.apply_engine_command(command, true, true));
+            return Some(row_edit(self, RunShown::ONE_EDIT, vec![command]));
         }
         // A refusal is said in Messages by `execute_on_sheet`.
         Some(self.execute_on_sheet(sheet, command).unwrap_or(false))
@@ -159,10 +161,10 @@ impl Signex {
         else {
             return false;
         };
-        self.apply_engine_command(
-            signex_engine::Command::UpdateSchDrawing { drawing: next },
-            true,
-            true,
+        row_edit(
+            self,
+            RunShown::ONE_EDIT,
+            vec![signex_engine::Command::UpdateSchDrawing { drawing: next }],
         )
     }
 }

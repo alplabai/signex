@@ -955,7 +955,7 @@ fn mount_added_libraries(app: &mut Signex, paths: Vec<std::path::PathBuf>) -> ic
             MountRequest::InFlight => {}
         }
     }
-    tasks.push(spawn_pending_mounts(cold));
+    tasks.push(spawn_pending_mounts(app, cold));
     iced::Task::batch(tasks)
 }
 

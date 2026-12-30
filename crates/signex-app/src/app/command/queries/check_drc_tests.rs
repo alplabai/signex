@@ -95,11 +95,74 @@ pub(super) fn check(app: &mut Signex, document: &Path, extra: &[&str]) -> Comman
     }
 }
 
-pub(super) fn report(app: &mut Signex, document: &Path, extra: &[&str]) -> Value {
+pub(crate) fn report(app: &mut Signex, document: &Path, extra: &[&str]) -> Value {
     match check(app, document, extra) {
         CommandOutcome::Answered(value) => assert_typed("check_drc", value),
         other => panic!("not answered: {other:?}"),
     }
+}
+
+#[test]
+fn probe_a_closed_board_is_checked_as_the_open_one_is() {
+    const ROBOTO: &[u8] = include_bytes!("../../../../assets/fonts/Roboto-Regular.ttf");
+    let dir = tempfile::tempdir().expect("a folder");
+    let mut app = project_app(&dir);
+    let path = dir.path().join(BOARD);
+    let file = format!(
+        "assets/fonts/{}.ttf",
+        signex_types::image_asset::content_hash(ROBOTO)
+    );
+    std::fs::create_dir_all(dir.path().join("assets/fonts")).expect("the font folder");
+    std::fs::write(dir.path().join(&file), ROBOTO).expect("the font file");
+    // "WWWW" is 2.9 mm wide in the stroke font and about 5 mm in Roboto:
+    // only the Roboto outlines reach the track at x = 22.
+    let mut board = sample_board();
+    board.segments = vec![track(1, 1, (22.0, -1.0), (22.0, 1.0))];
+    let mut text = signex_types::pcb::BoardText {
+        uuid: Uuid::from_u128(0x40),
+        text: "WWWW".into(),
+        position: Point::new(20.0, 0.0),
+        layer: "TopCopper".into(),
+        font_size: 1.0,
+        rotation: 0.0,
+        locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
+    };
+    text.face.font = Some("Roboto".into());
+    board.texts.push(text);
+    write_board(&path, board.clone());
+    let project = &mut app.document_state.projects[0];
+    project.data.pcb_file = Some(BOARD.into());
+    project
+        .data
+        .restore_project_fonts_raw(Some(serde_json::json!([{
+            "family": "Roboto",
+            "files": [{"path": file.clone(), "embedding": "installable"}]
+        }])));
+    let project_dir = project.dir().to_path_buf();
+    let faces = vec![(
+        file.clone(),
+        pcb_geom::project_faces(&file, std::sync::Arc::new(ROBOTO.to_vec())),
+    )];
+    let read = crate::app::core::board_faces::ListedRead::Verified;
+    let listing = [(file, (vec![pcb_geom::listed_family("Roboto")], read))];
+    app.document_state
+        .keep_board_faces(&project_dir, &faces, listing.into_iter().collect());
+
+    let closed = report(&mut app, &path, &[]);
+    app.open_pcb_tab(path.clone(), "board".into(), board);
+    let _task = app.update(crate::app::Message::noop());
+    let open = report(&mut app, &path, &[]);
+
+    assert!(!rules_and_items(&open).is_empty(), "control: {open}");
+    assert_eq!(
+        rules_and_items(&closed),
+        rules_and_items(&open),
+        "closed, complete {}: {:?}",
+        closed["complete"],
+        warnings(&closed)
+    );
 }
 
 fn refusal(outcome: CommandOutcome) -> String {

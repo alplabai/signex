@@ -1,20 +1,21 @@
 //! The operand move of a placed object (#2552): `set_object_position` with
 //! its wire handling as arguments, never read from `UiState` (ADR-0006).
-//! It runs the `MoveSelection` a drag commits, through the drag's gateway, so
-//! the rubber band and its guard are the drag's; the answer names the wires
-//! that changed and every contact the guard could not keep.
+//! It plans the `MoveSelection` a drag commits and the core runs it (#2704),
+//! so the rubber band and its guard are the drag's; the answer, a rotation's
+//! too, names the wires that changed and every contact the guard could not
+//! keep.
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
-use signex_engine::EngineNotice;
+use signex_engine::{Command, Engine, EngineNotice};
 use signex_types::corner::DragWiringMode;
 use signex_types::schematic::{Point, SelectedItem, Wire};
 
 use super::placed_operands::PlacedRefusal;
+use super::placement_operands::Planned;
 use super::{CommandArgs, OperandValue};
 use crate::app::Signex;
-use crate::app::mutation_gateway::MutationOutcome as Applied;
 
 /// The `keep_wires` operand; left out, wires follow.
 pub(super) fn keep_wires(args: &CommandArgs) -> bool {
@@ -43,79 +44,78 @@ pub(super) fn wiring(args: &CommandArgs) -> Result<DragWiringMode, String> {
 const WIRING_WORDS: &str = "`wiring` is auto, horizontal_first, vertical_first, straight, \
                             angle45_start or angle45_end";
 
-impl Signex {
-    /// Put `item`'s position at `at` (stored mm), its wires following when
-    /// `keep_wires`, bent by `wiring`. The answer adds `moved_wires` and
-    /// `removed_wires` (wire ids) and `fallbacks`, the contacts kept as a
-    /// plain move with the Messages line naming them.
-    pub(crate) fn move_placed(
-        &mut self,
+/// What a move or a turn keeps for its answer.
+pub(super) enum Kept {
+    /// The answer of an edit already made: a wire's or bus's end.
+    Answer(Value),
+    /// The object, and the sheet's wires before the edit.
+    Wires {
         item: SelectedItem,
-        at: Point,
-        keep_wires: bool,
-        wiring: DragWiringMode,
-    ) -> Result<Value, PlacedRefusal> {
-        move_placed(self, item, at, keep_wires, wiring)
-    }
-
-    /// Run `command` through the drag's gateway and answer for `item` with
-    /// `moved_wires`, `removed_wires` and `fallbacks`: the report a move and
-    /// a rotation both give. A refusal's Messages line is the gateway's
-    /// single-command line, `Engine command failed: ..`.
-    pub(super) fn apply_reporting_wires(
-        &mut self,
-        item: SelectedItem,
-        command: signex_engine::Command,
-    ) -> Result<Value, PlacedRefusal> {
-        apply_reporting_wires(self, item, command)
-    }
+        before: Vec<Wire>,
+    },
 }
 
-fn move_placed(
-    app: &mut Signex,
+/// The command that puts `item`'s position at `at` (stored mm), its wires
+/// following when `keep_wires`, bent by `wiring`.
+pub(super) fn plan_move(
+    app: &Signex,
     item: SelectedItem,
     at: Point,
     keep_wires: bool,
     wiring: DragWiringMode,
-) -> Result<Value, PlacedRefusal> {
+) -> Result<Planned<Kept>, PlacedRefusal> {
     let engine = app
         .document_state
         .edit_engine()
         .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
     let command = signex_engine::move_to_command(engine.document(), &item, at, keep_wires, wiring)
         .ok_or_else(|| PlacedRefusal::new("this object has no position to set"))?;
-    app.apply_reporting_wires(item, command)
+    plan_keeping_wires(engine, item, command)
 }
 
-fn apply_reporting_wires(
-    app: &mut Signex,
+/// `command` for `item`, unless a lock holds what it touches: the lock's
+/// reason then.
+pub(super) fn plan_keeping_wires(
+    engine: &Engine,
     item: SelectedItem,
-    command: signex_engine::Command,
-) -> Result<Value, PlacedRefusal> {
-    let engine = app
-        .document_state
-        .edit_engine()
-        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
-    let before = engine.document().wires.clone();
+    command: Command,
+) -> Result<Planned<Kept>, PlacedRefusal> {
     if let Some(reason) = engine.lock_refusal(&command) {
         return Err(PlacedRefusal::new(reason));
     }
-    let (outcome, reason, notices) = app.apply_engine_command_noticing(command, true, true);
-    if outcome == Applied::Failed {
-        return Err(PlacedRefusal {
-            reason: reason.unwrap_or_else(|| "the engine refused the edit".into()),
-            logged: true,
-        });
+    Ok(Planned {
+        commands: vec![command],
+        kept: Kept::Wires {
+            item,
+            before: engine.document().wires.clone(),
+        },
+        step: None,
+    })
+}
+
+impl Kept {
+    /// The object after the edit, with `moved_wires` and `removed_wires`
+    /// (wire ids) and `fallbacks`, the contacts kept as a plain move with the
+    /// Messages line naming them.
+    pub(super) fn answer(
+        self,
+        app: &Signex,
+        notices: &[EngineNotice],
+    ) -> Result<Value, PlacedRefusal> {
+        let (item, before) = match self {
+            Self::Answer(answer) => return Ok(answer),
+            Self::Wires { item, before } => (item, before),
+        };
+        let mut answer = app.placed_answer(item)?;
+        let after = (app.document_state.edit_engine())
+            .map(|engine| engine.document().wires.as_slice())
+            .unwrap_or_default();
+        let (moved, removed) = wire_changes(&before, after);
+        answer["moved_wires"] = json!(moved);
+        answer["removed_wires"] = json!(removed);
+        answer["fallbacks"] = notices.iter().map(fallback).collect();
+        Ok(answer)
     }
-    let mut answer = app.placed_answer(item)?;
-    let after = (app.document_state.edit_engine())
-        .map(|engine| engine.document().wires.clone())
-        .unwrap_or_default();
-    let (moved, removed) = wire_changes(&before, &after);
-    answer["moved_wires"] = json!(moved);
-    answer["removed_wires"] = json!(removed);
-    answer["fallbacks"] = notices.iter().map(fallback).collect();
-    Ok(answer)
 }
 
 /// The ids of wires that are new or have other ends, and of wires gone.

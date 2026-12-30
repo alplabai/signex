@@ -113,7 +113,9 @@ fn pours(ctx: &Context<'_>, nets: &[NetDef]) -> Result<Vec<Zone>, BoardBakeError
             clearance: length(&attr.clearance_expr, "pour clearance")?,
             min_thickness: length(&attr.min_thickness_expr, "pour minimum width")?,
             min_island_area: 0.0,
+            neck_width: 0.0,
             remove_dead_islands: false,
+            edge_clearance: None,
             // A sketch pour bakes live copper; shelving and unfilling are
             // board edits.
             shelved: false,
@@ -280,6 +282,7 @@ fn mechanical(ctx: &Context<'_>) -> Result<Vec<BoardGraphic>, BoardBakeError> {
                 font_size: 0.0,
                 locked: false,
                 end_cap: Default::default(),
+                filled: false,
             });
         }
     }

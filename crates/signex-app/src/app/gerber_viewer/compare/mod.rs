@@ -12,6 +12,7 @@
 mod bar;
 mod colours;
 mod command;
+mod edge_rules;
 mod filter;
 mod hatch;
 mod legend;
@@ -29,6 +30,8 @@ mod zoom;
 
 #[cfg(test)]
 mod fixtures_tests;
+#[cfg(test)]
+mod fonts_tests;
 #[cfg(test)]
 mod rules_tests;
 #[cfg(test)]

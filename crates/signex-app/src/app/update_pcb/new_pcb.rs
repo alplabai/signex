@@ -325,6 +325,7 @@ fn open_new_pcb_tab(app: &mut Signex, path: PathBuf, board: PcbBoard) -> bool {
         return false;
     }
     app.document_state.active_tab = app.document_state.tabs.len() - 1;
+    app.follow_active_tab_project();
     app.apply_loaded_pcb_document(true, true);
     app.document_state.mark_document_dirty(&path);
     app.reconcile_document_ids();

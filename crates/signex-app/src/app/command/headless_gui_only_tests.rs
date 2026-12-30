@@ -74,6 +74,10 @@ const TOOLS: &[&str] = &[
     "move_selection",
     "paste",
     "paste_array",
+    "rubber_stamp_copy",
+    "repeat_last_item",
+    "undo_last_segment",
+    "footprint_recompute_courtyard_outline",
     "bring_to_front_of",
     "send_to_back_of",
 ];
@@ -86,6 +90,15 @@ const OTHERS: &[&str] = &[
     "edit_value",
     "break_wire",
     "next_sheet",
+];
+
+/// Commands that run from operands and change only what a window shows.
+const SHOWN: &[&str] = &[
+    "highlight_layer",
+    "notebook_view",
+    "set_dock_panel",
+    "set_object_transparency",
+    "show_used_layers_only",
 ];
 
 fn id(name: &str) -> AppCommandId {
@@ -136,6 +149,11 @@ fn a_selection_mode_or_in_place_edit_command_is_refused_headless() {
 }
 
 #[test]
+fn a_command_that_only_changes_what_a_window_shows_is_refused_headless() {
+    run_probe("shown");
+}
+
+#[test]
 fn every_window_only_catalog_command_is_refused_headless() {
     run_probe("every_window_only");
 }
@@ -178,6 +196,7 @@ fn probe() {
         "view" => refused(VIEW),
         "tools" => refused(TOOLS),
         "others" => refused(OTHERS),
+        "shown" => refused(SHOWN),
         "every_window_only" => every_window_only(),
         "document_effect" => document_effect(),
         "selection_copy_check" => selection_copy_check(),

@@ -1,44 +1,25 @@
-//! `add_board_graphic` and `set_board_graphic` (#2424): the Graphics tools
-//! and the drawing's Properties fields as an agent or the CLI runs them, on
-//! the board `document` names. Points and X/Y values are read from the board
-//! origin with Y up, as the status bar and Properties show them. Each edit is
-//! one board undo step through the same engine commands a click or a field
-//! runs, and answers with the drawing as JSON.
+//! `add_board_graphic` (#2424): the Graphics tools as an agent or the CLI
+//! runs them, on the board `document` names. Points are read from the board
+//! origin with Y up, as the status bar shows them. The drawing is one board
+//! undo step through the same engine command a click runs, and is the
+//! answer as JSON. `set_board_graphic` plans in the core
+//! (`state/commands/board_graphics.rs`).
 
 use iced::Task;
-use serde_json::{Value, json};
+use serde_json::Value;
 use signex_engine::pcb::graphic as gfx;
-use signex_engine::pcb::primitive_edit::{GraphicEdit, graphic_edit_command};
 use signex_i18n::{ids, t};
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{BoardGraphic, PcbBoard, Point};
 use signex_types::pcb_graphic::{BoardGraphicKind, takes_board_graphics, text_from_field};
 use uuid::Uuid;
 
-use super::{CommandArgs, CommandOutcome, OperandValue};
+use super::operand_handlers::refused;
+use super::{CommandArgs, CommandOutcome, OperandValue, Ran};
 use crate::app::Signex;
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_graphics::graphic_answer;
 use crate::app::state::pcb_edit::CheckedStep;
-use crate::panels::pcb_primitive_properties::parse_number;
-
-use super::Ran;
-
-/// The fields `set_board_graphic` takes, in the order its error lists them.
-const FIELDS: [&str; 11] = [
-    "layer",
-    "width",
-    "start_x",
-    "start_y",
-    "end_x",
-    "end_y",
-    "center_x",
-    "center_y",
-    "radius",
-    "text",
-    "text_height",
-];
-
-use super::operand_handlers::refused;
 
 fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
     match args.operand(name) {
@@ -52,18 +33,6 @@ fn point(args: &CommandArgs, name: &str) -> Option<Point> {
         Some(OperandValue::Point(x, y)) => Some(Point::new(*x, *y)),
         _ => None,
     }
-}
-
-/// The drawing as an answer carries it.
-fn answer(path: &std::path::Path, graphic: &BoardGraphic, revision: u64) -> Value {
-    json!({
-        "document": path.display().to_string(),
-        "id": graphic.uuid.to_string(),
-        "kind": graphic.kind().map(BoardGraphicKind::id),
-        "layer": graphic.layer,
-        "revision": revision,
-        "graphic": serde_json::to_value(graphic).unwrap_or(Value::Null),
-    })
 }
 
 impl Signex {
@@ -123,7 +92,7 @@ fn run_graphic_command(
         .board_engine(path)
         .ok_or("the board is not open")?;
     let graphic = gfx::graphic_of(engine.board(), id).ok_or("the drawing is gone")?;
-    Ok(answer(path, graphic, engine.revision()))
+    Ok(graphic_answer(path, graphic, engine.revision()))
 }
 
 /// The drawing the operands of `add_board_graphic` make on `board`.
@@ -197,94 +166,5 @@ pub(super) fn add_board_graphic(app: &mut Signex, args: &CommandArgs) -> Ran {
     match app.run_graphic_command(&path, gfx::place_graphic(drawing), &label, id) {
         Ok(answer) => (CommandOutcome::Answered(answer), Task::none()),
         Err(reason) => refused(reason),
-    }
-}
-
-/// The edit `field=value` stands for, X and Y read from `board`'s origin.
-fn graphic_field(board: &PcbBoard, field: &str, value: &str) -> Result<GraphicEdit, String> {
-    let origin = board.options.origin;
-    let number =
-        || parse_number(value).ok_or_else(|| format!("`{value}` is not a number for `{field}`"));
-    Ok(match field.trim() {
-        "layer" => GraphicEdit::Layer(
-            parse_pcb_layer(value.trim())
-                .ok_or_else(|| format!("`{value}` is not a board layer name"))?,
-        ),
-        "width" => GraphicEdit::Width(number()?),
-        "start_x" => GraphicEdit::StartX(origin.board_x(number()?)),
-        "start_y" => GraphicEdit::StartY(origin.board_y(number()?)),
-        "end_x" => GraphicEdit::EndX(origin.board_x(number()?)),
-        "end_y" => GraphicEdit::EndY(origin.board_y(number()?)),
-        "center_x" => GraphicEdit::CenterX(origin.board_x(number()?)),
-        "center_y" => GraphicEdit::CenterY(origin.board_y(number()?)),
-        "radius" => GraphicEdit::Radius(number()?),
-        "text" => GraphicEdit::Text(text_from_field(value)),
-        "text_height" => GraphicEdit::TextHeight(number()?),
-        other => {
-            return Err(format!(
-                "`{other}` is not a drawing field (one of {})",
-                FIELDS.join(", ")
-            ));
-        }
-    })
-}
-
-/// `set_board_graphic document=<board> id=<uuid> field=<field> value=<v>`:
-/// one field of one drawing, one undo step; nothing when it already reads so.
-pub(super) fn set_board_graphic(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let path = match app.editable_named_board(args) {
-        Ok(path) => path,
-        Err(reason) => return refused(reason),
-    };
-    let Some(id) = text(args, "id").and_then(|id| Uuid::parse_str(id.trim()).ok()) else {
-        return refused("`id` is a drawing's uuid");
-    };
-    let (Some(field), Some(value)) = (text(args, "field"), text(args, "value")) else {
-        return refused("needs the operands `field` and `value`");
-    };
-    let Some(board) = app.document_state.pcb_board(&path) else {
-        return refused("the board is not open");
-    };
-    let Some(graphic) = gfx::graphic_of(board, id) else {
-        return refused(format!("no drawing {id} on the board"));
-    };
-    let edit = match graphic_field(board, field, value) {
-        Ok(edit) => edit,
-        Err(reason) => return refused(reason),
-    };
-    let command = match graphic_edit_command(board, &[id], &edit) {
-        Ok(Some(command)) => command,
-        Ok(None) => {
-            let revision = app
-                .document_state
-                .board_engine(&path)
-                .map_or(0, |engine| engine.revision());
-            let mut unchanged = answer(&path, graphic, revision);
-            unchanged["changed"] = json!(false);
-            return (CommandOutcome::Answered(unchanged), Task::none());
-        }
-        Err(refusal) => return refused(refusal.to_string()),
-    };
-    let label = t!(app.ui_state.i18n, field_label(field)).into_string();
-    match app.run_graphic_command(&path, command, &label, id) {
-        Ok(mut answer) => {
-            answer["changed"] = json!(true);
-            (CommandOutcome::Answered(answer), Task::none())
-        }
-        Err(reason) => refused(reason),
-    }
-}
-
-/// The catalog name of a drawing field, for the undo label.
-fn field_label(field: &str) -> signex_i18n::MessageId {
-    match field.trim() {
-        "layer" => ids::PCB_PRIM_LAYER,
-        "start_x" | "start_y" => ids::PCB_PRIM_START,
-        "end_x" | "end_y" => ids::PCB_PRIM_END,
-        "center_x" | "center_y" => ids::PCB_PRIM_GRAPHIC_CENTER,
-        "radius" => ids::PCB_PRIM_GRAPHIC_RADIUS,
-        "text" => ids::PCB_PRIM_GRAPHIC_TEXT,
-        "text_height" => ids::PCB_PRIM_GRAPHIC_TEXT_HEIGHT,
-        _ => ids::PCB_PRIM_WIDTH,
     }
 }

@@ -15,6 +15,7 @@ use crate::app::core::ports::admission::Admitted;
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts};
 use crate::app::images::reencode::ReencodedWrite;
 use crate::app::root_binding::{NoEffectAnswer, perform_here};
+pub(crate) use crate::app::state::SaveExpect;
 use crate::app::store_failure::no_version;
 use crate::persist::{ContentHash, DiskDrift, Landing, SaveOutcome, SharedBytes};
 
@@ -24,24 +25,6 @@ const OUT_OF_OPENED_FOLDER: &str = " was not saved: it no longer lies inside the
      that was opened (the folder was replaced at its path, or a link leads out of it). Nothing \
      was written and your edits are kept. If the folder was replaced, open the project again, \
      then save; if the sheet is a link out of the folder, use Save As to a file inside it";
-
-/// What a save expects to find at its file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SaveExpect {
-    /// The version the document was loaded or last saved as; nothing, when
-    /// none was ever recorded, so a file found there is never replaced
-    /// unasked.
-    Recorded,
-    /// [`Self::Recorded`], or a file that is gone (a Save As onto the
-    /// sheet's own file).
-    RecordedOrAbsent,
-    /// Exactly what the person was shown and chose to replace (the card's
-    /// Overwrite, and Re-create for `None`): a later change asks again.
-    Seen(Option<ContentHash>),
-    /// What a read right before the write finds: a Save As to another file,
-    /// whose replacement the dialog asked about.
-    Found,
-}
 
 /// An admitted write, handed to the worker.
 pub(super) struct StoreWrite {

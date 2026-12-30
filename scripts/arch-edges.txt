@@ -22,6 +22,7 @@ signex-app -> signex-history
 signex-app -> signex-i18n
 signex-app -> signex-i18n-ids
 signex-app -> signex-io
+signex-app -> signex-io-memory  # a headless run's PersonalStore, installed by the configurator (ADR-0006 N11, #4205)
 signex-app -> signex-io-native
 signex-app -> signex-library
 signex-app -> signex-net
@@ -39,6 +40,7 @@ signex-bake -> signex-expr
 signex-bake -> signex-library
 signex-bake -> signex-sketch
 signex-bake -> signex-types
+signex-batch -> pcb-geom  # board strings drawn in the project's fonts, as the app draws them (#4383)
 signex-batch -> signex-drc  # Validate's DRC report and the run's body models (#3646)
 signex-batch -> signex-drc-dsl  # the DRC run the app shares: rule layers, compile, run, body rules (#3646)
 signex-batch -> signex-erc
@@ -89,15 +91,17 @@ signex-gfx -> signex-types  # per-font cap-height table (signex_types::font, #12
 signex-i18n -> signex-i18n-ids
 signex-io-fs -> signex-library  # the read-only local library reader of the batch CLI (#3639)
 signex-io-fs -> signex-types
+signex-io-memory -> signex-io  # the port contracts it implements (ADR-0006)
 signex-io-native -> signex-io  # the port contracts it implements (ADR-0006)
 signex-io-native -> signex-io-platform-fs  # the io-block for its confined file access (decided 2026-12-17, Hakan)
-signex-io-native -> signex-library  # the project git adapter its VersionRecorder commits through (ADR-0006, port table, 5c)
+signex-io-native -> signex-library  # the project git adapter its VersionRecorder commits through (ADR-0006, port table, 5c), and the library, distributor and credential ports it implements (S-L)
 signex-io-native -> signex-types  # atomic_io, the crash-safe write by path, as signex-io-fs uses it (write-ledger.md, "A command's export")
 signex-io-native -> signex-vcs  # the version-history contract it implements (ADR-0006, port table)
 signex-library -> signex-3d-model-importer
 signex-library -> signex-bom  # the price and lifecycle books library rows fill (#3639)
 signex-library -> signex-drc  # the DRC body models a footprint's 3D model fills, for the app and the batch (#3663)
 signex-library -> signex-i18n-ids  # the unread-model DRC note as a message id + arguments, rendered by the app and signex-batch (#3663)
+signex-library -> signex-io  # Reply, EffectScope and StoreKey in its library, distributor, converter and credential ports (ADR-0006, port table, S-L)
 signex-library -> signex-sketch
 signex-library -> signex-types
 signex-library -> signex-vcs  # the values its repository readers return, which the VersionHistory port carries (ADR-0006, port table, 5c)
@@ -124,6 +128,7 @@ signex-req -> signex-bom
 signex-req -> signex-types
 signex-sketch -> signex-expr
 signex-sketch -> signex-types
+signex-textconv -> signex-library  # the pure footprint diff text; the program hosts no core (ADR-0006, Scope)
 signex-types -> signex-expr
 signex-vcs -> signex-io  # Reply, EffectScope and StoreKey in its port (ADR-0006, port table)
 signex-widgets -> signex-i18n

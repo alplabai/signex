@@ -69,8 +69,13 @@ mod drag_events;
 mod held_escape_subscription_tests;
 mod main_window;
 mod new;
+#[cfg(any(test, feature = "__internal_tests"))]
+pub(crate) use new::desktop_admission;
 #[cfg(test)]
 pub(in crate::app) use new::first_run_tour_boot;
+mod seeded_record;
+#[cfg(test)]
+mod seeded_record_tests;
 pub(crate) mod standalone_journal;
 #[cfg(test)]
 mod standalone_journal_tests;

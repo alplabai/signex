@@ -1,6 +1,7 @@
-//! The next placed pad's defaults, the Align operations and the pad-to-sketch
-//! relink. The pad data types live in the UI-free `crate::app::footprint_pad`
-//! (#3314) and are re-exported here at their old paths.
+//! The next placed pad's defaults and the pad-to-sketch relink. The pad data
+//! types live in the UI-free `crate::app::footprint_pad` (#3314), the Align
+//! operations in `crate::app::pad_align`; both are re-exported here at their
+//! old paths.
 
 use signex_sketch::attr::{ElectricalType, PadFeature, TestpointFlags};
 
@@ -9,6 +10,7 @@ pub use crate::app::footprint_pad::{
     CourtyardRect, DEFAULT_THROUGH_HOLE_DRILL_MM, EditorPad, PadPassthrough, PadSide, PadStackUi,
     ShapeParamMap,
 };
+pub use crate::app::pad_align::AlignOp;
 
 /// v0.16.3 — author-controlled defaults for the next placed pad.
 #[derive(Debug, Clone, PartialEq)]
@@ -66,42 +68,6 @@ impl Default for NextPadDefaults {
             copper_offset_y_mm: None,
         }
     }
-}
-
-/// v0.14 — active-bar Align / Distribute / Spacing operations. Carried
-/// by [`crate::library::messages::FootprintEditorMsg::AlignPads`].
-/// Pure data — the geometry lives in the dispatcher's `align_pads`
-/// helper. Align variants act on ≥2 selected pads; the two Distribute
-/// variants need ≥3.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AlignOp {
-    /// Move every selected pad so its centre sits at the minimum X
-    /// (leftmost centre) among the selection.
-    Left,
-    /// Centres → maximum X (rightmost centre).
-    Right,
-    /// Centres → minimum Y (topmost centre, screen-down +Y).
-    Top,
-    /// Centres → maximum Y (bottommost centre).
-    Bottom,
-    /// Centres → mean X of the selection (horizontal centring).
-    CenterH,
-    /// Centres → mean Y of the selection (vertical centring).
-    CenterV,
-    /// Keep the extreme-X pads fixed; space the in-between pads at
-    /// equal centre-to-centre gaps (Altium "Distribute Horizontally").
-    DistributeH,
-    /// Keep the extreme-Y pads fixed; equalise vertical gaps.
-    DistributeV,
-    /// Expand horizontal centre-to-centre gaps by one grid step,
-    /// pivoting about the selection's mean X.
-    IncreaseHSpacing,
-    /// Contract horizontal gaps by one grid step (never past overlap).
-    DecreaseHSpacing,
-    /// Expand vertical gaps by one grid step about the mean Y.
-    IncreaseVSpacing,
-    /// Contract vertical gaps by one grid step.
-    DecreaseVSpacing,
 }
 
 /// Carry the three session-volatile link fields from the pre-refresh

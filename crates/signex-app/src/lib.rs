@@ -36,6 +36,7 @@ pub mod board_view_prefs;
 pub mod bom_overage;
 pub mod branding;
 pub mod canvas;
+pub(crate) mod canvas_mark_groups;
 pub(crate) mod canvas_marks;
 pub(crate) mod canvas_overlays;
 pub(crate) mod choice;
@@ -126,6 +127,7 @@ pub mod test_gui;
 pub(crate) mod test_scope;
 #[cfg(test)]
 pub(crate) mod test_support;
+pub(crate) mod text_overbar;
 pub mod text_size;
 pub(crate) mod text_trunc;
 pub mod toolbar;

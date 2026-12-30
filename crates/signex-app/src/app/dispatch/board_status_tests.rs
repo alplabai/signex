@@ -285,7 +285,12 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
         failed_fills: Vec::new(),
+        unbuildable_pads: Vec::new(),
+        unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     let landed = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
     let drc = &mut app.document_state.pcb_drc;
@@ -359,7 +364,12 @@ fn empty_drc_report() -> signex_drc::DrcReport {
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
         failed_fills: Vec::new(),
+        unbuildable_pads: Vec::new(),
+        unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     }
 }
 
@@ -440,6 +450,44 @@ fn the_drc_popover_never_shows_an_old_mirrored_stock_land_clean() {
         !texts.iter().any(|t| t.contains("mirrored stock land")),
         "{texts:?}"
     );
+}
+
+/// Rules compiled as a run compiles them from a project whose text has one
+/// rule that does not compile and whose rule set `HV`, applied to the class
+/// `HV`, holds a limit this version does not know (#4303).
+pub(crate) fn rules_with_two_gaps() -> signex_drc::DrcRules {
+    use signex_drc_dsl::fixture::BaseRule;
+    use signex_drc_dsl::hermetic::{Layers, compile_rules};
+    use signex_types::project::{DrcRuleSet, NamedRuleSet, RuleSetUse};
+    let set = NamedRuleSet {
+        limits: [("creepage_min".to_string(), "2.0mm".to_string())].into(),
+        uses: vec![RuleSetUse {
+            scope: "class == \"HV\"".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let project = DrcRuleSet {
+        dsl: Some("rule bad on via require drill >= 2in then error".into()),
+        sets: [("HV".to_string(), set)].into(),
+        ..DrcRuleSet::default()
+    };
+    let layers = Layers {
+        profile: None,
+        project: Some(project),
+    };
+    compile_rules(&BaseRule::Clearance.board(false), &[], &layers).expect("compiled")
+}
+
+/// #4303: a run whose rules have a gap (here a rule that did not compile
+/// and a rule set limit this version does not know) is never shown clean
+/// in the popover; the line counts each once.
+#[test]
+fn the_drc_popover_never_shows_a_rule_gap_clean() {
+    let texts = clean_drc_popover_texts(|report| report.rules = rules_with_two_gaps());
+    assert!(!texts.iter().any(|t| t == "No violations"), "{texts:?}");
+    let line = "2 rule notes need a look. See Messages.";
+    assert_eq!(texts.iter().filter(|t| *t == line).count(), 1, "{texts:?}");
 }
 
 /// #4244: ten old mirrored stock lands make one counted line, not a
@@ -756,7 +804,10 @@ fn under_dropdown_the_pill_opens_the_list_and_a_pick_sets_the_layer() {
     app.ui_state.layer_switcher = LayerSwitcher::Strip;
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
     let _ = app.update(prefs(PrefMsg::DraftLayerSwitcher(LayerSwitcher::Dropdown)));
-    assert!(app.ui_state.preferences_draft_differs());
+    assert!(
+        app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
     assert!(app.shows_pcb_layer_strip(), "a draft changes nothing");
     let _ = app.update(prefs(PrefMsg::Save));
     let _ = app.update(prefs(PrefMsg::DiscardAndClose));

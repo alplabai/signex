@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use signex_types::pcb::{Footprint, PcbBoard};
+use signex_types::pcb::{BoardText, Footprint, PcbBoard};
 use signex_types::pcb_free::{FreePrimitives, free_pad_frame};
 use uuid::Uuid;
 
@@ -111,7 +111,10 @@ pub(super) fn changes(before: &PcbBoard, after: &PcbBoard) -> Option<Changes> {
             &board_graphic_copper(graphic).unwrap_or_default(),
         );
     }
-    for text in changed(&before.texts, &after.texts, |t| t.uuid)? {
+    // A string's drawn glyphs are not part of its equality, but they are of
+    // its copper (#4383): glyphs landing after an open change the copper.
+    let same_ink = |a: &BoardText, b: &BoardText| a == b && a.glyphs() == b.glyphs();
+    for text in changed_by(&before.texts, &after.texts, |t| t.uuid, same_ink)? {
         out.on_layer(&text.layer, &board_text_copper(text).unwrap_or_default());
     }
     Some(out)
@@ -174,6 +177,16 @@ fn changed<'a, T: PartialEq>(
     after: &'a [T],
     id: impl Fn(&T) -> Uuid,
 ) -> Option<Vec<&'a T>> {
+    changed_by(before, after, id, |a, b| a == b)
+}
+
+/// [`changed`], with `same` telling a kept item from a changed one.
+fn changed_by<'a, T>(
+    before: &'a [T],
+    after: &'a [T],
+    id: impl Fn(&T) -> Uuid,
+    same: impl Fn(&T, &T) -> bool,
+) -> Option<Vec<&'a T>> {
     let by_id = |items: &'a [T]| -> Option<HashMap<Uuid, &'a T>> {
         let mut map = HashMap::with_capacity(items.len());
         for item in items {
@@ -185,7 +198,7 @@ fn changed<'a, T: PartialEq>(
     };
     let (old, new) = (by_id(before)?, by_id(after)?);
     let kept = |item: &T, other: &HashMap<Uuid, &'a T>| {
-        other.get(&id(item)).is_some_and(|same| *same == item)
+        other.get(&id(item)).is_some_and(|other| same(other, item))
     };
     let kept_before = before.iter().filter(|&item| kept(item, &new)).map(&id);
     let kept_after = after.iter().filter(|&item| kept(item, &old)).map(&id);

@@ -183,8 +183,10 @@ fn run_command_request(
     app.document_state.clear_refusal_code();
     let (outcome, task) = app.run_admitted_request(surface, &subject, request);
     // A request run outside `update` starts the board job it owes, as
-    // the end of `update` does (#3971).
-    let follow = [app.start_admission_lines(), app.sync_board_work()];
+    // the end of `update` does (#3971), after the glyphs its strings owe
+    // (#4383).
+    let glyphs = app.sync_board_glyphs();
+    let follow = [glyphs, app.start_admission_lines(), app.sync_board_work()];
     (outcome, Task::batch([task].into_iter().chain(follow)))
 }
 
@@ -272,6 +274,9 @@ fn run_agent_request(
     }
     app.settle_person_edit_before_save(command, args);
     app.settle_person_timing_drafts(command, args);
+    // What those settles recorded is the person's, not this request's
+    // group (#4218), as for an edit list.
+    app.mark_person_drafts_landed();
     app.agent.serving = true;
     let ran = if is_query(command) {
         app.run_query_headless(command, args)
@@ -321,8 +326,11 @@ fn revision_refusal(app: &mut Signex, args: &CommandArgs, expected: u64) -> Opti
         Ok(entry) => entry,
         Err(why) => return refused(why),
     };
+    let docs = &app.document_state;
     match app.document_revision(&entry) {
         Some(now) if now == expected => None,
+        // A board whose strings' glyphs alone moved since (#4383).
+        Some(_) if docs.key_holds_content_of(entry.key.as_ref(), expected) => None,
         Some(now) => refused(format!(
             "{} changed since revision {expected} (it is at {now}); read it again and retry. Nothing ran",
             entry.name

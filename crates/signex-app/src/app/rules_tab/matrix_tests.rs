@@ -103,18 +103,18 @@ pub(super) fn send(app: &mut Signex, msg: RulesTabMsg) {
     let _ = app.update(Message::Project(ProjectMsg::Rules(msg)));
 }
 
-fn open(app: &mut Signex) {
+pub(super) fn open(app: &mut Signex) {
     let _ = app.update(Message::Menu(crate::menu_bar::MenuMessage::command(
         "open_rules",
     )));
 }
 
-fn command(app: &mut Signex, id: &str) {
+pub(super) fn command(app: &mut Signex, id: &str) {
     let id = AppCommandId::new(id).expect("a catalog id");
     let _ = app.dispatch_command(&id, CommandArgs::none(), None);
 }
 
-fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
+pub(super) fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     let document = format!("document={}", project_path(app).display());
     let mut all = vec![document.as_str()];
     all.extend_from_slice(operands);
@@ -126,7 +126,7 @@ fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     }
 }
 
-fn answer(app: &mut Signex, id: &str, operands: &[&str]) -> Value {
+pub(super) fn answer(app: &mut Signex, id: &str, operands: &[&str]) -> Value {
     match run(app, id, operands) {
         CommandOutcome::Answered(value) => value,
         other => panic!("{id} did not answer: {other:?}"),

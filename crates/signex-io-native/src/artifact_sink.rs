@@ -11,14 +11,16 @@ use std::path::{Component, Path};
 use std::sync::Arc;
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, PickedFolderOutcome,
-    PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, Reply, StoreKey,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, ClearOutputs, EffectScope, Failure,
+    FileByPathOutcome, FileByPathWrite, ListOutcome, OutputsCleared, PackageWrite, PackageWritten,
+    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome,
+    Reply, StoreKey,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links, Root};
 
-use crate::ScopedFs;
 use crate::scoped_fs::{failure_of, path_of};
-use crate::{folder_by_path, picked_folder};
+use crate::{Scoped, ScopedFs};
+use crate::{file_by_path, folder_by_path, old_outputs, package, picked_folder};
 
 /// The native artifact sink: outputs under the roots of `fs`.
 #[derive(Debug, Clone)]
@@ -44,7 +46,16 @@ impl NativeArtifactSink {
             .map_err(artifact_failure)
     }
 
-    fn probe_now(&self, scope: &EffectScope, key: &StoreKey) -> ProbeOutcome {
+    /// The bound root `scope` may write `key` under.
+    pub(crate) fn scoped_for_write(
+        &self,
+        scope: &EffectScope,
+        key: &StoreKey,
+    ) -> Result<Scoped, Failure> {
+        self.fs.for_write_or_unbound(scope, key)
+    }
+
+    pub(crate) fn probe_now(&self, scope: &EffectScope, key: &StoreKey) -> ProbeOutcome {
         let scoped = self.fs.for_read_or_unbound(scope, key)?;
         let probed = scoped.root().probe(scoped.path()).map_err(failure_of)?;
         let below = probed
@@ -65,16 +76,23 @@ impl NativeArtifactSink {
 }
 
 /// Write the one file `scope` names. Its folder is opened for this write
-/// alone and never joins the held roots, so no other effect reaches it.
-fn write_picked_now(scope: &EffectScope, write: &ArtifactWrite) -> ArtifactOutcome {
-    if !scope.confine().write().contains(&write.key) {
+/// alone, made first when `write` says so, and never joins the held roots, so
+/// no other effect reaches it.
+fn write_picked_now(scope: &EffectScope, write: &PickedFileWrite) -> ArtifactOutcome {
+    let PickedFileWrite { file, makes_folder } = write;
+    if !scope.confine().write().contains(&file.key) {
         return Err(Failure::RefusedReference);
     }
-    let path = path_of(&write.key).ok_or(Failure::UnsupportedKey)?;
+    let path = path_of(&file.key).ok_or(Failure::UnsupportedKey)?;
     let folder = path.parent().ok_or(Failure::UnsupportedKey)?;
-    let root = Root::open(folder).map_err(picked_folder::folder_failure)?;
+    let opened = if *makes_folder {
+        picked_folder::open_or_make(folder)
+    } else {
+        Root::open(folder)
+    };
+    let root = opened.map_err(picked_folder::folder_failure)?;
     // The person may pick on a network volume that sets no modes.
-    land(&root, &path, write, Landing::ReplaceWhereModesAreFixed)
+    land(&root, &path, file, Landing::ReplaceWhereModesAreFixed)
 }
 
 #[cfg(test)]
@@ -145,7 +163,7 @@ impl ArtifactSink for NativeArtifactSink {
     fn write_picked(
         &self,
         scope: &EffectScope,
-        write: ArtifactWrite,
+        write: PickedFileWrite,
         reply: Reply<ArtifactOutcome>,
     ) {
         reply.send(write_picked_now(scope, &write));
@@ -167,6 +185,42 @@ impl ArtifactSink for NativeArtifactSink {
         reply: Reply<PickedFolderOutcome>,
     ) {
         reply.send(folder_by_path::write_now(scope, &write));
+    }
+
+    fn write_file_by_path(
+        &self,
+        scope: &EffectScope,
+        write: FileByPathWrite,
+        reply: Reply<FileByPathOutcome>,
+    ) {
+        reply.send(file_by_path::write_now(scope, &write));
+    }
+
+    fn list_folder_by_path(
+        &self,
+        scope: &EffectScope,
+        folder: StoreKey,
+        reply: Reply<ListOutcome>,
+    ) {
+        reply.send(folder_by_path::list_now(scope, &folder));
+    }
+
+    fn write_package(
+        &self,
+        scope: &EffectScope,
+        write: PackageWrite,
+        reply: Reply<PackageWritten>,
+    ) {
+        reply.send(package::write_now(self, scope, write));
+    }
+
+    fn clear_outputs(
+        &self,
+        scope: &EffectScope,
+        clear: ClearOutputs,
+        reply: Reply<OutputsCleared>,
+    ) {
+        reply.send(old_outputs::clear_now(self, scope, clear));
     }
 
     fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {

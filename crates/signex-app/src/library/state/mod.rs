@@ -4,11 +4,9 @@
 //! tables under `<lib>/tables/<category>.tsv`, addressed by
 //! `(library_path, table, row_id)`. The main pieces:
 //!
-//! * `set` — `signex_library::LibrarySet`, the cross-library resolver
-//!   that maps `library_id → Box<dyn LibraryAdapter>`. Editors and
-//!   renderers hand a `PrimitiveRef` to `set.resolve_*` to load
-//!   `Symbol`/`Footprint`/`SimModel` primitives without knowing which
-//!   library they live in.
+//! * `mounts` — a handle of each open library, by `library_id`. A job
+//!   that reads one makes a `LibraryAccess` of it
+//!   ([`access`](super::access)) and asks the library store through it.
 //! * `open_libraries` — display caches per `*.snxlib/`. Each entry
 //!   holds the root path, display name, and per-table `Vec<ComponentRow>`
 //!   so the panel can render an inline grid per category without
@@ -27,10 +25,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use signex_commands::admission::Subject;
 use signex_library::{
-    ComponentRow, ComponentSummary, DistributorSource, Footprint, LibraryAdapter, LibraryError,
-    LibrarySet, LocalGitAdapter, PrimitiveKind, PrimitiveSummary, RowId, Symbol, TemplateRegistry,
-    UseSite, WhereUsedIndex,
+    ComponentRow, ComponentSummary, DistributorSource, Footprint, LibraryError, PrimitiveKind,
+    PrimitiveSummary, RowId, Symbol, TemplateRegistry, UseSite, WhereUsedIndex,
 };
 use signex_types::coord::Unit;
 
@@ -514,13 +512,13 @@ pub struct LibraryState {
     pub symbol_delete_serial: u64,
     /// Latest switch request per placed symbol (#1230).
     pub symbol_choice_requests: SymbolChoiceRequests,
-    /// Cross-library resolver — maps `library_id → adapter`. New in
-    /// the v0.9 refactor: editors load primitives by `PrimitiveRef`
-    /// without knowing which `*.snxlib/` they came from.
-    pub set: LibrarySet,
+    /// The open libraries as the library store knows them, by
+    /// `library_id`: editors load primitives by `PrimitiveRef` without
+    /// knowing which `*.snxlib/` they came from.
+    pub(crate) mounts: super::access::LibraryMounts,
     /// Open `*.snxlib/` directories — display caches keyed by absolute
-    /// root path. The adapter for each entry is mounted on `set`
-    /// under its `library_id`.
+    /// root path. The handle of each entry is in `mounts` under its
+    /// `library_id`.
     pub open_libraries: Vec<OpenLibrary>,
     /// The view of each open Component Preview row, one per draft in
     /// `DocumentState::row_drafts` under the same `(library_path, table,
@@ -773,8 +771,9 @@ pub struct LibraryState {
     /// checked with [`LibraryState::usable_stock_copy_target`] on use.
     pub stock_copy_target: Option<PathBuf>,
     /// Stock files whose copy is being written, so a second open of the
-    /// same file does not start a second copy.
-    pub stock_copies_in_flight: std::collections::HashSet<PathBuf>,
+    /// same file does not start a second copy, each with who asked for it:
+    /// the copy is opened for them when it ends.
+    pub stock_copies_in_flight: HashMap<PathBuf, Subject>,
     /// The library import running, and the last one finished (#3114).
     pub import: crate::library_import::run_state::ImportState,
     /// The open Import Library dialog (mockup row 211).
@@ -1151,6 +1150,7 @@ pub use placed_part::{
 };
 pub use preview::*;
 pub use preview_history::{EditScope, RowHistory};
+pub(crate) use refresh::OPENING;
 pub use refresh::{LibrarySnapshot, RefreshFinish, RefreshStart};
 pub use relocate::rebase_path;
 pub use row_draft::RowDraft;

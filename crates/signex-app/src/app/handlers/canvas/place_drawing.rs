@@ -7,6 +7,9 @@ use signex_types::schematic::{FillType, Point, SchDrawing};
 use crate::app::engine_ids::next_app_id;
 
 use super::super::super::*;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::state::commands::placements::{line_drawing, rect_drawing};
 
 /// Below this a circle has no visible size and is not placed.
 const MIN_CIRCLE_RADIUS_MM: f64 = 0.01;
@@ -60,41 +63,9 @@ impl Signex {
     }
 }
 
-/// The line the Line tool places from `start` to `end`; the tool's preview
-/// draws the same value (#4142). Each builder takes the new item's id: a
-/// click passes one from the app's id source, a preview the nil id.
-pub(crate) fn line_drawing(uuid: uuid::Uuid, start: Point, end: Point, width: f64) -> SchDrawing {
-    SchDrawing::Line {
-        uuid,
-        start,
-        end,
-        width,
-        stroke_color: None,
-        locked: false,
-    }
-}
-
-/// The rectangle the Rectangle tool places between two corners.
-pub(crate) fn rect_drawing(
-    uuid: uuid::Uuid,
-    start: Point,
-    end: Point,
-    width: f64,
-    fill: FillType,
-) -> SchDrawing {
-    SchDrawing::Rect {
-        uuid,
-        start,
-        end,
-        width,
-        fill,
-        stroke_color: None,
-        locked: false,
-    }
-}
-
 /// The polyline the Polyline tool places through `points`; the tool's
-/// preview draws the same value (#4142).
+/// preview draws the same value (#4142). Each builder takes the new item's
+/// id: a click passes one from the app's id source, a preview the nil id.
 pub(crate) fn polyline_drawing(
     uuid: uuid::Uuid,
     points: Vec<Point>,
@@ -188,9 +159,9 @@ fn place_polyline_at(app: &mut Signex, points: Vec<Point>, width: f64, fill: Fil
 }
 
 fn place_drawing(app: &mut Signex, drawing: SchDrawing) -> bool {
-    app.apply_engine_command(
-        signex_engine::Command::PlaceSchDrawing { drawing },
-        false,
-        false,
+    row_edit(
+        app,
+        RunShown::PLACED,
+        vec![signex_engine::Command::PlaceSchDrawing { drawing }],
     )
 }

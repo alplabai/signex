@@ -4,12 +4,16 @@
 //! recovery directory and never the real file; a normal save (or a close)
 //! removes the sidecar, including one whose write was still running.
 
+#[path = "autosave/kept_copies.rs"]
+mod kept_copies;
 #[path = "autosave/pcb.rs"]
 mod pcb;
 #[path = "autosave/primitives.rs"]
 mod primitives;
 #[path = "autosave/project.rs"]
 mod project;
+#[path = "autosave/restore.rs"]
+mod restore;
 #[path = "autosave/row.rs"]
 mod row;
 
@@ -525,6 +529,18 @@ fn answer(app: &mut Signex, choice: signex_app::autosave::RecoveryChoice) {
     complete(app, task);
 }
 
+/// What the notice card says, without Fluent's isolation marks.
+fn notice(app: &Signex) -> String {
+    let card = app.document_view.error_notice.as_ref().expect("a notice");
+    let text = card.detail.render_en_us();
+    text.replace(['\u{2068}', '\u{2069}'], "")
+}
+
+/// The refusal of a Restore whose document is parked without a tab.
+const NEEDS_OPEN: &str = "Restore needs the document open in a tab. autosave.snxsch has unsaved \
+     changes but no tab: open it from the project tree, which keeps those changes, then choose \
+     Restore. The copy is kept and autosave stays paused for it.";
+
 #[test]
 fn opening_a_document_with_a_newer_copy_offers_it() {
     let (f, next, _) = next_run_opens_with_a_newer_copy();
@@ -803,7 +819,7 @@ fn restoring_into_a_closed_tab_says_so_and_keeps_the_copy() {
     let (f, mut next, _) = next_run_opens_with_a_newer_copy();
     next.document_state.tabs.clear();
     answer(&mut next, signex_app::autosave::RecoveryChoice::Restore);
-    assert!(next.document_view.error_notice.is_some());
+    assert_eq!(notice(&next), NEEDS_OPEN);
     assert!(sidecar_of(&f).exists());
 }
 
@@ -813,7 +829,14 @@ fn restore_over_edits_made_while_the_prompt_was_open_is_refused() {
     let earlier = std::fs::read(sidecar_of(&f)).unwrap();
     next.document_state.mark_document_dirty(&f.doc);
     answer(&mut next, signex_app::autosave::RecoveryChoice::Restore);
-    assert!(next.document_view.error_notice.is_some());
+    assert_eq!(
+        notice(&next),
+        "autosave.snxsch was edited while the prompt was open, so its recovery copy was not \
+         loaded over those edits. If it has no tab, a project-wide run such as Annotate made \
+         them: open it from the project tree to see them. To restore the copy instead, undo or \
+         save those edits first. The copy was kept and is offered again. Autosave stays paused \
+         for this document until you answer, so neither version is overwritten."
+    );
     assert!(sidecar_of(&f).exists(), "the copy is kept");
 
     // Neither version may be lost: the copy is offered again and autosave
@@ -838,7 +861,11 @@ fn a_restore_that_cannot_read_the_copy_lets_autosave_resume() {
     let broken = b"this is not a schematic".to_vec();
     std::fs::write(sidecar_of(&f), &broken).unwrap();
     answer(&mut next, signex_app::autosave::RecoveryChoice::Restore);
-    assert!(next.document_view.error_notice.is_some());
+    let told = notice(&next);
+    assert!(
+        told.contains("recovery copy is not a readable schematic, so autosave resumes: "),
+        "{told}"
+    );
 
     edit_and_tick(&mut next, &f.doc);
     assert!(
@@ -872,7 +899,12 @@ fn a_restore_into_a_tab_that_cannot_be_activated_keeps_and_re_offers_the_copy() 
     // The tab goes away while the copy is read; the engine stays parked.
     next.document_state.tabs.clear();
     complete(&mut next, read);
-    assert!(next.document_view.error_notice.is_some());
+    assert_eq!(
+        notice(&next),
+        "The tab of autosave.snxsch could not be activated, so its recovery copy was not \
+         restored. The copy was kept and is offered again. Autosave stays paused for this \
+         document until you answer."
+    );
     assert!(sidecar_of(&f).exists(), "the copy is kept");
     assert!(
         next.document_state.autosave.current_offer().is_some(),
@@ -954,6 +986,14 @@ fn a_restore_that_cannot_open_the_copy_keeps_autosave_off_and_offers_it_again() 
     std::fs::set_permissions(&sidecar, std::fs::Permissions::from_mode(0o644)).unwrap();
 
     assert!(next.document_state.autosave.current_offer().is_some());
+    let told = notice(&next);
+    assert!(
+        told.ends_with(
+            "The copy was kept and is offered again. Autosave stays paused for this document \
+             until you answer."
+        ),
+        "{told}"
+    );
     edit_and_tick(&mut next, &f.doc);
     assert!(
         std::fs::read(&sidecar).unwrap() == earlier,
@@ -970,7 +1010,7 @@ fn restoring_after_the_tab_was_closed_keeps_the_copy_safe_from_autosave() {
     assert!(next.document_state.engines.contains_key(&f.doc));
 
     answer(&mut next, signex_app::autosave::RecoveryChoice::Restore);
-    assert!(next.document_view.error_notice.is_some());
+    assert_eq!(notice(&next), NEEDS_OPEN);
     assert!(
         next.document_state.autosave.current_offer().is_some(),
         "the copy is offered again for when the document is reopened"

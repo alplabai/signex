@@ -73,6 +73,10 @@ pub struct DrcPanel {
     /// syntax error (none of it applied); see Messages for which.
     pub rules_not_applied: usize,
     pub rule_text_unparsed: bool,
+    /// What else the rules ask that the run did not check: a rule set limit
+    /// this version does not know (#4303), an unrecognised severity entry,
+    /// a rule's warning (`findings::rule_notes_not_checked`); see Messages.
+    pub rule_notes_not_checked: usize,
     /// Counts for the tiles, keepouts too (#2300); `other` counts every
     /// kind those four do not, such as a part outside its room (#3058).
     pub clearance: usize,
@@ -110,6 +114,19 @@ impl DrcPanel {
     /// as `Signex::pcb_drc_running` decides.
     pub fn run_drc_waits(&self) -> bool {
         self.running && !self.by_check
+    }
+
+    /// What the rules ask that the run did not check (#4303): written rules
+    /// not applied, a rule text not parsed, and the rule notes that say so.
+    /// A run with any is shown clean nowhere: the panel, the status bar's
+    /// DRC popover and the Design rules card read this one count, summed
+    /// as `signex_drc::findings::rule_gaps` sums it.
+    pub fn rule_gaps(&self) -> usize {
+        signex_drc::findings::rule_gap_count(
+            self.rules_not_applied,
+            self.rule_text_unparsed,
+            self.rule_notes_not_checked,
+        )
     }
 }
 
@@ -214,6 +231,24 @@ pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Loca
         ViolationKind::PartOutsideBoard => t!(
             i18n, ids::DRC_DETAIL_OUTSIDE_BOARD, "measured" => row.measured_mm.clone()
         ),
+        // #4365: a member of no net on the board is missing; any other is
+        // not routed.
+        ViolationKind::MatchedLengthUnrouted if row.a.is_empty() => {
+            t!(i18n, ids::DRC_DETAIL_LENGTH_MISSING)
+        }
+        ViolationKind::MatchedLengthUnrouted => {
+            t!(i18n, ids::DRC_DETAIL_LENGTH_UNROUTED, "net" => a.clone())
+        }
+        ViolationKind::MatchedLength => t!(
+            i18n, ids::DRC_DETAIL_LENGTH,
+            "net" => a.clone(),
+            "measured" => row.measured_mm.clone(), "required" => row.required_mm.clone()
+        ),
+        ViolationKind::MatchedLengthSkew => t!(
+            i18n, ids::DRC_DETAIL_LENGTH_SKEW,
+            "a" => a.clone(), "b" => b.clone(),
+            "measured" => row.measured_mm.clone(), "required" => row.required_mm.clone()
+        ),
         _ if row.over_maximum => limit(ids::DRC_DETAIL_AT_MOST),
         ViolationKind::TrackWidth
         | ViolationKind::ViaDiameter
@@ -255,6 +290,9 @@ pub(super) fn kind_label(kind: ViolationKind) -> signex_i18n::MessageId {
         ViolationKind::PocketOverlap => ids::DRC_KIND_POCKET_OVERLAP,
         ViolationKind::PocketCopper => ids::DRC_KIND_POCKET_COPPER,
         ViolationKind::PartOutsideBoard => ids::DRC_KIND_PART_OUTSIDE_BOARD,
+        ViolationKind::MatchedLength => ids::DRC_KIND_MATCHED_LENGTH,
+        ViolationKind::MatchedLengthSkew => ids::DRC_KIND_MATCHED_LENGTH_SKEW,
+        ViolationKind::MatchedLengthUnrouted => ids::DRC_KIND_MATCHED_LENGTH_UNROUTED,
     }
 }
 

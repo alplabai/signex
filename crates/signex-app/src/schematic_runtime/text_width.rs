@@ -3,7 +3,7 @@
 //! substitute face's. The decision is `signex_types::schematic::decide_width_mm`;
 //! this wires it to the sheet's cache and stored widths.
 
-use signex_types::font::{family_width_mm_checked, requested_family};
+use signex_types::font::{drawn_width_mm_checked, requested_family};
 use signex_types::schematic::{
     SchematicSheet, TextExtents, TextField, TextProbe, TextWidths, decide_width_mm,
     face_is_available,
@@ -61,7 +61,7 @@ pub(super) fn text_width_mm(
     resolved: Option<&str>,
     size_mm: f64,
 ) -> f64 {
-    let live = || family_width_mm_checked(text, resolved, size_mm);
+    let live = || drawn_width_mm_checked(text, resolved, size_mm);
     let Some(slot) = slot else {
         return live().0;
     };
@@ -103,7 +103,11 @@ pub(crate) fn live_extent_measure() -> impl FnMut(&TextProbe<'_>) -> Option<f64>
             return None;
         }
         let (width_mm, is_final) =
-            family_width_mm_checked(probe.text, resolved.as_deref(), probe.size_mm);
+            drawn_width_mm_checked(probe.text, resolved.as_deref(), probe.size_mm);
         is_final.then_some(width_mm)
     }
 }
+
+#[cfg(test)]
+#[path = "bundled_width_tests.rs"]
+mod tests;

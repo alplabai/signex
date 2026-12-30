@@ -1,23 +1,20 @@
 //! The Length Matching tab's and panel's events (#2797, mockup row 107).
 //! View state goes to `PanelContext::length_matching_ui`; every edit is a
 //! length-matching group edit (`signex_engine::pcb::length_match`) landed
-//! as one board undo step, the same path `set_length_group` and
-//! `remove_length_group` take, so both views and an agent see one result.
+//! as one board undo step, planned as `set_length_group` and
+//! `remove_length_group` plan it (`state/commands/length_groups.rs`), so both
+//! views and an agent see one result.
 //! What reaches past the board (the Rules manager, the board tab, the
 //! confirm's rule removal) is in `links`.
 
-mod commands;
 mod links;
 #[cfg(test)]
 mod tests;
-
-pub(crate) use commands::{length_matching, remove_length_group, set_length_group};
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_drc_dsl::table::RuleTable;
-use signex_engine::pcb::BoardCommand;
 use signex_engine::pcb::length_match::{self, GroupEdit, LengthGroupRefusal};
 use signex_engine::pcb::route::{diff_pair_of, pair_name};
 use signex_i18n::{ids, t};
@@ -25,13 +22,14 @@ use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_options::BoardOptions;
 
+use crate::app::core::typed_mm::{parse_number, parse_typed_number};
+use crate::app::state::commands::length_groups::groups_command;
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{Message, Signex, TabKind};
 use crate::panels::PanelKind;
 use crate::panels::length_matching::{
     LengthField, LengthGroupRow, LengthMatchingFacts, LengthMatchingMsg, LengthMemberRow,
 };
-use crate::panels::pcb_primitive_properties::parse_number;
 
 /// The rows of `board`'s groups, each member with the pair it is half of;
 /// `rules` is the project's rule table, for which group rules it writes.
@@ -44,6 +42,9 @@ fn facts_of(
     let groups = length_match::report(board)
         .into_iter()
         .map(|report| LengthGroupRow {
+            spread: report.skew(),
+            spread_mm: report.spread_mm(),
+            skew_mm: report.group.skew_mm,
             uuid: report.group.uuid,
             has_rule: rules.is_some_and(|t| t.row(&report.group.rule_name()).is_some()),
             rule: report.group.rule_name(),
@@ -274,7 +275,8 @@ impl Signex {
         }
     }
 
-    /// Enter in the picked group's Name, Target or Tolerance.
+    /// Enter in the picked group's Name, Target, Tolerance or Skew (an empty
+    /// Skew clears it).
     fn submit_length_field(&mut self, board: &Path, field: LengthField) {
         if !field.is_group_field() {
             return;
@@ -283,14 +285,26 @@ impl Signex {
         let (Some(text), Some(group)) = (ui.drafts.get(&field).cloned(), ui.current) else {
             return;
         };
+        // A skew that is not finite goes to the engine, which refuses it
+        // with the board file's wording.
         let length = || {
-            parse_number(&text).ok_or_else(|| {
+            let read = if field == LengthField::Skew {
+                parse_typed_number(&text)
+            } else {
+                parse_number(&text)
+            };
+            read.ok_or_else(|| {
                 t!(self.ui_state.i18n, ids::PCB_PRIM_NOT_A_NUMBER, "text" => text.clone())
                     .into_string()
             })
         };
+        // An empty Target drops the band of a group that keeps a skew
+        // (#4365 item 1); the engine refuses it for one without. An empty
+        // Tolerance is not a number, as before.
+        let is_empty = text.trim().is_empty();
         let value = match field {
             LengthField::Name => Ok(None),
+            LengthField::Skew | LengthField::Target if is_empty => Ok(None),
             _ => length().map(Some),
         };
         let value = match value {
@@ -303,7 +317,9 @@ impl Signex {
         let rename = text.clone();
         self.edit_length_group(board, group, |edit, _| match field {
             LengthField::Name => edit.rename = Some(rename),
+            LengthField::Target if is_empty => edit.clear_band = true,
             LengthField::Target => edit.target_mm = value,
+            LengthField::Skew => edit.skew_mm = Some(value),
             _ => edit.tolerance_mm = value,
         });
         self.document_view
@@ -312,31 +328,45 @@ impl Signex {
             .drop_drafts(&[field]);
     }
 
-    /// Add Group: the New group row's name, target and tolerance.
+    /// Add Group: the New group row's name with its target and tolerance,
+    /// its skew, or both (#4365 item 1). An empty target, tolerance or skew
+    /// is left out; the engine refuses a group with neither a band nor a
+    /// skew.
     fn add_length_group(&mut self, board: &Path) {
         let ui = &self.document_view.panel_ctx.length_matching_ui;
         let typed = |field| ui.drafts.get(&field).cloned().unwrap_or_default();
-        let (name, target, tolerance) = (
-            typed(LengthField::NewName),
-            typed(LengthField::NewTarget),
-            typed(LengthField::NewTolerance),
-        );
-        let (Some(target_mm), Some(tolerance_mm)) =
-            (parse_number(&target), parse_number(&tolerance))
-        else {
-            let bad = if parse_number(&target).is_none() {
-                target
+        let name = typed(LengthField::NewName);
+        let mut values = [None; 3];
+        let fields = [
+            LengthField::NewTarget,
+            LengthField::NewTolerance,
+            LengthField::NewSkew,
+        ];
+        for (value, field) in values.iter_mut().zip(fields) {
+            let text = typed(field);
+            if text.trim().is_empty() {
+                continue;
+            }
+            // A skew that is not finite goes to the engine, which refuses it
+            // with the board file's wording.
+            let read = if field == LengthField::NewSkew {
+                parse_typed_number(&text)
             } else {
-                tolerance
+                parse_number(&text)
             };
-            let why = t!(self.ui_state.i18n, ids::PCB_PRIM_NOT_A_NUMBER, "text" => bad);
-            self.refuse_length_edit(why.into_string());
-            return;
-        };
+            let Some(mm) = read else {
+                let why = t!(self.ui_state.i18n, ids::PCB_PRIM_NOT_A_NUMBER, "text" => text);
+                self.refuse_length_edit(why.into_string());
+                return;
+            };
+            *value = Some(mm);
+        }
+        let [target_mm, tolerance_mm, skew_mm] = values;
         let edit = GroupEdit {
             name: name.clone(),
-            target_mm: Some(target_mm),
-            tolerance_mm: Some(tolerance_mm),
+            target_mm,
+            tolerance_mm,
+            skew_mm: skew_mm.map(Some),
             ..GroupEdit::default()
         };
         match self.set_length_group_on(board, &edit) {
@@ -354,6 +384,7 @@ impl Signex {
                     LengthField::NewName,
                     LengthField::NewTarget,
                     LengthField::NewTolerance,
+                    LengthField::NewSkew,
                 ]);
                 if let Some(made) = made {
                     ui.apply(&LengthMatchingMsg::GroupPicked(made));
@@ -398,17 +429,13 @@ impl Signex {
             return Err(t!(self.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
         }
         let revision = engine.revision();
-        let options = build(board).map_err(|refusal| refusal.to_string())?;
-        if options == board.options {
+        let Some(command) = groups_command(board, build)? else {
             return Ok(());
-        }
+        };
         let label = t!(self.ui_state.i18n, ids::PANELS_PAIRED_LENGTH_MATCHING).into_string();
         let step = CheckedStep {
             label: &label,
             expected_revision: revision,
-        };
-        let command = BoardCommand::SetBoardOptions {
-            options: Box::new(options),
         };
         self.execute_board_commands(path, vec![command], Some(step))
             .map_err(|error| error.to_string())?;

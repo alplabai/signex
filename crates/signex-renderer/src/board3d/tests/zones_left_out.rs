@@ -97,6 +97,27 @@ fn the_scene_names_each_copper_zone_it_holds_no_copper_of() {
     );
 }
 
+/// #4272: a solid zone whose corners all lie on one line encloses no area,
+/// holds no copper in the scene or the Gerber, and is named.
+#[test]
+fn a_solid_zone_with_no_area_is_named() {
+    let mut board = board();
+    let flat = json!({
+        "fill_type": "solid",
+        "outline": [{"x": 5.0, "y": 5.0}, {"x": 10.0, "y": 5.0}, {"x": 15.0, "y": 5.0}]
+    });
+    board.zones = vec![zone(47, "TopCopper", flat)];
+    assert_eq!(
+        scene_of(&board).missing_copper,
+        vec![MissingCopper {
+            zone: Uuid::from_u128(47),
+            copper: CopperLayer::Top,
+            number: board.copper_order().number(CopperLayer::Top),
+            why: CopperLeftOut::NoArea,
+        }]
+    );
+}
+
 #[test]
 fn a_board_whose_zones_all_hold_copper_names_none() {
     let mut board = zoned();
@@ -146,4 +167,46 @@ fn the_scene_says_when_its_slab_is_the_box_round_the_copper() {
     board.vias.clear();
     board.segments.clear();
     assert!(!scene_of(&board).outline_from_copper, "nothing to frame");
+}
+
+/// #4382: the 3D scene fills its pours keeping the board-edge gap it is
+/// given, as the 2D view and the Gerbers do: a pour drawn past the outline
+/// has copper 0.5 mm in from the edge with no gap, none with a 1 mm one.
+#[test]
+fn the_scene_keeps_the_pours_edge_gap() {
+    let mut board = board();
+    board.footprints.clear();
+    board.vias.clear();
+    board.segments.clear();
+    let mut pour = zone(40, "TopCopper", json!({ "fill_type": "pour" }));
+    pour.outline = vec![
+        Point::new(-5.0, -5.0),
+        Point::new(55.0, -5.0),
+        Point::new(55.0, 35.0),
+        Point::new(-5.0, 35.0),
+    ];
+    board.zones = vec![pour];
+    let copper_at = |scene: &BoardScene3d, x: f32, y: f32| {
+        let origin = [x, -y, scene.thickness_mm + 1.0];
+        (scene.layer_ranges.iter())
+            .filter(|(name, _)| name.as_str() == "Top/Copper")
+            .any(|(_, range)| scene.scene.ray_hit(range.clone(), origin, DOWN).is_some())
+    };
+    let plain = scene_of(&board);
+    assert!(
+        copper_at(&plain, 25.0, 0.5),
+        "no gap: copper up to the edge"
+    );
+    let gaps = pcb_geom::EdgeGaps::of_pours(&board, |_, _| 1_000_000);
+    let view = PcbLayerView::default();
+    let kept = build_board_scene(&Board3dInput {
+        board: &board,
+        view: &view,
+        models: &HashMap::new(),
+        colors: colors(),
+        include_vias: true,
+        edge_gaps: &gaps,
+    });
+    assert!(!copper_at(&kept, 25.0, 0.5), "the gap keeps the edge bare");
+    assert!(copper_at(&kept, 25.0, 1.5), "and copper past it");
 }

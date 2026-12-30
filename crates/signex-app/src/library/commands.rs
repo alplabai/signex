@@ -22,6 +22,7 @@ use signex_library::{
 use signex_types::project::{LibraryEntry, ProjectData};
 use uuid::Uuid;
 
+use super::access::LibraryAsker;
 use super::state::{LibraryState, RowDrafts};
 use crate::app::CaseFold;
 use crate::app::library_entry::library_entry_location;
@@ -36,14 +37,12 @@ use crate::app::library_entry::library_entry_location;
 /// **540.508 ms** for a large one (2000 + 2000), and every manual "open a
 /// library" gesture paid it.
 ///
-/// COLD (not yet mounted): [`LibraryState::open_library`] has just run
-/// `reload_tables` → `reload_primitives`, priming all five caches off the
-/// exact adapter calls a refresh would repeat. Refreshing here recomputes
-/// identical values.
+/// COLD (not yet mounted): [`LibraryState::open_library_with_drafts`] has
+/// just primed all five caches off the exact reads a refresh would repeat.
+/// Refreshing here recomputes identical values.
 ///
-/// WARM (already mounted): `open_library` early-returns at
-/// `state/methods.rs:83-85` and never reaches `reload_tables`, so this
-/// refresh is the *only* thing that rescans. Dropping it unconditionally
+/// WARM (already mounted): that open returns early and reads nothing, so
+/// this refresh is the *only* thing that rescans. Dropping it unconditionally
 /// would leave an already-mounted library showing a stale snapshot —
 /// which is why this is a guard and not a deletion. Reachable from every
 /// caller: `self.library` is app-global, so re-opening an
@@ -55,8 +54,9 @@ pub fn open_library_with_drafts(
     state: &mut LibraryState,
     root: PathBuf,
     drafts: &mut RowDrafts,
+    asker: &LibraryAsker<'_>,
 ) -> Result<(), LibraryError> {
-    open_library_among_with_drafts(state, root, &[], drafts)
+    open_library_among_with_drafts(state, root, &[], drafts, asker)
 }
 
 /// [`open_library_with_drafts`] knowing which paths the open projects list
@@ -66,10 +66,11 @@ pub fn open_library_among_with_drafts(
     root: PathBuf,
     project_paths: &[PathBuf],
     drafts: &mut RowDrafts,
+    asker: &LibraryAsker<'_>,
 ) -> Result<(), LibraryError> {
     let already_open = state.library_at(&root).is_some();
-    state.open_library_among_with_drafts(root.clone(), project_paths, drafts)?;
-    if already_open && let Err(e) = state.refresh_components(&root) {
+    state.open_library_among_with_drafts(root.clone(), project_paths, drafts, asker)?;
+    if already_open && let Err(e) = state.refresh_components_as(&root, asker) {
         tracing::warn!(target: "signex::library", path = %root.display(), error = %e, "refresh_components failed; UI starts with empty list");
     }
     Ok(())
@@ -79,7 +80,7 @@ pub fn open_library_among_with_drafts(
 /// production always hands the map over.
 #[cfg(any(test, feature = "__internal_tests"))]
 pub fn open_library(state: &mut LibraryState, root: PathBuf) -> Result<(), LibraryError> {
-    open_library_with_drafts(state, root, &mut RowDrafts::new())
+    open_library_among(state, root, &[])
 }
 
 /// [`open_library_among_with_drafts`] for a test with no open rows in a
@@ -90,7 +91,9 @@ pub fn open_library_among(
     root: PathBuf,
     project_paths: &[PathBuf],
 ) -> Result<(), LibraryError> {
-    open_library_among_with_drafts(state, root, project_paths, &mut RowDrafts::new())
+    crate::test_adapter::library::as_person(|person| {
+        open_library_among_with_drafts(state, root, project_paths, &mut RowDrafts::new(), person)
+    })
 }
 
 // ── Library lifecycle helpers ────────────────────────────────────────
@@ -365,8 +368,8 @@ pub struct AutoMountOutcome {
     /// Already-mounted libraries refreshed synchronously (the warm path).
     pub refreshed: usize,
     /// `.snxlib` paths recorded as pending mounts. The caller must spawn
-    /// one `mount::prepare_mount_off_thread` per path; each lands as a
-    /// `LibraryMessage::MountFinished`.
+    /// one preparation per path (`mount::spawn_pending_mounts`); each lands
+    /// as a `LibraryMessage::MountFinished`.
     pub pending: Vec<PathBuf>,
 }
 
@@ -383,17 +386,17 @@ pub struct AutoMountOutcome {
 /// at ~58 symbols + 58 footprints.
 ///
 /// The `refresh_components` chaser still runs on the warm path **only**.
-/// On the cold path the caches are primed by `mount::prepare_mount`
-/// (off-thread) exactly as [`LibraryState::open_library`] primed them
-/// inline before, so re-running it would be the same pure duplicate work
+/// On the cold path the caches are primed by the mount's own preparation
+/// (off-thread) exactly as an inline open primes them, so re-running it would be the same pure duplicate work
 /// #528 removed: it roughly doubled every project open, costing a
 /// six-medium-library project 795.7 ms of its 1 622.571 ms mount.
 /// `tests/integration/library_open_cache.rs` pins both halves — that the cold path
 /// primes everything, and that the warm path still rescans the primitive
 /// directories.
-pub fn auto_mount_project_libraries(
+pub fn auto_mount_project_libraries_as(
     state: &mut LibraryState,
     project: &ProjectData,
+    asker: &LibraryAsker<'_>,
 ) -> AutoMountOutcome {
     use super::mount::{MountIntent, MountRequest};
 
@@ -451,12 +454,12 @@ pub fn auto_mount_project_libraries(
         //
         // `Spawn` is the cold path and no longer mounts here: the caller
         // fans the returned paths out through
-        // `mount::prepare_mount_off_thread`, so six libraries prepare in
+        // `mount::spawn_pending_mounts`, so six libraries prepare in
         // parallel off the UI thread instead of serially inside
         // `update()`.
         match state.request_mount(&resolved, MountIntent::Silent) {
             MountRequest::AlreadyMounted => {
-                if let Err(e) = state.refresh_components(&resolved) {
+                if let Err(e) = state.refresh_components_as(&resolved, asker) {
                     tracing::warn!(
                         target: "signex::library",
                         path = %resolved.display(),
@@ -476,6 +479,18 @@ pub fn auto_mount_project_libraries(
         }
     }
     AutoMountOutcome { refreshed, pending }
+}
+
+/// [`auto_mount_project_libraries_as`] the person at the window, for a test
+/// with no app.
+#[cfg(any(test, feature = "__internal_tests"))]
+pub fn auto_mount_project_libraries(
+    state: &mut LibraryState,
+    project: &ProjectData,
+) -> AutoMountOutcome {
+    crate::test_adapter::library::as_person(|person| {
+        auto_mount_project_libraries_as(state, project, person)
+    })
 }
 
 // ─────────────────────────────────────────────────────────────────────

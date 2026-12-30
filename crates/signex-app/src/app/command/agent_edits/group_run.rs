@@ -1,38 +1,45 @@
 //! The edits of one `apply_edits` call, run inside one engine transaction on
 //! each sheet they touch and committed under one undo group (#2178). All or
 //! nothing: a refusal rolls every sheet back, and a commit that fails after
-//! another sheet's landed takes that one back too. See `docs/AGENT_EDITS.md`.
+//! another sheet's landed takes that one back too. The core opens, lands and
+//! rolls back (`state/sheet_change/step.rs`). See `docs/AGENT_EDITS.md`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::{Value, json};
-use signex_engine::{CommandResult, DocumentPatch, Engine, EngineError, SubStep, UndoGroupId};
+use signex_engine::{DocumentPatch, Engine, SubStep};
 
 use super::apply::{Prepared, Ran, file_name, refused};
 use super::end_cuts::Cuts;
-use super::final_state::{ListedRun, open_end_refusal};
+use super::final_state::{ListedRun, open_end_refusal, sheet_of};
 use super::item_nets::{ItemWatch, ListNets, Touched, settle_list_nets};
-use super::joined::{joined_paths, roll_back_joined, settle_joined, take_joined};
+use super::land::{record_served_step, revision_now};
+use super::placed_run::AskedRun;
 use super::sub_steps::{Recorder, edit_steps_json, keep_sub_steps};
-use crate::app::state::JoinedSheet;
+use crate::app::command::core_route::run_route;
+use crate::app::command::wire_runs::with_corner;
+use crate::app::projector::{RefreshScope, log_notice};
+use crate::app::state::sheet_change::{LandedStep, StepLanding, StepRefused};
 use crate::app::{Message, Signex};
+use crate::extension::EditKind;
 
 use super::super::CommandOutcome;
 
-/// Run `edits` on `sheets` (the call's own sheet is `call_path`). What their
-/// handlers say in Messages is true only if the list lands, so those Info
-/// lines are held and shown after the commit, or dropped with the rollback.
+/// Run `edits` on `sheets` (the call's own sheet is `call_path`), each at the
+/// revision `expected` names. What their handlers say in Messages is true only
+/// if the list lands, so those Info lines are held once the checks have passed
+/// ([`run_listed`]) and shown after the commit, or dropped with the rollback.
 pub(super) fn run_group(
     app: &mut Signex,
     call_path: &Path,
     sheets: &[PathBuf],
+    expected: &HashMap<PathBuf, u64>,
     edits: &[Prepared],
     label: String,
 ) -> Ran {
-    crate::diagnostics::hold_info();
-    let ran = run_listed(app, call_path, sheets, edits, label);
+    let ran = run_listed(app, call_path, sheets, expected, edits, label);
     crate::diagnostics::release_held_info(matches!(ran.0, CommandOutcome::Answered(_)));
     ran
 }
@@ -58,58 +65,22 @@ fn run_judged(
     sheets: &[PathBuf],
     edits: &[Prepared],
 ) -> Result<(Vec<Value>, ListNets), String> {
-    begin_all(app, sheets)?;
+    app.document_state.begin_sheets(sheets)?;
     let mut ran = run_edits(app, sheets, edits);
     let refusal = ran
         .failure
         .take()
         .or_else(|| open_end_refusal(&*app, edits, &ran.runs, &ran.cuts))
         .or_else(|| {
-            (!ran.joined.is_empty())
+            (!app.document_state.agent_edits.joined.is_empty())
                 .then(|| "an edit writes a sheet the call did not name".to_string())
         });
     if let Some(reason) = refusal {
-        rollback_all(app, sheets);
-        roll_back_joined(app, &ran.joined);
+        app.document_state.roll_back_sheets(sheets);
         return Err(reason);
     }
     let nets = settle_list_nets(app, &ran.runs, &ran.touched, &mut ran.results);
     Ok((ran.results, nets))
-}
-
-/// A transaction on every sheet, or none: a sheet that cannot begin (read-only,
-/// busy) takes the ones begun before it back.
-fn begin_all(app: &mut Signex, sheets: &[PathBuf]) -> Result<(), String> {
-    for (index, path) in sheets.iter().enumerate() {
-        let begun = match app.document_state.engines.get_mut(path) {
-            Some(engine) => engine.begin_transaction().map_err(|e| e.to_string()),
-            None => Err(format!("{} is not loaded", path.display())),
-        };
-        if let Err(why) = begun {
-            rollback_all(app, &sheets[..index]);
-            return Err(if sheets.len() > 1 {
-                format!("{}: {why}", file_name(path))
-            } else {
-                why
-            });
-        }
-    }
-    Ok(())
-}
-
-/// Record `group` as the agent's step labelled `label`, made under the
-/// origin the call is served for: `revert` can take it back, and Messages
-/// names it.
-pub(super) fn record_served_step(app: &mut Signex, group: UndoGroupId, label: String) {
-    (app.document_state).record_agent_step(group, label, &app.agent.origin);
-}
-
-pub(super) fn rollback_all(app: &mut Signex, sheets: &[PathBuf]) {
-    for path in sheets {
-        if let Some(engine) = app.document_state.engines.get_mut(path) {
-            engine.rollback_transaction();
-        }
-    }
 }
 
 /// What the edits answered and what they owe the screen.
@@ -119,9 +90,6 @@ struct Executed {
     results: Vec<Value>,
     owed: HashMap<PathBuf, DocumentPatch>,
     failure: Option<String>,
-    /// Sheets an edit wrote without the call naming them (#2501); they
-    /// commit and roll back with the named ones.
-    joined: Vec<JoinedSheet>,
     /// The wires the edits placed, judged once every edit has run.
     runs: Vec<ListedRun>,
     /// Which edit cut off an end of those wires that met something.
@@ -135,7 +103,9 @@ struct Executed {
 }
 
 /// Run every edit with the target set to the sheet it acts on. The refresh a
-/// handler would do is owed per sheet until the group lands.
+/// handler would do is owed per sheet until the group lands. The sheets an
+/// edit wrote without the call naming them (#2501) stay in
+/// `agent_edits.joined`: they commit and roll back with the named ones.
 fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Executed {
     app.document_state.agent_edits.touched = sheets.to_vec();
     app.document_state.agent_edits.listing = true;
@@ -144,7 +114,6 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
         results: Vec::new(),
         owed: HashMap::new(),
         failure: None,
-        joined: Vec::new(),
         runs: Vec::new(),
         cuts: Cuts::default(),
         touched: Vec::new(),
@@ -158,17 +127,22 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
         state.target = Some(edit.path.clone());
         state.owed = DocumentPatch::NONE;
         watch.before(app, &edit.path);
-        let done = (edit.handler)(app, &edit.args);
+        let args = with_corner(app, &edit.id, &edit.args);
+        let asked = AskedRun::of(app, &edit.id, &args);
+        let done = run_route(app, &edit.id, edit.handler, &args);
         recorder.after_edit(app, sheets, index, edit.id.as_str());
         let taken = std::mem::take(&mut app.document_state.agent_edits.owed);
         (ran.touched).extend(watch.after(app, index, &edit.path, taken));
         *ran.owed.entry(edit.path.clone()).or_default() |= taken;
-        let placed = app.document_state.take_placed_runs();
-        ran.runs.extend(placed.into_iter().map(|run| ListedRun {
-            index,
-            path: edit.path.clone(),
-            run,
-        }));
+        if matches!(done.0, CommandOutcome::Answered(_))
+            && let (Some(asked), Some(sheet)) = (asked, sheet_of(app, &edit.path))
+        {
+            ran.runs.push(ListedRun {
+                index,
+                path: edit.path.clone(),
+                run: asked.landed_on(sheet),
+            });
+        }
         ran.cuts.note(app, &ran.runs, index);
         match done {
             (CommandOutcome::Ran, task) => {
@@ -198,7 +172,6 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
             }
         }
     }
-    ran.joined = take_joined(app);
     ran.sub_steps = recorder.steps;
     let state = &mut app.document_state.agent_edits;
     state.target = None;
@@ -207,69 +180,77 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
     ran
 }
 
-/// Commit every sheet under `group` with `commit`, which returns whether the
-/// sheet changed. When one fails after others landed, those are taken back
-/// (`discard_undo_group_top`) and the rest rolled back. The take-back is not an
-/// exact restore: the sheet's redo branch and any history the cap trimmed are
-/// gone and its revision moved. `run_listed` checks every engine first, so a
-/// multi-sheet call does not reach it.
-pub(super) fn commit_all(
-    app: &mut Signex,
-    sheets: &[PathBuf],
-    group: UndoGroupId,
-    mut commit: impl FnMut(&mut Engine, usize, UndoGroupId) -> Result<CommandResult, EngineError>,
-) -> Result<Vec<(PathBuf, bool)>, String> {
-    let mut landed: Vec<(PathBuf, bool)> = Vec::new();
-    for (index, path) in sheets.iter().enumerate() {
-        let result = match app.document_state.engines.get_mut(path) {
-            Some(engine) => commit(engine, index, group).map_err(|e| e.to_string()),
-            None => Err(format!("{} is not loaded", path.display())),
-        };
-        match result {
-            Ok(done) => landed.push((path.clone(), done.changed)),
-            Err(why) => {
-                undo_landed(app, &landed, group);
-                rollback_all(app, &sheets[index..]);
-                return Err(why);
-            }
-        }
-    }
-    Ok(landed)
+/// Why the list may not run on `sheet` as it is now: it is not loaded, or it
+/// is no longer at the revision `expected` names.
+fn stale_sheet(
+    app: &Signex,
+    call_path: &Path,
+    sheet: &Path,
+    expected: &HashMap<PathBuf, u64>,
+) -> Option<String> {
+    let Some(engine) = app.document_state.engines.get(sheet) else {
+        return Some(format!("{} is not loaded", sheet.display()));
+    };
+    let (wanted, revision) = (expected[sheet], engine.revision());
+    let which = if sheet == call_path {
+        String::new()
+    } else {
+        format!("{}: ", file_name(sheet))
+    };
+    (revision != wanted).then(|| {
+        format!(
+            "{which}the document changed since revision {wanted} (it is at {revision}); read it again and retry. Nothing was applied"
+        )
+    })
 }
 
-/// Take back the entries of `group` that already landed on `landed`'s sheets.
-fn undo_landed(app: &mut Signex, landed: &[(PathBuf, bool)], group: UndoGroupId) {
-    for (path, _) in landed.iter().filter(|(_, changed)| *changed) {
-        let Some(engine) = app.document_state.engines.get_mut(path) else {
-            continue;
-        };
-        let discarded = engine.discard_undo_group_top(group);
-        // A discard can leave a notice (typed drawing edit dropped).
-        Signex::report_engine_warnings(engine, &app.ui_state.i18n);
-        if let Err(error) = discarded {
-            let error = anyhow::Error::new(error);
-            crate::diagnostics::log_error(
-                &format!(
-                    "Command client edit: could not take back {} after a failed commit",
-                    file_name(path)
-                ),
-                &error,
-            );
-        }
-        // The revision moved with the take-back: dirtiness and the screen follow.
-        // No library drift check: a take-back of the same call is not a Step.
-        app.after_sheet_change(path, DocumentPatch::FULL);
-    }
+/// What the person is typing lands before the list's transactions open: the
+/// timing Source drafts of every sheet, from every Properties, each as its
+/// own undo step outside the agent's group, kept when the list refuses
+/// (#3577, as #3522 does for one command). After the revision checks, as a
+/// request checks `if_revision` before its own settle. Those steps are not
+/// the request's: its undo group is looked for after them (#3615).
+fn land_person_drafts(app: &mut Signex) {
+    app.commit_timing_drafts_where(&|_| true);
+    app.mark_person_drafts_landed();
 }
 
 fn run_listed(
     app: &mut Signex,
     call_path: &Path,
     sheets: &[PathBuf],
+    expected: &HashMap<PathBuf, u64>,
     edits: &[Prepared],
     label: String,
 ) -> Ran {
-    if let Err(reason) = begin_all(app, sheets) {
+    // The call's own sheet is always checked, and first; the others when an
+    // edit touches them. For each: read-only, then leased, then stale.
+    let others = sheets.iter().map(PathBuf::as_path);
+    let others = others.filter(|sheet| *sheet != call_path);
+    for sheet in std::iter::once(call_path).chain(others) {
+        if let Err(refusal) = app.document_state.admit_sheet(sheet) {
+            if let Some(notice) = &refusal.notice {
+                log_notice(&app.ui_state.i18n, notice);
+            }
+            return refused(refusal.reason);
+        }
+        let barred = app
+            .refuse_if_leased(sheet, EditKind::Edit)
+            .or_else(|| stale_sheet(app, call_path, sheet, expected));
+        if let Some(reason) = barred {
+            return refused(reason);
+        }
+    }
+    // A call that changed nothing answers `edit_steps: []`, an empty list
+    // included (#4208, docs/AGENT_EDITS.md).
+    if edits.is_empty() {
+        let revision = revision_now(app, call_path);
+        let answer = json!({"changed": false, "revision": revision, "group": null, "edits": 0, "results": [], "edit_steps": []});
+        return (CommandOutcome::Answered(answer), Task::none());
+    }
+    land_person_drafts(app);
+    crate::diagnostics::hold_info();
+    if let Err(reason) = app.document_state.begin_sheets(sheets) {
         return refused(reason);
     }
     let mut ran = run_edits(app, sheets, edits);
@@ -279,80 +260,49 @@ fn run_listed(
         .take()
         .or_else(|| open_end_refusal(&*app, edits, &ran.runs, &ran.cuts))
     {
-        rollback_all(app, sheets);
-        roll_back_joined(app, &ran.joined);
+        app.document_state.roll_back_sheets(sheets);
         return refused(format!("{reason}. Nothing was applied"));
     }
     ran.nets = settle_list_nets(app, &ran.runs, &ran.touched, &mut ran.results);
-    let all: Vec<PathBuf> = (sheets.iter().cloned())
-        .chain(joined_paths(&ran.joined))
-        .collect();
-    let sheets = all.as_slice();
-    // With one sheet the commit itself refuses, and nothing has landed to take
-    // back; with several, no engine may commit until every one can.
-    let ready = sheets.len() < 2
-        || sheets.iter().all(|path| {
-            app.document_state
-                .engines
-                .get(path)
-                .is_some_and(Engine::transaction_ready)
-        });
-    if !ready {
-        rollback_all(app, sheets);
-        roll_back_joined(app, &ran.joined);
-        return refused("a sheet's transaction cannot commit. Nothing was applied");
+    let landed = app.document_state.land_step(StepLanding {
+        sheets,
+        owed: std::mem::take(&mut ran.owed),
+        // The notices the edits raised were held until now: they are real.
+        says_notices: true,
+    });
+    match landed {
+        Ok(landed) => finish(app, call_path, landed, ran, edits.len(), &label),
+        Err(refusal) => refuse_landing(app, refusal),
     }
-    let group = app.mint_undo_group();
-    let landed = match commit_all(app, sheets, group, |engine, _, group| {
-        engine.commit_transaction(Some(group))
-    }) {
-        Ok(landed) => landed,
-        Err(why) => {
-            // Taken back or rolled back already; a sheet loaded for the step
-            // goes too.
-            roll_back_joined(app, &ran.joined);
-            if sheets.len() > 1 {
-                // Past the readiness check this does not happen.
-                crate::diagnostics::log_error(
-                    "Command client edit: a commit failed after every sheet was ready; sheets already committed were taken back and may have lost their redo history",
-                    &anyhow::anyhow!(why.clone()),
-                );
-                debug_assert!(false, "a commit failed after the readiness check: {why}");
-            }
-            return refused(format!("{why}. Nothing was applied"));
-        }
-    };
-    finish(app, call_path, group, &landed, ran, edits.len(), label)
 }
 
-/// The group landed: record the step, refresh what changed, answer.
+/// Nothing of the list landed: say why.
+fn refuse_landing(app: &mut Signex, refusal: StepRefused) -> Ran {
+    app.project_events(refusal.events, RefreshScope::Sheet);
+    let why = refusal.reason;
+    if refusal.after_ready {
+        // Past the readiness check this does not happen.
+        crate::diagnostics::log_error(
+            "Command client edit: a commit failed after every sheet was ready; sheets already committed were taken back and may have lost their redo history",
+            &anyhow::anyhow!(why.clone()),
+        );
+        debug_assert!(false, "a commit failed after the readiness check: {why}");
+    }
+    refused(format!("{why}. Nothing was applied"))
+}
+
+/// The group landed: keep its edits, show what changed, answer.
 fn finish(
     app: &mut Signex,
     call_path: &Path,
-    group: UndoGroupId,
-    landed: &[(PathBuf, bool)],
+    step: LandedStep,
     mut ran: Executed,
     count: usize,
-    label: String,
+    label: &str,
 ) -> Ran {
-    // The notices the edits raised were held until now: they are real.
-    for (path, _) in landed {
-        if let Some(engine) = app.document_state.engines.get_mut(path) {
-            Signex::report_engine_warnings(engine, &app.ui_state.i18n);
-        }
-    }
-    let changed: Vec<PathBuf> = landed
-        .iter()
-        .filter(|(_, changed)| *changed)
-        .map(|(path, _)| path.clone())
-        .collect();
-    // A joined sheet the edits left unchanged is dropped, and not listed: the
-    // call did not name it.
-    settle_joined(app, group, &changed, &ran.joined);
-    let landed: Vec<(PathBuf, bool)> = (landed.iter())
-        .filter(|(path, changed)| *changed || !ran.joined.iter().any(|j| &j.path == path))
-        .cloned()
-        .collect();
+    // A joined sheet the edits left unchanged is not listed: the call did not
+    // name it.
+    let (group, landed, changed) = (step.group, step.sheets, step.changed);
     let revision_of = |app: &Signex, path: &Path| {
         app.document_state
             .engines
@@ -364,22 +314,15 @@ fn finish(
     let edit_steps = if changed.is_empty() {
         Value::Array(Vec::new())
     } else {
-        edit_steps_json(&ran.sub_steps, group, call_path)
+        let steps = edit_steps_json(&ran.sub_steps, group, call_path);
+        record_served_step(app, group, label.to_string());
+        keep_sub_steps(app, group, std::mem::take(&mut ran.sub_steps));
+        steps
     };
+    app.project_events(step.events, RefreshScope::Sheet);
     let mut answer = if changed.is_empty() {
         json!({"changed": false, "revision": revision, "group": null, "edits": count, "results": ran.results})
     } else {
-        record_served_step(app, group, label.clone());
-        keep_sub_steps(app, group, std::mem::take(&mut ran.sub_steps));
-        for path in &changed {
-            let owed = ran.owed.get(path).copied().unwrap_or_default();
-            let patch = if owed == DocumentPatch::NONE {
-                DocumentPatch::FULL
-            } else {
-                owed
-            };
-            app.after_sheet_change(path, patch);
-        }
         let names: Vec<String> = changed.iter().map(|path| file_name(path)).collect();
         crate::diagnostics::log_info(format!(
             "{label}: {count} edit(s) applied to {} (undo group {})",

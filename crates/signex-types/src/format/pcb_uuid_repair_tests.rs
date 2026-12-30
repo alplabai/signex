@@ -63,7 +63,9 @@ fn zone(n: u128, name: &str) -> Zone {
         clearance: 0.2,
         min_thickness: 0.2,
         min_island_area: 0.0,
+        neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),
@@ -86,6 +88,8 @@ fn text(n: u128, body: &str) -> BoardText {
         font_size: 1.0,
         rotation: 0.0,
         locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
     }
 }
 
@@ -294,6 +298,7 @@ fn drawing(n: u128, kind: &str, x: f64) -> crate::pcb::BoardGraphic {
         font_size: 0.0,
         locked: false,
         end_cap: Default::default(),
+        filled: false,
     }
 }
 

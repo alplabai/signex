@@ -2,20 +2,24 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use signex_commands::admission::RuleId;
+use signex_commands::admission::{RuleId, Subject, unrestricted};
 use signex_commands::capability::Capability;
 use signex_io::{
     ActorId, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome, Confine,
-    DocumentStore, DocumentWrite, EffectScope, Expect, Lost, OriginClass, PickedFolderOutcome,
-    PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, ReadOutcome, Reply, StoreCapabilities,
-    StoreKey, StoreRoots, VersionToken, WriteOutcome,
+    DocumentStore, DocumentWrite, EffectScope, Expect, FileByPathOutcome, FileByPathWrite, Lost,
+    OriginClass, PickedFileReader, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite,
+    PlaceKind, Placement, ProbeOutcome, ReadOutcome, Reply, StoreCapabilities, StoreKey,
+    StoreRoots, VersionToken, WriteOutcome,
 };
 
+use super::recovery_tests::no_recovery;
 use super::{
     Effect, EffectResult, InstalledPorts, IssueRefused, MissingPort, NotPerformed, Performer,
     PortSet, RequiredPort, SAVE_OVERDUE_AFTER, perform,
 };
-use crate::app::core::ports::admission::{Admitted, BindCompletion, BindHolder, EffectTarget};
+use crate::app::core::ports::admission::{
+    Action, Admission, Admitted, BindCompletion, BindHolder, EffectTarget,
+};
 use crate::app::core::project_id::ProjectId;
 
 /// A root store that binds every root at epoch 1 and records nothing.
@@ -76,6 +80,34 @@ impl signex_io::JournalSink for NoJournal {
     }
 }
 
+/// A personal store for tests that keep no personal record: it refuses
+/// every read and write, so a test that did use one sees it fail.
+pub(crate) struct NoPersonal;
+
+impl signex_io::PersonalStore for NoPersonal {
+    fn read(
+        &self,
+        _scope: &EffectScope,
+        _at: signex_io::PersonalItem,
+        reply: Reply<signex_io::PersonalReadOutcome>,
+    ) {
+        reply.send(Err(signex_io::Failure::Io(
+            "no personal store in this test".into(),
+        )));
+    }
+
+    fn write(
+        &self,
+        _scope: &EffectScope,
+        _write: signex_io::PersonalWrite,
+        reply: Reply<WriteOutcome>,
+    ) {
+        reply.send(WriteOutcome::Failed(signex_io::Failure::Io(
+            "no personal store in this test".into(),
+        )));
+    }
+}
+
 /// The installed ports with `document_store` and, when given, the probe.
 fn ports_with(
     document_store: Box<dyn DocumentStore>,
@@ -86,7 +118,9 @@ fn ports_with(
             .with_document_store(document_store)
             .with_store_roots(Box::new(AnyRoots))
             .with_journal_sink(Box::new(NoJournal))
-            .with_journal_reader(Box::new(NoJournal)),
+            .with_journal_reader(Box::new(NoJournal))
+            .with_personal_store(Box::new(NoPersonal))
+            .with_recovery_store(no_recovery()),
     )
     .expect("every required port is given");
     ports.probe = probe;
@@ -94,7 +128,7 @@ fn ports_with(
 }
 
 /// The installed ports with a store that answers `Written`, and the probe.
-fn probe_ports(probe: Option<Box<dyn ProbePort>>) -> InstalledPorts {
+pub(super) fn probe_ports(probe: Option<Box<dyn ProbePort>>) -> InstalledPorts {
     ports_with(Box::new(TestStore::new(StoreAnswer::Written).0), probe)
 }
 
@@ -220,6 +254,13 @@ enum Seen {
     BranchSwitched(signex_vcs::change::SwitchOutcome),
     BranchRead(signex_vcs::change::BranchReadOutcome),
     PathOperation(signex_io::OperationOutcome),
+    PersonalRead(signex_io::PersonalReadOutcome),
+    /// An answer of a library slice port, as it prints (`tool_ports/tests.rs`
+    /// checks them).
+    Tool(String),
+    Package(signex_io::PackageWritten),
+    Cleared(signex_io::OutputsCleared),
+    FileByPath(signex_io::FileByPathOutcome),
     Lost,
 }
 
@@ -273,7 +314,10 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
         let seen = match completion {
             Ok(EffectResult::Unsupported(_)) => Seen::Unsupported,
             Ok(EffectResult::Probe(value)) => Seen::Probe(value),
-            Ok(EffectResult::WriteDocument(outcome)) => Seen::Write(outcome),
+            Ok(EffectResult::PersonalRead(outcome)) => Seen::PersonalRead(outcome),
+            Ok(EffectResult::WriteDocument(outcome) | EffectResult::PersonalWritten(outcome)) => {
+                Seen::Write(outcome)
+            }
             Ok(EffectResult::ReadDocument(outcome)) => Seen::Read(outcome),
             Ok(EffectResult::FolderListed(outcome)) => Seen::Listed(outcome),
             Ok(EffectResult::DocumentsChanged(outcome)) => Seen::Changed(outcome),
@@ -294,6 +338,14 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::BranchSwitched(outcome)) => Seen::BranchSwitched(outcome),
             Ok(EffectResult::BranchRead(outcome)) => Seen::BranchRead(outcome),
             Ok(EffectResult::PathOperation(outcome)) => Seen::PathOperation(outcome),
+            Ok(EffectResult::RecoveryAnswered(outcome)) => Seen::Tool(format!("{outcome:?}")),
+            Ok(EffectResult::LibraryAnswered(outcome)) => Seen::Tool(format!("{outcome:?}")),
+            Ok(EffectResult::DistributorAnswered(outcome)) => Seen::Tool(format!("{outcome:?}")),
+            Ok(EffectResult::CredentialChanged(outcome)) => Seen::Tool(format!("{outcome:?}")),
+            Ok(EffectResult::ConverterEnded(outcome)) => Seen::Tool(format!("{outcome:?}")),
+            Ok(EffectResult::PackageWritten(done)) => Seen::Package(*done),
+            Ok(EffectResult::OutputsCleared(done)) => Seen::Cleared(done),
+            Ok(EffectResult::FileByPathWritten(outcome)) => Seen::FileByPath(outcome),
             Err(Lost) => Seen::Lost,
         };
         sink.lock().expect("seen lock").push(seen);
@@ -354,6 +406,27 @@ fn a_set_without_a_required_port_is_refused_at_install() {
     assert_eq!(
         InstalledPorts::install(no_reader).err(),
         Some(MissingPort(RequiredPort::JournalReader))
+    );
+    let (store, _) = TestStore::new(StoreAnswer::Written);
+    let no_personal = PortSet::default()
+        .with_document_store(Box::new(store))
+        .with_store_roots(Box::new(AnyRoots))
+        .with_journal_sink(Box::new(NoJournal))
+        .with_journal_reader(Box::new(NoJournal));
+    assert_eq!(
+        InstalledPorts::install(no_personal).err(),
+        Some(MissingPort(RequiredPort::PersonalStore))
+    );
+    let (store, _) = TestStore::new(StoreAnswer::Written);
+    let no_recovery = PortSet::default()
+        .with_document_store(Box::new(store))
+        .with_store_roots(Box::new(AnyRoots))
+        .with_journal_sink(Box::new(NoJournal))
+        .with_journal_reader(Box::new(NoJournal))
+        .with_personal_store(Box::new(NoPersonal));
+    assert_eq!(
+        InstalledPorts::install(no_recovery).err(),
+        Some(MissingPort(RequiredPort::RecoveryStore))
     );
     assert!(InstalledPorts::install(PortSet::default()).is_err());
 }
@@ -745,7 +818,7 @@ impl ArtifactSink for TestSink {
     fn write_picked(
         &self,
         _scope: &EffectScope,
-        _write: ArtifactWrite,
+        _write: PickedFileWrite,
         reply: Reply<ArtifactOutcome>,
     ) {
         reply.send(Ok(()));
@@ -765,6 +838,15 @@ impl ArtifactSink for TestSink {
         _: &EffectScope,
         _: PickedFolderWrite,
         reply: Reply<PickedFolderOutcome>,
+    ) {
+        reply.send(Ok(()));
+    }
+
+    fn write_file_by_path(
+        &self,
+        _: &EffectScope,
+        _: FileByPathWrite,
+        reply: Reply<FileByPathOutcome>,
     ) {
         reply.send(Ok(()));
     }
@@ -793,7 +875,9 @@ fn sink_ports() -> InstalledPorts {
             .with_store_roots(Box::new(AnyRoots))
             .with_artifact_sink(Box::new(TestSink))
             .with_journal_sink(Box::new(NoJournal))
-            .with_journal_reader(Box::new(NoJournal)),
+            .with_journal_reader(Box::new(NoJournal))
+            .with_personal_store(Box::new(NoPersonal))
+            .with_recovery_store(no_recovery()),
     )
     .expect("every required port is given")
 }
@@ -868,6 +952,117 @@ fn output_effects_outside_the_runs_folder_are_refused_when_issued() {
     assert_eq!(made.err(), outside);
     let probed = Effect::ProbeArtifact(beside.clone()).issue(&stamp);
     assert_eq!(probed.err(), outside);
+}
+
+/// A stamp for a folder and one file beside it holds what lies under the
+/// folder and that one name, and nothing else of the folder above.
+#[test]
+fn a_stamp_for_a_folder_and_one_file_holds_nothing_else_beside_them() {
+    let (out, zip) = (document_key("out"), document_key("out.zip"));
+    let target = EffectTarget::UnderAnd {
+        folder: out.clone(),
+        file: zip.clone(),
+    };
+    let stamp = admitted_on(Capability::Export, target);
+    let probe = |key: StoreKey| Effect::ProbeArtifact(key).issue(&stamp).err();
+    let below = |key: &StoreKey| key.join("a.gbr").expect("a key");
+
+    assert_eq!(probe(out.clone()), None);
+    assert_eq!(probe(below(&out)), None);
+    assert_eq!(probe(zip.clone()), None);
+    let above = StoreKey::root("/").expect("a root");
+    for outside in [document_key("board.snxpcb"), below(&zip), above] {
+        assert_eq!(
+            probe(outside.clone()),
+            Some(IssueRefused::OutsideTarget(outside))
+        );
+    }
+}
+
+/// Answers a picked read with the file's last name.
+struct NamesPicked;
+
+impl PickedFileReader for NamesPicked {
+    fn read_picked(&self, scope: &EffectScope, file: StoreKey, reply: Reply<ReadOutcome>) {
+        assert!(scope.confine().read().contains(&file), "the stamped scope");
+        let name = file.names().last().map(<[u8]>::to_vec).unwrap_or_default();
+        reply.send(Ok(name));
+    }
+}
+
+/// A picked read and a listing by path reach their ports once each under
+/// admission's own stamps (`TestSink` answers a listing with the port's own
+/// default), and are `Unsupported` in a shell without them.
+#[test]
+fn a_picked_read_and_a_listing_by_path_reach_their_ports() {
+    let (membership, user) = unrestricted();
+    let admission = Admission::desktop(membership).0;
+    let person = Subject::person(user);
+    let (file, out) = (document_key("a.snxsch"), document_key("out"));
+    let to_read = admission
+        .admit_picked_read(&person, file.clone())
+        .expect("admitted");
+    let folder = admission
+        .admit_picked_folder_listing(&person, out.clone())
+        .expect("admitted");
+    let both = |ports: &InstalledPorts| {
+        let log = SeenLog::default();
+        let read = Effect::ReadPickedFile(file.clone()).issue(&to_read);
+        perform(ports, read.expect("issued"), recording_reply(&log));
+        let list = Effect::ListFolderByPath(out.clone()).issue(&folder);
+        perform(ports, list.expect("issued"), recording_reply(&log));
+        seen(&log)
+    };
+
+    let mut ports = sink_ports();
+    ports.picked_files = Some(Box::new(NamesPicked));
+    let [read, listed] = both(&ports).try_into().expect("one answer each");
+    assert_eq!(read, Seen::Read(Ok(b"a.snxsch".to_vec())));
+    assert!(matches!(listed, Seen::Listed(Err(_))), "{listed:?}");
+    let bare = both(&probe_ports(None));
+    assert_eq!(bare, [Seen::Unsupported, Seen::Unsupported]);
+}
+
+/// Only a picked file's stamp may replace a link. The sink answers `Ok` to
+/// every write that reaches it, so a refusal means that it was not asked.
+#[test]
+fn a_commands_file_write_that_replaces_a_link_never_reaches_the_sink() {
+    let ports = sink_ports();
+    let admission = Admission::desktop(unrestricted().0).0;
+    let export = Action::Row {
+        capability: Some(Capability::Export),
+        session_wide: false,
+    };
+    let folder = document_key("out");
+    let file = folder.join("a.pdf").expect("a key");
+    let command = || {
+        let agent = Subject::agent(unrestricted().1);
+        admission
+            .admit_command_folder(&agent, &export, folder.clone(), None)
+            .expect("admitted")
+    };
+    let picked = || {
+        let person = Subject::person(unrestricted().1);
+        admission
+            .admit_picked_file(&person, file.clone())
+            .expect("admitted")
+    };
+    let write = |stamp: Admitted, replaces_link: bool| {
+        let effect = Effect::WriteFileByPath(FileByPathWrite {
+            file: ArtifactWrite {
+                key: file.clone(),
+                ..output_write()
+            },
+            replaces_link,
+        });
+        Performer::within(&ports, stamp, |performer| performer.perform(effect))
+    };
+    let landed = |done| matches!(done, Ok(EffectResult::FileByPathWritten(Ok(()))));
+
+    let refused = write(command(), true).err();
+    assert_eq!(refused, Some(NotPerformed::Refused(exceeds())));
+    assert!(landed(write(command(), false)));
+    assert!(landed(write(picked(), true)));
 }
 
 /// The sink gets the stamped scope and its answers come back once each; a

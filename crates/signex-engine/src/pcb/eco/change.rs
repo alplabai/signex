@@ -107,6 +107,11 @@ pub enum EcoChange {
         reason: ChangeReason,
         /// The library footprint, its pads already given their board uuids.
         with: Box<Footprint>,
+        /// Another library version only: how many pad numbers of `with` sit
+        /// elsewhere than on the board, or are added or removed
+        /// (`PadPlaces::moved_numbers`, #4244). Not zero means the copper
+        /// changes, so a routed board needs rerouting and a new DRC run.
+        moved_pads: usize,
     },
     SetDesignator {
         footprint: Uuid,

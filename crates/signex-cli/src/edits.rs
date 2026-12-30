@@ -5,14 +5,14 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use signex_app::command::catalog::OperandKind;
 use signex_commands::agent::{
     edit_list_text, parse_documents, parse_edit_list, parse_expect_revisions, parse_revisions,
 };
+use signex_commands::catalog::OperandKind;
 
 use crate::policy::{Approved, Policy};
 use crate::protocol::Request;
-use signex_app::keymap::capability::capability_of;
+use signex_commands::capability::capability_of;
 
 /// The files the `document` operands of `approved` name, resolved by the app
 /// (`resolve`: an id or a path to the file it is held as, or the app's reason)
@@ -84,14 +84,27 @@ pub fn named_document_paths(
     Ok(paths)
 }
 
-/// Keep, in the `sheets` list of an `apply_edits` or `revert` answer, only the
-/// entries for documents this call named itself (`named`, already confined),
+/// The commands whose `sheets` list a project's sheets, not the sheets an
+/// edit changed: they are judged by the run's folders, not by the names in
+/// the call, which names only the project file (#4186, #4187).
+pub(crate) const PROJECT_SHEET_LISTS: &[&str] = &["document_info", "project_settings"];
+
+/// Keep, in the `sheets` list of an answer of `command`, only the entries
+/// for documents this call named itself (`named`, already confined),
 /// compared by full resolved path (`path`, as the app holds the sheet): the
 /// answer never lists a sheet outside the run's folders, whatever the app says,
 /// and a same-named file in another folder is not one the call named. Fail
 /// closed: an entry with no `path`, or none named, is dropped. The same
-/// holds for the other sheets each edit of `edit_steps` lists (#4132).
-pub(crate) fn scrub_sheets(data: &mut Value, named: &[PathBuf]) {
+/// holds for the other sheets each edit of `edit_steps` lists (#4132). A
+/// command of [`PROJECT_SHEET_LISTS`] keeps instead every entry whose `path`
+/// is `inside` the run's folders; any other command, one added later
+/// included, keeps only the named ones.
+pub(crate) fn scrub_sheets(
+    command: &str,
+    data: &mut Value,
+    named: &[PathBuf],
+    inside: &dyn Fn(&str) -> bool,
+) {
     if let Some(Value::Array(steps)) = data.get_mut("edit_steps") {
         for step in steps {
             if let Some(Value::Array(sheets)) = step.get_mut("sheets") {
@@ -102,7 +115,11 @@ pub(crate) fn scrub_sheets(data: &mut Value, named: &[PathBuf]) {
     let Some(Value::Array(sheets)) = data.get_mut("sheets") else {
         return;
     };
-    keep_named(sheets, named);
+    if PROJECT_SHEET_LISTS.contains(&command) {
+        sheets.retain(|entry| entry["path"].as_str().is_some_and(inside));
+    } else {
+        keep_named(sheets, named);
+    }
 }
 
 /// Keep the entries of `sheets` whose `path` is one of `named`.
@@ -160,11 +177,11 @@ mod tests {
     use crate::input::Limits;
     use crate::protocol::request_from_args;
     use serde_json::json;
-    use signex_app::keymap::capability::Capability;
+    use signex_commands::capability::Capability;
 
     fn policy() -> Policy {
         Policy {
-            mode: signex_app::keymap::permission::AgentPermissionMode::AutoEdit,
+            mode: signex_commands::permission::AgentPermissionMode::AutoEdit,
             capabilities: Capability::DEFAULT.into_iter().collect(),
             allow_paths: Vec::new(),
             limits: Limits::default(),
@@ -327,13 +344,50 @@ mod tests {
             {"document": "a.snxsch", "path": text(&other, "a.snxsch"), "revision": 5},
             {"document": "a.snxsch", "revision": 1},
         ]});
-        scrub_sheets(&mut data, &named);
+        let everywhere = |_: &str| true;
+        scrub_sheets("revert", &mut data, &named, &everywhere);
         assert_eq!(
             data["sheets"],
             json!([{"document": "a.snxsch", "path": text(&p, "a.snxsch"), "revision": 3}])
         );
         let mut none = json!({"changed": false});
-        scrub_sheets(&mut none, &named);
+        scrub_sheets("revert", &mut none, &named, &everywhere);
         assert_eq!(none, json!({"changed": false}));
+    }
+
+    /// #4186, #4187: a project's sheet list keeps every sheet inside the
+    /// run's folders, though the call named only the project file; a sheet
+    /// outside them, or with no `path`, is dropped. `apply_edits`, `revert`
+    /// and a command no list names still keep only the named sheets.
+    #[test]
+    fn a_project_sheet_list_keeps_the_sheets_inside_the_runs_folders() {
+        let (run, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let text =
+            |dir: &tempfile::TempDir, file: &str| dir.path().join(file).display().to_string();
+        let named = [run.path().join("P.snxprj")];
+        let inside = |path: &str| Path::new(path).starts_with(run.path());
+        let sheets = json!({"sheets": [
+            {"name": "main", "path": text(&run, "main.snxsch")},
+            {"name": "power", "path": text(&run, "power.snxsch")},
+            {"name": "shared", "path": text(&other, "shared.snxsch")},
+            {"name": "unresolved", "file": "lost.snxsch"},
+        ]});
+        for command in PROJECT_SHEET_LISTS {
+            let mut data = sheets.clone();
+            scrub_sheets(command, &mut data, &named, &inside);
+            assert_eq!(
+                data["sheets"],
+                json!([
+                    {"name": "main", "path": text(&run, "main.snxsch")},
+                    {"name": "power", "path": text(&run, "power.snxsch")},
+                ]),
+                "{command}"
+            );
+        }
+        for command in ["apply_edits", "revert", "a_command_added_later"] {
+            let mut data = sheets.clone();
+            scrub_sheets(command, &mut data, &named, &inside);
+            assert_eq!(data["sheets"], json!([]), "{command}");
+        }
     }
 }

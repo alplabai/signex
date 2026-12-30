@@ -4,20 +4,18 @@
 //!
 //! A command from a menu, the board's right-click menu, the palette or a
 //! key acts on the board in view and its selection; the same command with
-//! operands (`operands.rs`) acts on the board an agent names. Both build the
-//! edit in `signex_engine::pcb::board_tools` and run it here as one undo
-//! step through the board's mutation gateway. Gloss, Board Shape, Keepout
-//! and Arrange in Box go one step further: the GUI fills in the board and
-//! the items the person picked and runs the operand handler itself
-//! (`command::translator`, ADR-0006 slice 6). Copper keeps the clearance the
-//! board, its project's net classes and the written DRC rules ask for.
-//! Behaviour:
+//! operands acts on the board an agent names and is planned in the core
+//! (`state/commands/board_tools.rs`, `pad_shapes.rs`; Gloss in
+//! `board_route/selected_gloss.rs`). Both build the edit in
+//! `signex_engine::pcb::board_tools` and run it as one undo step through the
+//! board's mutation gateway. Gloss, Board Shape, Keepout and Arrange in Box
+//! go one step further: the GUI fills in the board and the items the person
+//! picked and runs the command from those operands (`command::translator`,
+//! ADR-0006 slice 6). Copper keeps the clearance the board, its project's
+//! net classes and the written DRC rules ask for. Behaviour:
 //! `docs/PCB_TOOLS.md`, "Board Tools".
 
 mod arrange_box;
-mod operands;
-mod outline_operands;
-mod pad_shape_operands;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -35,14 +33,6 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 pub(crate) use arrange_box::ArrangeBox;
-pub(crate) use operands::{
-    add_teardrops_by_operands, arrange_in_box_by_operands, board_shape_by_operands,
-    gloss_by_operands, keepout_by_operands, remove_teardrops_by_operands, stitch_by_operands,
-};
-pub(crate) use outline_operands::set_board_outline_by_operands;
-pub(crate) use pad_shape_operands::{
-    remove_unused_pad_shapes_by_operands, restore_pad_shapes_by_operands,
-};
 
 use crate::app::board_pad_shapes::PadShapesMode;
 use crate::app::command::{CommandOutcome, OperandValue, translator};
@@ -73,6 +63,9 @@ struct Picked {
     nets: BTreeSet<u32>,
     /// Whether anything at all is selected.
     is_any: bool,
+    /// The board-edge clearance each pour keeps under the board's rules,
+    /// for Via Stitching (#4382); none until the rules are read.
+    edge_gaps: pcb_geom::EdgeGaps,
 }
 
 impl Picked {
@@ -229,6 +222,16 @@ impl Signex {
             Err(_) => None,
         };
         let gap = |a: u32, b: u32| pair_gap(rules.as_ref(), a, b);
+        // The vias land on the pours as filled, edge gap kept (#4382).
+        let picked = match event {
+            BoardToolsMsg::StitchRequested => Picked {
+                edge_gaps: (rules.as_ref())
+                    .map(|r| r.pour_edge_gaps(board))
+                    .unwrap_or_default(),
+                ..picked
+            },
+            _ => picked,
+        };
         let nets = (!picked.nets.is_empty()).then_some(&picked.nets);
         let built = match event {
             BoardToolsMsg::StitchRequested => stitch_selection(board, &picked, gap),
@@ -393,12 +396,13 @@ fn stitch_selection<F: Fn(u32, u32) -> i64 + Copy>(
     };
     let mut last_refusal = None;
     for area in areas {
-        let built = signex_engine::pcb::board_tools::stitch_vias(
+        let built = signex_engine::pcb::board_tools::stitch_vias_keeping_edges(
             &staged,
             StitchArea::Zone(area),
             None,
             pitch,
             gap,
+            &picked.edge_gaps,
             Uuid::now_v7,
         );
         match built {
@@ -428,6 +432,8 @@ mod copper_tests;
 mod outline_operand_tests;
 #[cfg(test)]
 mod placement_tests;
+#[cfg(test)]
+mod plan_tests;
 #[cfg(test)]
 mod targets_tests;
 #[cfg(test)]

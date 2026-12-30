@@ -92,6 +92,7 @@ fn pair_directive(n: u128, at: Point, class: Option<&str>) -> SchDirective {
         position: at,
         class: class.map(str::to_string),
         display: Default::default(),
+        color: None,
     }
 }
 

@@ -156,8 +156,10 @@ fn part_meshes(
         view: &view,
         models,
         colors: UNUSED_COLORS,
-        // Only the parts are built here; the via drills do not reach them.
+        // Only the parts are built here; the via drills do not reach them,
+        // nor does pour copper (the STEP file holds no copper).
         include_vias: true,
+        edge_gaps: &pcb_geom::EdgeGaps::none(),
     };
     board
         .footprints

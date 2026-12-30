@@ -12,6 +12,8 @@ use uuid::Uuid;
 
 use super::super::contracts::Message;
 use super::super::state::Signex;
+use super::dock::row_edit::row_batch;
+use crate::app::command::RunShown;
 use crate::library::drift::split_lib_id;
 use crate::library::place::lib_id_of;
 use crate::panels::FootprintChoiceItem;
@@ -178,8 +180,8 @@ fn handle_switch_footprint_choice(
     }
     match app.footprint_binding_commands(doc, symbol_id, binding) {
         Ok(commands) => {
-            // An engine error is already logged by the gateway.
-            app.apply_engine_commands(commands, true, true);
+            // A refusal is already in Messages.
+            row_batch(app, RunShown::COMMAND, commands);
         }
         Err(FootprintChoiceRefusal { reference, why }) => {
             app.report_footprint_choice_failure(symbol_id, &reference, why);
@@ -288,9 +290,7 @@ fn apply_common_footprint(app: &mut Signex, binding: &str) {
             }
         }
     }
-    if !commands.is_empty() {
-        app.apply_engine_commands(commands, true, true);
-    }
+    row_batch(app, RunShown::COMMAND, commands);
 }
 
 fn footprint_label(app: &Signex, reference: &PrimitiveRef) -> String {

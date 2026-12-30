@@ -14,6 +14,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_commands::admission::Subject;
 
 use super::super::super::*;
 use crate::app::state::scope::path_key_with;
@@ -53,9 +54,10 @@ impl Signex {
     /// collides with a held spelling only under the stand-in fold, in a
     /// directory whose rule is still unknown, cannot be decided yet: it is
     /// parked (and marked in flight so a repeat open is blocked) until the
-    /// probe answers, then opened again by `handle_dir_case_probed`.
-    pub(crate) fn gate_open(&mut self, path: PathBuf) -> OpenGate {
-        gate_open(self, path)
+    /// probe answers, then opened again by `handle_dir_case_probed` for
+    /// `asked_by`.
+    pub(crate) fn gate_open(&mut self, path: PathBuf, asked_by: &Subject) -> OpenGate {
+        gate_open(self, path, asked_by)
     }
 
     /// [`Self::resolve_held_spelling`] for a route that cannot wait for the
@@ -107,7 +109,7 @@ fn is_save_as_onto_own_file(_app: &Signex, from: &Path, to: &Path) -> bool {
     from == to || path_key_with(from, every_spelling) == path_key_with(to, every_spelling)
 }
 
-fn gate_open(app: &mut Signex, path: PathBuf) -> OpenGate {
+fn gate_open(app: &mut Signex, path: PathBuf, asked_by: &Subject) -> OpenGate {
     let probe = app.probe_dir_case_if_unknown(&path);
     if app.document_state.dir_case.is_deferred_open(&path) {
         return OpenGate::Deferred(probe);
@@ -119,7 +121,7 @@ fn gate_open(app: &mut Signex, path: PathBuf) -> OpenGate {
         return OpenGate::Proceed { path: held, probe };
     }
     app.document_state.pending_opens.insert(path.clone());
-    app.document_state.dir_case.defer_open(path);
+    (app.document_state.dir_case).defer_open(path, asked_by.clone());
     OpenGate::Deferred(probe)
 }
 

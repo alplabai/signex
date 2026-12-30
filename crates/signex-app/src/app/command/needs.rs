@@ -637,6 +637,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "toggle_route_length_gauge" => Needs::Pcb,
         // #2424: a drawing's edits on the board `document` names.
         "add_board_graphic" | "set_board_graphic" => Needs::Pcb,
+        // #4383: a string's face on the board `document` names.
+        "set_board_string" => Needs::Pcb,
         // #2368: a footprint text on the board `document` names.
         "set_footprint_text" => Needs::Pcb,
         // #2936: a footprint placed by id on the board `document` names.
@@ -649,6 +651,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         "set_diff_pair_width" | "length_matching" | "set_length_group" | "remove_length_group" => {
             Needs::Pcb
         }
+        // #4331: a board's mechanical layer pairs.
+        "set_mechanical_pair" => Needs::Pcb,
         // #2401, #2407: the layer stack and the track and via edits.
         "board_layer_stack"
         | "set_layer_stack"

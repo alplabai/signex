@@ -54,7 +54,13 @@ Decided by Caner on 2026-11-25 (`docs/DECISIONS.md`).
   drawn by the board renderer and dimmed. Space turns it a quarter
   counter-clockwise, Shift+Space clockwise; L (Flip Selection) moves it to
   the other side, pads and graphics with it, and so do `mirror_x` and
-  `mirror_y` (the latter with a half turn). Each click places a copy as one board undo step
+  `mirror_y` (the latter with a half turn). A graphic on a paired
+  mechanical layer moves to the other layer of the pair, an unpaired one
+  stays (#4331; see "Mechanical layer pairs" in
+  [PCB_BOARD_OPTIONS.md](PCB_BOARD_OPTIONS.md)). Every side change (this
+  flip, the Component view's side, `set_footprint_side`, a reuse block, a
+  library update of a bottom part) goes through `pcb_geom::flip_footprint`
+  with the board's pairs. Each click places a copy as one board undo step
   (`BoardCommand::AddItems`) with the next designator of its prefix on the
   board, and the part stays on the cursor for the next copy. Esc, a
   right-click, a tab switch or a newer pick ends it.
@@ -315,7 +321,13 @@ board".
   (`signex_engine::pcb::route::pad_end`, `join_pads`). A leg ending on a
   pad that does not reach its layer (a Top pad while routing on an inner
   layer) ends with a via there, checked like a layer change's via. Track
-  runs end on such a pad with a via too.
+  runs end on such a pad with a via too. Where a via of the route's net
+  already joins its layer to the pad there, the leg ends on that via and
+  adds none; a via of another net, or one that stops short of the layer
+  or of the pad, does not count (#4240). A route of a given net (`net=`,
+  or the tool's form) started on copper of that net off the active layer
+  (a pad or a track) starts with a via there, as one of no net does
+  (#4240).
 - **Rules.** The route reads the rules the Design Rule Check of this board
   reads (`DrcRules`, the same project layers and net classes, compiled once
   when the route starts): the clearance between each pair of items
@@ -714,6 +726,12 @@ else the selection, on the board in view only) and for Length Tuning the
 target in mm (`value`); the answer lists each tuned net and its length.
 Coupled (both nets at once) pair meanders are not done yet.
 
+What a set of nets must reach is a length-matching group
+([PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)): a target with its
+tolerance, a skew (how far apart its longest and shortest member may be),
+or both (#4365). A skew-only group gives tuning no target: lengthen its
+shortest members toward the longest, as Length Tuning does.
+
 ### A differential pair in Properties
 
 Selecting a track of a differential pair (the pair the router finds:
@@ -824,15 +842,52 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   one not inside the board) takes no copper. Via stitching keeps out of every
   cutout and pocket, since a via passes through the pocket floor;
 - inside the board outline less its through cutouts, when the board has an
-  outline;
+  outline. With a board outline clearance for the pour's net (the `on edge
+  require clearance` rule, #4299), the fill keeps that gap inside the
+  outline, and keeps each through cutout clear by the larger of that gap and
+  the pour's clearance, so a fresh fill never breaks the rule. Any rule
+  above 0 does this, so even a tiny edge rule pulls the copper back from a
+  cutout by the full pour clearance. The area is
+  cut before the thin parts and islands go, so a sliver the gap leaves is
+  removed with them, and spokes and hatch strokes stop at the gap. With no
+  such rule the fill reaches the outline and the cutouts, as before. The
+  fill reads the gap from its caller (`pcb_geom::EdgeGaps`), built from the
+  rules a check of the board applies (`DrcRules::pour_edge_gaps`) by the
+  canvas, Repour, the design rule check, the fabrication outputs, the board
+  PDF, Compare with board and `signex-batch outjob`, and (#4382) by the 3D
+  view, the glTF export, Via Stitching and route gloss's island check,
+  which reads the pours as the board fills them: pour copper the gap
+  takes away no longer makes it refuse a gloss the filled board allows.
+  Loop removal's island check passes the gaps too,
+  for consistency; the old run it takes off touches only itself and its
+  two ends, so taking it off never splits copper and the gaps change no
+  outcome there. The STEP file holds no copper. On a whole panel each
+  copy's pour keeps the gap from its own copy's outline, not the panel
+  frame (`pcb_geom::panel::panel_edge_gaps`). With no edge rule the panel
+  is as before: a copy's pour drawn past the board outline fills up to the
+  panel frame (#4382). A rule changed with no edit to the board
+  shows on the canvas at the next edit or Repour; the check fills again with
+  the new rule at once;
 - with every part narrower than the zone's `min_thickness` removed, when it
   is set;
+- with every neck narrower than the zone's `neck_width` (mm) cut away, when
+  it is above 0 (#4371): the same opening as `min_thickness`, the pieces
+  shrunk by half the width and grown back, so copper wider than the width
+  keeps its shape up to the rounding of its convex corners. A pour with both
+  set opens by the wider of them. The order is: necks cut, thermal spokes
+  joined, islands removed, dead copper removed. A piece a neck cut leaves
+  small is removed by `min_island_area`; an island a spoke joins is one piece
+  with what the spoke joins it to, so it can survive. Boards made elsewhere
+  remove islands before they join spokes, so that case can differ;
 - hatched, when its Fill Mode is Hatched (#2579, below);
 - with every island (separate piece) smaller than `min_island_area` (mm²)
-  removed, when it is above 0, and, with `remove_dead_islands`, every island
+  removed, when it is above 0; and, with `remove_dead_islands`, every island
   that touches no pad, free pad, track, free copper arc, via or solid copper
-  zone of the pour's net (a
-  pour of no net keeps them). The fill counts the islands it removed.
+  zone of the pour's net removed (a
+  pour of no net keeps them). The fill counts the islands it removed. An
+  island is measured by the area inside its outline, its holes not subtracted
+  (#4322), so an island with clearance cut-outs counts its full area, and a
+  piece of a hatched pour counts its whole mesh outline.
 
 Pours fill in priority order (#2216): a higher `priority` first, equal
 priorities in board order. A pour of the same net may overlap an earlier one;
@@ -976,12 +1031,12 @@ the pours are hatched, showing the default for a stored 0), Clearance,
 Minimum Width, Thermal Relief (the switch over Spoke / Gap in mm, live,
 #2580; the illustration draws the gap and spokes while on), Corners (Sharp, Rounded or
 Chamfer, #2578) and Corner Size in mm (greyed at 0 while Sharp), Priority (a
-whole number from 0), Remove Islands (below an area in mm²), Remove Dead
-Copper, and the Copper card. Each edit is one undo step; on a board that
+whole number from 0), Remove Islands (below an area in mm²), Remove Necks
+(below a width in mm, #4371), Remove Dead Copper, and the Copper card. Each edit is one undo step; on a board that
 cannot be edited the Fill Mode and Corners segments send nothing. The same
 rows set the values the Polygon Pour tool places with while it is armed.
-`min_island_area` and `remove_dead_islands` are written to the file only
-when set. Fill Mode's None is the outline-only state, Shelve (#3380): it
+`min_island_area`, `neck_width` and `remove_dead_islands` are written to the
+file only when set; a pour with a `neck_width` makes the board `snxpcb/1.25`. Fill Mode's None is the outline-only state, Shelve (#3380): it
 is on while the pours are shelved (Solid and Hatched are then off),
 picking it shelves them, and picking Solid or Hatched on shelved pours
 unshelves them and sets the mode in one undo step. None is not a stored
@@ -1141,6 +1196,104 @@ undo step, like a typed one. A string on a bottom-side layer reads mirrored
 on the board, and a read-only "Mirrored (bottom side)" row under Layer says
 so (Caner, 2026-11-24, mockup row 100; `TextFacts::is_mirrored`, the
 same side rule the board renderer mirrors by).
+
+### Fonts and inverted strings
+
+A placed string can be drawn in a TrueType font family and can be
+inverted (#4383; `BoardText::face`, saved from `snxpcb/1.27`, see
+`docs/FORMAT_VERSIONS.md`). The String panel of a placed string has a
+Font field (a family name; empty is the stroke font), Bold and Italic
+(greyed while no family is set, and refused without one; clearing the
+family clears both), Inverted and, while inverted, Margin in mm (an
+empty field returns to the default, 0.2 of the text height, which the
+empty field shows greyed; a negative, non-numeric or over 100 mm value is
+refused). Each edit is one undo step; a selection whose strings differ
+reads as mixed. The placement form keeps its own fields: a string is
+placed in the stroke font and its face is set once it is placed.
+`set_board_string document=<board> id=<uuid> field=<field> value=<v>`
+sets the same fields from an agent or the CLI: `font` (a family, or
+`stroke` for the stroke font), `bold`, `italic`, `inverted` (`true` or
+`false`) and `inverted_margin` (mm, at most 100, or `default`).
+
+Fonts come only from the project's fonts (`assets/fonts`, as the
+schematic's do), read through the project's own font read: a family that
+is only installed on the machine is not used (maintainer decision of
+2026-12-28, project fonts now, port later). A board string draws from
+the project's own file even when the same family is installed, bundled
+or held by another open project, where the fonts tab refuses the file
+for schematic text. A file is used when it is named by its content hash,
+as Add font file names it; each face of a collection is read at its
+own index, and a face is picked only for a family the project lists for
+that file and the face itself registers. The app and `signex-batch`
+apply this one rule. Each project's own copy of a file is checked once
+in a run, even when another open project already loaded a file under
+that name; a project whose copy fails the check, or whose copy it never
+read, draws its strings in the stroke font. Of the family's faces, one of
+the string's slant is picked (else an upright one), with the OS/2 weight
+nearest 400, or 700 for bold; between two as near, the lighter for plain
+and the heavier for bold; between faces of one weight, the first by file
+and index. A face with TrueType outlines comes before any without. The
+glyphs are filled outlines worked out in `pcb_geom` from the
+font bytes when the board opens, a font file is read again, or the
+string's text, family, weight, slant or size changes; they are derived
+and never saved. They record the face file they came from and are
+checked again on each pass, so a font that leaves the project, a
+replaced file or a pasted string in a project without the font draws in
+the stroke font. A change of the project's font list, an undo or redo of
+one included, and a rename of the project folder keep the board strings
+in step with the list. Glyphs moving a board's revision is no change to
+it: an agent's `if_revision` and `expect_revisions` still hold. The
+canvas, the 3D legend, the Gerber files (dark filled regions cut into
+hole-free pieces: a hole is clear polarity and would erase ink drawn under
+the text), the PDF (filled paths, no embedded font), the assembly
+drawings and the design rule check all read the same outlines, and
+`signex-batch` works them out the same way before it builds.
+
+A board that is not open (a closed board's `check_drc`, the requirements
+check, the output job's validation, the notebook, Compare with board)
+gets its glyphs right after it is read from disk, from the fonts the
+app already holds for its project; no font file is read again. A DRC
+run over a copper, silkscreen or solder mask string whose glyphs are not
+worked out (the project's fonts are not read yet, or the outlines are
+not drawn yet) says so and is not complete. Compare with board compares
+nothing while a string of the board is in that state.
+
+A string whose family is not in the project's fonts is drawn and written
+in the stroke font, as before. Messages says so once per family ("Board
+strings in <family> are drawn in the stroke font ... Add it to the
+project's fonts"), and the fab outputs note each such string with its
+cause: not in the project's fonts, could not be read (with the reason),
+too complex to draw, the characters the font lacks, or the fonts still
+being read. A font whose glyphs cannot be drawn (not a font, no TrueType
+outlines, or past the bounds below) is said in Messages for the string,
+which is drawn in the stroke font. A string with a character its face
+has no glyph for is drawn whole in the stroke font, never with the font's
+missing-glyph box or a gap; Messages and the note name up to 8 such
+characters (a character the stroke font lacks too is its box). Strings
+past one pass's point budget are drawn by the next pass (the app asks for
+another update; `signex-batch` runs passes until none is owed), with no
+note. The work is bounded: a string draws at most 512
+characters and 50 000 outline points, a glyph at most 64 parts, and a
+board at most 400 000 points per pass; each glyph is charged its parts
+and declared points before it is drawn.
+
+A blank string draws nothing, inverted or not, in every output and on
+copper. A string whose shape cannot be worked out (an inverted margin out
+of bounds, read from a file, or a line that reaches past the coordinate
+range, 1 km from the origin) draws nothing either, and Messages says why
+once per string. The check is cheap and runs before any outline is
+built; it counts the whole line width, twice the text height and the
+margin around the anchor, so a string that close to the edge is refused
+even where its ink would just fit.
+
+An inverted string is a filled box around the text with the text cut
+out of it, the stroke text's own strokes or the glyph outlines. The box
+covers the line and the ink, grown by the margin. On a copper layer the
+whole box is copper of no net, so the design rule check measures the
+box, not only the text (Behaviour changes, #4383). On a silkscreen layer
+the silkscreen checks and their fix measure the same printed ink of a
+TrueType or inverted string; a plain stroke string is still measured by
+the box its glyphs fill, and a string that draws nothing is not measured.
 
 ## Arc
 
@@ -1471,6 +1624,22 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   active. Full Circle, Rectangle and Text Frame on copper (Caner,
   2026-11-24, #2883) place a drawing whose stroked outline is copper with
   no net (a text frame's text too); Properties shows the drawing.
+- **Filled (#4324).** A placed rectangle, circle or polygon on a layer that
+  is not copper, the board outline or its margin has a Filled box in
+  Properties (after Width; one undo step). Filled, it covers its area: the
+  canvas and the PDF draw it so, and the Gerber writes a region (G36/G37)
+  on its layer, so a solder mask or paste opening or a silkscreen block
+  can be drawn as one shape; ODB++ and IPC-2581 write it as a surface. Its
+  outline is still drawn at its width. A filled drawing moved to copper or
+  the board outline is no longer filled (the Layer edit clears it): on
+  copper a drawing is copper along its stroke only. A sketch-owned drawing
+  keeps Filled across a re-bake. A board with a filled drawing is saved
+  as `snxpcb/1.23` (`docs/FORMAT_VERSIONS.md`). A filled drawing is
+  measured by its area (#4326): the silkscreen checks measure the area the
+  Gerber fills as well as its stroke, and the solder mask sliver check
+  reads a filled drawing on a mask layer as an opening over that area
+  (`docs/DRC_RULES.md`). A click inside a filled rectangle or circle picks
+  it.
 - **Copper of no net (#2883, #2515).** A drawing on copper (along its
   stroke, a text frame's lines included) and a string on copper (along its
   glyph strokes, in the board stroke font) are copper of no net, listed by
@@ -1516,8 +1685,9 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   active layer), Width (`PCB_DEFAULT_GRAPHIC_WIDTH_MM` until set), and for a
   text frame its text and text height. Tab pauses placing to edit them.
 - **Placed drawings.** A drawing is picked on its stroke (a text frame also
-  inside its box) under the selection filter's Other kind (Texts for a text
-  frame); Properties edits its layer, width, corners (line, rectangle, text
+  inside its box; a filled rectangle or circle inside its area, under any
+  part body on it, #4326) under the selection filter's Other kind (Texts
+  for a text frame); Properties edits its layer, width, corners (line, rectangle, text
   frame) or centre and radius (arc, circle), and a text frame's text and
   text height, one undo step per field
   (`signex_engine::pcb::primitive_edit::GraphicEdit`). Delete removes it.
@@ -1549,8 +1719,16 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   circle's centre `at`; optional `layer` and `text`) and `set_board_graphic`
   (`document`, `id`, `field`, `value`) take points and X/Y from the board
   origin with Y up, are one undo step each and answer with the drawing as
-  JSON. An added drawing's line width and a text frame's text height are
-  the project's board drawing defaults (`project_defaults.pcb.drawing`,
+  JSON. `set_board_graphic`'s fields are the drawing's Properties rows:
+  `layer`, `width`, `start_x`, `start_y`, `end_x`, `end_y`, `center_x`,
+  `center_y`, `radius`, `text`, `text_height`, and (#4342) `filled`
+  (`true` or `false`) and `end_cap` (`round`, `square` or `flat`), through
+  the same edit as Properties. `filled` is refused on a drawing that is not
+  a rectangle, circle or polygon, and on copper or the board outline, where
+  Properties shows no Filled row; `end_cap` is refused on anything but a
+  line, which alone has an Ends row. Each refusal names the drawing. An
+  added drawing's line width and a text frame's text height are the
+  project's board drawing defaults (`project_defaults.pcb.drawing`,
   [PROJECT_SETUP.md](PROJECT_SETUP.md)), not the tool form (#2876).
 
 ## Pad
@@ -2098,6 +2276,10 @@ in its tooltip; the not-yet ones and presets are tracked in #2480. Every control
 `set_object_transparency` (`value` in percent), next to the layer strip's
 commands above. `set_active_layer` takes only a layer the board has; any
 other name is refused with the board's layers, in its own order (#4120).
+A CLI run with no window is refused the ones that only change what a window
+shows: `highlight_layer`, `set_object_transparency` and
+`show_used_layers_only`. It runs the ones that show or hide, because
+`select_all` leaves out what they hide.
 
 ## Orientation tile and Home View
 
@@ -2342,14 +2524,46 @@ opening shrunk to nothing opens nothing.
 
 The board's value rule (`BoardOptions::mask_expansion`) gives every pad its
 solder and paste expansion; a board without one has none, as before the
-rule existed. A placed pad may set its own (`Pad::mask`).
+rule existed. A placed pad may set its own (`Pad::mask`); placing a library
+footprint sets it from the footprint pad's margins (#4263).
 `PcbBoard::pad_mask_value` is the one resolver: the pad's own value, then
 the rule's, then none. Gerber, ODB++ and IPC-2581 openings, the 3D view's
 mask, the DRC mask sliver check and the Pad panel all read it, so the panel
 shows what is fabricated. The DRC expansion range check measures a pad's
-own value by its smaller per-edge growth; a pad that follows the rule has
-no value of its own to check. A grown pad keeps its shape; a custom pad's
-outline is not grown.
+own value as its opening's edges move: a box pad by its smaller per-edge
+growth (it opens per axis); a custom pad by the edge movement its outline
+is offset by (`MaskValue::edge_mm`, #4327: a length itself, a percentage
+its per-axis movement nearest zero over the pad's size on each outer face
+it has copper on, #4335: a pad with no copper token on its footprint's
+side, a drilled pad on both). A pad that follows the rule has no value of
+its own to check. A grown pad keeps
+its shape.
+
+A custom pad's opening is its outline offset by the expansion, on each
+face (#4311): a positive value grows it outward, a negative one shrinks
+it, every piece of an outline that shrinks apart opens, and an outline
+that shrinks to nothing opens nothing (the face is covered in the mask
+image, the test netlist and the 3D view alike). Zero leaves the outline
+as drawn. The offset is the one pours use (`pcb_geom::offset`): grown
+corners are rounded, 64 points to a full turn. A percentage moves the
+outline by the per-edge movement nearest zero over the pad's size on
+that face (the smaller growth, or the smaller shrink), so a percentage
+never moves the outline further than the box's shorter-moving edge; a
+thin outline can still vanish while its box stays open. Per-layer sizes
+do not reshape the outline: they decide whether a face opens and, for a
+percentage, the size it is taken of. A piece that is not a simple
+outline (two lobes meeting at a corner) is left out. A grown outline that
+closes round a gap opens over the gap as well, since a pad holds one
+ring. The mask sliver check measures the web between two pieces of one
+pad too, as one finding naming that pad.
+`PcbBoard::pad_box_opening_on` sizes only the pad's box and keeps a
+custom outline. `pcb_geom::pad_openings_on` is the one
+rule: the mask and paste images, the test netlist, the 3D view and the
+mask and silkscreen checks all read it. Open question: which join an
+imported board's source design uses for a grown custom opening (rounded,
+as here, or mitred) is not known. A trapezoid pad's opening is its
+corners rebuilt from its grown width and height with the same edge
+difference, not an offset.
 
 In the Pad panel (mockup row 97), Source Rule shows the value the rule
 gives the pad, read-only; Manual starts at that value and Expansion edits
@@ -2370,10 +2584,28 @@ pours of other nets overlap; Remove Islands drops copper pieces smaller
 than the area given (mm², 0 keeps every piece); Remove Dead Copper drops
 pieces that touch no copper of the pour's net (`pcb_geom::zone_fill`).
 `set_pour_properties document=.. ids=.. [priority=..] [islands_below=..]
-[dead_copper=..]` sets the same fields from operands as one undo step;
-priority is a whole number from 0, the area is not negative, and every id
-must be a polygon pour. It answers with `pours`: `id`, `priority`,
-`islands_below_mm2`, `dead_copper`.
+[neck_width=..] [dead_copper=..] [edge_clearance=..]` sets the same fields
+from operands as one undo step; priority is a whole number from 0, the area
+and the neck width (mm) are not negative or infinite, and every id must be a
+polygon pour. `edge_clearance` is the pour's own board-edge clearance in mm,
+from 0, or `rule` to clear it (#4380, below). It answers with `pours`: `id`,
+`priority`, `islands_below_mm2`, `neck_width_mm`, `dead_copper`,
+`edge_clearance_mm` (`null` when the pour follows the edge rule).
+
+A pour's own Edge Clearance (#4380), the row under Clearance in its
+Properties, is the gap it keeps from the board outline when it fills, in
+place of the gap the board's edge rule sets for it: larger or smaller, and
+0 fills up to the outline. Empty follows the rule again. Every fill that
+keeps the edge gap reads it (`pcb_geom::EdgeGaps::of_zone`): the canvas,
+Repour, the fabrication outputs, the board PDF, Compare with board, the 3D
+view and the glTF export, Via Stitching and route gloss's island check; on
+a panel each copy's pour keeps it from its own copy's outline. The design
+rule check holds the pour to the same value (maintainer decision of
+2026-12-28): smaller or larger than the rule, and with no edge rule on the
+board too, so the fill and the check agree; 0 checks nothing for that
+pour. Tracks, pads and the rest of the board's copper keep the rule. A
+value past 1 km, which the geometry cannot hold, is refused. A board using
+it is saved as `snxpcb/1.26`; one with no pour setting it saves as before.
 
 ### Gloss
 

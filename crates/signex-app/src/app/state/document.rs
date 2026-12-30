@@ -73,6 +73,13 @@ impl DocumentState {
         self.document_project(path)
     }
 
+    /// The open project `tab` belongs to: the one it was opened in, or the
+    /// one that lists its document from another folder (#4387).
+    pub(crate) fn project_of_tab(&self, tab: &crate::app::TabInfo) -> Option<&LoadedProject> {
+        (tab.project_id.and_then(|id| self.project_by_id(id)))
+            .or_else(|| self.project_of(&tab.path))
+    }
+
     /// The designator standard of the project that owns `sheet` (#1416).
     pub fn designator_standard_for(
         &self,
@@ -243,6 +250,18 @@ impl DocumentState {
         self.engines.remove(path)
     }
 
+    /// The run that parked `path` changed nothing there or was rolled back:
+    /// forget the engine and what `Signex::settle_parked_sheet` recorded.
+    pub(crate) fn abandon_parked_sheet(&mut self, path: &std::path::Path) {
+        self.remove_engine(path);
+        self.document_saves.forget_disk_records(path);
+        let due = self.recovery_check_due.len();
+        self.recovery_check_due.retain(|queued| queued != path);
+        if self.recovery_check_due.len() != due {
+            self.autosave.finish_check(path);
+        }
+    }
+
     /// A `.snxsch` was written or deleted on disk with no engine behind it
     /// (a History restore, a deleted project file). The writers reach it through
     /// `autosave_after_disk_write` or `drop_deleted_documents`; a new
@@ -295,6 +314,27 @@ impl DocumentState {
         };
         editor.is_file_unknown = true;
         self.sync_block_diagram_dirty(path);
+    }
+
+    /// Would renaming the file at `from` to `to` meet a diagram held there,
+    /// its tab open or not? Such a rename is refused before the file moves,
+    /// so the held diagram keeps its edits and its name (#4307).
+    pub(crate) fn block_diagram_path_clash(
+        &self,
+        from: &std::path::Path,
+        to: &std::path::Path,
+    ) -> bool {
+        from != to && self.block_diagrams.editors.contains_key(to)
+    }
+
+    /// Move the diagram held at `from` to `to`, its history with it (#4307).
+    /// `opening` and `saving` stay: the running read or write answers with
+    /// the path it began with.
+    pub(crate) fn rekey_block_diagram(&mut self, from: &std::path::Path, to: &std::path::Path) {
+        let editors = &mut self.block_diagrams.editors;
+        if let Some(editor) = editors.remove(from) {
+            editors.insert(to.to_path_buf(), editor);
+        }
     }
 
     /// Let go of the diagram at `path` (a restore that could not be read

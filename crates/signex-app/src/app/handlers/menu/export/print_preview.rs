@@ -559,7 +559,7 @@ fn preview_raster_job(app: &mut Signex) -> Option<PreviewRasterJob> {
             .map(|error| unprinted_range_note(&error))
     };
     // The placed images are read on the job's thread, as the PDF does (#3249).
-    let images = app.export_image_reads(&ctx);
+    let images = app.export_image_reads(&ctx, &pdf_opts);
     let preview = app.document_view.preview.as_mut()?;
     preview.begin_raster(generation);
     let nothing_to_render = ctx.sheets.is_empty() || range_note.is_some();

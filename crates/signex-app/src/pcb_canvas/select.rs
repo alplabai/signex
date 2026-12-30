@@ -935,6 +935,7 @@ mod tests {
             font_size: 1.0,
             locked: false,
             end_cap: Default::default(),
+            filled: false,
         };
         let mut board = board();
         board.graphics = vec![drawing(20, "text_frame"), drawing(21, "line")];
@@ -1094,7 +1095,9 @@ mod tests {
             clearance: 0.0,
             min_thickness: 0.0,
             min_island_area: 0.0,
+            neck_width: 0.0,
             remove_dead_islands: false,
+            edge_clearance: None,
             shelved: false,
             unfilled: false,
             corners: Default::default(),

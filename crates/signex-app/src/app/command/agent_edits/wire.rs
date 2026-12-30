@@ -93,6 +93,8 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ("set_diff_pair_width", BOARD_EDIT),
     ("set_length_group", BOARD_EDIT),
     ("remove_length_group", BOARD_EDIT),
+    // #4331: a board's mechanical layer pairs.
+    ("set_mechanical_pair", BOARD_EDIT),
     ("set_layer_sizes", BOARD_EDIT),
     ("set_pad_shape", BOARD_EDIT),
     ("set_pour_corners", BOARD_EDIT),
@@ -149,6 +151,10 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "it writes the project's rule set, which no sheet's undo step covers",
     ),
     (
+        "rules_set_unapply",
+        "it writes the project's rule set, which no sheet's undo step covers",
+    ),
+    (
         "rules_preset_apply",
         "it writes the project's rule set, which no sheet's undo step covers",
     ),
@@ -158,6 +164,10 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ),
     (
         "set_board_graphic",
+        "it edits a board, which no sheet's undo step covers; run it as its own command",
+    ),
+    (
+        "set_board_string",
         "it edits a board, which no sheet's undo step covers; run it as its own command",
     ),
     (
@@ -489,7 +499,7 @@ pub(super) fn step_refusal(command: &AppCommandId) -> Option<String> {
 /// per step.
 fn flag_refusal(meta: &CommandMetadata) -> Option<String> {
     let id = meta.id;
-    if meta.flags.gui_only {
+    if meta.is_gui_only() {
         return Some(format!("`{id}` is not runnable headless"));
     }
     if signex_commands::capability::reaches_network(meta) {

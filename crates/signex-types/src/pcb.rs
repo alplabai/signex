@@ -502,6 +502,16 @@ impl Pad {
             .unwrap_or(self.size)
     }
 
+    /// The pad with its copper size on `layer` (#2401) as its size: the
+    /// shape it has on that face, for a reader that draws one face from
+    /// [`Self::size`] (the 3D view, the design rule check, #4308).
+    pub fn sized_on(&self, layer: CopperLayer) -> Pad {
+        Pad {
+            size: self.size_on(layer),
+            ..self.clone()
+        }
+    }
+
     /// The number of the pad's net; 0, no net, when it has none.
     pub fn net_number(&self) -> u32 {
         self.net.as_ref().map_or(0, |net| net.number)
@@ -554,12 +564,25 @@ pub struct Zone {
     pub thermal_width: f64,
     #[serde(default)]
     pub clearance: f64,
+    /// The board-edge clearance a pour keeps from the outline and the
+    /// through cutouts, mm (#4380): when set, it takes the place of the
+    /// board's edge rule for this pour, smaller or larger; unset, the pour
+    /// follows the rule ([`Zone::pour_edge_clearance_mm`]). Not written when
+    /// unset (`snxpcb/1.26`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge_clearance: Option<f64>,
     #[serde(default)]
     pub min_thickness: f64,
-    /// A pour's islands smaller than this, in mm², are dropped from its
-    /// fill; 0 keeps every island. Not written when 0.
+    /// A pour's islands whose area inside the outline (holes not
+    /// subtracted) is smaller than this, in mm², are dropped from its fill
+    /// (#4322); 0 keeps every island. Not written when 0.
     #[serde(default, skip_serializing_if = "crate::zone_pour::is_unset_area")]
     pub min_island_area: f64,
+    /// Copper of the pour's fill narrower than this, in mm, is cut away
+    /// before islands are removed (#4371); 0 cuts nothing. Not written
+    /// unless above 0 (a negative or non-finite width cuts nothing).
+    #[serde(default, skip_serializing_if = "crate::zone_pour::is_no_neck_width")]
+    pub neck_width: f64,
     /// A pour drops the islands of its fill that touch no copper of its
     /// net. Not written when off.
     #[serde(default, skip_serializing_if = "crate::zone_pour::is_off")]
@@ -663,13 +686,19 @@ pub struct BoardGraphic {
     /// ([`Self::drawn_end_cap`]). Not written when Round.
     #[serde(default, skip_serializing_if = "crate::pcb_end_cap::EndCap::is_round")]
     pub end_cap: crate::pcb_end_cap::EndCap,
+    /// A rectangle, circle or polygon drawn filled over its area (#4324):
+    /// a solder mask or paste opening, a silkscreen block. Not written when
+    /// off (`snxpcb/1.23`). [`Self::drawn_filled`] says whether it is drawn
+    /// so: never on copper, where a drawing is copper along its stroke.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub filled: bool,
 }
 
 fn is_zero(value: &f64) -> bool {
     *value == 0.0
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BoardText {
     pub uuid: Uuid,
     #[serde(default)]
@@ -685,6 +714,67 @@ pub struct BoardText {
     /// unlocked (#2582). Not written when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    /// Its TrueType family, weight, slant and inversion (#4383), each key
+    /// in the string's own table and written only when set.
+    #[serde(flatten)]
+    pub face: crate::pcb_text_face::BoardTextFace,
+    /// Derived, never saved: the glyphs of `face`'s family as `update` drew
+    /// them from the face's bytes, read in a Task (#4383; `signex-batch`
+    /// fills it the same way before it builds). None until then, or when
+    /// the family is not found; read through [`BoardText::glyphs`], which
+    /// ignores glyphs drawn for another content, family or size. Not
+    /// compared: two strings differing only here are equal.
+    #[serde(skip)]
+    pub drawn_glyphs: Option<std::sync::Arc<crate::pcb_text_face::DrawnGlyphs>>,
+}
+
+impl PartialEq for BoardText {
+    fn eq(&self, other: &Self) -> bool {
+        self.uuid == other.uuid
+            && self.text == other.text
+            && self.position == other.position
+            && self.layer == other.layer
+            && self.font_size == other.font_size
+            && self.rotation == other.rotation
+            && self.locked == other.locked
+            && self.face == other.face
+    }
+}
+
+impl BoardText {
+    /// The glyphs its TrueType family draws, when `update` drew them for
+    /// what the string holds now; None for stroke text, for a family not
+    /// found yet, for one that drew none, and for glyphs left from before
+    /// an edit.
+    pub fn glyphs(&self) -> Option<&crate::pcb_text_face::DrawnGlyphs> {
+        self.current_glyphs().filter(|glyphs| glyphs.miss.is_none())
+    }
+
+    /// Why the string, in a TrueType family, is drawn in the stroke font,
+    /// when the glyph pass said so for what it holds now.
+    pub fn glyph_miss(&self) -> Option<&crate::pcb_text_face::GlyphMiss> {
+        self.current_glyphs()?.miss.as_ref()
+    }
+
+    /// Whether the string is in a TrueType family and its glyphs are not
+    /// worked out yet for what it holds now (no pass has run, the pass's
+    /// budget ran out, or the project's fonts are still being read): what
+    /// it prints as is not known, so a check of it is not complete.
+    pub fn glyphs_pending(&self) -> bool {
+        use crate::pcb_text_face::GlyphMiss;
+        self.face.family().is_some()
+            && self
+                .current_glyphs()
+                .is_none_or(|glyphs| glyphs.miss == Some(GlyphMiss::FontsLoading))
+    }
+
+    /// The derived glyphs, when they were worked out for what the string
+    /// holds now.
+    fn current_glyphs(&self) -> Option<&crate::pcb_text_face::DrawnGlyphs> {
+        let glyphs = self.drawn_glyphs.as_deref()?;
+        let wanted = crate::pcb_text_face::GlyphSource::of(self)?;
+        (glyphs.drawn_for == wanted).then_some(glyphs)
+    }
 }
 
 // ---------------------------------------------------------------------------

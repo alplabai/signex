@@ -383,6 +383,8 @@ fn to_graphic(graphic: &SymbolGraphic) -> Graphic {
             width,
             fill: FillType::None,
         },
+        // The same fields, the same library-space box: carried as it is.
+        SymbolGraphicKind::Image(image) => Graphic::Image(image.clone()),
         SymbolGraphicKind::Pie { .. } | SymbolGraphicKind::RoundRectangle { .. } => {
             let ring = graphic.kind.flattened_outline();
             let closing = ring.first().copied();

@@ -33,7 +33,7 @@ mod import;
 mod library_message;
 mod placed_part;
 mod range_filter;
-pub use crate::app::core::resolved_placement::ResolvedPlacement;
+pub use crate::app::core::resolved_placement::{LibraryPicture, ResolvedPlacement};
 pub use components_table::{ComponentsTableMsg, HeaderAction};
 pub use datasheet::{DatasheetMsg, PickedFile, PickedPdf};
 pub use favorites::FavoritesMsg;
@@ -676,6 +676,8 @@ pub enum PrimitivePickerMsg {
     CopyFinished {
         pick: crate::library::state::CopyTarget,
         result: Result<PrimitiveRef, String>,
+        /// What no commit of the library holds after it, if that was told.
+        commits: Option<(uuid::Uuid, crate::library::access::CommitState)>,
     },
     /// The picked symbol's current version was read on a worker (#2572):
     /// bind it to the rows of `target`, pinned at it, or say why not.

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{OpenDocumentKind, RecoveryCopies};
+use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::document::UnsavedDocuments;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -22,6 +22,10 @@ impl OpenDocumentKind for OutputJobKind {
         matches!(tab, TabKind::OutputJob)
     }
 
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
+        Ok(())
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -31,8 +35,13 @@ impl OpenDocumentKind for OutputJobKind {
         app.begin_output_job_save(path, asked_by, None).map(Some)
     }
 
-    fn begin_path_save(&self, app: &mut Signex, path: &Path) -> anyhow::Result<Task<Message>> {
-        app.save_output_job(path)
+    fn begin_path_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
+        app.begin_output_job_save(path, asked_by, None)
     }
 
     /// The job's save raises its own refusals.
@@ -41,8 +50,19 @@ impl OpenDocumentKind for OutputJobKind {
         app: &mut Signex,
         _tab: &TabKind,
         path: &Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        app.save_output_job(path)
+        app.begin_output_job_save(path, asked_by, None)
+    }
+
+    /// None: an Export Job keeps no undo steps.
+    fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        None
+    }
+
+    /// None: `revert` acts on a sheet or a board.
+    fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+        None
     }
 
     fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {

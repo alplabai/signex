@@ -12,7 +12,7 @@ use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_sketch::PocketFault;
 use signex_types::sketch::attr::PocketSide;
 
-use super::{DrawnCopperFault, DrawnCopperItem, FabError, FabNote, FailedZone};
+use super::{DrawnCopperFault, DrawnCopperItem, FabError, FabNote, FailedZone, UnknownLayerItem};
 
 /// A catalog message with its named arguments.
 #[derive(Debug, Clone, PartialEq)]
@@ -72,7 +72,54 @@ pub fn refused_message(error: &FabError) -> FabMessage {
         FabError::ZoneOutlinesFailed(failed) => FabMessage::new(ids::FAB_OUTPUTS_ZONES_FAILED)
             .arg("count", failed.len())
             .arg("zones", failed_zones_list(failed)),
+        FabError::PadsUnbuildable(pads) => FabMessage::new(ids::FAB_OUTPUTS_PADS_UNBUILDABLE)
+            .arg("count", pads.len())
+            .arg("pads", unbuildable_pads_list(pads)),
+        FabError::OpeningsUnbuildable(openings) => {
+            FabMessage::new(ids::FAB_OUTPUTS_OPENINGS_UNBUILDABLE)
+                .arg("count", openings.len())
+                .arg("openings", unbuildable_openings_list(openings))
+        }
+        FabError::UnknownLayers(items) => FabMessage::new(ids::FAB_OUTPUTS_UNKNOWN_LAYERS)
+            .arg("count", items.len())
+            .arg("items", unknown_layers_list(items)),
     }
+}
+
+/// Mask and paste openings that cannot be built (#4328) as one message:
+/// each by which opening, its face, its pad's number and designator (a free
+/// pad by its id) and the fault, each nesting the ones after it. Empty for
+/// no opening. The items are Run DRC's (`signex_drc::unbuildable_opening_item`).
+pub fn unbuildable_openings_list(openings: &[super::UnbuildableOpening]) -> Arg {
+    signex_drc::unbuildable_openings_list(openings).map_or_else(|| Arg::from(""), Arg::from)
+}
+
+/// Copper items on an unknown layer name (#4216) as one message: each
+/// item's kind, id and layer name, nested as [`failed_zones_list`] nests
+/// the zones. Empty for no item.
+pub fn unknown_layers_list(items: &[UnknownLayerItem]) -> Arg {
+    let list = (items.iter().rev()).fold(None, |rest: Option<Translatable>, item| {
+        let id = match rest {
+            None => ids::FAB_OUTPUTS_UNKNOWN_LAYER_ITEM,
+            Some(_) => ids::FAB_OUTPUTS_UNKNOWN_LAYER_ITEM_THEN,
+        };
+        let line = Translatable::new(id)
+            .arg("kind", item.kind.token())
+            .arg("id", item.id.as_str())
+            .arg("layer", item.layer.as_str());
+        Some(match rest {
+            None => line,
+            Some(rest) => line.arg("rest", rest),
+        })
+    });
+    list.map_or_else(|| Arg::from(""), Arg::from)
+}
+
+/// Pads whose shape cannot be built (#4288) as one message, each pad by its
+/// number and designator (a free pad by its id) and its fault, as Run DRC
+/// names it. Empty for no pad.
+pub fn unbuildable_pads_list(pads: &[signex_drc::UnbuildablePad]) -> Arg {
+    signex_drc::unbuildable_pads_list(pads).map_or_else(|| Arg::from(""), Arg::from)
 }
 
 /// Solid zones the geometry cannot hold (#4211) as one message: each zone's
@@ -182,6 +229,30 @@ pub fn note_message(note: &FabNote) -> FabMessage {
                 .arg("designator", designator.as_str())
                 .arg("land", *land)
         }
+        FabNote::UnknownLayer { item } => FabMessage::new(ids::FAB_OUTPUTS_NOTE_UNKNOWN_LAYER)
+            .arg("kind", item.kind.token())
+            .arg("id", item.id.as_str())
+            .arg("layer", item.layer.as_str()),
+        FabNote::TextInStrokeFont { id, family, miss } => {
+            let (cause, why) = stroke_font_cause(miss);
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_TEXT_STROKE_FONT)
+                .arg("id", id.to_string())
+                .arg("family", family.as_str())
+                .arg("cause", cause)
+                .arg("why", why)
+        }
+    }
+}
+
+/// The `$cause` selector and the `$why` of a string's stroke-font note.
+fn stroke_font_cause(miss: &signex_types::pcb_text_face::GlyphMiss) -> (&'static str, String) {
+    use signex_types::pcb_text_face::{GlyphMiss, named_characters};
+    match miss {
+        GlyphMiss::NotInProject => ("missing", String::new()),
+        GlyphMiss::Unreadable(why) => ("unreadable", why.clone()),
+        GlyphMiss::TooComplex => ("complex", String::new()),
+        GlyphMiss::FontsLoading => ("loading", String::new()),
+        GlyphMiss::MissingCharacters(chars) => ("lacks", named_characters(chars)),
     }
 }
 

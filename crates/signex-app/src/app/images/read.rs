@@ -234,6 +234,16 @@ pub(super) fn land_copy(
     }
 }
 
+/// Write `copy` at its own path only, never a free name: a picture a library
+/// body names keeps that path (#4367), so another file of other content
+/// there is [`CopyFailure::Exists`] and nothing is written.
+pub(crate) fn write_image_copy_at_its_path(
+    copy: &PendingImageCopy,
+) -> Result<CopyLanded, CopyFailure> {
+    let target = confined_target(&copy.root, &copy.file)?;
+    land_copy(copy, &target, &copy.file, CopyLanded::Written)
+}
+
 /// Write `copy` into its project: a file already there with the same
 /// content counts as written. A file with other content is never replaced:
 /// the copy takes a free name beside it, as a pick does (#3249).

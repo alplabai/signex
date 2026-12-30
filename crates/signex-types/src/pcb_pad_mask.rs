@@ -9,7 +9,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::pcb::{LayerSizes, Pad, PcbBoard, Point};
+use crate::format::parse_pcb_layer;
+use crate::pcb::{LayerSizes, Pad, PadType, PcbBoard, Point};
+use crate::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
 
 /// The smallest percentage: an opening of no size.
 pub const MIN_PERCENT: f64 = -100.0;
@@ -73,9 +75,35 @@ impl MaskValue {
         )
     }
 
-    /// The smaller per-edge growth over copper of `size`, mm: what a
-    /// minimum or maximum expansion limit measures.
+    /// The opening over copper of `size`, or `None` when the expansion
+    /// shrinks it to nothing: such an opening opens nothing (#4298). The one
+    /// decision the mask images, the test netlist, the 3D view and the
+    /// silk check share.
+    pub fn opens(self, size: Point) -> Option<Point> {
+        let opening = self.opening(size);
+        (opening.x > 0.0 && opening.y > 0.0).then_some(opening)
+    }
+
+    /// How far this expansion moves the outline of a custom pad of `size`,
+    /// mm, as one length (#4327): the per-axis movement nearest zero (the
+    /// smaller growth, or the smaller shrink). The one answer the custom-pad
+    /// outline offset (`pcb_geom::pad_openings_on`, #4311) and the design
+    /// rule check's expansion limits on a custom pad both read, so a limit
+    /// never flags an edge the board does not move. A length moves every
+    /// edge by itself.
     pub fn edge_mm(self, size: Point) -> f64 {
+        let grow = self.grow(size);
+        if grow.x.abs() <= grow.y.abs() {
+            grow.x
+        } else {
+            grow.y
+        }
+    }
+
+    /// The smaller per-edge growth over a box pad of `size`, mm: a sized
+    /// pad opens per axis ([`Self::opening`]), so its edges really move by
+    /// both growths, and a limit measures the smaller (#3228).
+    pub fn box_edge_mm(self, size: Point) -> f64 {
         let grow = self.grow(size);
         grow.x.min(grow.y)
     }
@@ -163,6 +191,39 @@ pub fn resolve(rule: &MaskExpansionRule, own: &PadMask, kind: MaskKind) -> MaskV
     }
 }
 
+impl Pad {
+    /// The solder mask and paste layers the pad opens on: those it lists,
+    /// or, when it lists none, its type's default (a surface pad opens the
+    /// mask and takes paste on `side`, its footprint's; a connector pad only
+    /// opens the mask there; a hole opens the mask on both faces). The one
+    /// rule fabrication output and footprint placement (#4263) read.
+    pub fn opening_layers(&self, side: BoardSide) -> Vec<TechnicalLayer> {
+        use TechnicalLayer::{PasteBottom, PasteTop, SolderMaskBottom, SolderMaskTop};
+        let listed: Vec<TechnicalLayer> = self
+            .layers
+            .iter()
+            .filter_map(|token| match parse_pcb_layer(token) {
+                Some(PcbLayer::Technical(
+                    layer @ (SolderMaskTop | SolderMaskBottom | PasteTop | PasteBottom),
+                )) => Some(layer),
+                _ => None,
+            })
+            .collect();
+        if !listed.is_empty() {
+            return listed;
+        }
+        let (mask, paste) = match side {
+            BoardSide::Top => (SolderMaskTop, PasteTop),
+            BoardSide::Bottom => (SolderMaskBottom, PasteBottom),
+        };
+        match self.pad_type {
+            PadType::Smd => vec![mask, paste],
+            PadType::Connect => vec![mask],
+            PadType::Thru | PadType::NpThru => vec![SolderMaskTop, SolderMaskBottom],
+        }
+    }
+}
+
 impl PcbBoard {
     /// The solder mask or paste expansion `pad` is made with: its own value,
     /// else the board's rule. The one resolver every output reads.
@@ -170,10 +231,17 @@ impl PcbBoard {
         resolve(&self.options.mask_expansion, &pad.mask, kind)
     }
 
-    /// `pad` sized as its `kind` opening: every copper size grown by the
-    /// resolved expansion. Shapes drawn from an outline (custom pads) keep it.
-    pub fn pad_opening(&self, pad: &Pad, kind: MaskKind) -> Pad {
+    /// `pad` sized as its `kind` opening on the outer copper `face`: every
+    /// copper size, its box, grown by the resolved expansion. A custom pad
+    /// keeps its outline here; outputs read `pcb_geom::pad_openings_on`,
+    /// which offsets it (#4311). `None` when the expansion shrinks the
+    /// pad's size on `face` to nothing ([`MaskValue::opens`]), as the mask
+    /// image of that face then has no opening: for a custom pad too, whose
+    /// outline would otherwise stay open (#4298). A pad with per-layer
+    /// sizes may open on one face and not the other.
+    pub fn pad_box_opening_on(&self, pad: &Pad, kind: MaskKind, face: CopperLayer) -> Option<Pad> {
         let value = self.pad_mask_value(pad, kind);
+        value.opens(pad.size_on(face))?;
         let mut opening = pad.clone();
         opening.size = value.opening(pad.size);
         match opening.layer_sizes.as_mut() {
@@ -193,7 +261,7 @@ impl PcbBoard {
             }
             None => {}
         }
-        opening
+        Some(opening)
     }
 }
 

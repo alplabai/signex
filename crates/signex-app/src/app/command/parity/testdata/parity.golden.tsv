@@ -78,7 +78,7 @@ apply_selection_filter_preset	operand_handler	run_operands: active-tab gate unle
 apply_selection_filter_preset	refusal_needs_operands	needs_operands_reason	gui	none	routing
 apply_selection_filter_preset	headless_missing_operand	needs `name`	gui	none	routing
 arrange_in_box	bridge	Pcb(Tools(ArrangeRequested))	gui	active document,window,selection	gate
-arrange_in_box	operand_handler	run_operands: named document	core	origin,settings	handler
+arrange_in_box	operand_handler	run_operands: named document	core	origin	handler
 arrange_in_box	in_window_rewrite	document_window	gui	window	routing
 arrange_in_box	refusal_needs	SwapFootprints	gui	active document,window,selection	routing
 arrange_in_box	headless_missing_operand	needs `document`	core	none	routing
@@ -190,7 +190,7 @@ board_report_netlist	in_window_rewrite	document_window	gui	window	routing
 board_report_netlist	refusal_needs	Pcb	gui	active document	routing
 board_report_netlist	headless_missing_operand	needs `document`	core	none	routing
 board_shape_from_selection	translator	Pcb(Tools(BoardShapeRequested))	gui	active document,window,selection	handler
-board_shape_from_selection	operand_handler	run_operands: named document	core	origin,settings	handler
+board_shape_from_selection	operand_handler	run_operands: named document	core	origin	handler
 board_shape_from_selection	in_window_rewrite	document_window	gui	window	routing
 board_shape_from_selection	refusal_needs	PcbSelection	gui	active document,window,selection	routing
 board_shape_from_selection	headless_missing_operand	needs `document`	core	none	routing
@@ -735,6 +735,7 @@ highlight_gerber_net	headless_without_operands	run_operands	gui	selection,tool s
 highlight_layer	operand_handler	run_operands: named document	gui	origin	handler
 highlight_layer	refusal_needs	Pcb	gui	active document	routing
 highlight_layer	refusal_needs_operands	needs_operands_reason	gui	none	routing
+highlight_layer	headless_refusal	headless_refusal	gui	none	routing
 highlight_layer	headless_missing_operand	needs `layer`	gui	none	routing
 highlight_net_under_cursor	bridge	Ui(NetNav(NetHighlightRequested))	gui	cursor	handler
 highlight_net_under_cursor	bridge_context_menu	Ui(NetNav(NetHighlightAtRequested { at: (1.0, 2.0) }))	gui	active document	handler
@@ -775,7 +776,7 @@ keep_workspace_snapshot	bridge	DockLayout(Workspace(SnapshotSaveRequested))	gui	
 keep_workspace_snapshot	in_window_rewrite	document_window	gui	window	routing
 keep_workspace_snapshot	headless_refusal	headless_refusal	gui	none	routing
 keepout_from_selection	translator	Pcb(Tools(KeepoutRequested))	gui	active document,window,selection	handler
-keepout_from_selection	operand_handler	run_operands: named document	core	origin,settings	handler
+keepout_from_selection	operand_handler	run_operands: named document	core	origin	handler
 keepout_from_selection	in_window_rewrite	document_window	gui	window	routing
 keepout_from_selection	refusal_needs	PcbSelection	gui	active document,window,selection	routing
 keepout_from_selection	headless_missing_operand	needs `document`	core	none	routing
@@ -975,6 +976,7 @@ notebook_timing_svg	refusal_needs_operands	needs_operands_reason	gui	none	routin
 notebook_timing_svg	headless_missing_operand	needs `document`	core	none	routing
 notebook_view	operand_handler	run_operands: named document	gui	origin	handler
 notebook_view	refusal_needs_operands	needs_operands_reason	gui	none	routing
+notebook_view	headless_refusal	headless_refusal	gui	none	routing
 notebook_view	headless_missing_operand	needs `document`	gui	none	routing
 number_schematic_sheets	bridge	Project(SheetNumbering(Requested))	gui	active document	gate
 number_schematic_sheets	in_window_rewrite	document_window	gui	window	routing
@@ -1665,12 +1667,12 @@ remove_sheet_keepout	operand_handler	run_operands: named document	core	origin,se
 remove_sheet_keepout	refusal_needs_operands	needs_operands_reason	gui	none	routing
 remove_sheet_keepout	headless_missing_operand	needs `document`	core	none	routing
 remove_teardrops	bridge	Pcb(Tools(TeardropsRemoveRequested))	core	active document,window,selection	handler
-remove_teardrops	operand_handler	run_operands: named document	core	origin,settings	handler
+remove_teardrops	operand_handler	run_operands: named document	core	origin	handler
 remove_teardrops	in_window_rewrite	document_window	gui	window	routing
 remove_teardrops	refusal_needs	Pcb	core	active document,window	routing
 remove_teardrops	headless_missing_operand	needs `document`	core	none	routing
 remove_unused_pad_shapes	bridge	Pcb(Tools(PadShapesRemoveRequested))	gui	active document,window,selection	handler
-remove_unused_pad_shapes	operand_handler	run_operands: named document	core	origin,settings	handler
+remove_unused_pad_shapes	operand_handler	run_operands: named document	core	origin	handler
 remove_unused_pad_shapes	in_window_rewrite	document_window	gui	window	routing
 remove_unused_pad_shapes	refusal_needs	Pcb	gui	active document,window	routing
 remove_unused_pad_shapes	headless_missing_operand	needs `document`	core	none	routing
@@ -1726,7 +1728,7 @@ resize_sheet_keepout	headless_missing_operand	needs `document`	core	none	routing
 resolve	query	run_query	core	origin	handler
 resolve	headless_missing_operand	needs `id`	core	none	routing
 restore_pad_shapes	bridge	Pcb(Tools(PadShapesRestoreRequested))	gui	active document,window,selection	handler
-restore_pad_shapes	operand_handler	run_operands: named document	core	origin,settings	handler
+restore_pad_shapes	operand_handler	run_operands: named document	core	origin	handler
 restore_pad_shapes	in_window_rewrite	document_window	gui	window	routing
 restore_pad_shapes	refusal_needs	Pcb	gui	active document,window	routing
 restore_pad_shapes	headless_missing_operand	needs `document`	core	none	routing
@@ -1807,6 +1809,9 @@ rules_set_create	headless_missing_operand	needs `document`	core	none	routing
 rules_set_edit	operand_handler	run_operands: named document	core	origin,settings	handler
 rules_set_edit	refusal_needs_operands	needs_operands_reason	gui	none	routing
 rules_set_edit	headless_missing_operand	needs `document`	core	none	routing
+rules_set_unapply	operand_handler	run_operands: named document	core	origin,settings	handler
+rules_set_unapply	refusal_needs_operands	needs_operands_reason	gui	none	routing
+rules_set_unapply	headless_missing_operand	needs `document`	core	none	routing
 run_drc	bridge	Pcb(DrcRequested)	core	active document,settings	handler
 run_drc	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin,settings	handler
 run_drc	in_window_rewrite	document_window	gui	window	routing
@@ -1917,12 +1922,17 @@ set_board_room	operand_handler	run_operands: named document	core	origin	handler
 set_board_room	refusal_needs	Pcb	core	active document,window	routing
 set_board_room	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_board_room	headless_missing_operand	needs `document`	core	none	routing
+set_board_string	operand_handler	run_operands: named document	core	origin	handler
+set_board_string	refusal_needs	Pcb	core	active document,window	routing
+set_board_string	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_board_string	headless_missing_operand	needs `document`	core	none	routing
 set_diff_pair_width	operand_handler	run_operands: named document	core	selection,origin	handler
 set_diff_pair_width	refusal_needs	Pcb	core	active document,window	routing
 set_diff_pair_width	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_diff_pair_width	headless_missing_operand	needs `document`	core	none	routing
 set_dock_panel	operand_handler	run_operands: active-tab gate unless a document is named	gui	active document,window	handler
 set_dock_panel	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_dock_panel	headless_refusal	headless_refusal	gui	none	routing
 set_dock_panel	headless_missing_operand	needs `panel`	gui	none	routing
 set_dock_panel	agent_window_layout	run_agent_window_layout	gui	active document,window,origin	handler
 set_footprint_position	operand_handler	run_operands: named document	core	origin	handler
@@ -1995,6 +2005,10 @@ set_length_group	headless_missing_operand	needs `document`	core	none	routing
 set_library_document_options	operand_handler	run_operands: active-tab gate unless a document is named	gui	none	handler
 set_library_document_options	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_library_document_options	headless_missing_operand	needs `library`	gui	none	routing
+set_mechanical_pair	operand_handler	run_operands: named document	core	origin	handler
+set_mechanical_pair	refusal_needs	Pcb	core	active document,window	routing
+set_mechanical_pair	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_mechanical_pair	headless_missing_operand	needs `document`	core	none	routing
 set_module_core	operand_handler	run_operands: named document	core	origin	handler
 set_module_core	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_module_core	headless_missing_operand	needs `document`	core	none	routing
@@ -2019,6 +2033,7 @@ set_object_text	headless_missing_operand	needs `id`	core	none	routing
 set_object_transparency	operand_handler	run_operands: named document	gui	origin	handler
 set_object_transparency	refusal_needs	Pcb	gui	active document	routing
 set_object_transparency	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_object_transparency	headless_refusal	headless_refusal	gui	none	routing
 set_object_transparency	headless_missing_operand	needs `kind`	gui	none	routing
 set_object_visible	operand_handler	run_operands: named document	gui	origin	handler
 set_object_visible	refusal_needs	Pcb	gui	active document	routing
@@ -2137,6 +2152,7 @@ show_project_in_folder	refusal_needs_operands	needs_operands_reason	gui	none	rou
 show_used_layers_only	operand_handler	run_operands: named document	gui	origin	handler
 show_used_layers_only	refusal_needs	Pcb	gui	active document	routing
 show_used_layers_only	refusal_needs_operands	needs_operands_reason	gui	none	routing
+show_used_layers_only	headless_refusal	headless_refusal	gui	none	routing
 show_used_layers_only	headless_missing_operand	needs `on`	gui	none	routing
 smart_paste	bridge	Edit(SmartPaste)	split	active document,window,selection,tool state,render cache,clipboard	handler
 smart_paste	operand_handler	run_operands: active-tab gate unless a document is named	split	active document,window,selection,tool state,clipboard,origin	handler

@@ -215,6 +215,47 @@ fn export_writes_the_pdf_and_shows_the_done_card() {
     assert_eq!(std::fs::read(&again.path).expect("read"), bytes);
 }
 
+/// The Save to field's folder is made when it is missing, however deep, on a
+/// volume whose folders keep no stable identity too.
+#[test]
+fn export_makes_the_missing_folders_of_the_save_to_field() {
+    let native = crate::configure::native::native_ports;
+    let no_identity = Box::new(crate::app::picked_file_tests::NoIdentitySink);
+    for ports in [native(), native().with_artifact_sink(no_identity)] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = opened(&dir);
+        app.configure_ports(ports).expect("every port is there");
+        send(&mut app, NotebookPdfMsg::PathEdited("a/b/c/nb.pdf".into()));
+        send(&mut app, NotebookPdfMsg::ExportRequested);
+        assert!(matches!(stage(&app), Stage::Done(_)), "{:?}", stage(&app));
+        let bytes = std::fs::read(dir.path().join("a/b/c/nb.pdf")).expect("written");
+        assert!(bytes.starts_with(b"%PDF-"));
+    }
+}
+
+/// A file where the Save to field names a folder refuses the export, and the
+/// dialog is ready again.
+#[test]
+fn a_file_in_the_way_of_the_save_to_folder_refuses_the_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = opened(&dir);
+    std::fs::write(dir.path().join("taken"), b"mine").unwrap();
+    send(
+        &mut app,
+        NotebookPdfMsg::PathEdited("taken/b/nb.pdf".into()),
+    );
+    send(&mut app, NotebookPdfMsg::ExportRequested);
+    assert!(matches!(stage(&app), Stage::Ready(_)), "{:?}", stage(&app));
+    let notice = app
+        .document_view
+        .error_notice
+        .as_ref()
+        .expect("it says why");
+    let why = signex_i18n::RenderTranslatable::render_en_us(&notice.detail);
+    assert!(why.contains("could not write PDF to"), "{why}");
+    assert_eq!(std::fs::read(dir.path().join("taken")).unwrap(), b"mine");
+}
+
 #[test]
 fn the_pdf_is_the_one_the_export_makes_from_the_notebook() {
     let dir = tempfile::tempdir().unwrap();

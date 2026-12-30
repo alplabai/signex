@@ -10,6 +10,8 @@ use iced::Task;
 use signex_i18n::{ids, t};
 
 use super::super::super::*;
+use super::row_edit::{row_batch, row_edit};
+use crate::app::command::RunShown;
 use crate::panels::{HarnessField, HarnessMismatchRow, HarnessPanel, HarnessPanelMsg};
 use signex_types::schematic::{
     HarnessDefinition, HarnessDefinitionEntry, SelectedKind, harness_type_uses,
@@ -36,8 +38,8 @@ impl Signex {
 
     /// A stamp of everything [`Self::harness_panel_facts`] reads: the
     /// project in view (its name and harness definitions), every open
-    /// sheet's revision, the sheet in view, the selection and the harness
-    /// mismatch findings.
+    /// sheet's revision, the sheet in view, the selection and the ERC
+    /// result revision.
     fn harness_facts_key(&self) -> u64 {
         harness_facts_key(self)
     }
@@ -173,11 +175,9 @@ fn harness_facts_key(app: &Signex) -> u64 {
         document_view.panel_ctx.selected_kind,
     )
         .hash(&mut hasher);
-    for v in &app.ui_state.erc_violations {
-        if v.rule_id.as_str() == MISMATCH_RULE {
-            (v.primary, &v.tag).hash(&mut hasher);
-        }
-    }
+    // The ERC findings the rows read: with the project, the sheet and its
+    // revision above, the result revision settles them (#4198).
+    docs.erc.result_revision.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -255,9 +255,11 @@ fn harness_mismatch_rows(
     app: &Signex,
     c: &signex_types::schematic::HarnessConnector,
 ) -> Vec<HarnessMismatchRow> {
-    app.ui_state
-        .erc_violations
-        .iter()
+    let Some(path) = app.document_state.active_path.as_deref() else {
+        return Vec::new();
+    };
+    app.erc_findings_shown_on(path)
+        .into_iter()
         .filter_map(|v| {
             let (entry, far, expects) = far_side_mismatch(v)?;
             let index = c.entry_index(entry)?;
@@ -444,14 +446,14 @@ fn add_harness_entry(app: &mut Signex, id: uuid::Uuid) -> bool {
         return false;
     };
     app.end_directive_edit_run();
-    let done = app.apply_engine_command(
-        signex_engine::Command::PlaceHarnessEntry {
+    let done = row_edit(
+        app,
+        RunShown::ONE_EDIT_OVERLAY_KEPT,
+        vec![signex_engine::Command::PlaceHarnessEntry {
             connector_id: id,
             entry,
             index,
-        },
-        false,
-        true,
+        }],
     );
     app.end_directive_edit_run();
     done
@@ -535,8 +537,8 @@ fn rename_harness_type(app: &mut Signex, index: usize, name: String) {
         }
         engine.end_field_edit_run();
         if active.as_ref() == Some(&path) {
-            // The sheet in view goes through the gateway, so it redraws.
-            app.apply_engine_commands(commands, true, true);
+            // The core runs the sheet in view's, so it redraws.
+            row_batch(app, RunShown::COMMAND, commands);
             continue;
         }
         if let Err(error) = engine.execute_batch(commands) {

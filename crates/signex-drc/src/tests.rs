@@ -651,11 +651,14 @@ fn a_custom_pad_keeps_clear_of_copper_in_its_notch() {
     assert_eq!(kinds(&report), [ViolationKind::Clearance], "{report:?}");
     assert_eq!(report.violations[0].measured_nm, 50_000);
 
-    // An outline that makes no copper is skipped, not read as a box.
+    // An outline that makes no copper is not read as a box: the pad is
+    // named once, by its fault (#4288), and not also as an unconverted item.
     let mut broken = l_pad;
     broken.pads[0].custom_outline.truncate(2);
     let report = run(&board(vec![broken], vec![], vec![]), &rules);
-    assert_eq!(report.skipped.len(), 1);
+    assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+    assert_eq!(report.unbuildable_pads.len(), 1);
+    assert_eq!(report.items_not_checked(), 1);
 }
 
 #[test]

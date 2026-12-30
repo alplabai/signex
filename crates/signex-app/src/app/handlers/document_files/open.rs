@@ -4,12 +4,17 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context, Result};
+use signex_commands::admission::Subject;
 
 use super::super::super::*;
+use crate::app::document_read::{Loaded, load_board, load_sheet};
+use crate::io_ports::is_nothing_at;
+
 use super::new_project::{
     NewProjectPlan, RuleSeed, new_project_parts, write_new_project,
     write_new_project_files_reporting,
 };
+use super::open_read;
 use super::spelling::OpenGate;
 use super::store_create::{CreatePlace, Creation};
 
@@ -202,20 +207,32 @@ impl Signex {
         activate_tab_for_path(self, path)
     }
 
-    fn open_schematic_file(&mut self, path: PathBuf) -> Result<iced::Task<Message>> {
-        open_schematic_file(self, path)
+    fn open_schematic_file(
+        &mut self,
+        path: PathBuf,
+        asked_by: &Subject,
+    ) -> Result<iced::Task<Message>> {
+        open_schematic_file(self, path, asked_by)
     }
 
-    fn open_schematic_resolved(&mut self, path: PathBuf) -> Result<iced::Task<Message>> {
-        open_schematic_resolved(self, path)
+    fn open_schematic_resolved(
+        &mut self,
+        path: PathBuf,
+        asked_by: &Subject,
+    ) -> Result<iced::Task<Message>> {
+        open_schematic_resolved(self, path, asked_by)
     }
 
-    fn open_pcb_file(&mut self, path: PathBuf) -> Result<iced::Task<Message>> {
-        open_pcb_file(self, path)
+    fn open_pcb_file(&mut self, path: PathBuf, asked_by: &Subject) -> Result<iced::Task<Message>> {
+        open_pcb_file(self, path, asked_by)
     }
 
-    fn open_pcb_resolved(&mut self, path: PathBuf) -> Result<iced::Task<Message>> {
-        open_pcb_resolved(self, path)
+    fn open_pcb_resolved(
+        &mut self,
+        path: PathBuf,
+        asked_by: &Subject,
+    ) -> Result<iced::Task<Message>> {
+        open_pcb_resolved(self, path, asked_by)
     }
 }
 
@@ -289,14 +306,7 @@ fn start_new_project(
                 return Err(reason);
             }
             app.document_state.new_project_writes.insert(path.clone());
-            let seed = RuleSeed {
-                dir: crate::rule_profiles::profiles_dir(),
-                selected: app.ui_state.default_rule_profile.clone(),
-                pending: app.pending_profile_writes(),
-                annotate_undo: Some(app.ui_state.annotate_undo),
-                // #2868: the project keeps its own copy from now on.
-                dimension: Some(app.ui_state.pcb_dimension_defaults.clone()),
-            };
+            let seed = capture_rule_seed(app);
             if app.effect_ports.is_some() {
                 return Ok(create_through_store(app, path, seed, plan));
             }
@@ -327,6 +337,21 @@ fn start_new_project(
             app.note_command_refusal(&path, &reason);
             Err(reason)
         }
+    }
+}
+
+/// What New Project starts from, taken in one place on the UI thread: the
+/// chosen profile name and the profile writes still queued, so the worker
+/// reads the library after exactly those writes for exactly that name. A
+/// later pick or edit is for the next New Project (#4200).
+pub(super) fn capture_rule_seed(app: &Signex) -> RuleSeed {
+    RuleSeed {
+        dir: crate::rule_profiles::profiles_dir(),
+        selected: app.default_rule_profile().map(str::to_owned),
+        pending: app.pending_profile_writes(),
+        annotate_undo: Some(app.document_state.settings.annotate_undo),
+        // #2868: the project keeps its own copy from now on.
+        dimension: Some(app.document_state.settings.pcb_dimension_defaults.clone()),
     }
 }
 
@@ -532,6 +557,18 @@ fn handle_active_document_save_as_requested(
 }
 
 fn open_document_path(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Message>> {
+    let asked_by = app.command_subject();
+    open_document_as(app, path, &asked_by)
+}
+
+/// Open the document at `path` for `asked_by`. An open that waited for its
+/// folder's case rule keeps who asked: an agent's never reads a file as the
+/// person's pick.
+pub(super) fn open_document_as(
+    app: &mut Signex,
+    path: PathBuf,
+    asked_by: &Subject,
+) -> Result<iced::Task<Message>> {
     app.refuse_while_project_moves(&path, "open")?;
     let ext = path
         .extension()
@@ -545,11 +582,12 @@ fn open_document_path(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Mess
         // spawned, so the project opens with no libraries mounted and
         // nothing logs a failure.
         "standard_pro" | "snxprj" => app.open_project_file(path)?,
-        "standard_sch" | "snxsch" => app.open_schematic_file(path)?,
-        "standard_pcb" | "snxpcb" => app.open_pcb_file(path)?,
-        "snxsym" | "snxfpt" => match app.gate_open(path) {
+        "standard_sch" | "snxsch" => app.open_schematic_file(path, asked_by)?,
+        "standard_pcb" | "snxpcb" => app.open_pcb_file(path, asked_by)?,
+        "snxsym" | "snxfpt" => match app.gate_open(path, asked_by) {
             OpenGate::Proceed { path, probe } => {
-                iced::Task::batch([probe, app.handle_open_primitive(path)])
+                let open = app.handle_open_primitive_from(path, false, asked_by);
+                iced::Task::batch([probe, open])
             }
             OpenGate::Deferred(probe) => probe,
         },
@@ -647,13 +685,9 @@ fn load_or_activate_project(
             project_path.display()
         ));
     }
-    // A parameter named `pi` keeps its value and is said once (#2684).
-    let reserved = crate::app::reserved_variables::project_lines(
-        &data.name,
-        &data.parameters,
-        &app.ui_state.i18n,
-    );
-    crate::app::reserved_variables::report(reserved);
+    // A parameter named `pi` (#2684) and a setting this build cannot read
+    // (#4210) keep their values and are said once.
+    crate::app::project_open_notes::report(project_path, &data, &app.ui_state.i18n);
     // A project an older build wrote has no id yet: it gets one now and
     // the next save writes it (#2172). Not an edit, so not dirty.
     data.document_id
@@ -664,7 +698,8 @@ fn load_or_activate_project(
     // fires. Errors are logged inside `auto_mount_project_libraries`
     // and never bubble: a missing library shouldn't block the
     // project from loading.
-    let outcome = crate::library::commands::auto_mount_project_libraries(&mut app.library, &data);
+    let (library, _, asker) = crate::library::access::library_parts(app);
+    let outcome = crate::library::commands::auto_mount_project_libraries_as(library, &data, &asker);
     if outcome.refreshed > 0 || !outcome.pending.is_empty() {
         tracing::info!(
             target: "signex::library",
@@ -679,10 +714,10 @@ fn load_or_activate_project(
     // hardware that does GB/s), so six libraries are embarrassingly
     // parallel. `request_mount` already recorded each path as pending
     // inside `auto_mount_project_libraries`, so no path spawns twice.
-    let mount_tasks = crate::library::mount::spawn_pending_mounts(outcome.pending);
+    let mount_tasks = crate::library::mount::spawn_pending_mounts(app, outcome.pending);
     // Probe the project's volume once, off-thread (#694); `update` only
     // stores the answer on the project.
-    let case_probe = crate::app::state::project_case::spawn_case_probe(
+    let case_probe = super::dir_case::spawn_case_probe(
         id,
         project_path.parent().unwrap_or(project_path).to_path_buf(),
     );
@@ -805,16 +840,24 @@ fn activate_tab_for_path(app: &mut Signex, path: &std::path::Path) -> bool {
     true
 }
 
-fn open_schematic_file(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Message>> {
-    let (path, probe) = match app.gate_open(path) {
+fn open_schematic_file(
+    app: &mut Signex,
+    path: PathBuf,
+    asked_by: &Subject,
+) -> Result<iced::Task<Message>> {
+    let (path, probe) = match app.gate_open(path, asked_by) {
         OpenGate::Proceed { path, probe } => (path, probe),
         OpenGate::Deferred(probe) => return Ok(probe),
     };
-    let task = app.open_schematic_resolved(path)?;
+    let task = app.open_schematic_resolved(path, asked_by)?;
     Ok(iced::Task::batch([probe, task]))
 }
 
-fn open_schematic_resolved(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Message>> {
+fn open_schematic_resolved(
+    app: &mut Signex,
+    path: PathBuf,
+    asked_by: &Subject,
+) -> Result<iced::Task<Message>> {
     app.refuse_start_while_path_op(&path, "opened")?;
     if app.activate_or_skip_duplicate_open(&path) {
         return Ok(iced::Task::none());
@@ -831,7 +874,7 @@ fn open_schematic_resolved(app: &mut Signex, path: PathBuf) -> Result<iced::Task
             .and_then(|segment| segment.to_str())
             .unwrap_or("");
         let companion = dir.join(format!("{stem}.snxprj"));
-        if companion.exists() && !app.companion_project_is_busy(&companion) {
+        if !is_nothing_at(&companion) && !app.companion_project_is_busy(&companion) {
             match app.load_or_activate_project(&companion) {
                 // The companion project's cold `.snxlib` mounts
                 // prepare off-thread (#99 part 2c); its task is
@@ -866,24 +909,16 @@ fn open_schematic_resolved(app: &mut Signex, path: PathBuf) -> Result<iced::Task
     // Mark the path in flight right before spawning — cleared in
     // both arms of `FileMsg::SchematicOpenFinished` (#478 review).
     app.document_state.pending_opens.insert(path.clone());
-    let read_path = path.clone();
+    let read = open_read::plan_read(app, &path, asked_by);
     // Batched, not sequenced: the companion project's library mounts
     // and this schematic's own read are independent, so neither waits
     // on the other (#99 part 2c).
     Ok(iced::Task::batch([
         companion_mounts,
         iced::Task::perform(
-            async move {
-                // ast-grep-ignore: no-raw-blocking-spawn (read_and_parse_schematic does file IO itself; census edit rule)
-                tokio::task::spawn_blocking(move || read_and_parse_schematic(&read_path))
-                    .await
-                    .unwrap_or_else(|e| Err(format!("spawn_blocking: {e}")))
-            },
-            move |read| {
-                let (result, disk) = match read {
-                    Ok((sheet, disk)) => (Ok(Box::new(sheet)), Some(disk)),
-                    Err(error) => (Err(error), None),
-                };
+            open_read::load_read(read, path.clone(), load_sheet),
+            move |loaded| {
+                let (result, disk) = landed(loaded);
                 Message::File(FileMsg::SchematicOpenFinished {
                     path,
                     title,
@@ -895,16 +930,24 @@ fn open_schematic_resolved(app: &mut Signex, path: PathBuf) -> Result<iced::Task
     ]))
 }
 
-fn open_pcb_file(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Message>> {
-    let (path, probe) = match app.gate_open(path) {
+fn open_pcb_file(
+    app: &mut Signex,
+    path: PathBuf,
+    asked_by: &Subject,
+) -> Result<iced::Task<Message>> {
+    let (path, probe) = match app.gate_open(path, asked_by) {
         OpenGate::Proceed { path, probe } => (path, probe),
         OpenGate::Deferred(probe) => return Ok(probe),
     };
-    let task = app.open_pcb_resolved(path)?;
+    let task = app.open_pcb_resolved(path, asked_by)?;
     Ok(iced::Task::batch([probe, task]))
 }
 
-fn open_pcb_resolved(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Message>> {
+fn open_pcb_resolved(
+    app: &mut Signex,
+    path: PathBuf,
+    asked_by: &Subject,
+) -> Result<iced::Task<Message>> {
     app.refuse_start_while_path_op(&path, "opened")?;
     if app.activate_or_skip_duplicate_open(&path) {
         return Ok(iced::Task::none());
@@ -920,7 +963,7 @@ fn open_pcb_resolved(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Messa
             .and_then(|segment| segment.to_str())
             .unwrap_or("");
         let companion = dir.join(format!("{stem}.snxprj"));
-        if companion.exists() && !app.companion_project_is_busy(&companion) {
+        if !is_nothing_at(&companion) && !app.companion_project_is_busy(&companion) {
             match app.load_or_activate_project(&companion) {
                 // The companion project's cold `.snxlib` mounts
                 // prepare off-thread (#99 part 2c); its task is
@@ -947,23 +990,15 @@ fn open_pcb_resolved(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Messa
     // before spawning — cleared in both arms of
     // `FileMsg::PcbOpenFinished` (#478 review).
     app.document_state.pending_opens.insert(path.clone());
-    let read_path = path.clone();
+    let read = open_read::plan_read(app, &path, asked_by);
     // Batched, not sequenced — same reasoning as
     // `open_schematic_file` above (#99 part 2c).
     Ok(iced::Task::batch([
         companion_mounts,
         iced::Task::perform(
-            async move {
-                // ast-grep-ignore: no-raw-blocking-spawn (read_and_parse_pcb does file IO itself; census edit rule)
-                tokio::task::spawn_blocking(move || read_and_parse_pcb(&read_path))
-                    .await
-                    .unwrap_or_else(|e| Err(format!("spawn_blocking: {e}")))
-            },
-            move |result| {
-                let (result, disk) = match result {
-                    Ok((board, disk)) => (Ok(Box::new(board)), Some(disk)),
-                    Err(message) => (Err(message), None),
-                };
+            open_read::load_read(read, path.clone(), load_board),
+            move |loaded| {
+                let (result, disk) = landed(loaded);
                 Message::File(FileMsg::PcbOpenFinished {
                     path,
                     title,
@@ -975,46 +1010,15 @@ fn open_pcb_resolved(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Messa
     ]))
 }
 
-/// Read + parse a `.snxsch` off the UI thread (the `spawn_blocking` body
-/// for `open_schematic_file`). Stringifies the full `anyhow` context
-/// chain so the error survives the `Task::perform` boundary (`Message`
-/// is `Clone`; `anyhow::Error` is not) — same shape as `HistoryLoaded`'s
-/// `Result<_, String>`.
-fn read_and_parse_schematic(
-    path: &std::path::Path,
-) -> Result<
-    (
-        signex_types::schematic::SchematicSheet,
-        crate::persist::DiskRead,
-    ),
-    String,
-> {
-    std::fs::read_to_string(path)
-        .with_context(|| format!("read schematic {}", path.display()))
-        .and_then(|text| {
-            let disk = crate::persist::DiskRead::of(path, &text);
-            // A 1.6 sheet's bodies are in its project file (#2212).
-            crate::app::project_bodies::parse_sheet(&text, path)
-                .with_context(|| format!("parse schematic {}", path.display()))
-                .map(|schematic| (schematic.sheet, disk))
-        })
-        .map_err(|err| format!("{err:#}"))
-}
-
-/// Read + parse a `.snxpcb` off the UI thread — see
-/// `read_and_parse_schematic`.
-fn read_and_parse_pcb(
-    path: &std::path::Path,
-) -> Result<(signex_types::pcb::PcbBoard, crate::persist::DiskRead), String> {
-    std::fs::read_to_string(path)
-        .with_context(|| format!("read pcb {}", path.display()))
-        .and_then(|text| {
-            let disk = crate::persist::DiskRead::of(path, &text);
-            signex_types::format::SnxPcb::parse(&text)
-                .with_context(|| format!("parse pcb {}", path.display()))
-                .map(|pcb| (pcb.board, disk))
-        })
-        .map_err(|err| format!("{err:#}"))
+/// What a finished File > Open carries in its message: the document or why
+/// it did not load, and what the read learned of the file.
+fn landed<T>(
+    loaded: Result<Loaded<T>, String>,
+) -> (Result<Box<T>, String>, Option<crate::persist::DiskRead>) {
+    match loaded.and_then(|loaded| loaded) {
+        Ok((document, disk)) => (Ok(document), Some(disk)),
+        Err(error) => (Err(error), None),
+    }
 }
 
 #[cfg(test)]

@@ -179,6 +179,18 @@ impl LibraryAdapter for ReadOnlyAdapter {
         self.refuse()
     }
 
+    fn read_picture(&self, file: &str) -> Result<Vec<u8>, LibraryError> {
+        self.inner.read_picture(file)
+    }
+
+    fn store_pictures(
+        &self,
+        _pictures: &[crate::picture_asset::PictureFile],
+        _message: &str,
+    ) -> Result<crate::adapter::CommitOutcome, LibraryError> {
+        self.refuse()
+    }
+
     fn save_footprint(&self, _fp: Footprint, _message: &str) -> Result<(), LibraryError> {
         self.refuse()
     }

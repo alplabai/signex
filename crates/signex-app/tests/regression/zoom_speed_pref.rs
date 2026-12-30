@@ -164,8 +164,14 @@ fn saving_commits_the_draft_and_clears_the_unsaved_state() {
 
     // Assert
     assert_eq!(app.ui_state.zoom_step_percent, 33);
-    assert!(!app.ui_state.preferences_draft_differs());
-    assert!(!app.ui_state.preferences_has_unsaved_changes());
+    assert!(
+        !app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
+    assert!(
+        !app.ui_state
+            .preferences_has_unsaved_changes(&app.document_state.settings)
+    );
     assert_eq!(signex_app::fonts::read_zoom_step_percent_pref(), 33);
 }
 

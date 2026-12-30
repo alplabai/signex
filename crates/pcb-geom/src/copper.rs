@@ -138,7 +138,19 @@ fn no_net_pieces(item: ItemRef, layers: u32, shapes: Vec<Shape>) -> Vec<CopperIt
 fn text_may_reach(text: &BoardText, bounds: &RectNm) -> bool {
     let size = text.font_size.abs().max(PCB_DEFAULT_TEXT_SIZE_MM);
     let chars = text.text.chars().count() as f64 + 2.0;
-    let Ok(reach) = mm_to_nm(size * chars * 2.0, "text.reach") else {
+    // TrueType glyphs know their own width, which a wide face may set past
+    // the stroke estimate; an inverted box reaches its margin further
+    // (#4383).
+    let stroked = size * chars * 2.0;
+    let width = (text.glyphs()).map_or(stroked, |glyphs| {
+        stroked.max((glyphs.width_mm.abs() + size * 2.0) * 2.0)
+    });
+    let margin = if text.face.inverted {
+        text.face.inverted_margin_mm(size)
+    } else {
+        0.0
+    };
+    let Ok(reach) = mm_to_nm(width + margin, "text.reach") else {
         return true;
     };
     let Ok(at) = PointNm::from_mm(text.position, "text.position") else {
@@ -403,11 +415,7 @@ pub fn pad_pieces_full(footprint: &Footprint, pad: &Pad) -> Result<Vec<(u32, Sha
     }
     let mut pieces: Vec<(u32, Shape)> = Vec::new();
     for layer in copper_layers(layers) {
-        let sized = Pad {
-            size: pad.size_on(layer),
-            ..pad.clone()
-        };
-        let shape = pad_shape(footprint, &sized)?;
+        let shape = pad_shape(footprint, &pad.sized_on(layer))?;
         let bit = 1 << layer_bit(layer);
         match pieces.iter_mut().find(|(_, s)| *s == shape) {
             Some((mask, _)) => *mask |= bit,
@@ -571,6 +579,8 @@ mod tests {
             font_size: 1.0,
             rotation: 0.0,
             locked: false,
+            face: Default::default(),
+            drawn_glyphs: None,
         });
         let ids = |items: Vec<CopperItem>| {
             let mut ids: Vec<ItemRef> = items.into_iter().map(|c| c.item).collect();

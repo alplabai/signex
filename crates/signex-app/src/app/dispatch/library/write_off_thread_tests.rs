@@ -23,6 +23,9 @@ use crate::library::state::{
 use crate::library::writes::test_support::{run_task, run_write};
 use crate::persist::run_task::outputs;
 
+mod commit_now_tests;
+mod read_only_tests;
+mod rebind_pin_tests;
 mod save_admission_tests;
 
 const TABLE: &str = "R";
@@ -82,7 +85,9 @@ fn fixture() -> Fixture {
     let cached = adapter.read_table(TABLE).unwrap();
     let (mut app, _task) = Signex::new();
     app.library.open_libraries.clear();
-    app.library.set.mount(Box::new(adapter)).expect("mount");
+    app.library
+        .mount_stub(&file, Box::new(adapter))
+        .expect("mount");
     app.library.open_libraries.push(OpenLibrary {
         root: file.clone(),
         display_name: "Lib".into(),
@@ -287,22 +292,23 @@ fn start_preview_save(f: &mut Fixture) -> Task<Message> {
     f.app.handle_save_row(&address)
 }
 
+const MUTATIONS: [(&str, Start); 11] = [
+    ("delete row", start_delete_row),
+    ("cell edit", start_cell_edit),
+    ("modal save", start_modal_save),
+    ("add table", start_add_table),
+    ("rename table", start_rename_table),
+    ("delete table", start_delete_table),
+    ("add row", start_add_row),
+    ("new component", start_new_component),
+    ("bind in the browser", start_browser_bind),
+    ("bind in the preview", start_preview_bind),
+    ("preview save", start_preview_save),
+];
+
 #[test]
 fn every_library_mutation_returns_a_task_and_leaves_the_disk_alone_until_it_runs() {
-    let mutations: [(&str, Start); 11] = [
-        ("delete row", start_delete_row),
-        ("cell edit", start_cell_edit),
-        ("modal save", start_modal_save),
-        ("add table", start_add_table),
-        ("rename table", start_rename_table),
-        ("delete table", start_delete_table),
-        ("add row", start_add_row),
-        ("new component", start_new_component),
-        ("bind in the browser", start_browser_bind),
-        ("bind in the preview", start_preview_bind),
-        ("preview save", start_preview_save),
-    ];
-    for (name, start) in mutations {
+    for (name, start) in MUTATIONS {
         let mut f = fixture();
         let before = f.on_disk();
         let task = start(&mut f);
@@ -805,7 +811,7 @@ fn a_save_all_ahead_of_a_cell_edit_loses_neither() {
     let address = description_dirty_preview(&mut f, 0, "from the preview");
     let save = f
         .app
-        .begin_save_row_in_batch(&address, 1)
+        .begin_save_row_in_batch(&address, &f.app.window_subject(), 1)
         .expect("starts")
         .expect("a task");
     let cell = commit_cell(&mut f, 0, "mpn", "CELL-MPN");
@@ -826,7 +832,7 @@ fn a_save_all_behind_a_cell_edit_is_refused_visibly_and_keeps_the_draft() {
     let cell = commit_cell(&mut f, 0, "mpn", "CELL-MPN");
     let save = f
         .app
-        .begin_save_row_in_batch(&address, 1)
+        .begin_save_row_in_batch(&address, &f.app.window_subject(), 1)
         .expect("starts")
         .expect("a task");
     run_write(&mut f.app, Task::batch([cell, save]));
@@ -851,11 +857,13 @@ fn a_bind_and_a_save_all_of_one_preview_end_up_consistent() {
         f.app
             .apply_primitive_pick_to_preview(address.clone(), PrimitiveKind::Footprint, primitive);
     // A Save All while the bind is in flight is refused, not raced.
-    assert!(f.app.begin_save_row_in_batch(&address, 1).is_err());
+    let asked_by = f.app.window_subject();
+    let refused = f.app.begin_save_row_in_batch(&address, &asked_by, 1);
+    assert!(refused.is_err());
     run_write(&mut f.app, bind);
     let save = f
         .app
-        .begin_save_row_in_batch(&address, 2)
+        .begin_save_row_in_batch(&address, &f.app.window_subject(), 2)
         .expect("starts")
         .expect("a task");
     run_write(&mut f.app, save);

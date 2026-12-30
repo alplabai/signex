@@ -2,11 +2,15 @@ use iced::Task;
 use signex_types::coord::Unit;
 
 use super::super::*;
+use super::dock::row_edit::row_edit;
+use crate::app::command::RunShown;
 
 mod child_sheet_create;
 #[cfg(test)]
 mod child_sheet_create_tests;
 mod child_sheet_path;
+#[cfg(test)]
+mod commit_order_tests;
 #[cfg(test)]
 mod cursor_after_gesture_tests;
 #[cfg(test)]
@@ -45,7 +49,9 @@ mod place_harness_preview_tests;
 mod region_grip_tests;
 #[cfg(test)]
 mod shape_grip_tests;
-pub(crate) use place_directive::{blanket_directive, compile_mask_directive, diff_pair_directive};
+pub(crate) use crate::app::state::commands::directives::{
+    blanket_directive, compile_mask_directive, parse_value,
+};
 mod annotation_pause;
 #[cfg(test)]
 mod annotation_pause_tests;
@@ -58,29 +64,26 @@ mod place_bezier;
 mod place_curve;
 #[cfg(test)]
 mod place_curve_tests;
-pub(crate) use place_curve::curve_tool_of;
 mod place_dimension;
-pub(crate) use place_directive::{net_parameters_directive, parse_value};
+pub(crate) use place_curve::curve_tool_of;
 mod directive_panel;
 mod place_drawing;
-pub(crate) use place_drawing::{
-    arc_drawing, circle_drawing, line_drawing, polyline_drawing, rect_drawing,
+pub(crate) use crate::app::state::commands::placements::{
+    GLOBAL_PORT_SHAPE, default_shape, line_drawing, rect_drawing,
 };
+pub(crate) use place_drawing::{arc_drawing, circle_drawing, polyline_drawing};
 #[cfg(test)]
 mod object_preview_tests;
 mod port_net_params;
-pub(crate) use place_dimension::{AnnotationTool, DimensionToolStyle, dimension_from_clicks};
+pub(crate) use place_dimension::AnnotationTool;
 mod place_label;
-mod place_table;
-pub(crate) use place_label::{GLOBAL_PORT_SHAPE, label_command};
 mod place_point;
-pub(crate) use place_point::{junction_command, no_connect_command, power_commands};
+mod place_table;
 mod place_text;
 mod place_wire;
 pub(crate) mod point_preview;
 #[cfg(test)]
 mod point_preview_tests;
-pub(crate) use place_wire::{DEFAULT_WIRE_STYLE, bus_commands, wire_commands};
 mod shape_tool;
 pub(crate) use shape_tool::previewed_polyline;
 #[cfg(test)]
@@ -145,17 +148,6 @@ pub(crate) fn pre_placement_shape(
             (w, pp.shape_fill)
         })
         .unwrap_or((default_mm, default_fill))
-}
-
-/// The project's shape width and fill on the sheet the edit targets: what a
-/// shape placed without the form takes (an agent or CLI run, #2326). An unset
-/// width is written as the project's shape default (#2026), so the placed
-/// shape shows the width it draws at.
-pub(crate) fn default_shape(
-    doc: &super::super::state::DocumentState,
-) -> (f64, signex_types::schematic::FillType) {
-    let defaults = doc.active_schematic_defaults();
-    (defaults.shape_stroke_mm(0.0), defaults.shape_fill)
 }
 
 impl Signex {
@@ -359,17 +351,14 @@ fn handle_canvas_interaction_event(app: &mut Signex, event: CanvasEvent) -> Task
                     .selected
                     .is_empty()
             {
-                app.apply_engine_command(
-                    signex_engine::Command::MoveSelection {
-                        items: app.interaction_state.active_canvas().selected.clone(),
-                        dx,
-                        dy,
-                        keep_wires: connections.keeps_wires(app.ui_state.move_keeps_wires),
-                        wiring: app.interaction_state.drag_wiring,
-                    },
-                    true,
-                    true,
-                );
+                let command = signex_engine::Command::MoveSelection {
+                    items: app.interaction_state.active_canvas().selected.clone(),
+                    dx,
+                    dy,
+                    keep_wires: connections.keeps_wires(app.ui_state.move_keeps_wires),
+                    wiring: app.interaction_state.drag_wiring,
+                };
+                row_edit(app, RunShown::ONE_EDIT, vec![command]);
             }
         }
         CanvasEvent::MovePicked { world_x, world_y } => {
@@ -384,16 +373,13 @@ fn handle_canvas_interaction_event(app: &mut Signex, event: CanvasEvent) -> Task
         } => {
             // The canvas already snapped the end; the engine keeps a
             // straight wire on its line and brings the attached wires.
-            app.apply_engine_command(
-                signex_engine::Command::MoveWireEnd {
-                    wire,
-                    start,
-                    to: signex_types::schematic::Point::new(x, y),
-                    keep_wires: connections.keeps_wires(app.ui_state.move_keeps_wires),
-                },
-                true,
-                true,
-            );
+            let command = signex_engine::Command::MoveWireEnd {
+                wire,
+                start,
+                to: signex_types::schematic::Point::new(x, y),
+                keep_wires: connections.keeps_wires(app.ui_state.move_keeps_wires),
+            };
+            row_edit(app, RunShown::ONE_EDIT, vec![command]);
         }
         CanvasEvent::BezierPointsDragged { drawing, points } => {
             app.apply_annotation_edit_to(

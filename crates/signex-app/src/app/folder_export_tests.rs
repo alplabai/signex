@@ -4,7 +4,10 @@
 
 use std::path::Path;
 
+use futures::executor::block_on;
+
 use super::folder_export::{FolderFile, FolderTarget};
+use super::folder_listing::FolderListing;
 use super::picked_file_tests::{NoIdentitySink, window_app};
 use crate::app::Signex;
 use crate::app::command::CommandArgs;
@@ -25,6 +28,16 @@ impl FolderTarget {
         let command = AppCommandId::new("fabrication_outputs").expect("a catalog id");
         let waiting = app.wait_for_command(&command, &CommandArgs::default());
         app.admit_command_folder(&waiting, folder.to_path_buf(), None)
+    }
+}
+
+impl FolderListing {
+    /// The listing of `folder` as a command names it.
+    pub(crate) fn outside_projects(folder: &Path) -> Self {
+        let mut app = window_app();
+        let command = AppCommandId::new("fabrication_outputs").expect("a catalog id");
+        let waiting = app.wait_for_command(&command, &CommandArgs::default());
+        app.admit_command_folder_listing(&waiting, folder, None)
     }
 }
 
@@ -49,7 +62,7 @@ fn files_land_with_every_folder_on_their_way() {
         std::fs::create_dir_all(&out).expect("the folder");
         std::fs::write(out.join("b.gbr"), b"old").expect("an older file");
 
-        let written = target.write(vec![made("b.gbr"), made("b-odb/b/matrix/matrix")]);
+        let written = block_on(target.write(vec![made("b.gbr"), made("b-odb/b/matrix/matrix")]));
 
         assert_eq!(written, Ok(()), "target {at}");
         assert_eq!(std::fs::read(out.join("b.gbr")).expect("read"), b"new");
@@ -63,7 +76,7 @@ fn a_missing_picked_folder_is_made() {
     let out = dir.path().join("fab/out");
     let target = window_app().admit_picked_folder(FolderPick::for_test(&out));
 
-    assert_eq!(target.write(vec![made("b.gbr")]), Ok(()));
+    assert_eq!(block_on(target.write(vec![made("b.gbr")])), Ok(()));
 
     assert!(out.join("b.gbr").is_file());
 }
@@ -75,7 +88,7 @@ fn a_name_outside_the_folder_writes_nothing() {
     let app = window_app();
     for name in ["b-odb/../../x", "", "b-odb//x", "/x"] {
         for target in both_targets(&app, &out) {
-            let written = target.write(vec![made("b-ok.gbr"), made(name)]);
+            let written = block_on(target.write(vec![made("b-ok.gbr"), made(name)]));
             assert!(written.is_err(), "{name:?}");
         }
     }
@@ -92,8 +105,7 @@ fn a_write_stopped_part_way_says_how_many_files_landed() {
         let [picked, command] = both_targets(&app, dir.path());
         let target = if at == 0 { picked } else { command };
 
-        let stopped = target
-            .write(vec![made("b.gbr"), made("b.gbr/info")])
+        let stopped = block_on(target.write(vec![made("b.gbr"), made("b.gbr/info")]))
             .expect_err("a file is in the way");
 
         assert_eq!(stopped.landed, 1, "target {at}");
@@ -135,7 +147,7 @@ fn a_link_on_the_way_below_the_folder_writes_nothing() {
     let app = window_app();
 
     for target in both_targets(&app, &out) {
-        let written = target.write(vec![made("b-ok.gbr"), made("b-odb/b/misc/info")]);
+        let written = block_on(target.write(vec![made("b-ok.gbr"), made("b-odb/b/misc/info")]));
 
         let stopped = written.expect_err("a link is refused");
         assert_eq!(stopped.at, out.join("b-odb"));
@@ -155,7 +167,7 @@ fn a_headless_run_gets_no_picked_folder() {
 
     let target = app.admit_picked_folder(FolderPick::for_test(&out));
 
-    assert!(target.write(vec![made("b.gbr")]).is_err());
+    assert!(block_on(target.write(vec![made("b.gbr")])).is_err());
     assert!(!out.exists(), "nothing written");
 }
 
@@ -171,6 +183,59 @@ fn a_folder_picked_on_a_volume_without_identity_still_takes_the_files() {
 
     let target = app.admit_picked_folder(FolderPick::for_test(dir.path()));
 
-    assert_eq!(target.write(vec![made("b-odb/info")]), Ok(()));
+    assert_eq!(block_on(target.write(vec![made("b-odb/info")])), Ok(()));
     assert!(dir.path().join("b-odb/info").is_file());
+}
+
+/// An app whose open project is in `amp` (`Amp/`), with its library open
+/// as `Amp/Amp.snxlib`: the library's name is the folder's.
+fn project_with_its_library(amp: &Path) -> Signex {
+    use crate::app::handlers::menu::export::tests::{app_workspace, open_library_in};
+    let mut app = app_workspace(&amp.to_string_lossy(), &[]);
+    open_library_in(&mut app, amp);
+    let library = app.library.open_libraries.last_mut().expect("opened");
+    library.root = amp.join("Amp.snxlib");
+    app
+}
+
+/// #4313 review: a project folder that holds the project's library of the
+/// same name (`Amp/Amp.snxlib`) is the project's folder, as a library
+/// delete takes it (`library_delete::plan`), so an export may write there;
+/// the library's kind folders are still refused.
+#[test]
+fn a_project_folder_named_like_its_library_takes_an_export() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let amp = dir.path().join("Amp");
+    let app = project_with_its_library(&amp);
+    assert_eq!(app.refuse_export_folder(&amp), Ok(()));
+    assert!(app.refuse_export_folder(&amp.join("symbols")).is_err());
+
+    // The same library folder, not a project's, is the library's own.
+    let file = amp.join("Amp.snxlib");
+    let fold = crate::app::state::scope::CaseFold::PRESERVE;
+    assert!(super::folder_export::library_place(&file, &amp, &[], fold));
+    assert!(!super::folder_export::library_place(
+        &file,
+        &amp,
+        &[amp.as_path()],
+        fold
+    ));
+}
+
+/// #4313 review: the export rule reads the folders a library delete knows,
+/// plus the writer's `step/`: `classes/` and `3dmodels/` are refused too,
+/// so a board STEP never lands where a delete of the library takes it.
+#[test]
+fn every_folder_a_library_delete_knows_refuses_an_export() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let amp = dir.path().join("Amp");
+    let app = project_with_its_library(&amp);
+    let known = super::library_delete::known_folders();
+    let kinds = (known.iter().map(|(kind, _)| *kind)).chain(["step"]);
+    for kind in kinds {
+        let folder = amp.join(kind);
+        assert!(app.refuse_export_folder(&folder).is_err(), "{kind}");
+    }
+    assert!(app.refuse_export_folder(&amp.join("3dmodels")).is_err());
+    assert_eq!(app.refuse_export_folder(&amp.join("Outputs")), Ok(()));
 }

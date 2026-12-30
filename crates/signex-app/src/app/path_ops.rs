@@ -241,7 +241,7 @@ impl PendingPathOps {
     }
 }
 
-fn leaf(path: &Path) -> String {
+pub(crate) fn leaf(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
@@ -250,7 +250,7 @@ fn leaf(path: &Path) -> String {
 
 /// Reason-first refusal text: the Messages panel cuts a line near 160 bytes,
 /// so the cause leads and only file names follow.
-fn refusal(conflict: &PathOpConflict, path: &Path, outcome: &str) -> String {
+pub(crate) fn refusal(conflict: &PathOpConflict, path: &Path, outcome: &str) -> String {
     let moved = leaf(&conflict.path);
     let subject = leaf(path);
     if conflict.dependent {
@@ -279,25 +279,13 @@ fn refuse_save_while_path_op_before(
     path: &Path,
     queued_before: Option<PathOpId>,
 ) -> anyhow::Result<()> {
-    let ops = &app.document_state.pending_path_ops;
-    let blocking = match queued_before {
-        Some(next) => ops.blocking_save_before(path, next),
-        None => ops.blocking_save(path),
-    };
-    match blocking {
-        Some(conflict) => anyhow::bail!(refusal(&conflict, path, "saved")),
-        None => Ok(()),
-    }
+    (app.document_state).refuse_save_while_path_op_before(path, queued_before)
 }
 
 impl crate::app::Signex {
-    /// Refuse to write `path` (`outcome` is "saved", "restored", ...) while a
-    /// rename or delete of it, or of a directory above it, is in flight.
+    /// [`crate::app::state::DocumentState::refuse_while_path_op`].
     pub(crate) fn refuse_while_path_op(&self, path: &Path, outcome: &str) -> anyhow::Result<()> {
-        match self.document_state.pending_path_ops.blocking_write(path) {
-            Some(conflict) => anyhow::bail!(refusal(&conflict, path, outcome)),
-            None => Ok(()),
-        }
+        self.document_state.refuse_while_path_op(path, outcome)
     }
 
     /// As [`Self::refuse_while_path_op`] for saving an open document, which a
@@ -316,35 +304,13 @@ impl crate::app::Signex {
         refuse_save_while_path_op_before(self, path, queued_before)
     }
 
-    /// Why the project at `project_id` cannot be saved or closed now, when a
-    /// delete under its folder is pending: its entry is pruned when the delete
-    /// finishes, and the project file would meanwhile still list the file.
+    /// [`crate::app::state::DocumentState::refuse_project_while_delete_pending`].
     pub(crate) fn refuse_project_while_delete_pending(
         &self,
         project_id: crate::app::state::ProjectId,
         outcome: &str,
     ) -> anyhow::Result<()> {
-        let Some(project) = self
-            .document_state
-            .projects
-            .iter()
-            .find(|p| p.id == project_id)
-        else {
-            return Ok(());
-        };
-        match self
-            .document_state
-            .pending_path_ops
-            .delete_under(project.dir())
-        {
-            Some(path) => anyhow::bail!(
-                "A delete of {} is still running, so the project {} was not {outcome}. \
-                 Try again once it finishes.",
-                leaf(&path),
-                project.data.name
-            ),
-            None => Ok(()),
-        }
+        (self.document_state).refuse_project_while_delete_pending(project_id, outcome)
     }
 
     /// Refuse a project-wide rewrite (Annotate, project Replace) while a

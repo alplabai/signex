@@ -26,12 +26,40 @@ drc-note-pour-not-filled = DRC: pour { $pour } was not checked, its fill could n
     [clearance] { pcb-pour-unfilled-clearance }
    *[hatch] { pcb-pour-unfilled-hatch }
 }
+# Board strings in a TrueType font (#4383) whose glyphs are not worked out,
+# so what they print as was not checked. $count is digits.
+drc-note-strings-not-checked = DRC: board strings in a TrueType font were not checked ({ $count }): their outlines are not drawn yet.
+# A length-group member (#4381 review) with a via whose barrel the layer
+# stack cannot place, so its length was not checked; $group is the group's
+# name, $net the member's. No cause is named: several stack faults lead here.
+drc-note-length-not-measured = DRC: { $net } in length group { $group } was not checked: the layer stack cannot place its vias
+# The same, as the tail of Run DRC's summary line in Messages; $count is
+# digits, the members not measured.
+drc-note-summary-lengths-not-measured = ; { $count ->
+    [one] { $count } length-group member
+   *[other] { $count } length-group members
+} not measured
 # A footprint that still has a stock land drawn mirrored before 0.0.2
 # (#4244): a caution, the run stays clean. $land is the land's name.
 drc-note-stale-stock-land = DRC: footprint { $designator } { drc-note-stale-stock-land-detail }
 # What the DRC caution, the DRC panel's notice and the fabrication note say
 # after the footprint's designator: one wording for the three (#4244).
 drc-note-stale-stock-land-detail = has the mirrored stock land { $land }, footprint version 0.0.1: the part's pins land on the wrong pads. For a part from the Stock library, tick its row in Update PCB and execute. A part without a library reference: replace its footprint by hand. A copy in your own library is still mirrored: redraw it there, then replace the footprint. A routed board needs rerouting after the replacement, then a new DRC run.
+# A pad whose shape cannot be built (#4288), so its copper was not checked;
+# $pad is one drc-note-pad-unbuildable-item or free-pad item.
+drc-note-pad-unbuildable = DRC: { $pad } was not checked, its shape cannot be built
+# A mask or paste opening that cannot be built (#4335), which the
+# fabrication outputs refuse; $opening is one fab-outputs-opening-unbuildable-item
+# or free-pad item.
+drc-note-opening-unbuildable = DRC: { $opening } cannot be built, and the fabrication outputs refuse it. Reduce the shrink of its expansion.
+# One pad of that kind, also listed in the fabrication refusal: its number,
+# its footprint's designator and what is wrong ($fault, a sketch warning
+# fault). The -then forms are followed by the next pads, $rest.
+drc-note-pad-unbuildable-item = pad { $number } of { $designator } ({ $fault })
+drc-note-pad-unbuildable-item-then = pad { $number } of { $designator } ({ $fault }); { $rest }
+# A free pad (#2373) has no footprint: it is named by its id.
+drc-note-free-pad-unbuildable-item = free pad { $pad } ({ $fault })
+drc-note-free-pad-unbuildable-item-then = free pad { $pad } ({ $fault }); { $rest }
 # A footprint's copper drawing (#2912) left out of the check; $index is its
 # place among the footprint's drawings (digits), $id its
 # `<footprint>/graphic/<n>` id, $why the geometry error when $fault is other.
@@ -59,3 +87,44 @@ drc-note-lowers-setup = DRC rule '{ $rule }' lowers the board setup clearance fo
 # A written rule looser than the fab floor; $limit is the limit's answer
 # name (`min_clearance`), $value and $floor_value are in mm.
 drc-note-below-fab-floor = DRC rule '{ $rule }' asks { $limit } { $value } mm, past the fab floor '{ $floor }' of { $floor_value } mm
+# The items on one layer name this build does not know (#4341), which no
+# check ran for on that layer: $items is the drc-note-unknown-layer-kind
+# list, $count all of them, $pads the pads among them (a surface pad with no
+# known copper name, or a netted unplated one, may have been checked on its
+# footprint's side), $layer the name as the board file has it.
+drc-note-unknown-layer = DRC: { $items } on layer "{ $layer }" { $count ->
+    [one] was
+   *[other] were
+} not checked on that layer, a name this build does not know{ $pads ->
+    [0] {""}
+    [one] ; the pad may have been checked on its footprint's side
+   *[other] ; the pads may have been checked on their footprint's side
+}
+# One kind of those items with its count; the -then form is followed by
+# the next kinds, $rest.
+drc-note-unknown-layer-kind = { $count ->
+    [one] { $kind ->
+        [track] one track
+        [arc] one arc
+        [via] one via
+        [pad] one pad
+        [zone] one copper zone
+        [keepout] one keepout
+        [drawing] one drawing
+        [string] one string
+       *[footprint-drawing] one footprint drawing
+    }
+   *[other] { $count } { $kind ->
+        [track] tracks
+        [arc] arcs
+        [via] vias
+        [pad] pads
+        [zone] copper zones
+        [keepout] keepouts
+        [drawing] drawings
+        [string] strings
+       *[footprint-drawing] footprint drawings
+    }
+}
+# A message reference, not a term: it reads this message's $count and $kind.
+drc-note-unknown-layer-kind-then ={ drc-note-unknown-layer-kind }, { $rest }

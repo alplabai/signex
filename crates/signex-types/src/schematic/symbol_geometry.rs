@@ -131,6 +131,20 @@ pub fn body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
         .reduce(|a, b| a.union(&b))
 }
 
+/// [`body_bounds`] with the whole box of every picture `sym` draws, border
+/// or not (#4367): the box the not-fitted marks are set on, so a part drawn
+/// only as a picture still gets its cross, outline or badge. Only those
+/// marks read it; wire runs, the border check and placement boxes keep
+/// [`body_bounds`].
+pub fn marked_body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
+    let pictures = (super::symbol_images(lib, sym).into_iter())
+        .filter_map(|picture| points_bounds(&picture.corners()));
+    body_bounds(lib, sym)
+        .into_iter()
+        .chain(pictures)
+        .reduce(|a, b| a.union(&b))
+}
+
 /// Slack for float noise when a wire runs along or ends on a body edge.
 const BODY_EDGE_TOLERANCE_MM: f64 = 1e-6;
 
@@ -371,6 +385,14 @@ fn lower_graphic(
                 VAlign::Top,
             ));
         }
+        // The picture itself is drawn from the image cache
+        // (`symbol_image::symbol_images`); only its border line is a path.
+        Graphic::Image(image) => {
+            if image.border {
+                let (lo, hi) = image.bounds();
+                out.push(path(&rect_corners(lo, hi), true, 0.0, FillType::None));
+            }
+        }
     }
 }
 
@@ -570,8 +592,9 @@ pub fn text_height_mm(font_size: f64) -> f64 {
 
 /// Box of `text` anchored at `anchor` with the given justification, rotated
 /// with the text about the anchor (Y-down). The width is the shaped advance
-/// in `family`, the resolved face the text draws in (`None` is the bundled
-/// default; see [`crate::font::family_width_mm`]).
+/// of the text as the canvas shows it, its overbar sigils removed, in
+/// `family`, the resolved face the text draws in (`None` is the bundled
+/// default; see [`crate::font::drawn_width_mm_checked`]).
 pub fn text_aabb(
     text: &str,
     font_size: f64,
@@ -581,7 +604,7 @@ pub fn text_aabb(
     v_align: VAlign,
     family: Option<&str>,
 ) -> Aabb {
-    let w = crate::font::family_width_mm(text, family, text_height_mm(font_size));
+    let w = crate::font::drawn_width_mm_checked(text, family, text_height_mm(font_size)).0;
     let lines = crate::font::line_count(text);
     text_aabb_lines(
         w,

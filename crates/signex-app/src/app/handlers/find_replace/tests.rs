@@ -946,7 +946,8 @@ fn renaming_a_closed_sheet_mid_flight_refuses_the_replace() {
 
 #[test]
 fn a_rolled_back_replace_restores_both_sheets_and_leaves_no_redo() {
-    use super::project_replace::Applied;
+    use super::project_replace::REPLACE_RULES;
+    use crate::app::state::sheet_group::SheetGroupRun;
     let dir = tempfile::tempdir().unwrap();
     let (mut app, root_sheet, child) = placed_twice_on_disk(&dir);
     let sheet =
@@ -957,37 +958,19 @@ fn a_rolled_back_replace_restores_both_sheets_and_leaves_no_redo() {
         child.clone(),
         signex_engine::Engine::new_with_path(sheet, Some(child.clone())).unwrap(),
     );
-    let group = app.mint_undo_group();
-    for path in [&root_sheet, &child] {
-        let engine = app.document_state.engines.get_mut(path).unwrap();
-        let label = engine.document().labels[0].uuid;
-        engine
-            .execute_batch_grouped(
-                [signex_engine::Command::UpdateText {
-                    target: signex_engine::TextTarget::Label(label),
-                    value: "REPLACED".into(),
-                }],
-                Some(group),
-            )
-            .unwrap();
+    let mut run = SheetGroupRun::new(app.mint_undo_group(), REPLACE_RULES);
+    for (path, tabless) in [(&root_sheet, false), (&child, true)] {
+        let label = app.document_state.engines[path].document().labels[0].uuid;
+        let commands = vec![signex_engine::Command::UpdateText {
+            target: signex_engine::TextTarget::Label(label),
+            value: "REPLACED".into(),
+        }];
+        let ran = app.run_group_sheet(&mut run, "Replace", path, tabless, commands);
+        assert_eq!(ran, Ok(true));
         assert_eq!(first_label(&app, path), "REPLACED");
     }
-    let applied = [
-        Applied {
-            path: root_sheet.clone(),
-            tabless: false,
-            hits: 1,
-            patch: None,
-        },
-        Applied {
-            path: child.clone(),
-            tabless: true,
-            hits: 1,
-            patch: None,
-        },
-    ];
 
-    app.roll_back_replace(group, &applied);
+    app.put_group_back(run, "Replace");
 
     assert_eq!(first_label(&app, &root_sheet), "TOP_NET");
     assert_eq!(

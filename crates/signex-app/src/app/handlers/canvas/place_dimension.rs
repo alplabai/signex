@@ -3,50 +3,19 @@
 //! vertical by the drag direction. Dimensions are free once placed: they
 //! never follow the objects they measured.
 
-use signex_types::schematic::{
-    DimensionArrows, DimensionDirection, DimensionUnits, Point, SchDimension, SchDrawing,
-};
+use signex_types::schematic::Point;
 
 use super::super::super::*;
+use crate::app::command::RunShown;
+use crate::app::engine_ids::next_app_id;
+use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::state::commands::dimensions::{
+    DimensionKind, SheetDimensionStyle, dimension_command, dimension_through,
+};
 
-/// The text settings the next dimension is placed with (the tool
-/// properties); Properties edits them while a dimension tool is armed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DimensionToolStyle {
-    pub units: DimensionUnits,
-    pub precision: u8,
-    pub arrows: DimensionArrows,
-    /// A direction picked in Properties; `None` follows the tool and drag.
-    pub direction: Option<DimensionDirection>,
-    /// The next dimension's typed value; it does not carry to the one after.
-    pub override_text: Option<String>,
-    /// Space put the line on the other side of the measured points.
-    pub flipped: bool,
-}
-
-impl Default for DimensionToolStyle {
-    fn default() -> Self {
-        Self {
-            units: DimensionUnits::Mm,
-            precision: 2,
-            arrows: DimensionArrows::FilledInside,
-            direction: None,
-            override_text: None,
-            flipped: false,
-        }
-    }
-}
-
-impl DimensionToolStyle {
-    /// The override the dimension is placed with; blank means the measured
-    /// value.
-    pub(crate) fn placed_override(&self) -> Option<String> {
-        self.override_text
-            .clone()
-            .filter(|text| !text.trim().is_empty())
-    }
-
-    /// Drop what belongs to one dimension only.
+impl SheetDimensionStyle {
+    /// Drop what belongs to one dimension only: a typed value and a flipped
+    /// side do not carry to the next one the tool places.
     pub(crate) fn end_dimension(&mut self) {
         self.override_text = None;
         self.flipped = false;
@@ -58,9 +27,11 @@ impl DimensionToolStyle {
 pub(crate) struct AnnotationTool {
     /// The points clicked so far.
     pub points: Vec<Point>,
-    pub dimension: DimensionToolStyle,
+    /// What the next dimension is placed with; Properties edits it while a
+    /// dimension tool is armed.
+    pub dimension: SheetDimensionStyle,
     /// The values and points a Tab pause began with; Esc puts them back.
-    pub paused_with: Option<Box<(DimensionToolStyle, Vec<Point>)>>,
+    pub paused_with: Option<Box<(SheetDimensionStyle, Vec<Point>)>>,
     /// The Esc press that resumed from the Override box is still down, so
     /// its repeats are not new presses.
     pub is_resume_esc_held: bool,
@@ -107,29 +78,6 @@ impl crate::app::state::InteractionState {
     }
 }
 
-/// The dimension `points` (first, second) and the third click `at` place.
-pub(crate) fn dimension_from_clicks(
-    tool: Tool,
-    from: Point,
-    to: Point,
-    at: Point,
-    style: DimensionToolStyle,
-) -> SchDimension {
-    let direction = style.direction.unwrap_or(match tool {
-        Tool::AlignedDimension => DimensionDirection::Aligned,
-        _ => SchDimension::linear_direction(from, to),
-    });
-    let mut d = SchDimension::new(uuid::Uuid::now_v7(), from, to, 0.0, direction);
-    d.offset = d.offset_on_side(at, style.flipped);
-    d.units = style.units;
-    d.precision = style
-        .precision
-        .min(signex_types::schematic::DIMENSION_MAX_PRECISION);
-    d.arrows = style.arrows;
-    d.override_text = style.placed_override();
-    d
-}
-
 impl Signex {
     /// Feed one snapped click to the Bezier, curve, dimension or table tool.
     pub(crate) fn annotation_tool_point(&mut self, tool: Tool, p: Point) {
@@ -138,13 +86,6 @@ impl Signex {
 
     fn dimension_tool_point(&mut self, tool: Tool, p: Point) {
         dimension_tool_point(self, tool, p)
-    }
-
-    /// Commit `d` to the sheet the edit targets, one undo step: what the
-    /// third click and `place_linear_dimension` / `place_aligned_dimension`
-    /// with operands both end in. `false` when nothing changed.
-    pub(crate) fn place_sheet_dimension(&mut self, d: SchDimension) -> bool {
-        place_sheet_dimension(self, d)
     }
 
     /// Add the click `p` to the dimension or Bezier under way, dropping one
@@ -195,23 +136,17 @@ fn dimension_tool_point(app: &mut Signex, tool: Tool, p: Point) {
     };
     if let [from, to, at] = clicked[..] {
         app.drop_dimension_form_draft();
-        let d = dimension_from_clicks(tool, from, to, at, style);
+        let kind = match tool {
+            Tool::AlignedDimension => DimensionKind::Aligned,
+            _ => DimensionKind::Linear,
+        };
+        let d = dimension_through(next_app_id(), kind, [from, to, at], style);
         // Two clicks on one spot measure nothing: nothing is placed.
         if d.measured_mm() > 0.0 {
-            app.place_sheet_dimension(d);
+            row_edit(app, RunShown::PLACED, vec![dimension_command(d)]);
         }
     }
     app.sync_annotation_draft();
-}
-
-fn place_sheet_dimension(app: &mut Signex, d: SchDimension) -> bool {
-    app.apply_engine_command(
-        signex_engine::Command::PlaceSchDrawing {
-            drawing: SchDrawing::Dimension(d),
-        },
-        false,
-        false,
-    )
 }
 
 fn take_annotation_point(app: &mut Signex, p: Point) -> &mut AnnotationTool {

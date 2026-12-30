@@ -1151,6 +1151,24 @@ fn the_design_rules_card_never_shows_an_old_mirrored_stock_land_clean() {
     );
 }
 
+/// #4303: a run whose rules ask something it did not check is never shown
+/// clean on the Design rules card: each gap is a caution.
+#[test]
+fn the_design_rules_card_never_shows_a_rule_gap_clean() {
+    let mut ctx = context(0);
+    if let Some(board) = ctx.pcb_board.as_mut() {
+        board.view.tab = BoardTab::HealthCheck;
+    }
+    ctx.pcb_drc = Some(crate::panels::DrcPanel {
+        ran: true,
+        rule_notes_not_checked: 1,
+        ..crate::panels::DrcPanel::default()
+    });
+    let shown = texts(&ctx);
+    assert!(!shown.iter().any(|t| t == "No findings"), "{shown:?}");
+    assert!(shown.iter().any(|t| t == "1 finding"), "{shown:?}");
+}
+
 /// #4244: old mirrored stock lands add to the violations. Two violations
 /// and one old land are three findings under the error icon.
 #[test]

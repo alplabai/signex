@@ -32,6 +32,8 @@ mod auto_tests;
 #[cfg(test)]
 mod command_tests;
 #[cfg(test)]
+mod folder_rule_tests;
+#[cfg(test)]
 mod gerber_tests;
 #[cfg(test)]
 mod history_tests;
@@ -41,6 +43,8 @@ mod package_tests;
 mod pipeline_tests;
 #[cfg(test)]
 mod png_tests;
+#[cfg(test)]
+mod quit_tests;
 #[cfg(test)]
 mod sink_package_tests;
 #[cfg(test)]

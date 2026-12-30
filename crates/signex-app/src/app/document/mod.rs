@@ -147,6 +147,26 @@ pub(crate) fn resolve_document<'a>(
             address,
             draft,
         }),
+        file => resolve_file(docs, file),
+    }
+}
+
+impl DocumentState {
+    /// Whether the document held under `key` holds edits that are not on
+    /// disk ([`Document::is_dirty`]); `false` when nothing is held there.
+    pub(crate) fn is_held_dirty(&self, key: &DocumentKey) -> bool {
+        match key {
+            DocumentKey::Row(address) => self.row_drafts.get(address).is_some_and(|row| row.dirty),
+            file => resolve_file(self, file).is_some_and(|document| document.is_dirty()),
+        }
+    }
+}
+
+/// [`resolve_document`] for every key but a row's, whose input the library
+/// holds.
+fn resolve_file<'a>(docs: &'a DocumentState, key: &'a DocumentKey) -> Option<DocumentRef<'a>> {
+    match key {
+        DocumentKey::Row(_) => None,
         DocumentKey::Schematic(path) => Some(DocumentRef::Schematic { docs, path }),
         DocumentKey::Pcb(path) => Some(DocumentRef::Pcb { docs, path }),
         DocumentKey::Project(id) => {

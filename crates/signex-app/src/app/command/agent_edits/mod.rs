@@ -11,6 +11,7 @@ mod group_run;
 mod item_nets;
 mod joined;
 mod land;
+mod placed_run;
 mod preview;
 mod restore;
 mod restore_board;
@@ -25,10 +26,17 @@ mod wire;
 
 #[cfg(test)]
 mod group_run_tests;
+#[cfg(test)]
+mod order_tests;
+#[cfg(test)]
+mod single_tests;
 
 pub(super) use apply::{apply_edits, listed_edits};
-pub(super) use preview::{clear_preview, preview_edits};
+pub(super) use preview::preview_edits;
 pub(super) use restore::restore_revisions;
 pub(super) use revert::revert;
-pub(super) use single::{run_as_one_step, runs_as_one_step};
+pub(crate) use revert::{
+    TakenBack, board_step_refusal, sheet_step_refusal, take_back_on_board, take_back_on_sheet,
+};
+pub(super) use single::{run_as_one_step, runs_as_one_step, show_landed_step};
 pub use wire::edit_refusal;

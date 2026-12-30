@@ -12,6 +12,7 @@ use signex_types::project::ProjectLibSymbols;
 use signex_types::schematic::SchematicSheet;
 
 use crate::app::file_extension::has_extension;
+use crate::app::state::Hoisted;
 use crate::app::{ProjectId, Signex};
 
 /// Largest `.snxprj` a sheet's `body_table` makes the reader parse; a real
@@ -179,12 +180,19 @@ impl Signex {
                 crate::diagnostics::log_warning(text);
                 None
             }
-            Ok(true) => Some(RefsOnlySave {
+            Ok(Hoisted { on_disk: true, .. }) => Some(RefsOnlySave {
                 project: id,
                 pointer,
             }),
-            Ok(false) => {
-                self.document_state.mark_document_dirty(&project_path);
+            // New bodies are a change of the project (ADR-0008 D7). Bodies
+            // the table already held are not: the project only has to stay
+            // unsaved until its file holds them.
+            Ok(Hoisted { added, .. }) => {
+                if added > 0 {
+                    self.document_state.mark_document_dirty(&project_path);
+                } else if !self.document_state.is_document_dirty(&project_path) {
+                    self.document_state.hold_document_dirty(&project_path);
+                }
                 None
             }
         }
@@ -205,13 +213,7 @@ impl Signex {
     /// them: no open project owns it, its table lacks one, or the project
     /// was read from a newer minor.
     pub(crate) fn hydrate_from_project_of(&self, sheet: &mut SchematicSheet, path: &Path) -> bool {
-        if !sheet.unknown.bodies_pending {
-            return true;
-        }
-        self.document_state
-            .document_project(path)
-            .filter(|project| project.data.gives_bodies())
-            .is_some_and(|project| project.data.lib_symbols.hydrate(sheet))
+        self.document_state.hydrate_sheet_of(sheet, path)
     }
 
     /// Encode the open sheet `engine` for a save: refs only into its
@@ -230,17 +232,6 @@ impl Signex {
             })
         });
         engine.serialize_with_extents_as(storage, measure)
-    }
-
-    /// A save of project `id`'s file `path` wrote `bytes`: the bodies in them
-    /// are on disk now, so sheets drawing with them may leave them out.
-    pub(crate) fn note_project_bodies_written(&mut self, id: ProjectId, path: &Path, bytes: &[u8]) {
-        let written = signex_types::project::written_body_refs(bytes);
-        if written.is_empty() {
-            return;
-        }
-        self.document_state
-            .note_project_bodies_on_disk(id, path, written);
     }
 
     /// Whether the table of the project that owns `sheet` holds a different

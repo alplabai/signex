@@ -310,7 +310,7 @@ fn a_save_writes_the_edited_list_and_reads_back_the_same() {
     );
     add(&mut app, id, "net_class");
     let path = app.document_state.projects[0].path.clone();
-    let task = app.save_project_at_path(&path).expect("the save starts");
+    let task = app.begin_project_save(id).expect("the save starts");
     crate::task_driver::TaskDriver::new()
         .settle(&mut app, task)
         .expect("the save settles");

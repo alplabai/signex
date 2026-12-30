@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use signex_engine::pcb::length_match::MemberStatus;
+use signex_engine::pcb::length_match::{MemberStatus, Skew};
 use signex_i18n::{MessageId, ids};
 use signex_types::pcb_length::LengthTopology;
 use uuid::Uuid;
@@ -48,6 +48,15 @@ pub struct LengthGroupRow {
     pub tolerance_mm: f64,
     pub topology: LengthTopology,
     pub members: Vec<LengthMemberRow>,
+    /// The skew the members must lie within of each other (#4365); `None`
+    /// checks no skew.
+    pub skew_mm: Option<f64>,
+    /// The measured members' spread against the skew; `None` with no skew
+    /// or fewer than two measured members.
+    pub spread: Option<Skew>,
+    /// The measured members' longest minus shortest, mm, with or without a
+    /// skew; `None` with fewer than two measured members (#4366).
+    pub spread_mm: Option<f64>,
     /// The project's rule text has a rule called [`Self::rule`]: Delete
     /// group can take it too.
     pub has_rule: bool,
@@ -62,10 +71,50 @@ impl LengthGroupRow {
             .count()
     }
 
+    /// Members whose via barrels the layer stack cannot place, so their
+    /// length is not compared (#4381 review).
+    pub fn not_measured(&self) -> usize {
+        (self.members.iter())
+            .filter(|m| m.status == MemberStatus::NotMeasured)
+            .count()
+    }
+
+    /// The measured members are further apart than the skew.
+    pub fn is_over_skew(&self) -> bool {
+        self.spread.as_ref().is_some_and(|spread| spread.is_over)
+    }
+
     /// The band's low and high ends, in mm.
     pub fn band_mm(&self) -> (f64, f64) {
         let tolerance = self.tolerance_mm.max(0.0);
         (self.target_mm - tolerance, self.target_mm + tolerance)
+    }
+
+    /// Whether the group has a target (`LengthGroup::has_target`); a group
+    /// without one has a skew only (#4365 item 1) and shows no band.
+    pub fn has_target(&self) -> bool {
+        signex_types::pcb_length::is_a_target(self.target_mm)
+    }
+
+    /// The centre and half width the bars are drawn against, in mm: the
+    /// band, or for a skew-only group the middle of its measured members
+    /// with half the skew each side, so a member reads outside exactly when
+    /// the spread is over the skew.
+    pub fn bar_axis_mm(&self) -> (f64, f64) {
+        if self.has_target() {
+            return (self.target_mm, self.tolerance_mm.max(0.0));
+        }
+        let half = self.skew_mm.unwrap_or(0.0).max(0.0) / 2.0;
+        let mut measured = (self.members.iter())
+            .filter(|m| m.status.is_measured())
+            .filter_map(|m| m.length_mm);
+        let Some(first) = measured.next() else {
+            return (0.0, half);
+        };
+        let (low, high) = measured.fold((first, first), |(low, high), mm| {
+            (low.min(mm), high.max(mm))
+        });
+        ((low + high) / 2.0, half)
     }
 }
 
@@ -92,6 +141,16 @@ impl LengthMatchingFacts {
         self.groups.iter().map(LengthGroupRow::out_of_band).sum()
     }
 
+    /// Members not measured, in every group (#4381 review).
+    pub fn not_measured(&self) -> usize {
+        self.groups.iter().map(LengthGroupRow::not_measured).sum()
+    }
+
+    /// Groups whose measured members are further apart than their skew.
+    pub fn over_skew(&self) -> usize {
+        self.groups.iter().filter(|g| g.is_over_skew()).count()
+    }
+
     pub fn group(&self, uuid: Uuid) -> Option<&LengthGroupRow> {
         self.groups.iter().find(|g| g.uuid == uuid)
     }
@@ -107,7 +166,7 @@ impl LengthMatchingFacts {
 pub enum LengthFilter {
     #[default]
     All,
-    /// Only groups with a member out of band.
+    /// Only groups with a member out of band, or over their skew.
     OutOfBand,
     /// One group, picked in the dock panel's filter.
     Group(Uuid),
@@ -140,7 +199,7 @@ impl LengthFilter {
     pub fn shows(self, group: &LengthGroupRow) -> bool {
         match self {
             LengthFilter::All => true,
-            LengthFilter::OutOfBand => group.out_of_band() > 0,
+            LengthFilter::OutOfBand => group.out_of_band() > 0 || group.is_over_skew(),
             LengthFilter::Group(uuid) => group.uuid == uuid,
         }
     }
@@ -152,9 +211,14 @@ pub enum LengthField {
     Name,
     Target,
     Tolerance,
+    /// Empty clears the skew (#4366).
+    Skew,
     NewName,
     NewTarget,
     NewTolerance,
+    /// A new group's skew: with it, target and tolerance may stay empty
+    /// (#4365 item 1).
+    NewSkew,
 }
 
 impl LengthField {
@@ -162,7 +226,7 @@ impl LengthField {
     pub fn is_group_field(self) -> bool {
         matches!(
             self,
-            LengthField::Name | LengthField::Target | LengthField::Tolerance
+            LengthField::Name | LengthField::Target | LengthField::Tolerance | LengthField::Skew
         )
     }
 }
@@ -213,7 +277,7 @@ pub enum LengthMatchingMsg {
         field: LengthField,
         text: String,
     },
-    /// Typed in a group header's rule box (Target or Tolerance): the group
+    /// Typed in a group header's rule box (Target, Tolerance or Skew): the group
     /// is picked and the text kept for Enter.
     RuleTyped {
         group: Uuid,

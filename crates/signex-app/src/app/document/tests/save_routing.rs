@@ -10,7 +10,7 @@ use super::{Kind, fixture, tab};
 use crate::app::command::{CommandArgs, is_enabled};
 use crate::app::path_ops::settle_task;
 use crate::app::state::WindowKind;
-use crate::app::{FileMsg, Message, Signex, TabInfo, TabKind};
+use crate::app::{CaseFold, FileMsg, Message, Signex, TabInfo, TabKind};
 use crate::keymap::AppCommandId;
 
 const OLD: &[u8] = b"OLD";
@@ -205,6 +205,116 @@ fn ctrl_s_on_a_library_browser_tab_saves_only_the_dirty_project() {
             f.app.document_state.mark_document_dirty(&f.project);
         }
         assert_eq!(ctrl_s(&mut f), want, "dirty project: {dirty}");
+    }
+}
+
+/// The sheet is open under two spellings with different edits, so its save is
+/// refused: the project it lies in is not written alone.
+#[test]
+fn a_refused_sheet_stops_the_whole_ctrl_s() {
+    let mut f = setup(Kind::Schematic, true, false);
+    let other = signex_types::schematic::SchematicSheet {
+        paper_size: "A3".into(),
+        ..Default::default()
+    };
+    f.app.document_state.insert_engine(
+        f.dir.path().join("A.snxsch"),
+        signex_engine::Engine::new(other).unwrap(),
+    );
+    crate::test_adapter::saves_to_disk(&mut f.app);
+    // A volume that folds case, whatever the one the test runs on does.
+    let project = &mut f.app.document_state.projects[0];
+    project.case_fold = CaseFold::from_probe(true);
+    project.case_probed = true;
+    project.case_decided = true;
+
+    let wrote = written(&mut f, |app| {
+        let task = app.update(Message::File(FileMsg::Save));
+        settle_task(app, task);
+    });
+    assert_eq!(wrote, Vec::<String>::new());
+    assert!(f.app.document_state.is_document_dirty(&f.tab_path));
+    assert!(f.app.document_state.is_document_dirty(&f.project));
+    assert!(f.app.document_view.error_notice.is_some());
+}
+
+/// A board that opened read-only is refused and said; the project beside it
+/// is still written.
+#[test]
+fn a_refused_board_is_reported_and_the_project_is_still_saved() {
+    let mut f = setup(Kind::Pcb, true, false);
+    let _ = f.app.close_tab_now(0);
+    let mut read_only = board();
+    read_only.unknown.newer_minor_source = Some("snxpcb/1.99".into());
+    let engine = signex_engine::pcb::BoardEngine::new(read_only, 1);
+    let docs = &mut f.app.document_state;
+    docs.push_pcb_tab("b".into(), f.tab_path.clone(), None, engine)
+        .expect("the closed board let go of the path");
+    docs.active_tab = 0;
+    docs.mark_document_dirty(&f.tab_path);
+    assert_eq!(ctrl_s(&mut f), ["p.snxprj"]);
+    assert!(f.app.document_state.is_document_dirty(&f.tab_path));
+    assert!(f.app.document_view.error_notice.is_some());
+}
+
+/// A project whose file a branch switch rewrote is refused and said; the
+/// document is still written.
+#[test]
+fn a_refused_project_file_holds_nothing_else_back() {
+    for (kind, want) in [(Kind::Schematic, "a.snxsch"), (Kind::Pcb, "b.snxpcb")] {
+        let mut f = setup(kind, true, false);
+        let docs = &mut f.app.document_state;
+        docs.projects_behind_disk.insert(docs.projects[0].id);
+        assert_eq!(ctrl_s(&mut f), [want], "{kind:?}");
+        assert!(
+            f.app.document_state.is_document_dirty(&f.project),
+            "{kind:?}"
+        );
+        assert!(f.app.document_view.error_notice.is_some(), "{kind:?}");
+    }
+}
+
+/// A New PCB is named by its own project, which need not be the active one:
+/// both project files are written with the board.
+#[test]
+fn ctrl_s_on_a_board_also_saves_the_other_project_that_names_it() {
+    let mut f = setup(Kind::Pcb, true, false);
+    let elsewhere = tempfile::tempdir().unwrap();
+    super::project_at(&mut f.app, elsewhere.path());
+    let docs = &mut f.app.document_state;
+    docs.projects[0].data.pcb_file = Some("b.snxpcb".into());
+    let active = docs.projects[1].path.clone();
+    docs.active_project = Some(docs.projects[1].id);
+    docs.mark_document_dirty(&active);
+    std::fs::write(&active, OLD).unwrap();
+    assert_eq!(ctrl_s(&mut f), ["b.snxpcb", "p.snxprj"]);
+    assert_ne!(bytes(&active).as_deref(), Some(OLD));
+    assert!(!f.app.document_state.is_document_dirty(&active));
+}
+
+/// #4387: a board of Q opening in front of P's sheet makes Q the active
+/// project, so Ctrl+S writes Q's project file and leaves P's unsaved.
+#[test]
+fn ctrl_s_on_a_board_just_opened_saves_its_project_and_not_the_last_active_one() {
+    let mut f = setup(Kind::Schematic, true, false);
+    let elsewhere = tempfile::tempdir().unwrap();
+    super::project_at(&mut f.app, elsewhere.path());
+    let docs = &mut f.app.document_state;
+    docs.projects[1].data.pcb_file = Some("q.snxpcb".into());
+    let of_q = docs.projects[1].path.clone();
+    docs.mark_document_dirty(&of_q);
+    let path = elsewhere.path().join("q.snxpcb");
+    for file in [&of_q, &path] {
+        std::fs::write(file, OLD).unwrap();
+    }
+    f.app.open_pcb_tab(path.clone(), "q".into(), board());
+    f.app.document_state.mark_document_dirty(&path);
+
+    assert_eq!(ctrl_s(&mut f), Vec::<String>::new(), "nothing of P");
+    assert!(f.app.document_state.is_document_dirty(&f.project));
+    for file in [&of_q, &path] {
+        assert_ne!(bytes(file).as_deref(), Some(OLD), "{file:?}");
+        assert!(!f.app.document_state.is_document_dirty(file), "{file:?}");
     }
 }
 

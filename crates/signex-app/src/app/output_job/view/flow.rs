@@ -159,12 +159,16 @@ fn banner<'a>(frame: &Frame<'a>, run: &'a JobRun) -> Option<Element<'a, Message>
             Some(Message::from(JobTabMsg::AskNextTimePressed { job })),
         ));
     }
+    let banner = match run.is_package_unknown {
+        true => ids::OUTPUT_JOB_UNFINISHED_BANNER,
+        false => ids::OUTPUT_JOB_STOPPED_BANNER,
+    };
     let col = column![
         kit::line(
             look,
             t!(
                 look.i18n,
-                ids::OUTPUT_JOB_STOPPED_BANNER,
+                banner,
                 "at" => stopped.at.as_str(),
                 "reason" => stopped.reason.as_str()
             )

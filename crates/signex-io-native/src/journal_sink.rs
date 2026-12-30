@@ -17,12 +17,15 @@ use std::time::{Duration, Instant};
 
 use signex_io::{
     AppendCutoff, Appended, EffectScope, Failure, JOURNAL_FOLDER, JOURNAL_LOCK_FILE,
-    JOURNAL_MAX_LINE_BYTES, JOURNAL_MIN_LINE_BYTES, JournalAppend, JournalOutcome, JournalSink,
-    NotAppended, Reply,
+    JOURNAL_MAX_LINE_BYTES, JOURNAL_MIN_LINE_BYTES, JournalAppend, JournalKind, JournalOutcome,
+    JournalSink, NotAppended, Reply,
 };
-use signex_io_platform_fs::{ConfineError, Landing, Links, PlaceKind, Root};
+use signex_io_platform_fs::{ConfineError, Landing, Links, PlaceKind, Root, Unwritten, Written};
 
 use crate::ScopedFs;
+use crate::journal_leftover::{
+    Record, SaidLeftovers, fresh_mark, remove_own_rotation_leftover, write_record,
+};
 use crate::scoped_fs::failure_of;
 
 /// How much is read at a time while counting or skipping lines.
@@ -35,11 +38,16 @@ const LOCK_POLL: Duration = Duration::from_millis(20);
 #[derive(Debug, Clone)]
 pub struct NativeJournalSink {
     fs: Arc<ScopedFs>,
+    /// Rotation leftovers whose failed removal was already said (#4173).
+    said_leftovers: Arc<SaidLeftovers>,
 }
 
 impl NativeJournalSink {
     pub fn new(fs: Arc<ScopedFs>) -> Self {
-        Self { fs }
+        Self {
+            fs,
+            said_leftovers: Arc::default(),
+        }
     }
 
     /// Every step before the line's own write refuses (`NotAppended::Refused`);
@@ -65,9 +73,13 @@ impl NativeJournalSink {
             return Err(NotAppended::Refused(Failure::TimedOut));
         }
         line_written(append_racing(root, journal, &bytes))?;
-        let rotation = rotate_if_over(root, journal, append.max_lines).err();
+        // After the line: a failed cleanup never stops an append (#4173).
+        let said = &self.said_leftovers;
+        let cleanup = remove_own_rotation_leftover(root, &lock, journal, append.kind, said).err();
+        let marked = Some((&lock, append.kind));
+        let rotation = rotate_landing(root, journal, append.max_lines, marked).err();
         drop(lock);
-        Ok(Appended { rotation })
+        Ok(Appended { rotation, cleanup })
     }
 }
 
@@ -232,8 +244,15 @@ pub const fn lines_kept_after_rotation(max_lines: u64) -> u64 {
 /// reader sees the old file or the new one, never half, and memory stays
 /// constant however large the journal is. It rotates down to 90 % of the
 /// cap, so the very next append does not rotate again. Lines of a newer
-/// version are kept as the bytes they are.
-pub(crate) fn rotate_if_over(root: &Root, journal: &Path, max_lines: u32) -> Result<(), Failure> {
+/// version are kept as the bytes they are. With `marked` (the held lock and
+/// the journal's kind), through a temporary file of a fresh mark recorded in
+/// the lock file first, so a crash's leftover can be proven ours (#4173).
+pub(crate) fn rotate_landing(
+    root: &Root,
+    journal: &Path,
+    max_lines: u32,
+    marked: Option<(&File, JournalKind)>,
+) -> Result<(), Failure> {
     let cap = u64::from(max_lines);
     let mut file = match root.open_read_own(journal) {
         Ok(file) => file,
@@ -254,7 +273,7 @@ pub(crate) fn rotate_if_over(root: &Root, journal: &Path, max_lines: u32) -> Res
     file.seek(SeekFrom::Start(0)).map_err(io)?;
     let start = offset_after_lines(&mut file, skip).map_err(io)?;
     file.seek(SeekFrom::Start(start)).map_err(io)?;
-    match root.write_from(journal, &mut file, Landing::Replace, Links::Refuse) {
+    match land_rotation(root, journal, &mut file, start, marked) {
         Ok(written) => {
             for note in &written.notes {
                 tracing::warn!(journal = %journal.display(), "after the rotation: {note}");
@@ -271,6 +290,38 @@ pub(crate) fn rotate_if_over(root: &Root, journal: &Path, max_lines: u32) -> Res
             Err(journal_failure(unwritten.cause))
         }
     }
+}
+
+/// Land the rotation's bytes, `source` from the journal offset `start`, over
+/// `journal`. With `marked` and a fresh mark, the record of the rotation is
+/// written to the lock file first and set back to none once the write
+/// returned, landed or not; a record that cannot be written leaves the
+/// rotation unmarked, as before #4173 (its leftover then stays).
+pub(crate) fn land_rotation(
+    root: &Root,
+    journal: &Path,
+    source: &mut dyn io::Read,
+    start: u64,
+    marked: Option<(&File, JournalKind)>,
+) -> Result<Written, Unwritten> {
+    let recorded = marked.zip(fresh_mark()).and_then(|((lock, kind), mark)| {
+        let record = Record { mark, start };
+        match write_record(lock, kind, Some(&record)) {
+            Ok(()) => Some((lock, kind, record.mark)),
+            Err(error) => {
+                tracing::warn!(journal = %journal.display(), "the rotation is not recorded: {error}");
+                None
+            }
+        }
+    });
+    let Some((lock, kind, mark)) = recorded else {
+        return root.write_from(journal, source, Landing::Replace, Links::Refuse);
+    };
+    let landed = root.write_from_marked(journal, source, Landing::Replace, Links::Refuse, &mark);
+    if let Err(error) = write_record(lock, kind, None) {
+        tracing::warn!(journal = %journal.display(), "the rotation record stays: {error}");
+    }
+    landed
 }
 
 fn count_lines(file: &mut std::fs::File) -> io::Result<u64> {

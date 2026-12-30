@@ -51,13 +51,6 @@
 #   DocumentStore read.
 6 crates/signex-app/src/app/handlers/annotations/read.rs
 
-# what: a command's single-file export written outside every open project.
-# evidence: `write_file_in` in `CommandTarget::land`, and
-#   `write_export_task`, the private wrapper that reaches it, with its call.
-# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
-#   ArtifactSink.
-3 crates/signex-app/src/app/handlers/menu/export/write.rs
-
 # what: the notebook cell cache, read and written.
 # evidence: `write_file_in` in `write_cache` and `read_file_in` in
 #   `cache_bytes`, their definitions and calls, and the second-level
@@ -73,11 +66,11 @@
 #   DocumentStore read and write.
 4 crates/signex-app/src/app/notebook_cells/jobs.rs
 
-# what: the cell module's re-export of the cache read and write.
-# evidence: `pub(crate) use results::{read_cells_on_disk, write_cache};`.
+# what: the cell module's re-export of the cache read.
+# evidence: `pub(crate) use results::read_cells_on_disk;`.
 # principle: temporary freeze (decided 2026-12-17, Hakan); goes with the
-#   cache behind DocumentStore read and write.
-2 crates/signex-app/src/app/notebook_cells/mod.rs
+#   cache behind DocumentStore read.
+1 crates/signex-app/src/app/notebook_cells/mod.rs
 
 # what: the generated notebook report.
 # evidence: `write_file_in` in `write_report`, the private wrapper, and its
@@ -86,33 +79,19 @@
 #   ArtifactSink.
 6 crates/signex-app/src/app/notebook_generate/job.rs
 
-# what: the measurement chapter, attachment and timing SVG writes.
+# what: the measurement chapter and attachment writes.
 # evidence: the `write_file_in` import and calls in `write_or_hand` and
 #   `write_bytes`, both wrappers, with their definitions and calls.
 # principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
 #   DocumentStore write and ArtifactSink.
 11 crates/signex-app/src/app/notebook_measurements/job.rs
 
-# what: the measurement module's re-export of its write.
-# evidence: `pub(crate) use job::{NotebookPlace, write_bytes};`.
-# principle: temporary freeze (decided 2026-12-17, Hakan); goes with the
-#   write behind DocumentStore write.
-1 crates/signex-app/src/app/notebook_measurements/mod.rs
-
-# what: the timing diagram's SVG write.
-# evidence: `use crate::app::notebook_measurements::{.., write_bytes};` and
-#   its call.
+# what: the notebook PDF job's reads.
+# evidence: `use ..::read_notebook_file;`, two `read_notebook_file` calls
+#   and the second-level `notebook_cells::read_cells_on_disk`.
 # principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
-#   ArtifactSink.
-2 crates/signex-app/src/app/notebook_tab/timing/command.rs
-
-# what: the notebook PDF job's reads and its cell cache write.
-# evidence: `use ..::read_notebook_file;`, two `read_notebook_file` calls and
-#   `notebook_cells::write_cache`, and the second-level
-#   `notebook_cells::read_cells_on_disk`.
-# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
-#   DocumentStore read and write.
-5 crates/signex-app/src/app/notebook_pdf/jobs.rs
+#   DocumentStore read.
+4 crates/signex-app/src/app/notebook_pdf/jobs.rs
 
 # what: the notebook file, chapter and attachment read.
 # evidence: `read_file_in(confine, file)` in `read_notebook_file`, the

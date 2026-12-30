@@ -32,14 +32,7 @@ pub(super) fn scene_png(
 }
 
 fn rasterise(svg: &str, width: u32, height: u32) -> Result<Vec<u8>, String> {
-    let mut options = usvg::Options {
-        font_family: signex_types::font::BUNDLED_DEFAULT_FAMILY.to_string(),
-        ..Default::default()
-    };
-    let fonts = options.fontdb_mut();
-    for face in crate::fonts::bundled::BUNDLED_FONTS {
-        fonts.load_font_data(face.to_vec());
-    }
+    let options = crate::fonts::bundled::svg_options();
     let tree = usvg::Tree::from_str(svg, &options).map_err(|e| format!("reading the SVG: {e}"))?;
     let size = tree.size();
     let mut pixmap = tiny_skia::Pixmap::new(width, height).ok_or("the image has no size")?;

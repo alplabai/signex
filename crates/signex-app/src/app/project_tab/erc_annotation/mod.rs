@@ -18,42 +18,11 @@ use iced::Task;
 use signex_erc::Severity;
 use signex_types::project::AnnotateUndo;
 
+use crate::app::state::commands::project_data::ErcSource;
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{ErcMsg, Message, Signex};
 
 pub(super) use view::view;
-
-/// Where a project's ERC rules come from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ErcSource {
-    /// The project stores its own rule set.
-    Project,
-    /// The project stores none: this machine's Preferences apply.
-    Machine,
-    /// The project holds a rule set this build cannot read.
-    Unreadable,
-}
-
-impl ErcSource {
-    pub(crate) fn of(project: &LoadedProject) -> Self {
-        if project.data.rules.is_some() {
-            Self::Project
-        } else if project.data.has_unreadable_rules() {
-            Self::Unreadable
-        } else {
-            Self::Machine
-        }
-    }
-
-    /// The token of the `project_settings` answer.
-    pub(crate) const fn token(self) -> &'static str {
-        match self {
-            Self::Project => "project",
-            Self::Machine => "preferences",
-            Self::Unreadable => "unreadable",
-        }
-    }
-}
 
 /// What the section shows, read from the Model by [`Signex::erc_section_facts`].
 pub(crate) struct ErcFacts {
@@ -123,14 +92,15 @@ fn erc_section_facts(app: &Signex, project: &LoadedProject) -> ErcFacts {
     ErcFacts {
         source,
         counts: signex_erc::project_rules::severity_counts(&overrides),
-        machine_annotate_undo: app.ui_state.annotate_undo,
+        machine_annotate_undo: app.document_state.settings.annotate_undo,
     }
 }
 
 fn annotate_undo_of(app: &Signex, root: Option<&std::path::Path>) -> AnnotateUndo {
-    root.and_then(|root| app.document_state.document_project(root))
-        .and_then(|project| project.data.annotate_undo())
-        .unwrap_or(app.ui_state.annotate_undo)
+    let own = root
+        .and_then(|root| app.document_state.document_project(root))
+        .and_then(|project| project.data.annotate_undo());
+    app.document_state.settings.effective_annotate_undo(own)
 }
 
 fn pick_project_annotate_undo(
@@ -157,7 +127,7 @@ fn store_erc_rules_of(app: &mut Signex, project_id: ProjectId) -> Result<bool, S
                 .to_string(),
         ),
         ErcSource::Machine => {
-            let rules = app.seeded_project_rules();
+            let rules = app.document_state.seeded_project_rules();
             app.replace_rules_of(project_id, Some(rules), true)?;
             Ok(true)
         }

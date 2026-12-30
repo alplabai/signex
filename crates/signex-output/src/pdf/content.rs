@@ -3,6 +3,7 @@
 use super::links::{LinkTarget, PageLink, linkable_uri};
 use super::surface::PageContent;
 use super::*;
+use signex_types::markup::runs::{OVERBAR_RISE_EM, OVERBAR_STROKE_EM, lower_markup};
 
 /// Build a content stream for a single page. `page_index` is the page's
 /// 0-based position among the exported pages.
@@ -170,16 +171,28 @@ fn draw_element(
             y,
             width,
             height,
+            turn,
             opacity,
             picture,
-        } => surface.draw_image(
-            picture,
-            *x,
-            page_h_pt - y - height,
-            *width,
-            *height,
-            *opacity,
-        ),
+        } => {
+            // The page's y is down, the PDF's up: the picture's unit square
+            // (y up) goes to `origin + u * across + (1 - v) * down`, then y
+            // is flipped about the page's height.
+            let axes = crate::svg::PictureAxes::of((*x, *y, *width, *height), *turn);
+            let (ox, oy) = axes.origin;
+            surface.draw_image(
+                picture,
+                [
+                    axes.across.0,
+                    0.0 - axes.across.1,
+                    0.0 - axes.down.0,
+                    axes.down.1,
+                    ox + axes.down.0,
+                    page_h_pt - oy - axes.down.1,
+                ],
+                *opacity,
+            );
+        }
         SvgElement::Text {
             x,
             y,
@@ -243,8 +256,8 @@ fn draw_element(
                 if run.overbar && run_advance > 0.1 {
                     surface.set_stroke_color(sr, sg, sb);
                     surface.set_stroke_alpha(1.0);
-                    surface.set_stroke_width((run_size * 0.08).max(0.25));
-                    let v_bar = run_v - run_size * 0.78;
+                    surface.set_stroke_width((run_size * OVERBAR_STROKE_EM).max(0.25));
+                    let v_bar = run_v - run_size * OVERBAR_RISE_EM;
                     let (x1, y1) = place(cursor_u, v_bar);
                     let (x2, y2) = place(cursor_u + run_advance, v_bar);
                     surface.stroke_line(
@@ -252,7 +265,7 @@ fn draw_element(
                         page_h_pt - y1,
                         x2,
                         page_h_pt - y2,
-                        (run_size * 0.08).max(0.25),
+                        (run_size * OVERBAR_STROKE_EM).max(0.25),
                     );
                 }
 
@@ -330,34 +343,21 @@ pub(crate) fn drawn_text_width_pt(font_alias: &str, text: &str, size_pt: f32) ->
 }
 
 fn pdf_markup_runs(input: &str) -> Vec<PdfTextRun> {
-    let expanded = normalize_standard_text(input);
-    let segments = parse_signex_markup(&expanded);
-    if segments.is_empty() {
-        return vec![PdfTextRun::new(expanded, 1.0, 0.0)];
-    }
-
-    segments
-        .into_iter()
-        .map(|seg| match seg {
-            RichSegment::Normal(t) => PdfTextRun::new(t, 1.0, 0.0),
-            // TODO: visual decoration for bold/italic/strike
-            RichSegment::Bold(t) | RichSegment::Italic(t) | RichSegment::Strike(t) => {
-                PdfTextRun::new(t, 1.0, 0.0)
-            }
-            RichSegment::Overbar(t) => PdfTextRun {
-                overbar: true,
-                ..PdfTextRun::new(t, 1.0, 0.0)
-            },
-            RichSegment::Subscript(t) => PdfTextRun::new(t, 0.72, 0.26),
-            RichSegment::Superscript(t) => PdfTextRun::new(t, 0.72, -0.34),
-            // The label prints as plain text; the address becomes a link
-            // annotation over it.
-            RichSegment::Link { label, url } => PdfTextRun {
-                url: linkable_uri(&url).map(str::to_owned),
-                ..PdfTextRun::new(label, 1.0, 0.0)
-            },
+    let shown = lower_markup(&normalize_standard_text(input));
+    shown
+        .runs
+        .iter()
+        .map(|run| PdfTextRun {
+            overbar: run.overbar,
+            // A link's label prints as plain text; the address becomes a
+            // link annotation over it.
+            url: run.url.as_deref().and_then(linkable_uri).map(str::to_owned),
+            ..PdfTextRun::new(
+                shown.run_text(run).to_owned(),
+                run.scale,
+                run.baseline_offset,
+            )
         })
-        .filter(|run| !run.text.is_empty())
         .collect()
 }
 

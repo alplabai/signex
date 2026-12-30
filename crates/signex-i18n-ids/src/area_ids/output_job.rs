@@ -170,6 +170,7 @@ define_ids! {
     OUTPUT_JOB_ASK_CONTINUE = "output-job-ask-continue";
     OUTPUT_JOB_ASK_STOP = "output-job-ask-stop";
     OUTPUT_JOB_STOPPED_BANNER = "output-job-stopped-banner";
+    OUTPUT_JOB_UNFINISHED_BANNER = "output-job-unfinished-banner";
     OUTPUT_JOB_SHOW_IN_CHECK = "output-job-show-in-check";
     OUTPUT_JOB_RUN_AGAIN = "output-job-run-again";
     OUTPUT_JOB_ASK_NEXT_TIME = "output-job-ask-next-time";

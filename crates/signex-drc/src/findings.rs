@@ -19,7 +19,9 @@ use signex_types::pcb_origin::BoardOrigin;
 use crate::drawings::skipped_drawing_warning;
 use crate::notes;
 use crate::waiver::{WaiverState, hash_identity, short_hex, waiver_json, waiver_key, waiver_state};
-use crate::{DrcReport, DrcRules, SkippedKeepout, StaleStockLand, Violation, ViolationKind};
+use crate::{
+    DrcReport, DrcRules, SkippedKeepout, StaleStockLand, UnbuildablePad, Violation, ViolationKind,
+};
 
 /// The id a report names its check by.
 pub const DRC_CHECK: &str = "drc";
@@ -115,8 +117,11 @@ fn coverage_gap<R: MessageRenderer + ?Sized>(note: &Translatable, i18n: &R) -> C
 /// [`rule_notes`], then each keepout and each item it could not check,
 /// then each footprint copper drawing left out (#2912), then the
 /// board-edge check when it was skipped (#3764), then each pour whose fill
-/// could not be computed (#4013), then each footprint that still has a
-/// mirrored stock land (#4244). The remarks included:
+/// could not be computed (#4013), then each pad whose shape cannot be built
+/// (#4288), then each unknown layer name with its items (#4341), then each
+/// length-group member whose via barrels could not be measured (#4381
+/// review), then each footprint that still has a mirrored stock land
+/// (#4244). The remarks included:
 /// `signex-batch`'s Validate says the same notes (#3675).
 pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
     (run_notes_by_level(report).into_iter())
@@ -151,6 +156,27 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
             .map(incomplete),
     );
     out.extend(
+        (report.unbuildable_pads.iter())
+            .map(unbuildable_pad_warning)
+            .map(incomplete),
+    );
+    out.extend(
+        (report.unbuildable_openings.iter())
+            .map(unbuildable_opening_warning)
+            .map(incomplete),
+    );
+    out.extend(
+        crate::unknown_layer_notes(&report.unknown_layers)
+            .into_iter()
+            .map(incomplete),
+    );
+    out.extend(
+        (report.unmeasured_lengths.iter())
+            .map(crate::unmeasured_member_warning)
+            .map(incomplete),
+    );
+    out.extend(pending_strings_warning(report).into_iter().map(incomplete));
+    out.extend(
         (report.stale_stock_lands.iter())
             .map(stale_stock_land_caution)
             .map(|note| (NoteLevel::Caution, note)),
@@ -158,10 +184,39 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
     out
 }
 
+/// The note on TrueType strings whose glyphs were not worked out (#4383);
+/// shared with Run DRC's Messages.
+pub fn pending_strings_warning(report: &DrcReport) -> Option<Translatable> {
+    let count = report.pending_strings;
+    (count > 0).then(|| notes::strings_not_checked(count))
+}
+
+/// Whether `report`'s run checked everything it says: no
+/// [`NoteLevel::Incomplete`] note in [`run_notes_by_level`] (a rule gap, a
+/// clearance taken from the default, a keepout, item or drawing skipped,
+/// the board edge, a fill, a pad or a length member's via barrels not
+/// checked). The answer `check_drc`'s `incomplete` gives (#4313 review);
+/// `fix_drc`'s `complete` reads it too.
+pub fn run_is_complete(report: &DrcReport) -> bool {
+    !(run_notes_by_level(report).iter()).any(|(level, _)| *level == NoteLevel::Incomplete)
+}
+
 /// A footprint that still has a stock land drawn mirrored before 0.0.2
 /// (#4244); shared with Run DRC's Messages.
 pub fn stale_stock_land_caution(stale: &StaleStockLand) -> Translatable {
     notes::stale_stock_land(&stale.designator, stale.land)
+}
+
+/// A pad whose shape cannot be built (#4288); shared with Run DRC's
+/// Messages.
+pub fn unbuildable_pad_warning(pad: &UnbuildablePad) -> Translatable {
+    notes::pad_not_checked(crate::unbuildable_pad_item(pad, None))
+}
+
+/// A mask or paste opening that cannot be built (#4335); shared with Run
+/// DRC's Messages.
+pub fn unbuildable_opening_warning(opening: &crate::UnbuildableOpening) -> Translatable {
+    notes::opening_not_built(crate::unbuildable_opening_item(opening, None))
 }
 
 /// A pour whose fill could not be computed (#4013); shared with Run DRC's
@@ -195,6 +250,15 @@ fn finding(
     {
         let names = crate::bodies::designators(pcb, v);
         map.insert("designators".into(), json!(names));
+    }
+    // A length finding names its group, and the member it is about (#4365).
+    if let (Some(subject), Value::Object(map)) = (&v.length_group, &mut evidence) {
+        let group = (pcb.options.length_groups.iter()).find(|g| g.uuid == subject.group);
+        let name = group.map(|g| g.name.as_str());
+        map.insert("length_group".into(), json!(name));
+        if let Some(member) = &subject.member {
+            map.insert("member".into(), json!(member));
+        }
     }
     Some(Finding {
         rule: rule_of(v).to_string(),
@@ -269,6 +333,21 @@ pub fn describe(v: &Violation) -> String {
         ViolationKind::PartOutsideBoard => {
             format!("part {} mm outside the board outline", mm(v.measured_nm))
         }
+        // With the board at hand, `length_groups::describe_on` names the
+        // group and the member, and says unrouted from missing.
+        ViolationKind::MatchedLengthUnrouted => {
+            "length-matched net has no routed length".to_string()
+        }
+        ViolationKind::MatchedLength => format!(
+            "matched length {} mm, target {} mm",
+            mm(v.measured_nm),
+            mm(v.required_nm)
+        ),
+        ViolationKind::MatchedLengthSkew => format!(
+            "matched length spread {} mm, needs at most {} mm",
+            mm(v.measured_nm),
+            mm(v.required_nm)
+        ),
     }
 }
 
@@ -284,8 +363,8 @@ fn gap_text(what: &str, v: &Violation) -> String {
 /// What broke and what it involves, followed by `rule`: a part outside its
 /// room names the part and the room (#2457, #3058), a height or 3D
 /// clearance finding its parts (#2939), a part outside the board the part,
-/// a courtyard finding its two parts and the overlap (#4116), any other
-/// finding its two nets.
+/// a courtyard finding its two parts and the overlap (#4116), a length
+/// finding its group and members (#4365), any other finding its two nets.
 /// Without `pcb` every finding is named by its nets.
 fn worded(
     pcb: Option<&PcbBoard>,
@@ -298,6 +377,7 @@ fn worded(
             .or_else(|| crate::bodies::describe_on(pcb, v))
             .or_else(|| crate::outside_board::describe_on(pcb, v))
             .or_else(|| crate::courtyard::describe_on(pcb, v))
+            .or_else(|| crate::length_groups::describe_on(pcb, v))
     })
     .map(|named| format!("{named}{rule}"))
     .unwrap_or_else(|| {
@@ -455,15 +535,16 @@ pub(crate) fn item_label(item: &ItemRef) -> String {
 /// The board file (the document entry's own path: the tab's path when open,
 /// the project folder joined with `pcb_file` when closed), the rule (and,
 /// for a written rule, the kind), the items and the keepout: not the nets,
-/// layers, position or gap, so moving an item keeps the key. A finding that
-/// names no object (an unconnected link with no pad at either end) is keyed
-/// by its `message` instead, as ERC keys one.
+/// layers, position or gap, so moving an item keeps the key. A length
+/// finding is keyed by its group and member (#4365). A finding that names
+/// no object (an unconnected link with no pad at either end) is keyed by
+/// its `message` instead, as ERC keys one.
 fn key(v: &Violation, board: &str, message: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(board.as_bytes());
     hasher.update(b"\n");
     hash_identity(&mut hasher, v);
-    if v.items.is_empty() && v.keepout.is_none() {
+    if v.items.is_empty() && v.keepout.is_none() && v.length_group.is_none() {
         hasher.update(b"\nmessage:");
         hasher.update(message.as_bytes());
     }
@@ -488,11 +569,14 @@ pub enum NoteLevel {
     Remark,
 }
 
-/// The notes of [`DrcRules::notes`] that warn about the rules chosen.
-const CAUTIONS: [MessageId; 3] = [
+/// The notes of [`DrcRules::notes`] that warn about the rules chosen, and
+/// the rule language's warnings that leave nothing unchecked (a clearance
+/// over 10 mm on an applied rule, a disabled rule's warning).
+const CAUTIONS: [MessageId; 4] = [
     ids::DRC_NOTE_LOWERS_CLASS,
     ids::DRC_NOTE_LOWERS_SETUP,
     ids::DRC_NOTE_BELOW_FAB_FLOOR,
+    ids::DRC_DSL_CAUTION,
 ];
 
 /// The level of `note`, one of [`DrcRules::notes`]: a caution by its
@@ -525,6 +609,51 @@ pub fn rule_notes(rules: &DrcRules) -> Vec<(NoteLevel, Translatable)> {
     }
     out.extend(default_clearance_note(rules).map(incomplete));
     out
+}
+
+/// How many of [`rule_notes`] are incomplete notes a caller does not count
+/// on its own (#4303): unrecognised severity entries, and the rule text's
+/// incomplete notes other than a skipped rule's and an unparsed text's
+/// line and the warning of a rule not applied, which
+/// [`DrcRules::rules_not_applied`] and [`DrcRules::texts_not_applied`]
+/// count. Those left are a rule set limit this version does not know, a
+/// known board-wide limit in a rule set (#4305), a rule set limit a class
+/// pair use does not apply (#4310), an applied rule's warning (a zero
+/// limit), a class a rule names that does not exist and a 3D model that
+/// could not be read. Cautions are not counted (a clearance over 10 mm,
+/// a disabled rule's warning), nor the default clearance note: it has its
+/// own notice.
+pub fn rule_notes_not_checked(rules: &DrcRules) -> usize {
+    let counted = [
+        ids::DRC_DSL_RULE_SKIPPED,
+        ids::DRC_DSL_TEXT_NOT_APPLIED,
+        ids::DRC_DSL_WARNING_NOT_APPLIED,
+    ];
+    let notes = (rules.notes.iter())
+        .filter(|note| note.id().is_none_or(|id| !counted.contains(&id)))
+        .filter(|note| written_note_level(note) == NoteLevel::Incomplete)
+        .count();
+    rules.severities.unrecognised.len() + notes
+}
+
+/// What the rules ask that a run with `rules` did not check (#4303): the
+/// written rules not applied, one for a rule text not parsed, and
+/// [`rule_notes_not_checked`]. The one answer to "did the rules leave a
+/// gap?" (ADR-0006): Run DRC's Messages and `fix_drc` read it, the panel
+/// its parts through [`rule_gap_count`]; a run with any is shown clean
+/// nowhere and complete nowhere.
+pub fn rule_gaps(rules: &DrcRules) -> usize {
+    rule_gap_count(
+        rules.rules_not_applied,
+        rules.texts_not_applied > 0,
+        rule_notes_not_checked(rules),
+    )
+}
+
+/// [`rule_gaps`] from its parts, for a caller that keeps them apart (the
+/// DRC panel says each in its own notice).
+pub fn rule_gap_count(rules_not_applied: usize, text_unparsed: bool, notes: usize) -> usize {
+    rules_not_applied + usize::from(text_unparsed) + notes
 }
 
 /// The [`rule_notes`] that are warnings (incomplete or cautions), in their

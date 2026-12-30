@@ -18,7 +18,7 @@ use std::process::{Command, Stdio};
 use serde_json::Value;
 use signex_types::net_class::NetClass;
 use signex_types::project::{
-    LibraryEntry, LibraryEntryKind, ProjectData, SheetEntry, write_project,
+    LibraryEntry, LibraryEntryKind, ProjectData, ProjectLibSymbols, SheetEntry, write_project,
 };
 use signex_types::schematic::{
     Label, LabelType, LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Point, SchematicSheet,
@@ -33,8 +33,19 @@ pub struct Fixture {
 
 /// A project with one sheet: a wire from (0,0) to (10,0), a resistor pin and
 /// a global label GND at the origin (so the net GND exists), and a net class
-/// `Power`. `root` must be a canonical folder that exists.
+/// `Power`. `root` must be a canonical folder that exists. The project's body
+/// table is empty, so the sheet's first save moves its body into the project.
 pub fn fixture(root: &Path) -> Fixture {
+    seed_fixture(root, false)
+}
+
+/// [`fixture`] whose project file already holds the sheet's `Device:R` body,
+/// so a save of the sheet has nothing to move into the project.
+pub fn fixture_with_project_bodies(root: &Path) -> Fixture {
+    seed_fixture(root, true)
+}
+
+fn seed_fixture(root: &Path, with_bodies: bool) -> Fixture {
     let dir = root.join("proj");
     std::fs::create_dir_all(&dir).expect("project dir");
     let (project, sheet) = (dir.join("demo.snxprj"), dir.join("main.snxsch"));
@@ -97,11 +108,17 @@ pub fn fixture(root: &Path) -> Fixture {
         lib_symbols: [("Device:R".to_string(), lib)].into_iter().collect(),
         ..Default::default()
     };
+    let mut data = project_data(&dir, Vec::new());
+    if with_bodies {
+        (data.lib_symbols)
+            .hoist_sheets([("main.snxsch", &content)])
+            .expect("the body table takes the sheet's body");
+    }
     signex_engine::Engine::new_with_path(content, Some(sheet.clone()))
         .expect("engine")
         .save()
         .expect("seed sheet");
-    write_project(&project, &project_data(&dir, Vec::new())).expect("seed project");
+    write_project(&project, &data).expect("seed project");
     Fixture {
         dir,
         project,
@@ -207,9 +224,17 @@ pub fn enable_git(fx: &Fixture) {
     let data = ProjectData {
         document_id: None,
         enable_git: true,
+        lib_symbols: body_table_on_disk(fx),
         ..project_data(&fx.dir, Vec::new())
     };
     write_project(&fx.project, &data).expect("rewrite project");
+}
+
+/// The body table the fixture's project file holds now, kept by a rewrite.
+fn body_table_on_disk(fx: &Fixture) -> ProjectLibSymbols {
+    signex_types::project::parse_project(&fx.project)
+        .expect("the fixture's project reads back")
+        .lib_symbols
 }
 
 /// Rewrite the fixture's project file listing `paths` as shared libraries.
@@ -223,7 +248,11 @@ pub fn list_libraries(fx: &Fixture, paths: &[&Path]) {
             unknown: Default::default(),
         })
         .collect();
-    write_project(&fx.project, &project_data(&fx.dir, libraries)).expect("rewrite project");
+    let data = ProjectData {
+        lib_symbols: body_table_on_disk(fx),
+        ..project_data(&fx.dir, libraries)
+    };
+    write_project(&fx.project, &data).expect("rewrite project");
 }
 
 /// A running `signex-cli run`: send a line, read its result line, repeat.

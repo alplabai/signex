@@ -55,9 +55,9 @@ fn handle_new_component(app: &mut Signex) -> Task<Message> {
     let class = signex_library::ComponentClass::default();
     let table = app
         .library
-        .set
+        .mounts
         .get(library_id)
-        .map(|adapter| adapter.manifest().table_for_class(class.as_str()));
+        .map(|handle| handle.manifest().table_for_class(class.as_str()));
     let Some(table) = table else {
         tracing::warn!(target: "signex::library", "{}", library_not_loaded(&display_name));
         return Task::none();

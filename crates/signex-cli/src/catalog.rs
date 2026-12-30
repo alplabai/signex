@@ -2,12 +2,11 @@
 //! command takes and whether a headless run can use it.
 
 use serde_json::{Value, json};
-use signex_app::command::catalog::{
-    CatalogTextExt, CommandMetadata, all_command_ids, ids_take_designators, ids_take_item_refs,
-    metadata_for_str,
+use signex_commands::capability::capability_of;
+use signex_commands::catalog::{
+    CommandMetadata, all_command_ids, ids_take_designators, ids_take_item_refs, metadata_for_str,
 };
-
-use signex_app::keymap::capability::capability_of;
+use signex_i18n::{I18n, t};
 
 fn entry(command: &CommandMetadata) -> Value {
     let operands: Vec<Value> = command
@@ -32,14 +31,14 @@ fn entry(command: &CommandMetadata) -> Value {
     let mut entry = json!({
         "id": command.id,
         "category": command.category,
-        "label": command.label_en_us(),
+        "label": t!(I18n::en_us(), command.label).to_string(),
         "capability": capability_of(command),
-        "headless": if command.headless_refusal().is_some() { "gui_only" } else { "runnable" },
+        "headless": if command.window_only_refusal().is_some() { "gui_only" } else { "runnable" },
         // #3686: writes the person's own config; a run needs `save` for it.
         "writes_user_config": command.flags.writes_user_config,
         "operands": operands,
     });
-    if let Some(reason) = command.headless_refusal() {
+    if let Some(reason) = command.window_only_refusal() {
         entry["reason"] = json!(reason);
     }
     entry
@@ -57,7 +56,7 @@ pub fn catalog_json() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use signex_app::command::catalog::HeadlessUse;
+    use signex_commands::catalog::HeadlessUse;
 
     fn find<'a>(catalog: &'a Value, id: &str) -> &'a Value {
         catalog["commands"]
@@ -113,7 +112,7 @@ mod tests {
                 .cloned()
                 .unwrap_or_else(|| panic!("{id} has no ids"))
         };
-        for &id in signex_app::command::catalog::IDS_TAKE_DESIGNATORS {
+        for &id in signex_commands::catalog::IDS_TAKE_DESIGNATORS {
             assert_eq!(ids_of(id)["designators"], true, "{id}");
             assert_eq!(ids_of(id)["kind"], "targets", "{id}");
         }
@@ -194,12 +193,12 @@ mod tests {
             let meta = metadata_for_str(id).unwrap();
             assert!(
                 meta.category != "library"
-                    || meta.flags.gui_only
+                    || meta.is_gui_only()
                     || RUNNABLE_LIBRARY_COMMANDS.contains(&id),
                 "{id} is a runnable library command: give it a capability check for the network"
             );
             assert!(
-                !meta.needs_network || meta.flags.gui_only,
+                !meta.needs_network || meta.is_gui_only(),
                 "{id} may reach the network and is runnable: give it a capability check for the network"
             );
         }
@@ -216,9 +215,10 @@ mod tests {
         }
     }
 
-    /// The catalog flag and the listing agree for every command.
+    /// What the catalog refuses without a window and the listing agree for
+    /// every command.
     #[test]
-    fn the_listing_follows_the_gui_only_flag() {
+    fn the_listing_follows_what_needs_a_window() {
         let catalog = catalog_json();
         for command in catalog["commands"].as_array().unwrap() {
             let id = command["id"].as_str().unwrap();
@@ -227,7 +227,7 @@ mod tests {
             assert_eq!(command["headless"] == "gui_only", window_only, "{id}");
             assert_eq!(
                 command.get("reason").and_then(Value::as_str),
-                meta.headless_refusal().as_deref(),
+                meta.window_only_refusal().as_deref(),
                 "{id}"
             );
         }

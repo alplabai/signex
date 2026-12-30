@@ -15,11 +15,11 @@ use signex_widgets::{text, text_input};
 
 use super::super::look::{ButtonKind, Glyph, field_label, pill, text_button, ui_font};
 use super::super::table::{SP, TS, note};
-use super::links::{ChoiceGroup, LinkChoice};
 use super::view::{Ctx, result_tone};
 use super::words::{link_words, result_words};
 use super::{ChecklistMsg, message};
 use crate::app::Message;
+use crate::app::state::queries::project_reads::{ChoiceGroup, LinkChoice};
 use crate::kit::surface;
 use crate::styles::tokens::muted_text;
 use crate::styles::{Radii, ti};

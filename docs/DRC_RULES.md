@@ -83,8 +83,9 @@ every hole. A gap of 0
 edge `clearance`) still finds objects that touch or overlap, a minimum
 expansion of 0 finds negative ones and a maximum expansion of 0 finds
 positive ones, so those are not reported. A
-clearance over 10 mm is reported as a likely wrong unit, and one over 100 mm
-is not applied.
+clearance over 10 mm is reported as a likely wrong unit (a caution: the rule
+is applied and the run is still complete), and one over 100 mm is not
+applied. A warning about a rule written `disabled` is a caution too.
 
 ### Conditions
 
@@ -124,22 +125,32 @@ keepouts alone.
 | Annular ring | `on hole require annular >= …` | (smallest copper size − drill) / 2 of each via and plated pad; an unplated hole has none. A pad's exact slot (#3128) reads the copper left past its reach along each pad axis (against the radius of a round pad), so a long slot reads its thin ends |
 | Hole size | `on hole require diameter >= … and diameter <= …` | the drill of each via and pad hole; the minimum skips a via a via `drill` rule covers, so a too-small via drill is one finding. A slot's size is its drill width |
 | Hole to hole | `on hole require spacing >= …` | two holes, edge to edge, whatever their nets; the pair needs the larger of its two holes' limits. A pad's exact slot is measured from its whole length |
-| Via in pad | `on via require pad_gap >= 0mm` | a via's copper against each surface-mount pad of its own net (or of no net) on a shared layer; `0mm` finds a via in a pad, a larger value also one too near it |
+| Via in pad | `on via require pad_gap >= 0mm` | a via's copper against each surface-mount pad of its own net (or of no net) on a shared layer, the pad at its size on that layer (#4309); `0mm` finds a via in a pad, a larger value also one too near it; one finding per via and pad, at the closest of its layers |
 | Silkscreen to pad | `on silk require pad_clearance >= …` | silkscreen against each pad with copper on that side's outer layer |
 | Silkscreen to silkscreen | `on silk require spacing >= …` | the silkscreen of two parts, or of a part and a board drawing or string; two board drawings or strings are not checked against each other |
 | Mask sliver and expansion | `on mask require sliver >= … and expansion <= …` | the mask strip between two openings on one side (openings that touch leave none); the manual mask expansion of vias and tracks |
 | Paste expansion | `on paste require expansion >= … and expansion <= …` | the manual paste expansion of tracks |
-| Board outline clearance | `on edge require clearance >= …` | each pad, free pad, track, copper arc, via and part copper drawing against the board outline, at its closest point; copper of no net included (#2515), and board drawings and strings on copper with it. A solid zone (a Fill, a Solid Region or a teardrop) and a pour's fill are measured too (#4257), one finding per zone; a pour is cut at the outline but not pulled back from it, so one drawn up to the outline is a finding |
+| Board outline clearance | `on edge require clearance >= …` | each pad, free pad, track, copper arc, via and part copper drawing against the board outline, at its closest point; copper of no net included (#2515), and board drawings and strings on copper with it. A solid zone (a Fill, a Solid Region or a teardrop) and a pour's fill are measured too (#4257), one finding per zone. A pour fills kept this clearance from the outline and the through cutouts (#4299), on the canvas, in the check and in the board outputs, so a pour drawn up to the outline is no finding. A pour with its own Edge Clearance (#4380) fills and is held to that value instead, smaller or larger than the rule and with no edge rule on the board too; a finding of it names no rule. Tracks, pads and other copper keep the rule |
 | Courtyard overlap | `on courtyard require spacing >= 0mm` | the courtyards of two parts on one side; checked on every board, at a gap of 0 when no rule sets one (only courtyards that share area, not ones that touch), naming both parts and how far they overlap (#4116) |
 | Keepout | always | the board sketch's keepouts, against tracks, vias, pads and part bodies; copper drawings and strings, a board's or a footprint's own (#2883, #2912), are not tested yet |
 | Unrouted net | always | the links the ratsnest still shows |
 | Short circuit | always | copper of two nets that touches; copper of no net counts as another net |
 
 What each measurement leaves out for now: a part's silkscreen is the strokes
-of its drawings, and a part's own texts are not measured; a board string is
-the box its glyphs fill. A mask opening is a pad's copper (a pad has no
-expansion of its own), a via not tented on that side grown by its manual
-expansion, or a track with a manual mask expansion. A courtyard is the turned
+of its drawings, and a part's own texts are not measured; a board string in
+the stroke font is the box its glyphs fill, while a TrueType or inverted
+string is its printed ink, the filled outlines or the box with the text cut
+out (#4383). A filled drawing, a part's or the board's, is
+measured by its area too, the one the Gerber fills (`pcb_geom::solid_area`,
+#4326): a silkscreen block over a pad is silkscreen on the pad though its
+outline is clear. A mask opening is a pad's copper grown by its resolved
+expansion (#3228), a via not tented on that side grown by its manual
+expansion, a track with a manual mask expansion, or a filled drawing on a
+solder mask layer, over its area (#4326). A pad is measured on each
+side at its size on that side's copper (#4308), as the mask image and the 3D
+view draw it, its opening and its copper alike; its opening only on the
+sides the mask image opens it (#4335: the mask layers it lists, or its
+type's default), so a paste-only pad has none. A courtyard is the turned
 box of the part's courtyard drawings; a part without any is not checked. The
 board outline is the saved outline; cutouts inside the board are not edges
 yet, and copper wholly outside the outline is not reported.
@@ -156,7 +167,32 @@ pad, free pad or via whose per-layer copper does not convert, and, when a
 hole rule is set, a via or pad whose drill or slot does not convert, is
 listed among the items not checked (`DRC: <item> could not be checked:
 <why>`), and the panel counts it as an item that could not be checked.
-Each keeps the run from being clean.
+A pad whose solder mask opening the mask and silkscreen checks cannot build
+is listed the same way (#4335). A mask or paste opening the fabrication
+outputs refuse (#4328) is named as that opening (`DRC: the paste opening of
+pad 3 of R1 on the top (<fault>) cannot be built, and the fabrication outputs
+refuse it`), once, and counted as an item not checked. Each keeps the run
+from being clean.
+
+Unknown layer names (#4341). An item on a layer name this build does not
+know (a board edited by hand or written by another tool, `Inner01Copper`
+or `Top Copper`) is not checked on that layer. Each such item is listed
+among the items not checked (`DrcReport::unknown_layers`, counted by the
+panel): a track, arc or copper zone on such a name; a keepout on one (never
+checked as a keepout); a board drawing, string or footprint drawing on one
+(left out of the copper checks); a blind or micro via (its span is read
+from known names only) or a non-plated hole's pad naming one; and a
+surface pad with such a name and no known copper name. A surface pad with
+no known copper name, and a netted non-plated one, may still have been
+checked on its footprint's side. A through via or plated through pad
+reaches every copper layer whatever its list holds, and a surface pad with
+a known copper name is checked there, so an unknown extra name on them is
+not listed; the fabrication outputs decide the same way (#4216). The notes
+are one per name with its items counted by kind (`DRC: 12 tracks, one via
+on layer "Inner01Copper" were not checked on that layer, a name this build
+does not know`), in Messages and as `check_drc` gaps coded
+`drc-note-unknown-layer`, so one misnamed layer gives one note. A known
+layer with no copper (a mechanical layer) and an empty name stay quiet.
 
 Copper of no net (#2515): pads, free pads, tracks, copper arcs and vias of
 net 0, and drawings and strings on copper (#2883), listed by
@@ -216,6 +252,27 @@ the same test. A part whose body cannot be measured is an item not checked
 here and counts as off the board there. A board without an outline is not
 checked; one whose outline has a point that does not convert lists every
 part as an item not checked by this rule (#4099).
+
+**Matched length** (`builtin::matched_length`), **Matched length skew**
+(`builtin::matched_length_skew`) and **Matched length unrouted**
+(`builtin::matched_length_unrouted`, #4365) are built-in kinds with no rule
+text: the first two error by default, unrouted a warning (like an
+unconnected link, so a part-routed board does not fail twice for the same
+fact), their severity set like any built-in's, and waivable like any
+finding. They read the board's length-matching groups through the report
+the Length Matching tab reads, so a member's length is the tab's
+(`pcb_geom::net_matched_length_mm`: routed length plus via barrels). A
+member over or short of its group's band is one matched length finding,
+naming the member and the group with the length, its Δ from the target and
+the band; a member with no routed length, or a net the board does not
+have, is one matched length unrouted finding. A group
+that sets a skew and whose longest and shortest routed member are further
+apart than it is one matched length skew finding, naming the group, the
+two members, the spread and the skew; a spread equal to the skew passes
+(whole nm). A finding is keyed by its group and member, and its waiver
+lapses when the length, the target or the skew changes. A board without
+groups gets the report it got before. The groups:
+[PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md#design-rule-check).
 
 **Pour clearance** (#3616) is always checked and needs no rule text: a
 pour's fill against every other net's copper on its layer (tracks, arcs,
@@ -481,7 +538,7 @@ step each and answer with data; refusals say why.
 | Command | Answer |
 |---|---|
 | `rules_list [kind] [enabled]` | `stored_in` (`project` or `machine`), `board`, `syntax_errors`, `sets` (as `rules_set_create` answers each), `rules`: each with `id`, `name`, `enabled`, `applied`, `kind`, `domain` (the grid domain it shows on: `clearance`, `physical`, `high_speed`, `manufacturing`, `smt`, `mask`, `plane`, `testpoint`, `placement`), `scope`, `layer`, `pair`, `limits` (by column id: `min_clearance`, `min_width`, `max_width`, `min_diameter`, `min_drill`, `min_pad_gap`, `min_hole`, `max_hole`, `min_annular`, `min_hole_spacing`, `min_edge_clearance`, `min_silk_pad`, `min_silk_spacing`, `min_sliver`, `min_mask_expansion`, `max_mask_expansion`, `min_paste_expansion`, `max_paste_expansion`, `min_courtyard_spacing`, `max_height`, `min_body_clearance`), `severity` (the word written), `effective_severity` (what a finding gets: a severity entry's, or `off`), `message`, `text_only`, `problems` (with line and column) and `text` |
-| `rules_get id` | one rule as above, plus `flags`, `scope_objects` and `result` (`violations`, `measured_mm`, `required_mm`, `margin_mm`, `stale`) when the board is open |
+| `rules_get id` | one rule as above, plus `flags`, `scope_objects` (the count of what the check measures under it: for a clearance rule with no object pair its solid zones, copper drawings and copper of no net too, #4325; never a pour, held to its own clearance) and `result` (`violations`, `measured_mm`, `required_mm`, `margin_mm`, `stale`) when the board is open |
 | `rules_add kind values [scope] [layer] [pair] [severity] [name]` | `id`, `name`; `kind` is a target (`clearance`, `track`, `via`, `hole`, `edge`, `silk`, `mask`, `paste`, `courtyard`, `component`); `values` is `min_width=0.1mm, max_width=12mil` or one bare length for the kind's first limit |
 | `rules_set id field [value]` | `rule`; `field` is `name`, `scope`, `layer`, `pair`, `severity`, `message`, `enabled` or a limit; no `value` clears it |
 | `rules_remove id` | `removed` |
@@ -493,7 +550,8 @@ step each and answer with data; refusals say why.
 | `rules_matrix_set class_a class_b [object_pair] [layer] [value]` | `change` (`added`, `changed`, `removed`, `unchanged`), `rule` and `cell`; no `value` clears the cell |
 | `rules_set_create name values [severity]` | `set`: `name`, `limits`, `severity`, `uses` (each `scope` and `rules`) |
 | `rules_set_edit set values [severity]` | `set`; every rule the set wrote follows; no `severity` keeps the set's |
-| `rules_set_apply set scope` | `set` and the `rules` written for `scope` |
+| `rules_set_apply set scope` | `set`, the `rules` written for `scope` and `notes`: on a class pair, one line per limit but the clearance, which a pair use does not apply (#4310, #4329) |
+| `rules_set_unapply set scope` | `set`; the use on `scope` and the rules it wrote are removed, the set and its other uses kept; a scope the set is not applied to is refused (#4329) |
 | `rules_preset_diff preset` | `preset`, `label`, `mode` (`merge` or `replace`), the counts `added`, `changed`, `removed`, `changes` (each `rule`, `change`, `from`, `to`), `other` (severity and rule-set lines) and `fab` (`manufacturer`, `process`, `source`, `published`, or null) |
 | `rules_preset_apply preset` | as `rules_preset_diff`, applied |
 
@@ -545,7 +603,35 @@ A constraint set holds limits written once (`min_clearance=0.8mm,
 min_width=0.3mm`) and a severity. It is stored beside the rule text in
 `rules.drc.sets` and is not a rule itself. It takes clearance, track, via,
 hole and edge limits only; a board-wide limit (silkscreen, mask, paste,
-courtyard) has no scope to apply to and is refused. Apply writes, for one scope (a
+courtyard or component) has no scope to apply to and is refused. A limit
+key in a stored set that no limit of this version knows (a hand-edited
+file, or one from a newer version, such as `creepage_min`), or a known
+board-wide key in a set
+written by hand (such as `min_silk_pad`, or a component limit such as
+`max_height`), writes no rule and is never checked: when the set is applied
+somewhere, each run says so in one not-checked note naming the set and the
+key (#4303; a board-wide key's note says it only applies board-wide, not in
+a rule set, #4305). A set used between two classes applies its clearance
+only there; each other scoped limit it holds is one such note per pair use,
+naming the set, the limit and the classes (#4310); applying the set there
+says the same lines at once (`rules_set_apply`'s `notes`, and Messages from
+the set card, #4329). One use is removed again with `rules_set_unapply` or
+the cross beside its scope on the set card: the rules that use wrote go,
+the set and its other uses stay, as one undo step, the exact inverse of
+applying it when the rule text ends in a newline; otherwise the newline
+applying added stays (#4329). So the check is not taken
+as complete: Validate fails, Run DRC's summary is a warning, and the DRC
+panel shows "N rule notes need a look; see Messages" in place of "No
+violations." (as it does for any incomplete rule note: an applied rule's
+warning that something is not checked, such as a limit of 0, a class a
+rule names that does not exist, a 3D model not read, an unrecognised
+severity entry; a written rule not applied and a rule text not parsed
+keep their own notices, and no longer "No violations." beside them); the
+status bar's DRC popover and the Health Check tab's Design rules card
+are not shown clean either. A clearance taken from the default keeps
+its own notice and "No violations.", though Validate counts it. A set
+applied nowhere says nothing. The file keeps the key as read until the set
+is given new limits. Apply writes, for one scope (a
 class, a net, a pattern or a class pair), one ordinary rule per kind the set
 limits, named `<set>_<scope>_<kind>`; applying it again to the same scope
 writes those rules anew. Giving the set new limits rewrites every rule it
@@ -553,7 +639,9 @@ wrote, everywhere it is applied: a kind it no longer limits loses its rule,
 a kind it now limits gains one; each rule keeps its name, on/off, layer and
 objects. Each create, apply and change is one undo step that holds the set
 and its rules together. A rule a set wrote can still be edited in the
-grid; the set's next change writes over it. A severity entry for a rule
+grid; the set's next change writes over it. Renamed, it stays the set's:
+the rename updates the set's record of it in the same undo step, so
+removing that use removes the renamed rule too (#4329). A severity entry for a rule
 whose `then` word the set changes is dropped in the same step, so the set's
 severity governs it. A rule a set wrote that was edited in the text into one
 the grid cannot show (a scoped rule) is not written over: the set's change

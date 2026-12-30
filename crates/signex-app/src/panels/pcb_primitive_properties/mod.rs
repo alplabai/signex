@@ -68,7 +68,7 @@ pub use facts::{
     ArcFacts, AreaLayerChoice, DimensionFacts, DimensionStyleFacts, Editability, GraphicFacts,
     LayerChoice, LayerSizeRow, MaskSideFacts, NetChoice, NetInfo, PadFacts, PadMaskFacts,
     PcbPrimitiveFacts, PrimitiveCommon, PrimitiveField, PrimitiveFlag, PrimitiveTarget,
-    ShapeChoice, TextFacts, TrackFacts, ViaFacts, ZoneFacts, ZoneKind, shared,
+    ShapeChoice, TextFaceFacts, TextFacts, TrackFacts, ViaFacts, ZoneFacts, ZoneKind, shared,
 };
 pub use frame_text::FrameTextBox;
 pub use linked::{EndChoice, end_choices};
@@ -78,6 +78,8 @@ pub use zone::PourMsg;
 #[cfg(test)]
 pub(crate) use zone::copper_updating;
 pub(crate) use zone::unfilled_reason;
+
+pub(crate) use crate::app::core::typed_mm::parse_number;
 
 use super::{PanelContext, PanelMsg, form_look};
 use crate::styles::{PillTone, Spacing, TypeScale, pill_colors, tokens::resolve};
@@ -155,6 +157,11 @@ pub enum PcbPrimitiveMsg {
     EndCapPicked {
         target: PrimitiveTarget,
         cap: EndCap,
+    },
+    /// A drawing's Filled box was ticked or cleared (#4324): one undo step.
+    GraphicFilledToggled {
+        target: PrimitiveTarget,
+        on: bool,
     },
     /// A pour's Thermal Relief switch was turned on or off (#2580).
     ThermalReliefToggled {
@@ -586,24 +593,6 @@ fn callout<'a>(
 /// zeros.
 pub fn format_number(value: f64) -> String {
     signex_widgets::length_format::trim_fixed(value, 4)
-}
-
-/// A typed length in mm or angle in degrees: a number, optionally followed
-/// by its unit.
-pub fn parse_number(text: &str) -> Option<f64> {
-    parse_typed_number(text).filter(|v| v.is_finite())
-}
-
-/// `text` read as [`parse_number`] reads it, a NaN or an infinity kept, so
-/// a caller can refuse it as not finite rather than as not a number.
-pub fn parse_typed_number(text: &str) -> Option<f64> {
-    let trimmed = text.trim();
-    let bare = trimmed
-        .strip_suffix("mm")
-        .or_else(|| trimmed.strip_suffix('°'))
-        .unwrap_or(trimmed)
-        .trim();
-    bare.parse::<f64>().ok()
 }
 
 #[cfg(test)]

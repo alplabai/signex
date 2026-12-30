@@ -303,5 +303,6 @@ fn app_rule_state(
     crate::app::state::rules_history::RuleState {
         rules: data.rules.clone(),
         router_tool_diameter: data.router_tool_diameter(),
+        router_tool_unread: None,
     }
 }

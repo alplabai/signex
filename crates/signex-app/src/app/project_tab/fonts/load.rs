@@ -27,7 +27,6 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
-use sha2::{Digest, Sha256};
 use signex_i18n::{Translatable, ids};
 use signex_types::font::BUNDLED_DEFAULT_FAMILY;
 use signex_types::project::{
@@ -35,6 +34,7 @@ use signex_types::project::{
     ProjectFontFamily, is_project_font_asset_path,
 };
 
+use crate::app::core::board_faces::{ListedRead, Listing};
 use crate::app::state::untrusted_file::read_regular_file;
 use crate::fonts::catalog::FontCatalog;
 use crate::fonts::project_fonts::{LoadedContent, LoadedFace};
@@ -101,6 +101,16 @@ pub struct ProjectFontRead {
     /// Per accepted or kept path, the family names the file contains: only
     /// these can be registered for it.
     pub names: HashMap<String, Vec<String>>,
+    /// The faces board strings can be drawn in (#4383), per file read now:
+    /// every file named by its hash, a file the fonts tab refuses for a
+    /// reserved or held name too, since a board string draws from the
+    /// project's own file (maintainer decision of 2026-12-28).
+    pub(crate) board_faces: Vec<(String, Vec<pcb_geom::ProjectFace>)>,
+    /// Files read now that give board strings no face (not named by their
+    /// hash, or no font this build draws from): left out of the project's
+    /// board listing, so it never borrows the faces another project's file
+    /// under the same name gave.
+    pub(crate) board_faceless: Vec<String>,
 }
 
 impl ProjectFontRead {
@@ -126,12 +136,21 @@ pub(super) struct ReadPlan<'a> {
     /// from different content than the file named by the second (`None`: a
     /// file not loaded yet).
     pub held_elsewhere: &'a dyn Fn(&str, Option<&str>) -> bool,
+    /// Whether this project's own read already found the file under a path
+    /// good for its board strings (#4383). A loaded path it did not is read
+    /// again, so a file under another project's hash name is checked for
+    /// this project too.
+    pub board_verified: &'a dyn Fn(&str) -> bool,
     pub max_files: usize,
     pub max_total_bytes: u64,
 }
 
 fn never_held(_: &str, _: Option<&str>) -> bool {
     false
+}
+
+fn all_verified(_: &str) -> bool {
+    true
 }
 
 impl<'a> ReadPlan<'a> {
@@ -145,10 +164,39 @@ impl<'a> ReadPlan<'a> {
             rejected,
             loaded,
             held_elsewhere: &never_held,
+            board_verified: &all_verified,
             max_files: MAX_PROJECT_FONT_FILES,
             max_total_bytes: MAX_PROJECT_FONT_TOTAL_BYTES,
         }
     }
+}
+
+/// Per listed font file this read did not find gone, the families
+/// (trimmed, lower case) the project lists it under and how this read saw
+/// it: what the board faces need to tell which files board strings may
+/// draw from (#4383).
+pub(super) fn board_listing(fonts: &[ProjectFontFamily], read: &ProjectFontRead) -> Listing {
+    (listed_paths(fonts).into_iter())
+        .filter(|path| !read.missing.contains(path))
+        .map(|path| {
+            let listed = (families_listing(fonts, &path).into_iter())
+                .map(pcb_geom::listed_family)
+                .collect();
+            // A file read in this pass is judged by that read, even when the
+            // fonts tab also keeps it (a loaded file read again for this
+            // project), so it is verified once and then trusted.
+            let seen = if read.board_faces.iter().any(|(file, _)| *file == path) {
+                ListedRead::Verified
+            } else if read.board_faceless.contains(&path) {
+                ListedRead::Faceless
+            } else if read.kept.contains(&path) {
+                ListedRead::Kept
+            } else {
+                ListedRead::Unread
+            };
+            (path, (listed, seen))
+        })
+        .collect()
 }
 
 /// Every file the list names, each once, in list order.
@@ -209,17 +257,13 @@ fn judge(
 
 /// Whether the file name of `path` is the SHA-256 of `bytes`.
 fn is_named_by_hash(path: &str, bytes: &[u8]) -> bool {
-    let stem = path
-        .rsplit('/')
-        .next()
-        .and_then(|name| name.rsplit_once('.'))
-        .map(|(stem, _)| stem);
-    stem.is_some_and(|stem| stem.eq_ignore_ascii_case(&format!("{:x}", Sha256::digest(bytes))))
+    signex_types::project::is_named_by_content_hash(path, bytes)
 }
 
 /// Read the listed files under `project_dir`. Blocking. A path that is not a
 /// font file of `assets/fonts/` is never opened. A file already in the font
-/// system is only checked to still be there, and counts toward the caps. A
+/// system, and already found good for this project's board strings, is only
+/// checked to still be there, and counts toward the caps. A
 /// new file is accepted only when [`judge`] passes and it is named by its
 /// hash, and only while the file and byte caps hold; the first file past a
 /// cap is named once and reading new files stops.
@@ -240,6 +284,7 @@ pub(super) fn read_font_files(
             read.refused.push(path);
         } else if let Some(content) = (plan.loaded)(&path)
             .filter(|content| !lacks_listed_face(&families_listing(plan.fonts, &path), content))
+            .filter(|_| (plan.board_verified)(&path))
         {
             if !std::fs::metadata(&target).is_ok_and(|meta| meta.is_file()) {
                 read.missing.push(path);
@@ -316,6 +361,14 @@ pub(super) fn read_font_files(
             count += 1;
             total = total.saturating_add(bytes.len() as u64);
             let faces = registered_families(&bytes);
+            // Board strings read the whole file, each face at its index,
+            // whatever the fonts tab decides for it below (#4383).
+            let board = pcb_geom::project_faces(&path, Arc::new(bytes.clone()));
+            if board.is_empty() {
+                read.board_faceless.push(path.clone());
+            } else {
+                read.board_faces.push((path.clone(), board));
+            }
             let names: Vec<Vec<String>> = faces.iter().map(|(_, names)| names.clone()).collect();
             let listed = families_listing(plan.fonts, &path);
             // A collection some project loaded for other families: the
@@ -455,6 +508,7 @@ pub(super) fn family_file_missing(family: &ProjectFontFamily, missing: &[String]
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
     use signex_i18n::RenderTranslatable;
     use signex_types::project::{FontEmbedding, ProjectFontFile};
 
@@ -753,6 +807,38 @@ mod tests {
         assert!(!family_file_missing(&fonts[0], &[]));
     }
 
+    /// Review #4383 round 3, T2: the board listing says how this read saw
+    /// each file, so the board faces draw only from files the project's
+    /// own read found good (a tampered hash-named file is faceless; a file
+    /// not read now is unread).
+    #[test]
+    fn the_board_listing_says_how_each_file_was_read() {
+        let (a, b, c) = (
+            "assets/fonts/a.ttf".to_string(),
+            "assets/fonts/b.ttf".to_string(),
+            "assets/fonts/c.ttf".to_string(),
+        );
+        let d = "assets/fonts/d.ttf".to_string();
+        let fonts = [family("All", &[a.clone(), b.clone(), c.clone(), d.clone()])];
+        // d: read in this pass and kept by the fonts tab too.
+        let read = ProjectFontRead {
+            kept: vec![a.clone(), d.clone()],
+            board_faceless: vec![b.clone()],
+            board_faces: vec![(d.clone(), Vec::new())],
+            ..Default::default()
+        };
+        let listing = board_listing(&fonts, &read);
+        let seen = |path: &String| listing.get(path).map(|(_, read)| *read);
+        assert_eq!(seen(&a), Some(ListedRead::Kept));
+        assert_eq!(seen(&b), Some(ListedRead::Faceless));
+        assert_eq!(seen(&c), Some(ListedRead::Unread));
+        assert_eq!(
+            seen(&d),
+            Some(ListedRead::Verified),
+            "this pass's read first"
+        );
+    }
+
     /// A project may list a family name its file does not contain (to take
     /// another project's or a machine's name); only names the font holds
     /// are registered, and the extra one is warned about.
@@ -835,5 +921,67 @@ mod tests {
         let read = read_font_files(dir.path(), &plan, &nothing_reserved);
         assert!(read.files.is_empty());
         assert_eq!(read.refused, paths);
+    }
+
+    /// Review #4383 round 4, U1, in the order it happens: project A loads
+    /// the file first; project B lists the same hash name with other bytes.
+    /// B's own file is read and checked (not trusted as loaded), so B's
+    /// board strings draw in the stroke font while A's keep their face; a
+    /// genuine copy in a third project still draws.
+    #[test]
+    fn a_loaded_name_is_checked_again_for_a_project_that_never_read_it() {
+        use crate::app::core::board_faces::BoardFaces;
+        let mut faces = BoardFaces::default();
+        let read_into = |faces: &mut BoardFaces, dir: &Path, bytes: &[u8], loaded: bool| {
+            std::fs::create_dir_all(dir.join("assets/fonts")).expect("fonts folder");
+            let path = hashed(ROBOTO);
+            std::fs::write(dir.join(&path), bytes).expect("a font");
+            let fonts = [family("Roboto", std::slice::from_ref(&path))];
+            let content = move |_: &str| {
+                loaded.then(|| LoadedContent {
+                    bytes: ROBOTO.len() as u64,
+                    families: vec!["Roboto".into()],
+                    faces: Vec::new(),
+                })
+            };
+            let verified = faces.verified_files(dir);
+            let verified_here = |path: &str| verified.contains(path);
+            let none = HashSet::new();
+            let plan = ReadPlan {
+                board_verified: &verified_here,
+                ..ReadPlan::new(&fonts, &none, &content)
+            };
+            let read = read_font_files(dir, &plan, &nothing_reserved);
+            faces.keep_read(dir, &read.board_faces, board_listing(&fonts, &read));
+        };
+        let root = tempfile::tempdir().expect("a folder");
+        let (a, b, c) = (
+            root.path().join("a"),
+            root.path().join("b"),
+            root.path().join("c"),
+        );
+        read_into(&mut faces, &a, ROBOTO, false);
+        read_into(&mut faces, &b, &variant(1), true);
+        read_into(&mut faces, &c, ROBOTO, true);
+        let wanted = pcb_geom::FaceWanted {
+            family: "roboto".into(),
+            bold: false,
+            italic: false,
+        };
+        let draws = |dir: &Path| {
+            matches!(
+                faces.lookup(Some(dir), &wanted),
+                pcb_geom::FaceLookup::Ready(_)
+            )
+        };
+        assert!(draws(&a), "the project that loaded it");
+        assert!(!draws(&b), "a tampered file under the loaded name");
+        assert!(draws(&c), "a genuine copy under the loaded name");
+        // The genuine copy read in that pass is verified, though the fonts
+        // tab keeps it, so its next read trusts it instead of reading again.
+        let path = hashed(ROBOTO);
+        assert!(faces.verified_files(&a).contains(&path));
+        assert!(faces.verified_files(&c).contains(&path));
+        assert!(!faces.verified_files(&b).contains(&path));
     }
 }

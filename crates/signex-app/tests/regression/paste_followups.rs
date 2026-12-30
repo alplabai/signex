@@ -136,7 +136,7 @@ fn paste_array_checks_the_item_cap_against_the_copy_it_places() {
 #[test]
 fn a_keep_mode_array_does_not_read_the_projects_numbers() {
     let mut app = app_with_sheet(populated_sheet());
-    app.ui_state.paste_designators = PasteDesignators::Keep;
+    app.document_state.settings.paste_designators = PasteDesignators::Keep;
     select(&mut app, &[("R1", 1)], false);
     let _ = app.update(Message::Edit(EditMsg::Copy));
     let task = app.update(Message::Edit(EditMsg::PasteArrayRequested));
@@ -155,7 +155,7 @@ fn seeded_message(task: iced::Task<Message>) -> Option<Message> {
 #[test]
 fn choosing_next_free_in_the_dialog_reads_the_numbers_and_ok_waits_for_them() {
     let mut app = app_with_sheet(populated_sheet());
-    app.ui_state.paste_designators = PasteDesignators::Keep;
+    app.document_state.settings.paste_designators = PasteDesignators::Keep;
     select(&mut app, &[("R1", 1)], false);
     let _ = app.update(Message::Edit(EditMsg::Copy));
     crate::paste_stamp_array::open_array(&mut app);
@@ -183,7 +183,7 @@ fn choosing_next_free_in_the_dialog_reads_the_numbers_and_ok_waits_for_them() {
 #[test]
 fn choosing_keep_or_reset_in_the_dialog_reads_nothing() {
     let mut app = app_with_sheet(populated_sheet());
-    app.ui_state.paste_designators = PasteDesignators::Keep;
+    app.document_state.settings.paste_designators = PasteDesignators::Keep;
     select(&mut app, &[("R1", 1)], false);
     let _ = app.update(Message::Edit(EditMsg::Copy));
     crate::paste_stamp_array::open_array(&mut app);
@@ -209,7 +209,7 @@ fn ghost_references(app: &Signex) -> Vec<String> {
 #[test]
 fn the_paste_ghost_shows_the_designators_the_click_will_give() {
     let mut app = app_with_sheet(populated_sheet());
-    app.ui_state.paste_designators = PasteDesignators::NextFree;
+    app.document_state.settings.paste_designators = PasteDesignators::NextFree;
     select(&mut app, &[("R1", 1)], false);
     let _ = app.update(Message::Edit(EditMsg::Copy));
     crate::paste_support::paste(&mut app);
@@ -222,7 +222,7 @@ fn the_paste_ghost_shows_the_designators_the_click_will_give() {
 #[test]
 fn a_stamp_ghost_moves_on_to_the_next_number_after_each_click() {
     let mut app = app_with_sheet(populated_sheet());
-    app.ui_state.paste_designators = PasteDesignators::NextFree;
+    app.document_state.settings.paste_designators = PasteDesignators::NextFree;
     select(&mut app, &[("R1", 1)], false);
     crate::paste_support::send_and_settle(
         &mut app,
@@ -237,7 +237,7 @@ fn a_stamp_ghost_moves_on_to_the_next_number_after_each_click() {
 #[test]
 fn a_reset_paste_ghost_shows_the_unnumbered_designator() {
     let mut app = app_with_sheet(populated_sheet());
-    app.ui_state.paste_designators = PasteDesignators::Reset;
+    app.document_state.settings.paste_designators = PasteDesignators::Reset;
     select(&mut app, &[("R1", 1)], false);
     let _ = app.update(Message::Edit(EditMsg::Copy));
     crate::paste_support::paste(&mut app);
@@ -325,7 +325,7 @@ fn a_copy_that_fails_leaves_the_system_clipboard_alone() {
 #[test]
 fn a_numbers_read_answers_only_the_dialog_that_asked() {
     let mut app = app_with_sheet(populated_sheet());
-    app.ui_state.paste_designators = PasteDesignators::Keep;
+    app.document_state.settings.paste_designators = PasteDesignators::Keep;
     select(&mut app, &[("R1", 1)], false);
     let _ = app.update(Message::Edit(EditMsg::Copy));
     crate::paste_stamp_array::open_array(&mut app);
@@ -358,7 +358,7 @@ fn saving_the_designator_preference_redraws_an_armed_stamp_ghost() {
     use signex_app::preferences::PrefMsg;
     let inner = |msg| Message::Preferences(PreferencesMsg::Inner(msg));
     let mut app = app_with_sheet(populated_sheet());
-    app.ui_state.paste_designators = PasteDesignators::Keep;
+    app.document_state.settings.paste_designators = PasteDesignators::Keep;
     select(&mut app, &[("R1", 1)], false);
     crate::paste_support::send_and_settle(
         &mut app,

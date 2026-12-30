@@ -20,6 +20,9 @@ path = "src/main.rs"
 # The BOM's price and lifecycle ages are read against the run's clock
 # (`SOURCE_DATE_EPOCH` pins it).
 chrono.workspace = true
+# Board strings in the project's fonts get their glyphs as the app's do
+# (#4383): the glyph work and face pick are pcb-geom's.
+pcb-geom = { path = "../pcb-geom" }
 # Validate's DRC: the run's `BodyModels` and the check report
 # (`findings::check_report`) the app's Validate reads.
 signex-drc.workspace = true
@@ -33,9 +36,10 @@ signex-erc-dsl.workspace = true
 signex-i18n.workspace = true
 # The BOM's library columns (`bom_books`), the rows and the 3D models the
 # library port hands back, and the DRC bodies built from those models
-# (`footprint_model::body_models`, #3663). No feature: reading a library
-# file is the port's, filled by signex-io-fs.
-signex-library.workspace = true
+# (`footprint_model::body_models`, #3663). Reading a library file is the
+# port's, filled by signex-io-fs. `local-git` for `writer::is_library_place`,
+# the folder rule's library places (#4315), which reads paths only.
+signex-library = { workspace = true, features = ["local-git"] }
 signex-net.workspace = true
 signex-output.workspace = true
 signex-types.workspace = true

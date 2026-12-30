@@ -503,7 +503,12 @@ fn a_new_placement_starts_with_every_ring() {
         pad.removed_rings = rings(&[INNER_1]);
     }
     let part = crate::pcb::part_place::PartToPlace::new(template, "J", "").expect("a part");
-    let placed = part.footprint_at(id(300), signex_types::pcb::Point::new(5.0, 5.0), "J2");
+    let placed = part.footprint_at(
+        id(300),
+        signex_types::pcb::Point::new(5.0, 5.0),
+        "J2",
+        &Default::default(),
+    );
     assert!(placed.pads.iter().all(|p| p.removed_rings.is_empty()));
 }
 

@@ -2,14 +2,11 @@
 //! numbers the board's parts by position within each prefix, shows the
 //! renames, and Execute runs them as one labelled board step. The plan is
 //! `signex_engine::pcb::designators::plan_reannotate`; the board is read in
-//! memory, so nothing runs on a worker. `command.rs` is the operand form
-//! (#2470).
+//! memory, so nothing runs on a worker. The operand form (#2470) plans in the
+//! core (`state/commands/reannotate.rs`).
 
-mod command;
 pub(crate) mod preview;
 mod update;
-
-pub(crate) use command::reannotate_board;
 
 use std::path::PathBuf;
 

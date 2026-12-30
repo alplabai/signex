@@ -72,12 +72,14 @@ impl Signex {
         save_primitive_tab_explicitly(self, path)
     }
 
-    fn save_primitive_tab_for(
+    /// [`Self::save_primitive_tab_at`] for `cause`, asked by `asked_by`.
+    pub(crate) fn save_primitive_tab_for(
         &mut self,
         path: &std::path::Path,
         cause: SaveCause,
+        asked_by: &Subject,
     ) -> anyhow::Result<Task<Message>> {
-        save_primitive_tab_for(self, path, cause)
+        save_primitive_tab_for(self, path, cause, asked_by)
     }
 
     /// [`Self::save_primitive_tab_at`] for a command client's ask: the save
@@ -392,25 +394,26 @@ fn save_primitive_tab_at(
     app: &mut Signex,
     path: &std::path::Path,
 ) -> anyhow::Result<Task<Message>> {
-    app.save_primitive_tab_for(path, SaveCause::Other)
+    let asked_by = app.command_subject();
+    app.save_primitive_tab_for(path, SaveCause::Other, &asked_by)
 }
 
 fn save_primitive_tab_explicitly(
     app: &mut Signex,
     path: &std::path::Path,
 ) -> anyhow::Result<Task<Message>> {
-    app.save_primitive_tab_for(path, SaveCause::Explicit)
+    let asked_by = app.command_subject();
+    app.save_primitive_tab_for(path, SaveCause::Explicit, &asked_by)
 }
 
 fn save_primitive_tab_for(
     app: &mut Signex,
     path: &std::path::Path,
     cause: SaveCause,
+    asked_by: &Subject,
 ) -> anyhow::Result<Task<Message>> {
-    // Who asks is read once here (#3835); a follow-up carries it on its
-    // queued ask. SS-1 removes the read when it threads the subject into
-    // saves (ADR-0008 D3).
-    let agent_asked = super::super::save_admission::is_agent(&app.command_subject());
+    // A follow-up carries who asked on its queued ask (#3835).
+    let agent_asked = super::super::save_admission::is_agent(asked_by);
     save_primitive_tab_asked(app, path, cause, agent_asked)
 }
 
@@ -705,6 +708,7 @@ fn primitive_save_generation(app: &Signex, path: &std::path::Path) -> Option<u64
 
 fn handle_primitive_saved(app: &mut Signex, done: PrimitiveSaveDone) -> Task<Message> {
     let path = done.path.clone();
+    let left = done.save_as.as_ref().map(|origin| origin.from.clone());
     let written = matches!(done.result, Ok(PrimitiveSaveOutcome::Written(_)));
     let mut tasks = Vec::new();
     app.settle_primitive_save_state(done, PostSaveRefresh::Background(&mut tasks));
@@ -714,7 +718,14 @@ fn handle_primitive_saved(app: &mut Signex, done: PrimitiveSaveDone) -> Task<Mes
         // The container is on disk: its recovery copy is stale (#1185).
         // An edit made while the write ran is copied again by the next
         // tick.
-        tasks.push(app.autosave_after_save(&path));
+        tasks.push(app.autosave_after_landed_save(&path, left.as_deref()));
+    } else if left.is_some() && app.primitive_save_generation(&path).is_some() {
+        // The draft could not go back to its own file, so it goes on here.
+        tasks.push(app.autosave_check_recovery(&path));
+    }
+    // After the look above took its own hold; every ending comes by here.
+    if left.is_some() {
+        app.document_state.save_as_target_settled(&path);
     }
     Task::batch(tasks)
 }

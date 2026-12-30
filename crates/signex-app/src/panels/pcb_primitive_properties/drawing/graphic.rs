@@ -280,6 +280,8 @@ mod tests {
             layers: Vec::new(),
             width: Some(0.15),
             end_cap: Some(signex_types::pcb_end_cap::EndCap::Round),
+            takes_fill: false,
+            filled: Some(false),
             start: (None, None),
             end: (None, None),
             center: (None, None),

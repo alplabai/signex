@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use pcb_geom::{PointNm, RectNm, Shape};
+use pcb_geom::{PointNm, Polygon, RectNm, Shape, shape_meets_area};
 
 use crate::package::Package;
 use crate::{FileFunction, Image, Object, ObjectKind, Polarity, SourceLine};
@@ -24,8 +24,9 @@ pub(super) struct LayerInput<'a> {
     /// there.
     pub reference: Option<&'a Image>,
     pub tolerance: i64,
-    /// The board keep-outs of this copper layer, in the file frame.
-    pub keepouts: &'a [Vec<PointNm>],
+    /// What the board keep-outs of this copper layer keep copper out of, in
+    /// the file frame: a keep-out zone's area with its holes open (#4349).
+    pub keepouts: &'a [Polygon],
     pub pins: &'a PinIndex,
 }
 
@@ -250,7 +251,7 @@ fn extra(input: &LayerInput<'_>, object: &Object) -> Difference {
         input
             .keepouts
             .iter()
-            .any(|ring| shape.overlaps_polygon(ring))
+            .any(|area| shape_meets_area(shape, area))
     });
     extra
 }

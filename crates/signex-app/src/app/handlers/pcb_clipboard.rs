@@ -402,7 +402,7 @@ fn board_cursor(app: &Signex, path: &std::path::Path) -> Option<Point> {
 /// The system-clipboard side of a board copy: emptied, so a sheet fragment
 /// left there cannot be pasted in its place.
 fn board_copy_written() -> Task<Message> {
-    iced::clipboard::write(String::new()).discard()
+    crate::io_ports::copy_text(String::new())
 }
 
 /// What selects the pasted item `id` of `board`. An area or drawing is

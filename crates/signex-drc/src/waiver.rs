@@ -32,16 +32,18 @@ pub fn rule_id(v: &Violation) -> &str {
 pub fn waiver_key(v: &Violation) -> String {
     let mut hasher = Sha256::new();
     hash_identity(&mut hasher, v);
-    if v.items.is_empty() && v.keepout.is_none() {
+    if v.items.is_empty() && v.keepout.is_none() && v.length_group.is_none() {
         hasher.update(format!("\nat:{},{}", v.at.x, v.at.y).as_bytes());
     }
     short_hex(hasher)
 }
 
 /// What names a finding, into `hasher`: its rule, the kind of a written
-/// rule (one rule can set several limits), its items and its keepout. The
-/// waiver key and the check report's finding key both hash it; a stored
-/// key depends on these bytes not moving.
+/// rule (one rule can set several limits), its items, its keepout and, for
+/// a length finding, its group and member (#4365). The waiver key and the
+/// check report's finding key both hash it; a stored key depends on these
+/// bytes not moving, so a finding without a length group hashes what it
+/// hashed before.
 pub(crate) fn hash_identity(hasher: &mut Sha256, v: &Violation) {
     hasher.update(rule_of(v).as_bytes());
     if v.rule.is_some() {
@@ -56,11 +58,21 @@ pub(crate) fn hash_identity(hasher: &mut Sha256, v: &Violation) {
         hasher.update(b"\nkeepout:");
         hasher.update(keepout.to_string().as_bytes());
     }
+    if let Some(subject) = &v.length_group {
+        hasher.update(b"\nlength_group:");
+        hasher.update(subject.group.to_string().as_bytes());
+        if let Some(member) = &subject.member {
+            hasher.update(b"\nmember:");
+            hasher.update(member.as_bytes());
+        }
+    }
 }
 
 /// The geometry of `v`'s items and keepout on `board`: lengths, angles and
 /// ratios in stored nm, nets by name, a footprint by its local shapes and
-/// its placement (never a value that went through sin/cos).
+/// its placement (never a value that went through sin/cos). A length
+/// finding (#4365) has no items: its measured and required nm stand in, so
+/// its waiver lapses when a length, the target or the skew changes.
 pub fn fingerprint(v: &Violation, board: &PcbBoard) -> String {
     let mut text = String::new();
     for item in &v.items {
@@ -69,6 +81,9 @@ pub fn fingerprint(v: &Violation, board: &PcbBoard) -> String {
     }
     if let Some(keepout) = v.keepout {
         canonical(&keepout_geometry(board, keepout), &mut text);
+    }
+    if v.length_group.is_some() {
+        text.push_str(&format!("length:{};{}\n", v.measured_nm, v.required_nm));
     }
     let mut hasher = Sha256::new();
     hasher.update(text.as_bytes());

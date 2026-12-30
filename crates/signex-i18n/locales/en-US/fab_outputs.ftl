@@ -102,6 +102,69 @@ fab-outputs-zones-failed = Nothing was written: the copper of { $count } solid z
 # next zones, $rest.
 fab-outputs-zone-not-held = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point
 fab-outputs-zone-not-held-then = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point; { $rest }
+# Copper items on a layer name this build does not know (#4216); $items is
+# the list of fab-outputs-unknown-layer-item items. The name could be
+# copper, so a set that writes copper is refused.
+fab-outputs-unknown-layers = Nothing was written: { $count } copper item(s) are on a layer name this build does not know, and the files would leave them out: { $items }. Move each to a layer { -brand-name } knows, or correct the layer name in the board file.
+# One item of that list: its kind, its id and the layer name as the board
+# file has it; the -then form is followed by the next items, $rest.
+fab-outputs-unknown-layer-item = { $kind ->
+    [track] track
+    [arc] arc
+    [via] via
+    [pad] pad
+   *[zone] zone
+} { $id } on "{ $layer }"
+fab-outputs-unknown-layer-item-then = { $kind ->
+    [track] track
+    [arc] arc
+    [via] via
+    [pad] pad
+   *[zone] zone
+} { $id } on "{ $layer }"; { $rest }
+# Pads whose copper shape cannot be built (#4288); $pads is the list of
+# drc-note-pad-unbuildable-item items. Only a board made in memory holds
+# one: the board reader refuses such a pad. An opening that cannot be built
+# has its own message (fab-outputs-openings-unbuildable).
+fab-outputs-pads-unbuildable = Nothing was written: the shape of { $count } pad(s) cannot be built, and the files would leave the pad out: { $pads }. Correct each pad's shape, or delete the pad.
+# Mask or paste openings that cannot be built (#4328), on pads whose copper
+# can: $openings is the list of fab-outputs-opening-unbuildable-item items.
+# A board file can hold one: a trapezoid whose expansion shrinks it past
+# what its edge delta allows.
+fab-outputs-openings-unbuildable = Nothing was written: { $count } mask or paste opening(s) cannot be built: { $openings }. Reduce the shrink of each opening's expansion.
+# One such opening: which opening ($kind: paste or solder), its face ($side:
+# top or bottom), its pad's number and footprint designator, and what is
+# wrong ($fault, a sketch warning fault). The -then forms are followed by
+# the next openings, $rest.
+fab-outputs-opening-unbuildable-item = the { $kind ->
+    [paste] paste
+   *[solder] solder mask
+} opening of pad { $number } of { $designator } on the { $side ->
+    [bottom] bottom
+   *[top] top
+} ({ $fault })
+fab-outputs-opening-unbuildable-item-then = the { $kind ->
+    [paste] paste
+   *[solder] solder mask
+} opening of pad { $number } of { $designator } on the { $side ->
+    [bottom] bottom
+   *[top] top
+} ({ $fault }); { $rest }
+# A free pad (#2373) has no footprint: it is named by its id.
+fab-outputs-free-pad-opening-unbuildable-item = the { $kind ->
+    [paste] paste
+   *[solder] solder mask
+} opening of free pad { $pad } on the { $side ->
+    [bottom] bottom
+   *[top] top
+} ({ $fault })
+fab-outputs-free-pad-opening-unbuildable-item-then = the { $kind ->
+    [paste] paste
+   *[solder] solder mask
+} opening of free pad { $pad } on the { $side ->
+    [bottom] bottom
+   *[top] top
+} ({ $fault }); { $rest }
 fab-outputs-write-failed = The files were not written: { $why }
 # The whole-panel checkbox (#2410) in the info banner at the top, shown when
 # the board has a panel.
@@ -171,6 +234,31 @@ fab-outputs-note-pocket-image = The { $side ->
 # (#4244): the files are written as the board is, in the words of the DRC
 # caution.
 fab-outputs-note-stale-stock-land = Footprint { $designator } { drc-note-stale-stock-land-detail }
+# A board string in a TrueType family that drew no glyphs (#4383): it is
+# written in the stroke font. $id is the string's id, $family the font,
+# $cause why (missing, unreadable, complex, loading, lacks), $why the
+# reader's reason when the font could not be read, or the characters it
+# lacks.
+fab-outputs-note-text-stroke-font = Board string { $id } is written in the stroke font: { $cause ->
+    [unreadable] its font { $family } could not be read ({ $why }). Add a file of it this build reads to the project's fonts.
+    [complex] it is too complex to draw in { $family }. Shorten it.
+    [loading] the project's fonts were still being read. Write the outputs again once they are read.
+    [lacks] its font { $family } lacks the characters { $why }. Use a font that has them, or change the text. A character the stroke font lacks too is written as a box.
+   *[missing] its font { $family } is not in the project's fonts. Add it to the project's fonts.
+}
+# An item naming a layer this build does not know (#4216) whose copper is
+# written anyway, or which has none: nothing is written on that name (a
+# drawing or string is then in no file).
+fab-outputs-note-unknown-layer = { $kind ->
+    [track] Track
+    [arc] Arc
+    [via] Via
+    [pad] Pad
+    [zone] Zone
+    [string] String
+    [footprint-drawing] Footprint drawing
+   *[drawing] Drawing
+} { $id } names the layer "{ $layer }", which this build does not know, so nothing is written on it.
 # What the STEP model leaves out (#2489): holes that meet a hole cut
 # before them, and cutouts that cross the board outline (#3320).
 fab-outputs-note-holes = { $count ->

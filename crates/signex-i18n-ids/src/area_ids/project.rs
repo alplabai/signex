@@ -77,6 +77,9 @@ define_ids! {
     PROJECT_PARAMETER_NAME_RESERVED = "project-parameter-name-reserved";
     PROJECT_PARAMETER_NOT_ADDED_RESERVED = "project-parameter-not-added-reserved";
     PROJECT_PARAMETER_RESERVED_ON_OPEN = "project-parameter-reserved-on-open";
+    PROJECT_FAB_OUTPUTS_UNREAD_ON_OPEN = "project-fab-outputs-unread-on-open";
+    PROJECT_ROUTER_TOOL_UNREAD_ON_OPEN = "project-router-tool-unread-on-open";
+    PROJECT_MIN_SLOT_UNREAD_ON_OPEN = "project-min-slot-unread-on-open";
     PROJECT_PARAMETER_RENAME_REFERENCES = "project-parameter-rename-references";
     PROJECT_PARAMETER_SHOWS = "project-parameter-shows";
     PROJECT_PARAMETER_ERROR = "project-parameter-error";
@@ -356,6 +359,12 @@ define_ids! {
     VARIANT_COMMAND_NOT_REPEATED = "variant-command-not-repeated";
     VARIANT_COMMAND_ALTERNATE_NEEDS_MPN = "variant-command-alternate-needs-mpn";
     VARIANT_COMMAND_NO_COPY_NAME = "variant-command-no-copy-name";
+    // #4221: sheets the parts read could not take.
+    VARIANT_SHEETS_UNREAD = "variant-sheets-unread";
+    VARIANT_SHEETS_UNREAD_LISTED = "variant-sheets-unread-listed";
+    VARIANT_SHEET_UNREADABLE = "variant-sheet-unreadable";
+    VARIANT_SHEET_MISSING = "variant-sheet-missing";
+    VARIANT_SHEET_REFUSED = "variant-sheet-refused";
     // A part changed in one variant from the canvas (mockup rows 208, 209).
     VARIANT_EDIT_ALTERNATE_TITLE = "variant-edit-alternate-title";
     VARIANT_EDIT_WHERE = "variant-edit-where";

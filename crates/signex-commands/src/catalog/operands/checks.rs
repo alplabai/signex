@@ -179,7 +179,8 @@ pub const RULES_SET_EDIT: &[Operand] = &[
     required("values", OperandKind::Text),
     optional("severity", OperandKind::Text),
 ];
-/// `rules_set_apply`: a set applied to a scope.
+/// `rules_set_apply`, `rules_set_unapply`: a set applied to, or removed
+/// from, a scope.
 pub const RULES_SET_APPLY: &[Operand] = &[
     required("document", OperandKind::Document),
     required("set", OperandKind::Text),
