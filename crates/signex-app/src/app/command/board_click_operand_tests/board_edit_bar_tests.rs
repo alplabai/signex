@@ -1,7 +1,6 @@
-//! Board edits from their operands (#2326): each is one step that undo takes
-//! back and redo brings again exactly, and a board that is held or read-only
-//! refuses it. A bar is asked after the edit is planned, so the first test
-//! also shows that the refusals are not about the operands.
+//! Board edits with operands they accept, and the board for them (#2326).
+//! The tests that run them, undo, redo and refuse them are the route table in
+//! `agent/tests/edit_routes/boards.rs`.
 
 use super::*;
 
@@ -179,78 +178,4 @@ fn assert_ran(outcome: &CommandOutcome, what: &str) {
         matches!(outcome, CommandOutcome::Ran | CommandOutcome::Answered(_)),
         "{what}: {outcome:?}"
     );
-}
-
-/// `id` on `board` is one step; undo gives back the exact board before it and
-/// redo the exact board after it.
-fn assert_undone_and_redone(id: &str, operands: &[&str], board: PcbBoard) {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let (mut app, path, _) = open(dir.path(), board);
-    let before = live(&app, &path);
-    let (steps, _) = last_step(&app, &path);
-
-    assert_ran(&run(&mut app, &path, id, operands), id);
-    let edited = live(&app, &path);
-    assert_ne!(edited, before, "{id} edited the board");
-    assert_eq!(last_step(&app, &path).0, steps + 1, "{id}: one step");
-
-    assert_ran(&run(&mut app, &path, "undo", &[]), id);
-    assert_eq!(live(&app, &path), before, "{id}: undone");
-    assert_eq!(last_step(&app, &path).0, steps, "{id}: undone");
-
-    assert_ran(&run(&mut app, &path, "redo", &[]), id);
-    assert_eq!(live(&app, &path), edited, "{id}: redone");
-    assert_eq!(last_step(&app, &path).0, steps + 1, "{id}: redone");
-}
-
-/// Every edit is refused naming `expected` on its board once `bar` stands in
-/// its way, with the board and its history as they were.
-fn assert_each_refused(bar: fn(&mut Signex, &Path), read_only: bool, expected: &str) {
-    for edit in edits() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let mut board = edit.board;
-        if read_only {
-            board.unknown.newer_minor_source = Some("snxpcb/9.9".into());
-        }
-        let (mut app, path, _) = open(dir.path(), board);
-        bar(&mut app, &path);
-        let (before, steps) = (live(&app, &path), last_step(&app, &path));
-        let operands: Vec<&str> = edit.operands.iter().map(String::as_str).collect();
-
-        let reason = refused(&mut app, &path, edit.id, &operands);
-
-        assert!(reason.contains(expected), "{}: {reason}", edit.id);
-        assert_eq!(live(&app, &path), before, "{}", edit.id);
-        assert_eq!(last_step(&app, &path), steps, "{}", edit.id);
-    }
-}
-
-#[test]
-fn each_board_edit_is_one_step_undone_and_redone_exactly() {
-    for edit in edits() {
-        let operands: Vec<&str> = edit.operands.iter().map(String::as_str).collect();
-        assert_undone_and_redone(edit.id, &operands, edit.board);
-    }
-}
-
-#[test]
-fn each_click_tool_edit_is_redone_exactly() {
-    for (id, operands, _) in EDITS {
-        assert_undone_and_redone(id, operands, board());
-    }
-}
-
-#[test]
-fn a_read_only_board_refuses_each_board_edit() {
-    assert_each_refused(|_, _| {}, true, "read-only");
-}
-
-#[test]
-fn a_held_board_refuses_each_board_edit() {
-    let held = |app: &mut Signex, path: &Path| {
-        let (host, book) = holder_host();
-        app.install_extensions(host);
-        hold(&book, path);
-    };
-    assert_each_refused(held, false, HELD_REASON);
 }

@@ -3,6 +3,8 @@
 //! exactly, with one line in the edit journal. A held or read-only board
 //! refuses it on both. No edit list takes a board edit, whatever the
 //! command, and the refusal leaves the board and the list's sheet alone.
+//! The edits name their board while a copy of it is in view, so one that
+//! went to the board in view would show there.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -105,19 +107,42 @@ fn board_path(f: &Fixture) -> PathBuf {
     f.dir.path().join("board.snxpcb")
 }
 
-/// The person in front of `board`, the board of the fixture's project.
-fn person_at_the_board(board: PcbBoard) -> Fixture {
+/// The board in front of the person, which no edit names.
+fn path_in_view(f: &Fixture) -> PathBuf {
+    f.dir.path().join("other.snxpcb")
+}
+
+/// `board` open as the board of the fixture's project, with the person in
+/// front of another board that has the same items and can be edited.
+fn person_at_another_board(board: PcbBoard) -> Fixture {
     let mut f = person_at_the_sheet();
     f.app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
-    let path = board_path(&f);
+    let mut in_view = board.clone();
+    in_view.uuid = Uuid::from_u128(2);
+    in_view.unknown.newer_minor_source = None;
+    let (path, other) = (board_path(&f), path_in_view(&f));
     f.app.open_pcb_tab(path, "board".into(), board);
+    f.app.open_pcb_tab(other, "other".into(), in_view);
     f
 }
 
-/// The board as it would be written.
-fn board_written(f: &Fixture) -> Value {
-    let board = f.app.document_state.pcb_board(&board_path(f));
+/// The board at `path` as it would be written.
+fn written_at(f: &Fixture, path: &Path) -> Value {
+    let board = f.app.document_state.pcb_board(path);
     serde_json::to_value(board.expect("the board")).expect("a board serialises")
+}
+
+/// The board the edits name, as it would be written.
+fn board_written(f: &Fixture) -> Value {
+    written_at(f, &board_path(f))
+}
+
+/// The other board is still in view, as `before` and without a step.
+fn assert_view_untouched(f: &Fixture, before: &Value, what: &str) {
+    let path = path_in_view(f);
+    assert_eq!(f.app.active_tab_path().as_ref(), Some(&path), "{what}");
+    assert_eq!(written_at(f, &path), *before, "{what}: the board in view");
+    assert_eq!(history_at(f, &path), (0, false), "{what}: in view");
 }
 
 /// The ids in `value`.
@@ -147,11 +172,16 @@ fn new_ids_aside(value: Value, known: &HashSet<Uuid>) -> Value {
     }
 }
 
-/// How many steps the board can undo, and whether it can redo one.
-fn board_history(f: &Fixture) -> (usize, bool) {
-    let engine = f.app.document_state.board_engine(&board_path(f));
+/// How many steps the board at `path` can undo, and whether it can redo one.
+fn history_at(f: &Fixture, path: &Path) -> (usize, bool) {
+    let engine = f.app.document_state.board_engine(path);
     let engine = engine.expect("the board");
     (engine.undo_len(), engine.can_redo())
+}
+
+/// [`history_at`] of the board the edits name.
+fn board_history(f: &Fixture) -> (usize, bool) {
+    history_at(f, &board_path(f))
 }
 
 /// The operands of `edit`, its board named, as the socket's JSON object.
@@ -193,11 +223,14 @@ fn assert_one_line(f: &Fixture, outcome: &str, what: &str) {
     }
 }
 
-/// The person's `name` (undo or redo) on the board in view.
-fn step_in_the_window(f: &mut Fixture, name: &str, what: &str) {
-    let outcome = in_the_window(f, name);
-    let ran = matches!(outcome, RequestOutcome::Ran { .. });
-    assert!(ran, "{what}: {name}: {outcome:?}");
+/// `name` (undo or redo) of the edited board, which it names.
+fn step_the_board(f: &mut Fixture, name: &str, what: &str) {
+    let document = format!("document={}", f.doc("board.snxpcb"));
+    assert_eq!(
+        by_command_line(f, name, &[document]),
+        Ok(()),
+        "{what}: {name}"
+    );
 }
 
 /// The edit just made is the board's only step: one undo gives back `before`,
@@ -207,11 +240,11 @@ fn assert_one_board_step(f: &mut Fixture, before: &Value, what: &str) {
     assert_ne!(edited, *before, "{what}: nothing changed");
     assert_eq!(board_history(f), (1, false), "{what}");
 
-    step_in_the_window(f, "undo", what);
+    step_the_board(f, "undo", what);
     assert_eq!(board_written(f), *before, "{what}: undone");
     assert_eq!(board_history(f), (0, true), "{what}: undone");
 
-    step_in_the_window(f, "redo", what);
+    step_the_board(f, "redo", what);
     assert_eq!(board_written(f), edited, "{what}: redone");
     assert_eq!(board_history(f), (1, false), "{what}: redone");
 }
@@ -222,11 +255,13 @@ fn assert_the_boards_agree(edits: &[Edit]) {
         let mut first: Option<Value> = None;
         for route in BOARD_ROUTES {
             let what = format!("{} by {route:?}", edit.id);
-            let mut f = person_at_the_board(edit.board.clone());
+            let mut f = person_at_another_board(edit.board.clone());
             let before = board_written(&f);
+            let in_view = written_at(&f, &path_in_view(&f));
 
             assert_eq!(ask_board(&mut f, route, edit), Ok(()), "{what}");
 
+            assert_view_untouched(&f, &in_view, &what);
             assert_one_line(&f, "ran", &what);
             if route == Route::Socket {
                 assert_allowed_as_the_agent(&f, edit.id, &what);
@@ -234,6 +269,7 @@ fn assert_the_boards_agree(edits: &[Edit]) {
             let made = new_ids_aside(board_written(&f), &ids_in(&before));
             assert_eq!(*first.get_or_insert_with(|| made.clone()), made, "{what}");
             assert_one_board_step(&mut f, &before, &what);
+            assert_view_untouched(&f, &in_view, &what);
         }
     }
 }
@@ -253,17 +289,19 @@ fn every_other_board_edit_is_the_same_step_on_the_socket_and_the_command_line() 
     assert_the_boards_agree(&every_edit());
 }
 
-/// `edit` by `route` is refused naming `expected`; the board, its history and
-/// the sheet stay as they were, and the journal has one refused line.
+/// `edit` by `route` is refused naming `expected`; both boards, their history
+/// and the sheet stay as they were, and the journal has one refused line.
 fn assert_board_refused(f: &mut Fixture, route: Route, edit: &Edit, expected: &str) {
     let what = format!("{} by {route:?}", edit.id);
     let (board, sheet) = (board_written(f), written(f));
+    let in_view = written_at(f, &path_in_view(f));
 
     let reason = ask_board(f, route, edit).expect_err(&what);
 
     assert!(reason.contains(expected), "{what}: {reason}");
     assert_eq!(board_written(f), board, "{what}");
     assert_eq!(board_history(f), (0, false), "{what}");
+    assert_view_untouched(f, &in_view, &what);
     assert_eq!(written(f), sheet, "{what}: the sheet");
     assert_eq!(history(f), (false, false), "{what}: the sheet");
     assert_one_line(f, "refused", &what);
@@ -275,7 +313,7 @@ fn a_read_only_board_refuses_every_edit_on_the_socket_and_the_command_line() {
         for route in BOARD_ROUTES {
             let mut newer = edit.board.clone();
             newer.unknown.newer_minor_source = Some("snxpcb/9.9".into());
-            let mut f = person_at_the_board(newer);
+            let mut f = person_at_another_board(newer);
             assert_board_refused(&mut f, route, &edit, "read-only");
         }
     }
@@ -291,7 +329,7 @@ fn hold_board(f: &mut Fixture, path: &Path) {
 fn a_held_board_refuses_every_edit_on_the_socket_and_the_command_line() {
     for edit in board_edits() {
         for route in BOARD_ROUTES {
-            let mut f = person_at_the_board(edit.board.clone());
+            let mut f = person_at_another_board(edit.board.clone());
             let path = board_path(&f);
             hold_board(&mut f, &path);
             assert_board_refused(&mut f, route, &edit, HELD_REASON);
@@ -302,7 +340,7 @@ fn a_held_board_refuses_every_edit_on_the_socket_and_the_command_line() {
 #[test]
 fn an_edit_list_refuses_every_board_edit() {
     for edit in board_edits() {
-        let mut f = person_at_the_board(edit.board.clone());
+        let mut f = person_at_another_board(edit.board.clone());
         let expected = "which no sheet's undo step covers";
         assert_board_refused(&mut f, Route::EditList, &edit, expected);
     }
