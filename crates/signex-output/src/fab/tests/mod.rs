@@ -15,6 +15,7 @@ mod footprint_copper;
 mod footprint_pockets;
 mod gerber_settings;
 mod ipc2581;
+mod keepout_clearance;
 mod layer_sizes;
 mod mask_cover;
 mod odb;

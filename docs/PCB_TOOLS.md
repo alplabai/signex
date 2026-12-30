@@ -826,7 +826,11 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
 - less every solid copper zone (Fill, Solid Region) of another net on the
   layer, grown by the clearance;
 - less every keepout zone on the layer and every board-sketch keepout that
-  forbids copper or pours on it, with no clearance;
+  forbids copper or pours on it, grown by the clearance (#4419, Caner's
+  decision of 2026-12-30: pours keep their clearance from keepouts; a hole
+  in a keepout is filled, the same clearance short of its edge). A
+  board-sketch keepout that forbids neither copper nor pours keeps nothing
+  out;
 - less the fills of the other nets' pours on the layer that filled before it,
   grown by its clearance (pour-to-pour clearance);
 - less every pocket (a cutout that is not through the board, the board
