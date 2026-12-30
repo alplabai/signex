@@ -28,6 +28,15 @@ pub(crate) use sheets::SheetReads;
 pub(crate) const READING_QUERIES: &[(&str, ReadingQuery)] =
     &[("list_diff_pairs", diff_pairs::LIST_DIFF_PAIRS)];
 
+/// One step of a reading query, over its project and what has landed so far.
+type ReadStep<T> = fn(
+    &DocumentState,
+    &CallContext<()>,
+    &OperandValues,
+    &LoadedProject,
+    &SheetReads,
+) -> Result<T, QueryRefusal>;
+
 /// A query that may need files which are not open.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ReadingQuery {
@@ -37,22 +46,10 @@ pub(crate) struct ReadingQuery {
     /// What is still to be read; empty when nothing is. Reads nothing. The
     /// project is the one `project` named: its path may have changed since,
     /// so the operands are not asked for it again.
-    pub(crate) wants: fn(
-        &DocumentState,
-        &CallContext<()>,
-        &OperandValues,
-        &LoadedProject,
-        &SheetReads,
-    ) -> Result<Vec<Wanted>, QueryRefusal>,
+    pub(crate) wants: ReadStep<Vec<Wanted>>,
     /// The completion half: the answer from memory and the landed reads, as
     /// an owned job a worker runs.
-    pub(crate) answer: fn(
-        &DocumentState,
-        &CallContext<()>,
-        &OperandValues,
-        &LoadedProject,
-        &SheetReads,
-    ) -> Result<AnswerJob, QueryRefusal>,
+    pub(crate) answer: ReadStep<AnswerJob>,
 }
 
 /// The work of an answer, with everything it needs.

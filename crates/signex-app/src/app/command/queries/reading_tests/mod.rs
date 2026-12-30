@@ -3,7 +3,7 @@
 //! read and how often, what an open sheet counts for, what an unread one is
 //! called, and what a project folder not bound, or not yet, comes to.
 
-mod binds;
+mod binds_tests;
 mod bounds;
 mod one_state;
 mod rounds;
