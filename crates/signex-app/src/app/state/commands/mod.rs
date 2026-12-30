@@ -70,6 +70,7 @@ pub(crate) mod job_gerber;
 pub(crate) mod job_profiles;
 pub(crate) mod layout_rules;
 pub(crate) mod length_groups;
+mod length_tuning;
 mod mechanical_pairs;
 pub(crate) mod modules;
 mod net_class;
@@ -708,6 +709,8 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ("add_sheet_drawing", DocumentState::plan_add_sheet_drawing),
     ("add_sheet_table", DocumentState::plan_add_sheet_table),
     ("split_wire", DocumentState::plan_split_wire),
+    ("tune_diff_pair", DocumentState::plan_tune_diff_pair),
+    ("tune_net_length", DocumentState::plan_tune_net_length),
 ];
 
 /// The document the call names, or why it names none.
