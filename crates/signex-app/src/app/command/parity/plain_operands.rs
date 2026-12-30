@@ -88,11 +88,11 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     // #3522 W5: a timing diagram's Properties, by `id`.
     "set_timing_diagram",
     "set_net_tie",
-    // #4418: the edits of the sheet's click tools; `add_harness_wire` also
-    // takes the window's corner.
+    // #4418: the edits of the sheet's click tools.
     "split_wire",
     "add_bus_entry",
     "add_sheet_drawing",
+    "add_harness_wire",
     "add_sheet_table",
     "add_harness_connector",
     "add_harness_entry",

@@ -19,6 +19,7 @@ use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::canvas::placement_tests::{click, grid, sheet_shape};
 use crate::app::handlers::editing_commands::net_color_driver::{add_sheet_with, set_sheet_grid};
 use crate::app::state::commands::harness::connector_from_clicks;
+use crate::app::state::commands::wires::corner_token;
 use crate::app::state::commands::{CORE_COMMANDS, CommandPlan};
 use crate::keymap::AppCommandId;
 
@@ -135,7 +136,12 @@ fn cases() -> Vec<Case> {
             command: "add_harness_wire",
             tool: Tool::HarnessWire,
             clicks: vec![a, d],
-            operands: vec![at("start", a), at("end", d)],
+            operands: vec![
+                at("start", a),
+                at("end", d),
+                // The draw mode `in_view` clicks with.
+                format!("corner={}", corner_token(CornerRule::default().flipped())),
+            ],
             kind: "harness_wire",
         },
         Case {
@@ -252,6 +258,24 @@ fn a_command_makes_what_the_clicks_of_its_tool_make() {
     }
 }
 
+/// The window's draw mode runs vertical first; a call without `corner` runs
+/// horizontal first all the same.
+#[test]
+fn a_harness_wire_without_a_corner_does_not_follow_the_window() {
+    let mut app = in_view(Tool::Select);
+    let (start, end) = (grid(20.0, 20.0), grid(36.0, 26.0));
+    let operands = [at("start", start), at("end", end)];
+
+    answered(run(&mut app, "add_harness_wire", &on(FILE, &operands)));
+
+    let sheet = app.document_state.engines[&path(FILE)].document();
+    let legs: Vec<(Point, Point)> = (sheet.harness.wires.iter())
+        .map(|wire| (wire.start, wire.end))
+        .collect();
+    let bend = Point::new(end.x, start.y);
+    assert_eq!(legs, [(start, bend), (bend, end)]);
+}
+
 /// The named sheet takes the edit in one step; the one in view keeps what it
 /// has.
 #[test]
@@ -328,11 +352,7 @@ fn what_a_command_makes_takes_its_id_from_the_call() {
     let expected = SequentialIds::default().next_id().to_string();
     for case in cases() {
         let app = in_view(Tool::Select);
-        let mut operands = on(FILE, &case.operands);
-        if case.command == "add_harness_wire" {
-            // The shell fills the corner in before the core plans.
-            operands.push("corner=free".into());
-        }
+        let operands = on(FILE, &case.operands);
         let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
         let args = CommandArgs::parse_operands(&id(case.command), &operands).expect("operands");
         let mut call = app.call_context(named(&app, &args));

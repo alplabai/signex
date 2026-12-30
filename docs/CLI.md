@@ -1659,8 +1659,9 @@ the sheet of a placement").
 - `add_sheet_drawing` takes only the operands of its `kind`. `polygon` is the
   Polyline tool's: at least two points, closed only if the last is the first.
   Width and fill are the project's shape defaults when left out.
-- `add_harness_wire` bends like a bus, one harness wire per segment. In a window
-  a left-out `corner` is the window's draw mode.
+- `add_harness_wire` bends like a bus, one harness wire per segment. A
+  left-out `corner` is `90`, the horizontal leg first, whatever draw mode the
+  window is in.
 - `add_harness_connector` takes the corner of the body and then its width: an
   `end` left of `start` points the tip left, and the y of `end` is not used.
   Without `harness_type` it is the project's first definition, else `HARNESS`.

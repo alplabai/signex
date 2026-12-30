@@ -125,8 +125,8 @@ pub const SHEET_DRAWING: &[Operand] = &[
     optional("width", OperandKind::Text),
     optional("fill", OperandKind::Text),
 ];
-/// A harness wire run (#4418). `corner` bends it; left out, the window's
-/// draw mode does.
+/// A harness wire run (#4418). `corner` bends it; left out, 90 degrees with
+/// the horizontal leg first, never the window's draw mode.
 pub const HARNESS_WIRE: &[Operand] = &[
     required("document", OperandKind::Document),
     required("start", OperandKind::Point),

@@ -17,7 +17,7 @@ pub(super) fn with_corner<'a>(
 ) -> Cow<'a, CommandArgs> {
     let bends = matches!(
         command.as_str(),
-        "place_wire" | "draw_wire" | "place_bus" | "draw_bus" | "add_harness_wire"
+        "place_wire" | "draw_wire" | "place_bus" | "draw_bus"
     );
     if !bends || args.operand("corner").is_some() {
         return Cow::Borrowed(args);

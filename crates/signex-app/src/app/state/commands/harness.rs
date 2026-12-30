@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use signex_engine::Command;
+use signex_types::corner::CornerRule;
 use signex_types::object_id::IdSource;
 use signex_types::schematic::{
     DEFAULT_HARNESS_ENTRY_PITCH_MM, HarnessConnector, HarnessDefinition, HarnessEntry, HarnessWire,
@@ -27,6 +28,8 @@ use crate::app::state::DocumentState;
 const ENTRY_REACH_MM: f64 = 1.27;
 
 impl DocumentState {
+    /// Without `corner` the run bends at 90 degrees, horizontal leg first;
+    /// the draw mode is the window's and is never read here.
     pub(super) fn plan_add_harness_wire(
         &self,
         call: &CommandCall,
@@ -34,7 +37,11 @@ impl DocumentState {
     ) -> Result<CommandPlan, PlanRefusal> {
         plan_on_edit_sheet(self, call, operands, |sheet| {
             let (start, end) = self.harness_ends(operands)?;
-            let segments = corner_of(operands)?.legs(start, end);
+            let corner = match operands.get("corner") {
+                Some(_) => corner_of(operands)?,
+                None => CornerRule::default(),
+            };
+            let segments = corner.legs(start, end);
             let commands = harness_wire_commands(&segments, &mut &call.ids);
             if commands.is_empty() {
                 return Err("`start` and `end` are the same point".to_string().into());
