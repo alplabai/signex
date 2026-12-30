@@ -19,6 +19,9 @@ fn open_in_tab(scene: &mut Scene, name: &str, sheet: SchematicSheet) {
     let mut tab = crate::test_adapter::boardless_tab(name, &path, TabKind::Schematic);
     tab.project_id = Some(scene.project);
     scene.app.document_state.tabs.push(tab);
+    // As every open does: a sheet with no id gets one now, not while a reload
+    // of it runs, which would count as an edit.
+    scene.app.reconcile_document_ids();
 }
 
 /// Start the checkout of another branch over the project folder.

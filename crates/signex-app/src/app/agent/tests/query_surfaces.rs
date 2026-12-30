@@ -626,8 +626,9 @@ fn the_pairs_of_a_closed_page_are_answered_alike_on_the_socket_and_the_cli() {
     super::super::journal::tests_support::bound_project(&mut app, dir.path());
     let engines = app.document_state.engines.len();
 
-    let project = app.document_state.projects[0].path.display().to_string();
-    let args = json!({"document": project});
+    // An open sheet names its project: the socket takes no project file here.
+    let sheet = dir.path().join("a.snxsch").display().to_string();
+    let args = json!({"document": sheet});
     let socket = by_socket(&mut app, "list_diff_pairs", &args).expect("the socket answers");
     let cli = answered(by_cli(&mut app, "list_diff_pairs", &args));
 
