@@ -1,8 +1,8 @@
 use iced::Task;
 
 use super::super::super::*;
-use super::super::editing_commands::run_one_edit;
-use crate::app::command::RunShown;
+use super::super::drawing_order::order_selection;
+use signex_engine::ReorderDirection;
 
 impl Signex {
     pub(crate) fn handle_active_bar_action(
@@ -173,37 +173,14 @@ fn handle_active_bar_action(
         // Schematic render order = file order, so Bring-To-Front pushes
         // items to the end of their Vec; Send-To-Back moves them to the
         // front.
-        ActiveBarAction::BringToFront | ActiveBarAction::MoveToFront => {
-            if !app
-                .interaction_state
-                .active_canvas_mut()
-                .selected
-                .is_empty()
-            {
-                let items = app.interaction_state.active_canvas_mut().selected.clone();
-                let command = signex_engine::Command::ReorderObjects {
-                    items,
-                    direction: signex_engine::ReorderDirection::ToFront,
-                };
-                run_one_edit(app, RunShown::ONE_EDIT_OVERLAY_KEPT, command);
-            }
-            Task::none()
+        ActiveBarAction::BringToFront => {
+            order_selection(app, "bring_to_front", ReorderDirection::ToFront)
+        }
+        ActiveBarAction::MoveToFront => {
+            order_selection(app, "move_to_front", ReorderDirection::ToFront)
         }
         ActiveBarAction::SendToBack => {
-            if !app
-                .interaction_state
-                .active_canvas_mut()
-                .selected
-                .is_empty()
-            {
-                let items = app.interaction_state.active_canvas_mut().selected.clone();
-                let command = signex_engine::Command::ReorderObjects {
-                    items,
-                    direction: signex_engine::ReorderDirection::ToBack,
-                };
-                run_one_edit(app, RunShown::ONE_EDIT_OVERLAY_KEPT, command);
-            }
-            Task::none()
+            order_selection(app, "send_to_back", ReorderDirection::ToBack)
         }
         // Reference picker — next canvas click on a qualifying item
         // becomes the z-order anchor. See `handle_canvas_left_click`

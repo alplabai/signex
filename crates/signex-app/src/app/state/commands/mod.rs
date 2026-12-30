@@ -85,6 +85,7 @@ pub(crate) mod selection;
 mod sheet_answer;
 pub(crate) mod sheet_entries;
 mod sheet_swap;
+mod sheet_targets;
 mod symbol_draw;
 mod symbol_pins;
 mod timing_diagrams;
@@ -301,6 +302,9 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         "bring_drawings_to_front",
         DocumentState::plan_bring_drawings_to_front,
     ),
+    ("bring_to_front", DocumentState::plan_bring_to_front),
+    ("move_to_front", DocumentState::plan_bring_to_front),
+    ("send_to_back", DocumentState::plan_send_to_back),
     ("delete_module", DocumentState::plan_delete_module),
     ("delete_selection", DocumentState::plan_delete_selection),
     ("edit_no_erc_rules", DocumentState::plan_edit_no_erc_rules),

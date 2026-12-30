@@ -131,6 +131,9 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "bring_drawings_to_front",
     "send_drawings_backward",
     "send_drawings_to_back",
+    "bring_to_front",
+    "move_to_front",
+    "send_to_back",
     "delete_selection",
     // Mockup row 199: the named project's notebook files.
     "export_notebook_timeline",

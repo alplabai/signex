@@ -585,6 +585,8 @@ mod tests {
             // #2877: the drawing order and Delete, by explicit `ids`.
             "bring_drawings_forward",
             "bring_drawings_to_front",
+            // #2326: the drawing order of any objects, by explicit `ids`.
+            "bring_to_front",
             // #1297: its library row is read with the list, as for
             // `place_component`.
             "change_component",
@@ -603,6 +605,7 @@ mod tests {
             "draw_wire",
             "edit_blanket",
             "edit_no_erc_rules",
+            "move_to_front",
             // #2836: the dimension tools from their operands.
             "place_aligned_dimension",
             "place_blanket",
@@ -635,6 +638,7 @@ mod tests {
             "repair_pin_junctions",
             "send_drawings_backward",
             "send_drawings_to_back",
+            "send_to_back",
             // #1116: one field of a placed image.
             "set_image",
             // #1277: a part made a net tie or an ordinary part.
@@ -683,6 +687,9 @@ mod tests {
             "bring_drawings_to_front",
             "send_drawings_backward",
             "send_drawings_to_back",
+            "bring_to_front",
+            "move_to_front",
+            "send_to_back",
             "delete_selection",
         ] {
             assert!(super::super::runs_as_one_step(&id(command)), "{command}");

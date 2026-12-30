@@ -41,17 +41,20 @@ pub(crate) const TRANSLATED: &[&str] = &[
     "board_shape_from_selection",
     "bring_drawings_forward",
     "bring_drawings_to_front",
+    "bring_to_front",
     "change_footprint",
     "delete_selection",
     "generate_block_diagram",
     "gloss_selected_routes",
     "keepout_from_selection",
+    "move_to_front",
     "place_board_reuse_block",
     "regenerate_block_diagram",
     "save_board_reuse_block",
     "save_snippet",
     "send_drawings_backward",
     "send_drawings_to_back",
+    "send_to_back",
     "swap_gates",
     "swap_pins",
     "swap_schematic_gates",
@@ -64,9 +67,12 @@ pub(crate) const TRANSLATED: &[&str] = &[
 const ON_THE_SESSION_SELECTION: &[&str] = &[
     "bring_drawings_forward",
     "bring_drawings_to_front",
+    "bring_to_front",
     "delete_selection",
+    "move_to_front",
     "send_drawings_backward",
     "send_drawings_to_back",
+    "send_to_back",
 ];
 
 /// Whether a headless run of `id` without operands acts on the session's

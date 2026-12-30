@@ -11,6 +11,7 @@ use signex_i18n_ids::{Translatable, ids};
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
+use super::sheet_targets::sheet_items;
 use super::{
     AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetAnswer,
     SheetPlan, named, targets,
@@ -48,11 +49,7 @@ fn delete_on_sheet(
     path: &Path,
     targets: &[Uuid],
 ) -> Result<SheetPlan, PlanRefusal> {
-    let items = targets
-        .iter()
-        .map(|id| (engine.item_by_uuid(*id)).ok_or_else(|| unknown_on_sheet(*id)))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(PlanRefusal::Named)?;
+    let items = sheet_items(engine, targets)?;
     Ok(SheetPlan {
         sheet: path.to_path_buf(),
         commands: vec![Command::DeleteSelection { items }],
@@ -107,7 +104,7 @@ pub(super) fn answer(path: &Path, targets: &[Uuid]) -> Value {
     json!({ "document": path, "ids": targets, "changed": false })
 }
 
-/// The refusal of a uuid that names nothing on the sheet.
-pub(super) fn unknown_on_sheet(id: Uuid) -> Translatable {
-    Translatable::new(ids::SHEET_TARGET_UNKNOWN).arg("id", id.to_string())
+/// [`answer`] with what the command passed over.
+pub(super) fn answer_passing_over(path: &Path, targets: &[Uuid], skipped: &[String]) -> Value {
+    json!({ "document": path, "ids": targets, "changed": false, "skipped": skipped })
 }

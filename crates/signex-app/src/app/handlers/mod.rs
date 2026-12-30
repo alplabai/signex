@@ -223,6 +223,7 @@ mod schematic_gpu;
 mod schematic_gpu_tests;
 #[cfg(test)]
 mod selection_hit_tests;
+mod selection_targets;
 pub mod selection_transform;
 pub mod selection_workflow;
 pub mod window_controls;

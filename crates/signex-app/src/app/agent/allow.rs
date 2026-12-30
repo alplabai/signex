@@ -366,6 +366,8 @@ mod tests {
                 // items `ids` names on the named sheet (or board, Delete).
                 "bring_drawings_forward",
                 "bring_drawings_to_front",
+                // #2326: the drawing order of any objects of the named sheet.
+                "bring_to_front",
                 // #1297: the part `id` names swapped, on the named sheet.
                 "change_component",
                 // #2937: a footprint swap on the named board.
@@ -443,6 +445,7 @@ mod tests {
                 "mark_notebook_attachment_valid",
                 "measure_board",
                 "move_tab_to_other_pane",
+                "move_to_front",
                 // #2795, mockup rows 195-199: the Design Notebook tab, its
                 // references, badges and measurements, on the named project.
                 "notebook_attachments",
@@ -602,6 +605,7 @@ mod tests {
                 "search_parts",
                 "send_drawings_backward",
                 "send_drawings_to_back",
+                "send_to_back",
                 // #2363: the Layers panel's board view configuration.
                 "set_active_layer",
                 "set_board_graphic",

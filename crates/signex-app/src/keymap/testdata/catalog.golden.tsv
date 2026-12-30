@@ -159,9 +159,9 @@ bring_drawings_forward	edit	Bring drawings forward	Bring Forward	General	-	-	Req
 bring_drawings_to_front	edit	Bring drawings to front	Bring to Front	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets	edit
 send_drawings_backward	edit	Send drawings backward	Send Backward	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets	edit
 send_drawings_to_back	edit	Send drawings to back	Send to Back	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets	edit
-move_to_front	modify	Move to front	Move To Front	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-bring_to_front	modify	Bring to front	Bring To Front	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-send_to_back	modify	Send to back	Send To Back	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+move_to_front	modify	Move to front	Move To Front	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets	edit
+bring_to_front	modify	Bring to front	Bring To Front	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets	edit
+send_to_back	modify	Send to back	Send To Back	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets	edit
 bring_to_front_of	modify	Bring to front of	Bring To Front Of	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
 send_to_back_of	modify	Send to back of	Send To Back Of	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
 align_left	modify	Align left	Align Left	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit

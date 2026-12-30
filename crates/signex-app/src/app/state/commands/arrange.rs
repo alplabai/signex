@@ -6,11 +6,12 @@
 //! hands [`align_command`] the objects and its own settings.
 
 use signex_engine::pcb::align::AlignTo;
-use signex_engine::{Command, DrawingArrange, Engine, SelectionAnchor};
+use signex_engine::{Command, DrawingArrange, Engine, ReorderDirection, SelectionAnchor};
 use signex_types::corner::DragWiringMode;
-use signex_types::schematic::SelectedItem;
+use signex_types::schematic::{SelectedItem, SelectedKind};
 
-use super::selection::{answer, unknown_on_sheet};
+use super::selection::{answer, answer_passing_over};
+use super::sheet_targets::{sheet_items, unknown_on_sheet};
 use super::{
     AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetAnswer, SheetPlan, named,
     targets,
@@ -83,6 +84,65 @@ impl DocumentState {
             notices: Vec::new(),
         }))
     }
+
+    pub(super) fn plan_bring_to_front(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        self.plan_order(call, operands, ReorderDirection::ToFront)
+    }
+
+    pub(super) fn plan_send_to_back(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        self.plan_order(call, operands, ReorderDirection::ToBack)
+    }
+
+    /// Move the objects `ids` names per `direction`, each within its own
+    /// kind, in the order named. A locked object moves too: whether the lock
+    /// should hold the drawing order is asked (#2326), and here is the one
+    /// place to change it. An object of a kind drawn in no order is passed
+    /// over, and the answer names it.
+    fn plan_order(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+        direction: ReorderDirection,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let sheet = named(call)?.sheet("the drawing order")?;
+        let targets = targets(operands);
+        let items = (self.engines.get(sheet))
+            .map(|engine| sheet_items(engine, targets))
+            .transpose()?
+            .unwrap_or_default();
+        let skipped: Vec<String> = (items.iter())
+            .filter(|item| !has_drawing_order(item.kind))
+            .map(|item| item.uuid.to_string())
+            .collect();
+        Ok(CommandPlan::Sheet(SheetPlan {
+            sheet: sheet.to_path_buf(),
+            commands: vec![Command::ReorderObjects { items, direction }],
+            answer: SheetAnswer::Planned(answer_passing_over(sheet, targets, &skipped)),
+            shown: RunShown::ONE_EDIT_OVERLAY_KEPT,
+            asked: AskedAs::Click,
+            notices: Vec::new(),
+        }))
+    }
+}
+
+/// Whether [`Command::ReorderObjects`] moves an object of `kind`.
+fn has_drawing_order(kind: SelectedKind) -> bool {
+    matches!(
+        kind,
+        SelectedKind::Symbol
+            | SelectedKind::Wire
+            | SelectedKind::Label
+            | SelectedKind::TextNote
+            | SelectedKind::Drawing
+    )
 }
 
 /// The one command that lines `items` up by their anchors, `grid_mm` being

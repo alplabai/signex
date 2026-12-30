@@ -720,11 +720,13 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "align_vertical_centers",
             "distribute_horizontally",
             "distribute_vertically",
-            "bring_to_front",
-            "move_to_front",
-            "send_to_back",
         ],
         ActiveBar,
+        &[ActiveDocument, Selection],
+    ),
+    (
+        &["bring_to_front", "move_to_front", "send_to_back"],
+        Translator,
         &[ActiveDocument, Selection],
     ),
     // A footprint editor tab clears its own selection (#3233).

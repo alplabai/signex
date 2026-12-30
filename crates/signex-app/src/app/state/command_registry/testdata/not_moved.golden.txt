@@ -29,7 +29,6 @@ bom_remove_alternate
 bom_set_alternate_order
 break_union
 break_wire
-bring_to_front
 bring_to_front_of
 cancel_rich_note_edit
 change_component
@@ -117,7 +116,6 @@ mark_notebook_attachment_valid
 measure_gerber
 mirror_x
 mirror_y
-move_to_front
 new_block_diagram
 new_document
 new_library
@@ -250,7 +248,6 @@ search_parts
 select_all
 select_board_net
 select_gerber_object
-send_to_back
 send_to_back_of
 set_active_layer
 set_board_origin

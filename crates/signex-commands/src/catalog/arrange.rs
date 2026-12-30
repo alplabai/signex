@@ -99,6 +99,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: super::operands::DOCUMENT_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -109,6 +110,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: super::operands::DOCUMENT_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -119,6 +121,7 @@ pub(super) const ARRANGE: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: super::operands::DOCUMENT_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

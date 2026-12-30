@@ -1,9 +1,32 @@
-//! Ordering of schematic drawings (#1583).
+//! The drawing order of a sheet's selection: of its drawings among
+//! themselves (#1583), and of each object within its own kind.
 
 use super::super::*;
-use crate::app::command::{OperandValue, translator};
-use signex_engine::DrawingArrange;
+use super::editing_commands::run_one_edit;
+use super::selection_targets::sheet_selection;
+use crate::app::command::{OperandValue, RunShown, translator};
+use signex_engine::{Command, DrawingArrange, ReorderDirection};
 use signex_types::schematic::SelectedKind;
+
+/// Run `command`, which moves objects per `direction`, on the selection of
+/// the sheet in view, one undo step.
+pub(super) fn order_selection(
+    app: &mut Signex,
+    command: &str,
+    direction: ReorderDirection,
+) -> Task<Message> {
+    let Some(selection) = sheet_selection(app) else {
+        return Task::none();
+    };
+    let Some(ids) = selection.ids() else {
+        let items = selection.items;
+        let reorder = Command::ReorderObjects { items, direction };
+        run_one_edit(app, RunShown::ONE_EDIT_OVERLAY_KEPT, reorder);
+        return Task::none();
+    };
+    let operands = vec![("ids", OperandValue::Targets(ids))];
+    translator::run(app, command, &selection.sheet, operands).1
+}
 
 /// The catalog command of each order step.
 fn arrange_command(arrange: DrawingArrange) -> &'static str {

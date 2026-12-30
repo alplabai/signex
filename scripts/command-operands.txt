@@ -176,6 +176,8 @@ bring_drawings_forward document document required
 bring_drawings_forward ids targets required
 bring_drawings_to_front document document required
 bring_drawings_to_front ids targets required
+bring_to_front document document required
+bring_to_front ids targets required
 cancel_rich_note_edit id text required
 change_component document document required
 change_component drop text optional
@@ -517,6 +519,8 @@ measure_gerber clear text optional
 measure_gerber mode text optional
 measure_gerber on bool optional
 measure_gerber snap bool optional
+move_to_front document document required
+move_to_front ids targets required
 new_block_diagram name text optional
 new_document overwrite bool optional
 new_document path path required
@@ -1133,6 +1137,8 @@ send_drawings_backward document document required
 send_drawings_backward ids targets required
 send_drawings_to_back document document required
 send_drawings_to_back ids targets required
+send_to_back document document required
+send_to_back ids targets required
 set_active_layer document document required
 set_active_layer layer text required
 set_board_graphic document document required
