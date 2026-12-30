@@ -110,7 +110,7 @@ refused.
 
 ## Gerber settings
 
-A Gerber output takes five settings (#1299). Each one left out of the file
+A Gerber output takes six settings (#1299, #4426). Each one left out of the file
 is the Fabrication Outputs writer's own, and the defaults write the bytes
 that writer writes, so a job saved before the settings existed writes the
 same files. The Export Job tab's form of a Gerber output shows a field for
@@ -123,6 +123,14 @@ each; picking a default stores the setting as left out.
 | `gerber_zeros` | `leading` (leading zeros left out, a plain integer), `trailing` (`%FST`, trailing zeros left out, every integer digit written), `none` (every digit written) | `leading` |
 | `gerber_layers` | a list of layer ids; left out, every layer | every layer |
 | `gerber_apertures` | `standard` (a standard circle, rectangle or obround where a pad has one, a macro for the rest), `macros` (every aperture a macro) | `standard` |
+| `gerber_clip_legend` | `true`: each legend image is cut at its own side's solder mask openings (the form's "Clip legend at mask openings") | off |
+
+With `gerber_clip_legend`, a legend image ends with its side's solder mask
+image written again in clear polarity (`%LPC*%`, then `%LPD*%`), so no ink
+is printed where the mask opens: a pad's opening, a hole's opening, a mask
+region. The legend's own marks are written as without the setting, and the
+other images are not changed. The setting is the Gerber output's only: the
+ODB++, IPC-2581 and PDF outputs keep the whole legend.
 
 A layer id is the file's suffix without the copper layer's number:
 `copper-top`, `copper-bottom`, `copper-inner2` (and on), `legend-top`,
@@ -409,16 +417,18 @@ nothing, so it has none to view.
 | `set_job_gerber_zeros` | — | `path= name= zeros=<leading, trailing or none>` |
 | `set_job_gerber_layers` | — | `path= name= layers=<all, or ids comma separated>` |
 | `set_job_gerber_apertures` | — | `path= name= apertures=<standard or macros>` |
+| `set_job_gerber_legend_clip` | — | `path= name= clip=<true or false>` |
 | `export_sheet_png` | picks a folder for the pages of the schematic in view, at 300 dpi | `document=<sheet> path=<folder> [dpi=<n>]` |
 
 The edits of a job open in a tab change its draft and answer `saved: false`;
 any other job file is read, changed and written, and answered `saved: true`.
 `run_output_job` and `export_sheet_png` need `--allow export`; the commands
 that write the job file (`new_output_job`, `add_job_output`,
-`set_job_output`, `set_job_profile`, `set_job_triggers` and the five
+`set_job_output`, `set_job_profile`, `set_job_triggers` and the six
 `set_job_gerber_*`) need `--save`. A `set_job_gerber_*` command answers with
-the output's five settings (`output`, `units`, `format`, `zeros`, `layers`,
-`apertures`) and is refused for an output that is not a Gerber output.
+the output and its six settings (`output`, `units`, `format`, `zeros`,
+`layers`, `apertures`, `legend_clip`) and is refused for an output that is
+not a Gerber output.
 `run_output_job` and `export_sheet_png` commit the project's pending
 Properties drafts first, as `export_schematic_pdf` does (#3247).
 `export_sheet_png` refuses a `path` inside a `.git` folder or a folder whose

@@ -120,3 +120,11 @@ pub const JOB_GERBER_APERTURES: &[Operand] = &[
     required("name", OperandKind::Text),
     required("apertures", OperandKind::Text),
 ];
+
+/// Whether a Gerber output cuts its legend at the solder mask openings
+/// (#4426); off by default.
+pub const JOB_GERBER_LEGEND_CLIP: &[Operand] = &[
+    required("path", OperandKind::Path),
+    required("name", OperandKind::Text),
+    required("clip", OperandKind::Bool),
+];

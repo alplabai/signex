@@ -337,6 +337,9 @@ fn apply_gerber(output: &mut JobOutput, edit: GerberEdit) {
             output.gerber_apertures =
                 (apertures != GerberApertures::default()).then_some(apertures);
         }
+        GerberEdit::LegendClipToggled => {
+            output.gerber_clip_legend = (!output.gerber_settings().clip_legend).then_some(true);
+        }
         GerberEdit::LayerToggled(None) => {
             // Every layer, or back to the list it is a tick away from.
             output.gerber_layers = match output.gerber_layers {

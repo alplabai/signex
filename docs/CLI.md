@@ -3051,8 +3051,9 @@ reason. A headless run leaves the job's history as it is.
 The Export Job tab's actions are commands too: `new_output_job`,
 `add_job_output`, `set_job_output`, `set_job_profile`,
 `set_job_triggers` and the Gerber settings `set_job_gerber_units`,
-`set_job_gerber_format`, `set_job_gerber_zeros`, `set_job_gerber_layers` and
-`set_job_gerber_apertures` write the job file (`--save`); `read_output_job`,
+`set_job_gerber_format`, `set_job_gerber_zeros`, `set_job_gerber_layers`,
+`set_job_gerber_apertures` and `set_job_gerber_legend_clip` write the job
+file (`--save`); `read_output_job`,
 `open_output_job`, `stop_output_job` and `view_output_job_run` read or show.
 The file format, the commands' operands and the rules are in
 [OUTPUT_JOBS.md](OUTPUT_JOBS.md).

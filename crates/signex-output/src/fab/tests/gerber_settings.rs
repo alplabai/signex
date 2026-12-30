@@ -35,6 +35,7 @@ fn spelled_out_defaults() -> GerberSettings {
         zeros: GerberZeros::Leading,
         layers: None,
         apertures: GerberApertures::Standard,
+        clip_legend: false,
     }
 }
 
@@ -159,6 +160,71 @@ fn the_macro_form_defines_every_aperture_as_a_macro() {
     let body = |text: &str| text[text.find("G75*").expect("body")..].to_string();
     let golden = std::fs::read_to_string(golden_path("fab-copper-l1-top.gbr")).expect("golden");
     assert_eq!(body(copper), body(&golden));
+}
+
+/// The fixture with a top legend line across the 1 mm x 1.2 mm pad at
+/// (4 mm, 5 mm), whose mask opening is flashed at `X4000000Y-5000000`.
+fn legend_over_a_pad() -> signex_types::pcb::PcbBoard {
+    let mut board = fixture_board();
+    board.graphics.push(
+        serde_json::from_value(serde_json::json!({
+            "uuid": uuid::Uuid::from_u128(41), "graphic_type": "line",
+            "layer": "TopSilkscreen", "width": 0.15,
+            "start": {"x": 3.0, "y": 5.0}, "end": {"x": 5.0, "y": 5.0},
+            "center": null, "text": "", "font_size": 1.0
+        }))
+        .expect("a board drawing"),
+    );
+    board
+}
+
+fn with_clip(board: &signex_types::pcb::PcbBoard, clip_legend: bool) -> FabSet {
+    let options = FabOptions {
+        gerber_settings: GerberSettings {
+            clip_legend,
+            ..GerberSettings::default()
+        },
+        ..FabOptions::all("fab")
+    };
+    generate(board, &FabExtras::default(), &options).expect("generates")
+}
+
+/// #4426: with the clip on, the legend is drawn as before and then cut by
+/// the same side's mask openings in clear polarity; every other file, and
+/// a legend with nothing on it, is the same as with the clip off.
+#[test]
+fn the_legend_clip_cuts_the_legend_at_its_sides_mask_openings() {
+    let board = legend_over_a_pad();
+    let (off, on) = (with_clip(&board, false), with_clip(&board, true));
+    let legend_off = file(&off, "fab-legend-top.gbr").expect("a top legend");
+    let legend_on = file(&on, "fab-legend-top.gbr").expect("a top legend");
+    assert!(!legend_off.contains("%LPC*%"), "{legend_off}");
+    let cut = legend_on.find("%LPC*%\n").expect("a clear-polarity cut");
+    let drawn = |text: &str, end: usize| {
+        let start = text.find("G75*").expect("body");
+        text[start..end].to_string()
+    };
+    let off_end = legend_off.find("M02*").expect("end");
+    assert_eq!(drawn(legend_on, cut), drawn(legend_off, off_end));
+    let cuts = &legend_on[cut..];
+    for opening in ["X4000000Y-5000000D03*", "X6000000Y-5000000D03*"] {
+        assert!(cuts.contains(opening), "{opening}: {legend_on}");
+    }
+    assert!(cuts.ends_with("%LPD*%\nM02*\n"), "{legend_on}");
+    assert!(
+        legend_on.contains("%TA.AperFunction,Other,PadOpening*%"),
+        "the cut apertures are defined in the legend file: {legend_on}"
+    );
+    for (name, contents) in gerbers(&on) {
+        if name != "fab-legend-top.gbr" {
+            assert_eq!(Some(contents), file(&off, name), "{name}");
+        }
+    }
+    assert_eq!(
+        with_clip(&fixture_board(), true),
+        with_clip(&fixture_board(), false),
+        "no legend, nothing to cut"
+    );
 }
 
 /// A layer list that names an id this board has no image for is refused

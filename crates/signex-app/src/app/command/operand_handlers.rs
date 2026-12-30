@@ -261,6 +261,10 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "set_job_gerber_apertures",
         crate::app::output_job::set_job_gerber_apertures,
     ),
+    (
+        "set_job_gerber_legend_clip",
+        crate::app::output_job::set_job_gerber_legend_clip,
+    ),
     ("stop_output_job", crate::app::output_job::stop_output_job),
     (
         "view_output_job_run",

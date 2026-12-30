@@ -86,6 +86,7 @@ fn each_gerber_setting_is_a_command_that_writes_the_job_file() {
             zeros: GerberZeros::Trailing,
             layers: Some(vec!["copper".into(), "profile".into()]),
             apertures: GerberApertures::Macros,
+            clip_legend: false,
         }
     );
     let all = answered(run(
@@ -256,4 +257,65 @@ fn the_gerber_form_shows_its_settings_fields() {
             "{word} in {shown:#?}"
         );
     }
+}
+
+/// #4426: the legend clip is a command and a tick of the form; off is left
+/// out of the job file, and a value that is not true or false does not
+/// parse.
+#[test]
+fn the_legend_clip_is_a_command_and_a_tick_and_off_is_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &gerber_job());
+    let command = crate::keymap::AppCommandId::new("set_job_gerber_legend_clip").unwrap();
+    let path = format!("path={}", job.display());
+    let bad = crate::app::command::CommandArgs::parse_operands(
+        &command,
+        &[path.as_str(), "name=Gerber", "clip=maybe"],
+    );
+    assert!(bad.is_err(), "clip is true or false");
+
+    let on = answered(run(
+        &mut app,
+        "set_job_gerber_legend_clip",
+        &job,
+        &["name=Gerber", "clip=true"],
+    ));
+    assert_eq!(on["result"]["legend_clip"], true);
+    assert_eq!(gerber_of(&job).gerber_clip_legend, Some(true));
+    let off = answered(run(
+        &mut app,
+        "set_job_gerber_legend_clip",
+        &job,
+        &["name=Gerber", "clip=false"],
+    ));
+    assert_eq!(off["result"]["legend_clip"], false);
+    assert_eq!(
+        gerber_of(&job).gerber_clip_legend,
+        None,
+        "off is the default"
+    );
+
+    let task = app.open_output_job_tab(job.clone());
+    settle(&mut app, task);
+    send(&mut app, &job, GerberEdit::LegendClipToggled);
+    assert_eq!(draft_gerber(&app, &job).gerber_clip_legend, Some(true));
+    send(&mut app, &job, GerberEdit::LegendClipToggled);
+    assert_eq!(draft_gerber(&app, &job).gerber_clip_legend, None);
+
+    let task = app.update(Message::from(JobTabMsg::OutputPicked {
+        job: job.clone(),
+        name: "Gerber".into(),
+    }));
+    settle(&mut app, task);
+    let texts = lay_out_texts(
+        app.view_output_job_tab(job.clone()),
+        Size::new(1600.0, 1400.0),
+    );
+    assert!(
+        texts
+            .iter()
+            .any(|laid| laid.text == "Clip legend at mask openings"),
+        "the tick is shown"
+    );
 }

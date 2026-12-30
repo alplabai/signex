@@ -308,3 +308,25 @@ fn a_gerber_outputs_settings_round_trip_and_default_to_the_writers_own() {
         Some(OutputJobFault::BadGerberLayers { .. })
     ));
 }
+
+/// #4426: the legend clip is off unless the output says so, is written only
+/// while on, and round-trips.
+#[test]
+fn the_legend_clip_is_off_by_default_and_written_only_while_on() {
+    let mut job = sample();
+    let mut gerber = JobOutput::new("Gerber", OutputKind::Gerber);
+    assert!(!gerber.gerber_settings().clip_legend);
+    job.outputs.push(gerber.clone());
+    let off = encode_output_job(&job).unwrap();
+    assert!(!off.contains("gerber_clip_legend"), "{off}");
+
+    gerber.gerber_clip_legend = Some(true);
+    job.outputs[4] = gerber;
+    let on = encode_output_job(&job).unwrap();
+    assert!(on.contains("gerber_clip_legend = true"), "{on}");
+    let back = parse_output_job(&on).unwrap();
+    assert_eq!(back, job);
+    assert!(back.outputs[4].gerber_settings().clip_legend);
+    let plan = back.plan("demo", Some("Gerber")).unwrap();
+    assert!(plan.outputs[0].gerber.clip_legend);
+}

@@ -1,6 +1,7 @@
 //! The Gerber output's settings in its form (#1299, mockup row 114): units,
-//! number format, zero suppression, the layers written and the aperture
-//! form, each a field of its own. Every field starts at the writer's own
+//! number format, zero suppression, the layers written, the aperture form
+//! and the legend clip tick (#4426), each a field of its own. Every field
+//! starts at the writer's own
 //! setting, the one a job without it writes.
 
 use std::path::PathBuf;
@@ -180,6 +181,11 @@ pub(super) fn fields<'a>(
         kit::quiet(look, look.t(ids::OUTPUT_JOB_FORM_GERBER_LAYERS_NOTE)),
         kit::head(look, ids::OUTPUT_JOB_FORM_GERBER_APERTURES),
         apertures,
+        kit::tick(
+            settings.clip_legend,
+            look.t(ids::OUTPUT_JOB_FORM_GERBER_LEGEND_CLIP),
+            Some(send(GerberEdit::LegendClipToggled)),
+        ),
     ]
     .spacing(SP.s)
     .boxed()

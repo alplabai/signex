@@ -20,6 +20,7 @@ pub(super) const OUTPUT_JOB: &[Annotation] = &[(
         "set_job_gerber_zeros",
         "set_job_gerber_layers",
         "set_job_gerber_apertures",
+        "set_job_gerber_legend_clip",
         "stop_output_job",
         "view_output_job_run",
     ],

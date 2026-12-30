@@ -1,6 +1,7 @@
 //! The Gerber settings of an Export Job's Gerber output (#1299, mockup row
-//! 114): units, number format, zero suppression, the layers written and the
-//! aperture form. Every setting left out reads as its default, and the
+//! 114): units, number format, zero suppression, the layers written, the
+//! aperture form and the legend clip at mask openings (#4426). Every setting
+//! left out reads as its default, and the
 //! defaults are the files the fabrication writer wrote before the settings
 //! existed, byte for byte. Rules: `docs/OUTPUT_JOBS.md`, "Gerber settings".
 
@@ -198,6 +199,9 @@ pub struct GerberSettings {
     /// The layers written, by id; every layer when `None`.
     pub layers: Option<Vec<String>>,
     pub apertures: GerberApertures,
+    /// Each legend image cut at its side's solder mask openings (#4426);
+    /// off by default, which writes the legend as drawn.
+    pub clip_legend: bool,
 }
 
 impl GerberSettings {
@@ -225,6 +229,7 @@ mod tests {
         assert_eq!(settings.zeros, GerberZeros::Leading);
         assert_eq!(settings.layers, None);
         assert_eq!(settings.apertures, GerberApertures::Standard);
+        assert!(!settings.clip_legend);
     }
 
     #[test]
