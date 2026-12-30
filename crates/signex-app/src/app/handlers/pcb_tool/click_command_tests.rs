@@ -23,6 +23,9 @@ const CIRCLE: Uuid = Uuid::from_u128(0x12);
 const TARGET: Uuid = Uuid::from_u128(0x13);
 const POUR: Uuid = Uuid::from_u128(0x14);
 
+/// The tool, the kind it draws, its clicks and the operands of the command.
+type DimensionCase = (&'static str, &'static str, Vec<(f64, f64)>, Vec<String>);
+
 /// Where the board counts from, so a command's points are not the board's.
 const ORIGIN: Point = Point { x: 5.0, y: 40.0 };
 
@@ -245,7 +248,7 @@ fn a_dimension_of_each_kind_by_click_and_by_command_is_the_same_dimension() {
     let circle = [format!("target={CIRCLE}"), at("at", 20.0, 25.0)];
     let listed = [(50.0, 5.0), (54.0, 7.0), (60.0, 9.0)];
     let leader = [(30.0, 30.0), (36.0, 33.0)];
-    let cases: Vec<(&str, &str, Vec<(f64, f64)>, Vec<String>)> = vec![
+    let cases: Vec<DimensionCase> = vec![
         (
             "place_board_dimension",
             "aligned",

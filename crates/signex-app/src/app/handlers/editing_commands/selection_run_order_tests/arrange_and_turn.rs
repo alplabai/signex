@@ -8,6 +8,9 @@ use signex_types::schematic::Wire;
 
 use super::*;
 
+/// One thing a person does in the window.
+type Act = fn(&mut Signex);
+
 /// The sheet in view with `change` made to it before it was saved.
 fn app_changed(bars: Bars, change: impl FnOnce(&mut SchematicSheet)) -> Signex {
     app_barred_after(bars, |app| {
@@ -90,7 +93,7 @@ fn each_twin_id_does_what_its_twin_does() {
 /// the command's operand handler, not a path of their own.
 #[test]
 fn a_persons_turn_and_alignment_run_the_command_itself() {
-    let runs: [(&str, fn(&mut Signex)); 4] = [
+    let runs: [(&str, Act); 4] = [
         ("align_right", align_right),
         ("rotate_clockwise", turn_clockwise),
         ("mirror_x", mirror_left_right),
@@ -113,7 +116,7 @@ fn only_locked_parts_are_named_by_an_alignment_and_refuse_a_turn() {
     let mut app = with_text_part_locked();
     let (before, before_steps) = (document(&app), steps(&app));
     select_parts(&mut app, &[TEXT_PART, LOCKED]);
-    let runs: [(fn(&mut Signex), &str); 3] = [
+    let runs: [(Act, &str); 3] = [
         (align_centres, "Skipped 2 locked object(s)"),
         (turn_clockwise, "are locked and cannot be rotated"),
         (mirror_left_right, "are locked and cannot be mirrored"),

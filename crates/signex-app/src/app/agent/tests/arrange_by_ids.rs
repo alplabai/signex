@@ -77,6 +77,15 @@ fn a_command_that_changes_nothing_is_no_step_and_an_unknown_id_is_refused() {
     let reply = call(&mut app, "rotate_clockwise", nothing);
     assert_eq!(reply["status"], "refused", "{reply}");
 
+    // Never on the person's selection: a client names the sheet.
+    let selected = vec![SelectedItem::new(part, SelectedKind::Symbol)];
+    app.interaction_state.active_canvas_mut().selected = selected;
+    for args in [json!({}), json!({"ids": [part]})] {
+        let reply = call(&mut app, "rotate_clockwise", args);
+        assert_ne!(reply["status"], "answered", "{reply}");
+        assert!(reply.to_string().contains("document"), "{reply}");
+    }
+
     assert_eq!(app.document_state.engines[&path].undo_position(), steps);
     assert!(app.document_state.agent_edits.labels.is_empty());
 }
