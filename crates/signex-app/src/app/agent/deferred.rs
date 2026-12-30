@@ -596,13 +596,10 @@ fn rerun_in_full(
     // Nothing of the command ran before its read: it runs in full now.
     let owed = (OwedWork::NotStarted, &origin.clone());
     let (outcome, task) = app.run_waiting(ticket, command, args, document, owed, |app| {
-        app.with_origin(origin, |app| {
-            let serving = std::mem::replace(&mut app.agent.serving, serving);
-            let ran = app.stamped_by_origin(command, args, |app| {
+        app.as_asked(origin, serving, |app| {
+            app.stamped_by_origin(command, args, |app| {
                 app.journaled(command, args, |app| app.run_operands(command, args))
-            });
-            app.agent.serving = serving;
-            ran
+            })
         })
     });
     (caught, before, outcome, task)

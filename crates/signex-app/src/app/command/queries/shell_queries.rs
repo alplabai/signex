@@ -63,9 +63,6 @@ pub(crate) const SHELL_QUERIES: &[(&str, ShellQuery<ShellQueryHandler>)] = &[
     ("query_rail_budget", query(Signex::query_rail_budget)),
     // A sheet or a board drawn off the UI thread to a PNG (#3075).
     ("render_view", query(Signex::render_view)),
-    // The project's differential pairs (#2952), answered once its sheets that
-    // are not open are read (#4112).
-    ("list_diff_pairs", query(Signex::list_diff_pairs)),
     // The Project tab's sections (#1689-#1693).
     ("project_settings", query(project_settings)),
     // The Variant Manager's Compare variants and Open in BOM Studio (#2949).

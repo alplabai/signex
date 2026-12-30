@@ -67,4 +67,11 @@ define_ids! {
     COMMAND_NEEDS_SKETCH_UNSOLVED = "command-needs-sketch-unsolved";
     COMMAND_NEEDS_SKETCH_DRAG_NOT_RUN = "command-needs-sketch-drag-not-run";
     COMMAND_NEEDS_NOTHING_TO_REORDER = "command-needs-nothing-to-reorder";
+    COMMAND_NEEDS_READ_NOT_BOUND = "command-needs-read-not-bound";
+    COMMAND_NEEDS_READ_NEVER_BOUND = "command-needs-read-never-bound";
+    COMMAND_NEEDS_READ_STILL_BINDING = "command-needs-read-still-binding";
+    COMMAND_NEEDS_READ_FOLDER_CHANGED = "command-needs-read-folder-changed";
+    COMMAND_NEEDS_READ_FOLDER_GONE = "command-needs-read-folder-gone";
+    COMMAND_NEEDS_READ_PROJECT_CLOSED = "command-needs-read-project-closed";
+    COMMAND_NEEDS_READ_NOT_ANSWERED = "command-needs-read-not-answered";
 }

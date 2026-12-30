@@ -7,71 +7,128 @@
 //! file the user can read. The GUI opens such a sheet only when a person asks;
 //! a headless run never reads it for a query, and says why.
 
-use std::path::Path;
+use std::fmt;
+use std::path::{Path, PathBuf};
 
 use signex_commands::admission::ConfineReach;
 
 use crate::app::Signex;
 use crate::app::state::LoadedProject;
 
-/// Why `path` may not be read for `project`, or `Ok`: it must resolve, links
-/// followed, to a place inside the folder the project file sits in.
-pub(super) fn inside_project(project: &LoadedProject, path: &Path) -> Result<(), String> {
+/// Why a place is not a file of the project that may be read, in the words a
+/// confined run says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum NotReadable {
+    /// The project folder itself does not resolve; the system's words.
+    NoFolder(String),
+    /// Nothing is there now, or a link that leads nowhere.
+    NotThere(PathBuf),
+    /// Outside the project folder, or a link out of it.
+    Outside(PathBuf),
+    /// Not a regular file: a FIFO or device would hang the read.
+    NotAFile(PathBuf),
+    /// Larger than [`crate::headless::MAX_FILE_BYTES`].
+    TooLarge(PathBuf),
+}
+
+impl fmt::Display for NotReadable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoFolder(why) => write!(f, "the project folder cannot be read: {why}"),
+            Self::NotThere(path) => write!(
+                f,
+                "{} is not in the project folder now; a headless run does not use what was read \
+                 from it",
+                path.display()
+            ),
+            Self::Outside(path) => write!(
+                f,
+                "{} is outside the project folder (or a link out of it); a headless run does not \
+                 read it",
+                path.display()
+            ),
+            Self::NotAFile(path) => write!(
+                f,
+                "{} is not a regular file; a headless run does not read it",
+                path.display()
+            ),
+            Self::TooLarge(path) => write!(
+                f,
+                "{} is larger than {} bytes; a headless run does not read it",
+                path.display(),
+                crate::headless::MAX_FILE_BYTES
+            ),
+        }
+    }
+}
+
+impl std::error::Error for NotReadable {}
+
+impl From<NotReadable> for String {
+    fn from(why: NotReadable) -> Self {
+        why.to_string()
+    }
+}
+
+/// `checked` where a file that is not there passes: it cannot be read
+/// either, so it is no leak.
+fn or_not_there(checked: Result<(), NotReadable>) -> Result<(), String> {
+    match checked {
+        Ok(()) | Err(NotReadable::NotThere(_)) => Ok(()),
+        Err(why) => Err(why.to_string()),
+    }
+}
+
+/// [`resolves_inside`] for the folder `project` sits in.
+fn inside_project(project: &LoadedProject, path: &Path) -> Result<(), NotReadable> {
     inside_folder(project.dir(), path)
 }
 
-/// [`inside_project`] for the project folder `dir`: a file or a folder.
-pub(crate) fn inside_folder(dir: &Path, path: &Path) -> Result<(), String> {
-    let folder = std::fs::canonicalize(dir)
-        .map_err(|e| format!("the project folder cannot be read: {e}"))?;
-    // A file that is not there yet cannot be read either, so it is no leak.
+/// The two places resolved, links followed, and compared.
+fn inside_folder(dir: &Path, path: &Path) -> Result<(), NotReadable> {
+    let folder = std::fs::canonicalize(dir).map_err(|e| NotReadable::NoFolder(e.to_string()))?;
     let Ok(resolved) = std::fs::canonicalize(path) else {
-        return Ok(());
+        return Err(NotReadable::NotThere(path.to_path_buf()));
     };
     if resolved.starts_with(&folder) {
         return Ok(());
     }
-    Err(format!(
-        "{} is outside the project folder (or a link out of it); a headless run does not read it",
-        path.display()
-    ))
+    Err(NotReadable::Outside(path.to_path_buf()))
 }
 
-/// [`inside_folder`] for bytes already read from `path` (a file the
-/// notebook tab holds): a place that does not resolve now, gone or a link
-/// that leads nowhere, is refused, since what was read came from somewhere
-/// (#3080).
-pub(crate) fn resolves_inside(dir: &Path, path: &Path) -> Result<(), String> {
-    if std::fs::canonicalize(path).is_err() {
-        return Err(format!(
-            "{} is not in the project folder now; a headless run does not use what was read from it",
-            path.display()
-        ));
-    }
+/// Whether `path`, a file or a folder, resolves, links followed, to a place
+/// inside the project folder `dir` now. For bytes already read from `path` (a
+/// file the notebook tab holds) a place that is gone is refused too, since
+/// what was read came from somewhere (#3080).
+pub(crate) fn resolves_inside(dir: &Path, path: &Path) -> Result<(), NotReadable> {
     inside_folder(dir, path)
+}
+
+/// [`resolves_inside`] where a place that is not there passes.
+pub(crate) fn inside_or_not_there(dir: &Path, path: &Path) -> Result<(), String> {
+    or_not_there(resolves_inside(dir, path))
 }
 
 /// Why `path` may not be read: not a regular file (a FIFO or device would
 /// hang the read) or larger than [`crate::headless::MAX_FILE_BYTES`]. A file
 /// that is not there is no leak.
-pub(crate) fn readable_file(path: &Path) -> Result<(), String> {
+pub(crate) fn readable_file(path: &Path) -> Result<(), NotReadable> {
     let Ok(meta) = std::fs::metadata(path) else {
         return Ok(());
     };
     if !meta.is_file() {
-        return Err(format!(
-            "{} is not a regular file; a headless run does not read it",
-            path.display()
-        ));
+        return Err(NotReadable::NotAFile(path.to_path_buf()));
     }
     if meta.len() > crate::headless::MAX_FILE_BYTES {
-        return Err(format!(
-            "{} is larger than {} bytes; a headless run does not read it",
-            path.display(),
-            crate::headless::MAX_FILE_BYTES
-        ));
+        return Err(NotReadable::TooLarge(path.to_path_buf()));
     }
     Ok(())
+}
+
+/// Whether `path` is a file the project in folder `dir` may be read from
+/// now, and which case it is when not. No content is read.
+pub(crate) fn readable_in(dir: &Path, path: &Path) -> Result<(), NotReadable> {
+    inside_folder(dir, path).and_then(|()| readable_file(path))
 }
 
 /// The rules of [`Signex::may_read_referenced`] for a file of the project in
@@ -79,7 +136,7 @@ pub(crate) fn readable_file(path: &Path) -> Result<(), String> {
 /// reason itself (a check: `check_erc`, `check_drc`, #2199, or
 /// `check_requirements`, #2339).
 pub(crate) fn confined_read(dir: &Path, path: &Path) -> Result<(), String> {
-    inside_folder(dir, path).and_then(|()| readable_file(path))
+    or_not_there(readable_in(dir, path))
 }
 
 /// Blocking: the open sheets a run under `confine` may take as they are
@@ -95,7 +152,7 @@ pub(crate) fn open_sheets_inside<'a>(
     };
     let inside = open
         .iter()
-        .filter(|(path, _)| inside_folder(dir, path).is_ok())
+        .filter(|(path, _)| inside_or_not_there(dir, path).is_ok())
         .map(|(path, sheet)| (path.clone(), sheet.clone()))
         .collect();
     std::borrow::Cow::Owned(inside)
@@ -163,10 +220,10 @@ impl Signex {
             return true;
         }
         match inside_project(project, path).and_then(|()| readable_file(path)) {
-            Ok(()) => true,
+            Ok(()) | Err(NotReadable::NotThere(_)) => true,
             Err(reason) => {
                 if said {
-                    crate::diagnostics::log_warning(reason);
+                    crate::diagnostics::log_warning(reason.to_string());
                 }
                 false
             }

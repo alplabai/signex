@@ -611,6 +611,32 @@ fn a_query_missing_its_document_is_refused_on_every_surface() {
     }
 }
 
+/// `list_diff_pairs` with a page that is not open: the socket and the CLI
+/// answer alike once it is read, and no engine is left behind.
+#[test]
+fn the_pairs_of_a_closed_page_are_answered_alike_on_the_socket_and_the_cli() {
+    use crate::app::diff_pair_classes::list::tests::{nets, pair_names, save};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    save(dir.path(), "c.snxsch", nets(&["CLK+", "CLK-"]));
+    app.document_state.projects[0]
+        .data
+        .sheets
+        .push(super::sheet_entry("c"));
+    super::super::journal::tests_support::bound_project(&mut app, dir.path());
+    let engines = app.document_state.engines.len();
+
+    let project = app.document_state.projects[0].path.display().to_string();
+    let args = json!({"document": project});
+    let socket = by_socket(&mut app, "list_diff_pairs", &args).expect("the socket answers");
+    let cli = answered(by_cli(&mut app, "list_diff_pairs", &args));
+
+    assert_eq!(socket, cli, "socket and CLI");
+    assert!(pair_names(&cli).contains(&"CLK".to_string()), "{cli}");
+    assert_eq!(cli["incomplete"], false, "{cli}");
+    assert_eq!(app.document_state.engines.len(), engines);
+}
+
 /// A project sheet that is not loaded is read for the answer and dropped:
 /// no engine, tab or id stays, and every surface reads the same sheet.
 #[test]

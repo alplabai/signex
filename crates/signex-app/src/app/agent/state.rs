@@ -136,6 +136,12 @@ pub(crate) struct AgentState {
     /// The ticket and `if_revision` of the request just run when it waits
     /// for its reads (#2199): its reply is sent when they land, not now.
     pub(crate) deferred: Option<super::deferred::DeferredRequest>,
+    /// The queries that wait for files or for a bind, by ticket (#2326).
+    pub(crate) readings:
+        std::collections::BTreeMap<u64, Box<crate::app::command::queries::ReadingRun>>,
+    /// How long such a query waits for its project folder to be bound (a
+    /// test shortens it).
+    pub(crate) read_bind_wait: std::time::Duration,
     /// The replies of requests waiting for their reads, by ticket.
     pub(super) waiting: std::collections::HashMap<u64, super::deferred::WaitingReply>,
     /// The sketch moves whose solve is still owed, admitted again at every
@@ -239,6 +245,8 @@ impl AgentState {
             registry_in_flight: false,
             restarts: 0,
             deferred: None,
+            readings: std::collections::BTreeMap::new(),
+            read_bind_wait: crate::app::core::ports::effect::SAVE_OVERDUE_AFTER,
             waiting: std::collections::HashMap::new(),
             owed_solves: Vec::new(),
             owed_copper: std::collections::HashMap::new(),

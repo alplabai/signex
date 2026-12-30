@@ -276,8 +276,14 @@ fn handle_root_bound(
     }
     let is_bound = is_bound_where_it_is(app, project);
     let journal = app.journal_bind_finished(project, is_bound);
-    // The saves that waited for a bind run now; refused when it was not.
-    Task::batch([recorded, journal, app.saves_after_bind()])
+    // The saves and the reads of queries that waited for a bind run now;
+    // refused when it was not.
+    Task::batch([
+        recorded,
+        journal,
+        app.saves_after_bind(),
+        app.reads_after_bind(),
+    ])
 }
 
 /// Is the root recorded for `project` the key of the folder it is in now?
@@ -299,7 +305,7 @@ fn journal_rename_ended(app: &mut Signex, project: ProjectId) -> Task<Message> {
     }
     let is_bound = is_bound_where_it_is(app, project);
     let journal = app.journal_bind_finished(project, is_bound);
-    Task::batch([journal, app.saves_after_bind()])
+    Task::batch([journal, app.saves_after_bind(), app.reads_after_bind()])
 }
 
 fn record_root_bound(
