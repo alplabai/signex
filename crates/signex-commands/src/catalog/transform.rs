@@ -75,6 +75,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: operands::TURN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -85,6 +86,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: operands::TURN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -95,6 +97,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: operands::TURN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -105,6 +108,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: operands::TURN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -115,6 +119,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: operands::TURN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -125,6 +130,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: operands::TURN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -135,6 +141,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: operands::TURN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -145,6 +152,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::MUTATES,
+        operands: operands::TURN_ITEMS,
         ..CommandMetadata::DEFAULT
     },
     // Flip the selected footprints to the other side of the board (#2240).
@@ -157,6 +165,7 @@ pub(super) const TRANSFORM: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
+        operands: operands::FLIP_FOOTPRINTS,
         ..CommandMetadata::DEFAULT
     },
     // #2418: the Properties rows of a placed object. Each runs from its

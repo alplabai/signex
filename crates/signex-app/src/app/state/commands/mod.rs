@@ -327,6 +327,22 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ("bring_to_front", DocumentState::plan_bring_to_front),
     ("move_to_front", DocumentState::plan_bring_to_front),
     ("send_to_back", DocumentState::plan_send_to_back),
+    // One turn under two ids each; the catalog keeps both.
+    ("rotate_clockwise", DocumentState::plan_rotate_clockwise),
+    ("rotate_selection_cw", DocumentState::plan_rotate_clockwise),
+    (
+        "rotate_counterclockwise",
+        DocumentState::plan_rotate_counterclockwise,
+    ),
+    (
+        "rotate_selection",
+        DocumentState::plan_rotate_counterclockwise,
+    ),
+    ("mirror_x", DocumentState::plan_mirror_x),
+    ("flip_selected_x", DocumentState::plan_mirror_x),
+    ("mirror_y", DocumentState::plan_mirror_y),
+    ("flip_selected_y", DocumentState::plan_mirror_y),
+    ("flip_selection", DocumentState::plan_flip_selection),
     ("delete_module", DocumentState::plan_delete_module),
     ("delete_selection", DocumentState::plan_delete_selection),
     ("edit_no_erc_rules", DocumentState::plan_edit_no_erc_rules),

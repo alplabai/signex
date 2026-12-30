@@ -362,18 +362,12 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "rotate_counterclockwise",
             "mirror_x",
             "mirror_y",
-        ],
-        Bridge,
-        &[ActiveDocument, Selection, ToolState, InProgressEdit],
-    ),
-    (
-        &[
             "rotate_selection",
             "rotate_selection_cw",
             "flip_selected_x",
             "flip_selected_y",
         ],
-        ActiveBar,
+        Translator,
         &[ActiveDocument, Selection, ToolState, InProgressEdit],
     ),
     (
@@ -393,7 +387,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // The part on the cursor flips, else the board selection.
     (
         &["flip_selection"],
-        Bridge,
+        Translator,
         &[ActiveDocument, Selection, ToolState],
     ),
     (
@@ -1052,25 +1046,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // sketch, whose refused bake holds the save.
     (&["save_all"], Bridge, &[InProgressEdit]),
     // The core command after a split router (#2326 kill-check decisions 3
-    // and "homes"): the router resolves what is in hand; the targets, Move
-    // Keeps Wires and the grid reach the command as operands.
-    (
-        &[
-            "rotate_clockwise",
-            "rotate_counterclockwise",
-            "mirror_x",
-            "mirror_y",
-            "rotate_selection",
-            "rotate_selection_cw",
-            "flip_selected_x",
-            "flip_selected_y",
-        ],
-        SplitCore,
-        &[ActiveDocument, Selection, ToolState],
-    ),
-    (&["flip_selection"], SplitCore, &[ActiveDocument, Selection]),
-    // The GUI reads the clipboard and the landing point; the core places
-    // the fragment at a point, new ids as operands.
+    // and "homes"): the router resolves what is in hand. The GUI reads the
+    // clipboard and the landing point; the core places the fragment at a
+    // point, new ids as operands.
     (
         &["smart_paste", "paste_special"],
         SplitCore,

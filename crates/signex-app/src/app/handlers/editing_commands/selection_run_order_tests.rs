@@ -15,7 +15,7 @@ use super::net_color_driver as fixture;
 use crate::active_bar::ActiveBarAction;
 use crate::active_bar::ActiveBarAction as A;
 use crate::app::command::queries::tests::{app_with, path};
-use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::command::{CommandArgs, CommandOutcome, translator};
 use crate::app::compiled_design::channel_view_tests::place_as_repeat;
 use crate::app::contracts::DrawingFieldEdit;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};

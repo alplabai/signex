@@ -180,15 +180,15 @@ drag_keep_connections	modify	Drag while keeping connections	-	General	-	-	Always
 move_selection_xy	modify	Move selection x y	Move Selection by X, Y…	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
 move_selection	modify	Move selection	Move Selection	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
 move_object	modify	Move object	Move	General	-	-	Always	gui_only,mutates_doc,undoable	-	edit
-rotate_selection	modify	Rotate selection counter-clockwise	Rotate Selection Counter-Clockwise	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-rotate_selection_cw	modify	Rotate selection clockwise	Rotate Selection Clockwise	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-rotate_clockwise	modify	Rotate clockwise by 90 degrees	Rotate Clockwise	General	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-rotate_counterclockwise	modify	Rotate counterclockwise by 90 degrees	Rotate	General	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-flip_selected_x	modify	Flip selected x	Flip Selected Sheet Symbols Along X	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-flip_selected_y	modify	Flip selected y	Flip Selected Sheet Symbols Along Y	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-mirror_x	modify	Mirror along X-axis	Mirror X	General	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-mirror_y	modify	Mirror along Y-axis	Mirror Y	General	-	-	RequiresSelection	mutates_doc,undoable	-	edit
-flip_selection	modify	Flip selection to the other board side	Flip Selection	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	-	edit
+rotate_selection	modify	Rotate selection counter-clockwise	Rotate Selection Counter-Clockwise	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?,grid_spacing:length?,snap:bool?	edit
+rotate_selection_cw	modify	Rotate selection clockwise	Rotate Selection Clockwise	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?,grid_spacing:length?,snap:bool?	edit
+rotate_clockwise	modify	Rotate clockwise by 90 degrees	Rotate Clockwise	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?,grid_spacing:length?,snap:bool?	edit
+rotate_counterclockwise	modify	Rotate counterclockwise by 90 degrees	Rotate	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?,grid_spacing:length?,snap:bool?	edit
+flip_selected_x	modify	Flip selected x	Flip Selected Sheet Symbols Along X	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?,grid_spacing:length?,snap:bool?	edit
+flip_selected_y	modify	Flip selected y	Flip Selected Sheet Symbols Along Y	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?,grid_spacing:length?,snap:bool?	edit
+mirror_x	modify	Mirror along X-axis	Mirror X	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?,grid_spacing:length?,snap:bool?	edit
+mirror_y	modify	Mirror along Y-axis	Mirror Y	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets,keep_wires:bool?,grid_spacing:length?,snap:bool?	edit
+flip_selection	modify	Flip selection to the other board side	Flip Selection	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,snap:bool?	edit
 set_object_position	edit	Set the position of a placed object (a wire's or bus's start)	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,at:point/mm,keep_wires:bool?,wiring:text?,document:document?	edit
 set_object_rotation	edit	Set the rotation of a placed part or label	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,rotation:angle/deg,keep_wires:bool?,document:document?	edit
 set_footprint_position	edit	Move a component on the board to a point	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,at:point/mm?,points:text?,corner:text?	edit

@@ -418,6 +418,11 @@ mod tests {
                 // #2940: the DRC fixes, on the named board.
                 "fix_drc",
                 "fix_drc_violation",
+                // #2326: objects of the named sheet or footprints of the
+                // named board turned, mirrored or flipped, by `ids`.
+                "flip_selected_x",
+                "flip_selected_y",
+                "flip_selection",
                 // #3013: Move Selection By and Align Selection on the named
                 // footprint's pads.
                 "footprint_align_pads",
@@ -455,6 +460,8 @@ mod tests {
                 // attachments, and Mark still valid, on the named project.
                 "mark_notebook_attachment_valid",
                 "measure_board",
+                "mirror_x",
+                "mirror_y",
                 "move_tab_to_other_pane",
                 "move_to_front",
                 // #2795, mockup rows 195-199: the Design Notebook tab, its
@@ -587,6 +594,10 @@ mod tests {
                 "revert",
                 // #2719: the routing options on the named board.
                 "route_options",
+                "rotate_clockwise",
+                "rotate_counterclockwise",
+                "rotate_selection",
+                "rotate_selection_cw",
                 "rules_add",
                 "rules_conflicts",
                 "rules_effective",
@@ -921,7 +932,7 @@ mod tests {
             ("place_wire", "does not name a document"),
             ("next_grid", "only works in a window"),
             ("select_all", "does not name a document"),
-            ("rotate_clockwise", "does not name a document"),
+            ("move_selection", "does not name a document"),
         ] {
             let why = refusal(&id(name)).unwrap_or_else(|| panic!("`{name}` was accepted"));
             assert!(why.contains(wanted), "{name}: {why}");

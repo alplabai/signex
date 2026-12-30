@@ -161,21 +161,11 @@ use Writes::{Document, Pending, Session, Settings, Split};
 /// `(ids, surface, writes)`, read from the handlers.
 pub(super) const WRITES: &[(&[&str], Surface, Writes)] = &[
     (MENU_DOCUMENT, Menu, Document),
-    // #2326 kill-check decision 3: the turn ids stay GUI router ids; smart
-    // paste and paste special split; cut copies then deletes; duplicate
-    // carries the copy (sheet) or pastes it beside (board); Enter commits a
-    // polyline or selects inside a lasso.
+    // #2326 kill-check decision 3: smart paste and paste special split; cut
+    // copies then deletes; duplicate carries the copy (sheet) or pastes it
+    // beside (board); Enter commits a polyline or selects inside a lasso.
     (
         &[
-            "rotate_clockwise",
-            "rotate_counterclockwise",
-            "mirror_x",
-            "mirror_y",
-            "rotate_selection",
-            "rotate_selection_cw",
-            "flip_selected_x",
-            "flip_selected_y",
-            "flip_selection",
             "smart_paste",
             "paste_special",
             "cut",
@@ -779,6 +769,9 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "fabrication_outputs",
     "fix_drc",
     "fix_drc_violation",
+    "flip_selected_x",
+    "flip_selected_y",
+    "flip_selection",
     "footprint_align_pads",
     "footprint_move_pads",
     "footprint_sketch_move",
@@ -801,6 +794,8 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "library_set_state",
     "lock_board_items",
     "mark_notebook_attachment_valid",
+    "mirror_x",
+    "mirror_y",
     "move_to_front",
     "new_block_diagram",
     "new_document",
@@ -906,6 +901,10 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "restore_pad_shapes",
     "restore_revisions",
     "revert",
+    "rotate_clockwise",
+    "rotate_counterclockwise",
+    "rotate_selection",
+    "rotate_selection_cw",
     "rules_add",
     "rules_enable",
     "rules_matrix_set",

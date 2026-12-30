@@ -30,6 +30,7 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "it edits the project's sheets from its board, which no sheet's undo step covers; run it as its own command",
     ),
     ("reannotate_board", BOARD_EDIT),
+    ("flip_selection", BOARD_EDIT),
     // #2462: one board step and one schematic undo group of its own.
     (
         "apply_board_schematic_differences",
@@ -450,6 +451,14 @@ const SHEET_OR_BOARD: &[&str] = &[
     "delete_selection",
     "distribute_horizontally",
     "distribute_vertically",
+    "flip_selected_x",
+    "flip_selected_y",
+    "mirror_x",
+    "mirror_y",
+    "rotate_clockwise",
+    "rotate_counterclockwise",
+    "rotate_selection",
+    "rotate_selection_cw",
 ];
 
 /// Why a list step of `command` whose `document` names a board is refused,
@@ -626,6 +635,10 @@ mod tests {
             "draw_wire",
             "edit_blanket",
             "edit_no_erc_rules",
+            "flip_selected_x",
+            "flip_selected_y",
+            "mirror_x",
+            "mirror_y",
             "move_to_front",
             // #2836: the dimension tools from their operands.
             "place_aligned_dimension",
@@ -657,6 +670,10 @@ mod tests {
             "place_wire",
             // The sheet's bare pin touches get their dots.
             "repair_pin_junctions",
+            "rotate_clockwise",
+            "rotate_counterclockwise",
+            "rotate_selection",
+            "rotate_selection_cw",
             "send_drawings_backward",
             "send_drawings_to_back",
             "send_to_back",

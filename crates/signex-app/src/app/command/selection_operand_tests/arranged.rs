@@ -20,6 +20,14 @@ const ON_A_SHEET: &[(&str, &[u128])] = &[
     ("distribute_horizontally", &[1, 2, PART]),
     ("distribute_vertically", &[1, PART, WIRE]),
     ("align_to_grid", &[1]),
+    ("rotate_clockwise", &[PART]),
+    ("rotate_counterclockwise", &[PART, 1]),
+    ("rotate_selection", &[PART]),
+    ("rotate_selection_cw", &[PART, 1]),
+    ("mirror_x", &[PART]),
+    ("mirror_y", &[PART, 1]),
+    ("flip_selected_x", &[PART, 1]),
+    ("flip_selected_y", &[PART]),
     ("bring_to_front", &[1, LOCKED_PART]),
     ("move_to_front", &[LOCKED_PART]),
     ("send_to_back", &[PART]),
@@ -212,7 +220,99 @@ const ON_A_BOARD: &[(&str, &[u128])] = &[
     ("align_bottom", &[1, 2]),
     ("align_horizontal_centers", &[1, 2]),
     ("align_vertical_centers", &[1, 2]),
+    ("rotate_clockwise", &[1]),
+    ("rotate_counterclockwise", &[1, 2]),
+    ("rotate_selection", &[1, 2]),
+    ("rotate_selection_cw", &[1, 2]),
+    ("mirror_x", &[1]),
+    ("mirror_y", &[1, 2]),
+    ("flip_selected_x", &[1, 2]),
+    ("flip_selected_y", &[1, 2]),
 ];
+
+/// Where the footprints of the board at `path` have their middle.
+fn middle(app: &Signex, path: &Path) -> Point {
+    let board = app.document_state.pcb_board(path).expect("board");
+    let [a, b] = board.footprints.as_slice() else {
+        panic!("not two footprints");
+    };
+    let (a, b) = (a.position, b.position);
+    Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)
+}
+
+/// The footprints turn about their middle put on the board's grid, whatever
+/// the person's Snap says; about the exact middle with `snap=false`.
+#[test]
+fn a_turn_on_a_board_snaps_unless_the_call_says_not() {
+    let start = Point::new(20.065, 15.0);
+    for command in ["rotate_clockwise", "flip_selection"] {
+        for (more, stays) in [(&[][..], false), (&["snap=false"][..], true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+            let path = dir.path().join("a.snxpcb");
+            let mut off_grid = free_board();
+            off_grid.footprints[1].position.x = 30.13;
+            app.open_pcb_tab(path.clone(), "a".into(), off_grid);
+            app.ui_state.snap_enabled = false;
+            let outcome = by_more_operands(&mut app, command, &path, &[1, 2], more);
+            assert_eq!(answered(outcome)["changed"], true, "{command}");
+            let now = middle(&app, &path);
+            let moved = (now.x - start.x).hypot(now.y - start.y);
+            assert_eq!(moved < 1e-6, stays, "{command} {more:?}: {now:?}");
+        }
+    }
+}
+
+/// `flip_selection` puts the footprint on the other side of the board named;
+/// a sheet has none, and the refusal says so.
+#[test]
+fn a_flip_changes_the_side_of_the_footprint_named_and_refuses_a_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let side = |app: &Signex, at: usize| {
+        let board = app.document_state.pcb_board(&path).expect("board");
+        board.footprints[at].layer.clone()
+    };
+    let (one, other) = (side(&app, 0), side(&app, 1));
+    let answer = answered(by_operands(&mut app, "flip_selection", &path, &[1]));
+    assert_eq!(answer["changed"], true, "{answer}");
+    assert_ne!(side(&app, 0), one);
+    assert_eq!(side(&app, 1), other, "the footprint not named");
+    assert_eq!(undo_len(&app, &path), 1);
+
+    let (mut app, a, _) = two_sheets(dir.path());
+    let why = refusal(by_operands(&mut app, "flip_selection", &a, &[PART]));
+    assert!(why.contains("a sheet has no other side"), "{why}");
+}
+
+/// A turn passes over the locked part and the answer names it; with nothing
+/// but locked parts it is refused, as for a person.
+#[test]
+fn a_turn_names_the_locked_part_it_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, a, _) = two_sheets(dir.path());
+    let both = [LOCKED_PART, PART];
+    let answer = answered(by_operands(&mut app, "rotate_clockwise", &a, &both));
+    assert_eq!(answer["skipped"], serde_json::json!([LOCKED_REF]));
+    assert_eq!(answer["changed"], true, "{answer}");
+    let turned = |n: usize| sheet_at(&app, &a).symbols[n].rotation;
+    assert_eq!(turned(0), 0.0, "the locked part");
+    assert_ne!(turned(1), 0.0);
+
+    let only = refusal(by_operands(&mut app, "mirror_x", &a, &[LOCKED_PART]));
+    assert!(only.contains(LOCKED_REF), "{only}");
+    assert_eq!(app.document_state.engines[&a].undo_position(), 1);
+}
+
+/// `snap` is a board's; a sheet turns on `grid_spacing`.
+#[test]
+fn a_turn_on_a_sheet_refuses_the_operand_of_a_board() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, a, _) = two_sheets(dir.path());
+    let outcome = by_more_operands(&mut app, "mirror_x", &a, &[PART], &["snap=true"]);
+    let why = refusal(outcome);
+    assert!(why.contains("`snap`"), "{why}");
+}
 
 /// As on a sheet: the board named changes in one step, the board in view and
 /// what is selected on it stay.

@@ -72,9 +72,6 @@ find_and_replace
 fix_drc
 fix_drc_violation
 flip_gerber_view
-flip_selected_x
-flip_selected_y
-flip_selection
 footprint_attach_step
 footprint_renumber_pads
 footprint_sketch_move
@@ -105,8 +102,6 @@ list_templates
 locate_project
 mark_notebook_attachment_valid
 measure_gerber
-mirror_x
-mirror_y
 new_block_diagram
 new_document
 new_library
@@ -217,10 +212,6 @@ reset_layer_colors
 reset_schematic_designators
 restore_revisions
 revert
-rotate_clockwise
-rotate_counterclockwise
-rotate_selection
-rotate_selection_cw
 route_options
 rules_preset_apply
 rules_preset_diff

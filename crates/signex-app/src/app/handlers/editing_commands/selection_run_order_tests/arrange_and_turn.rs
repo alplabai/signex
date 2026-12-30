@@ -86,6 +86,26 @@ fn each_twin_id_does_what_its_twin_does() {
     }
 }
 
+/// The keys, the menus, the Active Bar and the mirror boxes of Properties run
+/// the command's operand handler, not a path of their own.
+#[test]
+fn a_persons_turn_and_alignment_run_the_command_itself() {
+    let runs: [(&str, fn(&mut Signex)); 4] = [
+        ("align_right", align_right),
+        ("rotate_clockwise", turn_clockwise),
+        ("mirror_x", mirror_left_right),
+        ("mirror_y", mirror_x_in_panel),
+    ];
+    for (command, run) in runs {
+        let mut app = free();
+        select_parts(&mut app, &[PART, TEXT_PART]);
+        let before = steps(&app);
+        run(&mut app);
+        assert!(translator::ran(command), "{command}");
+        assert_eq!(steps(&app), before + 1, "{command}: one undo step");
+    }
+}
+
 /// With nothing but locked parts an alignment changes nothing and names them;
 /// a turn is refused naming them.
 #[test]
