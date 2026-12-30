@@ -10,8 +10,9 @@ use std::time::{Duration, SystemTime};
 
 use signex_io::{
     ClosedCopy, CompareWith, CopyMove, CopyState, DifferingCopy, EffectScope, FinishedMoves,
-    FolderMoves, MAX_OWED_MOVES_PER_PASS, OwedMove, OwedMoveNames, RecordedMove, RecoveryNames,
-    RecoveryNote, RecoveryNoted, RecoveryRefusal, RecoveryStore, Reply, StoreKey, SweptTempFiles,
+    FolderMoves, MAX_OWED_MOVES_PER_PASS, OwedMove, OwedMoveNames, ReadCopy, RecordedMove,
+    RecoveryNames, RecoveryNote, RecoveryNoted, RecoveryRefusal, RecoveryStore, Reply, StoreKey,
+    SweptTempFiles,
 };
 
 /// Why a copy cannot be read: there is none.
@@ -86,10 +87,11 @@ impl MemoryRecoveryStore {
         kept: &mut Kept,
         names: &RecoveryNames,
         with: CompareWith,
+        tidies: bool,
         notes: &mut Vec<RecoveryNote>,
     ) -> Result<CopyState, RecoveryRefusal> {
         let hands_out_copy = matches!(with, CompareWith::Bytes(_));
-        if !hands_out_copy {
+        if tidies && !hands_out_copy {
             kept.adopt(names, notes);
         }
         let Some(copy) = kept.copies.get(current(names)).cloned() else {
@@ -105,6 +107,9 @@ impl MemoryRecoveryStore {
                 })?,
         };
         if copy.bytes == bytes {
+            if !tidies {
+                return Ok(CopyState::KeptIdentical);
+            }
             kept.remove(names);
             return Ok(CopyState::RemovedIdentical);
         }
@@ -270,8 +275,21 @@ impl Kept {
         }
         let own = current(closed.from.first()?);
         owed.iter()
-            .find(|owed| current(&owed.to) == own && self.copies.contains_key(current(&owed.from)))
+            .find(|owed| {
+                current(&owed.to) == own
+                    && self.copies.contains_key(current(&owed.from))
+                    && self.owes(&owed.from, closed)
+            })
             .map(|owed| &owed.from)
+    }
+
+    /// Whether the record of `from`'s copy leads to `closed`, where it was
+    /// or where it goes.
+    fn owes(&self, from: &RecoveryNames, closed: &ClosedCopy) -> bool {
+        let mut ends = closed.from.iter().chain([&closed.to]);
+        (self.owed.get(current(from))).is_some_and(|(old, new)| {
+            old == from.document() && ends.any(|names| names.document() == new)
+        })
     }
 }
 
@@ -284,7 +302,7 @@ impl RecoveryStore for MemoryRecoveryStore {
         reply: Reply<RecoveryNoted<()>>,
     ) {
         self.answer(reply, |kept, _| {
-            names.writable_in(scope)?;
+            scope.writes_copy_of(names.document())?;
             let written = kept.write_time();
             let copy = KeptCopy { bytes, written };
             kept.copies.insert(current(&names).to_string(), copy);
@@ -294,7 +312,7 @@ impl RecoveryStore for MemoryRecoveryStore {
 
     fn remove(&self, scope: &EffectScope, names: RecoveryNames, reply: Reply<RecoveryNoted<()>>) {
         self.answer(reply, |kept, _| {
-            names.writable_in(scope)?;
+            scope.writes_copy_of(names.document())?;
             kept.remove(&names);
             Ok(())
         });
@@ -302,22 +320,28 @@ impl RecoveryStore for MemoryRecoveryStore {
 
     fn move_copy(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         from: RecoveryNames,
         to: RecoveryNames,
         reply: Reply<RecoveryNoted<CopyMove>>,
     ) {
-        self.answer(reply, |kept, notes| Ok(kept.move_copy(&from, &to, notes)));
+        self.answer(reply, |kept, notes| {
+            scope.writes_copy_of(from.document())?;
+            scope.writes_copy_of(to.document())?;
+            Ok(kept.move_copy(&from, &to, notes))
+        });
     }
 
     fn forget_move(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         from: RecoveryNames,
         targets: Vec<StoreKey>,
         reply: Reply<RecoveryNoted<()>>,
     ) {
         self.answer(reply, |kept, _| {
+            scope.writes_copy_of(from.document())?;
+            targets.iter().try_for_each(|to| scope.writes_copy_of(to))?;
             let owed = kept.owed.get(current(&from));
             if owed.is_some_and(|(_, to)| targets.contains(to)) {
                 kept.owed.remove(current(&from));
@@ -326,9 +350,12 @@ impl RecoveryStore for MemoryRecoveryStore {
         });
     }
 
-    fn owed_moves(&self, _scope: &EffectScope, reply: Reply<RecoveryNoted<Vec<OwedMove>>>) {
+    fn owed_moves(&self, scope: &EffectScope, reply: Reply<RecoveryNoted<Vec<OwedMove>>>) {
         self.answer(reply, |kept, _| {
-            let owed = kept.owed.iter().map(|(record, (from, to))| OwedMove {
+            let lists_all = scope.reaches_whole_store().is_ok();
+            let is_listed = |to: &StoreKey| lists_all || scope.reads_copy_of(to).is_ok();
+            let listed = kept.owed.iter().filter(|(_, (_, to))| is_listed(to));
+            let owed = listed.map(|(record, (from, to))| OwedMove {
                 record: record.clone(),
                 from: from.clone(),
                 to: to.clone(),
@@ -339,12 +366,13 @@ impl RecoveryStore for MemoryRecoveryStore {
 
     fn finish_moves(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         moves: Vec<OwedMoveNames>,
         into: Option<StoreKey>,
         reply: Reply<RecoveryNoted<FinishedMoves>>,
     ) {
         self.answer(reply, |kept, notes| {
+            scope.finishes_moves(&moves, into.as_ref())?;
             // Every move given is made or dropped, so no later one starves.
             let mut moves = moves;
             moves.retain(|owed| into.as_ref().is_none_or(|into| owed.to.document() == into));
@@ -375,8 +403,9 @@ impl RecoveryStore for MemoryRecoveryStore {
         reply: Reply<RecoveryNoted<CopyState>>,
     ) {
         self.answer(reply, |kept, notes| {
-            names.readable_in(scope)?;
-            self.check_now(kept, &names, with, notes)
+            scope.reads_copy_of(names.document())?;
+            let tidies = scope.tidies_copy_of(names.document()).is_ok();
+            self.check_now(kept, &names, with, tidies, notes)
         });
     }
 
@@ -384,47 +413,63 @@ impl RecoveryStore for MemoryRecoveryStore {
         &self,
         scope: &EffectScope,
         names: RecoveryNames,
-        reply: Reply<RecoveryNoted<Vec<u8>>>,
+        reply: Reply<RecoveryNoted<ReadCopy>>,
     ) {
         self.answer(reply, |kept, _| {
-            names.readable_in(scope)?;
-            let copy = kept.copies.get(current(&names));
-            copy.map(|copy| copy.bytes.clone())
-                .ok_or_else(|| RecoveryRefusal::CopyMissing {
-                    copy: current(&names).to_string(),
+            scope.reads_copy_of(names.document())?;
+            let name = current(&names).to_string();
+            match kept.copies.get(&name) {
+                Some(copy) => Ok(ReadCopy {
+                    name,
+                    bytes: copy.bytes.clone(),
+                }),
+                None => Err(RecoveryRefusal::CopyMissing {
+                    copy: name,
                     why: NO_COPY.to_string(),
-                })
+                }),
+            }
         });
     }
 
     fn sweep_temp_files(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         _min_age: Duration,
         reply: Reply<RecoveryNoted<SweptTempFiles>>,
     ) {
-        self.answer(reply, |_, _| Ok(SweptTempFiles::default()));
+        self.answer(reply, |_, _| {
+            scope.reaches_whole_store()?;
+            Ok(SweptTempFiles::default())
+        });
     }
 
     fn record_folder_moves(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         moves: FolderMoves,
         reply: Reply<RecoveryNoted<Vec<RecordedMove>>>,
     ) {
         self.answer(reply, |kept, notes| {
+            moves.writable_in(scope)?;
             let mut recorded = Vec::new();
             for closed in &moves.copies {
                 let Some(from) = kept.find_copy(closed, &moves.owed, notes) else {
                     continue;
                 };
-                let earlier = (moves.owed.iter()).find(|owed| current(&owed.from) == current(from));
+                let previous = kept.owed.get(current(from)).map(|(_, to)| to.clone());
+                // Owed to a document outside the scope: that move's.
+                if previous
+                    .as_ref()
+                    .is_some_and(|to| scope.writes_copy_of(to).is_err())
+                {
+                    continue;
+                }
                 let to = closed.to.document();
                 kept.record(from, to);
                 recorded.push(RecordedMove {
                     from: from.clone(),
                     to: to.clone(),
-                    previous: earlier.map(|owed| owed.to.document().clone()),
+                    previous,
                 });
             }
             Ok(recorded)
@@ -433,18 +478,25 @@ impl RecoveryStore for MemoryRecoveryStore {
 
     fn take_back_folder_moves(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         recorded: Vec<RecordedMove>,
         reply: Reply<RecoveryNoted<()>>,
     ) {
         self.answer(reply, |kept, _| {
+            (recorded.iter())
+                .flat_map(|owed| [&owed.to].into_iter().chain(&owed.previous))
+                .try_for_each(|document| scope.writes_copy_of(document))?;
             for owed in &recorded {
                 let name = current(&owed.from);
-                let is_ours = kept.owed.get(name).is_some_and(|(_, to)| *to == owed.to);
+                let is_ours = |(from, to): &(StoreKey, StoreKey)| {
+                    from == owed.from.document() && *to == owed.to
+                };
+                if !kept.owed.get(name).is_some_and(is_ours) {
+                    continue;
+                }
                 match &owed.previous {
                     Some(previous) => kept.record(&owed.from, previous),
-                    None if is_ours => drop(kept.owed.remove(name)),
-                    None => {}
+                    None => drop(kept.owed.remove(name)),
                 }
             }
             Ok(())
@@ -453,11 +505,12 @@ impl RecoveryStore for MemoryRecoveryStore {
 
     fn carry_folder_moves(
         &self,
-        _scope: &EffectScope,
+        scope: &EffectScope,
         moves: FolderMoves,
         reply: Reply<RecoveryNoted<()>>,
     ) {
         self.answer(reply, |kept, notes| {
+            moves.writable_in(scope)?;
             for closed in &moves.copies {
                 if let Some(from) = kept.find_copy(closed, &moves.owed, notes) {
                     kept.move_copy(from, &closed.to, notes);
