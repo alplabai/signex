@@ -12,25 +12,45 @@ use std::sync::Arc;
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, ClearOutputs, EffectScope, Failure,
-    FileByPathOutcome, FileByPathWrite, ListOutcome, OutputsCleared, PackageWrite, PackageWritten,
-    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome,
-    Reply, StoreKey,
+    FileByPathOutcome, FileByPathWrite, FolderListAsk, FolderListOutcome, ListOutcome,
+    OutputsCleared, PackageWrite, PackageWritten, PickedFileWrite, PickedFolderOutcome,
+    PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, Reply, StoreKey,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links, Root};
 
 use crate::scoped_fs::{failure_of, path_of};
 use crate::{Scoped, ScopedFs};
-use crate::{file_by_path, folder_by_path, old_outputs, package, picked_folder};
+use crate::{file_by_path, folder_by_path, granted_listing, old_outputs, package, picked_folder};
+
+/// Whether the volume of a folder ignores case: `None` when there is nothing
+/// to tell it by, `Err` when it could not be asked.
+pub type CaseProbe = fn(&Path) -> Result<Option<bool>, String>;
 
 /// The native artifact sink: outputs under the roots of `fs`.
 #[derive(Debug, Clone)]
 pub struct NativeArtifactSink {
     fs: Arc<ScopedFs>,
+    /// What a granted folder's listing says of its volume's case rule; with
+    /// none, the listing says nothing of it.
+    case_probe: Option<CaseProbe>,
 }
 
 impl NativeArtifactSink {
     pub fn new(fs: Arc<ScopedFs>) -> Self {
-        Self { fs }
+        Self {
+            fs,
+            case_probe: None,
+        }
+    }
+
+    /// This sink, whose granted folder listings ask `probe` whether the
+    /// listed folder's volume ignores case (#4348). The probe is to judge
+    /// that folder's own entries alone, so the listing reads nothing above
+    /// it; a probe that fails fails the listing.
+    #[must_use]
+    pub fn with_case_probe(mut self, probe: CaseProbe) -> Self {
+        self.case_probe = Some(probe);
+        self
     }
 
     fn write_now(&self, scope: &EffectScope, write: &ArtifactWrite) -> ArtifactOutcome {
@@ -229,5 +249,14 @@ impl ArtifactSink for NativeArtifactSink {
 
     fn probe(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ProbeOutcome>) {
         reply.send(self.probe_now(scope, &key));
+    }
+
+    fn list_folder(
+        &self,
+        scope: &EffectScope,
+        ask: FolderListAsk,
+        reply: Reply<FolderListOutcome>,
+    ) {
+        reply.send(granted_listing::list_now(scope, &ask, self.case_probe));
     }
 }
