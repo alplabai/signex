@@ -415,6 +415,27 @@ fn run_operands_refuses_the_nets_commands_of_the_window() {
     }
 }
 
+/// #2326: a command the shell registers with no handler takes no operands:
+/// the window's message runs it, and by operands it is refused as before.
+#[test]
+fn run_operands_refuses_the_shells_commands_that_take_no_operands() {
+    let mut app = board_app();
+    for name in ["select_all", "unselect_all"] {
+        assert!(operand_handler(&id(name)).is_none(), "{name}");
+        let route = app.commands.route(name);
+        assert!(
+            matches!(route, Some(CommandRoute::Shell(None))),
+            "{name}: {route:?}"
+        );
+        let (outcome, _) = app.run_operands(&id(name), &CommandArgs::none());
+        assert_eq!(
+            outcome,
+            CommandOutcome::disabled("operands are declared but not run yet (#1934)"),
+            "{name}"
+        );
+    }
+}
+
 /// `run_operands` takes its handler from the registry, the agent edits take
 /// theirs from `operand_handler`: both give each catalog id the same one. A
 /// query command has no handler, only the query of the core once it moved.

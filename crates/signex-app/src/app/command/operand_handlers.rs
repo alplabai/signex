@@ -156,18 +156,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("apply_rich_note_edit", rich_note::apply_rich_note_edit),
     ("edit_rich_note", crate::app::rich_note::edit_rich_note),
     (
-        "cancel_rich_note_edit",
-        crate::app::rich_note::cancel_rich_note_edit,
-    ),
-    (
-        "wrap_rich_note_selection",
-        crate::app::rich_note::wrap_rich_note_selection,
-    ),
-    (
-        "open_rich_note_link",
-        crate::app::rich_note::open_rich_note_link,
-    ),
-    (
         "compile_rich_note",
         crate::app::rich_note::compile_rich_note,
     ),

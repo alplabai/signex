@@ -30,7 +30,6 @@ break_union
 break_wire
 bring_to_front
 bring_to_front_of
-cancel_rich_note_edit
 change_component
 change_footprint
 check_board_against_schematic
@@ -126,7 +125,6 @@ notebook_timing_svg
 number_schematic_sheets
 open_document
 open_output_job
-open_rich_note_link
 paste
 paste_special
 place_board_arc
@@ -265,4 +263,3 @@ undo
 unfill_selected
 update_pcb_from_schematic
 variant_bom
-wrap_rich_note_selection

@@ -5,8 +5,8 @@
 //! core and has no row here; `the_shell_registers_no_command_that_edits`
 //! (`parity/tests.rs`) checks that.
 //!
-//! A row does not say whether the command needs a window: a run without one
-//! is refused by the catalog's lists alone
+//! A row does not say whether the command needs a window: the catalog says
+//! which ones a run without one refuses
 //! (`signex_commands::catalog::window_only`).
 
 use super::operand_handlers::{OperandHandler, highlight_board_net, select_board_net, view_rotate};
@@ -98,4 +98,17 @@ pub(super) const SHELL_COMMANDS: &[(&str, Option<OperandHandler>)] = &[
     ("highlight_board_net", Some(highlight_board_net)),
     ("select_all", None),
     ("unselect_all", None),
+    // #1114, mockup row 203: the note editor, short of the commit.
+    (
+        "cancel_rich_note_edit",
+        Some(crate::app::rich_note::cancel_rich_note_edit),
+    ),
+    (
+        "wrap_rich_note_selection",
+        Some(crate::app::rich_note::wrap_rich_note_selection),
+    ),
+    (
+        "open_rich_note_link",
+        Some(crate::app::rich_note::open_rich_note_link),
+    ),
 ];
