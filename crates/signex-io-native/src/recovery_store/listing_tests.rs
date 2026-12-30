@@ -3,7 +3,7 @@
 
 use std::io;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use signex_io_platform_fs::{ConfineError, Root};
 
@@ -34,7 +34,7 @@ fn an_entry_that_cannot_be_read_hides_no_other_and_the_sweep_counts_it() {
         case: &case,
         notes: Vec::new(),
     };
-    let swept = work.sweep_listed(listed, Duration::ZERO);
+    let swept = work.sweep_listed(listed, Duration::ZERO, SystemTime::now());
 
     assert_eq!((swept.removed, swept.failed), (1, 1));
     assert!(!stranded.exists());

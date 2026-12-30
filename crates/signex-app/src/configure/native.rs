@@ -47,6 +47,8 @@ pub fn native_ports() -> PortSet {
 /// file, a link, config includes) is the project folder's say, not the
 /// caller's. Its personal records live in memory and end with the run; the
 /// one it starts with is put in by [`crate::app::Signex::seed_result_record`].
+/// Its recovery copies are not in memory: they are kept in the person's
+/// recovery folder, as a window run keeps them ([`persons_recovery_store`]).
 pub fn headless_ports() -> PortSet {
     let held = Arc::new(ScopedFs::default());
     ports_over(held, RecycleBin::default(), Opener::Refuse)

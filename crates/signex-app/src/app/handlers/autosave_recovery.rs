@@ -89,11 +89,13 @@ impl Signex {
         }
         let guard = self.document_state.autosave.track_job();
         let job = RecoveryJob::tidying(self);
+        let clock: Clock = self.ui_state.io.clock;
         Task::perform(
             async move {
                 crate::io_ports::worker::run_job(move || {
                     let _guard = guard;
-                    job.sweep(recovery::STRANDED_TEMP_MIN_AGE)
+                    let now = SystemTime::from(clock.now());
+                    job.sweep(recovery::STRANDED_TEMP_MIN_AGE, now)
                 })
                 .await
                 .map_err(|e| format!("the recovery sweep failed: {e}"))
