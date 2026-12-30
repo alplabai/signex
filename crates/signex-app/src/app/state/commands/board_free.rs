@@ -168,10 +168,13 @@ impl DocumentState {
         let (path, board) = self.editable_output_board(call, operands)?;
         let at = board_point(board, operands, "at")?;
         let layer = board_layer(board, operands)?;
+        let words = text(operands, "text").ok_or_else(|| missing("text"))?;
+        if words.trim().is_empty() {
+            let reason = "`text` is empty, and an empty string shows nothing on the board";
+            return Err(reason.to_string().into());
+        }
         let spec = StringSpec {
-            text: text(operands, "text")
-                .ok_or_else(|| missing("text"))?
-                .to_string(),
+            text: words.to_string(),
             height_mm: length(operands, "font_size"),
             rotation: turn(operands),
         };
