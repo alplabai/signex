@@ -93,11 +93,12 @@ pub(crate) fn install_symbol(
     at: ReadTarget<'_>,
 ) -> LandedRead {
     let mut editor = SymbolDocument::new(at.path.to_path_buf(), file);
-    let docs = &mut app.document_state;
     // Carry the counter over so a delete warning raised on the replaced
     // editor reads stale (#1903).
-    let carried = (docs.symbol_editors.get(at.path)).map(|old| old.draft.history_generation + 1);
-    editor.draft.history_generation = carried.unwrap_or_else(|| docs.next_symbol_history_base());
+    let replaced = app.document_state.symbol_editors.get(at.path);
+    let carried = replaced.map(|old| old.draft.history_generation + 1);
+    editor.draft.history_generation =
+        carried.unwrap_or_else(|| app.document_state.next_symbol_history_base());
     app.warn_if_cascade_owed(at.path);
     let editors = &mut app.document_state.symbol_editors;
     editors.insert(at.path.to_path_buf(), editor);

@@ -299,6 +299,9 @@ fn repair() -> SheetLoadRepair {
     }
 }
 
+/// What a read of the file gave.
+type FileRead = fn() -> RestoreJobDocument;
+
 /// A repair made while reading is not in the file, so the document stays
 /// unsaved. A restored sheet is committed as it was written; a board is not
 /// committed until it is saved.
@@ -315,7 +318,7 @@ fn a_repaired_document_stays_unsaved() {
         RestoreJobDocument::Pcb(Box::new(board))
     };
     let committed = [format!("Restore {}", SHEET.file)];
-    let cases: [(Case, fn() -> RestoreJobDocument, &[String]); 2] = [
+    let cases: [(Case, FileRead, &[String]); 2] = [
         (SHEET, repaired_sheet, &committed),
         (BOARD, repaired_board, &[]),
     ];
