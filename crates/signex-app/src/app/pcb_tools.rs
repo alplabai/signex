@@ -7,6 +7,7 @@ use signex_i18n::{MessageId, ids};
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_graphic::BoardGraphicKind;
 
+use crate::app::state::commands::board_graphics::graphic_name;
 use crate::app::state::commands::board_route::route_tool::RouteTool;
 
 /// A board placement tool, in the Place menu's order, then the Graphics
@@ -174,11 +175,11 @@ impl BoardPlaceTool {
             Self::Dimension(DimensionKind::CenterMark) => ids::PCB_TOOL_DIMENSION_CENTER_MARK,
             Self::Keepout => ids::PCB_TOOL_KEEPOUT,
             Self::Room => ids::ROOMS_TOOL,
-            Self::Line => ids::PCB_TOOL_LINE,
-            Self::GraphicArc => ids::PCB_TOOL_GRAPHIC_ARC,
-            Self::FullCircle => ids::PCB_TOOL_FULL_CIRCLE,
-            Self::Rectangle => ids::PCB_TOOL_RECTANGLE,
-            Self::TextFrame => ids::PCB_TOOL_TEXT_FRAME,
+            Self::Line => graphic_name(BoardGraphicKind::Line),
+            Self::GraphicArc => graphic_name(BoardGraphicKind::Arc),
+            Self::FullCircle => graphic_name(BoardGraphicKind::Circle),
+            Self::Rectangle => graphic_name(BoardGraphicKind::Rectangle),
+            Self::TextFrame => graphic_name(BoardGraphicKind::TextFrame),
         }
     }
 

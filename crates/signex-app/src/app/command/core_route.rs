@@ -18,7 +18,7 @@ use super::placement_operands::{CallStep, OwnStep, Planned, RunShown, run_click,
 use super::primitive_runs::{run_footprint, run_symbol};
 use super::queries::run_core_query;
 use super::timing_operands::{lands_timing_drafts_first, leaves_timing_drafts};
-use super::wire_runs::with_corner;
+use super::window_values::with_window_values;
 use super::{CommandArgs, CommandOutcome, OperandHandler, Ran};
 use crate::app::Signex;
 use crate::app::core::call_context::CallContext;
@@ -72,7 +72,7 @@ pub(super) fn run_core(
     args: &CommandArgs,
     own_step: Option<(StepOrigin, String)>,
 ) -> Ran {
-    let args = &*with_corner(app, command, args);
+    let args = &*with_window_values(app, command, args);
     let target = named(app, args);
     let sheet = command_sheet(app, args, &target).filter(|_| command.as_str() != "clear_preview");
     if let Some(sheet) = &sheet {
@@ -153,7 +153,8 @@ fn plan_and_run(
             let cleared = app.document_state.clear_preview_at(&sheet);
             Ok(CommandOutcome::Answered(json!({ "cleared": cleared })))
         }
-        CommandPlan::Board(plan) => run_board(app, plan).map(CommandOutcome::Answered),
+        CommandPlan::Board(plan) => run_board(app, plan)
+            .map(|answer| answer.map_or(CommandOutcome::Ran, CommandOutcome::Answered)),
         CommandPlan::BoardThenCheck(plan) => {
             let (outcome, check) = run_board_then_check(app, command, args, plan)?;
             started = check;
@@ -295,7 +296,8 @@ fn run_sheet(
     })
 }
 
-pub(super) fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Value, PlanRefusal> {
+/// Run `plan` as one undo step. What it answers, or `None` when it only ran.
+pub(super) fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Option<Value>, PlanRefusal> {
     let BoardPlan {
         board,
         commands,
@@ -326,15 +328,16 @@ pub(super) fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Value, Plan
     }
     Ok(match answer {
         // With nothing run the answer stands: a dry run keeps its own `changed`.
-        BoardAnswer::Planned(answer) => match changed {
+        BoardAnswer::Planned(answer) => Some(match changed {
             Some(changed) => with_changed(answer, changed),
             None => answer,
-        },
+        }),
         BoardAnswer::Read(ReadBoard(read)) => {
             let engine = (app.document_state.board_engine(&board))
                 .ok_or_else(|| "the board is not open".to_string())?;
-            read(&board, engine, changed.unwrap_or(false))
+            Some(read(&board, engine, changed.unwrap_or(false)))
         }
+        BoardAnswer::Ran => None,
     })
 }
 

@@ -15,7 +15,6 @@ use iced::Task;
 use signex_engine::StepOrigin;
 
 use super::agent_edits as agent;
-use super::board_graphic_operands as graphic;
 use super::board_operands as board;
 use super::board_view_operands as board_view;
 use super::core_route::{NOT_RUN, run_route};
@@ -33,7 +32,6 @@ use super::part_height_operands as part_heights;
 use super::part_operands as part;
 use super::placed_operands as placed;
 use super::placement_extras_operands as extras;
-use super::repair_reset_operands as repair_reset;
 use super::reuse_operands as snippet;
 use super::rich_note_operands as rich_note;
 use super::sheet_sync_operands as sheet_sync;
@@ -159,8 +157,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     // #1288: the live ERC preference.
     ("toggle_live_erc", live_erc::toggle_live_erc),
-    ("reset_layer_colors", repair_reset::reset_layer_colors),
-    ("set_layer_color", board_view::set_layer_color),
     ("export_board_report", output::export_board_report),
     ("export_board_pdf", output::export_board_pdf),
     ("export_schematic_pdf", sheet_pdf::export_schematic_pdf),
@@ -219,7 +215,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "fabrication_outputs",
         crate::app::fab_outputs::fabrication_outputs,
     ),
-    ("add_board_graphic", graphic::add_board_graphic),
     // #2937: footprint assignment.
     ("assign_footprint", fp_assign::assign_footprint),
     ("change_footprint", fp_assign::change_footprint),

@@ -9,12 +9,11 @@ use std::path::PathBuf;
 
 use iced::Task;
 use signex_renderer::pcb::{BuiltinLayerSet, LayerKind};
-use signex_types::format::parse_pcb_layer;
 use signex_types::pcb_layer::PcbLayer;
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::document::DocumentKey;
 use crate::app::handlers::pcb_layer_strip::BoardViewTarget;
+use crate::app::state::commands::board_layer_colors::{strip_board, strip_layer};
 use crate::app::{LayerSetMsg, LayerStripMsg, Message, PcbMsg, PcbViewMsg, Signex};
 use crate::layer_strip_prefs::LayerNameStyle;
 
@@ -39,29 +38,12 @@ pub(super) fn named_board(app: &Signex, args: &CommandArgs) -> Result<PathBuf, S
     let Some(OperandValue::Document(target)) = args.operand("document") else {
         return Err("the operand `document` is needed".to_string());
     };
-    let entry = app.resolve_document_target(target)?;
-    match entry.key {
-        Some(DocumentKey::Pcb(path)) => Ok(path),
-        Some(_) => Err(format!(
-            "the layer strip belongs to a board, and {} is a {}",
-            entry.name,
-            entry.kind.as_str()
-        )),
-        None => Err(format!(
-            "{} is referenced by a project but not loaded; open it first",
-            entry.name
-        )),
-    }
+    strip_board(&app.resolve_document_target(target)?)
 }
 
 /// `layer`: a board layer by its name in the board file.
 pub(super) fn layer_operand(args: &CommandArgs) -> Result<PcbLayer, String> {
-    let token = text_operand(args, "layer");
-    parse_pcb_layer(token).ok_or_else(|| {
-        format!(
-            "`{token}` is not a board layer: name it as the board file does, e.g. `BottomCopper`"
-        )
-    })
+    strip_layer(text_operand(args, "layer"))
 }
 
 /// `group`: a kind of layer.

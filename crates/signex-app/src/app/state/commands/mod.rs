@@ -34,6 +34,7 @@ pub(crate) mod board;
 pub(crate) mod board_areas;
 pub(crate) mod board_graphics;
 pub(crate) mod board_items;
+pub(crate) mod board_layer_colors;
 pub(crate) mod board_layers;
 mod board_layout_plan;
 pub(crate) mod board_origin;
@@ -478,6 +479,8 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         DocumentState::plan_repair_pin_junctions,
     ),
     ("reset_board_origin", DocumentState::plan_reset_board_origin),
+    ("reset_layer_colors", DocumentState::plan_reset_layer_colors),
+    ("set_layer_color", DocumentState::plan_set_layer_color),
     ("sync_sheet_pins", DocumentState::plan_sync_sheet_pins),
     (
         "place_board_polygon_pour",
@@ -495,6 +498,7 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         "remove_length_group",
         DocumentState::plan_remove_length_group,
     ),
+    ("add_board_graphic", DocumentState::plan_add_board_graphic),
     ("set_board_graphic", DocumentState::plan_set_board_graphic),
     ("set_length_group", DocumentState::plan_set_length_group),
     (
