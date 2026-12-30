@@ -187,6 +187,23 @@ pub struct EffectScope {
     confine: Confine,
     epoch: BindEpoch,
     holder: Option<Box<Holder>>,
+    copies: CopyReach,
+}
+
+/// What a scope may do to recovery copies beyond its confine, which speaks
+/// of the documents alone. Only a `RecoveryStore` reads it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CopyReach {
+    /// Nothing more: the copy of a document the scope only reads is handed
+    /// out and never changed.
+    #[default]
+    AsConfined,
+    /// The copy of a document the scope reads is tidied too, though the
+    /// scope does not write the document.
+    TidiesRead,
+    /// Every recorded move is listed and finished, and temp files are swept.
+    /// The copy of one document is still reached through the confine alone.
+    WholeStore,
 }
 
 /// The one bind a project-scoped scope was stamped for: its root and the
@@ -205,7 +222,22 @@ impl EffectScope {
             confine,
             epoch,
             holder: None,
+            copies: CopyReach::AsConfined,
         }
+    }
+
+    /// This scope with `reach` over recovery copies.
+    #[must_use]
+    pub fn reaching_copies(self, reach: CopyReach) -> Self {
+        Self {
+            copies: reach,
+            ..self
+        }
+    }
+
+    /// What the scope may do to recovery copies beyond its confine.
+    pub fn copy_reach(&self) -> CopyReach {
+        self.copies
     }
 
     /// This scope tied to the bind of `root` made at `holder`: it reaches

@@ -11,6 +11,7 @@ use crate::app::core::ports::admission::history_view_tests as history_view;
 use crate::app::core::ports::admission::journal_read_grant_tests as journal_read;
 use crate::app::core::ports::admission::library_grant_tests as library;
 use crate::app::core::ports::admission::personal_record_tests as personal_record;
+use crate::app::core::ports::admission::recovery_copy_tests as recovery_copy;
 use crate::app::core::ports::admission::repository_write_tests as repository;
 use crate::app::core::ports::admission::version_grant_tests as version;
 use crate::app::core::ports::effect::{SAVE_OVERDUE_AFTER, tests as effect};
@@ -34,6 +35,16 @@ fn a_result_record_stamp_issues_its_own_effects_and_no_other() {
 #[test]
 fn no_other_stamp_reaches_a_personal_record() {
     personal_record::no_other_stamp_reaches_a_personal_record(Instant::now());
+}
+
+#[test]
+fn a_recovery_copy_stamp_issues_its_own_effects_and_no_other() {
+    recovery_copy::a_stamp_issues_its_own_effects_and_no_other(Instant::now());
+}
+
+#[test]
+fn no_other_stamp_reaches_a_recovery_copy() {
+    recovery_copy::no_other_stamp_reaches_a_recovery_copy(Instant::now());
 }
 
 #[test]

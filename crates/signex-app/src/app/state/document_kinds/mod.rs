@@ -155,9 +155,9 @@ pub(crate) trait RecoveryCopies: Sync {
     /// any other document is removed.
     fn holds_edits(&self, app: &Signex, path: &Path) -> bool;
 
-    /// Start the write of `path`'s copy under `dir`. `None` when the copy
+    /// Start the write of `path`'s copy. `None` when the copy
     /// there is up to date, or nothing can be encoded.
-    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>>;
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>>;
 }
 
 /// The registry: one line per kind.

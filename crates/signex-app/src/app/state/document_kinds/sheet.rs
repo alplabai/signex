@@ -262,7 +262,7 @@ impl RecoveryCopies for SheetKind {
         app.document_state.engines.contains_key(path) && app.document_state.is_document_dirty(path)
     }
 
-    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
-        app.autosave_snapshot_task(dir, path)
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.autosave_snapshot_task(path)
     }
 }
