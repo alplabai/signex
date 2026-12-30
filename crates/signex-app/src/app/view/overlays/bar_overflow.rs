@@ -62,5 +62,5 @@ pub(super) fn schematic_overflow_card(
         Some(width),
         &metrics,
     );
-    Some(card.map(Message::ActiveBar).into())
+    Some(card.map(Message::ActiveBar).boxed())
 }
