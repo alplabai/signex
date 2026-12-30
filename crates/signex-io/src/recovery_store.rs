@@ -386,7 +386,8 @@ impl FolderMoves {
     /// each of their spellings and at their new place (#4427). Each other
     /// document is left out and named in `notes`
     /// ([`RecoveryNote::WentOnWithout`]); its copy stays where it is. When
-    /// none is left, the request is refused for the first.
+    /// none is left, the request is refused for the first and the others
+    /// are named in `notes`.
     pub fn writable_in(
         &self,
         scope: &EffectScope,
@@ -404,10 +405,14 @@ impl FolderMoves {
                 Err(refusal) => refused.push(refusal),
             }
         }
-        if copies.is_empty() && !refused.is_empty() {
-            return Err(refused.remove(0));
-        }
+        let first = match copies.is_empty() && !refused.is_empty() {
+            true => Some(refused.remove(0)),
+            false => None,
+        };
         notes.extend(refused.into_iter().map(RecoveryNote::WentOnWithout));
+        if let Some(first) = first {
+            return Err(first);
+        }
         Ok(FolderMoves {
             copies,
             owed: self.owed.clone(),

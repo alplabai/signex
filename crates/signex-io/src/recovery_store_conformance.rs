@@ -365,6 +365,25 @@ fn a_folder_move_leaves_out_only_the_document_outside_the_scope(ground: &impl Re
     holds(ground, &c, b"a edits");
     holds(ground, &b, b"b edits");
     assert_eq!(copy_of(ground, names_of(&d)), None, "nothing reached d");
+
+    // With every document outside, the first refuses and the rest are named.
+    let only_c = scope_of(&[&c]);
+    let both_out = || FolderMoves {
+        copies: vec![closed(&b, &d), closed(&c, &a)],
+        owed: Vec::new(),
+    };
+    let named = |document: &StoreKey| {
+        vec![RecoveryNote::WentOnWithout(RecoveryRefusal::NotPermitted {
+            document: document.clone(),
+        })]
+    };
+    let recorded = ask(|reply| store.record_folder_moves(&only_c, both_out(), reply));
+    assert_eq!(recorded.outcome, outside(&b));
+    assert_eq!(recorded.notes, named(&a));
+    let carried = ask(|reply| store.carry_folder_moves(&only_c, both_out(), reply));
+    assert_eq!(carried.outcome, outside(&b));
+    assert_eq!(carried.notes, named(&a));
+    holds(ground, &b, b"b edits");
 }
 
 fn a_folder_scope_names_the_documents_below_it(ground: &impl RecoveryGround) {
