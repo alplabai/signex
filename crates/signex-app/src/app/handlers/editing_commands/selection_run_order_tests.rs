@@ -182,7 +182,7 @@ fn wire(app: &Signex) -> Uuid {
 /// Properties takes the selection anew.
 type Gesture = (&'static str, fn(&mut Signex), bool, bool);
 
-const GESTURES: [Gesture; 28] = [
+const GESTURES: [Gesture; 27] = [
     ("align two parts", align_two, true, false),
     ("align right", |app| align(app, A::AlignRight), true, false),
     ("align top", |app| align(app, A::AlignTop), true, false),

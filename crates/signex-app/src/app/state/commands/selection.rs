@@ -68,7 +68,7 @@ pub(super) fn refuse_given(
     names: &[&str],
     what: &str,
 ) -> Result<(), PlanRefusal> {
-    match names.iter().find(|name| operands.get(name).is_some()) {
+    match names.iter().find(|name| operands.get(**name).is_some()) {
         Some(name) => Err(format!("`{name}` says nothing on {what}; leave it out").into()),
         None => Ok(()),
     }
