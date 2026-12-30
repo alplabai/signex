@@ -144,7 +144,6 @@ pub fn run(
         limits: options.limits,
     };
     let run_id = uuid::Uuid::now_v7().to_string();
-    let commands = InstalledCommands::built_in()?;
 
     // The hold lives to the end of the run, however it ends.
     match place(options.route, &project)? {
