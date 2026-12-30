@@ -239,7 +239,7 @@ pub(crate) fn run_on_target<T>(
             let one = match shell_step {
                 Some(OwnStep::Batch) => OneCommand::Batch,
                 Some(OwnStep::Unrecorded) => OneCommand::Unrecorded(failure),
-                _ => OneCommand::Alone(failure),
+                None | Some(OwnStep::Request(_)) => OneCommand::Alone(failure),
             };
             ((app.document_state).run_edit_commands(commands, one), None)
         }

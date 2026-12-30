@@ -272,6 +272,23 @@ fn an_update_at_open_leaves_the_sheet_dirty_and_no_undo_step() {
     }
 }
 
+/// The Command Log keeps what the person did, for Replay: "Update from
+/// library" is that, and the update a sheet gets as it opens is not.
+#[test]
+fn an_update_at_open_stays_out_of_the_command_log() {
+    let (mut app, _task) = Signex::new();
+    let (path, _) = in_view(&mut app, sheet_with_part());
+
+    let at_open = app.sheet_edits_recorded_in_test(|app| {
+        assert!(adopt_at_open(app, &path, body("at open")), "it lands");
+    });
+    let asked_for = app.sheet_edits_recorded_in_test(|app| {
+        assert!(adopt(app, &path, body("asked for"), false), "it lands");
+    });
+
+    assert_eq!((at_open, asked_for), (0, 1));
+}
+
 /// Refused by the engine: the body lost the placed unit, or the sheet has a
 /// history that an edit without a step would break. Each place has its line.
 #[test]
