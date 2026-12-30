@@ -313,12 +313,18 @@ impl LibraryMounts {
         read_only: bool,
         commits: CommitState,
     ) {
+        let read_only = read_only || library.read_only;
         let handle = LibraryHandle {
             ports: access.ports.clone(),
             key: access.key.clone(),
-            read_only: read_only || library.read_only,
+            read_only,
             library,
-            commits,
+            // As `LibraryAccess::commit_state` answers for one.
+            commits: if read_only {
+                CommitState::default()
+            } else {
+                commits
+            },
             readers: Arc::default(),
         };
         self.handles
@@ -390,6 +396,12 @@ impl LibraryMounts {
         let to = asker.key_of(new)?;
         let handle = (self.handles.get_mut(&library_id))
             .ok_or_else(|| LibraryError::NotFound(old.display().to_string()))?;
+        // The bundled stock library is open for writing in the store.
+        if handle.read_only {
+            return Err(LibraryError::ReadOnly {
+                library: handle.library.manifest.library.name.clone(),
+            });
+        }
         // A read planned under the old name would not find the library.
         if Arc::strong_count(&handle.readers) > 1 {
             return Err(LibraryError::Conflict(format!(
@@ -562,10 +574,11 @@ impl LibraryAccess {
 
     /// The saved changes no commit holds, and a Messages line for each file
     /// a commit had to leave out since the last answer (#1729). `None` when
-    /// the store did not say. A library on a server commits nothing to git:
-    /// no banner, no line, whatever its adapter would answer.
+    /// the store did not say. A library on a server commits nothing to git,
+    /// and one open read-only commits nothing at all: no banner, no line,
+    /// whatever its adapter would answer.
     pub(crate) fn commit_state(&self) -> Option<CommitState> {
-        if self.on_server {
+        if self.on_server || self.read_only {
             return Some(CommitState::default());
         }
         let asked = vec![LibraryQuestion::Uncommitted, LibraryQuestion::HeldBack];

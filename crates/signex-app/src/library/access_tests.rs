@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use signex_library::LibraryAdapter;
+use signex_library::picture_asset::PictureFile;
+use signex_library::{Footprint, FootprintFile, LibraryAdapter, SimKind, SymbolFile};
+use signex_types::project::{LibraryEntry, LibraryEntryKind};
 
 use super::*;
 use crate::app::root_binding::folder_key;
@@ -16,6 +18,7 @@ use crate::library::mount::{MountIntent, MountRequest, new_entry, spawn_pending_
 use crate::library::refresh::{RefreshFollowUp, refresh_task};
 use crate::library::test_adapters::FailingListingAdapter;
 use crate::persist::run_task::outputs;
+use crate::test_adapter::library::bytes_under;
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
@@ -167,6 +170,149 @@ fn a_library_spelled_unlike_its_project_is_opened_under_the_projects_folder() {
 
     let in_project = dir.path().join("Board").join("parts.snxlib");
     assert_eq!(Some(library.key), folder_key(&in_project));
+}
+
+#[test]
+fn a_dot_dot_in_a_library_path_leads_to_the_folder_it_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = dir.path().join("Board");
+    let (mut app, _task) = Signex::new();
+    open_project_in(&mut app, &board);
+    let key_of = |path: PathBuf| {
+        let access = (app.library.mounts).access_to_open(&path, &asker_of(&app));
+        Some(access.expect("a key").key)
+    };
+
+    let inside = board.join("libs").join("..").join("parts.snxlib");
+    assert_eq!(key_of(inside), folder_key(&board.join("parts.snxlib")));
+    let outside = board.join("..").join("other").join("parts.snxlib");
+    let beside = dir.path().join("other").join("parts.snxlib");
+    assert_eq!(key_of(outside), folder_key(&beside));
+}
+
+/// A library opened by hand under one spelling of its path, then opened under
+/// another by `open`, for the project that lists it so: a row is written and
+/// read.
+fn opened_again_by_its_project(open: fn(&mut Signex, &Path)) {
+    let dir = tempfile::tempdir().unwrap();
+    let id = Uuid::now_v7();
+    let file = library_in(dir.path(), "", id);
+    std::fs::create_dir(dir.path().join("libs")).expect("a folder");
+    let by_hand = dir.path().join("libs").join("..").join("parts.snxlib");
+    let (mut app, _task) = Signex::new();
+    open_library(&mut app.library, by_hand.clone()).expect("open");
+    open_project_in(&mut app, dir.path());
+    let listed = LibraryEntry {
+        path: "parts.snxlib".into(),
+        kind: LibraryEntryKind::ProjectLocal,
+        library_id: Some(id),
+        unknown: Default::default(),
+    };
+    let project = app.document_state.projects.last_mut().expect("the project");
+    project.data.libraries.push(listed);
+
+    open(&mut app, &file);
+
+    assert!(app.library.library_at(&by_hand).is_none(), "replaced");
+    assert!(app.library.library_at(&file).is_some());
+    let library = (app.library.mounts).access_to_write(id, &asker_of(&app), None);
+    let library = library.expect("open");
+    let row = crate::library::component_preview::test_row();
+    let row_id = RowId::from_uuid(row.row_id);
+    library.create_empty_table("R", "a table").expect("a table");
+    library.insert_row("R", row, "a row").expect("written");
+    assert!(library.read_row("R", row_id).is_ok(), "and read");
+}
+
+#[test]
+fn a_library_mounted_for_its_project_under_another_spelling_stays_open() {
+    opened_again_by_its_project(|app, file| {
+        let landed = prepare(app, file);
+        land(app, landed);
+    });
+}
+
+#[test]
+fn a_library_opened_at_once_for_its_project_under_another_spelling_stays_open() {
+    opened_again_by_its_project(|app, file| {
+        let (state, drafts, asker) = library_parts(app);
+        let listed = [file.to_path_buf()];
+        state
+            .open_library_among_with_drafts(file.to_path_buf(), &listed, drafts, &asker)
+            .expect("opened");
+    });
+}
+
+/// A relative entry of the shared or global list opens from the working
+/// directory.
+#[cfg(unix)]
+#[test]
+fn a_relative_library_path_opens_from_the_working_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let id = Uuid::now_v7();
+    let file = library_in(dir.path(), "lib", id);
+    let here = std::env::current_dir().expect("a working directory");
+    let up: PathBuf = here.components().skip(1).map(|_| "..").collect();
+    let relative = up.join(file.strip_prefix("/").expect("absolute"));
+    assert!(relative.is_relative());
+    let mut state = LibraryState::default();
+
+    open_library(&mut state, relative.clone()).expect("open");
+
+    let library = state.stored(id).expect("open");
+    assert_eq!(library.library_classes(), Vec::new());
+    assert!(state.is_mounted_at(&relative));
+}
+
+#[test]
+fn no_write_reaches_a_read_only_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let id = Uuid::now_v7();
+    let file = library_in(dir.path(), "lib", id);
+    let mut state = LibraryState::default();
+    // As the bundled stock library: open for writing in the store.
+    state.open_library_read_only(file.clone()).expect("open");
+    let before = bytes_under(dir.path());
+    let row = crate::library::component_preview::test_row();
+    let (symbol, footprint) = (Symbol::empty("S"), Footprint::empty("F"));
+    let picture: PictureFile = ("assets/images/a.png".into(), Arc::from(&b"png"[..]));
+
+    let library = crate::test_adapter::library::as_person(|person| {
+        state.mounts.access_to_write(id, person, None)
+    })
+    .expect("open");
+    let row_id = RowId::from_uuid(row.row_id);
+    let refused = [
+        library.insert_row("R", row.clone(), "m"),
+        library
+            .update_row_with_assets("R", row.clone(), "m", &[])
+            .map(drop),
+        library.delete_row("R", row_id, None, "m"),
+        library.insert_part(
+            "R",
+            row,
+            SymbolFile::from_symbol(symbol.clone()),
+            FootprintFile::from_footprint(footprint),
+            "m",
+        ),
+        library.create_empty_table("T", "m"),
+        library.rename_table("R", "T", "m"),
+        library.delete_empty_table("R", "m"),
+        library.save_symbol(symbol, "m"),
+        library.save_sim(SimModel::empty("M", SimKind::Ngspice), "m"),
+        library.store_pictures(vec![picture], "m").map(drop),
+        library.commit_pending("m").map(drop),
+    ];
+    drop(library);
+    let renamed = state.relocate_library(&file, &file.with_file_name("renamed.snxlib"));
+
+    for (index, refused) in refused.into_iter().chain([renamed]).enumerate() {
+        assert!(
+            matches!(refused, Err(LibraryError::ReadOnly { .. })),
+            "write {index}: {refused:?}"
+        );
+    }
+    assert_eq!(bytes_under(dir.path()), before);
 }
 
 #[test]

@@ -167,6 +167,29 @@ fn picking_writes_nothing_until_the_row_is_saved() {
 }
 
 #[test]
+fn a_datasheet_saved_to_a_read_only_library_changes_no_byte_of_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, address, file) = app_with_git_library(tmp.path());
+    let row = editor(&app, &address).draft.row.clone();
+    app.library.close_library(&file);
+    app.library
+        .open_library_read_only(file.clone())
+        .expect("open");
+    app.close_row_editor(&address);
+    app.open_row_editor(address.clone(), ComponentPreviewState::from_row(row));
+    pick(&mut app, &address, PDF);
+    let before = crate::test_adapter::library::bytes_under(tmp.path());
+
+    save_row_to_completion(&mut app, &address);
+
+    assert!(editor(&app, &address).draft.dirty, "still unsaved");
+    assert_eq!(
+        crate::test_adapter::library::bytes_under(tmp.path()),
+        before
+    );
+}
+
+#[test]
 fn a_save_commits_the_pdf_with_the_row_and_a_clone_resolves_the_hash() {
     let tmp = tempfile::tempdir().unwrap();
     let (mut app, address, file) = app_with_git_library(tmp.path());
