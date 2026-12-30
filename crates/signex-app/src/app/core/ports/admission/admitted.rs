@@ -88,6 +88,11 @@ pub(crate) enum Purpose {
     /// row gives and which issues that record's read and, for a save, its
     /// write, and no other effect.
     PersonalRecord,
+    /// The recovery copies of the documents one job names: the stamp
+    /// `Admission::admit_recovery_check` and
+    /// `Admission::admit_recovery_copies` alone make, which no command row
+    /// gives and which issues recovery effects and no other effect.
+    RecoveryCopy,
     /// One library outside every open project: the stamp
     /// `Admission::admit_library_read` and `Admission::admit_library_save`
     /// alone make, which issues that library's requests and, for a save, its
@@ -140,8 +145,9 @@ impl EffectTarget {
 /// command, the listing of that one folder, one delete or one commit of files
 /// below a project's root, the deletion of the named files one run clears, a
 /// look at one document's history, a write to one repository, the person's own
-/// record of one kind for one project, one library, one converter's output
-/// folder, or the person's account with a distributor or the credential vault.
+/// record of one kind for one project, the recovery copies of the named
+/// documents, one library, one converter's output folder, or the person's
+/// account with a distributor or the credential vault.
 #[derive(Debug, PartialEq, Eq)]
 enum Grant {
     Command(EffectTarget),
@@ -159,6 +165,7 @@ enum Grant {
     HistoryView(StoreKey),
     RepositoryWrite(StoreKey),
     PersonalRecord(PersonalItem),
+    RecoveryCopy(BTreeSet<StoreKey>),
     Library(StoreKey),
     Distributor,
     Converter(StoreKey),
@@ -344,6 +351,16 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of the recovery copies of `documents`, and nothing
+    /// else.
+    pub(super) fn stamp_recovery_copy(scope: EffectScope, documents: BTreeSet<StoreKey>) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::RecoveryCopy(documents),
+        }
+    }
+
     /// Admission's stamp of the reads of `library`, and nothing else.
     pub(super) fn stamp_library_read(scope: EffectScope, library: StoreKey) -> Self {
         Self {
@@ -424,6 +441,7 @@ impl Admitted {
             | Grant::HistoryView(_)
             | Grant::RepositoryWrite(_)
             | Grant::PersonalRecord(_)
+            | Grant::RecoveryCopy(_)
             | Grant::Library(_)
             | Grant::Distributor
             | Grant::Converter(_)
@@ -457,6 +475,7 @@ impl Admitted {
             Grant::HistoryView(_) => Purpose::HistoryView,
             Grant::RepositoryWrite(_) => Purpose::RepositoryWrite,
             Grant::PersonalRecord(_) => Purpose::PersonalRecord,
+            Grant::RecoveryCopy(_) => Purpose::RecoveryCopy,
             Grant::Library(_) => Purpose::Library,
             Grant::Distributor => Purpose::Distributor,
             Grant::Converter(_) => Purpose::Converter,
@@ -471,6 +490,7 @@ impl Admitted {
     /// picked file's, a folder listing's, a history look's and a repository
     /// write's only at that file or folder, a picked folder's and a command
     /// folder's only under it, a clear's only at the files it names, a
+    /// recovery job's only at the documents it names, a
     /// delete's and a commit's only below its project's root, never the root
     /// itself, a library's and a converter's only at the library or the output
     /// folder, an account's none.
@@ -485,7 +505,7 @@ impl Admitted {
             | Grant::Converter(own) => key == own,
             Grant::Distributor | Grant::Credentials => false,
             Grant::PickedFolder(folder) | Grant::CommandFolder(folder) => key.starts_with(folder),
-            Grant::ClearOutputs(files) => files.contains(key),
+            Grant::ClearOutputs(own) | Grant::RecoveryCopy(own) => own.contains(key),
             Grant::Command(target) => target.holds(key),
             Grant::RootLifecycle => self.scope.confine().read().contains(key),
             Grant::JournalAppend { project } => key == project,

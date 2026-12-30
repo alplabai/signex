@@ -11,6 +11,7 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_io::{RecoveryName, RecoveryNames, StoreKey, StoreKeyError};
 use signex_types::lexical_path::normalize_clamped;
 use signex_types::path_key::CaseFold;
 
@@ -116,6 +117,43 @@ pub(crate) fn copy_name(document: &Path, form: KeyForm, rules: CaseRules) -> Str
     }
 }
 
+/// What the recovery store files the copy of `document` under. The document is
+/// named by its whole path as one root, so a relative path, one with `..` and
+/// a row preview's path each keep the copy they have.
+///
+/// # Errors
+///
+/// The path is empty or holds NUL, so it names no document.
+pub(crate) fn recovery_names(
+    document: &Path,
+    rules: CaseRules,
+) -> Result<RecoveryNames, StoreKeyError> {
+    let older = [
+        KeyForm::AsGiven,
+        KeyForm::Raw,
+        KeyForm::FoldedAsGiven,
+        KeyForm::FoldedRaw,
+    ];
+    RecoveryNames::new(
+        document_key(document)?,
+        copy_name(document, KeyForm::Keyed(false), rules),
+        copy_name(document, KeyForm::Keyed(true), rules),
+        older.map(|form| RecoveryName {
+            name: copy_name(document, form, rules),
+            merges_spellings: form.merges_spellings(),
+        }),
+    )
+}
+
+/// The key the recovery store and its grants name `document` by.
+///
+/// # Errors
+///
+/// As [`recovery_names`].
+pub(crate) fn document_key(document: &Path) -> Result<StoreKey, StoreKeyError> {
+    StoreKey::root(document.as_os_str().as_encoded_bytes())
+}
+
 /// Every name a copy of `document` may have, the current form
 /// (`ignores_case`) first, without repeats.
 pub(crate) fn copy_names(
@@ -192,5 +230,23 @@ mod tests {
             assert_eq!(name(KeyForm::Keyed(false)), keeping);
             assert_eq!(name(KeyForm::Keyed(true)), merging);
         }
+    }
+
+    /// The store is handed every form, and any path a document has names it.
+    #[test]
+    fn the_store_is_handed_every_form_for_any_path() {
+        for document in ["/w/A.snxsch", "a/../B.snxsch", "part_123"] {
+            let path = Path::new(document);
+            let names = recovery_names(path, LINUX).expect("names");
+            for ignores_case in [false, true] {
+                let handed = names.candidates(ignores_case).into_iter();
+                let handed: Vec<String> = handed.map(|form| form.name.clone()).collect();
+                let every = copy_names(path, ignores_case, LINUX).into_iter();
+                let every: Vec<String> = every.map(|(_, name)| name).collect();
+                assert_eq!(handed, every, "{document}");
+            }
+            assert_eq!(names.document().root_bytes(), document.as_bytes());
+        }
+        assert!(recovery_names(Path::new(""), LINUX).is_err());
     }
 }
