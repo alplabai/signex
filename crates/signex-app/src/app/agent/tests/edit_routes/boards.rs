@@ -49,11 +49,13 @@ fn edit(id: &'static str, operands: &[&str]) -> Edit {
     }
 }
 
-/// Parts moved, turned, flipped, lined up, locked and deleted.
+/// Parts moved, turned, flipped and lined up; a track locked, unlocked and
+/// deleted, as the lock commands take no part.
 fn part_edits() -> Vec<Edit> {
     let (one, both) = (list("ids", &[R1]), list("ids", &[R1, R2]));
-    let mut unlock = edit("unlock_board_items", &[&one]);
-    unlock.board = after("lock_board_items", &[&one]);
+    let track = list("ids", &[TRACK]);
+    let mut unlock = edit("unlock_board_items", &[&track]);
+    unlock.board = after("lock_board_items", &[&track]);
     vec![
         edit("set_footprint_position", &["designator=R1", "at=70,-40"]),
         edit("set_footprint_rotation", &["designator=R1", "degrees=90"]),
@@ -63,8 +65,8 @@ fn part_edits() -> Vec<Edit> {
         edit("flip_selection", &[&one]),
         edit("align_left", &[&both]),
         edit("align_top", &[&both]),
-        edit("delete_selection", &[&list("ids", &[TRACK])]),
-        edit("lock_board_items", &[&one]),
+        edit("delete_selection", &[&track]),
+        edit("lock_board_items", &[&track]),
         unlock,
     ]
 }

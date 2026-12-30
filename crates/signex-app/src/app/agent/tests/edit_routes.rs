@@ -10,11 +10,12 @@ mod boards;
 mod refusals;
 
 use serde_json::{Map, Value, json};
+use signex_engine::Engine;
 use signex_i18n::RenderTranslatable;
-use signex_types::schematic::{SelectedItem, SelectedKind};
+use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind};
 
 use super::admission_journal::{Fixture, fixture};
-use super::{WIRE_A, call_pending, end_the_wire, settle_pending, uid};
+use super::{SHEET_B, WIRE_A, call_pending, end_the_wire, settle_pending, uid};
 use crate::app::command::{
     CommandArgs, CommandOutcome, CommandRequest, RequestOutcome, RequestSurface,
 };
@@ -191,9 +192,22 @@ fn placements() -> Vec<Case> {
     ]
 }
 
+/// The empty child sheet that the fixture's sheets place, in memory: a name
+/// that reaches other sheets is judged on the whole project.
+fn load_the_child(f: &mut Fixture) {
+    let child = SchematicSheet {
+        uuid: uid(SHEET_B + 50),
+        ..Default::default()
+    };
+    let engine = Engine::new(child).expect("engine");
+    let path = f.dir.path().join("power.snxsch");
+    f.app.document_state.engines.insert(path, engine);
+}
+
 /// The person in front of `b.snxsch`, nothing half drawn, typed or selected.
 fn person_at_the_sheet() -> Fixture {
     let mut f = fixture();
+    load_the_child(&mut f);
     end_the_wire(&mut f.app);
     f.app.interaction_state.current_tool = Tool::Select;
     f.app.interaction_state.active_canvas_mut().selected.clear();

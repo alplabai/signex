@@ -3,9 +3,6 @@
 //! its line in the edit journal says refused, never ran. The person's own
 //! refusals are in `handlers/editing_commands/selection_run_order_tests.rs`.
 
-use signex_engine::Engine;
-use signex_types::schematic::SchematicSheet;
-
 use super::*;
 use crate::app::agent::journal::tests_support::sink_read;
 use crate::app::agent::journal::{EditEntry, Journal, Report};

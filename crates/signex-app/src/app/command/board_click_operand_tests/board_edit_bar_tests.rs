@@ -101,7 +101,7 @@ fn setting_edits() -> Vec<(&'static str, Vec<String>)> {
             texts(&["kind=line", "start=1,1", "end=5,1", "layer=TopSilkscreen"]),
         ),
         ("set_board_graphic", set(CIRCLE, "radius", "4")),
-        ("set_board_string", set(STRING, "bold", "true")),
+        ("set_board_string", set(STRING, "inverted", "true")),
         (
             "set_footprint_text",
             texts(&["designator=R1", "text=designator", "field=x", "value=63"]),
