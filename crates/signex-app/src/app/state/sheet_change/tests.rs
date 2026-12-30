@@ -119,7 +119,7 @@ fn an_undo_returns_a_step_cause() {
     assert!(dirty(&app, &path));
     let step = app
         .document_state
-        .step_active_history(true)
+        .step_active_history(&path, true)
         .expect("an active engine");
     assert!(step.stepped);
     let changed = changes(&step.events);
@@ -159,7 +159,7 @@ fn a_failed_engine_step_logs_the_line_of_its_own_direction() {
         fail_next_engine_step();
         let active = app
             .document_state
-            .step_active_history(undo)
+            .step_active_history(&path, undo)
             .expect("an active engine");
         assert!(!active.stepped);
         assert_eq!(text_lines(&active.events), logged, "undo: {undo}");
@@ -198,9 +198,9 @@ fn the_active_tail_with_a_none_patch_neither_syncs_dirty_nor_emits() {
     let (mut app, path) = colours::app_with_sheet("core-half-none.snxsch");
     // Held dirty outside the history: a sync at the save point would clear it.
     app.document_state.keep_document_dirty_until_saved(&path);
-    let edit = app
-        .document_state
-        .settle_active_sheet(DocumentPatch::NONE, ChangeCause::Edit);
+    let edit =
+        app.document_state
+            .settle_active_sheet(Some(&path), DocumentPatch::NONE, ChangeCause::Edit);
     assert_eq!(edit.outcome, MutationOutcome::Unchanged);
     assert!(edit.events.is_empty(), "{:?}", edit.events);
     assert!(dirty(&app, &path));

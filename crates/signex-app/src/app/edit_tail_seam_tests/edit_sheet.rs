@@ -78,12 +78,21 @@ fn undo(app: &mut Signex, window: Id, from: Origin) -> bool {
         colours::activate(app, &path(from.sheets().0));
         return app.apply_engine_undo(true);
     }
-    let mut undone = false;
+    step_in_window(app, window, true)
+}
+
+/// One undo (`undo`) or redo in the undocked `window`.
+fn step_in_window(app: &mut Signex, window: Id, undo: bool) -> bool {
+    let mut stepped = false;
     let _task = app.run_in_window(window, true, |app| {
-        undone = app.apply_engine_undo(true);
+        stepped = if undo {
+            app.apply_engine_undo(true)
+        } else {
+            app.apply_engine_redo(true)
+        };
         Task::none()
     });
-    undone
+    stepped
 }
 
 fn junctions(app: &Signex, file: &str) -> usize {
@@ -147,6 +156,41 @@ fn an_edit_its_dirty_mark_repaint_and_undo_follow_the_sheet_it_came_from() {
         assert!(!can_undo(&app, own), "{case}: it was one step");
         assert!(!dirty(&app, &path(own)), "{case}: at the saved state");
         assert_eq!(junctions(&app, other), other_before, "{case}: {other}");
+    }
+}
+
+/// Both sheets hold a step of their own: undo and redo move the one the
+/// person is on, and the other keeps its edit.
+#[test]
+fn an_undo_and_a_redo_leave_the_other_sheets_own_step_alone() {
+    for from in [Origin::InView, Origin::Window] {
+        let case = format!("{from:?}");
+        let (mut app, window) = two_shown();
+        let (own, other) = from.sheets();
+        let (own_before, other_before) = (junctions(&app, own), junctions(&app, other));
+        for origin in [Origin::InView, Origin::Window] {
+            let placed = place(&mut app, window, origin);
+            assert_eq!(placed, CommandOutcome::Ran, "{case}: {origin:?}");
+        }
+        let assert_own = |app: &Signex, count: usize, edited: bool| {
+            assert_eq!(junctions(app, own), count, "{case}: {own}");
+            assert_eq!(drawn(app, window, own), count, "{case}: {own} drawn");
+            assert_eq!(dirty(app, &path(own)), edited, "{case}: {own} dirty");
+            assert_eq!(junctions(app, other), other_before + 1, "{case}: {other}");
+            assert_eq!(drawn(app, window, other), other_before + 1, "{case}");
+            assert!(can_undo(app, other), "{case}: {other} keeps its step");
+            assert!(dirty(app, &path(other)), "{case}: {other} stays dirty");
+        };
+
+        assert!(undo(&mut app, window, from), "{case}: undone");
+        assert_own(&app, own_before, false);
+
+        let redone = match from {
+            Origin::Window => step_in_window(&mut app, window, false),
+            Origin::InView | Origin::Named => app.apply_engine_redo(true),
+        };
+        assert!(redone, "{case}: redone");
+        assert_own(&app, own_before + 1, true);
     }
 }
 

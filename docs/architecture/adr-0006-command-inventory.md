@@ -620,7 +620,7 @@ ADR-0006 deletes `active_path` and `active_project` in slice 6 "together with th
 | `active_project` | `DocumentState` (`app/state/mod.rs:573`) | 30 (target 19, presence 8, compare 3) | 7 | the project of the named document; for a project command, a `project` (or `document`) operand | slice 6 |
 | `picks_own_project` | `CommandMetadata` (`crates/signex-commands/src/catalog/mod.rs:289`) | 1 (`app/command/operand_handlers.rs:912`, `picks_its_own_project`) | set on one catalog row, `update_pcb_from_schematic` | `update_pcb_from_schematic` with no `document` falls back to `active_loaded_project()` (`app/update_pcb/command.rs`); with the active project gone, the operand becomes required or the front end fills it in | slice 6, with the `pcb_sync` area |
 
-*Status 2026-12-31 (#2326):* the shared edit path of a sheet no longer picks its document. `run_on_target` (`app/command/placement_operands.rs`) reads the sheet edits go to once and hands it to `admit_edit` and `run_edit_commands`, which take it as an argument; `run_call_commands` runs on the sheet of its call. The counts above stay as they were taken.
+*Status 2026-12-31 (#2326):* the shared edit path of a sheet no longer picks its document. `run_on_target` (`app/command/placement_operands.rs`) reads the sheet edits go to once and hands it to `admit_edit` and `run_edit_commands`, which take it as an argument; `run_call_commands` runs on the sheet of its call. Undo and redo, the steps of a group and the active tails of `state/sheet_change/` take the sheet in view from the shell in the same way, and so does `step_mixed_sheets`. The counts above stay as they were taken.
 
 The per-read tables follow (4.3 to 4.5).
 

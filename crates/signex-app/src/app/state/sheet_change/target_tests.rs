@@ -73,6 +73,58 @@ fn an_edit_is_admitted_on_the_sheet_named_and_never_on_one_the_core_picks() {
     assert!(app.document_state.admit_edit(None).is_err(), "a is in view");
 }
 
+/// The active tails and the history step act on the sheet they are given: `a`
+/// is in view, and only `b` changes.
+#[test]
+fn the_active_tails_and_a_history_step_act_on_the_sheet_named() {
+    let mut app = two_sheets();
+    let (a, b) = (path("a.snxsch"), path("b.snxsch"));
+    let docs = &mut app.document_state;
+    let paper = |size: &str| Command::SetPaperSize {
+        paper_size: size.to_string(),
+    };
+    let engine = docs.engines.get_mut(&b).expect("b is open");
+    let edited = engine.execute(paper("A3")).expect("the edit runs");
+    let patch = edited.patch_pair.expect("a changed paper").document;
+
+    assert!(docs.note_active_edit(Some(&b)));
+    assert!(docs.is_document_dirty(&b) && !docs.is_document_dirty(&a));
+
+    let edit = docs.settle_active_sheet(Some(&b), patch, ChangeCause::Edit);
+    assert_eq!(changed_sheets(&edit.events), [&b]);
+
+    let step = (docs.step_active_history(&b, true)).expect("b has an engine");
+    assert!(step.stepped);
+    assert_eq!(changed_sheets(&step.events), [&b]);
+    assert!(!docs.is_document_dirty(&b), "back at its save point");
+    assert!(
+        docs.step_active_history(&path("closed.snxsch"), true)
+            .is_none()
+    );
+}
+
+/// With no sheet named the core picks none, though `a` is in view; the ERC
+/// epoch still moves.
+#[test]
+fn an_edit_noted_on_no_sheet_marks_none_and_moves_the_erc_epoch() {
+    let mut app = two_sheets();
+    let docs = &mut app.document_state;
+    let epoch = docs.sheet_edit_epoch;
+    assert!(!docs.note_active_edit(None));
+    assert!(!docs.is_document_dirty(&path("a.snxsch")));
+    assert_ne!(docs.sheet_edit_epoch, epoch);
+}
+
+/// The sheets the `DocumentChanged` events name, in order.
+fn changed_sheets(events: &[CoreEvent]) -> Vec<&PathBuf> {
+    (events.iter())
+        .filter_map(|event| match event {
+            CoreEvent::DocumentChanged(changed) => Some(&changed.path),
+            CoreEvent::Notice(_) => None,
+        })
+        .collect()
+}
+
 /// No active document, and an edit path with no engine behind it, are the
 /// same answer, and neither raises a Messages line.
 #[test]

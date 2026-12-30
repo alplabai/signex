@@ -84,7 +84,7 @@ fn row_2_the_active_tail_settles_the_active_sheet_an_agent_run_on_another_sheet_
     let clears = content_clears(&app);
     let edit = app
         .document_state
-        .settle_active_sheet(patch, ChangeCause::Edit);
+        .settle_active_sheet(Some(&a), patch, ChangeCause::Edit);
     assert_eq!(edit.outcome, MutationOutcome::Changed);
     let scope = RefreshScope::ActiveCanvas {
         clear_overlay: true,

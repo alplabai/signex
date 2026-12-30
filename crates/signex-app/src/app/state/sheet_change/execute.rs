@@ -166,11 +166,11 @@ impl DocumentState {
         }
     }
 
-    /// One undo (`undo`) or redo of the active engine's own history, not a
-    /// grouped entry. `None` when no engine backs the active document.
-    pub(crate) fn step_active_history(&mut self, undo: bool) -> Option<SheetStep> {
-        let path = self.active_path.clone()?;
-        let engine = self.engines.get_mut(&path)?;
+    /// One undo (`undo`) or redo of the own history of `sheet`, the one in
+    /// view, which the caller names; not a grouped entry. `None` when the
+    /// sheet has no engine.
+    pub(crate) fn step_active_history(&mut self, sheet: &Path, undo: bool) -> Option<SheetStep> {
+        let engine = self.engines.get_mut(sheet)?;
         let (stepped, failure) = step_engine(engine, undo);
         let mut events = Vec::new();
         let patch = match stepped {
@@ -183,11 +183,11 @@ impl DocumentState {
             }
         };
         debug_assert_ne!(patch, DocumentPatch::NONE, "#2645: a step with no patch");
-        let settled = self.settle(Some(&path), patch, ChangeCause::Step, &mut events);
+        let settled = self.settle(Some(sheet), patch, ChangeCause::Step, &mut events);
         if settled != Settlement::Shown {
             // The history moved all the same: an empty patch on the active
             // canvas only asks for the library drift check.
-            let patch = DocumentPatch::NONE;
+            let (path, patch) = (sheet.to_path_buf(), DocumentPatch::NONE);
             let cause = ChangeCause::Step;
             events.push(DocumentChanged { path, patch, cause }.into());
         }

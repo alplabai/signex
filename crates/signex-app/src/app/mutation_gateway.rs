@@ -149,7 +149,8 @@ impl Signex {
     ///
     /// Returns `false` when there is no active schematic session to mark.
     pub(crate) fn mark_active_document_dirty(&mut self) -> bool {
-        self.document_state.note_active_edit()
+        let in_view = self.document_state.active_path.clone();
+        self.document_state.note_active_edit(in_view.as_deref())
     }
 
     /// Undo one step of the **active** engine's own history.
@@ -179,12 +180,13 @@ impl Signex {
         if self.refuse_if_channel_view().is_some() {
             return false;
         }
-        if let Some(group) = self
-            .document_state
-            .active_engine()
-            .and_then(|engine| direction.top(engine))
+        // Read once: the core steps the sheet it is given.
+        let in_view = self.document_state.active_path.clone();
+        let undo = direction == StepDirection::Undo;
+        if let Some(sheet) = &in_view
+            && let Some(engine) = self.document_state.engines.get(sheet)
+            && let Some(group) = direction.top(engine)
         {
-            let undo = direction == StepDirection::Undo;
             if self.refuse_if_group_leased(group, undo).is_some() {
                 return false;
             }
@@ -192,32 +194,26 @@ impl Signex {
                 self.step_board_undo_group(group, undo)
             } else {
                 let undocked = self.undocked_sheet_paths();
-                let step = self.document_state.step_undo_group(group, undo, &undocked);
+                let step = (self.document_state).step_undo_group(sheet, group, undo, &undocked);
                 self.project_group_step(step, update_selection_info)
             };
             // An agent's step says what it was (docs/AGENT_EDITS.md, "Undo").
             if stepped && let Some(label) = self.document_state.agent_edits.step_text(group) {
-                let verb = if direction == StepDirection::Undo {
-                    "Undone"
-                } else {
-                    "Redone"
-                };
+                let verb = if undo { "Undone" } else { "Redone" };
                 crate::diagnostics::log_info(format!("{verb}: {label}"));
             }
             return stepped;
         }
-        let undo = direction == StepDirection::Undo;
-        if let Some(path) = self.document_state.active_path.clone()
+        if let Some(sheet) = &in_view
             && self
-                .refuse_if_leased(&path, super::document_lease::step_kind(undo))
+                .refuse_if_leased(sheet, super::document_lease::step_kind(undo))
                 .is_some()
         {
             return false;
         }
-        let Some(step) = self
-            .document_state
-            .step_active_history(direction == StepDirection::Undo)
-        else {
+        let stepped = (in_view.as_deref())
+            .and_then(|sheet| self.document_state.step_active_history(sheet, undo));
+        let Some(step) = stepped else {
             // No engine behind the active document: nothing moved, but the
             // drift check is asked for as it always was (pinned by
             // `state/sheet_change/tests.rs`).
@@ -272,9 +268,10 @@ impl Signex {
         if patch != signex_engine::DocumentPatch::NONE {
             self.debug_assert_owed_to_agent_target();
         }
-        let edit = self
-            .document_state
-            .settle_active_sheet(patch, ChangeCause::Edit);
+        let in_view = self.document_state.active_path.clone();
+        let edit =
+            self.document_state
+                .settle_active_sheet(in_view.as_deref(), patch, ChangeCause::Edit);
         let (outcome, _) =
             self.project_sheet_edit(edit, clear_overlay_cache, update_selection_info);
         outcome == MutationOutcome::Changed
