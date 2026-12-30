@@ -191,8 +191,15 @@ not listed; the fabrication outputs decide the same way (#4216). The notes
 are one per name with its items counted by kind (`DRC: 12 tracks, one via
 on layer "Inner01Copper" were not checked on that layer, a name this build
 does not know`), in Messages and as `check_drc` gaps coded
-`drc-note-unknown-layer`, so one misnamed layer gives one note. A known
-layer with no copper (a mechanical layer) and an empty name stay quiet.
+`drc-note-unknown-layer`, so one misnamed layer gives one note. A
+footprint whose own layer is such a name (#4431) is listed too, and the
+fabrication outputs refuse it for copper (#4385): it is placed on the top
+side, which may not be its side, and its pads are checked there. It gets a
+note of its own, one per footprint, not a count in the per-name note
+(`DRC: footprint <id> is on layer "Bottom Copper", a name this build does
+not know, so it was checked as placed on the top side, which may not be its
+side`), coded `drc-note-unknown-layer-footprint`. A known layer with no
+copper (a mechanical layer) and an empty name stay quiet.
 
 Copper of no net (#2515): pads, free pads, tracks, copper arcs and vias of
 net 0, and drawings and strings on copper (#2883), listed by
