@@ -28,6 +28,7 @@ fn settle_unrestored(app: &mut Signex, root: &Path, lost: &[PathBuf]) -> Task<Me
     app.document_state.mark_projects_behind_disk(owners);
     app.document_state.note_documents_behind_switch(root, lost);
     app.document_state.note_documents_changed();
+    app.net_index_files_changed(root);
     app.reload_clean_documents(root, lost)
 }
 

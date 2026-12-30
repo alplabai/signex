@@ -208,16 +208,13 @@ impl Signex {
         handle_edit_reads_loaded(self, loaded)
     }
 
-    /// A waiting edit's reads or a check's run landed while a branch switch's
-    /// checkout runs (#3076): it does not run, and its caller (the socket, or
-    /// a headless run by `ticket`) is answered with `reason`.
-    pub(crate) fn refuse_waiting_during_checkout(
-        &mut self,
-        ticket: u64,
-        id: &str,
-        reason: Translatable,
-    ) {
-        refuse_waiting_during_checkout(self, ticket, id, reason)
+    /// Refuse the waiting request on `ticket`: its caller (the socket, or a
+    /// headless run by `ticket`) is answered with `reason`, and what it
+    /// waited for does not run. So ends an edit whose reads, or a check whose
+    /// run, landed while a branch switch's checkout runs (#3076), and a query
+    /// whose work outlasted its time over a switch.
+    pub(crate) fn refuse_waiting(&mut self, ticket: u64, id: &str, reason: Translatable) {
+        refuse_waiting(self, ticket, id, reason)
     }
 
     /// The run of a check finished: answer its caller with the report. A
@@ -536,7 +533,7 @@ fn handle_edit_reads_loaded(app: &mut Signex, loaded: ReadsLoaded) -> Task<Messa
     task
 }
 
-fn refuse_waiting_during_checkout(app: &mut Signex, ticket: u64, id: &str, reason: Translatable) {
+fn refuse_waiting(app: &mut Signex, ticket: u64, id: &str, reason: Translatable) {
     app.agent.readings.remove(&ticket);
     let caught = RequestMessages::begin();
     let before = app.change_snapshot();

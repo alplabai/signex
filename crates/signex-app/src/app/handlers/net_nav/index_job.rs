@@ -31,6 +31,8 @@ pub(crate) struct NetIndexJob {
     open: Arc<OpenSheets>,
     project: ProjectId,
     key: ProjectKey,
+    /// `documents_epoch` now, before it reads a file.
+    epoch: u64,
     project_dir: PathBuf,
     /// The project's saved channel naming; part of `key`'s stamp.
     naming: signex_types::project::ChannelNaming,
@@ -49,6 +51,7 @@ impl NetIndexJob {
             open,
             project,
             key,
+            epoch,
             project_dir,
             naming,
             project_name,
@@ -84,6 +87,7 @@ impl NetIndexJob {
         IndexOutcome {
             project,
             key,
+            epoch,
             result,
             warnings: stitched.warnings.clone(),
         }
@@ -156,6 +160,15 @@ impl Signex {
     /// Store a finished build and re-run what waited for it.
     pub(super) fn apply_net_index(&mut self, outcome: &IndexOutcome) -> Task<Message> {
         apply_net_index(self, outcome)
+    }
+
+    /// A branch switch changed files of the repository at `root`, which
+    /// `documents_epoch` counts already. The net indexes of the projects that
+    /// read there are built again, though no key moved: a kept one is of the
+    /// files before, and one being built can be of both. The window keeps
+    /// showing the old index until the new one lands, as after an edit.
+    pub(crate) fn net_index_files_changed(&mut self, root: &std::path::Path) {
+        net_index_files_changed(self, root)
     }
 
     /// Run the parked command when its own project's index lands, and only
@@ -275,6 +288,7 @@ fn job_for(app: &mut Signex, planned: PlannedProject) -> NetIndexJob {
         open: Arc::new(open),
         project: planned.project,
         key: planned.key,
+        epoch: app.document_state.documents_epoch,
         project_dir: planned.project_dir,
         naming: planned.naming,
         project_name: planned.project_name,
@@ -371,6 +385,19 @@ fn apply_net_index(app: &mut Signex, outcome: &IndexOutcome) -> Task<Message> {
         }
     };
     Task::batch([follow_up, answered])
+}
+
+fn net_index_files_changed(app: &mut Signex, root: &std::path::Path) {
+    let epoch = app.document_state.documents_epoch;
+    let nav = &mut app.document_view.net_nav;
+    for project in app.document_state.projects_reading_under(root) {
+        nav.index.files_changed(project, epoch);
+        nav.stitch_share.forget(project);
+    }
+    // What shows an index asks for the new one at the end of this update.
+    nav.refresh_stamp = None;
+    nav.cross_ref_stamp = None;
+    nav.inspector_stamp = None;
 }
 
 fn run_pending_for(app: &mut Signex, landed: ProjectId) -> Task<Message> {
@@ -533,7 +560,7 @@ fn settle_net_index_blocking(app: &mut Signex) {
 
 /// Run `job` off the UI thread; its outcome lands as `IndexResolved`.
 fn index_job_task(job: NetIndexJob) -> Task<Message> {
-    let (project, key) = (job.project, job.key.clone());
+    let (project, key, epoch) = (job.project, job.key.clone(), job.epoch);
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || job.run())
@@ -541,6 +568,7 @@ fn index_job_task(job: NetIndexJob) -> Task<Message> {
                 .unwrap_or_else(|e| IndexOutcome {
                     project,
                     key,
+                    epoch,
                     result: Err(format!("the net index task failed: {e}")),
                     warnings: Vec::new(),
                 })

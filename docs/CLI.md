@@ -2031,7 +2031,8 @@ the open documents when they are read again, so in between the two are of
 different branches. These queries never answer from both (#4445):
 `board_status`, `bom_lines`, `check_board_against_schematic`, `check_erc`,
 `check_requirements`, `compare_variants`, `list_annotations`,
-`list_image_assets`, `query_bom`, `query_cross_references`,
+`list_image_assets`, `notebook_attachments`, `notebook_measurements`,
+`notebook_timeline`, `query_bom`, `query_cross_references`,
 `query_footprint_assignments`, `query_power_tree`, `query_rail_budget` and
 `variant_bom`.
 
@@ -2055,10 +2056,15 @@ With no switch and no reload under way a query answers without a wait. Unsaved
 edits, and a file another program changed, do not refuse it: the open document
 counts as it is.
 
-Known limit: `query_cross_references` uses the cross references that Signex
-keeps for the open project, and those are built again when an open sheet
-changes. When a switch changed closed sheets only, it can still answer with
-the references from before the switch.
+Known limits:
+
+- `find_items` and `project_checklist_link_choices` are not among these
+  queries. Between the reloads of two open sheets they can list items of both
+  branches.
+- Every opened, reloaded, saved or closed document counts, also one of another
+  project. So a query that already had to read again once, and whose next read
+  takes longer than 30 seconds, is refused when any document is opened or
+  saved during that read.
 
 ## Checks on demand
 

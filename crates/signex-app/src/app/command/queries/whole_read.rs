@@ -6,6 +6,12 @@
 //! operands. One time limit holds for its waits and new starts, and it is
 //! refused when that is over or an open document stays behind the files.
 //!
+//! Work that a branch switch passed over never counts, and may never land: a
+//! checkout drops what it does not hold. So the query goes on when the switch
+//! ends ([`goes_on_without_its_work`]) and does not wait for that work, which
+//! is dropped if it does land. A query is kept with a timer or with work that
+//! no switch passed over, never with neither.
+//!
 //! The row of the query says what it reads (`ShellQuery::reads`), and
 //! `run_query` and the landing of its work go through here, so its handler
 //! has nothing to check.
@@ -32,6 +38,8 @@ pub(crate) struct WholeRun {
     read: WholeRead,
     /// The state its work started in.
     revision: ReadRevision,
+    /// Whether work it started has not landed.
+    is_working: bool,
     pub(super) wait: ReadWait,
 }
 
@@ -70,6 +78,7 @@ pub(super) fn ask(
     if let CommandOutcome::Deferred { ticket } = &outcome {
         let mut run = new_run(app, command, args, read);
         run.waiting.ticket = *ticket;
+        run.is_working = true;
         park(app, run);
     }
     (outcome, task)
@@ -110,6 +119,7 @@ fn new_run(
         serving: app.call_context(()).project_documents_only,
         read,
         revision: app.document_state.read_revision(),
+        is_working: false,
         wait: ReadWait::default(),
     })
 }
@@ -126,17 +136,26 @@ fn read_again_if_changed(app: &mut Signex, ticket: u64) -> Option<Task<Message>>
             app.agent.readings.insert(ticket, reading);
             return None;
         }
+        // The query went on without it.
+        ParkedQuery::LateWork => return Some(Task::none()),
     };
     if app.document_state.accepts(&run.read, run.revision) {
         return None;
     }
-    if run.wait.left(app.agent.read_wait).is_zero() {
-        return Some(refused(*run, still_changing()));
-    }
-    Some(go_on(app, run))
+    run.is_working = false;
+    Some(start_again(app, run))
 }
 
-/// The timer of `run` ended.
+/// What `run` read does not count: it reads again while it has time left.
+pub(super) fn start_again(app: &mut Signex, mut run: Box<WholeRun>) -> Task<Message> {
+    run.wait.end();
+    if run.wait.left(app.agent.read_wait).is_zero() {
+        return refused(app, *run, still_changing());
+    }
+    go_on(app, run)
+}
+
+/// The timer of `run` ended, or what it waited for.
 pub(super) fn wait_ended(app: &mut Signex, mut run: Box<WholeRun>) -> Task<Message> {
     if run.wait.end() {
         return go_on(app, run);
@@ -146,19 +165,25 @@ pub(super) fn wait_ended(app: &mut Signex, mut run: Box<WholeRun>) -> Task<Messa
     Task::none()
 }
 
+/// Whether `run` does not wait for the work it started: a branch switch
+/// passed over it.
+pub(super) fn goes_on_without_its_work(docs: &DocumentState, run: &WholeRun) -> bool {
+    run.is_working && docs.switched_since(run.revision)
+}
+
 /// Run the query of `run` again once it may read, or wait until then.
-pub(super) fn go_on(app: &mut Signex, mut run: Box<WholeRun>) -> Task<Message> {
+fn go_on(app: &mut Signex, mut run: Box<WholeRun>) -> Task<Message> {
     match may_start(&app.document_state, &run.read) {
         Ok(true) => ask_again(app, *run),
         Ok(false) => {
             let ended = wait_ended_message(run.waiting.ticket);
             let Some(timer) = run.wait.start(app.agent.read_wait, ended) else {
-                return refused(*run, still_changing());
+                return refused(app, *run, still_changing());
             };
             park(app, run);
             timer
         }
-        Err(why) => refused(*run, why),
+        Err(why) => refused(app, *run, why),
     }
 }
 
@@ -169,10 +194,15 @@ fn ask_again(app: &mut Signex, run: WholeRun) -> Task<Message> {
         waiting,
         serving,
         read,
+        is_working,
         wait,
         ..
     } = run;
+    let ticket = waiting.ticket;
     let (task, next) = app.rerun_waiting(waiting, read.file(), serving);
+    if is_working {
+        app.agent.readings.insert(ticket, ParkedQuery::LateWork);
+    }
     let next = next.and_then(|ticket| app.agent.readings.get_mut(&ticket));
     if let Some(ParkedQuery::Whole(again)) = next {
         again.wait = wait;
@@ -181,8 +211,15 @@ fn ask_again(app: &mut Signex, run: WholeRun) -> Task<Message> {
 }
 
 /// End `run` with a refusal, as a message of its own: the request it answers
-/// may still be on its way to waiting.
-fn refused(run: WholeRun, why: Translatable) -> Task<Message> {
+/// may still be on its way to waiting. One that started its work waits since
+/// an earlier step, so it is answered here and its work dropped later.
+fn refused(app: &mut Signex, run: WholeRun, why: Translatable) -> Task<Message> {
+    if run.is_working {
+        let ticket = run.waiting.ticket;
+        app.refuse_waiting(ticket, run.waiting.command.as_str(), why);
+        app.agent.readings.insert(ticket, ParkedQuery::LateWork);
+        return Task::none();
+    }
     let file = run.read.file().to_path_buf();
     Task::done(query_answered(run.waiting, file, Err(why)))
 }

@@ -133,6 +133,11 @@ impl DocumentState {
         }
     }
 
+    /// Whether a branch switch, of any repository, started after `revision`.
+    pub(crate) fn switched_since(&self, revision: ReadRevision) -> bool {
+        self.disk_poll.branch_switches() != revision.branch_switches
+    }
+
     /// The project a query is about: `id`, or the one opened since from the
     /// same `file`, as a branch switch reopens one whose file changed.
     pub(crate) fn project_read(&self, id: ProjectId, file: &Path) -> Option<&LoadedProject> {

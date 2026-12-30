@@ -20,6 +20,9 @@ pub(crate) enum ParkedQuery {
     Reading(Box<ReadingRun>),
     /// The shell reads its whole project in one go.
     Whole(Box<WholeRun>),
+    /// Work of a [`Self::Whole`] query that went on, or was refused, without
+    /// it: what it brings is dropped when it lands.
+    LateWork,
 }
 
 impl ParkedQuery {
@@ -27,6 +30,7 @@ impl ParkedQuery {
         match self {
             Self::Reading(run) => run.wait.is_running(),
             Self::Whole(run) => run.wait.is_running(),
+            Self::LateWork => false,
         }
     }
 }

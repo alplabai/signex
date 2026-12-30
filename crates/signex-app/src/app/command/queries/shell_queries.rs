@@ -68,10 +68,14 @@ pub(crate) const SHELL_QUERIES: &[(&str, ShellQuery<ShellQueryHandler>)] = &[
         "list_annotations",
         over(Files, lookup(Signex::list_annotations)),
     ),
-    // The notebook's measurement reads wait for the notebook's files.
-    ("notebook_measurements", lookup(notebook_query)),
-    ("notebook_timeline", lookup(notebook_query)),
-    ("notebook_attachments", lookup(notebook_query)),
+    // The notebook's measurement reads wait for the notebook's files, and
+    // compare its readings with the part values of the sheets.
+    (
+        "notebook_measurements",
+        over(Sheets, lookup(notebook_query)),
+    ),
+    ("notebook_timeline", over(Sheets, lookup(notebook_query))),
+    ("notebook_attachments", over(Sheets, lookup(notebook_query))),
     // Compare Board with Schematic as a query (#2462) and the board counters
     // with it (#2460), answered once the reads land.
     (

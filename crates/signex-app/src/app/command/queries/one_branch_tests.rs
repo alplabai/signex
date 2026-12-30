@@ -24,13 +24,16 @@ use crate::app::{Message, Signex, TabKind};
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
 
+mod checkout;
+mod cross_references;
+
 const OPEN: &str = "open.snxsch";
 const CLOSED: &str = "closed.snxsch";
 const BOARD: &str = "board.snxpcb";
 const PROJECT: &str = "ProjectA.snxprj";
 
 /// Every query that reads its project in one go, with a document it takes.
-const WHOLE_READS: [(&str, &str); 14] = [
+const WHOLE_READS: [(&str, &str); 17] = [
     ("board_status", BOARD),
     ("bom_lines", OPEN),
     ("check_board_against_schematic", BOARD),
@@ -39,6 +42,9 @@ const WHOLE_READS: [(&str, &str); 14] = [
     ("compare_variants", PROJECT),
     ("list_annotations", PROJECT),
     ("list_image_assets", OPEN),
+    ("notebook_attachments", PROJECT),
+    ("notebook_measurements", PROJECT),
+    ("notebook_timeline", PROJECT),
     ("query_bom", PROJECT),
     ("query_cross_references", OPEN),
     ("query_footprint_assignments", PROJECT),
@@ -86,11 +92,18 @@ fn closed_sheet(parts: Parts) -> SchematicSheet {
 
 /// Write both sheets as the branch with `parts` has them.
 fn write_branch(folder: &Path, parts: Parts) {
-    for (name, sheet) in [(OPEN, open_sheet(parts)), (CLOSED, closed_sheet(parts))] {
-        let text = SnxSchematic::new(sheet).write_string().expect("encode");
-        std::fs::write(folder.join(name), text).expect("write the sheet");
-    }
+    write_sheet(folder, OPEN, open_sheet(parts));
+    write_sheet(folder, CLOSED, closed_sheet(parts));
 }
+
+fn write_sheet(folder: &Path, name: &str, sheet: SchematicSheet) {
+    let text = SnxSchematic::new(sheet).write_string().expect("encode");
+    std::fs::write(folder.join(name), text).expect("write the sheet");
+}
+
+/// A notebook with one reading and one attachment, both taken with a part of
+/// each sheet of either branch: an answer names the ones the design has now.
+const NOTEBOOK: &str = "+++\nformat = \"snxnbk/1\"\n+++\n#import \"@signex/notebook:0.1.0\": *\n= Bring-up\n\n#measurement(id: \"MEAS-001\", target: net(\"+3V3\"), quantity: \"ripple\", value: 41.0, unit: \"mV\", limit: (max: 30), timestamp: \"2026-10-02\", taken-with: (\"J101\": \"1\", \"U102\": \"1\", \"J201\": \"1\", \"U202\": \"1\"))\n#attachment(\"thermal.png\", taken: \"2026-10-02\", taken-with: (\"J101\": \"1\", \"U102\": \"1\", \"J201\": \"1\", \"U202\": \"1\"))\n";
 
 /// The project of two pages, one open in a tab and one closed.
 struct Scene {
@@ -102,11 +115,16 @@ struct Scene {
 impl Scene {
     fn new() -> Self {
         let dir = tempfile::tempdir().expect("a folder");
+        write_branch(dir.path(), BEFORE);
+        Self::of(dir, &[OPEN, CLOSED], open_sheet(BEFORE))
+    }
+
+    /// The project of `pages` in `dir`, with `OPEN` open as `sheet`.
+    fn of(dir: tempfile::TempDir, pages: &[&str], sheet: SchematicSheet) -> Self {
         let folder = dir.path().to_path_buf();
-        write_branch(&folder, BEFORE);
-        let mut app = app_workspace(&folder.to_string_lossy(), &[OPEN, CLOSED]);
+        let mut app = app_workspace(&folder.to_string_lossy(), pages);
         let path = folder.join(OPEN);
-        open_with(&mut app.document_state, &path, open_sheet(BEFORE));
+        open_with(&mut app.document_state, &path, sheet);
         let mut tab = crate::test_adapter::boardless_tab(OPEN, &path, TabKind::Schematic);
         tab.project_id = Some(app.document_state.projects[0].id);
         app.document_state.tabs.push(tab);
@@ -117,8 +135,8 @@ impl Scene {
         }
     }
 
-    /// [`Self::new`] with an open board and a variant, which some of the
-    /// queries need to answer.
+    /// [`Self::new`] with an open board, a variant and a notebook, which some
+    /// of the queries need to answer.
     fn with_board() -> Self {
         let mut scene = Self::new();
         let data = &mut scene.app.document_state.projects[0].data;
@@ -128,6 +146,9 @@ impl Scene {
         let board = SetupProfile::Standard.pcb(2).new_board();
         let text = SnxPcb::new(board.clone()).write_string().expect("encode");
         std::fs::write(&path, text).expect("write the board");
+        let notebook = scene.folder.join("notebook");
+        std::fs::create_dir_all(&notebook).expect("the notebook's folder");
+        std::fs::write(notebook.join("design.snxnbk"), NOTEBOOK).expect("write the notebook");
         (scene.app).open_pcb_tab_behind(path, BOARD.to_string(), board);
         scene
     }
@@ -149,13 +170,23 @@ impl Scene {
     /// reported back. The task returned holds the reload of the open sheet,
     /// which has not run.
     fn switch(&mut self) -> Task<Message> {
-        self.app.document_state.branch_switch = Some(self.folder.clone());
-        self.app.begin_checkout("other".to_string());
+        self.begin_switch();
         write_branch(&self.folder, AFTER);
+        self.land_switch(&[OPEN, CLOSED])
+    }
+
+    /// The checkout runs: no file is written yet.
+    fn begin_switch(&mut self) {
+        (self.app.document_state).begin_branch_switch(self.folder.clone());
+        self.app.begin_checkout("other".to_string());
+    }
+
+    /// The checkout reports that it changed the files `changed`.
+    fn land_switch(&mut self, changed: &[&str]) -> Task<Message> {
         let done = SwitchDone {
             root: self.folder.clone(),
             branch: "other".to_string(),
-            changed: vec![OPEN.into(), CLOSED.into()],
+            changed: changed.iter().map(PathBuf::from).collect(),
             reopen: Vec::new(),
             projects: Vec::new(),
         };
@@ -182,8 +213,11 @@ impl Scene {
     fn ask(&mut self, query: &str, document: &Path) -> (CommandOutcome, Task<Message>) {
         let command = AppCommandId::new(query).expect("a catalog id");
         let document = format!("document={}", document.display());
-        let args =
-            CommandArgs::parse_operands(&command, &[document.as_str()]).expect("operands parse");
+        let mut operands = vec![document.as_str()];
+        if query == "notebook_timeline" {
+            operands.push("net=+3V3");
+        }
+        let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
         self.app.run_query(&command, &args).expect("a query")
     }
 
@@ -193,18 +227,23 @@ impl Scene {
             .expect("the task settles");
     }
 
-    /// The outcome of the request on `ticket`, if it has one.
-    fn finished(&mut self, mut ticket: u64) -> Option<CommandOutcome> {
-        while let Some(next) = self.app.document_state.take_moved_edit(ticket) {
-            ticket = next;
+    /// The outcome of the request on `ticket`, if it has one. `ticket`
+    /// follows a request that ran again.
+    fn finished(&mut self, ticket: &mut u64) -> Option<CommandOutcome> {
+        while let Some(next) = self.app.document_state.take_moved_edit(*ticket) {
+            *ticket = next;
         }
-        self.app.take_finished_edit(ticket)
+        self.app.take_finished_edit(*ticket)
     }
 
     /// Run `work` and report what it brought; the tasks that starts, not run
     /// yet.
     fn step(&mut self, work: Task<Message>) -> Task<Message> {
-        let reported = TaskDriver::new().outputs(work).expect("the work ran");
+        let reported = brought_by(work);
+        self.report(reported)
+    }
+
+    fn report(&mut self, reported: Vec<Message>) -> Task<Message> {
         let mut started = Vec::new();
         for message in reported {
             started.push(self.app.update(message));
@@ -220,16 +259,22 @@ impl Scene {
         asked: (CommandOutcome, Task<Message>),
         reloads: Task<Message>,
     ) -> CommandOutcome {
-        let (CommandOutcome::Deferred { ticket }, work) = asked else {
+        let (CommandOutcome::Deferred { mut ticket }, work) = asked else {
             return asked.0;
         };
-        if let Some(outcome) = self.finished(ticket) {
+        if let Some(outcome) = self.finished(&mut ticket) {
             return outcome;
         }
         self.settle(reloads);
         self.settle(work);
-        self.finished(ticket).expect("the query has an outcome")
+        self.finished(&mut ticket)
+            .expect("the query has an outcome")
     }
+}
+
+/// What `work` brings, not reported to the app.
+fn brought_by(work: Task<Message>) -> Vec<Message> {
+    TaskDriver::new().outputs(work).expect("the work ran")
 }
 
 /// Every text in `value` that is one of the parts of either branch, sorted
@@ -412,16 +457,57 @@ fn with_no_switch_no_query_waits() {
     }
 }
 
-/// The run that read both branches is dropped: it gets no number.
-#[test]
-fn a_check_read_across_a_switch_runs_again() {
-    let mut scene = Scene::new();
-    let (asked, read) = scene.ask("check_erc", &scene.folder.join(OPEN));
-    let reloads = scene.switch();
-    let left = scene.step(read);
-    assert!(scene.is_waiting(), "the finished run is not answered");
+/// `query` read the closed sheet, then that sheet was opened with other
+/// content, and then its work lands: the outcome.
+fn asked_while_the_closed_sheet_opens(
+    scene: &mut Scene,
+    query: &str,
+    document: &str,
+) -> CommandOutcome {
+    let (asked, work) = scene.ask(query, &scene.folder.join(document));
+    let CommandOutcome::Deferred { ticket } = asked else {
+        panic!("`{query}` read nothing off the UI thread: {asked:?}");
+    };
+    let read = brought_by(work);
+    write_sheet(&scene.folder, CLOSED, closed_sheet(AFTER));
+    let opened = scene
+        .app
+        .open_or_focus_sheet_path(scene.folder.join(CLOSED));
+    assert!(opened, "the closed sheet opens");
 
-    let outcome = scene.outcome((asked, left), reloads);
+    let left = scene.report(read);
+
+    let finished = &scene.app.document_state.agent_edits.finished;
+    assert!(!finished.contains_key(&ticket), "`{query}` answered it");
+    scene.outcome((asked, left), Task::none())
+}
+
+/// Each kind of landing the queries have: what was read before a document
+/// was opened is not answered.
+#[test]
+fn a_query_that_reads_while_a_document_opens_reads_again() {
+    for (query, document) in [
+        ("check_board_against_schematic", BOARD),
+        ("list_annotations", PROJECT),
+        ("list_image_assets", OPEN),
+        ("notebook_measurements", PROJECT),
+        ("query_power_tree", PROJECT),
+    ] {
+        let mut scene = Scene::with_board();
+        let outcome = asked_while_the_closed_sheet_opens(&mut scene, query, document);
+
+        assert!(scene.app.agent.readings.is_empty(), "{query}");
+        let again = answered(query, outcome);
+        assert_eq!(again, scene.answer(query, document), "{query}");
+    }
+}
+
+/// The run that is dropped gets no number.
+#[test]
+fn a_check_that_reads_while_a_document_opens_runs_again() {
+    let mut scene = Scene::new();
+
+    let outcome = asked_while_the_closed_sheet_opens(&mut scene, "check_erc", OPEN);
 
     let first = answered("check_erc", outcome);
     assert_eq!(first["run"], 1);

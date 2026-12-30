@@ -93,7 +93,8 @@ impl Signex {
 
     /// What a query may wait for ended, done or refused: the bind or the move
     /// of a project folder, a branch switch or the reload of an open
-    /// document. The waiting queries look again.
+    /// document. The waiting queries look again, and so do those whose work
+    /// a branch switch passed over.
     pub(crate) fn reads_after_wait(&mut self) -> Task<Message> {
         reads_after_wait(self)
     }
@@ -141,6 +142,10 @@ fn handle_reading_landed(app: &mut Signex, landed: ReadingLanded) -> Task<Messag
         Some(ParkedQuery::Reading(run)) => run,
         // Its one step that lands here is the end of its wait.
         Some(ParkedQuery::Whole(run)) => return whole_read::wait_ended(app, run),
+        Some(late @ ParkedQuery::LateWork) => {
+            app.agent.readings.insert(ticket, late);
+            return Task::none();
+        }
         None => return Task::none(),
     };
     if matches!(step, Step::WaitEnded) && !run.wait.end() {
@@ -156,19 +161,29 @@ fn handle_reading_landed(app: &mut Signex, landed: ReadingLanded) -> Task<Messag
 }
 
 fn reads_after_wait(app: &mut Signex) -> Task<Message> {
+    let docs = &app.document_state;
+    let looks_again = |query: &ParkedQuery| {
+        query.is_waiting()
+            || matches!(query, ParkedQuery::Whole(run)
+                if whole_read::goes_on_without_its_work(docs, run))
+    };
     let tickets: Vec<u64> = (app.agent.readings.iter())
-        .filter(|(_, query)| query.is_waiting())
+        .filter(|(_, query)| looks_again(query))
         .map(|(ticket, _)| *ticket)
         .collect();
-    Task::batch(tickets.into_iter().filter_map(|ticket| {
-        Some(match app.agent.readings.remove(&ticket)? {
+    Task::batch(tickets.into_iter().filter_map(
+        |ticket| match app.agent.readings.remove(&ticket)? {
             ParkedQuery::Reading(mut run) => {
                 run.wait.end();
-                go_on(app, run)
+                Some(go_on(app, run))
             }
-            ParkedQuery::Whole(run) => whole_read::wait_ended(app, run),
-        })
-    }))
+            ParkedQuery::Whole(run) if run.wait.is_running() => {
+                Some(whole_read::wait_ended(app, run))
+            }
+            ParkedQuery::Whole(run) => Some(whole_read::start_again(app, run)),
+            ParkedQuery::LateWork => None,
+        },
+    ))
 }
 
 /// The next round of `run`.
