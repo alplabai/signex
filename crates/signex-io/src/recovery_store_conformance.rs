@@ -5,10 +5,11 @@
 //! there and cannot be read) is in the native adapter's own tests.
 
 use crate::{
-    ActorId, BindEpoch, ClosedCopy, CompareWith, Confine, CopyMove, CopyState, EffectScope,
-    FinishedMoves, FolderMoves, OriginClass, OwedMove, OwedMoveNames, RECOVERY_EXTENSION,
-    RecordedMove, RecoveryName, RecoveryNames, RecoveryNote, RecoveryNoted, RecoveryRefusal,
-    RecoveryStore, Reply, StoreKey, SweptTempFiles, answer_inline,
+    ActorId, BindEpoch, ClosedCopy, CompareWith, Confine, CopyMove, CopyReach, CopyState,
+    EffectScope, FinishedMoves, FolderMoves, OriginClass, OwedMove, OwedMoveNames,
+    RECOVERY_EXTENSION, RecordedMove, RecoveryName, RecoveryNames, RecoveryNote, RecoveryNoted,
+    RecoveryRefusal, RecoveryStore, Reply, StoreKey, SweptTempFiles, answer_inline,
+    documents_below,
 };
 use std::time::Duration;
 
@@ -30,6 +31,14 @@ pub trait RecoveryGround {
 pub fn recovery_store_keeps_its_contract<G: RecoveryGround>(ground: impl Fn() -> G) {
     a_copy_is_written_read_replaced_and_removed(&ground());
     a_scope_that_does_not_name_the_document_is_refused(&ground());
+    a_scope_that_names_one_end_of_a_move_is_refused(&ground());
+    a_folder_move_outside_the_scope_is_refused(&ground());
+    a_folder_scope_names_the_documents_below_it(&ground());
+    only_a_scope_over_the_store_lists_every_move(&ground());
+    a_scope_that_only_reads_changes_no_copy(&ground());
+    a_record_that_changed_since_is_not_taken_back(&ground());
+    a_copy_owed_outside_the_scope_keeps_its_record(&ground());
+    an_earlier_move_no_record_holds_is_not_believed(&ground());
     a_copy_moves_to_the_new_name(&ground());
     of_two_copies_the_newest_wins_and_the_other_is_kept(&ground(), true);
     of_two_copies_the_newest_wins_and_the_other_is_kept(&ground(), false);
@@ -49,9 +58,33 @@ pub fn recovery_store_keeps_its_contract<G: RecoveryGround>(ground: impl Fn() ->
 /// A person's scope that names `documents` alone.
 pub fn scope_of(documents: &[&StoreKey]) -> EffectScope {
     let keys = || documents.iter().map(|&key| key.clone());
-    let confine = Confine::new(keys(), keys()).expect("a confine");
+    scope_over(Confine::new(keys(), keys()).expect("a confine"))
+}
+
+/// A person's scope that reads `document` and writes no document.
+pub fn reading_scope_of(document: &StoreKey) -> EffectScope {
+    let nowhere = document.join("nowhere").expect("a key");
+    scope_over(Confine::new([document.clone()], [nowhere]).expect("a confine"))
+}
+
+/// A person's scope over the whole store, which names no document.
+pub fn whole_store() -> EffectScope {
+    let store = StoreKey::root("the recovery store").expect("a key");
+    scope_of(&[&store]).reaching_copies(CopyReach::WholeStore)
+}
+
+fn scope_over(confine: Confine) -> EffectScope {
     let actor = ActorId::opaque("conformance").expect("an actor");
     EffectScope::new(OriginClass::Person, actor, confine, BindEpoch::NONE)
+}
+
+/// A scope over every document of the folder `document` lies in, as a
+/// folder rename has.
+fn folder_scope(document: &StoreKey) -> EffectScope {
+    let path = document.root_bytes();
+    let name = path.iter().rposition(|byte| b"/\\".contains(byte));
+    let folder = &path[..name.expect("a document in a folder")];
+    scope_of(&[&documents_below(folder).expect("a folder")])
 }
 
 /// Names of `document` made from its whole path: a current one for either
@@ -90,11 +123,6 @@ fn write(ground: &impl RecoveryGround, names: RecoveryNames, bytes: &[u8]) {
     done(|reply| ground.store().write(&scope, names, bytes.to_vec(), reply));
 }
 
-/// A scope for a request that names no document.
-fn any_scope(ground: &impl RecoveryGround) -> EffectScope {
-    scope_of(&[&ground.document("any")])
-}
-
 /// The current copy of `document` holds `bytes`.
 fn holds(ground: &impl RecoveryGround, document: &StoreKey, bytes: &[u8]) {
     assert_eq!(copy_of(ground, names_of(document)).as_deref(), Some(bytes));
@@ -104,7 +132,7 @@ fn holds(ground: &impl RecoveryGround, document: &StoreKey, bytes: &[u8]) {
 fn copy_of(ground: &impl RecoveryGround, names: RecoveryNames) -> Option<Vec<u8>> {
     let scope = scope_of(&[names.document()]);
     match ask(|reply| ground.store().read(&scope, names, reply)).outcome {
-        Ok(bytes) => Some(bytes),
+        Ok(copy) => Some(copy.bytes),
         Err(RecoveryRefusal::CopyMissing { .. }) => None,
         Err(other) => panic!("the copy reads or is missing: {other:?}"),
     }
@@ -134,7 +162,11 @@ fn owe(ground: &impl RecoveryGround, from: &StoreKey, to: &StoreKey) -> Vec<Reco
         copies: vec![closed(from, to)],
         owed: owed_names(ground),
     };
-    done(|reply| (ground.store()).record_folder_moves(&scope_of(&[from, to]), moves, reply))
+    done(|reply| (ground.store()).record_folder_moves(&folder_scope(from), moves, reply))
+}
+
+fn take_back(ground: &impl RecoveryGround, scope: &EffectScope, recorded: Vec<RecordedMove>) {
+    done(|reply| (ground.store()).take_back_folder_moves(scope, recorded, reply));
 }
 
 fn closed(from: &StoreKey, to: &StoreKey) -> ClosedCopy {
@@ -144,8 +176,8 @@ fn closed(from: &StoreKey, to: &StoreKey) -> ClosedCopy {
     }
 }
 
-fn owed(ground: &impl RecoveryGround) -> Vec<OwedMove> {
-    done(|reply| ground.store().owed_moves(&any_scope(ground), reply))
+fn owed(ground: &impl RecoveryGround, scope: &EffectScope) -> Vec<OwedMove> {
+    done(|reply| ground.store().owed_moves(scope, reply))
 }
 
 fn owed_names(ground: &impl RecoveryGround) -> Vec<OwedMoveNames> {
@@ -154,23 +186,33 @@ fn owed_names(ground: &impl RecoveryGround) -> Vec<OwedMoveNames> {
         to: names_of(&owed.to),
         record: owed.record,
     };
-    owed(ground).into_iter().map(named).collect()
+    let owed = owed(ground, &whole_store());
+    owed.into_iter().map(named).collect()
 }
 
-/// The owed moves as (from, to).
-fn owed_pairs(ground: &impl RecoveryGround) -> Vec<(StoreKey, StoreKey)> {
+/// The owed moves as (from, to), those `scope` may see.
+fn pairs_in(ground: &impl RecoveryGround, scope: &EffectScope) -> Vec<(StoreKey, StoreKey)> {
     let pair = |owed: OwedMove| (owed.from, owed.to);
-    owed(ground).into_iter().map(pair).collect()
+    owed(ground, scope).into_iter().map(pair).collect()
 }
 
+/// Every owed move as (from, to).
+fn owed_pairs(ground: &impl RecoveryGround) -> Vec<(StoreKey, StoreKey)> {
+    pairs_in(ground, &whole_store())
+}
+
+/// Finish every owed move, or those into one document as its check does.
 fn finish(
     ground: &impl RecoveryGround,
     into: Option<&StoreKey>,
 ) -> (FinishedMoves, Vec<RecoveryNote>) {
     let moves = owed_names(ground);
+    let scope = into.map_or_else(whole_store, |into| {
+        reading_scope_of(into).reaching_copies(CopyReach::TidiesRead)
+    });
     let answered = ask(|reply| {
         let store = ground.store();
-        store.finish_moves(&any_scope(ground), moves, into.cloned(), reply);
+        store.finish_moves(&scope, moves, into.cloned(), reply);
     });
     (answered.outcome.expect("finished"), answered.notes)
 }
@@ -211,6 +253,184 @@ fn a_scope_that_does_not_name_the_document_is_refused(ground: &impl RecoveryGrou
         Some(&b"kept"[..]),
         "a refused request leaves the older copy"
     );
+}
+
+/// The outcome of a refused request: its scope does not name `document`.
+fn outside<T>(document: &StoreKey) -> Result<T, RecoveryRefusal> {
+    Err(RecoveryRefusal::NotPermitted {
+        document: document.clone(),
+    })
+}
+
+/// A copy of `a.snxsch` is owed to `b.snxsch`, which was saved: a request
+/// that went through would change what [`still_owed`] looks at.
+fn owed_copy(ground: &impl RecoveryGround) -> [StoreKey; 2] {
+    let [a, b] = ["a.snxsch", "b.snxsch"].map(|name| ground.document(name));
+    write(ground, names_of(&a), b"kept");
+    owe(ground, &a, &b);
+    ground.save(&b, b"saved");
+    [a, b]
+}
+
+/// Nothing changed since [`owed_copy`].
+fn still_owed(ground: &impl RecoveryGround, [a, b]: &[StoreKey; 2]) {
+    holds(ground, a, b"kept");
+    assert_eq!(copy_of(ground, names_of(b)), None);
+    assert_eq!(owed_pairs(ground), [(a.clone(), b.clone())]);
+}
+
+fn a_scope_that_names_one_end_of_a_move_is_refused(ground: &impl RecoveryGround) {
+    let ends = owed_copy(ground);
+    let [a, b] = &ends;
+    let store = ground.store();
+    for (named, missing) in [(a, b), (b, a)] {
+        let scope = scope_of(&[named]);
+        let moved = ask(|reply| store.move_copy(&scope, names_of(a), names_of(b), reply));
+        assert_eq!(moved.outcome, outside(missing));
+        let targets = vec![b.clone()];
+        let forgot = ask(|reply| store.forget_move(&scope, names_of(a), targets, reply));
+        assert_eq!(forgot.outcome, outside(missing));
+        still_owed(ground, &ends);
+    }
+    let scope = scope_of(&[a]);
+    for into in [None, Some(b.clone())] {
+        let moves = owed_names(ground);
+        let finished = ask(|reply| store.finish_moves(&scope, moves, into, reply));
+        assert_eq!(finished.outcome, outside(b));
+        still_owed(ground, &ends);
+    }
+    let both = scope_of(&[a, b]);
+    let swept = ask(|reply| store.sweep_temp_files(&both, Duration::ZERO, reply));
+    assert_eq!(swept.outcome, Err(RecoveryRefusal::StoreNotPermitted));
+    still_owed(ground, &ends);
+}
+
+fn a_folder_move_outside_the_scope_is_refused(ground: &impl RecoveryGround) {
+    let ends = owed_copy(ground);
+    let [a, b] = &ends;
+    let (c, store) = (ground.document("c.snxsch"), ground.store());
+    let moves = || FolderMoves {
+        copies: vec![closed(a, b)],
+        owed: Vec::new(),
+    };
+    for (named, missing) in [(a, b), (b, a)] {
+        let scope = scope_of(&[named]);
+        let recorded = ask(|reply| store.record_folder_moves(&scope, moves(), reply));
+        assert_eq!(recorded.outcome, outside(missing));
+        let carried = ask(|reply| store.carry_folder_moves(&scope, moves(), reply));
+        assert_eq!(carried.outcome, outside(missing));
+        still_owed(ground, &ends);
+    }
+    for (named, previous, missing) in [(a, None, b), (b, Some(c.clone()), &c)] {
+        let recorded = vec![RecordedMove {
+            from: names_of(a),
+            to: b.clone(),
+            previous,
+        }];
+        let scope = scope_of(&[named]);
+        let taken = ask(|reply| store.take_back_folder_moves(&scope, recorded, reply));
+        assert_eq!(taken.outcome, outside(missing));
+        still_owed(ground, &ends);
+    }
+}
+
+fn a_folder_scope_names_the_documents_below_it(ground: &impl RecoveryGround) {
+    let a = ground.document("a.snxsch");
+    let written = |scope: &EffectScope| {
+        ask(|reply| (ground.store()).write(scope, names_of(&a), b"edits".to_vec(), reply)).outcome
+    };
+    let below_a = documents_below(a.root_bytes()).expect("a folder");
+    assert_eq!(written(&scope_of(&[&below_a])), outside(&a), "not itself");
+    assert_eq!(copy_of(ground, names_of(&a)), None);
+    assert_eq!(written(&folder_scope(&a)), Ok(()));
+    holds(ground, &a, b"edits");
+}
+
+fn only_a_scope_over_the_store_lists_every_move(ground: &impl RecoveryGround) {
+    let [a, b, c, d] =
+        ["a.snxsch", "b.snxsch", "c.snxsch", "d.snxsch"].map(|name| ground.document(name));
+    for (from, to) in [(&a, &b), (&c, &d)] {
+        write(ground, names_of(from), b"edits");
+        owe(ground, from, to);
+    }
+    let into_b = (a.clone(), b.clone());
+    let every = [into_b.clone(), (c, d)];
+    assert_eq!(pairs_in(ground, &reading_scope_of(&b)), [into_b]);
+    assert!(pairs_in(ground, &scope_of(&[&a])).is_empty(), "it leaves a");
+    assert_eq!(pairs_in(ground, &folder_scope(&a)), every);
+    assert_eq!(owed_pairs(ground), every);
+}
+
+fn a_scope_that_only_reads_changes_no_copy(ground: &impl RecoveryGround) {
+    let a = ground.document("a.snxsch");
+    let reads = reading_scope_of(&a);
+    let state = |scope: &EffectScope, with| {
+        ask(|reply| (ground.store()).check(scope, names_of(&a), with, reply)).outcome
+    };
+    ground.save(&a, b"saved");
+    let old = || filed_as(&a, &old_name(&a));
+    write(ground, old(), b"edits");
+    let found = state(&reads, CompareWith::Document);
+    assert_eq!(found, Ok(CopyState::NoCopy), "it is not brought");
+    assert_eq!(copy_of(ground, old()).as_deref(), Some(&b"edits"[..]));
+
+    write(ground, names_of(&a), b"saved");
+    for with in [CompareWith::Document, CompareWith::Bytes(b"saved".to_vec())] {
+        assert_eq!(state(&reads, with), Ok(CopyState::KeptIdentical));
+        holds(ground, &a, b"saved");
+    }
+    let differs = state(&reads, CompareWith::Bytes(b"other".to_vec()));
+    assert!(matches!(differs, Ok(CopyState::Differs(_))), "{differs:?}");
+
+    let with = CompareWith::Bytes(b"saved".to_vec());
+    let tidies = reads.reaching_copies(CopyReach::TidiesRead);
+    assert_eq!(state(&tidies, with), Ok(CopyState::RemovedIdentical));
+    assert_eq!(copy_of(ground, names_of(&a)), None);
+}
+
+fn a_record_that_changed_since_is_not_taken_back(ground: &impl RecoveryGround) {
+    let [a, b, c] = ["a.snxsch", "b.snxsch", "c.snxsch"].map(|name| ground.document(name));
+    write(ground, names_of(&a), b"edits");
+    let first = owe(ground, &a, &b);
+    owe(ground, &a, &c);
+    let replaced = first.into_iter().map(|recorded| RecordedMove {
+        previous: Some(a.clone()),
+        ..recorded
+    });
+    take_back(ground, &folder_scope(&a), replaced.collect());
+    assert_eq!(owed_pairs(ground), [(a, c)]);
+}
+
+fn a_copy_owed_outside_the_scope_keeps_its_record(ground: &impl RecoveryGround) {
+    let ends = owed_copy(ground);
+    let c = ground.document("c.snxsch");
+    let moves = FolderMoves {
+        copies: vec![closed(&ends[0], &c)],
+        owed: Vec::new(),
+    };
+    let scope = scope_of(&[&ends[0], &c]);
+    let recorded = done(|reply| (ground.store()).record_folder_moves(&scope, moves, reply));
+    assert!(recorded.is_empty(), "{recorded:?}");
+    still_owed(ground, &ends);
+}
+
+fn an_earlier_move_no_record_holds_is_not_believed(ground: &impl RecoveryGround) {
+    let [a, b, c] = ["a.snxsch", "b.snxsch", "c.snxsch"].map(|name| ground.document(name));
+    write(ground, names_of(&a), b"edits");
+    let moves = || FolderMoves {
+        copies: vec![closed(&b, &c)],
+        owed: vec![OwedMoveNames {
+            record: String::new(),
+            from: names_of(&a),
+            to: names_of(&b),
+        }],
+    };
+    let scope = scope_of(&[&b, &c]);
+    let recorded = done(|reply| (ground.store()).record_folder_moves(&scope, moves(), reply));
+    assert!(recorded.is_empty(), "{recorded:?}");
+    done(|reply| (ground.store()).carry_folder_moves(&scope, moves(), reply));
+    holds(ground, &a, b"edits");
+    assert_eq!(copy_of(ground, names_of(&c)), None);
 }
 
 fn a_copy_moves_to_the_new_name(ground: &impl RecoveryGround) {
@@ -337,10 +557,8 @@ fn a_move_is_forgotten_only_for_its_own_target(ground: &impl RecoveryGround) {
     write(ground, names_of(&a), b"edits");
     owe(ground, &a, &b);
     let forget = |target: &StoreKey| {
-        let targets = vec![target.clone()];
-        done(|reply| {
-            (ground.store()).forget_move(&any_scope(ground), names_of(&a), targets, reply)
-        });
+        let (scope, targets) = (scope_of(&[&a, target]), vec![target.clone()]);
+        done(|reply| (ground.store()).forget_move(&scope, names_of(&a), targets, reply));
     };
     forget(&c);
     assert_eq!(owed_pairs(ground), [(a.clone(), b.clone())], "another's");
@@ -352,15 +570,13 @@ fn a_move_is_forgotten_only_for_its_own_target(ground: &impl RecoveryGround) {
 fn a_record_taken_back_restores_the_one_before(ground: &impl RecoveryGround) {
     let [a, b, c] = ["a.snxsch", "b.snxsch", "c.snxsch"].map(|name| ground.document(name));
     write(ground, names_of(&a), b"edits");
-    let take_back = |recorded| {
-        done(|reply| (ground.store()).take_back_folder_moves(&any_scope(ground), recorded, reply));
-    };
+    let scope = folder_scope(&a);
     let first = owe(ground, &a, &b);
     let second = owe(ground, &a, &c);
     assert_eq!(owed_pairs(ground), [(a.clone(), c)], "one record a copy");
-    take_back(second);
+    take_back(ground, &scope, second);
     assert_eq!(owed_pairs(ground), [(a, b)], "the earlier move is owed");
-    take_back(first);
+    take_back(ground, &scope, first);
     assert!(owed_pairs(ground).is_empty());
 }
 
@@ -426,8 +642,8 @@ fn a_folder_move_carries_a_copy_still_owed_an_earlier_move(ground: &impl Recover
             to: names_of(&b),
         }],
     };
-    let carried =
-        ask(|reply| (ground.store()).carry_folder_moves(&any_scope(ground), moves, reply));
+    let scope = scope_of(&[&b, &c]);
+    let carried = ask(|reply| (ground.store()).carry_folder_moves(&scope, moves, reply));
     assert_eq!((carried.outcome, carried.notes), (Ok(()), Vec::new()));
     holds(ground, &c, b"edits");
     assert_eq!(copy_of(ground, names_of(&a)), None);
@@ -436,7 +652,7 @@ fn a_folder_move_carries_a_copy_still_owed_an_earlier_move(ground: &impl Recover
 
 fn an_empty_store_has_nothing_to_sweep(ground: &impl RecoveryGround) {
     let age = Duration::from_secs(60);
-    let swept = done(|reply| (ground.store()).sweep_temp_files(&any_scope(ground), age, reply));
+    let swept = done(|reply| (ground.store()).sweep_temp_files(&whole_store(), age, reply));
     assert_eq!(swept, SweptTempFiles::default());
     assert_eq!(finish(ground, None).0, FinishedMoves::default());
 }

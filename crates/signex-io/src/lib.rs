@@ -65,11 +65,11 @@ pub use project_lease::{
 pub use recovery_names::{RECOVERY_EXTENSION, RecoveryName, RecoveryNames};
 pub use recovery_store::{
     ClosedCopy, CompareWith, CopyMove, CopyState, DifferingCopy, FinishedMoves, FolderMoves,
-    MAX_OWED_MOVES_PER_PASS, OwedMove, OwedMoveNames, RecordedMove, RecoveryNote, RecoveryNoted,
-    RecoveryRefusal, RecoveryStore, SweptTempFiles, TempFileKept,
+    MAX_OWED_MOVES_PER_PASS, OwedMove, OwedMoveNames, ReadCopy, RecordedMove, RecoveryNote,
+    RecoveryNoted, RecoveryRefusal, RecoveryStore, SweptTempFiles, TempFileKept, documents_below,
 };
 pub use reply::{Lost, Reply, Unsupported, answer_inline};
-pub use scope::{ActorId, BindEpoch, Confine, ConfineError, EffectScope, OriginClass};
+pub use scope::{ActorId, BindEpoch, Confine, ConfineError, CopyReach, EffectScope, OriginClass};
 pub use store_key::{SeparatorRule, StoreKey, StoreKeyError};
 pub use store_roots::{BindOutcome, BindRefusal, StoreRoots};
 pub use version_token::VersionToken;

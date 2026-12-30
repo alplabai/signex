@@ -17,7 +17,10 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, SystemTime};
 
-use crate::{EffectScope, RecoveryNames, Reply, StoreKey};
+use crate::{CopyReach, EffectScope, RecoveryNames, Reply, SeparatorRule, StoreKey, StoreKeyError};
+
+#[cfg(test)]
+mod scope_tests;
 
 /// Most owed moves one [`RecoveryStore::finish_moves`] makes. The pass at the
 /// start of the app holds the first frame; the rest stay recorded.
@@ -93,6 +96,10 @@ pub enum RecoveryRefusal {
         record: String,
         why: String,
     },
+    /// The record of a move cannot hold the names of its documents.
+    RecordNotEncoded {
+        why: String,
+    },
     /// The recovery folder cannot be read or there is none.
     FolderUnusable {
         why: String,
@@ -101,29 +108,101 @@ pub enum RecoveryRefusal {
     NotPermitted {
         document: StoreKey,
     },
+    /// The request is about the whole store and its scope is not.
+    StoreNotPermitted,
 }
 
-impl RecoveryNames {
-    /// Whether the document's copy may be handed out under `scope`: its read
-    /// confine holds the document.
-    pub fn readable_in(&self, scope: &EffectScope) -> Result<(), RecoveryRefusal> {
-        self.held_by(scope.confine().read())
+/// The confine root that names every document below `folder`. A document is
+/// one root key of its whole path, so the folder's own key names none of
+/// them; the `/` this one ends in, which no document's key does, says so.
+///
+/// # Errors
+///
+/// `InvalidRoot` for a folder that holds a NUL byte.
+pub fn documents_below(folder: impl Into<Vec<u8>>) -> Result<StoreKey, StoreKeyError> {
+    let mut root = folder.into();
+    if !root.ends_with(b"/") {
+        root.push(b'/');
+    }
+    StoreKey::root(root)
+}
+
+/// Either host's separator: a path from a Windows host holds both.
+fn is_separator(byte: u8) -> bool {
+    SeparatorRule::SlashAndBackslash.is_separator(byte)
+}
+
+/// Whether `root` names `document`: its own key, or the folder of
+/// [`documents_below`] it lies in.
+fn names_document(root: &StoreKey, document: &StoreKey) -> bool {
+    if document.starts_with(root) {
+        return true;
+    }
+    let below = (root.root_bytes().strip_suffix(b"/"))
+        .and_then(|folder| document.root_bytes().strip_prefix(folder));
+    below.is_some_and(|below| {
+        root.names().len() == 0
+            && below.len() > 1
+            && is_separator(below[0])
+            && (below.split(|&byte| is_separator(byte))).all(|name| name != b"..")
+    })
+}
+
+impl EffectScope {
+    /// Whether the copy of `document` may be handed out: the read confine
+    /// names the document.
+    pub fn reads_copy_of(&self, document: &StoreKey) -> Result<(), RecoveryRefusal> {
+        permitted(self.confine().read(), document)
     }
 
-    /// Whether the document's copy may be changed under `scope`: its write
-    /// confine holds the document.
-    pub fn writable_in(&self, scope: &EffectScope) -> Result<(), RecoveryRefusal> {
-        self.held_by(scope.confine().write())
+    /// Whether the copy of `document` may be kept, moved or dropped: the
+    /// write confine names the document.
+    pub fn writes_copy_of(&self, document: &StoreKey) -> Result<(), RecoveryRefusal> {
+        permitted(self.confine().write(), document)
     }
 
-    fn held_by(&self, roots: &BTreeSet<StoreKey>) -> Result<(), RecoveryRefusal> {
-        let document = self.document();
-        match roots.iter().any(|root| document.starts_with(root)) {
-            true => Ok(()),
-            false => Err(RecoveryRefusal::NotPermitted {
-                document: document.clone(),
-            }),
+    /// Whether a copy of `document` that holds nothing new may go and one
+    /// under an old name be brought to the current one: the scope writes the
+    /// document, or reads it and [tidies](CopyReach::TidiesRead).
+    pub fn tidies_copy_of(&self, document: &StoreKey) -> Result<(), RecoveryRefusal> {
+        match self.copy_reach() {
+            CopyReach::TidiesRead => self.reads_copy_of(document),
+            CopyReach::AsConfined | CopyReach::WholeStore => self.writes_copy_of(document),
         }
+    }
+
+    /// Whether [`RecoveryStore::finish_moves`] may work on `moves`: the scope
+    /// reaches the whole store, or tidies the copy of `into`, or without one
+    /// of every document a move leads to.
+    pub fn finishes_moves(
+        &self,
+        moves: &[OwedMoveNames],
+        into: Option<&StoreKey>,
+    ) -> Result<(), RecoveryRefusal> {
+        match into {
+            _ if self.reaches_whole_store().is_ok() => Ok(()),
+            Some(into) => self.tidies_copy_of(into),
+            None => (moves.iter()).try_for_each(|owed| self.tidies_copy_of(owed.to.document())),
+        }
+    }
+
+    /// Whether the request may be about every copy and record there is.
+    pub fn reaches_whole_store(&self) -> Result<(), RecoveryRefusal> {
+        match self.copy_reach() {
+            CopyReach::WholeStore => Ok(()),
+            CopyReach::AsConfined | CopyReach::TidiesRead => {
+                Err(RecoveryRefusal::StoreNotPermitted)
+            }
+        }
+    }
+}
+
+fn permitted(roots: &BTreeSet<StoreKey>, document: &StoreKey) -> Result<(), RecoveryRefusal> {
+    match roots.iter().any(|root| names_document(root, document)) {
+        true => Ok(()),
+        false => Err(RecoveryRefusal::NotPermitted {
+            document: document.clone(),
+        }),
     }
 }
 
@@ -224,7 +303,17 @@ pub enum CopyState {
     NoCopy,
     /// The copy held the document's bytes and is gone.
     RemovedIdentical,
+    /// The copy holds the document's bytes and stays, since the scope does
+    /// not tidy it.
+    KeptIdentical,
     Differs(DifferingCopy),
+}
+
+/// A copy handed out, and the name it was read under.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadCopy {
+    pub name: String,
+    pub bytes: Vec<u8>,
 }
 
 /// A copy that stays, since it holds other bytes than its document.
@@ -246,10 +335,11 @@ pub struct SweptTempFiles {
     pub first_failure: Option<TempFileKept>,
 }
 
-/// A temp file the sweep could not remove.
+/// A temp file the sweep could not remove; without a name, an entry of the
+/// folder it could not read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TempFileKept {
-    pub name: String,
+    pub name: Option<String>,
     pub why: String,
 }
 
@@ -270,6 +360,17 @@ pub struct FolderMoves {
     pub owed: Vec<OwedMoveNames>,
 }
 
+impl FolderMoves {
+    /// Whether `scope` writes the copies of every closed document, under
+    /// each of its spellings and at its new place.
+    pub fn writable_in(&self, scope: &EffectScope) -> Result<(), RecoveryRefusal> {
+        let names = (self.copies.iter()).flat_map(|closed| closed.from.iter().chain([&closed.to]));
+        names
+            .map(RecoveryNames::document)
+            .try_for_each(|document| scope.writes_copy_of(document))
+    }
+}
+
 /// One move recorded for a folder rename, and where the copy was owed before.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordedMove {
@@ -280,10 +381,14 @@ pub struct RecordedMove {
 
 /// Keeping recovery copies.
 ///
-/// The scope of a request that names one document must name it too: in its
-/// read confine to hand out a copy ([`read`](Self::read),
-/// [`check`](Self::check)), in its write confine to write or remove one. The
-/// others only tidy the store's own folder and ask nothing of the scope.
+/// The scope of a request must name every document the request names, both
+/// ends of a move included: in its read confine to hand out or compare a copy
+/// ([`read`](Self::read), [`check`](Self::check)), in its write confine for
+/// everything else. A confine root names one document, or a whole folder
+/// ([`documents_below`]). A request that names one outside is refused with
+/// `NotPermitted` and changes nothing. What a scope may do beyond its confine
+/// is its [`CopyReach`]: tidy the copies it reads, or work over the whole
+/// store.
 pub trait RecoveryStore: Send + Sync {
     /// Keep `bytes` as the copy of a document, whole or not at all. The
     /// folder is made when it is missing.
@@ -319,7 +424,9 @@ pub trait RecoveryStore: Send + Sync {
         reply: Reply<RecoveryNoted<()>>,
     );
 
-    /// Every recorded move.
+    /// The recorded moves into a document the scope reads, or every one for a
+    /// scope that reaches the whole store. Only that one gets a note of a
+    /// record that cannot be read, since nobody knows whose it is.
     fn owed_moves(&self, scope: &EffectScope, reply: Reply<RecoveryNoted<Vec<OwedMove>>>);
 
     /// Finish the given moves, at most [`MAX_OWED_MOVES_PER_PASS`], and with
@@ -327,6 +434,10 @@ pub trait RecoveryStore: Send + Sync {
     /// record is gone or names another one meanwhile is passed over. Never
     /// asks a volume for its case rule (only `into` needs one): a copy moves
     /// to the same form of the new names.
+    ///
+    /// The scope reaches the whole store, or tidies the copy of `into`, or
+    /// without one of each move's new document. The old one need not be in
+    /// it: the record on disk vouches for the pair.
     fn finish_moves(
         &self,
         scope: &EffectScope,
@@ -336,7 +447,9 @@ pub trait RecoveryStore: Send + Sync {
     );
 
     /// Decide by their bytes what the copy of a document means, and remove
-    /// one that holds nothing new.
+    /// one that holds nothing new. A scope that does not tidy the copy looks
+    /// at the current name alone and changes nothing: an identical one is
+    /// [`CopyState::KeptIdentical`].
     fn check(
         &self,
         scope: &EffectScope,
@@ -346,9 +459,15 @@ pub trait RecoveryStore: Send + Sync {
     );
 
     /// Read the copy under the current name.
-    fn read(&self, scope: &EffectScope, names: RecoveryNames, reply: Reply<RecoveryNoted<Vec<u8>>>);
+    fn read(
+        &self,
+        scope: &EffectScope,
+        names: RecoveryNames,
+        reply: Reply<RecoveryNoted<ReadCopy>>,
+    );
 
     /// Remove temp files a stopped write left, those at least `min_age` old.
+    /// Only under a scope that reaches the whole store.
     fn sweep_temp_files(
         &self,
         scope: &EffectScope,
@@ -357,7 +476,10 @@ pub trait RecoveryStore: Send + Sync {
     );
 
     /// Before a folder is renamed: record the move of each closed document's
-    /// copy.
+    /// copy. The scope writes every name of the closed documents. A copy an
+    /// earlier move still owes one of them is used only while its record on
+    /// disk says so, and one owed to a document outside the scope keeps its
+    /// record.
     fn record_folder_moves(
         &self,
         scope: &EffectScope,
@@ -366,7 +488,8 @@ pub trait RecoveryStore: Send + Sync {
     );
 
     /// The folder was not renamed: take the records back, and restore the
-    /// ones they replaced.
+    /// ones they replaced. The scope writes where each led and leads; one
+    /// that changed since it was recorded stays.
     fn take_back_folder_moves(
         &self,
         scope: &EffectScope,
