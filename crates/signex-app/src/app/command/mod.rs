@@ -219,6 +219,8 @@ mod selection_filter_operands;
 #[cfg(test)]
 mod selection_operand_tests;
 #[cfg(test)]
+mod sheet_click_command_tests;
+#[cfg(test)]
 mod sheet_entry_ref_tests;
 #[cfg(test)]
 mod sheet_grid_snap_tests;
