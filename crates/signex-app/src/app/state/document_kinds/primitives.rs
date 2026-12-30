@@ -14,6 +14,7 @@ use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::refuse_tab_save;
+use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -30,6 +31,19 @@ impl OpenDocumentKind for SymbolKind {
     /// The Pin table tab is a page of its symbol.
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::SymbolEditor(_) | TabKind::PinTable)
+    }
+
+    /// The symbol's own tab; its Pin table follows it.
+    fn reloads(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::SymbolEditor(_))
+    }
+
+    fn probes_folder(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::SymbolEditor(_))
+    }
+
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
+        matches!(tab, TabKind::SymbolEditor(_)).then_some(RestoreKind::Symbol)
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
@@ -175,6 +189,18 @@ impl OpenDocumentKind for FootprintKind {
 
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::FootprintEditor(_))
+    }
+
+    fn reloads(&self, tab: &TabKind) -> bool {
+        self.shows(tab)
+    }
+
+    fn probes_folder(&self, tab: &TabKind) -> bool {
+        self.shows(tab)
+    }
+
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
+        self.shows(tab).then_some(RestoreKind::Footprint)
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {

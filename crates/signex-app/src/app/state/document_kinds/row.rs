@@ -14,6 +14,7 @@ use super::{
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::save_sheet_and_project;
+use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 use crate::library::state::EditorAddress;
@@ -28,6 +29,20 @@ impl OpenDocumentKind for RowKind {
 
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::ComponentEditor(_))
+    }
+
+    /// Never: the tab's path is made up, no file is at it.
+    fn reloads(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// As its library, which the row is a part of.
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
+        self.shows(tab).then_some(RestoreKind::Library)
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
