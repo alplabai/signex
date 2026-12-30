@@ -99,8 +99,9 @@ fn start_browser_preview_load(
     key: ComponentsPanelRowKey,
     stamp: Option<crate::panels::components_panel::details::RowStamp>,
 ) -> Task<Message> {
-    let libraries = app.library.shared_adapters();
-    let own = app.library.shared_adapter_at(&key.library_path);
+    let asker = asker_of(app);
+    let libraries = app.library.accesses(&asker);
+    let own = app.library.access_to(&key.library_path, &asker).ok();
     let Some(browser) = app.library.library_browsers.get_mut(&key.library_path) else {
         return Task::none();
     };
@@ -117,7 +118,7 @@ fn start_browser_preview_load(
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                crate::library::details_read::load_details(&read_key, own.as_ref(), &libraries)
+                crate::library::details_read::load_details(&read_key, &own, &libraries)
                     .map_err(BrowserPreviewError::Unreadable)
             })
             .await

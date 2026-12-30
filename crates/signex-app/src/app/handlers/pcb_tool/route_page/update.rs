@@ -16,10 +16,10 @@ use signex_types::net_class::NetClass;
 use signex_types::pcb::{PcbBoard, Via};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 
-use super::super::router::rule_width;
-use super::super::side_by_side::{BusAsk, bus_style};
 use super::{RouteField, RouteSection, RouteToggle};
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_route::bus::{BusAsk, bus_style};
+use crate::app::state::commands::board_route::rule_width;
 use crate::app::{Message, Signex};
 use crate::panels::pcb_primitive_properties::typed_length_mm;
 use crate::panels::route_page::{CornerStyle, RoutePageMsg};
@@ -280,11 +280,12 @@ fn restyle_live_route(app: &mut Signex, field: RouteField) {
         (Some(bus), _) => {
             let nets: Vec<u32> = bus.members.iter().map(|m| m.net).collect();
             let ask = BusAsk {
-                tool: session.tool,
+                is_pair: session.tool == BoardPlaceTool::DiffPairRouting,
                 nets: &nets,
                 layer: bus.style.layer,
                 width_mm: defaults.track_width_mm.unwrap_or(bus.style.width_mm),
-                overrides,
+                route_width_mm: overrides.width_mm,
+                route_gap_mm: overrides.gap_mm,
             };
             let style = bus_style(board, classes, &router.rules, &ask);
             (style.width_mm, Some(style))

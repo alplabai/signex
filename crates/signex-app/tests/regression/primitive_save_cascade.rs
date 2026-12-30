@@ -131,15 +131,15 @@ fn fixture_with(setup: Setup) -> Fixture {
     if setup.mounted {
         app.library.open_library(library_file.clone()).unwrap();
     }
-    let adapter: &dyn LibraryAdapter = match setup.mounted {
-        true => app.library.set.get(library_id).unwrap(),
-        false => &seeding,
+    let insert = |row: ComponentRow| match app.library.stored(library_id) {
+        Some(mounted) => mounted.insert_row("R", row, "seed"),
+        None => seeding.insert_row("R", row, "seed"),
     };
     let uses = row("R-USES", library_id, a);
     let other = row("R-OTHER", library_id, b);
     let (users, bystander) = (uses.row_id, other.row_id);
-    adapter.insert_row("R", uses, "seed").unwrap();
-    adapter.insert_row("R", other, "seed").unwrap();
+    insert(uses).unwrap();
+    insert(other).unwrap();
 
     let footprint_path = library_file
         .parent()
@@ -153,7 +153,7 @@ fn fixture_with(setup: Setup) -> Fixture {
     fp_row.footprint_ref = Some(PrimitiveRef::new(library_id, fp_file.footprints[0].uuid));
     fp_row.footprint_version = "0.0.1".into();
     let footprint_row = fp_row.row_id;
-    adapter.insert_row("R", fp_row, "seed").unwrap();
+    insert(fp_row).unwrap();
     app.document_state.footprint_editors.insert(
         footprint_path.clone(),
         FootprintDocument::new(footprint_path.clone(), fp_file),

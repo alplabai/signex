@@ -83,8 +83,7 @@ fn fixture(dir: &Path) -> Fixture {
     app.library.open_library(snxlib.clone()).expect("mount");
     let row = app
         .library
-        .set
-        .get(library_id)
+        .stored(library_id)
         .unwrap()
         .read_row(TABLE, RowId::from_uuid(seed.row_id))
         .unwrap();
@@ -120,8 +119,7 @@ fn fixture(dir: &Path) -> Fixture {
 fn stored(f: &Fixture) -> ComponentRow {
     f.app
         .library
-        .set
-        .get(f.library_id)
+        .stored(f.library_id)
         .unwrap()
         .read_row(TABLE, f.address.row_id)
         .unwrap()
@@ -170,7 +168,7 @@ fn a_row_someone_else_changed_after_the_cascade_is_still_refused() {
         .expect("starts");
     settle(&mut f.app, task);
     // Another writer (not this app's ledger) changes the row afterwards.
-    let adapter = f.app.library.set.get(f.library_id).unwrap();
+    let adapter = f.app.library.stored(f.library_id).unwrap();
     let mut other = adapter.read_row(TABLE, f.address.row_id).unwrap();
     other.description = "Theirs".into();
     adapter.update_row(TABLE, other, "other writer").unwrap();
@@ -203,7 +201,7 @@ fn add_alternate_symbol_tab(f: &mut Fixture) -> PathBuf {
             .unwrap(),
     )
     .unwrap();
-    let adapter = f.app.library.set.get(f.library_id).unwrap();
+    let adapter = f.app.library.stored(f.library_id).unwrap();
     let mut row = adapter.read_row(TABLE, f.address.row_id).unwrap();
     row.alternate_symbols
         .push(signex_library::AlternateSymbol::new(

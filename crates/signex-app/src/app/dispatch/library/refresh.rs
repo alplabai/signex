@@ -84,7 +84,7 @@ fn refresh_library_task(
     root: &std::path::Path,
     follow_up: RefreshFollowUp,
 ) -> Task<Message> {
-    crate::library::refresh::refresh_task(&mut app.library, root, follow_up)
+    crate::library::refresh::refresh_task(app, root, follow_up)
 }
 
 fn handle_refresh_finished(
@@ -194,12 +194,10 @@ fn handle_editor_reloaded(
         }
         ReloadApplied::Replaced {
             resolve_tab: Some(tab),
-        } => crate::library::preview_reads::tab_resolve_task(
-            &mut app.library,
-            &app.document_state.row_drafts,
-            &address,
-            tab,
-        ),
+        } => {
+            let (library, drafts, asker) = library_parts(app);
+            crate::library::preview_reads::tab_resolve_task(library, drafts, &asker, &address, tab)
+        }
         ReloadApplied::Replaced { resolve_tab: None }
         | ReloadApplied::Rebased
         | ReloadApplied::Dropped => Task::none(),
@@ -331,13 +329,11 @@ fn land_refresh_with_generation(
     path: &std::path::Path,
     generation: u64,
 ) -> Task<Message> {
-    let library_id = app
+    let access = app
         .library
-        .library_at(path)
-        .expect("library mounted")
-        .library_id;
-    let adapter = app.library.set.get(library_id).expect("adapter mounted");
-    let snapshot = crate::library::state::LibrarySnapshot::read(adapter, path);
+        .access_to(path, &asker_of(app))
+        .expect("library mounted");
+    let snapshot = crate::library::state::LibrarySnapshot::read(&access, path);
     let cell = RefreshSnapshotCell::new(snapshot);
     app.handle_refresh_finished(path.to_path_buf(), generation, cell)
 }

@@ -40,6 +40,8 @@ mod git_summary_tests;
 #[cfg(test)]
 mod git_tests;
 mod history;
+#[cfg(test)]
+pub(crate) use history::restore_kind_of;
 mod instance_note;
 #[cfg(test)]
 mod lfs_skipped_tests;
@@ -68,6 +70,8 @@ mod project_save_tests;
 mod project_store_save;
 #[cfg(test)]
 mod project_store_save_tests;
+#[cfg(test)]
+mod read_back_tests;
 mod recent;
 mod reload_pause;
 mod reload_sheet;

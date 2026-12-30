@@ -87,8 +87,8 @@ impl LibraryState {
         }
         let known = self.known_primitives();
         let mounted_elsewhere: HashSet<Uuid> = self
-            .set
-            .library_ids()
+            .mounts
+            .ids()
             .filter(|id| !known.contains_key(id))
             .collect();
         let resolves = |slot: RefSlot, target: &PrimitiveRef| match known.get(&target.library_id) {

@@ -19,6 +19,7 @@ use crate::component::ComponentRow;
 use crate::identity::RowId;
 use crate::library_file::{ClassEntry, LibraryProvenance};
 use crate::manifest::Manifest;
+use crate::picture_asset::PictureFile;
 use crate::pricing::RowPricing;
 use crate::primitive::{Footprint, FootprintFile, SimModel, Symbol, SymbolFile};
 
@@ -140,6 +141,9 @@ pub enum LibraryQuestion {
     Sims,
     Classes,
     Uncommitted,
+    /// The files its commits had to leave out since the last answer that told
+    /// of them. Each is told of once.
+    HeldBack,
 }
 
 #[non_exhaustive]
@@ -164,6 +168,7 @@ pub enum LibraryReply {
     Sims(Vec<PrimitiveSummary>),
     Classes(Vec<ClassEntry>),
     Uncommitted(Option<UncommittedChanges>),
+    HeldBack(Vec<HeldBackFile>),
 }
 
 /// A row of a library, by its table.
@@ -206,6 +211,10 @@ pub enum LibraryChange {
     DeleteTable(String),
     SaveSymbol(Box<Symbol>),
     SaveSim(Box<SimModel>),
+    /// Add the picture files symbols name, before the symbols themselves. One
+    /// already there with the same bytes is left as it is; one that holds
+    /// other bytes refuses them all with [`LibraryError::Conflict`].
+    StorePictures(Vec<PictureFile>),
     /// Replace the file at `path` while it still holds `read` (`None`: while
     /// it does not exist). A file that changed is not written; its bytes come
     /// back, to be merged and sent again.
@@ -248,6 +257,12 @@ pub enum LockAsk {
     /// Give it up with the row's next write, in the server's one step.
     ReleaseWithNextWrite(RowAt),
     Release(RowAt),
+    /// Hold the row for one job that reads it and writes it, whoever holds it
+    /// open here: under a lock already held, or one taken for the job. It is
+    /// not renewed, and it is no editor's lock.
+    TakeForWrite(RowAt),
+    /// End what [`Self::TakeForWrite`] took. A lock it found held stays.
+    ReleaseAfterWrite(RowAt),
     /// Every live row lock of the library.
     List,
 }
@@ -256,6 +271,11 @@ pub enum LockAsk {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LockAnswer {
     Held,
+    /// To [`LockAsk::TakeForWrite`]: this host held the row before the ask.
+    AlreadyHeld,
+    /// To [`LockAsk::TakeForWrite`]: the server read the row as missing, so
+    /// there is no lock to take and the row is written as it is.
+    NotThereYet,
     /// Another user holds the row.
     HeldBy {
         holder: String,

@@ -1,6 +1,5 @@
 //! The commands that act on a document an agent names (#2172): `undo`,
-//! `redo`, `save_document`, `save_document_as`, `close_active_document` and
-//! `assign_net_class`.
+//! `redo`, `save_document`, `save_document_as` and `close_active_document`.
 //!
 //! Run from operands, each needs the `document` operand (an id or a path) and
 //! acts on exactly that document, never on the active one: nothing is looked
@@ -13,6 +12,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_i18n::{ids, t};
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document::DocumentKey;
@@ -42,6 +42,19 @@ pub(super) fn named(app: &Signex, args: &CommandArgs) -> Result<DocumentEntry, S
 /// The path of the loaded sheet `args` names.
 pub(super) fn named_sheet(app: &Signex, args: &CommandArgs, what: &str) -> Result<PathBuf, String> {
     named(app, args)?.sheet(what).map(Path::to_path_buf)
+}
+
+/// The path of the open board `args` names, when it can be edited.
+pub(super) fn editable_named_board(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
+    let path = app.named_output_board(args)?;
+    let engine = app
+        .document_state
+        .board_engine(&path)
+        .ok_or("the board is not open")?;
+    if engine.board().unknown.newer_minor_source.is_some() {
+        return Err(t!(app.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
+    }
+    Ok(path)
 }
 
 fn file_name(path: &Path) -> String {
@@ -231,25 +244,4 @@ pub(super) fn close(app: &mut Signex, args: &CommandArgs) -> Ran {
         return refused(app.board_sketch_held_reason(&tab_path));
     }
     ran(task)
-}
-
-/// `assign_net_class document=.. net_name=N [class=C]`: put the net in the
-/// class (or take it out of its listed one) of the project that sheet belongs
-/// to, as the label picker does; the pick lands on that sheet's timeline.
-pub(super) fn assign_net_class(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let Some(OperandValue::Text(net)) = args.operand("net_name") else {
-        return refused("`assign_net_class` needs the operand `net_name`");
-    };
-    let path = match named_sheet(app, args, "`assign_net_class`") {
-        Ok(path) => path,
-        Err(reason) => return refused(reason),
-    };
-    let class = match args.operand("class") {
-        Some(OperandValue::Text(class)) => Some(class.as_str()),
-        _ => None,
-    };
-    match app.assign_net_to_class(Some(&path), net, class) {
-        Ok(()) => ran(Task::none()),
-        Err(reason) => refused(reason),
-    }
 }

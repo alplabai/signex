@@ -113,6 +113,17 @@ impl DocumentState {
             .unwrap_or_default()
     }
 
+    /// What a dimension a command adds to `board` starts from: its project's
+    /// dimension defaults, else the built-in ones; never Preferences.
+    pub(crate) fn board_dimension_defaults_for(
+        &self,
+        board: &std::path::Path,
+    ) -> signex_types::pcb_dimension_style::DimensionDefaults {
+        self.document_project(board)
+            .and_then(|p| p.data.project_defaults.dimension.clone())
+            .unwrap_or_default()
+    }
+
     /// [`Self::schematic_defaults_for`] the active document, or the sheet an
     /// agent's edit list runs on.
     pub fn active_schematic_defaults(&self) -> signex_types::schematic::SchematicDefaults {

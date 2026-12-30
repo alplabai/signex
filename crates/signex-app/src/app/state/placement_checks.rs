@@ -36,7 +36,7 @@ impl DocumentState {
 
     /// The grid of the sheet the edit targets (the named `document`, else the
     /// active sheet), read from its engine (#2874); never the person's.
-    fn edit_sheet_grid_mm(&self) -> f64 {
+    pub(crate) fn edit_sheet_grid_mm(&self) -> f64 {
         self.edit_engine()
             .map_or(DEFAULT_SHEET_GRID_MM, |engine| engine.document().grid_mm)
     }
@@ -83,9 +83,24 @@ impl DocumentState {
             }
             _ => return Err(format!("operand `{name}` is missing")),
         };
-        let (sx, sy) = snap(self, *x, *y);
+        self.landed(name, (*x, *y), snap)
+    }
+
+    /// The point `(x, y)` a caller named `name`, a coordinate only, refused
+    /// when off the edited sheet's grid.
+    pub(crate) fn coordinate_on_grid(&self, name: &str, at: Point) -> Result<Point, String> {
+        self.landed(name, (at.x, at.y), Self::snap_to_edit_sheet_grid)
+    }
+
+    fn landed(
+        &self,
+        name: &str,
+        (x, y): (f64, f64),
+        snap: fn(&Self, f64, f64) -> (f64, f64),
+    ) -> Result<Point, String> {
+        let (sx, sy) = snap(self, x, y);
         let nm = |mm: f64| (mm * 1e6).round() as i64;
-        if (nm(sx), nm(sy)) != (nm(*x), nm(*y)) {
+        if (nm(sx), nm(sy)) != (nm(x), nm(y)) {
             // The snap may be the grid or, for a wire, a nearby pin end, wire
             // end or junction (the electrical grid).
             return Err(format!(
@@ -93,7 +108,7 @@ impl DocumentState {
                 self.edit_sheet_grid_mm()
             ));
         }
-        Ok(Point::new(*x, *y))
+        Ok(Point::new(x, y))
     }
 
     /// A power port on a pin reference whose tip has no wire end, junction or

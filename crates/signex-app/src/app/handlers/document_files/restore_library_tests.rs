@@ -45,7 +45,9 @@ fn app_with_library_tab(dir: &std::path::Path) -> (Signex, std::path::PathBuf, U
     adapter.create_empty_table(TABLE, "seed").expect("table");
     let (mut app, _task) = Signex::new();
     app.library.open_libraries.clear();
-    app.library.set.mount(Box::new(adapter)).expect("mount");
+    app.library
+        .mount_stub(&file, Box::new(adapter))
+        .expect("mount");
     app.library.open_libraries.push(OpenLibrary {
         root: file.clone(),
         display_name: "Lib".into(),
@@ -168,8 +170,7 @@ fn a_restored_library_tab_whose_library_was_closed_meanwhile_is_dropped() {
     app.library.writes = Default::default();
     app.library.close_library(&file);
     app.library
-        .set
-        .mount(Box::new(LocalGitAdapter::open(&file).expect("open")))
+        .mount_stub(&file, Box::new(LocalGitAdapter::open(&file).expect("open")))
         .expect("remount");
     app.library.open_libraries.push(OpenLibrary {
         root: file.clone(),

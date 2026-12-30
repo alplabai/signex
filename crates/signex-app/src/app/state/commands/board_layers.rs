@@ -6,10 +6,10 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 use signex_engine::pcb::BoardCommand;
-use signex_i18n_ids::ids;
-use signex_types::format::pcb_layer_token;
+use signex_i18n_ids::{Translatable, ids};
+use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_layer::PcbLayer;
+use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::{LayerStack, StackLayer, board_copper_layers};
 
 use super::board::{BoardAnswer, labelled_edit};
@@ -41,6 +41,22 @@ pub(crate) fn board_copper_names(board: &PcbBoard) -> String {
         .map(|layer| pcb_layer_token(PcbLayer::Copper(layer)))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// The copper layer of `board` that `token` names; refused through the
+/// catalog (`pcb-route-order-layer`), naming the board's copper layers.
+pub(crate) fn board_copper_layer(
+    board: &PcbBoard,
+    token: &str,
+) -> Result<CopperLayer, Translatable> {
+    parse_pcb_layer(token.trim())
+        .and_then(PcbLayer::copper)
+        .filter(|layer| board_copper_layers(&board.layers).contains(layer))
+        .ok_or_else(|| {
+            Translatable::new(ids::PCB_ROUTE_ORDER_LAYER)
+                .arg("layer", token.trim().to_string())
+                .arg("layers", board_copper_names(board))
+        })
 }
 
 /// The stack `raw` holds as JSON: a whole one, or its layers alone.

@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 
 use crate::catalog::{
     CommandMetadata, MAX_TARGETS, Operand, OperandKind, ids_take_designators, ids_take_item_refs,
+    ids_take_part_texts,
 };
 
 /// The schema of `command`'s operands: an object with one property per
@@ -94,6 +95,9 @@ fn targets_text(command: &str) -> &'static str {
         "uuids, designators or pad references (`J1.A6`), comma separated; as JSON also a list"
     } else if ids_take_designators(command) {
         "uuids or designators, comma separated; as JSON also a list"
+    } else if ids_take_part_texts(command) {
+        "uuids, or a text of a part as `<part uuid>/designator`, `/value` or `/<parameter>`, \
+         comma separated; as JSON also a list"
     } else {
         "uuids, comma separated; as JSON also a list"
     }

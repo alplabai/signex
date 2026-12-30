@@ -13,6 +13,7 @@ use signex_commands::admission::Subject;
 
 use crate::app::core::dir_case::IdentityRule;
 use crate::app::state::ProjectId;
+use crate::app::state::document_kinds::document_kind_shown;
 use crate::app::state::project_case::{
     CaseProbeOutcome, undecided_identity_fold, undecided_message,
 };
@@ -169,14 +170,7 @@ fn warm_document_dir_probes(app: &mut Signex) -> Task<Message> {
         .tabs
         .iter()
         .filter(|tab| {
-            use crate::app::TabKind;
-            matches!(
-                tab.kind,
-                TabKind::Schematic
-                    | TabKind::Pcb
-                    | TabKind::SymbolEditor(_)
-                    | TabKind::FootprintEditor(_)
-            )
+            document_kind_shown(&tab.kind).is_some_and(|kind| kind.probes_folder(&tab.kind))
         })
         .map(|tab| tab.path.clone())
         .filter(|path| app.identity_answer(path).is_none())

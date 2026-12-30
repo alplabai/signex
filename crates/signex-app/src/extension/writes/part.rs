@@ -12,8 +12,7 @@ use iced::Task;
 use signex_commands::capability::Capability;
 use signex_library::adapters::local_git::{NewPartFiles, part_primitives};
 use signex_library::{
-    ComponentClass, ComponentRow, FootprintFile, LibraryAdapter, LibraryError, PrimitiveRef, RowId,
-    SymbolFile,
+    ComponentClass, ComponentRow, FootprintFile, LibraryError, PrimitiveRef, RowId, SymbolFile,
 };
 use uuid::Uuid;
 
@@ -21,6 +20,7 @@ use super::{Asker, WriteRefused};
 use crate::app::engine_ids::next_app_id;
 use crate::app::{Message, Signex};
 use crate::extension::{EditKind, ExtensionId, ExtensionMsg};
+use crate::library::access::LibraryAccess;
 use crate::library::commands::{NewComponentRow, RowStamp, build_stamped_row};
 use crate::library::edit_row_modal::pn_conflict;
 use crate::library::messages::LibraryMessage;
@@ -274,7 +274,7 @@ fn start(
         &built.library_root,
         permit,
         kind,
-        move |adapter| part_write.write(adapter),
+        move |library| part_write.write(library),
     );
     Ok(answered_when_written(write, asker.clone(), library, part))
 }
@@ -293,16 +293,10 @@ impl PartWrite {
     /// Write the part, then read the revision the next edit of its row is
     /// checked against. Once the part has landed the write has succeeded:
     /// a failed read gives no revision, never a refusal.
-    pub(super) fn write(self, adapter: &dyn LibraryAdapter) -> Result<Option<u64>, LibraryError> {
+    pub(super) fn write(self, library: &LibraryAccess) -> Result<Option<u64>, LibraryError> {
         let (table, row_id) = (self.table, self.row_id);
-        adapter.insert_part(
-            &table,
-            self.row,
-            &self.symbol,
-            &self.footprint,
-            &self.message,
-        )?;
-        Ok(landed_revision(adapter.read_row(&table, row_id), &table))
+        library.insert_part(&table, self.row, self.symbol, self.footprint, &self.message)?;
+        Ok(landed_revision(library.read_row(&table, row_id), &table))
     }
 }
 

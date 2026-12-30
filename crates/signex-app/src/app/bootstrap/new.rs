@@ -2,28 +2,32 @@
 
 use super::super::*;
 
-use crate::canvas::CanvasSlot;
-
 use super::main_window::main_window_settings;
+use crate::app::core::ports::admission::Admission;
+use crate::canvas::CanvasSlot;
+use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
 
 impl Signex {
     /// [`Signex::new`] plus one `FileMsg::Opened` per command-line
     /// document (#317), so a file association opens its file through the
     /// same flow as File > Open — including its error notice.
     pub fn boot(startup_paths: Vec<std::path::PathBuf>) -> (Self, Task<Message>) {
-        let (app, task) = Self::boot_boxed(startup_paths);
+        let (app, task) = Self::boot_boxed(startup_paths, None);
         (*app, task)
     }
 
     /// [`Self::boot`] built in its box and kept there. The window's boot
     /// (`launch::boot_window`) hands iced the box, so no frame on the main
-    /// stack, 1 MB on Windows, holds the app (#3797).
+    /// stack, 1 MB on Windows, holds the app (#3797). The recovery pass needs `ports`.
     #[inline(never)]
-    pub(crate) fn boot_boxed(startup_paths: Vec<std::path::PathBuf>) -> (Box<Self>, Task<Message>) {
+    pub(crate) fn boot_boxed(
+        startup_paths: Vec<std::path::PathBuf>,
+        ports: Option<std::sync::Arc<crate::app::core::ports::effect::InstalledPorts>>,
+    ) -> (Box<Self>, Task<Message>) {
         let (mut app, boot_task) = Self::new_boxed();
-        // The window the person works in lists its open projects for the agent
-        // registry (#1924); an app made any other way (a test, a headless run)
-        // does not.
+        crate::app::root_binding::hold_ports(&mut app, ports);
+        // Only the window the person works in lists its open projects for the
+        // agent registry (#1924), not a test or a headless run.
         app.agent.lists_projects = true;
         // And journals what agents do in its projects (#2253).
         app.agent.journals_on = true;
@@ -65,11 +69,8 @@ impl Signex {
         // Before any document opens, so no open races a half-finished move.
         // Synchronous on purpose: boot runs before the event loop, so no open
         // message can be handled until it returns, which a Task could not
-        // promise. The work is bounded (`pending_move::MAX_ENTRIES_PER_PASS`)
-        // and touches only the recovery folder and the two document paths of
-        // each entry (pure key arithmetic plus a `stat`); it never probes a
-        // document's folder for its case rule. A recovery folder on a slow
-        // network home directory can still delay the first frame.
+        // promise. The store bounds the work (`RecoveryStore::finish_moves`);
+        // a recovery folder on a slow network home can still delay the start.
         app.autosave_finish_pending_moves();
         // The installed-font probe walks the system font directories, so it
         // runs off the update thread; until it lands, named families render
@@ -331,13 +332,7 @@ impl Signex {
         let restored_geometry = remember_window_geometry
             .then(crate::app::window_geometry::load)
             .flatten();
-        // The desktop, the CLI and the test boot hold the unrestricted ceiling
-        // from construction, so their person is never denied (ADR-0008 D6);
-        // the person goes to the transports, which stamp it. No policy or
-        // timer adapter takes the service handle yet.
-        let (membership, configured_person) = signex_commands::admission::unrestricted();
-        let (admission, _service) =
-            crate::app::core::ports::admission::Admission::desktop(membership);
+        let (admission, configured_person) = desktop_admission();
         let io = crate::io_ports::IoPorts::default();
         let boot_clock = io.clock;
         let mut app = Box::new(Self {
@@ -1113,14 +1108,11 @@ impl Signex {
         let global_paths: Vec<std::path::PathBuf> = configured
             .into_iter()
             .filter(|path| {
-                app.library
-                    .request_mount(path, crate::library::mount::MountIntent::Silent)
-                    == crate::library::mount::MountRequest::Spawn
+                app.library.request_mount(path, MountIntent::Silent) == MountRequest::Spawn
             })
             .collect();
-        let mount_task = iced::Task::batch([crate::library::mount::spawn_pending_mounts(
-            stock_path.into_iter().chain(global_paths).collect(),
-        )]);
+        let mounts = stock_path.into_iter().chain(global_paths).collect();
+        let mount_task = spawn_pending_mounts(&mut app, mounts);
         // #630 — seed the two render surfaces that consume a grid style
         // from the saved preferences. Everything else the old
         // `render_config` global carried (canvas font/size/style) had no
@@ -1167,6 +1159,16 @@ impl Signex {
         app.sync_theme();
         (app, boot_task)
     }
+}
+
+/// The desktop, the CLI and the test boot hold the unrestricted ceiling
+/// from construction, so their person is never denied (ADR-0008 D6);
+/// the person goes to the transports, which stamp it. No policy or
+/// timer adapter takes the service handle yet.
+pub(crate) fn desktop_admission() -> (Admission, signex_io::ActorId) {
+    let (membership, person) = signex_commands::admission::unrestricted();
+    let (admission, _service) = Admission::desktop(membership);
+    (admission, person)
 }
 
 /// The membership a standalone journal read is admitted under, and the

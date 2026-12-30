@@ -3,15 +3,20 @@
 //! refused, never read as a local copy.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
 use signex_library::library_file::{FORMAT_TOKEN, LibrarySection, SnxlibManifest};
 use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
-use signex_library::{LibraryAdapter, LibraryError, RowId, retry_cannot_fix};
+use signex_library::{LibraryError, RowId, retry_cannot_fix};
 use uuid::Uuid;
 
-use super::{MountedReaders, open_local, open_local_to_read, open_reader, refuse_database};
+use super::{
+    OpenServers, SymbolReader, open_local, open_local_to_read, open_reader, refuse_database,
+    symbol_reader,
+};
+use crate::library::access::LibraryAccess;
+use crate::library::state::LibraryState;
+use crate::test_adapter::library::as_person;
 
 fn library_file(dir: &Path, mode: LibraryMode) -> (PathBuf, Uuid) {
     let library_id = Uuid::now_v7();
@@ -48,7 +53,7 @@ fn database_mode() -> LibraryMode {
 fn a_local_git_library_reads_from_its_own_file_as_before() {
     let dir = tempfile::tempdir().unwrap();
     let (file, id) = library_file(dir.path(), LibraryMode::LocalGit);
-    let adapter = open_reader(&file, &[]).expect("a local library opens");
+    let adapter = open_reader(&file).expect("a local library opens");
     assert_eq!(adapter.library_id(), id);
     assert_eq!(adapter.library_file_path(), Some(file.as_path()));
     assert!(open_local_to_read(&file).is_ok());
@@ -59,7 +64,7 @@ fn a_local_git_library_reads_from_its_own_file_as_before() {
 fn a_server_library_that_is_not_mounted_is_refused_with_why() {
     let dir = tempfile::tempdir().unwrap();
     let (file, _) = library_file(dir.path(), database_mode());
-    let Err(err) = open_reader(&file, &[]) else {
+    let Err(err) = open_reader(&file) else {
         panic!("a server library must not read as a local copy");
     };
     let text = err.to_string();
@@ -71,27 +76,38 @@ fn a_server_library_that_is_not_mounted_is_refused_with_why() {
 fn a_server_library_reads_through_its_mounted_adapter() {
     let dir = tempfile::tempdir().unwrap();
     let (file, file_id) = library_file(dir.path(), database_mode());
-    // Stands in for the mounted server adapter: a different library id
+    // Stands in for the open server library: a different library id
     // proves the read went through it and not through the file.
     let (other_file, other_id) = library_file(&dir.path().join("mounted"), LibraryMode::LocalGit);
-    let stand_in: Arc<dyn LibraryAdapter> =
-        Arc::new(LocalGitAdapter::open_to_read(&other_file).expect("opens"));
-    let mounted: MountedReaders = vec![(file.clone(), stand_in)];
+    let servers: OpenServers = vec![(file.clone(), open_access(&other_file, other_id))];
 
-    let adapter = open_reader(&file, &mounted).expect("reads through the mounted adapter");
-    assert_eq!(adapter.library_id(), other_id);
-    assert_ne!(adapter.library_id(), file_id);
+    let reader = symbol_reader(&file, &servers).expect("reads through the open library");
+    assert_eq!(library_of(&reader), other_id);
+    assert_ne!(library_of(&reader), file_id);
+}
+
+/// The way to the library at `file`, opened for it.
+fn open_access(file: &Path, id: Uuid) -> LibraryAccess {
+    let mut state = LibraryState::default();
+    state.open_library(file.to_path_buf()).expect("opens");
+    as_person(|person| state.mounts.access(id, person)).expect("it is open")
+}
+
+fn library_of(reader: &SymbolReader<'_>) -> Uuid {
+    match reader {
+        SymbolReader::Server(library) => library.library_id(),
+        SymbolReader::File(library) => library.library_id(),
+    }
 }
 
 #[test]
 fn a_local_library_ignores_a_mounted_entry_and_reads_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let (file, id) = library_file(dir.path(), LibraryMode::LocalGit);
-    let (other_file, _) = library_file(&dir.path().join("other"), LibraryMode::LocalGit);
-    let stale: Arc<dyn LibraryAdapter> =
-        Arc::new(LocalGitAdapter::open_to_read(&other_file).expect("opens"));
-    let adapter = open_reader(&file, &[(file.clone(), stale)]).expect("opens");
-    assert_eq!(adapter.library_id(), id);
+    let (other_file, other_id) = library_file(&dir.path().join("other"), LibraryMode::LocalGit);
+    let stale = vec![(file.clone(), open_access(&other_file, other_id))];
+    let reader = symbol_reader(&file, &stale).expect("opens");
+    assert_eq!(library_of(&reader), id);
 }
 
 #[test]

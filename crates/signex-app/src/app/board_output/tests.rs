@@ -265,16 +265,100 @@ fn an_agent_reads_each_report_as_json() {
         "no dialog opens"
     );
 
+    let reports = [
+        (
+            "board_report_bom",
+            serde_json::json!({
+                "document": board.display().to_string(),
+                "kind": "bom",
+                "columns": ["designators", "quantity", "value", "footprint", "description", "type"],
+                "rows": [
+                    ["C1", 1, "100n", "R_0603", "", "standard"],
+                    ["R1, R2", 2, "10k", "R_0603", "", "standard"],
+                ],
+            }),
+        ),
+        (
+            "board_report_netlist",
+            serde_json::json!({
+                "document": board.display().to_string(),
+                "kind": "netlist",
+                "columns": ["net", "node_count", "nodes"],
+                "rows": [
+                    ["GND", 4, "C1.2 MH1.2 R1.2 R2.2"],
+                    ["VCC", 4, "C1.1 MH1.1 R1.1 R2.1"],
+                ],
+            }),
+        ),
+        (
+            "board_report_net_length",
+            serde_json::json!({
+                "document": board.display().to_string(),
+                "kind": "net_length",
+                "columns": ["net", "length_mm", "tracks", "vias"],
+                "rows": [["GND", 0.0, 0, 0], ["VCC", 7.0, 2, 1]],
+            }),
+        ),
+        (
+            "board_report_components",
+            serde_json::json!({
+                "document": board.display().to_string(),
+                "kind": "components",
+                "columns": [
+                    "designator", "footprint", "value", "x_mm", "y_mm", "rotation_deg", "side"
+                ],
+                "rows": [
+                    ["C1", "R_0603", "100n", 30.0, -10.0, 0.0, "bottom"],
+                    ["MH1", "R_0603", "M3", 40.0, -10.0, 0.0, "top"],
+                    ["R1", "R_0603", "10k", 10.0, -10.0, 0.0, "top"],
+                    ["R2", "R_0603", "10k", 20.0, -10.0, 0.0, "top"],
+                ],
+            }),
+        ),
+    ];
+    for (id, report) in reports {
+        let (outcome, task) = headless(&mut app, id, &[&document]);
+        assert_eq!(outcome, CommandOutcome::Answered(report), "{id}");
+        assert_eq!(task.units(), 0, "{id} starts no work");
+    }
+}
+
+#[test]
+fn a_report_of_no_open_board_is_refused_in_the_words_it_had() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = app_with_board(dir.path());
+    app.document_state.projects[0].data.pcb_file = Some("closed.snxpcb".into());
+    let named = |file: &str| format!("document={}", dir.path().join(file).display());
+    let gone = dir.path().join("gone.snxpcb");
+    let refusals = [
+        (
+            named("ProjectA.snxprj"),
+            "ProjectA is a project, not a board".to_string(),
+        ),
+        (
+            named("closed.snxpcb"),
+            "closed is not open: open the board first".to_string(),
+        ),
+        (
+            named("gone.snxpcb"),
+            format!("not an open or referenced document: {}", gone.display()),
+        ),
+    ];
     for id in [
         "board_report_bom",
         "board_report_netlist",
+        "board_report_net_length",
         "board_report_components",
+        "length_matching",
+        "layout_plan_status",
     ] {
-        let (outcome, _) = headless(&mut app, id, &[&document]);
-        assert!(
-            matches!(outcome, CommandOutcome::Answered(_)),
-            "{id}: {outcome:?}"
-        );
+        for (document, said) in &refusals {
+            let (outcome, _) = headless(&mut app, id, &[document]);
+            let CommandOutcome::Disabled { reason } = outcome else {
+                panic!("{id} {document}: {outcome:?}");
+            };
+            assert_eq!(&reason.render_en_us(), said, "{id}");
+        }
     }
 }
 

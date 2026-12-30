@@ -548,8 +548,9 @@ them, so the rest is on the author.
   hand annotations of those writes live in `parity/owners.rs`.
   A second golden,
   `crates/signex-app/src/app/state/command_registry/testdata/not_moved.golden.txt`,
-  lists the catalog commands that no context registers yet and that are not in
-  the window-only table. A new command adds its line: regenerate it with
+  lists the catalog commands that no context registers yet and that are in
+  neither the window-only table nor the shell's own
+  (`command/shell_commands.rs`). A new command adds its line: regenerate it with
   `UPDATE_GOLDEN=1 cargo test -p signex-app every_built_in_command_is_in_one_place`.
 - **Deferred work**
   ([ADR-0003](docs/architecture/adr-0003-deferred-work-and-consistent-history.md)):

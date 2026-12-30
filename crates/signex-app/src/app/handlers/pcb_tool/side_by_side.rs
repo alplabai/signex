@@ -8,24 +8,24 @@
 //! clearance apart; never closer than the rules allow between the nets.
 //! The route lands as one undo step like Interactive Routing's.
 
-use pcb_geom::{CopperItem, ItemRef, PointNm, Shape, layer_bit, nm_to_mm};
-use signex_drc::DrcRules;
-use signex_engine::pcb::draw::TrackStyle;
+use pcb_geom::{ItemRef, layer_bit};
 use signex_engine::pcb::route::{
-    BusMember, BusStyle, RouteDraft, RouteRefusal, bus_draft, bus_leg_candidates, bus_start,
-    bus_tracks, copper_under, diff_pair_of, draft_fits, nearest_net_point, pair_width_gap,
+    RouteDraft, RouteRefusal, bus_start, bus_tracks, copper_under, diff_pair_of,
 };
 use signex_i18n::{ids, t};
-use signex_types::corner::CornerRule;
-use signex_types::net_class::{NetClass, first_matching_class};
-use signex_types::pcb::{PcbBoard, Point, Via};
+use signex_types::net_class::NetClass;
+use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_layer::CopperLayer;
 use uuid::Uuid;
 
 use super::BoardToolSession;
-use super::router::{BusRoute, RouterState, rule_via, rule_width, walk_rules};
+use super::router::{BusRoute, RouterState};
 use crate::app::Signex;
+use crate::app::engine_ids::next_app_id;
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_route::bus::{
+    BusAsk, bus_style, fit_bus_leg, member_starts, net_name,
+};
 
 impl Signex {
     /// A Differential Pair Routing or Multi-Route click at `at` (already on
@@ -141,7 +141,8 @@ fn bus_leg(
         centre.push(anchor);
     }
     let bus = (&bus.members[..], &bus.style, &bus.start_vias[..]);
-    fit_bus_leg(board, &router.rules, bus, &centre, (at, corner))
+    let to = (at, corner);
+    fit_bus_leg(board, &router.rules, bus, &centre, to, next_app_id)
 }
 
 fn start_bus_route(
@@ -170,7 +171,7 @@ fn start_bus_route(
         return Err(t!(i18n, ids::PCB_ROUTE_BUS_NEEDS_NETS).into_string());
     }
     let defaults = &app.interaction_state.pcb_tool_defaults;
-    let via_at = |anchor| defaults.via(board, Uuid::now_v7(), anchor);
+    let via_at = |anchor| defaults.via(board, next_app_id(), anchor);
     let (members, start_vias) =
         member_starts(board, &rules, (&nets, layer), at, via_at).map_err(|net| {
             let name = net_name(board, net);
@@ -180,13 +181,15 @@ fn start_bus_route(
         return Ok(());
     };
     let mut track = defaults.track_style(board, at, layer);
+    // The routing page's Width and Gap for this route (#3497).
+    let overrides = app.interaction_state.route_page.overrides;
     let ask = BusAsk {
-        tool,
+        is_pair: tool == BoardPlaceTool::DiffPairRouting,
         nets: &nets,
         layer,
         width_mm: track.width_mm,
-        // The routing page's Width and Gap for this route (#3497).
-        overrides: app.interaction_state.route_page.overrides,
+        route_width_mm: overrides.width_mm,
+        route_gap_mm: overrides.gap_mm,
     };
     let style = bus_style(board, &classes, &rules, &ask);
     track.net = nets[0];
@@ -281,167 +284,4 @@ fn bus_route_preview(app: &Signex, session: &BoardToolSession, preview: &mut Pcb
         preview.segments.extend(tracks);
     }
     preview.vias.extend(bus.start_vias.iter().cloned());
-}
-
-/// The centre line `centre` with one more leg to `to`, bent by `corner`, and
-/// every member's tracks along it with the start vias: the first of the
-/// engine's candidate legs whose members keep the rules' clearance from the
-/// board and from each other's start vias (#3495, Caner 2026-12-03: pairs
-/// bend at the board's corner). The one planner of a click and of the
-/// operand form, so the two route alike. Why none fits: the first
-/// candidate's refusal.
-pub(super) fn fit_bus_leg(
-    board: &PcbBoard,
-    rules: &DrcRules,
-    (members, style, start_vias): (&[BusMember], &BusStyle, &[Via]),
-    centre: &[Point],
-    (to, corner): (Point, CornerRule),
-) -> Result<(Vec<Point>, RouteDraft), RouteRefusal> {
-    let anchor = *centre.last().ok_or(RouteRefusal::Blocked)?;
-    let clearance = |a: &CopperItem, b: &CopperItem| rules.clearance_between(a, b);
-    let route = walk_rules(board, &clearance, rules, corner);
-    let candidates = bus_leg_candidates(board, members, anchor, to, style, &route)?;
-    let mut first_refusal = None;
-    for leg in candidates {
-        let mut line = centre.to_vec();
-        line.extend(leg);
-        let checked = bus_draft(board, members, &line, style, Uuid::now_v7).and_then(|tracks| {
-            let draft = RouteDraft {
-                vias: start_vias.to_vec(),
-                ..tracks
-            };
-            draft_fits(board, &draft, &clearance, rules.widest_clearance()).map(|()| draft)
-        });
-        match checked {
-            Ok(draft) => return Ok((line, draft)),
-            Err(refusal) => {
-                first_refusal.get_or_insert(refusal);
-            }
-        }
-    }
-    Err(first_refusal.unwrap_or(RouteRefusal::Blocked))
-}
-
-/// Where each of `nets` starts a pair or bus route at `at` on `layer`: its
-/// copper on `layer` nearest `at`, else its copper on another layer with a
-/// via there (maintainer 2026-11-18), the via `via_at` makes with its net
-/// and the rules' size. The one start planner of the click and the operand
-/// form (#2988). `Err` is the net with no copper at all.
-pub(super) fn member_starts(
-    board: &PcbBoard,
-    rules: &DrcRules,
-    (nets, layer): (&[u32], CopperLayer),
-    at: Point,
-    via_at: impl Fn(Point) -> Via,
-) -> Result<(Vec<BusMember>, Vec<Via>), u32> {
-    let mut members = Vec::with_capacity(nets.len());
-    let mut start_vias = Vec::new();
-    for &net in nets {
-        let (anchor, off_layer) = match nearest_net_point(board, net, layer, at) {
-            Some(anchor) => (Some(anchor), false),
-            None => (nearest_on_any_layer(board, net, at), true),
-        };
-        let anchor = anchor.ok_or(net)?;
-        if off_layer {
-            let via = Via {
-                attributes: Default::default(),
-                net,
-                ..via_at(anchor)
-            };
-            start_vias.push(rule_via(via, rules));
-        }
-        members.push(BusMember { net, anchor });
-    }
-    Ok((members, start_vias))
-}
-
-/// `net`'s copper nearest `at` on the topmost copper layer that has any.
-pub(super) fn nearest_on_any_layer(board: &PcbBoard, net: u32, at: Point) -> Option<Point> {
-    CopperLayer::all().find_map(|layer| nearest_net_point(board, net, layer, at))
-}
-
-/// The name of `net` on `board`, else its number.
-pub(super) fn net_name(board: &PcbBoard, net: u32) -> String {
-    board
-        .nets
-        .iter()
-        .find(|n| n.number == net)
-        .map_or_else(|| net.to_string(), |n| n.name.clone())
-}
-
-/// What a pair or bus is routed with besides the board and its rules.
-pub(super) struct BusAsk<'a> {
-    pub tool: BoardPlaceTool,
-    pub nets: &'a [u32],
-    pub layer: CopperLayer,
-    /// The width the tool's form or the board gives a track.
-    pub width_mm: f64,
-    /// The routing page's Width and Gap for this route (#3497): the width
-    /// held within the written rules, the gap never under the clearance.
-    pub overrides: super::RouteOverrides,
-}
-
-/// The width and pitch of the tracks of `ask.nets` on its layer: the first
-/// net's route width (its class, within the rules), and for a pair its
-/// class's coupled width and gap. The gap is never under the clearance the
-/// rules ask between any two of the nets.
-pub(super) fn bus_style(
-    board: &PcbBoard,
-    classes: &[NetClass],
-    rules: &DrcRules,
-    ask: &BusAsk,
-) -> BusStyle {
-    let BusAsk {
-        tool,
-        nets,
-        layer,
-        width_mm,
-        overrides,
-    } = *ask;
-    let style = TrackStyle {
-        layer,
-        width_mm,
-        net: nets[0],
-        end_cap: Default::default(),
-    };
-    let width = rule_width(board, classes, rules, &style);
-    let layers = 1 << layer_bit(layer);
-    let probe = |net| CopperItem {
-        item: ItemRef::Track(Uuid::nil()),
-        net,
-        layers,
-        shape: Shape::Capsule {
-            a: PointNm::ORIGIN,
-            b: PointNm::ORIGIN,
-            radius: 0,
-        },
-        pad_center: None,
-    };
-    let least_gap = nets
-        .iter()
-        .flat_map(|&a| nets.iter().map(move |&b| (a, b)))
-        .filter(|(a, b)| a != b)
-        .map(|(a, b)| rules.clearance_between(&probe(a), &probe(b)))
-        .max()
-        .map_or(0.0, nm_to_mm);
-    let (width, gap) = match tool {
-        BoardPlaceTool::DiffPairRouting => {
-            let class = first_matching_class(classes, &net_name(board, nets[0]));
-            pair_width_gap(class, width, least_gap, least_gap)
-        }
-        _ => (width, least_gap),
-    };
-    let width = overrides.width_mm.map_or(width, |w| {
-        let asked = TrackStyle {
-            width_mm: w,
-            ..style
-        };
-        rule_width(board, &[], rules, &asked)
-    });
-    let gap = overrides.gap_mm.map_or(gap, |g| g.max(least_gap));
-    BusStyle {
-        layer,
-        width_mm: width,
-        pitch_mm: width + gap,
-    }
 }

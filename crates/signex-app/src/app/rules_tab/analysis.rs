@@ -13,6 +13,7 @@ use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 
 use crate::app::state::ProjectId;
+use crate::app::state::queries::rules::{MatrixDefaults, board_defaults, class_defaults};
 use crate::app::{Signex, TabKind};
 
 /// What the rows, flags and counts were computed from.
@@ -87,7 +88,7 @@ pub struct RulesAnalysis {
     /// The selected rule's sample value and the net it is for.
     pub why: Option<(Effective, String)>,
     /// What each class-matrix cell falls back to without its rule.
-    pub(crate) defaults: super::matrix::MatrixDefaults,
+    pub(crate) defaults: MatrixDefaults,
 }
 
 impl RulesAnalysis {
@@ -181,7 +182,7 @@ fn sync_rules_analysis(app: &mut Signex) {
 }
 
 fn rules_analysis_key(app: &Signex, id: ProjectId) -> Option<AnalysisKeyRef<'_>> {
-    let drc = super::source::drc_rules_in(&app.document_state, id)?;
+    let drc = app.document_state.drc_rules_of(id)?;
     let text = drc.dsl.as_deref().unwrap_or_default();
     let project = app.document_state.project_by_id(id)?;
     let board = app.rules_board(id).map(|(path, _)| {
@@ -203,6 +204,7 @@ fn rules_analysis_key(app: &Signex, id: ProjectId) -> Option<AnalysisKeyRef<'_>>
 fn rules_shown_key(app: &Signex, id: ProjectId) -> ShownKey {
     let drc = &app.document_state.pcb_drc;
     let running = app
+        .document_state
         .rules_board_path(id)
         .is_some_and(|path| drc.is_running_for(&path));
     ShownKey {
@@ -227,10 +229,10 @@ fn analyse_rules(app: &Signex, id: ProjectId, key: AnalysisKey) -> RulesAnalysis
         has_board: false,
         checked: Checked::NoBoard,
         why: None,
-        defaults: super::matrix::class_defaults(&key_classes),
+        defaults: class_defaults(&key_classes),
     };
     let (Ok(rules), Some((_, board)), Some(project)) = (
-        app.rules_resolved(id),
+        app.document_state.rules_resolved(id),
         app.rules_board(id),
         app.document_state.project_by_id(id),
     ) else {
@@ -238,7 +240,7 @@ fn analyse_rules(app: &Signex, id: ProjectId, key: AnalysisKey) -> RulesAnalysis
     };
     analysis.has_board = true;
     analysis.flags = rules.rule_flags(board, &project.data.net_classes);
-    analysis.defaults = super::matrix::board_defaults(&rules, board, &project.data.net_classes);
+    analysis.defaults = board_defaults(&rules, board, &project.data.net_classes);
     for rule in rules.user_rules() {
         if let Some(items) = rules.scope_items(board, &rule.name) {
             analysis.scope.insert(rule.name.clone(), items.len());

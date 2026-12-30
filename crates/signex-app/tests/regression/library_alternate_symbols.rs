@@ -273,8 +273,7 @@ fn open_preview(app: &mut Signex, f: &Fixture) -> EditorAddress {
     let mut preview = ComponentPreviewState::from_row(row);
     preview.gui.symbol = app
         .library
-        .set
-        .resolve_symbol(&PrimitiveRef::new(f.library_id, f.symbol_id))
+        .stored_symbol(&PrimitiveRef::new(f.library_id, f.symbol_id))
         .unwrap();
     app.open_row_editor(address.clone(), preview);
     address

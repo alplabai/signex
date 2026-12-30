@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::rect::RectNm;
 use crate::region::{Polygon as Area, chord_sag, intersection, normalised, offset};
-use crate::shape::orientation;
+use crate::shape::{orientation, segments_intersect};
 use crate::shape_overlap::inside_convex;
 use crate::units::PointNm;
 
@@ -39,21 +39,88 @@ pub(crate) fn polygon_covering_ring(ring: &[PointNm], radius: i64) -> Vec<PointN
 /// The convex pieces of a counter-clockwise ring: the ring itself when it
 /// is convex, else the triangles of an ear clipping. Integer nm, so the
 /// pieces cover the ring exactly. Empty for a ring with no area. A ring
-/// that touches itself (a filled logo's window joined to its outline by a
-/// bridge) is first cut into simple pieces, see [`bridged_pieces`].
+/// that crosses or touches itself (a bowtie, #4404; a filled logo's window
+/// joined to its outline by a bridge) is first cut by the area it encloses,
+/// see [`bridged_pieces`], whatever its size.
 pub(crate) fn convex_pieces(ring: &[PointNm]) -> Vec<Vec<PointNm>> {
     let pts = cleaned(ring);
     if pts.len() < 3 {
         return Vec::new();
     }
+    // O(n) first, so a convex ring never pays the O(n^2) crossing test.
+    if turns_once_left(&pts) {
+        return vec![pts];
+    }
+    if crosses_itself(&pts)
+        && let Some(pieces) = bridged_pieces(&pts)
+    {
+        return pieces;
+    }
+    // A crossing ring bridged_pieces cannot cut goes to ear clipping. Where
+    // that gives up it can leave area out (docs/architecture/pcb-drc.md).
+    simple_pieces(pts)
+}
+
+/// Whether the ring is simple and convex: every corner turns left and the
+/// edges turn round once. A ring whose corners all turn left but that winds
+/// round more than once (a pentagram) crosses itself; its edge direction
+/// then changes the sign of its x part more than twice.
+fn turns_once_left(pts: &[PointNm]) -> bool {
+    if !is_convex(pts) {
+        return false;
+    }
+    let n = pts.len();
+    let signs = (0..n)
+        .map(|i| (pts[(i + 1) % n].x - pts[i].x).signum())
+        .filter(|&s| s != 0);
+    let mut changes = 0;
+    let mut first = None;
+    let mut last = None;
+    for s in signs {
+        if first.is_none() {
+            first = Some(s);
+        }
+        if last.is_some_and(|l| l != s) {
+            changes += 1;
+        }
+        last = Some(s);
+    }
+    if first.is_some() && first != last {
+        changes += 1;
+    }
+    changes <= 2
+}
+
+/// Whether two edges of the ring that do not share a corner meet: the ring
+/// crosses or touches itself, so its ear clipping would cover area it does
+/// not enclose (a bowtie's clipped triangles fill the gap between its
+/// lobes, #4404).
+fn crosses_itself(pts: &[PointNm]) -> bool {
+    let n = pts.len();
+    let edge = |k: usize| (pts[k], pts[(k + 1) % n]);
+    (0..n).any(|i| {
+        ((i + 2)..n).filter(|&j| !(i == 0 && j == n - 1)).any(|j| {
+            let ((a, b), (c, d)) = (edge(i), edge(j));
+            segments_intersect(a, b, c, d)
+        })
+    })
+}
+
+/// The convex pieces of a counter-clockwise ring read as simple (a crossing
+/// ring only when [`bridged_pieces`] cannot cut it) with no straight
+/// corners: the ring itself when convex, else its ear clipping.
+fn simple_pieces(pts: Vec<PointNm>) -> Vec<Vec<PointNm>> {
     if is_convex(&pts) {
         return vec![pts];
     }
-    if !has_repeated_corner(&pts) {
-        let (pieces, every_ear) = ear_clipped(pts.clone());
-        if every_ear {
-            return pieces;
-        }
+    // A repeated corner makes the ring touch itself, so bridged_pieces has
+    // already been tried and could not cut it.
+    if has_repeated_corner(&pts) {
+        return ear_clipped(pts).0;
+    }
+    let (pieces, every_ear) = ear_clipped(pts.clone());
+    if every_ear {
+        return pieces;
     }
     bridged_pieces(&pts).unwrap_or_else(|| ear_clipped(pts).0)
 }
@@ -100,9 +167,9 @@ fn ear_clipped(mut pts: Vec<PointNm>) -> (Vec<Vec<PointNm>>, bool) {
     (pieces, every_ear)
 }
 
-/// The convex pieces of a ring that touches itself. The area it encloses
-/// (non-zero rule, so a bridge walked both ways encloses nothing) is read
-/// as outlines with holes; each area with a hole is cut in two by an
+/// The convex pieces of a ring that crosses or touches itself. The area
+/// it encloses (non-zero rule, so a bridge walked both ways encloses
+/// nothing) is read as outlines with holes; each area with a hole is cut in two by an
 /// upright line through the hole's middle, which opens that hole into a
 /// notch, until no area has a hole. The simple outlines left are ear
 /// clipped. `None` when a hole is too thin to cut through.
@@ -179,7 +246,9 @@ fn is_ear(pts: &[PointNm], i: usize) -> bool {
     orientation(triangle[0], triangle[1], triangle[2]) > 0
         && (0..n)
             .filter(|&j| j != prev && j != i && j != next)
-            .all(|j| !inside_convex(&triangle, pts[j]))
+            // A second visit to one of the triangle's own corners (a corner
+            // on the ring's own edge) does not block the ear.
+            .all(|j| triangle.contains(&pts[j]) || !inside_convex(&triangle, pts[j]))
 }
 
 #[cfg(test)]

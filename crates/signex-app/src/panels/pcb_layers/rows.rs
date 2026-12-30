@@ -9,8 +9,8 @@ use iced::widget::tooltip::Position;
 use iced::widget::{Column, Row, Space, container, row};
 use iced::{Alignment, Color, Element, Font, Length, Padding, Widget};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
-use signex_renderer::pcb::BoardPaint;
 use signex_types::pcb_layer::PcbLayer;
+use signex_types::pcb_options::takes_layer_color;
 use signex_widgets::{Label, button, text};
 
 use super::metrics::{
@@ -157,7 +157,7 @@ pub(super) fn chip<'a>(
     let Some(layer) = layer else {
         return inert(face);
     };
-    if !BoardPaint::can_recolour(layer) {
+    if !takes_layer_color(layer) {
         return not_yet(inert(face), panel, ctx);
     }
     // A board from a newer version keeps its colours: the chip opens no card.

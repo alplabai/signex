@@ -136,13 +136,13 @@ field documents ownership
 field documents reuse_blocks
 
 # what: the editor drafts: symbol, footprint and component row.
-# evidence: 101 on slice 6 (109 on rv2/b01-i3734: a re-key and a Save As move
-#   a symbol or footprint editor through DocumentState ops, eight writes
-#   fewer). They include the calls of the three counted-method row accessors
+# evidence: 94 on S-L (101 on slice 6: the callers that also need the open
+#   libraries take the rows from `library_parts` in library/access.rs, one
+#   borrow counted once). They include the calls of the three counted-method row accessors
 #   below and the three `&mut self.document_state.row_drafts` inside them in
 #   app/row_editors.rs.
 # principle: ADR-0006 "Before 4a" splits and D1: a draft is core state.
-group drafts 101
+group drafts 94
 field drafts symbol_editors
 field drafts footprint_editors
 field drafts row_drafts
@@ -298,7 +298,9 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 127: what a recovery copy, a finished reload and a disk poll mean
+# evidence: 125: one task writes a recovery copy for the timer and the edits
+#   (#2326).
+#   127: what a recovery copy, a finished reload and a disk poll mean
 #   is decided in app/state/recovery_landing.rs, disk_reload.rs and
 #   disk_watch.rs (#2326).
 #   153: app/state/document_close.rs cancels a closing document's
@@ -312,7 +314,7 @@ field ledgers recovery_check_due
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 127
+group owed_work 125
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

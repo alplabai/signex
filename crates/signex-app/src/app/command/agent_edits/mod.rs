@@ -29,10 +29,12 @@ mod group_run_tests;
 #[cfg(test)]
 mod order_tests;
 #[cfg(test)]
+mod registered_edit_tests;
+#[cfg(test)]
 mod single_tests;
 
 pub(super) use apply::{apply_edits, listed_edits};
-pub(super) use preview::{clear_preview, preview_edits};
+pub(super) use preview::preview_edits;
 pub(super) use restore::restore_revisions;
 pub(super) use revert::revert;
 pub(crate) use revert::{
@@ -40,3 +42,5 @@ pub(crate) use revert::{
 };
 pub(super) use single::{run_as_one_step, runs_as_one_step, show_landed_step};
 pub use wire::edit_refusal;
+#[cfg(test)]
+pub(super) use wire::list_refusal;

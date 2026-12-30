@@ -81,31 +81,21 @@ pub(crate) use checklist::{
     project_reset_checklist, project_run_checklist, project_save_checklist_template,
     project_set_checklist_item, project_set_checklist_state, project_start_checklist,
 };
-pub(crate) use commands::{
-    project_add_variant, project_move_library, project_move_sheet, project_remove_variant,
-    project_rename_variant, project_set_active_variant, project_set_annotate_numbering,
-    project_set_annotate_undo, project_set_default_variant, project_set_version_control,
-};
+pub(crate) use commands::project_move_library;
 pub use fonts::{FontsTabState, ProjectFontsMsg};
 #[cfg(test)]
 pub(super) use fonts::{font_collection, spare_font};
-pub(crate) use fonts::{project_add_font, project_remove_font, project_set_font_license};
-pub use general::ProjectGeneralFacts;
-pub(crate) use layout::{
-    add_module_members, add_sheet_keepout, create_module, remove_module_members,
-    remove_sheet_keepout, rename_module, resize_sheet_keepout, set_module_core,
-    set_net_drawing_policy, set_sheet_rule,
+pub(crate) use fonts::{
+    problem_words as font_problem_words, project_add_font, project_remove_font,
 };
+pub use general::ProjectGeneralFacts;
+pub(crate) use layout::{add_module_members, create_module, set_net_drawing_policy};
 pub use parameters::ParameterGroup;
 #[cfg(test)]
 pub(crate) use preview_ui::PreviewPopup;
 pub use preview_ui::{ProjectPreviewMsg, ProjectPreviewUi};
-pub(crate) use rails::project_set_rail;
+pub(crate) use requirements::project_run_requirements;
 pub use requirements::{RequirementsMsg, RequirementsTabState};
-pub(crate) use requirements::{
-    project_add_requirement, project_enable_requirement, project_remove_requirement,
-    project_run_requirements, project_set_requirement,
-};
 pub use row_drag::RowDragMsg;
 pub(crate) use sheets::sheet_thumbnail;
 pub use variants::VariantManagerMsg;

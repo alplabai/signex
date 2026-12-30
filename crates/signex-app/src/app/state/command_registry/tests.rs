@@ -1,19 +1,21 @@
 //! ADR-0006, "Contexts register": a duplicate registration fails, and each
 //! built-in catalog id is in exactly one place: the GUI-only table, the
-//! core's commands, or the golden list of ids not moved yet.
+//! shell's own commands, the core's commands, its queries, or the golden list
+//! of ids not moved yet.
 
 use std::collections::BTreeSet;
 
 use super::{CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY};
 use crate::app::command::built_in_commands;
 use crate::app::state::commands::CORE_COMMANDS;
+use crate::app::state::queries::CORE_QUERIES;
 use crate::command::catalog::{all_command_ids, metadata_for_str};
 use signex_commands::catalog::window_only::SHOWN_IN_A_WINDOW;
 
 const NOT_MOVED: &str = include_str!("testdata/not_moved.golden.txt");
 
 const MISMATCH_NOTE: &str = "\
-a new command adds its line, a command registered by a context or as GUI-only drops it: \
+a new command adds its line, a command registered by a context, by the shell or as GUI-only drops it: \
 regenerate with `UPDATE_GOLDEN=1 cargo test -p signex-app every_built_in_command_is_in_one_place` \
 and commit the file.";
 
@@ -41,6 +43,21 @@ fn a_command_registered_twice_fails_the_construction() {
         core_and_handler.err(),
         Some(DuplicateCommand("bind_timing_lane"))
     );
+
+    let query_and_handler = CommandRegistryBuilder::new()
+        .queries(CORE_QUERIES.iter().copied())
+        .handlers([("describe", 1)])
+        .build();
+    assert_eq!(query_and_handler.err(), Some(DuplicateCommand("describe")));
+
+    let shell_and_handler = CommandRegistryBuilder::new()
+        .shell([("hide_layer", Some(1))])
+        .handlers([("hide_layer", 2)])
+        .build();
+    assert_eq!(
+        shell_and_handler.err(),
+        Some(DuplicateCommand("hide_layer"))
+    );
 }
 
 #[test]
@@ -48,7 +65,15 @@ fn every_built_in_command_is_in_one_place() {
     let commands = built_in_commands().expect("no built-in id is registered twice");
     let has_moved = |id: &str| {
         let route = commands.route(id);
-        matches!(route, Some(CommandRoute::GuiOnly | CommandRoute::Core(_)))
+        matches!(
+            route,
+            Some(
+                CommandRoute::GuiOnly
+                    | CommandRoute::Shell(_)
+                    | CommandRoute::Core(_)
+                    | CommandRoute::Query(_)
+            )
+        )
     };
     let mut live: Vec<&str> = all_command_ids().filter(|id| !has_moved(id)).collect();
     live.sort_unstable();
@@ -96,7 +121,7 @@ fn a_command_shown_in_a_window_keeps_its_handler() {
         let route = commands.route(id);
         let runs = matches!(
             route,
-            Some(CommandRoute::Handler(_) | CommandRoute::Core(_))
+            Some(CommandRoute::Handler(_) | CommandRoute::Shell(Some(_)) | CommandRoute::Core(_))
         );
         assert!(runs, "{id}");
     }

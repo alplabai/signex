@@ -11,7 +11,7 @@
 //! may instead be a pin reference, `R1.2`, which is the pin's tip on the sheet
 //! the edit targets, on or off the grid (#2199). What the operands do not name
 //! comes from the project defaults, never from the person's pre-placement form
-//! (#2326). A wire or bus run bends by its `corner`; left out, `wire_runs`
+//! (#2326). A wire or bus run bends by its `corner`; left out, `window_values`
 //! fills in the window's draw mode.
 
 use iced::Task;

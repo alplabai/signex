@@ -19,6 +19,7 @@ use signex_widgets::constraint_grid::{
 };
 
 pub(crate) use super::search::FindState;
+use crate::app::state::queries::rules::{domain_of, mm};
 
 /// A heading over a group of rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -678,7 +679,7 @@ pub(crate) fn applies(table: &RuleTable, row: &RowRef, field: LimitField) -> boo
 /// A length as the rule text writes it, in mm, read with the compiler's
 /// units (`signex_drc_dsl::length_nm`). `None` for text that is not one.
 pub(crate) fn length_mm(written: &str) -> Option<f64> {
-    signex_drc_dsl::length_nm(written).map(super::json::mm)
+    signex_drc_dsl::length_nm(written).map(mm)
 }
 
 /// What a value typed in a cell or on the matrix writes: a bare number is
@@ -697,17 +698,6 @@ pub(crate) fn mm_text(value_mm: f64) -> String {
     let fixed = format!("{value_mm:.4}");
     let trimmed = fixed.trim_end_matches('0').trim_end_matches('.');
     format!("{trimmed}mm")
-}
-
-/// The domain a rule shows in: its first limit's column group's, else
-/// its kind's first limit's.
-pub(crate) fn domain_of(row: &RuleRow) -> Option<Domain> {
-    let field = row
-        .limits
-        .first()
-        .map(|l| l.field)
-        .or_else(|| row.kind.and_then(|k| k.fields().first().copied()))?;
-    catalog::group_of(field).map(|g| g.domain)
 }
 
 /// The domains a rule has a column in: one per limit it sets.

@@ -39,20 +39,20 @@ mod annotation_plan_tests;
 mod args;
 #[cfg(test)]
 mod board_area_operand_tests;
-mod board_area_operands;
 #[cfg(test)]
 mod board_call_id_tests;
 #[cfg(test)]
+mod board_click_operand_tests;
+#[cfg(test)]
 mod board_graphic_operand_tests;
-mod board_graphic_operands;
+#[cfg(test)]
+mod board_layer_color_tests;
 pub(crate) mod board_layers;
 mod board_operands;
-mod board_route_operands;
 #[cfg(test)]
 mod board_rule_operand_tests;
 #[cfg(test)]
 mod board_string_operand_tests;
-mod board_string_operands;
 #[cfg(test)]
 mod board_undo_step_tests;
 #[cfg(test)]
@@ -200,13 +200,13 @@ mod placement_operands;
 mod placement_refusal_tests;
 #[cfg(test)]
 mod placement_run_order_tests;
+mod primitive_runs;
 #[cfg(test)]
 pub(crate) mod project_name_tests;
 pub(crate) mod queries;
 mod reorder_noop;
 #[cfg(test)]
 mod repair_reset_operand_tests;
-mod repair_reset_operands;
 mod replay;
 pub mod request;
 mod reuse_operands;
@@ -221,10 +221,11 @@ mod selection_filter_operands;
 #[cfg(test)]
 mod selection_operand_tests;
 #[cfg(test)]
+mod sheet_click_command_tests;
+#[cfg(test)]
 mod sheet_entry_ref_tests;
 #[cfg(test)]
 mod sheet_grid_snap_tests;
-mod sheet_swap_operands;
 #[cfg(test)]
 mod sheet_symbol_check_tests;
 mod sheet_symbol_checks;
@@ -233,6 +234,7 @@ mod sheet_sync_operand_tests;
 mod sheet_sync_operands;
 #[cfg(test)]
 mod sheet_variable_operand_tests;
+mod shell_commands;
 #[cfg(test)]
 mod smart_paste_operand_tests;
 mod smart_paste_operands;
@@ -243,10 +245,8 @@ mod start_project_operand_tests;
 mod start_project_operands;
 #[cfg(test)]
 mod symbol_pin_operand_tests;
-mod symbol_pin_operands;
 #[cfg(test)]
 mod symbol_shape_operand_tests;
-mod symbol_shape_operands;
 #[cfg(test)]
 mod text_note_format_tests;
 #[cfg(test)]
@@ -259,13 +259,14 @@ pub(crate) mod translator;
 #[cfg(test)]
 mod undo_agreement_tests;
 mod window_document;
+mod window_values;
+#[cfg(test)]
+mod window_values_tests;
 #[cfg(test)]
 mod wire_run_tests;
-mod wire_runs;
 #[cfg(test)]
 mod wire_snap_sheet_tests;
 
-pub(crate) use crate::app::core::typed_mm::mm_points;
 pub use agent_edits::edit_refusal;
 pub(crate) use agent_edits::{
     TakenBack, board_step_refusal, sheet_step_refusal, take_back_on_board, take_back_on_sheet,
@@ -283,13 +284,12 @@ pub(crate) use edit_reads::PartKey;
 pub use edit_reads::{EditReads, ReadsLoaded};
 pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};
-pub(crate) use footprint_ids::footprint_ids;
 pub(crate) use opened::answers_with_the_new_document;
 pub(crate) use operand_handlers::{
     OperandHandler, built_in_commands, refused, runs_headless_without_operands,
 };
 pub use operands::{OperandError, OperandValue};
-pub(crate) use operands::{missing_headless_operand, operand_str, parse_targets};
+pub(crate) use operands::{missing_headless_operand, operand_str};
 pub(crate) use part_operands::library_row;
 pub(crate) use placed_operands::PlacedRefusal;
 pub(crate) use placed_operands::field_text::{

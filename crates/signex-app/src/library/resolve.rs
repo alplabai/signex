@@ -1,4 +1,4 @@
-//! Reporting wrapper around [`signex_library::LibrarySet`] resolution.
+//! Reporting wrapper around the lookups in the open libraries.
 //!
 //! The resolvers return `Result<Option<T>, LibraryError>`: `Ok(None)`
 //! is "the primitive is not there", `Err` is "the lookup itself

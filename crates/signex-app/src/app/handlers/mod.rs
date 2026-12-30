@@ -103,6 +103,8 @@ pub(crate) mod pcb_drc_bodies;
 mod pcb_drc_check;
 #[cfg(test)]
 mod pcb_drc_edge_gap_tests;
+#[cfg(test)]
+mod pcb_drc_filter_command_tests;
 pub(crate) mod pcb_drc_fix;
 #[cfg(test)]
 mod pcb_drc_length_tests;
@@ -116,12 +118,13 @@ mod pcb_drc_room_tests;
 pub(crate) mod pcb_drc_run;
 #[cfg(test)]
 mod pcb_drc_run_tests;
+#[cfg(test)]
+mod pcb_drc_waiver_command_tests;
 pub(crate) mod pcb_dxf_import;
 pub(crate) mod pcb_dxf_sketch;
 pub(crate) use pcb_drc_check::DRC_CHECK;
 pub(crate) use pcb_drc_check::DrcRunOutput;
 pub(crate) use pcb_drc_check::LOOSE_BOARD_WARNING;
-pub(crate) use pcb_drc_results::DrcWaiverText;
 #[cfg(test)]
 mod held_rotate_window_tests;
 mod home_view;
@@ -222,6 +225,7 @@ mod schematic_gpu;
 mod schematic_gpu_tests;
 #[cfg(test)]
 mod selection_hit_tests;
+mod selection_targets;
 pub mod selection_transform;
 pub mod selection_workflow;
 pub mod window_controls;

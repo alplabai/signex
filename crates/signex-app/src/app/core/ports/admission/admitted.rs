@@ -88,11 +88,21 @@ pub(crate) enum Purpose {
     /// row gives and which issues that record's read and, for a save, its
     /// write, and no other effect.
     PersonalRecord,
+    /// The recovery copies of the documents one job names, or of the whole
+    /// store at the start: the stamp `Admission::admit_recovery_check`,
+    /// `Admission::admit_recovery_copies` and
+    /// `Admission::admit_recovery_store` alone make, which no command row
+    /// gives and which issues recovery effects and no other effect.
+    RecoveryCopy,
     /// One library outside every open project: the stamp
     /// `Admission::admit_library_read` and `Admission::admit_library_save`
     /// alone make, which issues that library's requests and, for a save, its
     /// price refresh, and no other effect.
     Library,
+    /// The edit lock of a row an editor has open in one library: the stamp
+    /// `Admission::admit_row_lock` alone makes, which issues the asks that
+    /// take, keep and give up such a lock, and no other effect.
+    RowLock,
     /// A key test or a sign-in with a distributor: the stamp
     /// `Admission::admit_distributor` alone makes, for a person only, which
     /// reaches no store and issues no other effect.
@@ -140,8 +150,10 @@ impl EffectTarget {
 /// command, the listing of that one folder, one delete or one commit of files
 /// below a project's root, the deletion of the named files one run clears, a
 /// look at one document's history, a write to one repository, the person's own
-/// record of one kind for one project, one library, one converter's output
-/// folder, or the person's account with a distributor or the credential vault.
+/// record of one kind for one project, the recovery copies of the named
+/// documents, one library, the row locks of one library, one converter's
+/// output folder, or the person's account with a distributor or the
+/// credential vault.
 #[derive(Debug, PartialEq, Eq)]
 enum Grant {
     Command(EffectTarget),
@@ -159,7 +171,9 @@ enum Grant {
     HistoryView(StoreKey),
     RepositoryWrite(StoreKey),
     PersonalRecord(PersonalItem),
+    RecoveryCopy(BTreeSet<StoreKey>),
     Library(StoreKey),
+    RowLock(StoreKey),
     Distributor,
     Converter(StoreKey),
     Credentials,
@@ -344,6 +358,16 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of the recovery copies of `documents`, and nothing
+    /// else.
+    pub(super) fn stamp_recovery_copy(scope: EffectScope, documents: BTreeSet<StoreKey>) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::RecoveryCopy(documents),
+        }
+    }
+
     /// Admission's stamp of the reads of `library`, and nothing else.
     pub(super) fn stamp_library_read(scope: EffectScope, library: StoreKey) -> Self {
         Self {
@@ -360,6 +384,17 @@ impl Admitted {
             scope,
             capability: Capability::Save,
             grant: Grant::Library(library),
+        }
+    }
+
+    /// Admission's stamp of the edit locks of `library`'s rows, and nothing
+    /// else. Its capability is `Save`, which the asks need; its grant keeps
+    /// every write of the library out.
+    pub(super) fn stamp_row_lock(scope: EffectScope, library: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::RowLock(library),
         }
     }
 
@@ -424,7 +459,9 @@ impl Admitted {
             | Grant::HistoryView(_)
             | Grant::RepositoryWrite(_)
             | Grant::PersonalRecord(_)
+            | Grant::RecoveryCopy(_)
             | Grant::Library(_)
+            | Grant::RowLock(_)
             | Grant::Distributor
             | Grant::Converter(_)
             | Grant::Credentials => None,
@@ -457,7 +494,9 @@ impl Admitted {
             Grant::HistoryView(_) => Purpose::HistoryView,
             Grant::RepositoryWrite(_) => Purpose::RepositoryWrite,
             Grant::PersonalRecord(_) => Purpose::PersonalRecord,
+            Grant::RecoveryCopy(_) => Purpose::RecoveryCopy,
             Grant::Library(_) => Purpose::Library,
+            Grant::RowLock(_) => Purpose::RowLock,
             Grant::Distributor => Purpose::Distributor,
             Grant::Converter(_) => Purpose::Converter,
             Grant::Credentials => Purpose::Credentials,
@@ -471,9 +510,10 @@ impl Admitted {
     /// picked file's, a folder listing's, a history look's and a repository
     /// write's only at that file or folder, a picked folder's and a command
     /// folder's only under it, a clear's only at the files it names, a
+    /// recovery job's only at the documents it names, a
     /// delete's and a commit's only below its project's root, never the root
-    /// itself, a library's and a converter's only at the library or the output
-    /// folder, an account's none.
+    /// itself, a library's, a row lock's and a converter's only at the library
+    /// or the output folder, an account's none.
     pub(crate) fn holds(&self, key: &StoreKey) -> bool {
         match &self.grant {
             Grant::PickedFile(own)
@@ -482,10 +522,11 @@ impl Admitted {
             | Grant::HistoryView(own)
             | Grant::RepositoryWrite(own)
             | Grant::Library(own)
+            | Grant::RowLock(own)
             | Grant::Converter(own) => key == own,
             Grant::Distributor | Grant::Credentials => false,
             Grant::PickedFolder(folder) | Grant::CommandFolder(folder) => key.starts_with(folder),
-            Grant::ClearOutputs(files) => files.contains(key),
+            Grant::ClearOutputs(own) | Grant::RecoveryCopy(own) => own.contains(key),
             Grant::Command(target) => target.holds(key),
             Grant::RootLifecycle => self.scope.confine().read().contains(key),
             Grant::JournalAppend { project } => key == project,
@@ -499,7 +540,7 @@ impl Admitted {
 
     /// A command stamp for the effect tests, which test `perform` apart
     /// from admission.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub(crate) fn for_effect_tests(
         scope: EffectScope,
         capability: Capability,

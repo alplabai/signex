@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
+use super::file_reader::{FileReader, ReadRefusal, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_stepped_by_command,
@@ -14,6 +15,7 @@ use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::refuse_tab_save;
+use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -30,6 +32,23 @@ impl OpenDocumentKind for SymbolKind {
     /// The Pin table tab is a page of its symbol.
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::SymbolEditor(_) | TabKind::PinTable)
+    }
+
+    /// The symbol's own tab; its Pin table follows it.
+    fn reloads(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::SymbolEditor(_))
+    }
+
+    fn probes_folder(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::SymbolEditor(_))
+    }
+
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
+        matches!(tab, TabKind::SymbolEditor(_)).then_some(RestoreKind::Symbol)
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        Some(&SymbolKind)
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
@@ -141,6 +160,35 @@ impl OpenDocumentKind for SymbolKind {
     }
 }
 
+impl FileReader for SymbolKind {
+    fn reads(&self) -> RestoreKind {
+        RestoreKind::Symbol
+    }
+
+    fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
+        let file = signex_library::SymbolFile::from_bytes(bytes).map_err(ReadRefusal::malformed)?;
+        if file.symbols.is_empty() {
+            return Err(ReadRefusal::Empty("symbols"));
+        }
+        Ok(RestoreJobDocument::Symbol(Box::new(file)))
+    }
+}
+
+impl FileReader for FootprintKind {
+    fn reads(&self) -> RestoreKind {
+        RestoreKind::Footprint
+    }
+
+    fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
+        let file = signex_library::FootprintFile::from_toml_str(text_of(bytes)?)
+            .map_err(ReadRefusal::malformed)?;
+        if file.footprints.is_empty() {
+            return Err(ReadRefusal::Empty("footprints"));
+        }
+        Ok(RestoreJobDocument::Footprint(Box::new(file)))
+    }
+}
+
 impl RecoveryCopies for SymbolKind {
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxsym"]
@@ -162,8 +210,8 @@ impl RecoveryCopies for SymbolKind {
         app.document_state.symbol_editors.contains_key(path) && app.is_dirty_primitive_editor(path)
     }
 
-    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
-        app.autosave_primitive_snapshot_task(dir, path)
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.autosave_primitive_snapshot_task(path)
     }
 }
 
@@ -175,6 +223,22 @@ impl OpenDocumentKind for FootprintKind {
 
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::FootprintEditor(_))
+    }
+
+    fn reloads(&self, tab: &TabKind) -> bool {
+        self.shows(tab)
+    }
+
+    fn probes_folder(&self, tab: &TabKind) -> bool {
+        self.shows(tab)
+    }
+
+    fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
+        self.shows(tab).then_some(RestoreKind::Footprint)
+    }
+
+    fn file_reader(&self) -> Option<&'static dyn FileReader> {
+        Some(&FootprintKind)
     }
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
@@ -330,8 +394,8 @@ impl RecoveryCopies for FootprintKind {
             && app.is_dirty_primitive_editor(path)
     }
 
-    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
-        app.autosave_primitive_snapshot_task(dir, path)
+    fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        app.autosave_primitive_snapshot_task(path)
     }
 }
 

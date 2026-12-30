@@ -5,6 +5,8 @@
 mod admission;
 mod admission_journal;
 mod admission_journal_sites;
+mod admission_paths;
+mod arrange_by_ids;
 mod at_work;
 mod changed_board;
 mod changed_project_bodies;
@@ -66,7 +68,9 @@ mod reply_messages;
 mod request_path;
 mod round_trip;
 mod save_settled;
+mod sheet_click_commands;
 mod sheet_entry_sync;
+mod sheet_swap;
 mod timing_draft_close;
 mod update_pcb;
 mod view_rotate;

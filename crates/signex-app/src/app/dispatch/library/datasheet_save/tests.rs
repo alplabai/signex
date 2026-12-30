@@ -67,7 +67,9 @@ fn add_git_library(app: &mut Signex, dir: &Path) -> (EditorAddress, PathBuf) {
         .read_row(TABLE, RowId::from_uuid(seed.row_id))
         .unwrap();
 
-    app.library.set.mount(Box::new(adapter)).expect("mount");
+    app.library
+        .mount_stub(&file, Box::new(adapter))
+        .expect("mount");
     open_library(app, &file, library_id, &row);
     let address = EditorAddress::new(file.clone(), TABLE.into(), RowId::from_uuid(row.row_id));
     let preview = ComponentPreviewState::from_row(row);
@@ -162,6 +164,29 @@ fn picking_writes_nothing_until_the_row_is_saved() {
         "no disk write at pick time"
     );
     assert!(!file.parent().unwrap().join("assets").exists());
+}
+
+#[test]
+fn a_datasheet_saved_to_a_read_only_library_changes_no_byte_of_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, address, file) = app_with_git_library(tmp.path());
+    let row = editor(&app, &address).draft.row.clone();
+    app.library.close_library(&file);
+    app.library
+        .open_library_read_only(file.clone())
+        .expect("open");
+    app.close_row_editor(&address);
+    app.open_row_editor(address.clone(), ComponentPreviewState::from_row(row));
+    pick(&mut app, &address, PDF);
+    let before = crate::test_adapter::library::bytes_under(tmp.path());
+
+    save_row_to_completion(&mut app, &address);
+
+    assert!(editor(&app, &address).draft.dirty, "still unsaved");
+    assert_eq!(
+        crate::test_adapter::library::bytes_under(tmp.path()),
+        before
+    );
 }
 
 #[test]
@@ -317,8 +342,7 @@ fn a_pdf_picked_while_the_store_runs_is_not_saved_and_the_editor_stays_dirty() {
     assert!(!datasheet_asset_path(&file, &late).unwrap().exists());
     let stored = app
         .library
-        .set
-        .get(app.library.library_at(&file).unwrap().library_id)
+        .stored(app.library.library_at(&file).unwrap().library_id)
         .unwrap()
         .read_row(TABLE, address.row_id)
         .unwrap();
@@ -384,8 +408,7 @@ fn a_primitive_bind_while_a_save_runs_is_refused_with_a_message() {
 
 fn stored_row(app: &Signex, file: &Path, address: &EditorAddress) -> signex_library::ComponentRow {
     app.library
-        .set
-        .get(app.library.library_at(file).unwrap().library_id)
+        .stored(app.library.library_at(file).unwrap().library_id)
         .unwrap()
         .read_row(TABLE, address.row_id)
         .unwrap()
@@ -465,8 +488,7 @@ fn a_save_after_a_double_failure_commits_the_untracked_pinned_pdf() {
     let mut pinned = stored_row(&app, &file, &address);
     pinned.datasheet = DatasheetRef::hash_pinned(hash.clone(), "ds.pdf");
     app.library
-        .set
-        .get(library_id)
+        .stored(library_id)
         .unwrap()
         .update_row(TABLE, pinned, "pin without its file")
         .unwrap();
@@ -569,16 +591,11 @@ fn a_failed_commit_still_saves_the_row_and_commit_now_commits_the_pdf() {
     assert!(datasheet_asset_path(&file, &hash).unwrap().is_file());
 
     std::fs::write(&head, good_head).unwrap();
-    let library_id = app.library.library_at(&file).unwrap().library_id;
-    let outcome = app
-        .library
-        .set
-        .get(library_id)
-        .unwrap()
-        .commit_pending("")
-        .unwrap();
-    assert_eq!(outcome, signex_library::CommitOutcome::Committed);
-    app.library.sync_uncommitted();
+    let commit_now = LibraryMessage::BrowserCommitPending {
+        library_path: file.clone(),
+    };
+    let task = app.update(Message::Library(commit_now));
+    run_task(&mut app, task);
     assert!(app.library.uncommitted_in(&file).is_none());
     assert!(head_has(&file, &hash));
 }
@@ -600,8 +617,7 @@ fn binding_a_primitive_never_saves_a_staged_hash_without_its_file() {
 
     let stored = app
         .library
-        .set
-        .get(library_id)
+        .stored(library_id)
         .unwrap()
         .read_row(TABLE, address.row_id)
         .unwrap();
@@ -1010,9 +1026,11 @@ fn a_library_that_keeps_no_files_refuses_a_pinned_pdf() {
     let mut row = test_row();
     row.server_revision = Some(1);
     adapter.store(row.clone());
-    app.library.set.mount(Box::new(adapter)).expect("mount");
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("srv.snxlib");
+    app.library
+        .mount_stub(&file, Box::new(adapter))
+        .expect("mount");
     open_library(&mut app, &file, library_id, &row);
     let address = EditorAddress::new(file.clone(), TABLE.into(), RowId::from_uuid(row.row_id));
     app.open_row_editor(address.clone(), ComponentPreviewState::from_row(row));
@@ -1191,8 +1209,7 @@ fn a_late_row_write_failure_is_listed_by_its_save_all() {
     let mut moved = stored_row(&app, &file, &address);
     moved.datasheet_label = "someone else".into();
     app.library
-        .set
-        .get(library_id)
+        .stored(library_id)
         .unwrap()
         .update_row(TABLE, moved, "other writer")
         .unwrap();

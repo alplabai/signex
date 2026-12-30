@@ -8,14 +8,17 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use signex_library::adapters::database::DatabaseAdapter;
 use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
 use signex_library::library_file::{FORMAT_TOKEN, LibrarySection, SnxlibManifest};
 use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
 use uuid::Uuid;
 
+use crate::configure::native::open_database;
 use crate::library::database_mounts::{DatabaseOpenEnv, database_manifest_at};
-use crate::library::mount::prepare_database_mount;
+use crate::library::mount::prepare_mount;
 use crate::library::state::LibraryState;
+use crate::test_adapter::library::{StubLibrary, opening};
 
 pub(crate) const HOLDER: &str = "Ada Lovelace";
 
@@ -35,6 +38,8 @@ pub(crate) struct Policy {
     /// another user's, or the caller's own with `listed_mine`.
     pub listed_row: Option<Uuid>,
     pub listed_mine: bool,
+    /// The lifetime in seconds of a granted lock, 120 unless set.
+    pub ttl_secs: Option<u64>,
 }
 
 /// The requests the server saw, one `method /path lock=yes|no` line each,
@@ -158,6 +163,7 @@ fn reply(
         return ("200 OK", format!(r#"{{"locks":{locks}}}"#));
     }
     if route.ends_with("/lock") {
+        let ttl = policy.ttl_secs.unwrap_or(120);
         return match method {
             "put" if lost => ("404 Not Found", r#"{"error":"not found"}"#.into()),
             "get" if lost => (
@@ -166,8 +172,10 @@ fn reply(
             ),
             "put" => (
                 "200 OK",
-                r#"{"lock_id":"fake-lock","expires_at":"2099-01-01T00:00:00Z","ttl_secs":120}"#
-                    .into(),
+                format!(
+                    r#"{{"lock_id":"fake-lock","expires_at":"2099-01-01T00:00:00Z",
+                    "ttl_secs":{ttl}}}"#
+                ),
             ),
             "post" if policy.lock_not_found => ("404 Not Found", r#"{"error":"not found"}"#.into()),
             "post" if policy.held_by_other => (
@@ -176,9 +184,10 @@ fn reply(
             ),
             "post" => (
                 "200 OK",
-                r#"{"lock_id":"fake-lock","holder":{"display_name":"me"},
-                    "expires_at":"2099-01-01T00:00:00Z","ttl_secs":120}"#
-                    .into(),
+                format!(
+                    r#"{{"lock_id":"fake-lock","holder":{{"display_name":"me"}},
+                    "expires_at":"2099-01-01T00:00:00Z","ttl_secs":{ttl}}}"#
+                ),
             ),
             _ => ("200 OK", "{}".into()),
         };
@@ -263,14 +272,18 @@ pub(crate) fn mount_local(state: &mut LibraryState, dir: &Path) -> PathBuf {
 }
 
 /// Mount the Database library at `file` on `state`, reading its token from a
-/// fake keychain and trusting its origin.
-pub(crate) fn mount(state: &mut LibraryState, file: &Path) {
+/// fake keychain and trusting its origin. The adapter the store opened, for a
+/// test to ask what it holds.
+pub(crate) fn mount(state: &mut LibraryState, file: &Path) -> Arc<DatabaseAdapter> {
     let manifest = database_manifest_at(file).expect("a Database library file");
     let env = DatabaseOpenEnv {
         keychain: &|_| Ok("fake-token".into()),
         trusted: &|_| true,
         headless_trusted: None,
     };
-    let prepared = prepare_database_mount(file, manifest, &env).expect("the library mounts");
+    let server = open_database(file, manifest, &env).expect("the server answers");
+    let stub = StubLibrary::Server(Arc::clone(&server));
+    let prepared = opening(stub, || prepare_mount(file)).expect("the library mounts");
     state.mount_prepared(prepared).expect("mounted");
+    server
 }

@@ -353,6 +353,45 @@ fn a_refused_core_command_from_the_window_ends_the_typing_run() {
     }
 }
 
+/// `clear_preview` edits nothing: the typing run on its sheet goes on, so
+/// what was typed around it is one undo step. It is no agent step either.
+#[test]
+fn clear_preview_between_two_typed_values_leaves_one_undo_step() {
+    use crate::panels::{BlanketEdit, PanelMsg};
+    let mut app = tool_app();
+    // An operand names a document by its full path.
+    let sheet = std::env::temp_dir().join("placement.snxsch");
+    let docs = &mut app.document_state;
+    let bare = docs.active_path.replace(sheet.clone()).expect("a sheet");
+    let engine = docs.engines.remove(&bare).expect("its engine");
+    docs.engines.insert(sheet.clone(), engine);
+    docs.tabs[0].path.clone_from(&sheet);
+    bar(&mut app, ActiveBarAction::PlaceBlanket);
+    for at in [grid(8.0, 16.0), grid(24.0, 24.0)] {
+        click(&mut app, (at.x, at.y));
+    }
+    let id = doc(&app).directives[0].uuid();
+    let typed = |app: &mut Signex, class: &str| {
+        let edit = BlanketEdit::NetClass(class.to_string());
+        let msg = PanelMsg::EditBlanket(id, edit);
+        let _ = app.update(Message::Dock(crate::dock::DockMessage::Panel(msg)));
+    };
+    let document = format!("document={}", sheet.display());
+
+    typed(&mut app, "H");
+    let answer = answered(run(&mut app, "clear_preview", &[&document]));
+    typed(&mut app, "Hi");
+
+    assert_eq!(answer, json!({"cleared": false}));
+    assert_eq!(doc(&app).directives[0].net_class(), Some("Hi"));
+    undo(&mut app);
+    assert_eq!(doc(&app).directives[0].net_class(), None);
+    assert!(!super::agent_edits::runs_as_one_step(
+        &app.commands,
+        &command("clear_preview")
+    ));
+}
+
 #[test]
 fn an_agent_edit_list_places_directives_as_one_step_it_can_revert() {
     use super::queries::tests::{app_with_grid, path};
@@ -619,4 +658,58 @@ fn place_parameter_set_takes_its_operands_and_is_refused_off_a_wire() {
     );
     undo(&mut app);
     assert_eq!(doc(&app).directives.len(), 1, "one undo step");
+}
+
+/// #4405: `place_parameter_set` and `place_diff_pair` take `color=#rrggbb`,
+/// the flag's own colour, opaque as the Properties field sets it, and
+/// answer with it in the stored directive; left out, the directive keeps
+/// the theme's colour; a colour that is not six hex digits is refused.
+#[test]
+fn the_flag_directives_take_their_own_colour() {
+    use signex_types::theme::Color;
+    let mut app = tool_app();
+    with_clk_p_net(&mut app);
+    let answer = answered(run(
+        &mut app,
+        "place_parameter_set",
+        &[&format!("at={}", pt(grid(12.0, 10.0))), "color=#ff8800"],
+    ));
+    assert_eq!(
+        answer["directive"]["color"],
+        json!({"r": 255, "g": 136, "b": 0, "a": 255})
+    );
+    let answer = answered(run(
+        &mut app,
+        "place_diff_pair",
+        &[&format!("at={}", pt(grid(15.0, 10.0))), "color=00c040"],
+    ));
+    assert_eq!(answer["directive"]["color"]["g"], json!(192));
+    answered(run(
+        &mut app,
+        "place_diff_pair",
+        &[&format!("at={}", pt(grid(18.0, 10.0)))],
+    ));
+    let colors: Vec<Option<Color>> = (doc(&app).directives.iter())
+        .map(|d| match d {
+            SchDirective::NetParameters { color, .. } | SchDirective::DiffPair { color, .. } => {
+                *color
+            }
+            other => panic!("not a flag directive: {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        colors,
+        [
+            Some(Color::new(255, 136, 0, 255)),
+            Some(Color::new(0, 192, 64, 255)),
+            None,
+        ]
+    );
+    for bad in ["color=red", "color=#ff88"] {
+        let parsed = CommandArgs::parse_operands(
+            &command("place_diff_pair"),
+            &[&format!("at={}", pt(grid(20.0, 10.0))), bad],
+        );
+        assert!(parsed.is_err(), "{bad} is refused");
+    }
 }
