@@ -15,11 +15,18 @@ pub const GUI_ONLY: &[&[&str]] = &[
 ];
 
 /// The commands that run from operands and change only what a window shows,
-/// one list per area. A caller with no window is refused; one attached to a
-/// window runs them, so an id the agent channel refuses does not belong here.
-/// A window keeps the layer view and the dock layout in the person's
+/// one list per area. A caller with no window is refused. One attached to a
+/// window runs those that name a document or lay the window out; the agent
+/// channel refuses the rest, so only a person at the window runs them. A
+/// window keeps the layer view and the dock layout in the person's
 /// preferences; a run with no window keeps neither.
-pub const SHOWN_IN_A_WINDOW: &[&[&str]] = &[SHOWN_LAYERS, SHOWN_NOTEBOOK, SHOWN_WORKSPACE];
+pub const SHOWN_IN_A_WINDOW: &[&[&str]] = &[
+    SHOWN_GERBER,
+    SHOWN_LAYERS,
+    SHOWN_NETS,
+    SHOWN_NOTEBOOK,
+    SHOWN_WORKSPACE,
+];
 
 impl CommandMetadata {
     /// Does the command belong to the window alone? A built-in one says so in
@@ -40,7 +47,12 @@ fn lists(areas: &[&[&str]], id: &str) -> bool {
     areas.iter().any(|area| area.contains(&id))
 }
 
-const BOARD: &[&str] = &["polygon_manager"];
+const BOARD: &[&str] = &[
+    "place_board_slice_pour",
+    "polygon_manager",
+    "set_board_origin",
+    "snap_board_origin_to_corner",
+];
 
 const CHECKLIST: &[&str] = &["open_design_checklist"];
 
@@ -56,11 +68,28 @@ const DOCUMENTS: &[&str] = &[
 ];
 
 const DRAWING: &[&str] = &[
+    "draw_arc",
+    "draw_bezier",
+    "draw_full_circle",
+    "draw_polygon",
+    "place_board_arc",
     "place_board_circle",
+    "place_board_dimension",
+    "place_board_dimension_angular",
+    "place_board_dimension_baseline",
+    "place_board_dimension_center_mark",
+    "place_board_dimension_datum",
+    "place_board_dimension_diameter",
+    "place_board_dimension_horizontal",
+    "place_board_dimension_leader",
+    "place_board_dimension_radial",
+    "place_board_dimension_vertical",
     "place_board_graphic_arc",
     "place_board_line",
     "place_board_rectangle",
+    "place_board_string",
     "place_board_text_frame",
+    "place_table",
 ];
 
 const DRC: &[&str] = &["open_drc_panel", "open_rules"];
@@ -141,6 +170,7 @@ const NOTEBOOK: &[&str] = &["open_design_notebook", "toggle_notebook_badges"];
 const PCB_SYNC: &[&str] = &["assign_footprints", "compare_board_with_schematic"];
 
 const PLACEMENT: &[&str] = &[
+    "place_board_pad",
     "place_note",
     "place_reuse_block",
     "place_symbol",
@@ -229,10 +259,16 @@ const VIEW: &[&str] = &[
 ];
 
 const WIRING: &[&str] = &[
+    "break_wire",
     "cycle_arc_mode",
     "cycle_route_mode",
+    "place_bus_entry",
+    "place_harness_connector",
+    "place_harness_entry",
     "place_off_sheet_connector",
     "place_port",
+    "place_signal_harness",
+    "place_wire_to_bus_entry",
     "toggle_route_clearance",
     "toggle_route_length_gauge",
 ];
@@ -272,6 +308,13 @@ const WORKSPACE: &[&str] = &[
     "toggle_schematic_list_panel",
     "untile_documents",
 ];
+
+/// The viewer's other commands are not here: they answer with what the
+/// package holds (docs/GERBER_VIEWER.md, "Setting the view by id").
+const SHOWN_GERBER: &[&str] = &["show_gerber_open_menu"];
+
+/// `select_board_net` is not here: a later command acts on the selection.
+const SHOWN_NETS: &[&str] = &["highlight_board_net"];
 
 /// The commands that show or hide a layer or a kind of object are not here:
 /// Select All leaves out what the view hides, with a window or without.

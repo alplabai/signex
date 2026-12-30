@@ -93,6 +93,85 @@ fn reset_goes_to_the_outline_bottom_left_and_snap_to_the_nearest_corner() {
     assert_eq!(origin(&app, &path), Point::ZERO);
 }
 
+fn undo_steps(app: &Signex, path: &Path) -> usize {
+    let engine = app.document_state.board_engine(path).expect("board");
+    engine.undo_len()
+}
+
+/// Set, then a click at `at` on the board.
+fn set_at(app: &mut Signex, at: Point) {
+    run(app, "set_board_origin");
+    let _ = app.update(Message::PcbCanvas(PcbCanvasMsg::Clicked {
+        at,
+        tolerance_mm: 0.05,
+        mode: ClickMode::Replace,
+    }));
+}
+
+/// The pointer near the top-right corner of the outline, then Snap.
+fn snap_near_top_right(app: &mut Signex, path: &Path) {
+    app.ui_state.cursor_x = 58.0;
+    app.ui_state.cursor_y = 22.0;
+    app.ui_state.cursor_document = Some(path.to_path_buf());
+    run(app, "snap_board_origin_to_corner");
+}
+
+#[test]
+fn set_and_snap_name_their_undo_step_and_add_none_when_the_origin_is_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), old_board());
+    for _ in 0..2 {
+        set_at(&mut app, Point::new(12.0, 48.0));
+    }
+    assert_eq!(undo_steps(&app, &path), 1, "the second Set moved nothing");
+    let engine = app.document_state.board_engine(&path).expect("board");
+    assert_eq!(engine.undo_label(), Some("Board options"));
+    for _ in 0..2 {
+        snap_near_top_right(&mut app, &path);
+    }
+    assert_eq!(undo_steps(&app, &path), 2, "the second Snap moved nothing");
+    let engine = app.document_state.board_engine(&path).expect("board");
+    assert_eq!(engine.undo_label(), Some("Board options"));
+}
+
+#[test]
+fn snap_with_no_pointer_on_the_board_says_so_and_moves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), old_board());
+    app.ui_state.cursor_document = None;
+    let needle = "Origin: point at the board first";
+    let said = crate::diagnostics::logged_count(needle);
+    run(&mut app, "snap_board_origin_to_corner");
+    assert_eq!(origin(&app, &path), Point::ZERO);
+    assert_eq!(undo_steps(&app, &path), 0);
+    assert!(crate::diagnostics::logged_count(needle) > said);
+}
+
+/// Someone else holds the board: neither row moves the origin, and Messages
+/// says why.
+#[test]
+fn a_held_board_keeps_its_origin_and_says_why() {
+    use crate::app::document_lease::tests::{hold, holder_host};
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), old_board());
+    let (host, book) = holder_host();
+    app.install_extensions(host);
+    hold(&book, &path);
+    let needle = "Board option not changed:";
+    for snap in [false, true] {
+        let said = crate::diagnostics::logged_count(needle);
+        if snap {
+            snap_near_top_right(&mut app, &path);
+        } else {
+            set_at(&mut app, Point::new(12.0, 48.0));
+        }
+        assert_eq!(origin(&app, &path), Point::ZERO);
+        assert_eq!(undo_steps(&app, &path), 0);
+        assert!(crate::diagnostics::logged_count(needle) > said);
+    }
+}
+
 #[test]
 fn a_read_only_board_greys_every_origin_row_and_keeps_its_origin() {
     let dir = tempfile::tempdir().unwrap();

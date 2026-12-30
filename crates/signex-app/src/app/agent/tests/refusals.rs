@@ -289,6 +289,12 @@ fn undo_tool_view_and_window_only_ids_and_a_path_writing_save_are_refused() {
             json!({"path": elsewhere("x.snxsch")}),
             "not an open or referenced document",
         ),
+        // #4418 (Hakan, 2026-12-30).
+        (
+            "add_sheet_table",
+            json!({"document": a, "at": [0, 0]}),
+            "no command fills its cells",
+        ),
         ("not_a_command", json!({}), "unknown command"),
     ] {
         let named = format!("`{id}`");

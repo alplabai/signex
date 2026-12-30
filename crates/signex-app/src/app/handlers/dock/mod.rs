@@ -277,6 +277,16 @@ fn handle_dock_message(app: &mut Signex, msg: DockMessage) -> Task<Message> {
             });
             return Task::batch([task, app.finish_update()]);
         }
+        // The mirror boxes of a placed part: X is top to bottom, `mirror_y`.
+        let mirror = match panel_msg {
+            crate::panels::PanelMsg::ToggleSymbolMirrorX(part) => Some(("mirror_y", *part)),
+            crate::panels::PanelMsg::ToggleSymbolMirrorY(part) => Some(("mirror_x", *part)),
+            _ => None,
+        };
+        if let Some((command, part)) = mirror {
+            let task = app.mirror_part_in_view(command, part);
+            return Task::batch([task, app.finish_update()]);
+        }
         if app.handle_dock_library_browser_message(panel_msg)
             || app.handle_dock_multi_edit_message(panel_msg)
             || app.handle_dock_placed_edit_message(panel_msg)

@@ -27,7 +27,9 @@ use super::Ran;
 /// row of one `translator`. `arrange_in_box` translates too, but on its
 /// second board click (`pcb_arrange_box_clicked`); its bridge arm only arms
 /// the box, so that row stays `bridge`. `place_board_reuse_block` has no
-/// bridge row: a context-menu row carries the block name. Each id's GUI
+/// bridge row: a context-menu row carries the block name. `move_board_origin`
+/// has none either and is not listed: Edit ▸ Origin ▸ Set and Snap, ids of
+/// their own, run it with the point they found (#4418). Each id's GUI
 /// route test checks [`ran`], so a route that calls the engine itself
 /// fails it. `delete_selection` on a footprint editor tab is the one GUI
 /// half that does not translate: the editor deletes on its own until slice
@@ -36,22 +38,43 @@ use super::Ran;
 /// picked footprint as `footprint`, `unmatched=keep` (#2937).
 #[cfg(test)]
 pub(crate) const TRANSLATED: &[&str] = &[
+    "align_bottom",
+    "align_horizontal_centers",
+    "align_left",
+    "align_right",
+    "align_to_grid",
+    "align_top",
+    "align_vertical_centers",
     "arrange_in_room",
     "auto_place",
     "board_shape_from_selection",
     "bring_drawings_forward",
     "bring_drawings_to_front",
+    "bring_to_front",
     "change_footprint",
     "delete_selection",
+    "distribute_horizontally",
+    "distribute_vertically",
+    "flip_selected_x",
+    "flip_selected_y",
+    "flip_selection",
     "generate_block_diagram",
     "gloss_selected_routes",
     "keepout_from_selection",
+    "mirror_x",
+    "mirror_y",
+    "move_to_front",
     "place_board_reuse_block",
     "regenerate_block_diagram",
+    "rotate_clockwise",
+    "rotate_counterclockwise",
+    "rotate_selection",
+    "rotate_selection_cw",
     "save_board_reuse_block",
     "save_snippet",
     "send_drawings_backward",
     "send_drawings_to_back",
+    "send_to_back",
     "swap_gates",
     "swap_pins",
     "swap_schematic_gates",
@@ -62,11 +85,32 @@ pub(crate) const TRANSLATED: &[&str] = &[
 /// session's own selection, as before they took operands (#2326 decision 2:
 /// the CLI keeps its own selection): their bridge arm translates it.
 const ON_THE_SESSION_SELECTION: &[&str] = &[
+    "align_bottom",
+    "align_horizontal_centers",
+    "align_left",
+    "align_right",
+    "align_to_grid",
+    "align_top",
+    "align_vertical_centers",
     "bring_drawings_forward",
     "bring_drawings_to_front",
+    "bring_to_front",
     "delete_selection",
+    "distribute_horizontally",
+    "distribute_vertically",
+    "flip_selected_x",
+    "flip_selected_y",
+    "flip_selection",
+    "mirror_x",
+    "mirror_y",
+    "move_to_front",
+    "rotate_clockwise",
+    "rotate_counterclockwise",
+    "rotate_selection",
+    "rotate_selection_cw",
     "send_drawings_backward",
     "send_drawings_to_back",
+    "send_to_back",
 ];
 
 /// Whether a headless run of `id` without operands acts on the session's

@@ -228,10 +228,14 @@ pub(super) fn routes_of(command: &AppCommandId) -> Vec<(Form, String)> {
     routes
 }
 
-/// The bridge arm, or the Active Bar row the bridge falls through to.
+/// The bridge arm, or the Active Bar row the bridge falls through to; a
+/// translator either way when its handler is one.
 fn bridge_route(id: &str, message: &Message) -> (Form, String) {
     use crate::active_bar::ActiveBarMsg;
     let debug = format!("{message:?}");
+    if translator::is_translated(id) {
+        return (Form::Translator, debug);
+    }
     match active_bar::action_for_id(id) {
         Some(action)
             if format!(
@@ -241,7 +245,6 @@ fn bridge_route(id: &str, message: &Message) -> (Form, String) {
         {
             (Form::ActiveBar, format!("{action:?}"))
         }
-        _ if translator::is_translated(id) => (Form::Translator, debug),
         _ => (Form::Bridge, debug),
     }
 }

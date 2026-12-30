@@ -165,7 +165,7 @@ fn filled<'a>(operands: &'a OperandValues, name: &str) -> Option<&'a str> {
 /// The text operand `name` as one of `all`, by the word the sheet file
 /// stores it under (`horizontal`, `mil`, `filled_inside`); `None` when
 /// absent or blank.
-fn choice<T: Serialize + DeserializeOwned>(
+pub(super) fn choice<T: Serialize + DeserializeOwned>(
     operands: &OperandValues,
     name: &str,
     all: &[T],

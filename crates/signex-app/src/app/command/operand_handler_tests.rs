@@ -415,6 +415,27 @@ fn run_operands_refuses_the_nets_commands_of_the_window() {
     }
 }
 
+/// #2326: a command the shell registers with no handler takes no operands:
+/// the window's message runs it, and by operands it is refused as before.
+#[test]
+fn run_operands_refuses_the_shells_commands_that_take_no_operands() {
+    let mut app = board_app();
+    for name in ["select_all", "unselect_all"] {
+        assert!(operand_handler(&id(name)).is_none(), "{name}");
+        let route = app.commands.route(name);
+        assert!(
+            matches!(route, Some(CommandRoute::Shell(None))),
+            "{name}: {route:?}"
+        );
+        let (outcome, _) = app.run_operands(&id(name), &CommandArgs::none());
+        assert_eq!(
+            outcome,
+            CommandOutcome::disabled("operands are declared but not run yet (#1934)"),
+            "{name}"
+        );
+    }
+}
+
 /// `run_operands` takes its handler from the registry, the agent edits take
 /// theirs from `operand_handler`: both give each catalog id the same one. A
 /// query command has no handler, only the query of the core once it moved.
@@ -422,10 +443,11 @@ fn run_operands_refuses_the_nets_commands_of_the_window() {
 fn the_registry_and_the_handler_table_agree_on_every_command() {
     let commands = built_in_commands().expect("no built-in id is registered twice");
     let runs = |route: CommandRoute<OperandHandler>| match route {
-        CommandRoute::Handler(handler) => Some(("shell", handler as usize)),
+        CommandRoute::Handler(handler) => Some(("old table", handler as usize)),
+        CommandRoute::Shell(Some(handler)) => Some(("shell", handler as usize)),
         CommandRoute::Core(handler) => Some(("core", handler as usize)),
         CommandRoute::Query(query) => Some(("query", query.answer as usize)),
-        CommandRoute::GuiOnly => None,
+        CommandRoute::GuiOnly | CommandRoute::Shell(None) => None,
     };
     for name in all_command_ids() {
         if super::queries::is_query(&id(name)) {
@@ -539,6 +561,30 @@ fn view_rotate_headless_is_refused_like_its_siblings() {
         );
     }
     assert_eq!(app.interaction_state.pcb_canvas.view_rotation_deg(), 0.0);
+}
+
+/// #2326 (Hakan, 2026-12-30): Highlight Net and the Gerber Viewer's Open menu
+/// only change what a window shows, so a headless run refuses them, their
+/// operands given or not, and nothing changes. By operands in a window they
+/// run as before (`pcb_query::tests`, `gerber_viewer::view_command_tests`).
+#[test]
+fn a_net_highlight_and_the_gerber_open_menu_are_refused_headless() {
+    let mut app = board_app();
+    for (name, operands) in [
+        ("highlight_board_net", &["net=GND"][..]),
+        ("highlight_board_net", &[][..]),
+        ("show_gerber_open_menu", &["on=true"][..]),
+        ("show_gerber_open_menu", &[][..]),
+    ] {
+        let (outcome, _) = app.run_headless_command_in_test(&id(name), parse(name, operands));
+        assert_eq!(
+            outcome,
+            CommandOutcome::disabled(format!("`{name}` only works in a window")),
+            "{operands:?}"
+        );
+    }
+    assert!(app.interaction_state.pcb_query.net_highlight.is_none());
+    assert!(!app.document_view.gerber_viewer.open_menu);
 }
 
 /// Without a board in view the turn is refused, and says why.

@@ -1,13 +1,15 @@
 //! Align on a board (#2373): the Align rows and the PCB Active Bar's Align
 //! dropdown run the same commands as on a sheet, and on a board they line
-//! the selected footprints up by their origins as one undo step, built by
-//! `signex_engine::pcb::align`. A selected pad stands for its footprint; a
+//! the selected footprints up by their origins as one undo step, planned in
+//! `state/commands/align.rs`. A selected pad stands for its footprint; a
 //! locked footprint refuses the whole run, saying why.
 
-use signex_engine::pcb::align::{AlignTo, align_commands};
+use iced::Task;
+use signex_engine::pcb::align::AlignTo;
 
+use super::pcb_placement::run_on_selected_footprints;
 use crate::active_bar::ActiveBarAction;
-use crate::app::Signex;
+use crate::app::{Message, Signex};
 
 /// The alignment an Align action asks for, on a board and on a sheet.
 pub(super) fn align_to(action: &ActiveBarAction) -> Option<AlignTo> {
@@ -26,29 +28,17 @@ pub(super) fn align_to(action: &ActiveBarAction) -> Option<AlignTo> {
 }
 
 impl Signex {
-    /// Align the board selection when the active tab is a PCB. Whether it
-    /// was one (the sheet path is then skipped).
-    pub(crate) fn align_pcb_selection(&mut self, action: &ActiveBarAction) -> bool {
-        align_pcb_selection(self, action)
+    /// Run the Align command `command` on the board selection. `None` when
+    /// the active tab is no PCB (the sheet path takes it then).
+    pub(crate) fn align_pcb_selection(&mut self, command: &str) -> Option<Task<Message>> {
+        self.has_active_pcb()
+            .then(|| run_on_selected_footprints(self, command, "Align", Vec::new()))
     }
-}
-
-fn align_pcb_selection(app: &mut Signex, action: &ActiveBarAction) -> bool {
-    if !app.has_active_pcb() {
-        return false;
-    }
-    let Some(to) = align_to(action) else {
-        return true;
-    };
-    let footprints = app.pcb_selected_footprints();
-    let Some(board) = app.active_pcb() else {
-        return true;
-    };
-    let built = align_commands(board, &footprints, to);
-    app.run_placement("Align", built);
-    true
 }
 
 #[cfg(test)]
 #[path = "pcb_align_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "pcb_align_turn_tests.rs"]
+mod turn_tests;

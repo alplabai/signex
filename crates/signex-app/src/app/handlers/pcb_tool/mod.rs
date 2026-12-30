@@ -30,7 +30,6 @@ use crate::pcb_canvas::{carried_board, snap_point};
 const END_RUN_PX: f64 = 2.0;
 
 mod area;
-mod bus_order;
 mod copper_start;
 mod form;
 mod free;
@@ -48,7 +47,6 @@ mod route_end;
 mod route_gloss;
 mod route_loops;
 mod route_options;
-mod route_order;
 mod route_page;
 mod route_rats;
 mod router;
@@ -59,9 +57,6 @@ pub(crate) use form::has_form;
 pub use form::{BoardToolDefaults, PlacementPause};
 pub(crate) use free_form::precision_of;
 pub(crate) use route_options::RouteOptionsEdit;
-pub(crate) use route_order::{
-    RouteCheck, RouteLanded, RouteMade, RouteOrder, ViaLanded, ViaOrder, tool_refusal,
-};
 pub use route_page::{
     RouteField, RouteOverrides, RoutePageState, RouteSection, RouteToggle, RouteToggles,
     RoutingPrefs,
@@ -74,6 +69,8 @@ mod area_form_tests;
 mod area_operand_tests;
 #[cfg(test)]
 mod area_tests;
+#[cfg(test)]
+mod click_command_tests;
 #[cfg(test)]
 mod dimension_defaults_tests;
 #[cfg(test)]
