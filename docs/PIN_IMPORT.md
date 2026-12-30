@@ -67,6 +67,15 @@ several ground pins. An assignment that no pin of the part takes is listed as
 unmatched, with its line; pins of the part that no assignment names are left
 alone.
 
+A pin whose number lists several pads (`1,10`, `A6, B6`, #4424) is matched by
+number through each listed pad, and its row names that pad: `A6` and `B6`
+each match the pin `A6, B6`, while the text `A6, B6` itself matches no pad.
+A name match names the pin by its number as written. The pads share the
+pin's tip, so the pin takes one label: of the rows for different pads of one
+placed pin, the first keeps its state, and a later one is Already labelled
+when it names the same net, else a Conflict with the first row's net, which
+replaces nothing and stays unticked.
+
 ## The preview
 
 Nothing changes until Apply. The preview, its own window, shows the counts
