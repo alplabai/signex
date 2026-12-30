@@ -3,10 +3,10 @@
 //! It is filled once, while the app is made, with the catalog rows it is made
 //! for, and an id registered twice fails that. Dispatch and its gate, operand
 //! parsing, edit lists, the agent channel, admission, the journal, the Command
-//! Log, `describe`, "did you mean" and what greys a menu, button or palette
-//! row look a row up here, never in the built-in table. `H` is what the shell
-//! runs a command by and `Q` what it answers a query by, so nothing here names
-//! iced.
+//! Log, `describe`, "did you mean", the palette's list, the keyboard shortcuts
+//! page and what greys a menu, button or palette row look a row up here, never
+//! in the built-in table. `H` is what the shell runs a command by and `Q` what
+//! it answers a query by, so nothing here names iced.
 //!
 //! An id is GUI-only, is the shell's own (`command/shell_commands.rs`), runs
 //! a handler of the core (`state/commands/`) or one of the old table

@@ -117,6 +117,8 @@ mod image_operands;
 #[cfg(test)]
 mod installed_rows_answer_tests;
 #[cfg(test)]
+mod installed_rows_list_tests;
+#[cfg(test)]
 mod installed_rows_tests;
 #[cfg(test)]
 pub(in crate::app) mod interaction_snapshot_tests;
