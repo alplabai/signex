@@ -26,7 +26,11 @@ and commit the file.";
 type Builder = CommandRegistryBuilder<i32, i32>;
 
 const fn shell_query(answer: i32, is_check: bool) -> ShellQuery<i32> {
-    ShellQuery { answer, is_check }
+    ShellQuery {
+        answer,
+        is_check,
+        reads: None,
+    }
 }
 
 /// What is a query, and what a check, is said by the route alone.

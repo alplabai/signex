@@ -21,8 +21,10 @@ use crate::app::root_binding::folder_key;
 
 mod diff_pairs;
 mod sheets;
+mod whole;
 
 pub(crate) use sheets::SheetReads;
+pub(crate) use whole::{ProjectReads, ReadScope, WholeRead};
 
 /// The queries of the core that may read files, as the app registers them.
 pub(crate) const READING_QUERIES: &[(&str, ReadingQuery)] =
@@ -103,8 +105,8 @@ pub(crate) enum Settled {
     /// Its files changed and it was kept open as it was: it has to be closed
     /// and opened again.
     BehindItsFiles,
-    /// This open sheet holds the branch before a switch: it was not read again
-    /// since.
+    /// This open sheet or board holds the branch before a switch: it was not
+    /// read again since.
     SheetBehindSwitch(PathBuf),
 }
 
@@ -138,26 +140,42 @@ impl DocumentState {
             .or_else(|| self.projects.iter().find(|project| project.path == file))
     }
 
-    /// Whether the open documents of `project` and its files are of one state.
+    /// Whether the open sheets of `project` and its files are of one state. No
+    /// query planned here reads a board, so one that is behind holds none back.
     pub(crate) fn settled(&self, project: &LoadedProject) -> Settled {
-        let folder = project.dir();
-        let is_switching = self.refuse_during_branch_switch(&project.path).is_err()
+        self.settled_over(&project.path, Some(project.id), ProjectReads::Sheets)
+    }
+
+    /// [`Self::settled`] for what `reads` joins with the files in the folder
+    /// of `file`: the file of `project`, or a sheet of no project.
+    fn settled_over(
+        &self,
+        file: &Path,
+        project: Option<ProjectId>,
+        reads: ProjectReads,
+    ) -> Settled {
+        let folder = file.parent().unwrap_or(file);
+        let is_switching = self.refuse_during_branch_switch(file).is_err()
             || (self.branch_switch.as_ref()).is_some_and(|root| lies_under(folder, root));
-        let is_of_project = |path: &Path| {
-            lies_under(folder, path)
-                || self
-                    .document_project(path)
-                    .is_some_and(|owner| owner.id == project.id)
+        let is_read = |path: &Path| {
+            let owner = self.document_project(path).map(|owner| owner.id);
+            lies_under(folder, path) || (project.is_some() && owner == project)
         };
-        if is_switching || self.disk_poll.reloading().any(is_of_project) {
+        if is_switching || self.disk_poll.reloading().any(is_read) {
             return Settled::NotYet;
         }
-        if self.projects_behind_disk.contains(&project.id) {
+        if reads == ProjectReads::Files {
+            return Settled::Yes;
+        }
+        if project.is_some_and(|project| self.projects_behind_disk.contains(&project)) {
             return Settled::BehindItsFiles;
         }
-        // No query here reads a board, so one that is behind holds none back.
+        let is_joined = |path: &Path| {
+            self.engines.contains_key(path)
+                || (reads == ProjectReads::SheetsAndBoards && self.pcb_board(path).is_some())
+        };
         let behind = (self.document_saves.behind_switch())
-            .filter(|path| self.engines.contains_key(*path) && is_of_project(path))
+            .filter(|path| is_joined(path) && is_read(path))
             .min();
         behind.map_or(Settled::Yes, |path| {
             Settled::SheetBehindSwitch(path.to_path_buf())

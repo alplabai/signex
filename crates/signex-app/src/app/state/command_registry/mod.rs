@@ -18,7 +18,7 @@ use std::fmt;
 
 use super::commands::CoreHandler;
 use super::queries::CoreQuery;
-use super::reads::ReadingQuery;
+use super::reads::{ProjectReads, ReadingQuery};
 
 /// The commands of the window alone, one list per area. The table sits with
 /// the catalog, whose headless refusal the command line reads without the app.
@@ -72,6 +72,10 @@ pub(crate) struct ShellQuery<Q> {
     /// Whether it runs a check, which says nothing in Messages: its report
     /// names what it did not read.
     pub(crate) is_check: bool,
+    /// What it reads of its project in one go, open documents and files
+    /// together: `run_query` then lets it answer from one state of the
+    /// project only. `None`: it does not join the two.
+    pub(crate) reads: Option<ProjectReads>,
 }
 
 /// An id registered a second time.

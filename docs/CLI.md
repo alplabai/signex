@@ -2023,6 +2023,43 @@ Without operands, in a window, `place_snippet` opens a file dialog on the
 snippets folder and puts the picked snippet on the cursor; `save_snippet`
 saves the selection to the project, named after its parts' designators.
 
+## Answers of one state {#one-state}
+
+A query over a whole project reads the open documents as they are in memory
+and the closed ones from disk. A branch switch changes the files at once and
+the open documents when they are read again, so in between the two are of
+different branches. These queries never answer from both (#4445):
+`board_status`, `bom_lines`, `check_board_against_schematic`, `check_erc`,
+`check_requirements`, `compare_variants`, `list_annotations`,
+`list_image_assets`, `query_bom`, `query_cross_references`,
+`query_footprint_assignments`, `query_power_tree`, `query_rail_budget` and
+`variant_bom`.
+
+- While a branch switch over the project folder has not finished, or an open
+  document of the project is being reloaded, the query waits.
+- When a document was opened, reloaded, saved, moved or closed, or a branch
+  switch landed, while it was reading, it reads again. A check run that is
+  dropped this way gets no run number. An edit does not start it again.
+- All waits and new starts of one query take at most 30 seconds together.
+  After that it is refused with "The project is still being read again".
+- When files changed in a branch switch and the project stayed open as it was,
+  the query is refused: close the project and open it again.
+- When an open sheet was not read again after the switch (its file is gone, or
+  it was edited meanwhile), the refusal names it, until it is reloaded, saved
+  or closed. The queries that read the board too (`board_status`, `bom_lines`,
+  `check_board_against_schematic`, `check_requirements`, `query_bom`,
+  `query_rail_budget`, `variant_bom`) say the same of an open board.
+  `list_annotations` reads files only and is not refused for either reason.
+
+With no switch and no reload under way a query answers without a wait. Unsaved
+edits, and a file another program changed, do not refuse it: the open document
+counts as it is.
+
+Known limit: `query_cross_references` uses the cross references that Signex
+keeps for the open project, and those are built again when an open sheet
+changes. When a switch changed closed sheets only, it can still answer with
+the references from before the switch.
+
 ## Checks on demand
 
 ```text
