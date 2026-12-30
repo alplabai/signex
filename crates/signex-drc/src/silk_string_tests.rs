@@ -56,3 +56,32 @@ fn a_truetype_string_written_in_the_stroke_font_is_measured_by_its_strokes() {
     assert_eq!(report.pending_strings, 0);
     assert_eq!(report.count(ViolationKind::SilkToPad), 1);
 }
+
+/// The same string turned a quarter, centred at y = -4: its line runs along
+/// y from -7.7 to -0.3, over the pad's edge at y = -0.5 either way it turns.
+/// The old turned box ended at y = -1.0.
+#[test]
+fn a_turned_stroke_strings_printed_end_over_a_pad_is_a_silk_finding() {
+    let mut b = string_near_a_pad();
+    b.texts[0].position = Point::new(0.0, -4.0);
+    b.texts[0].rotation = 90.0;
+    assert_eq!(silk_to_pad(&b), 1);
+    let mut clear = b.clone();
+    clear.texts[0].position.y = -5.0;
+    assert_eq!(silk_to_pad(&clear), 0);
+}
+
+/// On the bottom silkscreen the string is mirrored about its anchor, so its
+/// ink still ends at x = -0.3: over a bottom pad, a finding; over a top pad
+/// only, none, since the two are on different sides.
+#[test]
+fn a_bottom_stroke_strings_printed_end_over_a_bottom_pad_is_a_silk_finding() {
+    let mut b = string_near_a_pad();
+    b.texts[0].layer = "BottomSilkscreen".into();
+    assert_eq!(silk_to_pad(&b), 0, "the pad is on the top");
+    b.footprints[0].pads[0].layers = vec!["BottomCopper".into()];
+    assert_eq!(silk_to_pad(&b), 1);
+    let mut clear = b.clone();
+    clear.texts[0].position.x = -5.0;
+    assert_eq!(silk_to_pad(&clear), 0);
+}
