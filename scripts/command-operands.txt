@@ -723,6 +723,7 @@ place_design_block at point required
 place_design_block document document optional
 place_design_block path path required
 place_diff_pair at point required
+place_diff_pair color color optional
 place_diff_pair document document optional
 place_global_label allow_merge bool optional
 place_global_label at point required
@@ -768,6 +769,7 @@ place_no_erc rules text optional
 place_parameter_set at point required
 place_parameter_set class text optional
 place_parameter_set clearance text optional
+place_parameter_set color color optional
 place_parameter_set current text optional
 place_parameter_set diff_pair_class text optional
 place_parameter_set document document optional
