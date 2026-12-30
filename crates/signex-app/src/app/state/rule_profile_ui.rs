@@ -232,6 +232,8 @@ pub struct WriteGate {
     logged_ended: Mutex<VecDeque<u64>>,
     #[cfg(test)]
     failing: Mutex<HashMap<u64, String>>,
+    #[cfg(test)]
+    stalling: Mutex<HashMap<u64, std::sync::mpsc::Receiver<()>>>,
 }
 
 /// How one write ended, shared by the gate and every dispatch joined to it:
@@ -370,6 +372,28 @@ impl WriteGate {
         failing.remove(&seq)
     }
 
+    /// The write `seq` stalls when it runs, as a hung disk would, until the
+    /// returned sender sends or is dropped; then it runs.
+    pub fn stall_write(&self, seq: u64) -> std::sync::mpsc::Sender<()> {
+        let (release, released) = std::sync::mpsc::channel();
+        let mut stalling = self.stalling.lock().unwrap_or_else(|p| p.into_inner());
+        stalling.insert(seq, released);
+        release
+    }
+
+    fn stall_now(&self, seq: u64) {
+        let released = {
+            let mut stalling = self.stalling.lock().unwrap_or_else(|p| p.into_inner());
+            stalling.remove(&seq)
+        };
+        if let Some(released) = released {
+            use crate::ignore::IgnoreResult as _;
+            released
+                .recv()
+                .ignore("a dropped sender releases the write too");
+        }
+    }
+
     /// Whether any runner has run the write `seq` of `key`, or a newer
     /// write of that profile.
     pub fn has_run(&self, key: &str, seq: u64) -> bool {
@@ -449,8 +473,11 @@ impl Dispatch {
         result
     }
 
-    /// The file IO of the write; test builds fail it first when asked.
+    /// The file IO of the write; test builds stall it or fail it first when
+    /// asked.
     fn run_io(&self, dir: &Path) -> Result<WriteOutcome, String> {
+        #[cfg(test)]
+        self.gate.stall_now(self.seq);
         #[cfg(test)]
         if let Some(why) = self.gate.failing_now(self.seq) {
             return Err(why);
@@ -498,28 +525,7 @@ pub struct FailedWrite {
 #[derive(Debug, Clone, PartialEq)]
 pub struct FailedWrites(pub Vec<FailedWrite>);
 
-impl FailedWrite {
-    fn of(write: &Dispatch, why: String) -> Self {
-        Self {
-            key: write.key.clone(),
-            seq: write.seq,
-            target: write.target(),
-            why,
-        }
-    }
-}
-
 impl FailedWrites {
-    /// Each of `writes` failed for `why`.
-    pub fn all(writes: &[Dispatch], why: &str) -> Self {
-        Self(
-            writes
-                .iter()
-                .map(|write| FailedWrite::of(write, why.to_string()))
-                .collect(),
-        )
-    }
-
     /// Whether the reason of a failure contains `text`.
     #[cfg(test)]
     pub fn contains(&self, text: &str) -> bool {
@@ -607,7 +613,9 @@ pub fn run_in_order(dir: &Path, writes: &[Dispatch]) -> EndedWrites {
 /// failure, in order. A failure does not stop the writes after it. A write
 /// another runner ran is not run again: a failure there is reported here
 /// too, with its reason. A failed machine-rules write a later landed one
-/// replaced is not reported ([`EndedWrites::failures`]).
+/// replaced is not reported ([`EndedWrites::failures`]). The quit runs
+/// [`run_in_order`] itself, behind its limit (#4269).
+#[cfg(test)]
 pub fn drain(dir: &Path, writes: &[Dispatch]) -> Result<(), FailedWrites> {
     run_in_order(dir, writes).failures()
 }

@@ -1,0 +1,181 @@
+//! The rule-profile writes a quit waited for that did not save (#4269). The
+//! Exit confirm lists them, and the next quit tries them again before it
+//! asks. The run's result goes to the wait through a [`ResultSlot`], so the
+//! wait can give up while the run is stuck and still learn later how it
+//! ended.
+
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use crate::app::core::checks::profile_writes::{ProfileWriteTarget, QueuedWrite};
+use crate::app::rule_profile_ui::EndedWrites;
+
+/// One profile write a quit waited for: its queue key, its place in the
+/// order, and the write itself, so a later quit can try it again.
+#[derive(Debug, Clone)]
+pub struct QuitProfileWrite {
+    pub key: String,
+    pub seq: u64,
+    pub write: QueuedWrite,
+}
+
+impl QuitProfileWrite {
+    /// Which file the write goes to.
+    pub fn target(&self) -> ProfileWriteTarget {
+        self.write.target()
+    }
+
+    /// The library profile's name as the person typed it; `None` for the
+    /// machine's rules (`User Default`).
+    pub fn profile_name(&self) -> Option<&str> {
+        match &self.write {
+            QueuedWrite::ProfileEdit { name, .. } => Some(name),
+            QueuedWrite::UserDefault(_) => None,
+        }
+    }
+}
+
+/// How a write a quit waited for did not save.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotSavedAtQuit {
+    /// It ended without saving.
+    Failed,
+    /// It was still running at the wait's limit; it may still land.
+    StillRunning,
+}
+
+/// The writes quits waited for that did not save, and whether the Exit
+/// confirm is asking about them.
+#[derive(Debug, Clone, Default)]
+pub struct QuitProfileWrites {
+    /// Each write that did not save, with how, oldest first.
+    pub rows: Vec<(QuitProfileWrite, NotSavedAtQuit)>,
+    /// The Exit confirm lists the rows. Cancel ends it, and the next quit
+    /// tries them again before it asks.
+    pub asking: bool,
+    /// Discard All dropped them: the quit under way does not wait for the
+    /// profile writes again (its flush still does, with its limit).
+    pub discarded: bool,
+    /// A quit's wait runs; a second quit request does not start another.
+    pub waiting: bool,
+    /// The writes this quit already waited for. The queue lists a write
+    /// until its worker reports, so the quit going on after its wait does
+    /// not wait for them again.
+    pub waited: Vec<u64>,
+}
+
+/// A run of profile writes a quit waited for, and what came of it: what the
+/// wait got, or, from a run the wait gave up on, the run's own late result.
+#[derive(Debug, Clone)]
+pub struct ProfileQuitRun {
+    pub writes: Vec<QuitProfileWrite>,
+    pub got: Collected<Result<EndedWrites, String>>,
+}
+
+impl QuitProfileWrites {
+    /// Whether the Exit confirm lists rule-profile writes now.
+    pub fn is_asking(&self) -> bool {
+        self.asking && !self.rows.is_empty()
+    }
+
+    /// A run of `writes` ended: those whose order number is in `failed` did
+    /// not save, every other one did (it landed, or another runner landed
+    /// it), so its row goes.
+    pub fn record_run(&mut self, writes: &[QuitProfileWrite], failed: &[u64]) {
+        for write in writes {
+            self.rows.retain(|(row, _)| row.seq != write.seq);
+            if failed.contains(&write.seq) {
+                self.rows.push((write.clone(), NotSavedAtQuit::Failed));
+            }
+        }
+    }
+
+    /// The wait for `writes` gave up while they ran: each one not already
+    /// listed is listed as still running.
+    pub fn record_timed_out(&mut self, writes: &[QuitProfileWrite]) {
+        for write in writes {
+            if !self.rows.iter().any(|(row, _)| row.seq == write.seq) {
+                self.rows
+                    .push((write.clone(), NotSavedAtQuit::StillRunning));
+            }
+        }
+    }
+
+    /// Take the writes that failed, for a quit to run them again; the ones
+    /// still running stay listed (the queue still holds them).
+    pub fn take_failed(&mut self) -> Vec<QuitProfileWrite> {
+        let (failed, kept) = std::mem::take(&mut self.rows)
+            .into_iter()
+            .partition(|(_, how)| *how == NotSavedAtQuit::Failed);
+        self.rows = kept;
+        failed.into_iter().map(|(write, _)| write).collect()
+    }
+}
+
+/// A worker's result, handed to a wait that may give up before it comes.
+/// Whichever side comes second reports it: the wait when the result was in
+/// time, the worker when the wait had given up.
+#[derive(Debug)]
+pub struct ResultSlot<T>(Arc<Mutex<Handed<T>>>);
+
+impl<T> Clone for ResultSlot<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<T> Default for ResultSlot<T> {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(Handed::Waiting)))
+    }
+}
+
+#[derive(Debug)]
+enum Handed<T> {
+    Waiting,
+    Done(T),
+    GaveUp,
+}
+
+/// What the wait got.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Collected<T> {
+    /// The worker's result, in time.
+    Ran(T),
+    /// The worker ended in time without a result (it panicked).
+    Lost,
+    /// The worker was still running at the limit; it reports itself.
+    GaveUp,
+}
+
+impl<T> ResultSlot<T> {
+    fn lock(&self) -> MutexGuard<'_, Handed<T>> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// The worker's result. `Some`: the wait gave up first, so the worker
+    /// reports it itself.
+    pub fn deliver(&self, value: T) -> Option<T> {
+        let mut handed = self.lock();
+        if matches!(*handed, Handed::GaveUp) {
+            return Some(value);
+        }
+        *handed = Handed::Done(value);
+        None
+    }
+
+    /// The wait is over; `ended` says whether the worker ended in time. A
+    /// result not handed over by now is the worker's to report.
+    pub fn collect(&self, ended: bool) -> Collected<T> {
+        match std::mem::replace(&mut *self.lock(), Handed::GaveUp) {
+            Handed::Done(value) => Collected::Ran(value),
+            Handed::Waiting if ended => Collected::Lost,
+            Handed::Waiting | Handed::GaveUp => Collected::GaveUp,
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "quit_profile_writes_tests.rs"]
+mod tests;

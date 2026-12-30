@@ -853,6 +853,12 @@ fn dispatch_erc_message(app: &mut Signex, msg: ErcMsg) -> Task<Message> {
         ErcMsg::UserDefaultLoaded(result) => app.handle_user_default_loaded(&result),
         ErcMsg::ProfileWriteFinished(result) => app.handle_profile_write_finished(&result),
         ErcMsg::ProfileWritesFlushed(result) => app.handle_profile_writes_flushed(&result),
+        ErcMsg::ProfileWritesWaitedAtQuit(run) => {
+            crate::app::handlers::erc::profile_quit_wait::handle_waited(app, &run)
+        }
+        ErcMsg::ProfileWritesRanAtQuit(run) => {
+            crate::app::handlers::erc::profile_quit_wait::handle_ran_late(app, &run)
+        }
         ErcMsg::ProfileSaved { project, result } => app.handle_profile_saved(project, &result),
         ErcMsg::ProfileUpdateRequested => app.handle_profile_update_requested(),
         ErcMsg::ProfileLoadedForUpdate { project, result } => {

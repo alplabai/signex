@@ -150,6 +150,12 @@ dialog-quit-group-libraries = Libraries
 # was closed: its group heading, and the muted note on its row.
 dialog-quit-group-preferences = Preferences
 dialog-quit-keymap-draft-meta = Not saved: its save failed
+# A rule-profile change a quit waited for that did not save (#4269): the row
+# of a library profile ($name, the profile's name), the row of the machine's
+# rules, and the note on a row whose save was still running at the limit.
+dialog-quit-rule-profile-row = Rule profile "{ $name }"
+dialog-quit-machine-rules-row = Machine rules (User Default)
+dialog-quit-profile-write-timed-out-meta = Not saved yet: its save did not finish in time
 dialog-quit-list-changed = The unsaved list changed; review and confirm again.
 # Close Project and Exit when a project written by a newer version has
 # unsaved settings and other files are unsaved too (#2904). $count is how
