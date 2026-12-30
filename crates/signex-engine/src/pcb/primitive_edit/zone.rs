@@ -81,7 +81,10 @@ pub enum ZoneEdit {
     /// switched on or off on each keepout's own set (#4357), so keepouts
     /// of differing sets change only in that kind. A set left with no kind
     /// is refused; an unknown name and other areas are left as they are.
-    KeepoutKind { name: &'static str, on: bool },
+    KeepoutKind {
+        name: &'static str,
+        on: bool,
+    },
     /// A pour's thermal air gap in mm, above 0. Other areas are left as
     /// they are.
     ThermalAirGap(f64),

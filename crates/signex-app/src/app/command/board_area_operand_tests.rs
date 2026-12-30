@@ -391,7 +391,10 @@ fn forbids_naming_all_copper_writes_the_board_properties_writes() {
     for name in ["routing", "pours", "copper"] {
         let edit = ZoneEdit::KeepoutKind { name, on: true };
         let command = zone_edit_command(&by_properties, &[zone], edit).expect("an edit");
-        command.expect("a change").apply(&mut by_properties).expect("applies");
+        command
+            .expect("a change")
+            .apply(&mut by_properties)
+            .expect("applies");
     }
     assert_eq!(
         by_properties.zones[0].keepout_kinds(),

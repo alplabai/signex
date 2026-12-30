@@ -296,7 +296,7 @@ fn handle_pcb_primitive(app: &mut Signex, msg: &PcbPrimitiveMsg) {
         M::KeepoutKindToggled { target, name, on } => {
             app.apply_primitive_edit(
                 target,
-                PrimitiveEdit::KeepoutKind(*name, *on),
+                PrimitiveEdit::KeepoutKind(name, *on),
                 ids::PCB_PRIM_KEEPOUT_KINDS,
             );
         }

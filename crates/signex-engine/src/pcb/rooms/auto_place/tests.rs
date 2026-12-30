@@ -419,7 +419,10 @@ fn a_components_keepout_a_part_owns_keeps_the_placed_part_out() {
     let at = |x, y| PointNm::from_mm(Point::new(x, y), "test keepout").expect("in range");
     let kept = RectNm::new(at(35.0, 10.0), at(45.0, 20.0));
     let u1 = box_of(&after, 1);
-    assert!(!overlaps(&u1, &kept), "U1 at {u1:?} is outside U9's keepout");
+    assert!(
+        !overlaps(&u1, &kept),
+        "U1 at {u1:?} is outside U9's keepout"
+    );
 }
 
 /// Hakan's control case: the same area as a board-sketch keepout keeps the
@@ -458,9 +461,13 @@ fn a_parts_own_keepout_does_not_land_over_a_part_placed_before_it() {
     assert!(plan.not_placed.is_empty(), "{:?}", plan.not_placed);
     assert_eq!(plan.moves.len(), 2, "{plan:?}");
     let owner = after.footprints.iter().find(|f| f.uuid == id(2));
-    let keepout = owner.expect("U2").placed_keepouts().next().expect("its keepout");
-    let corners = (keepout.boundary.iter())
-        .map(|&p| PointNm::from_mm(p, "test keepout").expect("in range"));
+    let keepout = owner
+        .expect("U2")
+        .placed_keepouts()
+        .next()
+        .expect("its keepout");
+    let corners =
+        (keepout.boundary.iter()).map(|&p| PointNm::from_mm(p, "test keepout").expect("in range"));
     let area = RectNm::bounding(corners).expect("an area");
     let u1 = box_of(&after, 1);
     assert!(
