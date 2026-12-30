@@ -5314,9 +5314,10 @@ is enforced before the app sees a command.
 - **`gui_only` commands** (their whole effect is window UI, or they need a
   pointer and have no operand form) are `refused` with "`<id>` only works in
   a window"; `commands --json` lists them as `"headless": "gui_only"` with
-  that reason. Five of them take operands and still change only what a
+  that reason. Seven of them take operands and still change only what a
   window shows, as `highlight_layer` does: a client attached to a window
-  runs those. The commands that show or hide a layer or a kind of object run
+  runs those, except `highlight_board_net` and `show_gerber_open_menu`,
+  which name no document and are run only by the person at the window. The commands that show or hide a layer or a kind of object run
   without a window, because `select_all` leaves out what they hide. Every catalog command is one or the other (#2170): window
   only, or it runs (a document change, operands, or the `runs_headless`
   flag); `every_command_is_classified_for_headless_use` fails otherwise.

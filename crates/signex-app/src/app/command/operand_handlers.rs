@@ -577,7 +577,6 @@ pub(crate) fn runs_headless_without_operands(command: &AppCommandId) -> bool {
             | "flip_gerber_view"
             | "show_gerber_drills_on_top"
             | "highlight_gerber_net"
-            | "show_gerber_open_menu"
             | "measure_gerber"
             | "compare_gerber_with_board"
             | "new_block_diagram"

@@ -2377,7 +2377,8 @@ as on a sheet (#2403). The numbers and matches come from the domain crates
   selection or of what is under the cursor. Select puts its tracks, vias,
   pads and areas in the selection; Highlight draws its copper bright until
   it is run again for that net or Esc is pressed. Neither changes the
-  board. A name the board does not have is refused.
+  board. A name the board does not have is refused. Highlight Net only works
+  in a window: a headless run refuses it (#2326).
 - **Ratsnest width** (#3983, DECISIONS 2026-12-16): the ratsnest is drawn a
   fixed width on screen, the same at every zoom: Preferences ▸ PCB ▸
   Display ▸ Ratsnest width, 0.5 to 3 px in tenths, default 1 px

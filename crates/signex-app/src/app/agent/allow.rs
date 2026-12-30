@@ -918,13 +918,21 @@ mod tests {
         );
     }
 
-    /// #2326: a command refused without a window is taken by the channel, so
-    /// an attached client still runs it.
+    /// #2326: a command refused without a window is not refused on the channel
+    /// for that: an attached client runs one that names a document or lays
+    /// the window out, and any other is refused for the document it misses.
     #[test]
-    fn every_command_shown_in_a_window_is_on_the_channel() {
+    fn a_command_shown_in_a_window_is_on_the_channel_if_it_names_a_document() {
         use signex_commands::catalog::window_only::SHOWN_IN_A_WINDOW;
         for name in SHOWN_IN_A_WINDOW.iter().copied().flatten().copied() {
-            assert_eq!(refusal(&id(name)), None, "{name}");
+            let command = id(name);
+            let meta = metadata_for(&command).expect("a catalog row");
+            let names_document = (meta.operands.iter())
+                .any(|op| op.name == "document" && op.kind == OperandKind::Document && op.required);
+            let expected = (!names_document && !is_window_layout(&command)).then(|| {
+                format!("`{name}` does not name a document, so it is not on the agent channel")
+            });
+            assert_eq!(refusal(&command), expected, "{name}");
         }
     }
 

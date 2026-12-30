@@ -728,6 +728,7 @@ highlight_board_net	bridge	Pcb(Net(HighlightRequested(None)))	gui	active documen
 highlight_board_net	operand_handler	run_operands: active-tab gate unless a document is named	gui	active document,selection,cursor	handler
 highlight_board_net	in_window_rewrite	document_window	gui	window	routing
 highlight_board_net	refusal_needs	Pcb	gui	active document	routing
+highlight_board_net	headless_refusal	headless_refusal	gui	none	routing
 highlight_gerber_net	bridge	GerberViewer(NetHighlightToggled)	gui	selection,tool state	handler
 highlight_gerber_net	operand_handler	run_operands: active-tab gate unless a document is named	gui	selection,tool state	handler
 highlight_gerber_net	in_window_rewrite	document_window	gui	window	routing
@@ -2135,7 +2136,7 @@ show_gerber_drills_on_top	headless_without_operands	run_operands	gui	tool state	
 show_gerber_open_menu	bridge	GerberViewer(OpenMenuToggled)	gui	tool state	handler
 show_gerber_open_menu	operand_handler	run_operands: active-tab gate unless a document is named	gui	tool state	handler
 show_gerber_open_menu	in_window_rewrite	document_window	gui	window	routing
-show_gerber_open_menu	headless_without_operands	run_operands	gui	tool state	handler
+show_gerber_open_menu	headless_refusal	headless_refusal	gui	none	routing
 show_image_in_folder	operand_handler	run_operands: active-tab gate unless a document is named	gui	active document,origin	handler
 show_image_in_folder	refusal_needs_operands	needs_operands_reason	gui	none	routing
 show_image_in_folder	headless_missing_operand	needs `id`	gui	none	routing

@@ -94,10 +94,12 @@ const OTHERS: &[&str] = &[
 
 /// Commands that run from operands and change only what a window shows.
 const SHOWN: &[&str] = &[
+    "highlight_board_net",
     "highlight_layer",
     "notebook_view",
     "set_dock_panel",
     "set_object_transparency",
+    "show_gerber_open_menu",
     "show_used_layers_only",
 ];
 

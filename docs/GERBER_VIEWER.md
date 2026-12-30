@@ -467,7 +467,9 @@ key and no menu row. A palette or key call sends the toolbar's own message
 (Flip, Drills, Highlight net, Open) or clears the selection; a call with
 operands, a headless call and an agent's call run the operand handler and
 answer with the `open_gerber_viewer` JSON. They change session state only:
-no undo step, no dirty mark, the `read` capability on the CLI.
+no undo step, no dirty mark, the `read` capability on the CLI. The Open menu
+is the exception: it only shows in a window, so a headless call of
+`show_gerber_open_menu` is refused (#2326).
 
 | Command | Operands | What it sets |
 | --- | --- | --- |
@@ -475,7 +477,7 @@ no undo step, no dirty mark, the `read` capability on the CLI.
 | `flip_gerber_view` | `on` | the board seen from the bottom; without `on` it turns over |
 | `show_gerber_drills_on_top` | `on` | the holes drawn over everything; without `on` it turns over |
 | `highlight_gerber_net` | `net`, `on` | `net` keeps that X2 net at full strength; `on=false` lets the highlight go; otherwise the selected object's net, and without `on` a highlight already on is let go |
-| `show_gerber_open_menu` | `on` | the Open menu shows or closes; without `on` it toggles; showing it checks the recent packages |
+| `show_gerber_open_menu` | `on` | the Open menu shows or closes; without `on` it toggles; showing it checks the recent packages; in a window only |
 | `compare_gerber_with_board` | `on`, `board` (a board file) | Compare with board starts or stops (mockup row 193d, "Compare with board in the viewer"); without `on` it turns over; `board` compares with that file instead of the one found |
 
 - **Tolerance.** A point given by id lands within 10 µm of an object: a
