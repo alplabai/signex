@@ -1,8 +1,9 @@
-//! "Update from library" on the sheet in view: what one adopted body leaves
-//! on the sheet, in Undo, in Messages and in the drift list, landed or
-//! refused (rows 35 and 37 of the ADR-0006 command inventory). The update of
-//! an open sheet that is not in view is `lease_tests.rs`; the update with no
-//! undo step (row 36) is in `tests/regression/library_update_apply.rs`.
+//! What one body adopted from its library leaves on the sheet, in Undo, in
+//! Messages and in the drift list, landed or refused (rows 35 to 37 of the
+//! ADR-0006 command inventory): "Update from library" on the sheet in view,
+//! and the update with no undo step a personal library gets as a sheet
+//! opens, in view or behind. The scan that asks for the second is in
+//! `tests/regression/library_update_apply.rs`.
 
 use std::path::{Path, PathBuf};
 
@@ -101,6 +102,31 @@ fn adopt(app: &mut Signex, path: &Path, fresh: LibSymbol, with_footprint: bool) 
     app.adopt_library_symbol(path, fresh, stamps, syncs, None, true)
 }
 
+/// Adopt `fresh` at version 2.0.0 as the scan of a sheet that opens does
+/// for a personal library: the body alone, with no undo step.
+fn adopt_at_open(app: &mut Signex, path: &Path, fresh: LibSymbol) -> bool {
+    let part = app.document_state.engines[path].document().symbols[0].uuid;
+    let stamps = vec![(part, LinkStamp::version("2.0.0"))];
+    app.adopt_library_symbol(path, fresh, stamps, Vec::new(), None, false)
+}
+
+/// `path` left for another sheet, as its tab would be.
+fn put_behind(app: &mut Signex) {
+    let other = PathBuf::from("/adopt").join(short_unique("in-view"));
+    add_sheet_with(app, &other, SchematicSheet::default());
+}
+
+fn can_undo(app: &Signex, path: &Path) -> bool {
+    app.document_state.engines[path].can_undo()
+}
+
+/// Whether Messages holds a line with both texts.
+fn said(one: &str, other: &str) -> bool {
+    recent_entries()
+        .iter()
+        .any(|entry| entry.message.contains(one) && entry.message.contains(other))
+}
+
 /// The body's description, the pinned version and the footprint of the part.
 fn held(app: &Signex, path: &Path) -> (String, String, String) {
     let sheet = app.document_state.engines[path].document();
@@ -183,10 +209,7 @@ fn a_body_the_engine_refuses_changes_nothing_and_says_why() {
 
         assert_untouched(&mut app, &path);
         assert_eq!(logged_count(&reference), 1, "the reason, once");
-        let said = recent_entries()
-            .iter()
-            .any(|entry| entry.message.contains(&reference) && entry.message.contains(line));
-        assert!(said, "{line}");
+        assert!(said(&reference, line), "{line}");
     }
 }
 
@@ -222,8 +245,112 @@ fn an_update_of_a_held_sheet_is_refused_with_the_holders_reason() {
     assert_eq!(held(&app, &path), values("old", "1.0.0", ""));
     assert!(app.library.drift.is_drifted(&path, LIB_ID), "still offered");
     assert_eq!(logged_count(&name), before + 1);
-    let said = recent_entries()
-        .iter()
-        .any(|entry| entry.message.contains(&name) && entry.message.contains(HELD_REASON));
-    assert!(said, "the holder's reason is in Messages");
+    assert!(said(&name, HELD_REASON), "the holder's reason");
+}
+
+/// What nobody did is not offered to Undo: the sheet is dirty, in view or
+/// behind another tab, and stays so.
+#[test]
+fn an_update_at_open_leaves_the_sheet_dirty_and_no_undo_step() {
+    for behind in [false, true] {
+        let (mut app, _task) = Signex::new();
+        let (path, _) = in_view(&mut app, sheet_with_part());
+        if behind {
+            put_behind(&mut app);
+        }
+
+        assert!(adopt_at_open(&mut app, &path, body("new")), "{behind}");
+
+        assert_eq!(held(&app, &path), values("new", "2.0.0", ""));
+        assert!(!can_undo(&app, &path), "{behind}: no undo step");
+        assert!(app.document_state.is_document_dirty(&path), "{behind}");
+        assert!(!app.library.drift.is_drifted(&path, LIB_ID), "{behind}");
+        assert!(app.library.drift.check_pending, "{behind}");
+        assert!(!app.apply_engine_undo(true), "{behind}: nothing to undo");
+        assert_eq!(held(&app, &path), values("new", "2.0.0", ""));
+        assert!(app.document_state.is_document_dirty(&path), "{behind}");
+    }
+}
+
+/// Refused by the engine: the body lost the placed unit, or the sheet has a
+/// history that an edit without a step would break. Each place has its line.
+#[test]
+fn an_update_at_open_the_engine_refuses_changes_nothing_and_says_why() {
+    for (behind, line) in [
+        (false, "Engine command failed"),
+        (true, "Library update not applied"),
+    ] {
+        let (mut app, _task) = Signex::new();
+        let mut sheet = sheet_with_part();
+        let reference = short_unique("U");
+        sheet.symbols[0].reference.clone_from(&reference);
+        let (path, _) = in_view(&mut app, sheet);
+        if behind {
+            put_behind(&mut app);
+        }
+
+        let gone = body_without_units("new");
+        assert!(!adopt_at_open(&mut app, &path, gone), "{line}");
+
+        assert_untouched(&mut app, &path);
+        assert_eq!(logged_count(&reference), 1, "{line}: the reason, once");
+        assert!(said(&reference, line), "{line}");
+    }
+}
+
+#[test]
+fn an_update_at_open_is_refused_once_the_sheet_has_a_history() {
+    for behind in [false, true] {
+        let (mut app, _task) = Signex::new();
+        let (path, _) = in_view(&mut app, sheet_with_part());
+        assert!(adopt(&mut app, &path, body("edited"), false), "{behind}");
+        if behind {
+            put_behind(&mut app);
+        }
+
+        assert!(!adopt_at_open(&mut app, &path, body("new")), "{behind}");
+
+        assert_eq!(held(&app, &path).0, "edited", "{behind}");
+        assert!(can_undo(&app, &path), "{behind}: the edit is still offered");
+    }
+}
+
+#[test]
+fn an_update_at_open_of_a_held_sheet_is_refused_with_the_holders_reason() {
+    for behind in [false, true] {
+        let (host, book) = holder_host();
+        let (app, _task) = Signex::new();
+        let mut app = app.with_extensions(host);
+        let (path, name) = in_view(&mut app, sheet_with_part());
+        if behind {
+            put_behind(&mut app);
+        }
+        hold(&book, &path);
+        let before = logged_count(&name);
+
+        assert!(!adopt_at_open(&mut app, &path, body("new")), "{behind}");
+
+        assert_eq!(held(&app, &path), values("old", "1.0.0", ""));
+        assert!(!app.document_state.is_document_dirty(&path), "{behind}");
+        assert!(app.library.drift.is_drifted(&path, LIB_ID), "{behind}");
+        assert_eq!(logged_count(&name), before + 1, "{behind}: once");
+        assert!(said(&name, HELD_REASON), "{behind}: the holder's reason");
+    }
+}
+
+/// The scan passes over a read-only sheet, in view or not
+/// (`library_update_apply.rs`); the edit itself is refused too.
+#[test]
+fn an_update_at_open_of_a_read_only_sheet_in_view_is_refused_and_said_once() {
+    let (mut app, _task) = Signex::new();
+    let mut sheet = sheet_with_part();
+    sheet.unknown.newer_minor_source = Some("snxsch/1.99".into());
+    let (path, name) = in_view(&mut app, sheet);
+    let before = logged_count(&name);
+
+    assert!(!adopt_at_open(&mut app, &path, body("new")));
+    assert!(!adopt_at_open(&mut app, &path, body("new")));
+
+    assert_untouched(&mut app, &path);
+    assert_eq!(logged_count(&name), before + 1, "once for the open sheet");
 }

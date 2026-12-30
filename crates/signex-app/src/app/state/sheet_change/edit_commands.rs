@@ -32,13 +32,17 @@ pub(crate) enum OneCommand {
     /// As a batch: a locked object is skipped and named, and the undo step is
     /// its own.
     Batch,
+    /// As [`Self::Alone`], with no undo step: maintenance of a sheet as it
+    /// loads, so the first Undo does not take back what nobody did. The
+    /// engine refuses it once the sheet has a history.
+    Unrecorded(MessageId),
 }
 
 impl DocumentState {
     /// Run `commands` on the sheet the edit acts on: all of them as one undo
     /// step, or none when one is refused. A batch skips and names a locked
     /// object and has its own line for a refusal; `one` says whether a single
-    /// command is a batch too.
+    /// command is a batch too, or leaves no undo step.
     pub(crate) fn run_edit_commands(
         &mut self,
         commands: Vec<Command>,
@@ -50,6 +54,14 @@ impl DocumentState {
                 self.execute_on_edit_path(command, true, failure)
             }
             (Ok([command]), OneCommand::Batch) => self.execute_batch_on_edit_path(vec![command]),
+            (Ok([command]), OneCommand::Unrecorded(failure)) => {
+                self.execute_on_edit_path(command, false, failure)
+            }
+            // A batch records its undo step, which this run must not leave.
+            (Err(commands), OneCommand::Unrecorded(_)) if !commands.is_empty() => {
+                let reason = "an edit without an undo step is one command";
+                SheetEdit::failed(reason.to_string(), Vec::new())
+            }
             (Err(commands), _) => self.execute_batch_on_edit_path(commands),
         };
         let SheetEdit {

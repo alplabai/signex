@@ -4,7 +4,6 @@
 # scripts/check_sheet_change_seam.sh caps it at MAX_WRAPPERS lines and fails
 # on a line whose wrapper no longer calls the core half. Each wrapper is
 # removed by the slice #2704 names for it.
-mutation_gateway.rs apply_engine_command_recording
 mutation_gateway.rs finish_schematic_mutation
 mutation_gateway.rs apply_engine_step
 mutation_gateway.rs mark_active_document_dirty

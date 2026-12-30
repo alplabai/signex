@@ -7,7 +7,6 @@ use super::projector::RefreshScope;
 use super::state::sheet_change;
 use super::undo_groups::StepDirection;
 use super::*;
-use signex_i18n_ids::ids;
 
 pub(crate) use super::core::mutation_outcome::MutationOutcome;
 
@@ -127,52 +126,16 @@ impl Signex {
         clear_overlay_cache: bool,
         update_selection_info: bool,
     ) -> (MutationOutcome, Option<String>) {
-        self.apply_engine_command_recording(
-            command,
-            true,
-            clear_overlay_cache,
+        let shown = super::command::RunShown {
+            clear_overlay: clear_overlay_cache,
             update_selection_info,
-        )
-    }
-
-    /// Run one command of load-time maintenance on the edit target: it lands
-    /// without an undo step, so the first Ctrl+Z after opening a sheet does
-    /// not revert something the user never did.
-    pub(crate) fn apply_engine_command_unrecorded(
-        &mut self,
-        command: signex_engine::Command,
-    ) -> (MutationOutcome, Option<String>) {
-        self.apply_engine_command_recording(command, false, true, true)
-    }
-
-    fn apply_engine_command_recording(
-        &mut self,
-        command: signex_engine::Command,
-        record_history: bool,
-        clear_overlay_cache: bool,
-        update_selection_info: bool,
-    ) -> (MutationOutcome, Option<String>) {
-        if let Some(reason) = self.refuse_if_channel_view() {
-            return (MutationOutcome::Failed, Some(reason));
+            ..super::command::RunShown::ONE_EDIT
+        };
+        match super::handlers::dock::row_edit::row_edit_reporting(self, shown, vec![command]) {
+            Ok(true) => (MutationOutcome::Changed, None),
+            Ok(false) => (MutationOutcome::Unchanged, None),
+            Err(reason) => (MutationOutcome::Failed, Some(reason)),
         }
-        if let Some(reason) = self.refuse_edit_path_if_leased() {
-            return (MutationOutcome::Failed, Some(reason));
-        }
-        let recorded = record_history
-            .then(|| self.sheet_edit_to_record(std::slice::from_ref(&command)))
-            .flatten();
-        let edit = self.document_state.execute_on_edit_path(
-            command,
-            record_history,
-            ids::NOTICE_EDIT_COMMAND_FAILED,
-        );
-        let done = self.project_sheet_edit(edit, clear_overlay_cache, update_selection_info);
-        if done.0 == MutationOutcome::Changed
-            && let Some(commands) = recorded
-        {
-            self.note_sheet_edit(commands);
-        }
-        done
     }
 
     /// Mark the active document as having unsaved edits, without running a

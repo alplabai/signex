@@ -8,9 +8,7 @@
 //! completion, one undo step per `lib_id`.
 
 use super::*;
-use crate::app::command::RunShown;
-use crate::app::handlers::dock::row_edit::row_edit_reporting;
-use crate::app::mutation_gateway::MutationOutcome;
+use crate::app::command::{OwnStep, Planned, RunShown, run_click};
 use crate::library::drift::{ApplyInput, CapturedStamp, SymbolRead, SymbolsRead, apply_input};
 use crate::library::part_sync::PartSync;
 use signex_types::schematic::{LibSymbol, LinkStamp};
@@ -970,15 +968,13 @@ fn adopt_library_symbol(
         commands.extend(part_syncs.iter().flat_map(PartSync::commands));
     }
     let refused = if app.document_state.active_path.as_deref() == Some(sheet) {
-        // Either way a refusal is already in Messages.
-        if record_history {
-            row_edit_reporting(app, RunShown::ONE_EDIT, commands).is_err()
-        } else {
-            // Without an undo step there is only the copy: the part edits
-            // were left out above.
-            let (outcome, _) = app.apply_engine_command_unrecorded(commands.remove(0));
-            outcome == MutationOutcome::Failed
-        }
+        // A refusal is already in Messages.
+        let planned = Planned {
+            commands,
+            kept: (),
+            step: (!record_history).then_some(OwnStep::Unrecorded),
+        };
+        run_click(app, RunShown::ONE_EDIT, planned).is_err()
     } else {
         app.replace_on_parked_sheet(sheet, commands, record_history)
     };

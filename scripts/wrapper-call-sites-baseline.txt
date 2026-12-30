@@ -19,11 +19,12 @@
 apply_engine_commands_reporting 0
 
 # what: calls of apply_engine_command and apply_engine_command_reporting (0:
-# only tests call them) and of apply_engine_command_unrecorded (1).
+# only tests call them) and of apply_engine_command_recording and
+# apply_engine_command_unrecorded (0: removed).
 # evidence: 93 on trunk e33264217 (inventory 1.2); the core's
-# `run_edit_commands` runs the command of all but row 36 (#2704, #2326).
-# principle: it goes with its area's handlers in slice 6.
-apply_engine_command_recording 1
+# `run_edit_commands` runs the command of all of them now (#2704, #2326).
+# principle: the names stay counted, so a new production call fails here.
+apply_engine_command_recording 0
 
 # what: calls of finish_schematic_mutation.
 # evidence: 5 on trunk e33264217 (inventory 1.2); 2 once the runs over several

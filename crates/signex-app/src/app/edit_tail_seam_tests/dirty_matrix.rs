@@ -11,7 +11,7 @@ use signex_engine::Command;
 use super::{after_replace, dirty, paper, quit_prompt_lists};
 use crate::app::Signex;
 use crate::app::command::queries::tests::{WIRE_A, app_with, path, uid};
-use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::command::{CommandArgs, CommandOutcome, OwnStep, Planned, RunShown, run_click};
 use crate::app::handlers::editing_commands::net_color_driver as colours;
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with, sheet_with_net};
 use crate::keymap::AppCommandId;
@@ -185,17 +185,18 @@ fn every_edit_entry_point_is_dirty_after_the_edit_clean_after_undo_and_dirty_aft
     }
 }
 
-/// Test 1, the unrecorded gateway row: load-time maintenance lands with no
-/// undo step, so there is nothing to undo; what it leaves is pinned here.
+/// Test 1, the unrecorded row: load-time maintenance lands with no undo
+/// step, so there is nothing to undo; what it leaves is pinned here.
 #[test]
 fn an_unrecorded_gateway_edit_leaves_the_sheet_dirty_with_nothing_to_undo() {
     let (mut app, sheet) = one_sheet(&tempfile::tempdir().unwrap());
-    let (outcome, refused) = app.apply_engine_command_unrecorded(paper("A3"));
-    assert_eq!(
-        outcome,
-        crate::app::mutation_gateway::MutationOutcome::Changed,
-        "{refused:?}"
-    );
+    let planned = Planned {
+        commands: vec![paper("A3")],
+        kept: (),
+        step: Some(OwnStep::Unrecorded),
+    };
+    let ran = run_click(&mut app, RunShown::ONE_EDIT, planned);
+    assert_eq!(ran.map(|landed| landed.changed), Ok(true));
     assert!(dirty(&app, &sheet));
     assert!(!app.apply_engine_undo(true), "no undo step was recorded");
     assert!(dirty(&app, &sheet));

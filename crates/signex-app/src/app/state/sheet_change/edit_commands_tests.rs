@@ -175,6 +175,29 @@ fn a_locked_part_is_skipped_in_a_batch_and_refused_alone() {
     assert!(refusal.contains("R1 is locked"), "{refusal}");
 }
 
+/// Maintenance at load: one command lands with no undo step. A list and a
+/// sheet with a history are refused, because either would leave or break one.
+#[test]
+fn an_unrecorded_run_leaves_no_undo_step_and_is_one_command() {
+    let one = OneCommand::Unrecorded(ids::NOTICE_EDIT_COMMAND_FAILED);
+    let mut app = app_with(&[(FILE, 100)]);
+
+    let list = (app.document_state).run_edit_commands(vec![place(10.0), place(20.0)], one);
+    assert_eq!(list.outcome, MutationOutcome::Failed);
+    assert_eq!(no_connects(&app), 0);
+
+    let run = (app.document_state).run_edit_commands(vec![place(10.0)], one);
+    assert_eq!(run.outcome, MutationOutcome::Changed);
+    assert_eq!(no_connects(&app), 1);
+    assert!(is_dirty(&app) && !engine(&app).can_undo());
+
+    let edit = (app.document_state).run_edit_commands(vec![place(20.0)], REFUSED);
+    assert_eq!(edit.outcome, MutationOutcome::Changed);
+    let late = (app.document_state).run_edit_commands(vec![place(30.0)], one);
+    assert_eq!(late.outcome, MutationOutcome::Failed);
+    assert_eq!(no_connects(&app), 2);
+}
+
 #[test]
 fn an_empty_list_changes_nothing_and_a_read_only_sheet_takes_none() {
     let mut app = app_with(&[(FILE, 100)]);
