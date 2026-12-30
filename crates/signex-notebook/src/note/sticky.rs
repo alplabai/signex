@@ -174,9 +174,12 @@ mod tests {
         ));
     }
 
+    /// A fixed box is never under `MIN_NOTE_EDGE_MM`, the corner's own size,
+    /// so the small box is set here; an auto-sized box of short text is one.
     #[test]
     fn a_box_smaller_than_the_corner_cuts_no_more_than_its_short_edge() {
-        let placed = PlacedNote::of(&note(1.0, 2.0), None);
+        let mut placed = PlacedNote::of(&note(20.0, 10.0), None);
+        placed.box_mm = (1.0, 2.0);
         let body = placed.sticky_body();
         assert!(
             near(body[2], [11.0, 21.0]) && near(body[3], [10.0, 22.0]),
