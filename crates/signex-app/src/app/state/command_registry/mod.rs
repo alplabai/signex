@@ -59,6 +59,15 @@ impl<H> CommandRegistry<H> {
     pub(crate) fn route(&self, id: &str) -> Option<&CommandRoute<H>> {
         self.routes.get(id)
     }
+
+    /// The query registered as `id`, to hand to the router
+    /// (`run_core_query`); `None` when `id` is not registered as one.
+    pub(crate) fn query(&self, id: &str) -> Option<CoreQuery> {
+        let Some(CommandRoute::Query(query)) = self.route(id) else {
+            return None;
+        };
+        Some(*query)
+    }
 }
 
 /// A registry being filled.
