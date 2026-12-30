@@ -221,10 +221,20 @@ pub fn library_store_keeps_its_contract(store: &dyn LibraryStore, library: &Stor
     a_scope_that_does_not_reach_it_is_refused(store, library);
     a_row_is_kept_and_a_stale_write_refused(store, library);
     a_file_is_replaced_only_as_it_was_read(store, library);
+    nothing_left_out_is_told_of(store, library);
     an_open_library_stays_open_as_it_is(store, library);
     release(store, library);
     a_library_opened_read_only_keeps_what_it_has(store, library);
     a_library_that_is_not_open_answers_nothing(store, library);
+}
+
+/// No commit of the contract leaves a file out.
+fn nothing_left_out_is_told_of(store: &dyn LibraryStore, library: &StoreKey) {
+    let answer = read(store, library, vec![LibraryQuestion::HeldBack]).pop();
+    assert!(
+        matches!(&answer, Some(Ok(LibraryReply::HeldBack(files))) if files.is_empty()),
+        "{answer:?}"
+    );
 }
 
 fn release(store: &dyn LibraryStore, library: &StoreKey) {

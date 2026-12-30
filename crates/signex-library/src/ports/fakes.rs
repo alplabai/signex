@@ -175,6 +175,7 @@ impl Kept {
                 LibraryReply::Rows(rows.collect())
             }
             LibraryQuestion::Uncommitted => LibraryReply::Uncommitted(None),
+            LibraryQuestion::HeldBack => LibraryReply::HeldBack(Vec::new()),
             other => return Err(missing(&format!("the fake keeps no answer to {other:?}"))),
         })
     }

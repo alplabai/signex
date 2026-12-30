@@ -140,6 +140,9 @@ pub enum LibraryQuestion {
     Sims,
     Classes,
     Uncommitted,
+    /// The files its commits had to leave out since the last answer that told
+    /// of them. Each is told of once.
+    HeldBack,
 }
 
 #[non_exhaustive]
@@ -164,6 +167,7 @@ pub enum LibraryReply {
     Sims(Vec<PrimitiveSummary>),
     Classes(Vec<ClassEntry>),
     Uncommitted(Option<UncommittedChanges>),
+    HeldBack(Vec<HeldBackFile>),
 }
 
 /// A row of a library, by its table.
