@@ -320,3 +320,32 @@ fn the_quit_prompt_counts_a_preview_only_sheet() {
         confirm.dirty_paths
     );
 }
+
+/// The Delete card counts a sheet whose only change is the preview, and only
+/// for that sheet.
+#[test]
+fn the_delete_card_names_a_preview_only_sheet() {
+    let (app, sheet, _id, _recorder) = typing_in_project();
+    let warnings_on = |target: PathBuf| {
+        let dialog = crate::app::RemoveDialogState {
+            target_path: target,
+            tree_path: vec![0],
+            project_id: None,
+            display_name: "top.snxsch".to_string(),
+            is_outside_project: false,
+            unsaved_prompt: false,
+            is_directory_package: false,
+            choice: None,
+        };
+        let content = app.remove_content(&dialog, signex_i18n::I18n::en_us_ref());
+        content.delete_warnings()
+    };
+    let said = warnings_on(sheet.clone());
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].starts_with("top.snxsch has unsaved edits."),
+        "{said:?}"
+    );
+    let other = sheet.with_file_name("other.snxsch");
+    assert!(warnings_on(other).is_empty(), "not another sheet's");
+}
