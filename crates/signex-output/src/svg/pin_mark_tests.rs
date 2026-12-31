@@ -44,6 +44,7 @@ fn paths(style: PinShapeStyle) -> Vec<(usize, usize)> {
         &xform,
         &palette,
         &SchematicDefaults::BUILT_IN,
+        &Default::default(),
     );
     out.iter()
         .filter_map(|e| match e {

@@ -3,25 +3,26 @@
 
 use signex_types::schematic::SheetTextFont;
 
-use super::family::alias_for_family;
+use super::family::project_alias_for_family;
 use super::labels::label_size_pt;
 use crate::pdf::PdfOptions;
 use crate::pdf::layout::PageTransform;
 
 /// The alias of `font`: `default_alias` while it names no family and no
-/// style, else the bundled face the text takes on a sheet whose default is
-/// `document_family`.
+/// style, else the face the text takes on a sheet whose default is
+/// `document_family`: a project face of `opts` (#4410), else a bundled one.
 pub(super) fn sheet_text_alias(
     font: &SheetTextFont,
     document_family: Option<&str>,
     default_alias: &'static str,
+    opts: &PdfOptions,
 ) -> &'static str {
     if !font.names_a_face() {
         return default_alias;
     }
-    alias_for_family(
-        font.family.as_deref(),
-        document_family,
+    project_alias_for_family(
+        &opts.project_faces,
+        (font.family.as_deref(), document_family),
         default_alias,
         font.style.face(),
     )
@@ -37,7 +38,7 @@ pub(super) fn sheet_text_size(
     opts: &PdfOptions,
 ) -> f32 {
     match font.size {
-        Some(mm) => label_size_pt(mm, xform.mm_to_unit, &opts.scale, alias),
+        Some(mm) => label_size_pt(mm, xform.mm_to_unit, opts, alias),
         None => default_size,
     }
 }

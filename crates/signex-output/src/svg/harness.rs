@@ -37,7 +37,7 @@ pub(super) fn push_harness(
         fill_rgb: Some(palette.harness_soft),
         stroke_width: (SCHEMATIC_HARNESS_OUTLINE_MM * xform.mm_to_unit) as f32,
     };
-    let size_pt = label_size_pt(SCHEMATIC_TEXT_MM, xform.mm_to_unit, &opts.scale, FONT);
+    let size_pt = label_size_pt(SCHEMATIC_TEXT_MM, xform.mm_to_unit, opts, FONT);
     let text = |p: Point, align: SvgTextAlign, v_align: SvgTextVAlign, s: &str| SvgElement::Text {
         x: xform.x(p.x),
         y: xform.px_y(p.y),

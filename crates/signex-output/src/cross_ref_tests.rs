@@ -117,7 +117,8 @@ fn the_mark_clears_the_printed_flag_of_an_italic_port() {
         bold: false,
         italic: true,
     };
-    let area = crate::svg::port_flag_area(&sheet.labels[0], None).expect("a port flag");
+    let area = crate::svg::port_flag_area(&sheet.labels[0], None, &Default::default())
+        .expect("a port flag");
     let mark = &lower_cross_refs(&sheet, &page_for(uuid, vec![target(2, None)]))[0];
     assert!(mark.x > area.max_x, "mark at {} inside {area:?}", mark.x);
 }

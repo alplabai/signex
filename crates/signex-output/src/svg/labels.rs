@@ -17,16 +17,19 @@ use signex_types::schematic::{
     port_flag_glyph_mm, port_flag_text_turn, port_flag_tint, port_flag_to_world,
 };
 
+/// The em, in points, of a text `font_size_mm` high in `font_alias`, a
+/// bundled face or one of `opts`' project faces (#4410).
 pub(super) fn label_size_pt(
     font_size_mm: f64,
     mm_to_unit: f64,
-    scale: &PdfScale,
+    opts: &crate::pdf::PdfOptions,
     font_alias: &str,
 ) -> f32 {
     if font_size_mm > 0.0 {
-        super::text::em_for_glyph_height(font_alias, (font_size_mm * mm_to_unit) as f32)
+        let glyph_height = (font_size_mm * mm_to_unit) as f32;
+        super::text::face_em(&opts.project_faces, font_alias, glyph_height)
     } else {
-        match scale {
+        match opts.scale {
             PdfScale::OneToOne | PdfScale::FitToPage | PdfScale::Percent(_) => 9.0,
         }
     }
@@ -86,15 +89,6 @@ pub(super) fn family_flag_width(
     move |shown, unit| signex_types::font::styled_width_mm_checked(shown, family, unit, cut).0
 }
 
-/// The page's flag measure for a label exported in `alias`: in `family` and
-/// the cut the alias is.
-pub(super) fn alias_flag_width<'a>(
-    family: Option<&'a str>,
-    alias: &str,
-) -> impl Fn(&str, f64) -> f64 + 'a {
-    family_flag_width(family, super::family::alias_style(alias))
-}
-
 /// The text a label prints, without its markup: what its flag is sized to.
 fn shown_text(text: &str) -> String {
     signex_types::markup::runs::shown_text(&normalize_standard_text(text)).into_owned()
@@ -115,16 +109,20 @@ pub(super) fn label_port_flag(
 
 /// `label`'s port flag as the page prints it: measured in the face the
 /// export draws the label in, bold or italic cut included. The flag box and
-/// the cross-reference mark (#4403 review) are both placed from it.
-pub(crate) fn printed_port_flag(label: &Label, document_family: Option<&str>) -> PortFlag {
-    let (alias, family) = super::family::export_face(
-        label.font_family.as_deref(),
-        document_family,
+/// the cross-reference mark (#4403 review) are both placed from it. A label
+/// in one of `faces` is measured in its family (#4410).
+pub(crate) fn printed_port_flag(
+    label: &Label,
+    document_family: Option<&str>,
+    faces: &crate::ProjectFaces,
+) -> PortFlag {
+    let (_, family, cut) = super::family::project_export_face(
+        faces,
+        (label.font_family.as_deref(), document_family),
         "F3",
         label.style.face(),
     );
-    let flag_width = alias_flag_width(family, alias);
-    label_port_flag(label, family, &flag_width)
+    label_port_flag(label, family, &family_flag_width(family, cut))
 }
 
 /// The sheet-space box round a port's printed flag (#4060), measured in the
@@ -133,6 +131,7 @@ pub(crate) fn printed_port_flag(label: &Label, document_family: Option<&str>) ->
 pub(crate) fn port_flag_area(
     label: &Label,
     document_family: Option<&str>,
+    faces: &crate::ProjectFaces,
 ) -> Option<signex_types::schematic::Aabb> {
     if !matches!(
         label.label_type,
@@ -140,7 +139,7 @@ pub(crate) fn port_flag_area(
     ) {
         return None;
     }
-    let outline = printed_port_flag(label, document_family).world_outline(label);
+    let outline = printed_port_flag(label, document_family, faces).world_outline(label);
     let (&(x0, y0), rest) = outline.split_first()?;
     let (min_x, min_y, max_x, max_y) =
         rest.iter()

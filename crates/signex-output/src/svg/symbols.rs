@@ -4,11 +4,11 @@
 //! `lower_placed_symbol` lowering, the same list the canvas draws. Pin numbers and names come from
 //! the shared `lower_pin_labels`, with the expression text evaluated here.
 
-use super::family::{alias_for_family, styled_alias};
+use super::family::{project_alias_for_family, styled_alias};
 use super::geometry::{arc_path_commands, circle_path};
 use super::labels::{halign_to_svg, valign_to_svg};
 use super::not_fitted::NotFitted;
-use super::text::glyph_em_pt;
+use super::text::{face_em_pt, glyph_em_pt};
 use super::*;
 use crate::pdf::layout::PageTransform;
 use crate::pdf::optional_content::{LayerSpans, PdfLayer};
@@ -120,6 +120,7 @@ pub(super) fn push_symbol_lib_graphics(
     xform: &PageTransform,
     palette: &SchematicPalette,
     defaults: &SchematicDefaults,
+    faces: &crate::ProjectFaces,
 ) {
     let px = |p: &Point| pt(xform.x(p.x), xform.px_y(p.y));
     // A power port draws in the theme's power colour, as on the canvas (#2091).
@@ -204,14 +205,14 @@ pub(super) fn push_symbol_lib_graphics(
                 family,
             } => {
                 let font_alias = match family.as_deref() {
-                    Some(own) => alias_for_family(Some(own), None, "F1", face),
+                    Some(own) => project_alias_for_family(faces, (Some(own), None), "F1", face),
                     None => styled_alias("F1", face),
                 };
                 out.push(SvgElement::Text {
                     x: xform.x(position.x),
                     y: xform.px_y(position.y),
                     font_alias,
-                    size_pt: glyph_em_pt(font_alias, size, xform.mm_to_unit),
+                    size_pt: face_em_pt(faces, font_alias, size, xform.mm_to_unit),
                     align: halign_to_svg(h_align),
                     v_align: valign_to_svg(v_align),
                     rotation_deg: rotation_deg as f32,

@@ -190,11 +190,14 @@ pub fn normalize_pdf_text(text: &str) -> String {
 
 /// Approximate text advance using embedded TTF metrics at the given size.
 pub fn text_advance_pt(alias: &str, text: &str, size_pt: f32) -> f32 {
-    let font = font_for_alias(alias);
-    let Some(face) = font.face() else {
-        return size_pt.max(1.0) * text.chars().count() as f32 * 0.5;
-    };
+    match font_for_alias(alias).face() {
+        Some(face) => face_advance_pt(face, text, size_pt),
+        None => size_pt.max(1.0) * text.chars().count() as f32 * 0.5,
+    }
+}
 
+/// [`text_advance_pt`] in `face`, a bundled or a project one (#4410).
+pub(crate) fn face_advance_pt(face: &Face<'_>, text: &str, size_pt: f32) -> f32 {
     let upm = face.units_per_em() as f32;
     if upm <= 0.0 {
         return size_pt.max(1.0) * text.chars().count() as f32 * 0.5;
@@ -215,10 +218,11 @@ pub fn text_advance_pt(alias: &str, text: &str, size_pt: f32) -> f32 {
 }
 
 fn glyph_coverage(font: PdfFont, text: &str) -> f32 {
-    let Some(face) = font.face() else {
-        return 0.0;
-    };
+    font.face().map_or(0.0, |face| face_coverage(face, text))
+}
 
+/// The share of `text`'s printing characters `face` has a glyph for.
+pub(crate) fn face_coverage(face: &Face<'_>, text: &str) -> f32 {
     let mut total = 0usize;
     let mut ok = 0usize;
     for ch in text.chars() {

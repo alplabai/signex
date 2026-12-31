@@ -10,7 +10,7 @@
 use signex_types::schematic::{Aabb, SchematicDefaults, TextNote, TextNoteFormat};
 use signex_types::theme::Color;
 
-use super::family::alias_for_family;
+use super::family::project_alias_for_family;
 use super::geometry::rect_path;
 use super::rich_note::{NotDrawn, RichPrint, rich_note_print};
 use super::{SvgElement, SvgStyle, normalize_standard_text};
@@ -63,9 +63,9 @@ pub(super) fn plan_notes(
                     Err(NotDrawn::DoesNotCompile) => {}
                 }
             }
-            let font_alias = alias_for_family(
-                note.font_family.as_deref(),
-                document_family,
+            let font_alias = project_alias_for_family(
+                &opts.project_faces,
+                (note.font_family.as_deref(), document_family),
                 "F1",
                 note.style.face(),
             );
@@ -106,7 +106,7 @@ pub(super) fn push_plain_note_boxes(
         if note.fill.is_none() && note.border_color.is_none() {
             continue;
         }
-        let text_box = super::layout_text::note_box(text, font_alias, note);
+        let text_box = super::layout_text::note_box(text, font_alias, note, &opts.project_faces);
         elements.extend(plain_note_box(
             note,
             &text_box,

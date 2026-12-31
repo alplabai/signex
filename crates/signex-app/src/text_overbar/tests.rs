@@ -268,6 +268,7 @@ fn the_canvas_bar_spans_what_the_svg_raster_bar_spans() {
         paper: (1.0, 1.0, 1.0),
         unfinished_notes: 0,
         broken_timing: Vec::new(),
+        project_faces: Default::default(),
     };
     let rgba = page.rasterize_rgba(width, height).expect("raster");
     let inked = |x: u32, y: u32| rgba[((y * width + x) * 4) as usize] < 128;

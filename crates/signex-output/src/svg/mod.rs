@@ -141,6 +141,9 @@ pub struct SvgRenderContext {
     pub unfinished_notes: usize,
     /// Timing diagrams whose source did not draw, printed greyed (#3522).
     pub broken_timing: Vec<crate::timing::BrokenTiming>,
+    /// The project faces the texts' `P` aliases name (#4410), which the
+    /// raster outlines them in.
+    pub project_faces: crate::ProjectFaces,
 }
 
 pub struct SvgEvaluatorInputs<'a> {
@@ -352,6 +355,7 @@ mod tests {
             paper,
             unfinished_notes: 0,
             broken_timing: Vec::new(),
+            project_faces: Default::default(),
         }
     }
 

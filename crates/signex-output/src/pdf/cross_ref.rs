@@ -6,7 +6,7 @@
 use super::layout::PageTransform;
 use super::links::{LinkTarget, PageLink};
 use super::*;
-use crate::cross_ref::{CrossRefMark, lower_cross_refs};
+use crate::cross_ref::{CrossRefMark, lower_cross_refs_in};
 
 /// Where a link leaves the reader: this far above and left of the partner
 /// label, in mm, so the label is not on the window edge.
@@ -16,7 +16,7 @@ const LANDING_MARGIN_MM: f64 = 15.0;
 pub(crate) fn page_marks(sheet: &crate::SheetSnapshot, opts: &PdfOptions) -> Vec<CrossRefMark> {
     opts.port_cross_refs
         .for_page(&sheet.path, Some(&sheet.placement))
-        .map(|page| lower_cross_refs(&sheet.schematic, page))
+        .map(|page| lower_cross_refs_in(&sheet.schematic, page, &opts.project_faces))
         .unwrap_or_default()
 }
 

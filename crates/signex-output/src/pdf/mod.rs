@@ -215,6 +215,10 @@ pub struct PdfOptions {
     /// The checked bytes of the placed images' files (#1116), read by the
     /// caller. An image whose file is not here prints as an empty box.
     pub images: crate::svg::ExportImages,
+    /// The faces of the project's accepted font files (#4410), from bytes
+    /// the caller holds. Empty (the default) draws every text in a bundled
+    /// face.
+    pub project_faces: crate::ProjectFaces,
     /// Draw a part that is not fitted in `variant` (or marked DNP) greyed
     /// and crossed out, as the canvas does (#1294). The user's "Cross out
     /// not-fitted parts" preference; on by default.
@@ -253,6 +257,11 @@ pub struct PdfOutput {
     /// Timing diagrams whose source did not draw, printed greyed (#3522),
     /// in page order; the export summary lists them.
     pub broken_timing_diagrams: Vec<crate::timing::BrokenTiming>,
+    /// The families (trimmed, lower case) the exported texts are in whose
+    /// project file the export could not draw from (#4410), each once with
+    /// why; those texts print in the bundled default. The caller should say
+    /// so.
+    pub undrawn_fonts: Vec<(String, crate::UndrawnFont)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -358,6 +367,7 @@ impl Default for PdfOptions {
             schematic_defaults: Default::default(),
             port_cross_refs: Default::default(),
             images: Default::default(),
+            project_faces: Default::default(),
             draw_not_fitted: true,
             note_compiler: Default::default(),
         }
@@ -480,7 +490,7 @@ impl Exporter for PdfExporter {
 
         // Build every page's content first: encoding text is what discovers
         // the glyphs each embedded font must carry.
-        let mut fonts = FontUsage::new();
+        let mut fonts = FontUsage::with_project(opts.project_faces.clone());
         let mut contents = sheet_indices
             .iter()
             .enumerate()
@@ -546,7 +556,7 @@ impl Exporter for PdfExporter {
             let mut resources = page.resources();
             let mut font_dict = resources.fonts();
             for f in &embedded {
-                font_dict.pair(Name(f.font.alias().as_bytes()), f.type0);
+                font_dict.pair(Name(f.alias.as_bytes()), f.type0);
             }
             font_dict.finish();
             if !page_images.is_empty() {
@@ -590,12 +600,15 @@ impl Exporter for PdfExporter {
             broken_timing_diagrams: (contents.iter())
                 .flat_map(|page| page.broken_timing.iter().cloned())
                 .collect(),
+            undrawn_fonts: opts.project_faces.undrawn_in(
+                (sheet_indices.iter()).filter_map(|&i| ctx.sheets.get(i).map(|s| &s.schematic)),
+            ),
         })
     }
 }
 
 mod content;
-pub(crate) use content::drawn_text_width_pt;
+pub(crate) use content::{drawn_text_width_in, drawn_text_width_pt};
 #[cfg(test)]
 mod cross_ref_tests;
 #[cfg(test)]

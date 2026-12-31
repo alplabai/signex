@@ -71,6 +71,11 @@ impl FontUses {
     pub fn texts_in(&self, family: &str) -> usize {
         self.texts.get(&family_key(family)).copied().unwrap_or(0)
     }
+
+    /// The families some text is drawn in, trimmed, lower case, sorted.
+    pub fn families(&self) -> impl Iterator<Item = &str> {
+        self.texts.keys().map(String::as_str)
+    }
 }
 
 fn family_key(family: &str) -> String {
