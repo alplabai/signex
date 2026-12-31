@@ -41,7 +41,8 @@ const WRITERS: &[(&str, &str, Cover)] = &[
         Exempt("Save, which the hook is never asked about")),
     ("app/block_diagram/restore.rs", "install_restored_block_diagram",
         Asked(HISTORY, "handle_history_restore_clicked")),
-    (HISTORY, "install_reload_outcome", Asked(HISTORY, "handle_history_restore_clicked")),
+    ("app/state/document_kinds/block_diagram.rs", "install",
+        Asked(HISTORY, "handle_history_restore_clicked")),
         ("app/project_save_as/unsaved.rs", "encode_unlisted",
             Exempt("Save Project As, which writes the diagram into the copy only")),
 ];

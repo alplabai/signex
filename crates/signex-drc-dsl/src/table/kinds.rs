@@ -24,10 +24,13 @@ pub enum RuleKind {
     /// A part's 3D body: its height and its 3D clearance to other
     /// bodies (#2939).
     Component,
+    /// The skew of a length-matching group whose members its scope covers
+    /// (#4388).
+    MatchedLength,
 }
 
 impl RuleKind {
-    pub const ALL: [RuleKind; 10] = [
+    pub const ALL: [RuleKind; 11] = [
         RuleKind::Clearance,
         RuleKind::Track,
         RuleKind::Via,
@@ -38,6 +41,7 @@ impl RuleKind {
         RuleKind::Paste,
         RuleKind::Courtyard,
         RuleKind::Component,
+        RuleKind::MatchedLength,
     ];
 
     /// The word after `on`.
@@ -53,6 +57,7 @@ impl RuleKind {
             RuleKind::Paste => "paste",
             RuleKind::Courtyard => "courtyard",
             RuleKind::Component => "component",
+            RuleKind::MatchedLength => "matched_length",
         }
     }
 
@@ -68,14 +73,27 @@ impl RuleKind {
             .collect()
     }
 
-    /// Whether a net, class or pattern condition and a layer condition can
-    /// narrow it. Silkscreen, mask, paste and courtyards carry no net and
-    /// sit on no copper layer, so their rules are board-wide.
+    /// Whether a net, class or pattern condition can narrow it, and a layer
+    /// condition too where [`Self::takes_layer`] says so. Silkscreen, mask,
+    /// paste and courtyards carry no net and sit on no copper layer, so
+    /// their rules are board-wide.
     pub const fn is_scoped(self) -> bool {
         matches!(
             self,
-            RuleKind::Clearance | RuleKind::Track | RuleKind::Via | RuleKind::Hole | RuleKind::Edge
+            RuleKind::Clearance
+                | RuleKind::Track
+                | RuleKind::Via
+                | RuleKind::Hole
+                | RuleKind::Edge
+                | RuleKind::MatchedLength
         )
+    }
+
+    /// Whether a scoped kind takes a layer condition. A length group's skew
+    /// is measured over every layer its members run on, so a matched
+    /// length rule takes none (#4388).
+    pub const fn takes_layer(self) -> bool {
+        self.is_scoped() && !matches!(self, RuleKind::MatchedLength)
     }
 
     /// Whether a board-wide kind still takes a layer condition: a component
@@ -96,7 +114,7 @@ type FieldRow = (
     LimitKind,
 );
 
-const FIELDS: [FieldRow; 21] = {
+const FIELDS: [FieldRow; 22] = {
     use Bound::{AtLeast, AtMost};
     use LimitField as F;
     use LimitKind as L;
@@ -270,6 +288,14 @@ const FIELDS: [FieldRow; 21] = {
             "min_body_clearance",
             L::MinBodyClearance,
         ),
+        (
+            F::MaxSkew,
+            K::MatchedLength,
+            "skew",
+            AtMost,
+            "max_skew",
+            L::MaxMatchedLengthSkew,
+        ),
     ]
 };
 
@@ -297,11 +323,12 @@ pub enum LimitField {
     MinCourtyardSpacing,
     MaxHeight,
     MinBodyClearance,
+    MaxSkew,
 }
 
 impl LimitField {
-    pub const ALL: [LimitField; 21] = {
-        let mut out = [LimitField::MinClearance; 21];
+    pub const ALL: [LimitField; 22] = {
+        let mut out = [LimitField::MinClearance; 22];
         let mut i = 0;
         while i < FIELDS.len() {
             out[i] = FIELDS[i].0;

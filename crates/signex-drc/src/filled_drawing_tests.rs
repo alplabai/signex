@@ -47,7 +47,7 @@ fn kinds_with(b: &PcbBoard, limit: Limit) -> Vec<ViolationKind> {
 }
 
 /// A run of `b` with one board-wide rule setting `limit`.
-fn report_with(b: &PcbBoard, limit: Limit) -> DrcReport {
+pub(super) fn report_with(b: &PcbBoard, limit: Limit) -> DrcReport {
     let rule = UserRule {
         name: "limit".into(),
         severity: Severity::Error,

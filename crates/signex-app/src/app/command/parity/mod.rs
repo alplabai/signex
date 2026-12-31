@@ -196,7 +196,7 @@ fn row(
     }
     match form {
         // A named document runs past the gate.
-        Form::Operand if operand_handlers::names_its_document(command) => {}
+        Form::Operand if operand_handlers::names_its_document(commands.catalog(), command) => {}
         // Without a `document` operand the handler acts on the active tab,
         // behind its gate.
         Form::Operand => {
@@ -215,8 +215,9 @@ fn row(
     // The surface gate in front of an edit (#3175) reads a window fact on
     // every gated route and on an operand handler that names no document.
     let behind_the_surface = form.is_gated()
-        || (form == Form::Operand && !operand_handlers::names_its_document(command));
-    if behind_the_surface && super::enablement::edits_documents(command) {
+        || (form == Form::Operand
+            && !operand_handlers::names_its_document(commands.catalog(), command));
+    if behind_the_surface && super::enablement::edits_documents(commands.catalog(), command) {
         inputs.extend(inputs::surface_gate_inputs().iter().copied());
     }
     if reads_the_origin(commands, command, form) {

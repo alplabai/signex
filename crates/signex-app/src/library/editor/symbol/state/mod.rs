@@ -167,6 +167,9 @@ pub enum SymActiveBarMenu {
     /// Line / Arc / Ellipse / Polygon / Rectangle / Round Rectangle /
     /// Bezier — full SchLib shape set.
     Shapes,
+    /// The overflow menu of a bar that keeps its first `n` slots (#4183),
+    /// drawn only while the bar keeps that many.
+    More(usize),
 }
 
 /// v0.13 — Per-kind selectable flags for the SchLib editor.

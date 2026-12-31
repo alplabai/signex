@@ -28,6 +28,7 @@ use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text};
 
 use super::{PanelContext, PanelMsg};
+use crate::command::catalog::InstalledCatalog;
 use crate::kit::{self, button_faces, inset, surface};
 use crate::styles::{
     self, ChromeMetrics, Radii, Spacing, TypeScale, ti,
@@ -86,6 +87,9 @@ pub struct CommandLogState {
     /// The rows Ctrl+click picked together, for Copy as script; empty after
     /// a plain click.
     pub picked: BTreeSet<u64>,
+    /// The script of the picked rows. Filled only in the copy the panel shows
+    /// ([`Self::with_picked_script`]), as a view has no catalog to ask.
+    pub(crate) picked_script: Script,
     /// The list keeps the newest row in view.
     pub follow_newest: bool,
     /// The More menu is open.
@@ -105,6 +109,7 @@ impl Default for CommandLogState {
             log: CommandLog::default(),
             selected: None,
             picked: BTreeSet::new(),
+            picked_script: Script::default(),
             follow_newest: true,
             more_open: false,
             copied: None,
@@ -164,9 +169,23 @@ impl CommandLogState {
             .collect()
     }
 
-    /// The picked rows as one script (Copy as script, #2692).
-    pub fn script(&self) -> Script {
-        script::script_of(&self.picked_rows())
+    /// The picked rows as one script (Copy as script, #2692), by the rows of
+    /// the installed `catalog`.
+    pub fn script(&self, catalog: &InstalledCatalog) -> Script {
+        script::script_of(catalog, &self.picked_rows())
+    }
+
+    /// This state with the script of its picked rows, for the panel to show.
+    pub(crate) fn with_picked_script(self, catalog: &InstalledCatalog) -> Self {
+        let picked_script = if self.picked.is_empty() {
+            Script::default()
+        } else {
+            self.script(catalog)
+        };
+        Self {
+            picked_script,
+            ..self
+        }
     }
 
     /// Show "Copied" on `target`; returns the flash to end it with.

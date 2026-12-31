@@ -7,14 +7,13 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::super::super::*;
-use super::reload_sheet::{FinishedRead, ReadSource, land_reloaded_sheet};
+use super::reload_sheet::{FinishedRead, ReadSource};
 use super::restore_store::{self, RestoreRoute};
 use crate::app::document_read::{Finished, ReadRequest};
 use crate::app::restore_job::{
     EditStamp, RestoreFailure, RestoreJob, RestoreJobDocument, RestoreKind, RestoredFile, Revision,
 };
-use crate::app::state::ReloadInput;
-use crate::app::state::document_kinds::{ReadAs, document_kind_shown};
+use crate::app::state::document_kinds::{ReadAs, ReadTarget, document_kind_shown, install_read};
 use crate::library::server_gate::ServerFeature;
 
 #[cfg(any(test, feature = "__internal_tests"))]
@@ -281,17 +280,9 @@ impl Signex {
     /// own tab, which need not be the active one), or drop the stale copy
     /// when it could not be loaded.
     ///
-    /// Per-tab-kind:
-    /// - **Schematic**: replace the engine's sheet without resetting the
-    ///   camera (the user's pan/zoom is preserved across a restore).
-    /// - **PCB**: replace the tab's cached board, refresh the renderer
-    ///   snapshot, and commit the on-disk bytes as they are.
-    /// - **FootprintEditor / SymbolEditor**: replace the editor state and
-    ///   clear the canvas cache.
-    /// - **BlockDiagram**: replace the held diagram with the restored one,
-    ///   clean and with a new history (`install_restored_block_diagram`).
-    /// - **LibraryBrowser / ComponentEditor**: reload from the mounted
-    ///   library adapter (still on the UI thread; it needs the adapter).
+    /// The kind of document does both (`FileReader`, `reload_install.rs`). A
+    /// Library Browser and a Component Editor reload from the mounted
+    /// library adapter (still on the UI thread; it needs the adapter).
     ///
     /// Returns whether the document was installed (false when a failure card
     /// replaced it or a schematic's new engine could not start and the older
@@ -302,130 +293,7 @@ impl Signex {
         outcome: Result<RestoreJobDocument, RestoreFailure>,
         read: FinishedRead,
     ) -> (Task<Message>, bool, bool) {
-        let Some(tab) = self.document_state.tabs.get(idx) else {
-            return (Task::none(), false, false);
-        };
-        let (commit, restored_bytes, disk) = match read.source {
-            ReadSource::Restore(bytes) => (true, bytes, None),
-            ReadSource::Disk(hash) => (false, None, Some(hash)),
-        };
-        let mut document_installed = true;
-        let mut document_repaired = false;
-        let path = tab.path.clone();
-        let kind = tab.kind.clone();
-        match outcome {
-            Err(RestoreFailure::NotReloaded { why, unreadable }) => {
-                let mut closing = Task::none();
-                match kind {
-                    crate::app::TabKind::Schematic => {
-                        self.fail_schematic_reload(&path, idx, &why, unreadable)
-                    }
-                    crate::app::TabKind::Pcb => self.fail_pcb_reload(&path, idx, &why, unreadable),
-                    crate::app::TabKind::BlockDiagram(_) => {
-                        closing = self.fail_block_diagram_reload(&path, idx, &why, unreadable)
-                    }
-                    _ => self.fail_primitive_reload(&path, &why, unreadable),
-                }
-                return (closing, false, false);
-            }
-            Err(failure) => {
-                self.report_restore_failure(failure.reason());
-                return (Task::none(), false, false);
-            }
-            Ok(RestoreJobDocument::Schematic(sheet)) => {
-                let input = ReloadInput {
-                    in_view: idx == self.document_state.active_tab,
-                    read_from: read.read_from,
-                    disk,
-                };
-                (document_installed, document_repaired) =
-                    land_reloaded_sheet(self, &path, *sheet, input);
-                // The restored bytes are committed as they are, repaired or
-                // read-only (#1402) too, as the footprint and symbol restores
-                // do (#1025).
-                if document_installed && commit {
-                    self.commit_restore(&path, restored_bytes);
-                }
-            }
-            Ok(RestoreJobDocument::Pcb(mut board)) => {
-                crate::app::load_gateway::report_unusable_zone_holes(&path, &board);
-                let repaired = crate::app::sheet_repairs::take_and_log_board(&path, &mut board);
-                document_repaired = repaired;
-                // A board read from disk ends its sketch mode (#2234).
-                self.end_board_sketch_of(&path);
-                self.document_state.set_pcb_board(idx, *board);
-                if idx == self.document_state.active_tab {
-                    // Refresh canvas; preserve camera (don't fit-to-board).
-                    self.show_loaded_board(false, false);
-                }
-                // The tab now matches disk. Leaving it dirty would let Ctrl+S
-                // re-encode the board and drop the restored file's comments
-                // and formatting, so commit the on-disk bytes as they are.
-                // A board repaired on load (#1886) is the exception: the file
-                // does not hold the repair, so the tab stays modified.
-                self.set_reloaded_dirty(&path, repaired);
-                if commit && !repaired {
-                    self.commit_restore(&path, restored_bytes);
-                }
-            }
-            Ok(RestoreJobDocument::Footprint(file)) => {
-                let snap_disabled = !self.ui_state.snap_enabled;
-                let state = crate::app::FootprintDocument::reloaded(path.clone(), *file)
-                    .with_global_snap_disabled(snap_disabled);
-                // A load repair makes the reloaded editor differ from disk, so
-                // it is dirty; otherwise it matches disk and the stale marker
-                // must go, or quit would not offer to save the repair (or
-                // would ask about a file that matches disk).
-                let dirty = state.is_dirty();
-                // A disk-conflict Reload keeps it modified too (#3197).
-                document_repaired = dirty;
-                self.warn_if_cascade_owed(&path);
-                self.document_state
-                    .footprint_editors
-                    .insert(path.clone(), state);
-                self.set_reloaded_dirty(&path, dirty);
-                if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
-                    editor.gui.canvas_cache.clear();
-                }
-                if commit {
-                    self.commit_restore(&path, restored_bytes);
-                }
-            }
-            Ok(RestoreJobDocument::Symbol(file)) => {
-                let mut state = crate::app::SymbolDocument::new(path.clone(), *file);
-                // Carry the counter over so a delete warning raised on the
-                // replaced editor reads stale (#1903).
-                let carried = self
-                    .document_state
-                    .symbol_editors
-                    .get(&path)
-                    .map(|old| old.draft.history_generation + 1);
-                state.draft.history_generation =
-                    carried.unwrap_or_else(|| self.document_state.next_symbol_history_base());
-                self.warn_if_cascade_owed(&path);
-                self.document_state
-                    .symbol_editors
-                    .insert(path.clone(), state);
-                // The reloaded editor is clean, so the stale dirty marker must
-                // go or quit asks about a file that matches disk.
-                self.set_reloaded_dirty(&path, false);
-                if commit {
-                    self.commit_restore(&path, restored_bytes);
-                }
-            }
-            Ok(RestoreJobDocument::BlockDiagram(read)) => {
-                // The diagram now is the restored file: clean, with a new
-                // history, and nothing for a save to put back.
-                self.install_restored_block_diagram(&path, *read);
-                if commit {
-                    self.commit_restore(&path, restored_bytes);
-                }
-            }
-            Ok(RestoreJobDocument::Library) => {
-                return (self.reload_library_tab(&kind), true, false);
-            }
-        }
-        (Task::none(), document_installed, document_repaired)
+        install_reload_outcome(self, idx, outcome, read)
     }
 
     /// Reload-after-restore for `.snxlib` tabs. The restore rewrote the
@@ -449,63 +317,6 @@ impl Signex {
         restored: Option<crate::app::state::CommitBytes>,
     ) {
         commit_restore(self, path, restored)
-    }
-
-    /// A restored footprint/symbol could not be loaded into its editor. The
-    /// editor in memory is the pre-restore one, so drop it (a save then
-    /// finds nothing to write and cannot overwrite the restored bytes), clear
-    /// the dirty marker set for the restore, and raise the error card.
-    /// `unreadable` is true for an IO error, where reopening can help.
-    fn fail_primitive_reload(&mut self, path: &std::path::Path, why: &str, unreadable: bool) {
-        fail_primitive_reload(self, path, why, unreadable)
-    }
-
-    /// Same as [`Self::fail_primitive_reload`] for a block diagram: the
-    /// diagram in memory is the pre-restore one and is what a save would
-    /// write over the restored file, so drop it and close its tab (a tab
-    /// with no diagram shows nothing). The restored file is not touched.
-    fn fail_block_diagram_reload(
-        &mut self,
-        path: &std::path::Path,
-        idx: usize,
-        why: &str,
-        unreadable: bool,
-    ) -> Task<Message> {
-        fail_block_diagram_reload(self, path, idx, why, unreadable)
-    }
-
-    /// Same as [`Self::fail_primitive_reload`] for a schematic: the engine
-    /// still holds the pre-restore sheet and is what Ctrl+S serialises, so
-    /// drop it. Saving then has no open schematic to write.
-    fn fail_schematic_reload(
-        &mut self,
-        path: &std::path::Path,
-        active_idx: usize,
-        why: &str,
-        unreadable: bool,
-    ) {
-        fail_schematic_reload(self, path, active_idx, why, unreadable)
-    }
-
-    /// Same for a PCB: the tab's cached board is the pre-restore one and
-    /// is what Ctrl+S would encode, so drop it (a save then refuses) and
-    /// stop the canvas drawing it.
-    fn fail_pcb_reload(
-        &mut self,
-        path: &std::path::Path,
-        active_idx: usize,
-        why: &str,
-        unreadable: bool,
-    ) {
-        fail_pcb_reload(self, path, active_idx, why, unreadable)
-    }
-
-    /// Records whether a document just reloaded from disk is dirty. Every
-    /// reload arm but a sheet's, which the core settles
-    /// (`replace_reloaded_sheet`), goes through here so a stale marker cannot
-    /// outlive the reload (#780).
-    fn set_reloaded_dirty(&mut self, path: &std::path::Path, dirty: bool) {
-        set_reloaded_dirty(self, path, dirty)
     }
 }
 
@@ -810,11 +621,77 @@ fn report_restore_without_tab(
     crate::diagnostics::log_warning(format!("[git] restore: {text}"));
 }
 
-fn report_restore_failure(app: &mut Signex, message: String) {
+pub(super) fn report_restore_failure(app: &mut Signex, message: String) {
     crate::diagnostics::log_warning(format!("[git] restore: {message}"));
     app.document_view.error_notice = Some(crate::app::state::ErrorNotice::restore(
         crate::app::state::untranslated(message),
     ));
+}
+
+fn install_reload_outcome(
+    app: &mut Signex,
+    idx: usize,
+    outcome: Result<RestoreJobDocument, RestoreFailure>,
+    read: FinishedRead,
+) -> (Task<Message>, bool, bool) {
+    let Some(tab) = app.document_state.tabs.get(idx) else {
+        return (Task::none(), false, false);
+    };
+    let (path, kind) = (tab.path.clone(), tab.kind.clone());
+    let document = match outcome {
+        Ok(document) => document,
+        Err(RestoreFailure::NotReloaded { why, unreadable }) => {
+            let card = restore_reload_card(&path, &why, unreadable);
+            return (drop_unread(app, idx, &path, &kind, card), false, false);
+        }
+        Err(failure) => {
+            app.report_restore_failure(failure.reason());
+            return (Task::none(), false, false);
+        }
+    };
+    // A library is no document: its tab reads it again.
+    if matches!(document, RestoreJobDocument::Library) {
+        return (app.reload_library_tab(&kind), true, false);
+    }
+    let (restored, disk) = match read.source {
+        ReadSource::Restore(bytes) => (Some(bytes), None),
+        ReadSource::Disk(hash) => (None, Some(hash)),
+    };
+    let at = ReadTarget {
+        path: &path,
+        tab: idx,
+        read_from: read.read_from,
+        disk,
+    };
+    let Ok(landed) = install_read(app, document, at) else {
+        crate::diagnostics::log_warning(format!(
+            "[reload] {} was read, but no kind of document takes it; nothing was replaced",
+            file_label(&path)
+        ));
+        return (Task::none(), false, false);
+    };
+    if let Some(bytes) = restored
+        && landed.commits
+    {
+        app.commit_restore(&path, bytes);
+    }
+    (Task::none(), landed.is_installed, landed.is_repaired)
+}
+
+/// The file of the tab at `idx`, a tab of `kind`, was restored and cannot be
+/// read: its kind drops the open document and says `card`.
+fn drop_unread(
+    app: &mut Signex,
+    idx: usize,
+    path: &std::path::Path,
+    kind: &crate::app::TabKind,
+    card: String,
+) -> Task<Message> {
+    if let Some(ReadAs::File(reader)) = restore_kind_of(kind).and_then(ReadAs::of) {
+        return reader.drop_unread(app, idx, path, card);
+    }
+    super::reload_install::drop_unread_primitive(app, path, card);
+    Task::none()
 }
 
 fn reload_library_tab(app: &mut Signex, kind: &crate::app::TabKind) -> Task<Message> {
@@ -851,66 +728,6 @@ fn commit_restore(
         .unwrap_or_else(|| path.display().to_string());
     let message = format!("Restore {label}");
     app.commit_restore_to_project_git(path, &message, restored);
-}
-
-fn fail_primitive_reload(app: &mut Signex, path: &std::path::Path, why: &str, unreadable: bool) {
-    app.warn_if_cascade_owed(path);
-    app.document_state.footprint_editors.remove(path);
-    app.document_state.symbol_editors.remove(path);
-    app.set_reloaded_dirty(path, false);
-    app.report_restore_failure(restore_reload_card(path, why, unreadable));
-}
-
-fn fail_block_diagram_reload(
-    app: &mut Signex,
-    path: &std::path::Path,
-    idx: usize,
-    why: &str,
-    unreadable: bool,
-) -> Task<Message> {
-    app.document_state.drop_block_diagram(path);
-    app.document_view.block_diagrams.remove(path);
-    app.report_restore_failure(restore_reload_card(path, why, unreadable));
-    app.close_block_diagram_tab(idx, false)
-}
-
-fn fail_schematic_reload(
-    app: &mut Signex,
-    path: &std::path::Path,
-    active_idx: usize,
-    why: &str,
-    unreadable: bool,
-) {
-    if active_idx == app.document_state.active_tab {
-        app.discard_state_of_replaced_engine();
-    }
-    app.document_state.remove_engine(path);
-    app.set_reloaded_dirty(path, false);
-    app.report_restore_failure(restore_reload_card(path, why, unreadable));
-}
-
-fn fail_pcb_reload(
-    app: &mut Signex,
-    path: &std::path::Path,
-    active_idx: usize,
-    why: &str,
-    unreadable: bool,
-) {
-    app.end_board_sketch_of(path);
-    app.document_state.drop_pcb_board(active_idx);
-    app.set_reloaded_dirty(path, false);
-    if active_idx == app.document_state.active_tab {
-        app.show_empty_document(false);
-    }
-    app.report_restore_failure(restore_reload_card(path, why, unreadable));
-}
-
-fn set_reloaded_dirty(app: &mut Signex, path: &std::path::Path, dirty: bool) {
-    if dirty {
-        app.document_state.mark_document_dirty(path);
-    } else {
-        app.document_state.mark_document_clean(path);
-    }
 }
 
 /// Error-card text for a restore whose file could not be loaded back.

@@ -63,17 +63,19 @@ fn the_filter_card_opens_under_its_button_at_1440_by_900() {
 fn the_filter_card_stays_inside_a_window_narrower_than_the_bar() {
     let window = iced::Size::new(360.0, 600.0);
     let app = app_with_filter_open(window);
-    // The bar is wider than the window, so it is kept at the window's left
-    // edge (#2854).
+    // The whole bar is wider than the window, so it is drawn fitted to the
+    // canvas, its other tools in the overflow menu (#4183).
     let m = signex_widgets::active_bar::Metrics::GRAPHITE;
     let tool = app.interaction_state.current_tool;
     assert!(
         bar_width_for(tool, &m) > window.width,
         "the window is too wide"
     );
-    assert_eq!(
-        trigger_left(&app, window),
-        dropdown_x_offset(ActiveBarMenu::Filter, &m)
+    let span = app.active_bar_span_in(None);
+    let more_alone = m.btn + 2.0 * m.padding;
+    assert!(
+        crate::active_bar::bar_width_in(tool, span, &m) <= span.width.max(more_alone),
+        "the bar passes over the docks: {span:?}"
     );
     let card = crate::active_bar::filter_card_width();
     let shown = control_bounds(&app, window);

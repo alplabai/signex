@@ -37,6 +37,11 @@ impl OpenDocumentKind for OutputJobKind {
         false
     }
 
+    /// Not when it is shown: only a person's save of it asks for the folder.
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
     /// None today: see [`Self::restored_as`].
     fn history_file<'a>(&self, _tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
         None
