@@ -53,7 +53,7 @@ const fn document(kind: RestoreKind) -> Rule {
 /// sample too.
 macro_rules! tab_rules {
     ($($pattern:pat => $sample:expr, $rule:expr;)+) => {
-        fn every_tab() -> Vec<TabKind> {
+        pub(super) fn every_tab() -> Vec<TabKind> {
             vec![$($sample),+]
         }
 

@@ -32,6 +32,7 @@ mod badge;
 mod dimension_icon;
 mod filter;
 mod groups;
+pub(in crate::app::view) mod overflow;
 
 use dimension_icon::dimension_icon;
 
@@ -67,8 +68,8 @@ impl Signex {
         pcb_active_bar_overlay(self, window_id)
     }
 
-    /// The main window's PCB Active Bar in window coordinates: centred on
-    /// the canvas between the docks, kept whole and inside the window, with
+    /// The main window's PCB Active Bar in window coordinates: fitted to the
+    /// canvas between the docks and centred on it (#4183), with
     /// its open dropdown under its button and a click-outside layer that
     /// closes it.
     pub(in crate::app::view) fn pcb_active_bar(&self) -> Element<'_, Message> {
@@ -106,8 +107,8 @@ fn pcb_active_bar(app: &Signex) -> Element<'_, Message> {
         span.bar_left(strip.bar_width),
         app.canvas_bounds().y + crate::active_bar::bar_top_margin(),
     );
-    // Translated, not centred in a `Fill` row, so a bar wider than the
-    // canvas keeps its last buttons.
+    // Translated, not centred in a `Fill` row, so a strip wider than the
+    // bar (an open dropdown of a fitted bar) does not move the bar.
     let placed =
         signex_widgets::Translate::new(super::overlays::scroll_guard(strip.element), at).boxed();
     if !strip.open {
@@ -135,9 +136,14 @@ fn pcb_bar_strip(app: &Signex) -> PcbBarStrip<'_> {
     );
     let size = app.ui_state.active_bar_size;
     let metrics = size.metrics();
+    // Fitted to the canvas, the tools that do not fit in its overflow menu
+    // (#4183).
+    let span = app.active_bar_span_in(None);
+    let (items, hidden) = overflow::fit(items, span, &metrics, tid, &app.ui_state.i18n);
     let (offsets, bar_width) = signex_widgets::active_bar::slot_offsets(&items, &metrics);
     let anchor = open.and_then(|menu| {
-        let slot = items.iter().position(|item| opens(item, menu))?;
+        let shown = overflow::anchor_menu(menu, &items, &hidden);
+        let slot = items.iter().position(|item| opens(item, shown))?;
         Some((menu, offsets[slot]))
     });
     let filter_x = items
@@ -179,16 +185,33 @@ fn pcb_bar_strip(app: &Signex) -> PcbBarStrip<'_> {
         last: &app.ui_state.pcb_bar_last_tools,
         extensions: &app.extensions,
     };
-    let entries = pcb_bar_menu_entries(menu, &app.ui_state.i18n, tokens, tid, &sources);
+    // A bar that overflows is narrower than its dropdowns: they fit the
+    // canvas instead, and the strip grows to hold them.
+    let overflows = !hidden.is_empty();
+    let entries = if let PcbBarMenu::More(_) = menu {
+        overflow::entries(app, hidden)
+    } else {
+        pcb_bar_menu_entries(menu, &app.ui_state.i18n, tokens, tid, &sources)
+    };
     // The Selection Filter's chip grid sizes itself, as on the schematic.
     let menu_metrics = size.menu_metrics();
+    let panel_max = if overflows {
+        span.window_width
+    } else {
+        bar_width
+    };
     let panel_width = (menu != PcbBarMenu::Filter).then(|| {
         menu_metrics.fitted_width(
             &entries,
-            bar_width,
+            panel_max,
             &app.document_view.panel_ctx.ui_font_name,
         )
     });
+    let strip_width = if overflows {
+        bar_width.max(panel_width.unwrap_or(panel_max))
+    } else {
+        bar_width
+    };
     let panel = iced::widget::mouse_area(signex_widgets::active_bar_dropdown::view_sized(
         entries,
         tokens,
@@ -199,14 +222,14 @@ fn pcb_bar_strip(app: &Signex) -> PcbBarStrip<'_> {
     // The panel stays inside the bar's width, so the centred bar does not
     // move while its dropdown is open.
     let panel_x = trigger_x
-        .min(bar_width - panel_width.unwrap_or(0.0))
+        .min(strip_width - panel_width.unwrap_or(0.0))
         .max(0.0);
     let bar_and_panel = column![
         bar,
         Space::new().height(size.px(crate::active_bar::BAR_DROPDOWN_GAP_PX)),
         row![Space::new().width(panel_x), panel],
     ]
-    .width(bar_width);
+    .width(strip_width);
     PcbBarStrip {
         element: bar_and_panel.boxed(),
         bar_width,
@@ -475,7 +498,7 @@ fn menu_commands(menu: PcbBarMenu) -> &'static [MenuRow] {
         PcbBarMenu::Move => MOVE_ROWS,
         PcbBarMenu::View => VIEW_ROWS,
         PcbBarMenu::Align => ALIGN_ROWS,
-        PcbBarMenu::Filter | PcbBarMenu::Group(_) => &[],
+        PcbBarMenu::Filter | PcbBarMenu::Group(_) | PcbBarMenu::More(_) => &[],
     }
 }
 
@@ -515,6 +538,8 @@ pub(in crate::app::view) fn pcb_bar_menu_entries(
             entries.extend(groups::extension_entries(extension_rows, i18n, src.ctx));
             return entries;
         }
+        // Built from the bar's hidden buttons (`overflow::entries`).
+        PcbBarMenu::More(_) => return Vec::new(),
         PcbBarMenu::Align | PcbBarMenu::Move | PcbBarMenu::View => {}
     }
     menu_commands(menu)

@@ -925,7 +925,7 @@ mod tests {
         let flat = app.command_context(None);
         for text in ["cycle_board_3d_lighting", "copy_board_3d_screenshot"] {
             assert_eq!(
-                disabled_reason(&id(text), &flat),
+                disabled_reason(app.commands.catalog(), &id(text), &flat),
                 Some(ids::COMMAND_NEEDS_BOARD_3D_VIEW),
                 "{text} on a flat board"
             );

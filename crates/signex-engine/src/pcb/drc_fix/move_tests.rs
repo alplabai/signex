@@ -219,6 +219,34 @@ fn an_inverted_strings_box_near_a_pad_moves_clear_of_it() {
     );
 }
 
+/// A stroke string is moved clear by the ink it prints (#4409): its pen
+/// strokes end at x = -0.3, over the pad's edge at -0.5, so it moves left
+/// at least 0.4 mm for the 0.2 mm rule. The old 6 mm box was already clear.
+#[test]
+fn a_stroke_strings_printed_end_near_a_pad_moves_clear_of_it() {
+    let label = json!({
+        "uuid": Uuid::from_u128(41), "text": "SIGNEX1234",
+        "position": {"x": -4.0, "y": 0.0},
+        "layer": "TopSilkscreen", "font_size": 1.0, "rotation": 0.0
+    });
+    let before = board(json!({
+        "footprints": [part(31, (0.0, 0.0), smd_pad(32))],
+        "texts": [label],
+    }));
+    let rules = rules(&before, vec![Limit::MinSilkToPad(200_000)]);
+    assert_eq!(
+        signex_drc::run(&before, &rules).count(ViolationKind::SilkToPad),
+        1
+    );
+    let run = fix_every(&before, &rules, FixRule::SilkToPad);
+    assert_clean_fix(&before, &rules, &run);
+    let moved = run.board.texts[0].position;
+    assert!(
+        moved.x < -4.39 && moved.y.abs() < 0.05,
+        "leftward: {moved:?}"
+    );
+}
+
 /// A part's own silkscreen over its pad is the footprint's to change: the
 /// finding is left.
 #[test]

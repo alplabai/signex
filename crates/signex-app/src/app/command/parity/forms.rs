@@ -206,9 +206,9 @@ pub(super) fn routes_of(commands: &AppCommands, command: &AppCommandId) -> Vec<(
         routes.push((Form::InWindow, in_window_kinds(&message).join("|")));
     }
     if operand_handlers::operand_route(commands, command).is_some() {
-        let route = if operand_handlers::names_its_document(command) {
+        let route = if operand_handlers::names_its_document(commands.catalog(), command) {
             "run_operands: named document"
-        } else if operand_handlers::picks_its_own_project(command) {
+        } else if operand_handlers::picks_its_own_project(commands.catalog(), command) {
             "run_operands: the active project unless a document is named"
         } else {
             "run_operands: active-tab gate unless a document is named"

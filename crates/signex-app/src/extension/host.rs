@@ -336,14 +336,14 @@ impl crate::app::Signex {
         &self.extensions
     }
 
-    /// The catalog row of `command`: a built-in one, else an installed
+    /// The catalog row of `command`: one of the registry, else an installed
     /// extension's. The lookup every dispatch path that must also know an
     /// extension's commands goes through.
     pub fn command_metadata(
         &self,
         command: &signex_commands::AppCommandId,
     ) -> Option<&'static CommandMetadata> {
-        crate::command::catalog::metadata_for(command).or_else(|| {
+        self.commands.row(command.as_str()).or_else(|| {
             self.extensions
                 .command(command.as_str())
                 .map(ExtensionCommand::metadata)

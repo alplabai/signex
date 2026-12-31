@@ -2,8 +2,8 @@
 //! writes ("the flush"). The flush marks the write as run, so the queue's own
 //! worker does not run it again and gets the flush's failure; the failure
 //! must reach the person, as a failed write of the worker does (#4197).
-//! Holding the quit over such a failure is a follow-up, so that probe is
-//! ignored.
+//! The quit with a window open is held over such a failure before its
+//! teardown (#4269, `profile_quit_wait_tests`); the flush itself goes on.
 //!
 //! As in `profile_write_queue_tests`, the writes name a profile no library
 //! holds, so they fail without touching a file.
@@ -151,8 +151,7 @@ fn quit_with_a_failing_write(app: &mut Signex, name: &str) -> Vec<Message> {
 
 /// The window quit (`close_main_window_now`) runs the flush before it closes
 /// the main window, so the window is still there to say what was lost. This
-/// asserts only that the person is told by then, not how (holding the quit
-/// is one way, see the next probe).
+/// asserts only that the person is told by then, not how.
 #[test]
 fn a_profile_write_failing_in_the_quit_flush_is_told_to_the_person_before_the_app_is_gone() {
     let mut app = app();
@@ -175,18 +174,5 @@ fn a_profile_write_failing_in_the_quit_flush_is_told_to_the_person_before_the_ap
     assert!(
         told,
         "the failed profile write is shown before the main window closes"
-    );
-}
-
-#[test]
-#[ignore = "probe: the quit goes on over a failed profile write; holding it (before teardown, not in the flush) is the follow-up to #4197"]
-fn a_profile_write_failing_in_the_quit_flush_holds_the_quit() {
-    let mut app = app();
-    let name = missing_profile("quit hold");
-    let messages = quit_with_a_failing_write(&mut app, &name);
-
-    assert!(
-        !messages.iter().any(is_quit_end),
-        "the quit does not go on to close the window over a profile edit it could not save"
     );
 }

@@ -104,7 +104,10 @@ measured once:
 - `builtin::matched_length_skew`: one finding per group whose spread is
   over its skew, naming the longest and shortest member, the spread and
   the skew: "length group DDR_DQ spreads 0.343 mm from DDR_DQ6 (28.743 mm)
-  to DDR_DQ0 (28.4 mm), needs at most 0.25 mm".
+  to DDR_DQ0 (28.4 mm), needs at most 0.25 mm (group skew)". A group with
+  no skew of its own is held to a written `matched_length` rule's skew
+  when the rule covers all its member nets (#4388); its finding then ends
+  "(rule ddr_skew)" and is under that rule (`user::ddr_skew`).
 - `builtin::matched_length_unrouted`: one finding per member with no
   routed length or a net the board does not have, as the tab reports it:
   "DDR_DQ7 in length group DDR_DQ is unrouted", "length group DDR_DQ
@@ -239,12 +242,17 @@ never dropped.
 
 - The maintainer's 2026-11-18 decision makes target, tolerance and
   topology the values of a High Speed rule in the Rules manager. The rule
-  language has no length kind yet (the Matched Length columns read "Not
-  checked yet", `matched_length_max_skew` too: the group's skew is checked,
-  but a written rule's value is not read), so the group holds the values
-  and names its rule; moving them into the rule waits on that kind. "Also
-  delete rule" removes a rule of that name only when the rule text already
-  writes one.
+  language has a `matched_length` kind for the skew only (#4388,
+  `matched_length_max_skew`): it holds a group that sets no skew of its
+  own, and the group's own skew wins
+  ([DRC_RULES.md](DRC_RULES.md#the-base-rules)). The target and the
+  tolerance have no rule yet (`matched_length_tolerance` reads "Not
+  checked yet"), so the group holds them and names its rule; moving them
+  into the rule waits on that. "Also delete rule" removes a rule of that
+  name only when the rule text already writes one.
+- A rule's skew is used by the design rule check only: the tab's skew
+  column and the `set_length_group` answer show the group's own skew, and
+  show none for a group a rule holds.
 - xSignals (a member through a series part) and From xSignals… are not
   built: a member that is an xSignal needs its own place in the board file,
   which waits on a format decision (#3462).

@@ -229,6 +229,27 @@ fn a_project_local_library_outside_the_project_folder_is_not_read() {
     );
 }
 
+/// #4217: a relative shared library is read from the project's folder, as
+/// the app mounts it, not from the run's working folder (`/work`), and its
+/// `..` is no refusal: only a project-local library must stay inside.
+#[test]
+fn a_relative_shared_library_is_read_from_the_project_folder() {
+    let files = with_libraries(|libraries| {
+        libraries[0]["path"] = Value::from("../shared/Conformance.snxlib");
+        libraries[0]["kind"] = Value::from("shared");
+    })
+    .with_library("/work/shared/Conformance.snxlib", conformance());
+
+    let columns = columns_of(&files);
+
+    assert_eq!(
+        files.asked_libraries(),
+        vec![Path::new("/work/shared/Conformance.snxlib").to_path_buf()]
+    );
+    assert!(columns.notes.is_empty(), "{:?}", columns.notes);
+    assert_eq!(columns.price_book.by_row.len(), 1);
+}
+
 #[test]
 fn a_project_local_library_behind_a_link_out_of_the_project_is_not_read() {
     let files = bom_lib_files()

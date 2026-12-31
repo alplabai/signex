@@ -7,11 +7,13 @@ use iced::Task;
 use signex_commands::admission::Subject;
 use signex_types::block_diagram::BLOCK_DIAGRAM_EXTENSION;
 
-use super::file_reader::{FileReader, ReadRefusal, text_of};
+use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
-use crate::app::handlers::document_files::{log_overwriting, refuse_tab_save};
+use crate::app::handlers::document_files::{
+    drop_unread_block_diagram, log_overwriting, refuse_tab_save,
+};
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -38,6 +40,11 @@ impl OpenDocumentKind for BlockDiagramKind {
 
     /// Not probed ahead today, unlike a sheet's folder.
     fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// Not when it is shown: only a person's save of it asks for the folder.
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
         false
     }
 
@@ -196,6 +203,32 @@ impl FileReader for BlockDiagramKind {
         let read = signex_types::block_diagram::parse_block_diagram(text_of(bytes)?)
             .map_err(ReadRefusal::malformed)?;
         Ok(RestoreJobDocument::BlockDiagram(Box::new(read)))
+    }
+
+    fn install(
+        &self,
+        app: &mut Signex,
+        document: RestoreJobDocument,
+        at: ReadTarget<'_>,
+    ) -> Result<LandedRead, RestoreJobDocument> {
+        match document {
+            RestoreJobDocument::BlockDiagram(read) => {
+                // Clean, with a new history, and nothing for a save to put back.
+                app.install_restored_block_diagram(at.path, *read);
+                Ok(LandedRead::CLEAN)
+            }
+            other => Err(other),
+        }
+    }
+
+    fn drop_unread(
+        &self,
+        app: &mut Signex,
+        tab: usize,
+        path: &Path,
+        card: String,
+    ) -> Task<Message> {
+        drop_unread_block_diagram(app, tab, path, card)
     }
 }
 
