@@ -71,6 +71,8 @@ use crate::app::agent::WaitingCommand;
 use crate::app::{ExportMsg, Message, Signex};
 
 pub use auto::AutoMsg;
+#[cfg(test)]
+pub(crate) use auto::ScannedJobs;
 pub(crate) use board_work::render_board;
 pub(crate) use commands::{
     add_job_output, new_output_job, open_output_job, read_output_job_command, set_job_output,

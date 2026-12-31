@@ -110,8 +110,8 @@ fn feeds(saved: &Path, kind: OutputKind) -> bool {
 #[derive(Debug, Clone)]
 pub struct ScannedJobs {
     /// The state of the documents when the read started.
-    found_at: ReadRevision,
-    jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
+    pub(crate) found_at: ReadRevision,
+    pub(crate) jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
 }
 
 /// What happened to automation, namespaced under `OutputJobMsg::Auto`.
