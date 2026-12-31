@@ -182,6 +182,7 @@ fn after_a_run_the_footer_offers_generate_again_and_close_over_the_notes() {
         notes: vec![FabNote::ZonesNotFilled { count: 1 }],
         board_notes: Vec::new(),
         stale: vec!["dcdc-old.drl".into()],
+        drc: crate::app::fab_outputs::tests_dialog::passed_drc(),
     };
     let notes = crate::app::fab_outputs::outcome_notes(&written, &i18n);
     assert_eq!(notes.last().map(|n| n.0), Some(NoteSeverity::Error));
@@ -209,6 +210,10 @@ fn after_a_run_the_footer_offers_generate_again_and_close_over_the_notes() {
         let words = words.into_string();
         assert!(has(&shown, &words), "the note {words}: {shown:?}");
     }
+    // #4259: the check that passed is said in the banner.
+    let drc = crate::app::fab_outputs::drc_text(&written, &i18n);
+    let drc = drc.expect("a job file was written").into_string();
+    assert!(has(&shown, &drc), "{drc}: {shown:?}");
     let cancel = t!(i18n, ids::FAB_OUTPUTS_CANCEL).into_string();
     assert!(!has(&shown, &cancel), "Close, not Cancel, after a run");
     let selected = t!(i18n, ids::FAB_OUTPUTS_SELECTED, "count" => 5usize).into_string();

@@ -105,6 +105,7 @@ fn top_copper(board: PcbBoard, gaps: &EdgeGaps, whole_panel: bool) -> Vec<u8> {
         designator_standard: None,
         gerber: &GerberSettings::default(),
         edge_gaps: gaps,
+        drc: &signex_types::output_job::DrcStatus::NotChecked,
     };
     let built = build_files(board, &request).expect("built");
     let file = built
@@ -281,6 +282,7 @@ fn panel_copies_keep(mut board: PcbBoard, gaps: &EdgeGaps, mm: f64) -> f64 {
         designator_standard: None,
         gerber: &GerberSettings::default(),
         edge_gaps: gaps,
+        drc: &signex_types::output_job::DrcStatus::NotChecked,
     };
     let built = build_files(board, &request).expect("built");
     // The copper the files hold: the fill of the panel with its gaps.

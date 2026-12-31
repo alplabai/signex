@@ -279,6 +279,7 @@ fn an_unchecked_board_edge_is_said_and_never_shown_clean() {
         path,
         revision,
         net_classes: Vec::new(),
+        rules: None,
     });
     let report = signex_drc::DrcReport {
         rules: signex_drc::DrcRules::new(200_000),
@@ -327,6 +328,7 @@ fn a_failed_fill_is_an_item_not_checked_and_never_shown_clean() {
         path,
         revision,
         net_classes: Vec::new(),
+        rules: None,
     });
     let report = signex_drc::DrcReport {
         rules: signex_drc::DrcRules::new(200_000),
@@ -381,6 +383,7 @@ fn an_old_mirrored_stock_land_is_a_notice_and_never_shown_clean() {
         path,
         revision,
         net_classes: Vec::new(),
+        rules: None,
     });
     let report = signex_drc::DrcReport {
         rules: signex_drc::DrcRules::new(200_000),
@@ -436,6 +439,7 @@ fn a_rule_note_not_checked_is_a_notice_and_never_shown_clean() {
         path,
         revision,
         net_classes: Vec::new(),
+        rules: None,
     });
     let mut rules = signex_drc::DrcRules::new(200_000);
     let note = set_limit_not_checked(RuleLayer::Project, "HV", "creepage_min");
@@ -495,6 +499,7 @@ fn one_skipped_rule_is_one_gap_and_one_notice() {
         path,
         revision,
         net_classes: Vec::new(),
+        rules: None,
     });
     let report = signex_drc::DrcReport {
         rules,
@@ -543,6 +548,7 @@ fn a_run_without_rule_gaps_is_still_shown_clean() {
         path,
         revision,
         net_classes: Vec::new(),
+        rules: None,
     });
     let report = signex_drc::DrcReport {
         rules: signex_drc::DrcRules::new(200_000),

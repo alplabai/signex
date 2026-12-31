@@ -55,6 +55,7 @@ fn waived_counts_every_finding_of_the_report_not_the_panel_rows() {
         path: path.clone(),
         revision,
         net_classes: Vec::new(),
+        rules: None,
     });
     let report = DrcReport {
         rules: DrcRules::new(200_000),
@@ -108,6 +109,7 @@ fn violations_leave_out_the_findings_of_a_rule_switched_off() {
         path: path.clone(),
         revision,
         net_classes: Vec::new(),
+        rules: None,
     });
     let mut off = signex_types::project::DrcRuleSet::default();
     off.severity

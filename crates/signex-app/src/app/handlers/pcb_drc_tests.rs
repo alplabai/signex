@@ -237,6 +237,7 @@ fn a_landed_report_is_kept_without_a_copy() {
         path: path.clone(),
         revision: 0,
         net_classes: Vec::new(),
+        rules: None,
     });
     let report = signex_drc::DrcReport {
         rules: signex_drc::DrcRules::new(200_000),

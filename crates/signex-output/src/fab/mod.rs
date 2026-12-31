@@ -48,7 +48,7 @@ pub(crate) mod tests;
 
 use pcb_geom::{FailedFill, PointNm};
 pub use signex_drc::{UnbuildableOpening, UnbuildablePad};
-use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
+use signex_types::output_job::{DrcStatus, GERBER_ALL_COPPER, GerberSettings, GerberZeros};
 use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::zone_keepout::KEEPOUT_FILL;
@@ -92,6 +92,10 @@ pub struct FabOptions {
     /// How the Gerber images are written (#1299): the writer's own
     /// units, format, zeros, layers and apertures by default.
     pub gerber_settings: GerberSettings,
+    /// The design rule check status the job file states (#4259): the
+    /// board's last check while the board is as it saw it, else not
+    /// checked. Generate runs no check of its own.
+    pub drc: DrcStatus,
 }
 
 /// How the ODB++ job is written.
@@ -118,6 +122,7 @@ impl FabOptions {
             odb: Some(OdbForm::Archive),
             designator_standard: None,
             gerber_settings: GerberSettings::default(),
+            drc: DrcStatus::NotChecked,
         }
     }
 
@@ -441,6 +446,7 @@ pub fn generate(
         extent: outline_extent(board),
         copper_layers: stack.count(),
         thickness_mm: board.effective_thickness_mm(),
+        drc: options.drc.clone(),
     };
     let job = job::write_job(&facts, &files);
     files.push(FabFile {

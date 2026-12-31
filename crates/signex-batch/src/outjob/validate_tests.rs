@@ -3,9 +3,29 @@
 
 use serde_json::json;
 use signex_types::check::{CheckReport, Finding, Severity};
-use signex_types::output_job::ValidateOutcome;
+use signex_types::output_job::{CheckedRules, RulesSource, ValidateOutcome};
+use signex_types::project::{DrcRuleSet, ProjectRules};
 
-use super::unsaid_lines;
+use super::{checked_rules, unsaid_lines};
+
+/// #4259: the files state the project's stored rules when it has them, else
+/// the built-in rules a run without a stored rule set applies.
+#[test]
+fn the_files_name_the_rules_the_check_applied() {
+    let mut stored = ProjectRules::default();
+    stored.drc.dsl = Some("(rule tight (constraint clearance 0.3mm))".into());
+    assert_eq!(
+        checked_rules(Some(&stored)),
+        CheckedRules::of(RulesSource::Project, &stored.drc)
+    );
+    let built_in = checked_rules(None);
+    assert_eq!(built_in.source, RulesSource::BuiltIn);
+    assert_eq!(
+        built_in,
+        CheckedRules::of(RulesSource::BuiltIn, &DrcRuleSet::default())
+    );
+    assert_ne!(checked_rules(Some(&stored)).digest, built_in.digest);
+}
 
 fn owned(texts: &[&str]) -> Vec<String> {
     texts.iter().map(|text| text.to_string()).collect()
