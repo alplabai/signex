@@ -252,7 +252,8 @@ fn a_part_s_id_is_its_own_uuid() {
 fn each_kind_of_stored_point_counts() {
     let item = LimitedPart::Item;
     let far_ring = || vec![p(0.0, 0.0), p(FAR, 0.0), p(FAR, 1.0)];
-    let cases: Vec<(&str, Box<dyn Fn(&mut PcbBoard)>, LimitedPart)> = vec![
+    type Case<'a> = (&'a str, Box<dyn Fn(&mut PcbBoard)>, LimitedPart);
+    let cases: Vec<Case> = vec![
         (
             "a footprint pad",
             Box::new(|b: &mut PcbBoard| b.footprints[0].pads[0].position = p(FAR, 0.0)),
