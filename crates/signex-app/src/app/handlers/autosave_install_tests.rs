@@ -5,11 +5,15 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_i18n::RenderTranslatable as _;
+use signex_library::{Symbol, SymbolFile};
+
 use super::autosave_lease_tests::{Case, footprint, pcb, row, schematic, symbol};
-use crate::app::Signex;
 use crate::app::sheet_repairs::tests::repaired_sheet;
 use crate::app::state::document_kinds::in_reverse_order;
+use crate::app::{Signex, SymbolDocument, TabKind};
 use crate::autosave::{DocStamp, RecoveryOffer, RestoreLoaded, RestoredDocument};
+use crate::test_adapter::boardless_tab;
 
 const STAMP: DocStamp = DocStamp { revision: 1 };
 
@@ -120,6 +124,36 @@ fn restoring_a_sheet_copy_logs_and_clears_its_repairs() {
     let sheet = app.document_state.engines[&path].document();
     assert!(sheet.unknown.load_repairs.is_empty());
     assert_restored(&app, &path, "schematic");
+}
+
+/// The kind that takes a copy goes by the file name, a sheet's here, and the
+/// copy is of the symbol editor held at that path. The sheet kind does not
+/// take it: the copy stays on offer, which keeps autosave from replacing it.
+#[test]
+fn a_copy_of_another_kind_stays_on_offer_and_holds_autosave() {
+    let mut app = Signex::new().0;
+    let path = PathBuf::from("/w/restore-install/symbol.snxsch");
+    let file = SymbolFile::from_symbol(Symbol::empty("A"));
+    let mut copy = file.clone();
+    copy.symbols.push(Symbol::empty("B"));
+    let editor = SymbolDocument::new(path.clone(), file);
+    let state = &mut app.document_state;
+    state.symbol_editors.insert(path.clone(), editor);
+    let kind = TabKind::SymbolEditor(path.clone());
+    state.tabs.push(boardless_tab("t", path.clone(), kind));
+
+    land(&mut app, &path, RestoredDocument::Symbol(Box::new(copy)));
+
+    let held = &app.document_state.symbol_editors[&path].draft.file;
+    assert_eq!(held.symbols.len(), 1, "the open document is as it was");
+    assert!(!app.holds_recoverable_edits(&path));
+    let autosave = &app.document_state.autosave;
+    let offered = autosave.current_offer().map(|offer| offer.path.as_path());
+    assert_eq!(offered, Some(path.as_path()), "on offer again");
+    assert!(!autosave.needs_write(&path, STAMP), "autosave is held");
+    let notice = app.document_view.error_notice.as_ref();
+    let detail = notice.expect("the person is told").detail.render_en_us();
+    assert!(detail.contains("holds no schematic"), "{detail}");
 }
 
 /// ADR-0006: "a test permutes the order of the kinds".
