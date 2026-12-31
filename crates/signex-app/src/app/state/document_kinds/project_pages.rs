@@ -10,8 +10,8 @@ use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT};
 use signex_types::format_version::FormatVersion;
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, RecoveryCopies, SaveAs,
-    SaveLanded, SaveStatus, SettleFor, StepHistory, WaitingSave, not_saved_by_path,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, OpenFile, RecoveryCopies,
+    SaveAs, SaveLanded, SaveStatus, SettleFor, StepHistory, WaitingSave, not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and_project};
@@ -178,6 +178,10 @@ impl OpenDocumentKind for NotebookKind {
     /// None: a notebook has no [`DocumentKey`](crate::app::document::DocumentKey),
     /// so no window's Undo steps it.
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        None
+    }
+
+    fn opens(&self) -> Option<OpenFile> {
         None
     }
 
@@ -385,6 +389,10 @@ impl OpenDocumentKind for DesignReportKind {
 
     /// None: a report is generated, not edited.
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        None
+    }
+
+    fn opens(&self) -> Option<OpenFile> {
         None
     }
 

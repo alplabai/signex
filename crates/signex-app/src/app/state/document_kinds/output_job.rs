@@ -9,8 +9,8 @@ use signex_types::format_version::FormatVersion;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, RecoveryCopies, SaveAs,
-    SaveLanded, SaveStatus, SettleFor, StepHistory, WaitingSave,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, OpenFile, RecoveryCopies,
+    SaveAs, SaveLanded, SaveStatus, SettleFor, StepHistory, WaitingSave,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::path_ops::PathOpId;
@@ -158,6 +158,10 @@ impl OpenDocumentKind for OutputJobKind {
 
     /// None: an Export Job keeps no undo steps.
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        None
+    }
+
+    fn opens(&self) -> Option<OpenFile> {
         None
     }
 

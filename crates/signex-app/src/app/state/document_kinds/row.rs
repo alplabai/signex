@@ -10,8 +10,8 @@ use signex_types::format_version::FormatVersion;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
-    OpenDocumentKind, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory,
-    WaitingSave, not_saved_automatically, not_saved_by_path, not_stepped_by_command,
+    OpenDocumentKind, OpenFile, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
+    StepHistory, WaitingSave, not_saved_automatically, not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -155,6 +155,10 @@ impl OpenDocumentKind for RowKind {
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
         Some(&RowKind)
+    }
+
+    fn opens(&self) -> Option<OpenFile> {
+        None
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {

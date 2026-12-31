@@ -10,8 +10,8 @@ use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
-    AgentSteps, DocumentStatus, GroupSteps, OpenDocumentKind, RecoveryCopies, SaveAs, SaveLanded,
-    SaveStatus, SettleFor, StepHistory, WaitingSave,
+    AgentSteps, DocumentStatus, GroupSteps, OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs,
+    SaveLanded, SaveStatus, SettleFor, StepHistory, WaitingSave,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -33,6 +33,15 @@ fn begin_waiting_save(
 ) -> anyhow::Result<Task<Message>> {
     app.begin_block_diagram_save_asked(path, asked_by, queued_before)
         .map_err(|refusal| refusal.into_save_error())
+}
+
+/// In a tab of its own (mockup row 171).
+fn open_diagram(
+    app: &mut Signex,
+    path: PathBuf,
+    _asked_by: &Subject,
+) -> anyhow::Result<Task<Message>> {
+    Ok(app.open_block_diagram_file(path))
 }
 
 impl OpenDocumentKind for BlockDiagramKind {
@@ -182,6 +191,10 @@ impl OpenDocumentKind for BlockDiagramKind {
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
         Some(&BlockDiagramKind)
+    }
+
+    fn opens(&self) -> Option<OpenFile> {
+        Some(open_diagram)
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {

@@ -10,13 +10,13 @@ use signex_types::project::SNXPRJ_VERSION;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
-    OpenDocumentKind, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory,
-    WaitingSave,
+    OpenDocumentKind, OpenFile, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
+    StepHistory, WaitingSave,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
-    overwrite_project_at, refuse_tab_save, save_sheet_and_project,
+    open_project_file, overwrite_project_at, refuse_tab_save, save_sheet_and_project,
 };
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
@@ -34,6 +34,14 @@ fn begin_waiting_save(
     _queued_before: Option<PathOpId>,
 ) -> anyhow::Result<Task<Message>> {
     app.begin_project_save_at(path, asked_by)
+}
+
+fn open_project(
+    app: &mut Signex,
+    path: PathBuf,
+    _asked_by: &Subject,
+) -> anyhow::Result<Task<Message>> {
+    open_project_file(app, path)
 }
 
 impl OpenDocumentKind for ProjectKind {
@@ -188,6 +196,10 @@ impl OpenDocumentKind for ProjectKind {
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
         Some(&ProjectKind)
+    }
+
+    fn opens(&self) -> Option<OpenFile> {
+        Some(open_project)
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {

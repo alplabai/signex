@@ -14,8 +14,8 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy, MemberPlace,
-    OpenDocumentKind, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory, SteppedMembers,
-    WaitingSave, not_saved_by_path,
+    OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory,
+    SteppedMembers, WaitingSave, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
@@ -23,7 +23,7 @@ use crate::app::command::{
 use crate::app::core::undo_groups::UndoGroupSheets;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
-    apply_board_saved_as, begin_board_save_as, drop_unread_board, install_board,
+    apply_board_saved_as, begin_board_save_as, drop_unread_board, install_board, open_pcb_file,
     overwrite_board_at, save_sheet_and_project,
 };
 use crate::app::path_ops::PathOpId;
@@ -192,6 +192,10 @@ impl OpenDocumentKind for BoardKind {
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
         Some(&BoardKind)
+    }
+
+    fn opens(&self) -> Option<OpenFile> {
+        Some(open_pcb_file)
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {

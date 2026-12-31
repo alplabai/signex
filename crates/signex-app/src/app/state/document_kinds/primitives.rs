@@ -12,15 +12,15 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, InstalledCopy, OpenDocumentKind,
-    RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory, WaitingSave,
+    OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory, WaitingSave,
     not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
-    drop_unread_primitive, install_footprint, install_symbol, overwrite_primitive_at,
-    refuse_tab_save, spawn_save_as_for_primitive,
+    drop_unread_primitive, install_footprint, install_symbol, open_primitive_file,
+    overwrite_primitive_at, refuse_tab_save, spawn_save_as_for_primitive,
 };
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
@@ -158,6 +158,10 @@ impl OpenDocumentKind for SymbolKind {
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
         Some(&SymbolKind)
+    }
+
+    fn opens(&self) -> Option<OpenFile> {
+        Some(open_primitive_file)
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
@@ -501,6 +505,10 @@ impl OpenDocumentKind for FootprintKind {
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
         Some(&FootprintKind)
+    }
+
+    fn opens(&self) -> Option<OpenFile> {
+        Some(open_primitive_file)
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {

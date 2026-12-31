@@ -14,8 +14,8 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy, MemberPlace,
-    OpenDocumentKind, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory, SteppedMembers,
-    WaitingSave,
+    OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory,
+    SteppedMembers, WaitingSave,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
@@ -24,7 +24,7 @@ use crate::app::core::undo_groups::UndoGroupSheets;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
     apply_sheet_saved_as, begin_schematic_save_checked, begin_sheet_path_save, drop_unread_sheet,
-    install_sheet, overwrite_sheet_at, save_sheet_and_project,
+    install_sheet, open_schematic_file, overwrite_sheet_at, save_sheet_and_project,
 };
 use crate::app::handlers::menu::save_as_dialog;
 use crate::app::path_ops::PathOpId;
@@ -184,6 +184,10 @@ impl OpenDocumentKind for SheetKind {
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
         Some(&SheetKind)
+    }
+
+    fn opens(&self) -> Option<OpenFile> {
+        Some(open_schematic_file)
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
