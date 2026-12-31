@@ -452,7 +452,8 @@ fn commit_diff_stats_for_path(
         .tree()
         .map_err(|e| LibraryError::Backend(format!("git parent tree: {e}")))?;
     let mut opts = git2::DiffOptions::new();
-    opts.pathspec(rel_str);
+    opts.pathspec(rel_str)
+        .map_err(|e| LibraryError::Backend(format!("git diff path: {e}")))?;
     let diff = repo
         .diff_tree_to_tree(Some(&parent_tree), Some(&tree), Some(&mut opts))
         .map_err(|e| LibraryError::Backend(format!("git diff: {e}")))?;

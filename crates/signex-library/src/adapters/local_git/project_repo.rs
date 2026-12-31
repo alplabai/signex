@@ -31,7 +31,7 @@ fn local_branches(
     let mut out = Vec::new();
     for entry in listed {
         let (branch, _) = entry.map_err(|e| backend("git branch", e))?;
-        let Ok(Some(name)) = branch.name() else {
+        let Ok(name) = branch.name() else {
             continue;
         };
         let name = name.to_owned();

@@ -45,6 +45,7 @@ pub fn commit_file_diff(
     let mut options = git2::DiffOptions::new();
     options
         .pathspec(rel_path)
+        .map_err(|e| backend("git diff path", e))?
         .disable_pathspec_match(true)
         .context_lines(CONTEXT_LINES);
     let diff = repo

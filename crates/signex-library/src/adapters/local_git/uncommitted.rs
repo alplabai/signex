@@ -211,7 +211,7 @@ impl LocalGitAdapter {
             .recurse_untracked_dirs(true)
             .include_typechange(true);
         if let Some(name) = self.file_path.file_name().and_then(|n| n.to_str()) {
-            opts.pathspec(name);
+            opts.pathspec(name)?;
         }
         for dir in [
             SYMBOLS_DIR,
@@ -220,7 +220,7 @@ impl LocalGitAdapter {
             crate::datasheet_asset::DATASHEET_ASSET_DIR,
             crate::picture_asset::PICTURE_ASSET_DIR,
         ] {
-            opts.pathspec(dir);
+            opts.pathspec(dir)?;
         }
         let diff = repo.diff_tree_to_workdir_with_index(head_tree.as_ref(), Some(&mut opts))?;
         Ok(diff
