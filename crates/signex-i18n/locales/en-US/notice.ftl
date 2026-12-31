@@ -441,3 +441,11 @@ notice-project-read-only-add-existing =
 # Remove from Project or Delete in such a project. $project is the
 # project's name; $file is the file's name.
 notice-project-read-only-remove = '{ $project }' was written by a newer { -brand-name } and is read-only in this build, so its file list cannot change: { $file } was not removed. Nothing was moved or deleted.
+# A board opened with vias whose side has its own mask expansion but no
+# tented setting (#4486): such a side was open before and reads as covered
+# now. $file is the board's path; $count is how many vias.
+notice-board-vias-covered-without-tenting =
+    { $count ->
+        [one] { $file }: 1 via has a side with its own mask expansion and no tented setting. That side now reads as covered, so the design rule check and the 3D view show no mask opening there. If it should be open, untick Top mask tented or Bottom mask tented in the via's properties.
+       *[other] { $file }: { $count } vias have a side with its own mask expansion and no tented setting. Those sides now read as covered, so the design rule check and the 3D view show no mask opening there. If they should be open, untick Top mask tented or Bottom mask tented in the vias' properties.
+    }

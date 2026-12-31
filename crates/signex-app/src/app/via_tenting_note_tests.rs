@@ -1,0 +1,95 @@
+//! #4486: opening a board whose vias have a side with its own mask
+//! expansion and no tenting cell writes one Messages line naming the board
+//! and the count; a board with none writes nothing.
+
+use std::path::Path;
+
+use signex_types::pcb::{PcbBoard, Point, Via, ViaAttributes, ViaType};
+use signex_types::pcb_route_attrs::{MaskExpansion, ViaMaskSide};
+use uuid::Uuid;
+
+use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::diagnostics::logged_count;
+
+fn via(n: u128, top: ViaMaskSide) -> Via {
+    Via {
+        uuid: Uuid::from_u128(0x4486_1000 + n),
+        position: Point::new(n as f64, 1.0),
+        diameter: 0.6,
+        drill: 0.3,
+        layers: vec!["TopCopper".into(), "BottomCopper".into()],
+        net: 0,
+        via_type: ViaType::Through,
+        locked: false,
+        layer_sizes: None,
+        removed_rings: Vec::new(),
+        attributes: ViaAttributes {
+            top,
+            ..ViaAttributes::default()
+        },
+        unknown_columns: Default::default(),
+    }
+}
+
+/// A two-layer board with `vias`, as read from a file with no tenting
+/// cells.
+fn board(vias: Vec<Via>) -> PcbBoard {
+    let mut board: PcbBoard = serde_json::from_value(serde_json::json!({
+        "uuid": Uuid::from_u128(0x4486),
+        "thickness": 1.6,
+        "layers": [
+            {"id": 0, "name": "TopCopper", "layer_type": "signal"},
+            {"id": 31, "name": "BottomCopper", "layer_type": "signal"},
+        ],
+    }))
+    .expect("a board");
+    board.vias = vias;
+    board
+}
+
+/// The Messages lines that name `path` with the note, without any
+/// direction-isolation marks around the arguments.
+fn notes_about(path: &Path) -> Vec<String> {
+    let file = path.display().to_string();
+    let marks = [0x2068, 0x2069].map(|c| char::from_u32(c).expect("a mark"));
+    (crate::diagnostics::recent_entries().into_iter())
+        .map(|e| e.message.replace(marks, ""))
+        .filter(|line| line.contains(&file) && line.contains("no tented setting"))
+        .collect()
+}
+
+#[test]
+fn a_board_with_covered_sides_of_its_own_expansion_is_noted_once_on_open() {
+    let _ = logged_count("");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    let own = ViaMaskSide {
+        expansion: MaskExpansion::Manual { mm: 0.05 },
+        tented: true,
+    };
+    let noted = dir.path().join("noted-4486.snxpcb");
+    let vias = vec![via(1, own), via(2, own), via(3, ViaMaskSide::default())];
+
+    app.open_pcb_tab(noted.clone(), "noted".into(), board(vias));
+
+    let notes = notes_about(&noted);
+    assert_eq!(notes.len(), 1, "one line on open: {notes:?}");
+    assert!(notes[0].contains("2 vias have"), "{}", notes[0]);
+}
+
+#[test]
+fn a_board_with_none_is_not_noted() {
+    let _ = logged_count("");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    let open = ViaMaskSide {
+        expansion: MaskExpansion::Manual { mm: 0.05 },
+        tented: false,
+    };
+    let plain = dir.path().join("plain-4486.snxpcb");
+    let vias = vec![via(1, ViaMaskSide::default()), via(2, open)];
+
+    app.open_pcb_tab(plain.clone(), "plain".into(), board(vias));
+
+    assert!(notes_about(&plain).is_empty());
+}

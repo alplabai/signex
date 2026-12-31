@@ -261,6 +261,7 @@ impl Signex {
 
     fn install_pcb_tab(&mut self, path: PathBuf, title: String, mut board: PcbBoard, front: bool) {
         report_unusable_zone_holes(&path, &board);
+        report_vias_covered_without_tenting(&self.ui_state.i18n, &path, &board);
         let repaired = super::sheet_repairs::take_and_log_board(&path, &mut board);
         warn_if_read_only(
             &self.ui_state.branding.product_name,
@@ -673,6 +674,27 @@ pub(crate) fn report_unusable_zone_holes(path: &std::path::Path, board: &PcbBoar
     }
 }
 
+/// One Messages line when `board`, just opened, has vias whose side has its
+/// own mask expansion and no tenting cell (#4486): such a side was open
+/// before #4469 and reads as covered since, so the user can mark it open.
+pub(crate) fn report_vias_covered_without_tenting(
+    i18n: &signex_i18n::I18n,
+    path: &std::path::Path,
+    board: &PcbBoard,
+) {
+    let count = signex_types::format::vias_covered_without_tenting_cell(board);
+    if count == 0 {
+        return;
+    }
+    let line =
+        signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_BOARD_VIAS_COVERED_WITHOUT_TENTING)
+            .arg("file", path.display().to_string())
+            .arg("count", count);
+    let notice =
+        crate::app::core::event::Notice::new(crate::app::core::event::NoticeLevel::Warning, line);
+    super::projector::log_notice(i18n, &notice);
+}
+
 /// Tell the user, once per sheet load, that the sheet's `paper_size` names no
 /// size this build knows. The token is kept as written, so a save does not
 /// rewrite it, but the page is drawn and printed as A4 landscape meanwhile.
@@ -740,6 +762,10 @@ mod load_seam_tests;
 #[cfg(test)]
 #[path = "board_first_fit_tests.rs"]
 mod board_first_fit_tests;
+
+#[cfg(test)]
+#[path = "via_tenting_note_tests.rs"]
+mod via_tenting_note_tests;
 
 #[cfg(test)]
 mod sheet_size_report_tests {
