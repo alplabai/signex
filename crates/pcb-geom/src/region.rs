@@ -162,7 +162,21 @@ pub fn union(a: &[Polygon], b: &[Polygon]) -> Vec<Polygon> {
 /// polygon whose area has the same rings (any start vertex, either
 /// winding) is returned as drawn, its vertex order kept; one with repeated
 /// or collinear corners comes back without them.
+///
+/// One polygon that already is its own copper (plain rings that do not
+/// meet, every hole right in the outer ring) is returned as drawn without
+/// the area step, which would return it as drawn too (#4267).
 pub fn normalised(polygons: Vec<Polygon>) -> Vec<Polygon> {
+    if let [one] = polygons.as_slice()
+        && crate::simple_region::is_simple_region(one)
+    {
+        return polygons;
+    }
+    normalised_by_area(polygons)
+}
+
+/// [`normalised`] by the area step alone, for every input.
+pub(crate) fn normalised_by_area(polygons: Vec<Polygon>) -> Vec<Polygon> {
     let areas: Vec<Polygon> = polygons.iter().flat_map(area_of).collect();
     let united = match polygons.as_slice() {
         [_] => areas,
