@@ -26,6 +26,7 @@ mod installs;
 mod loose_folders;
 mod opens;
 mod pages;
+mod revisions;
 mod saves;
 mod status;
 mod steps;
