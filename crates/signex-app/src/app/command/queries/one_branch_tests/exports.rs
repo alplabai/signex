@@ -21,6 +21,7 @@ use crate::keymap::AppCommandId;
 use crate::test_adapter::saves_to_disk;
 
 mod admitted;
+mod strings;
 mod window;
 
 /// The folder of the project every export here writes into.
