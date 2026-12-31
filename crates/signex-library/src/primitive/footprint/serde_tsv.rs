@@ -4,6 +4,7 @@ use super::pad_columns::{self, ExtendedColumn};
 use super::*;
 use crate::primitive::tsv_cell::{fmt_f64, parse_finite_cell};
 use signex_types::numeric::parse_finite_f64;
+use signex_types::pcb_pad_shape::pad_side_fits;
 
 // ---- Pad TSV codec --------------------------------------------------
 
@@ -177,6 +178,22 @@ pub(super) fn parse_opt_f64_cell_fp(
     }
 }
 
+/// Refuse a pad `size` (mm) with a negative side (#4433), on read and on
+/// write alike; zero is a hole with no copper ring. A non-finite side is
+/// left to the number checks.
+fn refuse_negative_size(pad: &str, size: [f64; 2]) -> Result<(), FootprintFileError> {
+    for (column, side) in [("size_x", size[0]), ("size_y", size[1])] {
+        if side.is_finite() && !pad_side_fits(side) {
+            return Err(FootprintFileError::NegativePadSize {
+                pad: pad.to_string(),
+                column,
+                value: side.to_string(),
+            });
+        }
+    }
+    Ok(())
+}
+
 fn pad_to_tsv_row(pad: &Pad, extra: &[&ExtendedColumn]) -> Result<String, FootprintFileError> {
     let num = |v: f64, column: &str| fmt_f64(v).ok_or_else(|| non_finite_pad(&pad.number, column));
     let opt = |v: Option<f64>, column: &str| match v {
@@ -184,6 +201,7 @@ fn pad_to_tsv_row(pad: &Pad, extra: &[&ExtendedColumn]) -> Result<String, Footpr
         Some(v) => num(v, column),
     };
     let shape_cell = pad_shape_to_token(&pad.shape, &pad.number)?;
+    refuse_negative_size(&pad.number, pad.size)?;
     let layers_cell = layers_to_token(&pad.layers)?;
     let drill_diameter_cell = match pad.drill.as_ref() {
         Some(d) => num(d.diameter, "drill_diameter")?,
@@ -320,14 +338,16 @@ fn pad_from_tsv_row(cells: &[&str]) -> Result<Pad, FootprintFileError> {
             slot_length: parse_opt_f64_cell_fp("drill_slot_length", cells[10])?,
         })
     };
+    let size = [
+        parse_f64_cell_fp("size_x", cells[3])?,
+        parse_f64_cell_fp("size_y", cells[4])?,
+    ];
+    refuse_negative_size(cells[0], size)?;
     Ok(Pad {
         number: cells[0].to_string(),
         kind: pad_kind_from_token(cells[1])?,
         shape: pad_shape_from_token(cells[2])?,
-        size: [
-            parse_f64_cell_fp("size_x", cells[3])?,
-            parse_f64_cell_fp("size_y", cells[4])?,
-        ],
+        size,
         position: [
             parse_f64_cell_fp("pos_x", cells[5])?,
             parse_f64_cell_fp("pos_y", cells[6])?,
@@ -382,6 +402,14 @@ pub enum FootprintFileError {
     /// save fails loudly instead of writing an empty cell or panicking.
     #[error("{field} holds a non-finite number (NaN or infinity); it cannot be saved")]
     NonFiniteField { field: String },
+    /// #4433: a pad's size is 0 or more; read or written, a negative one
+    /// is refused by pad and column.
+    #[error("pad {pad:?}: {column} is {value}, but a pad size must be 0 or more")]
+    NegativePadSize {
+        pad: String,
+        column: &'static str,
+        value: String,
+    },
     /// A `[[models]]` entry this build cannot read (#3107); `users` names
     /// the footprints that attach it.
     #[error("embedded 3D model {hash:?} of {users}: {reason}")]

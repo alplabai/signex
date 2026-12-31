@@ -23,7 +23,7 @@ mod records;
 use std::hash::{BuildHasher as _, Hasher as _, RandomState};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use signex_io::{
     CompareWith, CopyMove, CopyState, EffectScope, FinishedMoves, FolderMoves, OwedMove,
@@ -307,11 +307,12 @@ impl RecoveryStore for NativeRecoveryStore {
         &self,
         scope: &EffectScope,
         min_age: Duration,
+        now: SystemTime,
         reply: Reply<RecoveryNoted<SweptTempFiles>>,
     ) {
         self.answer(false, reply, unusable, |work| {
             scope.reaches_whole_store()?;
-            work.sweep(min_age)
+            work.sweep(min_age, now)
         });
     }
 
@@ -322,7 +323,7 @@ impl RecoveryStore for NativeRecoveryStore {
         reply: Reply<RecoveryNoted<Vec<RecordedMove>>>,
     ) {
         self.answer(false, reply, unusable, |work| {
-            moves.writable_in(scope)?;
+            let moves = moves.writable_in(scope, &mut work.notes)?;
             Ok(work.record_folder_moves(&moves, &mut self.replaced()))
         });
     }
@@ -345,7 +346,7 @@ impl RecoveryStore for NativeRecoveryStore {
         reply: Reply<RecoveryNoted<()>>,
     ) {
         self.answer(false, reply, unusable, |work| {
-            moves.writable_in(scope)?;
+            let moves = moves.writable_in(scope, &mut work.notes)?;
             work.carry_folder_moves(&moves);
             Ok(())
         });

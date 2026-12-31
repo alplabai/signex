@@ -262,7 +262,6 @@ fn a_panel_refusal_names_the_zone_of_the_board_once() {
 }
 
 #[test]
-#[ignore = "older than #4369; follow-up #4385"]
 fn rev4369_drill_only_names_unknown_copper_layers() {
     let (board, listed) = copper_on_unknown_names();
     let set = generated(&board, &only(|o| o.drill = true)).expect("written");
@@ -272,7 +271,6 @@ fn rev4369_drill_only_names_unknown_copper_layers() {
 }
 
 #[test]
-#[ignore = "older than #4369; follow-up #4385"]
 fn rev4369_footprint_on_an_unknown_layer_is_named() {
     let mut board = fixture_board();
     board.footprints[0].layer = "Bottom Copper".into();
@@ -281,4 +279,23 @@ fn rev4369_footprint_on_an_unknown_layer_is_named() {
         Err(other) => panic!("another refusal: {other:?}"),
         Ok(set) => assert!(!set.notes.is_empty(), "written on the top with no word"),
     }
+}
+
+/// #4385: a footprint on an unknown layer name is placed on the top, which
+/// may mirror its copper wrong: a set that writes copper refuses it by name,
+/// and a placement set names it in a note.
+#[test]
+fn a_footprint_on_an_unknown_layer_refuses_copper_and_is_noted_elsewhere() {
+    let mut board = fixture_board();
+    board.footprints[0].layer = "Bottom Copper".into();
+    let listed = item(
+        UnknownLayerKind::Footprint,
+        board.footprints[0].uuid,
+        "Bottom Copper",
+        true,
+    );
+    let refusal = Err(FabError::UnknownLayers(vec![listed.clone()]));
+    assert_eq!(generated(&board, &FabOptions::all("fab")), refusal);
+    let set = generated(&board, &only(|o| o.centroid = true)).expect("written");
+    assert!(set.notes.contains(&note(listed)), "{:?}", set.notes);
 }
