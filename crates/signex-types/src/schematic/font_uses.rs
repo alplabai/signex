@@ -78,6 +78,60 @@ impl FontUses {
     }
 }
 
+/// What one text asks for, unresolved: its own family, its sheet's default
+/// family and its cut. Plain data, so a worker can gather it from sheets
+/// that are not open (#4435).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TextAsk {
+    pub own: Option<String>,
+    pub document: Option<String>,
+    pub bold: bool,
+    pub italic: bool,
+}
+
+/// What every text of `sheet` asks for, each once: labels, notes, part
+/// texts, sheet symbols and the body texts its parts draw. The canvas's
+/// no-bold notice (#4435) and the export's font notes (#4410) both read it.
+pub fn text_asks(sheet: &SchematicSheet) -> std::collections::BTreeSet<TextAsk> {
+    let document = sheet.font_family.clone();
+    let mut out = std::collections::BTreeSet::new();
+    let mut add = |own: Option<&str>, style: super::TextStyle| {
+        out.insert(TextAsk {
+            own: own.map(str::to_string),
+            document: document.clone(),
+            bold: style.bold,
+            italic: style.italic,
+        });
+    };
+    for label in &sheet.labels {
+        add(label.font_family.as_deref(), label.style);
+    }
+    for note in &sheet.text_notes {
+        add(note.font_family.as_deref(), note.style);
+    }
+    for symbol in &sheet.symbols {
+        let props = (symbol.ref_text.iter())
+            .chain(symbol.val_text.iter())
+            .chain(symbol.field_texts.iter().map(|field| &field.text));
+        for prop in props {
+            add(prop.font_family.as_deref(), prop.style);
+        }
+        for (own, style) in sheet.body_text_styles(symbol) {
+            add(own, style);
+        }
+    }
+    // A sheet symbol's name, file name and entries (#4400).
+    for child in &sheet.child_sheets {
+        let fonts = [&child.name_font, &child.filename_font]
+            .into_iter()
+            .chain(child.pins.iter().map(|pin| &pin.font));
+        for font in fonts {
+            add(font.family.as_deref(), font.style);
+        }
+    }
+    out
+}
+
 fn family_key(family: &str) -> String {
     family.trim().to_lowercase()
 }

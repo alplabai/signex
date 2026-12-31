@@ -96,15 +96,10 @@ fn read_weight_range(db: &fontdb::Database, face: &fontdb::FaceInfo) -> (u16, u1
         let wght = ttf_parser::Tag::from_bytes(b"wght");
         (parsed.variation_axes().into_iter()).find(|axis| axis.tag == wght)
     });
-    let Some(axis) = axis.flatten() else {
-        return own;
-    };
-    let weight = |value: f32| value.round().clamp(1.0, 1000.0) as u16;
-    let (lightest, heaviest) = (weight(axis.min_value), weight(axis.max_value));
-    if lightest > heaviest {
-        return own;
-    }
-    (lightest, heaviest)
+    // The export reads the axis by the same rule (#4410).
+    (axis.flatten())
+        .and_then(|axis| signex_types::font::wght_axis_span(axis.min_value, axis.max_value))
+        .unwrap_or(own)
 }
 
 /// `item`'s shaping attributes, with a bold item asking for the weight

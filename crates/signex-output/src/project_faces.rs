@@ -11,16 +11,18 @@
 //! a subset of their outlines, and whose subset builds, are drawn (checked
 //! off the UI thread when the font read lands, [`check_export_face`]); a family
 //! none of whose faces can be is drawn in the bundled default and said once
-//! per export ([`ProjectFaces::undrawn`]).
+//! per export ([`ProjectFaces::undrawn`]). An export draws a face's default
+//! instance only, so a cut the canvas draws at another weight of a variable
+//! face prints in the bundled cut, said ([`UndrawnFont::VariableWeight`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use pcb_geom::{FaceBytes, FaceLookup, FaceWanted, ListedFile, ProjectFace};
-use signex_types::font::FaceStyle;
+use signex_types::font::{FaceStyle, requested_family};
 use signex_types::pcb_text_face::FaceRef;
 use signex_types::project::FontEmbedding;
-use signex_types::schematic::{FontUses, SchematicSheet};
+use signex_types::schematic::{FontUses, SchematicSheet, text_asks};
 use ttf_parser::Face;
 
 /// Most project faces one export draws in.
@@ -38,9 +40,19 @@ const ALIASES: [&str; MAX_EXPORT_FACES] = [
     "P16",
 ];
 
-/// Why a family the project gives a file for is not drawn from it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Why a family the project gives a file for is not drawn from it, or, for
+/// [`Self::NoBoldFace`], drawn from it but not bold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum UndrawnFont {
+    /// The face is variable and the canvas draws its texts of this cut at
+    /// `weight`, not at the `default` weight of the face's default instance,
+    /// the only one an export draws: those texts print in the bundled cut.
+    VariableWeight { weight: u16, default: u16 },
+    /// Bold texts are drawn from the file in its face nearest bold, of
+    /// `weight`, which is not bold (under
+    /// [`signex_types::font::BOLD_ENOUGH_WEIGHT`]): the project's files hold
+    /// no bold face. The canvas draws them so too.
+    NoBoldFace { weight: u16 },
     /// Its faces have no TrueType outlines, the only ones embedded.
     NotTrueType,
     /// Its faces do not read as fonts.
@@ -166,6 +178,21 @@ impl ProjectFaces {
     /// The alias of the face a text in `family`, `style` is drawn in, if
     /// the project gives one.
     pub(crate) fn alias_of(&self, family: &str, style: FaceStyle) -> Option<&'static str> {
+        let drawn = self.drawn_as(family, style)?.ok()?;
+        Some(drawn.0)
+    }
+
+    /// How a text in `family`, `style` is drawn: from the project face under
+    /// the alias, with what is said of it, or in a bundled face though the
+    /// project draws `family` from a file, with why. None when no face of
+    /// `family` is drawn from the project's files.
+    ///
+    /// An export draws a face's default instance only. The canvas draws a
+    /// variable face at the asked weight within its `wght` axis (the held
+    /// bold weight for bold, #4403), so a cut whose weight is not the
+    /// default one prints in the bundled cut instead, said, rather than in
+    /// another weight than on screen.
+    fn drawn_as(&self, family: &str, style: FaceStyle) -> Option<DrawnAs> {
         let held = self.0.as_ref()?;
         let wanted = FaceWanted {
             family: pcb_geom::listed_family(family),
@@ -177,7 +204,17 @@ impl ProjectFaces {
             return None;
         };
         let slot = held.drawn.iter().position(|d| d.id() == face.id())?;
-        ALIASES.get(slot).copied()
+        let alias = ALIASES.get(slot).copied()?;
+        let parsed = parse(face)?;
+        let (weight, default) = drawn_weights(&parsed, style.bold);
+        if weight != default {
+            return Some(Err(UndrawnFont::VariableWeight { weight, default }));
+        }
+        let unbold = style.bold && weight < signex_types::font::BOLD_ENOUGH_WEIGHT;
+        Some(Ok((
+            alias,
+            unbold.then_some(UndrawnFont::NoBoldFace { weight }),
+        )))
     }
 
     /// Whether `alias` names a project face rather than a bundled one.
@@ -207,14 +244,20 @@ impl ProjectFaces {
         parse(self.face(alias)?)
     }
 
-    /// Cap height per em of the face under `alias`, as the canvas sizes a
-    /// text by it ([`signex_types::font::mm_per_em`]).
+    /// Cap height per em of the face under `alias`, by the rule the canvas
+    /// sizes a text by: its stated cap height, else the top of its `H`
+    /// ([`signex_types::font::cap_height_per_em`]).
     pub(crate) fn mm_per_em(&self, alias: &str) -> Option<f32> {
         let face = self.parsed(alias)?;
-        let upm = f32::from(face.units_per_em());
-        let cap = f32::from(face.capital_height().unwrap_or(face.ascender()));
-        let ratio = cap / upm;
-        (ratio.is_finite() && ratio > 0.0).then(|| ratio.max(signex_types::font::MIN_MM_PER_EM))
+        let ratio = signex_types::font::cap_height_per_em(
+            face.units_per_em(),
+            face.capital_height(),
+            || {
+                let h = face.glyph_index('H')?;
+                face.glyph_bounding_box(h).map(|b| b.y_max)
+            },
+        )?;
+        signex_types::font::usable_mm_per_em(ratio)
     }
 
     /// Why texts in `family` are not drawn from the project's file, if they
@@ -224,23 +267,73 @@ impl ProjectFaces {
         held.undrawn.get(&pcb_geom::listed_family(family)).copied()
     }
 
-    /// The families some text of `sheets` is in that [`Self::undrawn`]
-    /// names, each once, sorted: what one export says.
+    /// What one export says of the texts of `sheets` (families trimmed,
+    /// lower case): each family some text is in that [`Self::undrawn`]
+    /// names, and each family a text of which prints otherwise than its
+    /// cut asks ([`UndrawnFont::VariableWeight`],
+    /// [`UndrawnFont::NoBoldFace`]). Each pair once, sorted.
     pub fn undrawn_in<'a>(
         &self,
         sheets: impl IntoIterator<Item = &'a SchematicSheet>,
     ) -> Vec<(String, UndrawnFont)> {
-        if self.0.as_ref().is_none_or(|held| held.undrawn.is_empty()) {
+        let Some(held) = self.0.as_ref() else {
             return Vec::new();
+        };
+        let sheets: Vec<&SchematicSheet> = sheets.into_iter().collect();
+        let mut said = BTreeSet::new();
+        if !held.undrawn.is_empty() {
+            let mut uses = FontUses::default();
+            for sheet in &sheets {
+                uses.add_sheet(sheet);
+            }
+            let undrawn = (uses.families())
+                .filter_map(|family| Some((family.to_string(), self.undrawn(family)?)));
+            said.extend(undrawn);
         }
-        let mut uses = FontUses::default();
-        for sheet in sheets {
-            uses.add_sheet(sheet);
+        if !held.drawn.is_empty() {
+            for ask in sheets.iter().flat_map(|sheet| text_asks(sheet)) {
+                let Some(family) = requested_family(ask.own.as_deref(), ask.document.as_deref())
+                else {
+                    continue;
+                };
+                let style = FaceStyle {
+                    bold: ask.bold,
+                    italic: ask.italic,
+                };
+                let why = match self.drawn_as(family, style) {
+                    Some(Err(why) | Ok((_, Some(why)))) => why,
+                    _ => continue,
+                };
+                said.insert((pcb_geom::listed_family(family), why));
+            }
         }
-        (uses.families())
-            .filter_map(|family| Some((family.to_string(), self.undrawn(family)?)))
-            .collect()
+        said.into_iter().collect()
     }
+}
+
+/// [`ProjectFaces::drawn_as`]: the alias and what is said of the text, or
+/// why it takes a bundled face.
+type DrawnAs = Result<(&'static str, Option<UndrawnFont>), UndrawnFont>;
+
+/// The weight the canvas draws a text of `bold` in `face` at, and the one
+/// an export draws: a static face draws its one weight; a variable face
+/// draws the asked weight within its `wght` axis on the canvas, as the
+/// shaper does (`signex_gfx::pipeline::held_weight`), and its default
+/// instance in an export.
+fn drawn_weights(face: &Face<'_>, bold: bool) -> (u16, u16) {
+    use signex_types::font::{BOLD_WEIGHT, REGULAR_WEIGHT, axis_weight, wght_axis_span};
+    let own = face.weight().to_number();
+    let wght = ttf_parser::Tag::from_bytes(b"wght");
+    let axis = (face.variation_axes().into_iter()).find(|axis| axis.tag == wght);
+    let Some(axis) = axis else {
+        return (own, own);
+    };
+    let Some((lightest, heaviest)) = wght_axis_span(axis.min_value, axis.max_value) else {
+        return (own, own);
+    };
+    let asked = if bold { BOLD_WEIGHT } else { REGULAR_WEIGHT };
+    let default = axis_weight(axis.def_value).clamp(lightest, heaviest);
+    (asked.clamp(lightest, heaviest), default)
 }
 
 /// The face's own bytes, read.

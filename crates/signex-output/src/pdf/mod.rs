@@ -258,9 +258,9 @@ pub struct PdfOutput {
     /// in page order; the export summary lists them.
     pub broken_timing_diagrams: Vec<crate::timing::BrokenTiming>,
     /// The families (trimmed, lower case) the exported texts are in whose
-    /// project file the export could not draw from (#4410), each once with
-    /// why; those texts print in the bundled default. The caller should say
-    /// so.
+    /// project file the export could not draw from (#4410), or drew from
+    /// otherwise than the text's cut asks, each pair once with why
+    /// ([`crate::ProjectFaces::undrawn_in`]). The caller should say so.
     pub undrawn_fonts: Vec<(String, crate::UndrawnFont)>,
 }
 

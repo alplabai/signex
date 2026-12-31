@@ -30,44 +30,24 @@ fn font_file() -> String {
     )
 }
 
-fn top() -> PathBuf {
-    PathBuf::from(DIR).join("top.snxsch")
+/// The top sheet of the project in `dir`. Each test takes its own folder:
+/// the registry of project families is process-wide, and a test's
+/// [`Registered`] forgets its folder when it ends.
+fn top_at(dir: &str) -> PathBuf {
+    PathBuf::from(dir).join("top.snxsch")
 }
 
 /// The project with a note in DejaVu Sans Mono on its top sheet, the
 /// family listed with DejaVu's file, the fonts tab having accepted it and
 /// the project's font read having kept its faces and their export checks.
 fn project() -> (Signex, Registered) {
-    let mut app = placed_app(DIR, &["top.snxsch"], &[], Vec::new());
-    let mut sheet = app.document_state.engines[&top()].document().clone();
-    sheet.text_notes.push(TextNote {
-        uuid: uuid::Uuid::from_u128(0x4410),
-        text: "HEH".to_string(),
-        position: Point::new(20.0, 20.0),
-        rotation: 0.0,
-        font_size: 1.27,
-        font_family: Some(FAMILY.to_string()),
-        style: Default::default(),
-        justify_h: HAlign::Left,
-        justify_v: VAlign::Bottom,
-        locked: false,
-        format: Default::default(),
-        rich: Default::default(),
-        fill: None,
-        border_color: None,
-        text_color: None,
-        author: None,
-    });
-    open_with(&mut app.document_state, &top(), sheet);
+    project_at(DIR)
+}
 
-    let list = json!([{
-        "family": FAMILY,
-        "files": [{"path": font_file(), "embedding": "installable"}]
-    }]);
-    let project = &mut app.document_state.projects[0];
-    project.data.restore_project_fonts_raw(Some(list));
-    let dir = project.dir().to_path_buf();
-    project_fonts::register_sourced(&dir, vec![(FAMILY.to_string(), vec![font_file()])]);
+/// [`project`] in `dir`.
+fn project_at(dir: &str) -> (Signex, Registered) {
+    let (mut app, registered) = unread_project_at(dir);
+    let dir = registered.0.clone();
     let faces = vec![(
         font_file(),
         pcb_geom::project_faces(&font_file(), Arc::new(DEJAVU.to_vec())),
@@ -86,6 +66,43 @@ fn project() -> (Signex, Registered) {
     let listing = [(font_file(), (vec![pcb_geom::listed_family(FAMILY)], read))];
     (app.document_state).keep_board_faces(&dir, &faces, listing.into_iter().collect());
     (app.document_state).keep_export_checks(&checks);
+    (app, registered)
+}
+
+/// [`project_at`] before its font read landed: the note and the font
+/// list, no faces kept yet.
+fn unread_project_at(dir: &str) -> (Signex, Registered) {
+    let mut app = placed_app(dir, &["top.snxsch"], &[], Vec::new());
+    let top = top_at(dir);
+    let mut sheet = app.document_state.engines[&top].document().clone();
+    sheet.text_notes.push(TextNote {
+        uuid: uuid::Uuid::from_u128(0x4410),
+        text: "HEH".to_string(),
+        position: Point::new(20.0, 20.0),
+        rotation: 0.0,
+        font_size: 1.27,
+        font_family: Some(FAMILY.to_string()),
+        style: Default::default(),
+        justify_h: HAlign::Left,
+        justify_v: VAlign::Bottom,
+        locked: false,
+        format: Default::default(),
+        rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
+    });
+    open_with(&mut app.document_state, &top, sheet);
+
+    let list = json!([{
+        "family": FAMILY,
+        "files": [{"path": font_file(), "embedding": "installable"}]
+    }]);
+    let project = &mut app.document_state.projects[0];
+    project.data.restore_project_fonts_raw(Some(list));
+    let dir = project.dir().to_path_buf();
+    project_fonts::register_sourced(&dir, vec![(FAMILY.to_string(), vec![font_file()])]);
     (app, Registered(dir))
 }
 
@@ -186,11 +203,146 @@ fn each_reason_says_its_own_why() {
         (UndrawnFont::BitmapOnly, "only bitmaps"),
         (UndrawnFont::TooManyFaces, "project font faces"),
         (UndrawnFont::TooMuchFontData, "MB of project font data"),
+        (
+            UndrawnFont::VariableWeight {
+                weight: 700,
+                default: 400,
+            },
+            "is a variable font, and an export draws it only at its default weight",
+        ),
+        (
+            UndrawnFont::NoBoldFace { weight: 400 },
+            "the project's font files hold no bold face",
+        ),
     ];
     let project = ProjectFamilies::from_families([FAMILY]);
     for (why, says) in reasons {
         let undrawn = [(pcb_geom::listed_family(FAMILY), why)];
         let line: Vec<String> = undrawn_fonts_warnings(&undrawn, &project).collect();
         assert!(line[0].contains(says), "{why:?}: {}", line[0]);
+    }
+}
+
+/// One planned schematic output of `kind`, named `name`, file `file`.
+fn planned(
+    name: &str,
+    kind: signex_types::output_job::OutputKind,
+    file: &str,
+) -> signex_types::output_job::PlannedOutput {
+    signex_types::output_job::PlannedOutput {
+        name: name.to_string(),
+        kind,
+        file: file.to_string(),
+        // Low, so the PNG pages draw fast; the text still covers pixels.
+        dpi: 50,
+        odb_folder: false,
+        gerber: Default::default(),
+    }
+}
+
+/// The files and warnings of each output of `plan`, run as an Export Job
+/// of the project in `dir`.
+fn run_job(
+    app: &Signex,
+    dir: &str,
+    plan: &[signex_types::output_job::PlannedOutput],
+) -> Vec<(
+    Vec<crate::app::handlers::menu::export::job_outputs::JobFile>,
+    Vec<String>,
+)> {
+    let build = app
+        .output_job_work(&top_at(dir), plan, signex_types::project::BASE_VARIANT)
+        .unwrap_or_else(|why| panic!("the job has work: {why}"));
+    (build.work.into_iter())
+        .map(|work| work.render().unwrap_or_else(|why| panic!("built: {why}")))
+        .collect()
+}
+
+/// From the review of #4481. Adapted: its own project folder (see
+/// [`top_at`]).
+#[test]
+fn an_export_jobs_pdf_draws_the_project_font_as_the_dialog_does() {
+    use signex_types::output_job::{OutputKind, PlannedOutput};
+    const JOB_DIR: &str = "/w/export_project_font_job";
+    let (app, _registered) = project_at(JOB_DIR);
+    let plan = [PlannedOutput {
+        name: "PDF".to_string(),
+        kind: OutputKind::SchematicPdf,
+        file: "top.pdf".to_string(),
+        dpi: 300,
+        odb_folder: false,
+        gerber: Default::default(),
+    }];
+    let build = app
+        .output_job_work(&top_at(JOB_DIR), &plan, signex_types::project::BASE_VARIANT)
+        .unwrap_or_else(|why| panic!("the job has work: {why}"));
+    let work = build.work.into_iter().next().expect("the PDF output");
+    let (files, warnings) = work.render().unwrap_or_else(|why| panic!("built: {why}"));
+    let pdf = latin1(&files[0].bytes);
+    assert!(
+        pdf.contains("+DejaVuSansMono") || !warnings.is_empty(),
+        "the job printed the bundled font and said nothing: {warnings:?}"
+    );
+}
+
+/// The job's PDF embeds the face itself, with nothing to say, and its PNG
+/// pages draw it too: they differ from the pages of the same job before the
+/// font read landed, which says why.
+#[test]
+fn an_export_jobs_pdf_and_png_draw_the_project_face() {
+    use signex_types::output_job::OutputKind;
+    const READ_DIR: &str = "/w/export_project_font_job_read";
+    const UNREAD_DIR: &str = "/w/export_project_font_job_unread";
+    let plan = [
+        planned("PDF", OutputKind::SchematicPdf, "top.pdf"),
+        planned("PNG", OutputKind::SchematicPng, "top.png"),
+    ];
+    let (app, _registered) = project_at(READ_DIR);
+    let read = run_job(&app, READ_DIR, &plan);
+    let (pdf, pdf_warnings) = &read[0];
+    assert!(latin1(&pdf[0].bytes).contains("+DejaVuSansMono"));
+    assert!(pdf_warnings.is_empty(), "{pdf_warnings:?}");
+    assert!(read[1].1.is_empty(), "{:?}", read[1].1);
+
+    let (app, _registered_unread) = unread_project_at(UNREAD_DIR);
+    let unread = run_job(&app, UNREAD_DIR, &plan);
+    assert!(!latin1(&unread[0].0[0].bytes).contains("DejaVuSansMono"));
+    assert_ne!(
+        unread[1].0[0].bytes, read[1].0[0].bytes,
+        "the PNG page is drawn from the project face"
+    );
+}
+
+/// An export before the project's font read landed prints the bundled
+/// default and says so in one line, from the job and from the dialog.
+#[test]
+fn an_export_before_the_font_read_says_the_fonts_are_not_read_yet() {
+    use signex_types::output_job::OutputKind;
+    const UNREAD_DIR: &str = "/w/export_project_font_unread";
+    const READ_DIR: &str = "/w/export_project_font_unread_then_read";
+    let (mut app, _registered) = unread_project_at(UNREAD_DIR);
+    let plan = [
+        planned("PDF", OutputKind::SchematicPdf, "top.pdf"),
+        planned("PNG", OutputKind::SchematicPng, "top.png"),
+    ];
+    for (_, warnings) in run_job(&app, UNREAD_DIR, &plan) {
+        let unread: Vec<&String> = (warnings.iter())
+            .filter(|line| line.contains("were not read yet"))
+            .collect();
+        assert_eq!(unread.len(), 1, "{warnings:?}");
+    }
+
+    send(&mut app, Message::PrintPreview(PrintPreviewMsg::Requested));
+    let asked = request(&app);
+    let job = super::super::pdf_netlist::pdf_job(&mut app, *asked);
+    let job = job.unwrap_or_else(|_| panic!("the export has pages"));
+    let said: Vec<String> = job.fonts.warnings(&[]).collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("bundled default font"), "{}", said[0]);
+
+    // Once the read landed, nothing is said.
+    let (app, _registered_read) = project_at(READ_DIR);
+    for (_, warnings) in run_job(&app, READ_DIR, &plan) {
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 }

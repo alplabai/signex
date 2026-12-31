@@ -603,4 +603,7 @@ define_ids! {
     PROJECT_FONTS_EXPORT_BITMAP_ONLY = "project-fonts-export-bitmap-only";
     PROJECT_FONTS_EXPORT_TOO_MANY = "project-fonts-export-too-many";
     PROJECT_FONTS_EXPORT_TOO_LARGE = "project-fonts-export-too-large";
+    PROJECT_FONTS_EXPORT_VARIABLE_WEIGHT = "project-fonts-export-variable-weight";
+    PROJECT_FONTS_EXPORT_NO_BOLD = "project-fonts-export-no-bold";
+    PROJECT_FONTS_EXPORT_NOT_READ = "project-fonts-export-not-read";
 }

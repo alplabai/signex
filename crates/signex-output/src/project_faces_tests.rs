@@ -517,3 +517,147 @@ fn a_face_without_a_postscript_name_is_named_by_its_alias() {
     assert_eq!(fallback_postscript_name("P2"), "Project-P2");
     assert_eq!(ps_name(&[]), "Project-P3");
 }
+
+/// The variable Exo 2 subset `signex-gfx` tests with: `wght` 100 to 900,
+/// default 400.
+const EXO2: &[u8] = include_bytes!("../../signex-gfx/tests/fonts/Exo2-wght-subset.ttf");
+
+/// From the review of #4481.
+#[test]
+fn a_bold_text_in_a_variable_font_is_not_printed_plain_unsaid() {
+    const EXO2: &[u8] = include_bytes!("../../signex-gfx/tests/fonts/Exo2-wght-subset.ttf");
+    let faces = accepted_for(EXO2, "Exo 2");
+    let sheet_with = |bold: bool| {
+        let mut text = note("VOLTAGE REFERENCE", "Exo 2", 30.0);
+        text.style.bold = bold;
+        sheet(vec![text])
+    };
+    let raster = |bold: bool| {
+        let page = page(&sheet_with(bold), &faces, 8.0);
+        let (w, h) = (page.width.ceil() as u32, page.height.ceil() as u32);
+        page.rasterize_rgba(w, h).expect("rasterized")
+    };
+    let said = !pdf(&sheet_with(true), &faces).undrawn_fonts.is_empty();
+    assert!(
+        said || raster(true) != raster(false),
+        "bold prints as plain and nothing says so"
+    );
+}
+
+/// From the review of #4481.
+#[test]
+fn a_face_that_states_no_cap_height_is_sized_by_its_h_as_the_canvas_does() {
+    let faces = accepted(DEJAVU);
+    let face = faces.parsed("P1").expect("the face");
+    let h = face.glyph_index('H').expect("an H");
+    let top = face.glyph_bounding_box(h).expect("its box").y_max;
+    let canvas = f32::from(top) / f32::from(face.units_per_em());
+    let export = faces.mm_per_em("P1").expect("a ratio");
+    assert!(
+        (canvas - export).abs() < 0.01,
+        "canvas {canvas}, export {export}"
+    );
+}
+
+/// DejaVu Sans Mono states no cap height: the canvas sizes it by its `H`,
+/// 0.729 of its em, and so does the export, not by its ascender (0.928).
+#[test]
+fn dejavu_sans_mono_is_sized_at_0_729_of_its_em() {
+    let faces = accepted(DEJAVU);
+    assert_eq!(faces.parsed("P1").expect("the face").capital_height(), None);
+    let export = faces.mm_per_em("P1").expect("a ratio");
+    assert!((export - 0.729).abs() < 0.001, "{export}");
+}
+
+/// Plain text in a variable face whose default instance is regular is drawn
+/// from the file, unsaid; bold text, which the canvas draws at 700, prints
+/// in the bundled bold cut and says why.
+#[test]
+fn a_variable_face_draws_only_the_cut_of_its_default_weight() {
+    let faces = accepted_for(EXO2, "Exo 2");
+    let styled = |text: &str, y: f64, bold: bool| {
+        let mut styled = note(text, "Exo 2", y);
+        styled.style.bold = bold;
+        styled
+    };
+    let plain = sheet(vec![styled("VOLTAGE", 30.0, false)]);
+    assert_eq!(
+        text_aliases(&plain, &faces),
+        [("P1", "VOLTAGE".to_string())]
+    );
+    assert!(pdf(&plain, &faces).undrawn_fonts.is_empty());
+
+    let bold = sheet(vec![styled("VOLTAGE", 30.0, true)]);
+    assert_eq!(text_aliases(&bold, &faces), [("F4", "VOLTAGE".to_string())]);
+    let why = UndrawnFont::VariableWeight {
+        weight: 700,
+        default: 400,
+    };
+    assert_eq!(
+        pdf(&bold, &faces).undrawn_fonts,
+        [("exo 2".to_string(), why)]
+    );
+}
+
+/// `bytes`, a variable font, with the default of its first axis at `value`.
+fn with_axis_default(bytes: &[u8], value: u16) -> Vec<u8> {
+    let (offset, _) = span(bytes, b"fvar");
+    let at = offset as usize;
+    let axes = usize::from(u16::from_be_bytes([bytes[at + 4], bytes[at + 5]]));
+    // An axis record: tag, then min, default and max as 16.16 numbers.
+    let default = at + axes + 8;
+    let mut out = bytes.to_vec();
+    out[default..default + 4].copy_from_slice(&(u32::from(value) << 16).to_be_bytes());
+    out
+}
+
+/// A file whose default instance is thin (Exo, Saira and Victor Mono ship
+/// such files): the canvas draws plain text in it at 400, so the export does
+/// not print it thin, and says so.
+#[test]
+fn plain_text_in_a_thin_default_variable_face_is_not_printed_thin() {
+    let thin = with_axis_default(EXO2, 100);
+    let parsed = Face::parse(&thin, 0).expect("a face");
+    let axis = parsed.variation_axes().into_iter().next().expect("an axis");
+    assert_eq!(axis.def_value, 100.0, "control: the default moved");
+    let faces = accepted_for(&thin, "Exo 2");
+    let plain = sheet(vec![note("VOLTAGE", "Exo 2", 30.0)]);
+
+    assert_eq!(
+        text_aliases(&plain, &faces),
+        [("F3", "VOLTAGE".to_string())]
+    );
+    let why = UndrawnFont::VariableWeight {
+        weight: 400,
+        default: 100,
+    };
+    assert_eq!(
+        pdf(&plain, &faces).undrawn_fonts,
+        [("exo 2".to_string(), why)]
+    );
+}
+
+/// A family the project gives only a regular file for: bold text is drawn
+/// in that face, as the canvas draws it, and the export says it is not
+/// bold.
+#[test]
+fn bold_text_in_a_family_with_only_a_regular_file_is_said() {
+    let faces = accepted(DEJAVU);
+    let mut bold = note("HEH", FAMILY, 30.0);
+    bold.style.bold = true;
+    let page = sheet(vec![bold, note("HEH", FAMILY, 40.0)]);
+
+    let aliases: Vec<&str> = (text_aliases(&page, &faces).into_iter())
+        .map(|(alias, _)| alias)
+        .collect();
+    assert_eq!(aliases, ["P1", "P1"]);
+    let said = pdf(&page, &faces).undrawn_fonts;
+    assert_eq!(
+        said,
+        [(
+            pcb_geom::listed_family(FAMILY),
+            UndrawnFont::NoBoldFace { weight: 400 }
+        )],
+        "once, for the bold text only"
+    );
+}

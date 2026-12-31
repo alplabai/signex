@@ -182,10 +182,13 @@ pub(super) fn pdf_job(
         return Err(signex_i18n::ids::NOTICE_PDF_NO_FILES.into());
     }
     super::apply_printed_variant(&mut ctx.metadata, &mut options.variant);
+    let exported = ctx.sheets.iter().map(|sheet| &sheet.schematic);
+    let fonts = super::ExportFontNotes::of(&app.document_state, &source, exported);
     Ok(super::write::PdfJob {
         ctx,
         options,
         source,
+        fonts,
     })
 }
 

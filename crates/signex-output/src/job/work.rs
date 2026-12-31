@@ -32,6 +32,9 @@ pub struct JobFile {
 pub struct JobFiles {
     pub files: Vec<JobFile>,
     pub warnings: Vec<String>,
+    /// What the pages say of the project's fonts, as
+    /// [`crate::PdfOutput::undrawn_fonts`]; the caller words it.
+    pub undrawn_fonts: Vec<(String, crate::UndrawnFont)>,
 }
 
 /// A PDF output: its file and what the writer says it could not draw. The
@@ -43,6 +46,8 @@ pub struct PdfJob {
     pub unfinished_notes: usize,
     pub blank_images: Vec<String>,
     pub broken_timing_diagrams: Vec<crate::timing::BrokenTiming>,
+    /// [`crate::PdfOutput::undrawn_fonts`].
+    pub undrawn_fonts: Vec<(String, crate::UndrawnFont)>,
 }
 
 /// A BOM output: its file, the lines to warn with, and what its checks found.
@@ -100,6 +105,7 @@ pub fn pdf_file(
         unfinished_notes: pdf.unfinished_notes,
         blank_images: pdf.blank_images,
         broken_timing_diagrams: pdf.broken_timing_diagrams,
+        undrawn_fonts: pdf.undrawn_fonts,
     })
 }
 
@@ -140,7 +146,21 @@ pub fn png_files(
             bytes: page.bytes,
         })
         .collect();
-    Ok(JobFiles { files, warnings })
+    let printed = crate::pdf::page_range::preview_page_indices(
+        &options.pdf.page_range,
+        &ctx.sheets,
+        ctx.current_sheet_index(),
+    );
+    let undrawn_fonts = (options.pdf.project_faces).undrawn_in(
+        printed
+            .iter()
+            .filter_map(|&i| ctx.sheets.get(i).map(|s| &s.schematic)),
+    );
+    Ok(JobFiles {
+        files,
+        warnings,
+        undrawn_fonts,
+    })
 }
 
 /// The BOM of `ctx` named `file`, whose extension picks CSV, HTML or XLSX
