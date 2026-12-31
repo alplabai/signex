@@ -652,8 +652,7 @@ fn ensure_sheet_open_and_active(app: &mut Signex, path: &std::path::Path) -> boo
         return true;
     }
 
-    let is_schematic = crate::app::file_extension::has_extension(path, "snxsch");
-    if !is_schematic {
+    if !crate::app::state::document_kinds::is_sheet_file(path) {
         crate::diagnostics::log_warning(format!(
             "Not a schematic sheet, cannot open: {}",
             path.display()

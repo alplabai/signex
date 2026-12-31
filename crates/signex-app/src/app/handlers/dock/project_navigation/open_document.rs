@@ -5,6 +5,7 @@ use anyhow::{Context, Result};
 use iced::Task;
 
 use crate::app::document_read::ReadJob;
+use crate::app::state::document_kinds::is_sheet_file;
 
 /// The registered library whose resolved `.snxlib` path is `key` (a library
 /// row's tree key). Never falls back to the file name: two libraries may
@@ -191,7 +192,7 @@ fn open_project_tree_document(
 
     // The file read + parse of a schematic / PCB runs on a worker; the
     // tab is installed by `handle_document_read_finished` (#859).
-    if filename.ends_with(".snxsch") {
+    if is_sheet_file(&file_path) {
         let title = Signex::document_title(&file_path);
         // If we parked an engine for this file (closed while dirty),
         // restore it instead of reparsing, so reopening shows the unsaved
