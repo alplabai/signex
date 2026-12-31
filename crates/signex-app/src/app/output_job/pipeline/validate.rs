@@ -67,7 +67,7 @@ fn validate_job(
     let drc = board.map(|board| {
         let project = app.document_state.board_project(board, None);
         let job: DrcJob = Box::new(app.drc_check_job(board, project));
-        (job, app.document_state.drc_rules_of(project))
+        (job, app.document_state.checked_drc_rules_of(project))
     });
     ChecksJob {
         erc: Some(erc),

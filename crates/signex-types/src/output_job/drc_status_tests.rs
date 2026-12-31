@@ -86,8 +86,10 @@ fn the_digest_is_twelve_hex_digits_and_follows_the_rules() {
         DrcRuleSet::default().sha256_hex().starts_with(&plain),
         "the hash check_drc gives"
     );
-    let mut written = DrcRuleSet::default();
-    written.dsl = Some("rule gap { clearance 0.2mm }".to_string());
+    let written = DrcRuleSet {
+        dsl: Some("rule gap { clearance 0.2mm }".to_string()),
+        ..DrcRuleSet::default()
+    };
     assert_ne!(plain, rules_digest(&written));
 }
 

@@ -227,7 +227,7 @@ pub(crate) fn last_drc_status(app: &Signex, path: &Path) -> DrcStatus {
     );
     DrcStatus::Checked(CheckedDrc {
         counts: DrcCounts::of(&report),
-        rules: docs.drc_rules_of(project),
+        rules: docs.checked_drc_rules_of(project),
     })
 }
 
