@@ -411,6 +411,9 @@ fn header<'a>(i18n: &I18n, group: &LengthGroupRow) -> GroupHeader<'a> {
         vec![t!(i18n, ids::LENGTH_MATCHING_MEMBERS, "count" => group.members.len()).into()];
     captions.extend(band.map(Label::from));
     captions.push(spread_caption(i18n, group).into());
+    if let Some(rule) = &group.skew_rule {
+        captions.push(t!(i18n, ids::LENGTH_MATCHING_SKEW_FROM_RULE, "rule" => rule.clone()).into());
+    }
     captions.push(t!(i18n, topology_message(group.topology)).into());
     captions.push(t!(i18n, ids::LENGTH_MATCHING_RULE, "rule" => group.rule.clone()).into());
     GroupHeader {
@@ -420,11 +423,12 @@ fn header<'a>(i18n: &I18n, group: &LengthGroupRow) -> GroupHeader<'a> {
     }
 }
 
-/// A panel group's spread (#4381 review): against its skew when it has
-/// one, as the tab's pill reads it, else its current spread.
+/// A panel group's spread (#4381 review): against the skew it is held to,
+/// its own or a rule's (#4454), as the tab's pill reads it, else its
+/// current spread.
 fn spread_caption(i18n: &I18n, group: &LengthGroupRow) -> signex_i18n::Localized {
     let format = LengthFormat::new(i18n, Unit::Mm);
-    match (&group.spread, group.skew_mm, group.spread_mm) {
+    match (&group.spread, group.applied_skew_mm, group.spread_mm) {
         (Some(spread), _, _) => t!(
             i18n, ids::LENGTH_MATCHING_SKEW,
             "spread" => format.number_rounded(spread.spread_mm, 3),
