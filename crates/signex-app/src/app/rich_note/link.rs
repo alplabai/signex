@@ -212,12 +212,18 @@ fn open_link(
     launched.map_err(|error| LinkFailure::Launch(error.to_string()))
 }
 
+/// The refusal of a link with no sheet to read it on.
+fn no_sheet_in_view() -> Translatable {
+    crate::app::notebook_project::because("no sheet is in view")
+}
+
 impl Signex {
     /// Ctrl+click on the sheet: the link of a rich note under `(x, y)` mm,
     /// opened. `None` when no link is there, so the click selects as usual.
     /// A link a Fixed box clips is not drawn, so it does not take the click.
     pub(crate) fn rich_note_link_at(&mut self, x: f64, y: f64) -> Option<Task<Message>> {
-        let engine = self.document_state.active_engine()?;
+        let sheet = self.sheet_in_view()?;
+        let engine = self.document_state.engines.get(sheet)?;
         let renders = &self.ui_state.rich_notes.renders;
         let target = engine.document().text_notes.iter().find_map(|note| {
             let drawing = renders.drawing_of(note)?;
@@ -233,19 +239,23 @@ impl Signex {
         Some(self.open_note_link(&target))
     }
 
-    /// The folder a note's file links are read in: the project's of the
-    /// sheet in view, else the sheet's own.
-    pub(super) fn link_folder(&self) -> Option<PathBuf> {
-        let sheet = self.document_state.active_path.as_deref()?;
+    /// The folder the file links of a note on `sheet` are read in: the
+    /// project's of the sheet, else the sheet's own.
+    pub(super) fn link_folder(&self, sheet: &Path) -> Option<PathBuf> {
         match self.document_state.document_project(sheet) {
             Some(project) => project.path.parent().map(Path::to_path_buf),
             None => sheet.parent().map(Path::to_path_buf),
         }
     }
 
-    /// Open `target` in a task; a refusal goes to Messages.
+    /// Open `target`, a link of a note on the sheet in view, in a task; a
+    /// refusal goes to Messages.
     pub(crate) fn open_note_link(&mut self, target: &str) -> Task<Message> {
-        match self.launch_note_link(target) {
+        let launched = self
+            .sheet_in_view()
+            .ok_or_else(no_sheet_in_view)
+            .and_then(|sheet| self.launch_note_link(sheet, target));
+        match launched {
             Ok(task) => task,
             Err(why) => {
                 crate::diagnostics::log_warning(why.render(&*self.ui_state.i18n));
@@ -254,11 +264,14 @@ impl Signex {
         }
     }
 
-    /// The task that opens `target`, or why it may not be opened.
-    pub(crate) fn launch_note_link(&self, target: &str) -> Result<Task<Message>, Translatable> {
-        let folder = self
-            .link_folder()
-            .ok_or_else(|| crate::app::notebook_project::because("no sheet is in view"))?;
+    /// The task that opens `target`, a link of a note on `sheet`, or why it
+    /// may not be opened.
+    pub(crate) fn launch_note_link(
+        &self,
+        sheet: &Path,
+        target: &str,
+    ) -> Result<Task<Message>, Translatable> {
+        let folder = self.link_folder(sheet).ok_or_else(no_sheet_in_view)?;
         let link = resolve_link(target, &folder).map_err(|refusal| refusal.reason(target))?;
         let opener = self.ui_state.io.opener;
         let shown = target.to_string();

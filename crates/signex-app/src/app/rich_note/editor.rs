@@ -4,6 +4,7 @@
 //! wrap the selection from the toolbar, Apply as one undo step or Cancel.
 //! The note's links are `link.rs`'s.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,12 +30,7 @@ pub(crate) fn editor_id() -> iced::widget::Id {
 impl Signex {
     /// The rich note `note` on the sheet in view.
     fn rich_note_in_view(&self, note: uuid::Uuid) -> Option<&TextNote> {
-        let engine = self.document_state.active_engine()?;
-        engine
-            .document()
-            .text_notes
-            .iter()
-            .find(|n| n.uuid == note && n.format == TextNoteFormat::Typst)
+        rich_note_on(self, self.sheet_in_view()?, note)
     }
 
     /// Open the editor on `note`, the cursor at byte `at` of its source. An
@@ -48,11 +44,15 @@ impl Signex {
         if let Some(reason) = self.refuse_if_active_read_only() {
             return Err(reason.to_string());
         }
-        let Some(found) = self.rich_note_in_view(note) else {
+        let found = self
+            .sheet_in_view()
+            .and_then(|sheet| Some((sheet, rich_note_on(self, sheet, note)?)));
+        let Some((sheet, found)) = found else {
             return Err(format!("no rich text note {note} on the sheet in view"));
         };
+        let sheet = sheet.to_path_buf();
         let text = found.text.clone();
-        let lock = self.document_state.active_engine().and_then(|engine| {
+        let lock = self.document_state.engines.get(&sheet).and_then(|engine| {
             engine.lock_refusal(&signex_engine::Command::UpdateText {
                 target: signex_engine::TextTarget::TextNote(note),
                 value: text.clone(),
@@ -70,8 +70,7 @@ impl Signex {
         if let Some(plain) = self.interaction_state.editing_text.take() {
             self.commit_text_edit(plain);
         }
-        let sheet = self.document_state.active_path.clone();
-        let editor = RichNoteEditor::open(sheet, note, &text, at);
+        let editor = RichNoteEditor::open(Some(sheet), note, &text, at);
         self.ui_state.rich_notes.editor = Some(editor);
         let compile = self.compile_editor_text();
         let focus = iced::widget::operation::focus(editor_id());
@@ -105,8 +104,8 @@ impl Signex {
         let Some((note, at)) = self.ui_state.rich_notes.open_at else {
             return Task::none();
         };
-        let shown = self.document_state.active_engine().and_then(|engine| {
-            let found = engine
+        let shown = self.sheet_in_view().and_then(|sheet| {
+            let found = (self.document_state.engines.get(sheet)?)
                 .document()
                 .text_notes
                 .iter()
@@ -245,7 +244,7 @@ impl Signex {
         let Some(editor) = self.ui_state.rich_notes.editor.clone() else {
             return Err(PlacedRefusal::new("no rich text note is being edited"));
         };
-        if self.document_state.active_path != editor.sheet {
+        if self.sheet_in_view() != editor.sheet.as_deref() {
             return Err(PlacedRefusal::new(
                 "the note's sheet is not the one in view; open it to apply the edit",
             ));
@@ -264,6 +263,16 @@ impl Signex {
         answer["applied"] = json!(editor.is_edited());
         Ok(answer)
     }
+}
+
+/// The rich note `note` on the open sheet at `sheet`.
+fn rich_note_on<'a>(app: &'a Signex, sheet: &Path, note: uuid::Uuid) -> Option<&'a TextNote> {
+    let engine = app.document_state.engines.get(sheet)?;
+    engine
+        .document()
+        .text_notes
+        .iter()
+        .find(|n| n.uuid == note && n.format == TextNoteFormat::Typst)
 }
 
 /// Whether the open editor's typed text, as it stands, compiled to its end

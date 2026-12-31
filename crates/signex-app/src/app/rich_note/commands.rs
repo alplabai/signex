@@ -45,12 +45,22 @@ fn refused(reason: impl Into<String>) -> Ran {
     refusal(because(reason))
 }
 
-/// The rich note `id` names on the sheet in view, its uuid and its source.
-fn rich_note(app: &Signex, args: &CommandArgs) -> Result<(uuid::Uuid, String), String> {
+/// A rich note a command names, with the sheet it was found on.
+struct FoundNote {
+    sheet: PathBuf,
+    note: uuid::Uuid,
+    source: String,
+}
+
+/// The rich note `id` names on the sheet in view.
+fn rich_note(app: &Signex, args: &CommandArgs) -> Result<FoundNote, String> {
     let id = text(args, "id").ok_or("operand `id` is missing")?;
     let uuid = uuid::Uuid::parse_str(id.trim())
         .map_err(|_| format!("`id` must be an object id (a uuid), got `{id}`"))?;
-    let engine = (app.document_state.active_engine()).ok_or("no schematic is in view")?;
+    let (sheet, engine) = app
+        .sheet_in_view()
+        .and_then(|sheet| Some((sheet, app.document_state.engines.get(sheet)?)))
+        .ok_or("no schematic is in view")?;
     let note = engine
         .document()
         .text_notes
@@ -62,7 +72,11 @@ fn rich_note(app: &Signex, args: &CommandArgs) -> Result<(uuid::Uuid, String), S
             "the note {uuid} is plain text; set its format to `typst` first"
         ));
     }
-    Ok((uuid, note.text.clone()))
+    Ok(FoundNote {
+        sheet: sheet.to_path_buf(),
+        note: uuid,
+        source: note.text.clone(),
+    })
 }
 
 /// A 1-based line or column operand.
@@ -115,7 +129,7 @@ fn editor_answer(app: &Signex, note: uuid::Uuid) -> Value {
 
 /// `edit_rich_note id=.. [line=..] [column=..]`.
 pub(crate) fn edit_rich_note(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let (note, source) = match rich_note(app, args) {
+    let FoundNote { note, source, .. } = match rich_note(app, args) {
         Ok(found) => found,
         Err(why) => return refused(why),
     };
@@ -131,8 +145,8 @@ pub(crate) fn edit_rich_note(app: &mut Signex, args: &CommandArgs) -> Ran {
 
 /// `cancel_rich_note_edit id=..`: the typing is dropped; nothing is written.
 pub(crate) fn cancel_rich_note_edit(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let (note, _) = match rich_note(app, args) {
-        Ok(found) => found,
+    let note = match rich_note(app, args) {
+        Ok(found) => found.note,
         Err(why) => return refused(why),
     };
     let rich = &mut app.ui_state.rich_notes;
@@ -146,8 +160,8 @@ pub(crate) fn cancel_rich_note_edit(app: &mut Signex, args: &CommandArgs) -> Ran
 
 /// `wrap_rich_note_selection id=.. style=bold|italic|heading|list|math|link|table`.
 pub(crate) fn wrap_rich_note_selection(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let (note, _) = match rich_note(app, args) {
-        Ok(found) => found,
+    let note = match rich_note(app, args) {
+        Ok(found) => found.note,
         Err(why) => return refused(why),
     };
     let word = text(args, "style").unwrap_or_default().trim();
@@ -176,7 +190,11 @@ pub(crate) fn wrap_rich_note_selection(app: &mut Signex, args: &CommandArgs) -> 
 /// `open_rich_note_link id=.. target=..`: a link the note's source makes,
 /// answered once its launch ran, or refused with why it did not open.
 pub(crate) fn open_rich_note_link(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let (note, source) = match rich_note(app, args) {
+    let FoundNote {
+        sheet,
+        note,
+        source,
+    } = match rich_note(app, args) {
         Ok(found) => found,
         Err(why) => return refused(why),
     };
@@ -186,7 +204,7 @@ pub(crate) fn open_rich_note_link(app: &mut Signex, args: &CommandArgs) -> Ran {
     }
     // The same folder Ctrl+click reads links in: the project's (#3248).
     let resolved = app
-        .link_folder()
+        .link_folder(&sheet)
         .map(|folder| resolve_link(&target, &folder));
     let kind = match resolved {
         Some(Ok(LinkTarget::Web(_))) => "web",
@@ -194,15 +212,12 @@ pub(crate) fn open_rich_note_link(app: &mut Signex, args: &CommandArgs) -> Ran {
         Some(Err(why)) => return refusal(why.reason(&target)),
         None => return refused("no sheet is in view"),
     };
-    let Some(sheet) = app.document_state.active_path.clone() else {
-        return refused("no sheet is in view");
-    };
     let command = match AppCommandId::new("open_rich_note_link") {
         Ok(command) => command,
         Err(why) => return refused(why.to_string()),
     };
     let answer = json!({ "id": note.to_string(), "target": target, "opens": kind });
-    match app.launch_note_link(&target) {
+    match app.launch_note_link(&sheet, &target) {
         Ok(task) => {
             // The disk checks and the launch run in the task: answered once
             // it ran (#3275).
@@ -296,14 +311,11 @@ fn compile_answer(note: uuid::Uuid, key: NoteKey, outcome: &NoteOutcome, cached:
 /// `compile_rich_note id=..`: from the cache at once, else compiled in a
 /// task and answered when it lands.
 pub(crate) fn compile_rich_note(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let (note, _) = match rich_note(app, args) {
+    let FoundNote { sheet, note, .. } = match rich_note(app, args) {
         Ok(found) => found,
         Err(why) => return refused(why),
     };
-    let (Some(sheet), Some(engine)) = (
-        app.document_state.active_path.clone(),
-        app.document_state.active_engine(),
-    ) else {
+    let Some(engine) = app.document_state.engines.get(&sheet) else {
         return refused("no schematic is in view");
     };
     let Some(found) = engine.document().text_notes.iter().find(|n| n.uuid == note) else {
