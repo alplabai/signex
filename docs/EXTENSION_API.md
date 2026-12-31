@@ -2139,8 +2139,64 @@ impl Extension for Sample {
   `signex-cli` installs no extension, so it refuses an `ext.` id as an
   unknown command.
 
+### Catalog queries {#catalog-queries}
+
+A query answers a headless caller with data and changes nothing. An extension
+adds one with a catalog row, a word on what it takes, and a handler:
+
+```rust
+static GREET: CommandMetadata = CommandMetadata {
+    id: "ext.sample.greet",
+    category: "query",
+    flags: CommandFlags::RUNS_HEADLESS,
+    operands: &[Operand { name: "name", kind: OperandKind::Text, required: true }],
+    ..CommandMetadata::DEFAULT
+};
+
+points.commands.add_query(&GREET, QueryInput::RowOperands, |args| {
+    match args.operand("name") {
+        Some(OperandValue::Text(name)) => Ok(serde_json::json!({ "hello": name })),
+        _ => Err(Translatable::new(NOBODY_NAMED)),
+    }
+})?;
+```
+
+- **The input is declared.** `QueryInput::RowOperands` says that the query
+  takes the operands its row lists, `QueryInput::Empty` that it takes none.
+  Install refuses a query that says `RowOperands` over a row with no operands
+  (`QueryInputUndeclared`), so "takes nothing" is never read out of a row
+  whose operands were forgotten, and one that says `Empty` over a row that
+  lists some (`QueryInputNotEmpty`). `describe` makes the JSON Schema of the
+  input from the row; an extension writes none.
+- **The handler** gets the operands, already read by their kind and with the
+  required ones there, and returns the answer or a `Translatable` reason. It
+  names no iced type and no GUI state, and no `update` runs.
+- **What else `add_query` refuses**: `QueryNotHeadless`, a row that does not
+  run headless; `QueryNeedsNetwork`, a row that reaches the network;
+  `QueryNotARead`, a row that writes a document or the person's config, or
+  needs another right than reading. The rules of an id are those of a
+  command, and commands and queries share one set of ids.
+- **Where it runs.** A headless run answers it. A window refuses it, as every
+  query, and the agent socket refuses it with every other `ext.` id. The
+  palette, the shortcuts and the keymap do not list it.
+
+### The set is fixed when the app starts {#installed-set}
+
+`ExtensionHost::install` puts the rows and handlers of every extension in the
+application's registry, after the built-in ones, and the first
+`Signex::with_extensions` or `install_extensions` gives that registry to the
+app. From then on the set does not change: a later call installs nothing,
+leaves the registry, the panels and the messages as they are, and writes one
+warning in the Messages panel that names the extensions that came late.
+
 ### Behaviour changes
 
+- An extension command's Command Log row reads "<extension>: <label>", where
+  it had only the id, and one whose category is `view` or `select` is hidden
+  until Show view commands is on, as a built-in one is. The row keeps the id
+  (`docs/COMMAND_LOG.md`).
+- A second `with_extensions` or `install_extensions` on one app used to
+  replace the installed set. It now changes nothing and warns.
 - `AppCommandId` now accepts `ext.<name>.<command>` ids. Where an id is read
   from a file (a keymap profile's TOML, a saved layout or any other saved
   data that holds a command id), such an id used to be refused when the file
@@ -2154,7 +2210,7 @@ impl Extension for Sample {
 extension written against the public API only, as a binary built on
 `signex-app` would write it; `crates/signex-app/tests/example_extension.rs`
 drives it and runs under `cargo test --workspace`. It adds one dock panel,
-one Tools menu row, one catalog command, an Active Bar row in the Text
+one Tools menu row, one catalog command, one catalog query, an Active Bar row in the Text
 group, a Start-screen section and a preference it saves with
 `PreferenceValues::save`, and its tests drive each one through
 `Signex::update`.
@@ -2173,7 +2229,9 @@ is `ext.example.` and one snake_case segment: the panel key
 **2. The command's row and message.** The command is a `static`
 `CommandMetadata` with no operands, `mutates_doc = false` and
 `CommandFlags::RUNS_HEADLESS`, so it runs from a window and headless alike.
-Its handler returns the past-tense payload `HelloSaid`.
+Its handler returns the past-tense payload `HelloSaid`. The query
+`ext.example.greet` takes the operand `name`, and its handler answers with
+data.
 
 **3. The panel.** `Notes` implements `ExtensionView`: `view` draws one
 button whose press is `ExtensionMsg::for_view(owner, NOTES, NotesPressed)`,
@@ -2186,12 +2244,13 @@ help of its one preference, each under `ext-example-`. The ids are `const`
 directly.
 
 **5. Registering.** `Extension::register` adds the message file, then the
-panel, the command, the menu row and the preference:
+panel, the command, the query, the menu row and the preference:
 
 ```rust
 points.messages.add("en-US", MESSAGES)?;
 points.panels.add(NOTES, TITLE, PanelPosition::Right, notes)?;
 points.commands.add(&SAY_HELLO_ROW, |_args| Ok(HelloSaid))?;
+points.commands.add_query(&GREET_ROW, QueryInput::RowOperands, greet)?;
 points.menu_rows.add_menu_row(MenuRoot::Tools, LABEL, SAY_HELLO)?;
 points.preferences.add(GREETING, GREETING_LABEL, Some(GREETING_HELP), json!("hello"))?;
 ```
@@ -2239,7 +2298,8 @@ host to `Signex::new()` through `with_extensions`; a binary passes the same
 - *Run it headless.* In a child process with its own config root override
   (the override is process-wide), `Signex::boot_headless`, then
   `with_extensions`, then both `dispatch_command_headless` and
-  `run_command_request(RequestSurface::Headless, request)` answer `Ran`.
+  `run_command_request(RequestSurface::Headless, request)` answer `Ran`. The
+  same request path answers the query with its data.
 
 ## Card-style actions
 
@@ -2456,6 +2516,14 @@ Additions since version 1; none raises `API_VERSION`.
 - `signex_widgets::data_table`: a read-only data table with text, link and
   pill cells, content or fixed column widths, and a header that stays in
   place over scrolling rows (#4128, see "Data table").
+- Catalog queries (#2326, see "Catalog queries"): `CatalogCommands::{add_query,
+  query, queries}`, `ExtensionQuery`, `QueryInput`, and `CommandArgs`,
+  `OperandValue`, `Operand` and `OperandKind` re-exported from
+  `signex_app::extension`; the refusals `RegisterError::{QueryInputUndeclared,
+  QueryInputNotEmpty, QueryNotHeadless, QueryNeedsNetwork, QueryNotARead}` and
+  `InstallError::DuplicateCommand`. Both error types are `#[non_exhaustive]`.
+- An app's set of extensions is fixed by the first `with_extensions` or
+  `install_extensions` (#2326, see "The set is fixed when the app starts").
 
 ### Version 1
 
