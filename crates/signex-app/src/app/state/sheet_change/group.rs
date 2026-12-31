@@ -40,18 +40,18 @@ struct GroupSheets {
 
 impl DocumentState {
     /// Undo (`undo`) or redo `group` across every live sheet it holds.
-    /// `undocked` is the sheets an undocked window shows: with the tabs, what
-    /// holds a parked sheet open, so an undo never drops its engine.
+    /// `in_view` is the sheet the step starts from, which the caller names:
+    /// its change comes back apart, for the canvas that shows it. `undocked`
+    /// is the sheets an undocked window shows: with the tabs, what holds a
+    /// parked sheet open, so an undo never drops its engine.
     pub(crate) fn step_undo_group(
         &mut self,
+        in_view: &Path,
         group: UndoGroupId,
         undo: bool,
         undocked: &HashSet<PathBuf>,
     ) -> GroupStep {
         let mut step = GroupStep::default();
-        let Some(active_path) = self.active_path.clone() else {
-            return step;
-        };
         let recorded = self.undo_groups.get(&group).cloned().unwrap_or_default();
         if !undo && !recorded.dropped.is_empty() {
             // All or nothing: redoing the other sheets would leave one part
@@ -59,7 +59,7 @@ impl DocumentState {
             step.members.push(warning_notice(recorded.redo_dropped()));
             return step;
         }
-        let sheets = self.sort_group_sheets(group, undo, &recorded, &active_path);
+        let sheets = self.sort_group_sheets(group, undo, &recorded, in_view);
         if !sheets.blocked.is_empty() {
             step.members
                 .push(warning_notice(recorded.blocked(undo, &sheets.blocked)));
@@ -77,7 +77,8 @@ impl DocumentState {
             self.pass_dead_class_picks(path, undo);
         }
         step.ran = true;
-        let moved = self.step_group_members(group, undo, &recorded, sheets.members, undocked);
+        let moved =
+            self.step_group_members(in_view, group, undo, &recorded, sheets.members, undocked);
         let (moved_any, active_patch, events) = moved;
         step.members.extend(events);
         // A member sheet other than the active one changed too.
@@ -85,8 +86,7 @@ impl DocumentState {
         let settled = match active_patch {
             Some(patch) => {
                 debug_assert_ne!(patch, DocumentPatch::NONE, "#2645: a step with no patch");
-                let path = Some(active_path.as_path());
-                self.settle(path, patch, ChangeCause::Step, &mut step.active)
+                self.settle(Some(in_view), patch, ChangeCause::Step, &mut step.active)
             }
             None => Settlement::Unchanged,
         };
@@ -94,7 +94,8 @@ impl DocumentState {
         if moved_any && settled != Settlement::Shown {
             // The history moved all the same: an empty patch on the active
             // canvas only asks for the library drift check.
-            let (path, patch, cause) = (active_path, DocumentPatch::NONE, ChangeCause::Step);
+            let (path, patch) = (in_view.to_path_buf(), DocumentPatch::NONE);
+            let cause = ChangeCause::Step;
             step.active
                 .push(DocumentChanged { path, patch, cause }.into());
         }
@@ -108,11 +109,11 @@ impl DocumentState {
         group: UndoGroupId,
         undo: bool,
         recorded: &UndoGroupSheets,
-        active_path: &Path,
+        in_view: &Path,
     ) -> GroupSheets {
         let mut paths = recorded.live.clone();
-        if !paths.iter().any(|path| path == active_path) {
-            paths.push(active_path.to_path_buf());
+        if !paths.iter().any(|path| path == in_view) {
+            paths.push(in_view.to_path_buf());
         }
         paths.sort();
         let mut sheets = GroupSheets::default();
@@ -166,6 +167,7 @@ impl DocumentState {
     /// which it took back to disk.
     fn step_group_members(
         &mut self,
+        in_view: &Path,
         group: UndoGroupId,
         undo: bool,
         recorded: &UndoGroupSheets,
@@ -201,7 +203,7 @@ impl DocumentState {
                 }
             };
             moved = true;
-            if self.active_path.as_deref() == Some(path.as_path()) {
+            if path == in_view {
                 active_patch = Some(patch);
             } else if undo && self.is_back_at_disk(path, recorded, undocked) {
                 // A clean tabless engine would own the path and shadow the

@@ -173,6 +173,7 @@ pub(crate) mod sch_tables;
 // #3666: the Layout page of the ERC dialog, the Modules panel, keepouts.
 pub mod schematic_layout;
 pub(crate) mod sheet_frame_notes;
+mod sheet_in_view;
 pub(crate) mod sheet_numbering;
 pub(crate) mod sheet_repairs;
 pub(crate) mod sheet_swap;
