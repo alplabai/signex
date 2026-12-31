@@ -395,6 +395,14 @@ impl BoardEngine {
         changed
     }
 
+    /// The board moved to another path (#4485): take `revision`, when it is
+    /// above the current one, so nothing worked out for either path before
+    /// the move reads as current. Not an edit: no history step, and the
+    /// content revision stays, so a save taken before still lands clean.
+    pub fn raise_revision_to(&mut self, revision: u64) {
+        self.revision = self.revision.max(revision);
+    }
+
     /// Drop the labels of steps the history no longer holds (evicted by the
     /// cap, or cut with the redo branch).
     fn prune_labels(&mut self) {
