@@ -434,6 +434,10 @@ mod drc_coverage_tests;
 mod edit_check_reuse_tests;
 
 #[cfg(test)]
+#[path = "drc_bench_tests.rs"]
+mod drc_bench_tests;
+
+#[cfg(test)]
 #[path = "route_drc_golden.rs"]
 mod drc_golden_tests;
 
