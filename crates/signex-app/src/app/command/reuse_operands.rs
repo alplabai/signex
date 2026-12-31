@@ -49,13 +49,8 @@ pub(super) fn snippet_file(
 /// placed.
 pub(super) fn place_snippet(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_on_document(app, args, |app| {
-        let (_, answer) = place_from_payload(app, |app| {
-            let sheet = app
-                .document_state
-                .edit_path()
-                .map(Path::to_path_buf)
-                .ok_or("no schematic is open")?;
-            let (scope, name, file) = snippet_file(app, args, &sheet)?;
+        let (_, answer) = place_from_payload(app, |app, sheet| {
+            let (scope, name, file) = snippet_file(app, args, sheet)?;
             let docs = &app.document_state;
             let file = (docs.prefetched_snippet_file(&file).cloned())
                 .unwrap_or_else(|| app.reuse_file(ReuseKind::Snippet, &file));
@@ -72,7 +67,8 @@ pub(super) fn place_snippet(app: &mut Signex, args: &CommandArgs) -> Ran {
                 "placed": block.copied.payload.item_count(),
                 "skipped_sheet_symbols": block.skipped_sheet_symbols,
             });
-            Ok((app.fragment_commands(&block.copied, at)?, answer))
+            let commands = app.fragment_commands(&block.copied, sheet, at)?;
+            Ok((commands, answer))
         })?;
         Ok(CommandOutcome::Answered(answer))
     })

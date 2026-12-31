@@ -243,6 +243,29 @@ fn place_component_makes_the_document_a_pick_and_click_makes() {
     );
 }
 
+/// The sheet in view has a `U1` where the part goes: the designator, the
+/// place and the answer are those of the named sheet.
+#[test]
+fn a_part_on_a_named_sheet_is_numbered_and_answered_from_that_sheet() {
+    let lib = library();
+    let at = grid(8.0, 16.0);
+    let mut app = app(&lib);
+    let front = std::env::temp_dir().join("snx-2199c-front");
+    let front = front.join("front.snxsch");
+    add_sheet_with(&mut app, &front, SchematicSheet::default());
+    let in_view = answered(place(&mut app, &lib, at, &[]));
+    assert_eq!(in_view["designator"], "U1");
+
+    let document = format!("document={}", sheet_path().display());
+    let answer = answered(place(&mut app, &lib, at, &[&document]));
+
+    assert_eq!(answer["designator"], "U1", "not counted with the other");
+    assert_eq!(answer["at"], json!([at.x, at.y]));
+    let named = app.document_state.engines[&sheet_path()].document();
+    assert_eq!(named.symbols.len(), 1);
+    assert_eq!(symbols(&app).len(), 1, "the sheet in view");
+}
+
 #[test]
 fn the_answer_lists_the_placed_units_pin_tips() {
     let lib = library();
