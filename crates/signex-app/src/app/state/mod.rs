@@ -108,6 +108,7 @@ mod project_task;
 pub(crate) mod queries;
 mod quit_wait_unsaved;
 mod rail_checks;
+pub(crate) mod reads;
 mod recovery_landing;
 mod reference_policy;
 mod revisions;

@@ -77,7 +77,6 @@ library_set_part
 library_set_row
 library_set_state
 list_annotations
-list_diff_pairs
 list_image_assets
 list_snippets
 list_templates

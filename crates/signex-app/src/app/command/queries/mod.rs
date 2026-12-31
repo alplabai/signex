@@ -16,7 +16,7 @@
 //! `project_checklist` (#1291, with the last run of the checklist's checks),
 //! `list_snippets` and `list_templates` (#1283, `app::design_reuse`),
 //! `query_net_ties` (#1277), the BOM's `bom_lines` (#1988), the project's
-//! differential pairs `list_diff_pairs` (#2952, `app::diff_pair_classes`),
+//! differential pairs `list_diff_pairs` (#2952, `app::state::reads`),
 //! `query_footprint_assignments` (#2937, `footprint_assign_operands`),
 //! `check_board_against_schematic` (#2462, `app::compare_board`),
 //! `board_status` (#2460), `query_rail_budget` (#2943), the BOM and part
@@ -34,7 +34,8 @@
 //! no document), window, selection or panel is looked at, and
 //! none is changed. What it cannot answer yet it refuses with the reason; it
 //! never guesses. An id is a query when the registry the app holds
-//! (`Signex::commands`) routes it as one: to the core (`app::state::queries`)
+//! (`Signex::commands`) routes it as one: to the core (`app::state::queries`,
+//! or `app::state::reads` for one that may need files, which `reading` runs)
 //! or, for one that has not moved, to its row in `shell_queries`.
 //!
 //! Which ids the commands print, and where each kind stores one, is in
@@ -65,6 +66,10 @@ pub(in crate::app::command) use crate::app::state::queries::pins::pin_id;
 mod power_tree;
 mod rail_budget;
 mod read;
+mod reading;
+pub use reading::ReadingLanded;
+pub(crate) use reading::ReadingRun;
+mod reading_files;
 mod render_raster;
 mod render_view;
 mod shell_queries;
@@ -151,6 +156,7 @@ fn run_query(
             let args = with_typed_ids(command, args);
             run_core_query(app, command, query, &args)
         }
+        QueryRoute::Reads(query) => reading::start_reading(app, command, args, query),
         QueryRoute::Shell(query) => (query.answer)(app, command, args),
     })
 }
@@ -273,6 +279,8 @@ pub(crate) mod power_tree_tests;
 mod query_ids_tests;
 #[cfg(test)]
 mod rail_budget_tests;
+#[cfg(test)]
+mod reading_tests;
 #[cfg(test)]
 mod render_view_board_tests;
 #[cfg(test)]

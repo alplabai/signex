@@ -561,6 +561,7 @@ fn agent_during_checkout(message: &AgentMsg) -> DuringCheckout {
         | AgentMsg::AnnotationsListed(_)
         | AgentMsg::NotebookRead(_)
         | AgentMsg::QueryAnswered(_)
+        | AgentMsg::ReadingLanded(_)
         | AgentMsg::SaveSettled(_)
         | AgentMsg::CopperChecked(_)
         | AgentMsg::ConnectionOpened { .. }

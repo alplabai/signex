@@ -42,6 +42,9 @@ pub(crate) enum UnreadReason {
     NewerFormat,
     /// The text is not a sheet this build reads.
     NotASheet,
+    /// The symbols of the sheet are neither in the open project nor in the
+    /// project file the sheet names.
+    SymbolBodiesMissing,
 }
 
 impl UnreadReason {
@@ -56,11 +59,12 @@ impl UnreadReason {
             Self::ReadFailed => "read_failed",
             Self::NewerFormat => "newer_format",
             Self::NotASheet => "not_a_sheet",
+            Self::SymbolBodiesMissing => "symbol_bodies_missing",
         }
     }
 
     /// The reason for a sheet the reader gave `cause` for.
-    fn of_cause(cause: Option<UnreadableCause>) -> Self {
+    pub(crate) fn of_cause(cause: Option<UnreadableCause>) -> Self {
         match cause {
             Some(UnreadableCause::NotARegularFile) => Self::NotAFile,
             Some(UnreadableCause::TooLarge) => Self::TooLarge,

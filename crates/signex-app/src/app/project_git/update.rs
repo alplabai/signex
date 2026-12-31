@@ -108,7 +108,10 @@ fn dispatch_project_git_message(app: &mut Signex, msg: ProjectGitMsg) -> Task<Me
             Task::none()
         }
         M::SaveAndSwitchPressed => app.save_then_switch(),
-        M::ReopenRefsResolved { done, result } => app.finish_project_reopen(done, result),
+        M::ReopenRefsResolved { done, result } => {
+            let reopened = app.finish_project_reopen(done, result);
+            Task::batch([reopened, app.reads_after_wait()])
+        }
         M::AuthorEdited { project_id, text } => {
             if app.document_state.project_by_id(project_id).is_some() {
                 let repo = app.ui_state.project_git.repo_mut(project_id);

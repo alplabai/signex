@@ -51,6 +51,7 @@ use crate::app::state::command_registry::{
 };
 use crate::app::state::commands::CORE_COMMANDS;
 use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS};
+use crate::app::state::reads::READING_QUERIES;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -519,6 +520,7 @@ pub(crate) fn built_in_commands() -> Result<AppCommands, DuplicateCommand> {
         .shell(SHELL_COMMANDS.iter().copied())
         .core(CORE_COMMANDS.iter().copied())
         .queries(CORE_QUERIES.iter().copied())
+        .reading_queries(READING_QUERIES.iter().copied())
         .reports(CORE_REPORTS.iter().copied())
         .shell_queries(SHELL_QUERIES.iter().copied())
         .handlers(HANDLERS.iter().copied())

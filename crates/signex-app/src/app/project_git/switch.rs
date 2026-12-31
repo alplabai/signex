@@ -289,7 +289,7 @@ impl Signex {
         };
         let (project_files, held) = self.switch_job_paths(&root);
         let projects = self.projects_by_file_under(&root);
-        self.document_state.branch_switch = Some(root.clone());
+        self.document_state.begin_branch_switch(root.clone());
         let (BranchTarget::Local(branch) | BranchTarget::Remote(branch)) = &target;
         self.begin_checkout(branch.clone());
         self.document_view.history.ui.switch_block = None;
@@ -714,7 +714,7 @@ fn finish_branch_switch(
             Task::batch([ended, app.land_branch_switch(done)])
         }
     };
-    Task::batch([reported, held])
+    Task::batch([reported, held, app.reads_after_wait()])
 }
 
 fn report_switch_refusal(
@@ -769,6 +769,9 @@ fn report_switch_refusal(
 
 fn land_branch_switch(app: &mut Signex, done: SwitchDone) -> Task<Message> {
     app.mark_projects_behind_switch(&done);
+    // Now, not when they are read again: until a changed project reopened,
+    // they can be edited, and an edited one is not read again.
+    (app.document_state).note_documents_behind_switch(&done.root, &done.changed);
     // The files moved under every read started before the switch: a held
     // result checked against the epoch is stale and reads again (#4079).
     if !done.changed.is_empty() {
