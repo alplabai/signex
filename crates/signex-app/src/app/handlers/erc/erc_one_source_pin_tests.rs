@@ -920,7 +920,8 @@ fn a_failed_run_dropped_after_a_project_switch_keeps_its_error_in_messages() {
     bring_another_project_into_view(&mut rig, elsewhere.path());
     // The run's own error, unique so that no other test's line matches it.
     let why = format!("ERC worker failed: probe {}", Uuid::now_v7());
-    let mark = crate::diagnostics::newest_entry_id();
+    // The run's result is applied in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     for message in collect_messages(run) {
         let message = match message {
@@ -935,7 +936,7 @@ fn a_failed_run_dropped_after_a_project_switch_keeps_its_error_in_messages() {
 
     assert!(!rig.app.document_state.erc.running);
     assert_nothing_landed(&rig);
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     let lines: Vec<(DiagnosticLevel, &str)> = (said.iter())
         .filter(|e| e.message.contains(why.as_str()))
         .map(|e| (e.level, e.message.as_str()))

@@ -710,7 +710,8 @@ fn a_waived_part_finding_names_its_sheet_and_part_and_show_selects_it() {
     use crate::panels::{MessagesPanelMsg, PanelMsg};
     use signex_types::schematic::{Point, SelectedItem, SelectedKind};
 
-    let _ = crate::diagnostics::init_logging();
+    // The waiver's line is logged in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let dir = std::env::temp_dir().join(format!("signex-erc-vwaiver-part-{}", Uuid::now_v7()));
     std::fs::create_dir_all(&dir).expect("tempdir");
     let mut app = app_workspace(&dir.to_string_lossy(), &["top.snxsch"]);
@@ -758,8 +759,7 @@ fn a_waived_part_finding_names_its_sheet_and_part_and_show_selects_it() {
     app.handle_waiver_identity_resolved(Some("A. Designer".into()));
     send(&mut app, ErcWaiverMsg::Confirmed);
 
-    let rows: Vec<_> = crate::diagnostics::recent_entries()
-        .into_iter()
+    let rows: Vec<_> = (caught.lines().into_iter())
         .filter(|e| e.message.contains(&reason))
         .collect();
     assert_eq!(rows.len(), 1, "one waived line: {rows:?}");
