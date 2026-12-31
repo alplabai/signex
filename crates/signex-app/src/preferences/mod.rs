@@ -67,6 +67,8 @@ pub use pages_view::{PagesViewMsg, PagesViewState};
 pub use pcb_defaults::PcbDefaultsMsg;
 use pcb_defaults::content_pcb_defaults;
 use profiles::content_profiles;
+#[cfg(test)]
+pub(crate) use profiles::page_texts as profiles_page_texts;
 pub use profiles::{ProfileAction, ProfilePageMsg, ProfilesMsg};
 pub use profiles::{ProfileEditorTab, ProfileNameAction, RuleListFilter};
 pub use schematic_display::BodyFillMsg;

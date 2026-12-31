@@ -71,6 +71,11 @@ define_ids! {
     PREFERENCES_PROFILES_MISSING_APPLY_AGAIN = "preferences-profiles-missing-apply-again";
     PREFERENCES_PROFILES_MISSING_DROP = "preferences-profiles-missing-drop";
     PREFERENCES_PROFILES_MISSING_DROPPED_LOG = "preferences-profiles-missing-dropped-log";
+    PREFERENCES_PROFILES_MISSING_OVERTAKEN = "preferences-profiles-missing-overtaken";
+    PREFERENCES_PROFILES_MISSING_APPLY_AGAIN_CONFIRM =
+        "preferences-profiles-missing-apply-again-confirm";
+    PREFERENCES_PROFILES_MISSING_BUSY = "preferences-profiles-missing-busy";
+    PREFERENCES_PROFILES_MISSING_GONE = "preferences-profiles-missing-gone";
     PREFERENCES_PASTE_DESIGNATORS_KEEP_IF_FREE = "preferences-paste-designators-keep-if-free";
     PREFERENCES_PASTE_DESIGNATORS_KEEP = "preferences-paste-designators-keep";
     PREFERENCES_PASTE_DESIGNATORS_RESET = "preferences-paste-designators-reset";

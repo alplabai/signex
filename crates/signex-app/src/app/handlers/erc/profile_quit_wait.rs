@@ -27,7 +27,7 @@ use crate::app::state::{
     Collected, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot, WriteEnded,
 };
 use crate::app::{ErcMsg, Message, Signex};
-use crate::rule_profiles::USER_DEFAULT_PROFILE_NAME;
+use crate::rule_profiles::{RuleEdit, USER_DEFAULT_PROFILE_NAME};
 
 /// How long a quit waits for the queued profile writes. Each is one small
 /// file written in place, and none waits on a lock of its own, so a run
@@ -58,6 +58,11 @@ pub(crate) fn wait_before_quit_within(app: &mut Signex, limit: Duration) -> Opti
     let dir = crate::rule_profiles::profiles_dir()?;
     // A write run again has a new place in the order, so it is waited for.
     let retried = retry_failed(app);
+    // The changes a profile's file lacks live only in memory: each is asked
+    // about, unless it was just queued again (#4220).
+    let queued = app.document_state.queued_profile_writes();
+    let missing = app.document_state.missing_profile_changes();
+    (app.ui_state.quit_profile_writes.get_or_insert_default()).list_missing(missing, &queued);
     let mut writes = app.pending_profile_writes();
     let state = writes_of(app);
     writes.retain(|write| {
@@ -170,15 +175,17 @@ pub(crate) fn stop_asking(app: &mut Signex) {
 /// Discard All: the listed writes are given up on, and this quit does not
 /// wait for them again. A write made behind the prompt is still waited for.
 pub(crate) fn discard(app: &mut Signex) {
-    let state = writes_of(app);
-    for (write, _) in std::mem::take(&mut state.rows) {
+    let rows = std::mem::take(&mut writes_of(app).rows);
+    for (write, _) in rows {
         let line = Translatable::new(ids::DIALOG_QUIT_PROFILE_WRITE_DISCARDED_LOG)
             .arg("profile", log_name(&write).to_string())
             .render_en_us();
         crate::diagnostics::log_info(line);
-        state.discarded.push(write.seq);
+        // A missing change given up here leaves the page's list too (#4220).
+        app.document_state.drop_missing_profile_change(write.seq);
+        writes_of(app).discarded.push(write.seq);
     }
-    state.asking = false;
+    writes_of(app).asking = false;
 }
 
 /// Log the failure of `write`, met at quit, unless a runner logged it
@@ -218,14 +225,31 @@ fn writes_of(app: &mut Signex) -> &mut QuitProfileWrites {
 /// Queue again each write an earlier quit could not save, returning the
 /// workers it starts. The machine's rules are written once, as they are now.
 /// A library-profile edit is the same change again, so it runs again only
-/// while no newer write of its profile was made: else it would put the older
-/// value back over the newer one, and it stays listed instead.
+/// while no newer change of the same rule or cell was saved or is queued
+/// (#4220): else it would put the older value back over the newer one, and
+/// it stays listed instead. A reset nothing came after runs again, as the
+/// person confirmed it when they made it.
 fn retry_failed(app: &mut Signex) -> Vec<Task<Message>> {
+    let queued = app.document_state.queued_profile_writes().into_iter();
+    let pending: Vec<(String, u64, RuleEdit)> = queued
+        .filter_map(|write| match write.write {
+            QueuedWrite::ProfileEdit { edit, .. } => Some((write.key, write.seq, edit)),
+            QueuedWrite::UserDefault(_) => None,
+        })
+        .collect();
     let docs = &app.document_state;
+    let queued_after = |key: &str, seq: u64, edit: RuleEdit| {
+        (pending.iter()).any(|(k, s, e)| k == key && *s > seq && e.same_target(edit))
+    };
     let state = app.ui_state.quit_profile_writes.get_or_insert_default();
     let failed = state.take_failed(|write| match write.write {
         QueuedWrite::UserDefault(_) => true,
-        QueuedWrite::ProfileEdit { .. } => docs.may_run_profile_write_again(&write.key, write.seq),
+        QueuedWrite::ProfileEdit { edit, .. } => {
+            match docs.missing_profile_changes().get(write.seq) {
+                Some(change) => !change.overtaken && !queued_after(&write.key, write.seq, edit),
+                None => docs.may_run_profile_write_again(&write.key, write.seq),
+            }
+        }
     });
     let mut tasks = Vec::new();
     let mut machine_rules = false;

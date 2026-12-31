@@ -96,6 +96,9 @@ pub struct ProfileManager {
     pub status: Option<(bool, String)>,
     /// Reset to the shipped rules waiting for confirmation, by profile name.
     pub confirm_reset: Option<String>,
+    /// Apply again of a missing change a newer saved change came after,
+    /// waiting for confirmation, by the change's place in the order (#4220).
+    pub confirm_apply_again: Option<u64>,
     /// A create / duplicate / rename / delete is running. Edits wait: they
     /// would be applied to a file that is about to move.
     pub busy: bool,

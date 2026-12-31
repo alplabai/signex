@@ -110,6 +110,7 @@ fn handle_profiles_message(app: &mut Signex, msg: ProfilesMsg) -> Task<Message> 
             manager.selected = Some(name);
             manager.confirm_delete = None;
             manager.confirm_reset = None;
+            manager.confirm_apply_again = None;
             manager.name_prompt = None;
             manager.open_rule = None;
             Task::none()
@@ -209,6 +210,11 @@ fn handle_profiles_message(app: &mut Signex, msg: ProfilesMsg) -> Task<Message> 
             })
         }
         ProfilesMsg::MissingChangeApplyAgainRequested(seq) => app.apply_missing_change_again(seq),
+        ProfilesMsg::MissingChangeApplyAgainConfirmed => app.confirm_missing_change_again(),
+        ProfilesMsg::MissingChangeApplyAgainCancelled => {
+            app.ui_state.profile_manager.confirm_apply_again = None;
+            Task::none()
+        }
         ProfilesMsg::MissingChangeDropRequested(seq) => app.drop_missing_change(seq),
         ProfilesMsg::ActionFinished(result) => app.profile_action_finished(&result),
         // The same setter as `toggle_live_erc`, so the two always agree.

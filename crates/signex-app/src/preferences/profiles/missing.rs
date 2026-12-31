@@ -1,42 +1,58 @@
 //! The changes the selected library profile's file lacks (#4220): each failed
 //! edit in words, oldest first, with Apply again and Drop. The page shows the
-//! profile as not saved while any is listed.
+//! profile as not saved while any is listed. A change a newer saved change
+//! came after says so, and Apply again on it asks first.
 
 use iced::widget::{Column, row};
 use iced::{Alignment, Element, Length, Widget};
 use signex_erc::pin_matrix::PinAxis;
-use signex_i18n::{I18n, Localized, ids, t};
+use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, text};
+use signex_widgets::text;
 
-use super::super::{PrefMsg, text_warning};
+use super::super::{PrefMsg, text_muted, text_warning};
 use super::{ProfilesMsg, pane};
 use crate::app::core::checks::missing_profile_changes::{MissingChange, MissingChanges};
+use crate::kit::inline_confirm::{InlineConfirm, inline_confirm};
 use crate::rule_profiles::RuleEdit;
-use crate::styles::TextScale;
+use crate::styles::{DialogIcon, TextScale};
+
+/// What the list shows: the changes, the one whose Apply again waits for a
+/// confirm, and the live text size.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct MissingList<'a> {
+    pub missing: &'a MissingChanges,
+    pub confirming: Option<u64>,
+    pub scale: TextScale,
+}
 
 /// The heading and one row per missing change of the profile `key`.
 pub(super) fn view<'a>(
-    missing: &MissingChanges,
+    list: MissingList<'_>,
     key: &str,
-    scale: TextScale,
     tokens: &'a ThemeTokens,
     i18n: &'a I18n,
 ) -> Element<'a, PrefMsg> {
-    let heading = text(t!(i18n, ids::PREFERENCES_PROFILES_MISSING_HEADING))
-        .size(scale.type_scale.caption)
-        .style(text_warning);
+    let heading = crate::kit::callout::callout(
+        tokens,
+        DialogIcon::Warn,
+        t!(i18n, ids::PREFERENCES_PROFILES_MISSING_HEADING),
+    );
     let mut rows: Column<Element<'a, PrefMsg>> = Column::new()
-        .spacing(scale.spacing.xs)
+        .spacing(list.scale.spacing.xs)
         .width(Length::Fill)
-        .push(heading.boxed());
-    for change in missing.of(key) {
-        rows = rows.push(change_row(change, scale, tokens, i18n));
+        .push(heading);
+    for change in list.missing.of(key) {
+        rows = rows.push(change_row(change, list.scale, tokens, i18n));
+        if list.confirming == Some(change.seq) {
+            rows = rows.push(confirm(tokens, i18n));
+        }
     }
     rows.boxed()
 }
 
-/// One missing change in words, and its two buttons.
+/// One missing change in words, a note when a newer change was saved after
+/// it, and its two buttons.
 fn change_row<'a>(
     change: &MissingChange,
     scale: TextScale,
@@ -45,26 +61,55 @@ fn change_row<'a>(
 ) -> Element<'a, PrefMsg> {
     let (ts, sp) = (scale.type_scale, scale.spacing);
     let seq = change.seq;
-    let apply_again =
-        button(text(t!(i18n, ids::PREFERENCES_PROFILES_MISSING_APPLY_AGAIN)).size(ts.caption))
-            .padding([sp.xs, sp.s])
-            .on_press(pane(ProfilesMsg::MissingChangeApplyAgainRequested(seq)))
-            .style(crate::styles::outline_button(tokens));
-    let drop = button(text(t!(i18n, ids::PREFERENCES_PROFILES_MISSING_DROP)).size(ts.caption))
-        .padding([sp.xs, sp.s])
-        .on_press(pane(ProfilesMsg::MissingChangeDropRequested(seq)))
-        .style(crate::styles::outline_button(tokens));
-    row![
+    let small = |label: MessageId, msg: ProfilesMsg| {
+        crate::kit::button::small_labelled(
+            t!(i18n, label).into(),
+            crate::kit::button::small(tokens),
+            Some(pane(msg)),
+        )
+    };
+    let mut words: Column<Element<'a, PrefMsg>> = Column::new().width(Length::Fill).push(
         text(change_line(i18n, change.edit))
             .size(ts.caption)
             .style(text_warning)
-            .width(Length::Fill),
-        apply_again,
-        drop,
+            .boxed(),
+    );
+    if change.overtaken {
+        words = words.push(
+            text(t!(i18n, ids::PREFERENCES_PROFILES_MISSING_OVERTAKEN))
+                .size(ts.caption)
+                .style(text_muted)
+                .boxed(),
+        );
+    }
+    row![
+        words,
+        small(
+            ids::PREFERENCES_PROFILES_MISSING_APPLY_AGAIN,
+            ProfilesMsg::MissingChangeApplyAgainRequested(seq),
+        ),
+        small(
+            ids::PREFERENCES_PROFILES_MISSING_DROP,
+            ProfilesMsg::MissingChangeDropRequested(seq),
+        ),
     ]
     .spacing(sp.xs)
     .align_y(Alignment::Center)
     .boxed()
+}
+
+/// The question before a change goes back over a newer saved one.
+fn confirm<'a>(tokens: &'a ThemeTokens, i18n: &'a I18n) -> Element<'a, PrefMsg> {
+    inline_confirm(
+        InlineConfirm {
+            question: t!(i18n, ids::PREFERENCES_PROFILES_MISSING_APPLY_AGAIN_CONFIRM).into(),
+            confirm: t!(i18n, ids::PREFERENCES_PROFILES_MISSING_APPLY_AGAIN).into(),
+            on_cancel: pane(ProfilesMsg::MissingChangeApplyAgainCancelled),
+            on_confirm: pane(ProfilesMsg::MissingChangeApplyAgainConfirmed),
+        },
+        tokens,
+        i18n,
+    )
 }
 
 /// The change `edit` in words, as not saved.

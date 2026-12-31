@@ -9,13 +9,20 @@ use signex_i18n::{RenderTranslatable, Translatable, ids};
 
 use super::super::super::state::rule_profile_ui::QueuedWrite;
 use super::super::super::*;
-use crate::rule_profiles::ProfileKind;
+use crate::app::core::checks::missing_profile_changes::MissingChange;
+use crate::app::rule_profile_ui::ProfileManager;
+use crate::rule_profiles::{ProfileKind, RuleEdit};
 
 impl Signex {
     /// Apply again the missing change `seq`: the same edit, queued for its
     /// profile's file as a new write. It stays listed until that write lands.
     pub(super) fn apply_missing_change_again(&mut self, seq: u64) -> Task<Message> {
         apply_missing_change_again(self, seq)
+    }
+
+    /// The person confirmed Apply again over a newer saved change.
+    pub(super) fn confirm_missing_change_again(&mut self) -> Task<Message> {
+        confirm_missing_change_again(self)
     }
 
     /// Drop the missing change `seq`: nothing is written, and the page reads
@@ -35,6 +42,9 @@ fn missing_changes_follow_profile(app: &mut Signex, old: &str, new: Option<&str>
     app.document_state.missing_profile_changes_follow(old, new)
 }
 
+/// Apply again asked for `seq`. A reset asks first, as the Reset button
+/// does; so does a change a newer saved change came after, since it goes
+/// back over that one. Any other is written at once.
 fn apply_missing_change_again(app: &mut Signex, seq: u64) -> Task<Message> {
     let Some(change) = app
         .document_state
@@ -45,25 +55,66 @@ fn apply_missing_change_again(app: &mut Signex, seq: u64) -> Task<Message> {
         return Task::none();
     };
     let manager = &mut app.ui_state.profile_manager;
-    if manager.busy {
-        manager.status = Some((
-            true,
-            "A profile is being created, renamed or deleted; try again in a moment.".into(),
-        ));
+    let Some(name) = listed_name(manager, &change) else {
+        return Task::none();
+    };
+    if change.edit == RuleEdit::ResetToShipped {
+        manager.selected = Some(name.clone());
+        manager.confirm_reset = Some(name);
         return Task::none();
     }
-    // The profile as the page lists it: a change is never written to a
-    // profile that is gone.
+    if change.overtaken {
+        manager.confirm_apply_again = Some(seq);
+        return Task::none();
+    }
+    write_missing_change(app, &change)
+}
+
+/// The asked Apply again was confirmed: the change is written over the
+/// newer one.
+fn confirm_missing_change_again(app: &mut Signex) -> Task<Message> {
+    let Some(seq) = app.ui_state.profile_manager.confirm_apply_again.take() else {
+        return Task::none();
+    };
+    let change = app
+        .document_state
+        .missing_profile_changes()
+        .get(seq)
+        .cloned();
+    match change {
+        Some(change) if listed_name(&mut app.ui_state.profile_manager, &change).is_some() => {
+            write_missing_change(app, &change)
+        }
+        _ => Task::none(),
+    }
+}
+
+/// The name of the listed profile `change` belongs to, when a change may be
+/// written to it now; otherwise the status says why not. A change is never
+/// written to a profile that is gone.
+fn listed_name(manager: &mut ProfileManager, change: &MissingChange) -> Option<String> {
+    if manager.busy {
+        let why = Translatable::new(ids::PREFERENCES_PROFILES_MISSING_BUSY).render_en_us();
+        manager.status = Some((true, why));
+        return None;
+    }
+    let listed = (manager.listing.profiles.iter())
+        .find(|l| l.kind == ProfileKind::User && l.profile.name.to_lowercase() == change.key);
+    if listed.is_none() {
+        let why = Translatable::new(ids::PREFERENCES_PROFILES_MISSING_GONE)
+            .arg("name", change.name.clone())
+            .render_en_us();
+        manager.status = Some((true, why));
+    }
+    listed.map(|l| l.profile.name.clone())
+}
+
+/// Queue `change` again for its listed profile, shown at once on the page.
+fn write_missing_change(app: &mut Signex, change: &MissingChange) -> Task<Message> {
+    let manager = &mut app.ui_state.profile_manager;
     let listed = (manager.listing.profiles.iter_mut())
         .find(|l| l.kind == ProfileKind::User && l.profile.name.to_lowercase() == change.key);
     let Some(listed) = listed else {
-        manager.status = Some((
-            true,
-            format!(
-                "The profile \"{}\" is not in the library; the change was not applied.",
-                change.name
-            ),
-        ));
         return Task::none();
     };
     change.edit.apply(&mut listed.profile.erc);

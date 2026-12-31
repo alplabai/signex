@@ -19,53 +19,114 @@ pub struct MissingChange {
     pub edit: RuleEdit,
     /// Why the write failed, last time it was tried.
     pub why: String,
+    /// A newer write of the same rule or cell landed after it, or any newer
+    /// write when this is a reset, or a reset when it is not: applying it
+    /// again puts it back over that one.
+    pub overtaken: bool,
+}
+
+/// The newest landed write of one profile's rule, cell or reset.
+#[derive(Debug, Clone)]
+struct Saved {
+    key: String,
+    seq: u64,
+    edit: RuleEdit,
+}
+
+/// Whether `a` and `b` set exactly the same thing: one rule, one cell (and
+/// its mirror), or both reset everything.
+fn same_exact_target(a: RuleEdit, b: RuleEdit) -> bool {
+    let reset = |edit: RuleEdit| edit == RuleEdit::ResetToShipped;
+    reset(a) == reset(b) && a.same_target(b)
 }
 
 /// The missing changes of every library profile, oldest first.
 #[derive(Debug, Default)]
-pub struct MissingChanges(Vec<MissingChange>);
+pub struct MissingChanges {
+    listed: Vec<MissingChange>,
+    /// Per profile, the newest landed write of each rule, cell or reset, so
+    /// a failure reported after a newer write landed is judged against it.
+    saved: Vec<Saved>,
+}
 
 impl MissingChanges {
-    /// `change` failed. One write met by two runners is listed once, and so is
-    /// a change that fails again when it is applied again: it keeps its place
-    /// and takes the new reason.
-    pub fn failed(&mut self, change: MissingChange) {
-        if self.0.iter().any(|listed| listed.seq == change.seq) {
+    /// `change` failed. One write met by two runners is listed once. A change
+    /// made again (the same edit of the same profile) that fails replaces the
+    /// older entry at its own, newer place, so the list stays in the order
+    /// the person made the changes. A failure reported after a newer write
+    /// of the same edit landed is not listed: the file holds it.
+    pub fn failed(&mut self, mut change: MissingChange) {
+        if self.listed.iter().any(|listed| listed.seq == change.seq) {
             return;
         }
-        let again = (self.0.iter_mut())
-            .find(|listed| listed.key == change.key && listed.edit == change.edit);
-        match again {
-            Some(listed) => listed.why = change.why,
-            None => {
-                let at = self.0.partition_point(|listed| listed.seq < change.seq);
-                self.0.insert(at, change);
-            }
+        let newer = |saved: &&Saved| {
+            saved.key == change.key && saved.seq > change.seq && saved.edit.same_target(change.edit)
+        };
+        let newer: Vec<RuleEdit> = self.saved.iter().filter(newer).map(|s| s.edit).collect();
+        let held = |edit: &RuleEdit| *edit == change.edit;
+        if newer.iter().any(held) && newer.len() == 1 {
+            return;
         }
+        change.overtaken |= !newer.is_empty();
+        self.listed
+            .retain(|listed| !(listed.key == change.key && listed.edit == change.edit));
+        let at = self
+            .listed
+            .partition_point(|listed| listed.seq < change.seq);
+        self.listed.insert(at, change);
     }
 
     /// The write `seq` of `key`, carrying `edit`, landed. A listed older change
     /// with the same edit is in the file now and leaves the list. Any other
     /// edit that landed leaves every change listed: it does not hold them.
+    /// One that sets the same rule or cell, or a reset either way, was saved
+    /// after the older change: that one is marked overtaken, since applying
+    /// it again would put it back over the newer one.
     pub fn landed(&mut self, key: &str, seq: u64, edit: RuleEdit) {
-        self.0
+        self.listed
             .retain(|listed| !(listed.key == key && listed.edit == edit && listed.seq < seq));
+        let older = (self.listed.iter_mut()).filter(|listed| listed.key == key && listed.seq < seq);
+        for listed in older {
+            if listed.edit.same_target(edit) {
+                listed.overtaken = true;
+            }
+        }
+        self.remember_saved(key, seq, edit);
+    }
+
+    fn remember_saved(&mut self, key: &str, seq: u64, edit: RuleEdit) {
+        let same = (self.saved.iter_mut())
+            .find(|saved| saved.key == key && same_exact_target(saved.edit, edit));
+        match same {
+            Some(saved) if saved.seq < seq => (saved.seq, saved.edit) = (seq, edit),
+            Some(_) => {}
+            None => self.saved.push(Saved {
+                key: key.to_string(),
+                seq,
+                edit,
+            }),
+        }
     }
 
     /// The listed change `seq`, if it is still listed.
     pub fn get(&self, seq: u64) -> Option<&MissingChange> {
-        self.0.iter().find(|listed| listed.seq == seq)
+        self.listed.iter().find(|listed| listed.seq == seq)
     }
 
     /// The person dropped the change `seq`: it leaves the list, unwritten.
     pub fn drop_change(&mut self, seq: u64) -> Option<MissingChange> {
-        let at = self.0.iter().position(|listed| listed.seq == seq)?;
-        Some(self.0.remove(at))
+        let at = self.listed.iter().position(|listed| listed.seq == seq)?;
+        Some(self.listed.remove(at))
     }
 
     /// The missing changes of the profile `key`, oldest first.
     pub fn of<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a MissingChange> + 'a {
-        self.0.iter().filter(move |listed| listed.key == key)
+        self.listed.iter().filter(move |listed| listed.key == key)
+    }
+
+    /// Every missing change, oldest first.
+    pub fn all(&self) -> impl Iterator<Item = &MissingChange> {
+        self.listed.iter()
     }
 
     /// Whether the profile `key` lacks a change.
@@ -76,10 +137,13 @@ impl MissingChanges {
     /// The profile `old` was renamed to `new`: its changes go with it, so a
     /// new profile named `old` lists none of them.
     pub fn renamed(&mut self, old: &str, new: &str) {
-        let old = old.to_lowercase();
-        for listed in self.0.iter_mut().filter(|listed| listed.key == old) {
-            listed.key = new.to_lowercase();
+        let (old, key) = (old.to_lowercase(), new.to_lowercase());
+        for listed in self.listed.iter_mut().filter(|listed| listed.key == old) {
+            listed.key = key.clone();
             listed.name = new.to_string();
+        }
+        for saved in self.saved.iter_mut().filter(|saved| saved.key == old) {
+            saved.key = key.clone();
         }
     }
 
@@ -87,7 +151,8 @@ impl MissingChanges {
     /// written to it again.
     pub fn deleted(&mut self, name: &str) {
         let key = name.to_lowercase();
-        self.0.retain(|listed| listed.key != key);
+        self.listed.retain(|listed| listed.key != key);
+        self.saved.retain(|saved| saved.key != key);
     }
 }
 
@@ -104,7 +169,19 @@ mod tests {
             seq,
             edit: RuleEdit::PinCell(cell, cell, Severity::Off),
             why: format!("failed {seq}"),
+            overtaken: false,
         }
+    }
+
+    fn severity(key: &str, seq: u64, level: Severity) -> MissingChange {
+        MissingChange {
+            edit: RuleEdit::Severity(signex_erc::RuleKind::UnusedPin, level),
+            ..change(key, seq, 0)
+        }
+    }
+
+    fn overtaken(missing: &MissingChanges, seq: u64) -> Option<bool> {
+        missing.get(seq).map(|listed| listed.overtaken)
     }
 
     fn seqs(missing: &MissingChanges, key: &str) -> Vec<u64> {
@@ -122,7 +199,7 @@ mod tests {
     }
 
     #[test]
-    fn a_change_failing_again_keeps_its_place_and_takes_the_new_reason() {
+    fn a_change_failing_again_moves_to_its_newer_place_with_the_new_reason() {
         let mut missing = MissingChanges::default();
         missing.failed(change("a", 1, 1));
         missing.failed(change("a", 2, 2));
@@ -131,8 +208,84 @@ mod tests {
             ..change("a", 5, 1)
         });
 
-        assert_eq!(seqs(&missing, "a"), vec![1, 2]);
-        assert_eq!(missing.get(1).map(|c| c.why.as_str()), Some("still full"));
+        assert_eq!(seqs(&missing, "a"), vec![2, 5]);
+        assert_eq!(missing.get(5).map(|c| c.why.as_str()), Some("still full"));
+    }
+
+    /// Off fails, Error fails, Off fails again: the list ends with Off, the
+    /// last choice, so applying it in list order leaves Off.
+    #[test]
+    fn the_list_keeps_the_last_choice_last() {
+        let mut missing = MissingChanges::default();
+        missing.failed(severity("a", 1, Severity::Off));
+        missing.failed(severity("a", 2, Severity::Error));
+        missing.failed(severity("a", 3, Severity::Off));
+
+        assert_eq!(seqs(&missing, "a"), vec![2, 3]);
+        assert_eq!(
+            missing.of("a").last().map(|c| c.edit),
+            Some(RuleEdit::Severity(
+                signex_erc::RuleKind::UnusedPin,
+                Severity::Off
+            ))
+        );
+    }
+
+    /// A newer landed write of the same rule or cell, or any around a reset,
+    /// marks the older listed change overtaken; another rule or cell, an
+    /// older write or another profile does not.
+    #[test]
+    fn a_newer_saved_change_of_the_same_thing_overtakes_a_listed_one() {
+        let mut missing = MissingChanges::default();
+        missing.failed(severity("a", 1, Severity::Off));
+        missing.failed(change("a", 2, 3));
+        missing.failed(MissingChange {
+            edit: RuleEdit::ResetToShipped,
+            ..change("b", 3, 0)
+        });
+        missing.failed(change("c", 4, 1));
+
+        missing.landed(
+            "a",
+            5,
+            RuleEdit::Severity(signex_erc::RuleKind::UnusedPin, Severity::Error),
+        );
+        missing.landed("a", 6, RuleEdit::PinCell(4, 4, Severity::Off));
+        assert_eq!(overtaken(&missing, 1), Some(true), "the same rule");
+        assert_eq!(overtaken(&missing, 2), Some(false), "another cell");
+
+        missing.landed("b", 7, RuleEdit::PinCell(1, 1, Severity::Off));
+        assert_eq!(
+            overtaken(&missing, 3),
+            Some(true),
+            "any change after a reset"
+        );
+
+        missing.landed("c", 2, RuleEdit::PinCell(1, 1, Severity::Warning));
+        assert_eq!(overtaken(&missing, 4), Some(false), "an older write");
+        missing.landed("c", 8, RuleEdit::ResetToShipped);
+        assert_eq!(overtaken(&missing, 4), Some(true), "a reset after it");
+    }
+
+    /// A failure reported after newer writes landed is judged against them:
+    /// overtaken by a newer change of the same rule, not listed when the
+    /// newer write of that rule was the same edit.
+    #[test]
+    fn a_late_failure_is_judged_against_the_writes_saved_after_it() {
+        let mut missing = MissingChanges::default();
+        missing.landed(
+            "a",
+            5,
+            RuleEdit::Severity(signex_erc::RuleKind::UnusedPin, Severity::Error),
+        );
+        missing.landed("a", 6, RuleEdit::PinCell(2, 2, Severity::Off));
+
+        missing.failed(severity("a", 1, Severity::Off));
+        assert_eq!(overtaken(&missing, 1), Some(true));
+        missing.failed(change("a", 2, 2));
+        assert_eq!(missing.get(2), None, "the file holds the same edit");
+        missing.failed(change("a", 3, 1));
+        assert_eq!(overtaken(&missing, 3), Some(false), "another cell");
     }
 
     #[test]

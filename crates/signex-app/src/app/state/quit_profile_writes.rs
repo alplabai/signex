@@ -6,7 +6,8 @@
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use crate::app::core::checks::profile_writes::{ProfileWriteTarget, QueuedWrite};
+use crate::app::core::checks::missing_profile_changes::{MissingChange, MissingChanges};
+use crate::app::core::checks::profile_writes::{OrderedWrite, ProfileWriteTarget, QueuedWrite};
 use crate::app::rule_profile_ui::EndedWrites;
 
 /// One profile write a quit waited for: its queue key, its place in the
@@ -119,6 +120,42 @@ impl QuitProfileWrites {
                 self.rows
                     .push((write.clone(), NotSavedAtQuit::StillRunning));
             }
+        }
+    }
+
+    /// List the missing library-profile changes too (#4220): they live only
+    /// in memory, so a quit must not close over them without a word. A
+    /// failed edit row whose change is no longer missing (it was saved, or
+    /// dropped) goes; each missing change not listed yet, not given up by
+    /// Discard All, and not queued again (the same edit, made later, is in
+    /// `queued`) is listed as failed.
+    pub fn list_missing(&mut self, missing: &MissingChanges, queued: &[OrderedWrite]) {
+        self.rows.retain(|(row, how)| {
+            *how != NotSavedAtQuit::Failed
+                || row.target() != ProfileWriteTarget::LibraryProfile
+                || missing.get(row.seq).is_some()
+        });
+        let again = |change: &MissingChange| {
+            queued.iter().any(|write| {
+                write.key == change.key
+                    && write.seq > change.seq
+                    && matches!(write.write, QueuedWrite::ProfileEdit { edit, .. } if edit == change.edit)
+            })
+        };
+        for change in missing.all() {
+            let listed = self.rows.iter().any(|(row, _)| row.seq == change.seq);
+            if listed || self.discarded.contains(&change.seq) || again(change) {
+                continue;
+            }
+            let write = QuitProfileWrite {
+                key: change.key.clone(),
+                seq: change.seq,
+                write: QueuedWrite::ProfileEdit {
+                    name: change.name.clone(),
+                    edit: change.edit,
+                },
+            };
+            self.rows.push((write, NotSavedAtQuit::Failed));
         }
     }
 

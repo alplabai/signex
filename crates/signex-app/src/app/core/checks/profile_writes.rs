@@ -187,6 +187,7 @@ impl ProfileWriteOrder {
                 seq,
                 edit,
                 why: why.to_string(),
+                overtaken: false,
             }),
             ProfileWriteEnd::Landed => self.missing.landed(key, seq, edit),
             ProfileWriteEnd::RanElsewhere => {}

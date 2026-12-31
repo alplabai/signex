@@ -433,6 +433,14 @@ preferences-profiles-missing-pin-cell = Pin matrix cell { $row }/{ $col }: { $se
 preferences-profiles-missing-reset = Reset to the { -brand-name } Default values was not saved
 preferences-profiles-missing-apply-again = Apply again
 preferences-profiles-missing-drop = Drop
+# Under a missing change that a newer saved change of the same rule or cell
+# (or any saved change, around a reset) came after.
+preferences-profiles-missing-overtaken = A newer change of the same rules was saved after it.
+# Asked before such a change is applied again.
+preferences-profiles-missing-apply-again-confirm = Apply this change again? It goes back over the newer change saved after it.
+preferences-profiles-missing-busy = A profile is being created, renamed or deleted; try again in a moment.
+# $name is the profile's name.
+preferences-profiles-missing-gone = The profile "{ $name }" is not in the library; the change was not applied.
 # The Messages line when a change that was not saved is dropped; $name is
 # the profile's name.
 preferences-profiles-missing-dropped-log = Rule profile "{ $name }": a change that was not saved was dropped

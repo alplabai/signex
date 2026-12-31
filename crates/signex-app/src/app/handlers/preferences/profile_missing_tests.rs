@@ -9,11 +9,13 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_erc::{RuleKind, Severity};
 
+use crate::app::state::NotSavedAtQuit;
 use crate::app::state::rule_profile_ui::QueuedWrite;
-use crate::app::{FileMsg, Message, Signex};
+use crate::app::{FileMsg, Message, ProjectCloseChoice, ProjectMsg, Signex, WindowMsg};
 use crate::persist::run_task::outputs;
 use crate::preferences::ProfilesMsg;
 use crate::rule_profiles::RuleEdit;
+use crate::task_driver::TaskDriver;
 use crate::test_scope::TestScope;
 
 fn app() -> Signex {
@@ -101,6 +103,7 @@ fn the_worker_lists_a_failed_edit_until_it_is_applied_again() {
     let _scope = TestScope::begin();
     let mut app = app();
     let lib = library_with_company(&mut app);
+    assert!(shows_saved(&app), "setup: Saved before any edit");
     let (one, _) = edit_1_fails_and_edit_2_waits(&mut app);
 
     worker_runs_the_queue(&mut app, &lib);
@@ -110,6 +113,8 @@ fn the_worker_lists_a_failed_edit_until_it_is_applied_again() {
         matrix_with(&[cell(2, Severity::Warning)]),
         "setup: edit 1 is not in the file"
     );
+    relist(&mut app, &lib);
+    assert!(!shows_saved(&app), "edit 1 is missing, so not Saved");
 
     // The worker's task is not run: the test runs the queue itself.
     let _ = app.handle_profiles_message(ProfilesMsg::MissingChangeApplyAgainRequested(one));
@@ -120,6 +125,14 @@ fn the_worker_lists_a_failed_edit_until_it_is_applied_again() {
         pin_matrix(&lib, "Company"),
         matrix_with(&[cell(2, Severity::Warning), cell(1, Severity::Off)])
     );
+    relist(&mut app, &lib);
+    assert!(shows_saved(&app), "Saved once edit 1 landed");
+}
+
+fn shows_saved(app: &Signex) -> bool {
+    crate::preferences::profiles_page_texts(app)
+        .iter()
+        .any(|t| t == "Saved")
 }
 
 /// New Project's drain: edit 1 fails and edit 2 lands. Edit 1 stays listed;
@@ -282,4 +295,227 @@ fn a_failed_machine_rules_write_lists_nothing_and_a_later_one_saves_them() {
 
     assert!(missing(&app, "user default").is_empty());
     assert_eq!(app.ui_state.machine_rules_problem, None);
+}
+
+/// The rules the profile file `name` holds.
+fn file_rules(lib: &Path, name: &str) -> signex_types::project::ErcRules {
+    let file = lib.join(crate::rule_profiles::file_name_for(name));
+    let bytes = std::fs::read(file).unwrap();
+    signex_types::project::RuleProfile::from_json_bytes(&bytes)
+        .unwrap()
+        .erc
+}
+
+/// `rules` with `edit` applied.
+fn rules_after(
+    rules: &signex_types::project::ErcRules,
+    edit: RuleEdit,
+) -> signex_types::project::ErcRules {
+    let mut rules = rules.clone();
+    edit.apply(&mut rules);
+    rules
+}
+
+fn page_shows(app: &Signex, line: &str) -> bool {
+    crate::preferences::profiles_page_texts(app)
+        .iter()
+        .any(|t| t == line)
+}
+
+const OVERTAKEN: &str = "A newer change of the same rules was saved after it.";
+const APPLY_OVER: &str =
+    "Apply this change again? It goes back over the newer change saved after it.";
+
+fn unused_pin(severity: Severity) -> RuleEdit {
+    RuleEdit::Severity(RuleKind::UnusedPin, severity)
+}
+
+/// Review case A: "Unused pin: Off" fails, then "Unused pin: Error" lands.
+/// The row says a newer change was saved after it; Apply again asks first
+/// and writes nothing until confirmed, then writes Off.
+#[test]
+fn apply_again_over_a_newer_saved_change_of_the_rule_asks_first() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let created = file_rules(&lib, "Company");
+    let off = queue(&mut app, "Company", unused_pin(Severity::Off));
+    app.profile_write_gate.fail_write(off, "disk full");
+    let _error = queue(&mut app, "Company", unused_pin(Severity::Error));
+    worker_runs_the_queue(&mut app, &lib);
+    let saved = file_rules(&lib, "Company");
+    assert_eq!(
+        saved,
+        rules_after(&created, unused_pin(Severity::Error)),
+        "setup: Error landed"
+    );
+    assert!(page_shows(&app, OVERTAKEN), "the row says so");
+
+    let ask = app.handle_profiles_message(ProfilesMsg::MissingChangeApplyAgainRequested(off));
+    assert!(outputs(ask).is_empty(), "nothing is queued");
+    assert!(app.document_state.profile_writes_idle());
+    assert_eq!(app.ui_state.profile_manager.confirm_apply_again, Some(off));
+    assert!(page_shows(&app, APPLY_OVER), "the page asks");
+    assert_eq!(file_rules(&lib, "Company"), saved, "the file is unchanged");
+
+    let _ = app.handle_profiles_message(ProfilesMsg::MissingChangeApplyAgainConfirmed);
+    worker_runs_the_queue(&mut app, &lib);
+
+    assert_eq!(
+        file_rules(&lib, "Company"),
+        rules_after(&saved, unused_pin(Severity::Off))
+    );
+    assert!(missing(&app, "company").is_empty(), "applied again");
+    assert_eq!(app.ui_state.profile_manager.confirm_apply_again, None);
+}
+
+/// Cancelled, the asked Apply again writes nothing and the change stays
+/// listed.
+#[test]
+fn a_cancelled_apply_again_writes_nothing() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let off = queue(&mut app, "Company", unused_pin(Severity::Off));
+    app.profile_write_gate.fail_write(off, "disk full");
+    let _error = queue(&mut app, "Company", unused_pin(Severity::Error));
+    worker_runs_the_queue(&mut app, &lib);
+    let saved = file_rules(&lib, "Company");
+
+    let _ = app.handle_profiles_message(ProfilesMsg::MissingChangeApplyAgainRequested(off));
+    let _ = app.handle_profiles_message(ProfilesMsg::MissingChangeApplyAgainCancelled);
+    let late = app.handle_profiles_message(ProfilesMsg::MissingChangeApplyAgainConfirmed);
+
+    assert!(outputs(late).is_empty(), "a late confirm does nothing");
+    assert!(app.document_state.profile_writes_idle());
+    assert_eq!(file_rules(&lib, "Company"), saved);
+    assert_eq!(missing(&app, "company"), vec![off]);
+    assert!(!page_shows(&app, APPLY_OVER));
+}
+
+/// Review case B: Reset to Default fails, then two edits land. The row
+/// says a newer change was saved after it; Apply again goes through the
+/// Reset button's confirm and writes nothing until it is confirmed.
+#[test]
+fn apply_again_on_a_reset_goes_through_the_reset_confirm() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let reset = queue(&mut app, "Company", RuleEdit::ResetToShipped);
+    app.profile_write_gate.fail_write(reset, "disk full");
+    let _cell = queue(&mut app, "Company", cell(2, Severity::Warning));
+    let _rule = queue(&mut app, "Company", unused_pin(Severity::Error));
+    worker_runs_the_queue(&mut app, &lib);
+    let saved = file_rules(&lib, "Company");
+    assert_eq!(missing(&app, "company"), vec![reset], "setup");
+    assert!(page_shows(&app, OVERTAKEN), "the row says so");
+
+    let ask = app.handle_profiles_message(ProfilesMsg::MissingChangeApplyAgainRequested(reset));
+    assert!(outputs(ask).is_empty(), "nothing is queued");
+    assert!(app.document_state.profile_writes_idle());
+    assert_eq!(
+        app.ui_state.profile_manager.confirm_reset.as_deref(),
+        Some("Company"),
+        "the reset confirm asks"
+    );
+    assert_eq!(file_rules(&lib, "Company"), saved, "the file is unchanged");
+
+    let _ = app.handle_profiles_message(ProfilesMsg::ResetConfirmed);
+    worker_runs_the_queue(&mut app, &lib);
+
+    assert_eq!(
+        file_rules(&lib, "Company"),
+        rules_after(&saved, RuleEdit::ResetToShipped)
+    );
+    assert!(missing(&app, "company").is_empty(), "the reset landed");
+}
+
+/// The app with its main window open, as a quit asks in it. Closing the
+/// window is `iced::exit()` here (no window id).
+fn open_the_window(app: &mut Signex) {
+    app.ui_state.main_window_opened = true;
+    app.ui_state.main_window_id = None;
+}
+
+fn quit(app: &mut Signex, driver: &mut TaskDriver) {
+    let quit = app.update(Message::Window(WindowMsg::CloseMainWindow));
+    driver.settle(app, quit).expect("the quit settles");
+}
+
+fn answer(app: &mut Signex, driver: &mut TaskDriver, choice: ProjectCloseChoice) {
+    let task = app.update(Message::Project(ProjectMsg::AppQuitConfirm(choice)));
+    driver.settle(app, task).expect("settles");
+}
+
+/// The Exit confirm's rule-profile rows: each write's place in the order,
+/// profile and how it did not save.
+fn quit_rows(app: &Signex) -> Vec<(u64, Option<String>, NotSavedAtQuit)> {
+    let Some(writes) = app.ui_state.quit_profile_writes.as_deref() else {
+        return Vec::new();
+    };
+    (writes.rows.iter())
+        .map(|(write, how)| (write.seq, write.profile_name().map(str::to_string), *how))
+        .collect()
+}
+
+/// Review Major 2: edit 1 fails in the worker and edit 2 lands; the quit
+/// asks about edit 1 instead of closing over it, and Discard All gives it
+/// up and closes.
+#[test]
+fn a_quit_asks_about_a_missing_change_and_discard_all_drops_it() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let (one, _) = edit_1_fails_and_edit_2_waits(&mut app);
+    worker_runs_the_queue(&mut app, &lib);
+    open_the_window(&mut app);
+    let mut driver = TaskDriver::new();
+
+    quit(&mut app, &mut driver);
+
+    assert!(!driver.has_exited(), "the quit closed over edit 1");
+    assert!(
+        app.ui_state.app_quit_confirm.is_some(),
+        "the Exit confirm asks"
+    );
+    assert_eq!(
+        quit_rows(&app),
+        vec![(one, Some("Company".into()), NotSavedAtQuit::Failed)]
+    );
+
+    answer(&mut app, &mut driver, ProjectCloseChoice::DiscardAll);
+
+    assert!(driver.has_exited(), "Discard All closed the app");
+    assert!(missing(&app, "company").is_empty(), "given up");
+    assert_eq!(
+        pin_matrix(&lib, "Company"),
+        matrix_with(&[cell(2, Severity::Warning)]),
+        "nothing more was written"
+    );
+}
+
+/// After Cancel, the next quit runs the missing change again; it lands and
+/// the app closes without asking.
+#[test]
+fn the_next_quit_saves_a_missing_change_and_closes() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let (one, _) = edit_1_fails_and_edit_2_waits(&mut app);
+    worker_runs_the_queue(&mut app, &lib);
+    open_the_window(&mut app);
+    let mut driver = TaskDriver::new();
+    quit(&mut app, &mut driver);
+    assert_eq!(quit_rows(&app).len(), 1, "setup: edit {one} asked about");
+    answer(&mut app, &mut driver, ProjectCloseChoice::Cancel);
+    assert!(!driver.has_exited(), "setup");
+
+    quit(&mut app, &mut driver);
+
+    assert!(driver.has_exited(), "edit 1 landed, so the quit closed");
+    assert!(missing(&app, "company").is_empty());
+    assert_eq!(
+        pin_matrix(&lib, "Company"),
+        matrix_with(&[cell(2, Severity::Warning), cell(1, Severity::Off)])
+    );
 }

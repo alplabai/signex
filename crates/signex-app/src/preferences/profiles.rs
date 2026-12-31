@@ -85,6 +85,10 @@ pub enum ProfilesMsg {
     /// Apply again was pressed on a change its profile's file lacks, by the
     /// failed write's seq (#4220).
     MissingChangeApplyAgainRequested(u64),
+    /// The person confirmed Apply again over a newer saved change.
+    MissingChangeApplyAgainConfirmed,
+    /// The person backed out of that Apply again.
+    MissingChangeApplyAgainCancelled,
     /// Drop was pressed on a change its profile's file lacks, by the failed
     /// write's seq (#4220).
     MissingChangeDropRequested(u64),
@@ -196,7 +200,12 @@ pub(super) fn content_profiles<'a>(
     if let Some(key) = missing_key.as_deref()
         && shown.missing.has(key)
     {
-        left = left.push(missing::view(shown.missing, key, shown.scale, tokens, i18n));
+        let list = missing::MissingList {
+            missing: shown.missing,
+            confirming: manager.confirm_apply_again,
+            scale: shown.scale,
+        };
+        left = left.push(missing::view(list, key, tokens, i18n));
     }
     let notice = selected
         .filter(|l| l.kind == ProfileKind::UserDefault)
@@ -233,6 +242,29 @@ pub(super) fn content_profiles<'a>(
     .boxed()
 }
 
+/// The texts of the Rule Profiles page as `app` shows it now, laid out, with
+/// the isolation marks the page's arguments carry taken out.
+#[cfg(test)]
+pub(crate) fn page_texts(app: &crate::app::Signex) -> Vec<String> {
+    let element = content_profiles(
+        &app.ui_state.profile_manager,
+        ProfilesPage {
+            saving: !app.document_state.profile_writes_idle(),
+            missing: app.document_state.missing_profile_changes(),
+            scale: app.ui_state.text_scale,
+        },
+        app.machine_rules_issue(),
+        None,
+        app.ui_state.live_erc.enabled,
+        &app.document_view.panel_ctx.tokens,
+        &app.ui_state.i18n,
+    );
+    crate::layout_probe::lay_out_texts(element, iced::Size::new(1000.0, 900.0))
+        .into_iter()
+        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use signex_i18n::{Arg, I18n, LanguagePref, ids};
@@ -265,7 +297,6 @@ mod tests {
         use signex_erc::{RuleKind, Severity};
         use signex_types::project::ErcRules;
 
-        use super::super::content_profiles;
         use crate::app::{ErcMsg, Message, PreferencesMsg, Signex};
         use crate::preferences::{PrefMsg, ProfileAction, ProfilesMsg};
         use crate::rule_profiles::{self, USER_DEFAULT_PROFILE_NAME};
@@ -288,23 +319,7 @@ mod tests {
         }
 
         fn page(app: &Signex) -> Vec<String> {
-            let element = content_profiles(
-                &app.ui_state.profile_manager,
-                super::super::ProfilesPage {
-                    saving: !app.document_state.profile_writes_idle(),
-                    missing: app.document_state.missing_profile_changes(),
-                    scale: app.ui_state.text_scale,
-                },
-                app.machine_rules_issue(),
-                None,
-                app.ui_state.live_erc.enabled,
-                &app.document_view.panel_ctx.tokens,
-                &app.ui_state.i18n,
-            );
-            crate::layout_probe::lay_out_texts(element, iced::Size::new(1000.0, 900.0))
-                .into_iter()
-                .map(|t| t.text)
-                .collect()
+            super::super::page_texts(app)
         }
 
         fn shows_saved(app: &Signex) -> bool {
@@ -384,9 +399,20 @@ mod tests {
             );
             assert!(shows_saved(&app), "another profile lost Saved");
 
+            // #4220: reading the files again does not clear the failed edit;
+            // it stays listed, so Saved stays hidden until it is dropped.
             send(&mut app, ProfilesMsg::Selected("Company".into()));
             relist(&mut app, lib.path());
-            assert!(shows_saved(&app), "the page now shows what the file holds");
+            assert!(!shows_saved(&app), "the failed edit is still listed");
+            let failed = (app.document_state.missing_profile_changes().of("company"))
+                .map(|change| change.seq)
+                .collect::<Vec<_>>();
+            assert_eq!(failed.len(), 1, "setup: the failed edit is listed");
+            send(&mut app, ProfilesMsg::MissingChangeDropRequested(failed[0]));
+            assert!(
+                shows_saved(&app),
+                "dropped, the page shows what the file holds"
+            );
         }
 
         /// #4220: a missing change of the selected profile is named in words
@@ -406,6 +432,7 @@ mod tests {
                 seq: 7,
                 edit: RuleEdit::PinCell(0, 1, Severity::Off),
                 why: "disk full".into(),
+                overtaken: false,
             });
             missing.failed(MissingChange {
                 key: "company".into(),
@@ -413,6 +440,7 @@ mod tests {
                 seq: 8,
                 edit: RuleEdit::Severity(RuleKind::UnusedPin, Severity::Warning),
                 why: "disk full".into(),
+                overtaken: true,
             });
 
             let texts = page(&app);
@@ -420,14 +448,19 @@ mod tests {
             let pin = |i: usize| signex_erc::pin_matrix::PinAxis::ALL[i].label();
             let cell_line = format!("Pin matrix cell {}/{}: Off was not saved", pin(0), pin(1));
             let rule_line = format!("{}: Warning was not saved", RuleKind::UnusedPin.label());
-            // The page's arguments carry isolation marks; the lines are ASCII.
-            let plain = |t: &String| t.chars().filter(char::is_ascii).collect::<String>();
-            let at = |line: &str| texts.iter().position(|t| plain(t) == line);
+            let at = |line: &str| texts.iter().position(|t| t == line);
             assert!(
                 at(&cell_line).is_some() && at(&rule_line).is_some(),
                 "{texts:#?}"
             );
             assert!(at(&cell_line) < at(&rule_line), "in the order made");
+            let note = "A newer change of the same rules was saved after it.";
+            assert_eq!(
+                texts.iter().filter(|t| *t == note).count(),
+                1,
+                "only the overtaken change says so: {texts:#?}"
+            );
+            assert!(at(note) > at(&rule_line), "under its change");
             send(
                 &mut app,
                 ProfilesMsg::Selected(USER_DEFAULT_PROFILE_NAME.into()),
