@@ -55,8 +55,8 @@ impl BoardFitCapture {
         &self.variant
     }
 
-    /// Whether a part of `board` is on a sheet that is not open, so
-    /// [`Self::not_fitted`] has files to read.
+    /// Whether the fit of a footprint of `board` is left to a sheet that is
+    /// not open, so [`Self::not_fitted`] has files to read.
     pub(crate) fn needs_closed_sheets(&self, board: &PcbBoard) -> bool {
         let from_open = FitSources {
             open: &self.open,
@@ -64,7 +64,7 @@ impl BoardFitCapture {
             settings: &self.settings,
             closed: None,
         };
-        self.read.is_some() && from_open.not_fitted(&board.footprints).1
+        self.read.is_some() && from_open.needs_closed(&board.footprints)
     }
 
     /// The footprints of `board` the variant leaves out, the project's

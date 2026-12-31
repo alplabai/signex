@@ -8,6 +8,7 @@ use iced::Task;
 use signex_i18n::RenderTranslatable as _;
 use signex_output::{BoardLayerSet, BoardPrintOptions};
 use signex_types::format::SnxSchematic;
+use signex_types::project::VariantPart;
 use signex_types::schematic::SchematicSheet;
 
 use super::BoardOutputMsg;
@@ -153,6 +154,56 @@ fn each_command_is_refused_when_a_closed_sheet_cannot_be_read() {
         assert!(why.contains("child.snxsch"), "{id}: {why}");
         let files = std::fs::read_dir(out.path()).unwrap().count();
         assert_eq!(files, 0, "{id}: nothing written");
+    }
+}
+
+/// The project leaves out each part of the board in Lite by its own setting,
+/// except the footprint `but`.
+fn leave_out_by_setting(app: &mut Signex, board: &Path, but: Option<&str>) {
+    let pcb = app.document_state.pcb_board(board).expect("the board");
+    let parts = (pcb.footprints.iter())
+        .filter(|footprint| Some(footprint.reference.as_str()) != but)
+        .map(|footprint| VariantPart {
+            variant: "Lite".into(),
+            designator: footprint.reference.clone(),
+            fitted: Some(false),
+            ..VariantPart::default()
+        })
+        .collect();
+    app.document_state.projects[0].data.variant_settings.parts = parts;
+}
+
+/// The setting counts before the closed sheet, so that sheet is not needed.
+#[test]
+fn parts_a_setting_decides_are_drawn_without_their_closed_sheet() {
+    for index in 0..drawing_commands(Path::new("")).len() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, board) = app_with_closed_sheets(dir.path());
+        leave_out_by_setting(&mut app, &board, None);
+        std::fs::remove_file(dir.path().join("child.snxsch")).unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let (id, operands) = drawing_commands(out.path()).swap_remove(index);
+
+        let answer = answered(run(&mut app, id, &board, &operands));
+
+        assert!(is_crossed(&made(&answer, out.path())), "{id}");
+    }
+}
+
+/// The standoff MH1 is on no sheet, but only the closed sheets can tell.
+#[test]
+fn a_footprint_without_a_part_needs_the_closed_sheets() {
+    for index in 0..drawing_commands(Path::new("")).len() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, board) = app_with_closed_sheets(dir.path());
+        leave_out_by_setting(&mut app, &board, Some("MH1"));
+        std::fs::remove_file(dir.path().join("child.snxsch")).unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let (id, operands) = drawing_commands(out.path()).swap_remove(index);
+
+        let why = refused(run(&mut app, id, &board, &operands));
+
+        assert!(why.contains("child.snxsch"), "{id}: {why}");
     }
 }
 
