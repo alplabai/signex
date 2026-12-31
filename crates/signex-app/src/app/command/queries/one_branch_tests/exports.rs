@@ -21,6 +21,7 @@ use crate::keymap::AppCommandId;
 use crate::test_adapter::saves_to_disk;
 
 mod admitted;
+mod replaced;
 mod strings;
 mod window;
 
