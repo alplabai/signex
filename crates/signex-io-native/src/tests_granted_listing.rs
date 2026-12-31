@@ -18,7 +18,9 @@ use crate::{NativeArtifactSink, ScopedFs};
 /// A library's own folder `libs/X` (holding `X.snxlib`) with
 /// `symbols/sub` below it, in `dir` resolved.
 fn library_with_kind_folder(dir: &Path) -> PathBuf {
+    // Spelled as the listing names it: no Windows verbatim prefix.
     let real = std::fs::canonicalize(dir).expect("resolved");
+    let real = crate::granted_listing::plain_spelling(real).expect("a plain spelling");
     std::fs::create_dir_all(real.join("libs/X/symbols/sub")).expect("folders");
     std::fs::write(real.join("libs/X/X.snxlib"), b"library").expect("a library");
     real

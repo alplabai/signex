@@ -292,6 +292,8 @@ fn a_missing_folder_is_listed_where_it_is_made_and_an_unreached_one_is_not() {
     let missing = key_in(&project, &["out", "deep"]);
     let listed = listing(&scope, &missing).expect("listed where it is made");
     let real = std::fs::canonicalize(&project).expect("resolved");
+    // Spelled as the listing names it: no Windows verbatim prefix.
+    let real = crate::granted_listing::plain_spelling(real).expect("a plain spelling");
     let path = crate::scoped_fs::path_of;
     assert_eq!(path(&listed.listed), Some(real.clone()));
     assert_eq!(path(&listed.resolved), Some(real.join("out/deep")));
