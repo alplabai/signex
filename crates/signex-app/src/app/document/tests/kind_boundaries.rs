@@ -22,6 +22,7 @@ mod claims;
 mod closes;
 mod copy_reads;
 mod disk_changes;
+mod finished_opens;
 mod installs;
 mod loose_folders;
 mod opens;
