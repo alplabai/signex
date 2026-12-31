@@ -10,6 +10,7 @@
 mod board_uses;
 mod collection;
 mod commands;
+mod face_names;
 mod installed;
 mod load;
 mod loading;

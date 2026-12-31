@@ -28,6 +28,58 @@ pub(crate) fn parse_face(bytes: &[u8], index: u32) -> Option<ttf_parser::Face<'_
     ttf_parser::Face::parse(bytes, index).ok()
 }
 
+/// The longest family name record read, bytes (UTF-16: 128 characters).
+pub const MAX_NAME_RECORD_BYTES: usize = 256;
+/// The family name records read per face.
+pub const MAX_NAME_RECORDS: usize = 256;
+/// The distinct family names kept per face.
+pub const MAX_FAMILY_NAMES: usize = 32;
+
+/// One family name a face registers, as [`bounded_family_names`] keeps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FamilyName {
+    pub name: String,
+    /// One of the records giving the name is in US English.
+    pub is_us_english: bool,
+}
+
+/// The family names a face's `names` give, read within the bounds every
+/// reader of a project's font file shares (#4383, #4393): of the records
+/// whose name id is in `ids`, only those of at most
+/// [`MAX_NAME_RECORD_BYTES`] are looked at, at most [`MAX_NAME_RECORDS`] of
+/// them, and the walk stops at [`MAX_FAMILY_NAMES`] distinct names. Each
+/// reader decodes a record its own way (`decode`; `None` skips it), so it
+/// keeps its own rule of which records count. Names keep the order of
+/// their first record.
+pub fn bounded_family_names<'a>(
+    names: ttf_parser::name::Names<'a>,
+    ids: &[u16],
+    mut decode: impl FnMut(&ttf_parser::name::Name<'a>) -> Option<String>,
+) -> Vec<FamilyName> {
+    let records = (names.into_iter())
+        .filter(|record| ids.contains(&record.name_id))
+        .filter(|record| record.name.len() <= MAX_NAME_RECORD_BYTES)
+        .take(MAX_NAME_RECORDS);
+    let mut kept: Vec<FamilyName> = Vec::new();
+    for record in records {
+        let Some(name) = decode(&record) else {
+            continue;
+        };
+        let is_us_english = record.language() == ttf_parser::Language::English_UnitedStates;
+        match kept.iter_mut().find(|known| known.name == name) {
+            Some(known) => known.is_us_english |= is_us_english,
+            None => kept.push(FamilyName {
+                name,
+                is_us_english,
+            }),
+        }
+        if kept.len() >= MAX_FAMILY_NAMES {
+            break;
+        }
+    }
+    kept
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

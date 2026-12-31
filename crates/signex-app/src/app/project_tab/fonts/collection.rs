@@ -6,24 +6,22 @@
 
 use signex_i18n::{Translatable, ids};
 
+use super::face_names::face_families;
 use crate::fonts::project_fonts::{LoadedContent, LoadedFace};
 
 /// The family names the font database registers, per face of `bytes`: the
-/// same `fontdb` parse the font system uses, every name record of every
-/// platform and language, not one name per face. No face at all means the
-/// bytes are not a font. Each face comes with its index in the file. A
-/// collection whose header fails [`header_fits`] has no face.
+/// faces it loads and the names it keeps for each, in every language, not
+/// one name per face, read within the bounds board strings read them
+/// ([`face_families`], #4393). No face at all means the bytes are not a
+/// font. Each face comes with its index in the file. A collection whose
+/// header fails [`header_fits`] has no face.
 pub(super) fn registered_families(bytes: &[u8]) -> Vec<(usize, Vec<String>)> {
     if !header_fits(bytes) {
         return Vec::new();
     }
-    let mut db = fontdb::Database::new();
-    db.load_font_data(bytes.to_vec());
-    db.faces()
-        .map(|face| {
-            let names = face.families.iter().map(|(name, _)| name.clone());
-            (face.index as usize, names.collect())
-        })
+    let count = ttf_parser::fonts_in_collection(bytes).unwrap_or(1);
+    (0..count)
+        .filter_map(|index| Some((index as usize, face_families(bytes, index)?)))
         .collect()
 }
 

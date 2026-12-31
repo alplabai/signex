@@ -414,9 +414,12 @@ on its family row, with a line saying the stand-in drawn instead, which is
 the bundled Iosevka (DECISIONS 2026-12-01, #3358).
 
 Because a face cannot be unloaded, a file loads only when it passes these
-tests, on the worker, against the same `fontdb` parse the font system uses:
-every family name the font database registers for it (every name record of
-every platform and language, not one name per face) is neither the bundled
+tests, on the worker, against the names the font database registers for it,
+read by the database's rule but within the bounds board strings read them
+(#4393: at most 256 bytes per record, 256 records and 32 names per face,
+through `pcb_geom::bounded_family_names`): every family name the font
+database registers for it (every name record of every platform and
+language, not one name per face) is neither the bundled
 default, nor a family the machine has, nor one another open project
 registered; a face names at least one family the project lists for the
 file (a style-qualified second name is allowed), and from a collection only

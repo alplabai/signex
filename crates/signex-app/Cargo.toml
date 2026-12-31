@@ -87,6 +87,10 @@ chrono = { workspace = true }
 rfd = { workspace = true }
 sha2 = { workspace = true }
 fontdb = "0.23"
+# The fonts tab reads a project font's name records itself, within bounds,
+# and decodes them as the font database does (#4393).
+ttf-parser = { workspace = true }
+encoding_rs = "0.8"
 log = "0.4"
 # JPEG and GIF decode too: a mirrored symbol picture is decoded to flip it
 # (#4367, `app/images/mirror.rs`).
