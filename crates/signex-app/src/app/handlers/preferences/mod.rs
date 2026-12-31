@@ -36,6 +36,9 @@ mod pcb_defaults;
 #[cfg(test)]
 mod pcb_defaults_tests;
 mod prefs_file;
+mod profile_missing;
+#[cfg(test)]
+mod profile_missing_tests;
 mod profile_page;
 mod profiles;
 #[cfg(test)]

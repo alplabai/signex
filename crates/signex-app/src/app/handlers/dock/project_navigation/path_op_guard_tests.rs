@@ -181,6 +181,140 @@ fn a_renamed_diagram_file_takes_its_unsaved_edits_with_it() {
     assert!(!power.exists(), "the old file is not made again");
 }
 
+/// `power.snxblk` on disk, not open, and an unsaved diagram "Spare" held
+/// with its tab closed, in a project keyed by `fold`; then the rename of
+/// `power.snxblk` to `spare.snxblk` is submitted and run.
+fn rename_power_beside_unsaved_spare(
+    root: &std::path::Path,
+    fold: CaseFold,
+) -> (Fixture, std::path::PathBuf, std::path::PathBuf) {
+    use signex_types::block_diagram::{BlockDiagram, encode_block_diagram};
+
+    let mut fx = fixture(root, "Foo", false);
+    crate::test_adapter::saves_to_disk(&mut fx.app);
+    fx.app.document_state.projects[0].case_fold = fold;
+    let project = fx.app.document_state.projects[0].id;
+    let power = fx.folder.join("power.snxblk");
+    let text = encode_block_diagram(&BlockDiagram::new()).expect("diagram text");
+    std::fs::write(&power, text).expect("diagram file");
+    let unsaved = fx.app.new_block_diagram_in(project, Some("Spare"));
+    let unsaved = unsaved.expect("a new diagram");
+    assert_eq!(unsaved, fx.folder.join("Spare.snxblk"), "setup: its name");
+    let idx = fx.app.block_diagram_tab(&unsaved).expect("its tab");
+    drop(fx.app.close_block_diagram_tab(idx, false));
+
+    let mut dialog = file_rename_dialog_for(&fx, "spare.snxblk");
+    dialog.target_path = power.clone();
+    fx.app.ui_state.rename_dialog = Some(Box::new(dialog));
+    let submit = fx.app.update(Message::Rename(RenameMsg::Submit));
+    run_task(&mut fx.app, submit);
+    (fx, power, unsaved)
+}
+
+/// #4372: where the project's volume ignores case, "spare.snxblk" is the
+/// held "Spare", so the rename is refused when it starts.
+#[test]
+fn a_diagram_rename_onto_a_case_variant_of_a_held_diagram_is_refused() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let fold = CaseFold::from_probe(true);
+    let (fx, power, unsaved) = rename_power_beside_unsaved_spare(root.path(), fold);
+
+    assert!(power.exists(), "nothing was moved");
+    assert!(!power.with_file_name("spare.snxblk").exists());
+    let error = rename_error(&fx);
+    assert!(error.contains("A block diagram with that name"), "{error}");
+    assert!(
+        fx.app
+            .document_state
+            .block_diagrams
+            .editors
+            .contains_key(&unsaved)
+    );
+}
+
+/// #4372: where the project keeps case, "spare.snxblk" and "Spare.snxblk"
+/// are two files, so the rename goes ahead.
+#[test]
+fn a_diagram_rename_onto_a_case_variant_is_allowed_where_case_is_kept() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let fold = CaseFold::from_probe(false);
+    let (fx, power, unsaved) = rename_power_beside_unsaved_spare(root.path(), fold);
+
+    assert!(!power.exists(), "the file moved");
+    assert!(power.with_file_name("spare.snxblk").exists());
+    assert!(
+        fx.app
+            .document_state
+            .block_diagrams
+            .editors
+            .contains_key(&unsaved)
+    );
+}
+
+/// #4372: a diagram made as "Spare" while "power.snxblk" moves to
+/// "spare.snxblk", where the volume ignores case: the landing meets it, so
+/// each diagram keeps its edits at its own path.
+#[test]
+fn a_diagram_made_as_a_case_variant_while_another_is_renamed_is_not_replaced() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let (mut fx, power, submit) = diagram_rename_in_flight(root.path());
+    // The volume's probe answers while the move runs.
+    fx.app.document_state.projects[0].case_fold = CaseFold::from_probe(true);
+    let project = fx.app.document_state.projects[0].id;
+    let made = fx.app.new_block_diagram_in(project, Some("Spare"));
+    let spare = made.expect("a new diagram");
+    assert_eq!(
+        spare,
+        power.with_file_name("Spare.snxblk"),
+        "setup: its name"
+    );
+    add_block(&mut fx.app, &spare);
+    add_block(&mut fx.app, &spare);
+
+    run_task(&mut fx.app, submit);
+
+    let editors = &fx.app.document_state.block_diagrams.editors;
+    for (path, blocks) in [(&power, 1), (&spare, 2)] {
+        let editor = editors.get(path).expect("still held");
+        assert_eq!(editor.diagram.blocks.len(), blocks, "{}", path.display());
+    }
+    assert!(!editors.contains_key(&power.with_file_name("spare.snxblk")));
+}
+
+/// #4372: where the project's volume ignores case, renaming a board onto a
+/// case variant of another open board's name is refused when it starts.
+#[test]
+fn a_board_rename_onto_a_case_variant_of_an_open_board_is_refused() {
+    use crate::app::handlers::document_files::save_async_tests::empty_board;
+
+    let root = tempfile::tempdir().expect("tempdir");
+    let mut fx = fixture(root.path(), "Foo", false);
+    fx.app.document_state.projects[0].case_fold = CaseFold::from_probe(true);
+    let power = fx.folder.join("power.snxpcb");
+    std::fs::write(&power, "").expect("board file");
+    fx.app
+        .open_pcb_tab(power.clone(), "power".into(), empty_board());
+    let spare = fx.folder.join("Spare.snxpcb");
+    fx.app
+        .open_pcb_tab(spare.clone(), "Spare".into(), empty_board());
+    // The opens' recovery checks are done: a rename waits for one.
+    fx.app.document_state.recovery_check_due.clear();
+    fx.app.document_state.autosave.finish_check(&power);
+    fx.app.document_state.autosave.finish_check(&spare);
+
+    let mut dialog = file_rename_dialog_for(&fx, "spare.snxpcb");
+    dialog.target_path = power.clone();
+    fx.app.ui_state.rename_dialog = Some(Box::new(dialog));
+    let submit = fx.app.update(Message::Rename(RenameMsg::Submit));
+    run_task(&mut fx.app, submit);
+
+    assert!(power.exists(), "nothing was moved");
+    let error = rename_error(&fx);
+    assert!(error.contains("A board with that name"), "{error}");
+    let boards = &fx.app.document_state.boards;
+    assert!(boards.contains_key(&power) && boards.contains_key(&spare));
+}
+
 #[test]
 fn a_delete_is_refused_while_a_project_folder_move_is_in_flight() {
     let root = tempfile::tempdir().expect("tempdir");

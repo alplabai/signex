@@ -40,6 +40,8 @@ fn facts() -> LengthMatchingFacts {
                 member("DDR_DQ6", 28.91, MemberStatus::Over),
             ],
             skew_mm: None,
+            applied_skew_mm: None,
+            skew_rule: None,
             spread: None,
             spread_mm: Some(0.51),
             has_rule: true,
@@ -119,6 +121,7 @@ fn rev4381_over_skew_context() -> PanelContext {
     let dq6 = member("DDR_DQ6", 28.743, MemberStatus::InBand);
     group.members.push(dq6);
     group.skew_mm = Some(0.25);
+    group.applied_skew_mm = Some(0.25);
     group.spread_mm = Some(0.343);
     group.spread = Some(Skew {
         longest: "DDR_DQ6".into(),
@@ -176,6 +179,7 @@ fn a_skew_group_shows_its_spread_and_is_out_of_band_when_over() {
     let dq6 = member("DDR_DQ6", 28.743, MemberStatus::InBand);
     group.members.push(dq6);
     group.skew_mm = Some(0.25);
+    group.applied_skew_mm = Some(0.25);
     group.spread = Some(Skew {
         longest: "DDR_DQ6".into(),
         longest_mm: 28.743,
@@ -198,6 +202,37 @@ fn a_skew_group_shows_its_spread_and_is_out_of_band_when_over() {
     assert!(shown.iter().any(|t| t == "skew max 0.25 mm"), "{shown:?}");
 }
 
+/// #4454: a group a written rule holds to a skew shows its spread against
+/// the rule's skew in the tab and the panel, and names the rule; a group
+/// with its own skew names none.
+#[test]
+fn a_rule_held_group_shows_the_rules_skew_and_names_the_rule() {
+    let mut rows = facts();
+    let group = &mut rows.groups[0];
+    group.applied_skew_mm = Some(0.25);
+    group.skew_rule = Some("ddr_skew".into());
+    let ctx = context(Some(rows.clone()));
+    for (view, shown) in [
+        ("tab", texts(tab_view(&ctx))),
+        ("panel", texts(panel_view(&ctx))),
+    ] {
+        assert!(shows(&shown, "skew max 0.25 mm"), "{view}: {shown:?}");
+        assert!(shows(&shown, "from rule ddr_skew"), "{view}: {shown:?}");
+        assert!(!shows(&shown, "spread 0.51 mm"), "{view}: {shown:?}");
+    }
+
+    let group = &mut rows.groups[0];
+    group.skew_mm = Some(0.25);
+    group.skew_rule = None;
+    let ctx = context(Some(rows));
+    let shown = texts(tab_view(&ctx));
+    assert!(shows(&shown, "skew max 0.25 mm"), "{shown:?}");
+    assert!(
+        !shown.iter().any(|t| t.starts_with("from rule")),
+        "{shown:?}"
+    );
+}
+
 /// #4366: the rule box carries a Skew label and the header reads the
 /// group's spread from `spread_mm`, a dash while there is none; a group
 /// with a skew shows the spread once, in its pill.
@@ -213,6 +248,7 @@ fn the_header_shows_the_skew_field_and_the_spread() {
 
     let group = &mut rows.groups[0];
     group.skew_mm = Some(0.25);
+    group.applied_skew_mm = Some(0.25);
     group.spread_mm = Some(0.51);
     let shown = texts(tab_view(&context(Some(rows))));
     assert!(shows(&shown, "skew max 0.25 mm"), "the pill: {shown:?}");
