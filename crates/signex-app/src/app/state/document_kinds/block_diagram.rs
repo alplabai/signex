@@ -17,7 +17,7 @@ use super::{
     OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus,
     SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
-use crate::app::block_diagram::{is_block_diagram_path, view_of};
+use crate::app::block_diagram::view_of;
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::document_read::LoadedDocument;
@@ -211,9 +211,8 @@ impl OpenDocumentKind for BlockDiagramKind {
         Some(open_diagram)
     }
 
-    /// In any letter case, as a sheet's and unlike the other rows.
-    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
-        is_block_diagram_path(Path::new(name)).then_some(open_diagram as OpenFile)
+    fn opens_tree_row(&self) -> Option<OpenFile> {
+        Some(open_diagram)
     }
 
     fn installs_loaded(&self) -> Option<InstallLoaded> {

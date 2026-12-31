@@ -234,9 +234,8 @@ impl OpenDocumentKind for SheetKind {
         Some(open_schematic_file)
     }
 
-    /// In any letter case, as a block diagram's.
-    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
-        super::claims(self, Path::new(name)).then_some(open_sheet_row as OpenFile)
+    fn opens_tree_row(&self) -> Option<OpenFile> {
+        Some(open_sheet_row)
     }
 
     fn installs_loaded(&self) -> Option<InstallLoaded> {

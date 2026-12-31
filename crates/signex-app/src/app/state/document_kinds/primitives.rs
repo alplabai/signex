@@ -225,9 +225,8 @@ impl OpenDocumentKind for SymbolKind {
         Some(open_primitive_file)
     }
 
-    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
-        name.ends_with(".snxsym")
-            .then_some(open_primitive_row as OpenFile)
+    fn opens_tree_row(&self) -> Option<OpenFile> {
+        Some(open_primitive_row)
     }
 
     fn installs_loaded(&self) -> Option<InstallLoaded> {
@@ -693,9 +692,8 @@ impl OpenDocumentKind for FootprintKind {
         Some(open_primitive_file)
     }
 
-    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
-        name.ends_with(".snxfpt")
-            .then_some(open_primitive_row as OpenFile)
+    fn opens_tree_row(&self) -> Option<OpenFile> {
+        Some(open_primitive_row)
     }
 
     fn installs_loaded(&self) -> Option<InstallLoaded> {

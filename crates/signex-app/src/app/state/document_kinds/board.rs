@@ -214,9 +214,8 @@ impl OpenDocumentKind for BoardKind {
         Some(open_pcb_file)
     }
 
-    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
-        name.ends_with(".snxpcb")
-            .then_some(open_board_row as OpenFile)
+    fn opens_tree_row(&self) -> Option<OpenFile> {
+        Some(open_board_row)
     }
 
     fn installs_loaded(&self) -> Option<InstallLoaded> {

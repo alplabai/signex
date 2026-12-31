@@ -173,7 +173,7 @@ impl OpenDocumentKind for RowKind {
         None
     }
 
-    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+    fn opens_tree_row(&self) -> Option<OpenFile> {
         None
     }
 
