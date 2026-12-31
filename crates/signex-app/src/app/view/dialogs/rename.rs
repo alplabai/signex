@@ -141,8 +141,8 @@ fn view_rename_dialog_body(app: &Signex) -> Element<'_, Message> {
         },
         "name" => current
     );
-    let is_sheet = !st.is_project_rename
-        && crate::app::file_extension::has_extension(&st.target_path, "snxsch");
+    let is_sheet =
+        !st.is_project_rename && crate::app::state::document_kinds::is_sheet_file(&st.target_path);
     let icon = if is_sheet {
         DialogIcon::Sheet
     } else {

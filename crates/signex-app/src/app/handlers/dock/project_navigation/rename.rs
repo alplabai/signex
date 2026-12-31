@@ -6,6 +6,7 @@
 //! `pending_path_ops`, which refuses saves, opens and second moves of it.
 
 use super::*;
+use crate::app::state::document_kinds::is_sheet_file;
 
 use signex_i18n::RenderTranslatable;
 
@@ -209,7 +210,7 @@ impl Signex {
         // moves, while the hierarchy walk can still reach it.
         // Only a schematic sheet can be a child-sheet target; any other
         // file skips the walk so a malformed sheet cannot raise a notice.
-        let is_sheet = crate::app::file_extension::has_extension(&state.target_path, "snxsch");
+        let is_sheet = is_sheet_file(&state.target_path);
         let plan = state
             .tree_path
             .first()
@@ -361,7 +362,7 @@ fn own_project_placing_symbols(
     let Some(owner) = owner else {
         return (Vec::new(), false);
     };
-    if !crate::app::file_extension::has_extension(target, "snxsch") {
+    if !is_sheet_file(target) {
         return (Vec::new(), true);
     }
     let elsewhere = app.sheet_users(target, Some(owner)).symbols;
@@ -505,7 +506,7 @@ impl crate::app::RenameDialogState {
             && self.project_id.is_some()
             && self.placing_known
             && self.placing_symbols.is_empty()
-            && crate::app::file_extension::has_extension(&self.target_path, "snxsch")
+            && is_sheet_file(&self.target_path)
     }
 }
 

@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::app::parent_reference_disk::{ParentDisk, ParentDiskOutcomes};
 use crate::app::project_sheets::{assemble_project_sheets, project_root_sheet_path};
+use crate::app::state::document_kinds::is_sheet_file;
 use crate::app::state::library_entry::with_new_leaf;
 use crate::app::state::scope::path_key_with;
 use signex_commands::admission::Subject;
@@ -386,9 +387,8 @@ fn disk_parent_candidates(
     plan: &ReferencePlan,
     from: &Path,
 ) -> Vec<PathBuf> {
-    let is_sheet = |path: &Path| crate::app::file_extension::has_extension(path, "snxsch");
     // Only a renamed sheet can be placed by a sheet symbol.
-    if !is_sheet(from) {
+    if !is_sheet_file(from) {
         return Vec::new();
     }
     let mut candidates: Vec<PathBuf> = plan
@@ -404,7 +404,7 @@ fn disk_parent_candidates(
                 .sheets
                 .iter()
                 .map(|s| project.dir().join(&s.filename))
-                .filter(|page| is_sheet(page))
+                .filter(|page| is_sheet_file(page))
                 .filter(|page| path_key_with(page, fold) != path_key_with(from, fold)),
         );
     }

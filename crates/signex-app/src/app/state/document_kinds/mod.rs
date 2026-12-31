@@ -373,6 +373,11 @@ pub(crate) fn claimed_reader(path: &Path) -> Option<&'static dyn FileReader> {
     kinds_claiming(path).find_map(|kind| kind.file_reader())
 }
 
+/// Is the file at `path` a schematic sheet, by the kind that claims it?
+pub(crate) fn is_sheet_file(path: &Path) -> bool {
+    claimed_reader(path).is_some_and(|reader| reader.reads() == RestoreKind::Schematic)
+}
+
 /// The kinds that keep recovery copies, in the order a tick writes them.
 pub(crate) fn recovery_kinds() -> impl Iterator<Item = &'static dyn RecoveryCopies> {
     document_kinds()

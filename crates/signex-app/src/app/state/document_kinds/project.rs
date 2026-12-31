@@ -41,8 +41,10 @@ impl OpenDocumentKind for ProjectKind {
         )
     }
 
+    /// Open takes `standard_pro` as a project too, and `parse_project` then
+    /// refuses it with the reason.
     fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxprj"]
+        &["snxprj", "standard_pro"]
     }
 
     /// Never: the project is closed and opened again instead.
