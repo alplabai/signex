@@ -1,0 +1,176 @@
+//! A row of the project tree opens by the file types File > Open takes, by a
+//! double click and by Open in its menu alike.
+
+use std::path::{Path, PathBuf};
+
+use signex_types::project::{LibraryEntry, LibraryEntryKind};
+use signex_widgets::tree_view::{TreeKey, TreeMsg, TreeNode, key_of};
+
+use super::*;
+use crate::app::ProjectTreeAction;
+use crate::app::handlers::document_files::save_async_tests::empty_board;
+use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::handlers::menu::export::write::settle as run_to_end;
+use crate::app::runtime::sheet_tree_tests::{settle, write_sheet};
+use crate::panels::PanelMsg;
+
+/// How the person opens a row.
+#[derive(Debug, Clone, Copy)]
+enum Way {
+    DoubleClick,
+    MenuOpen,
+}
+
+const WAYS: [Way; 2] = [Way::DoubleClick, Way::MenuOpen];
+
+fn write_board(path: &Path) {
+    let text = signex_types::format::SnxPcb::new(empty_board())
+        .write_string()
+        .expect("encode");
+    std::fs::write(path, text).expect("write board");
+}
+
+fn write_symbol(path: &Path) {
+    use signex_library::{Symbol, SymbolFile};
+    let text = SymbolFile::from_symbol(Symbol::empty("s"))
+        .to_toml_string()
+        .expect("encode");
+    std::fs::write(path, text).expect("write symbol");
+}
+
+fn library(path: PathBuf) -> LibraryEntry {
+    LibraryEntry {
+        path,
+        kind: LibraryEntryKind::Shared,
+        library_id: None,
+        unknown: Default::default(),
+    }
+}
+
+/// A project in `dir` with these files, its folder bound and its tree built.
+fn project_app(dir: &Path, sheets: &[&str], board: Option<&str>, libraries: &[&Path]) -> Signex {
+    let _ = crate::diagnostics::init_logging();
+    let mut app = app_workspace(&dir.to_string_lossy(), sheets);
+    app.configure_ports(crate::configure::native::native_ports())
+        .expect("the native set has every required port");
+    let data = &mut app.document_state.projects[0].data;
+    data.pcb_file = board.map(str::to_string);
+    data.libraries = (libraries.iter())
+        .map(|path| library(path.to_path_buf()))
+        .collect();
+    let project = app.document_state.projects[0].id;
+    let bind = app.bind_project_root(project, dir);
+    run_to_end(&mut app, bind);
+    settle(&mut app, false);
+    app
+}
+
+/// The tree path of the first row whose label starts with `name`.
+fn find_row(nodes: &[TreeNode], name: &str) -> Option<Vec<usize>> {
+    nodes.iter().enumerate().find_map(|(index, node)| {
+        if node.label.starts_with(name) {
+            return Some(vec![index]);
+        }
+        find_row(&node.children, name).map(|below| std::iter::once(index).chain(below).collect())
+    })
+}
+
+fn row(app: &Signex, name: &str) -> (TreeKey, String) {
+    let tree = app.document_view.panel_ctx.project_tree.as_slice();
+    let path = find_row(tree, name).unwrap_or_else(|| panic!("no row {name}"));
+    let node = signex_widgets::tree_view::get_node(tree, &path).expect("the row");
+    let label = node.label.clone();
+    (key_of(tree, &path).expect("its key"), label)
+}
+
+fn open_row(app: &mut Signex, name: &str, way: Way) {
+    let (key, _) = row(app, name);
+    let task = match way {
+        Way::DoubleClick => {
+            let select = PanelMsg::Tree(TreeMsg::Select(key));
+            let _first = app.handle_dock_project_navigation_panel_message(&select);
+            (app.handle_dock_project_navigation_panel_message(&select)).expect("a tree message")
+        }
+        Way::MenuOpen => app.handle_project_tree_action(ProjectTreeAction::OpenNode(key)),
+    };
+    run_to_end(app, task);
+}
+
+fn open_tabs(app: &Signex) -> Vec<String> {
+    (app.document_state.tabs.iter())
+        .filter_map(|tab| tab.path.file_name()?.to_str().map(str::to_string))
+        .collect()
+}
+
+fn logged(app: &Signex, needle: &str) -> bool {
+    (app.document_view.panel_ctx.diagnostics.iter()).any(|entry| entry.message.contains(needle))
+}
+
+#[test]
+fn a_row_opens_its_document_whatever_the_letter_case_of_its_extension() {
+    for way in WAYS {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let dir = tmp.path();
+        write_sheet(dir, "Main.SNXSCH", &[]);
+        write_board(&dir.join("Main.SNXPCB"));
+        write_symbol(&dir.join("Part.SNXSYM"));
+        let part = dir.join("Part.SNXSYM");
+        let mut app = project_app(dir, &["Main.SNXSCH"], Some("Main.SNXPCB"), &[&part]);
+
+        for name in ["Main.SNXSCH", "Main.SNXPCB", "Part.SNXSYM"] {
+            open_row(&mut app, name, way);
+            assert!(open_tabs(&app).contains(&name.to_string()), "{way:?}");
+        }
+    }
+}
+
+#[test]
+fn a_board_with_the_old_extension_opens_from_its_row() {
+    for (way, name) in WAYS.iter().zip(["Main.standard_pcb", "Main.STANDARD_PCB"]) {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        write_board(&tmp.path().join(name));
+        let mut app = project_app(tmp.path(), &[], Some(name), &[]);
+
+        open_row(&mut app, name, *way);
+
+        assert_eq!(open_tabs(&app), [name], "{way:?}");
+    }
+}
+
+/// The row stays, opens nothing and gives the reason it always gave.
+#[test]
+fn a_missing_file_is_refused_with_the_same_reason_in_any_letter_case() {
+    for name in ["gone.snxpcb", "gone.SNXPCB", "gone.standard_pcb"] {
+        for way in WAYS {
+            let tmp = tempfile::tempdir().expect("tempdir");
+            let mut app = project_app(tmp.path(), &[], Some(name), &[]);
+            assert_eq!(row(&app, name).1, format!("{name}  (missing)"));
+
+            open_row(&mut app, name, way);
+
+            let path = tmp.path().join(name);
+            let reason = format!("project tree file does not exist: {}", path.display());
+            assert!(open_tabs(&app).is_empty(), "{name} {way:?}");
+            assert!(logged(&app, &reason), "{name} {way:?}");
+        }
+    }
+}
+
+/// A library row stands for the file its project lists, not for a file of
+/// that name in the project's folder.
+#[test]
+fn a_library_row_names_the_listed_library_in_any_letter_case() {
+    for name in ["Power.snxlib", "Power.SNXLIB"] {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let shared = tempfile::tempdir().expect("tempdir");
+        let listed = shared.path().join(name);
+        let mut app = project_app(tmp.path(), &[], None, &[&listed]);
+        let tree = app.document_view.panel_ctx.project_tree.as_slice();
+        let path = find_row(tree, name).expect("the library row");
+        let (_, label) = row(&app, name);
+
+        assert_eq!(app.tree_path_to_file_path(&path), Some(listed), "{name}");
+        let opened = app.open_project_tree_document(&path, label);
+        assert!(opened.is_ok(), "{name}: {opened:?}");
+    }
+}

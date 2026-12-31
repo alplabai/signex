@@ -83,6 +83,8 @@ mod tree_history;
 mod tree_history_tests;
 #[cfg(test)]
 mod tree_key_tests;
+#[cfg(test)]
+mod tree_open_tests;
 mod version_control;
 
 impl Signex {
