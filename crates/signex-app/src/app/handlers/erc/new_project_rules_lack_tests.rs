@@ -188,10 +188,8 @@ fn a_fallback_to_the_shipped_profile_says_nothing_of_the_picked_one() {
     let mut app = app();
     company_is_the_default(&mut app);
     let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
-    let file = (std::fs::read_dir(&lib).unwrap())
-        .map(|entry| entry.unwrap().path())
-        .find(|path| path.to_string_lossy().contains("Company"))
-        .expect("setup: Company's file");
+    let file = lib.join(crate::rule_profiles::file_name_for("Company"));
+    assert!(file.is_file(), "setup: Company's file");
     std::fs::write(&file, "not a rule profile").unwrap();
     let seq = queue_edit(&mut app, "Company");
 
