@@ -11,7 +11,13 @@ use crate::{
     RecoveryRefusal, RecoveryStore, Reply, StoreKey, SweptTempFiles, answer_inline,
     documents_below,
 };
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
+
+/// The "now" handed to a sweep whose answer does not depend on file ages
+/// (a refused scope, an empty store): a fixed time, so the suite reads no clock.
+fn fixed_now() -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000)
+}
 
 /// What an adapter's test supplies: the store and the documents it sees.
 pub trait RecoveryGround {
@@ -33,6 +39,7 @@ pub fn recovery_store_keeps_its_contract<G: RecoveryGround>(ground: impl Fn() ->
     a_scope_that_does_not_name_the_document_is_refused(&ground());
     a_scope_that_names_one_end_of_a_move_is_refused(&ground());
     a_folder_move_outside_the_scope_is_refused(&ground());
+    a_folder_move_leaves_out_only_the_document_outside_the_scope(&ground());
     a_folder_scope_names_the_documents_below_it(&ground());
     only_a_scope_over_the_store_lists_every_move(&ground());
     a_scope_that_only_reads_changes_no_copy(&ground());
@@ -301,7 +308,7 @@ fn a_scope_that_names_one_end_of_a_move_is_refused(ground: &impl RecoveryGround)
         still_owed(ground, &ends);
     }
     let both = scope_of(&[a, b]);
-    let swept = ask(|reply| store.sweep_temp_files(&both, Duration::ZERO, reply));
+    let swept = ask(|reply| store.sweep_temp_files(&both, Duration::ZERO, fixed_now(), reply));
     assert_eq!(swept.outcome, Err(RecoveryRefusal::StoreNotPermitted));
     still_owed(ground, &ends);
 }
@@ -333,6 +340,55 @@ fn a_folder_move_outside_the_scope_is_refused(ground: &impl RecoveryGround) {
         assert_eq!(taken.outcome, outside(missing));
         still_owed(ground, &ends);
     }
+}
+
+/// One closed document outside the scope is left out and named; the other
+/// is recorded and carried (#4427), and the left one's copy stays.
+fn a_folder_move_leaves_out_only_the_document_outside_the_scope(ground: &impl RecoveryGround) {
+    let [a, b, c, d] = ["a", "b", "c", "d"].map(|n| ground.document(&format!("{n}.snxsch")));
+    write(ground, names_of(&a), b"a edits");
+    write(ground, names_of(&b), b"b edits");
+    let moves = || FolderMoves {
+        copies: vec![closed(&a, &c), closed(&b, &d)],
+        owed: Vec::new(),
+    };
+    let scope = scope_of(&[&a, &c]);
+    let left_out = vec![RecoveryNote::WentOnWithout(RecoveryRefusal::NotPermitted {
+        document: b.clone(),
+    })];
+    let store = ground.store();
+
+    let recorded = ask(|reply| store.record_folder_moves(&scope, moves(), reply));
+    assert_eq!(recorded.notes, left_out);
+    let recorded = recorded.outcome.expect("the one inside is recorded");
+    let froms: Vec<&StoreKey> = recorded.iter().map(|owed| owed.from.document()).collect();
+    assert_eq!(froms, [&a]);
+
+    let carried = ask(|reply| store.carry_folder_moves(&scope, moves(), reply));
+    assert_eq!(carried.notes, left_out);
+    assert_eq!(carried.outcome, Ok(()));
+    holds(ground, &c, b"a edits");
+    holds(ground, &b, b"b edits");
+    assert_eq!(copy_of(ground, names_of(&d)), None, "nothing reached d");
+
+    // With every document outside, the first refuses and the rest are named.
+    let only_c = scope_of(&[&c]);
+    let both_out = || FolderMoves {
+        copies: vec![closed(&b, &d), closed(&c, &a)],
+        owed: Vec::new(),
+    };
+    let named = |document: &StoreKey| {
+        vec![RecoveryNote::WentOnWithout(RecoveryRefusal::NotPermitted {
+            document: document.clone(),
+        })]
+    };
+    let recorded = ask(|reply| store.record_folder_moves(&only_c, both_out(), reply));
+    assert_eq!(recorded.outcome, outside(&b));
+    assert_eq!(recorded.notes, named(&a));
+    let carried = ask(|reply| store.carry_folder_moves(&only_c, both_out(), reply));
+    assert_eq!(carried.outcome, outside(&b));
+    assert_eq!(carried.notes, named(&a));
+    holds(ground, &b, b"b edits");
 }
 
 fn a_folder_scope_names_the_documents_below_it(ground: &impl RecoveryGround) {
@@ -681,8 +737,8 @@ fn a_folder_move_carries_a_copy_still_owed_an_earlier_move(ground: &impl Recover
 }
 
 fn an_empty_store_has_nothing_to_sweep(ground: &impl RecoveryGround) {
-    let age = Duration::from_secs(60);
-    let swept = done(|reply| (ground.store()).sweep_temp_files(&whole_store(), age, reply));
+    let (age, now) = (Duration::from_secs(60), fixed_now());
+    let swept = done(|reply| (ground.store()).sweep_temp_files(&whole_store(), age, now, reply));
     assert_eq!(swept, SweptTempFiles::default());
     assert_eq!(finish(ground, None).0, FinishedMoves::default());
 }
