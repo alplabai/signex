@@ -142,10 +142,12 @@ fn the_first_us_english_record_is_remembered() {
     assert_eq!(read.first_us_english, Some(1));
 }
 
-/// Records over 256 bytes are not counted toward the 256: 250 records of
-/// Alpha, 10 long ones and 10 more names read Alpha and six of them.
+/// 250 records of Alpha, 10 over 256 bytes and 10 more names go past the
+/// bounds, so the fonts tab refuses the file and board strings get no face
+/// from it either (#4473): they match the names the tab lists, never a
+/// part of the names read as far as a bound.
 #[test]
-fn board_strings_count_no_record_over_256_bytes_toward_the_bound() {
+fn board_strings_get_no_face_from_a_file_the_tab_refuses() {
     let mut records: Vec<Record> = (0..250).map(|_| family("Alpha")).collect();
     let long: Vec<String> = (0..10).map(|n| format!("{n}{}", "x".repeat(140))).collect();
     records.extend(long.iter().map(|name| family(name)));
@@ -156,12 +158,9 @@ fn board_strings_count_no_record_over_256_bytes_toward_the_bound() {
         signex_types::image_asset::content_hash(&bytes)
     );
 
+    assert_eq!(font_system_families(&bytes, 0), Err(NamesCut), "refused");
     let faces = crate::project_faces(&path, Arc::new(bytes));
-    assert_eq!(faces.len(), 1, "one face");
-    let expected = [
-        "alpha", "name0", "name1", "name2", "name3", "name4", "name5",
-    ];
-    assert_eq!(faces[0].families, expected);
+    assert!(faces.is_empty(), "no face: {:?}", faces.len());
 }
 
 #[test]
