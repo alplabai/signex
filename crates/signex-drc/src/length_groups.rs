@@ -11,11 +11,12 @@
 use pcb_geom::{PointNm, net_matched_length_mm};
 use signex_types::format::mm_as_stored_nm;
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_length::LengthGroup;
+use signex_types::pcb_length::{LengthGroup, is_over_skew};
 use uuid::Uuid;
 
 use crate::findings::mm;
-use crate::{Violation, ViolationKind};
+use crate::user_rules::USER_RULE_ID_PREFIX;
+use crate::{DrcRules, LimitKind, Violation, ViolationKind};
 
 /// Where a member stands against its group's band.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,10 +125,16 @@ impl GroupReport {
     /// missing members are left out: they are reported on their own. A
     /// member not measured is left out too, and named in the run's notes.
     pub fn skew(&self) -> Option<Skew> {
-        let skew_mm = self.group.skew_mm?;
+        self.skew_against(self.group.skew_mm?)
+    }
+
+    /// The spread of the measured members against a skew of `skew_mm`,
+    /// the group's own or a written rule's (#4388); `None` with fewer than
+    /// two measured members.
+    pub fn skew_against(&self, skew_mm: f64) -> Option<Skew> {
         let spread = self.extremes()?;
         Some(Skew {
-            is_over: self.group.is_over_skew(spread.spread_mm),
+            is_over: is_over_skew(spread.spread_mm, skew_mm),
             skew_mm,
             ..spread
         })
@@ -274,8 +281,10 @@ pub struct LengthSubject {
 /// missing ([`ViolationKind::MatchedLengthUnrouted`]: `measured_nm` 0,
 /// `nets` 0 when missing), then one per group over its skew
 /// ([`ViolationKind::MatchedLengthSkew`]: the nets longest then shortest,
-/// `measured_nm` the spread, `required_nm` the skew).
-pub(crate) fn violations(board: &PcbBoard) -> Vec<Violation> {
+/// `measured_nm` the spread, `required_nm` the skew). A group with no skew
+/// of its own is held to the skew a written rule sets for all its member
+/// nets ([`rule_skew`]); the finding then names that rule.
+pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
     let nm = |mm: f64| mm_as_stored_nm(mm).unwrap_or(0);
     let mut found = Vec::new();
     for group in report(board) {
@@ -307,7 +316,16 @@ pub(crate) fn violations(board: &PcbBoard) -> Vec<Violation> {
                 }),
             });
         }
-        let Some(skew) = group.skew().filter(|skew| skew.is_over) else {
+        // The group's own skew wins; else a written rule's, if one covers
+        // every member net (#4388).
+        let (skew, rule) = match group.group.skew_mm {
+            Some(_) => (group.skew(), None),
+            None => match rule_skew(board, &group.group, rules) {
+                Some((skew_nm, id)) => (group.skew_against(pcb_geom::nm_to_mm(skew_nm)), Some(id)),
+                None => (None, None),
+            },
+        };
+        let Some(skew) = skew.filter(|skew| skew.is_over) else {
             continue;
         };
         let longest = member_net(board, &skew.longest).unwrap_or(0);
@@ -321,7 +339,7 @@ pub(crate) fn violations(board: &PcbBoard) -> Vec<Violation> {
             measured_nm: nm(skew.spread_mm),
             required_nm: nm(skew.skew_mm),
             keepout: None,
-            rule: None,
+            rule,
             length_group: Some(LengthSubject {
                 group: uuid,
                 member: None,
@@ -329,6 +347,19 @@ pub(crate) fn violations(board: &PcbBoard) -> Vec<Violation> {
         });
     }
     found
+}
+
+/// The skew a written `matched_length` rule sets for `group` on `board`,
+/// in nm, and the rule's id: the rule whose scope covers every member net
+/// the board has, by the usual precedence. `None` with no such rule, or
+/// when none of the group's nets is on the board.
+fn rule_skew(board: &PcbBoard, group: &LengthGroup, rules: &DrcRules) -> Option<(i64, String)> {
+    let mut nets: Vec<u32> = (group.members.iter())
+        .filter_map(|name| member_net(board, name))
+        .collect();
+    nets.sort_unstable();
+    nets.dedup();
+    rules.set_limit(LimitKind::MaxMatchedLengthSkew, &nets)
 }
 
 /// Where a net's finding points: the start of its first track, else the
@@ -345,8 +376,9 @@ fn net_place(board: &PcbBoard, net: u32) -> PointNm {
 /// +0.41 mm from its target 28.5 ± 0.25 mm`, `DDR_DQ7 in length group
 /// DDR_DQ is unrouted`, `length group DDR_DQ names GONE, which the board
 /// does not have`, `length group DDR_DQ spreads 0.343 mm from DDR_DQ0
-/// (28.5 mm) to DDR_DQ6 (28.157 mm), needs at most 0.25 mm`. `None` for
-/// any other finding.
+/// (28.5 mm) to DDR_DQ6 (28.157 mm), needs at most 0.25 mm (group skew)`,
+/// or `(rule ddr_skew)` for a skew a written rule set. `None` for any other
+/// finding.
 pub fn describe_on(board: &PcbBoard, v: &Violation) -> Option<String> {
     let subject = v.length_group.as_ref()?;
     let group = (board.options.length_groups.iter()).find(|g| g.uuid == subject.group);
@@ -366,9 +398,17 @@ pub fn describe_on(board: &PcbBoard, v: &Violation) -> Option<String> {
                 .map_or_else(|| "?".to_string(), |nm| mm(nm).to_string())
         };
         let (long, short) = (net_name(v.nets.0), net_name(v.nets.1));
+        // Where the skew came from (#4388): the group's own, or a rule's.
+        let source = match v.rule.as_deref() {
+            Some(id) => format!(
+                "rule {}",
+                id.strip_prefix(USER_RULE_ID_PREFIX).unwrap_or(id)
+            ),
+            None => "group skew".to_string(),
+        };
         return Some(format!(
             "length group {name} spreads {} mm from {long} ({} mm) to {short} ({} mm), \
-             needs at most {} mm",
+             needs at most {} mm ({source})",
             mm(v.measured_nm),
             length_of(long),
             length_of(short),
@@ -415,3 +455,7 @@ fn report_of(board: &PcbBoard, uuid: Uuid) -> Vec<MemberReport> {
 #[cfg(test)]
 #[path = "length_groups_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "length_skew_rule_tests.rs"]
+mod skew_rule_tests;

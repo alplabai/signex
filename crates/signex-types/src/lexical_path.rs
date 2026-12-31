@@ -26,13 +26,32 @@ pub fn lexically_normalize(path: &Path) -> PathBuf {
     out
 }
 
-/// The project-local reading of a declared library path: `declared` as
-/// stored, read against the project's folder `dir` (an absolute one stands
-/// alone) and normalized, as `ProjectData::resolve_library_path` joins a
-/// project-local entry (a shared or global one is used as stored). Shared by
-/// `document_info`'s answer and the CLI's attached-run scrub.
+/// The file a declared library path names: `declared` as stored, joined to
+/// the folder `dir` of the file that lists it as the OS joins it (an
+/// absolute one stands alone), then normalized. Any kind, never the
+/// process's working folder (#4217). `ProjectData::resolve_library_path`,
+/// the global library list, `document_info`'s answer and the CLI's
+/// attached-run scrub all read a declared library through here.
 pub fn resolve_declared(dir: &Path, declared: &Path) -> PathBuf {
     lexically_normalize(&dir.join(declared))
+}
+
+/// Whether `path` starts with a Windows drive (`C:\`, `C:/`) or share
+/// (`\\server`) and this host is not Windows. [`resolve_declared`] still
+/// joins it, as the OS would: it becomes one file name in the folder. A
+/// caller that must not read it as that file (the agent gate's library
+/// folders, a Save As rewrite) asks here. Always `false` on Windows, where
+/// such a path names its own file.
+pub fn windows_rooted_on_another_host(path: &Path) -> bool {
+    if cfg!(windows) {
+        return false;
+    }
+    let text = path.to_string_lossy();
+    let drive = matches!(
+        text.as_bytes(),
+        [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic()
+    );
+    drive || text.starts_with("\\\\")
 }
 
 /// [`lexically_normalize`] that drops a `..` standing directly on a root or
@@ -90,5 +109,57 @@ mod tests {
             lexically_normalize(Path::new("../x.snxsch")),
             PathBuf::from("../x.snxsch")
         );
+    }
+
+    /// #4217: a declared path is joined to the folder as the OS opens it. A
+    /// relative one lands in the folder, `..` popped; an absolute one stands
+    /// alone. On Windows a root with no drive (`\Libs\…`) takes the folder's
+    /// drive; on macOS and Linux `C:\Libs\…` is one file name in the folder.
+    #[test]
+    fn a_declared_path_is_joined_as_the_os_opens_it() {
+        let temp = std::env::temp_dir();
+        let dir = temp.join("P");
+        assert_eq!(
+            resolve_declared(&dir, Path::new("libs/L.snxlib")),
+            dir.join("libs").join("L.snxlib")
+        );
+        assert_eq!(
+            resolve_declared(&dir, Path::new("../common/L.snxlib")),
+            temp.join("common").join("L.snxlib")
+        );
+        let absolute = temp.join("elsewhere").join("A.snxlib");
+        assert_eq!(resolve_declared(&dir, &absolute), absolute);
+        if cfg!(windows) {
+            // The folder's drive, its root, then `Libs\L.snxlib`.
+            let names = [std::path::MAIN_SEPARATOR_STR, "Libs", "L.snxlib"];
+            let wanted: PathBuf = (dir.components().take(1))
+                .map(|drive| drive.as_os_str())
+                .chain(names.into_iter().map(std::ffi::OsStr::new))
+                .collect();
+            assert_eq!(
+                resolve_declared(&dir, Path::new("\\Libs\\L.snxlib")),
+                wanted
+            );
+        } else {
+            assert_eq!(
+                resolve_declared(&dir, Path::new("C:\\Libs\\L.snxlib")),
+                dir.join("C:\\Libs\\L.snxlib")
+            );
+        }
+    }
+
+    /// A Windows drive or share start is rooted on another host only off
+    /// Windows; a plain relative or a local absolute path never is.
+    #[test]
+    fn a_windows_root_is_another_hosts_only_off_windows() {
+        for path in ["C:\\Libs\\L.snxlib", "c:/Libs/L.snxlib", "\\\\server\\L"] {
+            assert_eq!(
+                windows_rooted_on_another_host(Path::new(path)),
+                !cfg!(windows),
+                "{path}"
+            );
+        }
+        assert!(!windows_rooted_on_another_host(Path::new("libs/L.snxlib")));
+        assert!(!windows_rooted_on_another_host(&std::env::temp_dir()));
     }
 }

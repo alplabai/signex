@@ -400,9 +400,9 @@ pub fn messages_line(
     pcb: Option<&PcbBoard>,
     net_names: &BTreeMap<u32, String>,
 ) -> String {
-    let rule = v
-        .rule
-        .as_ref()
+    // A length finding names its skew's source itself, "(rule <name>)".
+    let rule = (v.rule.as_ref())
+        .filter(|_| v.length_group.is_none())
         .map_or_else(String::new, |id| format!(" ({id})"));
     let origin = pcb.map_or_else(BoardOrigin::default, |pcb| pcb.options.origin);
     let (x, y) = edit_frame_nm(v.at, origin);

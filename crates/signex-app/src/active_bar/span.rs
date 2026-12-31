@@ -1,7 +1,8 @@
 //! Where an Active Bar sits across the window: centred on the canvas between
-//! the docks, kept whole when wider than the canvas and kept inside the
-//! window (#2843, #2854). The schematic, symbol, footprint and PCB bars and
-//! their dropdowns all place through [`BarSpan`].
+//! the docks (#2843, #2854). The schematic, symbol and PCB bars fit the
+//! canvas, the tools that do not fit moving into an overflow menu (#4183);
+//! the footprint bar scrolls one run of slots instead. All of them and their
+//! dropdowns place through [`BarSpan`].
 
 use signex_widgets::active_bar::{ActiveBarItem, Metrics};
 
@@ -10,7 +11,8 @@ pub(crate) const PANEL_EDGE_MARGIN: f32 = 4.0;
 
 /// The horizontal run of the canvas between the docks, in window
 /// coordinates, and the window it sits in. The bar centres on the canvas;
-/// one wider than the canvas stays whole and is kept inside the window.
+/// one still wider than the canvas (the footprint bar's least width) is
+/// kept inside the window.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BarSpan {
     pub x: f32,
@@ -34,6 +36,32 @@ impl BarSpan {
     pub(crate) fn bar_left(self, bar_width: f32) -> f32 {
         let centred = self.x + (self.width - bar_width) / 2.0;
         centred.min(self.window_width - bar_width).max(0.0)
+    }
+
+    /// The widest a bar that fits this canvas is drawn: the canvas between
+    /// the docks (#4183). A bar exactly as wide as the canvas keeps every
+    /// tool.
+    pub(crate) fn max_bar_width(self) -> f32 {
+        self.width.max(0.0)
+    }
+
+    /// `items` fitted to this canvas under `m` (#4183): the slots that fit,
+    /// then the more button `more` builds from how many stayed and the slots
+    /// that did not; and those slots, in their order. `items` unchanged and
+    /// nothing hidden when every slot fits.
+    pub(crate) fn fit<M: 'static + Clone>(
+        self,
+        items: Vec<ActiveBarItem<M>>,
+        m: &Metrics,
+        more: impl FnOnce(usize, &[ActiveBarItem<M>]) -> ActiveBarItem<M>,
+    ) -> (Vec<ActiveBarItem<M>>, Vec<ActiveBarItem<M>>) {
+        use signex_widgets::active_bar::overflow;
+        let Some(kept) = overflow::kept_slots(&items, self.max_bar_width(), m) else {
+            return (items, Vec::new());
+        };
+        let (mut shown, hidden) = overflow::split_kept(items, kept);
+        shown.push(more(kept, &hidden));
+        (shown, hidden)
     }
 
     /// This span grown to cover `bar`, so a dropdown of a bar wider than

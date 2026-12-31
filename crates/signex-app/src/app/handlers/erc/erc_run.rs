@@ -96,14 +96,17 @@ impl Signex {
 
     /// [`Self::erc_run_inputs`] for `project` (`None`: a loose sheet),
     /// rooted from `source` instead of the document in view: the check owed
-    /// to an edit of a project no longer in view (#4363).
+    /// to an edit of a project no longer in view (#4363). `open` is the
+    /// snapshot of the open sheets it reads: a live check takes one for all
+    /// its per-project runs (#4370).
     pub(super) fn erc_run_inputs_of(
         &self,
         project: Option<&crate::app::state::LoadedProject>,
         source: Option<std::path::PathBuf>,
         rules: (RuleOverrides, PinMatrixOverrides),
+        open: crate::app::project_sheets::OpenSheets,
     ) -> super::erc_job::ErcRunInputs {
-        erc_run_inputs_of(self, project, source, rules)
+        erc_run_inputs_of(self, project, source, rules, open)
     }
 
     /// A finished ERC run: apply it, then surface the ERC panel.
@@ -325,7 +328,8 @@ fn erc_run_inputs(
     let ds = &app.document_state;
     let project = ds.active_document_project();
     let rules = (overrides, pin_matrix_overrides);
-    app.erc_run_inputs_of(project, ds.active_path.clone(), rules)
+    let open = crate::app::project_sheets::open_sheets_snapshot(ds);
+    app.erc_run_inputs_of(project, ds.active_path.clone(), rules, open)
 }
 
 fn erc_run_inputs_of(
@@ -333,6 +337,7 @@ fn erc_run_inputs_of(
     project: Option<&crate::app::state::LoadedProject>,
     source: Option<std::path::PathBuf>,
     (overrides, pin_matrix_overrides): (RuleOverrides, PinMatrixOverrides),
+    open: crate::app::project_sheets::OpenSheets,
 ) -> super::erc_job::ErcRunInputs {
     let rule_set = app.rule_set_identity_of(project);
     let ds = &app.document_state;
@@ -359,7 +364,7 @@ fn erc_run_inputs_of(
     });
     let stored = project.and_then(|p| p.data.rules.as_ref());
     super::erc_job::ErcRunInputs {
-        open: crate::app::project_sheets::open_sheets_snapshot(ds),
+        open,
         tab_paths,
         pages: crate::app::project_sheets::project_pages(project),
         root,

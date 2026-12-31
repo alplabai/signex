@@ -319,14 +319,15 @@ fn start_new_project(
                     }
                 }),
                 move |done| {
-                    let (result, profile_writes) = match done {
-                        Ok((written, ended)) => (Ok(written), ended),
-                        Err(why) => (Err(why), None),
+                    let (result, profile_writes, rules_from) = match done {
+                        Ok((written, ended, copied)) => (Ok(written), ended, copied),
+                        Err(why) => (Err(why), None, None),
                     };
                     Message::File(FileMsg::NewProjectWritten {
                         path,
                         result,
                         profile_writes,
+                        rules_from,
                     })
                 },
             ))
@@ -374,11 +375,13 @@ fn create_through_store(
     let chosen = path.clone();
     let ended = Arc::new(OnceLock::new());
     let ran = Arc::clone(&ended);
+    let rules_from = Arc::new(OnceLock::new());
+    let copied = Arc::clone(&rules_from);
     Creation::new(
         place,
         asked_by,
         move |files| {
-            write_new_project(&chosen, &seed, &plan, Some(files), &ran)
+            write_new_project(&chosen, &seed, &plan, Some(files), &ran, &copied)
                 .map_err(|e| format!("{e:#}"))
         },
         move |result| {
@@ -386,6 +389,7 @@ fn create_through_store(
                 path,
                 result: result.map_err(|failed| failed.why),
                 profile_writes: ended.get().cloned(),
+                rules_from: rules_from.get().cloned(),
             })
         },
     )

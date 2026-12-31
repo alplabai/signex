@@ -174,6 +174,12 @@ impl Checker<'_> {
                     continue;
                 }
                 ("layer", CondOp::Is) => {
+                    // Only a matched length rule is scoped and takes no layer.
+                    if target.is_some_and(|k| k.is_scoped() && !k.takes_layer()) {
+                        let msg = messages::skew_no_layer();
+                        self.error(&cond.subject.span, msg);
+                        continue;
+                    }
                     if layers.is_some() {
                         let msg = messages::one_layer();
                         self.error(&cond.subject.span, msg);

@@ -422,6 +422,8 @@ mod library_uncommitted;
 mod library_read_only_mount;
 #[path = "regression/library_rebind_footprint_pin.rs"]
 mod library_rebind_footprint_pin;
+#[path = "regression/library_relative_path.rs"]
+mod library_relative_path;
 // #1894 / #1895 — Library panel expand; a copied library is refused.
 #[path = "regression/library_panel_and_ids.rs"]
 mod library_panel_and_ids;
@@ -713,6 +715,9 @@ mod directive_look;
 // #2420 — Blanket, Compile Mask and Differential Pair directives.
 #[path = "regression/schematic_directives.rs"]
 mod schematic_directives;
+
+#[path = "regression/active_bar_overflow.rs"]
+mod active_bar_overflow;
 
 // #1280 — signal harnesses.
 #[path = "regression/signal_harness.rs"]
