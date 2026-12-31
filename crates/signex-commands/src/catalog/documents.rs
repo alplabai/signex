@@ -898,6 +898,18 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         operands: operands::PROJECT_VERSION_CONTROL,
         ..CommandMetadata::DEFAULT
     },
+    // #4227: the board coordinate limit of the project's boards.
+    CommandMetadata {
+        id: "project_set_board_coordinate_limit",
+        category: "design",
+        label: command_ids::CMD_PROJECT_SET_BOARD_COORDINATE_LIMIT,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES,
+        operands: operands::BOARD_COORDINATE_LIMIT,
+        ..CommandMetadata::DEFAULT
+    },
     // #2339: the Project tab's Requirements section. An edit is one General
     // step; the run shows its results in the tab (`check_requirements` is the
     // query that answers with the report).

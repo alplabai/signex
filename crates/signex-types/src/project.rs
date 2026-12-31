@@ -13,6 +13,9 @@ use crate::format_version::FormatVersionError;
 
 mod annotate_undo;
 mod annotation;
+mod board_limit;
+#[cfg(test)]
+mod board_limit_tests;
 mod bom_alternates;
 mod bom_settings;
 #[cfg(test)]
@@ -74,6 +77,10 @@ mod variants;
 mod variants_tests;
 pub use annotate_undo::AnnotateUndo;
 pub use annotation::{AnnotationSettings, AnnotationState};
+pub use board_limit::{
+    BOARD_COORDINATE_LIMIT_DEFAULT_MM, BOARD_COORDINATE_LIMIT_KEY, BOARD_COORDINATE_LIMIT_MAX_MM,
+    is_usable_board_coordinate_limit,
+};
 pub use bom_alternates::{
     BOM_LINE_OVERAGE_KEY, BomAlternateProblem, BomFixedCell, BomLineAlternates, BomPickRule,
     BomVariantPick, MAX_BOM_KEY_CHARS, MAX_BOM_OVERAGE, MPN_LINE_PREFIX, REFS_LINE_PREFIX,

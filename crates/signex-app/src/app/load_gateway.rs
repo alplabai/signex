@@ -262,6 +262,8 @@ impl Signex {
     fn install_pcb_tab(&mut self, path: PathBuf, title: String, mut board: PcbBoard, front: bool) {
         report_unusable_zone_holes(&path, &board);
         report_vias_covered_without_tenting(&self.ui_state.i18n, &path, &board);
+        let i18n = &self.ui_state.i18n;
+        super::board_limit_report::report(&self.document_state, &path, &board, i18n);
         let repaired = super::sheet_repairs::take_and_log_board(&path, &mut board);
         warn_if_read_only(
             &self.ui_state.branding.product_name,

@@ -61,6 +61,13 @@ impl Signex {
                 | signex_engine::ProjectSectionCommand::PlaceSheet { .. }
         );
         self.after_project_general_change(pages_moved);
+        let limit_set = matches!(
+            command,
+            signex_engine::ProjectSectionCommand::SetBoardCoordinateLimit { .. }
+        );
+        if limit_set {
+            crate::app::board_limit_report::report_project_boards(self, project_id);
+        }
         Ok(true)
     }
 

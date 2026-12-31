@@ -448,6 +448,36 @@ fn a_board_read_back_with_an_unusable_zone_hole_lists_the_report() {
     assert_eq!(crate::diagnostics::logged_count(&report), before + 1);
 }
 
+/// #4227: a board read again from disk with its outline past the board
+/// coordinate limit is installed as it is, and Messages names the outline
+/// once per read, as when it opens.
+#[test]
+fn a_board_read_back_with_an_item_past_the_coordinate_limit_names_it() {
+    let mut open = Open::new(&BOARD, true);
+    let corner = |x: f64, y: f64| signex_types::pcb::Point { x, y };
+    let mut read = board(NEW);
+    read.outline = vec![corner(0.0, 0.0), corner(1500.0, 0.0), corner(1500.0, 9.0)];
+    let report = "in_board.snxpcb: 1 item lies outside the board coordinate limit of 1000 mm \
+                  from the board file's zero point: the board outline. The board opens as it is";
+    let before = crate::diagnostics::logged_count(report);
+    for round in 1..=2 {
+        let document = RestoreJobDocument::Pcb(Box::new(read.clone()));
+        let (installed, _) = open.land(Ok(document), reload());
+        assert!(installed, "read {round}");
+        assert_eq!(
+            crate::diagnostics::logged_count(report),
+            before + round,
+            "read {round}"
+        );
+    }
+    let shown = open
+        .app
+        .document_state
+        .pcb_board(&open.path)
+        .expect("the board");
+    assert_eq!(shown.outline, read.outline, "kept as the file holds it");
+}
+
 /// The editor made for the file read back follows the app's snap switch.
 #[test]
 fn a_footprint_read_back_keeps_snapping_switched_off() {

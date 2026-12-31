@@ -120,6 +120,24 @@ fn an_unreadable_min_slot_opens_with_none_named_in_messages() {
     assert_eq!(rules.min_slot(), None, "none is in use");
 }
 
+/// #4227: a board coordinate limit past the largest one is not used.
+#[test]
+fn an_unusable_board_coordinate_limit_opens_with_the_default_named_in_messages() {
+    let setting = UnreadSetting::BoardCoordinateLimit;
+    let data = opens_names_and_keeps(setting, json!(9000.0), |file| {
+        format!(
+            "{file}: this version cannot use the board coordinate limit \
+             board_coordinate_limit_mm = 9000.0, so the default limit of 1000 mm from the board \
+             file's zero point is in use. A save keeps the value as it is until the limit is set."
+        )
+    });
+    assert_eq!(
+        data.board_coordinate_limit_mm(),
+        1000.0,
+        "the default is in use"
+    );
+}
+
 #[test]
 fn a_project_that_reads_whole_has_no_unread_line() {
     let dir = tempfile::tempdir().expect("tempdir");

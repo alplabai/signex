@@ -18,6 +18,9 @@ mod clipboard;
 mod command;
 pub mod component;
 pub mod component_edit;
+pub mod coordinate_limit;
+#[cfg(test)]
+mod coordinate_limit_tests;
 pub mod designators;
 pub mod dimension_edges;
 pub mod dimension_follow;
