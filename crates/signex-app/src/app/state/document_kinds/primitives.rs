@@ -61,6 +61,10 @@ impl OpenDocumentKind for SymbolKind {
         docs.symbol_editors.keys().cloned().collect()
     }
 
+    fn leased_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
     fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
         None
     }
@@ -368,6 +372,10 @@ impl OpenDocumentKind for FootprintKind {
 
     fn held_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
         docs.footprint_editors.keys().cloned().collect()
+    }
+
+    fn leased_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
     }
 
     fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {

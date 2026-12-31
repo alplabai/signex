@@ -64,6 +64,10 @@ impl OpenDocumentKind for BoardKind {
         Vec::new()
     }
 
+    fn leased_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.held_pcb_paths()
+    }
+
     fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
         None
     }

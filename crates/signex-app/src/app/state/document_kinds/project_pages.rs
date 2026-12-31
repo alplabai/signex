@@ -57,6 +57,10 @@ impl OpenDocumentKind for NotebookKind {
         Vec::new()
     }
 
+    fn leased_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
     /// Read again when it is held and clean, its tab closed (#3019).
     fn reread_after_switch(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         app.reread_clean_notebook(path)
@@ -220,6 +224,10 @@ impl OpenDocumentKind for DesignReportKind {
     }
 
     fn held_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn leased_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 

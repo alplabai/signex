@@ -45,6 +45,10 @@ impl OpenDocumentKind for OutputJobKind {
         Vec::new()
     }
 
+    fn leased_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
     fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
         None
     }

@@ -51,6 +51,10 @@ impl OpenDocumentKind for BlockDiagramKind {
         docs.block_diagrams.editors.keys().cloned().collect()
     }
 
+    fn leased_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        self.held_over_switch(docs)
+    }
+
     fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
         None
     }

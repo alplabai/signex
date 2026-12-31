@@ -88,6 +88,12 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// a tab shows them: held in memory with no check against the disk.
     fn held_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf>;
 
+    /// The open documents of this kind whose lease a branch switch asks for:
+    /// it may not change one an extension holds (#3076). Empty for a kind it
+    /// never asks about, whose files [`Self::held_over_switch`] or their tab
+    /// hold anyway.
+    fn leased_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf>;
+
     /// A branch switch landed and changed the file at `path`, whose document
     /// has no unsaved edits and no open tab that [`follows_disk`] (the switch
     /// reloads such a tab itself): bring what this kind holds there up to

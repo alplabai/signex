@@ -62,6 +62,10 @@ impl OpenDocumentKind for SheetKind {
         Vec::new()
     }
 
+    fn leased_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.engines.keys().cloned().collect()
+    }
+
     /// A clean sheet without a tab is dropped: the next open reads its file.
     fn reread_after_switch(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         drop_parked_sheet(app, path).then(Task::none)
