@@ -91,6 +91,31 @@ fn a_read_that_lands_after_a_later_one_owes_another_and_settles() {
     crate::fonts::project_fonts::forget(dir.path());
 }
 
+/// #4408 re-review: a font added and undone before its read lands. The
+/// read lands on a list now empty that its boards draw nothing from: no
+/// read can start for that list, so it counts as read, not as owed.
+#[test]
+fn a_read_that_lands_on_an_emptied_list_owes_nothing_and_settles() {
+    let (mut app, board, _dir) = app();
+    let name = format!(
+        "assets/fonts/{}.ttf",
+        signex_types::image_asset::content_hash(&spare_font('6'))
+    );
+    let added = [(pcb_geom::listed_family(FAMILY), name)]
+        .into_iter()
+        .collect();
+    let read = ProjectFontRead {
+        read_for: added,
+        ..ProjectFontRead::default()
+    };
+    let message = fonts_message(&app, ProjectFontsMsg::FontsRead(Arc::new(read)));
+    let task = app.update(message);
+    settle_task(&mut app, task);
+    assert_eq!(listed_families(&app), 0, "control: nothing is listed");
+    assert_eq!(miss(&app, &board), Some(GlyphMiss::NotInProject));
+    assert_eq!(pending_after_drc(&mut app, &board), 0, "DRC can finish");
+}
+
 #[test]
 fn a_check_before_the_read_of_an_added_font_lands_is_not_complete() {
     let (mut app, board, dir) = app();

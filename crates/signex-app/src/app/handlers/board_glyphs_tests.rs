@@ -402,3 +402,46 @@ fn a_bold_italic_string_drawn_in_the_nearest_face_is_said_once_per_style() {
     let board = app.document_state.pcb_board(&path).expect("the board");
     assert!(signex_output::fab::stroke_font_text_notes(board).is_empty());
 }
+
+/// #4408 review: a wait for the project's fonts (a list change, an undo)
+/// does not forget the nearest-face note, so the face coming back says
+/// nothing again.
+#[test]
+fn a_wait_for_the_fonts_does_not_say_the_nearest_face_again() {
+    use crate::app::core::board_faces::ListedFonts;
+    let mark = mark();
+    let mut app = app_at_work();
+    let dir = app.document_state.projects[0].dir().to_path_buf();
+    let path = dir.join("nearest-wait.snxpcb");
+    app.document_state.projects[0].data.pcb_file = Some("nearest-wait.snxpcb".into());
+    // A family name no other test says, so their lines are not counted.
+    let mut board = board("RobotoWait");
+    board.texts[0].face.bold = true;
+    app.open_pcb_tab(path.clone(), "board".into(), board);
+    carry_font(&mut app, "RobotoWait");
+    let listed: ListedFonts = [(pcb_geom::listed_family("RobotoWait"), font_file())].into();
+    app.document_state
+        .board_faces
+        .note_read_for(&dir, listed.clone());
+    let _task = app.update(Message::noop());
+    let _task = app.update(Message::noop());
+    let said = || {
+        (crate::diagnostics::entries_since(mark).entries.iter())
+            .filter(|entry| entry.message.contains("Bold board strings in RobotoWait"))
+            .count()
+    };
+    assert!(
+        glyphs_drawn(&app, &path),
+        "control: drawn in the regular face"
+    );
+    assert_eq!(said(), 1, "control");
+
+    let faces = &mut app.document_state.board_faces;
+    faces.note_listed(&dir, [("other".to_string(), "x".to_string())].into());
+    let _task = app.update(Message::noop());
+    assert!(!glyphs_drawn(&app, &path), "control: the string waits");
+    app.document_state.board_faces.note_listed(&dir, listed);
+    let _task = app.update(Message::noop());
+    assert!(glyphs_drawn(&app, &path), "control: drawn again");
+    assert_eq!(said(), 1);
+}

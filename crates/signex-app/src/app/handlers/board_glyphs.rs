@@ -111,8 +111,9 @@ fn say_nearest_faces(app: &mut Signex, path: &Path) {
     };
     let project_dir = docs.board_project(path, None).and_then(board_font_dir);
     // Per family (as listed) and style a string asks for: the family in the
-    // string's spelling, and whether a drawn string lacks the style.
-    let mut asked: BTreeMap<(String, &'static str), (String, bool)> = BTreeMap::new();
+    // string's spelling, whether a drawn string lacks the style, and
+    // whether one is drawn in a face that has it.
+    let mut asked: BTreeMap<(String, &'static str), (String, bool, bool)> = BTreeMap::new();
     for text in &engine.board().texts {
         let Some(source) = GlyphSource::of(text) else {
             continue;
@@ -136,15 +137,19 @@ fn say_nearest_faces(app: &mut Signex, path: &Path) {
         ];
         for (style, _, lacks) in styles.into_iter().filter(|(_, wants, _)| *wants) {
             let entry = (asked.entry((wanted.family.clone(), style)))
-                .or_insert_with(|| (source.family.clone(), false));
+                .or_insert_with(|| (source.family.clone(), false, false));
             entry.1 |= lacks;
+            entry.2 |= face.is_some() && !lacks;
         }
     }
-    for ((family, style), (spelled, lacks)) in asked {
+    for ((family, style), (spelled, lacks, has_style)) in asked {
         let key = format!("style:{family}:{style}");
-        // Said again once the face comes back without the style.
+        // Said again once a face with the style went and one without came
+        // back; a wait for the fonts forgets nothing.
         if !lacks {
-            app.document_state.forget_board_font_note(path, &key);
+            if has_style {
+                app.document_state.forget_board_font_note(path, &key);
+            }
             continue;
         }
         if !app.document_state.first_board_font_note(path, &key) {
