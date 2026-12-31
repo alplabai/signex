@@ -26,6 +26,16 @@ use crate::app::{Message, ProjectMsg, Signex};
 use crate::fonts::document_report::{FontCountRequest, MissingFont};
 use crate::fonts::unheld_bold::BoldAsk;
 
+/// What a project's bold scan read (#4435).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BoldScan {
+    /// What the bold texts of the sheets it read ask for.
+    pub asks: BTreeSet<BoldAsk>,
+    /// Whether every sheet it found was read; one it could not read leaves
+    /// the project to be scanned again (#4475 review).
+    pub all_read: bool,
+}
+
 /// What finished off the UI thread for a missing font.
 #[derive(Debug, Clone)]
 pub enum MissingFontMsg {
@@ -39,7 +49,7 @@ pub enum MissingFontMsg {
     /// was read (#4435), or why it could not be.
     BoldScanned {
         sheet: PathBuf,
-        result: Result<BTreeSet<BoldAsk>, String>,
+        result: Result<BoldScan, String>,
     },
     /// The running Replace's project sheets were read.
     ReplaceRead {

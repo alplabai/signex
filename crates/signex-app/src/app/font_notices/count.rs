@@ -6,7 +6,7 @@ use std::path::Path;
 
 use iced::Task;
 
-use super::MissingFontMsg;
+use super::{BoldScan, MissingFontMsg};
 use crate::app::path_op_jobs::run_blocking;
 use crate::app::project_sheets::plan_project_sheets_for;
 use crate::app::{Message, Signex};
@@ -26,9 +26,12 @@ fn start_bold_scans(app: &mut Signex) -> Task<Message> {
         let plan = plan_project_sheets_for(&app.document_state, &sheet);
         let scan = move || {
             let set = plan.assemble_quiet();
-            (set.sheets.values())
-                .flat_map(bold_asks)
-                .collect::<BTreeSet<BoldAsk>>()
+            BoldScan {
+                asks: (set.sheets.values())
+                    .flat_map(bold_asks)
+                    .collect::<BTreeSet<BoldAsk>>(),
+                all_read: set.unreadable.is_empty(),
+            }
         };
         tasks.push(Task::perform(run_blocking(scan), move |result| {
             Message::from(MissingFontMsg::BoldScanned {
@@ -41,10 +44,16 @@ fn start_bold_scans(app: &mut Signex) -> Task<Message> {
 }
 
 /// A project's bold scan landed: say its families with no bold face. A scan
-/// whose worker died says nothing more than the open sheets did.
-fn bold_scanned(app: &mut Signex, sheet: &Path, result: Result<BTreeSet<BoldAsk>, String>) {
+/// whose worker died says nothing more than the open sheets did. Either
+/// way, a sheet left unread leaves the project to the next check (#4475
+/// review).
+fn bold_scanned(app: &mut Signex, sheet: &Path, result: Result<BoldScan, String>) {
+    if !result.as_ref().is_ok_and(|scan| scan.all_read) {
+        let scope = app.font_scope(sheet);
+        (app.document_view.missing_fonts).rescan_bold(&scope);
+    }
     match result {
-        Ok(asks) => app.report_project_unheld_bold(sheet, &asks),
+        Ok(scan) => app.report_project_unheld_bold(sheet, &scan.asks),
         Err(why) => {
             tracing::warn!(target: "signex::fonts", "reading a project's bold texts failed: {why}");
         }
@@ -53,7 +62,7 @@ fn bold_scanned(app: &mut Signex, sheet: &Path, result: Result<BTreeSet<BoldAsk>
 
 impl Signex {
     /// A project's bold scan landed (#4435).
-    pub(crate) fn bold_scanned(&mut self, sheet: &Path, result: Result<BTreeSet<BoldAsk>, String>) {
+    pub(crate) fn bold_scanned(&mut self, sheet: &Path, result: Result<BoldScan, String>) {
         bold_scanned(self, sheet, result)
     }
 

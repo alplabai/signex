@@ -660,4 +660,5 @@ define_ids! {
     PROPERTIES_FONT_ADD_INSTALLED_FONT = "properties-font-add-installed-font";
     // #4436
     PROPERTIES_FONT_EXPORT_ONLY = "properties-font-export-only";
+    PROPERTIES_FONT_NOT_DRAWN = "properties-font-not-drawn";
 }
