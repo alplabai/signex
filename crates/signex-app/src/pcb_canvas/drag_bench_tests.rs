@@ -25,6 +25,9 @@ use crate::app::{Message, PcbMsg, PcbViewMsg, Signex, app_workspace};
 const MOVES: usize = 200;
 /// Pointer step a move, px: a steady hand drag.
 const STEP_PX: (f32, f32) = (3.0, 1.0);
+/// The first move from the press, px: past the canvas's 4 px drag
+/// threshold, so it lifts the grabbed item.
+const LIFT_PX: (f32, f32) = (6.0, 2.0);
 const BOUNDS: Rectangle = Rectangle {
     x: 0.0,
     y: 0.0,
@@ -172,7 +175,7 @@ fn run(case: &Case) {
     rig.press(start);
 
     // The first move anchors the carry and builds the board under it once.
-    let mut pixel = iced::Point::new(start.x + STEP_PX.0, start.y + STEP_PX.1);
+    let mut pixel = iced::Point::new(start.x + LIFT_PX.0, start.y + LIFT_PX.1);
     let t = Instant::now();
     rig.move_to(pixel);
     let first = t.elapsed();
