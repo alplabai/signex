@@ -582,6 +582,39 @@ fn the_next_quit_does_not_run_a_change_again_behind_a_newer_queued_one() {
     );
 }
 
+/// Caner, 2026-12-31 ("Ask again"): a failed reset is only listed at quit.
+/// After Cancel the next quit does not run it again: it stays listed, the
+/// file is unchanged and the app stays open.
+#[test]
+fn the_next_quit_does_not_run_a_failed_reset_again() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let created = file_rules(&lib, "Company");
+    let reset = queue(&mut app, "Company", RuleEdit::ResetToShipped);
+    app.profile_write_gate.fail_write(reset, "disk full");
+    worker_runs_the_queue(&mut app, &lib);
+    open_the_window(&mut app);
+    let mut driver = TaskDriver::new();
+    quit(&mut app, &mut driver);
+    assert_eq!(
+        quit_rows(&app),
+        vec![(reset, Some("Company".into()), NotSavedAtQuit::Failed)],
+        "setup: the reset is asked about"
+    );
+    answer(&mut app, &mut driver, ProjectCloseChoice::Cancel);
+
+    quit(&mut app, &mut driver);
+
+    assert!(!driver.has_exited(), "the reset is still not saved");
+    assert_eq!(
+        quit_rows(&app),
+        vec![(reset, Some("Company".into()), NotSavedAtQuit::Failed)]
+    );
+    assert_eq!(missing(&app, "company"), vec![reset], "still listed");
+    assert_eq!(file_rules(&lib, "Company"), created, "nothing was written");
+}
+
 /// Preferences reopened forgets an asked Apply again: a late confirm then
 /// writes nothing.
 #[test]

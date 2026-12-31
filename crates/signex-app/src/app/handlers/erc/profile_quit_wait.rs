@@ -227,8 +227,8 @@ fn writes_of(app: &mut Signex) -> &mut QuitProfileWrites {
 /// A library-profile edit is the same change again, so it runs again only
 /// while no newer change of the same rule or cell was saved or is queued
 /// (#4220): else it would put the older value back over the newer one, and
-/// it stays listed instead. A reset nothing came after runs again, as the
-/// person confirmed it when they made it.
+/// it stays listed instead. A failed reset never runs again here: it is
+/// only listed, and applied again from the page through the Reset confirm.
 fn retry_failed(app: &mut Signex) -> Vec<Task<Message>> {
     let queued = app.document_state.queued_profile_writes().into_iter();
     let pending: Vec<(String, u64, RuleEdit)> = queued
@@ -244,6 +244,10 @@ fn retry_failed(app: &mut Signex) -> Vec<Task<Message>> {
     let state = app.ui_state.quit_profile_writes.get_or_insert_default();
     let failed = state.take_failed(|write| match write.write {
         QueuedWrite::UserDefault(_) => true,
+        QueuedWrite::ProfileEdit {
+            edit: RuleEdit::ResetToShipped,
+            ..
+        } => false,
         QueuedWrite::ProfileEdit { edit, .. } => {
             match docs.missing_profile_changes().get(write.seq) {
                 Some(change) => !change.overtaken && !queued_after(&write.key, write.seq, edit),
