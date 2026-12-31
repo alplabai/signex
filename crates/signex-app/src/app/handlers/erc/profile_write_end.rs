@@ -6,8 +6,11 @@
 //! holds them as plain data, and the gate every runner shares is joined to a
 //! write only when one runs.
 
+use signex_i18n::{RenderTranslatable, Translatable, ids};
+
 use crate::app::Signex;
 use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+use crate::app::core::checks::missing_profile_changes::MissingChanges;
 use crate::app::core::checks::profile_writes::{
     OrderedWrite, ProfileWriteDecision, ProfileWriteEnd, ProfileWriteTarget,
 };
@@ -33,6 +36,19 @@ impl Signex {
     /// nothing again.
     pub(crate) fn end_ran_profile_writes(&mut self, ended: &EndedWrites) {
         end_ran_profile_writes(self, ended)
+    }
+
+    /// New Project made `project` with the rules of `profile`: when its
+    /// drain failed a write of that profile (#4268), or the profile has
+    /// changes listed as not saved (#4464), Messages says the project's rules
+    /// lack them. Run after the drain's writes are ended.
+    pub(crate) fn note_new_project_rules_lack(
+        &self,
+        project: &std::path::Path,
+        profile: &str,
+        ended: Option<&EndedWrites>,
+    ) {
+        note_new_project_rules_lack(self, project, profile, ended)
     }
 
     /// The writes that failed while the quit ran the queue, each ended as a
@@ -76,6 +92,75 @@ fn end_ran_profile_writes(app: &mut Signex, ended: &EndedWrites) {
         };
         app.end_profile_write(write.target, &write.key, write.seq, end);
     }
+}
+
+fn note_new_project_rules_lack(
+    app: &Signex,
+    project: &std::path::Path,
+    profile: &str,
+    ended: Option<&EndedWrites>,
+) {
+    let drained = ended.and_then(|ended| new_project_rules_lack_line(project, profile, ended));
+    let missing = app.document_state.missing_profile_changes();
+    let listed = new_project_listed_lines(project, profile, missing, ended);
+    for line in drained.into_iter().chain(listed) {
+        crate::diagnostics::log_worded_warning(line);
+    }
+}
+
+/// One Messages line per change of `profile` listed as not saved, each in
+/// words as the Rule Profiles page lists it (#4464). A change the drain
+/// itself failed has its own line ([`new_project_rules_lack_line`]). One a
+/// newer saved change came after carries the page's note, as the project
+/// holds that newer one.
+pub(crate) fn new_project_listed_lines(
+    project: &std::path::Path,
+    profile: &str,
+    missing: &MissingChanges,
+    ended: Option<&EndedWrites>,
+) -> Vec<String> {
+    let drained = |seq: u64| ended.is_some_and(|ended| ended.0.iter().any(|w| w.seq == seq));
+    let key = profile.to_lowercase();
+    let name = project.file_stem().unwrap_or(project.as_os_str());
+    (missing.of(&key))
+        .filter(|change| !drained(change.seq))
+        .map(|change| {
+            let id = if change.overtaken {
+                ids::DIALOG_NEW_PROJECT_RULES_LACK_LISTED_CHANGE_OVERTAKEN
+            } else {
+                ids::DIALOG_NEW_PROJECT_RULES_LACK_LISTED_CHANGE
+            };
+            Translatable::new(id)
+                .arg("project", name.to_string_lossy().into_owned())
+                .arg("profile", profile.to_string())
+                .arg(
+                    "change",
+                    crate::preferences::profile_missing_change_words(change.edit),
+                )
+                .render_en_us()
+        })
+        .collect()
+}
+
+/// The Messages line for a new project whose copied profile lost a change in
+/// New Project's drain, key words first so a cut line still says it. A
+/// failed machine-rules write that a newer landed one replaced is not a
+/// loss (`EndedWrites::failures`), nor is a failure of another profile.
+pub(crate) fn new_project_rules_lack_line(
+    project: &std::path::Path,
+    profile: &str,
+    ended: &EndedWrites,
+) -> Option<String> {
+    let failures = ended.failures().err()?;
+    let failed = failures.of_profile(profile)?;
+    let name = project.file_stem().unwrap_or(project.as_os_str());
+    Some(
+        Translatable::new(ids::DIALOG_NEW_PROJECT_RULES_LACK_CHANGE)
+            .arg("project", name.to_string_lossy().into_owned())
+            .arg("profile", profile.to_string())
+            .arg("why", failed.why.clone())
+            .render_en_us(),
+    )
 }
 
 fn end_failed_profile_writes(app: &mut Signex, failed: &FailedWrites) {

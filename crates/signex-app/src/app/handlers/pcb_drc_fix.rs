@@ -347,3 +347,7 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[path = "pcb_drc_fix_project_tests.rs"]
 mod project_tests;
+
+#[cfg(test)]
+#[path = "board_project_rule_tests.rs"]
+mod board_project_rule_tests;

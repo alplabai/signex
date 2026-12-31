@@ -18,6 +18,7 @@ mod header;
 mod hole;
 mod labels;
 mod mask;
+mod matched_length;
 mod pair;
 mod scene;
 mod silk;
@@ -140,6 +141,7 @@ fn scene_of(target: &PreviewTarget, ink: BoardInk) -> Scene {
                 RuleKind::Paste => mask::paste_scene(&values, ink),
                 RuleKind::Courtyard => courtyard::scene(&values, ink),
                 RuleKind::Component => component::scene(&values, ink),
+                RuleKind::MatchedLength => matched_length::scene(&values, ink),
             }
         }
         PreviewTarget::ClassPair { a, b, gap_mm } => pair::class_pair(a, b, *gap_mm, ink),

@@ -448,9 +448,9 @@ impl SchematicCanvas<'_> {
             let metrics = self.prefs.active_bar_size.metrics();
             if pos.y < crate::active_bar::bar_zone_height_for(&metrics) {
                 // Calculate which Active Bar button was right-clicked
-                let tool = self.prefs.current_tool;
+                let (tool, span) = (self.prefs.current_tool, self.prefs.active_bar_span);
                 if let Some(rel_x) = self.active_bar_x(pos, bounds)
-                    && let Some(menu) = crate::active_bar::menu_at(tool, rel_x, &metrics)
+                    && let Some(menu) = crate::active_bar::menu_at_in(tool, span, rel_x, &metrics)
                 {
                     // Read as a drag, so this press's release leaves the tool.
                     state.pan_moved = true;
@@ -475,12 +475,11 @@ impl SchematicCanvas<'_> {
         if pos.y >= crate::active_bar::bar_zone_height_for(&metrics) {
             return None;
         }
-        let tool = self.prefs.current_tool;
-        let bar_width = crate::active_bar::bar_width_for(tool, &metrics);
+        let (tool, span) = (self.prefs.current_tool, self.prefs.active_bar_span);
+        let bar_width = crate::active_bar::bar_width_in(tool, span, &metrics);
         // The bar sits where the overlay draws it, in window space;
         // `bounds.x` is this canvas's window-space left edge.
-        let bar_x =
-            crate::active_bar::bar_left_in(tool, self.prefs.active_bar_span, &metrics) - bounds.x;
+        let bar_x = crate::active_bar::bar_left_in(tool, span, &metrics) - bounds.x;
         let rel_x = pos.x - bar_x;
         (rel_x >= 0.0 && rel_x < bar_width).then_some(rel_x)
     }

@@ -382,13 +382,41 @@ pub struct FolderMoves {
 }
 
 impl FolderMoves {
-    /// Whether `scope` writes the copies of every closed document, under
-    /// each of its spellings and at its new place.
-    pub fn writable_in(&self, scope: &EffectScope) -> Result<(), RecoveryRefusal> {
-        let names = (self.copies.iter()).flat_map(|closed| closed.from.iter().chain([&closed.to]));
-        names
-            .map(RecoveryNames::document)
-            .try_for_each(|document| scope.writes_copy_of(document))
+    /// The moves of the closed documents whose copies `scope` writes, under
+    /// each of their spellings and at their new place (#4427). Each other
+    /// document is left out and named in `notes`
+    /// ([`RecoveryNote::WentOnWithout`]); its copy stays where it is. When
+    /// none is left, the request is refused for the first and the others
+    /// are named in `notes`.
+    pub fn writable_in(
+        &self,
+        scope: &EffectScope,
+        notes: &mut Vec<RecoveryNote>,
+    ) -> Result<FolderMoves, RecoveryRefusal> {
+        let mut copies = Vec::with_capacity(self.copies.len());
+        let mut refused = Vec::new();
+        for closed in &self.copies {
+            let names = closed.from.iter().chain([&closed.to]);
+            let writable = names
+                .map(RecoveryNames::document)
+                .try_for_each(|document| scope.writes_copy_of(document));
+            match writable {
+                Ok(()) => copies.push(closed.clone()),
+                Err(refusal) => refused.push(refusal),
+            }
+        }
+        let first = match copies.is_empty() && !refused.is_empty() {
+            true => Some(refused.remove(0)),
+            false => None,
+        };
+        notes.extend(refused.into_iter().map(RecoveryNote::WentOnWithout));
+        if let Some(first) = first {
+            return Err(first);
+        }
+        Ok(FolderMoves {
+            copies,
+            owed: self.owed.clone(),
+        })
     }
 }
 
@@ -489,12 +517,14 @@ pub trait RecoveryStore: Send + Sync {
         reply: Reply<RecoveryNoted<ReadCopy>>,
     );
 
-    /// Remove temp files a stopped write left, those at least `min_age` old.
-    /// Only under a scope that reaches the whole store.
+    /// Remove temp files a stopped write left, those at least `min_age` old
+    /// at `now`, the time of the caller's clock (#4427). Only under a scope
+    /// that reaches the whole store.
     fn sweep_temp_files(
         &self,
         scope: &EffectScope,
         min_age: Duration,
+        now: SystemTime,
         reply: Reply<RecoveryNoted<SweptTempFiles>>,
     );
 

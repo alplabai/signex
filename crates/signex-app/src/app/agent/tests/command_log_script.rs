@@ -179,7 +179,9 @@ fn a_copied_script_replayed_on_a_fresh_copy_makes_the_same_edits() {
     for seq in seqs.iter().rev().skip(1) {
         let _ = app.handle_command_log_message(CommandLogMsg::RowToggled(*seq));
     }
-    let script = app.ui_state.command_log.script();
+    let script = app.ui_state.command_log.script(app.commands.catalog());
+    let shown = &app.document_view.panel_ctx.command_log.picked_script;
+    assert_eq!(*shown, script, "the panel shows what is copied");
     assert_eq!(script.commands, 3, "{}", script.text);
     assert_eq!(script.left_out, [(seqs[2], LeftOut::Failed)]);
     let ids: Vec<String> = script

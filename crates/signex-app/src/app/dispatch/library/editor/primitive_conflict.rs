@@ -25,12 +25,6 @@ pub(super) fn refusal(path: &std::path::Path, conflict: &PrimitiveConflict) -> S
 }
 
 impl Signex {
-    /// Whether `path` is held by a symbol or footprint editor, open or
-    /// parked.
-    pub(crate) fn holds_primitive_editor(&self, path: &std::path::Path) -> bool {
-        holds_primitive_editor(self, path)
-    }
-
     /// The conflict card's Overwrite on a symbol or footprint: the editor's
     /// version replaces the other writer's change to the same primitive, and
     /// siblings changed only on disk still merge. Messages names what was
@@ -55,11 +49,6 @@ impl Signex {
     ) {
         stop_primitive_save_for_conflict(self, path, generation, save_as, conflict)
     }
-}
-
-fn holds_primitive_editor(app: &Signex, path: &std::path::Path) -> bool {
-    app.document_state.symbol_editors.contains_key(path)
-        || app.document_state.footprint_editors.contains_key(path)
 }
 
 fn save_primitive_overwriting_their_changes(

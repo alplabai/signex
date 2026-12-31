@@ -2,10 +2,9 @@
 //! as text is `signex_commands::agent`.
 
 use crate::app::Signex;
-use crate::app::command::operand_handlers::{OperandHandler, operand_route};
-use crate::app::state::command_registry::CommandRegistry;
+use crate::app::command::operand_handlers::{AppCommands, operand_route};
 use crate::app::state::commands::sheet_table::EMPTY_TABLE;
-use crate::command::catalog::{CommandMetadata, NETWORK_READ_GRANT, OperandKind, metadata_for};
+use crate::command::catalog::{CommandMetadata, NETWORK_READ_GRANT, OperandKind};
 use crate::keymap::AppCommandId;
 
 /// Commands that edit a sheet and still may not be in the list, and why.
@@ -493,7 +492,7 @@ pub fn edit_refusal(app: &Signex, command: &AppCommandId) -> Option<String> {
 
 /// [`edit_refusal`] for the commands registered in `commands`.
 pub(in crate::app::command) fn list_refusal(
-    commands: &CommandRegistry<OperandHandler>,
+    commands: &AppCommands,
     command: &AppCommandId,
 ) -> Option<String> {
     let id = command.as_str();
@@ -507,12 +506,9 @@ pub(in crate::app::command) fn list_refusal(
 /// Why an agent's run of `command` is not one labelled undo step, or `None`
 /// when it is: [`edit_refusal`] without the commands a list does not carry
 /// yet.
-pub(super) fn step_refusal(
-    commands: &CommandRegistry<OperandHandler>,
-    command: &AppCommandId,
-) -> Option<String> {
+pub(super) fn step_refusal(commands: &AppCommands, command: &AppCommandId) -> Option<String> {
     let id = command.as_str();
-    let Some(meta) = metadata_for(command) else {
+    let Some(meta) = commands.row(id) else {
         return Some(format!("`{id}` is not a command"));
     };
     if id == "apply_edits" {
@@ -566,7 +562,7 @@ fn flag_refusal(meta: &CommandMetadata) -> Option<String> {
 
 /// The ids an edit list may carry, in catalog order.
 #[cfg(test)]
-pub(crate) fn editable_ids(commands: &CommandRegistry<OperandHandler>) -> Vec<&'static str> {
+pub(crate) fn editable_ids(commands: &AppCommands) -> Vec<&'static str> {
     crate::command::catalog::all_command_ids()
         .filter(|id| AppCommandId::new(*id).is_ok_and(|id| list_refusal(commands, &id).is_none()))
         .collect()
@@ -581,7 +577,7 @@ mod tests {
         AppCommandId::new(name).unwrap()
     }
 
-    fn built_in() -> CommandRegistry<OperandHandler> {
+    fn built_in() -> AppCommands {
         built_in_commands().expect("no built-in id is registered twice")
     }
 

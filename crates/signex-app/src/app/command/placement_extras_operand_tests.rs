@@ -12,7 +12,8 @@ use signex_types::schematic::{
 };
 use uuid::Uuid;
 
-use super::{CommandArgs, CommandOutcome, core_to_message};
+use super::bridge::core_to_message;
+use super::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{EditMsg, Message, PlacementExtrasMsg, Signex};
 use crate::keymap::AppCommandId;

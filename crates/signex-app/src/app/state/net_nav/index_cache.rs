@@ -4,7 +4,8 @@
 //! the UI thread or per pointer move. A project's index is rebuilt only when
 //! its [`ProjectKey`] moves (an edit that can change a net, a sheet list or
 //! root change, a class-table edit); an answer for a key no longer wanted is
-//! dropped.
+//! dropped. The key does not cover the closed sheets, so a branch switch that
+//! changed files says so itself ([`NetIndexCache::files_changed`]).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -64,6 +65,9 @@ impl ProjectNetData {
 pub struct IndexOutcome {
     pub project: ProjectId,
     pub key: ProjectKey,
+    /// `DocumentState::documents_epoch` when the build was planned: it read
+    /// its files after that.
+    pub epoch: u64,
     /// The index, or why none came.
     pub result: Result<Arc<ProjectNetData>, String>,
     /// Sheets that would not read and stitch issues, for the Messages panel.
@@ -77,14 +81,24 @@ pub enum Stored {
     Fresh(Arc<ProjectNetData>),
     /// The build failed; the key is not retried until it moves.
     Failed(String),
-    /// A newer request arrived while this one ran: dropped, and the caller
-    /// starts the one build the newest key needs.
+    /// A newer request arrived, or the files changed, while this one ran:
+    /// dropped, and the caller starts the one build the newest key needs.
     Stale,
+}
+
+/// An index with what it was built from.
+struct Held {
+    key: ProjectKey,
+    epoch: u64,
+    data: Arc<ProjectNetData>,
 }
 
 #[derive(Default)]
 pub struct NetIndexCache {
-    entries: HashMap<ProjectId, (ProjectKey, Arc<ProjectNetData>)>,
+    entries: HashMap<ProjectId, Held>,
+    /// The epoch from which the files of a project are as they are now. Kept
+    /// for a closed project: a build of it can still land.
+    files_from: HashMap<ProjectId, u64>,
     /// The newest key asked for.
     wanted: HashMap<ProjectId, ProjectKey>,
     /// The key a worker is building now: at most one per project.
@@ -93,24 +107,41 @@ pub struct NetIndexCache {
 }
 
 impl NetIndexCache {
-    /// The index held for `project` when it was built for exactly `key`.
+    /// The index held for `project` when it was built for exactly `key`, from
+    /// the files as they are now.
     pub fn fresh(&self, project: ProjectId, key: &ProjectKey) -> Option<Arc<ProjectNetData>> {
         self.entries
             .get(&project)
-            .filter(|(held, _)| held == key)
-            .map(|(_, data)| Arc::clone(data))
+            .filter(|held| held.key == *key && self.has_read_the_files(project, held.epoch))
+            .map(|held| Arc::clone(&held.data))
+    }
+
+    /// The files of `project` changed under its key at `epoch`. The index
+    /// held is only [`Self::latest`] from now on, and a build planned before
+    /// `epoch` is dropped when it lands; it holds back no new one.
+    pub fn files_changed(&mut self, project: ProjectId, epoch: u64) {
+        self.files_from.insert(project, epoch);
+        self.wanted.remove(&project);
+        self.in_flight.remove(&project);
+        self.failed.remove(&project);
+    }
+
+    fn has_read_the_files(&self, project: ProjectId, epoch: u64) -> bool {
+        (self.files_from.get(&project)).is_none_or(|from| epoch >= *from)
     }
 
     /// The index held for `project`, however old; for reading a result
     /// already shown, never for deciding connectivity.
     pub fn latest(&self, project: ProjectId) -> Option<Arc<ProjectNetData>> {
-        self.entries.get(&project).map(|(_, data)| Arc::clone(data))
+        self.entries
+            .get(&project)
+            .map(|held| Arc::clone(&held.data))
     }
 
     /// The index held for `project`, for a test that replaces it.
     #[cfg(test)]
     pub fn latest_mut(&mut self, project: ProjectId) -> Option<&mut Arc<ProjectNetData>> {
-        self.entries.get_mut(&project).map(|(_, data)| data)
+        self.entries.get_mut(&project).map(|held| &mut held.data)
     }
 
     /// Record that `project` should hold the index for `key`. `true` when a
@@ -142,6 +173,10 @@ impl NetIndexCache {
     /// remembered so the same key is not retried until the project's key
     /// moves.
     pub fn apply(&mut self, outcome: &IndexOutcome) -> Stored {
+        // Its key can be the one a newer build runs for: leave that alone.
+        if !self.has_read_the_files(outcome.project, outcome.epoch) {
+            return Stored::Stale;
+        }
         if self.in_flight.get(&outcome.project) == Some(&outcome.key) {
             self.in_flight.remove(&outcome.project);
         }
@@ -151,8 +186,12 @@ impl NetIndexCache {
         self.wanted.remove(&outcome.project);
         match &outcome.result {
             Ok(data) => {
-                self.entries
-                    .insert(outcome.project, (outcome.key.clone(), Arc::clone(data)));
+                let held = Held {
+                    key: outcome.key.clone(),
+                    epoch: outcome.epoch,
+                    data: Arc::clone(data),
+                };
+                self.entries.insert(outcome.project, held);
                 Stored::Fresh(Arc::clone(data))
             }
             Err(reason) => {
@@ -211,9 +250,14 @@ mod tests {
         IndexOutcome {
             project,
             key,
+            epoch: 0,
             result: Ok(data()),
             warnings: Vec::new(),
         }
+    }
+
+    fn planned_at(epoch: u64, outcome: IndexOutcome) -> IndexOutcome {
+        IndexOutcome { epoch, ..outcome }
     }
 
     fn failure(project: ProjectId, key: ProjectKey) -> IndexOutcome {
@@ -261,6 +305,43 @@ mod tests {
         );
         assert!(!cache.want(p, &key(3)));
         assert!(matches!(cache.apply(&outcome(p, key(3))), Stored::Fresh(_)));
+    }
+
+    #[test]
+    fn an_index_of_the_files_before_a_change_is_built_again_under_the_same_key() {
+        let p = ProjectId::test_id(1);
+        let mut cache = NetIndexCache::default();
+        cache.want(p, &key(1));
+        cache.apply(&planned_at(4, outcome(p, key(1))));
+
+        cache.files_changed(p, 5);
+
+        assert!(cache.fresh(p, &key(1)).is_none(), "it read the old files");
+        assert!(cache.latest(p).is_some(), "the window keeps it until then");
+        assert!(cache.want(p, &key(1)), "the same key builds again");
+        let again = cache.apply(&planned_at(5, outcome(p, key(1))));
+        assert!(matches!(again, Stored::Fresh(_)));
+    }
+
+    /// Its files changed while it read them, so it can hold both.
+    #[test]
+    fn a_build_that_ran_over_a_change_of_the_files_is_dropped() {
+        let p = ProjectId::test_id(1);
+        let mut cache = NetIndexCache::default();
+        cache.want(p, &key(1));
+        cache.files_changed(p, 5);
+        assert!(
+            cache.want(p, &key(1)),
+            "the old build holds no new one back"
+        );
+
+        let old = cache.apply(&planned_at(4, outcome(p, key(1))));
+
+        assert!(matches!(old, Stored::Stale));
+        assert!(cache.fresh(p, &key(1)).is_none());
+        assert!(!cache.want(p, &key(1)), "the new build still runs");
+        let new = cache.apply(&planned_at(5, outcome(p, key(1))));
+        assert!(matches!(new, Stored::Fresh(_)));
     }
 
     #[test]

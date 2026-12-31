@@ -9,6 +9,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use signex_types::lexical_path::windows_rooted_on_another_host;
 use signex_types::project::LibraryEntryKind;
 
 use super::scope::{owning_libraries, path_key_with};
@@ -55,10 +56,16 @@ impl DocumentState {
         let listings: Vec<(&LoadedProject, LibraryEntryKind, PathBuf)> = (self.projects.iter())
             .flat_map(|p| {
                 let file = |e| p.data.resolve_library_path(e);
-                (p.data.libraries.iter()).map(move |e| (p, e.kind, file(e)))
+                // A `C:\…` entry read on macOS or Linux joins the project
+                // folder as one file name, so its folder, the project's,
+                // would hold every footprint in it: it holds none (#3831).
+                (p.data.libraries.iter())
+                    .filter(|e| !windows_rooted_on_another_host(&e.path))
+                    .map(move |e| (p, e.kind, file(e)))
             })
-            // A path not absolute here (`C:\…` on macOS) names no folder, as
-            // in `unopened_block_diagram`: its parent `""` would hold all.
+            // A path still not absolute (a project with no folder) names no
+            // folder, as in `unopened_block_diagram`: its parent `""` would
+            // hold all.
             .filter(|(_, _, file)| file.is_absolute())
             .collect();
         let files: Vec<PathBuf> = (listings.iter().map(|(_, _, file)| file.clone()))

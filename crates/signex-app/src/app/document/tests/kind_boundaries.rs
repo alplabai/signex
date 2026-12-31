@@ -18,6 +18,10 @@ use crate::app::state::document_kinds::{document_kind_shown, document_kinds, in_
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::{AutosaveMsg, sidecar};
 
+mod claims;
+mod installs;
+mod loose_folders;
+mod pages;
 mod steps;
 mod tab_files;
 

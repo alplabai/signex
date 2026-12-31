@@ -90,7 +90,7 @@ fn run_agent_window_layout(
         return app.run_operands(command, args);
     }
     let context = app.command_context(None);
-    if let Some(reason) = disabled_reason(command, &context) {
+    if let Some(reason) = disabled_reason(app.commands.catalog(), command, &context) {
         let outcome = CommandOutcome::Disabled {
             reason: reason.into(),
         };

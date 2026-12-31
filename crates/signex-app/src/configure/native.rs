@@ -47,6 +47,8 @@ pub fn native_ports() -> PortSet {
 /// file, a link, config includes) is the project folder's say, not the
 /// caller's. Its personal records live in memory and end with the run; the
 /// one it starts with is put in by [`crate::app::Signex::seed_result_record`].
+/// Its recovery copies are not in memory: they are kept in the person's
+/// recovery folder, as a window run keeps them ([`persons_recovery_store`]).
 pub fn headless_ports() -> PortSet {
     let held = Arc::new(ScopedFs::default());
     ports_over(held, RecycleBin::default(), Opener::Refuse)
@@ -231,7 +233,7 @@ fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin, browser: Opener) -> PortSet 
         .with_document_store(Box::new(
             NativeDocumentStore::new(Arc::clone(&held)).with_bin(Arc::new(bin)),
         ))
-        .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))
+        .with_artifact_sink(Box::new(artifact_sink_over(Arc::clone(&held))))
         .with_picked_files(Box::new(NativePickedFiles))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
@@ -240,6 +242,13 @@ fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin, browser: Opener) -> PortSet 
         .with_distributors(distributors(browser))
         .with_credential_vault(credential_vault())
         .with_library_store(Box::new(NativeLibraryStore::new(Box::new(AppLibraries))))
+}
+
+/// The artifact sink over `held`, whose granted folder listings say the
+/// case rule of the listed folder judged on its own entries, nothing above
+/// it read (#4348).
+fn artifact_sink_over(held: Arc<ScopedFs>) -> NativeArtifactSink {
+    NativeArtifactSink::new(held).with_case_probe(crate::app::probe_folder_case)
 }
 
 /// How the app opens a library: a server's only at an origin the person
@@ -282,3 +291,7 @@ fn opened_stub(stub: crate::test_adapter::library::StubLibrary) -> OpenedLibrary
         StubLibrary::Server(server) => OpenedLibrary::Server(server),
     }
 }
+
+#[cfg(test)]
+#[path = "native_tests.rs"]
+mod tests;

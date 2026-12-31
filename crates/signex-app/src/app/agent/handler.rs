@@ -222,6 +222,7 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
         AgentMsg::AnnotationsListed(listed) => app.handle_annotations_listed(*listed),
         AgentMsg::NotebookRead(read) => app.handle_notebook_read(*read),
         AgentMsg::QueryAnswered(answered) => app.handle_query_answered(*answered),
+        AgentMsg::ReadingLanded(landed) => app.handle_reading_landed(*landed),
         AgentMsg::SaveSettled(settled) => app.handle_save_settled(*settled),
         AgentMsg::ApprovalAnswered { ticket, answer } => {
             app.handle_approval_answered(ticket, answer)
@@ -925,10 +926,10 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
     let Ok(command) = AppCommandId::new(request.id.as_str()) else {
         return (refused("not a command id"), none());
     };
-    if let Some(why) = allow::refusal(&command) {
+    if let Some(why) = allow::refusal(&app.commands, &command) {
         return (refused(why), none());
     }
-    if let Some(why) = crate::command::catalog::metadata_for(&command).and_then(|meta| {
+    if let Some(why) = app.commands.row(command.as_str()).and_then(|meta| {
         agent_network_refusal(app, meta, &request.operands, &request.claimed_rights)
     }) {
         return (refused(why), none());

@@ -2,7 +2,7 @@
 //! (ADR-0006, port table: `RecoveryStore`, 5a). One request is one call of
 //! the port and one answer.
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use signex_commands::capability::Capability;
 use signex_io::{
@@ -50,6 +50,7 @@ pub(crate) enum RecoveryRequest {
     Read(RecoveryNames),
     SweepTempFiles {
         min_age: Duration,
+        now: SystemTime,
     },
     RecordFolderMoves {
         folder: RenamedFolder,
@@ -146,8 +147,8 @@ impl RecoveryRequest {
                 store.check(scope, names, with, reply.map(RecoveryOutcome::Checked));
             }
             Self::Read(names) => store.read(scope, names, reply.map(RecoveryOutcome::Read)),
-            Self::SweepTempFiles { min_age } => {
-                store.sweep_temp_files(scope, min_age, reply.map(RecoveryOutcome::Swept));
+            Self::SweepTempFiles { min_age, now } => {
+                store.sweep_temp_files(scope, min_age, now, reply.map(RecoveryOutcome::Swept));
             }
             Self::RecordFolderMoves { moves, .. } => {
                 store.record_folder_moves(scope, moves, reply.map(RecoveryOutcome::Recorded));

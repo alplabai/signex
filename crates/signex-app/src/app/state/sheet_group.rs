@@ -165,11 +165,13 @@ impl DocumentState {
             .collect()
     }
 
-    /// End `run` for the edit tail: the active sheet's patch, and the other
-    /// sheets with the group's record. `recorded` names the kind of the group
-    /// and its boards; `notes_edit` as in [`SheetRun`].
+    /// End `run` for the edit tail: the patch of `in_view`, the sheet the
+    /// caller names as the one in view, and the other sheets with the group's
+    /// record. `recorded` names the kind of the group and its boards;
+    /// `notes_edit` as in [`SheetRun`].
     pub(crate) fn end_sheet_group(
         &self,
+        in_view: Option<&Path>,
         run: SheetGroupRun,
         mut recorded: UndoGroupSheets,
         notes_edit: bool,
@@ -182,7 +184,7 @@ impl DocumentState {
             if run.rules.records_clean && done.clean_before {
                 recorded.clean_before.push(done.path.clone());
             }
-            if self.active_path.as_ref() == Some(&done.path) {
+            if in_view == Some(done.path.as_path()) {
                 active_patch = done.patch;
             } else {
                 let patch = done.patch.unwrap_or(DocumentPatch::FULL);

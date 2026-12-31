@@ -22,9 +22,7 @@ pub(super) struct SymbolPalette {
 
 impl SymbolPalette {
     pub(super) fn for_sheet(sheet: Color) -> Self {
-        // Rec. 601 luma — perceptually-weighted brightness.
-        let luma = 0.299 * sheet.r + 0.587 * sheet.g + 0.114 * sheet.b;
-        if luma > 0.5 {
+        if crate::styles::tokens::is_light_colour(sheet) {
             // Light sheet: dark text + the Altium signature blue body.
             Self {
                 body: Color::from_rgb(0.10, 0.20, 0.55),
@@ -233,5 +231,35 @@ mod tests {
         let geom = PinRenderGeometry::compute(&pin);
         let [_, name_box] = geom.label_hit_boxes(&pin);
         assert!(!name_box.contains(geom.name_pos.x, geom.name_pos.y));
+    }
+
+    /// The dark-on-light flavour's text colour.
+    const LIGHT_SHEET_TEXT: Color = Color::from_rgb(0.10, 0.10, 0.10);
+
+    /// #4177: every sheet preset keeps its flavour under the shared light
+    /// test: Cream, White and Light Gray dark-on-light, Black and Dark Gray
+    /// light-on-dark.
+    #[test]
+    fn sheet_presets_keep_their_palette_flavour() {
+        use crate::panels::SheetColor;
+        for (sheet, light) in [
+            (SheetColor::Cream, true),
+            (SheetColor::White, true),
+            (SheetColor::LightGray, true),
+            (SheetColor::Black, false),
+            (SheetColor::DarkGray, false),
+        ] {
+            let palette = SymbolPalette::for_sheet(sheet.to_color());
+            assert_eq!(palette.text == LIGHT_SHEET_TEXT, light, "{sheet:?}");
+        }
+    }
+
+    /// #4177: a mid-tone sheet (#9A9A9A) is dark by the shared light test,
+    /// so it gets the light-on-dark palette.
+    #[test]
+    fn a_mid_tone_sheet_gets_the_light_on_dark_palette() {
+        let mid = Color::from_rgb8(0x9A, 0x9A, 0x9A);
+        assert!(!crate::styles::tokens::is_light_colour(mid));
+        assert_ne!(SymbolPalette::for_sheet(mid).text, LIGHT_SHEET_TEXT);
     }
 }

@@ -5,18 +5,20 @@
 //! live, and so do an undocked document window and the ERC dialog's Undo.
 //! Keys typed in the main window are `key_tests`.
 
-use signex_i18n::{RenderTranslatable, Translatable};
+use signex_i18n::{RenderTranslatable, Translatable, ids};
 
 use super::key_tests::{app_with_selected_symbol, symbol_count};
 use super::tests::{FOCUS, surface};
-use crate::app::command::enablement::edits_documents;
+use crate::app::command::enablement;
 use crate::app::command::{
     CommandArgs, CommandContext, CommandOutcome, disabled_reason, is_enabled,
     steps_the_erc_rule_history,
 };
 use crate::app::command_palette::{CommandAction, build_catalog};
+use crate::app::state::command_registry::CommandRegistryBuilder;
 use crate::app::state::{ModalId, WindowKind};
 use crate::app::{Message, Signex, Tool};
+use crate::command::catalog::{CommandFlags, CommandMetadata, InstalledCatalog, built_in_rows};
 use crate::extension::points::FullWindowSurfaceKind;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::model::{ItemState, Menu, MenuEntry, menu_bar_model};
@@ -28,6 +30,11 @@ const HIDDEN: &str = "A full-window view hides the documents; leave it to edit t
 
 fn id(command: &str) -> AppCommandId {
     AppCommandId::new(command).expect("a catalog id")
+}
+
+/// By the built-in rows.
+fn edits_documents(command: &AppCommandId) -> bool {
+    enablement::edits_documents(built_in_rows(), command)
 }
 
 fn enter(app: &mut Signex) {
@@ -232,8 +239,9 @@ fn an_undocked_document_window_stays_live_under_a_surface() {
 #[test]
 fn the_gate_of_an_active_tab_request_refuses_an_edit_under_a_surface() {
     let mut app = app_with_selected_symbol();
+    let delete = id("delete_selection");
     let reason =
-        |app: &Signex| disabled_reason(&id("delete_selection"), &app.command_context(None));
+        |app: &Signex| disabled_reason(app.commands.catalog(), &delete, &app.command_context(None));
     assert_eq!(reason(&app), None);
     enter(&mut app);
     assert_eq!(
@@ -242,6 +250,33 @@ fn the_gate_of_an_active_tab_request_refuses_an_edit_under_a_surface() {
     );
     leave(&mut app);
     assert_eq!(reason(&app), None);
+}
+
+/// The gate reads the registry the app holds: an edit only its own rows name
+/// is refused, and one it has no row for is not taken for an edit.
+#[test]
+fn an_edit_installed_only_at_construction_is_refused_under_a_surface() {
+    static ROW: CommandMetadata = CommandMetadata {
+        id: "edit_from_outside",
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
+    };
+    let mut app = app_with_selected_symbol();
+    enter(&mut app);
+    let edit = id(ROW.id);
+    assert_eq!(app.surface_refusal(&edit, None), None);
+    let catalog = InstalledCatalog::new([&ROW]).expect("one row");
+    app.commands = CommandRegistryBuilder::new(catalog)
+        .build()
+        .expect("no route");
+    assert_eq!(
+        app.surface_refusal(&edit, None),
+        Some(CommandOutcome::Disabled {
+            reason: ids::COMMAND_NEEDS_DOCUMENTS_SHOWN.into(),
+        })
+    );
+    let gate = disabled_reason(app.commands.catalog(), &edit, &app.command_context(None));
+    assert_eq!(gate, Some(ids::COMMAND_NEEDS_DOCUMENTS_SHOWN));
 }
 
 /// Over the whole catalog: hiding the documents turns off exactly the
@@ -268,8 +303,8 @@ fn hiding_the_documents_turns_off_exactly_the_document_edits() {
         if edits_documents(&command) {
             edits += 1;
             assert!(!is_enabled(&command, &hidden), "{name}");
-            let reason =
-                disabled_reason(&command, &hidden).map(|r| Translatable::new(r).render_en_us());
+            let reason = disabled_reason(built_in_rows(), &command, &hidden)
+                .map(|r| Translatable::new(r).render_en_us());
             assert_eq!(reason.as_deref(), Some(HIDDEN), "{name}");
         } else {
             assert_eq!(

@@ -2,6 +2,10 @@ use super::super::super::*;
 use super::row_edit::{row_batch, row_edit};
 use crate::app::command::RunShown;
 
+#[cfg(test)]
+#[path = "label_typing_tests.rs"]
+mod label_typing_tests;
+
 impl Signex {
     /// The symbol `uuid` in the active schematic, if any.
     fn active_symbol(&self, uuid: uuid::Uuid) -> Option<&signex_types::schematic::Symbol> {
@@ -60,7 +64,11 @@ fn active_symbol(app: &Signex, uuid: uuid::Uuid) -> Option<&signex_types::schema
 }
 
 fn label_text_edit(app: &mut Signex, mark: signex_engine::TextMark, text: String) {
-    app.document_state.mark_text_edit(Some(mark));
+    // The sheet the row edit goes to.
+    let sheet = (app.document_state.edit_path()).map(std::path::Path::to_path_buf);
+    if let Some(sheet) = &sheet {
+        app.document_state.mark_text_edit_on(sheet, Some(mark));
+    }
     row_edit(
         app,
         RunShown::ONE_EDIT,
@@ -69,7 +77,9 @@ fn label_text_edit(app: &mut Signex, mark: signex_engine::TextMark, text: String
             value: text,
         }],
     );
-    app.document_state.mark_text_edit(None);
+    if let Some(sheet) = &sheet {
+        app.document_state.mark_text_edit_on(sheet, None);
+    }
 }
 
 fn settle_typed_label_renames(app: &mut Signex) {
@@ -238,7 +248,9 @@ fn handle_dock_property_editor_message(
         crate::panels::PanelMsg::LabelTextLeft(uuid) => {
             // The commit moves the net parameters once, from the name
             // before the typing to this one.
-            if let Some(text) = app.document_state.edit_label_text(*uuid) {
+            let docs = &app.document_state;
+            let text = (docs.edit_path()).and_then(|sheet| docs.label_text_on(sheet, *uuid));
+            if let Some(text) = text {
                 let target = signex_engine::TextTarget::Label(*uuid);
                 app.label_text_edit(signex_engine::TextMark::Committed(target), text);
             }

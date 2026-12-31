@@ -146,9 +146,14 @@ impl RecoveryJob {
     ///
     /// The store gave no answer, so its folder is not known to be settled.
     fn finish_into(&self, document: &StoreKey) -> Result<(), String> {
-        // What cannot be listed is said by the check that follows.
-        let Ok(owed) = self.listed()?.outcome else {
-            return Ok(());
+        // A listing refused is said, and its notes; the check still follows,
+        // as the copy itself may be readable.
+        let owed = match self.worded(Step::FinishMoves, self.listed()?) {
+            Ok(owed) => owed,
+            Err(why) => {
+                log_warning(why);
+                return Ok(());
+            }
         };
         for failed in self.finish(owed, Some(document.clone()))?.failed {
             log_warning(format!(
@@ -237,9 +242,9 @@ impl RecoveryJob {
     }
 
     /// Remove the temp files a stopped write left, those at least `min_age`
-    /// old.
-    pub(crate) fn sweep(&self, min_age: Duration) -> Result<SweepReport, String> {
-        let swept = match self.ask(RecoveryRequest::SweepTempFiles { min_age })? {
+    /// old at `now`, the time of the shell's clock.
+    pub(crate) fn sweep(&self, min_age: Duration, now: SystemTime) -> Result<SweepReport, String> {
+        let swept = match self.ask(RecoveryRequest::SweepTempFiles { min_age, now })? {
             RecoveryOutcome::Swept(noted) => self.worded(Step::Sweep, noted)?,
             _ => return Err(unexpected()),
         };

@@ -92,6 +92,16 @@ pub enum CompareJobMsg {
     },
 }
 
+impl CompareJobMsg {
+    /// Whether it is a step of an Apply, which edits documents. The other
+    /// runs only answer a query.
+    pub(crate) fn is_of_apply(&self) -> bool {
+        let (Self::Read { job, .. } | Self::Reported { job, .. } | Self::DiskChecked { job, .. }) =
+            self;
+        matches!(job.0.mode, JobMode::Apply(_))
+    }
+}
+
 impl From<CompareJobMsg> for Message {
     fn from(msg: CompareJobMsg) -> Self {
         Message::from(CompareBoardMsg::Job(msg))

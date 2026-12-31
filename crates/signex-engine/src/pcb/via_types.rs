@@ -138,6 +138,7 @@ impl ViaTypeDef {
             diameter_mm: self.diameter,
             drill_mm: self.drill,
             protection: self.key().protection(),
+            read: Default::default(),
         }
     }
 
@@ -246,8 +247,9 @@ pub fn via_types(board: &PcbBoard) -> Vec<ViaTypeDef> {
             t.kind != ViaType::Through,
             t.span,
             kind_rank(t.kind),
-            p.tented_top,
-            p.tented_bottom,
+            // Covered, the default since #4469, sorts before open.
+            !p.tented_top,
+            !p.tented_bottom,
             ViaFill::ALL.iter().position(|f| *f == p.fill),
             PlugSide::ALL.iter().position(|s| *s == p.plug_from),
             p.capped,

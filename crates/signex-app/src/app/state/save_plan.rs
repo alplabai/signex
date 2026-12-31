@@ -475,14 +475,19 @@ impl DocumentState {
     }
 
     /// What Ctrl+S writes on a tab with no save of its own that shows
-    /// `board`, or no board.
-    pub(crate) fn plan_tab_save(&self, board: Option<PathBuf>) -> TabSavePlan {
-        let is_open = |path: &PathBuf| self.engines.contains_key(path);
+    /// `board`, or no board; `sheet` is the one in view, which the caller
+    /// names.
+    pub(crate) fn plan_tab_save(
+        &self,
+        sheet: Option<&Path>,
+        board: Option<PathBuf>,
+    ) -> TabSavePlan {
+        let sheet = sheet.filter(|path| self.engines.contains_key(*path));
         let naming = (board.as_deref())
             .and_then(|path| self.project_naming_board(path))
             .filter(|id| Some(*id) != self.active_project);
         TabSavePlan {
-            sheet: self.active_path.clone().filter(is_open),
+            sheet: sheet.map(Path::to_path_buf),
             board,
             projects: self.active_project.into_iter().chain(naming).collect(),
         }

@@ -96,14 +96,17 @@ impl Signex {
 
     /// [`Self::erc_run_inputs`] for `project` (`None`: a loose sheet),
     /// rooted from `source` instead of the document in view: the check owed
-    /// to an edit of a project no longer in view (#4363).
+    /// to an edit of a project no longer in view (#4363). `open` is the
+    /// snapshot of the open sheets it reads: a live check takes one for all
+    /// its per-project runs (#4370).
     pub(super) fn erc_run_inputs_of(
         &self,
         project: Option<&crate::app::state::LoadedProject>,
         source: Option<std::path::PathBuf>,
         rules: (RuleOverrides, PinMatrixOverrides),
+        open: crate::app::project_sheets::OpenSheets,
     ) -> super::erc_job::ErcRunInputs {
-        erc_run_inputs_of(self, project, source, rules)
+        erc_run_inputs_of(self, project, source, rules, open)
     }
 
     /// A finished ERC run: apply it, then surface the ERC panel.
@@ -300,7 +303,9 @@ fn begin_erc_run(app: &mut Signex) -> (u64, super::erc_job::ErcRunInputs) {
     // This run reads the sheets as they are now; an edit from here on
     // leaves its results stale. The cached results keep their own epoch
     // until this run's are applied.
-    let generation = app.document_state.begin_erc_run(main_window_project(app));
+    let project = app.document_state.active_document_project().map(|p| p.id);
+    let main_view = main_window_project(app);
+    let generation = app.document_state.begin_erc_run(project, main_view);
     // This run replaces every finding: a live check still out is dropped.
     app.ui_state.live_erc.supersede();
     app.refresh_panel_ctx();
@@ -323,7 +328,8 @@ fn erc_run_inputs(
     let ds = &app.document_state;
     let project = ds.active_document_project();
     let rules = (overrides, pin_matrix_overrides);
-    app.erc_run_inputs_of(project, ds.active_path.clone(), rules)
+    let open = crate::app::project_sheets::open_sheets_snapshot(ds);
+    app.erc_run_inputs_of(project, ds.active_path.clone(), rules, open)
 }
 
 fn erc_run_inputs_of(
@@ -331,6 +337,7 @@ fn erc_run_inputs_of(
     project: Option<&crate::app::state::LoadedProject>,
     source: Option<std::path::PathBuf>,
     (overrides, pin_matrix_overrides): (RuleOverrides, PinMatrixOverrides),
+    open: crate::app::project_sheets::OpenSheets,
 ) -> super::erc_job::ErcRunInputs {
     let rule_set = app.rule_set_identity_of(project);
     let ds = &app.document_state;
@@ -357,7 +364,7 @@ fn erc_run_inputs_of(
     });
     let stored = project.and_then(|p| p.data.rules.as_ref());
     super::erc_job::ErcRunInputs {
-        open: crate::app::project_sheets::open_sheets_snapshot(ds),
+        open,
         tab_paths,
         pages: crate::app::project_sheets::project_pages(project),
         root,
@@ -404,7 +411,9 @@ fn apply_erc_run_result(
     }
     // The run's project closed, or another came into view: what it found
     // belongs to sheets no longer in view, so nothing is kept.
-    if !app.document_state.erc_run_lands_here() {
+    let docs = &app.document_state;
+    let in_view = docs.active_document_project().map(|p| p.id);
+    if !docs.erc_run_lands_here(in_view) {
         match result {
             Ok(_) => crate::diagnostics::log_info(ERC_RUN_DROPPED_NOTE),
             // A failed run's own error stays in the line, kept whole.

@@ -26,7 +26,7 @@ pub(super) fn view<'a>(
     let tokens = &ctx.tokens;
     let i18n: &I18n = &ctx.i18n;
     let r = resolve(tokens);
-    let script = super::script::script_of(picked);
+    let script = &state.picked_script;
     let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     col = col.push(
         text(t!(i18n, ids::COMMAND_LOG_SCRIPT_TITLE, "count" => picked.len()))

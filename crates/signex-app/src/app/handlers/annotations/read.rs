@@ -91,7 +91,7 @@ fn read_notebook_texts(
     // A `notebook` folder linked out of the project is not even listed: the
     // names in it are not the project's (#3080).
     if let Some(dir) = confine {
-        crate::app::document_ids::inside_folder(dir, &folder)?;
+        crate::app::document_ids::inside_or_not_there(dir, &folder)?;
     }
     let entries = match std::fs::read_dir(&folder) {
         Ok(entries) => entries,

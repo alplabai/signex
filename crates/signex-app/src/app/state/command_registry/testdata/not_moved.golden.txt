@@ -77,7 +77,6 @@ library_set_part
 library_set_row
 library_set_state
 list_annotations
-list_diff_pairs
 list_image_assets
 list_snippets
 list_templates
@@ -199,8 +198,6 @@ swap_pins
 sync_sheet_entries
 toggle_live_erc
 toggle_part_fit
-tune_diff_pair
-tune_net_length
 undo
 unfill_selected
 update_pcb_from_schematic

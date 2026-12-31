@@ -574,3 +574,90 @@ fn a_kept_keymap_draft_beside_a_document_keeps_save_all() {
     );
     assert!(has("Save All"), "{plain:#?}");
 }
+
+/// The rule-profile writes a quit could not save (#4269): a library profile
+/// whose save failed and the machine's rules still saving at the limit, each
+/// listed under Preferences with its note, both counted, and Save All, which
+/// cannot write them, not offered.
+#[test]
+fn unsaved_rule_profile_writes_are_listed_with_their_notes() {
+    use crate::app::core::checks::profile_writes::QueuedWrite;
+    use crate::app::state::{NotSavedAtQuit, QuitProfileWrite, QuitProfileWrites};
+    let mut app = dirty_app(&[], Vec::new());
+    let profile = QuitProfileWrite {
+        key: "bench rules".into(),
+        seq: 1,
+        write: QueuedWrite::ProfileEdit {
+            name: "Bench Rules".into(),
+            edit: crate::rule_profiles::RuleEdit::PinCell(1, 1, signex_erc::Severity::Off),
+        },
+    };
+    let machine = QuitProfileWrite {
+        key: "user default".into(),
+        seq: 2,
+        write: QueuedWrite::UserDefault(Default::default()),
+    };
+    app.ui_state.quit_profile_writes = Some(Box::new(QuitProfileWrites {
+        rows: vec![
+            (profile, NotSavedAtQuit::Failed),
+            (machine, NotSavedAtQuit::StillRunning),
+        ],
+        asking: true,
+        ..Default::default()
+    }));
+    let st = app.ui_state.app_quit_confirm.clone().expect("open");
+    let listed: Vec<(QuitGroupKey, String, String)> = app
+        .app_quit_entries(&st)
+        .into_iter()
+        .map(|e| {
+            (
+                e.group,
+                e.name.replace(['\u{2068}', '\u{2069}'], ""),
+                e.meta,
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            (
+                QuitGroupKey::Preferences,
+                "Rule profile \"Bench Rules\"".to_string(),
+                "Not saved: its save failed".to_string(),
+            ),
+            (
+                QuitGroupKey::Preferences,
+                "Machine rules (User Default)".to_string(),
+                "Not saved yet: its save did not finish in time".to_string(),
+            ),
+        ]
+    );
+    let plain = quit_texts(&app);
+    let has = |needle: &str| plain.iter().any(|t| t == needle);
+    assert!(has("2 unsaved items."), "{plain:#?}");
+    assert!(!has("Save All"), "{plain:#?}");
+    assert!(has("Discard All") && has("Cancel"), "{plain:#?}");
+}
+
+/// Rows a quit is not asking about (it was cancelled, or its wait still
+/// runs) are not listed.
+#[test]
+fn unsaved_rule_profile_writes_are_not_listed_when_the_quit_is_not_asking() {
+    use crate::app::core::checks::profile_writes::QueuedWrite;
+    use crate::app::state::{NotSavedAtQuit, QuitProfileWrite, QuitProfileWrites};
+    let mut app = dirty_app(&["/x/loose.snxsch"], Vec::new());
+    let machine = QuitProfileWrite {
+        key: "user default".into(),
+        seq: 2,
+        write: QueuedWrite::UserDefault(Default::default()),
+    };
+    app.ui_state.quit_profile_writes = Some(Box::new(QuitProfileWrites {
+        rows: vec![(machine, NotSavedAtQuit::Failed)],
+        ..Default::default()
+    }));
+    let st = app.ui_state.app_quit_confirm.clone().expect("open");
+    let names: Vec<String> = (app.app_quit_entries(&st).into_iter())
+        .map(|e| e.name)
+        .collect();
+    assert_eq!(names, vec!["loose.snxsch".to_string()]);
+}

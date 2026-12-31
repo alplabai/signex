@@ -1028,13 +1028,22 @@ fn close_project_of(rig: &mut Rig, project_id: ProjectId) {
 /// A second project in `dir` whose sheet `b1`, a dangling wire, is open
 /// beside the rig's; `a` stays in view. Its id and `b1`'s path.
 fn open_a_second_project(rig: &mut Rig, dir: &Path) -> (ProjectId, PathBuf) {
-    add_project(&mut rig.app, &dir.to_string_lossy(), &["b1.snxsch"]);
-    let id = rig.app.document_state.projects[1].id;
-    let b1 = dir.join("b1.snxsch");
+    open_a_project_with(rig, dir, "b1")
+}
+
+/// Open a project in `dir` with one open sheet `<name>.snxsch` holding a
+/// dangling wire, then bring `a` back into view. Its id and the sheet.
+fn open_a_project_with(rig: &mut Rig, dir: &Path, name: &str) -> (ProjectId, PathBuf) {
+    let file = format!("{name}.snxsch");
+    add_project(&mut rig.app, &dir.to_string_lossy(), &[file.as_str()]);
+    let id = (rig.app.document_state.projects.last())
+        .expect("the project opened")
+        .id;
+    let sheet = dir.join(&file);
     let loose = wire((0.0, 0.0), (10.0, 0.0));
-    (rig.app).open_schematic_tab(b1.clone(), "b1".into(), sheet_of(&[&loose]));
+    (rig.app).open_schematic_tab(sheet.clone(), name.into(), sheet_of(&[&loose]));
     rig.select_tab(rig.a.clone());
-    (id, b1)
+    (id, sheet)
 }
 
 /// Every rule off for this machine, so a run finds nothing.
@@ -1480,9 +1489,9 @@ fn closing_another_project_after_its_run_failed_keeps_the_kept_runs_facts() {
 
 /// #4363 review: a Run ERC over the live check out leaves no note of the
 /// edit, so after the edit's project closes a template change's recheck
-/// runs on the project in view.
+/// runs on the sheets still open, each by its own project (#4370).
 #[test]
-fn a_recheck_after_a_run_erc_and_the_edits_project_closing_runs_in_view() {
+fn a_recheck_after_a_run_erc_and_the_edits_project_closing_checks_the_open_sheets() {
     let mut rig = rig();
     let elsewhere = tempfile::tempdir().expect("tempdir");
     let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
@@ -1490,7 +1499,7 @@ fn a_recheck_after_a_run_erc_and_the_edits_project_closing_runs_in_view() {
     let _ = draw_loose_wire(&mut rig, 300.0);
     let _stale = rig.live_check_out();
     run_erc(&mut rig.app);
-    assert!(rig.app.ui_state.live_erc.edited_in().is_none(), "no note");
+    assert!(rig.app.ui_state.live_erc.edited_in().is_empty(), "no note");
     let own = rig.app.document_state.projects[0].id;
     close_project_discarding(&mut rig, own);
     rig.select_tab(b1.clone());
@@ -1498,7 +1507,7 @@ fn a_recheck_after_a_run_erc_and_the_edits_project_closing_runs_in_view() {
     assert_eq!(in_view.map(|p| p.id), Some(other), "Q is in view");
 
     rig.app.ui_state.live_erc.recheck_every_sheet();
-    assert!(rig.app.ui_state.live_erc.edited_in().is_none());
+    assert!(rig.app.ui_state.live_erc.edited_in().is_empty());
     rig.live_check();
 
     assert!(!rig.filed(&b1).is_empty(), "Q's sheet keeps its findings");
@@ -1517,8 +1526,9 @@ fn an_older_edit_is_still_checked_when_the_newer_edits_project_closes() {
     let _ = draw_loose_wire(&mut rig, 400.0);
     rig.select_tab(rig.a.clone());
     let live = &rig.app.ui_state.live_erc;
-    let noted = live.edited_in().and_then(|e| e.project);
-    assert_eq!(noted, Some(other), "the newer edit was made in Q");
+    let noted: Vec<_> = (live.edited_in().iter()).map(|e| e.project).collect();
+    let own = rig.app.document_state.projects[0].id;
+    assert_eq!(noted, [Some(own), Some(other)], "edits in P, then Q");
 
     close_project_discarding(&mut rig, other);
     rig.live_check();
@@ -1579,15 +1589,7 @@ fn the_owed_live_check_after_a_switch_judges_by_the_edits_projects_rules() {
     let mut rig = rig();
     let elsewhere = tempfile::tempdir().expect("tempdir");
     let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
-    let q = (rig.app.document_state.project_by_id_mut(other)).expect("Q is open");
-    let severity = [("dangling_wire".to_owned(), "off".to_owned())];
-    q.data.rules = Some(signex_types::project::ProjectRules {
-        erc: signex_types::project::ErcRules {
-            severity: severity.into_iter().collect(),
-            ..Default::default()
-        },
-        ..Default::default()
-    });
+    dangling_wire_off_in(&mut rig, other);
     rig.live_on();
     let drawn = draw_loose_wire(&mut rig, 300.0);
     // The maintainer's steps: the switch comes while the check is out.
@@ -1616,8 +1618,8 @@ fn the_owed_live_check_is_dropped_when_the_edits_project_closes() {
     let _ = draw_loose_wire(&mut rig, 300.0);
     rig.select_tab(rig.a.clone());
     let live = &rig.app.ui_state.live_erc;
-    let noted = live.edited_in().and_then(|e| e.project);
-    assert_eq!(noted, Some(other), "the edit was made in Q");
+    let noted: Vec<_> = (live.edited_in().iter()).map(|e| e.project).collect();
+    assert_eq!(noted, [Some(other)], "the edit was made in Q");
 
     close_project_discarding(&mut rig, other);
     let token = (rig.app.ui_state.live_erc.pending()).expect("a wait is owed");
@@ -1628,7 +1630,226 @@ fn the_owed_live_check_is_dropped_when_the_edits_project_closes() {
     let live = &rig.app.ui_state.live_erc;
     assert!(!live.is_running());
     assert!(live.pending().is_none(), "nothing is owed");
-    assert!(live.edited_in().is_none(), "the owed check was dropped");
+    assert!(live.edited_in().is_empty(), "the owed check was dropped");
+}
+
+/// Turn the `dangling_wire` rule off in the open project `id`'s rules.
+fn dangling_wire_off_in(rig: &mut Rig, id: ProjectId) {
+    let project = (rig.app.document_state.project_by_id_mut(id)).expect("the project is open");
+    let severity = [("dangling_wire".to_owned(), "off".to_owned())];
+    project.data.rules = Some(signex_types::project::ProjectRules {
+        erc: signex_types::project::ErcRules {
+            severity: severity.into_iter().collect(),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+}
+
+/// Whether the core holds a dangling-wire finding of `wire` on `path`.
+fn dangling_on(rig: &Rig, path: &Path, wire: &Wire) -> bool {
+    (rig.filed(path).iter()).any(|v| v.rule == RuleKind::DanglingWire && finds(v, wire))
+}
+
+/// #4370: an edit in an undocked window of P's sheet `b`, with Q in the
+/// main window, is judged by P's rules: Q turns `dangling_wire` off, yet
+/// the new wire's dangling findings are filed on `b`.
+#[test]
+fn an_edit_in_an_undocked_window_of_p_with_q_in_view_is_judged_by_ps_rules() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    dangling_wire_off_in(&mut rig, other);
+    rig.live_on();
+    let window = rig.undock(rig.b.clone());
+    rig.select_tab(b1);
+    let in_view = rig.app.document_state.active_document_project();
+    assert_eq!(in_view.map(|p| p.id), Some(other), "Q is in view");
+
+    let drawn = wire((300.0, 200.0), (310.0, 200.0));
+    let command = signex_engine::Command::PlaceWireSegment {
+        wire: drawn.clone(),
+    };
+    let _ = rig.app.run_in_window(window, false, |app| {
+        assert!(app.apply_engine_command(command, true, true), "drawn");
+        iced::Task::none()
+    });
+    let _ = rig.app.update(Message::Ui(UiMsg::Noop));
+    let b = rig.b.clone();
+    let own = rig.app.document_state.projects[0].id;
+    let live = &rig.app.ui_state.live_erc;
+    let noted: Vec<_> = (live.edited_in().iter()).map(|e| e.project).collect();
+    assert_eq!(noted, [Some(own)], "the edit is P's");
+    rig.live_check();
+
+    assert!(dangling_on(&rig, &b, &drawn), "judged by P's rules");
+}
+
+/// #4370: a whole-sheet recheck with sheets of P and Q open files each by
+/// its own project's rules: P turns `dangling_wire` off, so `a` gets none,
+/// while Q's `b1` gets its dangling findings with P in view.
+#[test]
+fn a_recheck_with_two_projects_open_files_each_by_its_own_rules() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (_other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    let own = rig.app.document_state.projects[0].id;
+    dangling_wire_off_in(&mut rig, own);
+    rig.live_on();
+    let in_view = rig.app.document_state.active_document_project();
+    assert_eq!(in_view.map(|p| p.id), Some(own), "P is in view");
+
+    rig.app.ui_state.live_erc.recheck_every_sheet();
+    rig.live_check();
+
+    let dangling = |v: &Violation| v.rule == RuleKind::DanglingWire;
+    assert!(rig.filed(&b1).iter().any(dangling), "Q's rules on b1");
+    assert!(!rig.filed(&rig.a).iter().any(dangling), "P's rules on a");
+    assert!(!rig.filed(&rig.b).iter().any(dangling), "P's rules on b");
+}
+
+/// #4370, the #4363 fallback: an edit of P, then one of R before the wait
+/// ends, Q brought into view, R closed. The check owed to P's edit reads
+/// P's rules, not those of Q in view (Q turns `dangling_wire` off).
+#[test]
+fn the_check_owed_after_the_newer_edits_project_closes_reads_the_older_edits_rules() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let third = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    let (r, r1) = open_a_project_with(&mut rig, third.path(), "r1");
+    dangling_wire_off_in(&mut rig, other);
+    rig.live_on();
+    let drawn = draw_loose_wire(&mut rig, 300.0);
+    rig.select_tab(r1);
+    let _ = draw_loose_wire(&mut rig, 400.0);
+    rig.select_tab(b1);
+    let in_view = rig.app.document_state.active_document_project();
+    assert_eq!(in_view.map(|p| p.id), Some(other), "Q is in view");
+
+    close_project_discarding(&mut rig, r);
+    rig.live_check();
+
+    let a = rig.a.clone();
+    assert!(dangling_on(&rig, &a, &drawn), "P's edit, by P's rules");
+}
+
+/// #4370 review: an edit of P on net GND leaves a GND finding cached on a
+/// closed page of Q alone: the live check ran on P only, so the changed
+/// net names reach P's pages, not Q's.
+#[test]
+fn an_edit_on_a_net_leaves_that_nets_findings_on_another_projects_closed_page() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let dir = elsewhere.path();
+    add_project(
+        &mut rig.app,
+        &dir.to_string_lossy(),
+        &["b1.snxsch", "q2.snxsch"],
+    );
+    let b1 = dir.join("b1.snxsch");
+    let loose = wire((0.0, 0.0), (10.0, 0.0));
+    (rig.app).open_schematic_tab(b1, "b1".into(), sheet_of(&[&loose]));
+    rig.select_tab(rig.a.clone());
+    run_erc(&mut rig.app);
+    let mut on_gnd = (rig.filed(&rig.a).first().cloned()).expect("a finding to copy");
+    on_gnd.net = Some(signex_erc::NetFinding {
+        name: "GND".into(),
+        pins: Vec::new(),
+    });
+    let q2 = dir.join("q2.snxsch");
+    let cached = vec![on_gnd];
+    (rig.app.document_state.erc.violations_by_path).insert(q2.clone(), cached.clone());
+    rig.live_on();
+
+    let drawn = draw_loose_wire(&mut rig, 300.0);
+    let label = Label::new("GND", drawn.start, LabelType::Net);
+    let command = signex_engine::Command::PlaceLabel { label };
+    assert!(
+        rig.app.apply_engine_command(command, true, true),
+        "labelled"
+    );
+    let _ = rig.app.update(Message::Ui(UiMsg::Noop));
+    rig.live_check();
+
+    let kept: Vec<(&str, Option<&str>)> = (rig.filed(&q2).iter())
+        .map(|v| (v.message.as_str(), v.net.as_ref().map(|n| n.name.as_str())))
+        .collect();
+    assert_eq!(
+        kept,
+        [(cached[0].message.as_str(), Some("GND"))],
+        "Q's GND finding stays"
+    );
+}
+
+/// #4370 re-review: a closed child of P's root that is not a declared page
+/// is assembled by P's check, so a stale finding cached there on a net the
+/// edit changed is rechecked: the fresh run finds none, so it goes.
+#[test]
+fn a_stale_finding_on_an_undeclared_closed_child_is_rechecked() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().to_string_lossy().into_owned();
+    let mut app = app_workspace(&root, &["a.snxsch", "b.snxsch"]);
+    app.ui_state.first_run_tour_open = false;
+    let child = dir.path().join("child.snxsch");
+    let text = SnxSchematic::new(sheet_of(&[])).write_string();
+    std::fs::write(&child, text.expect("serialize")).expect("write child");
+    let kept = wire((0.0, 50.0), (10.0, 50.0));
+    let spare = wire((100.0, 0.0), (110.0, 0.0));
+    let other = wire((20.0, 80.0), (30.0, 80.0));
+    let mut a_sheet = sheet_of(&[&kept, &spare]);
+    a_sheet.child_sheets.push(ChildSheet {
+        uuid: Uuid::now_v7(),
+        name: "child".into(),
+        filename: "child.snxsch".into(),
+        position: Point::new(200.0, 200.0),
+        size: (20.0, 20.0),
+        stroke_width: 0.0,
+        fill: FillType::None,
+        stroke_color: None,
+        fill_color: None,
+        fields_autoplaced: false,
+        pins: Vec::new(),
+        instances: Vec::new(),
+        library_sheet: None,
+    });
+    let (a, b) = (dir.path().join("a.snxsch"), dir.path().join("b.snxsch"));
+    app.open_schematic_tab(a.clone(), "a".into(), a_sheet);
+    app.open_schematic_tab(b.clone(), "b".into(), sheet_of(&[&other]));
+    let mut rig = Rig {
+        _dir: dir,
+        app,
+        a,
+        b,
+        kept: kept.uuid,
+        spare: spare.uuid,
+        other: other.uuid,
+    };
+    rig.select_tab(rig.a.clone());
+    run_erc(&mut rig.app);
+    let mut stale = (rig.filed(&rig.a).first().cloned()).expect("a finding to copy");
+    stale.net = Some(signex_erc::NetFinding {
+        name: "GND".into(),
+        pins: Vec::new(),
+    });
+    (rig.app.document_state.erc.violations_by_path).insert(child.clone(), vec![stale]);
+    rig.live_on();
+
+    let drawn = draw_loose_wire(&mut rig, 300.0);
+    let label = Label::new("GND", drawn.start, LabelType::Net);
+    let command = signex_engine::Command::PlaceLabel { label };
+    assert!(
+        rig.app.apply_engine_command(command, true, true),
+        "labelled"
+    );
+    let _ = rig.app.update(Message::Ui(UiMsg::Noop));
+    rig.live_check();
+
+    let on_gnd = |v: &Violation| v.net.as_ref().is_some_and(|n| n.name == "GND");
+    assert!(
+        !rig.filed(&child).iter().any(on_gnd),
+        "the stale GND finding on the closed child was rechecked"
+    );
 }
 
 /// Select the main ERC panel's row of `wire` on `a`, as a click on it does.
