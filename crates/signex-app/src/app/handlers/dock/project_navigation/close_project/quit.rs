@@ -85,6 +85,11 @@ impl Signex {
 }
 
 fn handle_app_quit_started(app: &mut Signex) -> Task<Message> {
+    // The quit already went through and waits for the extensions told of
+    // its Close anyway: the window closes when that ends (#4206).
+    if crate::extension::close_anyway::is_telling(app) {
+        return Task::none();
+    }
     // An open prompt is raised by the request below, its stage kept.
     // A quit waiting for the extensions' answers keeps what it learned.
     let waiting = close_check::is_waiting(app, CloseTarget::App);
@@ -96,6 +101,10 @@ fn handle_app_quit_started(app: &mut Signex) -> Task<Message> {
 }
 
 fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
+    // So does every step of it while that wait runs: no gate, no prompt.
+    if crate::extension::close_anyway::is_telling(app) {
+        return Task::none();
+    }
     // A quit already waits for the project commits: it goes on, and looks
     // for unsaved work again, once they ended (#4291).
     if !app.agent.commit_waits.begin_quit_request() {

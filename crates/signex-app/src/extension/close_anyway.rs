@@ -209,15 +209,14 @@ pub(crate) fn tell_project_closed(app: &mut Signex, id: ProjectId) -> Task<Messa
 /// A quit asked for while a wait runs waits with it; a wait whose message
 /// never came is dropped after [`WAIT_LOST_AFTER`].
 pub(crate) fn tell_before_exit(app: &mut Signex) -> Option<Task<Message>> {
+    if is_telling(app) {
+        return Some(Task::none());
+    }
     let clock = app.ui_state.io.clock;
     let now = clock.now();
     let budget = app.extensions.close_check.budget;
-    if let Some(since) = app.extensions.close_check.anyway.telling {
-        if !is_older(since, now, budget + WAIT_LOST_AFTER) {
-            return Some(Task::none());
-        }
-        app.extensions.close_check.anyway.telling = None;
-    }
+    // A wait taken as lost is dropped.
+    app.extensions.close_check.anyway.telling = None;
     let (told, replies) = tell(app, CloseTarget::App);
     if replies.is_empty() {
         return None;
@@ -227,6 +226,18 @@ pub(crate) fn tell_before_exit(app: &mut Signex) -> Option<Task<Message>> {
         Message::Project(ProjectMsg::CloseAnywayAnswered(answers))
     });
     Some(Task::batch([told, wait]))
+}
+
+/// Whether the quit is waiting for the replies to its notices: the window
+/// closes when the wait ends, so a second quit asked for meanwhile must not
+/// run the quit gate again (a prompt it opened would close with the
+/// window). A wait whose message never came stops counting after
+/// [`WAIT_LOST_AFTER`].
+pub(crate) fn is_telling(app: &Signex) -> bool {
+    let check = &app.extensions.close_check;
+    let now = app.ui_state.io.clock.now();
+    let lost_after = check.budget + WAIT_LOST_AFTER;
+    (check.anyway.telling).is_some_and(|since| !is_older(since, now, lost_after))
 }
 
 /// Wait at most `left` by `clock` for each reply.

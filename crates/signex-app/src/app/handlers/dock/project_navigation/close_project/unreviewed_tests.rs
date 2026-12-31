@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use iced::Task;
 
+use crate::app::contracts::{SaveAllNext, SaveAllSettle};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, ProjectCloseChoice, ProjectId, Signex};
 use crate::extension::ClosedAnyway;
@@ -225,6 +226,48 @@ fn close_anyway_with_unsaved_settings_asks_about_them_next() {
         "the reasons are not asked again"
     );
     assert!(is_open(&app, id));
+}
+
+/// #4206: a Save All after Close anyway that fails keeps the project open
+/// and drops the notice it owed, so a later close of the project (a branch
+/// switch reopening it closes it directly) does not send it.
+#[test]
+fn a_failed_save_all_after_close_anyway_drops_the_notice() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, id, log) = project_app(dir.path(), Answer::Holds);
+    let settings = app.document_state.projects[0].path.clone();
+    app.document_state.mark_document_dirty(&settings);
+    let _ = close(&mut app, id);
+    let _ = app.handle_project_close_confirm(ProjectCloseChoice::CloseAnyway);
+    assert!(
+        app.ui_state.project_close_confirm.is_some(),
+        "fixture: unsaved"
+    );
+
+    let refs = app.resolve_sheet_refs_blocking().expect("refs");
+    let failed = SaveAllSettle {
+        next: SaveAllNext::CloseProject {
+            project_id: id,
+            sheet_refs: refs.clone(),
+            kept_paths: Vec::new(),
+        },
+        items: 1,
+        paths: Vec::new(),
+        failed: vec![(settings.display().to_string(), "disk full".to_owned())],
+        rows: Vec::new(),
+        batch: 0,
+        case_variants: Vec::new(),
+        stopped: Vec::new(),
+    };
+    let _ = app.handle_save_all_settled(failed);
+    assert!(
+        is_open(&app, id),
+        "a failed Save All keeps the project open"
+    );
+
+    let _ = app.execute_close_project(id, &refs, &[]);
+    assert!(!is_open(&app, id), "fixture: closed directly");
+    assert!(log.lock().expect("log").closed_anyway.is_empty());
 }
 
 /// The waiver names the extension, not its reason: a reason that changes

@@ -158,6 +158,44 @@ fn no_answer_quits_at_the_deadline_and_names_the_extension() {
     assert_eq!(named_late(name), late + 1, "Messages names it");
 }
 
+/// A second quit asked for while the wait runs does not run the quit gate
+/// again: the extension, which still holds work, is not asked, no Exit
+/// prompt opens under the window about to close, and the quit exits once
+/// the wait ends.
+#[test]
+fn a_second_quit_during_the_wait_opens_no_prompt() {
+    let _root = IsolatedConfigRoot::new();
+    let name = "teller-4206-second-quit";
+    let (mut driver, mut app, seen) = at_exit_prompt(name, Keeps::Never, Duration::from_secs(30));
+    let choice = Message::Project(ProjectMsg::AppQuitConfirm(ProjectCloseChoice::CloseAnyway));
+    let waiting = app.update(choice);
+    assert!(
+        app.ui_state.app_quit_confirm.is_none(),
+        "fixture: no prompt"
+    );
+    assert!(!driver.has_exited(), "fixture: the quit waits");
+    assert_eq!(seen.lock().expect("seen").told, 1, "fixture: told");
+
+    let again = app.update(Message::Window(WindowMsg::QuitRequested));
+    driver
+        .settle(&mut app, again)
+        .expect("the second quit settled");
+
+    assert!(app.ui_state.app_quit_confirm.is_none(), "no prompt opened");
+    assert!(!driver.has_exited(), "the wait still runs");
+    let reply = seen
+        .lock()
+        .expect("seen")
+        .kept
+        .take()
+        .expect("it kept the reply");
+    reply.finished();
+    driver.settle(&mut app, waiting).expect("the wait settled");
+    assert!(driver.has_exited(), "the quit exits when the wait ends");
+    assert!(app.ui_state.app_quit_confirm.is_none());
+    assert_eq!(seen.lock().expect("seen").told, 1, "told once");
+}
+
 /// A reply dropped unanswered ends the wait at once: a 30 s budget is not
 /// waited out, and nobody is named.
 #[test]
