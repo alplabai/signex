@@ -94,11 +94,12 @@ mod tests {
             signex_engine::Engine::new(sheet).expect("engine"),
         );
 
+        // The report is logged here, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         app.report_part_field_issues(&path);
 
         let needle = path.display().to_string();
-        let rows: Vec<_> = crate::diagnostics::recent_entries()
-            .into_iter()
+        let rows: Vec<_> = (caught.lines().into_iter())
             .filter(|e| e.message.contains(&needle))
             .collect();
         assert_eq!(rows.len(), 1, "one row for R1: {rows:?}");

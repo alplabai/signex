@@ -13,6 +13,7 @@ use crate::app::{
     ContextMenuMsg, LibraryRowRef, Message, ProjectTreeAction, RemoveChoice, RemoveMsg, Signex,
 };
 use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+use crate::test_scope::OwnLines;
 use signex_types::project::{LibraryEntry, LibraryEntryKind};
 
 struct Fixture {
@@ -575,7 +576,8 @@ fn a_folder_with_a_project_file_keeps_its_primitives() {
 /// can still dirty an editor, so the test dirties it directly.
 #[test]
 fn an_editor_dirtied_while_the_delete_ran_is_reported_not_dropped_silently() {
-    let _ = crate::diagnostics::init_logging();
+    // The delete's result is handled with the app, on this thread.
+    let caught = OwnLines::begin();
     let mut f = fixture();
     let delete = start_delete(&mut f);
     // The editor goes dirty after Confirm checked for dirty ones, while the
@@ -585,7 +587,7 @@ fn an_editor_dirtied_while_the_delete_ran_is_reported_not_dropped_silently() {
 
     assert!(!f.manifest.exists(), "the delete went through");
     assert_eq!(
-        lost_edit_lines(&f),
+        lost_edit_lines(&caught, &f),
         1,
         "the discarded edits are named in Messages, with this library's path"
     );
@@ -594,7 +596,8 @@ fn an_editor_dirtied_while_the_delete_ran_is_reported_not_dropped_silently() {
 /// The same for a primitive in the library's folders, counted once.
 #[test]
 fn a_primitive_dirtied_while_the_delete_ran_is_reported_once() {
-    let _ = crate::diagnostics::init_logging();
+    // The delete's result is handled with the app, on this thread.
+    let caught = OwnLines::begin();
     let mut f = fixture();
     let delete = start_delete(&mut f);
     let symbol = f.dir.join("symbols/a.snxsym");
@@ -605,7 +608,7 @@ fn a_primitive_dirtied_while_the_delete_ran_is_reported_once() {
     assert!(!symbol.exists(), "the delete went through");
     assert!(f.app.document_state.tabs.iter().all(|t| t.path != symbol));
     let folder = f.dir.display().to_string();
-    let lines: Vec<_> = (crate::diagnostics::recent_entries().iter())
+    let lines: Vec<_> = (caught.lines().iter())
         .filter(|e| e.message.contains(&folder) && e.message.contains("unsaved document(s)"))
         .map(|e| e.message.clone())
         .collect();
@@ -647,7 +650,7 @@ fn a_delete_drops_the_library_rows_from_the_core_map() {
 
 #[test]
 fn a_delete_that_found_nothing_on_disk_still_says_the_editor_was_dropped() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = fixture();
     let delete = start_delete(&mut f);
     // The file is gone before the worker looks: this app deletes nothing.
@@ -655,7 +658,11 @@ fn a_delete_that_found_nothing_on_disk_still_says_the_editor_was_dropped() {
     dirty_preview(&mut f);
     crate::app::path_ops::settle_task(&mut f.app, delete);
 
-    assert_eq!(lost_edit_lines(&f), 1, "the dropped edits are named");
+    assert_eq!(
+        lost_edit_lines(&caught, &f),
+        1,
+        "the dropped edits are named"
+    );
     let library = f.manifest.display().to_string();
     assert!(
         crate::diagnostics::recent_entries().iter().any(|e| {
@@ -693,10 +700,9 @@ fn dirty_preview(f: &mut Fixture) {
 }
 
 /// Messages that name the library at `f.manifest` and say edits were lost.
-fn lost_edit_lines(f: &Fixture) -> usize {
+fn lost_edit_lines(caught: &OwnLines, f: &Fixture) -> usize {
     let library = f.manifest.display().to_string();
-    crate::diagnostics::recent_entries()
-        .iter()
+    (caught.lines().iter())
         .filter(|e| e.message.contains(&library) && e.message.contains("unsaved edits"))
         .count()
 }

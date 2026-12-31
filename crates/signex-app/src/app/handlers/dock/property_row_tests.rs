@@ -22,11 +22,11 @@ use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, ParameterManagerMsg, Signex, TextEditTarget};
-use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
 use crate::panels::PanelMsg;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 pub(super) const CHANNEL: &str = "is a compiled view";
 pub(super) const READ_ONLY: &str = "is read-only";
@@ -165,13 +165,11 @@ pub(super) fn undo_on(app: &mut Signex, file: &Path) {
     assert!(engine.undo().expect("it undoes").is_some());
 }
 
-/// The lines Messages took after `mark` that name one of the refusals here.
-fn said_since(mark: Option<u64>) -> Vec<String> {
+/// The lines `caught` holds that name one of the refusals here. The
+/// refusals are logged on this thread.
+fn said_in(caught: &OwnLines) -> Vec<String> {
     let wanted = [CHANNEL, HELD_REASON, READ_ONLY, "Engine command"];
-    entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
+    (caught.messages().into_iter())
         .filter(|line| wanted.iter().any(|part| line.contains(part)))
         .collect()
 }
@@ -189,11 +187,11 @@ fn a_row_names_the_channel_then_the_lease_then_read_only() {
         for (name, edit) in edits(&file) {
             let mut app = barred(&file, bars);
             let before = document(&app, &file);
-            let mark = newest_entry_id();
+            let caught = OwnLines::begin();
 
             let _ = app.update(edit);
 
-            let said = said_since(mark);
+            let said = said_in(&caught);
             assert_eq!(said.len(), 1, "{name} {bars:?}: {said:?}");
             assert!(said[0].contains(expected), "{name} {bars:?}: {said:?}");
             assert_eq!(document(&app, &file), before, "{name} {bars:?}");
@@ -215,11 +213,11 @@ fn an_editor_in_place_names_read_only_then_the_lease_before_it_opens() {
         let mut app = barred(&file, bars);
         app.interaction_state.active_canvas_mut().selected =
             vec![SelectedItem::new(PART, SelectedKind::Symbol)];
-        let mark = newest_entry_id();
+        let caught = OwnLines::begin();
 
         let _ = app.request_text_edit(TextEditTarget::Value);
 
-        let said = said_since(mark);
+        let said = said_in(&caught);
         assert!(!said.is_empty(), "{bars:?}");
         assert!(
             said.iter().all(|line| line.contains(expected)),
