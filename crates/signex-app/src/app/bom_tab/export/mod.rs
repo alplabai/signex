@@ -9,6 +9,7 @@ mod column_ids;
 mod money;
 mod msg;
 mod rows;
+mod settled;
 mod snapshot;
 mod state;
 mod update;
@@ -24,6 +25,9 @@ pub fn opens_by_name(file_name: &str) -> bool {
 }
 
 pub use msg::ExportEvent;
+pub use settled::OwedFile;
+pub(crate) use settled::refuse_owed_of_closed;
+pub(super) use settled::{refuse_owed, write_owed};
 pub use state::{ExportState, SnapshotMeta};
 pub(super) use update::refused_on_snapshot;
 pub(super) use view::export_button;
@@ -36,5 +40,7 @@ mod tests_flow;
 mod tests_money;
 #[cfg(test)]
 mod tests_rows;
+#[cfg(test)]
+mod tests_settled;
 #[cfg(test)]
 mod tests_snapshot;

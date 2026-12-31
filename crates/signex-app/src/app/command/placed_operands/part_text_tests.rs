@@ -29,6 +29,7 @@ fn value_text() -> TextProp {
         rotation: 0.0,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Center,
         hidden: false,
@@ -144,6 +145,7 @@ fn a_parameter_is_shown_placed_and_hidden_one_undo_step_each() {
             rotation: 90.0,
             font_size: 2.0,
             font_family: Some("Roboto".into()),
+            style: Default::default(),
             justify_h: HAlign::Right,
             justify_v: VAlign::Top,
             hidden: false,
@@ -191,6 +193,43 @@ fn the_designator_and_the_value_texts_are_set_the_same_way() {
     assert_eq!(doc(&app).symbols[0].ref_text, None);
     undo(&mut app);
     assert_eq!(doc(&app).symbols[0].val_text, Some(value_text()));
+}
+
+/// #4394: `bold` and `italic` set the text's style, each on its own, one
+/// undo step a call, and the answer says what is stored.
+#[test]
+fn bold_and_italic_set_a_part_texts_style() {
+    use signex_types::schematic::TextStyle;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), sheet());
+    let r1: &str = &format!("id={}", id(PART));
+
+    let bold = answered(run(&mut app, &[r1, "text=value", "bold=true"]));
+    assert_eq!(bold["part_text"]["bold"], true);
+    assert_eq!(bold["part_text"]["italic"], false);
+    answered(run(&mut app, &[r1, "text=value", "italic=true"]));
+    let value = doc(&app).symbols[0].val_text.clone().expect("value text");
+    assert_eq!(
+        value.style,
+        TextStyle {
+            bold: true,
+            italic: true
+        }
+    );
+    assert_eq!(value.position, value_text().position, "the rest is kept");
+
+    let shown = answered(run(
+        &mut app,
+        &[r1, "text=Tolerance", "shown=true", "bold=true"],
+    ));
+    assert_eq!(shown["part_text"]["bold"], true);
+    assert!(doc(&app).symbols[0].field_texts[0].text.style.bold);
+
+    for _ in 0..3 {
+        undo(&mut app);
+    }
+    assert_eq!(doc(&app).symbols[0].val_text, Some(value_text()));
+    assert!(doc(&app).symbols[0].field_texts.is_empty());
 }
 
 #[test]

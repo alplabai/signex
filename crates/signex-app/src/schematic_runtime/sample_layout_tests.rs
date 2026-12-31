@@ -67,7 +67,7 @@ fn no_sample_net_label_sits_on_a_power_port_glyph() {
             let text = drawn_text_aabb(
                 None,
                 &label.text,
-                None,
+                (None, FaceStyle::REGULAR),
                 label.font_size,
                 (label.position.x, label.position.y),
                 0.0,
@@ -125,6 +125,7 @@ fn a_library_placed_power_port_draws_no_designator() {
         justify_v: signex_types::schematic::VAlign::default(),
         hidden: false,
         font_family: None,
+        style: Default::default(),
     };
     let port = power_port(Some(visible));
     assert!(!reference_drawn(&port));

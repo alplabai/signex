@@ -62,9 +62,12 @@ fn an_erc_run_reports_a_net_named_differently_on_two_sheets() {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     write_sheet(&root_path, root.clone());
 

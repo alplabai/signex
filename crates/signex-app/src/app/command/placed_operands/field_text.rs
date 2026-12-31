@@ -4,11 +4,13 @@
 //! part's lowest text (`Symbol::new_field_text`).
 
 use signex_engine::Command;
-use signex_types::schematic::{SelectedItem, SelectedKind, Symbol, SymbolFieldText};
+use signex_types::schematic::{SelectedItem, SelectedKind, Symbol, SymbolFieldText, TextStyle};
 use uuid::Uuid;
 
 use super::PlacedRefusal;
+use super::part_text::{PartTextChange, part_text_command};
 use crate::app::Signex;
+use crate::app::core::sheet_target::PartText;
 
 /// The text of `name` on `symbol` with `shown` applied: its own when it has
 /// one, else a new one with the id `id`.
@@ -77,6 +79,35 @@ pub(crate) fn set_parameter_font(
         text: Some(text),
     };
     app.apply_placed_edit(command)
+}
+
+/// Set the bold and italic of the parameter text `text_id` (#4394), selected
+/// on its own, as `set_part_text` writes them: one engine edit and one undo
+/// step, refused as it refuses them.
+pub(crate) fn set_parameter_style(
+    app: &mut Signex,
+    text_id: Uuid,
+    style: TextStyle,
+) -> Result<(), PlacedRefusal> {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
+    let (symbol, field) = engine
+        .document()
+        .field_text_by_id(text_id)
+        .ok_or_else(|| PlacedRefusal::new("the text is no longer on this sheet"))?;
+    let change = PartTextChange {
+        bold: Some(style.bold),
+        italic: Some(style.italic),
+        ..PartTextChange::default()
+    };
+    let which = PartText::Parameter(field.name.clone());
+    let command =
+        part_text_command(symbol, &which, &change, text_id).map_err(PlacedRefusal::new)?;
+    app.apply_placed_edit(command)?;
+    app.report_missing_fonts_for_active_document();
+    Ok(())
 }
 
 #[cfg(test)]

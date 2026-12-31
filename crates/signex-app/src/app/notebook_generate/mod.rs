@@ -13,6 +13,7 @@ mod job;
 mod pending;
 mod report_tab;
 mod request;
+mod settled;
 mod update;
 
 #[cfg(test)]
@@ -30,6 +31,7 @@ use signex_notebook::generate::{
 use signex_types::check::CheckReport;
 
 use crate::app::agent::WaitingCommand;
+use crate::app::command::queries::ReadHold;
 
 pub(crate) use pending::generated_report_landed;
 pub(crate) use update::{generate_design_notebook, generated_report_written};
@@ -100,6 +102,8 @@ pub struct GenerateFinished {
     pub request: GenerateRequest,
     /// The command call waiting for this run; `None` for the dialog.
     pub(crate) waiting: Option<WaitingCommand>,
+    /// The state of the project a run of the window read (#4445).
+    pub(crate) hold: Option<ReadHold>,
     /// The checks the run made, kept even when the report was refused.
     pub ran: Vec<(PathBuf, CheckReport)>,
     pub outcome: Result<GenerateOutcome, String>,

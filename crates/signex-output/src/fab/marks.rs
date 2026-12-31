@@ -109,6 +109,9 @@ pub(crate) enum Function {
     /// A pad's opening on a solder mask or paste image. The X2 pad
     /// functions are for copper images only.
     PadOpening,
+    /// A via's opening on a solder mask image, on a side marked open
+    /// (#4469).
+    ViaOpening,
     /// A drawing on a legend, mask or paste image.
     Graphic,
 }
@@ -126,6 +129,7 @@ impl Function {
             Function::Profile => "Profile",
             Function::VScore => "Other,VScore",
             Function::PadOpening => "Other,PadOpening",
+            Function::ViaOpening => "Other,ViaOpening",
             Function::Graphic => "Other,Graphic",
         }
     }

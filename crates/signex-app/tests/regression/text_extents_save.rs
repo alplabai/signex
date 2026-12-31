@@ -22,6 +22,7 @@ fn net_label() -> Label {
         shape: String::new(),
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify: HAlign::Left,
         justify_v: VAlign::Bottom,
         unknown_columns: Default::default(),

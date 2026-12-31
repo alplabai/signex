@@ -364,6 +364,7 @@ impl PanelMsg {
             | Self::SymEditorSelectPart { .. }
             | Self::SymEditorSetGraphicField { .. }
             | Self::SymEditorSetGraphicText { .. }
+            | Self::SymEditorSetGraphicFont { .. }
             | Self::SymEditorToggleGraphicFillPicker { .. }
             | Self::SymEditorOpenGraphicFillAdvanced { .. }
             | Self::SymEditorCancelGraphicFillPicker { .. }

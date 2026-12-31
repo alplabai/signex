@@ -59,6 +59,7 @@ pub fn power_port_value_text(lib: &LibSymbol, sym: &Symbol) -> TextProp {
         },
         hidden: stored.is_some_and(|t| t.hidden),
         font_family: stored.and_then(|t| t.font_family.clone()),
+        style: stored.map_or_else(Default::default, |t| t.style),
     }
 }
 
