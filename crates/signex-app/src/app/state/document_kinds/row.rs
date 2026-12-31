@@ -95,6 +95,11 @@ impl OpenDocumentKind for RowKind {
         save_sheet_and_project(app, path, None, asked_by)
     }
 
+    /// None: no file is a row.
+    fn begin_overwrite(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
         Some(&RowKind)
     }

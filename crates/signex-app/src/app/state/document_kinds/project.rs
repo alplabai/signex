@@ -9,7 +9,9 @@ use super::steps::refuse_no_step;
 use super::{AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
-use crate::app::handlers::document_files::{refuse_tab_save, save_sheet_and_project};
+use crate::app::handlers::document_files::{
+    overwrite_project_at, refuse_tab_save, save_sheet_and_project,
+};
 use crate::app::restore_job::RestoreKind;
 use crate::app::rules_tab::TEXT_UNAPPLIED;
 use crate::app::state::DocumentState;
@@ -104,6 +106,10 @@ impl OpenDocumentKind for ProjectKind {
         };
         refuse_tab_save(app, path)?;
         app.begin_project_save_asked(*id, asked_by)
+    }
+
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        super::claims(self, path).then(|| overwrite_project_at(app, path))
     }
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {

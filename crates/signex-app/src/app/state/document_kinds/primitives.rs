@@ -14,7 +14,7 @@ use super::{
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
-use crate::app::handlers::document_files::refuse_tab_save;
+use crate::app::handlers::document_files::{overwrite_primitive_at, refuse_tab_save};
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -90,6 +90,11 @@ impl OpenDocumentKind for SymbolKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         begin_draft_tab_save(app, path, tab.as_symbol_editor(), asked_by)
+    }
+
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        self.holds(app, path)
+            .then(|| overwrite_primitive_at(app, path))
     }
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
@@ -174,6 +179,10 @@ impl FileReader for SymbolKind {
         RestoreKind::Symbol
     }
 
+    fn is_stored_whole(&self) -> bool {
+        false
+    }
+
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
         let file = signex_library::SymbolFile::from_bytes(bytes).map_err(ReadRefusal::malformed)?;
         if file.symbols.is_empty() {
@@ -186,6 +195,10 @@ impl FileReader for SymbolKind {
 impl FileReader for FootprintKind {
     fn reads(&self) -> RestoreKind {
         RestoreKind::Footprint
+    }
+
+    fn is_stored_whole(&self) -> bool {
+        false
     }
 
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
@@ -284,6 +297,11 @@ impl OpenDocumentKind for FootprintKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         begin_draft_tab_save(app, path, tab.as_footprint_editor(), asked_by)
+    }
+
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        self.holds(app, path)
+            .then(|| overwrite_primitive_at(app, path))
     }
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {

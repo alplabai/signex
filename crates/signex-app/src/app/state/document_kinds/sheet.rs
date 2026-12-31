@@ -13,7 +13,9 @@ use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
 };
 use crate::app::document::{DocumentKey, UnsavedDocuments};
-use crate::app::handlers::document_files::{begin_sheet_path_save, save_sheet_and_project};
+use crate::app::handlers::document_files::{
+    begin_sheet_path_save, overwrite_sheet_at, save_sheet_and_project,
+};
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -97,6 +99,10 @@ impl OpenDocumentKind for SheetKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         save_sheet_and_project(app, path, None, asked_by)
+    }
+
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        super::claims(self, path).then(|| overwrite_sheet_at(app, path))
     }
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
@@ -193,6 +199,10 @@ impl OpenDocumentKind for SheetKind {
 impl FileReader for SheetKind {
     fn reads(&self) -> RestoreKind {
         RestoreKind::Schematic
+    }
+
+    fn is_stored_whole(&self) -> bool {
+        true
     }
 
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
