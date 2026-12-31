@@ -113,7 +113,7 @@ fn block_diagram_read_for_command(
     };
     app.hold_read_diagram(&path, *file);
     app.refresh_panel_ctx();
-    if let Some(query) = app.commands.query(waiting.command.as_str()) {
+    if let Some(query) = app.commands.core_read(waiting.command.as_str()) {
         let (command, args) = (waiting.command.clone(), waiting.args.clone());
         return app.finish_completed_command(waiting, &path, move |app| {
             run_core_query(app, &command, query, &args).0

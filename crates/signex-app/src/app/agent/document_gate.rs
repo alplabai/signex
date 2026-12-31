@@ -10,7 +10,6 @@ use std::path::PathBuf;
 use signex_commands::DocumentTarget;
 
 use super::allow;
-use crate::app::command::queries::is_query;
 use crate::app::command::{CommandArgs, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::{DocumentKey, Signex};
@@ -44,7 +43,7 @@ fn check_agent_document(
     app.reconcile_document_ids();
     let target = match args.operand("document") {
         Some(OperandValue::Document(target)) => target,
-        None if is_query(command) => return Ok(()),
+        None if app.commands.is_query(id) => return Ok(()),
         _ => {
             return Err(format!(
                 "`{id}` needs an explicit `document`: an agent never acts on the person's active one"

@@ -1,9 +1,9 @@
 //! The queries that moved into the core (ADR-0006, "Commands, queries and
 //! operands"). Each reads the core and answers with data or with why not; it
 //! changes nothing and reads no file. They are registered while the app is
-//! made (`state/command_registry/`); the router asks that registry first and
-//! falls back to its own `match` for the queries that have not moved
-//! (`command/queries/mod.rs`).
+//! made (`state/command_registry/`), beside the queries that have not moved
+//! (`command/queries/shell_queries.rs`), and the router (`command/queries`)
+//! asks that registry alone.
 
 use std::path::PathBuf;
 
@@ -180,8 +180,10 @@ pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[
         "query_block_diagram",
         CoreQuery::new(block_diagram::query_block_diagram),
     ),
-    // The next five answer as commands, not as query commands
-    // (`command/queries`).
+];
+
+/// The reads of the core that answer as commands, not as queries, by id.
+pub(crate) const CORE_REPORTS: &[(&str, CoreQuery)] = &[
     (
         "board_report_bom",
         CoreQuery::new(board_reports::board_report_bom),
