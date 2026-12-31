@@ -106,7 +106,8 @@ impl Bench {
 
     fn sweep(&self) -> SweptTempFiles {
         let age = Duration::from_secs(HOUR);
-        answer(|reply| (self.store).sweep_temp_files(&whole_store(), age, reply))
+        let now = SystemTime::now();
+        answer(|reply| (self.store).sweep_temp_files(&whole_store(), age, now, reply))
             .outcome
             .expect("swept")
     }

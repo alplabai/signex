@@ -57,6 +57,8 @@ pub use symbol_pictures::drawn_images;
 mod annotation_drawing_tests;
 #[cfg(test)]
 mod curve_drawing_tests;
+#[cfg(test)]
+mod drawing_colour_tests;
 
 #[derive(Debug, Clone, Copy)]
 pub enum SvgTextAlign {

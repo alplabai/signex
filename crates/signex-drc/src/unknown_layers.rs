@@ -22,9 +22,14 @@ pub enum UnknownLayerKind {
     Drawing,
     String,
     FootprintDrawing,
+    /// A footprint's own layer (#4431): its pads are checked, on the top
+    /// side the name falls back to. Named in a note of its own, not in the
+    /// counts.
+    Footprint,
 }
 
 impl UnknownLayerKind {
+    /// The kinds a note counts, in order; a footprint has its own note.
     const ALL: [UnknownLayerKind; 9] = [
         Self::Track,
         Self::Arc,
@@ -49,6 +54,7 @@ impl UnknownLayerKind {
             Self::Drawing => "drawing",
             Self::String => "string",
             Self::FootprintDrawing => "footprint-drawing",
+            Self::Footprint => "footprint",
         }
     }
 }
@@ -68,7 +74,7 @@ pub struct UnknownLayerItem {
 /// Each item of `board` no check runs for on an unknown layer name, by
 /// kind in board order: tracks, arcs, vias, pads (the footprints', then the
 /// free ones), copper zones, keepouts, board drawings, strings, footprint
-/// drawings.
+/// drawings, footprints.
 pub fn unknown_layer_items(board: &PcbBoard) -> Vec<UnknownLayerItem> {
     let mut out = Vec::new();
     let mut add = |kind, id, index, layer: &str| {
@@ -127,7 +133,7 @@ fn copper_items(board: &PcbBoard, add: &mut Add<'_>) {
 }
 
 /// The keepouts, board drawings, strings and footprint drawings no check
-/// runs for on an unknown name.
+/// runs for on an unknown name, then the footprints placed on one.
 fn keepouts_and_drawings(board: &PcbBoard, add: &mut Add<'_>) {
     // A keepout on a known layer without copper keeps nothing clear and is
     // quiet; on an unknown name it may be a copper keepout never checked.
@@ -158,6 +164,12 @@ fn keepouts_and_drawings(board: &PcbBoard, add: &mut Add<'_>) {
             }
         }
     }
+    // The fabrication outputs refuse such a footprint for copper (#4385).
+    for footprint in &board.footprints {
+        if let Some(layer) = single(&footprint.layer) {
+            add(UnknownLayerKind::Footprint, footprint.uuid, None, layer);
+        }
+    }
 }
 
 /// A through via reaches every copper layer; a blind or micro via spans
@@ -184,8 +196,23 @@ fn unknown<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
 
 /// One note per unknown layer name of `items`, in the order the names are
 /// first met, counting its items by kind: one misnamed layer gives one
-/// note, however many items are on it. Shared with Run DRC's Messages.
+/// note, however many items are on it. Then one note per footprint on an
+/// unknown name (#4431): its pads were checked, on the top side. Shared
+/// with Run DRC's Messages.
 pub fn unknown_layer_notes(items: &[UnknownLayerItem]) -> Vec<Translatable> {
+    let (footprints, items): (Vec<&UnknownLayerItem>, Vec<&UnknownLayerItem>) =
+        (items.iter()).partition(|item| item.kind == UnknownLayerKind::Footprint);
+    let mut notes = layer_notes(&items);
+    notes.extend(footprints.into_iter().map(|footprint| {
+        Translatable::new(ids::DRC_NOTE_UNKNOWN_LAYER_FOOTPRINT)
+            .arg("id", footprint.id.to_string())
+            .arg("layer", footprint.layer.as_str())
+    }));
+    notes
+}
+
+/// The per-name notes of `items`, none a footprint.
+fn layer_notes(items: &[&UnknownLayerItem]) -> Vec<Translatable> {
     let mut names: Vec<&str> = Vec::new();
     for item in items {
         if !names.contains(&item.layer.as_str()) {
@@ -194,8 +221,9 @@ pub fn unknown_layer_notes(items: &[UnknownLayerItem]) -> Vec<Translatable> {
     }
     (names.into_iter())
         .map(|name| {
-            let on: Vec<&UnknownLayerItem> =
-                items.iter().filter(|item| item.layer == name).collect();
+            let on: Vec<&UnknownLayerItem> = (items.iter().copied())
+                .filter(|item| item.layer == name)
+                .collect();
             let pads = on
                 .iter()
                 .filter(|i| i.kind == UnknownLayerKind::Pad)
