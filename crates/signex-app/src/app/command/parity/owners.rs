@@ -380,8 +380,6 @@ const MENU_DOCUMENT: &[&str] = &[
     "stitch_vias",
     "sync_sheet_pins",
     "toggle_part_fit",
-    "tune_diff_pair",
-    "tune_net_length",
     "undo",
     "unfill_selected",
     "unlock_board_items",

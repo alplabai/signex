@@ -222,6 +222,7 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
         AgentMsg::AnnotationsListed(listed) => app.handle_annotations_listed(*listed),
         AgentMsg::NotebookRead(read) => app.handle_notebook_read(*read),
         AgentMsg::QueryAnswered(answered) => app.handle_query_answered(*answered),
+        AgentMsg::ReadingLanded(landed) => app.handle_reading_landed(*landed),
         AgentMsg::SaveSettled(settled) => app.handle_save_settled(*settled),
         AgentMsg::ApprovalAnswered { ticket, answer } => {
             app.handle_approval_answered(ticket, answer)

@@ -422,8 +422,6 @@ tile_windows_grid
 tile_windows_horizontally
 tile_windows_vertically
 toggle_live_erc
-tune_diff_pair
-tune_net_length
 undo
 unlock_board_items
 unselect_all

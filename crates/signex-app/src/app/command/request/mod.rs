@@ -20,7 +20,7 @@ use signex_commands::admission::Subject;
 
 pub use outcome::{RefusalCause, RequestOutcome};
 use provenance::step_provenance;
-pub(crate) use subject::admission_reason;
+pub(crate) use subject::{admission_reason, admission_refusal};
 
 use super::{CommandArgs, OperandValue};
 use crate::app::{Message, Signex};

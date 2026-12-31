@@ -112,6 +112,12 @@ pub struct StitchShare {
 }
 
 impl StitchShare {
+    /// The files of `project` changed: a job planned from now on shares no
+    /// stitch with one that may have read them before.
+    pub(crate) fn forget(&mut self, project: ProjectId) {
+        self.slots.remove(&project);
+    }
+
     /// The slot for `project` at `key`: the live one when a job already holds
     /// it, else a new empty one.
     pub(crate) fn claim(&mut self, project: ProjectId, key: &ProjectKey) -> StitchSlot {

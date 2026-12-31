@@ -5,12 +5,13 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_types::block_diagram::BLOCK_DIAGRAM_EXTENSION;
 
 use super::file_reader::{FileReader, ReadRefusal, text_of};
 use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
-use crate::app::handlers::document_files::refuse_tab_save;
+use crate::app::handlers::document_files::{log_overwriting, refuse_tab_save};
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -27,6 +28,10 @@ impl OpenDocumentKind for BlockDiagramKind {
         matches!(tab, TabKind::BlockDiagram(_))
     }
 
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &[BLOCK_DIAGRAM_EXTENSION]
+    }
+
     fn reloads(&self, tab: &TabKind) -> bool {
         self.shows(tab)
     }
@@ -34,6 +39,14 @@ impl OpenDocumentKind for BlockDiagramKind {
     /// Not probed ahead today, unlike a sheet's folder.
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    /// The diagram's own file; a restore reads it back into the tab.
+    fn history_file<'a>(&self, tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
+        match tab {
+            TabKind::BlockDiagram(held) => Some(held),
+            _ => None,
+        }
     }
 
     fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
@@ -81,6 +94,14 @@ impl OpenDocumentKind for BlockDiagramKind {
             _ => path,
         };
         self.begin_path_save(app, diagram, asked_by)
+    }
+
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        if !self.holds(app, path) {
+            return None;
+        }
+        log_overwriting(path);
+        app.overwrite_block_diagram_at(path)
     }
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
@@ -165,6 +186,10 @@ impl OpenDocumentKind for BlockDiagramKind {
 impl FileReader for BlockDiagramKind {
     fn reads(&self) -> RestoreKind {
         RestoreKind::BlockDiagram
+    }
+
+    fn is_stored_whole(&self) -> bool {
+        true
     }
 
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {

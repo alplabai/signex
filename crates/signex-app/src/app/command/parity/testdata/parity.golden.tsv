@@ -2383,15 +2383,15 @@ toggle_visible_grid	headless_refusal	headless_refusal	gui	none	routing
 tool_select	active_bar	ToolSelect	gui	none	handler
 tool_select	in_window_rewrite	document_window	gui	window	routing
 tool_select	headless_refusal	headless_refusal	gui	none	routing
-tune_diff_pair	bridge	Pcb(Tune(DiffPairRequested))	core	active document,window,selection,settings	handler
+tune_diff_pair	translator	Pcb(Tune(DiffPairRequested))	gui	active document,window,selection	handler
 tune_diff_pair	operand_handler	run_operands: named document	core	active document,selection,origin,settings	handler
 tune_diff_pair	in_window_rewrite	document_window	gui	window	routing
-tune_diff_pair	refusal_needs	Pcb	core	active document,window	routing
+tune_diff_pair	refusal_needs	Pcb	gui	active document,window	routing
 tune_diff_pair	headless_missing_operand	needs `document`	core	none	routing
-tune_net_length	bridge	Pcb(Tune(NetLengthRequested))	core	active document,window,selection,settings	handler
+tune_net_length	translator	Pcb(Tune(NetLengthRequested))	gui	active document,window,selection	handler
 tune_net_length	operand_handler	run_operands: named document	core	active document,selection,origin,settings	handler
 tune_net_length	in_window_rewrite	document_window	gui	window	routing
-tune_net_length	refusal_needs	Pcb	core	active document,window	routing
+tune_net_length	refusal_needs	Pcb	gui	active document,window	routing
 tune_net_length	headless_missing_operand	needs `document`	core	none	routing
 undo	bridge	Edit(Undo)	core	active document,window	handler
 undo	operand_handler	run_operands: named document	core	in-progress edit,origin	handler

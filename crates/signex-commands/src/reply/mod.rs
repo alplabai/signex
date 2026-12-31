@@ -16,6 +16,7 @@ mod describe;
 mod documents;
 mod input_schema;
 mod job_gerber;
+mod length_tuning;
 mod mechanical_pairs;
 mod rule_sets;
 #[cfg(test)]
@@ -29,6 +30,7 @@ pub use board_string::{BoardStringFace, BoardStringReply};
 pub use describe::{DescribeReply, describe};
 pub use documents::{DocumentList, DocumentProject, DocumentRow};
 pub use job_gerber::{JobEditReply, JobGerberReply, JobGerberSettings};
+pub use length_tuning::{LengthTuningReply, TunedNet, UntunedNet};
 pub use mechanical_pairs::{MechanicalPairPart, MechanicalPairRow, MechanicalPairsReply};
 pub use rule_sets::{RuleSetReply, RuleSetRow, RuleSetUseRow};
 
@@ -68,6 +70,10 @@ impl CommandReply for DescribeReply {
 
 impl CommandReply for DocumentList {
     const COMMANDS: &'static [&'static str] = &["list_documents"];
+}
+
+impl CommandReply for LengthTuningReply {
+    const COMMANDS: &'static [&'static str] = &["tune_diff_pair", "tune_net_length"];
 }
 
 impl CommandReply for RuleSetReply {
@@ -110,6 +116,7 @@ const TYPED: &[TypedReply] = &[
     typed::<CheckReport>(),
     typed::<DescribeReply>(),
     typed::<DocumentList>(),
+    typed::<LengthTuningReply>(),
     typed::<RuleSetReply>(),
     typed::<MechanicalPairsReply>(),
     typed::<JobGerberReply>(),

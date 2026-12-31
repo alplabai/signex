@@ -525,7 +525,7 @@ fn start_restore(app: &mut Signex, revision: Revision) -> Task<Message> {
     if app.document_state.pending_restores.contains(&path) {
         return still_running(&path);
     }
-    let route = match restore_store::admit_restore(app, &path, revision.kind.restore_kind()) {
+    let route = match restore_store::admit_restore(app, &path, revision.kind) {
         Ok(route) => route,
         Err(refused) => {
             restore_store::report_refused(app, &refused);
@@ -610,18 +610,6 @@ pub(super) fn restore_finished(
     }
     let tab_idx = app.document_state.tabs.iter().position(|t| t.path == path);
     let wrote = (result.as_ref()).map_or_else(RestoreFailure::may_have_written, |_| true);
-    // The restore wrote these exact bytes outside the save ledger: the
-    // next save compares with them, not with what the sheet was opened from.
-    if let Ok(restored) = &result
-        && matches!(
-            restored.document,
-            RestoreJobDocument::Schematic(_)
-                | RestoreJobDocument::Pcb(_)
-                | RestoreJobDocument::BlockDiagram(_)
-        )
-    {
-        app.record_disk_baseline(&path, crate::persist::ContentHash::of(&restored.bytes));
-    }
     // A cancelled restore may meet a tab reopened for the same file. If
     // that tab holds no edits, the restored file is what it should show:
     // apply the result to it. An edited one keeps its edits.
