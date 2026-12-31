@@ -38,6 +38,16 @@ pub struct FabWritten {
     pub drc: DrcStatus,
 }
 
+impl FabWritten {
+    /// The design rule check status the written files state: `None` when
+    /// no job file was written, as for a set of assembly documents only, so
+    /// nothing is said of the check then.
+    pub(crate) fn stated_drc(&self) -> Option<&DrcStatus> {
+        let job = self.files.iter().any(|f| f.ends_with("-job.gbrjob"));
+        job.then_some(&self.drc)
+    }
+}
+
 /// Everything one Generate makes, taken in `update` and moved to the
 /// worker.
 pub(crate) struct GenerateJob {

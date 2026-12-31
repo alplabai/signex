@@ -211,7 +211,8 @@ fn after_a_run_the_footer_offers_generate_again_and_close_over_the_notes() {
         assert!(has(&shown, &words), "the note {words}: {shown:?}");
     }
     // #4259: the check that passed is said in the banner.
-    let drc = crate::app::fab_outputs::drc_text(&written, &i18n).into_string();
+    let drc = crate::app::fab_outputs::drc_text(&written, &i18n);
+    let drc = drc.expect("a job file was written").into_string();
     assert!(has(&shown, &drc), "{drc}: {shown:?}");
     let cancel = t!(i18n, ids::FAB_OUTPUTS_CANCEL).into_string();
     assert!(!has(&shown, &cancel), "Close, not Cancel, after a run");

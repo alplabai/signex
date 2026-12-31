@@ -16,7 +16,7 @@ use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::DrcInput;
 
-fn clearance(n: i64) -> Violation {
+pub(crate) fn clearance(n: i64) -> Violation {
     Violation {
         kind: ViolationKind::Clearance,
         items: Vec::new(),
@@ -51,7 +51,7 @@ fn report(violations: Vec<Violation>) -> DrcReport {
 
 /// An app with a board open at `dir/file`, named by the project when
 /// `listed`, else loose.
-fn app_with_board(dir: &Path, file: &str, listed: bool) -> (Signex, PathBuf) {
+pub(crate) fn app_with_board(dir: &Path, file: &str, listed: bool) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     if listed {
@@ -67,7 +67,7 @@ fn app_with_board(dir: &Path, file: &str, listed: bool) -> (Signex, PathBuf) {
 
 /// A finished check of `path` that found `violations`, under the rules the
 /// board's check applies now.
-fn checked(app: &mut Signex, path: &Path, violations: Vec<Violation>) {
+pub(crate) fn checked(app: &mut Signex, path: &Path, violations: Vec<Violation>) {
     let revision = app.board_revision(path);
     let docs = &app.document_state;
     let rules = docs.drc_rules_of(docs.board_project(path, None));

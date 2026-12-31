@@ -120,9 +120,10 @@ pub(crate) fn stale_text(written: &FabWritten, i18n: &I18n) -> Option<Localized>
 
 /// What the files state of the board's own design rule check (#4259):
 /// passed, failed with its counts, or not checked. The board's check also
-/// for a set made from its panel.
-pub(crate) fn drc_text(written: &FabWritten, i18n: &I18n) -> Localized {
-    match &written.drc {
+/// for a set made from its panel. `None` when no job file was written (a
+/// set of assembly documents only): no file states the check then.
+pub(crate) fn drc_text(written: &FabWritten, i18n: &I18n) -> Option<Localized> {
+    Some(match written.stated_drc()? {
         DrcStatus::NotChecked => t!(i18n, ids::FAB_OUTPUTS_DRC_NOT_CHECKED),
         DrcStatus::Checked(CheckedDrc { counts, rules }) if counts.is_clean() => t!(
             i18n,
@@ -138,7 +139,13 @@ pub(crate) fn drc_text(written: &FabWritten, i18n: &I18n) -> Localized {
             "warnings" => counts.warnings,
             "unchecked" => counts.not_checked
         ),
-    }
+    })
+}
+
+/// Whether the written files state a design rule check that failed or did
+/// not run (#4259): a warning. A set with no job file states none.
+pub(crate) fn drc_warns(written: &FabWritten) -> bool {
+    written.stated_drc().is_some_and(|drc| !drc.is_clean())
 }
 
 /// How much a note of a finished Generate matters.
@@ -167,8 +174,8 @@ pub(crate) fn outcome_notes(written: &FabWritten, i18n: &I18n) -> Vec<(NoteSever
             .iter()
             .map(|n| (NoteSeverity::Warning, board_note_text(n, i18n))),
     );
-    if !written.drc.is_clean() {
-        notes.push((NoteSeverity::Warning, drc_text(written, i18n)));
+    if drc_warns(written) {
+        notes.extend(drc_text(written, i18n).map(|line| (NoteSeverity::Warning, line)));
     }
     notes.extend(stale_text(written, i18n).map(|line| (NoteSeverity::Error, line)));
     notes
@@ -181,7 +188,7 @@ pub(crate) fn outcome_notes(written: &FabWritten, i18n: &I18n) -> Vec<(NoteSever
 pub(crate) fn written_message(written: &FabWritten, i18n: &I18n) -> (String, bool) {
     let is_warning = !written.notes.is_empty()
         || !written.board_notes.is_empty()
-        || !written.drc.is_clean()
+        || drc_warns(written)
         || !written.stale.is_empty();
     let mut parts = vec![written_text(written, i18n).into_string()];
     parts.extend(
@@ -196,7 +203,7 @@ pub(crate) fn written_message(written: &FabWritten, i18n: &I18n) -> (String, boo
             .iter()
             .map(|n| board_note_text(n, i18n).into_string()),
     );
-    parts.push(drc_text(written, i18n).into_string());
+    parts.extend(drc_text(written, i18n).map(Localized::into_string));
     parts.extend(stale_text(written, i18n).map(Localized::into_string));
     (parts.join(" "), is_warning)
 }

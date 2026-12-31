@@ -427,7 +427,9 @@ The check is the board's own, also when the files are of its panel. After
 Generate the banner says a clean check under the file count; a failing or
 missing one is a warning note and makes the Messages line a warning. The
 `fabrication_outputs` answer carries the same object as
-`design_rule_check`.
+`design_rule_check`. A set of assembly documents only writes no job file,
+so nothing is said of the check then and the answer's `design_rule_check`
+is null.
 
 ## Layer roles
 

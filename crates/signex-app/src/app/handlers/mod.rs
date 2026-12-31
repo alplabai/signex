@@ -119,7 +119,9 @@ pub(crate) mod pcb_drc_run;
 #[cfg(test)]
 mod pcb_drc_run_tests;
 #[cfg(test)]
-mod pcb_drc_status_tests;
+mod pcb_drc_status_edit_tests;
+#[cfg(test)]
+pub(crate) mod pcb_drc_status_tests;
 #[cfg(test)]
 mod pcb_drc_waiver_command_tests;
 pub(crate) mod pcb_dxf_import;

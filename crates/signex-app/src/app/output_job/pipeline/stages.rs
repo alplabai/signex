@@ -262,3 +262,7 @@ fn stop_job_run_of(app: &mut Signex, job: &std::path::Path) -> Task<Message> {
     let id = run.id;
     app.stop_job_run(id, AT_STOP, STOPPED_BY_REQUEST.to_string())
 }
+
+#[cfg(test)]
+#[path = "validated_drc_tests.rs"]
+mod validated_drc_tests;

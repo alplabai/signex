@@ -294,6 +294,54 @@ fn the_design_rule_check_status_is_said_and_warns_unless_it_passed() {
     assert_eq!(super::outcome_notes(&unchecked, &i18n).len(), 1);
 }
 
+/// #4259: Generate's job states the board's last check as
+/// `last_drc_status` gives it: the check while the board is as it saw it.
+#[test]
+fn generate_states_the_board_last_check() {
+    use crate::app::handlers::last_drc_status;
+    use crate::app::handlers::pcb_drc_status_tests::{app_with_board, checked, clearance};
+    use signex_types::output_job::DrcStatus;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path(), "board.snxpcb", true);
+    let state = super::FabOutputsState::new(path.clone(), "board".into());
+    let board = app
+        .document_state
+        .pcb_board(&path)
+        .expect("the board")
+        .clone();
+    let job = app.generate_job(&state, state.kinds, board.clone());
+    assert_eq!(job.drc, DrcStatus::NotChecked, "never checked");
+
+    checked(&mut app, &path, vec![clearance(1)]);
+    let job = app.generate_job(&state, state.kinds, board);
+
+    assert!(matches!(job.drc, DrcStatus::Checked(_)), "{:?}", job.drc);
+    assert_eq!(job.drc, last_drc_status(&app, &path));
+}
+
+/// #4259: a set of assembly documents only writes no job file, so it says
+/// nothing of the design rule check and is no warning for it.
+#[test]
+fn a_set_with_no_job_file_says_nothing_of_the_check() {
+    use signex_types::output_job::DrcStatus;
+    let i18n = signex_i18n::I18n::en_us();
+    let documents = super::FabWritten {
+        files: vec!["b-assembly.pdf".into(), "b.step".into()],
+        folder: PathBuf::from("out"),
+        notes: Vec::new(),
+        board_notes: Vec::new(),
+        stale: Vec::new(),
+        drc: DrcStatus::NotChecked,
+    };
+    let (line, is_warning) = super::written_message(&documents, &i18n);
+    assert!(!is_warning, "{line}");
+    assert!(!line.contains("design rule check"), "{line}");
+    assert!(!line.contains("not checked"), "{line}");
+    assert!(super::outcome_notes(&documents, &i18n).is_empty());
+    assert!(super::drc_text(&documents, &i18n).is_none());
+    assert!(documents.stated_drc().is_none());
+}
+
 #[test]
 fn the_odb_box_picks_the_folder_or_the_archive_and_unticked_writes_none() {
     let mut kinds = FabOutputKinds::default();

@@ -37,7 +37,9 @@ pub(crate) use documents::{DocumentsJob, assembly_pdf_options, step_file_name};
 pub use groups::{FabGroup, ticked_count};
 pub use notes::{BoardNote, NoteSeverity};
 pub(crate) use notes::{board_note_text, note_text};
-pub(crate) use notes::{drc_text, outcome_notes, problem_text, written_lead, written_message};
+pub(crate) use notes::{
+    drc_text, drc_warns, outcome_notes, problem_text, written_lead, written_message,
+};
 pub use stop::StopFlag;
 #[cfg(test)]
 pub(crate) use write::write_fab_outputs;
