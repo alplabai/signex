@@ -1273,7 +1273,13 @@ app already holds for its project; no font file is read again. A DRC
 run over a copper, silkscreen or solder mask string whose glyphs are not
 worked out (the project's fonts are not read yet, or the outlines are
 not drawn yet) says so and is not complete. Compare with board compares
-nothing while a string of the board is in that state.
+nothing while a string of the board is in that state. A board in no open
+project has no project fonts, so Compare with board refuses one with a
+string in a TrueType font, in the bar and in Messages, and asks for its
+project to be opened (#4408); a loose board whose strings are all in the
+stroke font compares as before. A string on a solder mask layer is not
+read by the mask checks, so a DRC run names it as not checked (#4408,
+[DRC_RULES.md](DRC_RULES.md)).
 
 A string whose family is not in the project's fonts is drawn and written
 in the stroke font, as before. Messages says so once per family ("Board
@@ -1281,7 +1287,11 @@ strings in <family> are drawn in the stroke font ... Add it to the
 project's fonts"), and the fab outputs note each such string with its
 cause: not in the project's fonts, could not be read (with the reason),
 too complex to draw, the characters the font lacks, or the fonts still
-being read. A font whose glyphs cannot be drawn (not a font, no TrueType
+being read. A bold or italic string whose family has no such face is
+drawn in the nearest face it has, as the pick above gives; Messages says
+so once per board, family and style ("Bold board strings in <family> are
+drawn in its nearest face ..."), and the fab outputs give no note for it,
+since the string is drawn (#4408). A font whose glyphs cannot be drawn (not a font, no TrueType
 outlines, or past the bounds below) is said in Messages for the string,
 which is drawn in the stroke font. A string with a character its face
 has no glyph for is drawn whole in the stroke font, never with the font's

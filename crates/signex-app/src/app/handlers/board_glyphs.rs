@@ -8,12 +8,13 @@
 //! which draws the rest. Rules: `docs/PCB_TOOLS.md`, "Fonts and inverted
 //! strings".
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use pcb_geom::{FaceLookup, GlyphFault, glyph_work};
+use pcb_geom::{FaceLookup, FaceWanted, GlyphFault, glyph_work};
 use signex_i18n::{ids, t};
-use signex_types::pcb_text_face::named_characters;
+use signex_types::pcb_text_face::{GlyphSource, named_characters};
 
 use crate::app::state::board_faces::board_font_dir;
 use crate::app::{Message, Signex};
@@ -96,7 +97,50 @@ fn sync_board(app: &mut Signex, path: &Path) -> bool {
         say_failed(app, path, &id, &family, &fault);
     }
     say_refused_ink(app, path);
+    say_nearest_faces(app, path);
     work.deferred
+}
+
+/// A drawn string asking for bold or italic where its family has no such
+/// face is drawn in the nearest face it has (#4408): said once per board,
+/// family and style. The fab notes do not say it (maintainer decision).
+fn say_nearest_faces(app: &mut Signex, path: &Path) {
+    let docs = &app.document_state;
+    let Some(engine) = docs.board_engine(path) else {
+        return;
+    };
+    let project_dir = docs.board_project(path, None).and_then(board_font_dir);
+    // Per family (as listed) and style, the family in the string's spelling.
+    let mut lacking: BTreeMap<(String, &'static str), String> = BTreeMap::new();
+    let drawn = (engine.board().texts.iter()).filter(|text| text.glyphs().is_some());
+    for source in drawn.filter_map(GlyphSource::of) {
+        let wanted = FaceWanted::of(&source);
+        let FaceLookup::Ready(face) = docs.board_faces.lookup(project_dir.as_deref(), &wanted)
+        else {
+            continue;
+        };
+        let styles = [
+            ("bold", wanted.bold && !face.is_bold()),
+            ("italic", wanted.italic && !face.is_italic()),
+        ];
+        for (style, _) in styles.into_iter().filter(|(_, lacks)| *lacks) {
+            (lacking.entry((wanted.family.clone(), style))).or_insert(source.family.clone());
+        }
+    }
+    for ((family, style), spelled) in lacking {
+        let key = format!("style:{family}:{style}");
+        if !app.document_state.first_board_font_note(path, &key) {
+            continue;
+        }
+        let i18n = &app.ui_state.i18n;
+        let line = t!(
+            i18n,
+            ids::PCB_BOARD_TEXT_FONT_NEAREST,
+            "family" => spelled,
+            "style" => style.to_string()
+        );
+        crate::diagnostics::log_warning(line.into_string());
+    }
 }
 
 /// Strings whose ink the geometry refuses draw nothing anywhere: each is

@@ -59,9 +59,12 @@ pub(crate) fn listed_fonts(fonts: &[signex_types::project::ProjectFontFamily]) -
 /// thread for the worker that reads the board. Nothing here reads a file.
 #[derive(Debug, Clone, Default)]
 pub(crate) enum DiskBoardFaces {
-    /// In no project, or in one that lists no fonts: families are missing.
+    /// In a project that lists no fonts: families are missing.
     #[default]
     NoFonts,
+    /// In no open project (#4408): families are missing, and a reader that
+    /// would compare the strings as printed refuses the board.
+    Loose,
     /// The project's font read has not landed: nothing is known yet.
     Unread,
     /// Per listed file, its faces and the families it is listed under.
@@ -78,7 +81,7 @@ impl DiskBoardFaces {
 
     fn lookup(&self, wanted: &FaceWanted) -> FaceLookup<'_> {
         match self {
-            Self::NoFonts => FaceLookup::Missing,
+            Self::NoFonts | Self::Loose => FaceLookup::Missing,
             Self::Unread => FaceLookup::Unknown,
             Self::Read(files) => pcb_geom::project_face_lookup(
                 (files.iter()).map(|(faces, listed)| ListedFile { faces, listed }),

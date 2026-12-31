@@ -366,3 +366,39 @@ fn a_save_taken_before_the_glyph_pass_lands_clean() {
 
     assert!(app.document_state.board_save_landed(&path, taken));
 }
+
+/// #4408: a bold italic string in a family with only a regular face is
+/// drawn in that face, and Messages says so once per style for the board;
+/// the fab notes stay as they are (no note for a drawn string).
+#[test]
+fn a_bold_italic_string_drawn_in_the_nearest_face_is_said_once_per_style() {
+    let mark = mark();
+    let mut app = app_at_work();
+    let dir = app.document_state.projects[0].dir().to_path_buf();
+    let path = dir.join("nearest.snxpcb");
+    app.document_state.projects[0].data.pcb_file = Some("nearest.snxpcb".into());
+    let mut board = board("Roboto");
+    board.texts[0].face.bold = true;
+    board.texts[0].face.italic = true;
+    app.open_pcb_tab(path.clone(), "board".into(), board);
+    carry_font(&mut app, "Roboto");
+
+    let _task = app.update(Message::noop());
+    let _task = app.update(Message::noop());
+
+    assert!(glyphs_drawn(&app, &path), "drawn in the regular face");
+    let said = |style: &str| {
+        (crate::diagnostics::entries_since(mark).entries.iter())
+            .filter(|entry| {
+                entry
+                    .message
+                    .contains(&format!("{style} board strings in Roboto"))
+                    && entry.message.contains("no ")
+            })
+            .count()
+    };
+    assert_eq!(said("Bold"), 1);
+    assert_eq!(said("Italic"), 1);
+    let board = app.document_state.pcb_board(&path).expect("the board");
+    assert!(signex_output::fab::stroke_font_text_notes(board).is_empty());
+}

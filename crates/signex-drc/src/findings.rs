@@ -177,6 +177,11 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
     );
     out.extend(pending_strings_warning(report).into_iter().map(incomplete));
     out.extend(
+        (report.mask_strings.iter())
+            .map(crate::mask_string_warning)
+            .map(incomplete),
+    );
+    out.extend(
         (report.stale_stock_lands.iter())
             .map(stale_stock_land_caution)
             .map(|note| (NoteLevel::Caution, note)),

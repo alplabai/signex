@@ -159,6 +159,9 @@ fn failure_words(look: Look<'_>, failure: &CompareFailure) -> String {
         CompareFailure::FontsNotRead { path } => {
             return super::run::fonts_failure(path).render(look.i18n);
         }
+        CompareFailure::NotInProject { path } => {
+            return super::run::no_project_failure(path).render(look.i18n);
+        }
         CompareFailure::PourFillsFailed { path, failed } => {
             return super::run::pours_failure(path, failed).render(look.i18n);
         }

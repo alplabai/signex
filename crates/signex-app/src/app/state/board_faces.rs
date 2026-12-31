@@ -61,8 +61,10 @@ impl super::DocumentState {
 
     /// The faces a board of `project` read from disk is drawn from.
     pub(crate) fn disk_board_faces(&self, project: Option<&LoadedProject>) -> DiskBoardFaces {
-        self.board_faces
-            .capture(project.and_then(board_font_dir).as_deref())
+        let Some(project) = project else {
+            return DiskBoardFaces::Loose;
+        };
+        self.board_faces.capture(board_font_dir(project).as_deref())
     }
 
     /// The project at `project_dir` closed: its boards draw from no face.

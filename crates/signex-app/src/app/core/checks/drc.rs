@@ -179,6 +179,7 @@ mod tests {
             unbuildable_openings: Vec::new(),
             unmeasured_lengths: Vec::new(),
             pending_strings: 0,
+            mask_strings: Vec::new(),
             stale_stock_lands: Vec::new(),
             unknown_layers: Vec::new(),
         }

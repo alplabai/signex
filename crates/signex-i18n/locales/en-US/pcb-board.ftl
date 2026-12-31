@@ -271,6 +271,13 @@ pcb-board-text-font-failed = Board string { $id } is drawn in the stroke font: {
     [lacks] its font { $family } lacks the characters { $why }. Use a font that has them, or change the text. A character the stroke font lacks too is drawn as a box.
    *[unreadable] its font { $family } could not be read ({ $why }). Add a file of it this build reads to the project's fonts.
 }
+# A bold or italic board string whose family has no such face is drawn in
+# the nearest face the family has (#4408); $style is bold or italic. Said
+# once per board, family and style.
+pcb-board-text-font-nearest = { $style ->
+    [bold] Bold board strings in { $family } are drawn in its nearest face: the project has no bold face of it. Add one to the project's fonts to draw them bold.
+   *[italic] Italic board strings in { $family } are drawn in an upright face: the project has no italic face of it. Add one to the project's fonts to draw them italic.
+}
 pcb-board-text-ink-refused = Board string { $id } is not drawn: { $cause ->
     [margin] its inverted margin is out of bounds (0 to 100 mm). Set its Margin again.
     [extent] it reaches past the board's coordinate range (1 km from the origin). Move it or make it smaller.
