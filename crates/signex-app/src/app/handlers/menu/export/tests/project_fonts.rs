@@ -36,8 +36,8 @@ fn top() -> PathBuf {
 
 /// The project with a note in DejaVu Sans Mono on its top sheet, the
 /// family listed with DejaVu's file, the fonts tab having accepted it and
-/// the project's font read having kept its faces.
-fn project() -> (Signex, PathBuf) {
+/// the project's font read having kept its faces and their export checks.
+fn project() -> (Signex, Registered) {
     let mut app = placed_app(DIR, &["top.snxsch"], &[], Vec::new());
     let mut sheet = app.document_state.engines[&top()].document().clone();
     sheet.text_notes.push(TextNote {
@@ -72,10 +72,31 @@ fn project() -> (Signex, PathBuf) {
         font_file(),
         pcb_geom::project_faces(&font_file(), Arc::new(DEJAVU.to_vec())),
     )];
+    // The export checks the read makes, off the UI thread, of each face.
+    let checks: Vec<_> = (faces.iter())
+        .flat_map(|(_, of_file)| of_file.iter())
+        .map(|face| {
+            (
+                face.face.id().clone(),
+                signex_output::check_export_face(&face.face),
+            )
+        })
+        .collect();
     let read = crate::app::core::board_faces::ListedRead::Verified;
     let listing = [(font_file(), (vec![pcb_geom::listed_family(FAMILY)], read))];
     (app.document_state).keep_board_faces(&dir, &faces, listing.into_iter().collect());
-    (app, dir)
+    (app.document_state).keep_export_checks(&checks);
+    (app, Registered(dir))
+}
+
+/// The project's families stay registered while this lives: dropped, even
+/// by a failing assert, the process-wide registry forgets them.
+struct Registered(PathBuf);
+
+impl Drop for Registered {
+    fn drop(&mut self) {
+        project_fonts::forget(&self.0);
+    }
 }
 
 fn send(app: &mut Signex, message: Message) {
@@ -100,7 +121,7 @@ fn latin1(bytes: &[u8]) -> String {
 
 #[test]
 fn an_accepted_project_font_is_embedded_by_the_pdf_export() {
-    let (mut app, dir) = project();
+    let (mut app, _registered) = project();
     send(&mut app, Message::PrintPreview(PrintPreviewMsg::Requested));
 
     let asked = request(&app);
@@ -122,7 +143,6 @@ fn an_accepted_project_font_is_embedded_by_the_pdf_export() {
         }),
     );
     let pdf = latin1(&std::fs::read(&out).expect("the PDF was written"));
-    project_fonts::forget(&dir);
     assert!(
         pdf.lines()
             .any(|l| l.starts_with("/P1 ") && l.ends_with(" Tf")),

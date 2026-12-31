@@ -22,6 +22,8 @@ mod view;
 #[cfg(test)]
 mod collection_tests;
 #[cfg(test)]
+mod export_check_tests;
+#[cfg(test)]
 mod late_work_tests;
 #[cfg(test)]
 mod read_errors_tests;

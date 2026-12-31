@@ -31,10 +31,31 @@ fn files_for(bytes: &[u8], listed: &str) -> Files {
     vec![(faces, vec![pcb_geom::listed_family(listed)])]
 }
 
+/// Every face of `files` checked, as the font read does when it lands.
+fn checks_of(files: &Files) -> FaceChecks {
+    (files.iter())
+        .flat_map(|(faces, _)| faces.iter())
+        .map(|face| (face.face.id().clone(), check_export_face(&face.face)))
+        .collect()
+}
+
+/// [`ProjectFaces::new`] of `files`, checked, every family used.
+fn faces_of(files: Files) -> ProjectFaces {
+    let checks = checks_of(&files);
+    ProjectFaces::new(files, &checks, |_| true)
+}
+
+/// [`ProjectFaces::within`] `max_bytes` of `files`, checked, the families
+/// `used` names used.
+fn faces_within(files: Files, used: impl Fn(&str) -> bool, max_bytes: usize) -> ProjectFaces {
+    let checks = checks_of(&files);
+    ProjectFaces::within(files, &checks, used, max_bytes)
+}
+
 /// The faces of `bytes`, stored under their hash name, as the project
 /// accepted the file for `listed`.
 fn accepted_for(bytes: &[u8], listed: &str) -> ProjectFaces {
-    ProjectFaces::new(files_for(bytes, listed))
+    faces_of(files_for(bytes, listed))
 }
 
 fn accepted(bytes: &[u8]) -> ProjectFaces {
@@ -279,29 +300,110 @@ fn a_face_whose_tables_overlap_past_its_size_falls_back() {
 #[test]
 fn faces_past_the_export_font_data_ceiling_fall_back() {
     let size = |files: &Files| whole_subset_bytes(&files[0].0[0].face).expect("a sound face");
+    let all = |_: &str| true;
     let dejavu = files_for(DEJAVU, FAMILY);
     let one = size(&dejavu);
     assert!(
-        !ProjectFaces::within(dejavu.clone(), one).is_empty(),
+        !faces_within(dejavu.clone(), all, one).is_empty(),
         "it fits"
     );
     falls_back(
-        &ProjectFaces::within(dejavu.clone(), one - 1),
+        &faces_within(dejavu.clone(), all, one - 1),
         UndrawnFont::TooMuchFontData,
     );
 
-    // Of two faces, the one that no longer fits falls back and is said.
+    // Of two used faces, the one that no longer fits falls back and is said.
     let roboto = files_for(ROBOTO, "Roboto");
     let both: Files = dejavu.iter().chain(&roboto).cloned().collect();
-    let faces = ProjectFaces::within(both.clone(), one.max(size(&roboto)));
+    let faces = faces_within(both.clone(), all, one.max(size(&roboto)));
     let undrawn = [FAMILY, "Roboto"].map(|family| faces.undrawn(family));
     assert_eq!(faces.drawn().count(), 1, "{undrawn:?}");
     assert!(
         undrawn.contains(&Some(UndrawnFont::TooMuchFontData)) && undrawn.contains(&None),
         "{undrawn:?}"
     );
-    let roomy = ProjectFaces::within(both, one + size(&roboto));
+    let roomy = faces_within(both, all, one + size(&roboto));
     assert_eq!(roomy.drawn().count(), 2, "both fit");
+}
+
+/// A face no exported text is in takes the room only after the used ones,
+/// whatever their order by file: an unused Roboto never pushes out the
+/// DejaVu the page is in.
+#[test]
+fn an_unused_face_does_not_use_up_the_font_data_budget() {
+    let size = |files: &Files| whole_subset_bytes(&files[0].0[0].face).expect("a sound face");
+    let dejavu = files_for(DEJAVU, FAMILY);
+    let roboto = files_for(ROBOTO, "Roboto");
+    let budget = size(&dejavu);
+    let used = |family: &str| family == pcb_geom::listed_family(FAMILY);
+    for files in [
+        dejavu.iter().chain(&roboto).cloned().collect::<Files>(),
+        roboto.iter().chain(&dejavu).cloned().collect::<Files>(),
+    ] {
+        let faces = faces_within(files, used, budget);
+        assert_eq!(faces.undrawn(FAMILY), None, "the used face is drawn");
+        assert_eq!(faces.alias_of(FAMILY, FaceStyle::default()), Some("P1"));
+        assert_eq!(faces.undrawn("Roboto"), Some(UndrawnFont::TooMuchFontData));
+    }
+}
+
+/// `ProjectFaces::new` trusts the stored check and subsets nothing: a
+/// damaged face whose check (made up here) passed is drawn, and a face
+/// with no check yet is neither drawn nor said.
+#[test]
+fn project_faces_take_the_stored_check_and_subset_nothing() {
+    let (offset, length) = span(DEJAVU, b"loca");
+    let damaged = respanned(DEJAVU, b"loca", offset, length / 2);
+    let files = files_for(&damaged, FAMILY);
+    assert_eq!(
+        check_export_face(&files[0].0[0].face),
+        Err(UndrawnFont::Damaged),
+        "control: its own check fails"
+    );
+    let passed: FaceChecks = (files[0].0.iter())
+        .map(|face| (face.face.id().clone(), Ok(1)))
+        .collect();
+    let trusted = ProjectFaces::new(files.clone(), &passed, |_| true);
+    assert!(!trusted.is_empty(), "drawn as the stored check says");
+
+    let unread = ProjectFaces::new(files, &FaceChecks::new(), |_| true);
+    assert!(unread.is_empty(), "no check yet: not drawn");
+    assert_eq!(unread.undrawn(FAMILY), None, "nor said");
+}
+
+/// Two characters drawn with one glyph keep a CID each, each with its own
+/// `/ToUnicode` entry; the subset carries the glyph once and the
+/// `/CIDToGIDMap` takes both CIDs to it.
+#[test]
+fn characters_sharing_a_glyph_keep_their_own_text() {
+    let family = "Shared Glyph";
+    let tables = vec![
+        cmap_table(&[('A', 1), ('B', 1)]),
+        name_table(&[(ttf_parser::name_id::FAMILY, family)]),
+    ];
+    let bytes = font(&[&[], &SIMPLE], tables);
+    let page = sheet(vec![note("AB", family, 30.0)]);
+    let text = latin1(&pdf(&page, &accepted_for(&bytes, family)).bytes);
+
+    assert!(text.contains("<0001> <0041>"), "A keeps its CID");
+    assert!(text.contains("<0002> <0042>"), "B keeps its own");
+    assert!(text.contains("<00010002> Tj"), "drawn as two CIDs");
+    let map = text
+        .match_indices("/CIDToGIDMap ")
+        .find_map(|(at, key)| {
+            let rest = &text[at + key.len()..];
+            let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse::<u32>().ok()
+        })
+        .expect("a CIDToGIDMap stream");
+    let start = text
+        .find(&format!("\n{map} 0 obj"))
+        .expect("the map object");
+    let body = &text[start..start + text[start..].find("endobj").expect("endobj")];
+    assert!(
+        body.contains("stream\n\u{0}\u{0}\u{0}\u{1}\u{0}\u{1}\nendstream"),
+        "CID 0 to glyph 0, CIDs 1 and 2 to glyph 1: {body:?}"
+    );
 }
 
 /// Faces that are not drawn change no byte of a bundled-only export; nor
@@ -327,7 +429,7 @@ fn a_bundled_only_export_is_the_same_whatever_project_faces_it_has() {
     let mut files = files_for(DEJAVU, FAMILY);
     files.extend(files_for(&damaged, "Damaged Family"));
     files.extend(files_for(&restricted(DEJAVU), "Restricted Family"));
-    let present = ProjectFaces::new(files);
+    let present = faces_of(files);
     assert!(!present.is_empty(), "control: a face is drawn");
 
     let bundled = pdf(&page, &ProjectFaces::default());

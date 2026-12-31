@@ -8,11 +8,12 @@
 //!
 //! A face is drawn under its own alias (`P1`, `P2`, ...) next to the
 //! bundled `F1`-`F6`. Only TrueType faces whose embedding permission allows
-//! a subset of their outlines, and whose subset builds, are drawn; a family
+//! a subset of their outlines, and whose subset builds, are drawn (checked
+//! off the UI thread when the font read lands, [`check_export_face`]); a family
 //! none of whose faces can be is drawn in the bundled default and said once
 //! per export ([`ProjectFaces::undrawn`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use pcb_geom::{FaceBytes, FaceLookup, FaceWanted, ListedFile, ProjectFace};
@@ -80,20 +81,46 @@ struct Held {
 impl ProjectFaces {
     /// The faces of `files`: per file the project accepted, its faces
     /// (`pcb_geom::project_faces`) and the families it was accepted for.
-    /// Each face that may be drawn is subset whole once here, so a damaged
-    /// one falls back to the bundled default rather than fail the export.
-    pub fn new(files: Vec<(Vec<ProjectFace>, Vec<String>)>) -> Self {
-        Self::within(files, MAX_EXPORT_FONT_BYTES)
+    /// A face is drawn only as its [`check_export_face`] result in `checks`
+    /// says, so nothing is parsed or subset here; a face with no result yet
+    /// (its font read has not landed) is neither drawn nor said. Faces of
+    /// the families `used` names (lower case: those the exported texts are
+    /// in) come first for the [`MAX_EXPORT_FACES`] and
+    /// [`MAX_EXPORT_FONT_BYTES`] limits, so an unused face never pushes out
+    /// a used one.
+    pub fn new(
+        files: Vec<(Vec<ProjectFace>, Vec<String>)>,
+        checks: &FaceChecks,
+        used: impl Fn(&str) -> bool,
+    ) -> Self {
+        Self::within(files, checks, used, MAX_EXPORT_FONT_BYTES)
     }
 
     /// [`Self::new`], embedding at most `max_bytes` of project font data.
-    fn within(files: Vec<(Vec<ProjectFace>, Vec<String>)>, max_bytes: usize) -> Self {
+    fn within(
+        files: Vec<(Vec<ProjectFace>, Vec<String>)>,
+        checks: &FaceChecks,
+        used: impl Fn(&str) -> bool,
+        max_bytes: usize,
+    ) -> Self {
+        let mut wanted: BTreeSet<&FaceRef> = BTreeSet::new();
+        for (faces, listed) in &files {
+            let used_here = |face: &&ProjectFace| {
+                (face.families.iter())
+                    .any(|family| listed.contains(family) && used(family.as_str()))
+            };
+            wanted.extend(faces.iter().filter(used_here).map(|face| face.face.id()));
+        }
         let mut all: Vec<&FaceBytes> = (files.iter())
             .flat_map(|(faces, _)| faces.iter().map(|face| &face.face))
             .collect();
-        all.sort_by(|a, b| a.id().cmp(b.id()));
+        // Used faces first, then by file and index.
+        all.sort_by(|a, b| {
+            let unused = |face: &FaceBytes| !wanted.contains(face.id());
+            (unused(a), a.id()).cmp(&(unused(b), b.id()))
+        });
         all.dedup_by(|a, b| a.id() == b.id());
-        let (drawn, refused) = pick_drawn(&all, max_bytes);
+        let (drawn, refused) = pick_drawn(&all, checks, max_bytes);
         let is_drawn = |face: &FaceBytes| drawn.iter().any(|d| d.id() == face.id());
         let kept: Vec<(Vec<ProjectFace>, Vec<String>)> = (files.iter())
             .map(|(faces, listed)| {
@@ -221,39 +248,54 @@ pub(crate) fn parse(face: &FaceBytes) -> Option<Face<'_>> {
     Face::parse(face.bytes(), face.id().index).ok()
 }
 
+/// What an export may embed of one project face: the bytes the subset of
+/// all its glyphs takes, at least what an export embeds of it, or why it
+/// is not drawn.
+pub type FaceCheck = Result<usize, UndrawnFont>;
+
+/// [`FaceCheck`] per face, by its file (named by the hash of its content)
+/// and index: the content never changes under a name, so a result never
+/// goes stale.
+pub type FaceChecks = BTreeMap<FaceRef, FaceCheck>;
+
+/// Check `face` for export: its permission, then a subset of all its
+/// glyphs, so a damaged face falls back to the bundled default rather than
+/// fail an export. It parses and copies the face, so the caller runs it
+/// off the UI thread, once per face, when the font read lands.
+pub fn check_export_face(face: &FaceBytes) -> FaceCheck {
+    match why_refused(face) {
+        Some(why) => Err(why),
+        None => whole_subset_bytes(face),
+    }
+}
+
 /// The faces drawn, in the order of `faces`, and why each other one is not.
-/// A face is drawn while fewer than [`MAX_EXPORT_FACES`] are and the
-/// subsets of all their glyphs stay within `max_bytes`; once one does not
-/// fit, no later face is subset either.
+/// A face is drawn while its check passed, fewer than [`MAX_EXPORT_FACES`]
+/// are and the subsets of all their glyphs stay within `max_bytes`. A face
+/// with no check is skipped: neither drawn nor said.
 fn pick_drawn(
     faces: &[&FaceBytes],
+    checks: &FaceChecks,
     max_bytes: usize,
 ) -> (Vec<FaceBytes>, BTreeMap<FaceRef, UndrawnFont>) {
     let mut drawn: Vec<FaceBytes> = Vec::new();
     let mut refused = BTreeMap::new();
-    let (mut spent, mut full) = (0usize, false);
+    let mut spent = 0usize;
     for &face in faces {
-        let why = if let Some(why) = why_refused(face) {
-            why
-        } else if drawn.len() == MAX_EXPORT_FACES {
-            UndrawnFont::TooManyFaces
-        } else if full {
-            UndrawnFont::TooMuchFontData
-        } else {
-            match whole_subset_bytes(face) {
-                Err(why) => why,
-                Ok(bytes) => match spent.checked_add(bytes).filter(|total| *total <= max_bytes) {
-                    Some(total) => {
-                        spent = total;
-                        drawn.push(face.clone());
-                        continue;
-                    }
-                    None => {
-                        full = true;
-                        UndrawnFont::TooMuchFontData
-                    }
-                },
-            }
+        let Some(check) = checks.get(face.id()) else {
+            continue;
+        };
+        let why = match *check {
+            Err(why) => why,
+            Ok(_) if drawn.len() == MAX_EXPORT_FACES => UndrawnFont::TooManyFaces,
+            Ok(bytes) => match spent.checked_add(bytes).filter(|total| *total <= max_bytes) {
+                Some(total) => {
+                    spent = total;
+                    drawn.push(face.clone());
+                    continue;
+                }
+                None => UndrawnFont::TooMuchFontData,
+            },
         };
         refused.insert(face.id().clone(), why);
     }

@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use pcb_geom::{FaceLookup, FaceWanted, ListedFile, ProjectFace};
+use signex_types::pcb_text_face::FaceRef;
 
 use super::project_id::ProjectId;
 
@@ -81,6 +82,10 @@ pub(crate) struct BoardFaces {
     /// the font system keeps it: a later read of the project finds it
     /// loaded and does not read it again, so its faces live only here.
     by_file: BTreeMap<String, Vec<ProjectFace>>,
+    /// What a schematic export may embed of each face of `by_file` (#4410),
+    /// checked by the font read off the UI thread; kept with the faces, by
+    /// the same hash-named file, so a result never goes stale.
+    export_checks: signex_output::FaceChecks,
     /// Per project folder whose font read landed, its listed files on disk
     /// and the families (lower case) the project lists each under.
     present: BTreeMap<PathBuf, BTreeMap<String, Vec<String>>>,
@@ -137,6 +142,14 @@ impl BoardFaces {
         }
         self.present.insert(project_dir.to_path_buf(), present);
         self.generation += 1;
+    }
+
+    /// Keep the export checks a font read made of the faces it read; the
+    /// first result for a face stays, as its faces do.
+    pub(crate) fn keep_export_checks(&mut self, checks: &[(FaceRef, signex_output::FaceCheck)]) {
+        for (face, check) in checks {
+            (self.export_checks).entry(face.clone()).or_insert(*check);
+        }
     }
 
     /// The listed files the reads of the project at `project_dir` found
@@ -259,11 +272,14 @@ impl BoardFaces {
     /// families `accepted` (family, lower case, to the files the fonts tab
     /// accepted it from) takes it for. A file the fonts tab refused for a
     /// family is not drawn for it, so it never replaces a bundled or
-    /// installed family. None before the project's font read lands.
+    /// installed family. None before the project's font read lands; a face
+    /// is drawn as its stored export check says, so nothing is parsed here.
+    /// `used` names the families (lower case) the exported texts are in.
     pub(crate) fn export_faces(
         &self,
         project_dir: &Path,
         accepted: &BTreeMap<String, BTreeSet<String>>,
+        used: impl Fn(&str) -> bool,
     ) -> signex_output::ProjectFaces {
         let Some(present) = self.present.get(project_dir) else {
             return signex_output::ProjectFaces::default();
@@ -283,7 +299,7 @@ impl BoardFaces {
                 (!families.is_empty()).then(|| (faces.clone(), families))
             })
             .collect();
-        signex_output::ProjectFaces::new(files)
+        signex_output::ProjectFaces::new(files, &self.export_checks, used)
     }
 
     /// Whether `key` (a family or a string) on the board at `board` is

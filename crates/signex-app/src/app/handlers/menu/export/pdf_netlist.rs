@@ -86,7 +86,8 @@ fn finish_pdf_options(
         .unwrap_or_default();
     options.draw_not_fitted = app.document_state.settings.cross_out_not_fitted;
     options.sheet_templates = app.pdf_sheet_templates(ctx);
-    options.project_faces = app.document_state.export_project_faces(source);
+    let exported = ctx.sheets.iter().map(|sheet| &sheet.schematic);
+    options.project_faces = app.document_state.export_project_faces(source, exported);
 }
 
 fn handle_export_pdf_open_dialog(app: &mut Signex) -> iced::Task<Message> {

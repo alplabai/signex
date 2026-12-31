@@ -37,8 +37,18 @@ fn faces_with_roboto(dir: &Path) -> BoardFaces {
     let mut faces = BoardFaces::default();
     let file = roboto_file();
     let of_file = pcb_geom::project_faces(&file, Arc::new(ROBOTO.to_vec()));
+    // The export checks the font read makes of each face (#4410).
+    let checks: Vec<_> = (of_file.iter())
+        .map(|face| {
+            (
+                face.face.id().clone(),
+                signex_output::check_export_face(&face.face),
+            )
+        })
+        .collect();
     let listed = listing(&file, " Roboto ", ListedRead::Verified);
     faces.keep_read(dir, &[(file.clone(), of_file)], listed);
+    faces.keep_export_checks(&checks);
     faces
 }
 
@@ -69,19 +79,38 @@ fn a_schematic_export_draws_only_from_files_the_fonts_tab_accepted() {
         )])
     };
 
-    let refused = faces.export_faces(dir, &BTreeMap::new());
+    // Every family counts as used here.
+    let all = |_: &str| true;
+    let refused = faces.export_faces(dir, &BTreeMap::new(), all);
     assert!(refused.is_empty(), "a refused file is not drawn");
     assert_eq!(refused.undrawn("Roboto"), None, "nor reported");
-    assert!(faces.export_faces(dir, &accepted(&[])).is_empty());
+    assert!(faces.export_faces(dir, &accepted(&[]), all).is_empty());
     assert!(
         !faces
-            .export_faces(dir, &accepted(&[roboto_file()]))
+            .export_faces(dir, &accepted(&[roboto_file()]), all)
             .is_empty()
     );
     assert!(
-        (faces.export_faces(Path::new("/q"), &accepted(&[roboto_file()]))).is_empty(),
+        (faces.export_faces(Path::new("/q"), &accepted(&[roboto_file()]), all)).is_empty(),
         "a project whose read has not landed exports as before"
     );
+}
+
+/// #4410: a face whose export check the read has not kept yet is not
+/// drawn: the export draws as before rather than check it in `update`.
+#[test]
+fn a_face_with_no_stored_export_check_is_not_drawn() {
+    let dir = Path::new("/p");
+    let mut faces = BoardFaces::default();
+    let file = roboto_file();
+    let of_file = pcb_geom::project_faces(&file, Arc::new(ROBOTO.to_vec()));
+    let listed = listing(&file, "Roboto", ListedRead::Verified);
+    faces.keep_read(dir, &[(file.clone(), of_file)], listed);
+    let accepted = BTreeMap::from([(pcb_geom::listed_family("Roboto"), BTreeSet::from([file]))]);
+
+    let unchecked = faces.export_faces(dir, &accepted, |_| true);
+    assert!(unchecked.is_empty());
+    assert_eq!(unchecked.undrawn("Roboto"), None, "nor said");
 }
 
 #[test]
