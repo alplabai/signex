@@ -110,19 +110,28 @@ impl Work<'_> {
         }
     }
 
-    /// Remove the temp files at least `min_age` old. A younger one may belong
-    /// to a write that is still running, here or in another process.
-    pub(super) fn sweep(&self, min_age: Duration) -> Result<SweptTempFiles, RecoveryRefusal> {
+    /// Remove the temp files at least `min_age` old at `now`, the caller's
+    /// time. A younger one may belong to a write that is still running, here
+    /// or in another process.
+    pub(super) fn sweep(
+        &self,
+        min_age: Duration,
+        now: SystemTime,
+    ) -> Result<SweptTempFiles, RecoveryRefusal> {
         match self.folder.listed() {
-            Ok(listed) => Ok(self.sweep_listed(listed.with(TEMP_EXTENSION), min_age)),
+            Ok(listed) => Ok(self.sweep_listed(listed.with(TEMP_EXTENSION), min_age, now)),
             Err(why) if why.is_missing() => Ok(SweptTempFiles::default()),
             Err(why) => Err(RecoveryRefusal::FolderUnusable { why: why.text }),
         }
     }
 
     /// An entry that could not be read is counted as one that stays.
-    pub(super) fn sweep_listed(&self, listed: Listed, min_age: Duration) -> SweptTempFiles {
-        let now = SystemTime::now();
+    pub(super) fn sweep_listed(
+        &self,
+        listed: Listed,
+        min_age: Duration,
+        now: SystemTime,
+    ) -> SweptTempFiles {
         let mut swept = SweptTempFiles {
             removed: 0,
             failed: listed.unread.len(),
