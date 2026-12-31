@@ -1,7 +1,7 @@
 //! #4383: which project face a board string is drawn in. The face is one
 //! the app already ships; no font is added for the tests.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -54,6 +54,34 @@ fn a_project_face_is_found_by_its_family_in_any_case() {
         faces.lookup(Some(dir), &wanted("other", false)),
         FaceLookup::Missing
     ));
+}
+
+/// #4410: a schematic export draws only from a file the fonts tab
+/// accepted for the family; one it refused (Roboto is bundled) is not used.
+#[test]
+fn a_schematic_export_draws_only_from_files_the_fonts_tab_accepted() {
+    let dir = Path::new("/p");
+    let faces = faces_with_roboto(dir);
+    let accepted = |files: &[String]| -> BTreeMap<String, BTreeSet<String>> {
+        BTreeMap::from([(
+            pcb_geom::listed_family("Roboto"),
+            files.iter().cloned().collect(),
+        )])
+    };
+
+    let refused = faces.export_faces(dir, &BTreeMap::new());
+    assert!(refused.is_empty(), "a refused file is not drawn");
+    assert_eq!(refused.undrawn("Roboto"), None, "nor reported");
+    assert!(faces.export_faces(dir, &accepted(&[])).is_empty());
+    assert!(
+        !faces
+            .export_faces(dir, &accepted(&[roboto_file()]))
+            .is_empty()
+    );
+    assert!(
+        (faces.export_faces(Path::new("/q"), &accepted(&[roboto_file()]))).is_empty(),
+        "a project whose read has not landed exports as before"
+    );
 }
 
 #[test]

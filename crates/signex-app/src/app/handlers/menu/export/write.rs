@@ -229,6 +229,7 @@ fn build_pdf(
             .chain(crate::app::timing::export::broken_timing_warning(
                 &output.broken_timing_diagrams,
             ))
+            .chain(super::undrawn_fonts_warnings(&output.undrawn_fonts))
             .collect(),
         bytes: output.bytes,
     })

@@ -44,6 +44,18 @@ impl super::DocumentState {
             .capture(project.and_then(board_font_dir).as_deref())
     }
 
+    /// The project faces a schematic export of `sheet` draws text in
+    /// (#4410): its project's files the fonts tab accepted. None before
+    /// that project's font read lands: the export draws as before rather
+    /// than wait.
+    pub(crate) fn export_project_faces(&self, sheet: &Path) -> signex_output::ProjectFaces {
+        let Some(dir) = self.document_project(sheet).and_then(board_font_dir) else {
+            return signex_output::ProjectFaces::default();
+        };
+        let accepted = crate::fonts::project_fonts::accepted_files(&dir);
+        self.board_faces.export_faces(&dir, &accepted)
+    }
+
     /// Whether `project` lists fonts whose read has not landed yet: its
     /// faces are not in the font systems, so what they hold is not known.
     pub(crate) fn project_fonts_pending(&self, project: &LoadedProject) -> bool {

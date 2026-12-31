@@ -1113,6 +1113,23 @@ fn uncovered_pdf_characters_are_named_in_the_export_warning() {
     assert_eq!(super::uncovered_chars_warning(&[]), None, "nothing to say");
 }
 
+/// #4410: a family the export could not draw from its project file is
+/// named once, with why.
+#[test]
+fn an_undrawn_project_family_is_named_in_the_export_warnings() {
+    use signex_output::UndrawnFont;
+    let undrawn = [("dejavu sans mono".to_string(), UndrawnFont::NotEmbeddable)];
+    let warnings: Vec<String> = super::undrawn_fonts_warnings(&undrawn).collect();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains("dejavu sans mono"), "{}", warnings[0]);
+    assert!(
+        warnings[0].contains("does not allow embedding"),
+        "{}",
+        warnings[0]
+    );
+    assert_eq!(super::undrawn_fonts_warnings(&[]).count(), 0);
+}
+
 mod base_variant;
 mod batch_parity;
 mod case_probe;

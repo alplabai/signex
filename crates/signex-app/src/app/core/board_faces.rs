@@ -254,6 +254,38 @@ impl BoardFaces {
         )
     }
 
+    /// The faces a schematic export of the project at `project_dir` draws
+    /// in (#4410): each listed file on disk whose faces are held, for the
+    /// families `accepted` (family, lower case, to the files the fonts tab
+    /// accepted it from) takes it for. A file the fonts tab refused for a
+    /// family is not drawn for it, so it never replaces a bundled or
+    /// installed family. None before the project's font read lands.
+    pub(crate) fn export_faces(
+        &self,
+        project_dir: &Path,
+        accepted: &BTreeMap<String, BTreeSet<String>>,
+    ) -> signex_output::ProjectFaces {
+        let Some(present) = self.present.get(project_dir) else {
+            return signex_output::ProjectFaces::default();
+        };
+        let is_accepted = |family: &String, file: &String| {
+            accepted
+                .get(family)
+                .is_some_and(|files| files.contains(file))
+        };
+        let files = (present.iter())
+            .filter_map(|(file, listed)| {
+                let faces = self.by_file.get(file)?;
+                let families: Vec<String> = (listed.iter())
+                    .filter(|family| is_accepted(family, file))
+                    .cloned()
+                    .collect();
+                (!families.is_empty()).then(|| (faces.clone(), families))
+            })
+            .collect();
+        signex_output::ProjectFaces::new(files)
+    }
+
     /// Whether `key` (a family or a string) on the board at `board` is
     /// said for the first time; later calls for the pair say no.
     pub(crate) fn first_missing_note(&mut self, board: &Path, key: &str) -> bool {

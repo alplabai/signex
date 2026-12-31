@@ -910,3 +910,10 @@ project-fonts-picker-filter = Filter fonts
 project-fonts-picker-scanning = Reading this computer's fonts…
 project-fonts-picker-empty = No installed font can be added.
 project-fonts-scan-failed = The installed fonts could not be listed: { $why }
+
+## A family whose project font file a schematic PDF export could not draw
+## from (#4410): its texts printed in the bundled default font. One line per
+## family per export. $max is the most project faces one export embeds.
+project-fonts-export-not-truetype = PDF export: text in { $family } was printed in the bundled default font; its project font file has no TrueType outlines.
+project-fonts-export-not-embeddable = PDF export: text in { $family } was printed in the bundled default font; its project font file does not allow embedding.
+project-fonts-export-too-many = PDF export: text in { $family } was printed in the bundled default font; the export already embeds { $max } project font faces.

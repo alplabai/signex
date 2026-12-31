@@ -202,6 +202,28 @@ pub(crate) fn unfinished_notes_warning(count: usize) -> Option<String> {
     })
 }
 
+/// One warning per family whose project font file the export could not
+/// draw from (#4410): its texts printed in the bundled default font. It
+/// travels with the write outcome like [`uncovered_chars_warning`].
+pub(crate) fn undrawn_fonts_warnings(
+    undrawn: &[(String, signex_output::UndrawnFont)],
+) -> impl Iterator<Item = String> + '_ {
+    use signex_i18n::RenderTranslatable as _;
+    use signex_i18n::ids;
+    use signex_output::UndrawnFont;
+    undrawn.iter().map(|(family, why)| {
+        let id = match why {
+            UndrawnFont::NotTrueType => ids::PROJECT_FONTS_EXPORT_NOT_TRUETYPE,
+            UndrawnFont::NotEmbeddable => ids::PROJECT_FONTS_EXPORT_NOT_EMBEDDABLE,
+            UndrawnFont::TooManyFaces => ids::PROJECT_FONTS_EXPORT_TOO_MANY,
+        };
+        signex_i18n::Translatable::new(id)
+            .arg("family", family.clone())
+            .arg("max", signex_output::MAX_EXPORT_FACES)
+            .render_en_us()
+    })
+}
+
 /// Put the stitch issues in front of the user — called once per *user action*
 /// (print-preview open, PDF written, netlist written), never from the shared
 /// context builder.

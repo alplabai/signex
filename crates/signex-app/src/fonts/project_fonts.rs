@@ -240,6 +240,19 @@ pub fn of_project(project_dir: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Per family (lower case), the hash-named files the fonts tab accepted it
+/// from for the project in `project_dir`: what its schematic exports draw
+/// in (#4410).
+pub fn accepted_files(project_dir: &Path) -> BTreeMap<String, BTreeSet<String>> {
+    REGISTRY
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .sources
+        .get(project_dir)
+        .cloned()
+        .unwrap_or_default()
+}
+
 /// The families of every open project. Cheap: one `Arc` clone.
 pub fn current() -> Arc<ProjectFamilies> {
     REGISTRY

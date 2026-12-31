@@ -594,4 +594,8 @@ define_ids! {
     PROJECT_FONTS_PICKER_SCANNING = "project-fonts-picker-scanning";
     PROJECT_FONTS_PICKER_EMPTY = "project-fonts-picker-empty";
     PROJECT_FONTS_SCAN_FAILED = "project-fonts-scan-failed";
+    // A family a schematic export could not draw from its project file (#4410)
+    PROJECT_FONTS_EXPORT_NOT_TRUETYPE = "project-fonts-export-not-truetype";
+    PROJECT_FONTS_EXPORT_NOT_EMBEDDABLE = "project-fonts-export-not-embeddable";
+    PROJECT_FONTS_EXPORT_TOO_MANY = "project-fonts-export-too-many";
 }
