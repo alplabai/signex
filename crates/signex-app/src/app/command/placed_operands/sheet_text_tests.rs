@@ -15,8 +15,9 @@ const PIN: Uuid = Uuid::from_u128(0x4400_0012);
 const NOT_DRAWN_WHY: &str =
     "the canvas does not draw this text; its font shows in SVG and PDF export only";
 
-/// #4436: a harness-typed sheet entry draws its type, not its name, so
-/// its font is said to show in export only; a plain entry's is drawn.
+/// #4436: a harness-typed sheet entry draws its type, not its name, on
+/// the canvas and in export, so its font is said to be stored but drawn
+/// nowhere; a plain entry's is drawn.
 #[test]
 fn a_harness_typed_entry_says_its_font_is_not_drawn() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -24,9 +25,15 @@ fn a_harness_typed_entry_says_its_font_is_not_drawn() {
     let mut typed = sheet();
     typed.harness.entry_types.insert(PIN, "SPI_BUS".into());
     add_sheet_with(&mut app, &dir.path().join("main.snxsch"), typed);
-    let answer = answered(run(&mut app, PIN, "text", &["font=Iosevka"]));
+    let answer = answered(run(&mut app, PIN, "text", &["font=Roboto", "bold=true"]));
     assert_eq!(answer["text"]["font_drawn"], json!(false));
-    assert_eq!(answer["text"]["font_why"], json!(NOT_DRAWN_WHY));
+    assert_eq!(
+        answer["text"]["font_why"],
+        json!(
+            "the font is stored but not drawn, on the canvas or in export, \
+             while the entry has a harness type"
+        )
+    );
 
     let (mut app, _task) = Signex::new();
     add_sheet_with(&mut app, &dir.path().join("plain.snxsch"), sheet());

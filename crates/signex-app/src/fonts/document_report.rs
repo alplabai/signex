@@ -199,6 +199,13 @@ impl MissingFontReporter {
         }
     }
 
+    /// Let the project `scope` be scanned for bold texts again: its fonts
+    /// changed, or its last scan did not read every sheet (#4475 review).
+    /// What was said stays said.
+    pub fn rescan_bold(&mut self, scope: &str) {
+        self.bold_scanned.remove(scope);
+    }
+
     /// The sheets whose projects wait for their bold scan, oldest first.
     pub fn take_pending_bold(&mut self) -> Vec<PathBuf> {
         std::mem::take(&mut self.pending_bold)

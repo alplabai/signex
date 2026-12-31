@@ -83,12 +83,11 @@ fn click(app: &Signex, label: &str) -> Vec<PanelMsg> {
     crate::layout_probe::messages_on_click(view, WINDOW, label)
 }
 
-/// How many times the Properties panel of `item` shows the "export only"
-/// caption (#4436).
-fn export_only_captions(app: &mut Signex, item: SelectedItem) -> usize {
+/// How many times the Properties panel of `item` shows the caption `id`
+/// (#4436).
+fn captions(app: &mut Signex, item: SelectedItem, id: signex_i18n::MessageId) -> usize {
     select(app, item);
-    let caption =
-        (app.ui_state.i18n).message_plain(signex_i18n::ids::PROPERTIES_FONT_EXPORT_ONLY, &[]);
+    let caption = (app.ui_state.i18n).message_plain(id, &[]);
     let ctx = &app.document_view.panel_ctx;
     let view = crate::panels::view_panel(PanelKind::Properties, ctx);
     (crate::layout_probe::lay_out_texts(view, WINDOW).into_iter())
@@ -96,16 +95,20 @@ fn export_only_captions(app: &mut Signex, item: SelectedItem) -> usize {
         .count()
 }
 
-/// #4436: the canvas draws no sheet symbol file name and only the type of
-/// a harness-typed entry, so their Font rows say the font shows in export
-/// only; a plain entry, which the canvas draws, says nothing.
+/// #4436: the canvas draws no sheet symbol file name, so its Font rows say
+/// the font shows in export only. A harness-typed entry draws its type,
+/// not its name, on the canvas and in export, so its rows say the font is
+/// stored but not drawn. A plain entry, which is drawn, says neither.
 #[test]
-fn texts_the_canvas_does_not_draw_say_their_font_shows_in_export_only() {
+fn texts_the_canvas_does_not_draw_say_where_their_font_shows() {
+    use signex_i18n::ids::{PROPERTIES_FONT_EXPORT_ONLY, PROPERTIES_FONT_NOT_DRAWN};
     let (mut app, _dir) = app();
     let symbol = SelectedItem::new(CHILD, SelectedKind::ChildSheet);
     let entry = SelectedItem::new(PIN, SelectedKind::SheetPin);
-    assert_eq!(export_only_captions(&mut app, symbol), 1, "the file name");
-    assert_eq!(export_only_captions(&mut app, entry), 0, "a plain entry");
+    let export_only = PROPERTIES_FONT_EXPORT_ONLY;
+    assert_eq!(captions(&mut app, symbol, export_only), 1, "the file name");
+    assert_eq!(captions(&mut app, entry, export_only), 0, "a plain entry");
+    assert_eq!(captions(&mut app, entry, PROPERTIES_FONT_NOT_DRAWN), 0);
 
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _task) = Signex::new();
@@ -113,7 +116,12 @@ fn texts_the_canvas_does_not_draw_say_their_font_shows_in_export_only() {
     let mut typed = sheet();
     typed.harness.entry_types.insert(PIN, "SPI_BUS".into());
     add_sheet_with(&mut app, &dir.path().join("typed.snxsch"), typed);
-    assert_eq!(export_only_captions(&mut app, entry), 1, "a harness entry");
+    assert_eq!(captions(&mut app, entry, export_only), 0, "a harness entry");
+    assert_eq!(
+        captions(&mut app, entry, PROPERTIES_FONT_NOT_DRAWN),
+        1,
+        "a harness entry"
+    );
 }
 
 fn send(app: &mut Signex, msg: PanelMsg) {

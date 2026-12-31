@@ -124,6 +124,97 @@ fn no_bold_face_is_said_before_the_projects_fonts_are_read() {
     assert_eq!(no_bold_lines(mark), 1, "said once the read landed");
 }
 
+/// #4475 review: a project's fonts read landing scans its closed sheets
+/// again, so what a face added or taken away changes there is said then,
+/// without opening the sheet. Here the closed sheet gains its bold text
+/// after the first scan, and only the landing looks at it again.
+#[test]
+fn a_project_font_read_landing_scans_the_closed_sheets_again() {
+    hermetic_fonts();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, top, child) = placed_twice_on_disk(&dir);
+    let scope = app.font_scope(&top);
+    app.document_view.missing_fonts.forget(&scope);
+    let _stale = app.document_view.missing_fonts.take_pending_bold();
+    let mark = crate::diagnostics::newest_entry_id();
+    let mut driver = crate::task_driver::TaskDriver::new();
+    app.report_missing_fonts(&top);
+    let scan = app.start_missing_font_counts();
+    driver
+        .settle(&mut app, scan)
+        .expect("the first scan settled");
+    assert_eq!(no_bold_lines(mark), 0, "no bold text yet");
+
+    let mut sheet = read_sheet(&child);
+    sheet.labels.push(label_in(MONO, true));
+    write_sheet(&child, sheet);
+    assert!(!app.document_state.engines.contains_key(&child), "closed");
+    app.report_missing_fonts(&top);
+    let scan = app.start_missing_font_counts();
+    driver.settle(&mut app, scan).expect("nothing to scan");
+    assert_eq!(
+        no_bold_lines(mark),
+        0,
+        "scanned once, until the fonts change"
+    );
+
+    let project_id = app.document_state.projects[0].id;
+    let landed = crate::app::Message::Project(crate::app::ProjectMsg::Tab(
+        crate::app::ProjectTabMsg::Fonts {
+            project_id,
+            msg: crate::app::project_tab::ProjectFontsMsg::FontsRead(std::sync::Arc::default()),
+        },
+    ));
+    let task = app.update(landed);
+    driver.settle(&mut app, task).expect("the landing settled");
+    let scan = app.start_missing_font_counts();
+    driver.settle(&mut app, scan).expect("the scan settled");
+    assert_eq!(no_bold_lines(mark), 1, "said when the read landed");
+    assert!(
+        !app.document_state.engines.contains_key(&child),
+        "still closed"
+    );
+}
+
+/// #4475 review: a bold scan whose worker died leaves the project to the
+/// next check, and so does one that could not read a sheet.
+#[test]
+fn a_bold_scan_that_missed_sheets_leaves_the_project_to_scan_again() {
+    use std::collections::BTreeSet;
+
+    use super::BoldScan;
+    hermetic_fonts();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, top, _child) = placed_twice_on_disk(&dir);
+    let scope = app.font_scope(&top);
+    let reporter = &mut app.document_view.missing_fonts;
+    reporter.forget(&scope);
+    let _stale = reporter.take_pending_bold();
+    let queued = |app: &mut Signex| {
+        let reporter = &mut app.document_view.missing_fonts;
+        reporter.queue_bold_scan(&scope, &top);
+        reporter.take_pending_bold().len()
+    };
+    assert_eq!(queued(&mut app), 1, "the first scan");
+    let read_all = BoldScan {
+        asks: BTreeSet::new(),
+        all_read: true,
+    };
+    app.bold_scanned(&top, Ok(read_all.clone()));
+    assert_eq!(queued(&mut app), 0, "a full scan is not repeated");
+
+    app.document_view.missing_fonts.rescan_bold(&scope);
+    assert_eq!(queued(&mut app), 1);
+    let missed = BoldScan {
+        all_read: false,
+        ..read_all
+    };
+    app.bold_scanned(&top, Ok(missed));
+    assert_eq!(queued(&mut app), 1, "a sheet was not read");
+    app.bold_scanned(&top, Err("the worker died".into()));
+    assert_eq!(queued(&mut app), 1, "the worker died");
+}
+
 /// `set_object_text document=B` with sheet A in front: the notice is about
 /// B, where the text was made bold.
 #[test]
