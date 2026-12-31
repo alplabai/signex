@@ -168,10 +168,14 @@ impl Signex {
             // stays on offer: it may be all that is left of the edits.
             Err(_) => {
                 self.document_state.offer_copy_again(offer);
-                self.report_recovery_failure(crate::app::state::untranslated(format!(
-                    "The recovery copy of {} holds another kind of document, so it was not restored. It was kept and is offered again.",
-                    file_label(&path)
-                )));
+                let reason = format!(
+                    "the recovery copy of {} holds no {}",
+                    path.display(),
+                    kind.copy_name()
+                );
+                self.report_recovery_failure(
+                    Translatable::new(ids::NOTICE_RECOVERY_COPY_UNREADABLE).arg("reason", reason),
+                );
                 return Task::none();
             }
         }
