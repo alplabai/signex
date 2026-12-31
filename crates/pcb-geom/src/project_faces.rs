@@ -64,9 +64,9 @@ fn registered_families(bytes: &[u8], index: u32) -> Vec<String> {
         let name = record.to_string()?.trim().to_lowercase();
         (!name.is_empty()).then_some(name)
     };
-    let kept = crate::font_face::bounded_family_names(face.names(), &family_ids, decode);
-    let names: std::collections::BTreeSet<String> =
-        kept.into_iter().map(|name| name.name).collect();
+    // Read as far as the bound: board strings register no name anywhere.
+    let read = crate::font_face::bounded_family_names(face.names(), &family_ids, decode);
+    let names: std::collections::BTreeSet<String> = read.names.into_iter().collect();
     names.into_iter().collect()
 }
 

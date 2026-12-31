@@ -113,8 +113,8 @@ pub use fills_and_rats::{
 };
 pub use flip::{flip_footprint, rebind_bottom_footprint};
 pub use font_face::{
-    FamilyName, MAX_FAMILY_NAMES, MAX_NAME_RECORD_BYTES, MAX_NAME_RECORDS, bounded_family_names,
-    collection_offsets_fit,
+    BoundedNames, MAX_FAMILY_NAMES, MAX_NAME_RECORD_BYTES, MAX_NAME_RECORDS, NamesCut,
+    bounded_family_names, collection_offsets_fit, faces_in_file, font_system_families,
 };
 pub use footprint_copper::{
     FootprintCopperDrawing, footprint_copper_drawing, footprint_copper_drawings,

@@ -6,23 +6,29 @@
 
 use signex_i18n::{Translatable, ids};
 
-use super::face_names::face_families;
 use crate::fonts::project_fonts::{LoadedContent, LoadedFace};
 
 /// The family names the font database registers, per face of `bytes`: the
-/// faces it loads and the names it keeps for each, in every language, not
-/// one name per face, read within the bounds board strings read them
-/// ([`face_families`], #4393). No face at all means the bytes are not a
-/// font. Each face comes with its index in the file. A collection whose
-/// header fails [`header_fits`] has no face.
-pub(super) fn registered_families(bytes: &[u8]) -> Vec<(usize, Vec<String>)> {
+/// faces it loads and the names it keeps for each, not one name per face,
+/// read within the bounds board strings read them
+/// ([`pcb_geom::font_system_families`], #4393). No face at all means the
+/// bytes are not a font. Each face comes with its index in the file. A
+/// collection whose header fails [`header_fits`] has no face. `Err` when a
+/// face's name walk met a bound: the font system would register names
+/// this read never saw, so the file is refused.
+pub(super) fn registered_families(
+    bytes: &[u8],
+) -> Result<Vec<(usize, Vec<String>)>, pcb_geom::NamesCut> {
     if !header_fits(bytes) {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let count = ttf_parser::fonts_in_collection(bytes).unwrap_or(1);
-    (0..count)
-        .filter_map(|index| Some((index as usize, face_families(bytes, index)?)))
-        .collect()
+    let mut faces = Vec::new();
+    for index in 0..pcb_geom::faces_in_file(bytes) {
+        if let Some(names) = pcb_geom::font_system_families(bytes, index)? {
+            faces.push((index as usize, names));
+        }
+    }
+    Ok(faces)
 }
 
 /// Whether a file already in the font system lacks a family the project
@@ -77,7 +83,8 @@ pub(super) fn listed_face_names(faces: Vec<Vec<String>>, listed: &[&str]) -> Vec
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct FaceFile {
     pub bytes: Vec<u8>,
-    /// Every family name the font database registers for the face.
+    /// The family names the font database registers for the face; a file
+    /// whose name walk met a bound is refused before any face is made.
     pub families: Vec<String>,
     /// The face's index in the file; 0 for a file handed over whole.
     pub index: usize,

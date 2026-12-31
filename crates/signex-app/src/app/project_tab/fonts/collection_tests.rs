@@ -38,7 +38,7 @@ fn folder_with(bytes: &[u8]) -> (tempfile::TempDir, String) {
 
 /// [`folder_with`] under another extension: Add font file keeps the
 /// source's, so a collection may be stored as `.ttf`.
-fn folder_with_extension(bytes: &[u8], extension: &str) -> (tempfile::TempDir, String) {
+pub(super) fn folder_with_extension(bytes: &[u8], extension: &str) -> (tempfile::TempDir, String) {
     let dir = tempfile::tempdir().expect("a folder");
     std::fs::create_dir_all(dir.path().join("assets/fonts")).expect("fonts folder");
     let path = format!("assets/fonts/{:x}.{extension}", Sha256::digest(bytes));
@@ -72,6 +72,7 @@ fn held_by_other(dir: &'static Path) -> impl Fn(&str, Option<&str>) -> bool {
 
 fn names_of(bytes: &[u8]) -> Vec<String> {
     let mut names: Vec<String> = registered_families(bytes)
+        .expect("names within the bounds")
         .into_iter()
         .flat_map(|(_, names)| names)
         .collect();
@@ -89,7 +90,12 @@ fn a_face_cut_from_a_collection_is_a_font_of_its_own() {
     let names = names_of(&second);
     assert!(names.iter().any(|name| name == "Robotb"), "{names:?}");
     assert!(!names.iter().any(|name| name == "Robota"), "{names:?}");
-    assert_eq!(registered_families(&second).len(), 1);
+    assert_eq!(
+        registered_families(&second)
+            .expect("names within the bounds")
+            .len(),
+        1
+    );
     assert!(single_face(&both, 2).is_none(), "no such face");
     assert!(single_face(&both[..40], 0).is_none(), "cut short");
     assert!(
@@ -208,7 +214,7 @@ fn shared_directory(font: &[u8], faces: usize) -> Vec<u8> {
 }
 
 fn all_faces(bytes: &[u8], budget: u64) -> Result<Vec<FaceFile>, CutRefusal> {
-    let faces = registered_families(bytes);
+    let faces = registered_families(bytes).expect("names within the bounds");
     faces_to_load(bytes.to_vec(), &faces, &|_| true, &[], budget)
 }
 
@@ -218,7 +224,9 @@ fn all_faces(bytes: &[u8], budget: u64) -> Result<Vec<FaceFile>, CutRefusal> {
 fn faces_sharing_one_table_directory_are_cut_once() {
     let many = shared_directory(&spare_font('m'), 5);
     assert_eq!(
-        registered_families(&many).len(),
+        registered_families(&many)
+            .expect("names within the bounds")
+            .len(),
         5,
         "five faces to the database"
     );
@@ -394,7 +402,7 @@ fn a_face_sharing_a_name_with_a_loaded_face_is_still_cut() {
     assert!(again.is_empty(), "face 1 is loaded");
 
     let many = shared_directory(&spare_font('5'), 3);
-    let shared = registered_families(&many);
+    let shared = registered_families(&many).expect("names within the bounds");
     let none = faces_to_load(many, &shared, &|_| true, &[0], u64::MAX).expect("cut");
     assert!(none.is_empty(), "every index is the loaded face");
 }
@@ -408,7 +416,7 @@ fn a_collection_header_counting_more_faces_than_the_file_holds_is_refused() {
         0x74, 0x74, 0x63, 0x66, 0x00, 0x01, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
     ];
     assert!(!header_fits(&crafted));
-    assert!(registered_families(&crafted).is_empty());
+    assert_eq!(registered_families(&crafted), Ok(Vec::new()));
 
     let (dir, path) = folder_with(&crafted);
     let read = read(
@@ -431,12 +439,13 @@ fn many_entries_over_one_table_directory_stay_within_the_caps() {
     let font = spare_font('7');
     let at_limit = shared_directory(&font, MAX_COLLECTION_ENTRIES);
     assert!(header_fits(&at_limit));
-    assert_eq!(registered_families(&at_limit).len(), MAX_COLLECTION_ENTRIES);
+    let faces = registered_families(&at_limit).expect("names within the bounds");
+    assert_eq!(faces.len(), MAX_COLLECTION_ENTRIES);
     assert_eq!(all_faces(&at_limit, u64::MAX).expect("cut").len(), 1);
 
     let past = shared_directory(&font, MAX_COLLECTION_ENTRIES + 1);
     assert!(!header_fits(&past));
-    assert!(registered_families(&past).is_empty());
+    assert_eq!(registered_families(&past), Ok(Vec::new()));
     let (dir, path) = folder_with(&past);
     let read = read(
         dir.path(),

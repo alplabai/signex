@@ -1,12 +1,41 @@
 //! #4393: the fonts tab reads a project font's family names within the
-//! bounds board strings read them (#4383), through the one shared walk.
+//! bounds board strings read them (#4383), and refuses a file whose names go
+//! past them. Within the bounds its names are the ones the font database
+//! (fontdb, which the font system uses) registers, checked against it here.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use super::super::collection::registered_families;
+use signex_i18n::RenderTranslatable;
 use signex_types::image_asset::content_hash;
+use signex_types::project::{FontEmbedding, ProjectFontFamily, ProjectFontFile};
+
+use super::collection::registered_families;
+use super::collection_tests::folder_with_extension;
+use super::load::{ProjectFontRead, ReadPlan, read_font_files};
+use super::tests::collection;
+use crate::fonts::project_fonts::LoadedContent;
 
 const ROBOTO: &[u8] = include_bytes!("../../../../assets/fonts/Roboto-Regular.ttf");
+
+const BUNDLED: [&[u8]; 10] = [
+    include_bytes!("../../../../assets/fonts/Inter-Bold.ttf"),
+    include_bytes!("../../../../assets/fonts/Inter-Medium.ttf"),
+    include_bytes!("../../../../assets/fonts/Inter-Regular.ttf"),
+    include_bytes!("../../../../assets/fonts/Inter-SemiBold.ttf"),
+    include_bytes!("../../../../assets/fonts/Iosevka-Bold.ttf"),
+    include_bytes!("../../../../assets/fonts/Iosevka-BoldItalic.ttf"),
+    include_bytes!("../../../../assets/fonts/Iosevka-Italic.ttf"),
+    include_bytes!("../../../../assets/fonts/Iosevka-Regular.ttf"),
+    include_bytes!("../../../../assets/fonts/JetBrainsMono-Medium.ttf"),
+    include_bytes!("../../../../assets/fonts/JetBrainsMono-Regular.ttf"),
+];
+
+/// A bundled family: a project font may not register it.
+const RESERVED: &str = "Iosevka";
+
+/// The language id of German (Germany) in Windows records.
+const GERMAN: u16 = 0x407;
 
 /// One name record: platform, encoding, language, name id and its bytes.
 struct Record {
@@ -17,20 +46,36 @@ struct Record {
     text: Vec<u8>,
 }
 
-/// A Windows Unicode record in US English.
-fn windows(id: u16, text: &str) -> Record {
+/// A Windows Unicode record in `language`.
+fn windows_in(language: u16, id: u16, text: &str) -> Record {
     Record {
         platform: 3,
         encoding: 1,
-        language: 0x409,
+        language,
         id,
         text: text.encode_utf16().flat_map(u16::to_be_bytes).collect(),
     }
 }
 
-/// A family record (name id 1).
+/// A Windows Unicode record in US English.
+fn windows(id: u16, text: &str) -> Record {
+    windows_in(0x409, id, text)
+}
+
+/// A family record (name id 1) in US English.
 fn family(text: &str) -> Record {
     windows(1, text)
+}
+
+/// A Mac Roman record in English.
+fn mac(id: u16, text: &[u8]) -> Record {
+    Record {
+        platform: 1,
+        encoding: 0,
+        language: 0,
+        id,
+        text: text.to_vec(),
+    }
 }
 
 /// `records` as a format 0 `name` table, equal texts sharing their bytes.
@@ -70,11 +115,9 @@ fn name_table(records: &[Record]) -> Vec<u8> {
     table
 }
 
-/// Roboto with its `name` table replaced by one holding `records` and a
-/// PostScript name, which the font database needs to load a face.
-fn font_with(mut records: Vec<Record>) -> Vec<u8> {
-    records.push(windows(6, "Spare-Regular"));
-    let table = name_table(&records);
+/// Roboto with its `name` table replaced by one holding only `records`.
+fn font_named(records: &[Record]) -> Vec<u8> {
+    let table = name_table(records);
     let mut font = ROBOTO.to_vec();
     font.resize(font.len().next_multiple_of(4), 0);
     let start = u32::try_from(font.len()).expect("small font");
@@ -90,11 +133,53 @@ fn font_with(mut records: Vec<Record>) -> Vec<u8> {
     font
 }
 
-/// The fonts tab's names of the file's only face.
-fn tab_names(bytes: &[u8]) -> Vec<String> {
-    let faces = registered_families(bytes);
-    assert_eq!(faces.len(), 1, "one face: {faces:?}");
-    faces.into_iter().next().expect("one face").1
+/// [`font_named`] with a PostScript name added, which the font database
+/// needs to load a face.
+fn font_with(mut records: Vec<Record>) -> Vec<u8> {
+    records.push(windows(6, "Spare-Regular"));
+    font_named(&records)
+}
+
+/// A face as both sides are compared: its index, its names as a sorted
+/// set, and its first name.
+type Face = (usize, Vec<String>, String);
+
+fn face(index: usize, names: Vec<String>) -> Face {
+    let first = names.first().cloned().unwrap_or_default();
+    let mut set = names;
+    set.sort();
+    set.dedup();
+    (index, set, first)
+}
+
+/// The fonts tab's faces of `bytes`.
+fn tab_faces(bytes: &[u8]) -> Vec<Face> {
+    let faces = registered_families(bytes).expect("names within the bounds");
+    (faces.into_iter())
+        .map(|(index, names)| face(index, names))
+        .collect()
+}
+
+/// The font database's faces of `bytes`, as the font system loads them.
+fn database_faces(bytes: &[u8]) -> Vec<Face> {
+    let mut db = fontdb::Database::new();
+    db.load_font_data(bytes.to_vec());
+    let mut faces: Vec<Face> = (db.faces())
+        .map(|info| {
+            let names = info.families.iter().map(|(name, _)| name.clone()).collect();
+            face(info.index as usize, names)
+        })
+        .collect();
+    faces.sort();
+    faces
+}
+
+/// The fonts tab's faces of `bytes`, once they are shown to be the font
+/// database's.
+fn agreed_faces(bytes: &[u8]) -> Vec<Face> {
+    let tab = tab_faces(bytes);
+    assert_eq!(tab, database_faces(bytes), "the tab against the database");
+    tab
 }
 
 /// Board strings' names of the file's only face.
@@ -105,59 +190,197 @@ fn board_names(bytes: &[u8]) -> Vec<String> {
     faces.into_iter().next().expect("one face").families
 }
 
-#[test]
-fn more_family_records_than_the_bound_list_only_the_bounded_names() {
-    let mut records: Vec<Record> = (0..300).map(|_| family("Alpha")).collect();
-    records[pcb_geom::MAX_NAME_RECORDS + 10] = family("Beta");
-    let bytes = font_with(records);
-
-    assert_eq!(tab_names(&bytes), ["Alpha"]);
-    assert_eq!(board_names(&bytes), ["alpha"]);
+/// `bytes` read as the project font file of `family`, with [`RESERVED`] and
+/// `reserved` taken, and the file's path.
+fn load(bytes: &[u8], family: &str, reserved: &str) -> (ProjectFontRead, String) {
+    let (dir, path) = folder_with_extension(bytes, "ttf");
+    let fonts = [ProjectFontFamily {
+        family: family.into(),
+        files: vec![ProjectFontFile {
+            path: path.clone(),
+            style: String::new(),
+            embedding: FontEmbedding::Installable,
+            unknown: Default::default(),
+        }],
+        license: None,
+        unknown: Default::default(),
+    }];
+    let none = HashSet::new();
+    let loaded = |_: &str| -> Option<LoadedContent> { None };
+    let plan = ReadPlan::new(&fonts, &none, &loaded);
+    let is_reserved = |name: &str| name == RESERVED || name == reserved;
+    (read_font_files(dir.path(), &plan, &is_reserved), path)
 }
 
-#[test]
-fn a_face_keeps_at_most_the_bounded_number_of_names() {
-    let names: Vec<String> = (0..40).map(|n| format!("Name{n:02}")).collect();
-    let bytes = font_with(names.iter().map(|name| family(name)).collect());
-
-    let kept = tab_names(&bytes);
-    assert_eq!(kept, names[..pcb_geom::MAX_FAMILY_NAMES]);
-}
-
-/// A record of 129 UTF-16 units (258 bytes) is skipped, as board strings
-/// skip it; one of exactly 256 bytes is read.
-#[test]
-fn a_family_record_over_256_bytes_is_skipped() {
-    let over = "L".repeat(129);
-    let at_bound = "B".repeat(128);
-    let bytes = font_with(vec![family(&over), family(&at_bound), family("Short")]);
-
-    assert_eq!(tab_names(&bytes), [at_bound.clone(), "Short".to_string()]);
-    let board = board_names(&bytes);
-    assert_eq!(board, [at_bound.to_lowercase(), "short".to_string()]);
-}
-
-/// One file over every bound: both readers see the same records, so they
-/// keep the same names (family records only, where their id rules agree).
-#[test]
-fn one_oversized_file_gives_both_readers_the_same_walk() {
-    let mut records: Vec<Record> = (0..250).map(|_| family("Alpha")).collect();
-    let long: Vec<String> = (0..10).map(|n| format!("{n}{}", "x".repeat(140))).collect();
-    records.extend(long.iter().map(|name| family(name)));
-    records.extend((0..10).map(|n| family(&format!("Name{n}"))));
-    let bytes = font_with(records);
-
-    let mut tab: Vec<String> = (tab_names(&bytes).iter())
-        .map(|name| name.to_lowercase())
-        .collect();
-    tab.sort();
-    let board = board_names(&bytes);
-    let expected = [
-        "alpha", "name0", "name1", "name2", "name3", "name4", "name5",
-    ];
-    assert_eq!(
-        board, expected,
-        "250 records of Alpha and six more are read"
+/// The file at `path` was refused, unloaded, because its names go past the
+/// bounds.
+fn assert_refused_past_the_bounds(read: &ProjectFontRead, path: &str) {
+    assert_eq!(read.refused, [path]);
+    assert!(read.files.is_empty() && read.names.is_empty());
+    let said = read.warnings[0].why.render_en_us();
+    assert!(
+        said.contains("go past what a project font may hold"),
+        "{said}"
     );
-    assert_eq!(tab, board);
+}
+
+/// The names the font database registers for the file's only face.
+fn database_names(bytes: &[u8]) -> Vec<String> {
+    let faces = database_faces(bytes);
+    assert_eq!(faces.len(), 1, "one face");
+    faces.into_iter().next().expect("one face").1
+}
+
+#[test]
+fn a_reserved_name_past_the_record_bound_refuses_the_file() {
+    let mut records: Vec<Record> = (0..300).map(|_| family("Alpha")).collect();
+    records[pcb_geom::MAX_NAME_RECORDS + 10] = family(RESERVED);
+    let bytes = font_with(records);
+    assert!(database_names(&bytes).contains(&RESERVED.to_string()));
+
+    let (read, path) = load(&bytes, "Alpha", "");
+    assert_refused_past_the_bounds(&read, &path);
+    assert_eq!(board_names(&bytes), ["alpha"], "read as far as the bound");
+}
+
+#[test]
+fn a_reserved_name_past_the_name_bound_refuses_the_file() {
+    let mut names: Vec<String> = (0..pcb_geom::MAX_FAMILY_NAMES)
+        .map(|n| format!("Name{n:02}"))
+        .collect();
+    names.push(RESERVED.to_string());
+    let bytes = font_with(names.iter().map(|name| family(name)).collect());
+    assert!(database_names(&bytes).contains(&RESERVED.to_string()));
+
+    let (read, path) = load(&bytes, "Name00", "");
+    assert_refused_past_the_bounds(&read, &path);
+    let board = board_names(&bytes);
+    assert_eq!(board.len(), pcb_geom::MAX_FAMILY_NAMES);
+    assert!(!board.contains(&RESERVED.to_lowercase()), "{board:?}");
+}
+
+/// The face's only typographic family record is over 256 bytes: the font
+/// database registers it, so the tab may not fall back to the family name.
+#[test]
+fn a_reserved_name_in_a_record_over_256_bytes_refuses_the_file() {
+    let long = "L".repeat(129);
+    let bytes = font_with(vec![windows(16, &long), family("Alpha")]);
+    assert_eq!(database_names(&bytes), [long.clone()]);
+
+    let (read, path) = load(&bytes, "Alpha", &long);
+    assert_refused_past_the_bounds(&read, &path);
+    assert_eq!(board_names(&bytes), ["alpha"], "the long record skipped");
+}
+
+/// 256 family records, 32 names and one record of exactly 256 bytes: the
+/// file loads, with the names the font database gives.
+#[test]
+fn a_file_at_every_bound_still_loads() {
+    let mut names: Vec<String> = (0..pcb_geom::MAX_FAMILY_NAMES - 2)
+        .map(|n| format!("Name{n:02}"))
+        .collect();
+    names.push("B".repeat(128));
+    let fill = pcb_geom::MAX_NAME_RECORDS - names.len();
+    let mut records: Vec<Record> = (0..fill).map(|_| family("Alpha")).collect();
+    records.extend(names.iter().map(|name| family(name)));
+    let bytes = font_with(records);
+    let faces = agreed_faces(&bytes);
+    assert_eq!(faces[0].1.len(), pcb_geom::MAX_FAMILY_NAMES);
+
+    let (read, path) = load(&bytes, "Alpha", "");
+    assert!(read.refused.is_empty(), "{:?}", read.refused);
+    let loaded = read.names.get(&path).map(Vec::len);
+    assert_eq!(loaded, Some(pcb_geom::MAX_FAMILY_NAMES));
+}
+
+#[test]
+fn the_bundled_fonts_name_their_families_as_the_font_database_does() {
+    for bytes in BUNDLED {
+        assert!(!agreed_faces(bytes).is_empty());
+    }
+}
+
+#[test]
+fn a_typographic_family_name_wins_over_the_family_name() {
+    let bytes = font_with(vec![family("Plain"), windows(16, "Typo")]);
+    let typo = vec!["Typo".to_string()];
+    assert_eq!(agreed_faces(&bytes), [(0, typo, "Typo".to_string())]);
+}
+
+/// A Mac Roman name is read only when no name is in US English; it is in
+/// English, so it comes first.
+#[test]
+fn a_mac_roman_name_counts_only_without_a_us_english_one() {
+    let bytes = font_with(vec![windows_in(GERMAN, 1, "Kaffee"), mac(1, b"Caf\x8e")]);
+    let faces = agreed_faces(&bytes);
+    assert_eq!(faces[0].1.len(), 2, "{faces:?}");
+    assert!(faces[0].2.starts_with("Caf"), "{faces:?}");
+
+    let bytes = font_with(vec![family("Alpha"), mac(1, b"Beta")]);
+    let alpha = vec!["Alpha".to_string()];
+    assert_eq!(agreed_faces(&bytes), [(0, alpha, "Alpha".to_string())]);
+}
+
+/// The bytes 0x11 to 0x14 are the key symbols the font database maps them
+/// to, not control characters.
+#[test]
+fn mac_roman_key_symbols_decode_as_the_font_database_maps_them() {
+    let keys = [b'K', 0x11, 0x12, 0x13, 0x14];
+    let bytes = font_with(vec![windows_in(GERMAN, 1, "Keys"), mac(1, &keys)]);
+    let symbols: String = (['K' as u32, 0x2318, 0x21E7, 0x2325, 0x2303].into_iter())
+        .filter_map(char::from_u32)
+        .collect();
+    assert_eq!(agreed_faces(&bytes)[0].2, symbols);
+}
+
+/// No PostScript name, one in an encoding neither side reads, and a first
+/// one that does not decode (a later good one does not count): the font
+/// database loads no face, and the tab finds none.
+#[test]
+fn a_face_without_a_readable_post_script_name_is_not_loaded() {
+    let shift_jis = Record {
+        platform: 3,
+        encoding: 2,
+        language: 0x409,
+        id: 6,
+        text: b"Odd-Regular".to_vec(),
+    };
+    let lone_surrogate = Record {
+        platform: 3,
+        encoding: 1,
+        language: 0x409,
+        id: 6,
+        text: vec![0xD8, 0x00],
+    };
+    let fonts = [
+        font_named(&[family("Unnamed")]),
+        font_named(&[family("Odd"), shift_jis]),
+        font_named(&[family("Bad"), lone_surrogate, windows(6, "Bad-Regular")]),
+    ];
+    for bytes in fonts {
+        assert!(agreed_faces(&bytes).is_empty());
+    }
+}
+
+/// The font database puts first the name the first US English record
+/// gives, not the first name that has a US English record somewhere.
+#[test]
+fn the_first_us_english_record_names_the_face_first() {
+    let bytes = font_with(vec![
+        windows_in(GERMAN, 1, "Foo"),
+        family("Bar"),
+        family("Foo"),
+    ]);
+    assert_eq!(agreed_faces(&bytes)[0].2, "Bar");
+}
+
+#[test]
+fn each_face_of_a_collection_keeps_its_index() {
+    let bytes = collection(&[
+        font_with(vec![family("Alpha")]),
+        font_named(&[family("Unnamed")]),
+        font_with(vec![family("Gamma")]),
+    ]);
+    let indices: Vec<usize> = agreed_faces(&bytes).iter().map(|face| face.0).collect();
+    assert_eq!(indices, [0, 2]);
 }

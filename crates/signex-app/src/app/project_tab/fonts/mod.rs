@@ -10,7 +10,6 @@
 mod board_uses;
 mod collection;
 mod commands;
-mod face_names;
 mod installed;
 mod load;
 mod loading;
@@ -22,6 +21,8 @@ mod view;
 
 #[cfg(test)]
 mod collection_tests;
+#[cfg(test)]
+mod face_names_tests;
 #[cfg(test)]
 mod late_work_tests;
 #[cfg(test)]

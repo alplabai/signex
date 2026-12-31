@@ -5125,6 +5125,7 @@ checksum = "35fb2e5f958ec131621fdd531e9fc186ed768cbe395337403ae56c17a74c68ec"
 name = "pcb-geom"
 version = "26.12.2"
 dependencies = [
+ "encoding_rs",
  "i_overlay",
  "rstar",
  "serde",
@@ -6611,7 +6612,6 @@ dependencies = [
  "chrono",
  "dirs",
  "embed-resource",
- "encoding_rs",
  "fontdb 0.23.0",
  "futures",
  "getrandom 0.4.2",
@@ -6669,7 +6669,6 @@ dependencies = [
  "tokio",
  "toml 0.8.23",
  "tracing",
- "ttf-parser",
  "url",
  "uuid",
  "webbrowser",

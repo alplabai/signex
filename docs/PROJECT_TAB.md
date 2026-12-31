@@ -415,11 +415,14 @@ the bundled Iosevka (DECISIONS 2026-12-01, #3358).
 
 Because a face cannot be unloaded, a file loads only when it passes these
 tests, on the worker, against the names the font database registers for it,
-read by the database's rule but within the bounds board strings read them
-(#4393: at most 256 bytes per record, 256 records and 32 names per face,
-through `pcb_geom::bounded_family_names`): every family name the font
-database registers for it (every name record of every platform and
-language, not one name per face) is neither the bundled
+read by the database's rule (cosmic-text's fontdb 0.24,
+`pcb_geom::font_system_families`) but within the bounds board strings read
+them (#4393: at most 256 bytes per record, 256 records and 32 names per
+face, through `pcb_geom::bounded_family_names`). A file whose family records
+go past a bound is refused, since the database would register names the
+read never saw; board strings read such a file as far as the bound. Every
+family name the font database registers for the file (not one name per
+face) is neither the bundled
 default, nor a family the machine has, nor one another open project
 registered; a face names at least one family the project lists for the
 file (a style-qualified second name is allowed), and from a collection only
