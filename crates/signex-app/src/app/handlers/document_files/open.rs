@@ -307,7 +307,6 @@ fn start_new_project(
             }
             app.document_state.new_project_writes.insert(path.clone());
             let seed = capture_rule_seed(app);
-            let rules_from = seed.copied_profile();
             if app.effect_ports.is_some() {
                 return Ok(create_through_store(app, path, seed, plan));
             }
@@ -320,9 +319,9 @@ fn start_new_project(
                     }
                 }),
                 move |done| {
-                    let (result, profile_writes) = match done {
-                        Ok((written, ended)) => (Ok(written), ended),
-                        Err(why) => (Err(why), None),
+                    let (result, profile_writes, rules_from) = match done {
+                        Ok((written, ended, copied)) => (Ok(written), ended, copied),
+                        Err(why) => (Err(why), None, None),
                     };
                     Message::File(FileMsg::NewProjectWritten {
                         path,
@@ -374,14 +373,15 @@ fn create_through_store(
     };
     let asked_by = app.command_subject();
     let chosen = path.clone();
-    let rules_from = seed.copied_profile();
     let ended = Arc::new(OnceLock::new());
     let ran = Arc::clone(&ended);
+    let rules_from = Arc::new(OnceLock::new());
+    let copied = Arc::clone(&rules_from);
     Creation::new(
         place,
         asked_by,
         move |files| {
-            write_new_project(&chosen, &seed, &plan, Some(files), &ran)
+            write_new_project(&chosen, &seed, &plan, Some(files), &ran, &copied)
                 .map_err(|e| format!("{e:#}"))
         },
         move |result| {
@@ -389,7 +389,7 @@ fn create_through_store(
                 path,
                 result: result.map_err(|failed| failed.why),
                 profile_writes: ended.get().cloned(),
-                rules_from,
+                rules_from: rules_from.get().cloned(),
             })
         },
     )

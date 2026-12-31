@@ -76,6 +76,15 @@ fn create_project(app: &mut Signex, dir: &std::path::Path, name: &str) -> Vec<(u
     ran
 }
 
+/// The `.snxprj` New Project wrote for `name` under `dir`.
+fn written_project(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let file = format!("{name}.snxprj");
+    [dir.join(name).join(&file), dir.join(&file)]
+        .into_iter()
+        .find(|path| path.is_file())
+        .expect("the project file is written")
+}
+
 fn shown(message: &str) -> String {
     message.replace(['\u{2068}', '\u{2069}'], "")
 }
@@ -103,7 +112,7 @@ fn a_failed_write_of_the_copied_profile_says_the_project_lacks_the_change() {
     assert_eq!(
         lack_lines(&scope),
         [format!(
-            "{LACK}: 'Board' copied 'Company' without a change that was not saved: disk full"
+            "{LACK}: \"Board\" copied \"Company\" without a change that was not saved: disk full"
         )]
     );
 }
@@ -128,7 +137,7 @@ fn a_failed_write_of_the_machine_rules_says_a_project_copying_them_lacks_it() {
     assert_eq!(
         lack_lines(&scope),
         [format!(
-            "{LACK}: 'Board' copied 'User Default' without a change that was not saved: disk full"
+            "{LACK}: \"Board\" copied \"User Default\" without a change that was not saved: disk full"
         )]
     );
 }
@@ -164,6 +173,37 @@ fn a_failed_machine_rules_write_a_landed_one_replaced_says_nothing() {
         ran,
         [(first, false), (second, true)],
         "setup: the drain failed the first change and saved the second"
+    );
+    assert_eq!(lack_lines(&scope), Vec::<String>::new());
+}
+
+/// The picked profile's file cannot be read: its queued edit fails and New
+/// Project copies the shipped profile instead, so no line says the project
+/// copied the picked one.
+#[test]
+fn a_fallback_to_the_shipped_profile_says_nothing_of_the_picked_one() {
+    let scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    company_is_the_default(&mut app);
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
+    let file = (std::fs::read_dir(&lib).unwrap())
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.to_string_lossy().contains("Company"))
+        .expect("setup: Company's file");
+    std::fs::write(&file, "not a rule profile").unwrap();
+    let seq = queue_edit(&mut app, "Company");
+
+    let ran = create_project(&mut app, tmp.path(), "Board");
+
+    assert_eq!(ran, [(seq, false)], "setup: the edit failed on the file");
+    let written = written_project(tmp.path(), "Board");
+    let data = signex_types::project::parse_project(&written).unwrap();
+    let source = data.rules.and_then(|rules| rules.profile).map(|r| r.source);
+    assert_eq!(
+        source.as_deref(),
+        Some(signex_erc::project_rules::profile::SOURCE_BUILTIN),
+        "setup: the project starts from the shipped profile"
     );
     assert_eq!(lack_lines(&scope), Vec::<String>::new());
 }

@@ -283,27 +283,30 @@ pub(super) fn write_new_project_files(chosen: &Path, seed: &RuleSeed) -> Result<
 /// stored in the `.snxprj` and applied to the first sheet, and the project
 /// template put on both after it (#1283). A template that cannot be read
 /// refuses the project before anything is made. Returns the `.snxprj`
-/// written and how each queued profile write it ran first ended (#4197).
+/// written, how each queued profile write it ran first ended (#4197), and
+/// the user profile its rules were copied from, if any (#4268).
 pub(crate) fn write_new_project_files_reporting(
     chosen: &Path,
     seed: &RuleSeed,
     plan: &NewProjectPlan,
-) -> Result<(PathBuf, Option<EndedWrites>)> {
+) -> Result<(PathBuf, Option<EndedWrites>, Option<String>)> {
     let ran = OnceLock::new();
-    let written = write_new_project(chosen, seed, plan, None, &ran)?;
-    Ok((written, ran.into_inner()))
+    let copied = OnceLock::new();
+    let written = write_new_project(chosen, seed, plan, None, &ran, &copied)?;
+    Ok((written, ran.into_inner(), copied.into_inner()))
 }
 
 /// [`write_new_project_files_reporting`], through the document store when
 /// `store` is given: its creation takes back what a failure leaves. How the
 /// queued profile writes it ran ended is put in `ran`, which a failure after
-/// them keeps.
+/// them keeps; the user profile the rules were copied from goes in `copied`.
 pub(crate) fn write_new_project(
     chosen: &Path,
     seed: &RuleSeed,
     plan: &NewProjectPlan,
     store: Option<&mut StoreFiles>,
     ran: &OnceLock<EndedWrites>,
+    copied: &OnceLock<String>,
 ) -> Result<PathBuf> {
     let (_, stem) = new_project_parts(chosen)?;
     let template = plan
@@ -314,7 +317,8 @@ pub(crate) fn write_new_project(
         .map_err(anyhow::Error::msg)?;
     let target = resolve_new_project(chosen, plan.layout)?;
     let result = if let Some(files) = store {
-        write_into_store(files, &target, &stem, seed, plan, template.as_ref(), ran)
+        let made = (ran, copied);
+        write_into_store(files, &target, &stem, seed, plan, template.as_ref(), made)
     } else {
         let mut created = Created::default();
         let result = write_into(
@@ -331,7 +335,9 @@ pub(crate) fn write_new_project(
         if result.is_ok() {
             let tier = plan.setup.as_ref().and_then(|setup| setup.fab);
             run_queued_profile_writes(seed, ran);
-            seed_project_rules(&target.project_path, seed, tier);
+            if let Some(name) = seed_project_rules(&target.project_path, seed, tier) {
+                copied.get_or_init(|| name);
+            }
         }
         result
     };
@@ -355,7 +361,7 @@ pub(crate) fn write_new_project_files_with(
     seed: &RuleSeed,
     plan: &NewProjectPlan,
 ) -> Result<PathBuf> {
-    write_new_project_files_reporting(chosen, seed, plan).map(|(written, _)| written)
+    write_new_project_files_reporting(chosen, seed, plan).map(|(written, _, _)| written)
 }
 
 /// What the files of a new project hold, its `.snxprj` last.
@@ -366,6 +372,7 @@ fn new_project_files(
     plan: &NewProjectPlan,
     template: Option<&crate::app::design_reuse::ProjectTemplate>,
     ran: &OnceLock<EndedWrites>,
+    copied: &OnceLock<String>,
 ) -> Result<Vec<(PathBuf, Vec<u8>)>> {
     let setup = plan.setup.as_ref();
     let sheet_name = format!("{stem}.snxsch");
@@ -395,6 +402,9 @@ fn new_project_files(
     }
     run_queued_profile_writes(seed, ran);
     let rules = rules_from_seed(seed, setup.and_then(|setup| setup.fab));
+    if let Some(name) = copied_user_profile(&rules) {
+        copied.get_or_init(|| name);
+    }
     put_seed(&mut data, seed, rules);
     let sheet = signex_types::format::SnxSchematic::new(sheet)
         .write_string()
@@ -426,16 +436,18 @@ pub(crate) struct RuleSeed {
     pub dimension: Option<signex_types::pcb_dimension_style::DimensionDefaults>,
 }
 
-impl RuleSeed {
-    /// The profile the new project copies its rules from, when it copies a
-    /// library profile or the machine's rules (#4268).
-    pub(crate) fn copied_profile(&self) -> Option<String> {
-        crate::rule_profiles::profile_copied_for_new_project(
-            self.dir.is_some(),
-            self.selected.as_deref(),
-        )
-    }
+/// The user profile (a library profile or the machine's rules, `User
+/// Default`) `rules` were copied from; `None` for the shipped profile, also
+/// when a picked one could not be read (#4268).
+fn copied_user_profile(rules: &signex_types::project::ProjectRules) -> Option<String> {
+    let profile = rules.profile.as_ref()?;
+    let user = profile.source == signex_erc::project_rules::profile::SOURCE_USER;
+    user.then(|| profile.name.clone())
 }
+
+/// The `.snxprj` writers' records: how the queued profile writes ended, and
+/// the user profile the rules were copied from.
+type Made<'a> = (&'a OnceLock<EndedWrites>, &'a OnceLock<String>);
 
 /// Run the profile writes still queued when New Project was chosen, before
 /// the library is read, so an edit made a moment ago is in the profile the
@@ -472,18 +484,21 @@ fn seed_project_rules(
     project_path: &Path,
     seed: &RuleSeed,
     tier: Option<signex_types::project::FabTemplate>,
-) {
+) -> Option<String> {
     let rules = rules_from_seed(seed, tier);
+    let copied = copied_user_profile(&rules);
     let stored = signex_types::project::parse_project(project_path).and_then(|mut data| {
         put_seed(&mut data, seed, rules);
         signex_types::project::write_project(project_path, &data)
     });
+    let copied = copied.filter(|_| stored.is_ok());
     if let Err(e) = stored {
         crate::diagnostics::log_warning(format!(
             "[new project] the default rule profile was not stored in {}: {e}",
             project_path.display()
         ));
     }
+    copied
 }
 
 /// Put `rules` and the choices `seed` carries on a new project.
@@ -582,9 +597,9 @@ fn write_into_store(
     seed: &RuleSeed,
     plan: &NewProjectPlan,
     template: Option<&crate::app::design_reuse::ProjectTemplate>,
-    ran: &OnceLock<EndedWrites>,
+    (ran, copied): Made<'_>,
 ) -> Result<()> {
-    for (path, bytes) in new_project_files(target, stem, seed, plan, template, ran)? {
+    for (path, bytes) in new_project_files(target, stem, seed, plan, template, ran, copied)? {
         files
             .create_with_folders(&path, &bytes)
             .map_err(|why| anyhow::anyhow!("write {}: {why}", path.display()))?;
