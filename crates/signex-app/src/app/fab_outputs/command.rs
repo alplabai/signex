@@ -164,6 +164,9 @@ struct CommandFiles {
     state: FabOutputsState,
     copy: PcbBoard,
     folder: PathBuf,
+    /// The folder the files must stay in (#2470), taken with the request:
+    /// once its closed sheets are read, the app no longer knows who asked.
+    confine: Option<PathBuf>,
 }
 
 impl CommandFiles {
@@ -188,10 +191,9 @@ impl CommandFiles {
             state,
             copy,
             folder,
+            confine,
         } = self;
         let job = app.generate_job(&state, run.kinds, (copy, marks));
-        // An agent's files stay in its project's folder (#2470).
-        let confine = app.agent_write_root(&run.board);
         let into = GenerateInto {
             listing: app.admit_command_folder_listing(&run.waiting, &folder, confine.as_deref()),
             target: app.admit_command_folder(&run.waiting, folder, confine.as_deref()),
