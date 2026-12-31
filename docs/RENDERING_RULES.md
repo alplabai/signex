@@ -736,8 +736,9 @@ mesh, `signex_gfx::scene3d::Scene3d`):
   eyes say. Openings come from the data: a pad's listed mask layers, or its
   type's default as the fabrication images read it (a pad stores no
   expansion of its own), a via on each side marked open (a via with no
-  mask settings is covered on both, #4469; with its manual
-  expansion, from the hole edge when set), a track with a manual mask
+  mask settings is covered on both, #4469; sized as the mask image cuts
+  it, `pcb_geom::via_mask_opening`: its own expansion, else the board's
+  mask rule, from the hole edge when set), a track with a manual mask
   expansion, and shapes and zones drawn on the mask layer. Mask over copper
   or a tented via is a lighter tint of the mask colour; a tent spans the
   drill.

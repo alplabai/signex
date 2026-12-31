@@ -603,13 +603,21 @@ fn vias(
             .collect::<Result<Vec<_>, GeomError>>();
         // A side marked open flashes its mask opening (#4469); one that
         // cannot be built skips the via whole, as for a pad.
-        let openings = super::via_mask::via_mask_openings(board, via);
-        let at = frame.of_mm(via.position, "via.position");
-        let (Ok(flashes), Ok(openings), Ok(at)) = (flashes, openings, at) else {
+        let openings = super::via_mask::via_mask_openings(board, via).and_then(|openings| {
+            if openings.is_empty() {
+                return Ok(Vec::new());
+            }
+            let at = frame.of_mm(via.position, "via.position")?;
+            Ok(openings
+                .into_iter()
+                .map(|(face, d)| (face, d, at))
+                .collect())
+        });
+        let (Ok(flashes), Ok(openings)) = (flashes, openings) else {
             tally.skipped += 1;
             continue;
         };
-        for (face, diameter) in openings {
+        for (face, diameter, at) in openings {
             push(
                 images,
                 FabLayer::Mask(face),

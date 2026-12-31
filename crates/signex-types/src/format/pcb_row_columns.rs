@@ -9,9 +9,11 @@
 //! `square` or `flat`, absent for Round. A track's `tented_top` /
 //! `tented_bottom` (#2581, `snxpcb/1.17`) are `true` or empty, empty open.
 //! A via's are the other way round (#4469): a via is covered unless a side
-//! is marked open, so `false` opens that side and an empty cell or `true`
-//! (what files before #4469 wrote) covers it. A build before #4469 keeps a
-//! `false` cell as a foreign one and reads that side open, as it should.
+//! is marked open, so `false` opens that side and an empty cell covers it.
+//! A `true` cell (what files before #4469 wrote) covers it too and is kept
+//! as a foreign cell, so the file re-saves byte for byte. A build before
+//! #4469 keeps a `false` cell as a foreign one and reads that side open, as
+//! it should.
 //! The pad cells and the track and via `locked` cell (#2407) are in
 //! `pcb_cells`.
 //!
@@ -168,8 +170,9 @@ pub(in crate::format) fn take_via_cells(
     })
 }
 
-/// A via side's tenting cell (#4469): `false` for an open side, none for a
-/// covered one, the default.
+/// A via side's tenting cell (#4469): `false` for an open side, written over
+/// any cell the row kept; none for a covered one, the default, which leaves
+/// a kept `true` cell as it was read.
 fn set_via_open(columns: &mut UnknownColumns, column: &str, side: ViaMaskSide) {
     if side.is_open() {
         columns.set(column, OPEN_VIA_CELL.to_string());
@@ -177,16 +180,17 @@ fn set_via_open(columns: &mut UnknownColumns, column: &str, side: ViaMaskSide) {
 }
 
 /// Whether a via side's tenting cell marks it open (#4469): `false` does;
-/// an empty cell and `true` cover it, as does an absent one. Any other
-/// value is not ours to read: it stays a foreign cell and the side reads
-/// as covered.
+/// an empty cell covers it, as does an absent one. Any other value, `true`
+/// among them, stays a foreign cell and the side reads as covered: a file
+/// from before #4469 keeps its `true` cell, so it re-saves byte for byte
+/// and a build before #4469 still reads that side covered.
 fn take_via_open(columns: &mut UnknownColumns, column: &str) -> bool {
     match columns.get(column) {
         Some(OPEN_VIA_CELL) => {
             columns.take(column);
             true
         }
-        Some(TRUE_CELL | "") => {
+        Some("") => {
             columns.take(column);
             false
         }
@@ -351,7 +355,7 @@ mod tests {
     /// cell and its `true` both read as covered; `false` reads as open.
     #[test]
     fn a_via_side_reads_covered_unless_its_cell_marks_it_open() {
-        for (cell, open) in [("", false), (TRUE_CELL, false), (OPEN_VIA_CELL, true)] {
+        for (cell, open) in [("", false), (OPEN_VIA_CELL, true)] {
             let mut cells = UnknownColumns::default();
             cells.set(TENTED_TOP_COLUMN, cell.to_string());
             let read = take_via_cells(&mut cells, "vias", 0).unwrap();
@@ -359,6 +363,23 @@ mod tests {
             assert!(read.bottom.tented, "no cell covers the bottom");
             assert!(cells.is_empty(), "cell {cell:?} was taken");
         }
+    }
+
+    /// #4469: an old file's `true` cell reads as covered and stays a
+    /// foreign cell, written back as read while the side stays covered;
+    /// opening the side writes `false` over it.
+    #[test]
+    fn an_old_true_via_cell_is_kept_until_the_side_is_opened() {
+        let mut cells = UnknownColumns::default();
+        cells.set(TENTED_TOP_COLUMN, TRUE_CELL.to_string());
+        let mut read = take_via_cells(&mut cells, "vias", 0).unwrap();
+        assert!(read.top.tented, "true covers the side");
+        assert_eq!(cells.get(TENTED_TOP_COLUMN), Some(TRUE_CELL), "kept");
+        let written = with_via_cells(cells.clone(), &read).expect("finite");
+        assert_eq!(written.get(TENTED_TOP_COLUMN), Some(TRUE_CELL));
+        read.top.tented = false;
+        let written = with_via_cells(cells, &read).expect("finite");
+        assert_eq!(written.get(TENTED_TOP_COLUMN), Some(OPEN_VIA_CELL));
     }
 
     /// The track cells keep their own meaning (#2581): `false` is not a

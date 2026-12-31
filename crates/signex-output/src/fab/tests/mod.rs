@@ -33,6 +33,7 @@ mod uncomputed_copper_count;
 mod unknown_layers;
 mod via_mask_openings;
 mod via_protection;
+mod via_protection_covered;
 mod via_protection_spec;
 
 use std::path::PathBuf;

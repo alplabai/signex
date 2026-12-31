@@ -244,6 +244,28 @@ fn a_mask_sliver_is_widened_by_shrinking_a_via_opening() {
     );
 }
 
+/// The same two open vias under a 0.05 mm board mask rule (#4469): each
+/// opening is 0.7 mm, as the mask image cuts it, so 0.2 mm of mask is
+/// left and the shrink starts from the rule's 0.05, not from 0.
+#[test]
+fn a_mask_sliver_fix_shrinks_from_the_rules_opening() {
+    let mut before =
+        board(json!({"vias": [open_via(21, (0.0, 0.0), 1), open_via(22, (0.9, 0.0), 2)]}));
+    before.options.mask_expansion.solder =
+        signex_types::pcb_pad_mask::MaskValue::Length { mm: 0.05 };
+    let rules = rules(&before, vec![Limit::MinMaskSliver(400_000)]);
+    let found = signex_drc::run(&before, &rules).violations;
+    let sliver = found.iter().find(|v| v.kind == ViolationKind::MaskSliver);
+    assert_eq!(sliver.map(|v| v.measured_nm), Some(200_000), "{found:?}");
+    let run = fix_every(&before, &rules, FixRule::MaskSliver);
+    assert_clean_fix(&before, &rules, &run);
+    let shrunk = run.board.vias[0].attributes;
+    for side in [shrunk.top, shrunk.bottom] {
+        let mm = side.expansion.manual_mm().expect("a manual expansion");
+        assert!((mm - (0.05 - 0.201)).abs() < 1e-9, "{mm}");
+    }
+}
+
 /// The same two vias with no mask settings are covered (#4469): no
 /// opening, no sliver to fix.
 #[test]

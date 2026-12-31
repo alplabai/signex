@@ -153,8 +153,11 @@ fn a_via_side_marked_open_round_trips_and_an_empty_cell_is_covered() {
 }
 
 /// #4469: in a file before the decision, an empty via cell meant open and
-/// `true` covered. Both now read as covered; such a board re-saves as one
-/// whose vias set nothing.
+/// `true` covered. Both now read as covered. The empty cell is taken, so
+/// the board re-saves as one whose vias set nothing; the `true` cell is
+/// kept as a foreign cell, so the file re-saves byte for byte and a build
+/// before #4469 still reads that side covered. Opening the side writes
+/// `false` over it.
 #[test]
 fn an_old_files_empty_or_true_via_cell_reads_as_covered() {
     let new = SnxPcb::new(board_with_an_open_via())
@@ -163,15 +166,29 @@ fn an_old_files_empty_or_true_via_cell_reads_as_covered() {
     let mut plain = board_with_an_open_via();
     plain.vias[0].attributes = ViaAttributes::default();
     let plain = SnxPcb::new(plain).write_string().unwrap();
-    for old_cell in ["\"\"", "true"] {
-        let old = new.replacen("false", old_cell, 1);
-        let parsed = SnxPcb::parse(&old).unwrap();
-        for v in &parsed.board.vias {
-            assert_eq!(v.attributes, ViaAttributes::default(), "{old_cell}");
-            assert!(v.unknown_columns.is_empty(), "{old_cell}");
-        }
-        assert_eq!(parsed.write_string().unwrap(), plain, "{old_cell}");
+
+    let old = new.replacen("false", "\"\"", 1);
+    let parsed = SnxPcb::parse(&old).unwrap();
+    for v in &parsed.board.vias {
+        assert_eq!(v.attributes, ViaAttributes::default());
+        assert!(v.unknown_columns.is_empty());
     }
+    assert_eq!(parsed.write_string().unwrap(), plain);
+
+    let old = new.replacen("false", "true", 1);
+    let mut parsed = SnxPcb::parse(&old).unwrap();
+    for v in &parsed.board.vias {
+        assert_eq!(v.attributes, ViaAttributes::default());
+    }
+    let kept = &parsed.board.vias[0].unknown_columns;
+    assert_eq!(kept.get("tented_top"), Some("true"), "kept as read");
+    assert_eq!(
+        parsed.write_string().unwrap(),
+        old,
+        "byte-identical re-save"
+    );
+    parsed.board.vias[0].attributes.top.tented = false;
+    assert_eq!(parsed.write_string().unwrap(), new, "opened: false over it");
 }
 
 fn token_of(text: &str) -> &str {

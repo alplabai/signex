@@ -128,6 +128,37 @@ fn a_rule_expansion_takes_the_boards_mask_rule_as_pads_do() {
 }
 
 #[test]
+fn an_opening_takes_the_vias_size_on_that_face() {
+    let mut board = open_on(true, true);
+    board.vias[0].layer_sizes = Some(signex_types::pcb::LayerSizes::TopMiddleBottom {
+        top: 0.8,
+        middle: 0.6,
+        bottom: 0.7,
+    });
+    let set = generated(&board);
+    assert_eq!(opening_sizes(&set, TOP), ["0.8"], "the top's own size");
+    assert_eq!(
+        opening_sizes(&set, BOTTOM),
+        ["0.7"],
+        "the bottom's own size"
+    );
+}
+
+#[test]
+fn a_removed_ring_opens_round_the_bare_barrel() {
+    let mut board = open_on(true, true);
+    board.vias[0].removed_rings = vec!["TopCopper".into()];
+    board.vias[0].attributes.top.expansion = MaskExpansion::Manual { mm: 0.05 };
+    let set = generated(&board);
+    assert_eq!(opening_sizes(&set, TOP), ["0.4"], "0.3 drill + 2 x 0.05");
+    assert_eq!(
+        opening_sizes(&set, BOTTOM),
+        ["0.6"],
+        "the bottom ring stays"
+    );
+}
+
+#[test]
 fn a_blind_via_opens_only_the_outer_side_it_reaches() {
     let mut board = open_on(true, true);
     board.layers.push(LayerDef {

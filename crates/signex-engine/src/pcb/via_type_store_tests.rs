@@ -10,12 +10,7 @@ use crate::pcb::primitive_edit::{ViaEdit, via_edit_command};
 use crate::pcb::tests::board;
 use crate::pcb::via_types::{apply_type_commands, type_of, via_types};
 
-/// A through via open on both sides (IPC-4761 open): one with no mask
-/// settings is covered (#4469).
 fn through(n: u128, size: (f64, f64)) -> Via {
-    let mut attributes = signex_types::pcb::ViaAttributes::default();
-    attributes.top.tented = false;
-    attributes.bottom.tented = false;
     Via {
         uuid: Uuid::from_u128(n),
         position: Point::new(n as f64, 0.0),
@@ -27,7 +22,7 @@ fn through(n: u128, size: (f64, f64)) -> Via {
         locked: false,
         layer_sizes: None,
         removed_rings: Vec::new(),
-        attributes,
+        attributes: Default::default(),
         unknown_columns: Default::default(),
     }
 }
@@ -128,10 +123,73 @@ fn a_stored_types_protection_follows_to_its_unlocked_vias() {
     let stored = &b.stackup.as_ref().unwrap().via_types[0];
     assert_eq!(stored.protection.class(), Ipc4761::VII);
     assert_eq!(ViaProtection::of_via(&b.vias[0]).class(), Ipc4761::VII);
-    assert_eq!(ViaProtection::of_via(&b.vias[1]).class(), Ipc4761::Open);
+    // The locked via keeps its own: no settings, covered both sides (#4469).
+    assert_eq!(ViaProtection::of_via(&b.vias[1]).class(), Ipc4761::IB);
     let types = via_types(&b);
     assert_eq!(type_of(&types, &b.vias[0]), Some(0));
     assert_ne!(type_of(&types, &b.vias[1]), Some(0), "the locked via");
+}
+
+/// A type as a board stored it before #4469: no `protection` table.
+fn old_stored_type() -> StackViaType {
+    serde_json::from_value(serde_json::json!({
+        "kind": "through", "from": "TopCopper", "to": "BottomCopper",
+        "diameter_mm": 0.6, "drill_mm": 0.3
+    }))
+    .expect("an old stored type")
+}
+
+fn with_types(mut b: PcbBoard, types: Vec<StackViaType>) -> PcbBoard {
+    b.stackup = Some(LayerStack {
+        via_types: types,
+        ..LayerStack::derived(&b.layers, b.thickness)
+    });
+    b
+}
+
+/// #4469: a type stored with no tenting is covered, as the vias with no
+/// settings it was made from: they stay of that type, picking it writes no
+/// open side, and an edit of its protection still reaches them.
+#[test]
+fn vias_with_no_settings_stay_of_an_old_stored_type() {
+    let old = old_stored_type();
+    assert_eq!(old.protection, ViaProtection::COVERED);
+    let b = two_layer(vec![through(1, (0.6, 0.3)), through(2, (0.8, 0.4))]);
+    let mut b = with_types(b, vec![old]);
+    let types = via_types(&b);
+    assert_eq!(types.len(), 1, "no type derived beside it: {types:?}");
+    assert_eq!(type_of(&types, &b.vias[0]), Some(0));
+    assert_eq!(type_of(&types, &b.vias[1]), Some(0), "an own size only");
+    let items = [ItemRef::Via(Uuid::from_u128(2))];
+    run(&mut b, apply_type_commands(&b, &items, &types[0]).unwrap());
+    let picked = b.vias[1].attributes;
+    assert!(picked.top.tented && picked.bottom.tented, "no side opened");
+    assert_eq!(b.vias[1].attributes, b.vias[0].attributes);
+    let filled = Ipc4761::VIB.preset().unwrap();
+    let commands = type_protection_commands(&b, types[0].key(), filled).unwrap();
+    assert_eq!(commands.len(), 2, "the stack's list and the vias");
+    run(&mut b, commands);
+    for via in &b.vias {
+        assert_eq!(ViaProtection::of_via(via).class(), Ipc4761::VIB);
+    }
+    assert_eq!(type_of(&via_types(&b), &b.vias[0]), Some(0));
+}
+
+/// A via marked open is not of an old stored type: it reads as a type
+/// derived from it, after the stored one.
+#[test]
+fn an_open_via_is_not_of_an_old_stored_type() {
+    let mut open = through(2, (0.6, 0.3));
+    open.attributes.top.tented = false;
+    open.attributes.bottom.tented = false;
+    let b = two_layer(vec![through(1, (0.6, 0.3)), open]);
+    let b = with_types(b, vec![old_stored_type()]);
+    let types = via_types(&b);
+    assert_eq!(types.len(), 2, "{types:?}");
+    assert_eq!(type_of(&types, &b.vias[0]), Some(0));
+    assert_eq!(type_of(&types, &b.vias[1]), Some(1));
+    assert_eq!(types[1].stored, None);
+    assert_eq!(types[1].protection.class(), Ipc4761::Open);
 }
 
 #[test]

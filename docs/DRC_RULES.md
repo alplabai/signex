@@ -145,7 +145,9 @@ measured by its area too, the one the Gerber fills (`pcb_geom::solid_area`,
 #4326): a silkscreen block over a pad is silkscreen on the pad though its
 outline is clear. A mask opening is a pad's copper grown by its resolved
 expansion (#3228), a via on a side marked open (a via is covered unless
-one is, #4469) grown by its manual expansion, a track with a manual mask
+one is, #4469) as the mask image cuts it (`pcb_geom::via_mask_opening`:
+its size on that face grown by its own expansion, else the board's mask
+rule), a track with a manual mask
 expansion, or a filled drawing on a solder mask layer, over its area
 (#4326). A pad is measured on each
 side at its size on that side's copper (#4308), as the mask image and the 3D

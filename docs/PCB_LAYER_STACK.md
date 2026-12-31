@@ -246,6 +246,14 @@ and Bottom are each one undo step; a fill other than a plug puts the plug
 side back to the top. As a via's type includes its protection, a via edited
 here reads as a type of its own until a stored type matches it.
 
+A via with no mask settings is covered on both sides (#4469), and a stored
+type reads the same way: a `[[stackup.via_types]]` entry with no
+`protection` table, or a table with no `tented_top` or `tented_bottom` key,
+is covered on that side. So a type stored before #4469 still matches the
+vias with no settings it was made from, and picking it opens no side. A
+type covered on both sides with no fill, plug or cap writes no table; any
+other type writes both tenting keys, `false` for an open side.
+
 The fabrication outputs carry a via's protection when it is a numbered
 IPC-4761 type: see [FABRICATION_OUTPUTS.md](FABRICATION_OUTPUTS.md), "Via
 protection".

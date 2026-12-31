@@ -3,6 +3,7 @@
 
 use pcb_geom::PointNm;
 use signex_types::pcb::LayerStack;
+use signex_types::pcb_pad_mask::MaskValue;
 use signex_types::pcb_stack::{StackLayer, StackLayerKind};
 
 use super::*;
@@ -151,6 +152,33 @@ fn a_removed_via_ring_opens_the_mask_only_round_the_hole() {
     let scene = layers_of(&board);
     assert_eq!(seen(&scene, VIA_RING, Face::Top), colors().mask);
     assert_ne!(seen(&scene, VIA_RING, Face::Bottom), colors().mask);
+}
+
+/// #4469: an open via side opens as the mask image cuts it, grown by the
+/// board's mask rule as well as by its own expansion; a rule that shrinks
+/// it to nothing leaves the side covered.
+#[test]
+fn a_via_opening_reads_the_boards_mask_rule() {
+    // 0.35 mm from the centre: past the 0.3 mm ring, inside a 0.1 mm rule.
+    const PAST_RING: [f32; 2] = [40.35, -20.0];
+    let mut board = board();
+    assert_eq!(
+        seen(&layers_of(&board), PAST_RING, Face::Top),
+        colors().mask
+    );
+    board.options.mask_expansion.solder = MaskValue::Length { mm: 0.1 };
+    let scene = layers_of(&board);
+    assert_ne!(seen(&scene, PAST_RING, Face::Top), colors().mask);
+    assert_ne!(seen(&scene, PAST_RING, Face::Bottom), colors().mask);
+    board.options.mask_expansion.solder = MaskValue::Percent { pct: -100.0 };
+    let scene = layers_of(&board);
+    let raised = mask_over_copper(colors().mask);
+    assert_eq!(seen(&scene, VIA_RING, Face::Top), raised, "covered");
+    assert_eq!(
+        seen(&scene, VIA_CENTRE, Face::Top),
+        raised,
+        "over the drill"
+    );
 }
 
 /// #2581: a track with a manual mask expansion bares its copper in the

@@ -21,13 +21,82 @@ pub struct StackViaType {
     pub to: String,
     pub diameter_mm: f64,
     pub drill_mm: f64,
-    /// Fill, plug side, cap and tenting its vias take.
-    #[serde(default, skip_serializing_if = "is_open")]
+    /// Fill, plug side, cap and tenting its vias take. Read as a via's
+    /// cells are (#4469): a missing table or tenting key is covered, so a
+    /// type stored before matches the vias with no settings it was made
+    /// from. No table is written for [`ViaProtection::COVERED`].
+    #[serde(
+        default = "covered",
+        skip_serializing_if = "is_covered",
+        with = "stored_protection"
+    )]
     pub protection: ViaProtection,
 }
 
-fn is_open(protection: &ViaProtection) -> bool {
-    *protection == ViaProtection::default()
+fn covered() -> ViaProtection {
+    ViaProtection::COVERED
+}
+
+fn is_covered(protection: &ViaProtection) -> bool {
+    *protection == ViaProtection::COVERED
+}
+
+/// The `protection` table of a stored type. Fill, plug side and cap are
+/// written only when set; both tenting keys are written whenever the table
+/// is, so a build before #4469, which reads a missing key as open, reads
+/// the sides as this build does.
+mod stored_protection {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use crate::pcb_via_protection::{PlugSide, ViaFill, ViaProtection};
+
+    #[derive(Serialize, Deserialize)]
+    struct Stored {
+        #[serde(default, skip_serializing_if = "is_no_fill")]
+        fill: ViaFill,
+        #[serde(default, skip_serializing_if = "is_top")]
+        plug_from: PlugSide,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        capped: bool,
+        #[serde(default = "yes")]
+        tented_top: bool,
+        #[serde(default = "yes")]
+        tented_bottom: bool,
+    }
+
+    fn yes() -> bool {
+        true
+    }
+
+    fn is_no_fill(fill: &ViaFill) -> bool {
+        *fill == ViaFill::None
+    }
+
+    fn is_top(side: &PlugSide) -> bool {
+        *side == PlugSide::Top
+    }
+
+    pub(super) fn serialize<S: Serializer>(p: &ViaProtection, s: S) -> Result<S::Ok, S::Error> {
+        Stored {
+            fill: p.fill,
+            plug_from: p.plug_from,
+            capped: p.capped,
+            tented_top: p.tented_top,
+            tented_bottom: p.tented_bottom,
+        }
+        .serialize(s)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<ViaProtection, D::Error> {
+        let t = Stored::deserialize(d)?;
+        Ok(ViaProtection {
+            fill: t.fill,
+            plug_from: t.plug_from,
+            capped: t.capped,
+            tented_top: t.tented_top,
+            tented_bottom: t.tented_bottom,
+        })
+    }
 }
 
 impl StackViaType {
@@ -89,6 +158,46 @@ mod tests {
             };
             assert!(!t.numbers_valid(), "{diameter_mm} / {drill_mm}");
         }
+    }
+
+    const OLD_TYPE: &str = "kind = \"through\"\nfrom = \"TopCopper\"\nto = \"BottomCopper\"\n\
+                            diameter_mm = 0.6\ndrill_mm = 0.3\n";
+
+    /// #4469: a type stored with no `protection` table, or with one that
+    /// names no tenting, is covered on both sides, as a via with no cells.
+    #[test]
+    fn a_stored_type_without_tenting_reads_as_covered() {
+        let old: StackViaType = toml::from_str(OLD_TYPE).expect("an old type");
+        assert_eq!(old.protection, ViaProtection::COVERED);
+        assert_eq!(
+            toml::to_string(&old).expect("written"),
+            OLD_TYPE,
+            "no table"
+        );
+        let filled = format!("{OLD_TYPE}\n[protection]\nfill = \"resin\"\n");
+        let filled: StackViaType = toml::from_str(&filled).expect("a filled type");
+        assert!(filled.protection.tented_top && filled.protection.tented_bottom);
+        assert_eq!(filled.protection.fill, ViaFill::Resin);
+    }
+
+    /// An open side writes `false`; once the table is written both keys
+    /// are, so an older build reads the sides as this one does.
+    #[test]
+    fn a_stored_types_tenting_is_written_whenever_its_table_is() {
+        let mut t = through();
+        t.protection = ViaProtection {
+            tented_bottom: false,
+            ..ViaProtection::COVERED
+        };
+        let text = toml::to_string(&t).expect("written");
+        assert!(text.contains("tented_top = true"), "{text}");
+        assert!(text.contains("tented_bottom = false"), "{text}");
+        let back: StackViaType = toml::from_str(&text).expect("read back");
+        assert_eq!(back, t);
+        t.protection = ViaProtection::default();
+        let open: StackViaType =
+            toml::from_str(&toml::to_string(&t).expect("written")).expect("read back");
+        assert_eq!(open.protection, ViaProtection::default(), "open stays open");
     }
 
     #[test]
