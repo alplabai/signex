@@ -461,6 +461,10 @@ mod pcb_room_unknown_key;
 #[path = "regression/rename_preserves_references.rs"]
 mod rename_preserves_references;
 
+// `.standard_sch` and `.standard_pro` through open, recovery and save.
+#[path = "regression/standard_extensions.rs"]
+mod standard_extensions;
+
 #[path = "regression/save_as_pending_open.rs"]
 mod save_as_pending_open;
 

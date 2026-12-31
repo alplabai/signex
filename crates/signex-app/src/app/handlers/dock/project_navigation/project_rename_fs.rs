@@ -285,11 +285,13 @@ mod in_folder {
 mod copied_file_tests {
     use super::*;
 
-    /// A sheet named `.standard_sch` opens, and its copy stays behind today.
     #[test]
     fn the_closed_files_whose_copies_move_are_those_autosave_copies() {
         let copied = [
             "a.snxsch",
+            "a.standard_sch",
+            "A.STANDARD_SCH",
+            "a.standard_pro",
             "A.SNXPCB",
             "a.standard_pcb",
             "a.snxsym",
@@ -300,13 +302,7 @@ mod copied_file_tests {
             assert!(is_autosaved_document(Path::new(name)), "{name}");
         }
         let others = [
-            "a.snxblk",
-            "a.snxout",
-            "a.snxnbk",
-            "a.snxlib",
-            "a.standard_sch",
-            "a.txt",
-            "snxsch",
+            "a.snxblk", "a.snxout", "a.snxnbk", "a.snxlib", "a.txt", "snxsch",
         ];
         for name in others {
             assert!(!is_autosaved_document(Path::new(name)), "{name}");

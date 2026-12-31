@@ -19,7 +19,12 @@ fn row_key(app: &Signex, path: &[&str]) -> TreeKey {
 /// A project of `top.snxsch` placing `child.snxsch` twice, as "U_power" and
 /// "U_aux", both on disk and walked.
 fn hierarchy(dir: &std::path::Path) -> Signex {
-    let mut top = sheet_with_net("R_TOP", "N", &["child.snxsch", "child.snxsch"]);
+    hierarchy_placing(dir, "child.snxsch")
+}
+
+/// [`hierarchy`] with the child's file named `child`.
+fn hierarchy_placing(dir: &std::path::Path, child: &str) -> Signex {
+    let mut top = sheet_with_net("R_TOP", "N", &[child, child]);
     for (symbol, name) in top.child_sheets.iter_mut().zip(["U_power", "U_aux"]) {
         symbol.name = name.to_string();
         symbol.uuid = uuid::Uuid::now_v7();
@@ -28,10 +33,26 @@ fn hierarchy(dir: &std::path::Path) -> Signex {
         .write_string()
         .expect("encode");
     std::fs::write(dir.join("top.snxsch"), text).expect("write top");
-    write_sheet(dir, "child.snxsch", &[]);
-    let mut app = app_workspace(&dir.to_string_lossy(), &["top.snxsch", "child.snxsch"]);
+    write_sheet(dir, child, &[]);
+    let mut app = app_workspace(&dir.to_string_lossy(), &["top.snxsch", child]);
     settle(&mut app, false);
     app
+}
+
+/// A `.standard_sch` sheet is one the symbols place, as a `.snxsch` one is.
+#[test]
+fn the_dialog_names_the_symbols_that_place_a_standard_sch_sheet() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let mut app = hierarchy_placing(tmp.path(), "child.standard_sch");
+
+    let _ = open(&mut app, &["top.snxsch", "child.standard_sch"]);
+
+    let dialog = app.ui_state.rename_dialog.as_ref().expect("dialog opens");
+    let placing = &dialog.placing_symbols;
+    let mut names: Vec<&str> = placing.iter().map(|s| s.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["U_aux", "U_power"]);
+    assert!(dialog.placing_known);
 }
 
 fn open(app: &mut Signex, path: &[&str]) -> iced::Task<Message> {

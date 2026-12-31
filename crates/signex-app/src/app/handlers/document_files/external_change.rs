@@ -611,6 +611,7 @@ mod reload_kind_tests {
     fn a_reload_reads_a_file_by_its_extension_in_any_letter_case() {
         for (name, kind) in [
             ("a.snxsch", RestoreKind::Schematic),
+            ("a.standard_sch", RestoreKind::Schematic),
             ("A.SNXPCB", RestoreKind::Pcb),
             ("a.standard_pcb", RestoreKind::Pcb),
             ("a.snxsym", RestoreKind::Symbol),
@@ -624,8 +625,8 @@ mod reload_kind_tests {
     #[test]
     fn a_reload_reads_a_file_with_no_reader_of_its_own_as_a_sheet() {
         for name in [
-            "a.standard_sch",
             "a.snxprj",
+            "a.standard_pro",
             "a.snxout",
             "a.snxnbk",
             "a.txt",

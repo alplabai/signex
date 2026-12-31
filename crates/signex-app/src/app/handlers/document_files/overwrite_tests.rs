@@ -47,7 +47,6 @@ const LOUD_SHEET: Case = Case {
     open: |s| sheet(s, "OW_SHEET_2.SNXSCH"),
     ..SHEET
 };
-/// Claimed by no kind, and saved as the sheet it was opened as.
 const STANDARD_SHEET: Case = Case {
     open: |s| sheet(s, "ow_sheet_3.standard_sch"),
     ..SHEET
@@ -314,6 +313,7 @@ fn overwrite_of_a_file_nothing_holds_is_refused_by_its_extension() {
         ("gone.standard_pcb", "no open PCB at"),
         ("gone.snxprj", "no loaded project at"),
         ("GONE_2.SNXPRJ", "no loaded project at"),
+        ("gone.standard_pro", "no loaded project at"),
         ("gone.snxblk", sheet),
         ("gone.snxsym", sheet),
         ("gone.snxfpt", sheet),

@@ -56,12 +56,17 @@ pub(crate) struct Fixture {
 /// `root.snxsch` (references `child.snxsch`) + `child.snxsch`, both listed in
 /// a loaded project at tree index 0.
 pub(crate) fn fixture() -> Fixture {
+    fixture_with_child("child.snxsch")
+}
+
+/// [`fixture`] with the child's file named `child_name`.
+fn fixture_with_child(child_name: &str) -> Fixture {
     let tmp = TempDir::new().expect("tempdir");
     let dir = tmp.path().to_path_buf();
     let root = dir.join("root.snxsch");
-    let child = dir.join("child.snxsch");
+    let child = dir.join(child_name);
     let prj = dir.join("proj.snxprj");
-    write_sheet(&root, sheet(&["child.snxsch"]));
+    write_sheet(&root, sheet(&[child_name]));
     write_sheet(&child, sheet(&[]));
 
     let entry = |f: &str| SheetEntry {
@@ -84,7 +89,7 @@ pub(crate) fn fixture() -> Fixture {
             dir: dir.to_string_lossy().into_owned(),
             schematic_root: Some("root.snxsch".to_string()),
             pcb_file: None,
-            sheets: vec![entry("root.snxsch"), entry("child.snxsch")],
+            sheets: vec![entry("root.snxsch"), entry(child_name)],
             variant_definitions: Vec::new(),
             active_variant: None,
             variant_settings: Default::default(),
@@ -225,6 +230,38 @@ fn renaming_a_child_sheet_updates_an_open_parents_reference() {
         !f.app.document_state.is_document_dirty(&f.root),
         "memory equals the re-pointed file, so the open tab is clean"
     );
+}
+
+/// A `.standard_sch` sheet is a sheet for a rename too: its parent follows,
+/// and the file keeps its bytes and its extension.
+#[test]
+fn renaming_a_standard_sch_child_updates_the_parents_reference() {
+    let mut f = fixture_with_child("child.standard_sch");
+    let child_before = fs::read(&f.child).expect("read child");
+
+    submit_rename(&mut f.app, &f.child, "renamed.standard_sch");
+
+    assert!(f.app.ui_state.rename_dialog.is_none(), "rename succeeded");
+    assert_eq!(disk_child_refs(&f.root), vec!["renamed.standard_sch"]);
+    let renamed = f.child.with_file_name("renamed.standard_sch");
+    assert_eq!(fs::read(&renamed).expect("read renamed"), child_before);
+    let data = &f.app.document_state.projects[0].data;
+    let listed: Vec<_> = data.sheets.iter().map(|s| s.filename.as_str()).collect();
+    assert_eq!(listed, ["root.snxsch", "renamed.standard_sch"]);
+}
+
+/// A rename changes neither extension into the other.
+#[test]
+fn a_standard_sch_sheet_cannot_be_renamed_to_snxsch() {
+    let mut f = fixture_with_child("child.standard_sch");
+
+    submit_rename(&mut f.app, &f.child, "child.snxsch");
+
+    let dialog = f.app.ui_state.rename_dialog.as_ref().expect("stays open");
+    let why = dialog.error.as_deref().expect("a reason");
+    assert!(why.contains(".standard_sch"), "{why}");
+    assert!(f.child.exists(), "the file did not move");
+    assert_eq!(disk_child_refs(&f.root), vec!["child.standard_sch"]);
 }
 
 #[test]
