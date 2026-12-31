@@ -6,6 +6,9 @@
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 
 use crate::app::handlers::dock::project_navigation::sheet_users::RemoveBlockers;
+use crate::app::handlers::dock::project_navigation::unsaved_names::{
+    UnsavedNames, blocking_library_delete, lost_by_delete,
+};
 use crate::app::path_ops::PlacingSymbol;
 use crate::app::{RemoveChoice, RemoveDialogState, Signex};
 use crate::styles::DialogButtonKind;
@@ -90,8 +93,8 @@ pub(crate) struct RemoveCard {
     pub(crate) choice: RemoveChoice,
     pub(crate) title: MessageId,
     pub(crate) description: Localized,
-    /// What this choice leaves behind, shown as a warning inside the card.
-    pub(crate) warning: Option<Localized>,
+    /// What this choice leaves behind or loses, each a warning in the card.
+    pub(crate) warnings: Vec<Localized>,
 }
 
 /// Everything the first stage of the Remove modal shows below its intro.
@@ -117,7 +120,7 @@ impl RemoveContent {
             .cards
             .iter()
             .find(|card| card.choice == RemoveChoice::DeleteFile);
-        (delete.expect("Delete is offered").warning.iter())
+        (delete.expect("Delete is offered").warnings.iter())
             .map(|said| said.to_string().replace(['\u{2068}', '\u{2069}'], ""))
             .collect()
     }
@@ -205,9 +208,10 @@ fn remove_content(app: &Signex, state: &RemoveDialogState, i18n: &I18n) -> Remov
             choice: RemoveChoice::ExcludeFromProject,
             title: ids::DIALOG_REMOVE_EXCLUDE,
             description: t!(i18n, app.exclude_description(state)),
-            warning: blockers
-                .placed
-                .then(|| t!(i18n, ids::DIALOG_REMOVE_STILL_PLACED, "symbols" => symbols())),
+            warnings: (blockers.placed)
+                .then(|| t!(i18n, ids::DIALOG_REMOVE_STILL_PLACED, "symbols" => symbols()))
+                .into_iter()
+                .collect(),
         });
     }
     if offer.delete {
@@ -220,6 +224,14 @@ fn remove_content(app: &Signex, state: &RemoveDialogState, i18n: &I18n) -> Remov
         };
         // Delete is only offered when no other sheet places the file, so
         // every symbol it leaves dangling sits on the row's own parent.
+        let dangling = blockers.own_parent.is_some().then(|| {
+            t!(
+                i18n,
+                ids::DIALOG_REMOVE_DANGLING,
+                "count" => blockers.symbols.len(),
+                "symbols" => symbols()
+            )
+        });
         cards.push(RemoveCard {
             choice: RemoveChoice::DeleteFile,
             title: ids::DIALOG_REMOVE_DELETE,
@@ -229,14 +241,10 @@ fn remove_content(app: &Signex, state: &RemoveDialogState, i18n: &I18n) -> Remov
                 description,
                 "bin" => signex_i18n::Translatable::new(crate::io_ports::bin_name())
             ),
-            warning: blockers.own_parent.is_some().then(|| {
-                t!(
-                    i18n,
-                    ids::DIALOG_REMOVE_DANGLING,
-                    "count" => blockers.symbols.len(),
-                    "symbols" => symbols()
-                )
-            }),
+            warnings: dangling
+                .into_iter()
+                .chain(unsaved_warnings(app, state, i18n))
+                .collect(),
         });
     }
     RemoveContent {
@@ -244,6 +252,29 @@ fn remove_content(app: &Signex, state: &RemoveDialogState, i18n: &I18n) -> Remov
         cards,
         selected: offer.selected(state.choice),
     }
+}
+
+/// What the Delete card says of unsaved edits, before anything is deleted:
+/// those a library's delete waits for, and those the delete loses.
+fn unsaved_warnings(
+    app: &Signex,
+    state: &RemoveDialogState,
+    i18n: &I18n,
+) -> impl Iterator<Item = Localized> {
+    let say = |id: MessageId, unsaved: UnsavedNames| {
+        t!(
+            i18n,
+            id,
+            "count" => unsaved.count,
+            "names" => unsaved.shown,
+            "more" => unsaved.more
+        )
+    };
+    let blocking = blocking_library_delete(app, state)
+        .map(|unsaved| say(ids::DIALOG_REMOVE_LIBRARY_UNSAVED, unsaved));
+    let lost =
+        lost_by_delete(app, state).map(|unsaved| say(ids::DIALOG_REMOVE_DELETE_UNSAVED, unsaved));
+    blocking.into_iter().chain(lost)
 }
 
 fn exclude_description(app: &Signex, state: &RemoveDialogState) -> MessageId {

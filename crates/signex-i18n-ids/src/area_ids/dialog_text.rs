@@ -21,6 +21,8 @@ define_ids! {
     DIALOG_REMOVE_PLACED_BY = "dialog-remove-placed-by";
     DIALOG_REMOVE_PLACEMENT_UNKNOWN = "dialog-remove-placement-unknown";
     DIALOG_REMOVE_DANGLING = "dialog-remove-dangling";
+    DIALOG_REMOVE_DELETE_UNSAVED = "dialog-remove-delete-unsaved";
+    DIALOG_REMOVE_LIBRARY_UNSAVED = "dialog-remove-library-unsaved";
     DIALOG_REMOVE_STILL_PLACED = "dialog-remove-still-placed";
     DIALOG_REMOVE_NOT_A_PAGE = "dialog-remove-not-a-page";
     DIALOG_REMOVE_EXCLUDE_INSIDE_GIT = "dialog-remove-exclude-inside-git";
