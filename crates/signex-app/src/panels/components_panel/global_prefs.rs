@@ -451,8 +451,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let prefs = tmp.path().join("global_libraries.toml");
         let (one, other) = (
-            tmp.path().join("x/Lib.snxlib"),
-            tmp.path().join("x/LIB.snxlib"),
+            tmp.path().join("x").join("Lib.snxlib"),
+            tmp.path().join("x").join("LIB.snxlib"),
         );
         let fold = CaseFold::case_only();
         add_path_at(&prefs, one.clone(), fold).unwrap();
