@@ -67,6 +67,37 @@ pub fn bar_items(
     items
 }
 
+/// [`bar_items`] fitted to the canvas `span` covers under `m` (#4183): the
+/// slots that fit, then a more button when some do not; and those slots,
+/// in their order.
+pub fn fitted_bar_items(
+    editor: &SymbolDocument,
+    theme_id: ThemeId,
+    i18n: &I18n,
+    span: crate::active_bar::BarSpan,
+    m: &signex_widgets::active_bar::Metrics,
+) -> (
+    Vec<ActiveBarItem<LibraryMessage>>,
+    Vec<ActiveBarItem<LibraryMessage>>,
+) {
+    let path = editor.path.clone();
+    span.fit(bar_items(editor, theme_id, i18n), m, |kept, hidden| {
+        let open = LibraryMessage::PrimitiveEditorEvent {
+            path,
+            msg: PrimitiveEdit::Symbol(SymbolEditorMsg::ToggleActiveBarMenu(
+                SymActiveBarMenu::More(kept),
+            )),
+        };
+        signex_widgets::active_bar::overflow::more_button(
+            hidden,
+            ActiveBarIcon::Svg(ic::icon_chrome_more(theme_id)),
+            |armed| crate::active_bar::more_tooltip(i18n, armed),
+            open.clone(),
+            open,
+        )
+    })
+}
+
 /// The triggers of the selection group (Filter, Snap, Move, Select,
 /// Align); the rest are the placement group.
 const SELECTION_TRIGGERS: usize = 5;
@@ -118,9 +149,27 @@ pub fn dropdown_overlay<'a>(
     use iced::widget::{Stack, mouse_area};
 
     let menu = editor.gui.active_bar_menu?;
-    let entries = dropdowns::entries(
-        menu,
-        dropdowns::MenuState {
+    let metrics = size.metrics();
+    let menu_metrics = size.menu_metrics();
+    let (drawn, hidden) = fitted_bar_items(editor, theme_id, i18n, span, &metrics);
+    // A hidden tool's dropdown opens under the more button (#4183).
+    let more = SymActiveBarMenu::More(drawn.len().saturating_sub(1));
+    let anchor_menu = if hidden.iter().any(|item| opens(item, menu)) {
+        more
+    } else {
+        menu
+    };
+    let (entries, width_hint) = if let SymActiveBarMenu::More(_) = menu {
+        // A menu opened before the hidden tools changed is closed.
+        if hidden.is_empty() || menu != more {
+            return None;
+        }
+        let entries =
+            signex_widgets::active_bar::overflow::hidden_entries(hidden, &|_| String::new());
+        let width = menu_metrics.fitted_width(&entries, span.window_width, "");
+        (entries, Some(width))
+    } else {
+        let state = dropdowns::MenuState {
             selection_filter: editor.gui.selection_filter,
             snap_targets: editor.gui.snap_targets,
             active_tool: editor.gui.tool,
@@ -130,36 +179,15 @@ pub fn dropdown_overlay<'a>(
                 &editor.gui.selected,
                 editor.view(),
             ),
-        },
-        editor.path.clone(),
-        theme_id,
-        tokens,
-        i18n,
-    );
-    let width_hint = match menu {
-        SymActiveBarMenu::Filter => None,
-        SymActiveBarMenu::Snap => Some(240.0),
-        SymActiveBarMenu::Place => Some(240.0),
-        SymActiveBarMenu::Select => Some(220.0),
-        SymActiveBarMenu::Align => Some(320.0),
-        SymActiveBarMenu::Pin => Some(220.0),
-        SymActiveBarMenu::Text => Some(180.0),
-        SymActiveBarMenu::Shapes => Some(220.0),
-    }
-    .map(|w| size.px(w));
-    let panel = signex_widgets::active_bar_dropdown::view_sized(
-        entries,
-        tokens,
-        width_hint,
-        &size.menu_metrics(),
-    );
+        };
+        let entries = dropdowns::entries(menu, state, editor.path.clone(), theme_id, tokens, i18n);
+        (entries, menu_width(menu).map(|w| size.px(w)))
+    };
+    let panel =
+        signex_widgets::active_bar_dropdown::view_sized(entries, tokens, width_hint, &menu_metrics);
     // Under its own trigger, measured from the items the drawn bar is built
     // from, and kept on the canvas (#2854).
-    let placed = span.place(
-        &bar_items(editor, theme_id, i18n),
-        &size.metrics(),
-        |item| opens(item, menu),
-    );
+    let placed = span.place(&drawn, &metrics, |item| opens(item, anchor_menu));
     let top = f32::from(top_padding_px);
     let panel_anchor = match width_hint {
         Some(width) => {
@@ -190,6 +218,21 @@ pub fn dropdown_overlay<'a>(
             .push(panel_anchor)
             .boxed(),
     )
+}
+
+/// The pinned width of `menu`'s dropdown at the Small bar; `None` for the
+/// cards sized by their content.
+fn menu_width(menu: SymActiveBarMenu) -> Option<f32> {
+    match menu {
+        SymActiveBarMenu::Filter | SymActiveBarMenu::More(_) => None,
+        SymActiveBarMenu::Snap => Some(240.0),
+        SymActiveBarMenu::Place => Some(240.0),
+        SymActiveBarMenu::Select => Some(220.0),
+        SymActiveBarMenu::Align => Some(320.0),
+        SymActiveBarMenu::Pin => Some(220.0),
+        SymActiveBarMenu::Text => Some(180.0),
+        SymActiveBarMenu::Shapes => Some(220.0),
+    }
 }
 
 /// Whether `item` is the trigger whose right-click opens `menu`.
