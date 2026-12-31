@@ -299,6 +299,40 @@ fn delete_with_only_typed_text_is_refused() {
     assert!(typed_text_kept(&f.app, &address));
 }
 
+/// What the Delete card warns of when the library's row opens the dialog.
+fn delete_warnings(f: &mut Fixture) -> Vec<String> {
+    let open = ProjectTreeAction::RemoveLibrary(f.row.clone());
+    let _ = f.app.handle_project_tree_action(open);
+    let dialog = f.app.ui_state.remove_dialog.as_ref().expect("dialog");
+    let content = f.app.remove_content(dialog, signex_i18n::I18n::en_us_ref());
+    content.delete_warnings()
+}
+
+/// A library's delete refuses over unsaved edits, so the card says that, not
+/// that they are lost: a symbol of its folder and a component row.
+#[test]
+fn the_delete_card_names_the_unsaved_edits_a_library_delete_waits_for() {
+    let mut f = fixture();
+    assert!(delete_warnings(&mut f).is_empty());
+    let symbol = f.dir.join("symbols/a.snxsym");
+    footprint_tab(&mut f, &symbol);
+    f.app.document_state.mark_document_dirty(&symbol);
+    assert_eq!(
+        delete_warnings(&mut f),
+        [
+            "a.snxsym has unsaved edits, so the library cannot be deleted yet. \
+          Save or close it first."
+        ]
+    );
+
+    let row = half_typed_preview(&mut f);
+    let row = crate::library::state::editor_label(&f.app.document_state.row_drafts, &row);
+    let said = delete_warnings(&mut f);
+    assert_eq!(said.len(), 1, "{said:?}");
+    let both = format!("2 items of this library have unsaved edits: {row}, a.snxsym,");
+    assert!(said[0].starts_with(&both), "{said:?}");
+}
+
 #[test]
 fn exclude_drops_a_clean_row_editor_with_the_library() {
     let mut f = fixture();

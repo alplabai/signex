@@ -109,6 +109,18 @@ impl RemoveContent {
     pub(crate) fn footer_action(&self) -> Option<(MessageId, DialogButtonKind)> {
         self.selected.map(footer_action)
     }
+
+    /// The warnings of the Delete card, without Fluent's isolation marks.
+    #[cfg(test)]
+    pub(crate) fn delete_warnings(&self) -> Vec<String> {
+        let delete = self
+            .cards
+            .iter()
+            .find(|card| card.choice == RemoveChoice::DeleteFile);
+        (delete.expect("Delete is offered").warning.iter())
+            .map(|said| said.to_string().replace(['\u{2068}', '\u{2069}'], ""))
+            .collect()
+    }
 }
 
 fn is_library(path: &std::path::Path) -> bool {
