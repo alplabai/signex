@@ -72,6 +72,11 @@ mod net_focus;
 mod net_waivers;
 #[cfg(test)]
 mod net_waivers_tests;
+#[cfg(test)]
+mod new_project_rules_lack_tests;
+pub(crate) mod profile_quit_wait;
+#[cfg(test)]
+mod profile_quit_wait_tests;
 mod profile_write_end;
 #[cfg(test)]
 mod profile_write_flush_probe_tests;

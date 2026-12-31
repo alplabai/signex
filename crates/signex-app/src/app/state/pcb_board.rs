@@ -170,11 +170,16 @@ impl DocumentState {
     /// Would moving the board held at `from` (open or parked) to `to` meet
     /// another board held there? A rename that would is refused before any
     /// record moves, so the board, its tab and its dirty mark stay together
-    /// (#2971).
+    /// (#2971). Paths compare under the project's case rule (#4372).
     pub(crate) fn pcb_path_clash(&self, from: &Path, to: &Path) -> bool {
-        from != to
-            && (self.boards.contains_key(from) || self.parked_pcb_boards.contains_key(from))
-            && self.pcb_path_taken(to)
+        let tabs = (self.tabs.iter())
+            .filter(|tab| matches!(tab.kind, TabKind::Pcb))
+            .map(|tab| tab.path.as_path());
+        let held = tabs
+            .chain(self.boards.keys().map(PathBuf::as_path))
+            .chain(self.parked_pcb_boards.keys().map(PathBuf::as_path));
+        (self.boards.contains_key(from) || self.parked_pcb_boards.contains_key(from))
+            && self.rename_meets_held(held, from, to)
     }
 
     /// Move a parked board to the path its file was renamed to. A board

@@ -77,7 +77,7 @@ impl Signex {
     /// The unsaved work now: each file with its revision, each row with its
     /// work, and the sketch a board owes. The Exit confirm marks it too
     /// (#3996).
-    pub(super) fn unsaved_with_revisions(&mut self) -> QuitWaitUnsaved {
+    pub(crate) fn unsaved_with_revisions(&mut self) -> QuitWaitUnsaved {
         unsaved_with_revisions(self)
     }
 }
