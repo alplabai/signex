@@ -10,8 +10,8 @@ use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
-    AgentSteps, DocumentStatus, OpenDocumentKind, RecoveryCopies, SaveAs, SaveLanded, SaveStatus,
-    SettleFor, StepHistory, WaitingSave,
+    AgentSteps, DocumentStatus, GroupSteps, OpenDocumentKind, RecoveryCopies, SaveAs, SaveLanded,
+    SaveStatus, SettleFor, StepHistory, WaitingSave,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -182,6 +182,10 @@ impl OpenDocumentKind for BlockDiagramKind {
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
         Some(&BlockDiagramKind)
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        None
     }
 
     /// None: `revert` acts on a sheet or a board.

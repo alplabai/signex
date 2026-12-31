@@ -13,12 +13,14 @@ use signex_types::pcb::PcbBoard;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, InstalledCopy, OpenDocumentKind, RecoveryCopies,
-    SaveAs, SaveLanded, SettleFor, StepHistory, WaitingSave, not_saved_by_path,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy, MemberPlace,
+    OpenDocumentKind, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory, SteppedMembers,
+    WaitingSave, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
 };
+use crate::app::core::undo_groups::UndoGroupSheets;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
     apply_board_saved_as, begin_board_save_as, drop_unread_board, install_board,
@@ -28,6 +30,7 @@ use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::sheet_repairs::take_and_log_board;
 use crate::app::state::DocumentState;
+use crate::app::undo_groups::step_group_boards;
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
@@ -191,6 +194,10 @@ impl OpenDocumentKind for BoardKind {
         Some(&BoardKind)
     }
 
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        Some(&BoardKind)
+    }
+
     fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps> {
         (app.document_state.board_engine(path)).map(|_| &BoardKind as &dyn AgentSteps)
     }
@@ -344,6 +351,28 @@ impl StepHistory for BoardKind {
         } else {
             nothing_to_step(undo)
         })
+    }
+}
+
+impl GroupSteps for BoardKind {
+    fn turn(&self) -> u8 {
+        1
+    }
+
+    fn members<'a>(&self, recorded: &'a UndoGroupSheets) -> &'a [PathBuf] {
+        &recorded.boards
+    }
+
+    fn steps_alone(&self) -> bool {
+        false
+    }
+
+    fn place(&self, docs: &DocumentState, path: &Path, step: GroupMove, owed: bool) -> MemberPlace {
+        docs.board_place(path, step, owed)
+    }
+
+    fn step(&self, app: &mut Signex, members: &[PathBuf], step: GroupMove) -> SteppedMembers {
+        step_group_boards(app, members, step)
     }
 }
 

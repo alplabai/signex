@@ -9,8 +9,9 @@ use signex_types::project::SNXPRJ_VERSION;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, FileReader, InstalledCopy, OpenDocumentKind,
-    ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory, WaitingSave,
+    AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
+    OpenDocumentKind, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory,
+    WaitingSave,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -187,6 +188,10 @@ impl OpenDocumentKind for ProjectKind {
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
         Some(&ProjectKind)
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        None
     }
 
     /// None: `revert` acts on a sheet or a board.

@@ -11,8 +11,9 @@ use signex_types::format_version::FormatVersion;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, InstalledCopy, OpenDocumentKind, RecoveryCopies,
-    SaveAs, SaveLanded, SettleFor, StepHistory, WaitingSave, not_stepped_by_command,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, InstalledCopy, OpenDocumentKind,
+    RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory, WaitingSave,
+    not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
@@ -157,6 +158,10 @@ impl OpenDocumentKind for SymbolKind {
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
         Some(&SymbolKind)
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        None
     }
 
     /// None: `revert` acts on a sheet or a board.
@@ -496,6 +501,10 @@ impl OpenDocumentKind for FootprintKind {
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
         Some(&FootprintKind)
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        None
     }
 
     /// None: `revert` acts on a sheet or a board.

@@ -13,12 +13,14 @@ use signex_types::schematic::SchematicSheet;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, InstalledCopy, OpenDocumentKind, RecoveryCopies,
-    SaveAs, SaveLanded, SettleFor, StepHistory, WaitingSave,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy, MemberPlace,
+    OpenDocumentKind, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory, SteppedMembers,
+    WaitingSave,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
 };
+use crate::app::core::undo_groups::UndoGroupSheets;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
     apply_sheet_saved_as, begin_schematic_save_checked, begin_sheet_path_save, drop_unread_sheet,
@@ -30,6 +32,7 @@ use crate::app::project_git::drop_parked_sheet;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::sheet_repairs::take_and_log;
 use crate::app::state::DocumentState;
+use crate::app::undo_groups::step_group_sheets;
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
@@ -180,6 +183,10 @@ impl OpenDocumentKind for SheetKind {
     }
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        Some(&SheetKind)
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         Some(&SheetKind)
     }
 
@@ -353,6 +360,28 @@ impl StepHistory for SheetKind {
             Ok(false) => nothing_to_step(undo),
             Err(reason) => refused(reason),
         })
+    }
+}
+
+impl GroupSteps for SheetKind {
+    fn turn(&self) -> u8 {
+        0
+    }
+
+    fn members<'a>(&self, recorded: &'a UndoGroupSheets) -> &'a [PathBuf] {
+        &recorded.live
+    }
+
+    fn steps_alone(&self) -> bool {
+        true
+    }
+
+    fn place(&self, docs: &DocumentState, path: &Path, step: GroupMove, owed: bool) -> MemberPlace {
+        docs.sheet_place(path, step, owed)
+    }
+
+    fn step(&self, app: &mut Signex, members: &[PathBuf], step: GroupMove) -> SteppedMembers {
+        step_group_sheets(app, members, step)
     }
 }
 

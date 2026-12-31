@@ -1,9 +1,9 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
 //! "Stage C", slice 6). Status, settle, save, a save that waited, a write that
-//! landed, Save As, close, discard, recovery copies, re-key, undo, `revert`, the
-//! extensions and the format token a kind claims, which tabs a reload, the
-//! folder probe, the bind of a loose folder, the History panel and a restore
-//! act on, the parser of a file read back and its install, the parser of a
+//! landed, Save As, close, discard, recovery copies, re-key, undo, the undo
+//! of a group, `revert`, the extensions and the format token a kind claims,
+//! which tabs a reload, the folder probe, the bind of a loose folder, the
+//! History panel and a restore act on, the parser of a file read back and its install, the parser of a
 //! recovery copy and its install, the route a restore writes by, Overwrite of
 //! a file changed on disk, the disk poll and a branch switch ask
 //! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
@@ -38,6 +38,7 @@ use crate::autosave::RestoredDocument;
 mod block_diagram;
 mod board;
 mod file_reader;
+mod group_steps;
 mod output_job;
 mod primitives;
 mod project;
@@ -53,6 +54,7 @@ mod steps;
 pub(crate) use file_reader::{
     FileReader, LandedRead, ReadAs, ReadRefusal, ReadTarget, install_read,
 };
+pub(crate) use group_steps::{GroupMove, GroupSteps, MemberPlace, SteppedMembers, group_steppers};
 pub(crate) use save_as::{LandedSaveAs, SaveAs, claimed_save_as, save_as_of};
 pub(crate) use saves::{SaveLanded, WaitingSave, save_landed_of, waiting_save_of};
 pub(crate) use settle::{SettleFor, SettleScope, settle_open_documents, settle_open_sketch};
@@ -199,6 +201,10 @@ pub(crate) trait OpenDocumentKind: Sync {
 
     /// The Undo and Redo of this kind; `None` for a kind no Undo steps.
     fn step_history(&self) -> Option<&'static dyn StepHistory>;
+
+    /// The undo and redo of a group on this kind's members; `None` for a
+    /// kind whose steps carry none.
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps>;
 
     /// How `revert` takes a step back on the document held at `path`;
     /// `None` for a kind it does not act on, or a document not loaded.
