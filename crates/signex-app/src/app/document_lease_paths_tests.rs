@@ -130,6 +130,7 @@ fn a_held_project_file_refuses_its_settings_edits_and_steps() {
         ProjectBomCommand, ProjectGeneralCommand, ProjectRailCommand, ProjectRequirementCommand,
         ProjectSectionCommand,
     };
+    use signex_types::project::{RailProblem, RequirementProblem};
     let (mut app, book) = held_at_work();
     let (id, file) = project(&app);
     app.apply_project_general(id, ProjectGeneralCommand::SetDescription("free".into()));
@@ -146,7 +147,14 @@ fn a_held_project_file_refuses_its_settings_edits_and_steps() {
         kind: "voltage".into(),
         id: None,
     };
-    assert_eq!(app.apply_project_requirement(id, &requirement), Ok(false));
+    let line = format!(
+        "Not changed: P.snxprj cannot be edited now. {}",
+        super::tests::HELD_REASON
+    );
+    assert_eq!(
+        app.apply_project_requirement(id, &requirement),
+        Err(RequirementProblem::Held(line.clone()))
+    );
     let rail = ProjectRailCommand {
         net: "VCC".into(),
         edit: signex_types::project::RailEdit {
@@ -156,12 +164,19 @@ fn a_held_project_file_refuses_its_settings_edits_and_steps() {
             remove: false,
         },
     };
-    assert_eq!(app.apply_project_rail(id, &rail), Ok(false));
+    assert_eq!(
+        app.apply_project_rail(id, &rail),
+        Err(RailProblem::Held(line))
+    );
     let alternate = ProjectBomCommand::AddAlternate {
         line: "R1".into(),
         row: "R2".into(),
     };
-    assert_eq!(app.apply_bom_alternate(id, &alternate), Ok(false));
+    let held = signex_types::project::BomAlternateProblem::Held(format!(
+        "Not changed: P.snxprj cannot be edited now. {}",
+        super::tests::HELD_REASON
+    ));
+    assert_eq!(app.apply_bom_alternate(id, &alternate), Err(held));
     let rules = signex_types::project::ProjectRules::default();
     let refused = app.replace_rules_of(id, Some(rules), true);
     assert!(refused.is_err_and(|line| line.contains(super::tests::HELD_REASON)));

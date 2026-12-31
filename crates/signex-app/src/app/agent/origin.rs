@@ -12,6 +12,31 @@ impl Signex {
     pub(crate) fn with_origin<R>(&mut self, origin: Origin, f: impl FnOnce(&mut Self) -> R) -> R {
         with_origin(self, origin, f)
     }
+
+    /// Run `step` of a request that waited as the caller that sent it: under
+    /// its `origin`, and `serving` as it was then.
+    pub(crate) fn as_asked<R>(
+        &mut self,
+        origin: Origin,
+        serving: bool,
+        step: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        as_asked(self, origin, serving, step)
+    }
+}
+
+fn as_asked<R>(
+    app: &mut Signex,
+    origin: Origin,
+    serving: bool,
+    step: impl FnOnce(&mut Signex) -> R,
+) -> R {
+    app.with_origin(origin, |app| {
+        let serving = std::mem::replace(&mut app.agent.serving, serving);
+        let ran = step(app);
+        app.agent.serving = serving;
+        ran
+    })
 }
 
 fn with_origin<R>(app: &mut Signex, origin: Origin, f: impl FnOnce(&mut Signex) -> R) -> R {

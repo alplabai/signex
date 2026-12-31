@@ -15,7 +15,7 @@ use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
 };
 use crate::app::document::{DocumentKey, UnsavedDocuments};
-use crate::app::handlers::document_files::save_sheet_and_project;
+use crate::app::handlers::document_files::{overwrite_board_at, save_sheet_and_project};
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -37,6 +37,10 @@ impl OpenDocumentKind for BoardKind {
         )
     }
 
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxpcb", "standard_pcb"]
+    }
+
     /// The board's own tab; a page follows its board.
     fn reloads(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Pcb)
@@ -44,6 +48,11 @@ impl OpenDocumentKind for BoardKind {
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Pcb)
+    }
+
+    /// None for a page: its board's tab offers the board's history.
+    fn history_file<'a>(&self, tab: &'a TabKind, path: &'a Path) -> Option<&'a Path> {
+        matches!(tab, TabKind::Pcb).then_some(path)
     }
 
     fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
@@ -91,6 +100,10 @@ impl OpenDocumentKind for BoardKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         save_sheet_and_project(app, path, Some(path.to_path_buf()), asked_by)
+    }
+
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        super::claims(self, path).then(|| overwrite_board_at(app, path))
     }
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
@@ -180,6 +193,10 @@ impl FileReader for BoardKind {
         RestoreKind::Pcb
     }
 
+    fn is_stored_whole(&self) -> bool {
+        true
+    }
+
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
         let parsed =
             signex_types::format::SnxPcb::parse(text_of(bytes)?).map_err(ReadRefusal::malformed)?;
@@ -258,10 +275,6 @@ impl AgentSteps for BoardKind {
 }
 
 impl RecoveryCopies for BoardKind {
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxpcb", "standard_pcb"]
-    }
-
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         app.open_pcb_paths()
     }

@@ -21,6 +21,8 @@ use crate::keymap::{AppCommandId, KeyStroke, ShortcutBindingAction, ShortcutCont
 use crate::panels::{NetInspectorMsg, PanelKind, PanelMsg};
 use crate::pcb_canvas::{PcbCanvasMsg, SnapScope};
 
+mod locked_replace;
+
 const R1: Uuid = Uuid::from_u128(0x10);
 const R2: Uuid = Uuid::from_u128(0x20);
 const C1: Uuid = Uuid::from_u128(0x30);

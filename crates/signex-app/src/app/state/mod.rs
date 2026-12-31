@@ -109,6 +109,7 @@ pub(crate) mod queries;
 mod quit_profile_writes;
 mod quit_wait_unsaved;
 mod rail_checks;
+pub(crate) mod reads;
 mod recovery_landing;
 mod reference_policy;
 mod revisions;
@@ -254,8 +255,8 @@ pub struct Signex {
     pub(crate) profile_write_gate: std::sync::Arc<rule_profile_ui::WriteGate>,
     /// The registered commands (`state/command_registry/`), filled once
     /// while the app is made; `run_operands` and an edit list take their
-    /// handlers from it, and `run_query` the queries of the core.
-    pub(crate) commands: command_registry::CommandRegistry<crate::app::command::OperandHandler>,
+    /// handlers from it, and `run_query` its queries.
+    pub(crate) commands: crate::app::command::AppCommands,
 }
 
 /// Role of a non-main window opened by Signex. Phase 2 adds detached

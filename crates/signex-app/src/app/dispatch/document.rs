@@ -238,7 +238,9 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
             result,
         } => {
             let task = app.handle_disk_reload_finished(path, edit_stamp, result);
-            Task::batch([task, app.finish_update()])
+            // The queries that waited for the reload go on.
+            let queries = app.reads_after_wait();
+            Task::batch([task, queries, app.finish_update()])
         }
         FileMsg::DocumentDiskPolled(seen) => app.handle_document_disk_polled(seen),
         FileMsg::PortSave(msg) => {

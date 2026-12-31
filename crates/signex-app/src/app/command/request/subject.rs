@@ -159,8 +159,12 @@ fn request_admission(
 
 /// Why admission refused `command`, in en-US so a reply is locale-invariant.
 pub(crate) fn admission_reason(command: &AppCommandId, rule: RuleId) -> String {
+    admission_refusal(command, rule).render_en_us()
+}
+
+/// [`admission_reason`] as a catalog text.
+pub(crate) fn admission_refusal(command: &AppCommandId, rule: RuleId) -> Translatable {
     Translatable::new(ids::COMMAND_NEEDS_ADMISSION)
         .arg("command", command.as_str())
         .arg("rule", rule.name())
-        .render_en_us()
 }
