@@ -68,6 +68,12 @@ fn project(dir: &Path, all_open: bool) -> Signex {
 }
 
 fn apply(app: &mut Signex, dir: &Path, edits: Value) -> CommandOutcome {
+    let (id, call) = list_on_top(app, dir, &edits);
+    app.run_operands_settled(&id, &call).0
+}
+
+/// The call `apply_edits` with `edits` on `top`, at its current revision.
+fn list_on_top(app: &Signex, dir: &Path, edits: &Value) -> (AppCommandId, CommandArgs) {
     let path = dir.join("top.snxsch");
     let revision = app.document_state.engines[&path].revision();
     let id = AppCommandId::new("apply_edits").unwrap();
@@ -78,7 +84,7 @@ fn apply(app: &mut Signex, dir: &Path, edits: Value) -> CommandOutcome {
     ];
     let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
     let call = CommandArgs::parse_operands(&id, &refs).unwrap();
-    app.run_operands_settled(&id, &call).0
+    (id, call)
 }
 
 /// Charger from (100,100) to (120,120), its entry `SDA` at (100,105) and a
@@ -115,6 +121,33 @@ fn a_closed_child_placed_in_an_open_project_is_read_not_refused_for_a_retry() {
         matches!(&outcome, CommandOutcome::Answered(a) if a["changed"] == true),
         "{outcome:?}"
     );
+}
+
+/// The person turns to another sheet while the files a list needs are read:
+/// the list still edits the sheet it names, not the one now in view.
+#[test]
+fn a_list_that_waited_for_its_files_edits_its_own_sheet_after_the_view_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project(dir.path(), true);
+    let [top, other] = ["top.snxsch", "other.snxsch"].map(|file| dir.path().join(file));
+    let (id, call) = list_on_top(&app, dir.path(), &Value::Array(charger_wired()));
+    let untouched = app.document_state.engines[&other].revision();
+    let (CommandOutcome::Deferred { ticket }, task) = app.run_operands(&id, &call) else {
+        panic!("not deferred");
+    };
+
+    assert!(app.open_or_focus_sheet_path(other.clone()), "other in view");
+    let (outcome, _) = app.settle_deferred(ticket, task);
+
+    assert!(
+        matches!(&outcome, CommandOutcome::Answered(a) if a["changed"] == true),
+        "{outcome:?}"
+    );
+    let engines = &app.document_state.engines;
+    assert_eq!(engines[&top].document().child_sheets.len(), 1);
+    assert_eq!(engines[&top].document().wires.len(), 1);
+    assert_eq!(engines[&other].revision(), untouched);
+    assert_eq!(app.document_state.active_path, Some(other));
 }
 
 #[test]

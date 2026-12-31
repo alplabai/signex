@@ -12,6 +12,7 @@ use crate::app::command::queries::tests::{app_with, path};
 use crate::app::core::call_context::CallContext;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::core::project_id::ProjectId;
+use crate::app::document_ids::DocumentTarget;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Signex, UndoGroupSheets};
 
@@ -95,6 +96,36 @@ fn an_edit_without_a_document_is_planned_for_the_sheet_of_its_call() {
             matches!(&nowhere, Err(PlanRefusal::Text(why)) if why == "no schematic is open"),
             "{name}: {nowhere:?}"
         );
+    }
+}
+
+/// A `document` comes first: the edit is planned for the sheet it names, also
+/// when the shell filled in another.
+#[test]
+fn an_edit_that_names_a_document_is_planned_for_it_and_not_for_the_implied_sheet() {
+    let app = two_sheets();
+    for name in ["place_junction", "place_no_connect", "add_bus_entry"] {
+        let (_, handler) = (CORE_COMMANDS.iter())
+            .find(|(id, _)| *id == name)
+            .expect("a command of the core");
+
+        for (named, implied) in [("a.snxsch", "b.snxsch"), ("b.snxsch", "a.snxsch")] {
+            let document = DocumentTarget::Path(path(named).display().to_string());
+            let call = CallContext {
+                implied_sheet: Some(path(implied)),
+                ..app.call_context(app.resolve_document_target(&document))
+            };
+            let operands = OperandValues::from([
+                ("at".to_string(), OperandValue::Point(50.8, 50.8)),
+                ("document".to_string(), OperandValue::Document(document)),
+            ]);
+
+            let Ok(CommandPlan::Sheet(plan)) = handler(&app.document_state, &call, &operands)
+            else {
+                panic!("{name}: not planned for {named}");
+            };
+            assert_eq!(plan.sheet, path(named), "{name}");
+        }
     }
 }
 

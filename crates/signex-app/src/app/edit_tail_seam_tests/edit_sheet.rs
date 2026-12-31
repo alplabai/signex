@@ -263,6 +263,36 @@ fn a_run_over_both_sheets_is_one_step_from_either_window() {
     }
 }
 
+/// Three sheets, each in a window of its own: an edit without a `document`
+/// goes to the sheet of the window it was made in, and to no other.
+#[test]
+fn an_edit_from_each_of_several_windows_goes_to_the_sheet_of_that_window() {
+    const IN_SECOND: &str = "c.snxsch";
+    let files = [IN_VIEW, IN_WINDOW, IN_SECOND];
+    let mut app = app_with(&[(IN_SECOND, 102), (IN_WINDOW, 101), (IN_VIEW, 100)]);
+    let main = Id::unique();
+    app.ui_state.main_window_id = Some(main);
+    let cache = fresh_cache(&app, &path(IN_VIEW));
+    app.interaction_state.canvas.set_render_cache(Some(cache));
+    let first = undock(&mut app, &path(IN_WINDOW));
+    let second = undock(&mut app, &path(IN_SECOND));
+
+    for (window, own) in [(first, IN_WINDOW), (main, IN_VIEW), (second, IN_SECOND)] {
+        let before = files.map(|file| junctions(&app, file));
+
+        // `run_in_window` runs in the main window too, with nothing swapped.
+        let placed = place(&mut app, window, Origin::Window);
+
+        assert_eq!(placed, CommandOutcome::Ran, "{own}");
+        for (file, count) in files.into_iter().zip(before) {
+            let added = usize::from(file == own);
+            assert_eq!(junctions(&app, file), count + added, "from {own}: {file}");
+        }
+        let docs = &app.document_state;
+        assert_eq!(docs.active_path, Some(path(IN_VIEW)), "{own}: no switch");
+    }
+}
+
 /// The checks of an edit read the sheet it came from too: the two sheets are
 /// on grids of their own, and each point is on the grid of one only.
 #[test]
