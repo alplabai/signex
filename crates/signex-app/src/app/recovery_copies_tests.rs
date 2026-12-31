@@ -65,7 +65,7 @@ fn every_request_whose_answer_is_lost_fails_with_a_reason() {
         job.check(&from, true, now).err(),
         job.check(&from, false, now).err(),
         job.check_row(&from, b"{}".to_vec(), now).err(),
-        job.sweep(Duration::ZERO).err(),
+        job.sweep(Duration::ZERO, now).err(),
     ];
 
     for (at, failure) in failures.into_iter().enumerate() {
@@ -124,7 +124,7 @@ fn a_run_confined_to_its_project_does_not_tidy_the_store() {
     app.document_state.autosave.set_dir(Some(dir));
     (app.document_state.admission).narrow_confine(&ConfineRule::project_only());
 
-    let swept = RecoveryJob::tidying(&app).sweep(Duration::ZERO);
+    let swept = RecoveryJob::tidying(&app).sweep(Duration::ZERO, SystemTime::now());
 
     assert!(swept.is_err(), "{swept:?}");
     assert!(temp_file.exists());
@@ -240,4 +240,175 @@ fn the_quit_waits_for_a_write_the_store_is_slow_with() {
     let is_failed_write =
         |m: &Message| matches!(m, Message::Autosave(AutosaveMsg::Written(w)) if w.result.is_err());
     assert!(rest.iter().any(is_failed_write), "{rest:?}");
+}
+
+/// The in-memory store, whose listing of the owed moves answers `listing`
+/// instead (#4427): every copy stays readable.
+struct ListingRefused {
+    inner: signex_io_memory::MemoryRecoveryStore,
+    listing: fn() -> signex_io::RecoveryNoted<Vec<signex_io::OwedMove>>,
+}
+
+mod listing_refused {
+    use std::time::{Duration, SystemTime};
+
+    use signex_io::{
+        CompareWith, CopyMove, CopyState, EffectScope, FinishedMoves, FolderMoves, OwedMove,
+        OwedMoveNames, ReadCopy, RecordedMove, RecoveryNames, RecoveryNoted, RecoveryStore, Reply,
+        StoreKey, SweptTempFiles,
+    };
+
+    use super::ListingRefused;
+
+    impl RecoveryStore for ListingRefused {
+        fn write(
+            &self,
+            scope: &EffectScope,
+            names: RecoveryNames,
+            bytes: Vec<u8>,
+            reply: Reply<RecoveryNoted<()>>,
+        ) {
+            self.inner.write(scope, names, bytes, reply);
+        }
+        fn remove(
+            &self,
+            scope: &EffectScope,
+            names: RecoveryNames,
+            reply: Reply<RecoveryNoted<()>>,
+        ) {
+            self.inner.remove(scope, names, reply);
+        }
+        fn move_copy(
+            &self,
+            scope: &EffectScope,
+            from: RecoveryNames,
+            to: RecoveryNames,
+            reply: Reply<RecoveryNoted<CopyMove>>,
+        ) {
+            self.inner.move_copy(scope, from, to, reply);
+        }
+        fn forget_move(
+            &self,
+            scope: &EffectScope,
+            from: RecoveryNames,
+            targets: Vec<StoreKey>,
+            reply: Reply<RecoveryNoted<()>>,
+        ) {
+            self.inner.forget_move(scope, from, targets, reply);
+        }
+        fn owed_moves(&self, _: &EffectScope, reply: Reply<RecoveryNoted<Vec<OwedMove>>>) {
+            reply.send((self.listing)());
+        }
+        fn finish_moves(
+            &self,
+            scope: &EffectScope,
+            moves: Vec<OwedMoveNames>,
+            into: Option<StoreKey>,
+            reply: Reply<RecoveryNoted<FinishedMoves>>,
+        ) {
+            self.inner.finish_moves(scope, moves, into, reply);
+        }
+        fn check(
+            &self,
+            scope: &EffectScope,
+            names: RecoveryNames,
+            with: CompareWith,
+            reply: Reply<RecoveryNoted<CopyState>>,
+        ) {
+            self.inner.check(scope, names, with, reply);
+        }
+        fn read(
+            &self,
+            scope: &EffectScope,
+            names: RecoveryNames,
+            reply: Reply<RecoveryNoted<ReadCopy>>,
+        ) {
+            self.inner.read(scope, names, reply);
+        }
+        fn sweep_temp_files(
+            &self,
+            scope: &EffectScope,
+            min_age: Duration,
+            now: SystemTime,
+            reply: Reply<RecoveryNoted<SweptTempFiles>>,
+        ) {
+            self.inner.sweep_temp_files(scope, min_age, now, reply);
+        }
+        fn record_folder_moves(
+            &self,
+            scope: &EffectScope,
+            moves: FolderMoves,
+            reply: Reply<RecoveryNoted<Vec<RecordedMove>>>,
+        ) {
+            self.inner.record_folder_moves(scope, moves, reply);
+        }
+        fn take_back_folder_moves(
+            &self,
+            scope: &EffectScope,
+            recorded: Vec<RecordedMove>,
+            reply: Reply<RecoveryNoted<()>>,
+        ) {
+            self.inner.take_back_folder_moves(scope, recorded, reply);
+        }
+        fn carry_folder_moves(
+            &self,
+            scope: &EffectScope,
+            moves: FolderMoves,
+            reply: Reply<RecoveryNoted<()>>,
+        ) {
+            self.inner.carry_folder_moves(scope, moves, reply);
+        }
+    }
+}
+
+/// The lines a check of `sheet` logs, with finishing owed moves on, over a
+/// store whose listing answers `listing`; the check itself finds no copy.
+fn check_logs(listing: fn() -> signex_io::RecoveryNoted<Vec<signex_io::OwedMove>>) -> Vec<String> {
+    let _ = crate::diagnostics::init_logging();
+    let dir = Path::new("/recovery-copies-tests");
+    let sheet = dir.join("a.snxsch");
+    let store = ListingRefused {
+        inner: signex_io_memory::MemoryRecoveryStore::new(|_| None),
+        listing,
+    };
+    let ports = crate::configure::native::headless_ports().with_recovery_store(Box::new(store));
+    let ports = InstalledPorts::install(ports).expect("every required port is given");
+    let job = RecoveryJob::through(Arc::new(ports), dir, &[&sheet]);
+    let caught = crate::diagnostics::Capture::begin();
+    let checked = job.check(&sheet, true, SystemTime::UNIX_EPOCH);
+    let lines = caught.finish();
+    assert!(
+        matches!(checked, Ok(None)),
+        "the copy is still judged: {:?}",
+        checked.err()
+    );
+    lines.into_iter().map(|line| line.message).collect()
+}
+
+/// A listing of the owed moves that is refused, or that brings notes, is said
+/// in Messages, and the check of the copy goes on (#4427).
+#[test]
+fn a_refused_listing_of_owed_moves_is_said_and_the_check_goes_on() {
+    let refused = check_logs(|| signex_io::RecoveryNoted {
+        outcome: Err(signex_io::RecoveryRefusal::FolderUnusable {
+            why: "listing refused".into(),
+        }),
+        notes: Vec::new(),
+    });
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(refused[0].contains("listing refused"), "{refused:?}");
+    assert!(
+        refused[0].contains("pending recovery copy moves"),
+        "{refused:?}"
+    );
+
+    let noted = check_logs(|| signex_io::RecoveryNoted {
+        outcome: Ok(Vec::new()),
+        notes: vec![signex_io::RecoveryNote::RecordUnreadable {
+            record: "a.move".into(),
+            why: "garbled".into(),
+        }],
+    });
+    assert_eq!(noted.len(), 1, "{noted:?}");
+    assert!(noted[0].contains("garbled"), "{noted:?}");
 }

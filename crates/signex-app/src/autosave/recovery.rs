@@ -233,13 +233,13 @@ mod support {
         RecoveryJob::in_folder(recovery_dir, &[document]).load(document)
     }
 
-    /// The startup sweep. The store reads the clock itself.
+    /// The startup sweep, at `now`.
     pub fn sweep_stranded_temp_files(
         recovery_dir: &Path,
-        _now: SystemTime,
+        now: SystemTime,
         min_age: Duration,
     ) -> Result<SweepReport, String> {
-        RecoveryJob::over_store(recovery_dir).sweep(min_age)
+        RecoveryJob::over_store(recovery_dir).sweep(min_age, now)
     }
 }
 
