@@ -197,6 +197,8 @@ pub(super) fn content_profiles<'a>(
     }
 
     let selected = manager.selected_profile();
+    // Lookup key of the missing-changes list, folded as it stores them; not UI text.
+    // ast-grep-ignore: no-case-in-view
     let missing_key = selected.map(|l| l.profile.name.to_lowercase());
     if let Some(key) = missing_key.as_deref()
         && shown.missing.has(key)
