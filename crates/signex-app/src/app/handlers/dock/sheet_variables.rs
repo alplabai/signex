@@ -41,9 +41,9 @@ impl Signex {
         set_sheet_variable(self, name, value)
     }
 
-    /// Write the issues of the edited sheet's variables to Messages.
-    fn report_sheet_variable_issues(&self) {
-        report_sheet_variable_issues(self)
+    /// Write the issues of the variables of `sheet` to Messages.
+    fn report_sheet_variable_issues(&self, sheet: &std::path::Path) {
+        report_sheet_variable_issues(self, sheet)
     }
 
     /// Commit the pending sheet-variable values of the sheets `matches`
@@ -123,10 +123,12 @@ fn set_sheet_variable_from_panel(app: &mut Signex, name: &str, value: Option<Str
 
 fn set_sheet_variable(app: &mut Signex, name: &str, value: Option<String>) -> Result<bool, String> {
     let name = name.trim();
-    let engine = app
-        .document_state
-        .edit_engine()
-        .ok_or("no schematic is open")?;
+    let docs = &app.document_state;
+    let sheet = docs
+        .edit_path()
+        .ok_or("no schematic is open")?
+        .to_path_buf();
+    let engine = docs.engines.get(&sheet).ok_or("no schematic is open")?;
     let exists = engine.document().variables.contains_key(name);
     if value.is_none() && !exists {
         return Err(format!("the sheet has no variable `{name}`"));
@@ -150,26 +152,23 @@ fn set_sheet_variable(app: &mut Signex, name: &str, value: Option<String>) -> Re
     };
     let changed = row_edit_reporting(app, RunShown::PLACED, vec![command])?;
     if changed {
-        app.report_sheet_variable_issues();
+        app.report_sheet_variable_issues(&sheet);
     }
     Ok(changed)
 }
 
-fn report_sheet_variable_issues(app: &Signex) {
-    let Some(path) = app.document_state.edit_path() else {
-        return;
-    };
-    let Some(engine) = app.document_state.engines.get(path) else {
+fn report_sheet_variable_issues(app: &Signex, sheet: &std::path::Path) {
+    let Some(engine) = app.document_state.engines.get(sheet) else {
         return;
     };
     let no_project = std::collections::BTreeMap::new();
     let project = app
         .document_state
-        .document_project(path)
+        .document_project(sheet)
         .map_or(&no_project, |project| &project.data.parameters);
     let variables = &engine.document().variables;
     for issue in signex_types::variables::sheet_variable_issues(variables, project) {
-        crate::diagnostics::log_warning(format!("{}: {issue}", path.display()));
+        crate::diagnostics::log_warning(format!("{}: {issue}", sheet.display()));
     }
 }
 
