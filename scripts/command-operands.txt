@@ -997,7 +997,7 @@ project_set_annotate_numbering value text optional
 project_set_annotate_undo document document required
 project_set_annotate_undo value text optional
 project_set_board_coordinate_limit document document required
-project_set_board_coordinate_limit limit length optional
+project_set_board_coordinate_limit coordinate_limit length optional
 project_set_checklist_item document document required
 project_set_checklist_item field text required
 project_set_checklist_item item text required
