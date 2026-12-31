@@ -223,13 +223,37 @@ fn a_diagram_discarded_with_its_library_opens_from_its_file() {
 /// waits, goes with the edits.
 #[test]
 fn a_discarded_diagram_leaves_no_view_behind() {
-    let mut library = Library::with_parked_diagram();
-    let path = library.diagram();
-    let views = &library.app.document_view.block_diagrams;
-    assert!(views.contains_key(&path), "kept with the parked diagram");
-    library.remove(Route::ExcludeAndDiscard);
-    let views = &library.app.document_view.block_diagrams;
-    assert!(!views.contains_key(&path));
+    for route in [Route::ExcludeAndDiscard, Route::Delete] {
+        let mut library = Library::with_parked_diagram();
+        let path = library.diagram();
+        let views = &library.app.document_view.block_diagrams;
+        assert!(views.contains_key(&path), "kept with the parked diagram");
+        library.remove(route);
+        let views = &library.app.document_view.block_diagrams;
+        assert!(!views.contains_key(&path), "{route:?}");
+    }
+}
+
+/// The same for a notebook, whose view stays with its project when its tab
+/// closes.
+#[test]
+fn a_discarded_notebook_leaves_no_view_behind() {
+    for route in [Route::ExcludeAndDiscard, Route::Delete] {
+        let mut world = World::new();
+        crate::test_adapter::deletes_into(&mut world.app, FakeBin::default());
+        let path = world.path(Doc::Notebook);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, OLD).unwrap();
+        let id = world.app.document_state.projects[0].id;
+        world.app.ui_state.notebook_tabs.entry(id).or_default();
+        let tab = world.tab_of(Doc::Notebook);
+        let close = world.app.close_tab_parking_dirty(tab);
+        settle_task(&mut world.app, close);
+        assert!(world.app.ui_state.notebook_tabs.contains_key(&id), "kept");
+        remove(&mut world.app, &path, route);
+        let views = &world.app.ui_state.notebook_tabs;
+        assert!(!views.contains_key(&id), "{route:?}");
+    }
 }
 
 #[test]
@@ -368,4 +392,6 @@ fn a_delete_that_fails_keeps_the_unsaved_documents() {
     assert_eq!(library.blocks_shown(), 1);
     assert_eq!(docs.output_jobs[&job].outputs.len(), 2);
     assert!(docs.is_document_dirty(&diagram) && docs.is_document_dirty(&job));
+    let views = &library.app.document_view.block_diagrams;
+    assert!(views.contains_key(&diagram), "its view stays too");
 }

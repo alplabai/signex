@@ -4,6 +4,7 @@
 //! completion forgets the documents of what it removed. While it runs the path
 //! is registered in `pending_path_ops`.
 
+use super::exclude_dirty::drop_gone_documents;
 use super::*;
 use crate::app::handlers::document_files::store_path_op::DeleteFiles;
 use crate::app::path_op_jobs::{DeleteJob, run_blocking};
@@ -587,11 +588,8 @@ fn drop_documents_where(
     let tasks = close_tabs_where(app, &gone);
     // The file is gone: a replace that read it earlier must not bring it back.
     app.document_state.note_document_written_behind_engines();
+    drop_gone_documents(app, &gone);
     let doc = &mut app.document_state;
-    doc.engines.retain(|p, _| !gone(p));
-    doc.forget_previews_where(&gone);
-    doc.symbol_editors.retain(|p, _| !gone(p));
-    doc.footprint_editors.retain(|p, _| !gone(p));
     doc.discard_documents_where(&gone);
     doc.document_saves.forget_where(&gone);
     if discarded > 0 {
