@@ -161,7 +161,8 @@ fn vias_with_no_settings_stay_of_an_old_stored_type() {
     assert_eq!(type_of(&types, &b.vias[0]), Some(0));
     assert_eq!(type_of(&types, &b.vias[1]), Some(0), "an own size only");
     let items = [ItemRef::Via(Uuid::from_u128(2))];
-    run(&mut b, apply_type_commands(&b, &items, &types[0]).unwrap());
+    let commands = apply_type_commands(&b, &items, &types[0]).unwrap();
+    run(&mut b, commands);
     let picked = b.vias[1].attributes;
     assert!(picked.top.tented && picked.bottom.tented, "no side opened");
     assert_eq!(b.vias[1].attributes, b.vias[0].attributes);
