@@ -2174,10 +2174,11 @@ points.commands.add_query(&GREET, QueryInput::RowOperands, |args| {
   synchronously, so a slow one holds up the application, and a panic in it is
   not caught, as for an extension command.
 - **It cannot read the open project.** The operands are all the handler gets:
-  no document, no selection and no project. #3867 E2 is where that is to
-  change. Until then `add_query` refuses a row with a `Document` operand, also
-  an optional one (`QueryTakesDocument`), since such a query could never
-  answer.
+  no document, no selection and no project. Until #3867 E2 changes that,
+  `add_query` refuses a row with a `Document` operand (`QueryTakesDocument`)
+  or a `Targets` operand, a list of item ids (`QueryTakesTargets`), also an
+  optional one: the handler could not look up what they name. #3867 E2 is
+  where both refusals are lifted.
 - **What else `add_query` refuses**: `QueryNotHeadless`, a row that does not
   run headless; `QueryNeedsNetwork`, a row that reaches the network;
   `QueryNotARead`, a row that writes a document or the person's config, or
@@ -2530,9 +2531,9 @@ Additions since version 1; none raises `API_VERSION`.
   query, queries}`, `ExtensionQuery`, `QueryInput`, and `CommandArgs`,
   `OperandValue`, `Operand` and `OperandKind` re-exported from
   `signex_app::extension`; the refusals `RegisterError::{QueryInputUndeclared,
-  QueryInputNotEmpty, QueryTakesDocument, QueryNotHeadless, QueryNeedsNetwork,
-  QueryNotARead}` and `InstallError::DuplicateCommand`. Both error types are
-  `#[non_exhaustive]`.
+  QueryInputNotEmpty, QueryTakesDocument, QueryTakesTargets, QueryNotHeadless,
+  QueryNeedsNetwork, QueryNotARead}` and `InstallError::DuplicateCommand`. Both
+  error types are `#[non_exhaustive]`.
 - An app's set of extensions is fixed by the first `with_extensions` or
   `install_extensions`, or by the first request, command or query the app
   serves (#2326, see "The set is fixed when the app starts").

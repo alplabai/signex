@@ -123,6 +123,27 @@ fn a_query_with_a_document_operand_is_refused_at_install() {
     );
 }
 
+/// Item ids are of the open project too, which the handler does not get.
+#[test]
+fn a_query_with_an_item_ids_operand_is_refused_at_install() {
+    static READS_ITEMS: CommandMetadata = CommandMetadata {
+        id: "ext.sample.read_items",
+        operands: &[Operand {
+            name: "ids",
+            kind: OperandKind::Targets,
+            required: false,
+        }],
+        ..TAKES_NOTHING
+    };
+    let error = refusal(&READS_ITEMS, QueryInput::RowOperands).expect("refused");
+    let named = RegisterError::QueryTakesTargets(READS_ITEMS.id.into());
+    assert_eq!(error, refused("sample", named));
+    assert!(
+        error.to_string().contains("cannot look items up"),
+        "{error}"
+    );
+}
+
 #[test]
 fn a_query_that_is_not_a_headless_read_is_refused_at_install() {
     static IN_A_WINDOW: CommandMetadata = CommandMetadata {

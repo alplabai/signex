@@ -40,6 +40,9 @@ pub enum RegisterError {
     /// A query's row lists a document operand; an extension query cannot
     /// read a document in this version.
     QueryTakesDocument(String),
+    /// A query's row lists an operand of item ids; an extension query cannot
+    /// look items up in this version.
+    QueryTakesTargets(String),
     /// A query's row does not run headless, where queries are asked.
     QueryNotHeadless(String),
     /// A query's row reaches the network; an extension query cannot in this
@@ -94,6 +97,10 @@ impl fmt::Display for RegisterError {
             Self::QueryTakesDocument(id) => write!(
                 f,
                 "the query {id:?} has a document operand; an extension query cannot read a document"
+            ),
+            Self::QueryTakesTargets(id) => write!(
+                f,
+                "the query {id:?} has an operand of item ids; an extension query cannot look items up"
             ),
             Self::QueryNotHeadless(id) => {
                 write!(f, "the query {id:?} must run headless (`runs_headless`)")

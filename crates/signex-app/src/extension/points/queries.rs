@@ -83,10 +83,13 @@ pub(super) fn check_query(
         (QueryInput::Empty, false) => return Err(Error::QueryInputNotEmpty(id())),
         (QueryInput::RowOperands, false) | (QueryInput::Empty, true) => {}
     }
-    // The handler gets no document state, so it could never answer (#3867).
-    let mut kinds = metadata.operands.iter().map(|operand| operand.kind);
-    if kinds.any(|kind| kind == OperandKind::Document) {
+    // The handler gets no document state, so it could look neither up (#3867 E2).
+    let takes = |kind| metadata.operands.iter().any(|operand| operand.kind == kind);
+    if takes(OperandKind::Document) {
         return Err(Error::QueryTakesDocument(id()));
+    }
+    if takes(OperandKind::Targets) {
+        return Err(Error::QueryTakesTargets(id()));
     }
     if metadata.headless_use() != Some(HeadlessUse::Runs) {
         return Err(Error::QueryNotHeadless(id()));
