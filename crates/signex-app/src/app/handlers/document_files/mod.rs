@@ -21,6 +21,8 @@ mod external_change;
 #[cfg(test)]
 mod external_change_tests;
 mod file_store_save;
+mod first_open;
+pub(crate) use first_open::pcb_open_finished;
 #[cfg(test)]
 mod file_store_save_tests;
 pub(crate) use dir_case::FoldAnswer;
