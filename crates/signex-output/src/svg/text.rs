@@ -160,7 +160,7 @@ fn glyph_advance(face: &Face<'_>, gid: GlyphId, scale: f32) -> f32 {
 pub(super) fn em_for_glyph_height(alias: &str, glyph_height: f32) -> f32 {
     let ratio = match alias {
         "F1" | "F2" => signex_types::font::mm_per_em(Some("Roboto")),
-        "F3" | "F4" => signex_types::font::mm_per_em(Some("Iosevka")),
+        "F3" | "F4" | "F5" | "F6" => signex_types::font::mm_per_em(Some("Iosevka")),
         _ => signex_types::font::FALLBACK_MM_PER_EM,
     };
     glyph_height / ratio
@@ -190,6 +190,16 @@ fn face_for_alias(alias: &str) -> Option<Face<'static>> {
         .ok(),
         "F4" => Face::parse(
             include_bytes!("../../../signex-app/assets/fonts/Iosevka-Bold.ttf"),
+            0,
+        )
+        .ok(),
+        "F5" => Face::parse(
+            include_bytes!("../../../signex-app/assets/fonts/Iosevka-Italic.ttf"),
+            0,
+        )
+        .ok(),
+        "F6" => Face::parse(
+            include_bytes!("../../../signex-app/assets/fonts/Iosevka-BoldItalic.ttf"),
             0,
         )
         .ok(),

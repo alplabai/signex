@@ -149,6 +149,7 @@ mod tests {
             rotation,
             font_size: 1.27,
             font_family: None,
+            style: Default::default(),
             justify_h: h,
             justify_v: v,
             locked: false,

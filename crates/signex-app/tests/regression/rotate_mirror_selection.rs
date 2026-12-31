@@ -114,6 +114,7 @@ fn mixed_sheet(r1_mirror: (bool, bool)) -> (SchematicSheet, Ids) {
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         font_family: None,
+        style: Default::default(),
         locked: false,
         format: Default::default(),
         rich: Default::default(),
@@ -520,6 +521,8 @@ fn a_selection_holding_a_sheet_symbol_is_refused_whole() {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     };
     let child_item = SelectedItem::new(child.uuid, SelectedKind::ChildSheet);
     sheet.child_sheets.push(child);
@@ -565,6 +568,7 @@ fn off_grid_symbol_with_fields() -> (SchematicSheet, uuid::Uuid) {
         justify_v: VAlign::Bottom,
         hidden: false,
         font_family: None,
+        style: Default::default(),
     };
     r1.ref_text = Some(field(-2.0));
     r1.val_text = Some(field(2.0));

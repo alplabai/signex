@@ -16,6 +16,7 @@ fn part_with_moved_reference() -> crate::app::Signex {
         rotation: 0.0,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         hidden: false,

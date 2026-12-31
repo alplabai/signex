@@ -186,6 +186,7 @@ fn with_text_origin() -> Symbol {
         position: TARGET,
         content: "T".into(),
         size: 1.27,
+        font_family: None,
     }));
     symbol
 }

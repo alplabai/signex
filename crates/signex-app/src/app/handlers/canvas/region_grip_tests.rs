@@ -27,6 +27,7 @@ fn pin(id: u128, name: &str, at: Point) -> SheetPin {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     }
 }
 
@@ -51,6 +52,8 @@ fn child_sheet() -> ChildSheet {
         ],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 

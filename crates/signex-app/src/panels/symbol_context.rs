@@ -361,6 +361,8 @@ pub enum GraphicKindSummary {
         position: [f64; 2],
         content: String,
         size: f64,
+        /// The text's own font family (#4401); `None` is the default.
+        font_family: Option<String>,
     },
     /// Read-only vertex count — no per-vertex numeric editor in this
     /// slice; the canvas's per-vertex drag handles cover editing.

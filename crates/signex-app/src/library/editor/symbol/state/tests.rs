@@ -350,6 +350,7 @@ fn rotate_selected_about_geometry_center_keeps_text_anchor_fixed() {
             position: [5.0, -7.0],
             content: "R".into(),
             size: 1.0,
+            font_family: None,
         },
         stroke_width: 0.15,
         part_number: 0,
@@ -1067,6 +1068,7 @@ fn text_hit_box_follows_drawn_extent_right_and_down() {
             position: [0.0, 0.0],
             content: "VCC_IO_BANK".into(),
             size: 1.27,
+            font_family: None,
         },
         None,
     );
@@ -1088,6 +1090,7 @@ fn empty_text_is_grabbable_within_tolerance() {
             position: [0.0, 0.0],
             content: String::new(),
             size: 1.27,
+            font_family: None,
         },
         None,
     );
@@ -1102,6 +1105,7 @@ fn text_marquee_follows_drawn_extent_right_and_down() {
             position: [0.0, 0.0],
             content: "VCC_IO_BANK".into(),
             size: 1.27,
+            font_family: None,
         },
         None,
     );

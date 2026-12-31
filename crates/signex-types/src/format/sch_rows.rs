@@ -345,10 +345,12 @@ pub(in crate::format) fn row_to_symbol(row: SchComponentRow, extras: SymbolExtra
         is_power: extras.is_power,
         ref_text: extras.ref_text.map(|mut prop| {
             prop.font_family = extras.ref_font_family.or(prop.font_family);
+            prop.style = extras.ref_style.unwrap_or(prop.style);
             prop
         }),
         val_text: extras.val_text.map(|mut prop| {
             prop.font_family = extras.val_font_family.or(prop.font_family);
+            prop.style = extras.val_style.unwrap_or(prop.style);
             prop
         }),
         field_texts: extras.field_texts,
@@ -506,10 +508,18 @@ pub(in crate::format) fn row_to_junction(row: SchJunctionRow, extra: JunctionExt
 /// A build that predates the field keeps the column as foreign cells.
 const LABEL_FONT_FAMILY_COLUMN: &str = "font_family";
 
+/// Header of the optional label style column (#4394, `snxsch/1.18`): the
+/// same foreign-column path as [`LABEL_FONT_FAMILY_COLUMN`], with cells
+/// `bold`, `italic` or `bold italic`; empty for a plain label.
+const LABEL_TEXT_STYLE_COLUMN: &str = "text_style";
+
 pub(in crate::format) fn label_to_row(l: &Label) -> Result<SchLabelRow, NonFiniteField> {
     let mut unknown_columns = l.unknown_columns.clone();
     if let Some(family) = &l.font_family {
         unknown_columns.set(LABEL_FONT_FAMILY_COLUMN, family.clone());
+    }
+    if !l.style.is_plain() {
+        unknown_columns.set(LABEL_TEXT_STYLE_COLUMN, l.style.cell().to_string());
     }
     let unknown_columns = with_locked_cell(unknown_columns, l.locked);
     Ok(SchLabelRow {
@@ -525,6 +535,23 @@ pub(in crate::format) fn label_to_row(l: &Label) -> Result<SchLabelRow, NonFinit
         justify_v: valign_str(l.justify_v).to_string(),
         unknown_columns,
     })
+}
+
+/// The style a label row's `text_style` cell names; an empty cell (a block
+/// where only some labels are styled) is plain. A cell with a word this
+/// build does not know is left among the row's foreign cells, so a save
+/// writes it back as read, and the label loads plain.
+fn take_label_style(cells: &mut UnknownColumns) -> crate::schematic::TextStyle {
+    match cells
+        .get(LABEL_TEXT_STYLE_COLUMN)
+        .map(crate::schematic::TextStyle::from_cell)
+    {
+        Some(Some(style)) => {
+            cells.take(LABEL_TEXT_STYLE_COLUMN);
+            style
+        }
+        _ => crate::schematic::TextStyle::default(),
+    }
 }
 
 /// The label of `row`, refusing a kind this build does not know.
@@ -548,12 +575,14 @@ pub(in crate::format) fn row_to_label(
         .unknown_columns
         .take(LABEL_FONT_FAMILY_COLUMN)
         .filter(|family| !family.is_empty());
+    let style = take_label_style(&mut row.unknown_columns);
     let locked = take_locked_cell(&mut row.unknown_columns);
     Ok(Label {
         rotation: row.rotation,
         shape: row.shape,
         font_size: row.font_size,
         font_family,
+        style,
         justify: parse_halign(&row.justify),
         justify_v: parse_valign(&row.justify_v),
         locked,
