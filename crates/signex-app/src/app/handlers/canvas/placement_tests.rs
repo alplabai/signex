@@ -589,6 +589,7 @@ fn arm_part_in(app: &mut Signex, family: Option<&str>) {
         rotation: 0.0,
         font_size: SCHEMATIC_TEXT_MM,
         font_family: family.map(str::to_string),
+        style: Default::default(),
         justify_h: HAlign::Center,
         justify_v: VAlign::default(),
         hidden: false,

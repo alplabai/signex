@@ -67,9 +67,12 @@ pub(super) fn power_sheet() -> SchematicSheet {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     s.wires.push(Wire {
         uuid: id(8),
@@ -84,6 +87,7 @@ pub(super) fn power_sheet() -> SchematicSheet {
         rotation: 0.0,
         font_size: 0.0,
         font_family: None,
+        style: Default::default(),
         justify_h: Default::default(),
         justify_v: Default::default(),
         locked: false,
@@ -343,6 +347,7 @@ fn drawn_sheet(placement: &InstancePath) -> SchematicSheet {
         rotation: 0.0,
         font_size: 0.0,
         font_family: None,
+        style: Default::default(),
         justify_h: Default::default(),
         justify_v: Default::default(),
         locked: false,

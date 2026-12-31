@@ -52,6 +52,8 @@ fn sheet(id: u128) -> SchematicSheet {
             pins: Vec::new(),
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         }],
         ..Default::default()
     }
@@ -80,6 +82,7 @@ fn barred(bars: Bars) -> Signex {
         rotation: 0.0,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: Default::default(),
         justify_v: Default::default(),
         locked: bars.locked,

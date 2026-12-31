@@ -83,9 +83,33 @@ pub fn set_cap_height_resolver(resolver: CapHeightResolver) {
     let _ = CAP_HEIGHT_RESOLVER.set(resolver);
 }
 
-/// Shaped width in em of a text in a family, `None` when the shaper is not
-/// ready yet.
-pub type AdvanceResolver = fn(&str, &str) -> Option<f32>;
+/// The weight and slant a text is drawn in, within its family. Bold and
+/// italic cuts are other faces with other advances, so a measurement asks
+/// for the cut the text is drawn in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct FaceStyle {
+    pub bold: bool,
+    pub italic: bool,
+}
+
+impl FaceStyle {
+    /// The upright regular cut.
+    pub const REGULAR: Self = Self {
+        bold: false,
+        italic: false,
+    };
+
+    /// Position of this cut in a four-entry table: regular, bold, italic,
+    /// bold italic.
+    #[must_use]
+    pub fn index(self) -> usize {
+        usize::from(self.bold) + 2 * usize::from(self.italic)
+    }
+}
+
+/// Shaped width in em of a text in a family and cut, `None` when the shaper
+/// is not ready yet.
+pub type AdvanceResolver = fn(&str, &str, FaceStyle) -> Option<f32>;
 
 static ADVANCE_RESOLVER: OnceLock<AdvanceResolver> = OnceLock::new();
 
@@ -98,10 +122,15 @@ pub fn set_advance_resolver(resolver: AdvanceResolver) {
 /// Shaped width of `text` in em in `family` (`None` is the bundled default),
 /// or `None` before a shaper is registered.
 pub fn shaped_advance_em(text: &str, family: Option<&str>) -> Option<f32> {
+    shaped_advance_em_styled(text, family, FaceStyle::REGULAR)
+}
+
+/// [`shaped_advance_em`] in the `style` cut of `family`.
+pub fn shaped_advance_em_styled(text: &str, family: Option<&str>, style: FaceStyle) -> Option<f32> {
     let name = family.map_or(BUNDLED_DEFAULT_FAMILY, str::trim);
     ADVANCE_RESOLVER
         .get()
-        .and_then(|resolve| resolve(text, name))
+        .and_then(|resolve| resolve(text, name, style))
 }
 
 /// `name` as a family to measure in, `None` when it is blank (the bundled
@@ -168,9 +197,19 @@ pub fn family_width_mm(text: &str, family: Option<&str>, size_mm: f64) -> f64 {
 /// for a system family, the cap-height reader) is not installed yet, so a
 /// caller that stores widths does not keep a stand-in.
 pub fn family_width_mm_checked(text: &str, family: Option<&str>, size_mm: f64) -> (f64, bool) {
+    styled_width_mm_checked(text, family, size_mm, FaceStyle::REGULAR)
+}
+
+/// [`family_width_mm_checked`] in the `style` cut of `family`.
+pub fn styled_width_mm_checked(
+    text: &str,
+    family: Option<&str>,
+    size_mm: f64,
+    style: FaceStyle,
+) -> (f64, bool) {
     // Empty text keeps a one-glyph box so it can still be picked.
     let probe = if text.is_empty() { "0" } else { text };
-    let shaped = shaped_advance_em(probe, family);
+    let shaped = shaped_advance_em_styled(probe, family, style);
     let em = shaped.unwrap_or_else(|| {
         let widest = lines_of(probe)
             .map(|l| l.chars().count())
@@ -196,10 +235,21 @@ pub fn family_width_mm_checked(text: &str, family: Option<&str>, size_mm: f64) -
 /// markup lowered ([`crate::markup::runs::overbars_only_text`]), so `_~EN~_`
 /// measures as "EN" (#4317).
 pub fn drawn_width_mm_checked(text: &str, family: Option<&str>, size_mm: f64) -> (f64, bool) {
-    family_width_mm_checked(
+    drawn_styled_width_mm_checked(text, family, size_mm, FaceStyle::REGULAR)
+}
+
+/// [`drawn_width_mm_checked`] in the `style` cut of `family`.
+pub fn drawn_styled_width_mm_checked(
+    text: &str,
+    family: Option<&str>,
+    size_mm: f64,
+    style: FaceStyle,
+) -> (f64, bool) {
+    styled_width_mm_checked(
         &crate::markup::runs::overbars_only_text(text),
         family,
         size_mm,
+        style,
     )
 }
 

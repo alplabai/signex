@@ -500,3 +500,133 @@ fn an_unlisted_family_of_a_partly_listed_collection_is_missing_and_noticed() {
     assert!(listed.is_empty(), "the listed family is not missing");
     crate::fonts::project_fonts::forget(&project_dir);
 }
+
+/// Give the body of `sheet`'s first part a text in `family` (#4401): the
+/// changed body is embedded under its own ref and the part draws with it.
+fn add_body_text(sheet: &mut SchematicSheet, family: &str) {
+    use signex_types::schematic::{Graphic, HAlign, LibGraphic, Point, VAlign};
+    let part = &sheet.symbols[0];
+    let mut body = sheet.body_of(part).expect("the part's body").clone();
+    body.graphics.push(LibGraphic {
+        unit: 0,
+        body_style: 1,
+        graphic: Graphic::Text {
+            text: "VREF".into(),
+            position: Point::new(0.0, 0.0),
+            rotation: 0.0,
+            font_size: 1.27,
+            bold: false,
+            italic: false,
+            font_family: Some(family.to_string()),
+            justify_h: HAlign::Left,
+            justify_v: VAlign::Bottom,
+        },
+        authored_fill: None,
+    });
+    let body_ref = sheet.embed_body(body).expect("a new version of the body");
+    sheet.symbols[0].body_ref = body_ref;
+}
+
+/// Give the part on the open sheet `top` a body text in `family`.
+fn add_body_text_on_open(app: &mut Signex, top: &Path, family: &str) {
+    let engine = app.document_state.engines.get_mut(top).expect("top open");
+    let mut sheet = engine.document().clone();
+    add_body_text(&mut sheet, family);
+    engine.set_document(sheet);
+}
+
+/// The Messages lines naming `family`, without isolation marks.
+fn lines_naming(family: &str) -> Vec<String> {
+    crate::diagnostics::recent_entries()
+        .into_iter()
+        .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .filter(|text| text.contains(family))
+        .collect()
+}
+
+/// #4403 review: when a symbol body text is the only text in the missing
+/// family, Replace changes nothing and says that the body text keeps it,
+/// never that no text uses it.
+#[test]
+fn a_replace_leaving_only_a_body_text_says_the_body_text_keeps_the_font() {
+    const DEFAULT: &str = "Ghost Sans 4403 sheet default";
+    const BODY: &str = "Ghost Sans 4403 body";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, top, _child) = ghost_project(&dir, DEFAULT);
+    add_body_text_on_open(&mut app, &top, BODY);
+
+    replace(&mut app, &top, BODY, "Roboto");
+
+    let still = texts_asking_for(app.document_state.engines[&top].document(), BODY).len();
+    assert_eq!(still, 1, "Replace leaves the body text");
+    let lines = lines_naming(BODY);
+    assert!(
+        !lines.iter().any(|line| line.starts_with("No text")),
+        "{lines:?}"
+    );
+    let kept = format!("1 symbol body text still uses {BODY}");
+    assert!(
+        lines.iter().any(|line| line.starts_with(&kept)),
+        "{lines:?}"
+    );
+}
+
+/// #4403 review: a Replace that changes labels and leaves a body text says
+/// both.
+#[test]
+fn a_replace_beside_a_body_text_says_the_body_text_keeps_the_font() {
+    const GHOST: &str = "Ghost Sans 4403 mixed";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, top, _child) = ghost_project(&dir, GHOST);
+    add_body_text_on_open(&mut app, &top, GHOST);
+
+    replace(&mut app, &top, GHOST, "Roboto");
+
+    assert_eq!(family_of(&app, &top).as_deref(), Some("Roboto"));
+    let still = texts_asking_for(app.document_state.engines[&top].document(), GHOST).len();
+    assert_eq!(still, 1, "Replace leaves the body text");
+    let lines = lines_naming(GHOST);
+    let replaced = format!("Texts in {GHOST} now use Roboto on 2 sheets");
+    assert!(
+        lines.iter().any(|line| line.starts_with(&replaced)),
+        "{lines:?}"
+    );
+    let kept = format!("1 symbol body text still uses {GHOST}");
+    assert!(
+        lines.iter().any(|line| line.starts_with(&kept)),
+        "{lines:?}"
+    );
+}
+
+/// #4403 review: a closed sheet whose only text in the family is a body
+/// text is counted, not dropped, and is not loaded.
+#[test]
+fn a_closed_sheet_holding_only_a_body_text_is_counted_by_the_replace() {
+    const DEFAULT: &str = "Ghost Sans 4403 closed default";
+    const BODY: &str = "Ghost Sans 4403 closed body";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, top, child) = ghost_project(&dir, DEFAULT);
+    let mut child_sheet = read_sheet(&child);
+    add_body_text(&mut child_sheet, BODY);
+    write_sheet(&child, child_sheet);
+    let on_disk = std::fs::read(&child).expect("child");
+
+    replace(&mut app, &top, BODY, "Roboto");
+
+    assert!(
+        !app.document_state.engines.contains_key(&child),
+        "a sheet with nothing to replace is not loaded"
+    );
+    assert_eq!(std::fs::read(&child).expect("child"), on_disk);
+    assert_eq!(texts_asking_for(&read_sheet(&child), BODY).len(), 1);
+    let lines = lines_naming(BODY);
+    assert!(
+        !lines.iter().any(|line| line.starts_with("No text")),
+        "{lines:?}"
+    );
+    let kept = format!("1 symbol body text still uses {BODY}");
+    assert!(
+        lines.iter().any(|line| line.starts_with(&kept)),
+        "{lines:?}"
+    );
+}
