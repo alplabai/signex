@@ -47,8 +47,11 @@ pub(super) fn push_sch_drawing_path(
     defaults: &SchematicDefaults,
     power_nets: &BTreeSet<String>,
 ) {
-    let stroke = palette.symbol_stroke;
+    let ink = palette.symbol_stroke;
     let body_fill = palette.symbol_fill;
+    // A shape strokes in its own colour, else the ink, and an outline fill
+    // takes the same colour, as the canvas draws it (#4446).
+    let own = |color: &Option<StrokeColor>| stroke_rgb(*color, ink);
     match drawing {
         SchDrawing::Bezier(b) => push_bezier(out, b, xform, palette, defaults),
         SchDrawing::Dimension(d) => push_dimension(out, d, xform, palette, defaults),
@@ -59,7 +62,7 @@ pub(super) fn push_sch_drawing_path(
         // `push_placed_drawings` put down (docs/SCHEMATIC_IMAGES.md, "Export").
         SchDrawing::Image(i) => {
             if i.border {
-                out.push(box_outline(i.bounds(), xform, defaults, stroke));
+                out.push(box_outline(i.bounds(), xform, defaults, ink));
             }
         }
         SchDrawing::Curve(c) => out.push(curve_path(c, xform, palette, defaults)),
@@ -67,8 +70,13 @@ pub(super) fn push_sch_drawing_path(
         // place in the list (`timing.rs`).
         SchDrawing::TimingDiagram(_) => {}
         SchDrawing::Line {
-            start, end, width, ..
+            start,
+            end,
+            width,
+            stroke_color,
+            ..
         } => {
+            let stroke = own(stroke_color);
             let w_mm = defaults.shape_stroke_mm(*width);
             out.push(SvgElement::Path {
                 commands: vec![
@@ -88,8 +96,10 @@ pub(super) fn push_sch_drawing_path(
             end,
             width,
             fill,
+            stroke_color,
             ..
         } => {
+            let stroke = own(stroke_color);
             let w_mm = defaults.shape_stroke_mm(*width);
             let x1 = xform.x(start.x).min(xform.x(end.x));
             let y1 = xform.px_y(start.y).min(xform.px_y(end.y));
@@ -112,11 +122,13 @@ pub(super) fn push_sch_drawing_path(
             points,
             width,
             fill,
+            stroke_color,
             ..
         } => {
             if points.len() < 2 {
                 return;
             }
+            let stroke = own(stroke_color);
             let w_mm = defaults.shape_stroke_mm(*width);
             let mut cmds = Vec::with_capacity(points.len() + 1);
             cmds.push(SvgPathCommand::MoveTo(pt(
@@ -144,8 +156,10 @@ pub(super) fn push_sch_drawing_path(
             radius,
             width,
             fill,
+            stroke_color,
             ..
         } => {
+            let stroke = own(stroke_color);
             let w_mm = defaults.shape_stroke_mm(*width);
             let (cx, cy) = (xform.x(center.x), xform.px_y(center.y));
             let r = (radius * xform.mm_to_unit).abs() as f32;
@@ -167,8 +181,10 @@ pub(super) fn push_sch_drawing_path(
             end,
             width,
             fill,
+            stroke_color,
             ..
         } => {
+            let stroke = own(stroke_color);
             let w_mm = defaults.shape_stroke_mm(*width);
             let mut cmds = arc_path_commands(
                 pt(xform.x(start.x), xform.px_y(start.y)),
