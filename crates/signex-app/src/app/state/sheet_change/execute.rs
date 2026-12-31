@@ -14,6 +14,7 @@ use super::{DocumentState, Settlement, SheetEdit, SheetStep};
 use crate::app::core::event::{ChangeCause, CoreEvent, DocumentChanged};
 use crate::app::core::locked_items::locked_items_pruned;
 use crate::app::core::undo_groups::UndoGroupKind;
+use crate::app::state::document_kinds::recorded_members;
 
 fn document_patch(pair: Option<signex_engine::PatchPair>) -> DocumentPatch {
     pair.map_or(DocumentPatch::NONE, |pair| pair.document)
@@ -250,7 +251,7 @@ impl DocumentState {
             }
             if let Some(record) = self.undo_groups.get_mut(&group) {
                 record.live.retain(|live| live != path);
-                if record.live.is_empty() && record.boards.is_empty() {
+                if recorded_members(record).is_empty() {
                     self.undo_groups.remove(&group);
                 }
             }

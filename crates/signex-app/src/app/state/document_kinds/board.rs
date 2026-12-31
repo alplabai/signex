@@ -21,7 +21,7 @@ use super::{
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
 };
-use crate::app::core::undo_groups::UndoGroupSheets;
+use crate::app::core::undo_groups::{BOARDS_TURN, UndoGroupSheets};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::dock::project_navigation::open_board_row;
 use crate::app::handlers::document_files::{
@@ -449,15 +449,15 @@ impl StepHistory for BoardKind {
 
 impl GroupSteps for BoardKind {
     fn turn(&self) -> u8 {
-        1
+        BOARDS_TURN
     }
 
     fn members<'a>(&self, recorded: &'a UndoGroupSheets) -> &'a [PathBuf] {
-        &recorded.boards
+        recorded.others.at(self.turn())
     }
 
     fn members_mut<'a>(&self, recorded: &'a mut UndoGroupSheets) -> &'a mut Vec<PathBuf> {
-        &mut recorded.boards
+        recorded.others.at_mut(self.turn())
     }
 
     fn group_after(

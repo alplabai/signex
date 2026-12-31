@@ -15,6 +15,7 @@ use super::sheet_refs::file_label as file_name;
 use crate::app::core::document_key::DocumentKey;
 use crate::app::core::event::{Notice, engine_notices};
 use crate::app::core::origin::Origin;
+use crate::app::core::undo_groups::BOARDS_TURN;
 use crate::app::{UndoGroupKind, UndoGroupSheets};
 use crate::library::state::{EditorAddress, RowEditorView, row_editor_mut};
 
@@ -82,7 +83,7 @@ impl DocumentState {
                 kind,
                 ..UndoGroupSheets::default()
             });
-        record.boards.push(board.to_path_buf());
+        record.others.at_mut(BOARDS_TURN).push(board.to_path_buf());
     }
 
     /// Open a transaction on each sheet and install its replacement in it,
