@@ -9,6 +9,8 @@ pub enum FootprintFeatureEdit {
     SilkLineWidthTyped(String),
     PadClearanceTyped(String),
     PinOneMarkerToggled,
+    /// The pad the Pin 1 marker sits beside was picked, by number (#4219).
+    PinOnePadPicked(String),
     AssemblyOutlineToggled,
 }
 

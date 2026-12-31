@@ -829,6 +829,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
         generated: editor.primitive().generated.clone(),
         body_extent_mm: signex_bake::body_extent(editor.primitive()),
         pin_one_dot_missing: signex_bake::pin_one_dot_is_missing(editor.primitive()),
+        pin_one_pads: pin_one_pads(editor.primitive()),
         sketch_state: {
             use crate::library::editor::standalone::dof_chip;
             let (tone, label) = dof_chip::dof_state(editor);
@@ -836,6 +837,22 @@ pub(super) fn build_footprint_editor_panel_ctx(
             crate::panels::SketchStateSummary { tone, label, dof }
         },
     })
+}
+
+/// The pad numbers the Pin 1 marker can sit beside, in pad order, each
+/// once, then the one `footprint` names when no pad has it (#4219).
+fn pin_one_pads(footprint: &signex_library::Footprint) -> Vec<String> {
+    let mut numbers: Vec<String> = Vec::new();
+    for pad in &footprint.pads {
+        if !numbers.contains(&pad.number) {
+            numbers.push(pad.number.clone());
+        }
+    }
+    let named = footprint.generated.pin_one_number();
+    if footprint.generated.pin_one_pad.is_some() && !numbers.iter().any(|n| n == named) {
+        numbers.push(named.to_owned());
+    }
+    numbers
 }
 
 /// The courtyard's extent: the generated rectangle, else the extent of the

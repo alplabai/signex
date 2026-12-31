@@ -290,6 +290,10 @@ pub struct FootprintEditorPanelContext {
     pub body_extent_mm: Option<[f64; 4]>,
     /// The Pin 1 marker is on and no dot could be placed (mockup row 124).
     pub pin_one_dot_missing: bool,
+    /// The pad numbers the Pin 1 marker can sit beside, in pad order, each
+    /// once; the one the footprint names is listed too when no pad has it
+    /// (#4219), so the chooser shows it.
+    pub pin_one_pads: Vec<String>,
     /// The sketch's solve state, as the canvas chip names it.
     pub sketch_state: SketchStateSummary,
 }

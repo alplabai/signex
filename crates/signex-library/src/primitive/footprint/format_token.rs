@@ -14,7 +14,9 @@
 //! [`SNXFPT_FORMAT_V1_10`]; one with a pocket depth writes
 //! [`SNXFPT_FORMAT_POCKETS`], `snxfpt/1.11` (#2595), whatever else it holds;
 //! one with a pattern numbered counter-clockwise from pin 1
-//! (`FootprintFile::needs_1_12`) writes [`SNXFPT_FORMAT_V1_12`].
+//! (`FootprintFile::needs_1_12`) writes [`SNXFPT_FORMAT_V1_12`]; one whose
+//! Pin 1 marker names its pad (`FootprintFile::needs_1_13`, #4219) writes
+//! [`SNXFPT_FORMAT_V1_13`].
 //! `snxfpt/1.6` is retired: it is not read here, so a file carrying it is
 //! refused by name.
 
@@ -87,12 +89,20 @@ pub(super) const SNXFPT_FORMAT_POCKETS: &str = "snxfpt/1.11";
 /// number is set.
 pub(super) const SNXFPT_FORMAT_V1_12: &str = "snxfpt/1.12";
 
+/// Written while a footprint's Pin 1 marker names the pad it sits beside
+/// (`generated.pin_one_pad`, `FootprintFile::needs_1_13`, #4219), whatever
+/// else the file holds. A build that reads up to 1.12 would ignore the key,
+/// draw the dot beside pad 1 and drop the key on save, so it refuses the
+/// file by name. Above 1.12; this constant is the only place the number is
+/// set.
+pub(super) const SNXFPT_FORMAT_V1_13: &str = "snxfpt/1.13";
+
 /// `.snxfpt` version policy. A newer token, minor included, is refused by
 /// name: an older build cannot tell which of its shapes it would misread.
 /// `snxfpt/1.6` (retired) is not in the list, so a file carrying it is
 /// refused by name too.
 pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
-    current: SNXFPT_FORMAT_V1_12,
+    current: SNXFPT_FORMAT_V1_13,
     readable: &[
         "snxfpt/1",
         SNXFPT_FORMAT_V1_1,
@@ -106,6 +116,7 @@ pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
         SNXFPT_FORMAT_V1_10,
         SNXFPT_FORMAT_POCKETS,
         SNXFPT_FORMAT_V1_12,
+        SNXFPT_FORMAT_V1_13,
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
@@ -129,6 +140,9 @@ impl FootprintFile {
     /// file whose last pocket, model, link, sweep or generated feature goes
     /// drops back down.
     pub fn format_token(&self) -> &'static str {
+        if self.needs_1_13() {
+            return SNXFPT_FORMAT_V1_13;
+        }
         if self.needs_1_12() {
             return SNXFPT_FORMAT_V1_12;
         }
@@ -170,6 +184,13 @@ impl FootprintFile {
         } else {
             SNXFPT_FORMAT_V1_1
         }
+    }
+
+    /// Whether the file holds content only [`SNXFPT_FORMAT_V1_13`] carries.
+    /// The one rule for every 1.13 trigger: a Pin 1 marker that names its
+    /// pad. A file without one keeps its lower token, byte for byte.
+    fn needs_1_13(&self) -> bool {
+        (self.footprints.iter()).any(|fp| fp.generated.pin_one_pad.is_some())
     }
 
     /// Whether the file holds content only [`SNXFPT_FORMAT_V1_12`] carries.

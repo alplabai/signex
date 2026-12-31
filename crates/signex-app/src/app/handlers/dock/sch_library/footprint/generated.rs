@@ -52,6 +52,9 @@ fn apply(editor: &mut FootprintDocument, edit: &FootprintFeatureEdit) {
         FootprintFeatureEdit::PinOneMarkerToggled => {
             change(editor, None, |g| g.pin_one_marker = !g.pin_one_marker);
         }
+        FootprintFeatureEdit::PinOnePadPicked(number) => {
+            change(editor, None, |g| g.set_pin_one_number(number));
+        }
         FootprintFeatureEdit::AssemblyOutlineToggled => {
             change(editor, None, |g| g.assembly_outline = !g.assembly_outline);
         }
@@ -256,5 +259,132 @@ mod tests {
         let (_, content, footprint) = editor.parts_mut();
         FootprintContent::sync_pads_to_primitive(content, footprint);
         assert_ne!(footprint.generated.silk, before);
+    }
+
+    /// A 2 x 2 grid array, `A1`, `A2`, `B1`, `B2`, with the silkscreen
+    /// outline on.
+    fn app_on_a_grid(path: &Path) -> Signex {
+        let square = |number: &str, position| Pad {
+            number: number.into(),
+            size: [0.6, 0.6],
+            position,
+            ..Pad::default()
+        };
+        let mut footprint = Footprint::empty("grid");
+        footprint.pads = vec![
+            square("A1", [-1.0, -1.0]),
+            square("A2", [1.0, -1.0]),
+            square("B1", [-1.0, 1.0]),
+            square("B2", [1.0, 1.0]),
+        ];
+        footprint.body_3d.outline = Some(Polygon::new(vec![[-2.0, -2.0], [2.0, 2.0]]));
+        footprint.generated.silk_outline = true;
+        footprint.generated.silk_line_width_mm = 0.1;
+        let mut app = app_on_a_file(path, FootprintFile::from_footprint(footprint));
+        app.refresh_panel_ctx();
+        app
+    }
+
+    fn app_on_a_file(path: &Path, file: FootprintFile) -> Signex {
+        let mut app = app_on_a_part(path);
+        app.document_state.footprint_editors.insert(
+            path.to_path_buf(),
+            FootprintDocument::new(path.to_path_buf(), file),
+        );
+        app
+    }
+
+    /// The silkscreen dot's centre and the number of the pad nearest it.
+    fn dot_beside(footprint: &Footprint) -> Option<String> {
+        use signex_library::primitive::footprint::FpGraphicKind;
+        let centre = footprint.generated.silk.iter().find_map(|g| match g.kind {
+            FpGraphicKind::Circle { center, .. } => Some(center),
+            _ => None,
+        })?;
+        let distance = |pad: &Pad| (pad.position[0] - centre[0]).hypot(pad.position[1] - centre[1]);
+        let nearest = (footprint.pads.iter()).min_by(|a, b| distance(a).total_cmp(&distance(b)));
+        nearest.map(|pad| pad.number.clone())
+    }
+
+    fn pin_one_pads(app: &Signex) -> Vec<String> {
+        let ctx = app.document_view.panel_ctx.footprint_editor.as_deref();
+        ctx.expect("the panel context is built")
+            .pin_one_pads
+            .clone()
+    }
+
+    /// #4219: the chooser lists the pads; a pick is one undo step that
+    /// moves the dot, and picking pad 1 again stores nothing.
+    #[test]
+    fn picking_the_pin_one_pad_moves_the_dot_in_one_undo_step() {
+        let path = PathBuf::from("generated-pin-one.snxfpt");
+        let mut app = app_on_a_grid(&path);
+        assert_eq!(pin_one_pads(&app), ["A1", "A2", "B1", "B2"]);
+        let editor = &app.document_state.footprint_editors[&path];
+        assert_eq!(dot_beside(editor.primitive()), None, "no pad 1");
+
+        app.handle_fp_editor_generated_feature(&Edit::PinOnePadPicked("A1".into()));
+        let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
+        assert_eq!(
+            editor.primitive().generated.pin_one_pad.as_deref(),
+            Some("A1")
+        );
+        assert_eq!(dot_beside(editor.primitive()).as_deref(), Some("A1"));
+        assert_eq!(editor.draft.history.undo_len(), 1);
+        assert!(editor.undo());
+        assert_eq!(editor.primitive().generated.pin_one_pad, None);
+        assert!(editor.redo());
+
+        app.handle_fp_editor_generated_feature(&Edit::PinOnePadPicked("1".into()));
+        let editor = &app.document_state.footprint_editors[&path];
+        assert_eq!(editor.primitive().generated.pin_one_pad, None);
+        assert_eq!(editor.draft.history.undo_len(), 2);
+    }
+
+    /// #4219: a named pad the footprint does not have stays in the chooser,
+    /// so the panel shows which pad the marker is waiting for.
+    #[test]
+    fn a_missing_named_pad_is_listed_after_the_pads() {
+        let path = PathBuf::from("generated-pin-one-missing.snxfpt");
+        let mut app = app_on_a_grid(&path);
+        app.handle_fp_editor_generated_feature(&Edit::PinOnePadPicked("C9".into()));
+        app.refresh_panel_ctx();
+        assert_eq!(pin_one_pads(&app), ["A1", "A2", "B1", "B2", "C9"]);
+        let ctx = app.document_view.panel_ctx.footprint_editor.as_deref();
+        assert!(ctx.unwrap().pin_one_dot_missing, "the note says so");
+    }
+
+    /// #4219: renaming the named pad in its Designator field moves the
+    /// setting with it; the dot stays beside that pad after a save, a
+    /// reopen and a second bake.
+    #[test]
+    fn renaming_the_named_pad_keeps_the_dot_beside_it() {
+        use crate::app::Message;
+        use crate::dock::DockMessage;
+        use crate::panels::PanelMsg;
+        let path = PathBuf::from("generated-pin-one-rename.snxfpt");
+        let mut app = app_on_a_grid(&path);
+        app.handle_fp_editor_generated_feature(&Edit::PinOnePadPicked("A1".into()));
+        let rename = PanelMsg::FpEditorSetSelectedPadDesignator {
+            idx: 0,
+            value: "P1".into(),
+        };
+        drop(app.update(Message::Dock(DockMessage::Panel(rename))));
+        let editor = &app.document_state.footprint_editors[&path];
+        let footprint = editor.primitive();
+        assert_eq!(footprint.pads[0].number, "P1");
+        assert_eq!(footprint.generated.pin_one_pad.as_deref(), Some("P1"));
+        assert_eq!(dot_beside(footprint).as_deref(), Some("P1"));
+
+        let text = FootprintFile::from_footprint(footprint.clone())
+            .to_toml_string()
+            .expect("save");
+        let reopened = FootprintFile::from_toml_str(&text).expect("reopen");
+        let mut footprint = reopened.footprints[0].clone();
+        assert_eq!(footprint.generated.pin_one_number(), "P1");
+        let baked = footprint.generated.silk.clone();
+        signex_bake::bake_generated(&mut footprint);
+        assert_eq!(footprint.generated.silk, baked, "a second bake");
+        assert_eq!(dot_beside(&footprint).as_deref(), Some("P1"));
     }
 }

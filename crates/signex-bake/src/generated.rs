@@ -23,7 +23,8 @@ pub fn bake_generated(fp: &mut Footprint) {
 }
 
 /// Whether the silkscreen outline is on with its Pin 1 marker but the
-/// strokes hold no dot: no pad 1, or no side of it clear.
+/// strokes hold no dot: no pad with the marker's number (pad 1 unless the
+/// footprint names another), or no side of it clear.
 pub fn pin_one_dot_is_missing(fp: &Footprint) -> bool {
     let settings = &fp.generated;
     settings.silk_outline
@@ -133,7 +134,8 @@ fn silk_strokes(fp: &Footprint) -> Vec<FpGraphic> {
         clipped_outline(body, &fp.pads, clearance + width / 2.0, width)
     });
     if settings.pin_one_marker {
-        strokes.extend(pin_one_dot(&fp.pads, clearance, width));
+        let number = settings.pin_one_number();
+        strokes.extend(pin_one_dot(&fp.pads, number, clearance, width));
     }
     strokes
 }
@@ -211,10 +213,12 @@ fn pad_extent(pad: &Pad) -> Extent {
     extent_of(placed).unwrap_or([centre[0], centre[1], centre[0], centre[1]])
 }
 
-/// A solid dot beside pad 1, `clearance` from all copper: on its outer side
-/// when that is clear, else on the first clear side. No side clear, no dot.
-fn pin_one_dot(pads: &[Pad], clearance: f64, width: f64) -> Option<FpGraphic> {
-    let pad = pads.iter().find(|pad| pad.number == "1")?;
+/// A solid dot beside the first pad numbered `number` (pad 1 unless the
+/// footprint names another, #4219), `clearance` from all copper: on its
+/// outer side when that is clear, else on the first clear side. No such
+/// pad, or no side clear, no dot: it never falls back to another pad.
+fn pin_one_dot(pads: &[Pad], number: &str, clearance: f64, width: f64) -> Option<FpGraphic> {
+    let pad = pads.iter().find(|pad| pad.number == number)?;
     let [px0, py0, px1, py1] = pad_extent(pad);
     let all = extent_of(pads.iter().flat_map(|p| {
         let [x0, y0, x1, y1] = pad_extent(p);

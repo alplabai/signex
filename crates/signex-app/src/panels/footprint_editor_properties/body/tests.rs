@@ -169,7 +169,7 @@ fn the_generated_features_show_their_fields_and_body_size() {
         "Line width",
         "Pad clearance",
         "Pin 1 marker",
-        "Dot beside pad 1",
+        "Dot beside pad",
         "Assembly outline",
         "body 3.90 × 4.90",
     ] {
