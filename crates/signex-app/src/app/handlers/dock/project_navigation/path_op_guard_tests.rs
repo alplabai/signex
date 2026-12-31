@@ -299,6 +299,8 @@ fn a_board_rename_onto_a_case_variant_of_an_open_board_is_refused() {
         .open_pcb_tab(spare.clone(), "Spare".into(), empty_board());
     // The opens' recovery checks are done: a rename waits for one.
     fx.app.document_state.recovery_check_due.clear();
+    fx.app.document_state.autosave.finish_check(&power);
+    fx.app.document_state.autosave.finish_check(&spare);
 
     let mut dialog = file_rename_dialog_for(&fx, "spare.snxpcb");
     dialog.target_path = power.clone();
