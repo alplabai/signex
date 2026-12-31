@@ -10,6 +10,7 @@ use signex_engine::pcb::BoardCommand;
 use signex_engine::{Command, StepOrigin};
 use signex_i18n::t;
 use signex_i18n_ids::{MessageId, Translatable};
+use signex_types::project::RailProblem;
 
 use super::copper_findings::run_board_then_check;
 use super::document_operands::named;
@@ -429,8 +430,13 @@ fn run_project_edit(
         }
         ProjectEdit::Requirement(command) => (app.apply_project_requirement(project, &command))
             .map_err(|problem| problem.to_string().into()),
-        ProjectEdit::Rail(command) => (app.apply_project_rail(project, &command))
-            .map_err(|problem| rail_refused(problem.to_string())),
+        ProjectEdit::Rail(command) => {
+            (app.apply_project_rail(project, &command)).map_err(|problem| match problem {
+                // Said as the other edits of a held project say it.
+                RailProblem::Held(line) => PlanRefusal::Text(line),
+                problem => rail_refused(problem.to_string()),
+            })
+        }
         ProjectEdit::Font(command) => (app.apply_project_font(project, &command))
             .map_err(|problem| PlanRefusal::Named(font_problem_words(&problem))),
     }

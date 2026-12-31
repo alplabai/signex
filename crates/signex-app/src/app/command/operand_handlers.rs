@@ -43,7 +43,6 @@ use crate::app::board_output as output;
 use crate::app::board_reuse as reuse;
 use crate::app::handlers::menu::export::pdf_operands as sheet_pdf;
 use crate::app::handlers::pcb_component::part_swap_operands as swap;
-use crate::app::handlers::pcb_tune as tune;
 use crate::app::notebook_references::commands as notebook;
 use crate::app::project_tab as project;
 use crate::app::rooms;
@@ -287,9 +286,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         crate::app::rules_tab::rules_preset_apply,
     ),
     ("repour_all", crate::app::handlers::pcb_pour::repour_all),
-    // #2389: length tuning on a named board.
-    ("tune_net_length", tune::tune_net_length),
-    ("tune_diff_pair", tune::tune_diff_pair),
     // #2585: a differential pair's track width on a named board.
     (
         "set_diff_pair_width",
