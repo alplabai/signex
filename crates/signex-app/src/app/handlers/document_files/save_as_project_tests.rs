@@ -26,10 +26,15 @@ fn write_sheet(path: &Path, children: &[&str], reference: &str) {
 /// `top.snxsch` (root) places `child.snxsch`; both are listed pages and both
 /// are on disk, as is the project file; `top` is open and active.
 fn fixture(dir: &Path) -> Fx {
-    let (top, child) = (dir.join("top.snxsch"), dir.join("child.snxsch"));
-    write_sheet(&top, &["child.snxsch"], "R1");
+    fixture_with_child(dir, "child.snxsch")
+}
+
+/// [`fixture`] with the child sheet in the file `name`.
+fn fixture_with_child(dir: &Path, name: &str) -> Fx {
+    let (top, child) = (dir.join("top.snxsch"), dir.join(name));
+    write_sheet(&top, &[name], "R1");
     write_sheet(&child, &[], "R2");
-    let mut app = app_workspace(&dir.to_string_lossy(), &["top.snxsch", "child.snxsch"]);
+    let mut app = app_workspace(&dir.to_string_lossy(), &["top.snxsch", name]);
     let project = app.document_state.projects[0].path.clone();
     let bytes = signex_types::project::encode_project(&app.document_state.projects[0].data)
         .expect("encode project");
@@ -165,6 +170,29 @@ fn save_as_of_a_child_sheet_re_points_an_unopened_parent_on_disk() {
 
     assert_eq!(child_files(&fx.top), ["kid.snxsch"]);
     assert!(!fx.app.document_state.engines.contains_key(&fx.top));
+}
+
+/// #2326: a `.standard_sch` child is a sheet like any other, so its closed
+/// parent follows on disk too.
+#[test]
+fn save_as_of_a_standard_sch_child_re_points_an_unopened_parent_on_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut fx = fixture_with_child(dir.path(), "child.standard_sch");
+    fx.app.document_state.engines.remove(&fx.top);
+    fx.app.document_state.tabs.clear();
+    fx.app.open_or_focus_sheet_path(fx.child.clone());
+    let old_bytes = std::fs::read(&fx.child).unwrap();
+
+    save_as(
+        &mut fx.app,
+        &fx.child.clone(),
+        dir.path().join("kid.snxsch"),
+    );
+
+    assert_eq!(listed(&reopened(&fx.project)), ["top.snxsch", "kid.snxsch"]);
+    assert_eq!(child_files(&fx.top), ["kid.snxsch"]);
+    assert!(!fx.app.document_state.engines.contains_key(&fx.top));
+    assert_eq!(std::fs::read(&fx.child).unwrap(), old_bytes, "old file");
 }
 
 /// #3076: a parent an extension holds keeps its reference, on disk and in
