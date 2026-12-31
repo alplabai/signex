@@ -2089,7 +2089,7 @@ The commands that write files made from the project follow the same rule:
   variant settings of the project decide it for a footprint, the closed sheets
   are read at that moment, and the command is refused when one cannot be read.
   A footprint without a part of the schematic, such as a mounting hole, is one
-  of those.
+  of those. An assembly drawing asks this for the side it draws only.
 - `export_board_report` and `export_board_step` read the open board and nothing
   else, so they do not wait: they write the board as it is in memory.
 
