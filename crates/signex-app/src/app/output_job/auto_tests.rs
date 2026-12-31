@@ -157,14 +157,15 @@ fn a_job_a_save_cannot_read_is_said_in_messages_once() {
     let job = dir.path().join("fab.snxout");
     std::fs::write(&job, "format = \"snxout/2\"\nfolder = \"out\"\n").unwrap();
     let needle = job.display().to_string();
-    let before = crate::diagnostics::logged_count(&needle);
+    // The job's read lands in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     saved(&mut app, &dir.path().join("main.snxsch"));
     assert!(app.output_jobs().auto.unreadable(&job).is_some());
-    assert_eq!(crate::diagnostics::logged_count(&needle), before + 1);
+    assert_eq!(caught.count(&needle), 1);
     saved(&mut app, &dir.path().join("main.snxsch"));
     assert_eq!(
-        crate::diagnostics::logged_count(&needle),
-        before + 1,
+        caught.count(&needle),
+        1,
         "the same reason is not said again"
     );
 
@@ -177,6 +178,6 @@ fn a_job_a_save_cannot_read_is_said_in_messages_once() {
         );
     std::fs::write(&job, text).unwrap();
     saved(&mut app, &dir.path().join("main.snxsch"));
-    assert_eq!(crate::diagnostics::logged_count(&needle), before + 2);
+    assert_eq!(caught.count(&needle), 2);
     assert!(!dir.path().join("out").exists(), "nothing ran");
 }

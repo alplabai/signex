@@ -12,7 +12,7 @@ use crate::active_bar::ActiveBarAction;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{EditMsg, Signex};
-use crate::diagnostics::{entries_since, newest_entry_id};
+use crate::test_scope::OwnLines;
 
 const A: Uuid = Uuid::from_u128(0x10);
 const B: Uuid = Uuid::from_u128(0x20);
@@ -90,10 +90,9 @@ fn edit(app: &mut Signex, msg: EditMsg) {
     let _ = app.dispatch_edit_message(msg);
 }
 
-/// The refusals Messages took after `mark`; a long one is cut at its end.
-fn refused_since(mark: Option<u64>) -> Vec<String> {
-    (entries_since(mark).entries.into_iter())
-        .map(|entry| entry.message)
+/// The refusals Messages took in `caught`; a long one is cut at its end.
+fn refused_since(caught: &OwnLines) -> Vec<String> {
+    (caught.messages().into_iter())
         .filter(|line| {
             ["Align: ", "Rotate: ", "Flip: "]
                 .iter()
@@ -117,12 +116,13 @@ fn a_locked_footprint_or_no_selection_refuses_the_whole_run_and_says_why() {
             let (mut app, path) = app_with(dir.path(), false);
             app.select_pcb_items(&items);
             let before = live(&app, &path);
-            let mark = newest_entry_id();
+            // The gesture is dispatched directly, on this thread.
+            let caught = OwnLines::begin();
 
             run(&mut app);
 
             let line = format!("{what}: {why}; nothing changed");
-            assert_eq!(refused_since(mark), [line]);
+            assert_eq!(refused_since(&caught), [line]);
             assert_eq!(live(&app, &path), before, "{what}");
             assert_eq!(steps(&app, &path), 0, "{what}");
         }
@@ -142,11 +142,12 @@ fn a_read_only_and_a_held_board_refuse_and_say_why() {
             }
             app.select_pcb_items(&[ItemRef::Footprint(A), ItemRef::Footprint(B)]);
             let before = live(&app, &path);
-            let mark = newest_entry_id();
+            // The gesture is dispatched directly, on this thread.
+            let caught = OwnLines::begin();
 
             run(&mut app);
 
-            let said = refused_since(mark);
+            let said = refused_since(&caught);
             let why = if newer {
                 "opened read-only"
             } else {
@@ -166,9 +167,10 @@ fn footprints_already_in_line_say_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with(dir.path(), true);
     app.select_pcb_items(&[ItemRef::Footprint(A)]);
-    let mark = newest_entry_id();
+    // The gesture is dispatched directly, on this thread.
+    let caught = OwnLines::begin();
     let _ = app.handle_active_bar_action(ActiveBarAction::AlignLeft);
-    assert_eq!(refused_since(mark), Vec::<String>::new());
+    assert_eq!(refused_since(&caught), Vec::<String>::new());
     assert_eq!(steps(&app, &path), 0);
 }
 

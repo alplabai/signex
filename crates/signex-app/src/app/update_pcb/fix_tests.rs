@@ -14,7 +14,7 @@ use super::tests::headless_project_with;
 use crate::app::compiled_design::channel_view_tests::place_as_repeat;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::{Message, Signex};
-use crate::diagnostics::{entries_since, newest_entry_id};
+use crate::test_scope::OwnLines;
 
 const PART: Uuid = Uuid::from_u128(0x2326_0199);
 const REFERENCE: &str = "R199";
@@ -52,7 +52,6 @@ fn send(app: &mut Signex, msg: UpdatePcbMsg) {
 /// The dialog open on a project whose sheet holds the part and whose board
 /// has no footprint for it.
 fn dialog_open(dir: &Path, locked: bool) -> Signex {
-    let _ = crate::diagnostics::init_logging();
     let board = signex_types::project::SetupProfile::Standard
         .pcb(4)
         .new_board();
@@ -83,12 +82,11 @@ fn steps(app: &Signex, dir: &Path) -> usize {
     app.document_state.engines[&sheet_path(dir)].undo_position()
 }
 
-/// The lines Messages took after `mark` that hold one of `wanted`.
-fn lines_with(mark: Option<u64>, wanted: &[&str]) -> Vec<String> {
-    entries_since(mark)
-        .entries
+/// The `caught` lines that hold one of `wanted`.
+fn lines_with(caught: &OwnLines, wanted: &[&str]) -> Vec<String> {
+    caught
+        .messages()
         .into_iter()
-        .map(|entry| entry.message)
         .filter(|line| wanted.iter().any(|part| line.contains(part)))
         .collect()
 }
@@ -96,12 +94,13 @@ fn lines_with(mark: Option<u64>, wanted: &[&str]) -> Vec<String> {
 /// `pick` changes nothing and says `reason`, then that it was not set.
 fn assert_not_set(app: &mut Signex, dir: &Path, reason: &str) {
     let at = steps(app, dir);
-    let mark = newest_entry_id();
+    // The pick is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
 
     pick(app);
 
     let wanted = [CHANNEL, HELD_REASON, READ_ONLY, REFERENCE, NOT_SET];
-    let said = lines_with(mark, &wanted);
+    let said = lines_with(&caught, &wanted);
     assert_eq!(said.len(), 2, "{reason}: {said:?}");
     assert!(said[0].contains(reason), "{reason}: {said:?}");
     assert!(said[1].starts_with(NOT_SET), "{reason}: {said:?}");

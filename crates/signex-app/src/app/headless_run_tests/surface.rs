@@ -61,9 +61,9 @@ fn cells_not_run_lines(app: &mut Signex, dir: &tempfile::TempDir) -> Vec<String>
 /// The admission journal of one project failed twice in a row: how many
 /// times Messages said it.
 fn admission_failures_said(app: &mut Signex) -> usize {
-    let _ = crate::diagnostics::init_logging();
     let needle = format!("Agent journal: disk full {}", uuid::Uuid::now_v7().simple());
-    let before = crate::diagnostics::logged_count(&needle);
+    // The drained failures are said in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let failure = needle.trim_start_matches("Agent journal: ").to_string();
     for _ in 0..2 {
         let _ = app.update(Message::Agent(AgentMsg::JournalDrained {
@@ -75,7 +75,7 @@ fn admission_failures_said(app: &mut Signex) -> usize {
             kept: None,
         }));
     }
-    crate::diagnostics::logged_count(&needle) - before
+    caught.count(&needle)
 }
 
 /// The headless scenario `name`, run; `false` when it is not one of these.

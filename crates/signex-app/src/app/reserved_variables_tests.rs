@@ -10,6 +10,7 @@ use signex_types::schematic::SchematicSheet;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::path_ops::settle;
 use crate::app::{FileMsg, Message, Signex};
+use crate::test_scope::OwnLines;
 
 fn pi_table() -> BTreeMap<String, String> {
     BTreeMap::from([
@@ -22,7 +23,8 @@ fn pi_table() -> BTreeMap<String, String> {
 fn an_opened_sheet_keeps_its_pi_variable_and_says_so_once() {
     let file = format!("reserved-{}.snxsch", uuid::Uuid::now_v7());
     let needle = format!("{file}: the sheet variable `pi` keeps its value");
-    let before = crate::diagnostics::logged_count(&needle);
+    // The open reports the sheet directly, on this thread.
+    let caught = OwnLines::begin();
     let (mut app, _task) = Signex::new();
     let sheet = SchematicSheet {
         variables: pi_table(),
@@ -30,7 +32,7 @@ fn an_opened_sheet_keeps_its_pi_variable_and_says_so_once() {
     };
     app.open_schematic_tab(PathBuf::from(&file), "reserved".into(), sheet);
 
-    assert_eq!(crate::diagnostics::logged_count(&needle), before + 1);
+    assert_eq!(caught.count(&needle), 1);
     let engine = app
         .document_state
         .active_engine()
@@ -68,11 +70,12 @@ fn an_opened_project_keeps_its_pi_parameter_and_says_so_once_per_open() {
     drop(source);
 
     let needle = format!("{stem}: the parameter pi keeps its value");
-    let before = crate::diagnostics::logged_count(&needle);
+    // The open is handled in `update`, run by `settle` on this thread.
+    let caught = OwnLines::begin();
     let (mut app, _task) = Signex::new();
     let open = || Message::File(FileMsg::Opened(Some(project_file.clone())));
     settle(&mut app, open());
-    assert_eq!(crate::diagnostics::logged_count(&needle), before + 1);
+    assert_eq!(caught.count(&needle), 1);
     let project = (app.document_state.projects.iter())
         .find(|project| project.data.name == stem)
         .expect("the project is loaded");
@@ -81,5 +84,5 @@ fn an_opened_project_keeps_its_pi_parameter_and_says_so_once_per_open() {
     // Opening it again only shows the project already open: no second line.
     settle(&mut app, open());
     assert_eq!(app.document_state.projects.len(), 1);
-    assert_eq!(crate::diagnostics::logged_count(&needle), before + 1);
+    assert_eq!(caught.count(&needle), 1);
 }

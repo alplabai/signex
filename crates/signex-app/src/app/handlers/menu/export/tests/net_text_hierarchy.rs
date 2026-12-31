@@ -418,17 +418,14 @@ fn closing_a_loose_document_forgets_that_its_note_was_shown() {
 fn a_failed_note_walk_reaches_the_messages_panel() {
     let mut app = twice_placed_app("/w/note-failed", true);
     let reason = "instance-note-829-unique-join-failure";
-    let before = crate::diagnostics::logged_count(reason);
+    // The walk's outcome is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let _ = app.update(crate::app::Message::File(
         crate::app::FileMsg::InstanceNoteReady(Err(reason.to_string())),
     ));
 
-    assert_eq!(
-        crate::diagnostics::logged_count(reason),
-        before + 1,
-        "one Messages entry"
-    );
+    assert_eq!(caught.count(reason), 1, "one Messages entry");
 }
 
 #[test]

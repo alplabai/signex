@@ -11,6 +11,7 @@ use crate::app::{Message, PreferencesMsg, WindowMsg};
 use crate::diagnostics::{logged_count, said_on_this_thread};
 use crate::preferences::{PrefMsg, PrefNav};
 use crate::schematic_gpu::tests::{fallen_back, on_opengl, report};
+use crate::test_scope::OwnLines;
 
 /// The app booted from `prefs`, launched with the tester switch on or off.
 fn launched(is_switch_on: bool, prefs: Option<&serde_json::Value>) -> Signex {
@@ -153,16 +154,17 @@ fn a_sheet_is_mounted_where_the_decision_says() {
 fn a_fallback_is_said_in_messages_once_per_run() {
     let mut app = launched(true, None);
     let line = "zq199-once";
-    let before = logged_count(line);
+    // Each report is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     reported(&mut app, software_named(line));
     reported(&mut app, software_named(line));
-    assert_eq!(logged_count(line), before + 1);
+    assert_eq!(caught.count(line), 1);
 
     // Nor do the switch's own changes say it again.
     open_preferences(&mut app);
     send(&mut app, PrefMsg::DraftHardwareAcceleration(false));
     send(&mut app, PrefMsg::DraftHardwareAcceleration(true));
-    assert_eq!(logged_count(line), before + 1);
+    assert_eq!(caught.count(line), 1);
 }
 
 /// The software renderer's line names the feature; the technical reason stays
@@ -171,7 +173,9 @@ fn a_fallback_is_said_in_messages_once_per_run() {
 fn the_technical_reason_stays_out_of_messages() {
     let mut app = launched(true, None);
     let line = "Hardware acceleration: not in use, no compatible graphics card was found.";
-    let (lines, reasons) = (logged_count(line), logged_count("zq199-reason"));
+    let lines = logged_count(line);
+    // The report is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     reported(
         &mut app,
         Graphics {
@@ -179,7 +183,7 @@ fn the_technical_reason_stays_out_of_messages() {
             ..fallen_back()
         },
     );
-    assert_eq!(logged_count("zq199-reason"), reasons);
+    assert_eq!(caught.count("zq199-reason"), 0);
     assert!(logged_count(line) > lines);
 }
 

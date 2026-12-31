@@ -80,17 +80,15 @@ fn room_app(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
 
 /// Run DRC pressed in the DRC panel, settled; the Messages lines it wrote.
 fn press_run_drc(app: &mut Signex) -> Vec<String> {
-    let _ = crate::diagnostics::init_logging();
-    let since = crate::diagnostics::newest_entry_id().unwrap_or(0);
+    // The landing is settled and handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let task = app.update(Message::Dock(DockMessage::Panel(PanelMsg::RunDrc)));
     crate::task_driver::TaskDriver::new()
         .settle(app, task)
         .expect("the run lands");
     app.refresh_panel_ctx();
-    crate::diagnostics::recent_entries()
-        .into_iter()
-        .filter(|e| e.id > since && e.message.contains("DRC"))
-        .map(|e| e.message)
+    (caught.messages().into_iter())
+        .filter(|line| line.contains("DRC"))
         .collect()
 }
 

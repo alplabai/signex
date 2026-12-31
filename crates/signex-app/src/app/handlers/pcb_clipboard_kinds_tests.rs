@@ -371,10 +371,11 @@ fn a_cut_that_keeps_a_blanket_pour_says_why() {
     let (mut app, _path) = app_with(dir.path(), source);
     // After the count's isolation marks, so a plain `contains` finds it.
     let needle = "Update PCB keeps one pour per Net Blanket";
-    let before = crate::diagnostics::logged_count(needle);
+    // The Cut is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     select(&mut app, &[new_kinds()[0], ItemRef::Text(TEXT)]);
     run(&mut app, "cut");
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
     let said = crate::diagnostics::recent_entries()
         .into_iter()
         .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
@@ -406,13 +407,14 @@ fn a_paste_onto_a_board_without_the_copys_layer_says_so() {
         .expect("the string is copied");
     app.interaction_state.pcb_clipboard = Some(copy);
     let needle = "which this board does not have";
-    let before = crate::diagnostics::logged_count(needle);
+    // The paste and its click are handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let unchanged = live(&app, &path);
     run(&mut app, "paste");
     point_at(&mut app, 30.0, 60.0);
     click(&mut app, 30.0, 60.0);
     assert_eq!(live(&app, &path), unchanged, "nothing was pasted");
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
     let said = crate::diagnostics::recent_entries()
         .into_iter()
         .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))

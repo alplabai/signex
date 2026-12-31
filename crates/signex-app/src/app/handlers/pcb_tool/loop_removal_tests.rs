@@ -116,19 +116,16 @@ fn the_messages_line_names_the_board() {
     let dir = tempfile::tempdir().unwrap();
     let name = "loops-3498-messages.snxpcb";
     let (mut app, _path) = app_with(dir.path(), name);
-    let said = |needle: &str| {
-        crate::diagnostics::recent_entries()
-            .into_iter()
-            .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
-            .filter(|m| m.contains(needle))
-            .count()
-    };
-    let _ = crate::diagnostics::init_logging();
     let line = format!("{name}: Removed 3 segments of the old path");
-    let before = said(&line);
+    // The route lands in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     route_across(&mut app, "place_board_route");
     escape(&mut app);
-    assert_eq!(said(&line), before + 1);
+    let said = (caught.messages().into_iter())
+        .map(|m| m.replace(['\u{2068}', '\u{2069}'], ""))
+        .filter(|m| m.contains(&line))
+        .count();
+    assert_eq!(said, 1);
 }
 
 /// A saved OFF wins over the default ON.

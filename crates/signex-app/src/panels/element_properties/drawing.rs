@@ -639,14 +639,12 @@ mod tests {
             ("Width".to_string(), "InFiNiTy".to_string()),
             ("Position".to_string(), "iNf, 2".to_string()),
         ];
-        let before =
-            crate::diagnostics::logged_count("InFiNiTy") + crate::diagnostics::logged_count("iNf");
+        // The rows are read by direct calls, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let rows = Rows { info: &info };
         assert_eq!(rows.number("Width"), 0.0);
         assert_eq!(rows.pair("Position"), (0.0, 2.0));
-        let after =
-            crate::diagnostics::logged_count("InFiNiTy") + crate::diagnostics::logged_count("iNf");
-        assert_eq!(after, before);
+        assert_eq!(caught.count("InFiNiTy") + caught.count("iNf"), 0);
     }
 
     /// #2182: a drawing field takes the keypad's decimal key as `.` on a

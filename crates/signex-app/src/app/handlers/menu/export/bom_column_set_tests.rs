@@ -253,7 +253,8 @@ fn a_file_that_is_not_a_template_changes_nothing_and_is_said() {
     let mut app = app_with_dialog(Some("5V"));
     let before = preview(&app).options.columns.clone();
     let needle = "BOM template /t/bad-3164.snxbomt not loaded";
-    let logged = crate::diagnostics::logged_count(needle);
+    // The read result is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     send(
         &mut app,
         BomColumnSetMsg::TemplateRead(Some((
@@ -263,7 +264,7 @@ fn a_file_that_is_not_a_template_changes_nothing_and_is_said() {
     );
     assert_eq!(preview(&app).options.columns, before);
     assert_eq!(preview(&app).column_set.template_name, None);
-    assert_eq!(crate::diagnostics::logged_count(needle), logged + 1);
+    assert_eq!(caught.count(needle), 1);
 }
 
 /// #3489: the reason a template was not loaded follows its full path and is

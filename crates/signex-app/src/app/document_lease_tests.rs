@@ -315,12 +315,13 @@ fn two_spellings_of_a_held_file_are_one_request_and_one_line() {
         app.document_state.document_path_key(&top()),
         "fixture: one file under the identity rule"
     );
-    let before = logged(HELD_REASON);
+    // Both refusals are direct calls, logged on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     assert!(app.refuse_if_leased(&other, EditKind::Edit).is_some());
     assert!(app.refuse_if_leased(&top(), EditKind::Edit).is_some());
 
     assert_eq!(asked(&book, &other), [], "asked by the held spelling only");
     assert_eq!(asked(&book, &top()), [EditKind::Edit, EditKind::Edit]);
-    assert_eq!(logged(HELD_REASON), before + 1, "one line for both");
+    assert_eq!(caught.count(HELD_REASON), 1, "one line for both");
 }

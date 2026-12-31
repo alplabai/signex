@@ -10,7 +10,6 @@ use iced::Task;
 use super::{HeadlessAnswers, Opener};
 use crate::app::contracts::OverlayMsg;
 use crate::app::{FileMsg, Message, PreferencesMsg, Signex};
-use crate::diagnostics::logged_count;
 use crate::library::recovery::LibraryMissingChoice;
 use crate::library::state::ComponentsMountSource;
 use crate::library::stock_copy::StockCopyMsg;
@@ -18,6 +17,7 @@ use crate::library::{LibraryMessage, PrimitivePickerMsg};
 use crate::menu_bar::MenuMessage;
 use crate::preferences::PrefMsg;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// The refusals are counted in the shared log by dialog title, and several
 /// tests here open the same dialog, so they take turns.
@@ -51,13 +51,14 @@ fn with_custom_profile(app: &mut Signex) {
 /// `arg`.
 fn assert_refused(app: &mut Signex, task: Task<Message>, title: &str, arg: &str) {
     let needle = format!("{title}: refused in a headless run; give the `{arg}` argument");
-    let before = logged_count(&needle);
+    // The driver runs the dialog's future on this thread.
+    let caught = OwnLines::begin();
     let answers = app.headless_answers().expect("a headless app").clone();
     let counted_before = answers.refusals();
     TaskDriver::new()
         .settle(app, task)
         .expect("a headless dialog settles without a window");
-    assert_eq!(logged_count(&needle), before + 1, "{title}");
+    assert_eq!(caught.count(&needle), 1, "{title}");
     assert_eq!(answers.refusals(), counted_before + 1, "{title}: counted");
 }
 
@@ -222,10 +223,11 @@ fn a_save_answer_naming_an_existing_file_needs_overwrite() {
         "Export Signex Keyboard Shortcuts: refused in a headless run; {} exists",
         existing.display()
     );
-    let before = logged_count(&needle);
+    // The driver runs the dialog's future on this thread.
+    let caught = OwnLines::begin();
     let task = app.update(pref(PrefMsg::KeymapExportProfile));
     TaskDriver::new().settle(&mut app, task).expect("settled");
-    assert_eq!(logged_count(&needle), before + 1);
+    assert_eq!(caught.count(&needle), 1);
     assert_eq!(std::fs::read(&existing).expect("read"), b"keep me");
 
     answers.set("path", existing.display().to_string());
@@ -241,10 +243,11 @@ fn an_answer_is_used_once_and_must_be_absolute() {
     let (mut app, _serial) = headless_app(&answers);
     answers.set("path", "relative/demo.snxprj");
     let needle = "Open Project or Schematic: refused in a headless run; relative/demo.snxprj is not an absolute path";
-    let before = logged_count(needle);
+    // The driver runs the dialog's future on this thread.
+    let caught = OwnLines::begin();
     let task = app.update(Message::Menu(MenuMessage::OpenProject));
     TaskDriver::new().settle(&mut app, task).expect("settled");
-    assert_eq!(logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
     // Taken by that dialog: the next one has no answer left.
     let task = app.update(Message::Menu(MenuMessage::ImportAltium));
     assert_refused(&mut app, task, "Import Altium Project", "path");

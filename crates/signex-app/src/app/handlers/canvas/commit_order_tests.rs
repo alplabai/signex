@@ -18,10 +18,10 @@ use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::app::{Message, Signex, Tool};
 use crate::canvas::CanvasEvent;
-use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
 use crate::panels::{NoErcRuleEdit, PanelMsg};
+use crate::test_scope::OwnLines;
 
 const CHANNEL: &str = "is a compiled view";
 const READ_ONLY: &str = "is read-only";
@@ -125,13 +125,10 @@ fn document(app: &Signex, file: &str) -> serde_json::Value {
     serde_json::to_value(engine.document()).expect("a sheet serialises")
 }
 
-/// The lines Messages took after `mark` that name one of the refusals here.
-fn said_since(mark: Option<u64>) -> Vec<String> {
+/// The lines Messages took in `caught` that name one of the refusals here.
+fn said_since(caught: &OwnLines) -> Vec<String> {
     let wanted = [CHANNEL, HELD_REASON, READ_ONLY, "Engine command"];
-    entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
+    (caught.messages().into_iter())
         .filter(|line| wanted.iter().any(|part| line.contains(part)))
         .collect()
 }
@@ -229,11 +226,12 @@ fn an_edit_on_the_canvas_names_the_channel_then_the_lease_then_read_only() {
             begin(&mut app, gesture);
             bar(&mut app, bars);
             let before = document(&app, file);
-            let mark = newest_entry_id();
+            // The canvas edit is handled in `update`, on this thread.
+            let caught = OwnLines::begin();
 
             finish(&mut app, gesture);
 
-            let said = said_since(mark);
+            let said = said_since(&caught);
             assert_eq!(said.len(), 1, "{gesture:?} {bars:?}: {said:?}");
             assert!(said[0].contains(expected), "{gesture:?} {bars:?}: {said:?}");
             assert_eq!(document(&app, file), before, "{gesture:?} {bars:?}");
@@ -331,7 +329,8 @@ fn a_command_names_read_only_then_the_lease_then_the_channel() {
             let (mut app, bar) = open(file);
             bar(&mut app, bars);
             let before = document(&app, file);
-            let mark = newest_entry_id();
+            // The command is run and settled on this thread.
+            let caught = OwnLines::begin();
 
             let reason = match run(&mut app, id, &operands) {
                 CommandOutcome::Disabled { reason } => reason.render_en_us(),
@@ -339,7 +338,7 @@ fn a_command_names_read_only_then_the_lease_then_the_channel() {
             };
 
             assert!(reason.contains(answer), "{id} {bars:?}: {reason}");
-            let said = said_since(mark);
+            let said = said_since(&caught);
             assert_eq!(said.len(), 1, "{id} {bars:?}: {said:?}");
             assert!(said[0].contains(line), "{id} {bars:?}: {said:?}");
             assert_eq!(document(&app, file), before, "{id} {bars:?}");
@@ -399,11 +398,12 @@ fn a_ticked_no_erc_rule_names_the_channel_then_the_lease_then_read_only() {
         let (mut app, bar) = open(file);
         bar(&mut app, bars);
         let before = document(&app, file);
-        let mark = newest_entry_id();
+        // The tick is handled in `update`, on this thread.
+        let caught = OwnLines::begin();
 
         tick_a_rule(&mut app, true);
 
-        let said = said_since(mark);
+        let said = said_since(&caught);
         assert_eq!(said.len(), 1, "{bars:?}: {said:?}");
         assert!(said[0].contains(expected), "{bars:?}: {said:?}");
         assert_eq!(document(&app, file), before, "{bars:?}");
@@ -418,11 +418,13 @@ fn a_ticked_no_erc_rule_is_one_undo_step_and_is_shown() {
     let file = "rule-undo.snxsch";
     let (mut app, _) = open(file);
     let steps = |app: &Signex| app.document_state.engines[&path(file)].undo_position();
-    let (before, at, mark) = (document(&app, file), steps(&app), newest_entry_id());
+    let (before, at) = (document(&app, file), steps(&app));
+    // The ticks are handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     tick_a_rule(&mut app, false);
     assert_eq!(steps(&app), at, "the rule was not listed");
     assert!(!app.document_state.is_document_dirty(&path(file)));
-    assert_eq!(said_since(mark), Vec::<String>::new());
+    assert_eq!(said_since(&caught), Vec::<String>::new());
 
     let info = &mut app.document_view.panel_ctx.selection_info;
     info.push(("2326".into(), "kept".into()));

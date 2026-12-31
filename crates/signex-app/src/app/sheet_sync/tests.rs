@@ -887,14 +887,14 @@ fn the_sync_does_not_open_on_a_device_sheet_symbol() {
     let engine =
         signex_engine::Engine::new_with_path(parent, Some(parent_path.clone())).expect("engine");
     rig.app.document_state.engines.insert(parent_path, engine);
-    let _ = crate::diagnostics::init_logging();
-    let mark = crate::diagnostics::newest_entry_id();
+    // The request is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     send(&mut rig.app, SheetSyncMsg::Requested);
     assert!(rig.app.ui_state.sheet_sync.is_none(), "no dialog");
-    let said: Vec<String> = crate::diagnostics::entries_since(mark)
-        .entries
+    let said: Vec<String> = caught
+        .messages()
         .into_iter()
-        .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .map(|message| message.replace(['\u{2068}', '\u{2069}'], ""))
         .filter(|m| m.contains("is a device sheet symbol"))
         .collect();
     assert_eq!(said.len(), 1, "{said:?}");
