@@ -176,9 +176,10 @@ are variant-free.
   tab's unsaved edits count. A run that a save or a close started does not
   go on when the profile in the file read again no longer has that trigger, or
   no longer watches the saved file: it writes nothing. A run a person or
-  a command started needs no trigger. Whenever a run that a save or a close
-  started does not start, Messages names the job, the profile, the trigger and
-  the reason.
+  a command started needs no trigger. When a run that was about to
+  start by itself is refused, Messages names the job, the profile and the
+  reason. One refused during the checkout itself is counted in the one line
+  for that checkout, which names no job.
 - **Validate** (a profile with `validate`): ERC over the project, DRC over
   its board when the run makes a board output, and the BOM checks of a BOM
   output, run off the UI thread with the checks `check_erc` and `check_drc`
