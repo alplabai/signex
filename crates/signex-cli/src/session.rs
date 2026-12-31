@@ -21,7 +21,9 @@ use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
+use signex_commands::AppCommandId;
 use signex_commands::capability::{Capability, capability_of};
+use signex_commands::catalog::CommandMetadata;
 
 /// How much of a command line the audit log keeps.
 const AUDIT_LINE_CHARS: usize = 400;
@@ -117,6 +119,16 @@ impl Session {
         self.app.seed_result_record();
     }
 
+    /// The row of `command` in the catalog the run's app was built with.
+    pub fn row(&self, command: &AppCommandId) -> Option<&'static CommandMetadata> {
+        self.app.command_metadata(command)
+    }
+
+    /// Is `command` a query of the run's app?
+    pub fn is_query(&self, command: &AppCommandId) -> bool {
+        self.app.is_query_command(command)
+    }
+
     /// A line that is not a command (too long, not UTF-8, malformed, over the
     /// command limit): refused without the app being asked.
     pub fn reject(&self, seq: u64, raw: &str, reason: String) -> ResultLine {
@@ -183,10 +195,12 @@ impl Session {
     }
 
     fn run(&mut self, request: &Request) -> (Status, Option<String>, Option<Value>) {
-        let mut approved = match self
-            .policy
-            .authorize(request, &self.project_dir, &self.roots)
-        {
+        let mut approved = match self.policy.authorize_by(
+            request,
+            |id| self.row(id),
+            &self.project_dir,
+            &self.roots,
+        ) {
             Ok(approved) => approved,
             Err(reason) => return (Status::Refused, Some(reason), None),
         };
