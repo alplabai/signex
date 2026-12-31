@@ -938,6 +938,7 @@ fn digest_sheet() -> SchematicSheet {
             rotation: 90.0,
             font_size: 1.27,
             font_family: None,
+            style: Default::default(),
             justify_h: signex_types::schematic::HAlign::Left,
             justify_v: signex_types::schematic::VAlign::Bottom,
             hidden: false,

@@ -48,6 +48,7 @@ fn label(id: uuid::Uuid, x: f64, y: f64) -> Label {
         shape: String::new(),
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify: Default::default(),
         justify_v: Default::default(),
         unknown_columns: Default::default(),

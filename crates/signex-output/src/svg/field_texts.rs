@@ -24,7 +24,12 @@ pub(super) fn push_field_texts(
         };
         let prop = &field.text;
         let (rotation, h, v) = field_effective_style(prop, sym);
-        let alias = alias_for_family(prop.font_family.as_deref(), document_family, "F1");
+        let alias = alias_for_family(
+            prop.font_family.as_deref(),
+            document_family,
+            "F1",
+            prop.style.face(),
+        );
         elements.push(SvgElement::Text {
             x: xform.x(prop.position.x),
             y: xform.px_y(prop.position.y),
