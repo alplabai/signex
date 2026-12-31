@@ -43,8 +43,8 @@ impl UnsavedNames {
 /// The documents whose unsaved edits a Delete of `state` loses: what the
 /// Exclude prompt counts, typed text included, and the sheets it does not see
 /// yet. Those have a typed timing source, which either confirm puts on the
-/// sheet first, or a drawing value still being typed, whether or not it reads
-/// as a number. Of other typed text, what no save would keep is not counted.
+/// sheet first, or a drawing value still being typed, from its first readable
+/// value on. Of other typed text, what no save would keep is not counted.
 pub(crate) fn lost_by_delete(app: &Signex, state: &RemoveDialogState) -> Option<UnsavedNames> {
     let fold = app.dialog_fold(state);
     let mut docs = app.unsaved_documents(&state.target_path, fold);

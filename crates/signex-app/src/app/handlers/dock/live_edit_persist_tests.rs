@@ -325,7 +325,11 @@ fn the_quit_prompt_counts_a_preview_only_sheet() {
 /// for that sheet.
 #[test]
 fn the_delete_card_names_a_preview_only_sheet() {
-    let (app, sheet, _id, _recorder) = typing_in_project();
+    let (mut app, sheet, _id, _recorder) = typing_in_project();
+    // The sheets are read, so Delete is offered.
+    crate::app::runtime::sheet_tree_tests::settle(&mut app, true);
+    let is_typing = app.document_view.live_drawing_edit.is_some();
+    assert!(is_typing && !app.document_state.is_document_dirty(&sheet));
     let warnings_on = |target: PathBuf| {
         let dialog = crate::app::RemoveDialogState {
             target_path: target,
