@@ -27,8 +27,10 @@ enum Route {
     Delete,
 }
 
-/// The kinds a row of the Projects tree removes on their own. A row of a
-/// library goes with its library, and a project file is not removed so.
+/// The kinds with a file the Remove dialog's routes can be given. The tests
+/// build the dialog's state themselves: no row of the Projects tree removes a
+/// diagram, a notebook, a report or a job today. A row of a library goes with
+/// its library, and a project file is not removed so.
 const REMOVABLE: [Doc; 8] = [
     Doc::Sheet,
     Doc::Board,
