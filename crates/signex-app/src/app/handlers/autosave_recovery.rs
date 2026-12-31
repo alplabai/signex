@@ -13,14 +13,13 @@ use iced::Task;
 use signex_i18n::{Translatable, ids};
 
 use crate::app::recovery_copies::RecoveryJob;
-use crate::app::state::document_kinds::recovery_kinds;
+use crate::app::state::document_kinds::{InstalledCopy, copy_kind, recovery_kinds};
 use crate::app::state::sheet_refs::file_label;
 use crate::app::state::{CopyRead, ErrorNotice, RecoveryAnswer};
 use crate::app::{Message, Signex};
 use crate::autosave::recovery::{LoadError, Recoverable};
 use crate::autosave::{
-    AutosaveMsg, InFlight, RecoveryChecked, RecoveryChoice, RecoveryOffer, RestoreLoaded,
-    RestoredDocument, recovery,
+    AutosaveMsg, InFlight, RecoveryChecked, RecoveryChoice, RecoveryOffer, RestoreLoaded, recovery,
 };
 use crate::io_ports::Clock;
 use crate::library::state::EditorAddress;
@@ -127,17 +126,12 @@ impl Signex {
                 return Task::none();
             }
         };
-        // A held document takes no copy (#3076); the prompt comes back. A
-        // row lives in its library, so a lease on the library holds it.
-        let leased = match &restored {
-            RestoredDocument::Row(_) => self.row_library_at(&path),
-            _ => Some(path.clone()),
-        };
-        let held = leased
+        let kind = copy_kind(&path);
+        // A held document takes no copy (#3076); the prompt comes back.
+        let held = (kind.leased_path(self, &path))
             .and_then(|leased| self.refuse_if_leased(&leased, crate::extension::EditKind::Edit));
-        let needs_tab = !matches!(restored, RestoredDocument::Project(_));
         // A held document is refused before its tab is brought forward.
-        if held.is_some() || (needs_tab && !self.activate_tab_for_path(&path)) {
+        if held.is_some() || (kind.shows_restored_copy() && !self.activate_tab_for_path(&path)) {
             self.document_state.offer_copy_again(offer);
             match held {
                 Some(line) => {
@@ -154,9 +148,9 @@ impl Signex {
         // Reads the open document, so before the copy is installed.
         self.document_state
             .keep_live_document_id(&path, &mut restored);
-        match restored {
-            RestoredDocument::Schematic(mut sheet) => {
-                crate::app::sheet_repairs::log_sheet_repairs(&path, &sheet.take_load_repairs());
+        match kind.install_copy(self, &path, restored) {
+            Ok(InstalledCopy::Done) => {}
+            Ok(InstalledCopy::SheetInView(sheet)) => {
                 // The selection, a move pick and inline text point into the
                 // replaced engine, as on a History restore (#2667).
                 self.discard_state_of_replaced_engine();
@@ -170,21 +164,15 @@ impl Signex {
                 );
                 self.mark_active_document_dirty();
             }
-            RestoredDocument::Symbol(file) => {
-                self.restore_symbol_copy(&path, *file);
-            }
-            RestoredDocument::Footprint(file) => {
-                self.restore_footprint_copy(&path, *file);
-            }
-            RestoredDocument::Pcb(mut board) => {
-                crate::app::sheet_repairs::take_and_log_board(&path, &mut board);
-                self.restore_pcb_copy(&path, *board);
-            }
-            RestoredDocument::Project(data) => {
-                self.restore_project_copy(&path, *data);
-            }
-            RestoredDocument::Row(row) => {
-                self.restore_row_copy(&path, *row);
+            // The kind that read the copy takes it. If it does not, the copy
+            // stays on offer: it may be all that is left of the edits.
+            Err(_) => {
+                self.document_state.offer_copy_again(offer);
+                self.report_recovery_failure(crate::app::state::untranslated(format!(
+                    "The recovery copy of {} holds another kind of document, so it was not restored. It was kept and is offered again.",
+                    file_label(&path)
+                )));
+                return Task::none();
             }
         }
         self.document_state.recovery_copy_restored(&path);
@@ -385,6 +373,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::autosave::RestoredDocument;
 
     /// #1208 — a Restore that fails reaches the Messages panel as well as
     /// the dialog.

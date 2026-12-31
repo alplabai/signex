@@ -7,8 +7,8 @@ use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, CopiedDocument, FileReader, OpenDocumentKind, ReadRefusal, RecoveryCopies,
-    SettleFor, StepHistory,
+    AgentSteps, CopiedDocument, FileReader, InstalledCopy, OpenDocumentKind, ReadRefusal,
+    RecoveryCopies, SettleFor, StepHistory,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -278,5 +278,29 @@ impl RecoveryCopies for ProjectKind {
         signex_types::project::parse_project_bytes(document.path, bytes, document.file_exists)
             .map(|data| RestoredDocument::Project(Box::new(data)))
             .map_err(ReadRefusal::malformed)
+    }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    /// A project has no tab of its own.
+    fn shows_restored_copy(&self) -> bool {
+        false
+    }
+
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Project(data) => {
+                app.restore_project_copy(path, *data);
+                Ok(InstalledCopy::Done)
+            }
+            other => Err(other),
+        }
     }
 }

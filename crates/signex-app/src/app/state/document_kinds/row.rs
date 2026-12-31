@@ -8,8 +8,9 @@ use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, CopiedDocument, FileReader, OpenDocumentKind, ReadRefusal, RecoveryCopies,
-    SettleFor, StepHistory, not_saved_automatically, not_saved_by_path, not_stepped_by_command,
+    AgentSteps, CopiedDocument, FileReader, InstalledCopy, OpenDocumentKind, ReadRefusal,
+    RecoveryCopies, SettleFor, StepHistory, not_saved_automatically, not_saved_by_path,
+    not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -252,5 +253,29 @@ impl RecoveryCopies for RowKind {
         serde_json::from_slice(bytes)
             .map(RestoredDocument::Row)
             .map_err(ReadRefusal::malformed)
+    }
+
+    /// A row lives in its library, so a lease on the library holds it.
+    fn leased_path(&self, app: &Signex, path: &Path) -> Option<PathBuf> {
+        app.row_library_at(path)
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Row(row) => {
+                app.restore_row_copy(path, *row);
+                Ok(InstalledCopy::Done)
+            }
+            other => Err(other),
+        }
     }
 }

@@ -10,8 +10,8 @@ use signex_library::{FootprintFile, SymbolFile};
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
-    not_stepped_by_command,
+    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, RecoveryCopies, SettleFor,
+    StepHistory, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
@@ -303,6 +303,29 @@ impl RecoveryCopies for SymbolKind {
     ) -> Result<RestoredDocument, ReadRefusal> {
         parse_symbol_file(bytes).map(RestoredDocument::Symbol)
     }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Symbol(file) => {
+                app.restore_symbol_copy(path, *file);
+                Ok(InstalledCopy::Done)
+            }
+            other => Err(other),
+        }
+    }
 }
 
 impl OpenDocumentKind for FootprintKind {
@@ -515,6 +538,29 @@ impl RecoveryCopies for FootprintKind {
         _document: CopiedDocument<'_>,
     ) -> Result<RestoredDocument, ReadRefusal> {
         parse_footprint_file(bytes).map(RestoredDocument::Footprint)
+    }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Footprint(file) => {
+                app.restore_footprint_copy(path, *file);
+                Ok(InstalledCopy::Done)
+            }
+            other => Err(other),
+        }
     }
 }
 

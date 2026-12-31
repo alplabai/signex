@@ -3,13 +3,13 @@
 //! re-key, undo, `revert`, the extensions a kind claims, which tabs a reload,
 //! the folder probe, the bind of a loose folder, the History panel and a
 //! restore act on, the parser of a file read back and its install, the parser
-//! of a recovery copy, the route a restore writes by, and Overwrite of a file
-//! changed on disk ask
-//! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
-//! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
-//! a `RestoreKind` and a `RestoreJobDocument` variant when it is read back
-//! (`restore_job.rs`), and an arm at each boundary not moved yet (status,
-//! saved, open and others).
+//! of a recovery copy and its install, the route a restore writes by, and
+//! Overwrite of a file changed on disk ask [`document_kinds`]; for these a
+//! new kind is one line in [`KINDS`] and one [`OpenDocumentKind`]. It still
+//! needs its `TabKind` and `DocumentKey` arms, a `RestoreKind` and a
+//! `RestoreJobDocument` variant when it is read back (`restore_job.rs`), a
+//! `RestoredDocument` variant when it has recovery copies, and an arm at each
+//! boundary not moved yet (status, saved, open and others).
 //! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_types::schematic::SchematicSheet;
 
 use super::DocumentState;
 use crate::app::document::UnsavedDocuments;
@@ -222,6 +223,31 @@ pub(crate) trait RecoveryCopies: Sync {
         bytes: &[u8],
         document: CopiedDocument<'_>,
     ) -> Result<RestoredDocument, ReadRefusal>;
+
+    /// The path a lease holds the open document at `path` under. `None` when
+    /// nothing can hold it.
+    fn leased_path(&self, app: &Signex, path: &Path) -> Option<PathBuf>;
+
+    /// Is the tab of a document brought forward before its copy goes in?
+    fn shows_restored_copy(&self) -> bool;
+
+    /// Put `copy` in the place of the open document at `path`, as unsaved
+    /// edits. `Err` gives back a copy of another kind, untouched.
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument>;
+}
+
+/// What [`RecoveryCopies::install_copy`] did.
+#[derive(Debug)]
+pub(crate) enum InstalledCopy {
+    /// The copy is in.
+    Done,
+    /// A sheet, which the load wrapper of a restore puts in the tab in view.
+    SheetInView(Box<SchematicSheet>),
 }
 
 /// The document a recovery copy is of.

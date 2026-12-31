@@ -10,8 +10,8 @@ use signex_types::pcb::PcbBoard;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
-    not_saved_by_path,
+    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, RecoveryCopies, SettleFor,
+    StepHistory, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
@@ -21,6 +21,7 @@ use crate::app::handlers::document_files::{
     drop_unread_board, install_board, overwrite_board_at, save_sheet_and_project,
 };
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
+use crate::app::sheet_repairs::take_and_log_board;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
@@ -337,6 +338,30 @@ impl RecoveryCopies for BoardKind {
         _document: CopiedDocument<'_>,
     ) -> Result<RestoredDocument, ReadRefusal> {
         parse_board(bytes).map(RestoredDocument::Pcb)
+    }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Pcb(mut board) => {
+                take_and_log_board(path, &mut board);
+                app.restore_pcb_copy(path, *board);
+                Ok(InstalledCopy::Done)
+            }
+            other => Err(other),
+        }
     }
 }
 

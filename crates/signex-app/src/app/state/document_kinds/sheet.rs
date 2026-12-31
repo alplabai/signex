@@ -9,7 +9,10 @@ use signex_types::schematic::SchematicSheet;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
-use super::{AgentSteps, CopiedDocument, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{
+    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, RecoveryCopies, SettleFor,
+    StepHistory,
+};
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
 };
@@ -19,6 +22,7 @@ use crate::app::handlers::document_files::{
     save_sheet_and_project,
 };
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
+use crate::app::sheet_repairs::take_and_log;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
@@ -354,6 +358,29 @@ impl RecoveryCopies for SheetKind {
         _document: CopiedDocument<'_>,
     ) -> Result<RestoredDocument, ReadRefusal> {
         parse_sheet(bytes).map(RestoredDocument::Schematic)
+    }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn install_copy(
+        &self,
+        _app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Schematic(mut sheet) => {
+                take_and_log(path, &mut sheet);
+                Ok(InstalledCopy::SheetInView(sheet))
+            }
+            other => Err(other),
+        }
     }
 }
 
