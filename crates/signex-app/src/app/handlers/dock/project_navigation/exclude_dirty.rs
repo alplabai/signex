@@ -171,7 +171,7 @@ impl Signex {
 
     /// Drop the engines / editors and dirty markers held for `docs`, so a
     /// later Save All writes nothing for them.
-    fn discard_unsaved_edits(
+    pub(crate) fn discard_unsaved_edits(
         &mut self,
         docs: &[std::path::PathBuf],
         display_name: &str,

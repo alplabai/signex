@@ -226,7 +226,7 @@ impl Signex {
     /// dirty marks, save revisions and records, undo groups, board
     /// sessions, autosave keys, undocked windows). Nothing here can fail,
     /// so once the mount has followed the move is whole (#2970).
-    fn rekey_library_documents(
+    pub(crate) fn rekey_library_documents(
         &mut self,
         old_path: &Path,
         new_path: &Path,
