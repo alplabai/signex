@@ -229,7 +229,11 @@ fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
             | CompareBoardMsg::Exported(_)
             | CompareBoardMsg::DiskChecked { .. },
         )
-        | M::Output(BoardOutputMsg::StepBuilt { .. } | BoardOutputMsg::GlbBuilt { .. })
+        | M::Output(
+            BoardOutputMsg::StepBuilt { .. }
+            | BoardOutputMsg::GlbBuilt { .. }
+            | BoardOutputMsg::MarksRead { .. },
+        )
         | M::FootprintSwap(FootprintSwapMsg::Resolved { .. })
         | M::LayerSet(LayerSetMsg::Saved { .. })
         | M::DxfImport(DxfImportMsg::Read { .. } | DxfImportMsg::SketchRead { .. })

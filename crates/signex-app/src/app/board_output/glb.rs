@@ -344,7 +344,7 @@ fn missing_copper_warning(i18n: &I18n, missing: &MissingCopper) -> String {
 fn glb_failure_text(app: &Signex, failure: GlbFailure) -> Translatable {
     match failure {
         GlbFailure::SheetsUnread(why) => {
-            let why = sheets_unread_text(app, &why);
+            let why = sheets_unread_text(&app.ui_state.i18n, &why);
             Translatable::new(ids::BOARD_GLB_SHEETS_UNREAD).arg("why", why)
         }
         GlbFailure::Build(why) => Translatable::new(ids::BOARD_GLB_FAILED).arg("why", why),
@@ -352,8 +352,7 @@ fn glb_failure_text(app: &Signex, failure: GlbFailure) -> Translatable {
 }
 
 /// The sentence of a sheets read that failed.
-fn sheets_unread_text(app: &Signex, why: &WholeReadError) -> String {
-    let i18n = &app.ui_state.i18n;
+pub(super) fn sheets_unread_text(i18n: &I18n, why: &WholeReadError) -> String {
     match why {
         WholeReadError::Parts(why) => read_failed(i18n, why).to_string(),
         WholeReadError::SheetUnreadable { path, why } => t!(

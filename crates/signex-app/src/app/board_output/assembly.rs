@@ -4,23 +4,33 @@
 //! `board_assembly_drawing` answers one as SVG text. The PDF pages are the
 //! print path's (`AssemblyTop` / `AssemblyBottom` sets).
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use serde_json::json;
+use serde_json::{Value, json};
 use signex_i18n::ids;
 use signex_output::{
     AssemblySvgOptions, BoardLayerSet, BoardPrintOptions, assembly_drawing_marked, assembly_svg,
 };
 use signex_types::pcb_layer::BoardSide;
+use uuid::Uuid;
 
+use super::marks::{
+    MarksRead, PrintedMarks, drawing_writes, marks_of_owed, marks_unread, printed_marks, read_marks,
+};
 use super::operands::{Ran, file, flag, refused, text};
 use super::{BoardOutputDialog, BoardOutputMsg};
+use crate::app::command::queries::{answer_settled, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::folder_export::FolderFile;
+use crate::app::handlers::menu::export::command_file::OwedExport;
 use crate::app::handlers::menu::export::folder_files::ExportedFile;
+use crate::app::notebook_project::because;
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::io_ports::FolderPick;
+use crate::keymap::AppCommandId;
 
 /// One drawing made for a file: its side, where it goes and the SVG.
 pub(super) struct AssemblySvgFile {
@@ -94,23 +104,23 @@ fn svg_written_log(file: &AssemblySvgFile, replaced: bool) -> String {
 }
 
 impl Signex {
-    /// The drawings of the open board at `board` for `sides`, each named
-    /// for its file in `folder`; `None` when the board is not open.
+    /// The drawings of the open board at `board` for `sides`, `not_fitted`
+    /// marked, each named for its file in `folder`; `None` when the board is
+    /// not open.
     pub(super) fn assembly_svgs_of(
         &self,
         board: &Path,
         sides: &[BoardSide],
-        options: AssemblySvgOptions,
+        (options, not_fitted): (AssemblySvgOptions, &HashSet<Uuid>),
         folder: &Path,
     ) -> Option<Vec<AssemblySvgFile>> {
         let pcb = self.document_state.pcb_board_shown(board)?;
-        let not_fitted = self.printed_not_fitted(board);
         let stem = super::file_title(board);
         let files = sides
             .iter()
             .map(|&side| {
                 let mirrored = options.mirrored && side == BoardSide::Bottom;
-                let drawing = assembly_drawing_marked(&pcb, side, &not_fitted);
+                let drawing = assembly_drawing_marked(&pcb, side, not_fitted);
                 let look = AssemblySvgOptions {
                     mirrored,
                     ..options
@@ -180,12 +190,13 @@ impl Signex {
         )
     }
 
-    /// Draw the assembly drawings of `board`, as it is now, into `folder`;
-    /// `replaced` are the files there the folder answer found.
+    /// Draw the assembly drawings of `board`, as it is now, with the
+    /// footprints to mark not fitted, into `folder`; `replaced` are the files
+    /// there the folder answer found.
     pub(super) fn write_assembly_svgs(
         &mut self,
         board: &Path,
-        options: &BoardPrintOptions,
+        (options, not_fitted): (&BoardPrintOptions, &HashSet<Uuid>),
         folder: FolderPick,
         replaced: &[PathBuf],
     ) -> Task<Message> {
@@ -193,7 +204,8 @@ impl Signex {
             mirrored: options.mirror_bottom,
             monochrome: options.monochrome,
         };
-        let Some(files) = self.assembly_svgs_of(board, &svg_sides(options), look, &folder) else {
+        let drawn = (look, not_fitted);
+        let Some(files) = self.assembly_svgs_of(board, &svg_sides(options), drawn, &folder) else {
             self.refuse_board_gone(board);
             return Task::none();
         };
@@ -230,8 +242,14 @@ fn look(args: &CommandArgs) -> AssemblySvgOptions {
 /// drawings written off the UI thread; answered with the files once they are
 /// written, or refused with why they were not. A folder no export writes
 /// into ([`Signex::refuse_command_export_folder`]) is refused before
-/// anything is made.
+/// anything is made. While the project changes under a branch switch it waits
+/// first (#4445).
 pub(crate) fn export_assembly_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reads = (ProjectReads::SheetsAndBoards, drawing_writes(app, args));
+    export_settled(app, "export_assembly_svg", args, reads, drawings_of)
+}
+
+fn drawings_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
         Ok(board) => board,
         Err(reason) => return refused(reason),
@@ -242,53 +260,116 @@ pub(crate) fn export_assembly_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
     if let Err(reason) = app.refuse_command_export_folder(&folder) {
         return (CommandOutcome::Disabled { reason }, Task::none());
     }
-    let sides = match text(args, "sides") {
-        None => vec![BoardSide::Top, BoardSide::Bottom],
-        Some(list) => {
-            let mut sides = Vec::new();
-            for id in list.split(',').filter(|id| !id.trim().is_empty()) {
-                let Some(side) = side_from_id(id) else {
-                    return refused(format!("`{}` is not a side (top or bottom)", id.trim()));
-                };
-                if !sides.contains(&side) {
-                    sides.push(side);
-                }
-            }
-            if sides.is_empty() {
-                return refused("`sides` names no side");
-            }
-            sides
+    let sides = match named_sides(args) {
+        Ok(sides) => sides,
+        Err(reason) => return refused(reason),
+    };
+    let answer = json!({ "document": board.display().to_string() });
+    let look = look(args);
+    let drawings = CommandDrawings {
+        board,
+        folder,
+        sides,
+        look,
+    };
+    match printed_marks(app, &drawings.board) {
+        PrintedMarks::Known(marks) => {
+            let files = match drawings.made(app, &marks) {
+                Ok(files) => files,
+                Err(reason) => return refused(reason),
+            };
+            let (owed, outcome) =
+                app.owe_export("export_assembly_svg", args, &drawings.board, answer);
+            (outcome, drawings.write(app, owed, files))
         }
-    };
-    let Some(files) = app.assembly_svgs_of(&board, &sides, look(args), &folder) else {
-        return refused("the board is not open");
-    };
-    let listed: Vec<_> = files
-        .iter()
-        .map(|f| {
-            json!({
-                "side": side_id(f.side),
-                "path": f.path.display().to_string(),
-                "mirrored": f.mirrored,
-            })
-        })
-        .collect();
-    let answer = json!({
-        "document": board.display().to_string(),
-        "files": listed,
-    });
-    if let Err(why) = app.refuse_while_project_moves(&folder, "export to") {
-        return refused(why.to_string());
+        PrintedMarks::Closed(closed) => {
+            let (owed, outcome) =
+                app.owe_export("export_assembly_svg", args, &drawings.board, answer);
+            let landed = move |app: &mut Signex, marks| drawings.land(app, owed, marks);
+            (outcome, read_marks(app, *closed, landed))
+        }
     }
-    let (owed, outcome) = app.owe_export("export_assembly_svg", args, &board, answer);
-    let target = app.admit_command_folder(owed.waiting(), folder, None);
-    let task = app.write_owed_folder(owed, target, "SVG", exported(files, &[]));
-    (outcome, task)
+}
+
+/// The `sides` operand of `export_assembly_svg`: both without it.
+fn named_sides(args: &CommandArgs) -> Result<Vec<BoardSide>, String> {
+    let Some(list) = text(args, "sides") else {
+        return Ok(vec![BoardSide::Top, BoardSide::Bottom]);
+    };
+    let mut sides = Vec::new();
+    for id in list.split(',').filter(|id| !id.trim().is_empty()) {
+        let side = side_from_id(id)
+            .ok_or_else(|| format!("`{}` is not a side (top or bottom)", id.trim()))?;
+        if !sides.contains(&side) {
+            sides.push(side);
+        }
+    }
+    if sides.is_empty() {
+        return Err("`sides` names no side".to_string());
+    }
+    Ok(sides)
+}
+
+/// The drawings `export_assembly_svg` was asked for.
+struct CommandDrawings {
+    board: PathBuf,
+    folder: PathBuf,
+    sides: Vec<BoardSide>,
+    look: AssemblySvgOptions,
+}
+
+impl CommandDrawings {
+    fn made(&self, app: &Signex, marks: &HashSet<Uuid>) -> Result<Vec<AssemblySvgFile>, String> {
+        let drawn = (self.look, marks);
+        let files = app
+            .assembly_svgs_of(&self.board, &self.sides, drawn, &self.folder)
+            .ok_or("the board is not open")?;
+        app.refuse_while_project_moves(&self.folder, "export to")
+            .map_err(|why| why.to_string())?;
+        Ok(files)
+    }
+
+    fn write(
+        self,
+        app: &mut Signex,
+        owed: OwedExport,
+        files: Vec<AssemblySvgFile>,
+    ) -> Task<Message> {
+        let listed: Vec<Value> = files
+            .iter()
+            .map(|f| {
+                json!({
+                    "side": side_id(f.side),
+                    "path": f.path.display().to_string(),
+                    "mirrored": f.mirrored,
+                })
+            })
+            .collect();
+        let owed = owed.answering("files", Value::Array(listed));
+        let target = app.admit_command_folder(owed.waiting(), self.folder, None);
+        app.write_owed_folder(owed, target, "SVG", exported(files, &[]))
+    }
+
+    fn land(self, app: &mut Signex, owed: OwedExport, marks: MarksRead) -> Task<Message> {
+        let (owed, marks) = match marks_of_owed(app, (owed, self.board.as_path()), marks) {
+            Ok(landed) => landed,
+            Err(goes_on) => return goes_on,
+        };
+        match self.made(app, &marks) {
+            Ok(files) => self.write(app, owed, files),
+            Err(why) => app.refuse_owed_export(owed, because(why)),
+        }
+    }
 }
 
 /// `board_assembly_drawing document=<board> side=<top|bottom>`: the drawing
-/// as SVG text. Nothing is written.
+/// as SVG text, of one state of the project (#4445). Nothing is written.
 pub(crate) fn board_assembly_drawing(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reads = ProjectReads::SheetsAndBoards;
+    answer_settled(app, "board_assembly_drawing", args, reads, drawing_of)
+}
+
+fn drawing_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
         Ok(board) => board,
         Err(reason) => return refused(reason),
@@ -296,22 +377,55 @@ pub(crate) fn board_assembly_drawing(app: &mut Signex, args: &CommandArgs) -> Ra
     let Some(side) = side_operand(args) else {
         return refused("`side` is top or bottom");
     };
-    let Some(pcb) = app.document_state.pcb_board_shown(&board) else {
-        return refused("the board is not open");
+    let mut look = look(args);
+    look.mirrored &= side == BoardSide::Bottom;
+    let drawing = AnsweredDrawing { board, side, look };
+    let closed = match printed_marks(app, &drawing.board) {
+        PrintedMarks::Known(marks) => return (drawing.outcome(app, Ok(marks)), Task::none()),
+        PrintedMarks::Closed(closed) => closed,
     };
-    let mut options = look(args);
-    options.mirrored &= side == BoardSide::Bottom;
-    let not_fitted = app.printed_not_fitted(&board);
-    let drawing = assembly_drawing_marked(&pcb, side, &not_fitted);
-    let answer = json!({
-        "document": board.display().to_string(),
-        "side": side_id(side),
-        "mirrored": options.mirrored,
-        "extent_mm": {
-            "min": [drawing.min.x, drawing.min.y],
-            "max": [drawing.max.x, drawing.max.y],
-        },
-        "svg": assembly_svg(&drawing, &options),
+    let command = match AppCommandId::new("board_assembly_drawing") {
+        Ok(command) => command,
+        Err(reason) => return refused(reason),
+    };
+    let waiting = app.wait_for_command(&command, args);
+    let ticket = waiting.ticket;
+    let read = read_marks(app, *closed, move |app, marks| {
+        let board = drawing.board.clone();
+        app.finish_completed_command(waiting, &board, move |app| drawing.outcome(app, marks))
     });
-    (CommandOutcome::Answered(answer), Task::none())
+    (CommandOutcome::Deferred { ticket }, read)
+}
+
+/// The drawing `board_assembly_drawing` was asked for.
+struct AnsweredDrawing {
+    board: PathBuf,
+    side: BoardSide,
+    look: AssemblySvgOptions,
+}
+
+impl AnsweredDrawing {
+    fn outcome(&self, app: &Signex, marks: MarksRead) -> CommandOutcome {
+        let marks = match marks {
+            Ok(marks) => marks,
+            Err(why) => {
+                let reason = marks_unread(why);
+                return CommandOutcome::Disabled { reason };
+            }
+        };
+        let Some(pcb) = app.document_state.pcb_board_shown(&self.board) else {
+            return refused("the board is not open").0;
+        };
+        let drawing = assembly_drawing_marked(&pcb, self.side, &marks);
+        CommandOutcome::Answered(json!({
+            "document": self.board.display().to_string(),
+            "side": side_id(self.side),
+            "mirrored": self.look.mirrored,
+            "extent_mm": {
+                "min": [drawing.min.x, drawing.min.y],
+                "max": [drawing.max.x, drawing.max.y],
+            },
+            "svg": assembly_svg(&drawing, &self.look),
+        }))
+    }
 }

@@ -47,6 +47,9 @@ pub struct DiskPoll {
     reloads: u64,
     /// The number of the last one of each path.
     reloaded: HashMap<PathBuf, u64>,
+    /// `DocumentState::sheet_content_epoch` when a branch switch last changed
+    /// files: what was read from a sheet's file before it no longer holds.
+    sheet_files_changed_at: u64,
 }
 
 impl DiskPoll {
@@ -100,6 +103,19 @@ impl DiskPoll {
 }
 
 impl DocumentState {
+    /// A branch switch changed files: a sheet that is not open changed with
+    /// them, which no edit counts.
+    pub(crate) fn note_sheet_files_changed(&mut self) {
+        self.note_sheet_edit();
+        self.disk_poll.sheet_files_changed_at = self.sheet_content_epoch;
+    }
+
+    /// Whether the sheets' files are still those a read started at the sheet
+    /// content count `epoch` found.
+    pub(crate) fn has_sheet_files_of(&self, epoch: u64) -> bool {
+        epoch >= self.disk_poll.sheet_files_changed_at
+    }
+
     /// Start a poll: the files to read, each with what its last full read
     /// found. Empty, and nothing started, while the last poll still runs or
     /// when there is no file to read.

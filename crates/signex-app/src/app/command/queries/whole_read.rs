@@ -108,6 +108,28 @@ pub(crate) fn export(
     (reads, writes): (ProjectReads, Writes),
     run: OperandHandler,
 ) -> Ran {
+    run_over(app, id, args, (reads, Asks::Files(writes)), run)
+}
+
+/// Answer the command `id`, no query of the shell, by `run`, which reads its
+/// project as one does.
+pub(crate) fn answer(
+    app: &mut Signex,
+    id: &str,
+    args: &CommandArgs,
+    reads: ProjectReads,
+    run: OperandHandler,
+) -> Ran {
+    run_over(app, id, args, (reads, Asks::Answer), run)
+}
+
+fn run_over(
+    app: &mut Signex,
+    id: &str,
+    args: &CommandArgs,
+    (reads, asks): (ProjectReads, Asks),
+    run: OperandHandler,
+) -> Ran {
     let Some(read) = read_named(app, args, reads) else {
         return run(app, args);
     };
@@ -115,7 +137,6 @@ pub(crate) fn export(
         Ok(command) => command,
         Err(reason) => return refusal(because(reason)),
     };
-    let asks = Asks::Files(writes);
     ask_over(app, (&command, args), read, asks, |app| run(app, args))
 }
 

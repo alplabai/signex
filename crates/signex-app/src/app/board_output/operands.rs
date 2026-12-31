@@ -5,21 +5,27 @@
 //! agent on the socket may run them. The tables as JSON are the core's
 //! (`state/queries/board_reports.rs`).
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::{Value, json};
-use signex_i18n::RenderTranslatable as _;
+use signex_i18n::{RenderTranslatable as _, Translatable};
 use signex_output::{
-    BoardLayerSet, BoardPrintOptions, BoardPrintPages, BoardPrintScale, BoardReportKind,
+    BoardLayerSet, BoardPdfOutput, BoardPrintOptions, BoardPrintPages, BoardPrintScale,
+    BoardReportKind,
 };
 use signex_renderer::board3d::StepSchema;
+use uuid::Uuid;
 
 use super::glb::GlbRun;
+use super::marks::{
+    MarksRead, PrintedMarks, drawing_writes, marks_of_owed, printed_marks, read_marks,
+};
 use super::step::StepTarget;
-use crate::app::command::queries::{Writes, export_settled};
+use crate::app::command::queries::export_settled;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::handlers::menu::export::command_file::CommandFile;
+use crate::app::handlers::menu::export::command_file::{CommandFile, OwedExport};
 use crate::app::handlers::menu::export::write::{CommandTarget, WriteRule};
 use crate::app::notebook_project::{
     because, export_target, overwrite, protected_target, target_extension,
@@ -198,8 +204,14 @@ pub(super) fn print_options(args: &CommandArgs) -> Result<BoardPrintOptions, Str
 }
 
 /// `export_board_pdf document=<board> path=<file> [options]`: the PDF,
-/// written off the UI thread; the answer lists the pages.
+/// written off the UI thread; the answer lists the pages. While the project
+/// changes under a branch switch it waits first (#4445).
 pub(crate) fn export_board_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reads = (ProjectReads::SheetsAndBoards, drawing_writes(app, args));
+    export_settled(app, "export_board_pdf", args, reads, pdf_of)
+}
+
+fn pdf_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
         Ok(board) => board,
         Err(reason) => return refused(reason),
@@ -215,29 +227,78 @@ pub(crate) fn export_board_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(options) => options,
         Err(reason) => return refused(reason),
     };
-    let output = match app.board_pdf_of(&board, &options) {
-        Ok(output) => output,
-        Err(Some(why)) => return refused(why.render_en_us()),
-        Err(None) => return refused("the board is not open"),
-    };
-    let pages = serde_json::to_value(&output.pages).unwrap_or(Value::Null);
-    let warnings = super::print::pdf_warnings(&output);
     let answer = json!({
         "document": board.display().to_string(),
         "path": path.display().to_string(),
-        "pages": pages,
-        "warnings": warnings,
     });
-    let file = CommandFile {
-        what: "PDF",
-        success_log: super::print::pdf_written_log(&output, &path),
-        bytes: output.bytes,
-        warnings,
+    let pdf = CommandPdf {
+        board,
+        options,
         path,
         rule,
     };
-    let (owed, outcome) = app.owe_export("export_board_pdf", args, &board, answer);
-    (outcome, app.write_owed_export(owed, file))
+    match printed_marks(app, &pdf.board) {
+        PrintedMarks::Known(marks) => {
+            let output = match pdf.made(app, &marks) {
+                Ok(output) => output,
+                Err(reason) => return refused(reason.render_en_us()),
+            };
+            let (owed, outcome) = app.owe_export("export_board_pdf", args, &pdf.board, answer);
+            (outcome, pdf.write(app, owed, output))
+        }
+        PrintedMarks::Closed(closed) => {
+            let (owed, outcome) = app.owe_export("export_board_pdf", args, &pdf.board, answer);
+            let landed = move |app: &mut Signex, marks| pdf.land(app, owed, marks);
+            (outcome, read_marks(app, *closed, landed))
+        }
+    }
+}
+
+/// The PDF `export_board_pdf` was asked for.
+struct CommandPdf {
+    board: PathBuf,
+    options: BoardPrintOptions,
+    path: PathBuf,
+    rule: WriteRule,
+}
+
+impl CommandPdf {
+    fn made(&self, app: &Signex, marks: &HashSet<Uuid>) -> Result<BoardPdfOutput, Translatable> {
+        app.board_pdf_of(&self.board, &self.options, marks)
+            .map_err(|why| why.unwrap_or_else(|| because("the board is not open")))
+    }
+
+    fn write(self, app: &mut Signex, owed: OwedExport, output: BoardPdfOutput) -> Task<Message> {
+        let pages = serde_json::to_value(&output.pages).unwrap_or(Value::Null);
+        let warnings = super::print::pdf_warnings(&output);
+        let owed = owed
+            .answering("pages", pages)
+            .answering("warnings", json!(warnings));
+        let file = CommandFile {
+            what: "PDF",
+            success_log: super::print::pdf_written_log(&output, &self.path),
+            bytes: output.bytes,
+            warnings,
+            path: self.path,
+            rule: self.rule,
+        };
+        app.write_owed_export(owed, file)
+    }
+
+    fn land(self, app: &mut Signex, owed: OwedExport, marks: MarksRead) -> Task<Message> {
+        let (owed, marks) = match marks_of_owed(app, (owed, self.board.as_path()), marks) {
+            Ok(landed) => landed,
+            Err(goes_on) => return goes_on,
+        };
+        // The rename may have started while the sheets were read.
+        if let Err(why) = app.refuse_while_project_moves(&self.path, "export to") {
+            return app.refuse_owed_export(owed, because(why.to_string()));
+        }
+        match self.made(app, &marks) {
+            Ok(output) => self.write(app, owed, output),
+            Err(reason) => app.refuse_owed_export(owed, reason),
+        }
+    }
 }
 
 /// `export_board_step document=<board> path=<file.step> [schema=ap214|ap242]

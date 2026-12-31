@@ -84,7 +84,7 @@ pub(crate) use shell_queries::ShellQueryHandler;
 mod transient;
 mod unrouted;
 mod whole_read;
-pub(crate) use whole_read::{Writes, export as export_settled};
+pub(crate) use whole_read::{Writes, answer as answer_settled, export as export_settled};
 
 use iced::Task;
 use serde_json::Value;

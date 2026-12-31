@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use iced::Task;
@@ -7,6 +8,7 @@ use signex_engine::ProjectGeneralCommand;
 use signex_i18n::{ids, t};
 use signex_renderer::board3d::StepSchema;
 use signex_types::pcb::PcbBoard;
+use uuid::Uuid;
 
 use super::documents::{DocumentsJob, assembly_pdf_options, step_file_name};
 use super::settled::GenerateFiles;
@@ -246,13 +248,14 @@ impl Signex {
 
     /// What Generate makes of `kinds` from `board`, a copy of the dialog's
     /// board as it is in memory: the dialog's choices, the words the
-    /// assembly PDF prints and where the parts' STEP models are read from.
-    /// `fabrication_outputs` with operands builds its job here too.
+    /// assembly PDF prints and where the parts' STEP models are read from. The
+    /// assembly drawings mark `not_fitted`. `fabrication_outputs` with
+    /// operands builds its job here too.
     pub(super) fn generate_job(
         &self,
         state: &FabOutputsState,
         kinds: FabOutputKinds,
-        board: PcbBoard,
+        (board, not_fitted): (PcbBoard, HashSet<Uuid>),
     ) -> GenerateJob {
         let name = state.name.trim().to_string();
         let pdf = kinds.assembly_pdf.then(|| {
@@ -279,7 +282,8 @@ impl Signex {
                 pdf,
                 svg: kinds.assembly_svg,
                 step,
-                not_fitted: self.printed_not_fitted(&state.board),
+                not_fitted,
+                closed: None,
             },
             designator_standard: self.document_state.designator_standard_for(&state.board),
             // The dialog writes the writer's own Gerber (#1299).
