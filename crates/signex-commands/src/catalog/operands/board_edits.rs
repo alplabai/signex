@@ -16,20 +16,23 @@ pub const IMPORT_DXF_OUTLINE: &[Operand] = &[
     required("path", OperandKind::Path),
     optional("document", OperandKind::Document),
 ];
-/// Length tuning on the named board (#2389): `net` names the net to tune
-/// (else the nets of the selected tracks), `value` the target length in mm
-/// (else the longest of those nets).
+/// Length tuning on the named board (#2389): `net` names the net to tune,
+/// or `ids` a track of each net (else the selected tracks), `value` the
+/// target length in mm (else the longest of those nets).
 pub const TUNE_LENGTH: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("net", OperandKind::Text),
+    optional("ids", OperandKind::Targets),
     optional("value", OperandKind::Text),
 ];
 
 /// Match a differential pair's lengths on the named board (#2389): `net`
-/// names either net of the pair (else the selected track's).
+/// names either net of the pair, or `ids` tracks of it (else the selected
+/// track).
 pub const TUNE_PAIR: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("net", OperandKind::Text),
+    optional("ids", OperandKind::Targets),
 ];
 
 /// The width of a differential pair's tracks (#2585): `net` names either

@@ -339,7 +339,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
     },
     // #2389: the Tune group. Without operands they tune the selected
     // tracks' nets on the board in view; an agent names the board and the
-    // net. One undo step each.
+    // net or its tracks. One undo step each.
     CommandMetadata {
         id: "tune_net_length",
         category: "pcb",

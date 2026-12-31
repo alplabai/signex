@@ -199,8 +199,6 @@ swap_pins
 sync_sheet_entries
 toggle_live_erc
 toggle_part_fit
-tune_diff_pair
-tune_net_length
 undo
 unfill_selected
 update_pcb_from_schematic
