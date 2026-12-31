@@ -31,6 +31,23 @@ pub enum LimitedPart {
     VScore(Uuid),
 }
 
+impl LimitedPart {
+    /// The part's own id; none for the outline and the origin, which are
+    /// one per board.
+    pub fn id(self) -> Option<Uuid> {
+        match self {
+            Self::Item(item) => Some(item.uuid()),
+            Self::Room(id)
+            | Self::SketchPoint(id)
+            | Self::Keepout(id)
+            | Self::Cutout(id)
+            | Self::Hole(id)
+            | Self::VScore(id) => Some(id),
+            Self::Outline | Self::Origin => None,
+        }
+    }
+}
+
 /// What kind of part a [`PartLabel`] names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PartNoun {

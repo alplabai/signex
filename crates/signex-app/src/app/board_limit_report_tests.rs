@@ -73,14 +73,13 @@ fn answer(app: &mut Signex, operands: &[&str]) -> Value {
     }
 }
 
-/// The items an answer lists past the limit, sorted.
-fn outside_items(answer: &Value) -> Vec<String> {
+/// The items an answer lists past the limit, by label.
+fn outside_items(answer: &Value) -> Vec<Value> {
     let boards = answer["outside"].as_array().expect("outside");
-    let mut items: Vec<String> = (boards.iter())
+    let mut items: Vec<Value> = (boards.iter())
         .flat_map(|board| board["items"].as_array().expect("items").clone())
-        .map(|item| item.as_str().expect("an item").to_string())
         .collect();
-    items.sort();
+    items.sort_by_key(|item| item["label"].as_str().expect("a label").to_string());
     items
 }
 
@@ -147,7 +146,7 @@ fn the_project_limit_holds_its_boards_and_a_lower_limit_names_what_lies_past_it(
     assert_eq!(raised["limit_mm"], 2000.0);
     assert_eq!(raised["set"], true);
     assert_eq!(raised["changed"], true);
-    assert_eq!(outside_items(&raised), Vec::<String>::new());
+    assert_eq!(outside_items(&raised), Vec::<Value>::new());
     let moved = app
         .document_state
         .execute_board(&path, move_part(1500.0), None);
@@ -157,8 +156,15 @@ fn the_project_limit_holds_its_boards_and_a_lower_limit_names_what_lies_past_it(
     let before = crate::diagnostics::logged_count(report);
     let lowered = answer(&mut app, &["limit=1100"]);
     assert_eq!(lowered["limit_mm"], 1100.0);
-    let expected = vec!["footprint U1".to_string(), "track 00000000".to_string()];
-    assert_eq!(outside_items(&lowered), expected, "not refused, listed");
+    let expected = vec![
+        json!({"id": Uuid::from_u128(PART).to_string(), "label": "footprint U1"}),
+        json!({"id": Uuid::from_u128(TRACK).to_string(), "label": "track 00000000"}),
+    ];
+    assert_eq!(
+        outside_items(&lowered),
+        expected,
+        "not refused, listed by full id and label"
+    );
     assert_eq!(crate::diagnostics::logged_count(report), before + 1);
 
     let CommandOutcome::Disabled { reason } = set_limit(&mut app, &["limit=6000"]) else {

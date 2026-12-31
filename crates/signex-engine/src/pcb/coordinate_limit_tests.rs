@@ -234,6 +234,18 @@ fn the_origin_counts() {
     assert_eq!(refused_part(&refused), LimitedPart::Origin);
 }
 
+/// A part's id is its item's or record's uuid; the outline and the origin,
+/// one per board, have none.
+#[test]
+fn a_part_s_id_is_its_own_uuid() {
+    let track = LimitedPart::Item(BoardItemId::Segment(id(SEG_1)));
+    assert_eq!(track.id(), Some(id(SEG_1)));
+    let hole = Uuid::from_u128(0x706);
+    assert_eq!(LimitedPart::Hole(hole).id(), Some(hole));
+    assert_eq!(LimitedPart::Outline.id(), None);
+    assert_eq!(LimitedPart::Origin.id(), None);
+}
+
 /// One board per kind of stored point, with only that point past the
 /// limit: the walk names exactly that part.
 #[test]

@@ -28,9 +28,20 @@ pub struct BoardCoordinateLimitReply {
 pub struct BoardLimitOutside {
     /// The board's file.
     pub document: String,
-    /// Each item past the limit, named as an edit's refusal names it: a
-    /// footprint by its designator (`footprint U1`), a room by its name, a
-    /// zone by its net, anything else by a short id (`track 1a2b3c4d`), or
-    /// `the board outline`, `the board origin`.
-    pub items: Vec<String>,
+    /// Each item past the limit.
+    pub items: Vec<BoardLimitItem>,
+}
+
+/// An item past the limit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct BoardLimitItem {
+    /// The item's full id, to address it in a command; `null` for the board
+    /// outline and the board origin, one per board.
+    pub id: Option<String>,
+    /// The item named as an edit's refusal names it: a footprint by its
+    /// designator (`footprint U1`), a room by its name, a zone by its net,
+    /// anything else by a short id (`track 1a2b3c4d`), or `the board
+    /// outline`, `the board origin`. Two zones on one net share a label;
+    /// the id tells them apart.
+    pub label: String,
 }

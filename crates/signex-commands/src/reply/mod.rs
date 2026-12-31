@@ -23,7 +23,7 @@ mod rule_sets;
 mod tests;
 
 pub use added_objects::SheetObjectsReply;
-pub use board_limit::{BoardCoordinateLimitReply, BoardLimitOutside};
+pub use board_limit::{BoardCoordinateLimitReply, BoardLimitItem, BoardLimitOutside};
 pub use board_objects::{
     BoardDimensionReply, BoardObjectReply, BoardOriginReply, BoardPourSliceReply,
 };

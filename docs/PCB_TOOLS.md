@@ -76,7 +76,10 @@ own range (`MAX_ABS_NM`) is far wider and does not change.
   without `limit` it clears it, so the default is in use. A limit at or
   below zero, or past 5000 mm, is refused. A limit below items already
   past it is not refused: Messages names them, as on open, and the answer
-  lists them, named as a refusal names them. A stored value this
+  lists them per board in `outside`, each item as `{ id, label }`: its full
+  id, to address it in a command (`null` for the board outline and the
+  board origin), and its label, as a refusal names it. Two zones on one net
+  share a label; the id tells them apart. A stored value this
   version cannot use (not a number, not above zero, or past 5000 mm) opens
   with the default, is named once in Messages and is saved back as it is
   until the limit is set.
