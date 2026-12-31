@@ -393,9 +393,12 @@ fn handle_editor_event(app: &mut Signex, address: EditorAddress, msg: EditorMsg)
     // A delete of this library would discard the edit: refuse it with the
     // editors' one message, leaving the copy as it was (#2045).
     if let Some(refusal) = app.preview_edit_refusal(&address, &msg) {
-        rename_guard::log_refusal_once(&refusal);
+        rename_guard::log_refusal_once(&mut app.library.last_refusal, &refusal);
         app.sync_diagnostics_panel_ctx();
         return Task::none();
+    }
+    if !rename_guard::editor_msg_is_view_only(&msg) {
+        rename_guard::note_edit_went_ahead(&mut app.library.last_refusal);
     }
     match msg {
         EditorMsg::CloseEditor => return app.close_component_preview_parking_dirty(&address),
