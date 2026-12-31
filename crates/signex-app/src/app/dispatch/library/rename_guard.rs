@@ -276,20 +276,22 @@ fn symbol_msg_is_view_only(msg: &SymbolEditorMsg) -> bool {
     )
 }
 
-/// Log `refusal` unless it is `last`, the refusal this app logged last: a
-/// drag refuses on every tick (#4479). Another app's line, or another
-/// thread's, does not count.
-pub(crate) fn log_refusal_once(last: &mut Option<String>, refusal: &str) {
-    let repeated = last.as_deref() == Some(refusal);
+/// Log `refusal` unless `last` holds it, as this app logged it, and nothing
+/// was logged since: a drag refuses on every tick (#4479). Another app's
+/// same line does not count; any other line in between says it again.
+pub(crate) fn log_refusal_once(last: &mut Option<(String, Option<u64>)>, refusal: &str) {
+    let repeated = (last.as_ref()).is_some_and(|(text, newest)| {
+        text == refusal && *newest == crate::diagnostics::newest_entry_id()
+    });
     if !repeated {
         crate::diagnostics::log_warning(refusal);
-        *last = Some(refusal.to_string());
+        *last = Some((refusal.to_string(), crate::diagnostics::newest_entry_id()));
     }
 }
 
 /// An editor edit went ahead: the next refusal is said even when it is the
 /// one this app said last.
-pub(super) fn note_edit_went_ahead(last: &mut Option<String>) {
+pub(super) fn note_edit_went_ahead(last: &mut Option<(String, Option<u64>)>) {
     *last = None;
 }
 

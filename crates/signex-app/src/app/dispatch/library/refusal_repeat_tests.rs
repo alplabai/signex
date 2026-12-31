@@ -1,7 +1,7 @@
-//! #4479: an editor edit refusal is said once while this app repeats it,
-//! not once while the process-wide Messages ring ends in it. Another app
-//! saying the same refusal does not silence this one; an edit that goes
-//! ahead lets the same refusal be said again.
+//! #4479: an editor edit refusal is said once while this app repeats it
+//! with nothing logged in between. Another app saying the same refusal
+//! does not silence this one; any line logged since, or an edit that goes
+//! ahead, lets the same refusal be said again.
 
 use super::stale_row_tests::{app_with_row, editor};
 use crate::app::Message;
@@ -121,6 +121,24 @@ fn a_view_only_event_between_refusals_does_not_say_it_again() {
 
     assert_eq!(editor(&app, &address).gui.active_tab, PreviewTab::Supply);
     assert_eq!(refusals(&scope, since, "RepeatViewOnlyLib"), 1);
+}
+
+#[test]
+fn a_line_logged_in_between_says_the_refusal_again() {
+    let scope = TestScope::begin();
+    let (mut app, address) = app_with_preview("RepeatAfterLineLib");
+    begin_delete(&mut app, &address);
+    let since = crate::diagnostics::newest_entry_id();
+
+    set_mpn(&mut app, &address, "ONE");
+    crate::diagnostics::log_warning("other work, #4479");
+    set_mpn(&mut app, &address, "TWO");
+
+    assert_eq!(
+        refusals(&scope, since, "RepeatAfterLineLib"),
+        2,
+        "the refusal is the newest line again"
+    );
 }
 
 #[test]
