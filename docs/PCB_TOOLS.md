@@ -33,6 +33,39 @@ the last one greyed "not available on boards yet", runs since #2505.
 - **Nets.** A via or track takes the net of the copper it starts on
   (`pcb_geom::net_at`, integer nm), or no net over bare board.
 
+## Board coordinate limit {#coordinate-limit}
+
+Each project sets how far from the board file's zero point, on each axis,
+an edit of its boards may leave a stored point (#4227). The limit is the
+`.snxprj` key `board_coordinate_limit_mm`; without it, and on a board in no
+open project, it is 1000 mm. The largest limit is 5000 mm. The file format's
+own range (`MAX_ABS_NM`) is far wider and does not change.
+
+- **What counts.** Only stored points, in the board file's coordinates:
+  item positions, track and dimension ends, arc points, zone outline and
+  hole corners, board outline and room corners, string anchors, the pads
+  and drawings of a footprint after its placement, and the board origin.
+  What is drawn around a point does not count: a track's width, a pad's
+  size, a string's ink, an arc's bulge.
+- **Edits.** An edit that would leave a point of an item past the limit is
+  refused whole, with nothing changed and no undo step, and the refusal
+  names the item and the limit. An item already past it may stay, be
+  deleted, be edited where it is, or be brought back inside; moving it to
+  another place past the limit is refused. Undo and redo are never refused,
+  and nor is a whole board put back from History. A dry run is held to the
+  same limit.
+- **Open and reload.** A board read from a file is never refused. When
+  stored points lie past the limit, Messages names the items once per open
+  or reload.
+- **Setting it.** `set_board_coordinate_limit document=<project> limit=<mm>`
+  sets the limit, one step of the project's General history; without
+  `limit` it clears it, so the default is in use. A limit past 5000 mm is
+  refused. A limit below items already past it is not refused: Messages
+  names them, as on open, and the answer lists them. A stored value this
+  version cannot use (not a number, not above zero, or past 5000 mm) opens
+  with the default, is named once in Messages and is saved back as it is
+  until the limit is set.
+
 ## Component {#component}
 
 `place_board_component` (#2505; no key in the shipped profiles) is Place ▸

@@ -9,7 +9,7 @@ use signex_types::designator::NumberingScheme;
 use signex_types::pcb::SymbolLink;
 use signex_types::project::{
     AnnotateUndo, BomLineAlternates, ChannelNaming, ListMove, PartRef, PlacedPart, ProjectData,
-    RequirementEntry, SheetFit, VariantProblem, VariantSettings,
+    RequirementEntry, SheetFit, UnreadSetting, VariantProblem, VariantSettings,
 };
 use signex_types::schematic::NotFittedStyle;
 
@@ -127,6 +127,12 @@ pub enum ProjectSectionCommand {
     SetVersionControl {
         on: bool,
     },
+    /// The board coordinate limit of the project's boards, in mm per axis
+    /// (#4227); `None` clears it, so the default is in use. The caller
+    /// refuses a limit past the largest one.
+    SetBoardCoordinateLimit {
+        limit_mm: Option<f64>,
+    },
     /// How channels of a repeated sheet name designators and local nets
     /// (#1279).
     SetChannelNaming {
@@ -231,6 +237,9 @@ impl ProjectSectionCommand {
                 }
             }
             Self::SetVersionControl { on } => data.enable_git = *on,
+            Self::SetBoardCoordinateLimit { limit_mm } => {
+                data.set_board_coordinate_limit(*limit_mm);
+            }
             // An unreadable section is never replaced (DECISIONS 2026-11-23).
             Self::SetChannelNaming { naming } => {
                 if !data.has_unreadable_schematic_design() {
@@ -272,6 +281,8 @@ pub(super) struct SectionsSnapshot {
     /// The default variant and what each variant changes on its parts.
     variant_settings: VariantSettings,
     enable_git: bool,
+    /// The board coordinate limit (#4227) and its unread stored value.
+    board_coordinate_limit: (Option<f64>, Option<signex_types::project::UnreadValue>),
     /// The Requirements section (#2339): the whole list; only it writes it.
     requirements: Vec<RequirementEntry>,
     channel_naming: ChannelNaming,
@@ -305,6 +316,10 @@ impl SectionsSnapshot {
             active_variant: data.active_variant.clone(),
             variant_settings: data.variant_settings.clone(),
             enable_git: data.enable_git,
+            board_coordinate_limit: (
+                data.board_coordinate_limit_setting(),
+                (data.unread(UnreadSetting::BoardCoordinateLimit)).cloned(),
+            ),
             requirements: data.requirements.clone(),
             channel_naming: data.schematic_design.channel_naming.clone(),
             harness_definitions: data.schematic_design.harness_definitions.clone(),
@@ -325,6 +340,8 @@ impl SectionsSnapshot {
         data.active_variant = self.active_variant;
         data.variant_settings = self.variant_settings;
         data.enable_git = self.enable_git;
+        let (limit_mm, unread) = self.board_coordinate_limit;
+        data.restore_board_coordinate_limit(limit_mm, unread);
         data.requirements = self.requirements;
         data.schematic_design.channel_naming = self.channel_naming;
         data.schematic_design.harness_definitions = self.harness_definitions;

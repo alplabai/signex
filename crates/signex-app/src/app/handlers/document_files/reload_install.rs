@@ -46,6 +46,8 @@ pub(crate) fn install_board(
     at: ReadTarget<'_>,
 ) -> LandedRead {
     crate::app::load_gateway::report_unusable_zone_holes(at.path, &board);
+    let i18n = &app.ui_state.i18n;
+    crate::app::board_limit_report::report(&app.document_state, at.path, &board, i18n);
     let is_repaired = crate::app::sheet_repairs::take_and_log_board(at.path, &mut board);
     // A board read from disk ends its sketch mode (#2234).
     app.end_board_sketch_of(at.path);

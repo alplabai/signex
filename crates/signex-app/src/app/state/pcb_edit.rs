@@ -166,12 +166,15 @@ impl DocumentState {
         if !self.has_pcb_tab(path) && self.parked_pcb_boards.contains_key(path) {
             return Err(BoardEditError::Parked(path.to_path_buf()));
         }
+        // #4227: every edit is held to the project's limit as it is now.
+        let limit = self.board_coordinate_limit(path);
         let engine = self
             .board_engine_mut(path)
             .ok_or_else(|| BoardEditError::NotLoaded(path.to_path_buf()))?;
         if engine.board().unknown.newer_minor_source.is_some() {
             return Err(BoardEditError::ReadOnly(path.to_path_buf()));
         }
+        engine.set_coordinate_limit(Some(limit));
         Ok(engine)
     }
 

@@ -339,6 +339,7 @@ define_ids! {
         CMD_PROJECT_SET_ANNOTATE_UNDO = "cmd-project-set-annotate-undo";
         CMD_PROJECT_SET_ANNOTATE_NUMBERING = "cmd-project-set-annotate-numbering";
         CMD_PROJECT_SET_VERSION_CONTROL = "cmd-project-set-version-control";
+        CMD_SET_BOARD_COORDINATE_LIMIT = "cmd-set-board-coordinate-limit";
         CMD_PROJECT_ADD_REQUIREMENT = "cmd-project-add-requirement";
         CMD_PROJECT_SET_REQUIREMENT = "cmd-project-set-requirement";
         CMD_PROJECT_REMOVE_REQUIREMENT = "cmd-project-remove-requirement";

@@ -473,6 +473,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`place_board_reuse_block` needs the operands `document`, `name` and `ids` or `designator` — \
              right-click a component on the board and pick the block",
         ),
+        // #4227: no Project tab row sets it yet.
+        "set_board_coordinate_limit" => Some(
+            "`set_board_coordinate_limit` needs the operand `document`, the project, and \
+             `limit` to set one: run it from a script or the command line",
+        ),
         "project_move_sheet"
         | "project_add_variant"
         | "project_rename_variant"

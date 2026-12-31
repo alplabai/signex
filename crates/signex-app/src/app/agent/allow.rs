@@ -715,6 +715,8 @@ mod tests {
                 "send_to_back",
                 // #2363: the Layers panel's board view configuration.
                 "set_active_layer",
+                // #4227: how far the named project's boards may reach.
+                "set_board_coordinate_limit",
                 "set_board_graphic",
                 // #4092: the outline of the named board from its corners.
                 "set_board_outline",

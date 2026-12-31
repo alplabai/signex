@@ -84,6 +84,7 @@ pub(crate) mod place_room;
 pub(crate) mod placements;
 mod pour_slice;
 mod preview;
+mod project_board_limit;
 pub(crate) mod project_data;
 pub(crate) mod project_lists;
 pub(crate) mod project_requirements;
@@ -607,6 +608,10 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     (
         "project_set_annotate_undo",
         DocumentState::plan_project_set_annotate_undo,
+    ),
+    (
+        "set_board_coordinate_limit",
+        DocumentState::plan_set_board_coordinate_limit,
     ),
     (
         "project_set_default_variant",

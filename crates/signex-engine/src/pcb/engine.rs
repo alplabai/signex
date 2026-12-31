@@ -13,6 +13,7 @@ use signex_types::pcb_text_face::DrawnGlyphs;
 
 use super::board_tools::restore_touched_rings;
 use super::command::{BoardCommand, BoardPatch};
+use super::coordinate_limit::{Outside, first_newly_outside, outside_limit};
 use super::error::BoardCommandError;
 use crate::UndoGroupId;
 
@@ -40,6 +41,10 @@ pub struct BoardEngine {
     /// Who made each step and what it touched, by timeline position (#3067,
     /// `pcb/provenance.rs`).
     pub(super) stamps: BTreeMap<usize, super::provenance::BoardStepStamp>,
+    /// How far from the file's zero point, in mm per axis, an edit may
+    /// leave a stored point (#4227); `None` checks nothing. The app sets
+    /// it from the board's project before each edit.
+    coordinate_limit_mm: Option<f64>,
 }
 
 impl BoardEngine {
@@ -65,7 +70,19 @@ impl BoardEngine {
             labels: BTreeMap::new(),
             groups: BTreeMap::new(),
             stamps: BTreeMap::new(),
+            coordinate_limit_mm: None,
         }
+    }
+
+    /// Set the board coordinate limit later edits are held to (#4227).
+    /// Undo and redo are never refused by it, and nothing on the board is
+    /// checked or changed now.
+    pub fn set_coordinate_limit(&mut self, limit_mm: Option<f64>) {
+        self.coordinate_limit_mm = limit_mm;
+    }
+
+    pub fn coordinate_limit(&self) -> Option<f64> {
+        self.coordinate_limit_mm
     }
 
     pub fn board(&self) -> &PcbBoard {
@@ -129,6 +146,10 @@ impl BoardEngine {
         // #3915: a whole board put back is a state the history held, as it
         // was; nothing follows it.
         let whole = (commands.iter()).any(|c| matches!(c, BoardCommand::ReplaceBoard { .. }));
+        // #4227: what lies outside the limit before the step; a whole board
+        // put back is a state the history held, and is not held to it.
+        let limit = self.coordinate_limit_mm.filter(|_| !whole);
+        let outside_before = limit.map(|mm| outside_limit(&self.board, mm));
         let marks = super::dimension_follow::follow_marks(&self.board);
         let (inverses, patches) = apply_all(&mut self.board, commands)
             .and_then(|(inverses, patches)| {
@@ -139,6 +160,12 @@ impl BoardEngine {
                     .and_then(|(inverses, patches)| {
                         restore_touched_rings(&mut self.board, inverses, patches)
                     })
+            })
+            .and_then(|(inverses, patches)| match (limit, &outside_before) {
+                (Some(limit_mm), Some(before)) => {
+                    within_limit(&mut self.board, limit_mm, before, inverses, patches)
+                }
+                _ => Ok((inverses, patches)),
             })
             .inspect_err(|error| self.note_failure(error))?;
         // A new edit cuts the redo branch, labels and all.
@@ -428,6 +455,24 @@ fn apply_all(
         }
     }
     Ok((inverses, patches))
+}
+
+/// The run's result, or its refusal when it left a part outside
+/// `limit_mm` that was not outside it as it is now in `before` (#4227):
+/// the run is then put back.
+fn within_limit(
+    board: &mut PcbBoard,
+    limit_mm: f64,
+    before: &Outside,
+    inverses: Vec<BoardCommand>,
+    patches: Vec<BoardPatch>,
+) -> Result<(Vec<BoardCommand>, Vec<BoardPatch>), BoardCommandError> {
+    let after = outside_limit(board, limit_mm);
+    let Some(part) = first_newly_outside(before, &after) else {
+        return Ok((inverses, patches));
+    };
+    roll_back(board, inverses)?;
+    Err(BoardCommandError::OutsideCoordinateLimit { part, limit_mm })
 }
 
 /// Put back what a refused run did: apply its `inverses`, last first. A

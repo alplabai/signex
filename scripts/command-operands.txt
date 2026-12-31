@@ -1280,6 +1280,8 @@ send_to_back document document optional
 send_to_back ids targets optional
 set_active_layer document document required
 set_active_layer layer text required
+set_board_coordinate_limit document document required
+set_board_coordinate_limit limit length optional
 set_board_graphic document document required
 set_board_graphic field text required
 set_board_graphic id text required

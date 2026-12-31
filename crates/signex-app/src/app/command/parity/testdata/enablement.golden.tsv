@@ -539,6 +539,7 @@ send_drawings_to_back	DrawingSelection	3e63c7f80bc8b5c6
 send_to_back	-	4e7c417219dca1bf
 send_to_back_of	-	4e7c417219dca1bf
 set_active_layer	Pcb	119d310e454dd5e4
+set_board_coordinate_limit	-	4e7c417219dca1bf
 set_board_graphic	Pcb	0cb63c9a2aad9cbf
 set_board_origin	EditablePcb	22ecd9f10a206528
 set_board_outline	Pcb	0cb63c9a2aad9cbf

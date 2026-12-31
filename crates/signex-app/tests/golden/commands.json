@@ -2700,6 +2700,11 @@
     "category": "view"
   },
   {
+    "id": "set_board_coordinate_limit",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "set_board_graphic",
     "group": "Pcb",
     "category": "edit"

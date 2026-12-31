@@ -937,6 +937,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "send_drawings_backward",
     "send_drawings_to_back",
     "send_to_back",
+    "set_board_coordinate_limit",
     "set_board_graphic",
     "set_board_outline",
     "set_board_panel",
