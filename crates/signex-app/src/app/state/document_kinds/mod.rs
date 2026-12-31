@@ -1,13 +1,13 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
 //! "Stage C", slice 6). Settle, save, close, discard, recovery copies,
-//! re-key, undo, `revert`, the extensions a kind claims, which tabs a reload,
-//! the folder probe, the bind of a loose folder, the History panel and a
-//! restore act on, the parser of a file read back and its install, the parser
-//! of a recovery copy and its install, the route a restore writes by,
-//! Overwrite of a file changed on disk, the disk poll and a branch switch ask
-//! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
-//! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
-//! a `RestoreKind` and a `RestoreJobDocument` variant when it is read back
+//! re-key, undo, `revert`, the extensions and the format token a kind claims,
+//! which tabs a reload, the folder probe, the bind of a loose folder, the
+//! History panel and a restore act on, the parser of a file read back and its
+//! install, the parser of a recovery copy and its install, the route a restore
+//! writes by, Overwrite of a file changed on disk, the disk poll and a branch
+//! switch ask [`document_kinds`]; for these a new kind is one line in
+//! [`KINDS`] and one [`OpenDocumentKind`]. It still needs its `TabKind` and
+//! `DocumentKey` arms, a `RestoreKind` and a `RestoreJobDocument` variant when it is read back
 //! (`restore_job.rs`), a `RestoredDocument` variant when it has recovery
 //! copies, and an arm at each boundary not moved yet (status, saved, open and
 //! others).
@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_types::format_version::FormatVersion;
 use signex_types::schematic::SchematicSheet;
 
 use super::DocumentState;
@@ -72,6 +73,18 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// Can an edit of a file this kind claims change an ERC finding? A
     /// project file's can: its rules, its sheet list, a rename.
     fn changes_erc_results(&self) -> bool;
+
+    /// The version policy of this kind's files, with the format token it
+    /// claims. `None` for a kind with no file of its own. The parsers check
+    /// a file's token themselves.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "part of the contract (ADR-0006); only a test asks it today"
+        )
+    )]
+    fn format(&self) -> Option<&'static FormatVersion>;
 
     /// Does a Reload read back from disk land in `tab`, one this kind shows?
     /// This and the other questions about where a tab leads take the tab: a

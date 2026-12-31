@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
+use signex_types::format::SNXSCH_VERSION;
+use signex_types::format_version::FormatVersion;
 use signex_types::schematic::SchematicSheet;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
@@ -46,6 +48,10 @@ impl OpenDocumentKind for SheetKind {
 
     fn changes_erc_results(&self) -> bool {
         true
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&SNXSCH_VERSION)
     }
 
     fn reloads(&self, tab: &TabKind) -> bool {

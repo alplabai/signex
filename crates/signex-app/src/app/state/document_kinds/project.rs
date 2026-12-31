@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_types::format_version::FormatVersion;
+use signex_types::project::SNXPRJ_VERSION;
 
 use super::steps::refuse_no_step;
 use super::{
@@ -49,6 +51,10 @@ impl OpenDocumentKind for ProjectKind {
 
     fn changes_erc_results(&self) -> bool {
         true
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&SNXPRJ_VERSION)
     }
 
     /// Never: the project is closed and opened again instead.

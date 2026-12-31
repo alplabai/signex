@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_types::format_version::FormatVersion;
 
 use super::steps::refuse_no_step;
 use super::{
@@ -39,6 +40,11 @@ impl OpenDocumentKind for RowKind {
 
     fn changes_erc_results(&self) -> bool {
         false
+    }
+
+    /// None: the row is saved in its library's table.
+    fn format(&self) -> Option<&'static FormatVersion> {
+        None
     }
 
     /// Never: the tab's path is made up, no file is at it.

@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_notebook::NOTEBOOK_EXTENSION;
+use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT};
+use signex_types::format_version::FormatVersion;
 
 use super::{
     AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
@@ -39,6 +40,10 @@ impl OpenDocumentKind for NotebookKind {
 
     fn changes_erc_results(&self) -> bool {
         false
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&NOTEBOOK_FORMAT)
     }
 
     /// Not here: a notebook reads its file back itself
@@ -217,6 +222,11 @@ impl OpenDocumentKind for DesignReportKind {
 
     fn changes_erc_results(&self) -> bool {
         false
+    }
+
+    /// The notebook's: a report is saved as one.
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&NOTEBOOK_FORMAT)
     }
 
     fn reloads(&self, _tab: &TabKind) -> bool {

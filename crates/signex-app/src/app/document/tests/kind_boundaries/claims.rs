@@ -88,6 +88,28 @@ fn an_edit_of_a_sheet_or_project_file_outdates_the_erc_results() {
     assert_ne!(docs.sheet_edit_epoch, before);
 }
 
+/// A kind claims a format token exactly when it claims an extension, the
+/// token is named after that extension, and only kinds that share their
+/// extensions share a token.
+#[test]
+fn every_kind_with_a_file_claims_the_format_token_named_after_it() {
+    let mut claimed: Vec<(&str, &[&str])> = Vec::new();
+    for kind in document_kinds() {
+        let extensions = kind.file_extensions();
+        let Some(format) = kind.format() else {
+            assert!(extensions.is_empty(), "{extensions:?} has no format");
+            continue;
+        };
+        let (token, _version) = format.current.split_once('/').expect("a format token");
+        assert!(extensions.contains(&token), "{token}: {extensions:?}");
+        let shared = claimed.iter().filter(|(taken, _)| *taken == token);
+        for (_, by) in shared {
+            assert_eq!(*by, extensions, "{token} is claimed twice");
+        }
+        claimed.push((token, extensions));
+    }
+}
+
 /// ADR-0006: "a test permutes the order of the kinds".
 #[test]
 fn the_claims_answer_the_same_with_the_kinds_in_reverse_order() {

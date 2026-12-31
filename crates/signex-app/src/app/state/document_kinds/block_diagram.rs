@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_types::block_diagram::BLOCK_DIAGRAM_EXTENSION;
+use signex_types::block_diagram::{BLOCK_DIAGRAM_EXTENSION, SNXBLK_VERSION};
+use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
@@ -36,6 +37,10 @@ impl OpenDocumentKind for BlockDiagramKind {
 
     fn changes_erc_results(&self) -> bool {
         false
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&SNXBLK_VERSION)
     }
 
     fn reloads(&self, tab: &TabKind) -> bool {

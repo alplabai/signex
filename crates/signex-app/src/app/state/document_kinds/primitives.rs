@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_library::{FootprintFile, SymbolFile};
+use signex_library::{FOOTPRINT_FILE_VERSION, FootprintFile, SYMBOL_FILE_VERSION, SymbolFile};
+use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
@@ -46,6 +47,10 @@ impl OpenDocumentKind for SymbolKind {
 
     fn changes_erc_results(&self) -> bool {
         false
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&SYMBOL_FILE_VERSION)
     }
 
     /// The symbol's own tab; its Pin table follows it.
@@ -364,6 +369,10 @@ impl OpenDocumentKind for FootprintKind {
 
     fn changes_erc_results(&self) -> bool {
         false
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&FOOTPRINT_FILE_VERSION)
     }
 
     fn reloads(&self, tab: &TabKind) -> bool {

@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_types::output_job::OUTPUT_JOB_EXTENSION;
+use signex_types::format_version::FormatVersion;
+use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::document::UnsavedDocuments;
@@ -30,6 +31,10 @@ impl OpenDocumentKind for OutputJobKind {
 
     fn changes_erc_results(&self) -> bool {
         false
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&SNXOUT_VERSION)
     }
 
     /// Not here: a job reads its file back itself (`reload_output_job_at`).

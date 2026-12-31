@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
+use signex_types::format::SNXPCB_VERSION;
+use signex_types::format_version::FormatVersion;
 use signex_types::pcb::PcbBoard;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
@@ -49,6 +51,10 @@ impl OpenDocumentKind for BoardKind {
 
     fn changes_erc_results(&self) -> bool {
         false
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&SNXPCB_VERSION)
     }
 
     /// The board's own tab; a page follows its board.
