@@ -210,7 +210,7 @@ flate2 = "1.1"
 base64 = "0.22"
 
 # Library subsystem — Phase 1 (adapters: local-git, database server, distributor APIs, search, AI-stub)
-git2 = { version = "0.21", default-features = false, features = ["vendored-libgit2"] }
+git2 = { version = "0.22", default-features = false, features = ["vendored-libgit2"] }
 keyring = "3"
 tantivy = "0.27"
 # NOTE: oauth2 is declared directly in signex-library (it needs

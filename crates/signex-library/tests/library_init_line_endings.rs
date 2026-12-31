@@ -73,11 +73,7 @@ fn a_new_library_commits_its_bytes_under_a_global_autocrlf() {
     // SAFETY: this binary holds a single test, so nothing races libgit2's
     // global search-path writes.
     unsafe {
-        for level in [
-            git2::ConfigLevel::System,
-            git2::ConfigLevel::XDG,
-            git2::ConfigLevel::ProgramData,
-        ] {
+        for level in [git2::ConfigLevel::System, git2::ConfigLevel::XDG] {
             git2::opts::set_search_path(level, tempfile::tempdir().unwrap().path()).unwrap();
         }
         git2::opts::set_search_path(git2::ConfigLevel::Global, config.path()).unwrap();

@@ -50,7 +50,6 @@ fn commits_use_the_user_identity_and_refuse_without_one() {
             git2::ConfigLevel::System,
             git2::ConfigLevel::XDG,
             git2::ConfigLevel::Global,
-            git2::ConfigLevel::ProgramData,
         ] {
             git2::opts::set_search_path(level, empty_cfg.path()).unwrap();
         }

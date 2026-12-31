@@ -70,7 +70,7 @@ fn working_file_matches_tree(
 ) -> Result<bool, git2::Error> {
     let mut options = git2::DiffOptions::new();
     options
-        .pathspec(repo_path_of(rel))
+        .pathspec(repo_path_of(rel))?
         .disable_pathspec_match(true)
         .include_unmodified(true)
         .ignore_filemode(true);
@@ -317,7 +317,9 @@ fn check_out_plain(
         .overwrite_ignored(false)
         .disable_pathspec_match(true);
     for rel in plain {
-        checkout.path(rel.as_path());
+        checkout
+            .path(rel.as_path())
+            .map_err(|e| failed("git checkout path", e))?;
     }
     repo.checkout_tree(to.as_object(), Some(&mut checkout))
         .map_err(|e| match e.code() {
@@ -523,8 +525,23 @@ fn restore_plain(
     }
     let mut force = git2::build::CheckoutBuilder::new();
     force.force().disable_pathspec_match(true);
+    let mut taken = 0;
     for rel in plain {
-        force.path(rel.as_path());
+        match force.path(rel.as_path()) {
+            Ok(_) => taken += 1,
+            Err(e) => {
+                tracing::error!(target: "signex::library", path = %rel.display(), error = %e,
+                    "branch switch: an old file could not be named for checkout");
+                let name = shown(rel);
+                if !lost.contains(&name) {
+                    lost.push(name);
+                }
+            }
+        }
+    }
+    // An empty path list would mean every path.
+    if taken == 0 {
+        return lost;
     }
     if let Err(e) = repo.checkout_tree(from.as_object(), Some(&mut force)) {
         tracing::error!(target: "signex::library", error = %e,
