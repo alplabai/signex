@@ -859,12 +859,12 @@ project-fonts-missing-notice = Font “{ $family }” is missing: it is not inst
 project-fonts-no-bold-face =
     { $italic ->
         [yes] Font “{ $family }” has no bold italic face: its bold italic text is drawn in the family's weight { $weight }, so it looks lighter than bold. { $project ->
-            [yes] Add that face of { $family } to the project's fonts, or install that face of { $family }, to draw it bold.
+            [yes] Add that face of { $family } to the project's fonts to draw it bold.
             [bundled] { $family } is built in without that face: pick a family that has one to draw it bold.
            *[no] Install that face of { $family } to draw it bold.
         }
        *[no] Font “{ $family }” has no bold face: its bold text is drawn in the family's weight { $weight }, so it looks lighter than bold. { $project ->
-            [yes] Add that face of { $family } to the project's fonts, or install that face of { $family }, to draw it bold.
+            [yes] Add that face of { $family } to the project's fonts to draw it bold.
             [bundled] { $family } is built in without that face: pick a family that has one to draw it bold.
            *[no] Install that face of { $family } to draw it bold.
         }
