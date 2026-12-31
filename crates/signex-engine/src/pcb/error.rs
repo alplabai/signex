@@ -142,7 +142,7 @@ pub enum BoardCommandError {
     OuterCopperMoved(String),
     #[error("{items} items are still on {layer}; move or delete them before removing it")]
     LayerInUse { layer: String, items: usize },
-    #[error("{owner} covers {layer}; {} first", .owner.remedy())]
+    #[error("{owner} covers {layer}{}", .owner.remedy())]
     KeepoutOnLayer { layer: String, owner: KeepoutOwner },
     #[error("{0:?} has no lock of its own; footprints are locked as a whole")]
     NotLockable(BoardItemId),
@@ -193,11 +193,12 @@ pub enum KeepoutOwner {
 }
 
 impl KeepoutOwner {
-    /// What the user edits to free the layer.
+    /// What the user edits to free the layer. A part's own keepouts cannot
+    /// be edited in the app yet, so its refusal states only the reason.
     fn remedy(&self) -> &'static str {
         match self {
-            Self::Sketch => "edit the sketch",
-            Self::Part(_) => "edit the part's keepouts",
+            Self::Sketch => "; edit the sketch first",
+            Self::Part(_) => "",
         }
     }
 }

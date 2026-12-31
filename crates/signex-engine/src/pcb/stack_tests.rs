@@ -615,7 +615,7 @@ fn the_layer_a_parts_own_keepout_is_on_cannot_be_removed() {
     );
     assert_eq!(
         refused.to_string(),
-        "a keepout of part U1 covers Inner2Copper; edit the part's keepouts first"
+        "a keepout of part U1 covers Inner2Copper"
     );
     assert_eq!(snapshot(&b), before, "a refusal changes nothing");
     assert_eq!(part_keepout_layers(&b), ["Inner2Copper"]);
