@@ -610,6 +610,7 @@ impl Signex {
         command: &AppCommandId,
         args: CommandArgs,
     ) -> (CommandOutcome, Task<Message>) {
+        self.extensions.fix();
         // A command whose whole effect is window UI is refused, never `Ran`
         // (#2170), an installed extension's as well (#2495). The GUI dispatch
         // never reads this.

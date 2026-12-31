@@ -17,7 +17,7 @@ use signex_i18n_ids::Translatable;
 
 use super::queries::check_query;
 use super::{ExtensionQuery, QueryInput, RegisterError};
-use crate::app::command::{AppCommandsBuilder, CommandArgs};
+use crate::app::command::CommandArgs;
 use crate::extension::{ExtensionId, ExtensionMsg};
 
 /// What a command's handler returns: the message for its owner's
@@ -171,6 +171,13 @@ impl CatalogCommands {
         self.commands.iter()
     }
 
+    /// The commands added, each with its catalog row.
+    pub(crate) fn with_rows(
+        &self,
+    ) -> impl Iterator<Item = (&'static CommandMetadata, &ExtensionCommand)> {
+        (self.commands.iter()).map(|command| (command.metadata, command))
+    }
+
     /// The query added under `id`.
     pub fn query(&self, id: &str) -> Option<&ExtensionQuery> {
         self.queries.iter().find(|query| query.row().id == id)
@@ -184,16 +191,6 @@ impl CatalogCommands {
     /// Were no commands and no queries added?
     pub fn is_empty(&self) -> bool {
         self.commands.is_empty() && self.queries.is_empty()
-    }
-
-    /// `registry` with these commands and queries, each under its own row.
-    pub(crate) fn registered_in(&self, registry: AppCommandsBuilder) -> AppCommandsBuilder {
-        let registry = (self.commands.iter()).fold(registry, |registry, command| {
-            registry.outside_command(command.metadata, command.clone())
-        });
-        (self.queries.iter()).fold(registry, |registry, query| {
-            registry.outside_query(query.row(), query.clone())
-        })
     }
 }
 

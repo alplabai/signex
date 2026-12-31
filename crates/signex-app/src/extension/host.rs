@@ -15,7 +15,7 @@ use super::{
     PreferenceValues, RegisterError,
 };
 use crate::app::Message;
-use crate::app::command::{AppCommands, with_built_in_routes};
+use crate::app::command::{AppCommands, AppCommandsBuilder, with_built_in_routes};
 
 /// One installed extension and what it registered.
 pub(super) struct Installed {
@@ -38,8 +38,8 @@ pub struct ExtensionHost {
     /// [`Self::install`] and moved into the app that takes the extensions;
     /// `None` when there are none, and the app keeps the built-in ones.
     commands: Option<AppCommands>,
-    /// Whether an app took these extensions: its commands, panels and rows
-    /// are fixed from then on.
+    /// Whether an app took these extensions, or served its first request
+    /// without any: its commands, panels and rows are fixed from then on.
     fixed: bool,
     /// The title bar item whose popover is open, by key (#3072).
     pub(super) open_item: Option<&'static str>,
@@ -119,10 +119,21 @@ fn commands_with(installed: &[Installed]) -> Result<AppCommands, InstallError> {
     installed
         .iter()
         .fold(with_built_in_routes(built_in), |registry, entry| {
-            entry.points.commands.registered_in(registry)
+            with_commands_of(&entry.points, registry)
         })
         .build()
         .map_err(|command| twice(command.0))
+}
+
+/// `registry` with the commands and queries of `points`, each under its own
+/// row.
+fn with_commands_of(points: &ExtensionPoints, registry: AppCommandsBuilder) -> AppCommandsBuilder {
+    let registry = (points.commands.with_rows()).fold(registry, |registry, (row, command)| {
+        registry.outside_command(row, command.clone())
+    });
+    (points.commands.queries()).fold(registry, |registry, query| {
+        registry.outside_query(query.row(), query.clone())
+    })
 }
 
 impl ExtensionHost {
@@ -160,6 +171,13 @@ impl ExtensionHost {
             commands,
             ..Self::default()
         })
+    }
+
+    /// The app serves a request, a command or a query: its set of extensions
+    /// is fixed from here on, one that was never installed too, so no answer
+    /// is given by another set than the one before it.
+    pub(crate) fn fix(&mut self) {
+        self.fixed = true;
     }
 
     /// Is no extension installed?
@@ -332,8 +350,9 @@ impl crate::app::Signex {
     /// extensions' `.ftl` files join the message catalog, and their commands
     /// and queries the registry the app runs by, and the keymap's names.
     ///
-    /// The set is fixed then: a later call changes nothing and says so in
-    /// Messages.
+    /// The set is fixed then, or by the first request, command or query the
+    /// app serves if that comes first: a later call changes nothing and says
+    /// so in Messages.
     pub fn with_extensions(mut self, extensions: ExtensionHost) -> Self {
         self.install_extensions(extensions);
         self

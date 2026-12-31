@@ -101,6 +101,28 @@ fn a_query_that_does_not_declare_its_input_is_refused_at_install() {
     assert_eq!(refusal(&ASK, QueryInput::RowOperands), None);
 }
 
+/// The handler of a query gets no document, required or not, so a row that
+/// asks for one is refused.
+#[test]
+fn a_query_with_a_document_operand_is_refused_at_install() {
+    static READS_A_DOCUMENT: CommandMetadata = CommandMetadata {
+        id: "ext.sample.read",
+        operands: &[Operand {
+            name: "document",
+            kind: OperandKind::Document,
+            required: false,
+        }],
+        ..TAKES_NOTHING
+    };
+    let error = refusal(&READS_A_DOCUMENT, QueryInput::RowOperands).expect("refused");
+    let named = RegisterError::QueryTakesDocument(READS_A_DOCUMENT.id.into());
+    assert_eq!(error, refused("sample", named));
+    assert!(
+        error.to_string().contains("cannot read a document"),
+        "{error}"
+    );
+}
+
 #[test]
 fn a_query_that_is_not_a_headless_read_is_refused_at_install() {
     static IN_A_WINDOW: CommandMetadata = CommandMetadata {

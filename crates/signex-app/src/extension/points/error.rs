@@ -37,6 +37,9 @@ pub enum RegisterError {
     QueryInputUndeclared(String),
     /// A query is said to take no operand, and its row lists some.
     QueryInputNotEmpty(String),
+    /// A query's row lists a document operand; an extension query cannot
+    /// read a document in this version.
+    QueryTakesDocument(String),
     /// A query's row does not run headless, where queries are asked.
     QueryNotHeadless(String),
     /// A query's row reaches the network; an extension query cannot in this
@@ -87,6 +90,10 @@ impl fmt::Display for RegisterError {
             Self::QueryInputNotEmpty(id) => write!(
                 f,
                 "the query {id:?} is declared to take no input, but its row lists operands"
+            ),
+            Self::QueryTakesDocument(id) => write!(
+                f,
+                "the query {id:?} has a document operand; an extension query cannot read a document"
             ),
             Self::QueryNotHeadless(id) => {
                 write!(f, "the query {id:?} must run headless (`runs_headless`)")

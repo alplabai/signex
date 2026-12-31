@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use signex_commands::capability::{Capability, capability_of};
-use signex_commands::catalog::{CommandMetadata, HeadlessUse};
+use signex_commands::catalog::{CommandMetadata, HeadlessUse, OperandKind};
 use signex_i18n_ids::Translatable;
 
 use super::RegisterError;
@@ -22,6 +22,7 @@ type Handler = Arc<dyn Fn(&CommandArgs) -> Result<Value, Translatable> + Send + 
 /// never read out of a row whose operands were forgotten. `describe` makes
 /// the JSON Schema of the input from it; none is written by hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum QueryInput {
     /// The operands its catalog row lists, one at least.
     RowOperands,
@@ -81,6 +82,11 @@ pub(super) fn check_query(
         (QueryInput::RowOperands, true) => return Err(Error::QueryInputUndeclared(id())),
         (QueryInput::Empty, false) => return Err(Error::QueryInputNotEmpty(id())),
         (QueryInput::RowOperands, false) | (QueryInput::Empty, true) => {}
+    }
+    // The handler gets no document state, so it could never answer (#3867).
+    let mut kinds = metadata.operands.iter().map(|operand| operand.kind);
+    if kinds.any(|kind| kind == OperandKind::Document) {
+        return Err(Error::QueryTakesDocument(id()));
     }
     if metadata.headless_use() != Some(HeadlessUse::Runs) {
         return Err(Error::QueryNotHeadless(id()));

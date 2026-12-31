@@ -233,21 +233,43 @@ fn describe_gives_the_input_an_extension_query_declared() {
     assert_eq!(count["additionalProperties"], json!(false));
 }
 
+/// How often Messages said since `after` that `sample` came late.
+fn late_warnings(after: Option<u64>) -> usize {
+    let said = crate::diagnostics::entries_since(after).entries;
+    let of_this = |text: &str| text.contains("not installed") && text.contains("sample");
+    said.iter().filter(|row| of_this(&row.message)).count()
+}
+
+/// An app that never got a set fixes it, empty, with the first thing it
+/// serves: a query, a command or a request.
+#[test]
+fn an_app_that_has_served_anything_takes_no_extensions() {
+    let serve: [fn(&mut Signex); 3] = [
+        |app| drop(headless(app, "list_documents", &[])),
+        |app| drop(headless(app, "undo", &["document=/none/a.snxsch"])),
+        |app| drop(app.dispatch_command(&id("undo"), CommandArgs::none(), None)),
+    ];
+    for (case, serve) in serve.into_iter().enumerate() {
+        let mut app = Signex::new().0;
+        serve(&mut app);
+        let before = crate::diagnostics::newest_entry_id();
+        app.install_extensions(host());
+        assert_eq!(late_warnings(before), 1, "case {case}");
+        assert!(app.extensions().is_empty(), "case {case}");
+        assert!(app.commands.row(ASK.id).is_none(), "case {case}");
+    }
+}
+
 /// The set is fixed once the app has it: a later one changes nothing and is
 /// said once in Messages for each call.
 #[test]
 fn extensions_that_come_late_change_nothing_and_are_said_once() {
     let mut app = Signex::new().0.with_extensions(ExtensionHost::default());
     let catalog = Arc::clone(app.commands.catalog());
-    let warnings = |after| {
-        let said = crate::diagnostics::entries_since(after).entries;
-        let of_this = |text: &str| text.contains("not installed") && text.contains("sample");
-        said.iter().filter(|row| of_this(&row.message)).count()
-    };
     for _ in 0..2 {
         let before = crate::diagnostics::newest_entry_id();
         app.install_extensions(sample_host().0);
-        assert_eq!(warnings(before), 1);
+        assert_eq!(late_warnings(before), 1);
     }
     assert!(Arc::ptr_eq(app.commands.catalog(), &catalog));
     assert!(app.extensions().is_empty());

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::admission_journal::{Fixture, fixture};
 use super::installed_row_admission::install;
 use crate::app::command::CommandOutcome;
-use crate::extension::registry_tests;
+use crate::extension::{ExtensionHost, registry_tests};
 use crate::keymap::AppCommandId;
 
 /// The id of the extension query [`install`] adds.
@@ -73,6 +73,9 @@ fn an_extension_a_binary_installs_changes_no_answer_to_a_client() {
     let installed = registry_tests::ROWS.map(|row| row.id);
     let before = installed.map(|id| answers(&mut f, id));
     let close_before = NAMED.map(|id| answers(&mut f, id));
+    // The app has answered, so its set is fixed. The test opens it again: the
+    // answers of another app would name other paths.
+    f.app.extensions = ExtensionHost::default();
     f.app.install_extensions(registry_tests::host());
     assert!(
         installed
