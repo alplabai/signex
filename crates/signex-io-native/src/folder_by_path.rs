@@ -3,7 +3,8 @@
 //! volume keeps no stable identity (write-ledger.md, "A command's export").
 //! Reached only through `ArtifactSink::write_folder_by_path`; no other write
 //! of this crate falls back to it. The listing of such a folder is here too
-//! (`ArtifactSink::list_folder_by_path`).
+//! (`ArtifactSink::list_folder_by_path`); the same reach lists such a
+//! folder's names for `ArtifactSink::list_folder` (`granted_listing`, #4306).
 
 use std::collections::BTreeSet;
 use std::io;
@@ -67,7 +68,7 @@ pub(crate) fn list_now(scope: &EffectScope, folder: &StoreKey) -> ListOutcome {
 }
 
 /// One entry as it is itself, a link not followed.
-fn listed(entry: io::Result<std::fs::DirEntry>) -> io::Result<Listed> {
+pub(crate) fn listed(entry: io::Result<std::fs::DirEntry>) -> io::Result<Listed> {
     let entry = entry?;
     let of = entry.file_type()?;
     let kind = if of.is_file() {
@@ -90,7 +91,7 @@ pub(crate) fn io_failure(error: &io::Error) -> Failure {
 
 /// Whether the confine's `roots` reach `folder`, at `path`: they name that
 /// very folder, or `path` lies on the disk in a folder they name.
-fn reaches(roots: &BTreeSet<StoreKey>, folder: &StoreKey, path: &Path) -> bool {
+pub(crate) fn reaches(roots: &BTreeSet<StoreKey>, folder: &StoreKey, path: &Path) -> bool {
     roots.contains(folder)
         || roots
             .iter()
@@ -105,20 +106,34 @@ pub(crate) fn lies_within(root: &Path, target: &Path) -> bool {
     let Ok(root) = std::fs::canonicalize(root) else {
         return false;
     };
-    let Some(existing) = target
-        .ancestors()
-        .find(|part| std::fs::symlink_metadata(part).is_ok())
-    else {
+    let (Some(existing), made) = still_to_make(target) else {
         return false;
     };
-    let made_plainly = target.strip_prefix(existing).is_ok_and(|made| {
-        !made
-            .components()
-            .any(|part| matches!(part, Component::ParentDir))
-    });
-    made_plainly
+    !climbs(made)
         && !is_link(target)
         && std::fs::canonicalize(existing).is_ok_and(|resolved| resolved.starts_with(&root))
+}
+
+/// The deepest part of `target` that is there, links not followed at it
+/// (`None` when no part is), and what a write must still make below it, all
+/// of `target` when no part is there. The write makes each part in turn, so
+/// it reaches the existing part as the system resolves it, then plain new
+/// folders below.
+pub(crate) fn still_to_make(target: &Path) -> (Option<&Path>, &Path) {
+    let existing = (target.ancestors()).find(|part| std::fs::symlink_metadata(part).is_ok());
+    match existing {
+        Some(existing) => (
+            Some(existing),
+            target.strip_prefix(existing).unwrap_or(target),
+        ),
+        None => (None, target),
+    }
+}
+
+/// Whether `path` holds a `..`: below a folder still to be made, it could
+/// lead anywhere once that folder is made.
+pub(crate) fn climbs(path: &Path) -> bool {
+    (path.components()).any(|part| matches!(part, Component::ParentDir))
 }
 
 /// Refuse a link at the place of `file` or on its way below `folder`

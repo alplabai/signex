@@ -584,6 +584,7 @@ fn a_failed_create_does_not_hold_quit() {
         path: chosen,
         result: Err("disk full".into()),
         profile_writes: None,
+        rules_from: None,
     }));
     assert!(app.document_state.new_project_writes.is_empty());
     assert!(app.prepare_quit(), "quit is not held by a failed Create");

@@ -24,7 +24,7 @@ fn a_refused_rules_command_says_why_and_records_no_step() {
     let (mut app, id) = app_with_board(&dir);
     let before = dsl(&app);
     let kinds = "`kind` is one of clearance, track, via, hole, edge, silk, mask, paste, \
-                 courtyard, component";
+                 courtyard, component, matched_length";
     let no_rule = "no rule is called 'nope'";
     let no_set = "no constraint set is called 'nope'";
     let cases: &[(&str, &[&str], &str)] = &[

@@ -529,6 +529,10 @@ pub struct UiState {
     /// What was unsaved when the last quit started waiting for that write;
     /// a saved wait asks again only for edits made since (#3991).
     pub quit_wait_unsaved: Option<super::QuitWaitUnsaved>,
+    /// The rule-profile writes a quit waited for that did not save, which
+    /// the Exit confirm lists and the next quit tries again (#4269).
+    /// Boxed: none is one pointer of `UiState` (#2412 ceiling).
+    pub quit_profile_writes: Option<Box<super::QuitProfileWrites>>,
     /// The exports under way, and the quit that waits for them.
     pub(crate) running_exports: crate::app::running_exports::RunningExports,
     /// What was unsaved when the open Exit confirm was shown; its Discard

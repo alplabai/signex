@@ -262,9 +262,7 @@ fn net_parameters_snapshot(
         return (None, orphans);
     }
     let here = app
-        .document_state
-        .active_path
-        .as_ref()
+        .sheet_in_view()
         .and_then(|p| p.file_name())
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
@@ -379,7 +377,9 @@ fn close_net_parameters_menu(app: &mut Signex) {
 }
 
 fn end_net_parameter_typing_run(app: &mut Signex) {
-    app.document_state.end_edit_typing_run();
+    if let Some(sheet) = (app.document_state.edit_path()).map(std::path::Path::to_path_buf) {
+        app.document_state.end_typing_run_on(&sheet);
+    }
 }
 
 fn add_net_parameter(app: &mut Signex) {

@@ -11,6 +11,7 @@
 //! `docs/AGENT_SOCKET.md`.
 
 mod allow;
+mod answered_refusal;
 mod consent;
 mod deferred;
 mod document_gate;

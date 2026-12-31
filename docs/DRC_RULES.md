@@ -68,11 +68,15 @@ The language has no comments yet.
 | `paste` | `expansion >= <length>`, `expansion <= <length>` |
 | `courtyard` | `spacing >= <length>` |
 | `component` | `height <= <length>` (component height), `clearance >= <length>` (3D body clearance) |
+| `matched_length` | `skew <= <length>` (the skew of a length-matching group, #4388) |
 
 A `silk`, `mask`, `paste` or `courtyard` rule is board-wide: it takes no
 `when` condition. A `component` rule takes one condition only, the side its
-parts sit on: `layer == TopCopper` or `layer == BottomCopper`. What each one
-measures is under [The base rules](#the-base-rules) and, for `component`,
+parts sit on: `layer == TopCopper` or `layer == BottomCopper`. A
+`matched_length` rule takes a net, class or net pattern condition but no
+layer condition: a group's skew is over every layer its members run on.
+What each one measures is under [The base rules](#the-base-rules); for a
+`component` rule, see
 [Component height and 3D body clearance](#component-height-and-3d-body-clearance).
 
 A length is a number with its unit: `0.2mm` or `0.2 mm`, `8mil`, `150um`
@@ -137,16 +141,19 @@ keepouts alone.
 | Short circuit | always | copper of two nets that touches; copper of no net counts as another net |
 
 What each measurement leaves out for now: a part's silkscreen is the strokes
-of its drawings, and a part's own texts are not measured; a board string in
-the stroke font is the box its glyphs fill, while a TrueType or inverted
-string is its printed ink, the filled outlines or the box with the text cut
-out (#4383). A filled drawing, a part's or the board's, is
+of its drawings, and a part's own texts are not measured. A board string is
+measured by its printed ink: in the stroke font, its pen strokes with the
+pen's width (#4409); in a TrueType face or inverted, the filled outlines or
+the box with the text cut out (#4383). A filled drawing, a part's or the board's, is
 measured by its area too, the one the Gerber fills (`pcb_geom::solid_area`,
 #4326): a silkscreen block over a pad is silkscreen on the pad though its
 outline is clear. A mask opening is a pad's copper grown by its resolved
-expansion (#3228), a via not tented on that side grown by its manual
-expansion, a track with a manual mask expansion, or a filled drawing on a
-solder mask layer, over its area (#4326). A pad is measured on each
+expansion (#3228), a via on a side marked open (a via is covered unless
+one is, #4469) as the mask image cuts it (`pcb_geom::via_mask_opening`:
+its size on that face grown by its own expansion, else the board's mask
+rule), a track with a manual mask
+expansion, or a filled drawing on a solder mask layer, over its area
+(#4326). A pad is measured on each
 side at its size on that side's copper (#4308), as the mask image and the 3D
 view draw it, its opening and its copper alike; its opening only on the
 sides the mask image opens it (#4335: the mask layers it lists, or its
@@ -285,6 +292,24 @@ two members, the spread and the skew; a spread equal to the skew passes
 lapses when the length, the target or the skew changes. A board without
 groups gets the report it got before. The groups:
 [PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md#design-rule-check).
+
+A group that sets no skew of its own is held to the skew of a written
+`matched_length` rule (#4388), for example
+`rule ddr_skew on matched_length when class == "DDR" require skew <= 0.25mm then error`.
+A rule takes part only when its condition covers every member net the
+board has (a member the board does not have is left out); a rule whose
+scope misses one member holds no skew for that group. Among the rules that
+cover the whole group, the usual order picks one: the more specific scope
+first (a net, then a class, then a net pattern, then board-wide), the
+stricter skew between equals. The group's own skew always wins over a
+rule. The finding then says where its skew came from: `(group skew)`, or
+`(rule ddr_skew)` with the rule as its rule (`user::ddr_skew`), so the
+rule's severity applies. A group with no skew and no rule that covers it
+checks no spread. A rule's skew is not shown in the Length Matching tab or
+in the `set_length_group` answer yet. `rules_effective` and the rule flags
+read `max_matched_length_skew` per net, so a `net == "A"` rule shows as
+winning on A; that is not a group's skew, which a rule holds only when it
+covers every member.
 
 **Pour clearance** (#3616) is always checked and needs no rule text: a
 pour's fill against every other net's copper on its layer (tracks, arcs,
@@ -770,7 +795,7 @@ changes the least it can to clear its finding:
 | Annular ring | Grow the via's diameter, or the pad's sides, to its hole plus the rule's ring on each side. The hole stays. |
 | Hole to hole | Move the via of the two the least distance that takes its hole the rule's gap from the other hole; the tracks on it follow. Two pad holes are left: a pad's hole moves with its part. |
 | Silkscreen to pad | Move the board string or drawing the least distance that takes it the rule's gap from the pad. A part's own silkscreen is its footprint's and is left. |
-| Solder mask sliver | Shrink the opening of a via, or of a track with a mask expansion of its own, by what the strip lacks; between two openings of one net, merge them by growing one until they meet. A pad's opening comes from its footprint and is left. |
+| Solder mask sliver | Shrink the opening of a via, or of a track with a mask expansion of its own, by what the strip lacks; between two openings of one net, merge them by growing one until they meet. A via side's opening is taken as the mask image cuts it, the board's mask rule included (#4469), and the fix stores the new size as a manual expansion of that side: a side that followed the rule stops following it, as before #4469. A pad's opening comes from its footprint and is left. |
 
 Every fix is tried on a copy of the board and checked with the same rules
 as Run DRC. It is kept only when its finding is gone and no new finding

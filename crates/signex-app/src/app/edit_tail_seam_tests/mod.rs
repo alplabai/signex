@@ -5,6 +5,7 @@
 //! the #2445 patch decisions these build on.
 
 mod dirty_matrix;
+mod edit_sheet;
 mod groups;
 mod members;
 pub(super) mod messages;

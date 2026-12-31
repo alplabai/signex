@@ -607,6 +607,7 @@ fn probe_the_setup_dialog_flow_on_hdi() {
         path: chosen.clone(),
         result: Ok(written.clone()),
         profile_writes: None,
+        rules_from: None,
     }));
     let id = app
         .document_state

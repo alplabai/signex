@@ -106,6 +106,7 @@ mod project_modules;
 pub(crate) mod project_names;
 mod project_task;
 pub(crate) mod queries;
+mod quit_profile_writes;
 mod quit_wait_unsaved;
 mod rail_checks;
 pub(crate) mod reads;
@@ -123,6 +124,8 @@ pub(crate) mod scope;
 mod setup_profile_names;
 pub(crate) mod sheet_change;
 pub(crate) mod sheet_group;
+#[cfg(test)]
+mod sheet_in_view_tests;
 mod sheet_read;
 pub(crate) mod sheet_refs;
 pub(crate) mod sheet_stamp;
@@ -199,6 +202,9 @@ pub use placement::{
 pub use preview::{PdfQuality, PreviewState};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
 pub(crate) use project_bodies::Hoisted;
+pub use quit_profile_writes::{
+    Collected, NotSavedAtQuit, ProfileQuitRun, QuitProfileWrite, QuitProfileWrites, ResultSlot,
+};
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
 pub(crate) use recovery_landing::{CopyRead, RecoveryAnswer};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};

@@ -1230,7 +1230,11 @@ or held by another open project, where the fonts tab refuses the file
 for schematic text. A file is used when it is named by its content hash,
 as Add font file names it; each face of a collection is read at its
 own index, and a face is picked only for a family the project lists for
-that file and the face itself registers. The app and `signex-batch`
+that file and the face itself registers. A face registers the names the
+project fonts tab lists for it (#4473): its typographic family names, or
+its family names when it has none, a Mac Roman one only without a US
+English one; a face the tab lists no name for, or refuses for names past
+the bounds, gives board strings none. The app and `signex-batch`
 apply this one rule. Each project's own copy of a file is checked once
 in a run, even when another open project already loaded a file under
 that name; a project whose copy fails the check, or whose copy it never
@@ -1318,9 +1322,11 @@ out of it, the stroke text's own strokes or the glyph outlines. The box
 covers the line and the ink, grown by the margin. On a copper layer the
 whole box is copper of no net, so the design rule check measures the
 box, not only the text (Behaviour changes, #4383). On a silkscreen layer
-the silkscreen checks and their fix measure the same printed ink of a
-TrueType or inverted string; a plain stroke string is still measured by
-the box its glyphs fill, and a string that draws nothing is not measured.
+the silkscreen checks and their fix measure the same printed ink: the
+filled outlines of a TrueType or inverted string, and the pen strokes of
+a plain stroke string, the pen's width included (#4409), as the Gerber
+writes them. A TrueType string drawn in the stroke font is measured by its
+strokes. A string that draws nothing is not measured.
 
 ## Arc
 

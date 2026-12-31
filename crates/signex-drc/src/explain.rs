@@ -196,8 +196,13 @@ impl DrcRules {
 
     /// Why `violation` asks its `required_nm`: one side per net for a
     /// clearance or short, the item's side for a width or via limit;
-    /// `None` for an unconnected link or a keepout.
+    /// `None` for an unconnected link, a keepout or a length finding.
     pub fn explain(&self, violation: &Violation) -> Option<Explanation> {
+        // A length group's skew is its own or one rule's for all its
+        // members (#4388), never a per-net pick: the finding names it.
+        if violation.length_group.is_some() {
+            return None;
+        }
         // A kind with a minimum and a maximum broke the maximum when the
         // value measured is over the limit.
         let kind = match violation.kind.limits() {

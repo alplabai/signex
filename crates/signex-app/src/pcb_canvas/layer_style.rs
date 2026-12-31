@@ -239,6 +239,8 @@ mod tests {
     use super::*;
     use signex_renderer::pcb::{BOARD_OUTLINE, copper_slot};
     use signex_types::theme::{Color as ThemeColor, pair_bottom};
+    // The shared WCAG helpers, so these tests judge colours as the app does.
+    use crate::styles::tokens::{contrast_ratio as contrast, relative_luminance as luminance};
 
     /// The 3D board is drawn in materials: no flat-view layer colour.
     #[test]
@@ -613,22 +615,6 @@ mod tests {
     fn apart(a: Color, b: Color) -> u32 {
         let (a, b) = (rgba(a), rgba(b));
         (0..3).map(|i| u32::from(a[i].abs_diff(b[i]))).sum()
-    }
-
-    fn luminance(c: Color) -> f32 {
-        let lin = |v: f32| {
-            if v <= 0.040_45 {
-                v / 12.92
-            } else {
-                ((v + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
-    }
-
-    fn contrast(a: Color, b: Color) -> f32 {
-        let (la, lb) = (luminance(a), luminance(b));
-        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
     }
 
     fn theme_colour(c: ThemeColor) -> Color {

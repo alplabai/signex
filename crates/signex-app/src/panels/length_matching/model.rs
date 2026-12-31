@@ -51,8 +51,14 @@ pub struct LengthGroupRow {
     /// The skew the members must lie within of each other (#4365); `None`
     /// checks no skew.
     pub skew_mm: Option<f64>,
-    /// The measured members' spread against the skew; `None` with no skew
-    /// or fewer than two measured members.
+    /// The skew the group is held to (#4454): its own, else a written
+    /// rule's; the check's pick. `None` checks no skew.
+    pub applied_skew_mm: Option<f64>,
+    /// The rule that sets [`Self::applied_skew_mm`], by its Rules tab name,
+    /// for a group with no skew of its own.
+    pub skew_rule: Option<String>,
+    /// The measured members' spread against the applied skew; `None` with
+    /// no skew or fewer than two measured members.
     pub spread: Option<Skew>,
     /// The measured members' longest minus shortest, mm, with or without a
     /// skew; `None` with fewer than two measured members (#4366).
@@ -104,7 +110,7 @@ impl LengthGroupRow {
         if self.has_target() {
             return (self.target_mm, self.tolerance_mm.max(0.0));
         }
-        let half = self.skew_mm.unwrap_or(0.0).max(0.0) / 2.0;
+        let half = self.applied_skew_mm.unwrap_or(0.0).max(0.0) / 2.0;
         let mut measured = (self.members.iter())
             .filter(|m| m.status.is_measured())
             .filter_map(|m| m.length_mm);

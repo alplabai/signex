@@ -1,10 +1,12 @@
 //! What the quit's flush of the queued profile writes reports when its worker
-//! died, and when it answered (`quit_flush_result`, #4197). These cover the
+//! died, and when it answered (`flush_result`, #4197, #4269). These cover the
 //! function only: no test drives a real quit whose worker dies.
 
+use super::super::profile_quit_wait::{flush_result, listed};
 use super::*;
 use crate::app::core::checks::profile_writes::ProfileWriteTarget;
-use crate::app::state::rule_profile_ui::FailedWrite;
+use crate::app::state::Collected;
+use crate::app::state::rule_profile_ui::{EndedWrite, EndedWrites, FailedWrite};
 use crate::persist::run_task::outputs;
 use crate::rule_profiles::RuleEdit;
 
@@ -45,15 +47,16 @@ fn four_waiting_writes(app: &mut Signex, names: &[String; 3]) -> Vec<Dispatch> {
 }
 
 /// The flush's worker really dies (its job panics), and its result goes
-/// through `quit_flush_result` as the quit's flush sends it. The panic text is
+/// through `flush_result` as the quit's flush sends it. The panic text is
 /// short, so each Messages line keeps its profile within the 160-byte cut.
 fn flushed_by_a_dead_worker(ran: Vec<Dispatch>) -> Message {
+    let listed: Vec<_> = ran.iter().map(listed).collect();
     let task = blocking(
-        || -> Result<(), FailedWrites> { panic!("died") },
+        || -> EndedWrites { panic!("died") },
         move |joined| {
-            Message::Erc(ErcMsg::ProfileWritesFlushed(Arc::new(quit_flush_result(
-                joined, &ran,
-            ))))
+            let flushed = flush_result(Collected::Ran(joined), &listed)
+                .expect("a run that ended is reported");
+            Message::Erc(ErcMsg::ProfileWritesFlushed(Arc::new(flushed)))
         },
     );
     let mut messages = outputs(task);
@@ -126,6 +129,17 @@ fn a_quit_worker_that_answered_passes_its_own_result_through() {
     let mut app = app();
     let names = ["alpha", "beta", "gamma"].map(missing_profile);
     let ran = four_waiting_writes(&mut app, &names);
+    let listed: Vec<_> = ran.iter().map(listed).collect();
+    let ended = |failed: Option<&str>| {
+        let write = &ran[1];
+        EndedWrites(vec![EndedWrite {
+            key: write.key.clone(),
+            seq: write.seq,
+            target: write.target(),
+            failed: failed.map(str::to_string),
+            replaced: false,
+        }])
+    };
     let one = FailedWrite {
         key: ran[1].key.clone(),
         seq: ran[1].seq,
@@ -133,7 +147,26 @@ fn a_quit_worker_that_answered_passes_its_own_result_through() {
         why: "disk full".into(),
     };
 
-    assert_eq!(quit_flush_result(Ok(Ok(())), &ran), Ok(()));
-    let answered = Err(FailedWrites(vec![one]));
-    assert_eq!(quit_flush_result(Ok(answered.clone()), &ran), answered);
+    let landed = flush_result(Collected::Ran(Ok(ended(None))), &listed);
+    assert_eq!(landed, Some(Ok(())));
+    let failed = flush_result(Collected::Ran(Ok(ended(Some("disk full")))), &listed);
+    assert_eq!(failed, Some(Err(FailedWrites(vec![one]))));
+}
+
+/// A wait that gave up reports nothing (the run reports itself when it
+/// ends); one whose worker ended without a result reports every write.
+#[test]
+fn a_quit_wait_that_gave_up_reports_nothing_and_a_lost_run_every_write() {
+    let mut app = app();
+    let names = ["alpha", "beta", "gamma"].map(missing_profile);
+    let ran = four_waiting_writes(&mut app, &names);
+    let listed: Vec<_> = ran.iter().map(listed).collect();
+
+    assert_eq!(flush_result(Collected::GaveUp, &listed), None);
+    let Some(Err(lost)) = flush_result(Collected::Lost, &listed) else {
+        panic!("a lost run is not a success");
+    };
+    let reported: Vec<u64> = lost.0.iter().map(|f| f.seq).collect();
+    let waiting: Vec<u64> = ran.iter().map(|w| w.seq).collect();
+    assert_eq!(reported, waiting, "every waiting write, in order");
 }

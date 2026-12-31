@@ -1058,7 +1058,8 @@ fn rule_links_open_the_catalog_domain_of_the_limit_they_check() {
     };
     // A part outside its room has no Rules-tab limit; it opens Placement
     // (`domain_tests::a_part_outside_its_room_opens_the_rules_at_placement`).
-    // A length finding has none either; it opens High Speed (#4365).
+    // A length finding opens High Speed (#4365), whether its limit is a
+    // group's own (none in the Rules tab) or a matched length rule's skew.
     let own_domain = [
         K::PartOutsideRoom,
         K::MatchedLength,

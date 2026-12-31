@@ -179,7 +179,7 @@ fn begin_text_edit(app: &mut Signex, item: SelectedItem) -> bool {
         }
         _ => item,
     };
-    let sheet_path = app.document_state.active_path.clone();
+    let sheet_path = app.sheet_in_view().map(std::path::Path::to_path_buf);
     let state = |text: String, at: signex_types::schematic::Point| TextEditState {
         uuid: item.uuid,
         kind: item.kind,
@@ -373,7 +373,7 @@ fn commit_text_edit(app: &mut Signex, state: TextEditState) {
             .unwrap_or_default(),
         SelectedKind::SymbolValField => {
             // A power port's value is its rail's name (mockup row 45).
-            let sheet = app.document_state.active_path.clone();
+            let sheet = app.sheet_in_view().map(std::path::Path::to_path_buf);
             let rail = sheet.and_then(|path| app.rail_rename_on(&path, uuid, &state.text));
             if let Some(rename) = rail {
                 app.rename_rail(rename);
@@ -391,7 +391,7 @@ fn commit_text_edit(app: &mut Signex, state: TextEditState) {
 }
 
 fn stale_text_edit(app: &Signex, state: &TextEditState) -> Option<&'static str> {
-    let active = app.document_state.active_path.as_deref();
+    let active = app.sheet_in_view();
     if state.sheet.as_deref() != active {
         return Some("another sheet is in view now");
     }
