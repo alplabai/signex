@@ -22,7 +22,9 @@ use crate::app::command::queries::{Writes, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::command_export::CommandRoute;
 use crate::app::handlers::document_files::{PageLanded, PageRefused, begin_command_writes};
-use crate::app::notebook_project::{because, export_target, needs_operand, overwrite, refusal};
+use crate::app::notebook_project::{
+    because, export_target, needs_operand, overwrite, refusal, target_refusal,
+};
 use crate::app::project_sheets::open_sheets_snapshot;
 use crate::app::state::ProjectId;
 use crate::app::state::reads::ProjectReads;
@@ -196,7 +198,7 @@ fn start(
     let waiting = app.wait_for_command(command, args);
     let (project, project_id, job, route) = match app.notebook_job(&waiting, args, ask) {
         Ok(found) => found,
-        Err(reason) => return refusal(reason),
+        Err(reason) => return refusal(target_refusal(args, reason)),
     };
     let ticket = waiting.ticket;
     let task = Task::perform(
@@ -279,7 +281,7 @@ impl Signex {
         let mut ask = ask;
         let route = match &mut ask {
             Ask::ExportTimeline { path, .. } => {
-                *path = export_target(project.dir(), path, "csv", Some(args))?;
+                *path = export_target(project.dir(), path, "csv", overwrite(args))?;
                 Some(self.admit_command_file(waiting, path, None))
             }
             // #3522: a timing block's SVG replaces the file `path` names; it

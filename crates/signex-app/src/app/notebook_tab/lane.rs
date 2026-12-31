@@ -254,7 +254,7 @@ fn write_notebook_timeline_csv(
         .map(|project| project.dir().to_path_buf())
         .unwrap_or_default();
     // A dialog answers with a whole path, so the checked file is the pick.
-    let path = match crate::app::notebook_project::export_target(&folder, &path, "csv", None) {
+    let path = match crate::app::notebook_project::export_target(&folder, &path, "csv", true) {
         Ok(_) => path,
         Err(why) => {
             crate::diagnostics::log_info(

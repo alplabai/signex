@@ -11,7 +11,9 @@ use signex_notebook::{AnnotationKind, DEFAULT_NOTEBOOK_FILE, NOTEBOOK_DIR, NOTEB
 use super::{BuildRequest, jobs};
 use crate::app::command::queries::{Writes, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::notebook_project::{bad_value, because, export_target, overwrite, refusal};
+use crate::app::notebook_project::{
+    bad_value, because, export_target, overwrite, refusal, target_refusal,
+};
 use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -134,9 +136,9 @@ fn notebook_pdf_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let path = match args.operand("path") {
         Some(OperandValue::Path(path)) => {
             let path = std::path::Path::new(path);
-            match export_target(project.dir(), path, "pdf", Some(args)) {
+            match export_target(project.dir(), path, "pdf", overwrite(args)) {
                 Ok(target) => Some(target),
-                Err(reason) => return refusal(reason),
+                Err(reason) => return refusal(target_refusal(args, reason)),
             }
         }
         _ => None,

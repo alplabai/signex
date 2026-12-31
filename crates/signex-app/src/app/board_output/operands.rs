@@ -139,7 +139,7 @@ fn command_target(
     // Whether a file is already there is decided by the write, which claims
     // the name (`write_new`): no disk read here, and no file that appears
     // meanwhile is replaced.
-    let target = export_target(folder, path, extension, None).map_err(disabled)?;
+    let target = export_target(folder, path, extension, true).map_err(disabled)?;
     if let Err(why) = app.refuse_while_project_moves(&target, "export to") {
         return Err(disabled(because(why.to_string())));
     }

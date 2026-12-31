@@ -125,21 +125,31 @@ pub(crate) fn reserved_target(target: &std::path::Path) -> Result<(), Translatab
 
 /// The file an export writes, `path` resolved against the project folder
 /// `project_dir`: refused as [`export_path`] refuses it, and when it exists
-/// and `args`, the operands of its command, do not replace it. Without `args`
-/// a file there is left to the write.
+/// without `overwrite`.
 pub(crate) fn export_target(
     project_dir: &std::path::Path,
     path: &std::path::Path,
     extension: &str,
-    args: Option<&CommandArgs>,
+    overwrite: bool,
 ) -> Result<std::path::PathBuf, Translatable> {
     let target = export_path(project_dir, path, extension)?;
-    let overwrite = args.is_none_or(overwrite);
     if !overwrite && target.exists() {
-        let agreed_before = args.is_some_and(CommandArgs::agreed_before_switch);
-        return Err(target_exists(agreed_before, &target));
+        return Err(target_exists(false, &target));
     }
     Ok(target)
+}
+
+/// The refusal of [`export_target`] for the command of `args`: a file left
+/// there because its caller agreed to replace it before a branch switch is
+/// told as that ([`target_exists`]).
+pub(crate) fn target_refusal(args: &CommandArgs, reason: Translatable) -> Translatable {
+    let is_there = reason.id() == Some(ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS);
+    match args.operand("path") {
+        Some(OperandValue::Path(path)) if is_there && args.agreed_before_switch() => {
+            target_exists(true, std::path::Path::new(path))
+        }
+        _ => reason,
+    }
 }
 
 /// Why a command leaves the file at `target`: its caller did not say to

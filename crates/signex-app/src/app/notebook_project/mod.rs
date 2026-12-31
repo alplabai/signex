@@ -23,7 +23,7 @@ pub(crate) use held::{confined_held, held_inside};
 pub(crate) use refusal::{
     bad_value, because, confined_write, document_folder, export_path, export_target, needs_operand,
     overwrite, protected_folder, protected_target, read_notebook_file, refusal, reserved_target,
-    target_exists, target_extension,
+    target_exists, target_extension, target_refusal,
 };
 
 /// The notebook a request means: its project and its file, which may not
