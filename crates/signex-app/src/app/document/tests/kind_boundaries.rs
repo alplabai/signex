@@ -23,6 +23,7 @@ mod copy_reads;
 mod disk_changes;
 mod installs;
 mod loose_folders;
+mod opens;
 mod pages;
 mod saves;
 mod status;
