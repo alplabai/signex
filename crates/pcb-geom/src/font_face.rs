@@ -51,8 +51,8 @@ pub struct BoundedNames {
     /// [`MAX_NAME_RECORD_BYTES`], or records were left after the
     /// [`MAX_NAME_RECORDS`]th one or the [`MAX_FAMILY_NAMES`]th name. A
     /// reader that registers the names refuses such a face, since the font
-    /// system would register names it never saw (#4393); board strings,
-    /// which register nothing, read as far as the bound.
+    /// system would register names it never saw (#4393); board strings get
+    /// no family from such a face (#4473).
     pub cut: bool,
 }
 

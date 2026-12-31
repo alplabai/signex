@@ -420,7 +420,8 @@ read by the database's rule (cosmic-text's fontdb 0.24,
 them (#4393: at most 256 bytes per record, 256 records and 32 names per
 face, through `pcb_geom::bounded_family_names`). A file whose family records
 go past a bound is refused, since the database would register names the
-read never saw; board strings read such a file as far as the bound. Every
+read never saw; a face whose names go past a bound gives board strings no
+family (#4473, `docs/PCB_TOOLS.md`). Every
 family name the font database registers for the file (not one name per
 face) is neither the bundled
 default, nor a family the machine has, nor one another open project
