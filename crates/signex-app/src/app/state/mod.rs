@@ -124,6 +124,8 @@ pub(crate) mod scope;
 mod setup_profile_names;
 pub(crate) mod sheet_change;
 pub(crate) mod sheet_group;
+#[cfg(test)]
+mod sheet_in_view_tests;
 mod sheet_read;
 pub(crate) mod sheet_refs;
 pub(crate) mod sheet_stamp;

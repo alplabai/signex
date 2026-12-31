@@ -55,28 +55,35 @@ fn step_engine(
 }
 
 impl DocumentState {
-    /// The engine an edit acts on, ready for it: the active one, or the sheet
-    /// an agent's edit list targets (#2178). Refused when the sheet is
-    /// read-only or there is none.
-    fn prepare_edit_engine(&mut self, events: &mut Vec<CoreEvent>) -> Result<&mut Engine, String> {
-        if let Some(path) = self.edit_path().map(Path::to_path_buf)
-            && let Some(refusal) = self.refuse_read_only_at(&path)
-        {
+    /// The engine of `sheet`, ready for an edit. Refused when the sheet is
+    /// read-only or not loaded.
+    fn prepare_edit_engine(
+        &mut self,
+        sheet: &Path,
+        events: &mut Vec<CoreEvent>,
+    ) -> Result<&mut Engine, String> {
+        if let Some(refusal) = self.refuse_read_only_at(sheet) {
             events.extend(refusal.notice.map(CoreEvent::from));
             return Err(refusal.reason);
         }
-        self.edit_engine_mut()
+        self.engines
+            .get_mut(sheet)
             .ok_or_else(|| "There is no active schematic.".to_string())
     }
 
-    /// The gateway's batch: one engine history entry for every command, a
-    /// locked symbol skipped rather than allowed to cancel the batch.
-    pub(crate) fn execute_batch_on_edit_path(&mut self, commands: Vec<Command>) -> SheetEdit {
+    /// The gateway's batch on `sheet`, the sheet the edit acts on: one engine
+    /// history entry for every command, a locked symbol skipped rather than
+    /// allowed to cancel the batch.
+    pub(crate) fn execute_batch_on_edit_path(
+        &mut self,
+        sheet: &Path,
+        commands: Vec<Command>,
+    ) -> SheetEdit {
         let mut events = Vec::new();
         if commands.is_empty() {
             return SheetEdit::unchanged(events);
         }
-        let engine = match self.prepare_edit_engine(&mut events) {
+        let engine = match self.prepare_edit_engine(sheet, &mut events) {
             Ok(engine) => engine,
             Err(reason) => return SheetEdit::failed(reason, events),
         };
@@ -98,22 +105,23 @@ impl DocumentState {
                 return SheetEdit::failed(reason, events);
             }
         };
-        self.settle_edit(patch, events)
+        self.settle_edit(sheet, patch, events)
     }
 
-    /// The gateway's single command, recorded as an undo step or not
-    /// (`record_history`). Held items are skipped and named, a wire on a
-    /// locked pin included; a command that is nothing but locked items still
-    /// reaches the engine, so the user is told why nothing happened. A
-    /// non-lock refusal is logged as `failure`.
+    /// The gateway's single command on `sheet`, the sheet the edit acts on,
+    /// recorded as an undo step or not (`record_history`). Held items are
+    /// skipped and named, a wire on a locked pin included; a command that is
+    /// nothing but locked items still reaches the engine, so the user is told
+    /// why nothing happened. A non-lock refusal is logged as `failure`.
     pub(crate) fn execute_on_edit_path(
         &mut self,
+        sheet: &Path,
         command: Command,
         record_history: bool,
         failure: MessageId,
     ) -> SheetEdit {
         let mut events = Vec::new();
-        let engine = match self.prepare_edit_engine(&mut events) {
+        let engine = match self.prepare_edit_engine(sheet, &mut events) {
             Ok(engine) => engine,
             Err(reason) => return SheetEdit::failed(reason, events),
         };
@@ -142,7 +150,7 @@ impl DocumentState {
         events.extend(engine_notice_events(engine));
         match executed {
             Ok(result) if result.changed => {
-                self.settle_edit(document_patch(result.patch_pair), events)
+                self.settle_edit(sheet, document_patch(result.patch_pair), events)
             }
             Ok(_) => SheetEdit::unchanged(events),
             Err(error) => {
@@ -158,11 +166,11 @@ impl DocumentState {
         }
     }
 
-    /// One undo (`undo`) or redo of the active engine's own history, not a
-    /// grouped entry. `None` when no engine backs the active document.
-    pub(crate) fn step_active_history(&mut self, undo: bool) -> Option<SheetStep> {
-        let path = self.active_path.clone()?;
-        let engine = self.engines.get_mut(&path)?;
+    /// One undo (`undo`) or redo of the own history of `sheet`, the one in
+    /// view, which the caller names; not a grouped entry. `None` when the
+    /// sheet has no engine.
+    pub(crate) fn step_active_history(&mut self, sheet: &Path, undo: bool) -> Option<SheetStep> {
+        let engine = self.engines.get_mut(sheet)?;
         let (stepped, failure) = step_engine(engine, undo);
         let mut events = Vec::new();
         let patch = match stepped {
@@ -175,11 +183,11 @@ impl DocumentState {
             }
         };
         debug_assert_ne!(patch, DocumentPatch::NONE, "#2645: a step with no patch");
-        let settled = self.settle(Some(&path), patch, ChangeCause::Step, &mut events);
+        let settled = self.settle(Some(sheet), patch, ChangeCause::Step, &mut events);
         if settled != Settlement::Shown {
             // The history moved all the same: an empty patch on the active
             // canvas only asks for the library drift check.
-            let patch = DocumentPatch::NONE;
+            let (path, patch) = (sheet.to_path_buf(), DocumentPatch::NONE);
             let cause = ChangeCause::Step;
             events.push(DocumentChanged { path, patch, cause }.into());
         }
@@ -288,9 +296,13 @@ impl DocumentState {
 
     /// The gateway's tail settles on the sheet the edit acted on: an agent's
     /// target during its run, which is what owes that sheet its refresh.
-    fn settle_edit(&mut self, patch: DocumentPatch, events: Vec<CoreEvent>) -> SheetEdit {
-        let path = self.edit_path().map(Path::to_path_buf);
-        self.settle_edit_on(path.as_deref(), patch, ChangeCause::Edit, events)
+    fn settle_edit(
+        &mut self,
+        sheet: &Path,
+        patch: DocumentPatch,
+        events: Vec<CoreEvent>,
+    ) -> SheetEdit {
+        self.settle_edit_on(Some(sheet), patch, ChangeCause::Edit, events)
     }
 
     fn not_stepped(events: Vec<CoreEvent>) -> SheetStep {

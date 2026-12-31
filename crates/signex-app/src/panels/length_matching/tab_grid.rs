@@ -184,6 +184,7 @@ fn header<'a>(
         Space::new().width(Length::Fill),
         spread_readout(ctx, group),
         skew_pill(ctx, group),
+        skew_source(ctx, group),
         status,
     ]
     .spacing(SP.m)
@@ -586,9 +587,10 @@ fn fixed(mm: f64) -> String {
 
 /// The group's current spread, longest minus shortest measured member,
 /// beside its other readouts (#4366); a dash while fewer than two members
-/// are routed. Nothing for a group with a skew: its pill shows the spread.
+/// are routed. Nothing for a group held to a skew, its own or a rule's
+/// (#4454): its pill shows the spread.
 fn spread_readout<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, PanelMsg> {
-    if group.skew_mm.is_some() {
+    if group.applied_skew_mm.is_some() {
         return Space::new().boxed();
     }
     let label = match group.spread_mm {
@@ -603,9 +605,10 @@ fn spread_readout<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a,
 
 /// A skew group's spread against its skew (#4365): red when over, green
 /// when within, a neutral tag with only the skew while fewer than two
-/// members are routed. Nothing for a group without a skew.
+/// members are routed. Nothing for a group held to no skew. The skew is
+/// the one the check applies: the group's own, else a rule's (#4454).
 fn skew_pill<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, PanelMsg> {
-    let Some(skew_mm) = group.skew_mm else {
+    let Some(skew_mm) = group.applied_skew_mm else {
         return Space::new().boxed();
     };
     let format = LengthFormat::new(&ctx.i18n, Unit::Mm);
@@ -628,6 +631,18 @@ fn skew_pill<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, Pane
             let label = t!(ctx.i18n, ids::LENGTH_MATCHING_SKEW_UNMEASURED, "skew" => skew);
             status_pill(ctx, label, TAG_TONE)
         }
+    }
+}
+
+/// The rule a group with no skew of its own is held to (#4454), read-only
+/// here: the rule is edited in the Rules tab. Nothing for any other group.
+fn skew_source<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, PanelMsg> {
+    match &group.skew_rule {
+        Some(rule) => muted(
+            ctx,
+            t!(ctx.i18n, ids::LENGTH_MATCHING_SKEW_FROM_RULE, "rule" => rule.clone()),
+        ),
+        None => Space::new().boxed(),
     }
 }
 

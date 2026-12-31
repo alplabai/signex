@@ -573,7 +573,8 @@ fn a_dead_class_pick_blocks_a_mixed_group_and_not_a_sheet_group() {
         .unwrap()
         .boards
         .clear();
-    let step = docs.step_undo_group(mixed.group, true, &HashSet::new());
+    let in_view = docs.active_path.clone().expect("a sheet in view");
+    let step = docs.step_undo_group(&in_view, mixed.group, true, &HashSet::new());
     assert!(step.ran, "the sheets alone move past it: {step:?}");
 }
 
@@ -605,7 +606,8 @@ fn a_parked_sheet_back_at_its_file_is_kept_by_a_mixed_group_and_not_by_a_sheet_g
         .unwrap()
         .boards
         .clear();
-    let step = docs.step_undo_group(mixed.group, true, &HashSet::new());
+    let in_view = docs.active_path.clone().expect("a sheet in view");
+    let step = docs.step_undo_group(&in_view, mixed.group, true, &HashSet::new());
     assert!(step.ran, "{step:?}");
     assert!(!docs.engines.contains_key(&parked), "its engine went");
     assert_eq!(docs.undo_groups[&mixed.group].dropped, vec![parked]);
