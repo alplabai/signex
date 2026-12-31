@@ -180,20 +180,28 @@ fn reads_after_wait(app: &mut Signex) -> Task<Message> {
         .filter(|(_, query)| looks_again(query))
         .map(|(ticket, _)| *ticket)
         .collect();
-    Task::batch(tickets.into_iter().filter_map(
-        |ticket| match app.agent.readings.remove(&ticket)? {
-            ParkedQuery::Reading(mut run) => {
-                run.wait.end();
-                Some(go_on(app, run))
-            }
-            ParkedQuery::Whole(run) if run.wait.is_running() => {
-                Some(whole_read::wait_ended(app, run))
-            }
-            ParkedQuery::Whole(run) => Some(whole_read::start_again(app, run)),
-            ParkedQuery::Work(waiting) => Some(settled_work::wait_ended(app, waiting)),
-            ParkedQuery::LateWork => None,
-        },
-    ))
+    if tickets.is_empty() {
+        return Task::none();
+    }
+    // A board read again just now has no glyphs yet, and what goes on here
+    // may write it in this same update (#4383).
+    let glyphs = app.sync_board_glyphs();
+    let gone_on =
+        tickets
+            .into_iter()
+            .filter_map(|ticket| match app.agent.readings.remove(&ticket)? {
+                ParkedQuery::Reading(mut run) => {
+                    run.wait.end();
+                    Some(go_on(app, run))
+                }
+                ParkedQuery::Whole(run) if run.wait.is_running() => {
+                    Some(whole_read::wait_ended(app, run))
+                }
+                ParkedQuery::Whole(run) => Some(whole_read::start_again(app, run)),
+                ParkedQuery::Work(waiting) => Some(settled_work::wait_ended(app, waiting)),
+                ParkedQuery::LateWork => None,
+            });
+    Task::batch(std::iter::once(glyphs).chain(gone_on))
 }
 
 fn end_waits(app: &Signex) -> Task<Message> {
