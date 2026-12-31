@@ -58,7 +58,9 @@ pub(crate) use file_reader::{
 pub(crate) use group_steps::{GroupMove, GroupSteps, MemberPlace, SteppedMembers, group_steppers};
 pub(crate) use save_as::{LandedSaveAs, SaveAs, claimed_save_as, save_as_of};
 pub(crate) use saves::{SaveLanded, WaitingSave, save_landed_of, waiting_save_of};
-pub(crate) use settle::{SettleFor, SettleScope, settle_open_documents, settle_open_sketch};
+pub(crate) use settle::{
+    SettleFor, SettleScope, settle_open_documents, settle_open_modes, settle_typed_drafts,
+};
 pub(crate) use status::{DocumentStatus, SaveStatus, document_status};
 pub(crate) use steps::{
     AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
@@ -155,6 +157,14 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// typed draft, into it. `Err` says why the save or close must wait; the
     /// window has been told.
     fn settle(&self, app: &mut Signex, path: &Path, why: SettleFor) -> Result<(), String>;
+
+    /// Before a quit, a project close, Save All or a branch switch reads what
+    /// is unsaved: land the typed drafts of the open documents in `scope`.
+    fn settle_drafts(&self, app: &mut Signex, scope: SettleScope);
+
+    /// Then put what a mode holds apart into its document. `false`: refused
+    /// and kept, the window has been told, and the caller holds.
+    fn settle_mode(&self, app: &mut Signex, scope: SettleScope) -> bool;
 
     /// Save All, and every save before a close or quit: start the write of
     /// the document held at `path`. `None` when there is nothing to start.

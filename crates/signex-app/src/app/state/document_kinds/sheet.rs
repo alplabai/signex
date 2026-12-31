@@ -14,8 +14,8 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy, MemberPlace,
-    OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory,
-    SteppedMembers, WaitingSave,
+    OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope,
+    StepHistory, SteppedMembers, WaitingSave,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
@@ -131,6 +131,17 @@ impl OpenDocumentKind for SheetKind {
             app.commit_title_block_drafts_where(|sheet| sheet == path);
         }
         Ok(())
+    }
+
+    fn settle_drafts(&self, app: &mut Signex, scope: SettleScope) {
+        match scope {
+            SettleScope::All => app.commit_pending_title_block_drafts(),
+            SettleScope::Project(id) => app.commit_drafts_of_project(id),
+        }
+    }
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
     }
 
     fn begin_save(

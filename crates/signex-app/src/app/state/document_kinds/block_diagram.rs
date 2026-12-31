@@ -11,7 +11,7 @@ use signex_types::format_version::FormatVersion;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
     AgentSteps, DocumentStatus, GroupSteps, OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs,
-    SaveLanded, SaveStatus, SettleFor, StepHistory, WaitingSave,
+    SaveLanded, SaveStatus, SettleFor, SettleScope, StepHistory, WaitingSave,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -129,6 +129,12 @@ impl OpenDocumentKind for BlockDiagramKind {
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
+    }
+
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
     }
 
     fn begin_save(

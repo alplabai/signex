@@ -10,7 +10,7 @@ use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{
     AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, OpenFile, RecoveryCopies,
-    SaveAs, SaveLanded, SaveStatus, SettleFor, StepHistory, WaitingSave,
+    SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, StepHistory, WaitingSave,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::path_ops::PathOpId;
@@ -105,6 +105,12 @@ impl OpenDocumentKind for OutputJobKind {
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
+    }
+
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
     }
 
     fn begin_save(

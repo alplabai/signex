@@ -4,7 +4,7 @@ use super::*;
 #[cfg(test)]
 use crate::app::handlers::document_files::FoldAnswer;
 use crate::app::state::ProjectId;
-use crate::app::state::document_kinds::{SettleScope, settle_open_sketch};
+use crate::app::state::document_kinds::{SettleScope, settle_open_modes, settle_typed_drafts};
 #[cfg(test)]
 use crate::app::state::scope::path_key_with;
 use crate::app::state::scope::{CaseFold, ReachSets};
@@ -164,7 +164,7 @@ fn commit_drafts_of_project(app: &mut Signex, project_id: ProjectId) {
 fn close_active_project(app: &mut Signex) -> Task<Message> {
     let active = app.document_state.active_project;
     if let Some(id) = active {
-        app.commit_drafts_of_project(id);
+        settle_typed_drafts(app, SettleScope::Project(id));
     }
     let index = app
         .document_state
@@ -219,7 +219,7 @@ fn close_project_at(app: &mut Signex, tree_path: &[usize], run_auto: bool) -> Ta
     }
     // A board of this project in sketch mode takes its sketch before the
     // close reads what is unsaved; a refused bake holds the close.
-    if !settle_open_sketch(app, SettleScope::Project(project_id)) {
+    if !settle_open_modes(app, SettleScope::Project(project_id)) {
         return Task::none();
     }
     // Export Job profiles that run before close (mockup row 114), once.
@@ -256,7 +256,7 @@ fn handle_close_refs_resolved(
     }
     // The gate below reads the dirty marks: a draft typed while the read
     // ran is an edit of its sheet like any other.
-    app.commit_drafts_of_project(project_id);
+    settle_typed_drafts(app, SettleScope::Project(project_id));
     // A timing source refused while the read ran asks again (#3579);
     // its Export Jobs already ran.
     if app.ask_before_closing_project(project_id, true) {

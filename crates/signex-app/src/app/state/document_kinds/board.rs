@@ -14,8 +14,8 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy, MemberPlace,
-    OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory,
-    SteppedMembers, WaitingSave, not_saved_by_path,
+    OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope,
+    StepHistory, SteppedMembers, WaitingSave, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
@@ -138,6 +138,16 @@ impl OpenDocumentKind for BoardKind {
         } else {
             Err(app.board_sketch_held_reason(path))
         }
+    }
+
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    /// Its sketch; a refused bake keeps the sketch and holds (#2234).
+    fn settle_mode(&self, app: &mut Signex, scope: SettleScope) -> bool {
+        let Some(board) = app.board_sketch_owed() else {
+            return true;
+        };
+        !scope.covers(&app.document_state, &board) || app.settle_board_sketch_of(Some(&board))
     }
 
     fn begin_save(

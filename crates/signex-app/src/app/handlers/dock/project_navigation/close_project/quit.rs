@@ -282,7 +282,7 @@ fn handle_app_quit_confirm(
             // box is committed first, as a quit does, so it counts; so
             // does a further edit to a listed file, row or board sketch
             // (#3996).
-            app.commit_pending_title_block_drafts();
+            settle_typed_drafts(app, SettleScope::All);
             let edited_since = app.edited_behind_quit_prompt();
             let unsaved = app.unsaved_set();
             let (live, live_rows) = (unsaved.paths(), unsaved.rows);
@@ -318,7 +318,7 @@ fn handle_app_quit_confirm(
             // reason for anything still unsaved so nothing is lost. A
             // sketch drawn behind the prompt is applied first, or the
             // prompt stays up.
-            if !settle_open_sketch(app, SettleScope::All) {
+            if !settle_open_modes(app, SettleScope::All) {
                 app.ui_state.app_quit_confirm = Some(state);
                 return Task::none();
             }

@@ -14,7 +14,8 @@ use crate::app::contracts::SaveAllNext;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
 use crate::app::repository_port::{OverBranch, RepositoryWrite, write_to};
 use crate::app::state::document_kinds::{
-    SettleScope, document_kinds, follows_disk, settle_open_documents, shows_disk_follower,
+    SettleScope, document_kinds, follows_disk, settle_open_documents, settle_typed_drafts,
+    shows_disk_follower,
 };
 use crate::app::state::{ErrorNotice, ProjectId};
 use crate::app::{Message, Signex, UiMsg};
@@ -646,7 +647,7 @@ fn save_then_switch(app: &mut Signex) -> Task<Message> {
         return Task::none();
     };
     app.clear_save_offer();
-    app.commit_pending_title_block_drafts();
+    settle_typed_drafts(app, SettleScope::All);
     let paths = app.unsaved_paths_for_switch(&request.root);
     if paths.is_empty() {
         return app.request_branch_switch(request);

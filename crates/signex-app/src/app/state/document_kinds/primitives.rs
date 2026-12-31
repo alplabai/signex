@@ -12,7 +12,7 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, InstalledCopy, OpenDocumentKind,
-    OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory, WaitingSave,
+    OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope, StepHistory, WaitingSave,
     not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
@@ -105,6 +105,12 @@ impl OpenDocumentKind for SymbolKind {
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
+    }
+
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
     }
 
     fn begin_save(
@@ -452,6 +458,12 @@ impl OpenDocumentKind for FootprintKind {
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
+    }
+
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
     }
 
     fn begin_save(

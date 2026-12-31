@@ -11,7 +11,8 @@ use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
     OpenDocumentKind, OpenFile, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
-    StepHistory, WaitingSave, not_saved_automatically, not_saved_by_path, not_stepped_by_command,
+    SettleScope, StepHistory, WaitingSave, not_saved_automatically, not_saved_by_path,
+    not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -98,6 +99,12 @@ impl OpenDocumentKind for RowKind {
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
+    }
+
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
     }
 
     /// Refused: Save All writes the rows it is given by address, apart from

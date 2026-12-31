@@ -11,7 +11,7 @@ use super::tests::{send, sketch_edit, sketching};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::project_git::{SwitchRequest, SwitchSurface};
 use crate::app::state::document_kinds::{
-    SettleScope, in_reverse_order, settle_open_documents, settle_open_sketch,
+    SettleScope, in_reverse_order, settle_open_documents, settle_open_modes,
 };
 use crate::app::state::{ProjectId, RefusedGap};
 use crate::app::{
@@ -372,7 +372,7 @@ fn settling_a_project_leaves_the_documents_outside_it_alone() {
 fn settling_the_open_sketch_leaves_a_typed_draft_pending() {
     let mut held = held_board();
     let sheet = type_on_a_sheet_behind(&mut held);
-    assert!(!settle_open_sketch(&mut held.app, SettleScope::All));
+    assert!(!settle_open_modes(&mut held.app, SettleScope::All));
     assert_eq!(drawn_by(&held.app, &sheet), None);
     assert_held(&held, "settling the sketch");
 }
