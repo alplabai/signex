@@ -30,6 +30,10 @@ pub struct BoardEngine {
     /// (the strings' glyphs, #4383) moves `revision` but not this, so a
     /// save landing or an agent's revision check reads it.
     content_revision: u64,
+    /// The revisions [`Self::raise_revision_to`] jumped over since the last
+    /// content change, each `(below, above)` with both ends excluded: they
+    /// may be another board's, so they never read as this content.
+    skipped: Vec<(u64, u64)>,
     /// Undo labels by timeline position (`History::position`), for steps
     /// made with [`Self::execute_labelled`].
     labels: BTreeMap<usize, String>,
@@ -62,6 +66,7 @@ impl BoardEngine {
             history,
             revision,
             content_revision: revision,
+            skipped: Vec::new(),
             labels: BTreeMap::new(),
             groups: BTreeMap::new(),
             stamps: BTreeMap::new(),
@@ -97,12 +102,14 @@ impl BoardEngine {
     /// `revision`: it is the current one, or only derived data moved since.
     pub fn is_content_at(&self, revision: u64) -> bool {
         (self.content_revision..=self.revision).contains(&revision)
+            && !(self.skipped.iter()).any(|&(below, above)| below < revision && revision < above)
     }
 
     /// A change to what is saved: a new revision for both counters.
     fn bump_content(&mut self) {
         self.revision += 1;
         self.content_revision = self.revision;
+        self.skipped.clear();
     }
 
     /// Apply one command as one undo step. On error the board, the history
@@ -393,6 +400,18 @@ impl BoardEngine {
             self.revision += 1;
         }
         changed
+    }
+
+    /// The board moved to another path (#4485): take `revision`, when it is
+    /// above the current one, so nothing worked out for either path before
+    /// the move reads as current. Not an edit: no history step, and the
+    /// content revision stays, so a save taken before still lands clean.
+    /// The revisions jumped over never read as this content.
+    pub fn raise_revision_to(&mut self, revision: u64) {
+        if revision > self.revision.saturating_add(1) {
+            self.skipped.push((self.revision, revision));
+        }
+        self.revision = self.revision.max(revision);
     }
 
     /// Drop the labels of steps the history no longer holds (evicted by the

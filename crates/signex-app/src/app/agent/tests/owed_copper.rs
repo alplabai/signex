@@ -212,6 +212,72 @@ fn a_rename_before_the_check_lands_moves_the_check_with_the_board() {
     assert_settled(&app, in_flight);
 }
 
+/// #4485, the issue's steps: a check is owed on the board at `board.snxpcb`
+/// at revision R; that board closes; another board, which reached the same
+/// R, is saved as `board.snxpcb`. The old check lands stale, never as
+/// current; the path's revision is fresh and its engine's agrees.
+#[test]
+fn a_board_saved_onto_a_path_with_a_check_owed_does_not_make_it_current() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let in_flight = app.document_state.agent_edits.in_flight;
+    let pending = call_pending(&mut app, "place_board_quick_route", route(&path));
+    let owed_at = app.document_state.pcb_revisions.get(&path).copied();
+    let index = (app.document_state.tabs.iter())
+        .position(|tab| tab.path == path)
+        .expect("the board's tab");
+    let _closed = app.close_tab_now(index);
+    // Its unsaved copy was discarded, so the path is free again.
+    app.document_state.parked_pcb_boards.remove(&path);
+    let other = dir.path().join("other.snxpcb");
+    let board: PcbBoard = serde_json::from_value(route_board()).unwrap();
+    app.open_pcb_tab(other.clone(), "other.snxpcb".into(), board);
+    // Two engines' counters can meet: this board reached R too.
+    let owed_at = owed_at.expect("the check was owed at a revision");
+    app.document_state
+        .pcb_revisions
+        .insert(other.clone(), owed_at);
+
+    app.rekey_document(&other, &path);
+    assert!(
+        app.document_state.has_pcb_tab(&path),
+        "saved as the old path"
+    );
+    let now = app.document_state.pcb_revisions.get(&path).copied();
+    assert!(
+        now.is_some_and(|now| now > owed_at),
+        "{now:?} after {owed_at}"
+    );
+    let engine = app.document_state.board_engine(&path).map(|e| e.revision());
+    assert_eq!(engine, now, "the map and the engine agree");
+
+    let reply = settle_pending(&mut app, pending);
+    let data = &reply["data"];
+    assert_eq!(data.get("drc"), Some(&Value::Null), "{reply}");
+    assert_eq!(
+        data["drc_reason"], "the board changed before the check finished",
+        "{reply}"
+    );
+    assert_settled(&app, in_flight);
+}
+
+/// #4485: after a Save As the board's next edit is checked and answered as
+/// usual: the fresh revision is the one its check is taken at.
+#[test]
+fn an_edit_after_a_save_as_is_answered_with_its_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let saved_as = dir.path().join("saved_as.snxpcb");
+    app.rekey_document(&path, &saved_as);
+    let in_flight = app.document_state.agent_edits.in_flight;
+
+    let pending = call_pending(&mut app, "place_board_quick_route", route(&saved_as));
+    let reply = settle_pending(&mut app, pending);
+    assert_eq!(reply["data"]["drc"], json!([]), "{reply}");
+    assert!(reply["data"].get("drc_reason").is_none(), "{reply}");
+    assert_settled(&app, in_flight);
+}
+
 #[test]
 fn a_via_on_the_socket_is_answered_once_its_check_lands() {
     let dir = tempfile::tempdir().unwrap();

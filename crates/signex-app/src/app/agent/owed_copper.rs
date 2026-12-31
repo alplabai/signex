@@ -103,9 +103,15 @@ impl Signex {
     }
 
     /// The board at `old` is now at `new` (Save As, a rename): the checks
-    /// owed on it follow it.
-    pub(crate) fn rekey_copper_checks(&mut self, old: &Path, new: &Path) {
-        rekey_copper_checks(self, old, new)
+    /// owed on it follow it, and `moved` (its revision before, the fresh
+    /// one) carries a check that was current to the fresh revision (#4485).
+    pub(crate) fn rekey_copper_checks(
+        &mut self,
+        old: &Path,
+        new: &Path,
+        moved: Option<(u64, u64)>,
+    ) {
+        rekey_copper_checks(self, old, new, moved)
     }
 
     /// The check of the answer waiting on its ticket landed: one fewer in
@@ -156,12 +162,19 @@ fn note_copper_check_row(app: &mut Signex, ticket: u64, seq: u64) {
     }
 }
 
-fn rekey_copper_checks(app: &mut Signex, old: &Path, new: &Path) {
+fn rekey_copper_checks(app: &mut Signex, old: &Path, new: &Path, moved: Option<(u64, u64)>) {
     // A report names the path it was made at, so it does not move.
     app.document_state.forget_edit_checks(old);
     for owed in app.agent.owed_copper.values_mut() {
         if owed.board == old {
             owed.board = new.to_path_buf();
+            // A check that was current stays current with its board; one
+            // owed on the board once at `new` keeps its value: stale.
+            if let Some((before, fresh)) = moved
+                && owed.revision == Some(before)
+            {
+                owed.revision = Some(fresh);
+            }
         }
     }
 }
