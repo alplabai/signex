@@ -257,6 +257,26 @@ fn a_rename_landing_on_a_case_variant_of_an_open_board_moves_nothing() {
     assert!(!app.document_state.boards.contains_key(&upper));
 }
 
+/// #4372: two boards already held at "board.snxpcb" and "Board.snxpcb" of a
+/// volume that ignores case are one file, so a case-only rename of one onto
+/// the other's spelling meets it and moves nothing.
+#[test]
+fn a_case_only_rename_onto_another_held_spelling_moves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let upper = dir.path().join("Board.snxpcb");
+    app.open_pcb_tab(upper.clone(), "Board".into(), empty_board());
+    app.document_state.projects[0].case_fold = CaseFold::from_probe(true);
+    let uuid_at = |app: &Signex, path: &Path| app.document_state.boards[path].board().uuid;
+    let (lower_uuid, upper_uuid) = (uuid_at(&app, &path), uuid_at(&app, &upper));
+
+    assert!(app.document_state.pcb_path_clash(&upper, &path));
+    app.rekey_document(&upper, &path);
+
+    assert_eq!(uuid_at(&app, &path), lower_uuid);
+    assert_eq!(uuid_at(&app, &upper), upper_uuid);
+}
+
 /// #4372: where the project keeps case, "Board.snxpcb" is another file than
 /// the open "board.snxpcb", so a rename onto it moves the board.
 #[test]

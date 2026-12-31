@@ -87,9 +87,10 @@ impl DocumentState {
     /// Would moving the document at `from` to `to` meet one of `held`? Paths
     /// compare by keys under the case rule of the project that owns `to`, as
     /// `free_diagram_path` does, so on a volume that ignores case a held
-    /// "Spare" meets "spare". A move onto its own spelling meets nothing.
-    /// The rename clash checks ask it when a rename starts and when it lands
-    /// (#4372).
+    /// "Spare" meets "spare". Only the moving document itself is left out, so
+    /// a case-only rename goes ahead, but another document held at a spelling
+    /// of `to` is still met. The rename clash checks ask it when a rename
+    /// starts and when it lands (#4372).
     pub(crate) fn rename_meets_held<'a>(
         &self,
         held: impl IntoIterator<Item = &'a Path>,
@@ -98,8 +99,7 @@ impl DocumentState {
     ) -> bool {
         let fold = self.fold_for_path(to);
         let to = path_key_with(to, fold);
-        path_key_with(from, fold) != to
-            && (held.into_iter()).any(|path| path_key_with(path, fold) == to)
+        (held.into_iter()).any(|path| path != from && path_key_with(path, fold) == to)
     }
 
     /// Store a probe answer on project `id`; true when it CHANGED the fold, so
