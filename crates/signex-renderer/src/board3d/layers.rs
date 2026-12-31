@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use pcb_geom::{
     Polygon, Side, difference, intersection, layer_bit, layer_mask, normalised, pad_layers,
-    pad_openings_on, pad_removed_layers, pad_shape, union, via_layers, via_removed_layers,
-    zone_area,
+    pad_openings_on, pad_removed_layers, pad_shape, union, via_layers, via_mask_opening,
+    via_removed_layers, zone_area,
 };
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Via};
@@ -244,6 +244,10 @@ fn via_drills(input: &ArtInput<'_>) -> Vec<ViaDrill> {
         .zip(&input.every.vias)
         .map(|(via, drawn)| {
             let on = |copper| {
+                // No copper on a face the via does not reach (#4469).
+                if via_layers(via) & (1 << layer_bit(copper)) == 0 {
+                    return None;
+                }
                 let bare = via.ring_removed_on(copper);
                 let across = if bare {
                     drawn.drill_mm
@@ -255,7 +259,9 @@ fn via_drills(input: &ArtInput<'_>) -> Vec<ViaDrill> {
             ViaDrill {
                 drill: disc(drawn.center, drawn.drill_mm * 0.5),
                 discs: [on(CopperLayer::Top), on(CopperLayer::Bottom)],
-                tented: [via.attributes.top.tented, via.attributes.bottom.tented],
+                // Covered wherever the mask image cuts no opening (#4469).
+                tented: [CopperLayer::Top, CopperLayer::Bottom]
+                    .map(|copper| via_mask_opening(input.board, via, copper).is_none()),
             }
         })
         .collect()
@@ -456,7 +462,8 @@ fn pad_opens(footprint: &Footprint, pad: &Pad, face: Face) -> bool {
 }
 
 /// The mask openings of `face`: pads grown by their resolved expansion
-/// (#3228), vias not tented there, tracks with a manual mask expansion not
+/// (#3228), vias marked open there as fabrication cuts them
+/// (`pcb_geom::via_mask_opening`, #4469), tracks with a manual mask expansion not
 /// tented there (#2581) and shapes drawn on the mask layer.
 fn mask_openings(input: &ArtInput<'_>, face: Face) -> Vec<Polygon> {
     let board = input.board;
@@ -477,23 +484,11 @@ fn mask_openings(input: &ArtInput<'_>, face: Face) -> Vec<Polygon> {
         }
     });
     for (via, drawn) in board.vias.iter().zip(&input.every.vias) {
-        let (side, copper) = match face {
-            Face::Top => (via.attributes.top, CopperLayer::Top),
-            Face::Bottom => (via.attributes.bottom, CopperLayer::Bottom),
-        };
-        if side.tented {
-            continue;
+        // The opening fabrication flashes on this face (#4469): only a
+        // side marked open, sized by the rule the mask image reads.
+        if let Some(opening) = via_mask_opening(board, via, face_copper) {
+            out.extend(disc(drawn.center, (opening.diameter_mm * 0.5) as f32));
         }
-        let grow = side.expansion.manual_mm().unwrap_or(0.0) as f32;
-        // A face whose ring was removed (#3499) opens round the bare
-        // barrel, from the hole's edge, as the design rule check reads it.
-        let bare = via.ring_removed_on(copper);
-        let base = if via.attributes.from_hole_edge || bare {
-            drawn.drill_mm
-        } else {
-            via_across(via, drawn, copper)
-        };
-        out.extend(disc(drawn.center, base * 0.5 + grow));
     }
     let board_side = match face {
         Face::Top => BoardSide::Top,

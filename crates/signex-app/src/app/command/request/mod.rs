@@ -20,9 +20,8 @@ use signex_commands::admission::Subject;
 
 pub use outcome::{RefusalCause, RequestOutcome};
 use provenance::step_provenance;
-pub(crate) use subject::admission_reason;
+pub(crate) use subject::{admission_reason, admission_refusal};
 
-use super::queries::is_query;
 use super::{CommandArgs, OperandValue};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -278,7 +277,7 @@ fn run_agent_request(
     // group (#4218), as for an edit list.
     app.mark_person_drafts_landed();
     app.agent.serving = true;
-    let ran = if is_query(command) {
+    let ran = if app.commands.is_query(command.as_str()) {
         app.run_query_headless(command, args)
     } else {
         Some(app.journaled(command, args, |app| app.run_operands(command, args)))

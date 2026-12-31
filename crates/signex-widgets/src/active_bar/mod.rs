@@ -46,6 +46,7 @@
 pub mod dropdown;
 mod fit;
 mod metrics;
+pub mod overflow;
 mod skin;
 
 pub use fit::{slot_offsets_within, view_within};

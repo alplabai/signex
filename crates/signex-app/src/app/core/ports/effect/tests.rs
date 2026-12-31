@@ -239,6 +239,7 @@ enum Seen {
     Write(WriteOutcome),
     Read(ReadOutcome),
     Listed(signex_io::ListOutcome),
+    GrantedListed(signex_io::FolderListOutcome),
     Changed(signex_io::ChangeOutcome),
     Bound(BindCompletion),
     Released(bool),
@@ -320,6 +321,7 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             }
             Ok(EffectResult::ReadDocument(outcome)) => Seen::Read(outcome),
             Ok(EffectResult::FolderListed(outcome)) => Seen::Listed(outcome),
+            Ok(EffectResult::GrantedFolderListed(outcome)) => Seen::GrantedListed(outcome),
             Ok(EffectResult::DocumentsChanged(outcome)) => Seen::Changed(outcome),
             Ok(EffectResult::RootBound(outcome)) => Seen::Bound(outcome),
             Ok(EffectResult::RootReleased(held)) => Seen::Released(held),

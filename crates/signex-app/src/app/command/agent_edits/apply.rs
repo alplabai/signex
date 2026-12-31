@@ -16,12 +16,10 @@ use super::wire::{board_step_refusal, edit_refusal};
 use crate::app::Signex;
 use crate::app::agent::{AgentPeer, peer_of};
 use crate::app::command::document_operands::named_sheet;
-use crate::app::command::operand_handlers::{OperandHandler, operand_route};
+use crate::app::command::operand_handlers::{AppRoute, operand_route};
 use crate::app::command::request::admission_reason;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentKind, DocumentTarget};
-use crate::app::state::command_registry::CommandRoute;
-use crate::command::catalog::metadata_for;
 use crate::keymap::AppCommandId;
 
 use super::super::{CommandArgs, OperandValue};
@@ -41,7 +39,7 @@ pub(super) type Decided = (Subject, AgentPeer, AppCommandId, Decision);
 pub(super) struct Prepared {
     pub(super) id: AppCommandId,
     pub(super) args: CommandArgs,
-    pub(super) handler: CommandRoute<OperandHandler>,
+    pub(super) handler: AppRoute,
     pub(super) path: PathBuf,
 }
 
@@ -151,7 +149,7 @@ pub(super) fn prepare(
                     (path, value)
                 }
             };
-            let takes_document = metadata_for(&id)
+            let takes_document = (app.commands.row(id.as_str()))
                 .is_some_and(|meta| meta.operands.iter().any(|op| op.name == "document"));
             let mut texts: Vec<String> = spec
                 .operands

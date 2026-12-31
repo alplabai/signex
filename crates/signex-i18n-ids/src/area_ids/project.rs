@@ -515,6 +515,7 @@ define_ids! {
     PROJECT_FONTS_NOT_LOADED_TOO_BIG = "project-fonts-not-loaded-too-big";
     PROJECT_FONTS_NOT_LOADED_NOT_HASHED = "project-fonts-not-loaded-not-hashed";
     PROJECT_FONTS_NOT_LOADED_FAMILY_ABSENT = "project-fonts-not-loaded-family-absent";
+    PROJECT_FONTS_NOT_LOADED_NAMES_CUT = "project-fonts-not-loaded-names-cut";
     // Block diagram from the sheet hierarchy (#2968).
     PROJECT_BLOCK_DIAGRAM_GENERATED = "project-block-diagram-generated";
     PROJECT_BLOCK_DIAGRAM_CHANGES = "project-block-diagram-changes";

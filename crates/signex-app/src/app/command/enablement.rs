@@ -19,6 +19,7 @@
 //! test checks every such pair in the catalog.
 
 pub(crate) use crate::app::handlers::pcb_placement::PcbTargets;
+use crate::command::catalog::{CommandMetadata, InstalledCatalog, metadata_for};
 use crate::keymap::AppCommandId;
 
 use super::super::*;
@@ -133,18 +134,22 @@ pub(crate) struct CommandContext {
     pub documents_hidden: bool,
 }
 
-/// Whether `command` can act in `ctx`. Unlisted commands are enabled.
+/// Whether a row that names the built-in `command` is live in `ctx`, by the
+/// built-in catalog table. Unlisted commands are enabled. What is about to
+/// run asks [`disabled_reason`].
 pub(crate) fn is_enabled(command: &AppCommandId, ctx: &CommandContext) -> bool {
-    !hidden_by_surface(command, ctx)
+    !hidden_by_surface(metadata_for(command), ctx)
         && super::needs::needs(command).is_none_or(|needs| needs.is_met(ctx))
 }
 
-/// Why `command` cannot act in `ctx`, or `None` when it can.
+/// Why `command`, a row of the installed `catalog`, cannot act in `ctx`, or
+/// `None` when it can.
 pub(crate) fn disabled_reason(
+    catalog: &InstalledCatalog,
     command: &AppCommandId,
     ctx: &CommandContext,
 ) -> Option<signex_i18n::MessageId> {
-    if hidden_by_surface(command, ctx) {
+    if hidden_by_surface(catalog.row(command.as_str()), ctx) {
         return Some(signex_i18n::ids::COMMAND_NEEDS_DOCUMENTS_SHOWN);
     }
     super::needs::needs(command)
@@ -155,15 +160,19 @@ pub(crate) fn disabled_reason(
 /// Whether `command` changes a document (catalog flag `mutates_doc`). Under
 /// a full-window surface such a command is refused on every surface that
 /// acts on the hidden documents: keys, menu rows, the palette (#3070, #3175).
-pub(crate) fn edits_documents(command: &AppCommandId) -> bool {
-    crate::command::catalog::metadata_for(command).is_some_and(|meta| meta.flags.mutates_doc)
+pub(crate) fn edits_documents(catalog: &InstalledCatalog, command: &AppCommandId) -> bool {
+    row_edits_documents(catalog.row(command.as_str()))
 }
 
-/// Whether `command` would edit a document `ctx` says a surface hides. It
-/// reads the window's half of the context (ADR-0006): a core route behind
-/// this gate lists `window` in the parity table.
-fn hidden_by_surface(command: &AppCommandId, ctx: &CommandContext) -> bool {
-    ctx.ui().documents_hidden && edits_documents(command)
+fn row_edits_documents(row: Option<&CommandMetadata>) -> bool {
+    row.is_some_and(|meta| meta.flags.mutates_doc)
+}
+
+/// Whether the command of `row` would edit a document `ctx` says a surface
+/// hides. It reads the window's half of the context (ADR-0006): a core route
+/// behind this gate lists `window` in the parity table.
+fn hidden_by_surface(row: Option<&CommandMetadata>, ctx: &CommandContext) -> bool {
+    ctx.ui().documents_hidden && row_edits_documents(row)
 }
 
 /// Tools ▸ New Part: the handler acts only on a `.snxsym` editor tab.
@@ -501,6 +510,7 @@ mod tests {
 
     use super::super::CommandArgs;
     use super::*;
+    use crate::command::catalog::built_in_rows;
 
     fn id(command: &str) -> AppCommandId {
         AppCommandId::new(command).unwrap()
@@ -1043,7 +1053,7 @@ mod tests {
         for name in crate::command::catalog::all_command_ids() {
             let command = id(name);
             for ctx in &contexts {
-                let reason = disabled_reason(&command, ctx);
+                let reason = disabled_reason(built_in_rows(), &command, ctx);
                 assert_eq!(
                     reason.is_none(),
                     is_enabled(&command, ctx),

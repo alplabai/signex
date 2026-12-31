@@ -71,7 +71,8 @@ impl DocumentState {
             StepStart::Open(step) => self.run_in_step(step, commands, failure),
             StepStart::Plain => {
                 self.agent_edits.target = target;
-                let run = self.run_edit_commands(commands, OneCommand::Alone(failure));
+                let one = OneCommand::Alone(failure);
+                let run = self.run_edit_commands(&call.target, commands, one);
                 return (run, None);
             }
             StepStart::Refused(why) => (refused_run(why, Vec::new()), None),
@@ -88,7 +89,7 @@ impl DocumentState {
         commands: Vec<Command>,
         failure: MessageId,
     ) -> (CommandsRun, Option<StepEnd>) {
-        let mut run = self.run_edit_commands(commands, OneCommand::Alone(failure));
+        let mut run = self.run_edit_commands(&step.path, commands, OneCommand::Alone(failure));
         let end = self.close_agent_step(step, run.outcome != MutationOutcome::Failed);
         if let StepEnd::Refused(refused) = &end {
             run = refused_run(refused.reason.clone(), run.events);

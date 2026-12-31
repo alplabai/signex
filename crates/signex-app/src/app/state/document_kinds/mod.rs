@@ -1,16 +1,15 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
 //! "Stage C", slice 6). Settle, save, close, discard, recovery copies,
-//! re-key, undo, `revert`, which tabs a reload, the folder probe and a
-//! restore act on, and the parser both use ask [`document_kinds`]; for these
-//! a new kind is one line in [`KINDS`] and one [`OpenDocumentKind`]. It still
-//! needs its `TabKind` and `DocumentKey` arms, and an arm at each boundary
-//! not moved yet (status, saved, open and others). Of a reload and a restore
-//! these are not moved: `reload_kind` (`external_change.rs`), which picks the
-//! kind by extension and takes any other file as a sheet; the `RestoreKind`
-//! and `RestoreJobDocument` variants (`restore_job.rs`); the route a restore
-//! writes by (`restore_store.rs`); and the arm that installs what was read
-//! (`install_reload_outcome`, `history.rs`). Extensions cannot add a kind
-//! yet: [`KINDS`] is fixed.
+//! re-key, undo, `revert`, the extensions a kind claims, which tabs a reload,
+//! the folder probe, the bind of a loose folder, the History panel and a
+//! restore act on, the parser of a file read back and its install, the route
+//! a restore writes by, and Overwrite of a file changed on disk ask
+//! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
+//! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
+//! a `RestoreKind` and a `RestoreJobDocument` variant when it is read back
+//! (`restore_job.rs`), and an arm at each boundary not moved yet (status,
+//! saved, open and others).
+//! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
 //! its own file. The hooks that start IO still take the whole app and answer
@@ -27,6 +26,7 @@ use signex_commands::admission::Subject;
 
 use super::DocumentState;
 use crate::app::document::UnsavedDocuments;
+use crate::app::file_extension::has_extension;
 use crate::app::restore_job::RestoreKind;
 use crate::app::{Message, Signex, TabKind};
 
@@ -42,7 +42,9 @@ mod settle;
 mod sheet;
 mod steps;
 
-pub(crate) use file_reader::{FileReader, ReadAs, ReadRefusal};
+pub(crate) use file_reader::{
+    FileReader, LandedRead, ReadAs, ReadRefusal, ReadTarget, install_read,
+};
 pub(crate) use settle::{SettleFor, SettleScope, settle_open_documents, settle_open_sketch};
 pub(crate) use steps::{
     AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
@@ -58,14 +60,29 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// one of its pages?
     fn shows(&self, tab: &TabKind) -> bool;
 
+    /// The extensions this kind claims, in lower case and without the dot.
+    /// Of the kinds that claim one, at most one has a [`Self::file_reader`].
+    /// Empty for a kind with no file of its own.
+    fn file_extensions(&self) -> &'static [&'static str];
+
     /// Does a Reload read back from disk land in `tab`, one this kind shows?
-    /// This and the next two take the tab: a page shares its document's path
-    /// and answers for itself.
+    /// This and the next four take the tab: a page shares its document's
+    /// path and answers for itself.
     fn reloads(&self, tab: &TabKind) -> bool;
 
     /// Is the folder of `tab`, one this kind shows, probed ahead for whether
     /// it ignores case?
     fn probes_folder(&self, tab: &TabKind) -> bool;
+
+    /// Is a person who sees `tab`, one this kind shows and no open project
+    /// owns, granting the folder it lies in, so that it is bound for saves
+    /// (`loose_binding.rs`)? A sheet and a board only: which kinds do is a
+    /// maintainer decision (docs/DECISIONS.md, 2026-12-24), not the kind's.
+    fn grants_loose_folder(&self, tab: &TabKind) -> bool;
+
+    /// The file whose commits the History panel lists for `tab`, one this
+    /// kind shows, at `path`; `None` for a tab it lists none for.
+    fn history_file<'a>(&self, tab: &'a TabKind, path: &'a Path) -> Option<&'a Path>;
 
     /// What a History restore reads the file of `tab`, one this kind shows,
     /// back as; `None` for a tab it never restores.
@@ -107,6 +124,11 @@ pub(crate) trait OpenDocumentKind: Sync {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>>;
 
+    /// Overwrite on the File Changed on Disk card: save the document over
+    /// the file at `path`, and say why when the save cannot begin. `None`
+    /// for a file this kind does not take. At most one kind takes a path.
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>>;
+
     /// The Undo and Redo of this kind; `None` for a kind no Undo steps.
     fn step_history(&self) -> Option<&'static dyn StepHistory>;
 
@@ -131,9 +153,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// about it.
     fn unsaved_elsewhere(&self, app: &Signex) -> UnsavedDocuments;
 
-    /// Close the tab at `idx` whole, for a kind whose slice does it; `None`
-    /// takes the close every other kind shares. With `park_dirty` unsaved
-    /// work outlives the tab; `keep_session` leaves the active document be.
+    /// Close the tab at `idx` whole, for a kind whose slice does it, or for a
+    /// page of the document, which stays as it is; `None` takes the close
+    /// every other tab shares. With `park_dirty` unsaved work outlives the
+    /// tab; `keep_session` leaves the active document be.
     fn close_tab(
         &self,
         app: &mut Signex,
@@ -166,10 +189,6 @@ pub(crate) trait OpenDocumentKind: Sync {
 
 /// Autosave's side of a kind that keeps recovery copies.
 pub(crate) trait RecoveryCopies: Sync {
-    /// The extensions of this kind's files, in lower case. Empty for a kind
-    /// with no file of its own.
-    fn file_extensions(&self) -> &'static [&'static str];
-
     /// The paths of every held document, open or parked: an earlier run's
     /// copy of any of them stays on offer.
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf>;
@@ -246,6 +265,25 @@ pub(crate) fn document_kind_at(app: &Signex, path: &Path) -> Option<&'static dyn
 /// Gerber Viewer, which show no document.
 pub(crate) fn document_kind_shown(tab: &TabKind) -> Option<&'static dyn OpenDocumentKind> {
     document_kinds().into_iter().find(|kind| kind.shows(tab))
+}
+
+/// Does `kind` claim the extension of `path`, in any letter case?
+fn claims(kind: &dyn OpenDocumentKind, path: &Path) -> bool {
+    let mut claimed = kind.file_extensions().iter();
+    claimed.any(|extension| has_extension(path, extension))
+}
+
+/// The kinds that claim the extension of `path`.
+pub(crate) fn kinds_claiming(path: &Path) -> impl Iterator<Item = &'static dyn OpenDocumentKind> {
+    document_kinds()
+        .into_iter()
+        .filter(move |kind| claims(*kind, path))
+}
+
+/// The reader of the kind that claims `path`; `None` when no kind claims it,
+/// or none that does reads a file back.
+pub(crate) fn claimed_reader(path: &Path) -> Option<&'static dyn FileReader> {
+    kinds_claiming(path).find_map(|kind| kind.file_reader())
 }
 
 /// The kinds that keep recovery copies, in the order a tick writes them.

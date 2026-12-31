@@ -110,6 +110,7 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
         }),
         Effect::ReadDocument(root()),
         Effect::ListFolder(root()),
+        Effect::list_granted(root()),
         Effect::WriteArtifact(ArtifactWrite {
             key: root(),
             bytes: b"x".to_vec(),
@@ -277,7 +278,7 @@ pub(super) fn recovery_names(document: StoreKey) -> RecoveryNames {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 38;
+const VARIANTS_LAST: usize = 39;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -323,6 +324,7 @@ fn variant(effect: &Effect) -> usize {
         Effect::ClearOutputs(_) => 36,
         Effect::WriteFileByPath(_) => 37,
         Effect::KeepRecovery(_) => 38,
+        Effect::ListGrantedFolder(_) => 39,
     }
 }
 

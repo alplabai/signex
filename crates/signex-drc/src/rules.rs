@@ -410,6 +410,13 @@ impl DrcRules {
         user_rules::sets(&self.user, kind)
     }
 
+    /// The limit of `kind` the written rules set for `nets` as one set (a
+    /// length group's members), and the rule's id; `None` where no rule
+    /// covers them all (`user_rules::pick_for_nets`, #4388).
+    pub(crate) fn set_limit(&self, kind: LimitKind, nets: &[u32]) -> Option<(i64, String)> {
+        user_rules::pick_for_nets(&self.user, kind, nets).map(|(nm, scoped)| (nm, scoped.rule.id()))
+    }
+
     /// The largest value any written rule sets for `kind`, whatever it
     /// covers; 0 with none. How far a search for pairs must look.
     pub(crate) fn widest_limit(&self, kind: LimitKind) -> i64 {

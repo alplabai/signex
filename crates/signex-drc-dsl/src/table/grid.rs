@@ -212,6 +212,12 @@ pub fn set_cell(
             reason: format!("a {} rule is board-wide", kind.keyword()),
         });
     }
+    if !kind.takes_layer() && matches!(scope, GridScope::Layer(_)) {
+        return Err(EditError::BadValue {
+            field: "scope",
+            reason: format!("a {} rule takes no layer", kind.keyword()),
+        });
+    }
     let shown = winner(table, scope, &[], field)
         .map(|(row, _)| row)
         .filter(|row| row.kind == Some(kind) && !is_fab_rule(&row.name));

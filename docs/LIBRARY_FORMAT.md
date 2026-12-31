@@ -792,7 +792,7 @@ A TSV block like 3.2. The 13 base columns always lead, in this order:
 | `number` | text; the pin-map binding key |
 | `kind` | `Smd`, `Tht`, `NptHole`, `ConnectorPad`, `Castellated`, `Fiducial` |
 | `shape` | shape token, below |
-| `size_x`, `size_y` | number |
+| `size_x`, `size_y` | number, 0 or more; a negative size is refused on read and on save (#4433), and 0 is a hole with no copper ring |
 | `pos_x`, `pos_y` | number, pad centre |
 | `rotation` | number, degrees |
 | `layers` | layer tokens joined with `\|` |

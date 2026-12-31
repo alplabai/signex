@@ -28,7 +28,10 @@ pub(super) enum KeyForm {
 }
 
 /// Whether the volume of `document` ignores case, asked of the nearest folder
-/// that is there.
+/// that is there. Test support only (this module is built for tests): the
+/// store decides by its own rule, the native adapter's
+/// `CaseRule::ignores_case`, and this is how a test finds where it filed a
+/// copy.
 pub(super) fn stable_ignores_case(document: &Path) -> bool {
     let here = |folder: &Path| match folder.as_os_str().is_empty() {
         true => PathBuf::from("."),

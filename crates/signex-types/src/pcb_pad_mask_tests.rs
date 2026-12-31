@@ -112,3 +112,74 @@ fn a_pad_opens_on_the_layers_it_lists_else_on_its_types_default() {
     let listed = pad(PadType::Thru, &["TopCopper", &layer]);
     assert_eq!(listed.opening_layers(top), [PasteBottom]);
 }
+
+/// A rounded rectangle of `size` mm at corner `ratio`.
+fn round_rect(size: Point, ratio: f64) -> Pad {
+    let mut pad: Pad = serde_json::from_value(serde_json::json!({
+        "uuid": uuid::Uuid::nil(), "number": "1", "pad_type": "smd", "shape": "round_rect",
+        "position": {"x": 0.0, "y": 0.0}, "size": {"x": size.x, "y": size.y},
+    }))
+    .unwrap();
+    pad.roundrect_ratio = ratio;
+    pad
+}
+
+/// The corner radius, mm, `pad` (one size, no per-layer sizes) grown by
+/// `value` opens with: the clamps of `grown_ratio`. The radius drawn
+/// through `pad_box_opening_on`, per face, is pinned in pcb-geom's
+/// `pad_opening_tests`.
+fn opened_radius(pad: &Pad, value: MaskValue, face: CopperLayer) -> f64 {
+    let mut opening = pad.clone();
+    opening.size = value.opening(pad.size);
+    grown_ratio(pad, &opening, value, face) * opening.size.x.min(opening.size.y)
+}
+
+/// #4429: growing a rounded rectangle by e grows its corner radius by e,
+/// as the copper outline offset by e does; the ratio alone would give
+/// 0.25 x 1.6032 = 0.4008 mm here.
+#[test]
+fn a_round_rect_opening_grows_its_corner_radius_by_the_expansion() {
+    let pad = round_rect(Point::new(1.4, 2.6), 0.25);
+    let top = CopperLayer::Top;
+    let grown = opened_radius(&pad, MaskValue::Length { mm: 0.1016 }, top);
+    assert!((grown - 0.4516).abs() < 1e-9, "{grown}");
+    // No movement keeps the copper's ratio; a shrink past the radius gives
+    // sharp corners.
+    let same = grown_ratio(&pad, &pad, MaskValue::ZERO, top);
+    assert_eq!(same, 0.25);
+    let sharp = opened_radius(&pad, MaskValue::Length { mm: -0.5 }, top);
+    assert_eq!(sharp, 0.0);
+    // A fully rounded short edge stays fully rounded, no more.
+    let full = round_rect(Point::new(1.4, 2.6), 0.5);
+    let capped = opened_radius(&full, MaskValue::Length { mm: 0.1 }, top);
+    assert!((capped - 0.8).abs() < 1e-9, "{capped}");
+    // A percentage grows the radius by the edge movement nearest zero.
+    let pct = opened_radius(&pad, MaskValue::Percent { pct: 10.0 }, top);
+    assert!((pct - (0.35 + 0.07)).abs() < 1e-9, "{pct}");
+}
+
+/// A size a board file may hold that has no short edge (negative, not a
+/// number) keeps its ratio rather than panicking.
+#[test]
+fn a_round_rect_with_no_short_edge_keeps_its_ratio() {
+    let value = MaskValue::Length { mm: 0.1 };
+    // `f64::min` skips one NaN, so only two give no short edge.
+    for size in [Point::new(-1.0, 2.6), Point::new(f64::NAN, f64::NAN)] {
+        // Set after the JSON, which writes NaN as null.
+        let mut pad = round_rect(Point::new(1.0, 1.0), 0.25);
+        pad.size = size;
+        let mut opening = pad.clone();
+        opening.size = Point::new(1.0, 1.0);
+        let ratio = grown_ratio(&pad, &opening, value, CopperLayer::Top);
+        assert_eq!(ratio, 0.25, "{size:?}");
+    }
+}
+
+/// Any other shape keeps its ratio.
+#[test]
+fn a_rectangle_opening_keeps_its_ratio() {
+    let mut pad = round_rect(Point::new(1.4, 2.6), 0.25);
+    pad.shape = PadShape::Rect;
+    let value = MaskValue::Length { mm: 0.1 };
+    assert_eq!(grown_ratio(&pad, &pad, value, CopperLayer::Top), 0.25);
+}

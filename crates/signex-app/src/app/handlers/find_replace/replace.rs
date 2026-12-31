@@ -2,11 +2,12 @@
 //! scan's text is never reused.
 
 use iced::Task;
-use signex_engine::{Command, replace_commands};
+use signex_engine::Command;
 
 use super::super::super::*;
 use crate::app::command::RunShown;
 use crate::app::handlers::dock::row_edit::row_batch;
+use crate::app::state::commands::replace_text::{Replacement, replace_at};
 
 impl Signex {
     /// The commands replacing the query by the replacement at `matches`, all
@@ -40,13 +41,17 @@ fn active_sheet_replace_commands<'a>(
         return Vec::new();
     };
     let active = app.document_state.active_path.as_deref();
-    matches
+    // Only this sheet's results: a list left over from another tab must not
+    // be applied to the wrong document.
+    let hits = matches
         .into_iter()
-        // Only this sheet's results: a list left over from another tab
-        // must not be applied to the wrong document.
-        .filter(|hit| hit.sheet.as_deref() == active)
-        .flat_map(|hit| replace_commands(engine.document(), &hit.hit, &query, &find.replacement))
-        .collect()
+        .filter(|found| found.sheet.as_deref() == active)
+        .map(|found| &found.hit);
+    let with = Replacement {
+        query: &query,
+        text: &find.replacement,
+    };
+    replace_at(engine.document(), hits, with)
 }
 
 fn replace_current_find_match(app: &mut Signex) -> Task<Message> {

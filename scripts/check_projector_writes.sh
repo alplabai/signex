@@ -62,8 +62,9 @@ MARKS="insert_engine remove_engine clear_active_engine mark_saved forget_save_po
 # The load wrappers (#2705; they end in slices 5b and 6).
 LOAD_WRAPPERS="open_schematic_tab restore_loaded apply_loaded_schematic
   attach_parked_schematic_tab sync_visible_document_from_active_tab clear_schematic_ui_state"
-# The forms that delegate to the edit-tail wrappers.
-DELEGATING="apply_engine_command apply_engine_command_checked
+# The forms that delegate to the edit-tail wrappers, and the two former
+# wrappers.
+DELEGATING="apply_engine_commands_reporting apply_engine_command_recording apply_engine_command apply_engine_command_checked
   apply_engine_command_reporting apply_engine_command_unrecorded
   apply_engine_command_noticing apply_engine_commands apply_engine_commands_checked apply_engine_undo
   apply_engine_redo refuse_if_active_read_only"

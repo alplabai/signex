@@ -104,13 +104,14 @@ fn a_via_reads_its_stored_tenting_and_no_fill_or_cap() {
         attributes: Default::default(),
         unknown_columns: Default::default(),
     };
-    assert_eq!(ViaProtection::of_via(&via).class(), Ipc4761::Open);
-    via.attributes.bottom.tented = true;
+    // A via with no mask settings is covered on both sides (#4469).
+    assert_eq!(ViaProtection::of_via(&via).class(), Ipc4761::IB);
+    via.attributes.top.tented = false;
     let read = ViaProtection::of_via(&via);
     assert_eq!(read.fill, ViaFill::None);
     assert!(!read.capped);
     assert!(!read.tented_top && read.tented_bottom);
     assert_eq!(read.class(), Ipc4761::IA);
-    via.attributes.top.tented = true;
-    assert_eq!(ViaProtection::of_via(&via).class(), Ipc4761::IB);
+    via.attributes.bottom.tented = false;
+    assert_eq!(ViaProtection::of_via(&via).class(), Ipc4761::Open);
 }

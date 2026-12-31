@@ -1065,6 +1065,31 @@ fn a_layer_rule_for_a_layer_the_board_lacks_keeps_its_row() {
     let _ = app.view_rules_tab(id);
 }
 
+/// #4388: a matched length skew takes the All, class and net rows but no
+/// layer row, so a layer cell of it is never editable (`Cells::show` reads
+/// `NotApplicable` where `applies` says no); a track width takes all four.
+#[test]
+fn a_skew_applies_to_class_and_net_rows_and_no_layer_row() {
+    use super::grid::applies;
+    let table = signex_drc_dsl::table::table(
+        "rule skew on matched_length require skew <= 0.25mm then error\n",
+    );
+    let layer = RowRef::Layer {
+        token: "TopCopper".into(),
+        number: 1,
+        count: 2,
+    };
+    let class = RowRef::Class("DDR".into());
+    let net = RowRef::Net("GND".into());
+    assert!(!applies(&table, &layer, LimitField::MaxSkew));
+    for row in [RowRef::All, class.clone(), net.clone()] {
+        assert!(applies(&table, &row, LimitField::MaxSkew), "{row:?}");
+    }
+    for row in [RowRef::All, class, net, layer] {
+        assert!(applies(&table, &row, LimitField::MinWidth), "{row:?}");
+    }
+}
+
 #[test]
 fn a_board_wide_rule_no_cell_shows_is_a_scoped_row() {
     let dir = tempfile::tempdir().unwrap();

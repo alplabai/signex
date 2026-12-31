@@ -35,7 +35,7 @@ mod target_tests;
 #[cfg(test)]
 mod tests;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use signex_engine::DocumentPatch;
 
@@ -111,15 +111,16 @@ enum Settlement {
 }
 
 impl DocumentState {
-    /// The active tail (the gateway's): settle `patch` on the active sheet.
+    /// The active tail (the gateway's): settle `patch` on `sheet`, the one in
+    /// view, which the caller names. With none the ERC epoch still moves.
     #[must_use = "project the events"]
     pub(crate) fn settle_active_sheet(
         &mut self,
+        sheet: Option<&Path>,
         patch: DocumentPatch,
         cause: ChangeCause,
     ) -> SheetEdit {
-        let path = self.active_path.clone();
-        self.settle_edit_on(path.as_deref(), patch, cause, Vec::new())
+        self.settle_edit_on(sheet, patch, cause, Vec::new())
     }
 
     /// The by-path tail: settle `patch` on the sheet at `path`, by the same
@@ -155,12 +156,13 @@ impl DocumentState {
         }
     }
 
-    /// An edit of the active sheet made outside the engine's commands: the
-    /// ERC epoch moves and the dirty mark follows the history. `false` when
-    /// no engine backs the active document. No event: nothing to repaint.
-    pub(crate) fn note_active_edit(&mut self) -> bool {
+    /// An edit of `sheet`, the one in view, made outside the engine's
+    /// commands: the ERC epoch moves and the dirty mark follows the history.
+    /// `false` when there is no such sheet or it has no engine. No event:
+    /// nothing to repaint.
+    pub(crate) fn note_active_edit(&mut self, sheet: Option<&Path>) -> bool {
         self.note_sheet_edit();
-        self.sync_active_history_dirty().is_some()
+        sheet.is_some_and(|sheet| self.sync_active_history_dirty(sheet))
     }
 
     /// `Some(reason)` when the open sheet at `path` is read-only; the notice
@@ -220,15 +222,13 @@ impl DocumentState {
         Settlement::Shown
     }
 
-    /// Re-derive the active sheet's dirty mark from its engine history after
-    /// a step (edit, undo, redo); its path, `None` when no engine backs the
-    /// active document.
-    fn sync_active_history_dirty(&mut self) -> Option<PathBuf> {
-        let path = self.active_path.clone()?;
-        if !self.engines.contains_key(&path) {
-            return None;
+    /// Re-derive the dirty mark of `sheet`, the one in view, from its engine
+    /// history after an edit; `false` when it has no engine.
+    fn sync_active_history_dirty(&mut self, sheet: &Path) -> bool {
+        if !self.engines.contains_key(sheet) {
+            return false;
         }
-        self.sync_history_dirty(&path);
-        Some(path)
+        self.sync_history_dirty(sheet);
+        true
     }
 }

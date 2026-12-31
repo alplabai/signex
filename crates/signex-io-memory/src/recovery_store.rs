@@ -438,6 +438,7 @@ impl RecoveryStore for MemoryRecoveryStore {
         &self,
         scope: &EffectScope,
         _min_age: Duration,
+        _now: SystemTime,
         reply: Reply<RecoveryNoted<SweptTempFiles>>,
     ) {
         self.answer(reply, |_, _| {
@@ -453,7 +454,7 @@ impl RecoveryStore for MemoryRecoveryStore {
         reply: Reply<RecoveryNoted<Vec<RecordedMove>>>,
     ) {
         self.answer(reply, |kept, notes| {
-            moves.writable_in(scope)?;
+            let moves = moves.writable_in(scope, notes)?;
             let mut recorded = Vec::new();
             for closed in &moves.copies {
                 let Some(from) = kept.find_copy(closed, &moves.owed, notes) else {
@@ -512,7 +513,7 @@ impl RecoveryStore for MemoryRecoveryStore {
         reply: Reply<RecoveryNoted<()>>,
     ) {
         self.answer(reply, |kept, notes| {
-            moves.writable_in(scope)?;
+            let moves = moves.writable_in(scope, notes)?;
             for closed in &moves.copies {
                 if let Some(from) = kept.find_copy(closed, &moves.owed, notes) {
                     kept.move_copy(from, &closed.to, notes);

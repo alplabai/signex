@@ -6,11 +6,10 @@
 //! (#4147). Everything else is refused with the reason. See
 //! `docs/AGENT_SOCKET.md`, "Allowlist".
 
-use crate::app::command::queries::is_query;
+use crate::app::command::AppCommands;
 use crate::app::state::commands::sheet_table::EMPTY_TABLE;
 use crate::command::catalog::{
-    CatalogTextExt, CommandMetadata, NETWORK_READ_GRANT, OperandKind, metadata_for,
-    names_its_objects_or_none,
+    CatalogTextExt, CommandMetadata, NETWORK_READ_GRANT, OperandKind, names_its_objects_or_none,
 };
 use crate::keymap::AppCommandId;
 
@@ -117,14 +116,15 @@ pub(super) fn opens_in_project(id: &str) -> bool {
     OPENS_IN_PROJECT.contains(&id)
 }
 
-/// Why `command` is not on the agent channel, or `None` when it is.
-pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
+/// Why `command` is not on the agent channel, or `None` when it is. Its row,
+/// and whether it is a query, are what `commands` says.
+pub(super) fn refusal(commands: &AppCommands, command: &AppCommandId) -> Option<String> {
     let id = command.as_str();
     // Installed or not (#2495, `docs/EXTENSION_API.md`, "Catalog commands").
     if command.is_extension() {
         return Some(EXTENSION_COMMANDS_CLOSED.to_string());
     }
-    let Some(meta) = metadata_for(command) else {
+    let Some(meta) = commands.row(id) else {
         return Some(format!(
             "unknown command `{id}`{}",
             signex_commands::catalog::did_you_mean(id)
@@ -145,7 +145,7 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
             "`{id}` writes the person's own config, shared by all their projects, so it is not on the agent channel"
         ));
     }
-    if is_query(command) || is_window_layout(command) {
+    if commands.is_query(id) || is_window_layout(command) {
         return None;
     }
     if let Some((_, form)) = CHANNEL_FORM.iter().find(|(window, _)| *window == id) {
@@ -217,7 +217,14 @@ pub(super) fn network_refusal(
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+    use crate::app::Signex;
+    use crate::app::command::queries::ShellQueryHandler;
+    use crate::app::command::{CommandArgs, CommandOutcome, Ran, built_in_commands};
+    use crate::app::state::command_registry::{CommandRegistryBuilder, ShellQuery};
+    use crate::command::catalog::{CommandFlags, InstalledCatalog, built_in_catalog, metadata_for};
 
     fn network_query() -> CommandMetadata {
         CommandMetadata {
@@ -296,6 +303,63 @@ mod tests {
 
     fn id(name: &str) -> AppCommandId {
         AppCommandId::new(name).expect("a valid id")
+    }
+
+    /// The built-in commands, made once: some tests ask for every id.
+    fn built_in() -> &'static AppCommands {
+        static BUILT_IN: std::sync::LazyLock<AppCommands> = std::sync::LazyLock::new(|| {
+            built_in_commands().expect("no built-in id is registered twice")
+        });
+        &BUILT_IN
+    }
+
+    /// The channel's answer in an app with the built-in commands.
+    fn refusal(command: &AppCommandId) -> Option<String> {
+        super::refusal(built_in(), command)
+    }
+
+    fn answers_nothing(_: &mut Signex, _: &AppCommandId, _: &CommandArgs) -> Ran {
+        (CommandOutcome::Answered(json!({})), iced::Task::none())
+    }
+
+    /// The registry alone says what a query is: `duplicate` is refused as the
+    /// command it is, and open once it is registered as a query.
+    #[test]
+    fn a_query_registered_only_at_construction_is_on_the_channel() {
+        let duplicate = id("duplicate");
+        assert!(refusal(&duplicate).is_some());
+        let query = ShellQuery {
+            answer: answers_nothing as ShellQueryHandler,
+            is_check: false,
+            reads: None,
+        };
+        let commands: AppCommands = CommandRegistryBuilder::new(built_in_catalog())
+            .shell_queries([("duplicate", query)])
+            .build()
+            .expect("one id");
+        assert_eq!(super::refusal(&commands, &duplicate), None);
+    }
+
+    /// A row only the app's own registry holds is judged by its flags like a
+    /// built-in one; without it the id is no command.
+    #[test]
+    fn a_row_installed_only_at_construction_is_judged_by_its_flags() {
+        static ROW: CommandMetadata = CommandMetadata {
+            id: "keep_my_colours",
+            flags: CommandFlags {
+                writes_user_config: true,
+                ..CommandFlags::RUNS_HEADLESS
+            },
+            ..CommandMetadata::DEFAULT
+        };
+        let keeps = id("keep_my_colours");
+        assert!(refusal(&keeps).is_some_and(|why| why.starts_with("unknown command")));
+        let catalog = InstalledCatalog::new([&ROW]).expect("one row");
+        let commands: AppCommands = CommandRegistryBuilder::new(catalog)
+            .build()
+            .expect("no route");
+        let why = super::refusal(&commands, &keeps).expect("the person's own");
+        assert!(why.contains("writes the person's own config"), "{why}");
     }
 
     fn allowed() -> Vec<&'static str> {
@@ -902,7 +966,7 @@ mod tests {
                 metadata_for(&id(name)).is_some(),
                 "`{name}` is in the catalog"
             );
-            assert!(is_query(&id(name)), "`{name}` is a query");
+            assert!(built_in().is_query(name), "`{name}` is a query");
         }
     }
 
