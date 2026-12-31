@@ -407,6 +407,14 @@ fn opening_a_read_only_sheet_applies_no_library_update() {
     assert_eq!(version(&app), "0.0.1");
     assert!(!app.document_state.has_dirty_documents());
     assert!(!app.document_state.has_dirty_documents());
+
+    // The same for the sheet when no sheet is in view.
+    let sheet = app.document_state.active_path.take().unwrap();
+    app.scan_library_updates_for_open_schematic(sheet.clone());
+    app.document_state.active_path = Some(sheet);
+    assert_eq!(pin_count(&app), before, "nor behind another tab");
+    assert_eq!(version(&app), "0.0.1");
+    assert!(!app.document_state.has_dirty_documents());
 }
 
 // ---- #950 round 3: off-thread Apply, re-bound rows, parked sheets ----

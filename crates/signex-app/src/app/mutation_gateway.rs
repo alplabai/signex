@@ -7,7 +7,6 @@ use super::projector::RefreshScope;
 use super::state::sheet_change;
 use super::undo_groups::StepDirection;
 use super::*;
-use signex_i18n_ids::ids;
 
 pub(crate) use super::core::mutation_outcome::MutationOutcome;
 
@@ -53,36 +52,26 @@ impl Signex {
             .0
     }
 
-    /// Run a batch on the edit target: whether it changed the document, left
-    /// it as it was, or was rejected (and rolled back), and the refusal text
-    /// of a failed batch, so a caller can print the reason even when the
-    /// gateway's own line was already shown (or throttled).
+    /// [`Self::apply_engine_commands_checked`] with the refusal text of a
+    /// failed batch. It is a click's batch, run by the core as every caller's
+    /// is now; only tests name it this way.
+    #[cfg(test)]
     pub(crate) fn apply_engine_commands_reporting(
         &mut self,
         commands: Vec<signex_engine::Command>,
         clear_overlay_cache: bool,
         update_selection_info: bool,
     ) -> (MutationOutcome, Option<String>) {
-        // A channel tab of a repeated sheet is a compiled view (#1279).
-        if !commands.is_empty()
-            && let Some(reason) = self.refuse_if_channel_view()
-        {
-            return (MutationOutcome::Failed, Some(reason));
+        let shown = super::command::RunShown {
+            clear_overlay: clear_overlay_cache,
+            update_selection_info,
+            ..super::command::RunShown::COMMAND
+        };
+        match super::handlers::dock::row_edit::row_batch_reporting(self, shown, commands) {
+            Ok(true) => (MutationOutcome::Changed, None),
+            Ok(false) => (MutationOutcome::Unchanged, None),
+            Err(reason) => (MutationOutcome::Failed, Some(reason)),
         }
-        if !commands.is_empty()
-            && let Some(reason) = self.refuse_edit_path_if_leased()
-        {
-            return (MutationOutcome::Failed, Some(reason));
-        }
-        let recorded = self.sheet_edit_to_record(&commands);
-        let edit = self.document_state.execute_batch_on_edit_path(commands);
-        let done = self.project_sheet_edit(edit, clear_overlay_cache, update_selection_info);
-        if done.0 == MutationOutcome::Changed
-            && let Some(commands) = recorded
-        {
-            self.note_sheet_edit(commands);
-        }
-        done
     }
 
     /// Project an edit's events on the active canvas; its outcome and refusal.
@@ -129,59 +118,24 @@ impl Signex {
     /// Run one command on the edit target: whether it changed the document,
     /// left it as it was, or was rejected, and the refusal text, for callers
     /// that must show the user why an edit did not happen. `None` means the
-    /// engine accepted the command.
+    /// engine accepted the command. Only tests edit through it now.
+    #[cfg(test)]
     pub(crate) fn apply_engine_command_reporting(
         &mut self,
         command: signex_engine::Command,
         clear_overlay_cache: bool,
         update_selection_info: bool,
     ) -> (MutationOutcome, Option<String>) {
-        self.apply_engine_command_recording(
-            command,
-            true,
-            clear_overlay_cache,
+        let shown = super::command::RunShown {
+            clear_overlay: clear_overlay_cache,
             update_selection_info,
-        )
-    }
-
-    /// [`Self::apply_engine_command_reporting`] for load-time maintenance:
-    /// the edit lands without an undo step, so the first Ctrl+Z after
-    /// opening a sheet does not revert something the user never did.
-    pub(crate) fn apply_engine_command_unrecorded(
-        &mut self,
-        command: signex_engine::Command,
-    ) -> (MutationOutcome, Option<String>) {
-        self.apply_engine_command_recording(command, false, true, true)
-    }
-
-    fn apply_engine_command_recording(
-        &mut self,
-        command: signex_engine::Command,
-        record_history: bool,
-        clear_overlay_cache: bool,
-        update_selection_info: bool,
-    ) -> (MutationOutcome, Option<String>) {
-        if let Some(reason) = self.refuse_if_channel_view() {
-            return (MutationOutcome::Failed, Some(reason));
+            ..super::command::RunShown::ONE_EDIT
+        };
+        match super::handlers::dock::row_edit::row_edit_reporting(self, shown, vec![command]) {
+            Ok(true) => (MutationOutcome::Changed, None),
+            Ok(false) => (MutationOutcome::Unchanged, None),
+            Err(reason) => (MutationOutcome::Failed, Some(reason)),
         }
-        if let Some(reason) = self.refuse_edit_path_if_leased() {
-            return (MutationOutcome::Failed, Some(reason));
-        }
-        let recorded = record_history
-            .then(|| self.sheet_edit_to_record(std::slice::from_ref(&command)))
-            .flatten();
-        let edit = self.document_state.execute_on_edit_path(
-            command,
-            record_history,
-            ids::NOTICE_EDIT_COMMAND_FAILED,
-        );
-        let done = self.project_sheet_edit(edit, clear_overlay_cache, update_selection_info);
-        if done.0 == MutationOutcome::Changed
-            && let Some(commands) = recorded
-        {
-            self.note_sheet_edit(commands);
-        }
-        done
     }
 
     /// Mark the active document as having unsaved edits, without running a
