@@ -50,6 +50,10 @@ impl OpenDocumentKind for SymbolKind {
         matches!(tab, TabKind::SymbolEditor(_))
     }
 
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
     /// None for the Pin table: its symbol's tab offers the history.
     fn history_file<'a>(&self, tab: &'a TabKind, path: &'a Path) -> Option<&'a Path> {
         matches!(tab, TabKind::SymbolEditor(_)).then_some(path)
@@ -127,14 +131,15 @@ impl OpenDocumentKind for SymbolKind {
         UnsavedDocuments::default()
     }
 
+    /// The Pin table closes by itself and leaves its symbol as it is.
     fn close_tab(
         &self,
-        _app: &mut Signex,
-        _idx: usize,
+        app: &mut Signex,
+        idx: usize,
         _park_dirty: bool,
-        _keep_session: bool,
+        keep_session: bool,
     ) -> Option<Task<Message>> {
-        None
+        app.close_document_page_tab(idx, TabKind::is_pin_table, keep_session)
     }
 
     /// The Pin table goes with its symbol's tab.
@@ -302,6 +307,10 @@ impl OpenDocumentKind for FootprintKind {
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         self.shows(tab)
+    }
+
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
+        false
     }
 
     fn history_file<'a>(&self, tab: &'a TabKind, path: &'a Path) -> Option<&'a Path> {
