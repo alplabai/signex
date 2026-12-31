@@ -10,6 +10,9 @@ use iced::Size;
 use super::tests::{send, sketch_edit, sketching};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::project_git::{SwitchRequest, SwitchSurface};
+use crate::app::state::document_kinds::{
+    SettleScope, in_reverse_order, settle_open_documents, settle_open_sketch,
+};
 use crate::app::state::{ProjectId, RefusedGap};
 use crate::app::{
     AppQuitConfirmState, BoardSketchMsg, Message, PcbMsg, ProjectCloseChoice, Signex,
@@ -18,7 +21,7 @@ use crate::layout_probe;
 use crate::library::editor::footprint::SketchTool;
 use crate::library::messages::FootprintEditorMsg;
 use crate::menu_bar::MenuMessage;
-use crate::panels::{BoardSketchAttrMsg, PanelMsg};
+use crate::panels::{BoardSketchAttrMsg, PanelMsg, TitleBlockField};
 use signex_i18n::RenderTranslatable as _;
 use signex_sketch::id::SketchEntityId;
 use signex_types::pcb::Point;
@@ -307,6 +310,78 @@ fn assert_held(held: &Held, request: &str) {
         "{request}: nothing was saved"
     );
     assert!(app.document_view.error_notice.is_some(), "{request}: why");
+}
+
+/// A sheet behind the board, with a Drawn By typed and not entered.
+fn type_on_a_sheet_behind(held: &mut Held) -> PathBuf {
+    let sheet = held.tmp.path().join("typed.snxsch");
+    let engine = signex_engine::Engine::new(Default::default()).expect("engine");
+    let docs = &mut held.app.document_state;
+    let board_tab = docs.active_tab;
+    docs.insert_engine(sheet.clone(), engine);
+    docs.tabs.push(crate::app::TabInfo {
+        title: "typed".into(),
+        path: sheet.clone(),
+        project_id: None,
+        kind: crate::app::TabKind::Schematic,
+    });
+    docs.active_tab = docs.tabs.len() - 1;
+    docs.active_path = Some(sheet.clone());
+    let typing = PanelMsg::TitleBlockTyping(TitleBlockField::DrawnBy, "X".into());
+    send(
+        &mut held.app,
+        Message::Dock(crate::dock::DockMessage::Panel(typing)),
+    );
+    let docs = &mut held.app.document_state;
+    docs.active_tab = board_tab;
+    docs.active_path = None;
+    sheet
+}
+
+fn drawn_by(app: &Signex, sheet: &Path) -> Option<String> {
+    let engine = app.document_state.engines.get(sheet)?;
+    engine.document().title_block.get("drawn_by").cloned()
+}
+
+/// Every open document settles, and a refused sketch does not keep a typed
+/// draft from landing.
+#[test]
+fn settling_all_lands_a_typed_draft_and_holds_on_a_refused_sketch() {
+    let mut held = held_board();
+    let sheet = type_on_a_sheet_behind(&mut held);
+    assert!(!settle_open_documents(&mut held.app, SettleScope::All));
+    assert_eq!(drawn_by(&held.app, &sheet).as_deref(), Some("X"));
+    assert_held(&held, "settling all");
+}
+
+#[test]
+fn settling_a_project_leaves_the_documents_outside_it_alone() {
+    let mut held = held_board();
+    let sheet = type_on_a_sheet_behind(&mut held);
+    let elsewhere = tempfile::tempdir().expect("temp dir");
+    let other = add_project(&mut held.app, elsewhere.path());
+    assert!(settle_open_documents(
+        &mut held.app,
+        SettleScope::Project(other)
+    ));
+    assert_eq!(drawn_by(&held.app, &sheet), None);
+    assert_held_quietly(&held);
+}
+
+#[test]
+fn settling_the_open_sketch_leaves_a_typed_draft_pending() {
+    let mut held = held_board();
+    let sheet = type_on_a_sheet_behind(&mut held);
+    assert!(!settle_open_sketch(&mut held.app, SettleScope::All));
+    assert_eq!(drawn_by(&held.app, &sheet), None);
+    assert_held(&held, "settling the sketch");
+}
+
+#[test]
+fn every_open_document_settles_the_same_with_the_kinds_in_reverse_order() {
+    in_reverse_order(settling_all_lands_a_typed_draft_and_holds_on_a_refused_sketch);
+    in_reverse_order(settling_a_project_leaves_the_documents_outside_it_alone);
+    in_reverse_order(settling_the_open_sketch_leaves_a_typed_draft_pending);
 }
 
 #[test]
