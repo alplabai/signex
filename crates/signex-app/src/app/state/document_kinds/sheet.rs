@@ -6,7 +6,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
 
-use super::file_reader::{FileReader, ReadRefusal, text_of};
+use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::{
@@ -14,7 +14,8 @@ use crate::app::command::{
 };
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
-    begin_sheet_path_save, overwrite_sheet_at, save_sheet_and_project,
+    begin_sheet_path_save, drop_unread_sheet, install_sheet, overwrite_sheet_at,
+    save_sheet_and_project,
 };
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
@@ -209,6 +210,29 @@ impl FileReader for SheetKind {
         let parsed = signex_types::format::SnxSchematic::parse(text_of(bytes)?)
             .map_err(ReadRefusal::malformed)?;
         Ok(RestoreJobDocument::Schematic(Box::new(parsed.sheet)))
+    }
+
+    fn install(
+        &self,
+        app: &mut Signex,
+        document: RestoreJobDocument,
+        at: ReadTarget<'_>,
+    ) -> Result<LandedRead, RestoreJobDocument> {
+        match document {
+            RestoreJobDocument::Schematic(sheet) => Ok(install_sheet(app, *sheet, at)),
+            other => Err(other),
+        }
+    }
+
+    fn drop_unread(
+        &self,
+        app: &mut Signex,
+        tab: usize,
+        path: &Path,
+        card: String,
+    ) -> Task<Message> {
+        drop_unread_sheet(app, tab, path, card);
+        Task::none()
     }
 }
 

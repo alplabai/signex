@@ -2,15 +2,13 @@
 //! "Stage C", slice 6). Settle, save, close, discard, recovery copies,
 //! re-key, undo, `revert`, the extensions a kind claims, which tabs a reload,
 //! the folder probe, the History panel and a restore act on, the parser of a
-//! file read back, the route a restore writes by, and Overwrite of a file
-//! changed on disk ask [`document_kinds`]; for these a new kind is one line
-//! in [`KINDS`] and one [`OpenDocumentKind`]. It still needs its `TabKind`
-//! and `DocumentKey` arms, and an arm at each boundary not moved yet
-//! (status, saved, open and others). Of a reload and a restore these are not
-//! moved: the `RestoreKind` and `RestoreJobDocument` variants
-//! (`restore_job.rs`), and the arm that installs what was read
-//! (`install_reload_outcome`, `history.rs`). Extensions cannot add a kind
-//! yet: [`KINDS`] is fixed.
+//! file read back and its install, the route a restore writes by, and
+//! Overwrite of a file changed on disk ask [`document_kinds`]; for these a
+//! new kind is one line in [`KINDS`] and one [`OpenDocumentKind`]. It still
+//! needs its `TabKind` and `DocumentKey` arms, a `RestoreKind` and a
+//! `RestoreJobDocument` variant when it is read back (`restore_job.rs`), and
+//! an arm at each boundary not moved yet (status, saved, open and others).
+//! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
 //! its own file. The hooks that start IO still take the whole app and answer
@@ -43,7 +41,9 @@ mod settle;
 mod sheet;
 mod steps;
 
-pub(crate) use file_reader::{FileReader, ReadAs, ReadRefusal};
+pub(crate) use file_reader::{
+    FileReader, LandedRead, ReadAs, ReadRefusal, ReadTarget, install_read,
+};
 pub(crate) use settle::{SettleFor, SettleScope, settle_open_documents, settle_open_sketch};
 pub(crate) use steps::{
     AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
