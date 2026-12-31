@@ -13,10 +13,10 @@ use signex_types::pcb::PcbBoard;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy,
-    LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies,
-    SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers,
-    TrackedStates, WaitingSave, not_saved_by_path,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstallLoaded,
+    InstalledCopy, LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile, PathTest,
+    RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory,
+    SteppedMembers, TrackedStates, WaitingSave, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
@@ -25,8 +25,8 @@ use crate::app::core::undo_groups::{BOARDS_TURN, UndoGroupSheets};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::dock::project_navigation::open_board_row;
 use crate::app::handlers::document_files::{
-    apply_board_saved_as, begin_board_save_as, drop_unread_board, install_board, open_pcb_file,
-    overwrite_board_at, save_sheet_and_project,
+    apply_board_saved_as, begin_board_save_as, drop_unread_board, install_board,
+    install_loaded_board, open_pcb_file, overwrite_board_at, save_sheet_and_project,
 };
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
@@ -213,6 +213,10 @@ impl OpenDocumentKind for BoardKind {
     fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
         name.ends_with(".snxpcb")
             .then_some(open_board_row as OpenFile)
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        Some(install_loaded_board)
     }
 
     fn show_parked(&self, app: &mut Signex, path: &Path, title: &str, front: bool) -> bool {

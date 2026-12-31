@@ -10,9 +10,10 @@ use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT};
 use signex_types::format_version::FormatVersion;
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, LibraryDrafts, NewPath, OpenDocumentKind,
-    OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope,
-    SpellingTwins, StepHistory, TrackedStates, WaitingSave, not_saved_by_path,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, InstallLoaded, LibraryDrafts, NewPath,
+    OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
+    not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and_project};
@@ -193,6 +194,10 @@ impl OpenDocumentKind for NotebookKind {
     }
 
     fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+        None
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
         None
     }
 
@@ -464,6 +469,10 @@ impl OpenDocumentKind for DesignReportKind {
     }
 
     fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+        None
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
         None
     }
 

@@ -9,10 +9,10 @@ use signex_types::project::SNXPRJ_VERSION;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
-    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, ReadRefusal, RecoveryCopies,
-    SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates,
-    WaitingSave,
+    AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstallLoaded,
+    InstalledCopy, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, ReadRefusal,
+    RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory,
+    TrackedStates, WaitingSave,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -210,6 +210,10 @@ impl OpenDocumentKind for ProjectKind {
     }
 
     fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+        None
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
         None
     }
 

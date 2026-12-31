@@ -13,10 +13,10 @@ use signex_types::schematic::SchematicSheet;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, HeldState, InstalledCopy,
-    LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies,
-    SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers,
-    TrackedStates, WaitingSave,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, HeldState, InstallLoaded,
+    InstalledCopy, LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile, PathTest,
+    RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory,
+    SteppedMembers, TrackedStates, WaitingSave,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
@@ -26,7 +26,8 @@ use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::dock::project_navigation::open_sheet_row;
 use crate::app::handlers::document_files::{
     apply_sheet_saved_as, begin_schematic_save_checked, begin_sheet_path_save, drop_unread_sheet,
-    install_sheet, open_schematic_file, overwrite_sheet_at, save_sheet_and_project,
+    install_loaded_sheet, install_sheet, open_schematic_file, overwrite_sheet_at,
+    save_sheet_and_project,
 };
 use crate::app::handlers::menu::save_as_dialog;
 use crate::app::path_ops::PathOpId;
@@ -234,6 +235,10 @@ impl OpenDocumentKind for SheetKind {
     /// In any letter case, as a block diagram's.
     fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
         super::claims(self, Path::new(name)).then_some(open_sheet_row as OpenFile)
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        Some(install_loaded_sheet)
     }
 
     /// Only with unsaved edits: a clean one is read from its file.

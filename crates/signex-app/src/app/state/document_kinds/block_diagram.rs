@@ -10,9 +10,9 @@ use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
-    AgentSteps, DocumentStatus, GroupSteps, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile,
-    PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope,
-    SpellingTwins, StepHistory, TrackedStates, WaitingSave,
+    AgentSteps, DocumentStatus, GroupSteps, InstallLoaded, LibraryDrafts, NewPath,
+    OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
 use crate::app::block_diagram::is_block_diagram_path;
 use crate::app::command::Ran;
@@ -208,6 +208,10 @@ impl OpenDocumentKind for BlockDiagramKind {
     /// In any letter case, as a sheet's and unlike the other rows.
     fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
         is_block_diagram_path(Path::new(name)).then_some(open_diagram as OpenFile)
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        None
     }
 
     fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {

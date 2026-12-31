@@ -15,6 +15,7 @@ use crate::app::document_read::{
 };
 use crate::app::picked_file::ports_of;
 use crate::app::root_binding::run_effect;
+use crate::app::state::document_kinds::document_kinds;
 use crate::app::store_failure::failure_text;
 use crate::app::untrusted_file::UntrustedRead;
 use crate::io_ports::worker::run_job;
@@ -87,7 +88,7 @@ impl Signex {
     fn install_loaded_document(
         &mut self,
         path: PathBuf,
-        document: LoadedDocument,
+        document: Box<LoadedDocument>,
     ) -> Task<Message> {
         install_loaded_document(self, path, document)
     }
@@ -329,7 +330,7 @@ fn finish_document_read(
     }
     match result {
         Ok(document) => {
-            let task = app.install_loaded_document(request.path, *document);
+            let task = app.install_loaded_document(request.path, document);
             // A copied file that repeats an id is told and repaired as it
             // opens, not when an agent first asks (#2172).
             app.reconcile_document_ids();
@@ -362,38 +363,19 @@ fn cancel_in_flight_reads(app: &mut Signex) {
 fn install_loaded_document(
     app: &mut Signex,
     path: PathBuf,
-    document: LoadedDocument,
+    document: Box<LoadedDocument>,
 ) -> Task<Message> {
-    match document {
-        LoadedDocument::Schematic { title, sheet, disk } => {
-            if app.focus_alias_if_open(&path, &disk) {
-                return Task::none();
-            }
-            app.open_schematic_tab(path.clone(), title, *sheet);
-            app.record_disk_read(&path, disk);
-            // A recovery copy from an earlier run is reconciled with the
-            // file before any prompt can offer it.
-            return app.autosave_check_recovery(&path);
-        }
-        LoadedDocument::Pcb { title, board, disk } => {
-            if app.focus_alias_if_open(&path, &disk) {
-                return Task::none();
-            }
-            app.open_pcb_tab(path.clone(), title, *board);
-            app.record_disk_read(&path, disk);
-        }
-        LoadedDocument::Symbol { file, repairs } => {
-            app.open_symbol_editor_tab(path.clone(), *file);
-            app.open_repaired_symbol(&path, &repairs);
-            // An earlier run's recovery copy of this symbol (#1185).
-            return app.autosave_check_recovery(&path);
-        }
-        LoadedDocument::Footprint(file) => {
-            app.open_footprint_editor_tab(path.clone(), *file);
-            // An earlier run's recovery copy of this footprint (#1185).
-            return app.autosave_check_recovery(&path);
+    let mut document = document;
+    for install in (document_kinds().into_iter()).filter_map(|kind| kind.installs_loaded()) {
+        match install(app, &path, document) {
+            Ok(task) => return task,
+            Err(other) => document = other,
         }
     }
+    crate::diagnostics::log_warning(format!(
+        "{} was read, but no kind of document opens it",
+        path.display()
+    ));
     Task::none()
 }
 

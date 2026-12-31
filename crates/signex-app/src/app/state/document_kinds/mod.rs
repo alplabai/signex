@@ -35,6 +35,7 @@ use signex_types::schematic::SchematicSheet;
 
 use super::{DocumentState, QuitWaitUnsaved};
 use crate::app::document::UnsavedDocuments;
+use crate::app::document_read::LoadedDocument;
 use crate::app::file_extension::has_extension;
 use crate::app::restore_job::RestoreKind;
 use crate::app::{Message, Signex, TabKind};
@@ -80,6 +81,11 @@ pub(crate) use tracked::{HeldState, TrackedStates, tracked_kinds};
 
 /// Open the document in the file at a path, for who asked.
 pub(crate) type OpenFile = fn(&mut Signex, PathBuf, &Subject) -> anyhow::Result<Task<Message>>;
+
+/// Put a document just read into a tab. `Err` gives back a document of another
+/// kind, untouched.
+pub(crate) type InstallLoaded =
+    fn(&mut Signex, &Path, Box<LoadedDocument>) -> Result<Task<Message>, Box<LoadedDocument>>;
 
 /// Which files a path operation reaches.
 pub(crate) type PathTest<'a> = &'a dyn Fn(&Path) -> bool;
@@ -242,6 +248,11 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// as it is written there; `None` for a row this kind does not open. The
     /// tree opens fewer names than Open takes. At most one kind opens a row.
     fn opens_tree_row(&self, name: &str) -> Option<OpenFile>;
+
+    /// How a document the project tree, a library or a link just read goes
+    /// into its first tab; `None` for a kind that is not read on that route.
+    /// A document is taken by one kind.
+    fn installs_loaded(&self) -> Option<InstallLoaded>;
 
     /// An open that meets the document parked at `path` with unsaved edits:
     /// show it in a tab named `title`, brought to the `front` or added behind

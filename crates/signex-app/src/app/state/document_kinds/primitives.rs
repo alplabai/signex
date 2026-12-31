@@ -11,18 +11,19 @@ use signex_types::format_version::FormatVersion;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, HeldState, InstalledCopy,
-    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs,
-    SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
-    not_stepped_by_command,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, HeldState, InstallLoaded,
+    InstalledCopy, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies,
+    SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates,
+    WaitingSave, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::dock::project_navigation::open_primitive_row;
 use crate::app::handlers::document_files::{
-    drop_unread_primitive, install_footprint, install_symbol, open_primitive_file,
-    overwrite_primitive_at, refuse_tab_save, spawn_save_as_for_primitive,
+    drop_unread_primitive, install_footprint, install_loaded_footprint, install_loaded_symbol,
+    install_symbol, open_primitive_file, overwrite_primitive_at, refuse_tab_save,
+    spawn_save_as_for_primitive,
 };
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::{DocumentState, QuitWaitUnsaved};
@@ -213,6 +214,10 @@ impl OpenDocumentKind for SymbolKind {
     fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
         name.ends_with(".snxsym")
             .then_some(open_primitive_row as OpenFile)
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        Some(install_loaded_symbol)
     }
 
     fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
@@ -655,6 +660,10 @@ impl OpenDocumentKind for FootprintKind {
     fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
         name.ends_with(".snxfpt")
             .then_some(open_primitive_row as OpenFile)
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        Some(install_loaded_footprint)
     }
 
     fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {

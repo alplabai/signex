@@ -9,9 +9,9 @@ use signex_types::format_version::FormatVersion;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, LibraryDrafts, NewPath, OpenDocumentKind,
-    OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope,
-    SpellingTwins, StepHistory, TrackedStates, WaitingSave,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, InstallLoaded, LibraryDrafts, NewPath,
+    OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::path_ops::PathOpId;
@@ -173,6 +173,10 @@ impl OpenDocumentKind for OutputJobKind {
     }
 
     fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+        None
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
         None
     }
 
