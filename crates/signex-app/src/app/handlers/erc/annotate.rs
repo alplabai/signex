@@ -5,6 +5,7 @@ use signex_i18n::RenderTranslatable;
 
 use super::super::super::*;
 use super::annotate_job::PassKind;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 
 /// Annotate a sheet that exists only on disk, in memory, WITHOUT writing it.
 /// Returns the engine (path set) when the pass changed it, so the caller can
@@ -465,11 +466,7 @@ fn handle_annotate_numbering_picked(
     if app.ui_state.annotate_runs.is_running() {
         return;
     }
-    let Some(project_id) = app
-        .document_state
-        .active_document_project()
-        .map(|project| project.id)
-    else {
+    let Some(project_id) = project_of_sheet_in_view(app).map(|project| project.id) else {
         return;
     };
     let command = signex_engine::ProjectSectionCommand::SetAnnotateNumbering { scheme };
