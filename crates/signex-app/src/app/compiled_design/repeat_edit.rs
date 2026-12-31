@@ -122,7 +122,8 @@ fn plain_designator_for(app: &Signex, sheet: &Path, id: Uuid) -> String {
     // Free by the Name edit's own rule (any case, every open sheet of
     // the project), or the edit would refuse it.
     signex_engine::free_sheet_symbol_name(&stem, |name| {
-        app.name_used_by_another_open_sheet(id, name).is_some()
+        app.name_used_by_another_open_sheet(sheet, id, name)
+            .is_some()
     })
 }
 

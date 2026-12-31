@@ -204,19 +204,16 @@ impl DocumentState {
         )
     }
 
-    /// [`engines_in_active_document_project`](Self::engines_in_active_document_project)
-    /// with each engine's sheet path, so a reference can be resolved against
-    /// the folder of the sheet that carries it.
-    pub(crate) fn engine_entries_in_active_document_project(
+    /// Every open engine of the project that owns `sheet`, that sheet
+    /// included, or only its own for a loose sheet. Each comes with its
+    /// path, so a reference can be resolved against the folder of the sheet
+    /// that carries it.
+    pub(crate) fn engine_entries_in_project_of(
         &self,
+        sheet: &std::path::Path,
     ) -> Vec<(&PathBuf, &signex_engine::Engine)> {
-        let Some(project) = self.active_document_project() else {
-            return self
-                .active_path
-                .as_ref()
-                .and_then(|path| self.engines.get_key_value(path))
-                .into_iter()
-                .collect();
+        let Some(project) = self.document_project(sheet) else {
+            return self.engines.get_key_value(sheet).into_iter().collect();
         };
         scope::engine_entries_in_project(
             &self.projects,
