@@ -79,7 +79,25 @@ pub(super) fn set_sheet_text(
     }
     let mut answer = app.placed_answer(item).map_err(|refusal| refusal.reason)?;
     answer["text"] = stored_font_json(app, target);
+    say_font_not_drawn(app, target, &mut answer);
     Ok(CommandOutcome::Answered(answer))
+}
+
+/// The canvas draws no sheet symbol file name, and a harness-typed sheet
+/// entry draws its type, not its name: their font shows only in SVG and
+/// PDF export, so the answer says so (#4436).
+fn say_font_not_drawn(app: &Signex, target: TextTarget, answer: &mut Value) {
+    let drawn = match target {
+        TextTarget::SheetFileName(_) => false,
+        TextTarget::SheetEntry(pin) => (app.document_state.edit_engine())
+            .is_none_or(|engine| engine.document().harness.entry_type(pin).is_none()),
+        _ => true,
+    };
+    if !drawn && answer["text"].is_object() {
+        answer["text"]["font_drawn"] = json!(false);
+        answer["text"]["font_why"] =
+            json!("the canvas does not draw this text; its font shows in SVG and PDF export only");
+    }
 }
 
 /// Set the size of the sheet text `target`, `None` back to the default: one

@@ -747,6 +747,9 @@ properties-degrees-short = { $degrees }°
 properties-sheet-open = Open Sheet
 # Why Open Sheet is disabled, in Properties, the context menu and the log.
 properties-sheet-open-missing = The sheet file is missing, so there is nothing to open.
+# Under the Font rows of a text the canvas does not draw: a sheet symbol's
+# file name, a harness-typed sheet entry's name (#4436).
+properties-font-export-only = This font shows in SVG and PDF export only; the canvas does not draw this text.
 properties-sheet-browse = Browse…
 # Title of the file dialog that picks the file a sheet symbol points at.
 properties-sheet-browse-title = Choose the sheet file

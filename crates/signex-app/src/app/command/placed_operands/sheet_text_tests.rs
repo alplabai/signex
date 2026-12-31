@@ -12,6 +12,27 @@ use crate::keymap::AppCommandId;
 
 const CHILD: Uuid = Uuid::from_u128(0x4400_0011);
 const PIN: Uuid = Uuid::from_u128(0x4400_0012);
+const NOT_DRAWN_WHY: &str =
+    "the canvas does not draw this text; its font shows in SVG and PDF export only";
+
+/// #4436: a harness-typed sheet entry draws its type, not its name, so
+/// its font is said to show in export only; a plain entry's is drawn.
+#[test]
+fn a_harness_typed_entry_says_its_font_is_not_drawn() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _task) = Signex::new();
+    let mut typed = sheet();
+    typed.harness.entry_types.insert(PIN, "SPI_BUS".into());
+    add_sheet_with(&mut app, &dir.path().join("main.snxsch"), typed);
+    let answer = answered(run(&mut app, PIN, "text", &["font=Iosevka"]));
+    assert_eq!(answer["text"]["font_drawn"], json!(false));
+    assert_eq!(answer["text"]["font_why"], json!(NOT_DRAWN_WHY));
+
+    let (mut app, _task) = Signex::new();
+    add_sheet_with(&mut app, &dir.path().join("plain.snxsch"), sheet());
+    let answer = answered(run(&mut app, PIN, "text", &["font=Iosevka"]));
+    assert_eq!(answer["text"].get("font_drawn"), None);
+}
 
 fn sheet() -> SchematicSheet {
     SchematicSheet {
@@ -90,16 +111,19 @@ fn each_sheet_text_takes_its_font_in_one_undo_step() {
             field,
             &["font=Iosevka", "font_size=2.0", "bold=true"],
         ));
-        assert_eq!(
-            answer["text"],
-            json!({
-                "field": field,
-                "font": "Iosevka",
-                "font_size": 2.0,
-                "bold": true,
-                "italic": false,
-            })
-        );
+        let mut expected = json!({
+            "field": field,
+            "font": "Iosevka",
+            "font_size": 2.0,
+            "bold": true,
+            "italic": false,
+        });
+        // #4436: the canvas draws no file name, so its answer says so.
+        if field == "file_name" {
+            expected["font_drawn"] = json!(false);
+            expected["font_why"] = json!(NOT_DRAWN_WHY);
+        }
+        assert_eq!(answer["text"], expected);
         let set = fonts(&app)[at].clone();
         assert_eq!(set.size, Some(2.0));
         assert!(set.style.bold);
