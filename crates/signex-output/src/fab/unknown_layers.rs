@@ -6,7 +6,9 @@
 //! #4211): a track, arc or copper zone, a blind or micro via (its span is
 //! read from known names only), a non-plated hole's pad (its copper is its
 //! list), and a surface pad with no known copper name (it falls back to its
-//! footprint's side). A through via or plated through pad writes every
+//! footprint's side). A footprint whose own layer is such a name is placed
+//! on the top, which may be the wrong side for its copper, so it refuses
+//! too (#4385). A through via or plated through pad writes every
 //! copper layer whatever its list holds, and a surface pad with a known
 //! copper name its known layers: those, and drawings and strings, are named
 //! in a note as left out (at most a mask or paste opening is lost). An item
@@ -30,6 +32,8 @@ pub enum UnknownLayerKind {
     Drawing,
     String,
     FootprintDrawing,
+    /// A footprint's own layer: it decides the side the part is placed on.
+    Footprint,
 }
 
 impl UnknownLayerKind {
@@ -44,6 +48,7 @@ impl UnknownLayerKind {
             Self::Drawing => "drawing",
             Self::String => "string",
             Self::FootprintDrawing => "footprint-drawing",
+            Self::Footprint => "footprint",
         }
     }
 }
@@ -63,8 +68,8 @@ pub struct UnknownLayerItem {
 
 /// Every item of `board` on a layer name this build does not know, in
 /// board order by kind: tracks, arcs, vias, pads (placed, then free),
-/// copper zones, board drawings, strings, footprint drawings. A via or pad
-/// is listed once, by its first such name.
+/// copper zones, board drawings, strings, footprint drawings, footprints.
+/// A via or pad is listed once, by its first such name.
 pub fn unknown_layer_items(board: &PcbBoard) -> Vec<UnknownLayerItem> {
     let mut out = Vec::new();
     let mut add = |kind, id: String, layer: &str, refuses: bool| {
@@ -141,6 +146,12 @@ pub fn unknown_layer_items(board: &PcbBoard) -> Vec<UnknownLayerItem> {
             }
         }
     }
+    for footprint in &board.footprints {
+        if let Some(layer) = unknown(std::iter::once(&footprint.layer)) {
+            let id = footprint.uuid.to_string();
+            add(UnknownLayerKind::Footprint, id, layer, true);
+        }
+    }
     out
 }
 
@@ -181,16 +192,11 @@ pub(super) fn check(
     Err(super::FabError::UnknownLayers(refused))
 }
 
-/// The notes of `items`, each left out of a set that writes images
-/// (Gerber, IPC-2581, ODB++). A set [`check`] refused is never written, so
-/// an item that refuses is noted only where the set writes no copper.
-pub(super) fn notes(
-    items: &[UnknownLayerItem],
-    options: &super::FabOptions,
-) -> Vec<super::FabNote> {
-    if !(options.gerber || options.ipc2581 || options.odb.is_some()) {
-        return Vec::new();
-    }
+/// The notes of `items`, for every set that is written (#4385): a set of
+/// drill or placement files only names them too. A set [`check`] refused is
+/// never written, so an item that refuses is noted only where the set
+/// writes no copper.
+pub(super) fn notes(items: &[UnknownLayerItem]) -> Vec<super::FabNote> {
     (items.iter())
         .map(|item| super::FabNote::UnknownLayer { item: item.clone() })
         .collect()

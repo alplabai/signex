@@ -173,6 +173,8 @@ mod pcb_pad_mask_tests;
 #[cfg(test)]
 mod pcb_pad_shape_tests;
 #[cfg(test)]
+mod pcb_pad_size_tests;
+#[cfg(test)]
 mod pcb_pad_thermal_tests;
 #[cfg(test)]
 mod pcb_rooms_tests;
@@ -899,6 +901,7 @@ impl SnxPcb {
         let mut pad_rows: Vec<PcbPadRow> = Vec::new();
         for fp in &self.board.footprints {
             for pad in &fp.pads {
+                pad_shape_cells::refuse_negative_pad_size(pad, "pads", pad_rows.len())?;
                 let row = pad_to_row(pad, &fp.uuid.to_string())
                     .map_err(|e| non_finite_error("pads", pad_rows.len(), e))?;
                 pad_rows.push(row);

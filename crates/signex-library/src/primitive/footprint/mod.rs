@@ -43,6 +43,8 @@ mod pad;
 mod pad_columns;
 mod pad_shape_check;
 #[cfg(test)]
+mod pad_size_tests;
+#[cfg(test)]
 mod pad_thermal_tests;
 mod pitch;
 #[cfg(test)]
