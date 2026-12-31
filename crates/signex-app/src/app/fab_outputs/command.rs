@@ -138,6 +138,7 @@ fn outputs_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
     let files = CommandFiles {
+        confine: app.agent_write_root(&board),
         run: FabCommandRun {
             waiting,
             board,
