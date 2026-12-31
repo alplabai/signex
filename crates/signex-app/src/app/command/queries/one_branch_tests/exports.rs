@@ -45,10 +45,12 @@ const fn export(id: &'static str, document: &'static str, file: &'static str) ->
 }
 
 /// The exports that take all they write in the step they start in.
-const AT_ONCE: [Export; 3] = [
+const AT_ONCE: [Export; 5] = [
     export("export_schematic_pdf", OPEN, "sheets.pdf"),
     export("export_sheet_png", OPEN, "pages"),
     export("fabrication_outputs", BOARD, "fab"),
+    export("export_board_pdf", BOARD, "board.pdf"),
+    export("export_assembly_svg", BOARD, "assembly"),
 ];
 
 /// The exports that write once their work landed.

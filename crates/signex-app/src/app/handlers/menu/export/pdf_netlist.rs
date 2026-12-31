@@ -145,6 +145,19 @@ pub(super) fn write_pdf(
     }
 }
 
+/// Whether `ctx` has other pages than were `listed`, the project read again
+/// since.
+fn has_other_pages(
+    app: &Signex,
+    listed: &crate::app::state::ListedPages,
+    ctx: &signex_output::ExportContext,
+) -> bool {
+    let pages = (ctx.sheets.iter())
+        .map(|sheet| (sheet.path.clone(), sheet.placement.clone()))
+        .collect();
+    listed.is_replaced_by(&pages, &app.document_state)
+}
+
 /// The pages and options `request` prints, from its document as it is now,
 /// or why there is nothing to print.
 pub(super) fn pdf_job(
@@ -172,16 +185,11 @@ pub(super) fn pdf_job(
     if issues.channel_naming_unreadable {
         return Err(signex_i18n::ids::DIALOG_SCHEMATIC_DESIGN_UNREADABLE.into());
     }
-    if let Some(listed) = listed {
-        let pages = (ctx.sheets.iter())
-            .map(|sheet| (sheet.path.clone(), sheet.placement.clone()))
-            .collect();
-        if listed.is_replaced_by(&pages, &app.document_state) {
-            return Err(
-                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_PDF_PAGES_CHANGED)
-                    .arg("path", source.display().to_string()),
-            );
-        }
+    if listed.is_some_and(|listed| has_other_pages(app, &listed, &ctx)) {
+        return Err(
+            signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_PDF_PAGES_CHANGED)
+                .arg("path", source.display().to_string()),
+        );
     }
     app.finish_pdf_options(&mut options, &source, &ctx, &issues);
     // Human-consumed deliverable: a partial PDF beats a refusal — the

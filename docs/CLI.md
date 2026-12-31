@@ -2068,9 +2068,10 @@ Known limits:
 
 The commands that write files made from the project follow the same rule:
 `export_schematic_pdf`, `export_sheet_png`, `fabrication_outputs`,
-`export_board_glb`, `export_notebook_pdf`, `export_notebook_timeline`,
-`notebook_timing_svg` with `path`, `generate_design_notebook` and
-`run_output_job`.
+`export_board_pdf`, `export_assembly_svg`, `export_board_glb`,
+`export_notebook_pdf`, `export_notebook_timeline`, `notebook_timing_svg` with
+`path`, `generate_design_notebook` and `run_output_job`. So does
+`board_assembly_drawing`, which writes no file.
 
 - They wait for a branch switch or a reload, at most 30 seconds in all. One
   that is refused begins with "Nothing was written" and names the document.
@@ -2080,8 +2081,15 @@ The commands that write files made from the project follow the same rule:
   this way, so its files are never of two branches.
 - A document that is only opened, edited, saved or closed meanwhile does not
   start them again.
-- Exports that read one open board alone, such as `export_board_step`, do not
-  wait: they write the board as it is in memory.
+- `run_output_job` that waited or starts again reads its job file again. It is
+  refused when the file is gone or no longer has the profile named.
+- The board drawings (`export_board_pdf`, `export_assembly_svg`,
+  `board_assembly_drawing`, `fabrication_outputs` with an assembly document)
+  mark parts not fitted as the sheets say. When a part of the board is on no
+  open sheet, the closed sheets are read at that moment, and the command is
+  refused when one cannot be read.
+- `export_board_report` and `export_board_step` read the open board and nothing
+  else, so they do not wait: they write the board as it is in memory.
 
 ## Checks on demand
 
