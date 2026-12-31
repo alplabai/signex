@@ -51,8 +51,11 @@ fn undo(app: &mut Signex) {
 fn several_commands_are_one_undo_step() {
     let mut app = app_with(&[(FILE, 100)]);
 
-    let run = (app.document_state)
-        .run_edit_commands(vec![place(10.0), place(20.0), place(30.0)], REFUSED);
+    let run = (app.document_state).run_edit_commands(
+        &path(FILE),
+        vec![place(10.0), place(20.0), place(30.0)],
+        REFUSED,
+    );
 
     assert_eq!(run.outcome, MutationOutcome::Changed);
     assert_eq!(run.refusal, None);
@@ -80,7 +83,11 @@ fn a_refused_command_takes_the_whole_list_back() {
         width_mm: -1.0,
     };
 
-    let run = (app.document_state).run_edit_commands(vec![place(10.0), bad, place(20.0)], REFUSED);
+    let run = (app.document_state).run_edit_commands(
+        &path(FILE),
+        vec![place(10.0), bad, place(20.0)],
+        REFUSED,
+    );
 
     assert_eq!(run.outcome, MutationOutcome::Failed);
     let why = EngineError::InvalidWireWidth(-1.0).to_string();
@@ -100,8 +107,8 @@ fn a_run_inside_a_transaction_answers_its_notices_and_the_landing_says_them() {
     let sheets = [path(FILE)];
     app.document_state.begin_sheets(&sheets).expect("it begins");
 
-    let first = (app.document_state).run_edit_commands(vec![kept_move(part)], REFUSED);
-    let second = (app.document_state).run_edit_commands(vec![place(10.0)], REFUSED);
+    let first = (app.document_state).run_edit_commands(&path(FILE), vec![kept_move(part)], REFUSED);
+    let second = (app.document_state).run_edit_commands(&path(FILE), vec![place(10.0)], REFUSED);
 
     assert!(!first.notices.is_empty());
     let said = |event: &CoreEvent| matches!(event, CoreEvent::Notice(_));
@@ -124,7 +131,7 @@ fn a_run_on_its_own_says_the_notices_it_answers() {
     let mut app = app_with(&[]);
     fixture::add_sheet_with(&mut app, &path(FILE), doc);
 
-    let run = (app.document_state).run_edit_commands(vec![kept_move(part)], REFUSED);
+    let run = (app.document_state).run_edit_commands(&path(FILE), vec![kept_move(part)], REFUSED);
 
     assert!(!run.notices.is_empty());
     assert_eq!(engine_notices_of(&run.events), run.notices);
@@ -148,7 +155,11 @@ fn a_locked_part_is_skipped_in_a_batch_and_refused_alone() {
     };
     let at = engine(&app).document().symbols[0].position;
 
-    let run = (app.document_state).run_edit_commands(vec![moved.clone(), place(10.0)], REFUSED);
+    let run = (app.document_state).run_edit_commands(
+        &path(FILE),
+        vec![moved.clone(), place(10.0)],
+        REFUSED,
+    );
 
     assert_eq!(run.outcome, MutationOutcome::Changed);
     let [CoreEvent::Notice(skipped), CoreEvent::DocumentChanged(_)] = &run.events[..] else {
@@ -159,7 +170,8 @@ fn a_locked_part_is_skipped_in_a_batch_and_refused_alone() {
     assert_eq!(no_connects(&app), 1);
 
     let steps = engine(&app).undo_position();
-    let batch = (app.document_state).run_edit_commands(vec![moved.clone()], OneCommand::Batch);
+    let batch =
+        (app.document_state).run_edit_commands(&path(FILE), vec![moved.clone()], OneCommand::Batch);
     assert_eq!(batch.outcome, MutationOutcome::Unchanged);
     assert_eq!(batch.refusal, None);
     assert!(
@@ -169,10 +181,27 @@ fn a_locked_part_is_skipped_in_a_batch_and_refused_alone() {
     );
     assert_eq!(engine(&app).undo_position(), steps);
 
-    let alone = (app.document_state).run_edit_commands(vec![moved], REFUSED);
+    let alone = (app.document_state).run_edit_commands(&path(FILE), vec![moved], REFUSED);
     assert_eq!(alone.outcome, MutationOutcome::Failed);
     let refusal = alone.refusal.expect("a reason");
     assert!(refusal.contains("R1 is locked"), "{refusal}");
+}
+
+/// The sheet is the caller's to name: the one in view takes no part.
+#[test]
+fn commands_land_on_the_sheet_named_and_not_on_the_one_in_view() {
+    let mut app = app_with(&[(FILE, 100), ("in-view.snxsch", 101)]);
+    let in_view = path("in-view.snxsch");
+    let revision = app.document_state.engines[&in_view].revision();
+
+    let run = (app.document_state).run_edit_commands(&path(FILE), vec![place(10.0)], REFUSED);
+
+    assert_eq!(run.outcome, MutationOutcome::Changed);
+    assert_eq!(no_connects(&app), 1);
+    assert!(is_dirty(&app) && engine(&app).can_undo());
+    let docs = &app.document_state;
+    assert_eq!(docs.engines[&in_view].revision(), revision);
+    assert!(!docs.is_document_dirty(&in_view));
 }
 
 /// Maintenance at load: one command lands with no undo step. A list and a
@@ -182,18 +211,19 @@ fn an_unrecorded_run_leaves_no_undo_step_and_is_one_command() {
     let one = OneCommand::Unrecorded(ids::NOTICE_EDIT_COMMAND_FAILED);
     let mut app = app_with(&[(FILE, 100)]);
 
-    let list = (app.document_state).run_edit_commands(vec![place(10.0), place(20.0)], one);
+    let list =
+        (app.document_state).run_edit_commands(&path(FILE), vec![place(10.0), place(20.0)], one);
     assert_eq!(list.outcome, MutationOutcome::Failed);
     assert_eq!(no_connects(&app), 0);
 
-    let run = (app.document_state).run_edit_commands(vec![place(10.0)], one);
+    let run = (app.document_state).run_edit_commands(&path(FILE), vec![place(10.0)], one);
     assert_eq!(run.outcome, MutationOutcome::Changed);
     assert_eq!(no_connects(&app), 1);
     assert!(is_dirty(&app) && !engine(&app).can_undo());
 
-    let edit = (app.document_state).run_edit_commands(vec![place(20.0)], REFUSED);
+    let edit = (app.document_state).run_edit_commands(&path(FILE), vec![place(20.0)], REFUSED);
     assert_eq!(edit.outcome, MutationOutcome::Changed);
-    let late = (app.document_state).run_edit_commands(vec![place(30.0)], one);
+    let late = (app.document_state).run_edit_commands(&path(FILE), vec![place(30.0)], one);
     assert_eq!(late.outcome, MutationOutcome::Failed);
     assert_eq!(no_connects(&app), 2);
 }
@@ -201,7 +231,9 @@ fn an_unrecorded_run_leaves_no_undo_step_and_is_one_command() {
 #[test]
 fn an_empty_list_changes_nothing_and_a_read_only_sheet_takes_none() {
     let mut app = app_with(&[(FILE, 100)]);
-    let run = app.document_state.run_edit_commands(Vec::new(), REFUSED);
+    let run = app
+        .document_state
+        .run_edit_commands(&path(FILE), Vec::new(), REFUSED);
     assert_eq!(run.outcome, MutationOutcome::Unchanged);
     assert!(run.events.is_empty() && !engine(&app).can_undo());
 
@@ -210,7 +242,9 @@ fn an_empty_list_changes_nothing_and_a_read_only_sheet_takes_none() {
     let held = Engine::new(sheet).expect("engine");
     app.document_state.engines.insert(path(FILE), held);
     for commands in [vec![place(10.0)], vec![place(10.0), place(20.0)]] {
-        let run = app.document_state.run_edit_commands(commands, REFUSED);
+        let run = app
+            .document_state
+            .run_edit_commands(&path(FILE), commands, REFUSED);
         assert_eq!(run.outcome, MutationOutcome::Failed);
         assert!(run.refusal.expect("a reason").contains("read-only"));
         assert_eq!(no_connects(&app), 0);
