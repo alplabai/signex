@@ -2,6 +2,7 @@
 //! slice 7), for the agent reply and the keymap-profile warning.
 
 use super::InstalledCatalog;
+use crate::is_extension_id;
 
 /// How many close ids an unknown id is answered with, at most.
 const MAX_CLOSE_IDS: usize = 3;
@@ -19,24 +20,7 @@ impl InstalledCatalog {
     /// `unknown`, nearest first, ties by id.
     #[must_use]
     pub fn closest_ids(&self, unknown: &str) -> Vec<&'static str> {
-        let len = unknown.chars().take(MAX_UNKNOWN_CHARS + 1).count();
-        if len > MAX_UNKNOWN_CHARS {
-            return Vec::new();
-        }
-        let limit = max_distance(len);
-        let mut close: Vec<(usize, &'static str)> = self
-            .rows()
-            .map(|row| row.id)
-            .filter(|id| id.chars().count().abs_diff(len) <= limit)
-            .map(|id| (edit_distance(unknown, id), id))
-            .filter(|(distance, _)| *distance <= limit)
-            .collect();
-        close.sort_unstable();
-        close
-            .into_iter()
-            .take(MAX_CLOSE_IDS)
-            .map(|(_, id)| id)
-            .collect()
+        closest(self.rows().map(|row| row.id), unknown)
     }
 
     /// The "did you mean" tail for an id that is not installed (ADR-0006
@@ -45,16 +29,49 @@ impl InstalledCatalog {
     /// the log line it ends.
     #[must_use]
     pub fn did_you_mean(&self, unknown: &str) -> String {
-        let close: Vec<String> = self
-            .closest_ids(unknown)
-            .iter()
-            .map(|id| format!("`{id}`"))
-            .collect();
-        match close.as_slice() {
-            [] => String::new(),
-            [one] => format!("; did you mean {one}?"),
-            [rest @ .., last] => format!("; did you mean {} or {last}?", rest.join(", ")),
-        }
+        tail(&self.closest_ids(unknown))
+    }
+
+    /// [`Self::did_you_mean`] for a client of the agent socket, which is not
+    /// told that an extension is installed (`docs/DECISIONS.md`, 2026-12-31):
+    /// only built-in ids are offered.
+    #[must_use]
+    pub fn did_you_mean_built_in(&self, unknown: &str) -> String {
+        let built_in = self.rows().map(|row| row.id);
+        tail(&closest(
+            built_in.filter(|id| !is_extension_id(id)),
+            unknown,
+        ))
+    }
+}
+
+/// Up to [`MAX_CLOSE_IDS`] of `ids` close to `unknown`, nearest first.
+fn closest(ids: impl Iterator<Item = &'static str>, unknown: &str) -> Vec<&'static str> {
+    let len = unknown.chars().take(MAX_UNKNOWN_CHARS + 1).count();
+    if len > MAX_UNKNOWN_CHARS {
+        return Vec::new();
+    }
+    let limit = max_distance(len);
+    let mut close: Vec<(usize, &'static str)> = ids
+        .filter(|id| id.chars().count().abs_diff(len) <= limit)
+        .map(|id| (edit_distance(unknown, id), id))
+        .filter(|(distance, _)| *distance <= limit)
+        .collect();
+    close.sort_unstable();
+    close
+        .into_iter()
+        .take(MAX_CLOSE_IDS)
+        .map(|(_, id)| id)
+        .collect()
+}
+
+/// The "did you mean" tail that offers `close`.
+fn tail(close: &[&str]) -> String {
+    let close: Vec<String> = close.iter().map(|id| format!("`{id}`")).collect();
+    match close.as_slice() {
+        [] => String::new(),
+        [one] => format!("; did you mean {one}?"),
+        [rest @ .., last] => format!("; did you mean {} or {last}?", rest.join(", ")),
     }
 }
 
@@ -115,6 +132,12 @@ mod tests {
         assert_eq!(
             catalog.did_you_mean(typo),
             "; did you mean `ext.sample.say_hello`?"
+        );
+        // A client of the agent socket is not told of it.
+        assert_eq!(catalog.did_you_mean_built_in(typo), "");
+        assert_eq!(
+            catalog.did_you_mean_built_in("redo_"),
+            "; did you mean `redo`?"
         );
     }
 

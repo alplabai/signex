@@ -127,7 +127,7 @@ pub(super) fn refusal(commands: &AppCommands, command: &AppCommandId) -> Option<
     let Some(meta) = commands.row(id) else {
         return Some(format!(
             "unknown command `{id}`{}",
-            commands.catalog().did_you_mean(id)
+            commands.catalog().did_you_mean_built_in(id)
         ));
     };
     if PERSON_ONLY.contains(&id) {

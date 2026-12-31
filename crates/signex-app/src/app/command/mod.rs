@@ -289,6 +289,8 @@ pub use edit_reads::{EditReads, ReadsLoaded};
 pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};
 pub(crate) use opened::answers_with_the_new_document;
+#[cfg(test)]
+pub(crate) use operand_handlers::with_built_in_routes;
 pub(crate) use operand_handlers::{
     AppCommands, built_in_commands, refused, runs_headless_without_operands,
 };

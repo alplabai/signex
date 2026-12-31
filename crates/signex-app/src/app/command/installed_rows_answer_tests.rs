@@ -3,6 +3,8 @@
 //! construction"). The agent refusal and the keymap warning check their
 //! suggestion beside their own tests.
 
+use std::sync::Arc;
+
 use serde_json::json;
 use signex_i18n_ids::command_ids;
 
@@ -15,6 +17,7 @@ use crate::app::core::call_context::CallContext;
 use crate::app::core::operand_value::OperandValues;
 use crate::app::state::DocumentState;
 use crate::app::state::command_registry::CommandRegistryBuilder;
+use crate::app::state::commands::{CommandCall, CommandPlan, CoreHandler, PlanRefusal};
 use crate::app::state::queries::{CoreQuery, QueryAnswer};
 use crate::command::catalog::{
     CommandFlags, CommandMetadata, InstalledCatalog, Operand, OperandKind, all_metadata,
@@ -128,6 +131,45 @@ fn a_headless_run_asks_for_the_operand_the_installed_row_requires() {
         Some("name")
     );
     assert_eq!(missing_headless_operand(built_in_rows(), &outside()), None);
+}
+
+/// Where the one shared `catalog` lives.
+fn address(catalog: &Arc<InstalledCatalog>) -> String {
+    format!("{:p}", Arc::as_ptr(catalog))
+}
+
+fn names_its_catalog(_: &DocumentState, call: &CallContext<()>, _: &OperandValues) -> QueryAnswer {
+    Ok(json!(address(&call.catalog)).into())
+}
+
+fn refuses_by_its_catalog(
+    _: &DocumentState,
+    call: &CommandCall,
+    _: &OperandValues,
+) -> Result<CommandPlan, PlanRefusal> {
+    Err(address(&call.catalog).into())
+}
+
+/// A call shares the catalog of the app's registry and is given no copy: the
+/// call of a query, and the one the router makes for a command.
+#[test]
+fn a_call_carries_the_registry_s_own_catalog() {
+    let mut app = app_with_the_row(&[(ROW.id, CoreQuery::new(names_its_catalog))]);
+    let args = app
+        .parse_operands(&outside(), &["name=Ada"])
+        .expect("operands parse");
+    let shared = address(app.commands.catalog());
+    let (asked, _task) = app.run_query(&outside(), &args).expect("a query");
+    assert_eq!(asked, CommandOutcome::Answered(json!(shared)));
+
+    let catalog = InstalledCatalog::new([&ROW]).expect("one row");
+    app.commands = CommandRegistryBuilder::new(catalog)
+        .core([(ROW.id, refuses_by_its_catalog as CoreHandler)])
+        .build()
+        .expect("one id");
+    let shared = address(app.commands.catalog());
+    let (ran, _task) = app.run_operands(&outside(), &args);
+    assert_eq!(ran, CommandOutcome::disabled(shared));
 }
 
 #[test]

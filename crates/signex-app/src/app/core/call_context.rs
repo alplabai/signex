@@ -34,6 +34,14 @@ pub(crate) struct CallContext<Target = PathBuf> {
     pub(crate) catalog: Arc<InstalledCatalog>,
 }
 
+impl<Target> CallContext<Target> {
+    /// Does a client of the agent socket ask? Its answer names no installed
+    /// extension's command. A window and a headless run are not such clients.
+    pub(crate) const fn is_from_a_client(&self) -> bool {
+        self.project_documents_only
+    }
+}
+
 /// The id source the shell hands over with a call. A handler holds the call
 /// by reference, so it draws through `&CallIds`.
 pub(crate) struct CallIds(RefCell<Box<dyn IdSource>>);
