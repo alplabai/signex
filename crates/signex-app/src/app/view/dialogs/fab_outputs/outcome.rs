@@ -136,7 +136,9 @@ fn written_body<'a>(written: &FabWritten, i18n: &I18n) -> Element<'a, Message> {
     let Some(passed) = passed else {
         return lead;
     };
-    column![lead, text(passed).size(body)].spacing(SP.xs).into()
+    column![lead, text(passed).size(body).boxed()]
+        .spacing(SP.xs)
+        .boxed()
 }
 
 fn written_lead_row<'a>(written: &FabWritten, i18n: &I18n, body: f32) -> Element<'a, Message> {
