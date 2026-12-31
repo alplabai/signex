@@ -388,6 +388,23 @@ mod tests {
         assert!(sheet.body_of(&sheet.symbols[0]).is_some());
     }
 
+    /// The recovery folder holds no project file: the bodies come from the
+    /// one beside the sheet the copy is of.
+    #[test]
+    fn a_recovery_copy_of_a_sheet_takes_its_bodies_from_the_project_file() {
+        use crate::autosave::{RestoredDocument, recovery, sidecar};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let recovery_dir = dir.path().join("recovery");
+        let (path, text) = project_with_a_refs_only_sheet(dir.path());
+        sidecar::write(&recovery_dir, &path, text.as_bytes()).expect("a copy");
+        let read = recovery::load_document(&recovery_dir, &path).expect("reads");
+        let RestoredDocument::Schematic(sheet) = read else {
+            panic!("{read:?}");
+        };
+        assert!(!sheet.is_read_only());
+        assert!(sheet.body_of(&sheet.symbols[0]).is_some());
+    }
+
     /// Rename Project and Save Project As give the project file a new name
     /// while closed sheets still name the old one: the project file beside
     /// it holding every body the sheet names gives them.
