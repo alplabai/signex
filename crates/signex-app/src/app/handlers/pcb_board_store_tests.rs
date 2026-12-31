@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use super::document_files::save_async_tests::empty_board;
 use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::state::scope::CaseFold;
 
 fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
@@ -228,6 +229,52 @@ fn a_rename_onto_an_open_board_moves_nothing() {
         app.document_state.is_document_dirty(&second),
         "the dirty mark stays with its board"
     );
+}
+
+/// #4372: where the project's volume ignores case, "Board.snxpcb" is the
+/// open "board.snxpcb", so a rename of another board landing there moves
+/// nothing.
+#[test]
+fn a_rename_landing_on_a_case_variant_of_an_open_board_moves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    app.document_state.projects[0].case_fold = CaseFold::from_probe(true);
+    let second = dir.path().join("second.snxpcb");
+    app.open_pcb_tab(second.clone(), "second".into(), empty_board());
+    let uuid_at = |app: &Signex, path: &Path| app.document_state.boards[path].board().uuid;
+    let (first_uuid, second_uuid) = (uuid_at(&app, &path), uuid_at(&app, &second));
+    let upper = dir.path().join("Board.snxpcb");
+
+    assert!(
+        !app.document_state.pcb_path_clash(&path, &upper),
+        "a board meets nothing on its own spelling"
+    );
+    assert!(app.document_state.pcb_path_clash(&second, &upper));
+    app.rekey_document(&second, &upper);
+
+    assert_eq!(uuid_at(&app, &path), first_uuid);
+    assert_eq!(uuid_at(&app, &second), second_uuid);
+    assert!(!app.document_state.boards.contains_key(&upper));
+}
+
+/// #4372: where the project keeps case, "Board.snxpcb" is another file than
+/// the open "board.snxpcb", so a rename onto it moves the board.
+#[test]
+fn a_rename_onto_a_case_variant_moves_the_board_where_case_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = app_with_board(dir.path());
+    app.document_state.projects[0].case_fold = CaseFold::from_probe(false);
+    let second = dir.path().join("second.snxpcb");
+    app.open_pcb_tab(second.clone(), "second".into(), empty_board());
+    let moved = app.document_state.boards[&second].board().uuid;
+    let upper = dir.path().join("Board.snxpcb");
+
+    assert!(!app.document_state.pcb_path_clash(&second, &upper));
+    app.rekey_document(&second, &upper);
+
+    let boards = &app.document_state.boards;
+    assert_eq!(boards[&upper].board().uuid, moved);
+    assert!(!boards.contains_key(&second));
 }
 
 /// #2971: a parked board is never moved onto a path another board holds,
