@@ -311,7 +311,8 @@ fn a_board_report_and_pdf_written_when_connections_went_off_report_their_file() 
 /// it away: nothing is written yet, so nothing is reported as written.
 #[test]
 fn a_board_pdf_is_not_written_when_the_session_ended_before_its_write() {
-    let ends: [(fn(&mut Signex), &str); 2] = [
+    type EndSession = fn(&mut Signex);
+    let ends: [(EndSession, &str); 2] = [
         (
             |app| app.ui_state.agent_connections_enabled = false,
             "agent connections are off",
