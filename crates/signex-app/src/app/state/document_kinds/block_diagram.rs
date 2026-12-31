@@ -10,19 +10,30 @@ use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
-    AgentSteps, DocumentStatus, OpenDocumentKind, RecoveryCopies, SaveStatus, SettleFor,
-    StepHistory,
+    AgentSteps, DocumentStatus, OpenDocumentKind, RecoveryCopies, SaveLanded, SaveStatus,
+    SettleFor, StepHistory, WaitingSave,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
     drop_unread_block_diagram, log_overwriting, refuse_tab_save,
 };
+use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
 pub(super) struct BlockDiagramKind;
+
+fn begin_waiting_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    queued_before: Option<PathOpId>,
+) -> anyhow::Result<Task<Message>> {
+    app.begin_block_diagram_save_asked(path, asked_by, queued_before)
+        .map_err(|refusal| refusal.into_save_error())
+}
 
 impl OpenDocumentKind for BlockDiagramKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
@@ -126,8 +137,7 @@ impl OpenDocumentKind for BlockDiagramKind {
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        app.begin_block_diagram_save_asked(path, asked_by, None)
-            .map_err(|refusal| refusal.into_save_error())
+        begin_waiting_save(app, path, asked_by, None)
     }
 
     fn begin_tab_save(
@@ -144,6 +154,14 @@ impl OpenDocumentKind for BlockDiagramKind {
             _ => path,
         };
         self.begin_path_save(app, diagram, asked_by)
+    }
+
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {

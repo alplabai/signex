@@ -10,12 +10,13 @@ use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT};
 use signex_types::format_version::FormatVersion;
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, OpenDocumentKind, RecoveryCopies, SaveStatus,
-    SettleFor, StepHistory, not_saved_by_path,
+    AgentSteps, DocumentStatus, FileReader, OpenDocumentKind, RecoveryCopies, SaveLanded,
+    SaveStatus, SettleFor, StepHistory, WaitingSave, not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
-use crate::app::handlers::document_files::save_sheet_and_project;
+use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and_project};
 use crate::app::notebook_generate::ReportTabMsg;
+use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -23,6 +24,16 @@ use crate::app::{Message, Signex, TabKind};
 pub(super) struct NotebookKind;
 
 pub(super) struct DesignReportKind;
+
+/// Both pages': which of the two is held at `path` is asked now.
+fn begin_waiting_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    _queued_before: Option<PathOpId>,
+) -> anyhow::Result<Task<Message>> {
+    begin_page_save_asked(app, path, asked_by)
+}
 
 impl OpenDocumentKind for NotebookKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
@@ -142,6 +153,14 @@ impl OpenDocumentKind for NotebookKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         save_sheet_and_project(app, path, None, asked_by)
+    }
+
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -329,6 +348,14 @@ impl OpenDocumentKind for DesignReportKind {
         };
         let save = ReportTabMsg::SavePressed { project_id };
         Ok(Task::done(save.into()))
+    }
+
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
     }
 
     /// None: a report's own save raises no such card.

@@ -13,7 +13,7 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, InstalledCopy, OpenDocumentKind, RecoveryCopies,
-    SettleFor, StepHistory,
+    SaveLanded, SettleFor, StepHistory, WaitingSave,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
@@ -23,6 +23,7 @@ use crate::app::handlers::document_files::{
     begin_sheet_path_save, drop_unread_sheet, install_sheet, overwrite_sheet_at,
     save_sheet_and_project,
 };
+use crate::app::path_ops::PathOpId;
 use crate::app::project_git::drop_parked_sheet;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::sheet_repairs::take_and_log;
@@ -143,6 +144,14 @@ impl OpenDocumentKind for SheetKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         save_sheet_and_project(app, path, None, asked_by)
+    }
+
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        Some(DocumentState::sheet_save_landed)
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -343,6 +352,10 @@ impl AgentSteps for SheetKind {
         true
     }
 
+    fn noun(&self) -> &'static str {
+        "sheet"
+    }
+
     fn take_back(
         &self,
         app: &mut Signex,
@@ -410,6 +423,22 @@ impl RecoveryCopies for SheetKind {
             }
             other => Err(other),
         }
+    }
+}
+
+/// Also the save of a name no kind claims.
+pub(super) fn begin_waiting_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    queued_before: Option<PathOpId>,
+) -> anyhow::Result<Task<Message>> {
+    let target = path.to_path_buf();
+    match queued_before {
+        // Closed, and saved by the write it waited for: nothing to write.
+        Some(_) if !app.document_state.engines.contains_key(path) => Ok(Task::none()),
+        Some(before) => app.begin_schematic_save_queued(target, asked_by, before),
+        None => app.begin_schematic_save_asked(target, asked_by),
     }
 }
 

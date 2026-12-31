@@ -10,13 +10,14 @@ use signex_types::project::SNXPRJ_VERSION;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, InstalledCopy, OpenDocumentKind,
-    ReadRefusal, RecoveryCopies, SettleFor, StepHistory,
+    ReadRefusal, RecoveryCopies, SaveLanded, SettleFor, StepHistory, WaitingSave,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
     overwrite_project_at, refuse_tab_save, save_sheet_and_project,
 };
+use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
 use crate::app::rules_tab::TEXT_UNAPPLIED;
 use crate::app::state::DocumentState;
@@ -24,6 +25,15 @@ use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
 pub(super) struct ProjectKind;
+
+fn begin_waiting_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    _queued_before: Option<PathOpId>,
+) -> anyhow::Result<Task<Message>> {
+    app.begin_project_save_at(path, asked_by)
+}
 
 impl OpenDocumentKind for ProjectKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
@@ -153,6 +163,14 @@ impl OpenDocumentKind for ProjectKind {
         };
         refuse_tab_save(app, path)?;
         app.begin_project_save_asked(*id, asked_by)
+    }
+
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {

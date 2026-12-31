@@ -13,7 +13,7 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, InstalledCopy, OpenDocumentKind, RecoveryCopies,
-    SettleFor, StepHistory, not_saved_by_path,
+    SaveLanded, SettleFor, StepHistory, WaitingSave, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
@@ -22,6 +22,7 @@ use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
     drop_unread_board, install_board, overwrite_board_at, save_sheet_and_project,
 };
+use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::sheet_repairs::take_and_log_board;
 use crate::app::state::DocumentState;
@@ -149,6 +150,14 @@ impl OpenDocumentKind for BoardKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         save_sheet_and_project(app, path, Some(path.to_path_buf()), asked_by)
+    }
+
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        Some(DocumentState::board_save_landed)
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -331,6 +340,10 @@ impl AgentSteps for BoardKind {
         false
     }
 
+    fn noun(&self) -> &'static str {
+        "board"
+    }
+
     fn take_back(
         &self,
         app: &mut Signex,
@@ -397,6 +410,23 @@ impl RecoveryCopies for BoardKind {
             other => Err(other),
         }
     }
+}
+
+fn begin_waiting_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    queued_before: Option<PathOpId>,
+) -> anyhow::Result<Task<Message>> {
+    let target = path.to_path_buf();
+    let begun = match queued_before {
+        // Closed, and saved by the write it waited for.
+        Some(_) if !app.document_state.holds_pcb(path) => None,
+        Some(before) => app.begin_pcb_save_queued(target, asked_by, before)?,
+        None => app.begin_pcb_save_asked(target, asked_by)?,
+    };
+    // Nothing to write any more: the board is saved.
+    Ok(begun.unwrap_or_else(Task::none))
 }
 
 /// The board in `bytes`, a file's or a recovery copy's.

@@ -64,7 +64,8 @@ pub(crate) use overwrite::{
 mod overwrite_tests;
 mod page_save;
 pub(crate) use page_save::{
-    PageExpect, PageFile, PageLanded, PageRefused, PageRoute, begin_command_writes, begin_page_save,
+    PageExpect, PageFile, PageLanded, PageRefused, PageRoute, begin_command_writes,
+    begin_page_save, begin_page_save_asked,
 };
 #[cfg(test)]
 mod page_save_tests;

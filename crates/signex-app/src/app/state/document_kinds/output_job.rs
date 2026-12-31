@@ -9,15 +9,25 @@ use signex_types::format_version::FormatVersion;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, OpenDocumentKind, RecoveryCopies, SaveStatus,
-    SettleFor, StepHistory,
+    AgentSteps, DocumentStatus, FileReader, OpenDocumentKind, RecoveryCopies, SaveLanded,
+    SaveStatus, SettleFor, StepHistory, WaitingSave,
 };
 use crate::app::document::UnsavedDocuments;
+use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
 pub(super) struct OutputJobKind;
+
+fn begin_waiting_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    queued_before: Option<PathOpId>,
+) -> anyhow::Result<Task<Message>> {
+    app.begin_output_job_save(path, asked_by, queued_before)
+}
 
 impl OpenDocumentKind for OutputJobKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
@@ -124,6 +134,14 @@ impl OpenDocumentKind for OutputJobKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         app.begin_output_job_save(path, asked_by, None)
+    }
+
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {

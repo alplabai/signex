@@ -16,6 +16,7 @@ use signex_commands::admission::Subject;
 use super::save_port::{SaveRoute, SheetSave};
 use crate::app::images::reencode::Reencode;
 use crate::app::path_ops::PathOpId;
+use crate::app::state::document_kinds::save_landed_of;
 use crate::app::state::{DiskCheck, SaveEnd};
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::DocumentSaveDone;
@@ -185,6 +186,9 @@ impl Signex {
         wait_for_document_saves_then(self, next)
     }
 
+    /// A write of `path` landed. When the document moved on from `revision`
+    /// the bytes are stale: it stays dirty and no "Save" commit is queued.
+    /// Routed by path, so a board whose tab closed mid-write still commits.
     pub(crate) fn mark_saved(
         &mut self,
         path: &std::path::Path,
@@ -192,18 +196,6 @@ impl Signex {
         saved: crate::app::state::CommitBytes,
     ) {
         mark_saved(self, path, revision, saved)
-    }
-
-    /// A PCB write landed. Like `mark_saved`, a changed board revision means
-    /// the bytes are stale: stay dirty and queue no "Save" commit. Routed by
-    /// path, so a tab closed mid-write (no tab left) still commits.
-    fn mark_pcb_saved(
-        &mut self,
-        path: &std::path::Path,
-        revision: u64,
-        saved: crate::app::state::CommitBytes,
-    ) {
-        mark_pcb_saved(self, path, revision, saved)
     }
 
     /// The bytes for `path` landed and match the document: clear its dirty
@@ -553,7 +545,6 @@ fn handle_document_saved(
         app.record_real_path_of(&path);
     }
     match save_as_from {
-        None if is_pcb_path(&path) => app.mark_pcb_saved(&path, revision, saved),
         None => app.mark_saved(&path, revision, saved),
         Some(from) if is_pcb_path(&path) => {
             super::board_save_as::apply_board_saved_as(app, &from, &path, revision, &saved);
@@ -681,19 +672,7 @@ fn mark_saved(
     saved: crate::app::state::CommitBytes,
 ) {
     crate::diagnostics::log_info(format!("[save] Wrote {}", path.display()));
-    if app.document_state.sheet_save_landed(path, revision) {
-        app.finish_clean_save(path, saved);
-    }
-}
-
-fn mark_pcb_saved(
-    app: &mut Signex,
-    path: &std::path::Path,
-    revision: u64,
-    saved: crate::app::state::CommitBytes,
-) {
-    crate::diagnostics::log_info(format!("[save] Wrote {}", path.display()));
-    if app.document_state.board_save_landed(path, revision) {
+    if save_landed_of(path)(&mut app.document_state, path, revision) {
         app.finish_clean_save(path, saved);
     }
 }

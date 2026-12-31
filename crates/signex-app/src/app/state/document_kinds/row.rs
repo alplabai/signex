@@ -10,8 +10,8 @@ use signex_types::format_version::FormatVersion;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, InstalledCopy, OpenDocumentKind,
-    ReadRefusal, RecoveryCopies, SettleFor, StepHistory, not_saved_automatically,
-    not_saved_by_path, not_stepped_by_command,
+    ReadRefusal, RecoveryCopies, SaveLanded, SettleFor, StepHistory, WaitingSave,
+    not_saved_automatically, not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -130,6 +130,14 @@ impl OpenDocumentKind for RowKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         save_sheet_and_project(app, path, None, asked_by)
+    }
+
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        None
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
     }
 
     /// None: no file is a row.

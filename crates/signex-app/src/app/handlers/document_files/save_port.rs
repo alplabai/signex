@@ -16,10 +16,9 @@ use signex_commands::admission::Subject;
 use signex_io::{Failure, StoreKey};
 
 use super::file_store_save::{FileStoreEnd, file_write_ended};
-use super::page_save::{PageSaveEnd, begin_page_save_asked, is_page_path, page_save_ended};
-use super::project_store_save::{ProjectSaveEnd, is_project_path, project_save_ended};
+use super::page_save::{PageSaveEnd, page_save_ended};
+use super::project_store_save::{ProjectSaveEnd, project_save_ended};
 use super::restore_store::{RestoreEnd, store_restore_ended};
-use super::save_async::is_pcb_path;
 use super::store_create::creations_after_bind;
 use super::store_write::{SaveExpect, StoreWrite, StoreWriteEnd};
 use crate::app::core::ports::admission::{Admitted, EffectTarget};
@@ -27,6 +26,7 @@ use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, SAVE
 use crate::app::images::reencode::{Reencode, ReencodedWrite};
 use crate::app::path_ops::PathOpId;
 use crate::app::root_binding::run_effect;
+use crate::app::state::document_kinds::waiting_save_of;
 use crate::app::state::{AdmittedSave, SavePlan};
 pub(crate) use crate::app::state::{SavePlace, UnboundSave};
 use crate::app::{FileMsg, Message, Signex};
@@ -454,36 +454,7 @@ pub(crate) fn begin_again(
     asked_by: Subject,
     queued_before: Option<PathOpId>,
 ) -> Result<Task<Message>> {
-    if is_project_path(&path) {
-        return app.begin_project_save_at(&path, asked_by);
-    }
-    if is_pcb_path(&path) {
-        let begun = match queued_before {
-            // Closed, and saved by the write it waited for.
-            Some(_) if !app.document_state.holds_pcb(&path) => Ok(None),
-            Some(before) => app.begin_pcb_save_queued(path, asked_by, before),
-            None => app.begin_pcb_save_asked(path, asked_by),
-        };
-        // Nothing to write any more: the board is saved.
-        return begun.map(|task| task.unwrap_or_else(Task::none));
-    }
-    if is_page_path(&path) {
-        return begin_page_save_asked(app, &path, asked_by);
-    }
-    if crate::app::block_diagram::is_block_diagram_path(&path) {
-        return app
-            .begin_block_diagram_save_asked(&path, asked_by, queued_before)
-            .map_err(|refusal| refusal.into_save_error());
-    }
-    if crate::app::output_job::is_output_job_path(&path) {
-        return app.begin_output_job_save(&path, asked_by, queued_before);
-    }
-    match queued_before {
-        // Closed, and saved by the write it waited for: nothing to write.
-        Some(_) if !app.document_state.engines.contains_key(&path) => Ok(Task::none()),
-        Some(before) => app.begin_schematic_save_queued(path, asked_by, before),
-        None => app.begin_schematic_save_asked(path, asked_by),
-    }
+    waiting_save_of(&path)(app, &path, asked_by, queued_before)
 }
 
 /// The save queued behind a lost or overdue write is refused: said in

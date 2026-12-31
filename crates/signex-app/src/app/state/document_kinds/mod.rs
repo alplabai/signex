@@ -1,16 +1,17 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
-//! "Stage C", slice 6). Status, settle, save, close, discard, recovery
-//! copies, re-key, undo, `revert`, the extensions and the format token a kind
-//! claims, which tabs a reload, the folder probe, the bind of a loose folder,
-//! the History panel and a restore act on, the parser of a file read back and
-//! its install, the parser of a recovery copy and its install, the route a
-//! restore writes by, Overwrite of a file changed on disk, the disk poll and a
-//! branch switch ask [`document_kinds`]; for these a new kind is one line in
-//! [`KINDS`] and one [`OpenDocumentKind`]. It still needs its `TabKind` and
-//! `DocumentKey` arms, a `RestoreKind` and a `RestoreJobDocument` variant when
-//! it is read back (`restore_job.rs`), a `RestoredDocument` variant when it
-//! has recovery copies, and an arm at each boundary not moved yet (saved, open
-//! and others).
+//! "Stage C", slice 6). Status, settle, save, a save that waited, a write that
+//! landed, close, discard, recovery copies, re-key, undo, `revert`, the
+//! extensions and the format token a kind claims, which tabs a reload, the
+//! folder probe, the bind of a loose folder, the History panel and a restore
+//! act on, the parser of a file read back and its install, the parser of a
+//! recovery copy and its install, the route a restore writes by, Overwrite of
+//! a file changed on disk, the disk poll and a branch switch ask
+//! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
+//! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
+//! a `RestoreKind` and a `RestoreJobDocument` variant when it is read back
+//! (`restore_job.rs`), a `RestoredDocument` variant when it has recovery
+//! copies, and an arm at each boundary not moved yet (Save As, open and
+//! others).
 //! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
@@ -43,6 +44,7 @@ mod primitives;
 mod project;
 mod project_pages;
 mod row;
+mod saves;
 mod settle;
 mod sheet;
 mod status;
@@ -51,6 +53,7 @@ mod steps;
 pub(crate) use file_reader::{
     FileReader, LandedRead, ReadAs, ReadRefusal, ReadTarget, install_read,
 };
+pub(crate) use saves::{SaveLanded, WaitingSave, save_landed_of, waiting_save_of};
 pub(crate) use settle::{SettleFor, SettleScope, settle_open_documents, settle_open_sketch};
 pub(crate) use status::{DocumentStatus, SaveStatus, document_status};
 pub(crate) use steps::{
@@ -172,6 +175,14 @@ pub(crate) trait OpenDocumentKind: Sync {
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>>;
+
+    /// How a save of this kind's file goes on after it waited; `None` for a
+    /// kind whose saves never wait in that queue.
+    fn waiting_save(&self) -> Option<WaitingSave>;
+
+    /// What a finished write leaves behind, for a kind saved the way a sheet
+    /// is; `None` for one whose own slice takes the answer of its write.
+    fn save_landed(&self) -> Option<SaveLanded>;
 
     /// Overwrite on the File Changed on Disk card: save the document over
     /// the file at `path`, and say why when the save cannot begin. `None`

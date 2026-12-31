@@ -12,7 +12,7 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, InstalledCopy, OpenDocumentKind, RecoveryCopies,
-    SettleFor, StepHistory, not_stepped_by_command,
+    SaveLanded, SettleFor, StepHistory, WaitingSave, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
@@ -132,6 +132,14 @@ impl OpenDocumentKind for SymbolKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         begin_draft_tab_save(app, path, tab.as_symbol_editor(), asked_by)
+    }
+
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        None
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -455,6 +463,14 @@ impl OpenDocumentKind for FootprintKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         begin_draft_tab_save(app, path, tab.as_footprint_editor(), asked_by)
+    }
+
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        None
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
