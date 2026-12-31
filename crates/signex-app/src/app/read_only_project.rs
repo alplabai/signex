@@ -8,7 +8,11 @@ use signex_i18n::{I18n, Localized, Translatable, ids, t};
 use signex_types::format_version::FormatVersionError;
 
 use super::state::{ErrorNotice, NoticeAction, ProjectId};
-use super::{AppQuitConfirmState, Message, ProjectCloseChoice, ProjectCloseConfirmState, Signex};
+use super::{
+    AppQuitConfirmState, Message, ProjectCloseChoice, ProjectCloseConfirmState, Signex,
+    agreed_discards,
+};
+use crate::extension::close_check::CloseTarget;
 use crate::library::modal_chrome::UnsavedActions;
 
 /// A save of a read-only project, refused before anything was written. Its
@@ -380,57 +384,45 @@ impl Signex {
     }
 
     /// Close Project's discard of the read-only projects' settings: only
-    /// their `.snxprj` drafts go. The project closes when nothing else of it
-    /// is unsaved; otherwise the gate prompts again for the rest.
+    /// their `.snxprj` drafts go, when the project closes
+    /// (`agreed_discards`). It closes now when nothing else of it is
+    /// unsaved; otherwise the gate prompts again for the rest.
     pub(crate) fn discard_read_only_then_close(
         &mut self,
         state: ProjectCloseConfirmState,
     ) -> iced::Task<Message> {
         let dropped = self.read_only_dirty_paths(&state.dirty_paths);
-        let names = quoted(&self.read_only_dirty_projects(&state.dirty_paths));
-        let mut tasks: Vec<iced::Task<Message>> = dropped
-            .iter()
-            .map(|path| self.discard_document_draft(path))
-            .collect();
-        crate::diagnostics::log_info(format!(
-            "Close Project '{}': the unsaved settings of {names} were discarded",
-            state.project_name
-        ));
+        agreed_discards::agree(self, CloseTarget::Project(state.project_id), &dropped);
         let nothing_else = state.dirty_rows.is_empty()
             && state.dirty_paths.iter().all(|path| dropped.contains(path));
         if nothing_else {
-            tasks.push(self.autosave_sweep());
-            tasks.push(self.execute_close_project(
-                state.project_id,
-                &state.sheet_refs,
-                &state.kept_paths,
-            ));
-        } else {
-            tasks.push(
-                self.handle_close_refs_resolved(state.project_id, Ok(Box::new(state.sheet_refs))),
-            );
+            let sweep = self.autosave_sweep();
+            let close =
+                self.execute_close_project(state.project_id, &state.sheet_refs, &state.kept_paths);
+            return iced::Task::batch([sweep, close]);
         }
-        iced::Task::batch(tasks)
+        let names = quoted(&self.read_only_dirty_projects(&state.dirty_paths));
+        crate::diagnostics::log_info(format!(
+            "Close Project '{}': the unsaved settings of {names} are discarded when it closes",
+            state.project_name
+        ));
+        self.handle_close_refs_resolved(state.project_id, Ok(Box::new(state.sheet_refs)))
     }
 
     /// Exit's discard of the read-only projects' settings: only their
-    /// `.snxprj` drafts go, then the quit gate exits, or prompts again for
-    /// what is still unsaved.
+    /// `.snxprj` drafts go, with the exit (`agreed_discards`). The quit gate
+    /// exits now, or prompts again for what is still unsaved.
     pub(crate) fn discard_read_only_then_quit(
         &mut self,
         state: &AppQuitConfirmState,
     ) -> iced::Task<Message> {
         let dropped = self.read_only_dirty_paths(&state.dirty_paths);
+        agreed_discards::agree(self, CloseTarget::App, &dropped);
         let names = quoted(&self.read_only_dirty_projects(&state.dirty_paths));
-        let mut tasks: Vec<iced::Task<Message>> = dropped
-            .iter()
-            .map(|path| self.discard_document_draft(path))
-            .collect();
         crate::diagnostics::log_info(format!(
-            "Exit: the unsaved settings of {names} were discarded"
+            "Exit: the unsaved settings of {names} are discarded when Signex exits"
         ));
-        tasks.push(self.handle_app_quit_requested());
-        iced::Task::batch(tasks)
+        self.handle_app_quit_requested()
     }
 }
 
