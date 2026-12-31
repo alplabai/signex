@@ -344,10 +344,11 @@ fn a_setting_changed_behind_the_second_exit_prompt_is_asked_about() {
 }
 
 /// Both answers given: Signex exits without asking about the project twice,
-/// and its file is as it was.
+/// and both files are as they were.
 #[test]
 fn the_discard_then_discard_all_of_the_rest_exits_and_writes_nothing() {
     let mut fx = edited_project_and_sheet();
+    crate::test_adapter::saves_to_disk(&mut fx.app);
     let on_disk = std::fs::read(fx.path("P")).expect("the file");
     fx.exit_and_discard();
 
@@ -355,6 +356,7 @@ fn the_discard_then_discard_all_of_the_rest_exits_and_writes_nothing() {
 
     assert!(fx.driver.has_exited());
     assert_eq!(std::fs::read(fx.path("P")).expect("the file"), on_disk);
+    assert!(!fx.sheet_file_is_edited("P"), "the sheet is not written");
 }
 
 #[test]
