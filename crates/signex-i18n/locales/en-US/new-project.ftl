@@ -222,6 +222,12 @@ dialog-new-project-setup-unreadable = The project's setup defaults are not reada
 dialog-new-project-name-placeholder = Project name
 dialog-new-project-location-placeholder = Folder the project goes in
 
+# A Messages line (#4268): New Project saved the queued changes of the rule
+# profile the project copies, one of them failed, and the project was made
+# without it. Key words first, as a long line is cut. $project is the new
+# project's name, $profile the profile it copied, $why the write's reason.
+dialog-new-project-rules-lack-change = New project rules lack a change, check them: '{ $project }' copied '{ $profile }' without a change that was not saved: { $why }
+
 # File ▸ Save Project As… (#2908), a copy of an open project in a new
 # folder: the dialog title.
 dialog-save-project-as-title = Save Project As

@@ -11,6 +11,23 @@ use signex_types::project::{ProjectRules, RuleProfileRef};
 
 use super::{USER_DEFAULT_PROFILE_NAME, resolve_profile};
 
+/// The profile a new project tries to copy: the picked one, else `User
+/// Default` when the machine has a profile library. It may name the shipped
+/// profile.
+fn profile_to_try(has_library: bool, selected: Option<&str>) -> Option<&str> {
+    let wanted = selected.map(str::trim).filter(|n| !n.is_empty());
+    wanted.or(has_library.then_some(USER_DEFAULT_PROFILE_NAME))
+}
+
+/// The library profile (or the machine's rules, `User Default`) a new project
+/// copies its rules from, when it copies one: a failed write of it leaves the
+/// project without that change (#4268). `None` for the shipped profile.
+pub fn profile_copied_for_new_project(has_library: bool, selected: Option<&str>) -> Option<String> {
+    profile_to_try(has_library, selected)
+        .filter(|name| !name.eq_ignore_ascii_case(BUILTIN_PROFILE_NAME))
+        .map(str::to_string)
+}
+
 /// The rules for a new project, plus a sentence for each fallback taken.
 ///
 /// `selected` is the profile the user picked as the default. With none picked,
@@ -25,10 +42,7 @@ pub fn rules_for_new_project(
     let mut notes = Vec::new();
     let wanted = selected.map(str::trim).filter(|n| !n.is_empty());
     let mut found = None;
-    for name in wanted
-        .into_iter()
-        .chain((wanted.is_none() && dir.is_some()).then_some(USER_DEFAULT_PROFILE_NAME))
-    {
+    for name in profile_to_try(dir.is_some(), selected) {
         if name.eq_ignore_ascii_case(BUILTIN_PROFILE_NAME) {
             break;
         }

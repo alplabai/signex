@@ -426,6 +426,17 @@ pub(crate) struct RuleSeed {
     pub dimension: Option<signex_types::pcb_dimension_style::DimensionDefaults>,
 }
 
+impl RuleSeed {
+    /// The profile the new project copies its rules from, when it copies a
+    /// library profile or the machine's rules (#4268).
+    pub(crate) fn copied_profile(&self) -> Option<String> {
+        crate::rule_profiles::profile_copied_for_new_project(
+            self.dir.is_some(),
+            self.selected.as_deref(),
+        )
+    }
+}
+
 /// Run the profile writes still queued when New Project was chosen, before
 /// the library is read, so an edit made a moment ago is in the profile the
 /// new project copies. A failure does not stop the project; each is logged

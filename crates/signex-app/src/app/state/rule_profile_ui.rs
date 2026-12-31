@@ -544,6 +544,13 @@ pub struct FailedWrite {
 pub struct FailedWrites(pub Vec<FailedWrite>);
 
 impl FailedWrites {
+    /// The first failure of the profile `name` (a library profile or the
+    /// machine's rules, `User Default`), matched as its write-queue key is.
+    pub fn of_profile(&self, name: &str) -> Option<&FailedWrite> {
+        let key = name.to_lowercase();
+        self.0.iter().find(|failed| failed.key == key)
+    }
+
     /// Whether the reason of a failure contains `text`.
     #[cfg(test)]
     pub fn contains(&self, text: &str) -> bool {

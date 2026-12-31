@@ -1,0 +1,194 @@
+//! New Project copies a rule profile after running the profile writes still
+//! queued; when a write of that profile fails, Messages says the new
+//! project's rules lack the change (#4268). A failure of another profile, or
+//! a machine-rules failure a later landed write replaced, says nothing.
+
+use signex_erc::{RuleKind, Severity};
+
+use crate::app::state::rule_profile_ui::QueuedWrite;
+use crate::app::{FileMsg, Message, Signex};
+use crate::persist::run_task::outputs;
+use crate::rule_profiles::RuleEdit;
+use crate::test_scope::TestScope;
+
+const LACK: &str = "New project rules lack a change, check them";
+
+fn app() -> Signex {
+    let (mut app, _) = Signex::new();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
+    app
+}
+
+/// The profile "Company" in the test's own library, picked as the default
+/// new projects copy.
+fn company_is_the_default(app: &mut Signex) {
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
+    std::fs::create_dir_all(&lib).unwrap();
+    crate::rule_profiles::save_named_profile(&lib, "Company", "1.0", Default::default(), false)
+        .unwrap();
+    app.set_default_rule_profile(Some("Company".into()));
+}
+
+/// Queue an edit of the profile `name`; returns its place in the order.
+fn queue_edit(app: &mut Signex, name: &str) -> u64 {
+    let write = QueuedWrite::ProfileEdit {
+        name: name.into(),
+        edit: RuleEdit::PinCell(1, 1, Severity::Off),
+    };
+    let _ = app.submit_profile_write(name, write);
+    let pending = app.pending_profile_writes();
+    pending.last().expect("setup: queued").seq
+}
+
+/// A machine-rules change; returns its write's place in the order.
+fn change_machine_rules(app: &mut Signex, severity: Severity) -> u64 {
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, severity);
+    let pending = app.pending_profile_writes();
+    pending.last().expect("setup: queued").seq
+}
+
+/// Start New Project for `name` in `dir`, run its worker and apply its
+/// report; returns the report's writes as `(seq, landed)`.
+fn create_project(app: &mut Signex, dir: &std::path::Path, name: &str) -> Vec<(u64, bool)> {
+    let create = app
+        .start_new_project(dir.join(format!("{name}.snxprj")), Default::default())
+        .expect("started");
+    let written = outputs(create)
+        .into_iter()
+        .find(|message| matches!(message, Message::File(FileMsg::NewProjectWritten { .. })))
+        .expect("the New Project worker reported");
+    let ran = match &written {
+        Message::File(FileMsg::NewProjectWritten {
+            result,
+            profile_writes,
+            ..
+        }) => {
+            assert!(result.is_ok(), "the project is still created: {result:?}");
+            let ended = profile_writes.as_ref().map(|ended| ended.0.as_slice());
+            (ended.unwrap_or_default().iter())
+                .map(|w| (w.seq, w.failed.is_none()))
+                .collect()
+        }
+        _ => unreachable!(),
+    };
+    let _ = app.update(written);
+    ran
+}
+
+fn shown(message: &str) -> String {
+    message.replace(['\u{2068}', '\u{2069}'], "")
+}
+
+/// The Messages lines saying a new project's rules lack a change, as shown.
+fn lack_lines(scope: &TestScope) -> Vec<String> {
+    (scope.lines().into_iter())
+        .map(|line| shown(&line.message))
+        .filter(|message| message.starts_with(LACK))
+        .collect()
+}
+
+#[test]
+fn a_failed_write_of_the_copied_profile_says_the_project_lacks_the_change() {
+    let scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    company_is_the_default(&mut app);
+    let seq = queue_edit(&mut app, "Company");
+    app.profile_write_gate.fail_write(seq, "disk full");
+
+    let ran = create_project(&mut app, tmp.path(), "Board");
+
+    assert_eq!(ran, [(seq, false)], "setup: the drain failed the edit");
+    assert_eq!(
+        lack_lines(&scope),
+        [format!(
+            "{LACK}: 'Board' copied 'Company' without a change that was not saved: disk full"
+        )]
+    );
+}
+
+#[test]
+fn a_failed_write_of_the_machine_rules_says_a_project_copying_them_lacks_it() {
+    let scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
+    // The machine's rules are saved once, so User Default is in the library.
+    let _ = change_machine_rules(&mut app, Severity::Off);
+    let saved = app.running_profile_write().unwrap().run(&lib);
+    assert!(saved.is_ok(), "setup: the first change landed: {saved:?}");
+    let _ = app.handle_profile_write_finished(&saved);
+    let seq = change_machine_rules(&mut app, Severity::Info);
+    app.profile_write_gate.fail_write(seq, "disk full");
+
+    let ran = create_project(&mut app, tmp.path(), "Board");
+
+    assert_eq!(ran, [(seq, false)], "setup: the drain failed the change");
+    assert_eq!(
+        lack_lines(&scope),
+        [format!(
+            "{LACK}: 'Board' copied 'User Default' without a change that was not saved: disk full"
+        )]
+    );
+}
+
+#[test]
+fn a_failed_write_of_another_profile_does_not_say_the_project_lacks_it() {
+    let scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    company_is_the_default(&mut app);
+    let seq = queue_edit(&mut app, "Other");
+    app.profile_write_gate.fail_write(seq, "disk full");
+
+    let ran = create_project(&mut app, tmp.path(), "Board");
+
+    assert_eq!(ran, [(seq, false)], "setup: the drain failed the edit");
+    assert_eq!(lack_lines(&scope), Vec::<String>::new());
+}
+
+#[test]
+fn a_failed_machine_rules_write_a_landed_one_replaced_says_nothing() {
+    let scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let first = change_machine_rules(&mut app, Severity::Off);
+    app.profile_write_gate.fail_write(first, "disk full");
+    let second = change_machine_rules(&mut app, Severity::Info);
+    assert!(second > first, "setup: a second write is queued");
+
+    let ran = create_project(&mut app, tmp.path(), "Board");
+
+    assert_eq!(
+        ran,
+        [(first, false), (second, true)],
+        "setup: the drain failed the first change and saved the second"
+    );
+    assert_eq!(lack_lines(&scope), Vec::<String>::new());
+}
+
+/// A long project name and reason: the line is kept whole in Messages, and
+/// a cut at 160 bytes still says the project's rules lack a change.
+#[test]
+fn the_line_still_says_it_after_the_cut_of_a_long_line() {
+    let scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    company_is_the_default(&mut app);
+    let seq = queue_edit(&mut app, "Company");
+    let why = format!("the disk is full{}", " and more".repeat(20));
+    app.profile_write_gate.fail_write(seq, &why);
+    let name = "N".repeat(100);
+
+    let _ = create_project(&mut app, tmp.path(), &name);
+
+    let line = (scope.lines().into_iter())
+        .map(|line| line.message)
+        .find(|message| shown(message).starts_with(LACK))
+        .expect("the line is logged");
+    assert!(shown(&line).ends_with(&why), "kept whole: {line}");
+    let cut = shown(&crate::diagnostics::compact_message(&line));
+    assert!(cut.len() < shown(&line).len(), "setup: the line is cut");
+    assert!(cut.starts_with(LACK), "{cut}");
+}

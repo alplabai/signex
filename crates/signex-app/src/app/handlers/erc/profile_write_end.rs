@@ -6,6 +6,8 @@
 //! holds them as plain data, and the gate every runner shares is joined to a
 //! write only when one runs.
 
+use signex_i18n::{RenderTranslatable, Translatable, ids};
+
 use crate::app::Signex;
 use crate::app::core::checks::machine_rules::MachineRulesOrigin;
 use crate::app::core::checks::profile_writes::{
@@ -33,6 +35,18 @@ impl Signex {
     /// nothing again.
     pub(crate) fn end_ran_profile_writes(&mut self, ended: &EndedWrites) {
         end_ran_profile_writes(self, ended)
+    }
+
+    /// New Project made `project` with the rules of `profile`: when its
+    /// drain failed a write of that profile, Messages says the project's
+    /// rules lack the change (#4268).
+    pub(crate) fn note_new_project_rules_lack(
+        &self,
+        project: &std::path::Path,
+        profile: &str,
+        ended: &EndedWrites,
+    ) {
+        note_new_project_rules_lack(project, profile, ended)
     }
 
     /// The writes that failed while the quit ran the queue, each ended as a
@@ -76,6 +90,33 @@ fn end_ran_profile_writes(app: &mut Signex, ended: &EndedWrites) {
         };
         app.end_profile_write(write.target, &write.key, write.seq, end);
     }
+}
+
+fn note_new_project_rules_lack(project: &std::path::Path, profile: &str, ended: &EndedWrites) {
+    if let Some(line) = new_project_rules_lack_line(project, profile, ended) {
+        crate::diagnostics::log_worded_warning(line);
+    }
+}
+
+/// The Messages line for a new project whose copied profile lost a change in
+/// New Project's drain, key words first so a cut line still says it. A
+/// failed machine-rules write that a newer landed one replaced is not a
+/// loss (`EndedWrites::failures`), nor is a failure of another profile.
+pub(crate) fn new_project_rules_lack_line(
+    project: &std::path::Path,
+    profile: &str,
+    ended: &EndedWrites,
+) -> Option<String> {
+    let failures = ended.failures().err()?;
+    let failed = failures.of_profile(profile)?;
+    let name = project.file_stem().unwrap_or(project.as_os_str());
+    Some(
+        Translatable::new(ids::DIALOG_NEW_PROJECT_RULES_LACK_CHANGE)
+            .arg("project", name.to_string_lossy().into_owned())
+            .arg("profile", profile.to_string())
+            .arg("why", failed.why.clone())
+            .render_en_us(),
+    )
 }
 
 fn end_failed_profile_writes(app: &mut Signex, failed: &FailedWrites) {

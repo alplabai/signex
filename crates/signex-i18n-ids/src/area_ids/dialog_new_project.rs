@@ -99,4 +99,5 @@ define_ids! {
     DIALOG_NEW_PROJECT_SETUP_UNREADABLE = "dialog-new-project-setup-unreadable";
     DIALOG_NEW_PROJECT_NAME_PLACEHOLDER = "dialog-new-project-name-placeholder";
     DIALOG_NEW_PROJECT_LOCATION_PLACEHOLDER = "dialog-new-project-location-placeholder";
+    DIALOG_NEW_PROJECT_RULES_LACK_CHANGE = "dialog-new-project-rules-lack-change";
 }

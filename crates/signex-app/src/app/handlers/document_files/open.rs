@@ -307,6 +307,7 @@ fn start_new_project(
             }
             app.document_state.new_project_writes.insert(path.clone());
             let seed = capture_rule_seed(app);
+            let rules_from = seed.copied_profile();
             if app.effect_ports.is_some() {
                 return Ok(create_through_store(app, path, seed, plan));
             }
@@ -327,6 +328,7 @@ fn start_new_project(
                         path,
                         result,
                         profile_writes,
+                        rules_from,
                     })
                 },
             ))
@@ -372,6 +374,7 @@ fn create_through_store(
     };
     let asked_by = app.command_subject();
     let chosen = path.clone();
+    let rules_from = seed.copied_profile();
     let ended = Arc::new(OnceLock::new());
     let ran = Arc::clone(&ended);
     Creation::new(
@@ -386,6 +389,7 @@ fn create_through_store(
                 path,
                 result: result.map_err(|failed| failed.why),
                 profile_writes: ended.get().cloned(),
+                rules_from,
             })
         },
     )

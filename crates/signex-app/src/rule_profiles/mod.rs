@@ -20,7 +20,7 @@ mod migrate;
 mod seed;
 pub use manage::*;
 pub use migrate::{PrefsRules, ProfileMigration, migrate_prefs_to_default_profile};
-pub use seed::rules_for_new_project;
+pub use seed::{profile_copied_for_new_project, rules_for_new_project};
 
 #[cfg(test)]
 mod manage_tests;
