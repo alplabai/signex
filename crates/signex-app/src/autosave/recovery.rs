@@ -338,14 +338,19 @@ mod tests {
         signex_types::project::write_project(&project, &data).unwrap();
         let project = std::fs::read(&project).unwrap();
 
-        for name in ["p.snxsch", "p.standard_sch"] {
+        let rec = tmp.path().join("recovery");
+        let read = |name: &str, copy: &[u8]| {
             let doc = tmp.path().join(name);
-            let read = parse_copy(&doc, sheet.clone().into_bytes(), &doc);
+            sidecar::write(&rec, &doc, copy).unwrap();
+            load_document(&rec, &doc)
+        };
+
+        for name in ["p.snxsch", "p.standard_sch"] {
+            let read = read(name, sheet.as_bytes());
             assert!(matches!(read, Ok(RestoredDocument::Schematic(_))), "{name}");
         }
         for name in ["p.snxprj", "p.standard_pro"] {
-            let doc = tmp.path().join(name);
-            let read = parse_copy(&doc, project.clone(), &doc);
+            let read = read(name, &project);
             assert!(matches!(read, Ok(RestoredDocument::Project(_))), "{name}");
         }
     }
