@@ -43,6 +43,18 @@ impl OpenDocumentKind for BlockDiagramKind {
         false
     }
 
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    fn held_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.block_diagrams.editors.keys().cloned().collect()
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     /// Not when it is shown: only a person's save of it asks for the folder.
     fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
         false

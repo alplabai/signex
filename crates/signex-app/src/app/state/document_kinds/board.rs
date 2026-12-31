@@ -56,6 +56,18 @@ impl OpenDocumentKind for BoardKind {
         matches!(tab, TabKind::Pcb)
     }
 
+    fn follows_disk(&self) -> bool {
+        true
+    }
+
+    fn held_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     /// The board's own tab; a page grants nothing by itself.
     fn grants_loose_folder(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Pcb)

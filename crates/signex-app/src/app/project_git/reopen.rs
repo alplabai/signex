@@ -11,11 +11,11 @@ use signex_i18n::{RenderTranslatable, Translatable, ids};
 use super::{ProjectGitMsg, SwitchDone};
 use crate::app::ProjectSection;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
-use crate::app::state::document_kinds::{SettleScope, settle_open_documents};
+use crate::app::state::document_kinds::{SettleScope, follows_disk, settle_open_documents};
 use crate::app::state::sheet_refs::SheetRefs;
 use crate::app::state::volume_case::directory_ignores_case;
 use crate::app::state::{ErrorNotice, ProjectId};
-use crate::app::{Message, Signex, TabKind};
+use crate::app::{Message, Signex};
 
 /// What a reopened project shows again.
 struct ReopenedView {
@@ -250,7 +250,7 @@ fn reopened_view(app: &Signex, project_id: ProjectId, scan_kept: &[PathBuf]) -> 
         .iter()
         .filter(|tab| {
             tab.project_id == Some(project_id)
-                && matches!(tab.kind, TabKind::Schematic | TabKind::Pcb)
+                && follows_disk(&tab.kind)
                 && !kept.contains(&tab.path)
         })
         .map(|tab| tab.path.clone())
@@ -351,6 +351,7 @@ fn restore_reopened_view(app: &mut Signex, path: &Path, view: ReopenedView) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::TabKind;
     use crate::app::handlers::menu::export::tests::app_workspace;
     use crate::app::state::document_kinds::in_reverse_order;
     use crate::test_adapter::boardless_tab;

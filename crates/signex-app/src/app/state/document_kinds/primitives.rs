@@ -53,6 +53,18 @@ impl OpenDocumentKind for SymbolKind {
         matches!(tab, TabKind::SymbolEditor(_))
     }
 
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    fn held_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.symbol_editors.keys().cloned().collect()
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
         false
     }
@@ -348,6 +360,18 @@ impl OpenDocumentKind for FootprintKind {
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         self.shows(tab)
+    }
+
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    fn held_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.footprint_editors.keys().cloned().collect()
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     fn grants_loose_folder(&self, _tab: &TabKind) -> bool {

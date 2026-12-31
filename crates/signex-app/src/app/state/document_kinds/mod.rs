@@ -3,13 +3,14 @@
 //! re-key, undo, `revert`, the extensions a kind claims, which tabs a reload,
 //! the folder probe, the bind of a loose folder, the History panel and a
 //! restore act on, the parser of a file read back and its install, the parser
-//! of a recovery copy and its install, the route a restore writes by, and
-//! Overwrite of a file changed on disk ask [`document_kinds`]; for these a
-//! new kind is one line in [`KINDS`] and one [`OpenDocumentKind`]. It still
-//! needs its `TabKind` and `DocumentKey` arms, a `RestoreKind` and a
-//! `RestoreJobDocument` variant when it is read back (`restore_job.rs`), a
-//! `RestoredDocument` variant when it has recovery copies, and an arm at each
-//! boundary not moved yet (status, saved, open and others).
+//! of a recovery copy and its install, the route a restore writes by,
+//! Overwrite of a file changed on disk, the disk poll and a branch switch ask
+//! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
+//! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
+//! a `RestoreKind` and a `RestoreJobDocument` variant when it is read back
+//! (`restore_job.rs`), a `RestoredDocument` variant when it has recovery
+//! copies, and an arm at each boundary not moved yet (status, saved, open and
+//! others).
 //! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
@@ -69,13 +70,29 @@ pub(crate) trait OpenDocumentKind: Sync {
     fn file_extensions(&self) -> &'static [&'static str];
 
     /// Does a Reload read back from disk land in `tab`, one this kind shows?
-    /// This and the next four take the tab: a page shares its document's
-    /// path and answers for itself.
+    /// This and the other questions about where a tab leads take the tab: a
+    /// page shares its document's path and answers for itself.
     fn reloads(&self, tab: &TabKind) -> bool;
 
     /// Is the folder of `tab`, one this kind shows, probed ahead for whether
     /// it ignores case?
     fn probes_folder(&self, tab: &TabKind) -> bool;
+
+    /// May the file change under the open document? The disk poll then
+    /// watches it for a tab this kind [`Self::reloads`], and a branch switch
+    /// may change it. The file behind any other tab is held: a switch that
+    /// would change it is refused.
+    fn follows_disk(&self) -> bool;
+
+    /// The files of this kind a branch switch may not change, whether or not
+    /// a tab shows them: held in memory with no check against the disk.
+    fn held_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf>;
+
+    /// A branch switch landed and changed the file at `path`, whose document
+    /// has no unsaved edits and no open tab that [`follows_disk`] (the switch
+    /// reloads such a tab itself): bring what this kind holds there up to
+    /// date. `None` when it holds nothing there. At most one kind takes a path.
+    fn reread_after_switch(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>>;
 
     /// Is a person who sees `tab`, one this kind shows and no open project
     /// owns, granting the folder it lies in, so that it is bound for saves
@@ -318,6 +335,17 @@ pub(crate) fn document_kind_at(app: &Signex, path: &Path) -> Option<&'static dyn
 /// Gerber Viewer, which show no document.
 pub(crate) fn document_kind_shown(tab: &TabKind) -> Option<&'static dyn OpenDocumentKind> {
     document_kinds().into_iter().find(|kind| kind.shows(tab))
+}
+
+/// Does `tab` show a document that follows its file on disk, itself or as one
+/// of its pages?
+pub(crate) fn shows_disk_follower(tab: &TabKind) -> bool {
+    document_kind_shown(tab).is_some_and(OpenDocumentKind::follows_disk)
+}
+
+/// Is `tab` the own tab of a document that follows its file on disk?
+pub(crate) fn follows_disk(tab: &TabKind) -> bool {
+    document_kind_shown(tab).is_some_and(|kind| kind.follows_disk() && kind.reloads(tab))
 }
 
 /// Does `kind` claim the extension of `path`, in any letter case?

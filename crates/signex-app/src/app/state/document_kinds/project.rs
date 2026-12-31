@@ -55,6 +55,21 @@ impl OpenDocumentKind for ProjectKind {
         false
     }
 
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    fn held_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.projects
+            .iter()
+            .map(|project| project.path.clone())
+            .collect()
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     /// Never: a project's folder is bound when it loads.
     fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
         false

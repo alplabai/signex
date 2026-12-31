@@ -13,9 +13,11 @@ use super::{ProjectGitMsg, SwitchBlock, SwitchDone, SwitchRequest, SwitchSurface
 use crate::app::contracts::SaveAllNext;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
 use crate::app::repository_port::{OverBranch, RepositoryWrite, write_to};
-use crate::app::state::document_kinds::{SettleScope, settle_open_documents};
+use crate::app::state::document_kinds::{
+    SettleScope, document_kinds, follows_disk, settle_open_documents, shows_disk_follower,
+};
 use crate::app::state::{ErrorNotice, ProjectId};
-use crate::app::{Message, Signex, TabKind, UiMsg};
+use crate::app::{Message, Signex, UiMsg};
 use crate::panels::history::HistoryRepoEvent;
 
 /// Everything the blocking half of a switch needs.
@@ -478,27 +480,12 @@ fn sync_switch_block(app: &mut Signex) {
 
 fn branch_switch_held_paths(app: &Signex, root: &Path) -> Vec<PathBuf> {
     let d = &app.document_state;
-    let projects = d.projects.iter().map(|project| project.path.as_path());
-    let tabs = d
-        .tabs
-        .iter()
-        .filter(|tab| {
-            !matches!(
-                tab.kind,
-                TabKind::Schematic
-                    | TabKind::Pcb
-                    | TabKind::LayerStack
-                    | TabKind::PolygonManager
-                    | TabKind::LengthMatching
-            )
-        })
+    let tabs = (d.tabs.iter())
+        .filter(|tab| !shows_disk_follower(&tab.kind))
         .map(|tab| tab.path.as_path());
-    let editors = d
-        .footprint_editors
-        .keys()
-        .chain(d.symbol_editors.keys())
-        .chain(d.block_diagrams.editors.keys())
-        .map(PathBuf::as_path);
+    let documents: Vec<PathBuf> = (document_kinds().into_iter())
+        .flat_map(|kind| kind.held_over_switch(d))
+        .collect();
     let libraries = app.library.open_libraries.iter().filter_map(|library| {
         // A library-server library holds its library file only: its
         // rows are on the server, whatever the branch checks out
@@ -509,9 +496,7 @@ fn branch_switch_held_paths(app: &Signex, root: &Path) -> Vec<PathBuf> {
             library.root_dir()
         }
     });
-    projects
-        .chain(tabs)
-        .chain(editors)
+    tabs.chain(documents.iter().map(PathBuf::as_path))
         .chain(libraries)
         .filter_map(|path| path.strip_prefix(root).ok())
         .map(Path::to_path_buf)
@@ -799,21 +784,25 @@ fn reload_clean_documents(app: &mut Signex, root: &Path, changed: &[PathBuf]) ->
         .collect();
     let mut reloads = Vec::new();
     for path in stale {
-        // A clean held Design Notebook is read again (#3019).
-        if let Some(reread) = app.reread_clean_notebook(&path) {
-            reloads.push(reread);
-            continue;
-        }
         let has_tab =
-            app.document_state.tabs.iter().any(|tab| {
-                tab.path == path && matches!(tab.kind, TabKind::Schematic | TabKind::Pcb)
-            });
+            (app.document_state.tabs.iter()).any(|tab| tab.path == path && follows_disk(&tab.kind));
         if has_tab {
             reloads.push(app.start_disk_reload(path));
-        } else if app.document_state.engines.contains_key(&path) {
-            app.document_state.remove_engine(&path);
-            app.document_state.document_saves.forget_disk_records(&path);
+        } else {
+            let mut kinds = document_kinds().into_iter();
+            reloads.extend(kinds.find_map(|kind| kind.reread_after_switch(app, &path)));
         }
     }
     Task::batch(reloads)
+}
+
+/// Drop the sheet held at `path`, which no tab shows, with its disk records.
+/// False when none is held.
+pub(in crate::app) fn drop_parked_sheet(app: &mut Signex, path: &Path) -> bool {
+    let is_held = app.document_state.engines.contains_key(path);
+    if is_held {
+        app.document_state.remove_engine(path);
+        app.document_state.document_saves.forget_disk_records(path);
+    }
+    is_held
 }
