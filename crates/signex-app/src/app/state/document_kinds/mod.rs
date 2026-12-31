@@ -5,21 +5,21 @@
 //! that waits, discard, recovery copies, re-key, a rename of a library's or a
 //! project's folder, a delete, an exclusion, undo, the undo of a group,
 //! `revert`, `restore_revisions`, the stamp of a step and of an edit, the
-//! revision tracker, the extensions and the format token a kind claims, which
-//! tabs a reload, the folder probe, the bind of a loose folder, the History
-//! panel and a restore act on, the install of a first load, the parser of a
-//! file read back and its install, the parser of a recovery copy and its
-//! install, the route a restore writes by, Overwrite of a file changed on
-//! disk, the disk poll and a branch switch ask [`document_kinds`]; for these a
-//! new kind is one line in [`KINDS`] and one [`OpenDocumentKind`]. It still
-//! needs its `TabKind` and `DocumentKey` arms and what matches on them (the
-//! refusals of `restore_revisions`, the document list, the step list), a
-//! `DocumentRef` arm and a public `document_ids::DocumentKind`, a `ReadJob`
-//! and a `LoadedDocument` variant for its first load, a `RestoreKind` and a
-//! `RestoreJobDocument` variant when it is read back (`restore_job.rs`), a
-//! `RestoredDocument` variant when it has recovery copies, its icon in
-//! `tree_row_opens`, and its extension in `state/dirty.rs` when an edit of it
-//! can change an ERC finding.
+//! revision tracker, the extensions and the format token a kind claims,
+//! whether an edit of its file outdates the ERC results
+//! (`changes_erc_results`), which tabs a reload, the folder probe, the bind
+//! of a loose folder, the History panel and a restore act on, the install of
+//! a first load, the parser of a file read back and its install, the parser
+//! of a recovery copy and its install, the route a restore writes by,
+//! Overwrite of a file changed on disk, the disk poll and a branch switch ask
+//! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
+//! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms
+//! and what matches on them (the refusals of `restore_revisions`, the
+//! document list, the step list), a `DocumentRef` arm and a public
+//! `document_ids::DocumentKind`, a `ReadJob` and a `LoadedDocument` variant
+//! for its first load, a `RestoreKind` and a `RestoreJobDocument` variant
+//! when it is read back (`restore_job.rs`), a `RestoredDocument` variant when
+//! it has recovery copies, and its icon in `tree_row_opens`.
 //! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
