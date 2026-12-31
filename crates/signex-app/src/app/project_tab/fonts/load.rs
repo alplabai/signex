@@ -111,6 +111,9 @@ pub struct ProjectFontRead {
     /// board listing, so it never borrows the faces another project's file
     /// under the same name gave.
     pub(crate) board_faceless: Vec<String>,
+    /// The font list the read was started for (#4408): until a read of the
+    /// project's list as it is now lands, its boards wait.
+    pub(crate) read_for: crate::app::core::board_faces::ListedFonts,
 }
 
 impl ProjectFontRead {

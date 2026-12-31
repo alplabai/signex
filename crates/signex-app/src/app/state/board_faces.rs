@@ -32,6 +32,27 @@ impl super::DocumentState {
         self.board_faces.keep_read(project_dir, faces, listing);
     }
 
+    /// The read of the project at `project_dir` that just landed was for
+    /// the font list `listed` (#4408).
+    pub(crate) fn note_board_fonts_read_for(
+        &mut self,
+        project_dir: &Path,
+        listed: crate::app::core::board_faces::ListedFonts,
+    ) {
+        self.board_faces.note_read_for(project_dir, listed);
+    }
+
+    /// Each open project's font list as this update leaves it (#4408): a
+    /// list that moved past the last read makes its boards' strings wait
+    /// for the read of the new list, not miss their family.
+    pub(crate) fn note_board_font_lists(&mut self) {
+        for project in &self.projects {
+            let fonts = project.data.project_fonts().unwrap_or_default();
+            let listed = crate::app::core::board_faces::listed_fonts(&fonts);
+            self.board_faces.note_listed(project.dir(), listed);
+        }
+    }
+
     /// The listed files the project at `project_dir` already found good for
     /// its board strings: its next font read does not read them again.
     pub(crate) fn board_verified_files(&self, project_dir: &Path) -> BTreeSet<String> {

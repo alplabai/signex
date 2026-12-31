@@ -7,6 +7,8 @@ pub mod autosave_pcb;
 pub mod autosave_primitives;
 pub mod autosave_project;
 #[cfg(test)]
+mod autosave_project_font_tests;
+#[cfg(test)]
 mod autosave_project_tests;
 pub mod autosave_recovery;
 #[cfg(test)]

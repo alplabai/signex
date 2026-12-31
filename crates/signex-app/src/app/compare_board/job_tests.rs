@@ -723,6 +723,67 @@ fn compare_says_why_a_library_did_not_open_after_a_long_path() {
     ));
 }
 
+/// #4408: glyphs worked out after the check move the board's revision but
+/// not what it holds, so an apply at the revision the check answered runs;
+/// an edit since is still refused.
+#[test]
+fn an_apply_at_the_checked_revision_runs_when_only_glyphs_moved() {
+    use signex_types::pcb::BoardText;
+    use signex_types::pcb_text_face::{DrawnGlyphs, GlyphMiss, GlyphSource};
+
+    let text_id = Uuid::from_u128(0x4408);
+    let mut on_board = board();
+    let mut text = BoardText {
+        uuid: text_id,
+        text: "AB".into(),
+        position: BoardPoint::new(0.0, 0.0),
+        layer: "TopSilkscreen".into(),
+        font_size: 1.0,
+        rotation: 0.0,
+        locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
+    };
+    text.face.font = Some("No Such Family".into());
+    let source = GlyphSource::of(&text).expect("a TrueType string");
+    on_board.texts.push(text);
+    let mut rig = rig_on(on_board, true);
+    let answer = check(&mut rig);
+    let checked = answer["revision"].as_u64().expect("a revision");
+    let value = id_of(&answer, "value_change", "R1");
+
+    let glyphs = DrawnGlyphs::missed(source, GlyphMiss::TooComplex);
+    let docs = &mut rig.app.document_state;
+    assert!(docs.set_board_glyphs(&rig.board, vec![(text_id, Some(glyphs.into()))]));
+    let engine = docs.board_engine(&rig.board).expect("open");
+    assert!(engine.revision() > checked, "control: the revision moved");
+    assert!(
+        engine.is_content_at(checked),
+        "control: the content did not"
+    );
+
+    let board = document(&rig.board);
+    let to_board = format!("to_board={value}");
+    let expect = format!("expect_revision={checked}");
+    let applied = answered(run(
+        &mut rig,
+        "apply_board_schematic_differences",
+        &[&board, &to_board, &expect],
+    ));
+    assert_eq!(applied["board_changes"], 1, "{applied}");
+    assert_eq!(board_footprint(&rig, FP_R1).unwrap().value, "10k");
+
+    // The apply was an edit: the revision it started from no longer holds.
+    let again = id_of(&check(&mut rig), "value_change", "R2");
+    let to_board = format!("to_board={again}");
+    let stale = refusal(run(
+        &mut rig,
+        "apply_board_schematic_differences",
+        &[&board, &to_board, &expect],
+    ));
+    assert!(stale.contains("check it again"), "{stale}");
+}
+
 /// #3491: Update PCB says why a library did not open, after its long path.
 #[test]
 fn update_pcb_says_why_a_library_did_not_open_after_a_long_path() {

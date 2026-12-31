@@ -32,6 +32,8 @@ fn sync_board_glyphs(app: &mut Signex) -> Task<Message> {
     let mut tasks: Vec<Task<Message>> = (owed_reads.into_iter())
         .map(|id| app.load_project_fonts_task(id))
         .collect();
+    // A font list that moved since its last read waits for the next (#4408).
+    app.document_state.note_board_font_lists();
     let paths: Vec<PathBuf> = app.document_state.boards.keys().cloned().collect();
     let mut owed = false;
     for path in paths {

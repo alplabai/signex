@@ -452,7 +452,10 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   JSON; [PCB_TOOLS.md](PCB_TOOLS.md), "Teardrop rule" and "Pour
   properties"), and the board drawing edits
   `add_board_graphic` and `set_board_graphic` (#2424; one board undo step
-  each, answered with the drawing as JSON), the area tools
+  each, answered with the drawing as JSON), `set_board_string` (#4383; a
+  placed string's font, bold, italic, inverted or inverted margin, one
+  board undo step, [PCB_TOOLS.md](PCB_TOOLS.md), "Fonts and inverted
+  strings"), the area tools
   `place_board_fill`, `place_board_region`, `place_board_polygon_pour`,
   `place_board_keepout` and `place_board_pour_cutout` with their board,
   layer, corners and net (#2470; one board undo step each, answered with

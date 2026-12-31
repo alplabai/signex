@@ -1238,7 +1238,12 @@ read, draws its strings in the stroke font. Of the family's faces, one of
 the string's slant is picked (else an upright one), with the OS/2 weight
 nearest 400, or 700 for bold; between two as near, the lighter for plain
 and the heavier for bold; between faces of one weight, the first by file
-and index. A face with TrueType outlines comes before any without. The
+and index. A face with TrueType outlines comes before any without. A
+variable font is drawn in its default instance; its other weights and
+slants are not used. The characters of a line are laid out left to right
+in the order they are stored, one glyph per character: there is no
+right-to-left ordering and no joined or shaped letters, so a script that
+needs them does not print as it reads (#4408). The
 glyphs are filled outlines worked out in `pcb_geom` from the
 font bytes when the board opens, a font file is read again, or the
 string's text, family, weight, slant or size changes; they are derived
@@ -1247,8 +1252,14 @@ checked again on each pass, so a font that leaves the project, a
 replaced file or a pasted string in a project without the font draws in
 the stroke font. A change of the project's font list, an undo or redo of
 one included, and a rename of the project folder keep the board strings
-in step with the list. Glyphs moving a board's revision is no change to
-it: an agent's `if_revision` and `expect_revisions` still hold. The
+in step with the list, a restored recovery copy of the project with
+another font list included. From a change of the list until the read of
+the new list lands, the project's board strings read as "fonts still
+being read", not as missing, so a check in that moment is not complete
+(#4408). Glyphs moving a board's revision is no change to
+it: an agent's `if_revision` and `expect_revisions` still hold, and so
+does the revision `apply_board_schematic_differences` is given in
+`expect_revision` (#4408). The
 canvas, the 3D legend, the Gerber files (dark filled regions cut into
 hole-free pieces: a hole is clear polarity and would erase ink drawn under
 the text), the PDF (filled paths, no embedded font), the assembly

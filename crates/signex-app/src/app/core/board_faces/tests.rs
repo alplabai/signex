@@ -188,3 +188,70 @@ fn a_forgotten_note_is_said_again() {
     assert!(faces.first_missing_note(board, "ink:1"));
     assert!(!faces.first_missing_note(board, "ink:1"));
 }
+
+/// #4408: from a font added to the list until the read of the new list
+/// lands, the project's families are not known yet (not missing), for the
+/// boards and for a board read from disk; every board is due again when the
+/// list moves; a read of the new list ends the wait.
+#[test]
+fn a_family_just_added_waits_for_the_read_of_the_new_list() {
+    use super::{DiskBoardFaces, ListedFonts};
+    let dir = Path::new("/p");
+    let mut faces = faces_with_roboto(dir);
+    let roboto: ListedFonts = [("roboto".to_string(), roboto_file())].into();
+    faces.note_read_for(dir, roboto.clone());
+    faces.note_listed(dir, roboto.clone());
+    assert!(matches!(
+        faces.lookup(Some(dir), &wanted("house", false)),
+        FaceLookup::Missing
+    ));
+    faces.note_synced(Path::new("/p/b.snxpcb"), 1);
+
+    let mut added = roboto.clone();
+    added.insert(("house".to_string(), "assets/fonts/house.ttf".to_string()));
+    faces.note_listed(dir, added.clone());
+    assert!(
+        faces.is_due(Path::new("/p/b.snxpcb"), 1),
+        "boards are due again"
+    );
+    for family in ["house", "roboto"] {
+        assert!(
+            matches!(
+                faces.lookup(Some(dir), &wanted(family, false)),
+                FaceLookup::Unknown
+            ),
+            "{family} waits for the read"
+        );
+    }
+    assert!(matches!(faces.capture(Some(dir)), DiskBoardFaces::Unread));
+
+    // The read of the new list landed, without the new file's faces.
+    faces.keep_read(
+        dir,
+        &[],
+        listing(&roboto_file(), "Roboto", ListedRead::Kept),
+    );
+    faces.note_read_for(dir, added);
+    assert!(matches!(
+        faces.lookup(Some(dir), &wanted("house", false)),
+        FaceLookup::Missing
+    ));
+    assert!(matches!(
+        faces.lookup(Some(dir), &wanted("roboto", false)),
+        FaceLookup::Ready(_)
+    ));
+    assert!(matches!(faces.capture(Some(dir)), DiskBoardFaces::Read(_)));
+}
+
+/// #4408: a project whose list never moved past a read, or that has had
+/// no read with the list recorded, does not wait.
+#[test]
+fn a_list_with_no_read_recorded_does_not_wait() {
+    let dir = Path::new("/p");
+    let mut faces = faces_with_roboto(dir);
+    faces.note_listed(dir, [("house".to_string(), "x".to_string())].into());
+    assert!(matches!(
+        faces.lookup(Some(dir), &wanted("roboto", false)),
+        FaceLookup::Ready(_)
+    ));
+}
