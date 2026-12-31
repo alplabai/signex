@@ -388,18 +388,20 @@ fn sheet_delete(
     selection: &[SelectedItem],
     translated: bool,
 ) -> (String, Vec<SelectedItem>, usize, usize) {
+    // #4135: counts only this thread's lines; the sibling delete tests name
+    // the same locked part at the same time.
+    let scope = crate::test_scope::TestScope::begin();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _, b) = two_sheets(dir.path());
     app.interaction_state.active_canvas_mut().selected = selection.to_vec();
-    // The delete is handled with the app, on this thread.
-    let caught = crate::test_scope::OwnLines::begin();
+    let named = scope.count(LOCKED_REF);
     if translated {
         let _ = app.update(Message::Edit(EditMsg::DeleteSelected));
         assert!(translator::ran("delete_selection"));
     } else {
         app.handle_selection_delete_requested();
     }
-    let said = caught.count(LOCKED_REF);
+    let said = scope.count(LOCKED_REF) - named;
     let left = serde_json::to_string(sheet_at(&app, &b)).unwrap();
     let selected = app.interaction_state.active_canvas().selected.clone();
     let steps = app.document_state.engines[&b].undo_position();

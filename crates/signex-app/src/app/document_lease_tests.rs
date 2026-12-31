@@ -306,8 +306,10 @@ fn save_of_a_held_sheet_is_never_asked_and_writes_the_file() {
 /// the app holds, and the refusal is logged once.
 #[test]
 fn two_spellings_of_a_held_file_are_one_request_and_one_line() {
+    // #4135: counts only this thread's lines; other lease tests log the
+    // same reason at the same time.
+    let scope = crate::test_scope::TestScope::begin();
     let (mut app, _main, book) = held_app();
-    let _ = crate::diagnostics::init_logging();
     hold(&book, &top());
     let other = PathBuf::from("/w/lease/TOP.snxsch");
     assert_eq!(
@@ -315,13 +317,12 @@ fn two_spellings_of_a_held_file_are_one_request_and_one_line() {
         app.document_state.document_path_key(&top()),
         "fixture: one file under the identity rule"
     );
-    // Both refusals are direct calls, logged on this thread.
-    let caught = crate::test_scope::OwnLines::begin();
+    let before = scope.count(HELD_REASON);
 
     assert!(app.refuse_if_leased(&other, EditKind::Edit).is_some());
     assert!(app.refuse_if_leased(&top(), EditKind::Edit).is_some());
 
     assert_eq!(asked(&book, &other), [], "asked by the held spelling only");
     assert_eq!(asked(&book, &top()), [EditKind::Edit, EditKind::Edit]);
-    assert_eq!(caught.count(HELD_REASON), 1, "one line for both");
+    assert_eq!(scope.count(HELD_REASON), before + 1, "one line for both");
 }
