@@ -128,7 +128,7 @@ impl DocumentState {
 
     /// A save landed for the project at `path` and the project encodes to
     /// what was written: that is the cursor.
-    pub(super) fn record_project_saved_state(&mut self, path: &Path) {
+    pub(in crate::app::state) fn record_project_saved_state(&mut self, path: &Path) {
         let Some(project) = self.projects.iter().find(|p| p.path == path) else {
             return;
         };

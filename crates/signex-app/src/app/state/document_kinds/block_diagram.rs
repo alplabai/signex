@@ -1,29 +1,35 @@
 //! A block diagram: held by its slice (`app/block_diagram`), which keeps the
 //! editor of a tab closed dirty.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_engine::{RevisionDropped, StepMark, StepProvenance};
 use signex_types::block_diagram::{BLOCK_DIAGRAM_EXTENSION, SNXBLK_VERSION};
 use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
-    AgentSteps, DocumentStatus, GroupSteps, InstallLoaded, LibraryDrafts, NewPath,
+    AgentSteps, DocumentStatus, GroupSteps, InstallLoaded, KeptRevisions, LibraryDrafts, NewPath,
     OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus,
-    SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
+    SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
-use crate::app::block_diagram::is_block_diagram_path;
+use crate::app::block_diagram::{is_block_diagram_path, view_of};
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
+use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::document_files::{
     drop_unread_block_diagram, log_overwriting, refuse_tab_save,
 };
 use crate::app::path_ops::PathOpId;
-use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
+use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
+use crate::app::state::sheet_stamp::stamp_of;
 use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
+use crate::library::state::{EditorAddress, RowEditorView};
 
 pub(super) struct BlockDiagramKind;
 
@@ -218,6 +224,10 @@ impl OpenDocumentKind for BlockDiagramKind {
         false
     }
 
+    fn superseded_title<'a>(&self, _read: &'a LoadedDocument) -> Option<&'a str> {
+        None
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         None
     }
@@ -225,6 +235,10 @@ impl OpenDocumentKind for BlockDiagramKind {
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
         None
+    }
+
+    fn kept_revisions(&self) -> Option<&'static dyn KeptRevisions> {
+        Some(&BlockDiagramKind)
     }
 
     /// Not guarded: two spellings of one diagram are two documents today.
@@ -237,6 +251,11 @@ impl OpenDocumentKind for BlockDiagramKind {
     }
 
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    /// None: its slice compares the diagram with what was written.
+    fn saved_marks(&self) -> Option<&'static dyn SavedMarks> {
         None
     }
 
@@ -339,6 +358,42 @@ impl OpenDocumentKind for BlockDiagramKind {
     fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
+impl KeptRevisions for BlockDiagramKind {
+    /// When it was opened: every later change is a step.
+    fn changed_at(&self, docs: &DocumentState, key: &DocumentKey) -> Option<u64> {
+        let DocumentKey::BlockDiagram(path) = key else {
+            return None;
+        };
+        (docs.block_diagrams.editors.get(path)).map(|editor| editor.opened_at)
+    }
+
+    fn restore(
+        &self,
+        docs: &mut DocumentState,
+        _views: &mut HashMap<EditorAddress, RowEditorView>,
+        key: &DocumentKey,
+        revision: u64,
+    ) -> Option<Result<bool, RevisionDropped>> {
+        let DocumentKey::BlockDiagram(path) = key else {
+            return None;
+        };
+        let depth = docs.settings.undo_depth;
+        let editor = docs.block_diagrams.editors.get_mut(path)?;
+        Some(editor.restore_revision(revision, depth))
+    }
+
+    /// The view lets go of what the restore took away.
+    fn restored(&self, app: &mut Signex, key: &DocumentKey) {
+        let DocumentKey::BlockDiagram(path) = key else {
+            return;
+        };
+        if let Some(editor) = app.document_state.block_diagrams.editors.get(path) {
+            view_of(&mut app.document_view.block_diagrams, path).prune(&editor.diagram);
+        }
+        app.document_state.sync_block_diagram_dirty(path);
+    }
+}
+
 impl FileReader for BlockDiagramKind {
     fn reads(&self) -> RestoreKind {
         RestoreKind::BlockDiagram
@@ -378,6 +433,11 @@ impl FileReader for BlockDiagramKind {
         card: String,
     ) -> Task<Message> {
         drop_unread_block_diagram(app, tab, path, card)
+    }
+
+    fn edit_stamp(&self, docs: &DocumentState, path: &Path) -> Option<EditStamp> {
+        let editor = docs.block_diagrams.editors.get(path)?;
+        Some(stamp_of(&editor.diagram, editor.undo.len()))
     }
 }
 
@@ -420,5 +480,27 @@ impl StepHistory for BlockDiagramKind {
             return None;
         };
         Some(crate::app::block_diagram::step_by_command(app, path, undo))
+    }
+
+    fn stamp_steps_after(
+        &self,
+        docs: &mut DocumentState,
+        mark: StepMark,
+        provenance: &Arc<StepProvenance>,
+    ) {
+        for editor in docs.block_diagrams.editors.values_mut() {
+            editor.stamp_steps_after(mark, provenance);
+        }
+    }
+
+    fn end_typing_runs(&self, _docs: &mut DocumentState) {}
+
+    /// Of a read-only diagram too, though its window offers no step.
+    fn has_undone_step(&self, app: &Signex, key: &DocumentKey) -> bool {
+        let DocumentKey::BlockDiagram(path) = key else {
+            return false;
+        };
+        (app.document_state.block_diagrams.editors.get(path))
+            .is_some_and(|editor| editor.can_step(false))
     }
 }

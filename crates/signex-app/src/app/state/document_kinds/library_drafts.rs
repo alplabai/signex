@@ -14,6 +14,10 @@ pub(crate) trait LibraryDrafts: Sync {
     /// Is a draft held at `path` whose editor says it has unsaved edits? One
     /// whose save is under way says no: its stored dirty mark stands for it.
     fn has_edits(&self, docs: &DocumentState, path: &Path) -> bool;
+
+    /// An edit changed the draft at `path`: its editor says so from now on.
+    /// `false` when none is held there.
+    fn mark_edited(&self, docs: &mut DocumentState, path: &Path) -> bool;
 }
 
 /// The kinds with library drafts.

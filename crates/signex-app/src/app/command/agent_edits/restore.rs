@@ -14,7 +14,6 @@ use iced::Task;
 use serde_json::{Map, Value, json};
 use signex_commands::agent::{parse_expect_revisions, parse_revisions};
 use signex_engine::Engine;
-use signex_engine::pcb::BoardEngine;
 use signex_types::schematic::SchematicSheet;
 
 use super::apply::file_name;
@@ -23,6 +22,7 @@ use super::restore_board::{BoardRestoreRefusal, board_busy, restore_board};
 use crate::app::Signex;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentTarget;
+use crate::app::state::document_kinds::{kept_revisions, step_histories};
 use crate::extension::EditKind;
 
 use super::super::operand_handlers::refused;
@@ -157,24 +157,7 @@ fn path_of(key: &DocumentKey) -> Option<&PathBuf> {
 
 /// Whether the document has a step the person undid and can redo.
 fn can_redo(app: &Signex, key: &DocumentKey) -> bool {
-    let docs = &app.document_state;
-    match key {
-        DocumentKey::Schematic(path) => docs.engines.get(path).is_some_and(Engine::can_redo),
-        DocumentKey::Pcb(path) => (docs.board_engine(path)).is_some_and(BoardEngine::can_redo),
-        DocumentKey::Symbol(path) => {
-            (docs.symbol_editors.get(path)).is_some_and(|editor| editor.draft.history.can_redo())
-        }
-        DocumentKey::Footprint(path) => {
-            (docs.footprint_editors.get(path)).is_some_and(|editor| editor.draft.history.can_redo())
-        }
-        DocumentKey::BlockDiagram(path) => {
-            (docs.block_diagrams.editors.get(path)).is_some_and(|editor| editor.can_step(false))
-        }
-        DocumentKey::Row(address) => {
-            (app.row_editor(address)).is_some_and(|editor| editor.draft.history.can_redo())
-        }
-        DocumentKey::Project(_) => false,
-    }
+    step_histories().any(|history| history.has_undone_step(app, key))
 }
 
 /// Why `named` cannot be put back now, or `None` when it can.
@@ -371,14 +354,10 @@ fn restore_one(app: &mut Signex, named: &Named) -> Ran {
         Some(Err(_)) => return refused(dropped(named)),
         Some(Ok(changed)) => changed,
     };
-    if changed && let DocumentKey::BlockDiagram(path) = &named.key {
-        let docs = &app.document_state;
-        if let Some(editor) = docs.block_diagrams.editors.get(path) {
-            let view =
-                crate::app::block_diagram::view_of(&mut app.document_view.block_diagrams, path);
-            view.prune(&editor.diagram);
+    if changed {
+        for kind in kept_revisions() {
+            kind.restored(app, &named.key);
         }
-        app.document_state.sync_block_diagram_dirty(path);
     }
     // A library document dates its steps from the revision source.
     let mut now = Map::new();

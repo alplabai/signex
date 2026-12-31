@@ -1,21 +1,24 @@
 //! A project file: held while its project is loaded, with or without a tab.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_engine::{StepMark, StepProvenance};
 use signex_types::format_version::FormatVersion;
 use signex_types::project::SNXPRJ_VERSION;
 
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstallLoaded,
-    InstalledCopy, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, ReadRefusal,
-    RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory,
-    TrackedStates, WaitingSave,
+    InstalledCopy, KeptRevisions, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest,
+    ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
+    SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
+use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::document_files::{
     open_project_file, overwrite_project_at, refuse_tab_save, save_sheet_and_project,
 };
@@ -221,12 +224,20 @@ impl OpenDocumentKind for ProjectKind {
         false
     }
 
+    fn superseded_title<'a>(&self, _read: &'a LoadedDocument) -> Option<&'a str> {
+        None
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         None
     }
 
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+        None
+    }
+
+    fn kept_revisions(&self) -> Option<&'static dyn KeptRevisions> {
         None
     }
 
@@ -240,6 +251,10 @@ impl OpenDocumentKind for ProjectKind {
 
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
         None
+    }
+
+    fn saved_marks(&self) -> Option<&'static dyn SavedMarks> {
+        Some(&ProjectKind)
     }
 
     fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
@@ -330,6 +345,22 @@ impl OpenDocumentKind for ProjectKind {
     fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
+/// Its saved state is the bytes of its file (`dirty/project_history.rs`).
+impl SavedMarks for ProjectKind {
+    /// Three histories, and none alone says it.
+    fn is_at_save_point(&self, _docs: &DocumentState, _path: &Path) -> Option<bool> {
+        None
+    }
+
+    fn mark_saved(&self, docs: &mut DocumentState, path: &Path) {
+        docs.record_project_saved_state(path);
+    }
+
+    fn clear_marks(&self, docs: &mut DocumentState, path: &Path) {
+        docs.forget_project_saved_state(path);
+    }
+}
+
 /// Two histories, one timeline to the person: the rules' (the Rules tab,
 /// `rules_*`, the ERC dialog) and the Project tab's. A step goes to the one
 /// holding the nearer edit, or to the only one that can step.
@@ -374,6 +405,32 @@ impl StepHistory for ProjectKind {
             return Some(refused(TEXT_UNAPPLIED));
         }
         Some((CommandOutcome::Ran, app.step_rules_tab(*id, undo)))
+    }
+
+    fn stamp_steps_after(
+        &self,
+        docs: &mut DocumentState,
+        mark: StepMark,
+        provenance: &Arc<StepProvenance>,
+    ) {
+        for history in docs.general_history.values_mut() {
+            history.stamp_steps_after(mark, provenance);
+        }
+        for history in docs.rules_history.values_mut() {
+            history.stamp_steps_after(mark, provenance);
+        }
+        for history in docs.net_class_history.values_mut() {
+            history.stamp_steps_after(mark, provenance);
+        }
+    }
+
+    fn end_typing_runs(&self, docs: &mut DocumentState) {
+        docs.end_project_typing_runs();
+    }
+
+    /// Not asked: a project file is never put back to a revision.
+    fn has_undone_step(&self, _app: &Signex, _key: &DocumentKey) -> bool {
+        false
     }
 }
 

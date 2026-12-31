@@ -11,13 +11,14 @@ use signex_engine::{Command, DocumentPatch, EngineError, RevisionDropped, UndoGr
 use signex_types::schematic::SchematicSheet;
 
 use super::DocumentState;
+use super::document_kinds::kept_revisions;
 use super::sheet_refs::file_label as file_name;
 use crate::app::core::document_key::DocumentKey;
 use crate::app::core::event::{Notice, engine_notices};
 use crate::app::core::origin::Origin;
 use crate::app::core::undo_groups::BOARDS_TURN;
 use crate::app::{UndoGroupKind, UndoGroupSheets};
-use crate::library::state::{EditorAddress, RowEditorView, row_editor_mut};
+use crate::library::state::{EditorAddress, RowEditorView};
 
 /// What [`DocumentState::discard_sheet_group_top`] did to one sheet.
 #[derive(Debug, Default)]
@@ -130,27 +131,10 @@ impl DocumentState {
     }
 
     /// The revision the library document `key` names last changed at in a
-    /// way its undo steps do not show (#3931): a symbol or footprint draft's
-    /// own revision, which every change and every opening moves; when a
-    /// block diagram was opened; when a row's history was opened, restarted
-    /// or rebased. `None` for a sheet, a board, a project and a document
-    /// not open.
+    /// way its undo steps do not show (#3931), as its kind says. `None` for a
+    /// sheet, a board, a project and a document not open.
     pub(crate) fn history_changed_at(&self, key: &DocumentKey) -> Option<u64> {
-        match key {
-            DocumentKey::Symbol(path) => {
-                (self.symbol_editors.get(path)).map(|e| e.draft.revision())
-            }
-            DocumentKey::Footprint(path) => {
-                (self.footprint_editors.get(path)).map(|e| e.draft.revision())
-            }
-            DocumentKey::BlockDiagram(path) => {
-                (self.block_diagrams.editors.get(path)).map(|e| e.opened_at)
-            }
-            DocumentKey::Row(address) => {
-                (self.row_drafts.get(address)).map(|d| d.history.changed_at())
-            }
-            DocumentKey::Schematic(_) | DocumentKey::Pcb(_) | DocumentKey::Project(_) => None,
-        }
+        kept_revisions().find_map(|kind| kind.changed_at(self, key))
     }
 
     /// Put the document `key` names back to `revision` as one undo step
@@ -164,25 +148,6 @@ impl DocumentState {
         views: &mut HashMap<EditorAddress, RowEditorView>,
         revision: u64,
     ) -> Option<Result<bool, RevisionDropped>> {
-        Some(match key {
-            DocumentKey::Symbol(path) => self
-                .symbol_editors
-                .get_mut(path)?
-                .restore_revision(revision),
-            DocumentKey::Footprint(path) => {
-                (self.footprint_editors.get_mut(path)?).restore_revision(revision)
-            }
-            DocumentKey::BlockDiagram(path) => {
-                let depth = self.settings.undo_depth;
-                (self.block_diagrams.editors.get_mut(path)?).restore_revision(revision, depth)
-            }
-            DocumentKey::Row(address) => {
-                let mut editor = row_editor_mut(&mut self.row_drafts, views, address)?;
-                editor.restore_revision(revision)
-            }
-            DocumentKey::Schematic(_) | DocumentKey::Pcb(_) | DocumentKey::Project(_) => {
-                return None;
-            }
-        })
+        kept_revisions().find_map(|kind| kind.restore(self, views, key, revision))
     }
 }

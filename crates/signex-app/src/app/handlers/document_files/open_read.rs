@@ -320,10 +320,10 @@ fn finish_document_read(
     // installing the read would replace its edits with disk content.
     if app.is_open_result_superseded(&request.path, &result) {
         if let Ok(document) = &result
-            && let LoadedDocument::Schematic { title, .. } | LoadedDocument::Pcb { title, .. } =
-                document.as_ref()
+            && let Some(title) =
+                (document_kinds().into_iter()).find_map(|kind| kind.superseded_title(document))
         {
-            app.attach_parked_tab_for_superseded_open(&request.path, title.clone());
+            app.attach_parked_tab_for_superseded_open(&request.path, title.to_string());
             app.activate_tab_for_path(&request.path);
         }
         return Task::none();
