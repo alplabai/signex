@@ -62,12 +62,12 @@ impl MissingChanges {
         let newer = |saved: &&Saved| {
             saved.key == change.key && saved.seq > change.seq && saved.edit.same_target(change.edit)
         };
-        let newer: Vec<RuleEdit> = self.saved.iter().filter(newer).map(|s| s.edit).collect();
-        let held = |edit: &RuleEdit| *edit == change.edit;
-        if newer.iter().any(held) && newer.len() == 1 {
+        // The newest write saved on its target after it: the file holds that.
+        let newest = (self.saved.iter().filter(newer)).max_by_key(|saved| saved.seq);
+        if newest.is_some_and(|saved| saved.edit == change.edit) {
             return;
         }
-        change.overtaken |= !newer.is_empty();
+        change.overtaken |= newest.is_some();
         self.listed
             .retain(|listed| !(listed.key == change.key && listed.edit == change.edit));
         let at = self
@@ -286,6 +286,18 @@ mod tests {
         assert_eq!(missing.get(2), None, "the file holds the same edit");
         missing.failed(change("a", 3, 1));
         assert_eq!(overtaken(&missing, 3), Some(false), "another cell");
+
+        // A reset, then the same edit again, both after it: the file holds
+        // the edit, as the newest write on its target.
+        missing.landed("b", 7, RuleEdit::ResetToShipped);
+        missing.landed("b", 8, RuleEdit::PinCell(1, 1, Severity::Off));
+        missing.failed(change("b", 4, 1));
+        assert_eq!(missing.get(4), None, "the newest write holds it");
+        // The same edit, then a reset after it: the reset holds the cell.
+        missing.landed("c", 7, RuleEdit::PinCell(1, 1, Severity::Off));
+        missing.landed("c", 8, RuleEdit::ResetToShipped);
+        missing.failed(change("c", 4, 1));
+        assert_eq!(overtaken(&missing, 4), Some(true), "the reset came last");
     }
 
     #[test]

@@ -519,3 +519,91 @@ fn the_next_quit_saves_a_missing_change_and_closes() {
         matrix_with(&[cell(2, Severity::Warning), cell(1, Severity::Off)])
     );
 }
+
+/// Off fails, then Error of the same rule lands. Off is overtaken: the
+/// quit after Cancel does not run it again over Error. It stays listed
+/// and the app stays open.
+#[test]
+fn the_next_quit_does_not_run_an_overtaken_change_again() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let off = queue(&mut app, "Company", unused_pin(Severity::Off));
+    app.profile_write_gate.fail_write(off, "disk full");
+    let _error = queue(&mut app, "Company", unused_pin(Severity::Error));
+    worker_runs_the_queue(&mut app, &lib);
+    let saved = file_rules(&lib, "Company");
+    open_the_window(&mut app);
+    let mut driver = TaskDriver::new();
+    quit(&mut app, &mut driver);
+    answer(&mut app, &mut driver, ProjectCloseChoice::Cancel);
+
+    quit(&mut app, &mut driver);
+
+    assert!(!driver.has_exited(), "Off is still not saved");
+    assert_eq!(
+        quit_rows(&app),
+        vec![(off, Some("Company".into()), NotSavedAtQuit::Failed)]
+    );
+    assert_eq!(file_rules(&lib, "Company"), saved, "the file keeps Error");
+}
+
+/// Off fails and is asked about; after Cancel, Error of the same rule is
+/// made but not written yet. The next quit does not run Off again behind
+/// it: Error lands, the file keeps Error and Off stays listed.
+#[test]
+fn the_next_quit_does_not_run_a_change_again_behind_a_newer_queued_one() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let created = file_rules(&lib, "Company");
+    let off = queue(&mut app, "Company", unused_pin(Severity::Off));
+    app.profile_write_gate.fail_write(off, "disk full");
+    worker_runs_the_queue(&mut app, &lib);
+    open_the_window(&mut app);
+    let mut driver = TaskDriver::new();
+    quit(&mut app, &mut driver);
+    assert_eq!(quit_rows(&app).len(), 1, "setup: Off asked about");
+    answer(&mut app, &mut driver, ProjectCloseChoice::Cancel);
+    let _error = queue(&mut app, "Company", unused_pin(Severity::Error));
+    assert!(!app.document_state.profile_writes_idle(), "setup: queued");
+
+    quit(&mut app, &mut driver);
+
+    assert!(!driver.has_exited(), "Off is still not saved");
+    assert_eq!(
+        quit_rows(&app),
+        vec![(off, Some("Company".into()), NotSavedAtQuit::Failed)]
+    );
+    assert_eq!(
+        file_rules(&lib, "Company"),
+        rules_after(&created, unused_pin(Severity::Error)),
+        "the file keeps Error"
+    );
+}
+
+/// Preferences reopened forgets an asked Apply again: a late confirm then
+/// writes nothing.
+#[test]
+fn reopened_preferences_forget_an_asked_apply_again() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let off = queue(&mut app, "Company", unused_pin(Severity::Off));
+    app.profile_write_gate.fail_write(off, "disk full");
+    let _error = queue(&mut app, "Company", unused_pin(Severity::Error));
+    worker_runs_the_queue(&mut app, &lib);
+    let _ = app.handle_profiles_message(ProfilesMsg::MissingChangeApplyAgainRequested(off));
+    assert_eq!(
+        app.ui_state.profile_manager.confirm_apply_again,
+        Some(off),
+        "setup"
+    );
+
+    app.ui_state.profile_manager.clear_transient();
+
+    assert_eq!(app.ui_state.profile_manager.confirm_apply_again, None);
+    let late = app.handle_profiles_message(ProfilesMsg::MissingChangeApplyAgainConfirmed);
+    assert!(outputs(late).is_empty(), "nothing is queued");
+    assert!(app.document_state.profile_writes_idle());
+}

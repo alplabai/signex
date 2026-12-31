@@ -177,6 +177,7 @@ impl ProfileManager {
     pub fn clear_transient(&mut self) {
         self.confirm_delete = None;
         self.confirm_reset = None;
+        self.confirm_apply_again = None;
         self.status = None;
         self.name_prompt = None;
         self.open_rule = None;
