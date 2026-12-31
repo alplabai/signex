@@ -206,6 +206,11 @@ fn close_main_window_now(app: &mut Signex) -> Task<Message> {
     if let Some(wait) = app.wait_for_commits_before_quit() {
         return wait;
     }
+    // The quit goes through: each extension a Close anyway passed over is
+    // told now, and waited for at most the budget (#4206).
+    if let Some(wait) = crate::extension::close_anyway::tell_before_exit(app) {
+        return wait;
+    }
     // Flush a debounced dock-layout write first so the last layout is
     // never lost to the quit (#692).
     let close = match app.ui_state.main_window_id {

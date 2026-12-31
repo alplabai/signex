@@ -7,6 +7,7 @@
 use super::*;
 use crate::app::ProjectCloseChoice;
 use crate::app::state::sheet_refs::CloseScan;
+use crate::extension::close_anyway::{self, CloseAnywayAnswers};
 use crate::extension::close_check::{self, CloseTarget, UnreviewedWorkAnswers};
 
 impl Signex {
@@ -31,6 +32,23 @@ impl Signex {
     ) -> Task<Message> {
         unreviewed_work_answered(self, answers)
     }
+
+    /// The replies to the quit's Close anyway notices came, or their
+    /// deadline passed (#4206): the window closes.
+    pub(crate) fn handle_close_anyway_answered(
+        &mut self,
+        answers: CloseAnywayAnswers,
+    ) -> Task<Message> {
+        close_anyway_answered(self, answers)
+    }
+}
+
+fn close_anyway_answered(app: &mut Signex, answers: CloseAnywayAnswers) -> Task<Message> {
+    if !close_anyway::answers_arrived(app, answers) {
+        return Task::none();
+    }
+    // Every other quit wait already ended; it closes the window now.
+    app.close_main_window_now()
 }
 
 fn unreviewed_work_answered(app: &mut Signex, answers: UnreviewedWorkAnswers) -> Task<Message> {
@@ -100,17 +118,16 @@ pub(super) fn answer_close_prompt(
             close_check::review(app, target)
         }
         ProjectCloseChoice::CloseAnyway => {
-            // The listed extensions are told first (#4206).
-            let told = close_check::waive(app, target);
-            let close = match app.ui_state.project_close_confirm.take() {
+            // The listed extensions are told once the project goes (#4206).
+            close_check::waive(app, target);
+            match app.ui_state.project_close_confirm.take() {
                 // The gate runs again on the same references: what is
                 // unsaved is asked about next, else the project closes.
                 Some(state) => {
                     app.handle_close_refs_resolved(project_id, Ok(Box::new(state.sheet_refs)))
                 }
                 None => Task::none(),
-            };
-            Task::batch([told, close])
+            }
         }
         ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs => {
             close_check::forget(app, target);
@@ -139,12 +156,12 @@ pub(super) fn answer_quit_prompt(
             Task::batch([Signex::decline_quit(), review])
         }
         ProjectCloseChoice::CloseAnyway => {
-            // The listed extensions are told first (#4206).
-            let told = close_check::waive(app, CloseTarget::App);
+            // The listed extensions are told at the quit's last step (#4206).
+            close_check::waive(app, CloseTarget::App);
             end_quit_prompt(app);
             // The quit gate runs again: what is unsaved is asked about
             // next, else the app quits.
-            Task::batch([told, app.handle_app_quit_requested()])
+            app.handle_app_quit_requested()
         }
         ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs => {
             close_check::forget(app, CloseTarget::App);

@@ -12,8 +12,8 @@ use iced::Task;
 
 use super::close_check::CloseTarget;
 use super::{
-    CloseAnywayChosen, CloseReviewRequested, Closing, Extension, ExtensionHost, ExtensionMsg,
-    UnreviewedWork,
+    CloseAnywayChosen, CloseReviewRequested, ClosedAnyway, Closing, Extension, ExtensionHost,
+    ExtensionMsg, UnreviewedWork,
 };
 use crate::app::{Message, ProjectCloseChoice, ProjectMsg, Signex, WindowMsg};
 use crate::config_root::isolated::IsolatedConfigRoot;
@@ -49,7 +49,8 @@ pub(crate) struct Log {
     /// `"app"` for a quit, else the closing project's name.
     pub asked: Vec<String>,
     pub reviewed: Vec<CloseReviewRequested>,
-    pub closed_anyway: Vec<CloseAnywayChosen>,
+    /// Each Close anyway notice's reason and what it said is closing.
+    pub closed_anyway: Vec<(String, ClosedAnyway)>,
 }
 
 pub(crate) type Shared = Arc<Mutex<Log>>;
@@ -71,8 +72,10 @@ impl Extension for Holder {
         if let Some(asked) = message.payload::<CloseReviewRequested>() {
             log.reviewed.push(asked.clone());
         }
+        // The reply is never taken: the quit goes on at once.
         if let Some(chosen) = message.payload::<CloseAnywayChosen>() {
-            log.closed_anyway.push(chosen.clone());
+            let closing = chosen.closing.clone();
+            log.closed_anyway.push((chosen.reason.clone(), closing));
         }
         Task::none()
     }
@@ -249,9 +252,8 @@ fn close_anyway_on_exit_tells_each_listed_extension_once() {
 
     assert!(driver.has_exited(), "Close anyway always quits");
     let log = log.lock().expect("log");
-    assert_eq!(log.closed_anyway.len(), 1, "{:?}", log.closed_anyway);
-    assert_eq!(log.closed_anyway[0].reason, REASON);
-    assert!(log.closed_anyway[0].quitting);
+    let told = vec![(REASON.to_owned(), ClosedAnyway::App)];
+    assert_eq!(log.closed_anyway, told);
     assert!(log.reviewed.is_empty());
     let quiet = quiet_log.lock().expect("log");
     assert!(quiet.closed_anyway.is_empty() && quiet.reviewed.is_empty());
@@ -286,8 +288,8 @@ fn close_anyway_quits_although_the_reason_changes_on_every_ask() {
 
 /// A quit whose extension stage was waived with Close anyway, with a kept
 /// keyboard shortcuts draft behind it: the Exit prompt is up on that draft.
-fn waived_with_unsaved_prompt_up(answer: Answer) -> (TaskDriver, Signex) {
-    let (mut driver, mut app, _log) = booted(answer);
+fn waived_with_unsaved_prompt_up(answer: Answer) -> (TaskDriver, Signex, Shared) {
+    let (mut driver, mut app, log) = booted(answer);
     app.ui_state.preferences_pages.keymap_draft_kept = true;
     quit(&mut driver, &mut app);
     choose(&mut driver, &mut app, ProjectCloseChoice::CloseAnyway);
@@ -297,7 +299,40 @@ fn waived_with_unsaved_prompt_up(answer: Answer) -> (TaskDriver, Signex) {
         "fixture: the unsaved prompt is up"
     );
     assert!(listed(&app).is_empty(), "fixture: the reason was waived");
-    (driver, app)
+    (driver, app, log)
+}
+
+/// #4206: the quit had not gone through when Close anyway was pressed, so
+/// a Cancel on the unsaved stage after it tells nobody, and a later quit
+/// does not carry the notice either.
+#[test]
+fn close_anyway_then_cancel_on_the_unsaved_stage_sends_no_notice() {
+    let _root = IsolatedConfigRoot::new();
+    let (mut driver, mut app, log) = waived_with_unsaved_prompt_up(Answer::Holds);
+    assert!(log.lock().expect("log").closed_anyway.is_empty(), "not yet");
+
+    choose(&mut driver, &mut app, ProjectCloseChoice::Cancel);
+    assert!(!driver.has_exited(), "Cancel does not quit");
+    assert!(log.lock().expect("log").closed_anyway.is_empty());
+
+    app.ui_state.preferences_pages.keymap_draft_kept = false;
+    quit(&mut driver, &mut app);
+    assert_eq!(listed(&app), vec![(HOLDER.into(), REASON.into())]);
+    assert!(log.lock().expect("log").closed_anyway.is_empty());
+}
+
+/// #4206: Discard All on the unsaved stage after Close anyway quits, and
+/// the extension is told once, as the quit goes through.
+#[test]
+fn close_anyway_then_discard_on_the_unsaved_stage_sends_the_notice_once() {
+    let _root = IsolatedConfigRoot::new();
+    let (mut driver, mut app, log) = waived_with_unsaved_prompt_up(Answer::Holds);
+
+    choose(&mut driver, &mut app, ProjectCloseChoice::DiscardAll);
+
+    assert!(driver.has_exited(), "Discard All quits");
+    let told = vec![(REASON.to_owned(), ClosedAnyway::App)];
+    assert_eq!(log.lock().expect("log").closed_anyway, told);
 }
 
 /// A waived quit that ended without exiting (a failed Save All (exit)
@@ -306,7 +341,7 @@ fn waived_with_unsaved_prompt_up(answer: Answer) -> (TaskDriver, Signex) {
 #[test]
 fn a_quit_started_after_a_waived_quit_ended_lists_the_reason_again() {
     let _root = IsolatedConfigRoot::new();
-    let (mut driver, mut app) = waived_with_unsaved_prompt_up(Answer::Holds);
+    let (mut driver, mut app, _log) = waived_with_unsaved_prompt_up(Answer::Holds);
     app.ui_state.app_quit_confirm = None;
 
     quit(&mut driver, &mut app);
@@ -320,7 +355,7 @@ fn a_quit_started_after_a_waived_quit_ended_lists_the_reason_again() {
 #[test]
 fn a_vanished_exit_prompt_leaves_no_waiver() {
     let _root = IsolatedConfigRoot::new();
-    let (_driver, mut app) = waived_with_unsaved_prompt_up(Answer::Holds);
+    let (_driver, mut app, _log) = waived_with_unsaved_prompt_up(Answer::Holds);
 
     let _ = app.app_quit_prompt_vanished();
     assert!(

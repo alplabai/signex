@@ -30,7 +30,7 @@ const REASON_MAX_CHARS: usize = 160;
 
 /// How long past the budget a wait may stay unanswered before it is taken
 /// as lost (its message never came) and the next close asks afresh.
-const WAIT_LOST_AFTER: Duration = Duration::from_secs(5);
+pub(super) const WAIT_LOST_AFTER: Duration = Duration::from_secs(5);
 
 /// What is about to close, as [`Extension::unreviewed_work_later`] is asked.
 ///
@@ -127,20 +127,6 @@ pub struct CloseReviewRequested {
     pub quitting: bool,
 }
 
-/// Sent to each extension the prompt listed when the person presses Close
-/// anyway (#4206): the close or quit goes on without its review. It is
-/// handed to the extension's `update` before the close or quit goes on;
-/// the host does not wait for the task `update` returns, and on a quit
-/// that task may not run before the application exits.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct CloseAnywayChosen {
-    /// The reason the prompt listed for this extension.
-    pub reason: String,
-    /// Whether the person was quitting; else a project was closing.
-    pub quitting: bool,
-}
-
 /// What a close or quit prompt is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CloseTarget {
@@ -175,6 +161,8 @@ pub(crate) struct CloseCheck {
     answered: Vec<(CloseTarget, Vec<Objection>)>,
     /// How long one answer may take ([`ANSWER_BUDGET`]; a test lowers it).
     pub(crate) budget: Duration,
+    /// The Close anyway notices owed once a close goes through (#4206).
+    pub(super) anyway: super::close_anyway::Notices,
 }
 
 impl Default for CloseCheck {
@@ -186,6 +174,7 @@ impl Default for CloseCheck {
             waiting: Vec::new(),
             answered: Vec::new(),
             budget: ANSWER_BUDGET,
+            anyway: Default::default(),
         }
     }
 }
@@ -281,13 +270,14 @@ impl CloseCheck {
         self.take_answered(target);
         self.waived.retain(|(of, _)| *of != target);
         self.quiet.retain(|(of, _)| *of != target);
+        self.anyway.forget(target);
     }
 }
 
 /// Whether more than `age` passed from `since` to `now`. A `now` before
 /// `since` (a clock stepped back) counts as older, so a wait is never kept
 /// by a clock change.
-fn is_older(since: DateTime<Local>, now: DateTime<Local>, age: Duration) -> bool {
+pub(super) fn is_older(since: DateTime<Local>, now: DateTime<Local>, age: Duration) -> bool {
     match (now - since).to_std() {
         Ok(passed) => passed > age,
         Err(_) => true,
@@ -593,25 +583,14 @@ pub(crate) fn review(app: &mut Signex, target: CloseTarget) -> Task<Message> {
     }))
 }
 
-/// Close anyway: the prompt's reasons go, their extensions are not asked
-/// about again until this close ends, and each is handed a
-/// [`CloseAnywayChosen`] now, before the close goes on (#4206). The tasks
-/// their updates return come back to run beside the close.
-pub(crate) fn waive(app: &mut Signex, target: CloseTarget) -> Task<Message> {
+/// Close anyway: the prompt's reasons go, and their extensions are not
+/// asked about again until this close ends. Each is owed a
+/// `CloseAnywayChosen` once the close goes through (#4206,
+/// `close_anyway.rs`); a Cancel later in the same close drops it.
+pub(crate) fn waive(app: &mut Signex, target: CloseTarget) {
     let listed = app.extensions.close_check.take_shown(target);
-    let quitting = target == CloseTarget::App;
-    let notices: Vec<Task<Message>> = (listed.iter())
-        .map(|objection| {
-            let chosen = CloseAnywayChosen {
-                reason: objection.reason.clone(),
-                quitting,
-            };
-            let notice = ExtensionMsg::new(objection.extension.clone(), chosen);
-            app.route_extension_message(notice)
-        })
-        .collect();
+    super::close_anyway::owe_notices(app, target, &listed);
     app.extensions.close_check.waive(target, listed);
-    Task::batch(notices)
 }
 
 /// The close of `target` ended without closing (Cancel), or a new one
