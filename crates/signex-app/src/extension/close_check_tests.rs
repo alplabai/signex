@@ -12,7 +12,8 @@ use iced::Task;
 
 use super::close_check::CloseTarget;
 use super::{
-    CloseReviewRequested, Closing, Extension, ExtensionHost, ExtensionMsg, UnreviewedWork,
+    CloseAnywayChosen, CloseReviewRequested, Closing, Extension, ExtensionHost, ExtensionMsg,
+    UnreviewedWork,
 };
 use crate::app::{Message, ProjectCloseChoice, ProjectMsg, Signex, WindowMsg};
 use crate::config_root::isolated::IsolatedConfigRoot;
@@ -38,30 +39,40 @@ pub(crate) enum Answer {
     Counts,
 }
 
-/// What a [`Holder`] was asked about, and the reviews it was sent.
+/// A second extension's name, one that holds no work.
+pub(crate) const QUIET: &str = "quiet";
+
+/// What a [`Holder`] was asked about, and the reviews and Close anyway
+/// notices it was sent.
 #[derive(Debug, Default)]
 pub(crate) struct Log {
     /// `"app"` for a quit, else the closing project's name.
     pub asked: Vec<String>,
     pub reviewed: Vec<CloseReviewRequested>,
+    pub closed_anyway: Vec<CloseAnywayChosen>,
 }
 
 pub(crate) type Shared = Arc<Mutex<Log>>;
 
 /// An extension that answers the close and quit hook with `answer`.
 pub(crate) struct Holder {
+    name: &'static str,
     answer: Answer,
     log: Shared,
 }
 
 impl Extension for Holder {
     fn name(&self) -> &str {
-        HOLDER
+        self.name
     }
 
     fn update(&mut self, message: ExtensionMsg) -> Task<Message> {
+        let mut log = self.log.lock().expect("log");
         if let Some(asked) = message.payload::<CloseReviewRequested>() {
-            self.log.lock().expect("log").reviewed.push(asked.clone());
+            log.reviewed.push(asked.clone());
+        }
+        if let Some(chosen) = message.payload::<CloseAnywayChosen>() {
+            log.closed_anyway.push(chosen.clone());
         }
         Task::none()
     }
@@ -93,6 +104,7 @@ impl Extension for Holder {
 pub(crate) fn holder(answer: Answer) -> (ExtensionHost, Shared) {
     let log = Shared::default();
     let host = ExtensionHost::install(vec![Box::new(Holder {
+        name: HOLDER,
         answer,
         log: Arc::clone(&log),
     })])
@@ -100,10 +112,34 @@ pub(crate) fn holder(answer: Answer) -> (ExtensionHost, Shared) {
     (host, log)
 }
 
+/// A [`Holder`] answering `answer` and, installed after it, one named
+/// [`QUIET`] that holds nothing; their logs, in that order.
+pub(crate) fn holder_and_quiet(answer: Answer) -> (ExtensionHost, Shared, Shared) {
+    let (log, quiet_log) = (Shared::default(), Shared::default());
+    let host = ExtensionHost::install(vec![
+        Box::new(Holder {
+            name: HOLDER,
+            answer,
+            log: Arc::clone(&log),
+        }),
+        Box::new(Holder {
+            name: QUIET,
+            answer: Answer::Nothing,
+            log: Arc::clone(&quiet_log),
+        }),
+    ])
+    .expect("installs");
+    (host, log, quiet_log)
+}
+
 /// A booted app with its main window open and one [`Holder`]; a slow
 /// answer is over a 1 ms budget.
 fn booted(answer: Answer) -> (TaskDriver, Signex, Shared) {
     let (host, log) = holder(answer);
+    boot_with(host, log)
+}
+
+fn boot_with(host: ExtensionHost, log: Shared) -> (TaskDriver, Signex, Shared) {
     let (app, boot) = Signex::new();
     let mut app = app.with_extensions(host);
     app.extensions.close_check.budget = Duration::from_millis(1);
@@ -197,6 +233,41 @@ fn close_anyway_quits_although_the_extension_still_holds_its_work() {
 
     assert!(driver.has_exited(), "Close anyway always quits");
     assert!(log.lock().expect("log").reviewed.is_empty());
+}
+
+/// #4206: Close anyway on Exit tells the extension it listed, once, that
+/// the quit goes on; an extension that held nothing is told nothing.
+#[test]
+fn close_anyway_on_exit_tells_each_listed_extension_once() {
+    let _root = IsolatedConfigRoot::new();
+    let (host, log, quiet_log) = holder_and_quiet(Answer::Holds);
+    let (mut driver, mut app, _) = boot_with(host, Shared::clone(&log));
+    quit(&mut driver, &mut app);
+    assert_eq!(listed(&app), vec![(HOLDER.into(), REASON.into())]);
+
+    choose(&mut driver, &mut app, ProjectCloseChoice::CloseAnyway);
+
+    assert!(driver.has_exited(), "Close anyway always quits");
+    let log = log.lock().expect("log");
+    assert_eq!(log.closed_anyway.len(), 1, "{:?}", log.closed_anyway);
+    assert_eq!(log.closed_anyway[0].reason, REASON);
+    assert!(log.closed_anyway[0].quitting);
+    assert!(log.reviewed.is_empty());
+    let quiet = quiet_log.lock().expect("log");
+    assert!(quiet.closed_anyway.is_empty() && quiet.reviewed.is_empty());
+}
+
+/// Review sends no Close anyway notice, and Cancel neither.
+#[test]
+fn review_and_cancel_send_no_close_anyway_notice() {
+    let _root = IsolatedConfigRoot::new();
+    for choice in [ProjectCloseChoice::Review, ProjectCloseChoice::Cancel] {
+        let (mut driver, mut app, log) = booted(Answer::Holds);
+        quit(&mut driver, &mut app);
+        choose(&mut driver, &mut app, choice);
+        let log = log.lock().expect("log");
+        assert!(log.closed_anyway.is_empty(), "{choice:?}");
+    }
 }
 
 /// The waiver names the extension, not its reason: a reason that changes

@@ -11,7 +11,9 @@ use iced::Task;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, ProjectCloseChoice, ProjectId, Signex};
 use crate::extension::close_check::CloseTarget;
-use crate::extension::close_check_tests::{Answer, HOLDER, REASON, Shared, holder};
+use crate::extension::close_check_tests::{
+    Answer, HOLDER, REASON, Shared, holder, holder_and_quiet,
+};
 use crate::task_driver::TaskDriver;
 
 /// A workspace with one project and one holder answering `answer`; a slow
@@ -106,6 +108,36 @@ fn close_anyway_closes_although_the_extension_still_holds_its_work() {
     assert!(!is_open(&app, id), "Close anyway always closes");
     assert!(app.ui_state.project_close_confirm.is_none());
     assert!(log.lock().expect("log").reviewed.is_empty());
+}
+
+/// #4206: Close anyway on Close Project tells the extension it listed,
+/// once, before the close goes on: the notice is in its log although the
+/// task the answer returns is never run. One that held nothing is told
+/// nothing.
+#[test]
+fn close_anyway_on_close_project_tells_each_listed_extension_once() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_workspace(&dir.to_string_lossy(), &[]);
+    let (host, log, quiet_log) = holder_and_quiet(Answer::Holds);
+    app.install_extensions(host);
+    app.extensions.close_check.budget = Duration::from_millis(1);
+    let id = app.document_state.projects[0].id;
+    let _ = close(&mut app, id);
+    assert_eq!(
+        listed(&app, id),
+        vec![(HOLDER.to_owned(), REASON.to_owned())]
+    );
+
+    let _ = app.handle_project_close_confirm(ProjectCloseChoice::CloseAnyway);
+
+    assert!(!is_open(&app, id), "Close anyway always closes");
+    let log = log.lock().expect("log");
+    assert_eq!(log.closed_anyway.len(), 1, "{:?}", log.closed_anyway);
+    assert_eq!(log.closed_anyway[0].reason, REASON);
+    assert!(!log.closed_anyway[0].quitting);
+    assert!(log.reviewed.is_empty());
+    let quiet = quiet_log.lock().expect("log");
+    assert!(quiet.closed_anyway.is_empty() && quiet.reviewed.is_empty());
 }
 
 /// Close anyway waives the extensions, not the unsaved edits: those are

@@ -127,6 +127,20 @@ pub struct CloseReviewRequested {
     pub quitting: bool,
 }
 
+/// Sent to each extension the prompt listed when the person presses Close
+/// anyway (#4206): the close or quit goes on without its review. It is
+/// handed to the extension's `update` before the close or quit goes on;
+/// the host does not wait for the task `update` returns, and on a quit
+/// that task may not run before the application exits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CloseAnywayChosen {
+    /// The reason the prompt listed for this extension.
+    pub reason: String,
+    /// Whether the person was quitting; else a project was closing.
+    pub quitting: bool,
+}
+
 /// What a close or quit prompt is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CloseTarget {
@@ -579,12 +593,25 @@ pub(crate) fn review(app: &mut Signex, target: CloseTarget) -> Task<Message> {
     }))
 }
 
-/// Close anyway: the prompt's reasons go, and their extensions are not
-/// asked about again until this close ends.
-pub(crate) fn waive(app: &mut Signex, target: CloseTarget) {
-    let check = &mut app.extensions.close_check;
-    let listed = check.take_shown(target);
-    check.waive(target, listed);
+/// Close anyway: the prompt's reasons go, their extensions are not asked
+/// about again until this close ends, and each is handed a
+/// [`CloseAnywayChosen`] now, before the close goes on (#4206). The tasks
+/// their updates return come back to run beside the close.
+pub(crate) fn waive(app: &mut Signex, target: CloseTarget) -> Task<Message> {
+    let listed = app.extensions.close_check.take_shown(target);
+    let quitting = target == CloseTarget::App;
+    let notices: Vec<Task<Message>> = (listed.iter())
+        .map(|objection| {
+            let chosen = CloseAnywayChosen {
+                reason: objection.reason.clone(),
+                quitting,
+            };
+            let notice = ExtensionMsg::new(objection.extension.clone(), chosen);
+            app.route_extension_message(notice)
+        })
+        .collect();
+    app.extensions.close_check.waive(target, listed);
+    Task::batch(notices)
 }
 
 /// The close of `target` ended without closing (Cancel), or a new one

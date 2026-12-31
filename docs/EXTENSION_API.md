@@ -2018,6 +2018,15 @@ can keep it (behind a `Mutex`, since the hook has `&self`) and send it from
   `CloseReviewRequested` (the reason it gave, and whether it was a quit) in
   an `ExtensionMsg` addressed to the extension itself, so it can show the
   work. **Cancel** cancels and sends nothing.
+- **Close anyway is told** (#4206). Each extension the prompt listed gets a
+  `CloseAnywayChosen` (the reason it gave, and whether it was a quit) in an
+  `ExtensionMsg` addressed to itself, handed to its `update` before the
+  close or quit goes on; an extension that answered `None` gets nothing.
+  The host does not wait for the task `update` returns: on a project close
+  it runs as usual, but on a quit the application may exit before it
+  does. So work that must happen before a quit (dropping a draft, a log
+  line) is done in `update` itself, quickly; a write of its own is not
+  safe there.
 - **An extension never blocks closing by itself.** It only answers; the
   person decides. An extension whose hook panics, whose reply is dropped
   unanswered, or whose answer comes more than 200 ms after the ask is
@@ -2453,6 +2462,9 @@ Additions since version 1; none raises `API_VERSION`.
 - `signex_widgets::data_table`: a read-only data table with text, link and
   pill cells, content or fixed column widths, and a header that stays in
   place over scrolling rows (#4128, see "Data table").
+- `CloseAnywayChosen`: an extension the close or quit prompt listed is
+  told when the person picks Close anyway (#4206, see "Unreviewed work on
+  close").
 
 ### Version 1
 

@@ -78,7 +78,9 @@ pub use writes::{LibraryPartAdded, NewPart, NewPartRequest, add_library_part};
 pub use reveal::{ObjectsRevealed, RevealRefused, reveal_objects};
 // The close and quit hook (#3897).
 pub(crate) mod close_check;
-pub use close_check::{CloseReviewRequested, Closing, UnreviewedWork, UnreviewedWorkReply};
+pub use close_check::{
+    CloseAnywayChosen, CloseReviewRequested, Closing, UnreviewedWork, UnreviewedWorkReply,
+};
 // The one extension id rule, the catalog row types a command is added with,
 // and its handler's refusal.
 pub use signex_commands::catalog::{CommandFlags, CommandMetadata};
