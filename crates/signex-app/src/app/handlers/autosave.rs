@@ -15,8 +15,8 @@ use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::document_kinds::recovery_kinds;
 use crate::app::{Message, Signex};
 use crate::autosave::{
-    AutosaveDone, AutosaveMoved, AutosaveMsg, AutosaveRemoved, DocStamp, InFlight, QUIT_WAIT_LIMIT,
-    SidecarMove, recovery,
+    AutosaveDone, AutosaveMoved, AutosaveMsg, AutosaveRemoved, AutosaveState, DocStamp, InFlight,
+    QUIT_WAIT_LIMIT, SidecarMove, recovery,
 };
 
 impl Signex {
@@ -374,7 +374,7 @@ fn autosave_written(app: &mut Signex, done: AutosaveDone) -> Task<Message> {
         return Task::none();
     }
     if moved_on {
-        return app.autosave_flush_moves();
+        return flush_untried_moves(app);
     }
     if ok && nothing_to_recover {
         return app.start_remove(path);
@@ -419,10 +419,24 @@ fn autosave_after_disk_write(app: &mut Signex, path: &Path) -> Task<Message> {
 }
 
 fn autosave_flush_moves(app: &mut Signex) -> Task<Message> {
-    if app.document_state.autosave.dir().is_none() {
+    flush_moves(app, AutosaveState::take_moves)
+}
+
+/// What waited for a copy that landed can start now, timer or not. A move
+/// that failed before still waits for the timer.
+fn flush_untried_moves(app: &mut Signex) -> Task<Message> {
+    flush_moves(app, AutosaveState::take_untried_moves)
+}
+
+fn flush_moves(
+    app: &mut Signex,
+    take: fn(&mut AutosaveState) -> (Vec<SidecarMove>, Vec<PathBuf>),
+) -> Task<Message> {
+    let autosave = &mut app.document_state.autosave;
+    if autosave.dir().is_none() {
         return Task::none();
     }
-    let (start, obsolete) = app.document_state.autosave.take_moves();
+    let (start, obsolete) = take(autosave);
     let mut tasks: Vec<Task<Message>> = obsolete
         .into_iter()
         .map(|old| app.start_remove(old))
@@ -453,8 +467,7 @@ fn autosave_moved(app: &mut Signex, moved: AutosaveMoved) -> Task<Message> {
     let autosave = &mut app.document_state.autosave;
     let Err(reason) = moved.result else {
         autosave.move_landed(&moved.sidecar);
-        // A move waiting on this one can start now, timer or not.
-        return app.autosave_flush_moves();
+        return flush_untried_moves(app);
     };
     let obsolete = autosave.move_failed(moved.sidecar);
     app.report_autosave_failure(&format!(
@@ -683,6 +696,76 @@ mod tests {
             Default::default(),
             "no entry left to resurrect it"
         );
+    }
+
+    /// A folder rename moves two copies at once. The one that failed waits
+    /// for the tick, whichever of the two ends first.
+    #[test]
+    fn a_copy_that_lands_starts_no_retry_of_a_move_that_failed() {
+        use crate::autosave::AutosaveMoved;
+        let tmp = tempfile::tempdir().unwrap();
+        let [sheet, new_sheet, project, new_project] =
+            ["a.snxsch", "b.snxsch", "a.snxprj", "b.snxprj"].map(|name| tmp.path().join(name));
+        for failure_first in [false, true] {
+            let (mut app, _boot) = Signex::new();
+            let autosave = &mut app.document_state.autosave;
+            autosave.set_dir(Some(tmp.path().join("recovery")));
+            for (old, new) in [(&sheet, &new_sheet), (&project, &new_project)] {
+                autosave.begin(old);
+                autosave.finish(old, DocStamp::of_bytes(b"unsaved"), true);
+                autosave.rekey(old, new);
+            }
+            let (mut running, _) = autosave.take_moves();
+            running.sort_by_key(|owed| (owed.old == sheet) != failure_first);
+            assert_eq!(running.len(), 2);
+
+            for sidecar in running {
+                let result = match sidecar.old == sheet {
+                    true => Err("locked".to_string()),
+                    false => Ok(()),
+                };
+                let _task = app.autosave_moved(AutosaveMoved { sidecar, result });
+            }
+
+            let autosave = &mut app.document_state.autosave;
+            let newer = DocStamp::of_bytes(b"newer");
+            assert!(!autosave.needs_write(&new_sheet, newer), "still held");
+            let (retry, _) = autosave.take_moves();
+            let retried: Vec<_> = retry.iter().map(|owed| &owed.old).collect();
+            assert_eq!(retried, [&sheet], "failure first: {failure_first}");
+        }
+    }
+
+    /// Nor does a write that ends under the old name of a renamed document.
+    #[test]
+    fn a_write_that_lands_after_a_rename_starts_no_retry_of_a_move_that_failed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let [sheet, new_sheet, project, new_project] =
+            ["a.snxsch", "b.snxsch", "a.snxprj", "b.snxprj"].map(|name| tmp.path().join(name));
+        let stamp = DocStamp::of_bytes(b"unsaved");
+        let (mut app, _boot) = Signex::new();
+        let autosave = &mut app.document_state.autosave;
+        autosave.set_dir(Some(tmp.path().join("recovery")));
+        autosave.begin(&sheet);
+        autosave.finish(&sheet, stamp, true);
+        autosave.rekey(&sheet, &new_sheet);
+        let (mut running, _) = autosave.take_moves();
+        assert!(autosave.move_failed(running.remove(0)).is_none());
+        autosave.begin(&project);
+        autosave.rekey(&project, &new_project);
+
+        let _task = autosave_written(
+            &mut app,
+            AutosaveDone {
+                path: project,
+                stamp,
+                result: Ok(()),
+            },
+        );
+
+        let (retry, _) = app.document_state.autosave.take_moves();
+        let retried: Vec<_> = retry.iter().map(|owed| &owed.old).collect();
+        assert_eq!(retried, [&sheet], "still owed");
     }
 
     /// A failing move whose document was renamed back to the copy's key is
