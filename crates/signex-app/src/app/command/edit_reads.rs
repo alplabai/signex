@@ -16,6 +16,7 @@
 //! The checks take the reads from the state (`state/edit_reads.rs`).
 //! Rules: `docs/AGENT_EDITS.md`, "Edits that read the disk".
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -30,7 +31,8 @@ use uuid::Uuid;
 
 use super::document_operands::{editable_named_board, named_sheet};
 use super::placement_operands::text;
-use super::{CommandArgs, CommandOutcome};
+use super::translator::document_target;
+use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::agent::{AgentMsg, Origin};
 use crate::app::project_sheets::{
     OpenSheets, ProjectSheetSet, assemble_project_sheets_quiet_from, open_sheets_snapshot,
@@ -761,14 +763,35 @@ fn run_with_reads(app: &mut Signex, loaded: ReadsLoaded) -> Ran {
         ));
     }
     let placed = app.with_gui_reads(&loaded.target, &loaded.revisions, loaded.reads, |app| {
+        let args = args_on_target(app, &loaded.args, &loaded.target)?;
         Ok(app.with_origin(loaded.origin, |app| {
             let serving = std::mem::replace(&mut app.agent.serving, loaded.serving);
-            let ran = app.run_operands(&loaded.command, &loaded.args);
+            let ran = app.run_operands(&loaded.command, &args);
             app.agent.serving = serving;
             ran
         }))
     });
     placed.unwrap_or_else(|why| (CommandOutcome::disabled(why), Task::none()))
+}
+
+/// The operands of a call that waited, for the run after its read. One that
+/// names no `document` belongs to `target`, the sheet it was made on: when
+/// edits go to another sheet by now, it names `target`, so it runs there, or
+/// is refused when that sheet was closed.
+fn args_on_target<'a>(
+    app: &Signex,
+    args: &'a CommandArgs,
+    target: &Path,
+) -> Result<Cow<'a, CommandArgs>, String> {
+    if args.operand("document").is_some() || app.document_state.edit_path() == Some(target) {
+        return Ok(Cow::Borrowed(args));
+    }
+    let document = document_target(app, target)
+        .ok_or("the sheet this edit was made on is no longer open; nothing was applied")?;
+    let mut named = args.clone();
+    let operands = &mut named.operands.values;
+    operands.insert("document".to_string(), OperandValue::Document(document));
+    Ok(Cow::Owned(named))
 }
 
 fn settle_deferred(app: &mut Signex, ticket: u64, task: Task<Message>) -> Ran {

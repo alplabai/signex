@@ -295,6 +295,48 @@ fn an_edit_on_another_projects_sheet_during_the_read_does_not_refuse() {
     );
 }
 
+/// An edit that names no `document` belongs to the sheet it was made on, also
+/// when another sheet is in view by the time its read lands.
+#[test]
+fn an_edit_without_a_document_lands_on_its_sheet_after_the_view_changed_during_the_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = super::project_name_tests::project_app(&dir);
+    let top = app.document_state.edit_path().unwrap().to_path_buf();
+    let loose = dir.path().join("elsewhere").join("loose.snxsch");
+    crate::app::handlers::editing_commands::net_color_driver::add_sheet_with(
+        &mut app,
+        &loose,
+        // On the grid of `top`, so this sheet would take the wire as well.
+        SchematicSheet {
+            grid_mm: 0.01,
+            ..empty()
+        },
+    );
+    app.open_or_focus_sheet_path(top.clone());
+    let id = AppCommandId::new("place_wire").unwrap();
+    let call =
+        CommandArgs::parse_operands(&id, &["start=5.08,0", "end=10.16,0", "allow_merge=true"])
+            .unwrap();
+    let revisions = |app: &Signex| [&top, &loose].map(|s| app.document_state.engines[s].revision());
+    let before = revisions(&app);
+    let (CommandOutcome::Deferred { ticket }, task) = app.run_operands(&id, &call) else {
+        panic!("not deferred");
+    };
+
+    assert!(app.open_or_focus_sheet_path(loose.clone()), "loose in view");
+    let (outcome, _) = app.settle_deferred(ticket, task);
+
+    let after = revisions(&app);
+    assert_eq!(after[1], before[1], "the sheet in view: {outcome:?}");
+    assert!(after[0] > before[0], "its own sheet: {outcome:?}");
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert_eq!(app.document_state.active_path, Some(loose.clone()));
+    assert!(app.document_state.agent_edits.target.is_none());
+}
+
 #[test]
 fn a_reader_that_panicked_is_said_in_messages_and_refused_without_a_retry() {
     let dir = tempfile::tempdir().unwrap();

@@ -205,7 +205,7 @@ pub(crate) fn run(
 /// `document` as a target: its path, or its document id when the path is
 /// not Unicode, which no text path can name. `None` for a non-Unicode path
 /// of a document without an id.
-fn document_target(app: &Signex, document: &Path) -> Option<DocumentTarget> {
+pub(super) fn document_target(app: &Signex, document: &Path) -> Option<DocumentTarget> {
     if let Some(text) = document.to_str() {
         return Some(DocumentTarget::Path(text.to_string()));
     }
