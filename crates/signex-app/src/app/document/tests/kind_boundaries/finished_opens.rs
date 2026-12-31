@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+use super::installs::every_loaded_document;
 use super::{Doc, World, kinds_where};
+use crate::app::document_read::ReadRequest;
 use crate::app::handlers::document_files::save_async_tests::empty_board;
 use crate::app::state::document_kinds::in_reverse_order;
 use crate::app::{FileMsg, Message, TabKind};
@@ -114,8 +116,57 @@ fn only_a_sheet_and_a_board_are_shown_again_for_an_open_that_met_them() {
     assert_eq!(shown, [Doc::Sheet, Doc::Board]);
 }
 
+/// Land the read of `doc`'s file by the project tree while the project tab is
+/// in front. Whether `doc`'s tab is in front afterwards.
+fn read_met_by(world: &mut World, doc: Doc) -> bool {
+    let path = world.path(doc);
+    let read = (every_loaded_document().into_iter())
+        .zip([Doc::Sheet, Doc::Board, Doc::Symbol, Doc::Footprint])
+        .find_map(|(read, of)| (of == doc).then_some(read))
+        .expect("a kind the tree reads");
+    let index = (world.app.document_state.tabs.iter())
+        .position(|tab| matches!(tab.kind, TabKind::Project(_)))
+        .expect("the project tab");
+    let docs = &mut world.app.document_state;
+    docs.active_tab = index;
+    let generation = (docs.pending_opens.begin(path.clone())).expect("no read runs");
+    let request = ReadRequest {
+        path: path.clone(),
+        generation,
+    };
+    let result = Ok(Box::new(read));
+    let ended = FileMsg::DocumentReadFinished { request, result };
+    let _ = world.app.update(Message::File(ended));
+    assert!(world.holds(doc, &path), "{doc:?}");
+    let docs = &world.app.document_state;
+    assert!(docs.is_document_dirty(&path), "{doc:?}: it keeps its edits");
+    docs.tabs[docs.active_tab].path == path
+}
+
+/// The document opened while its file was read stays as it is. Of the four
+/// kinds read so, a sheet's and a board's tab comes to the front.
+#[test]
+fn a_read_that_met_its_open_document_shows_a_sheet_and_a_board() {
+    for doc in [Doc::Sheet, Doc::Board, Doc::Symbol, Doc::Footprint] {
+        let in_front = read_met_by(&mut World::new(), doc);
+        let want = matches!(doc, Doc::Sheet | Doc::Board);
+        assert_eq!(in_front, want, "{doc:?}");
+    }
+}
+
+#[test]
+fn a_read_that_met_a_parked_sheet_or_board_gives_it_its_tab_back() {
+    for doc in [Doc::Sheet, Doc::Board] {
+        let mut world = World::new();
+        let _ = world.app.close_tab_parking_dirty(world.tab_of(doc));
+        assert!(read_met_by(&mut world, doc), "{doc:?}");
+    }
+}
+
 #[test]
 fn a_finished_open_lands_the_same_with_the_kinds_in_reverse_order() {
+    in_reverse_order(a_read_that_met_its_open_document_shows_a_sheet_and_a_board);
+    in_reverse_order(a_read_that_met_a_parked_sheet_or_board_gives_it_its_tab_back);
     in_reverse_order(a_finished_open_adds_its_tab_where_it_was_asked_for);
     in_reverse_order(a_finished_open_shows_the_document_parked_meanwhile);
     in_reverse_order(only_a_sheet_and_a_board_are_shown_again_for_an_open_that_met_them);

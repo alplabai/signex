@@ -21,7 +21,7 @@ use crate::library::messages::{LibraryMessage, PrimitiveEdit};
 
 /// The kinds with a [`DocumentKey`]; a notebook, a report and an Export Job
 /// have no undo by document.
-const KEYED: [Doc; 7] = [
+pub(super) const KEYED: [Doc; 7] = [
     Doc::Sheet,
     Doc::Board,
     Doc::Symbol,
@@ -46,7 +46,7 @@ fn doc_of(key: &DocumentKey) -> Doc {
 }
 
 impl World {
-    fn key(&self, doc: Doc) -> DocumentKey {
+    pub(super) fn key(&self, doc: Doc) -> DocumentKey {
         let docs = &self.app.document_state;
         match doc {
             Doc::Row => DocumentKey::Row(docs.row_drafts.keys().next().expect("a row").clone()),
@@ -68,7 +68,7 @@ impl World {
     }
 
     /// Show `doc`'s tab, as a window that steps it does.
-    fn show(&mut self, doc: Doc) {
+    pub(super) fn show(&mut self, doc: Doc) {
         let path = self.path(doc);
         let index = self.tab_of(doc);
         let docs = &mut self.app.document_state;
@@ -77,7 +77,7 @@ impl World {
     }
 
     /// Give `doc` one undo step.
-    fn give_step(&mut self, doc: Doc) {
+    pub(super) fn give_step(&mut self, doc: Doc) {
         let path = self.path(doc);
         let docs = &mut self.app.document_state;
         match doc {
@@ -127,20 +127,25 @@ impl World {
         }
     }
 
-    /// `undo` or `redo` with `doc` as its `document`; the reason when it is
-    /// refused.
-    fn step_by_command(&mut self, doc: Doc, command: &str) -> Result<(), String> {
+    /// How an operand names `doc`: by its id, else by its path.
+    pub(super) fn named(&self, doc: Doc) -> String {
         let key = self.key(doc);
         let entries = self.app.all_document_entries();
         let entry = (entries
             .iter()
             .find(|entry| entry.key.as_ref() == Some(&key)))
         .unwrap_or_else(|| panic!("{doc:?} is listed"));
-        let named = match (&entry.id, &entry.path) {
+        match (&entry.id, &entry.path) {
             (Some(id), _) => id.to_string(),
             (None, Some(path)) => path.display().to_string(),
             (None, None) => panic!("{doc:?} has neither an id nor a path"),
-        };
+        }
+    }
+
+    /// `undo` or `redo` with `doc` as its `document`; the reason when it is
+    /// refused.
+    fn step_by_command(&mut self, doc: Doc, command: &str) -> Result<(), String> {
+        let named = self.named(doc);
         let command = AppCommandId::new(command).unwrap();
         let operand = format!("document={named}");
         let args = CommandArgs::parse_operands(&command, &[&operand]).expect("it parses");

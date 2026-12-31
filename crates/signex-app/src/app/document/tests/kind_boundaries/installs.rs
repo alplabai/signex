@@ -68,7 +68,7 @@ fn a_document_just_read_opens_in_a_tab_of_one_kind() {
     }
 }
 
-fn every_loaded_document() -> [LoadedDocument; 4] {
+pub(super) fn every_loaded_document() -> [LoadedDocument; 4] {
     use signex_library::{Footprint, FootprintFile, Symbol, SymbolFile};
     let disk = || DiskRead::of_bytes(b"");
     [
