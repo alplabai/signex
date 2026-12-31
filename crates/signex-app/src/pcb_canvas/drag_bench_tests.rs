@@ -19,8 +19,7 @@ use signex_types::pcb::{PcbBoard, Point};
 
 use super::PcbCanvasState;
 use super::frame_bench_tests::fixture;
-use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::{Message, PcbMsg, PcbViewMsg, Signex};
+use crate::app::{Message, PcbMsg, PcbViewMsg, Signex, app_workspace};
 
 /// Timed pointer moves a case.
 const MOVES: usize = 200;
