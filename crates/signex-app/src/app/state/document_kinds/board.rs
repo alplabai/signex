@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_engine::UndoGroupId;
+use signex_engine::{StepMark, UndoGroupId};
 use signex_i18n::ids;
 use signex_types::format::SNXPCB_VERSION;
 use signex_types::format_version::FormatVersion;
@@ -409,6 +409,36 @@ impl GroupSteps for BoardKind {
 
     fn members<'a>(&self, recorded: &'a UndoGroupSheets) -> &'a [PathBuf] {
         &recorded.boards
+    }
+
+    fn members_mut<'a>(&self, recorded: &'a mut UndoGroupSheets) -> &'a mut Vec<PathBuf> {
+        &mut recorded.boards
+    }
+
+    fn group_after(
+        &self,
+        docs: &mut DocumentState,
+        mark: StepMark,
+        group: UndoGroupId,
+    ) -> Vec<PathBuf> {
+        (docs.boards.iter_mut())
+            .filter_map(|(path, board)| {
+                (board.group_steps_after(mark, group) > 0).then(|| path.clone())
+            })
+            .collect()
+    }
+
+    fn holders(&self, docs: &DocumentState, group: UndoGroupId) -> Vec<PathBuf> {
+        (docs.boards.iter())
+            .filter(|(_, board)| board.has_undo_group(group))
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+
+    fn history_holds(&self, docs: &DocumentState, group: UndoGroupId) -> bool {
+        (docs.boards.values())
+            .chain(docs.parked_pcb_boards.values())
+            .any(|board| board.holds_group(group))
     }
 
     fn steps_alone(&self) -> bool {

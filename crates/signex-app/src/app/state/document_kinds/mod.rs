@@ -58,7 +58,9 @@ mod steps;
 pub(crate) use file_reader::{
     FileReader, LandedRead, ReadAs, ReadRefusal, ReadTarget, install_read,
 };
-pub(crate) use group_steps::{GroupMove, GroupSteps, MemberPlace, SteppedMembers, group_steppers};
+pub(crate) use group_steps::{
+    GroupMove, GroupSteps, MemberPlace, SteppedMembers, group_steppers, recorded_members,
+};
 pub(crate) use library_drafts::{LibraryDrafts, draft_kinds};
 pub(crate) use save_as::{LandedSaveAs, SaveAs, claimed_save_as, save_as_of};
 pub(crate) use saves::{SaveLanded, WaitingSave, save_landed_of, waiting_save_of};

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_engine::UndoGroupId;
+use signex_engine::{StepMark, UndoGroupId};
 use signex_i18n::ids;
 use signex_types::format::{SNXSCH_VERSION, SnxSchematic};
 use signex_types::format_version::FormatVersion;
@@ -421,6 +421,34 @@ impl GroupSteps for SheetKind {
 
     fn members<'a>(&self, recorded: &'a UndoGroupSheets) -> &'a [PathBuf] {
         &recorded.live
+    }
+
+    fn members_mut<'a>(&self, recorded: &'a mut UndoGroupSheets) -> &'a mut Vec<PathBuf> {
+        &mut recorded.live
+    }
+
+    fn group_after(
+        &self,
+        docs: &mut DocumentState,
+        mark: StepMark,
+        group: UndoGroupId,
+    ) -> Vec<PathBuf> {
+        (docs.engines.iter_mut())
+            .filter_map(|(path, engine)| {
+                (engine.group_steps_after(mark, group) > 0).then(|| path.clone())
+            })
+            .collect()
+    }
+
+    fn holders(&self, docs: &DocumentState, group: UndoGroupId) -> Vec<PathBuf> {
+        (docs.engines.iter())
+            .filter(|(_, engine)| engine.has_undo_group(group))
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+
+    fn history_holds(&self, docs: &DocumentState, group: UndoGroupId) -> bool {
+        (docs.engines.values()).any(|engine| engine.holds_group(group))
     }
 
     fn steps_alone(&self) -> bool {
