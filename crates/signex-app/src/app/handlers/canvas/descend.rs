@@ -238,7 +238,7 @@ fn descend(
         }
         let (Some(window), Some(from)) = (
             app.interaction_state.acting_window,
-            app.document_state.active_path.clone(),
+            app.sheet_in_view().map(std::path::Path::to_path_buf),
         ) else {
             debug_assert!(false, "an acting window always has an active path");
             crate::diagnostics::log_warning(
@@ -348,12 +348,11 @@ fn record_descent_placement(app: &mut Signex, path: PathBuf, placement: Option<I
 }
 
 fn focused_sheet_placement(app: &Signex) -> Option<InstancePath> {
-    // The sheet in view: inside a window's canvas event `active_path` is
-    // the window's sheet while `active_tab` is still the main window's.
+    // Inside a window's canvas event the sheet in view is the window's,
+    // while `active_tab` is still the main window's.
     let active = app
-        .document_state
-        .active_path
-        .clone()
+        .sheet_in_view()
+        .map(std::path::Path::to_path_buf)
         .or_else(|| app.active_tab_path())?;
     app.shown_placement_of(&active, &app.document_view.panel_ctx)
 }

@@ -163,10 +163,12 @@ impl DocumentState {
         Place::of(top == Some(group) && !split, blocks, owed)
     }
 
-    /// Step the `sheets` of a plan. A parked one back at its file keeps its
-    /// engine, unlike in a group of sheets alone.
+    /// Step the `sheets` of a plan; the patch of `in_view`, the sheet the
+    /// caller names as the one in view, comes back apart. A parked one back
+    /// at its file keeps its engine, unlike in a group of sheets alone.
     pub(crate) fn step_mixed_sheets(
         &mut self,
+        in_view: Option<&Path>,
         sheets: &[PathBuf],
         group: UndoGroupId,
         undo: bool,
@@ -179,7 +181,7 @@ impl DocumentState {
             match step_sheet_run(engine, group, direction(undo)) {
                 Ok(Some(patch)) => {
                     steps.moved.push(path.clone());
-                    if self.active_path.as_ref() == Some(path) {
+                    if in_view == Some(path.as_path()) {
                         steps.active = Some(patch);
                     } else {
                         self.sync_history_dirty(path);

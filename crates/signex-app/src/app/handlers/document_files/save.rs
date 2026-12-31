@@ -457,7 +457,8 @@ fn save_sheet_pcb_and_project(
 ) -> Result<iced::Task<Message>> {
     // The write runs off the UI thread; the git auto-commit and the
     // dirty-marker clear follow its completion (`handle_document_saved`).
-    let plan = app.document_state.plan_tab_save(board);
+    let docs = &app.document_state;
+    let plan = docs.plan_tab_save(docs.active_path.as_deref(), board);
     let mut saves = Vec::new();
     if let Some(path) = plan.sheet {
         // Another spelling of this file held open must not be overwritten

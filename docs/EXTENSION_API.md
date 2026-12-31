@@ -1895,7 +1895,7 @@ The edit paths that ask, by where they check:
 | Path | Where it asks | Kind |
 |---|---|---|
 | Schematic edits of the active sheet or the edit target (every canvas tool, panel, dialog and menu edit, and every agent or command-line operand edit run on its target) | `command/placement_operands.rs`, `run_on_target`; a click, a Properties row, a panel and a dialog ask in `run_click` first. The content of a file, copied attributes, a timing diagram, an image, the editor in place, a drawing field's preview and the dialog of a new sheet symbol or a device sheet ask before there is a command, in `run_on_target` too | Edit |
-| A symbol adopted from its library, the one schematic edit still on the gateway | `mutation_gateway.rs`, `apply_engine_commands_reporting` and `apply_engine_command_recording` | Edit |
+| A library update of an open sheet that is not in view | `dispatch/library/updates.rs`, `replace_on_parked_sheet` | Edit |
 | An agent's edit list, for every sheet it names | `command/agent_edits/group_run.rs`, `run_listed` | Edit |
 | Edits that check the sheet first (a Parameter Manager cell and a pending Page Options or panel edit of a sheet not in view), and the rich text editor before it opens | `read_only_refusal.rs`, `refuse_if_read_only_at` | Edit |
 | Pin and gate swap from the sheet, by menu or from operands | `command/placement_operands.rs`, `run_on_target` | Edit |
