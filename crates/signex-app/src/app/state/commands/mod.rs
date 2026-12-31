@@ -89,6 +89,7 @@ pub(crate) mod project_requirements;
 pub(crate) mod project_version_control;
 pub(crate) mod properties;
 pub(crate) mod reannotate;
+pub(crate) mod replace_text;
 pub(crate) mod room_answer;
 pub(crate) mod rule_sets;
 mod run_shown;
