@@ -183,12 +183,41 @@ fn agreed_faces(bytes: &[u8]) -> Vec<Face> {
     tab
 }
 
-/// Board strings' names of the file's only face.
-fn board_names(bytes: &[u8]) -> Vec<String> {
+/// Board strings' faces of `bytes`, stored under its hash name.
+fn board_faces(bytes: &[u8]) -> Vec<pcb_geom::ProjectFace> {
     let path = format!("assets/fonts/{}.ttf", content_hash(bytes));
-    let faces = pcb_geom::project_faces(&path, Arc::new(bytes.to_vec()));
-    assert_eq!(faces.len(), 1, "one face");
-    faces.into_iter().next().expect("one face").families
+    pcb_geom::project_faces(&path, Arc::new(bytes.to_vec()))
+}
+
+/// Board strings' names of the file's only face; none when board strings
+/// take no face of it.
+fn board_names(bytes: &[u8]) -> Vec<String> {
+    let faces = board_faces(bytes);
+    assert!(faces.len() <= 1, "at most one face");
+    faces
+        .into_iter()
+        .next()
+        .map_or_else(Vec::new, |face| face.families)
+}
+
+/// Whether a board string of `family` finds a face of `bytes` when the
+/// project lists the file under that family.
+fn board_string_finds(bytes: &[u8], family: &str) -> bool {
+    let faces = board_faces(bytes);
+    let listed = vec![pcb_geom::listed_family(family)];
+    let files = [pcb_geom::ListedFile {
+        faces: &faces,
+        listed: &listed,
+    }];
+    let wanted = pcb_geom::FaceWanted {
+        family: pcb_geom::listed_family(family),
+        bold: false,
+        italic: false,
+    };
+    matches!(
+        pcb_geom::project_face_lookup(files, &wanted),
+        pcb_geom::FaceLookup::Ready(_)
+    )
 }
 
 /// `bytes` read as the project font file of `family`, with [`RESERVED`] and
@@ -241,7 +270,12 @@ fn a_reserved_name_past_the_record_bound_refuses_the_file() {
 
     let (read, path) = load(&bytes, "Alpha", "");
     assert_refused_past_the_bounds(&read, &path);
-    assert_eq!(board_names(&bytes), ["alpha"], "read as far as the bound");
+    assert_eq!(
+        board_names(&bytes),
+        Vec::<String>::new(),
+        "#4473: as the tab"
+    );
+    assert_eq!(read.board_faceless, [path], "the faceless note's file");
 }
 
 #[test]
@@ -255,9 +289,12 @@ fn a_reserved_name_past_the_name_bound_refuses_the_file() {
 
     let (read, path) = load(&bytes, "Name00", "");
     assert_refused_past_the_bounds(&read, &path);
-    let board = board_names(&bytes);
-    assert_eq!(board.len(), pcb_geom::MAX_FAMILY_NAMES);
-    assert!(!board.contains(&RESERVED.to_lowercase()), "{board:?}");
+    assert_eq!(
+        board_names(&bytes),
+        Vec::<String>::new(),
+        "#4473: as the tab"
+    );
+    assert_eq!(read.board_faceless, [path], "the faceless note's file");
 }
 
 /// The face's only typographic family record is over 256 bytes: the font
@@ -270,7 +307,12 @@ fn a_reserved_name_in_a_record_over_256_bytes_refuses_the_file() {
 
     let (read, path) = load(&bytes, "Alpha", &long);
     assert_refused_past_the_bounds(&read, &path);
-    assert_eq!(board_names(&bytes), ["alpha"], "the long record skipped");
+    assert_eq!(
+        board_names(&bytes),
+        Vec::<String>::new(),
+        "#4473: as the tab"
+    );
+    assert_eq!(read.board_faceless, [path], "the faceless note's file");
 }
 
 /// 256 family records, 32 names and one record of exactly 256 bytes: the
@@ -320,6 +362,50 @@ fn a_mac_roman_name_counts_only_without_a_us_english_one() {
     let bytes = font_with(vec![family("Alpha"), mac(1, b"Beta")]);
     let alpha = vec!["Alpha".to_string()];
     assert_eq!(agreed_faces(&bytes), [(0, alpha, "Alpha".to_string())]);
+}
+
+/// #4473: a face whose typographic family name differs from its family
+/// name is listed on the tab, and found by a board string, by the
+/// typographic name only.
+#[test]
+fn a_board_string_matches_the_typographic_name_the_tab_lists() {
+    let bytes = font_with(vec![family("Plain"), windows(16, "Typo")]);
+    let typo = vec!["Typo".to_string()];
+    assert_eq!(agreed_faces(&bytes), [(0, typo, "Typo".to_string())]);
+
+    assert_eq!(board_names(&bytes), ["typo"]);
+    assert!(board_string_finds(&bytes, "Typo"));
+    assert!(!board_string_finds(&bytes, "Plain"));
+
+    let (read, path) = load(&bytes, "Typo", "");
+    assert!(read.refused.is_empty(), "{:?}", read.refused);
+    assert_eq!(read.board_faces.len(), 1, "{path}: board strings take it");
+    assert!(read.board_faceless.is_empty());
+}
+
+/// #4473: a face whose only family record is Mac Roman is listed on the
+/// tab by that name, and a board string naming it finds it.
+#[test]
+fn a_board_string_matches_a_mac_roman_only_family() {
+    let bytes = font_with(vec![mac(1, b"Beta")]);
+    let beta = vec!["Beta".to_string()];
+    assert_eq!(agreed_faces(&bytes), [(0, beta, "Beta".to_string())]);
+
+    assert_eq!(board_names(&bytes), ["beta"]);
+    assert!(board_string_finds(&bytes, "Beta"));
+}
+
+/// #4473: a face the font database does not load for want of a readable
+/// PostScript name gives board strings no face either.
+#[test]
+fn a_face_without_a_readable_post_script_name_gives_board_strings_none() {
+    let bytes = font_named(&[family("Unnamed")]);
+    assert!(agreed_faces(&bytes).is_empty());
+    assert!(board_faces(&bytes).is_empty());
+    assert!(!board_string_finds(&bytes, "Unnamed"));
+
+    let control = font_with(vec![family("Unnamed")]);
+    assert!(board_string_finds(&control, "Unnamed"), "control");
 }
 
 /// The bytes 0x11 to 0x14 are the key symbols the font database maps them

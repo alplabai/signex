@@ -50,23 +50,20 @@ pub fn project_faces(path: &str, bytes: Arc<Vec<u8>>) -> Vec<ProjectFace> {
         .collect()
 }
 
-/// The family names the face at `index` of `bytes` registers: its family
-/// and typographic family names, in every language the file carries.
+/// The family names the face at `index` of `bytes` registers: the names
+/// the fonts tab lists for it ([`font_system_families`], #4473), trimmed
+/// and lower case. None for a face the tab lists no name for, or refuses
+/// because its names go past the bounds.
+///
+/// [`font_system_families`]: crate::font_face::font_system_families
 fn registered_families(bytes: &[u8], index: u32) -> Vec<String> {
-    let Some(face) = crate::font_face::parse_face(bytes, index) else {
+    let Ok(Some(names)) = crate::font_face::font_system_families(bytes, index) else {
         return Vec::new();
     };
-    let family_ids = [
-        ttf_parser::name_id::FAMILY,
-        ttf_parser::name_id::TYPOGRAPHIC_FAMILY,
-    ];
-    let decode = |record: &ttf_parser::name::Name<'_>| {
-        let name = record.to_string()?.trim().to_lowercase();
-        (!name.is_empty()).then_some(name)
-    };
-    // Read as far as the bound: board strings register no name anywhere.
-    let read = crate::font_face::bounded_family_names(face.names(), &family_ids, decode);
-    let names: std::collections::BTreeSet<String> = read.names.into_iter().collect();
+    let names: std::collections::BTreeSet<String> = (names.iter())
+        .map(|name| name.trim().to_lowercase())
+        .filter(|name| !name.is_empty())
+        .collect();
     names.into_iter().collect()
 }
 
