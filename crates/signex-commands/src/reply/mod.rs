@@ -15,6 +15,7 @@ mod board_string;
 mod describe;
 mod documents;
 mod input_schema;
+mod length_tuning;
 mod mechanical_pairs;
 mod rule_sets;
 #[cfg(test)]
@@ -27,6 +28,7 @@ pub use board_objects::{
 pub use board_string::{BoardStringFace, BoardStringReply};
 pub use describe::{DescribeReply, describe};
 pub use documents::{DocumentList, DocumentProject, DocumentRow};
+pub use length_tuning::{LengthTuningReply, TunedNet, UntunedNet};
 pub use mechanical_pairs::{MechanicalPairPart, MechanicalPairRow, MechanicalPairsReply};
 pub use rule_sets::{RuleSetReply, RuleSetRow, RuleSetUseRow};
 
@@ -68,6 +70,10 @@ impl CommandReply for DocumentList {
     const COMMANDS: &'static [&'static str] = &["list_documents"];
 }
 
+impl CommandReply for LengthTuningReply {
+    const COMMANDS: &'static [&'static str] = &["tune_diff_pair", "tune_net_length"];
+}
+
 impl CommandReply for RuleSetReply {
     const COMMANDS: &'static [&'static str] = &["rules_set_unapply"];
 }
@@ -104,6 +110,7 @@ const TYPED: &[TypedReply] = &[
     typed::<CheckReport>(),
     typed::<DescribeReply>(),
     typed::<DocumentList>(),
+    typed::<LengthTuningReply>(),
     typed::<RuleSetReply>(),
     typed::<MechanicalPairsReply>(),
     typed::<SheetObjectsReply>(),

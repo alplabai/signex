@@ -2879,7 +2879,9 @@ or `remove=true` takes the rail out. It is one undo step of the project's
 history (the Project tab's Undo takes it back), marks the project unsaved and
 writes nothing until it is saved. It needs the `edit` capability. It answers
 `{"rails": <the rails as stored>, "unreadable": null or why, "changed":
-true|false}`; a refused value changes nothing and says why.
+true|false}`; a refused value changes nothing and says why. On a project an
+extension holds it is refused with the reason; `changed` false only says the
+rail already was as asked.
 
 `query_rail_budget` changes nothing and needs only `read`. The parts are read
 off the UI thread (closed sheets from disk, within the folders a headless run
@@ -4451,8 +4453,11 @@ unsaved, and answers `{line, alternates, changed}`. `line` is the `key`
 does, or, for a library that is not open, by the library id and the row id.
 `position` is 1 for the most preferred. An alternate already listed, the
 line's own part, an alternate not listed and a position past the list are
-refused with the reason. The BOM export's Alternates column (off by default)
-lists a line's alternates.
+refused with the reason. On a project file an extension's lease hook holds
+([EXTENSION_API.md](EXTENSION_API.md), "Document lease hook") every edit is
+refused with the reason, also one that would change nothing; `changed: false`
+only says there was nothing to change. The BOM export's Alternates column (off
+by default) lists a line's alternates.
 
 ### `search_parts`
 

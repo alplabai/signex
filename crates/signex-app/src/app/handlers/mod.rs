@@ -197,6 +197,10 @@ mod pcb_text_pick_tests;
 pub(crate) mod pcb_tool;
 pub(crate) mod pcb_tune;
 #[cfg(test)]
+mod pcb_tune_operand_tests;
+#[cfg(test)]
+mod pcb_tune_selection_tests;
+#[cfg(test)]
 mod pcb_tune_tests;
 #[cfg(test)]
 mod pcb_unselected_drag_tests;
