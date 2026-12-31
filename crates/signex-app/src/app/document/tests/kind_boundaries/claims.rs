@@ -1,8 +1,9 @@
 //! The file extensions each kind of document claims, and which kind reads a
 //! file back by them.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use crate::app::Signex;
 use crate::app::restore_job::RestoreKind;
 use crate::app::state::document_kinds::{
     claimed_reader, document_kinds, in_reverse_order, kinds_claiming,
@@ -58,8 +59,38 @@ fn every_claimed_extension_is_listed_and_has_at_most_one_reader() {
     }
 }
 
+/// A sheet's and a project's file, under each extension it has.
+#[test]
+fn an_edit_of_a_sheet_or_project_file_outdates_the_erc_results() {
+    const OUTDATE: [&str; 4] = ["snxsch", "standard_sch", "snxprj", "standard_pro"];
+    let (mut app, _boot) = Signex::new();
+    let docs = &mut app.document_state;
+    for (extension, ..) in CLAIMS {
+        for extension in [extension.to_string(), extension.to_uppercase()] {
+            let path = PathBuf::from(format!("/erc/a.{extension}"));
+            let is_counted = OUTDATE.contains(&extension.to_lowercase().as_str());
+            let before = docs.sheet_edit_epoch;
+            docs.mark_document_dirty(&path);
+            assert_eq!(docs.sheet_edit_epoch != before, is_counted, "{extension}");
+
+            let before = docs.sheet_edit_epoch;
+            docs.mark_document_dirty_display_only(&path);
+            assert_eq!(docs.sheet_edit_epoch, before, "{extension}: its look");
+        }
+    }
+
+    // An edit from a sheet's own history.
+    let path = PathBuf::from("/erc/open.standard_sch");
+    let engine = signex_engine::Engine::new(Default::default()).unwrap();
+    docs.insert_engine(path.clone(), engine);
+    let before = docs.sheet_edit_epoch;
+    docs.mark_history_edit_dirty(&path);
+    assert_ne!(docs.sheet_edit_epoch, before);
+}
+
 /// ADR-0006: "a test permutes the order of the kinds".
 #[test]
 fn the_claims_answer_the_same_with_the_kinds_in_reverse_order() {
     in_reverse_order(a_file_is_read_by_the_kind_that_claims_its_extension);
+    in_reverse_order(an_edit_of_a_sheet_or_project_file_outdates_the_erc_results);
 }
