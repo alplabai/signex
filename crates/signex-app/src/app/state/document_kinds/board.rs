@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
+use signex_i18n::ids;
 use signex_types::format::SNXPCB_VERSION;
 use signex_types::format_version::FormatVersion;
 use signex_types::pcb::PcbBoard;
@@ -13,14 +14,15 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, InstalledCopy, OpenDocumentKind, RecoveryCopies,
-    SaveLanded, SettleFor, StepHistory, WaitingSave, not_saved_by_path,
+    SaveAs, SaveLanded, SettleFor, StepHistory, WaitingSave, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
 };
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
-    drop_unread_board, install_board, overwrite_board_at, save_sheet_and_project,
+    apply_board_saved_as, begin_board_save_as, drop_unread_board, install_board,
+    overwrite_board_at, save_sheet_and_project,
 };
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
@@ -30,6 +32,18 @@ use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
 pub(super) struct BoardKind;
+
+/// Reached only from the card of a save its folder refused (#4025).
+static BOARD_SAVE_AS: SaveAs = SaveAs {
+    noun: "PCB",
+    extension: "snxpcb",
+    dialog_title: ids::FILE_DIALOG_SAVE_PCB_AS,
+    dialog_filter: ids::FILE_FILTER_PCB,
+    key: DocumentKey::Pcb,
+    sets_active_path: false,
+    begin: begin_board_save_as,
+    landed: apply_board_saved_as,
+};
 
 impl OpenDocumentKind for BoardKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
@@ -158,6 +172,15 @@ impl OpenDocumentKind for BoardKind {
 
     fn save_landed(&self) -> Option<SaveLanded> {
         Some(DocumentState::board_save_landed)
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        Some(&BOARD_SAVE_AS)
+    }
+
+    /// None: File ▸ Save As has nothing for a board.
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {

@@ -1,6 +1,6 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
 //! "Stage C", slice 6). Status, settle, save, a save that waited, a write that
-//! landed, close, discard, recovery copies, re-key, undo, `revert`, the
+//! landed, Save As, close, discard, recovery copies, re-key, undo, `revert`, the
 //! extensions and the format token a kind claims, which tabs a reload, the
 //! folder probe, the bind of a loose folder, the History panel and a restore
 //! act on, the parser of a file read back and its install, the parser of a
@@ -10,8 +10,7 @@
 //! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
 //! a `RestoreKind` and a `RestoreJobDocument` variant when it is read back
 //! (`restore_job.rs`), a `RestoredDocument` variant when it has recovery
-//! copies, and an arm at each boundary not moved yet (Save As, open and
-//! others).
+//! copies, and an arm at each boundary not moved yet (open and others).
 //! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
@@ -44,6 +43,7 @@ mod primitives;
 mod project;
 mod project_pages;
 mod row;
+mod save_as;
 mod saves;
 mod settle;
 mod sheet;
@@ -53,6 +53,7 @@ mod steps;
 pub(crate) use file_reader::{
     FileReader, LandedRead, ReadAs, ReadRefusal, ReadTarget, install_read,
 };
+pub(crate) use save_as::{LandedSaveAs, SaveAs, claimed_save_as, save_as_of};
 pub(crate) use saves::{SaveLanded, WaitingSave, save_landed_of, waiting_save_of};
 pub(crate) use settle::{SettleFor, SettleScope, settle_open_documents, settle_open_sketch};
 pub(crate) use status::{DocumentStatus, SaveStatus, document_status};
@@ -183,6 +184,13 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// What a finished write leaves behind, for a kind saved the way a sheet
     /// is; `None` for one whose own slice takes the answer of its write.
     fn save_landed(&self) -> Option<SaveLanded>;
+
+    /// The Save As of a kind saved the way a sheet is; `None` for any other.
+    fn save_as(&self) -> Option<&'static SaveAs>;
+
+    /// File ▸ Save As on `tab`, one this kind shows, at `path`: ask where the
+    /// document goes. `None` for a kind the menu has no Save As for.
+    fn ask_save_as(&self, app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>>;
 
     /// Overwrite on the File Changed on Disk card: save the document over
     /// the file at `path`, and say why when the save cannot begin. `None`

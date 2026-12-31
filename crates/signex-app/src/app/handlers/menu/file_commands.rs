@@ -2,8 +2,9 @@ use iced::Task;
 use signex_i18n::ids;
 
 use super::super::super::*;
-use crate::app::document::DocumentKey;
-use crate::app::state::document_kinds::{SettleScope, settle_open_documents};
+use crate::app::state::document_kinds::{
+    SaveAs, SettleScope, document_kind_shown, save_as_of, settle_open_documents,
+};
 
 impl Signex {
     /// File ▸ Open: its title and filter names in the language in force.
@@ -285,45 +286,27 @@ impl Signex {
     /// Pick the Save As dialog by the active tab's document kind (#671).
     /// Kinds without Save As log a message and open nothing.
     pub(crate) fn save_as_dialog_for_active_tab(&mut self) -> Task<Message> {
-        let key = self
-            .document_state
-            .tabs
-            .get(self.document_state.active_tab)
-            .and_then(DocumentKey::of);
-        match key {
-            Some(DocumentKey::Schematic(_)) => {
-                let from_path = self.active_tab_path().unwrap_or_default();
-                save_as_dialog(self, from_path)
-            }
-            Some(DocumentKey::Symbol(path) | DocumentKey::Footprint(path)) => {
-                super::super::document_files::spawn_save_as_for_primitive(
-                    self.ui_state.io.picker.clone(),
-                    &self.ui_state.i18n,
-                    path,
-                )
-            }
-            _ => {
-                crate::diagnostics::log_warning(
-                    "[save-as] Save As is not supported for the active tab",
-                );
-                Task::none()
-            }
-        }
+        let docs = &self.document_state;
+        let asked = docs.tabs.get(docs.active_tab).and_then(|tab| {
+            document_kind_shown(&tab.kind)?.ask_save_as(self, &tab.kind, &tab.path)
+        });
+        asked.unwrap_or_else(|| {
+            crate::diagnostics::log_warning(
+                "[save-as] Save As is not supported for the active tab",
+            );
+            Task::none()
+        })
     }
 }
 
-/// Ask where the sheet or board at `from_path` is saved as. A board's is
-/// asked only from the card of a save its folder refused (#4025).
+/// Ask where the sheet or board at `from_path` is saved as.
 pub(crate) fn save_as_dialog(app: &Signex, from_path: std::path::PathBuf) -> Task<Message> {
-    let (title, filter, extension) = if super::super::document_files::is_pcb_path(&from_path) {
-        (ids::FILE_DIALOG_SAVE_PCB_AS, ids::FILE_FILTER_PCB, "snxpcb")
-    } else {
-        (
-            ids::FILE_DIALOG_SAVE_SCHEMATIC_AS,
-            ids::FILE_FILTER_SCHEMATIC,
-            "snxsch",
-        )
-    };
+    let SaveAs {
+        dialog_title: title,
+        dialog_filter: filter,
+        extension,
+        ..
+    } = *save_as_of(&from_path);
     let target = app.save_target(Some(&from_path));
     let save_as_name = target.save_as_suggested_name();
     let picker = app.ui_state.io.picker.clone();

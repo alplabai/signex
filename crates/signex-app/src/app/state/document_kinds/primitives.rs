@@ -12,14 +12,14 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, InstalledCopy, OpenDocumentKind, RecoveryCopies,
-    SaveLanded, SettleFor, StepHistory, WaitingSave, not_stepped_by_command,
+    SaveAs, SaveLanded, SettleFor, StepHistory, WaitingSave, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
     drop_unread_primitive, install_footprint, install_symbol, overwrite_primitive_at,
-    refuse_tab_save,
+    refuse_tab_save, spawn_save_as_for_primitive,
 };
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
@@ -140,6 +140,14 @@ impl OpenDocumentKind for SymbolKind {
 
     fn save_landed(&self) -> Option<SaveLanded> {
         None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>> {
+        ask_draft_save_as(app, tab, path)
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -473,6 +481,14 @@ impl OpenDocumentKind for FootprintKind {
         None
     }
 
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>> {
+        ask_draft_save_as(app, tab, path)
+    }
+
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         self.holds(app, path)
             .then(|| overwrite_primitive_at(app, path))
@@ -747,6 +763,20 @@ fn begin_draft_tab_save(
     refuse_tab_save(app, tab_path)?;
     let path = editor.map_or(tab_path, PathBuf::as_path).to_path_buf();
     Ok(app.save_primitive_document(path, asked_by))
+}
+
+/// The dialog of the draft's own editor tab, or of a Pin table's symbol.
+fn ask_draft_save_as(app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>> {
+    let draft = match tab {
+        TabKind::SymbolEditor(path) | TabKind::FootprintEditor(path) => path.clone(),
+        _ => path.to_path_buf(),
+    };
+    let picker = app.ui_state.io.picker.clone();
+    Some(spawn_save_as_for_primitive(
+        picker,
+        &app.ui_state.i18n,
+        draft,
+    ))
 }
 
 /// Drop the editor of the closing tab at `path`, unless the user asked to

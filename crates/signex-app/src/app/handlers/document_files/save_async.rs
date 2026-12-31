@@ -16,13 +16,13 @@ use signex_commands::admission::Subject;
 use super::save_port::{SaveRoute, SheetSave};
 use crate::app::images::reencode::Reencode;
 use crate::app::path_ops::PathOpId;
-use crate::app::state::document_kinds::save_landed_of;
+use crate::app::state::document_kinds::{LandedSaveAs, save_as_of, save_landed_of};
 use crate::app::state::{DiskCheck, SaveEnd};
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::DocumentSaveDone;
 
-/// One save of a sheet as it was asked.
-struct SaveRequest {
+/// One save of a sheet or a board as it was asked.
+pub(crate) struct SaveRequest {
     target: PathBuf,
     /// The sheet's own path, under a Save As.
     save_as_from: Option<PathBuf>,
@@ -296,11 +296,13 @@ fn begin_sheet_save_as(
         save_as_from: (from != target).then_some(from),
         ..SaveRequest::plain(target, asked_by)
     };
-    if is_pcb_path(&request.target) {
-        let begun = begin_pcb_save_checked(app, request)?;
-        return Ok(begun.unwrap_or_else(Task::none));
-    }
-    begin_schematic_save_checked(app, request)
+    (save_as_of(&request.target).begin)(app, request)
+}
+
+/// Write the copy a Save As of a board makes.
+pub(crate) fn begin_board_save_as(app: &mut Signex, request: SaveRequest) -> Result<Task<Message>> {
+    let begun = begin_pcb_save_checked(app, request)?;
+    Ok(begun.unwrap_or_else(Task::none))
 }
 
 impl SaveRequest {
@@ -316,7 +318,11 @@ impl SaveRequest {
     }
 }
 
-fn begin_schematic_save_checked(app: &mut Signex, request: SaveRequest) -> Result<Task<Message>> {
+/// Write a sheet, or the copy a Save As of one makes, as `request` asks.
+pub(crate) fn begin_schematic_save_checked(
+    app: &mut Signex,
+    request: SaveRequest,
+) -> Result<Task<Message>> {
     let SaveRequest {
         target,
         save_as_from,
@@ -546,27 +552,17 @@ fn handle_document_saved(
     }
     match save_as_from {
         None => app.mark_saved(&path, revision, saved),
-        Some(from) if is_pcb_path(&path) => {
-            super::board_save_as::apply_board_saved_as(app, &from, &path, revision, &saved);
-        }
         Some(from) => {
-            app.document_state.document_saves.forget_disk_records(&from);
-            let owner = app.waiver_owner_of(&from);
-            let asker = runs_for.clone().unwrap_or_else(|| app.window_subject());
-            project_write = app.apply_saved_as(&from, path.clone(), revision, asker);
-            // Only when the tab was re-keyed onto the copy; a Save As
-            // that bailed leaves the document, and the id, as they were.
-            let rekeyed = app.document_state.engines.contains_key(&path)
-                && !app.document_state.engines.contains_key(&from);
-            if rekeyed {
-                // The document left `from`; a failure recorded for it
-                // (a save refused over a changed file) is not its own now.
-                app.document_state.document_saves.clear_failure(&from);
-                app.adopt_saved_copy_id(&path, &saved, owner);
-                // A project held since the copies started does not list
-                // the sheet: its pictures are owed beside it (#3275).
-                app.owe_landed_copies_at(landed, &picture_root);
-            }
+            let copy = LandedSaveAs {
+                from: &from,
+                to: &path,
+                revision,
+                saved: &saved,
+                asked_by: runs_for.clone(),
+                pictures: landed,
+                picture_root: &picture_root,
+            };
+            project_write = (save_as_of(&path).landed)(app, copy);
         }
     }
     // A picture the sheet shows whose copy failed (a Save As included).
@@ -579,6 +575,29 @@ fn handle_document_saved(
     // Export Job profiles that run on save (mockup row 114).
     tasks.push(app.auto_runs_after_save(&path, runs_for));
     Task::batch(tasks)
+}
+
+/// The copy of a sheet landed: the open sheet follows it, in its project too.
+pub(crate) fn apply_sheet_saved_as(app: &mut Signex, copy: LandedSaveAs<'_>) -> Task<Message> {
+    let LandedSaveAs { from, to, .. } = copy;
+    app.document_state.document_saves.forget_disk_records(from);
+    let owner = app.waiver_owner_of(from);
+    let asker = copy.asked_by.unwrap_or_else(|| app.window_subject());
+    let project_write = app.apply_saved_as(from, to.to_path_buf(), copy.revision, asker);
+    // Only when the tab was re-keyed onto the copy; a Save As
+    // that bailed leaves the document, and the id, as they were.
+    let rekeyed = app.document_state.engines.contains_key(to)
+        && !app.document_state.engines.contains_key(from);
+    if rekeyed {
+        // The document left `from`; a failure recorded for it
+        // (a save refused over a changed file) is not its own now.
+        app.document_state.document_saves.clear_failure(from);
+        app.adopt_saved_copy_id(to, copy.saved, owner);
+        // A project held since the copies started does not list
+        // the sheet: its pictures are owed beside it (#3275).
+        app.owe_landed_copies_at(copy.pictures, copy.picture_root);
+    }
+    project_write
 }
 
 fn refresh_project_thumbnail(app: &mut Signex, saved: &std::path::Path) -> Task<Message> {

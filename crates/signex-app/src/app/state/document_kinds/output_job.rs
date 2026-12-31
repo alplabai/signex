@@ -9,7 +9,7 @@ use signex_types::format_version::FormatVersion;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, OpenDocumentKind, RecoveryCopies, SaveLanded,
+    AgentSteps, DocumentStatus, FileReader, OpenDocumentKind, RecoveryCopies, SaveAs, SaveLanded,
     SaveStatus, SettleFor, StepHistory, WaitingSave,
 };
 use crate::app::document::UnsavedDocuments;
@@ -141,6 +141,14 @@ impl OpenDocumentKind for OutputJobKind {
     }
 
     fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
         None
     }
 

@@ -10,7 +10,7 @@ use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT};
 use signex_types::format_version::FormatVersion;
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, OpenDocumentKind, RecoveryCopies, SaveLanded,
+    AgentSteps, DocumentStatus, FileReader, OpenDocumentKind, RecoveryCopies, SaveAs, SaveLanded,
     SaveStatus, SettleFor, StepHistory, WaitingSave, not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
@@ -160,6 +160,14 @@ impl OpenDocumentKind for NotebookKind {
     }
 
     fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
         None
     }
 
@@ -355,6 +363,14 @@ impl OpenDocumentKind for DesignReportKind {
     }
 
     fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
         None
     }
 

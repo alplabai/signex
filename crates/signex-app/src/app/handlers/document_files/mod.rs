@@ -8,6 +8,7 @@ mod altium_import;
 #[cfg(test)]
 mod block_diagram_restore_tests;
 mod board_save_as;
+pub(crate) use board_save_as::apply_board_saved_as;
 #[cfg(test)]
 mod commit_bind_tests;
 #[cfg(test)]
@@ -144,7 +145,10 @@ mod save_as_project_tests;
 #[cfg(test)]
 mod save_as_rekey_tests;
 mod save_async;
-pub(crate) use save_async::is_pcb_path;
+pub(crate) use save_async::{
+    SaveRequest, apply_sheet_saved_as, begin_board_save_as, begin_schematic_save_checked,
+    is_pcb_path,
+};
 mod save_port;
 #[cfg(test)]
 pub(crate) use save_port::begin_again;

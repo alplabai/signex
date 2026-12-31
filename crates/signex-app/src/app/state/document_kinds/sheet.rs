@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
+use signex_i18n::ids;
 use signex_types::format::SNXSCH_VERSION;
 use signex_types::format_version::FormatVersion;
 use signex_types::schematic::SchematicSheet;
@@ -13,16 +14,17 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, InstalledCopy, OpenDocumentKind, RecoveryCopies,
-    SaveLanded, SettleFor, StepHistory, WaitingSave,
+    SaveAs, SaveLanded, SettleFor, StepHistory, WaitingSave,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
 };
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
-    begin_sheet_path_save, drop_unread_sheet, install_sheet, overwrite_sheet_at,
-    save_sheet_and_project,
+    apply_sheet_saved_as, begin_schematic_save_checked, begin_sheet_path_save, drop_unread_sheet,
+    install_sheet, overwrite_sheet_at, save_sheet_and_project,
 };
+use crate::app::handlers::menu::save_as_dialog;
 use crate::app::path_ops::PathOpId;
 use crate::app::project_git::drop_parked_sheet;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
@@ -32,6 +34,17 @@ use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
 pub(super) struct SheetKind;
+
+pub(super) static SHEET_SAVE_AS: SaveAs = SaveAs {
+    noun: "schematic",
+    extension: "snxsch",
+    dialog_title: ids::FILE_DIALOG_SAVE_SCHEMATIC_AS,
+    dialog_filter: ids::FILE_FILTER_SCHEMATIC,
+    key: DocumentKey::Schematic,
+    sets_active_path: true,
+    begin: begin_schematic_save_checked,
+    landed: apply_sheet_saved_as,
+};
 
 impl OpenDocumentKind for SheetKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
@@ -152,6 +165,14 @@ impl OpenDocumentKind for SheetKind {
 
     fn save_landed(&self) -> Option<SaveLanded> {
         Some(DocumentState::sheet_save_landed)
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        Some(&SHEET_SAVE_AS)
+    }
+
+    fn ask_save_as(&self, app: &Signex, _tab: &TabKind, path: &Path) -> Option<Task<Message>> {
+        Some(save_as_dialog(app, path.to_path_buf()))
     }
 
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {

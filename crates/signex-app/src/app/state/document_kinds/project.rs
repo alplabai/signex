@@ -10,7 +10,7 @@ use signex_types::project::SNXPRJ_VERSION;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, InstalledCopy, OpenDocumentKind,
-    ReadRefusal, RecoveryCopies, SaveLanded, SettleFor, StepHistory, WaitingSave,
+    ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory, WaitingSave,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -170,6 +170,14 @@ impl OpenDocumentKind for ProjectKind {
     }
 
     fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
         None
     }
 

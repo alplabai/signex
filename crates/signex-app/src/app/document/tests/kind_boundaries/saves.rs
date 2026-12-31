@@ -6,7 +6,9 @@ use std::path::Path;
 use super::{ALL, Doc, World};
 use crate::app::handlers::document_files::begin_again;
 use crate::app::path_ops::settle_task;
-use crate::app::state::document_kinds::{in_reverse_order, save_landed_of};
+use crate::app::state::document_kinds::{
+    document_kinds, in_reverse_order, save_as_of, save_landed_of,
+};
 
 /// The saves of a symbol, a footprint and a row never wait there: their
 /// paths are taken for a sheet's, which holds none.
@@ -61,6 +63,24 @@ fn a_write_of_a_closed_document_saves_a_board_and_no_sheet() {
         let path = gone.with_extension(extension);
         assert_eq!(is_saved_by(&mut world, &path, 0), want, "{extension}");
     }
+}
+
+/// Two kinds are saved under another name the way a sheet is. The library
+/// drafts have a dialog of their own, and any other name is a sheet's.
+#[test]
+fn save_as_of_a_name_is_its_kinds() {
+    for (name, noun) in [
+        ("a.snxsch", "schematic"),
+        ("a.SNXPCB", "PCB"),
+        ("a.standard_pcb", "PCB"),
+        ("a.snxsym", "schematic"),
+        ("a.sch", "schematic"),
+        ("a", "schematic"),
+    ] {
+        assert_eq!(save_as_of(Path::new(name)).noun, noun, "{name}");
+    }
+    let with_one = document_kinds().into_iter().filter_map(|k| k.save_as());
+    assert_eq!(with_one.count(), 2);
 }
 
 /// A name typed without an extension gets the kind's, and the refusal calls
@@ -119,7 +139,8 @@ fn a_sheet_and_a_board_follow_the_copy_a_save_as_writes() {
 
 #[test]
 fn every_save_goes_the_same_way_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 5] = [
+    let checks: [fn(); 6] = [
+        save_as_of_a_name_is_its_kinds,
         a_save_as_whose_tab_left_the_view_is_refused_in_the_kinds_words,
         a_sheet_and_a_board_follow_the_copy_a_save_as_writes,
         a_save_that_waited_goes_on_for_seven_kinds,

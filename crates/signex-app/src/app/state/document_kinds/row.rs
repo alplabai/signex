@@ -10,7 +10,7 @@ use signex_types::format_version::FormatVersion;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, InstalledCopy, OpenDocumentKind,
-    ReadRefusal, RecoveryCopies, SaveLanded, SettleFor, StepHistory, WaitingSave,
+    ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor, StepHistory, WaitingSave,
     not_saved_automatically, not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
@@ -137,6 +137,14 @@ impl OpenDocumentKind for RowKind {
     }
 
     fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
         None
     }
 

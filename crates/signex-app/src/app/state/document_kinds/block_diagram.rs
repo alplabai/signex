@@ -10,7 +10,7 @@ use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
-    AgentSteps, DocumentStatus, OpenDocumentKind, RecoveryCopies, SaveLanded, SaveStatus,
+    AgentSteps, DocumentStatus, OpenDocumentKind, RecoveryCopies, SaveAs, SaveLanded, SaveStatus,
     SettleFor, StepHistory, WaitingSave,
 };
 use crate::app::command::Ran;
@@ -161,6 +161,14 @@ impl OpenDocumentKind for BlockDiagramKind {
     }
 
     fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
         None
     }
 
