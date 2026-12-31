@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 
 use iced::Task;
 use signex_commands::admission::Subject;
@@ -23,6 +22,7 @@ use crate::app::output_job::run::{JobAsked, RunAsk, read_job};
 use crate::app::output_job::write::JobReport;
 use crate::app::state::reads::{ProjectReads, ProjectTaken};
 use crate::app::{Message, Signex};
+use crate::io_ports::Stopwatch;
 
 /// A run to start: the job as read (or as its tab holds it) and what is
 /// asked of it.
@@ -406,7 +406,7 @@ fn prepare_job_run(app: &mut Signex, start: &StartRun, hold: ReadHold) -> Result
         on_errors: run_plan.on_errors,
         on_warnings: run_plan.on_warnings,
         started: now.format("%Y-%m-%d %H:%M:%S").to_string(),
-        started_at: Instant::now(),
+        started_at: Stopwatch::start(),
         seconds: 0,
         report: JobReport {
             job: job_path.display().to_string(),

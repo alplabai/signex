@@ -368,7 +368,7 @@ impl Signex {
             state.stopping = false;
             state.outcome = Some(result);
             // The clock is read here, when the outcome arrives, never in view.
-            state.generated_at = Some(chrono::Local::now().time());
+            state.generated_at = Some(self.ui_state.io.clock.now().time());
         }
     }
 

@@ -316,6 +316,7 @@ impl Signex {
             .find(|project| project.path == request.project)
             .ok_or_else(|| not_open(&request.project))?;
         let job = self.notebook_generate_job(request.clone(), project);
+        let clock = self.ui_state.io.clock;
         Ok(Task::perform(
             async move {
                 match crate::io_ports::worker::run_job(move || job::run(job)).await {
@@ -330,7 +331,7 @@ impl Signex {
                     hold: hold.clone(),
                     ran,
                     outcome,
-                    finished_at: chrono::Local::now().format("%H:%M").to_string(),
+                    finished_at: clock.now().format("%H:%M").to_string(),
                 };
                 Message::from(NotebookGenerateMsg::Generated(Box::new(finished)))
             },

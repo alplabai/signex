@@ -23,7 +23,6 @@ mod written;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
 
 use iced::Task;
 use signex_commands::admission::Subject;
@@ -50,6 +49,7 @@ use crate::app::handlers::menu::export::job_outputs::{JobFile, JobWork};
 use crate::app::output_job::file::RecordWrite;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
+use crate::io_ports::Stopwatch;
 use crate::persist::ContentHash;
 
 /// Where a node of the run flow is.
@@ -137,7 +137,7 @@ pub struct JobRun {
     pub on_warnings: OnWarnings,
     /// Local time the run started, `YYYY-MM-DD HH:MM:SS`.
     pub started: String,
-    pub started_at: Instant,
+    pub(crate) started_at: Stopwatch,
     /// How long the run took, once it ended.
     pub seconds: u32,
     pub report: JobReport,
