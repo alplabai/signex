@@ -4,9 +4,7 @@ use super::*;
 #[cfg(test)]
 use crate::app::handlers::document_files::FoldAnswer;
 use crate::app::state::ProjectId;
-use crate::app::state::document_kinds::{
-    SettleScope, document_kinds, settle_open_modes, settle_typed_drafts,
-};
+use crate::app::state::document_kinds::{SettleScope, settle_open_modes, settle_typed_drafts};
 #[cfg(test)]
 use crate::app::state::scope::path_key_with;
 use crate::app::state::scope::{CaseFold, ReachSets};
@@ -453,9 +451,7 @@ fn execute_close_project(
         let reach = app.document_state.reach_sets(sheet_refs);
         let closes =
             |path: &std::path::Path| closes_with_project(&reach, project_idx, &dir, kept, path);
-        for kind in document_kinds() {
-            kind.sweep_with_project(&mut app.document_state, &closes);
-        }
+        app.document_state.sweep_with_project(&closes);
         app.cancel_placement_session_if_sheet_gone();
     }
     // A parked engine swept above takes its typed drafts and waiting rail
