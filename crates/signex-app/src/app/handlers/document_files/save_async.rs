@@ -16,7 +16,7 @@ use signex_commands::admission::Subject;
 use super::save_port::{SaveRoute, SheetSave};
 use crate::app::images::reencode::Reencode;
 use crate::app::path_ops::PathOpId;
-use crate::app::state::document_kinds::{LandedSaveAs, save_as_of, save_landed_of};
+use crate::app::state::document_kinds::{LandedSaveAs, save_as_of};
 use crate::app::state::{DiskCheck, SaveEnd};
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::DocumentSaveDone;
@@ -691,7 +691,7 @@ fn mark_saved(
     saved: crate::app::state::CommitBytes,
 ) {
     crate::diagnostics::log_info(format!("[save] Wrote {}", path.display()));
-    if save_landed_of(path)(&mut app.document_state, path, revision) {
+    if app.document_state.save_landed(path, revision) {
         app.finish_clean_save(path, saved);
     }
 }
