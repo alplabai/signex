@@ -384,6 +384,7 @@ fn schematic_pdf_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     // The tab's descended placement picks the page `pages=current` prints.
     let request = PdfExportRequest {
         descended_placement: app.document_view.tab_placements.get(&source).cloned(),
+        listed: None,
         source: source.clone(),
         options,
         files,

@@ -129,12 +129,18 @@ pub(super) fn write_pdf(
     request: crate::app::state::PdfExportRequest,
     save_path: crate::io_ports::SavePick,
 ) -> Task<Message> {
+    let docs = &app.document_state;
+    let is_listed_before = (request.listed.as_ref()).is_some_and(|it| !it.taken.still_holds(docs));
     match pdf_job(app, request) {
         // Building the PDF and writing it both run off the UI thread.
         Ok(job) => app.export_pdf(job, save_path),
         Err(reason) => {
             app.refuse_export(reason);
-            Task::none()
+            match is_listed_before {
+                // The dialog lists the pages as they are now.
+                true => app.rerasterize_print_preview(),
+                false => Task::none(),
+            }
         }
     }
 }
@@ -150,6 +156,7 @@ pub(super) fn pdf_job(
         mut options,
         files,
         descended_placement,
+        listed,
     } = request;
 
     // The pages print the date of this export (`read_clock`).
@@ -164,6 +171,17 @@ pub(super) fn pdf_job(
         )?;
     if issues.channel_naming_unreadable {
         return Err(signex_i18n::ids::DIALOG_SCHEMATIC_DESIGN_UNREADABLE.into());
+    }
+    if let Some(listed) = listed {
+        let pages = (ctx.sheets.iter())
+            .map(|sheet| (sheet.path.clone(), sheet.placement.clone()))
+            .collect();
+        if listed.is_replaced_by(&pages, &app.document_state) {
+            return Err(
+                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_PDF_PAGES_CHANGED)
+                    .arg("path", source.display().to_string()),
+            );
+        }
     }
     app.finish_pdf_options(&mut options, &source, &ctx, &issues);
     // Human-consumed deliverable: a partial PDF beats a refusal — the

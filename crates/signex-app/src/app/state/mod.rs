@@ -522,6 +522,28 @@ pub struct PdfExportRequest {
     /// The sheet placement `source` was descended into when the export was
     /// requested (#1133), read then because the dialog can outlive the tab.
     pub descended_placement: Option<signex_types::schematic::InstancePath>,
+    /// The list `files` was picked from; `None` when the export takes the
+    /// pages as they are now.
+    pub listed: Option<ListedPages>,
+}
+
+/// The pages a picker listed, and the project as it was then.
+#[derive(Debug, Clone)]
+pub struct ListedPages {
+    pub(crate) pages: std::collections::HashSet<PageKey>,
+    pub(crate) taken: reads::ProjectTaken,
+}
+
+impl ListedPages {
+    /// Whether the project was read again since and has other pages now:
+    /// `current`. What was picked may leave one of them out (#4445).
+    pub(crate) fn is_replaced_by(
+        &self,
+        current: &std::collections::HashSet<PageKey>,
+        docs: &DocumentState,
+    ) -> bool {
+        !self.taken.still_holds(docs) && self.pages != *current
+    }
 }
 
 pub struct DocumentState {

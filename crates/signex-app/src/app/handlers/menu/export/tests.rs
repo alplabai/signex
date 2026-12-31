@@ -861,6 +861,7 @@ pub(crate) fn pdf_request_all_sheets(
         source: source.to_path_buf(),
         options: Default::default(),
         descended_placement: app.document_view.tab_placements.get(source).cloned(),
+        listed: None,
         files: ctx
             .sheets
             .iter()

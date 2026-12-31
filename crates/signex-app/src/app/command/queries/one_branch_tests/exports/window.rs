@@ -7,14 +7,14 @@ use std::time::Duration;
 
 use iced::Task;
 
-use super::super::{AFTER, BEFORE, BOARD, OPEN, Scene, brought_by};
+use super::super::{AFTER, BEFORE, BOARD, CLOSED, OPEN, Scene, brought_by};
 use super::said;
 use crate::app::Message;
-use crate::app::fab_outputs::{FabOutputsMsg, FabOutputsState};
-use crate::app::handlers::menu::export::tests::pdf_request_all_sheets;
+use crate::app::fab_outputs::{FabOutputsMsg, FabOutputsState, FabProblem};
 use crate::app::notebook_generate::{NotebookGenerateMsg, ReportTabMsg};
 use crate::app::notebook_pdf::NotebookPdfMsg;
 use crate::app::output_job::OutputJobMsg;
+use crate::app::state::PdfExportRequest;
 use crate::io_ports::{FolderPick, SavePick};
 
 /// Where the exports to a file or a folder write, in the project's folder.
@@ -38,7 +38,7 @@ struct WindowExport {
 const AT_ONCE: [WindowExport; 3] = [
     WindowExport {
         name: "PDF",
-        open: |_| {},
+        open: open_pdf_dialog,
         press: press_pdf,
         is_made: |scene| scene.folder.join(PDF).exists(),
     },
@@ -80,8 +80,24 @@ fn window_exports() -> impl Iterator<Item = WindowExport> {
     AT_ONCE.into_iter().chain(LATER)
 }
 
+fn open_pdf_dialog(scene: &mut Scene) {
+    let docs = &mut scene.app.document_state;
+    docs.active_tab = 0;
+    docs.active_path = Some(scene.folder.join(OPEN));
+    let _pages_drawn = scene.app.handle_export_pdf_open_dialog();
+}
+
+/// Export in the dialog, the file picked.
 fn press_pdf(scene: &mut Scene) -> Task<Message> {
-    let request = pdf_request_all_sheets(&scene.app, &scene.folder.join(OPEN));
+    let preview = scene.app.document_view.preview.as_ref();
+    let preview = preview.expect("Export PDF is open");
+    let request = PdfExportRequest {
+        source: preview.source.clone(),
+        options: preview.output_options(),
+        files: preview.selected_files.clone(),
+        descended_placement: None,
+        listed: preview.listed_pages(),
+    };
     let pick = SavePick::for_test(scene.folder.join(PDF));
     (scene.app).handle_export_pdf_finished(Box::new(request), Ok(pick))
 }
@@ -245,6 +261,96 @@ fn a_window_export_whose_project_changed_with_no_time_left_makes_nothing() {
 
         scene.assert_told_of_the_open_sheet(&export);
     }
+}
+
+/// The pages were ticked before the switch, which brought one more.
+#[test]
+fn a_pdf_whose_pages_changed_since_they_were_listed_is_refused() {
+    let [pdf, ..] = AT_ONCE;
+    let mut scene = Scene::exporting();
+    std::fs::remove_file(scene.folder.join(CLOSED)).expect("remove the sheet");
+    open_pdf_dialog(&mut scene);
+    let listed = |scene: &Scene| {
+        let preview = scene.app.document_view.preview.as_ref();
+        preview.expect("Export PDF is open").sheet_files.len()
+    };
+    assert_eq!(listed(&scene), 1, "fixture: the branch has one page");
+    let reloads = scene.switch();
+    scene.settle(reloads);
+
+    let task = (pdf.press)(&mut scene);
+    scene.settle(task);
+
+    assert!(!(pdf.is_made)(&scene), "a page was left out in silence");
+    let sheet = scene.folder.join(OPEN).display().to_string();
+    assert!(scene.is_told(&["Nothing was written", "its pages changed", &sheet]));
+    assert_eq!(listed(&scene), 2, "the dialog lists the pages as they are");
+    let task = (pdf.press)(&mut scene);
+    scene.settle(task);
+    assert!((pdf.is_made)(&scene), "the next export is of what it lists");
+}
+
+fn fab_dialog(scene: &Scene) -> &FabOutputsState {
+    let dialog = scene.app.ui_state.fab_outputs.as_deref();
+    dialog.expect("Fabrication Outputs is open")
+}
+
+/// The dialog is free for the next Generate.
+fn assert_fab_ended(scene: &Scene) {
+    let dialog = fab_dialog(scene);
+    assert!(dialog.writing.is_none(), "still writing");
+    assert!(dialog.stop.is_none() && !dialog.stopping, "still stopping");
+}
+
+#[test]
+fn fabrication_outputs_that_waited_leave_the_dialog_free() {
+    let [_, _, fab] = AT_ONCE;
+    let mut scene = scene_with(&fab);
+    let reloads = scene.switch();
+    let waits = (fab.press)(&mut scene);
+    assert!(fab_dialog(&scene).writing.is_some(), "the dialog waits too");
+
+    scene.settle(reloads);
+    scene.settle(waits);
+
+    let outcome = &fab_dialog(&scene).outcome;
+    assert!(matches!(outcome, Some(Ok(_))), "{outcome:?}");
+    assert_fab_ended(&scene);
+}
+
+#[test]
+fn fabrication_outputs_that_are_refused_leave_the_dialog_free() {
+    let [_, _, fab] = AT_ONCE;
+    let mut scene = scene_with(&fab);
+    scene.app.agent.read_wait = Duration::ZERO;
+    let _reloads = scene.switch();
+
+    let task = (fab.press)(&mut scene);
+    scene.settle(task);
+
+    let outcome = &fab_dialog(&scene).outcome;
+    let is_refused = matches!(outcome, Some(Err(FabProblem::NotOneState(_))));
+    assert!(is_refused, "{outcome:?}");
+    assert_fab_ended(&scene);
+}
+
+/// A Stop while Generate waits ends it at its next step.
+#[test]
+fn fabrication_outputs_stopped_while_they_wait_write_nothing() {
+    let [_, _, fab] = AT_ONCE;
+    let mut scene = scene_with(&fab);
+    let reloads = scene.switch();
+    let waits = (fab.press)(&mut scene);
+    scene.send(FabOutputsMsg::StopRequested);
+
+    scene.settle(reloads);
+    scene.settle(waits);
+
+    let outcome = &fab_dialog(&scene).outcome;
+    let is_stopped = matches!(outcome, Some(Err(FabProblem::Stopped)));
+    assert!(is_stopped, "{outcome:?}");
+    assert!(!(fab.is_made)(&scene), "it wrote after Stop");
+    assert_fab_ended(&scene);
 }
 
 /// The report lists the parts with no price, which every part here is.
