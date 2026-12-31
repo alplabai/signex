@@ -174,7 +174,9 @@ pub fn part_label(board: &PcbBoard, part: LimitedPart) -> PartLabel {
         name: Some(name.map_or_else(|| short_id(id), str::to_string)),
     };
     let short = |noun, id: Uuid| named(noun, None, id);
-    let given = |name: &str| Some(name.trim()).filter(|name| !name.is_empty());
+    fn given(name: &str) -> Option<&str> {
+        Some(name.trim()).filter(|name| !name.is_empty())
+    }
     match part {
         LimitedPart::Item(item) => match item {
             BoardItemId::Footprint(id) => {
