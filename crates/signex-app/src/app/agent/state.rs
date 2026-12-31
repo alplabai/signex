@@ -138,8 +138,7 @@ pub(crate) struct AgentState {
     pub(crate) deferred: Option<super::deferred::DeferredRequest>,
     /// The queries that wait for files, for a bind or for their project to
     /// settle, by ticket (#2326).
-    pub(crate) readings:
-        std::collections::BTreeMap<u64, Box<crate::app::command::queries::ReadingRun>>,
+    pub(crate) readings: std::collections::BTreeMap<u64, crate::app::command::queries::ParkedQuery>,
     /// How long such a query waits for its project folder to be bound, or
     /// for the project to be read again after a change (a test shortens it).
     pub(crate) read_wait: std::time::Duration,

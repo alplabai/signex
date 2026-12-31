@@ -15,15 +15,15 @@
 //! all the waits and new starts of a run.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use iced::Task;
 use serde_json::Value;
 use signex_i18n_ids::{Translatable, ids};
 use signex_io::{BindRefusal, StoreKey};
 
-use super::in_words;
+use super::read_wait::{ParkedQuery, ReadWait, may_read, project_closed, still_changing};
 use super::reading_files::{FileRead, FolderLost, WantedRead, probe_sheets, read_files};
+use super::{in_words, whole_read};
 use crate::app::agent::{AgentMsg, QueryAnswered, WaitingCommand};
 use crate::app::command::request::admission_refusal;
 use crate::app::command::{CommandArgs, CommandOutcome};
@@ -32,10 +32,9 @@ use crate::app::state::ProjectId;
 use crate::app::state::project_case::fold_of;
 use crate::app::state::queries::{QueryAnswer, QueryRefusal};
 use crate::app::state::reads::{
-    ReadPlace, ReadRevision, ReadingQuery, Settled, SheetReads, Wanted, lies_under, why_not_bound,
+    ReadPlace, ReadRevision, ReadingQuery, SheetReads, Wanted, lies_under, why_not_bound,
 };
 use crate::app::{Message, Signex};
-use crate::io_ports::TimeLimit;
 use crate::io_ports::worker::{run_job, run_pure};
 use crate::keymap::AppCommandId;
 use signex_commands::permission::PermissionVerdict;
@@ -55,11 +54,7 @@ pub(crate) struct ReadingRun {
     /// The state of the documents and files `reads` is of.
     revision: ReadRevision,
     reads: SheetReads,
-    /// When it stops waiting and starting again, counted from the first time
-    /// it did either.
-    limit: Option<TimeLimit>,
-    /// The timer of the wait it is in now, stopped when the wait ends.
-    timer: Option<iced::task::Handle>,
+    pub(super) wait: ReadWait,
 }
 
 /// A step of the waiting query on `ticket` landed. A run has one step under
@@ -98,7 +93,8 @@ impl Signex {
 
     /// What a query may wait for ended, done or refused: the bind or the move
     /// of a project folder, a branch switch or the reload of an open
-    /// document. The waiting queries look again.
+    /// document. The waiting queries look again, and so do those whose work
+    /// a branch switch passed over.
     pub(crate) fn reads_after_wait(&mut self) -> Task<Message> {
         reads_after_wait(self)
     }
@@ -134,8 +130,7 @@ pub(super) fn start_reading(
         file,
         revision,
         reads: SheetReads::new(fold),
-        limit: None,
-        timer: None,
+        wait: ReadWait::default(),
     };
     let task = go_on(app, Box::new(run));
     (CommandOutcome::Deferred { ticket }, task)
@@ -143,10 +138,17 @@ pub(super) fn start_reading(
 
 fn handle_reading_landed(app: &mut Signex, landed: ReadingLanded) -> Task<Message> {
     let ReadingLanded { ticket, step } = landed;
-    let Some(mut run) = app.agent.readings.remove(&ticket) else {
-        return Task::none();
+    let mut run = match app.agent.readings.remove(&ticket) {
+        Some(ParkedQuery::Reading(run)) => run,
+        // Its one step that lands here is the end of its wait.
+        Some(ParkedQuery::Whole(run)) => return whole_read::wait_ended(app, run),
+        Some(late @ ParkedQuery::LateWork) => {
+            app.agent.readings.insert(ticket, late);
+            return Task::none();
+        }
+        None => return Task::none(),
     };
-    if matches!(step, Step::WaitEnded) && run.timer.take().is_none() {
+    if matches!(step, Step::WaitEnded) && !run.wait.end() {
         // What it waited for ended first and its round runs already.
         return park(app, run, Task::none());
     }
@@ -159,15 +161,29 @@ fn handle_reading_landed(app: &mut Signex, landed: ReadingLanded) -> Task<Messag
 }
 
 fn reads_after_wait(app: &mut Signex) -> Task<Message> {
+    let docs = &app.document_state;
+    let looks_again = |query: &ParkedQuery| {
+        query.is_waiting()
+            || matches!(query, ParkedQuery::Whole(run)
+                if whole_read::goes_on_without_its_work(docs, run))
+    };
     let tickets: Vec<u64> = (app.agent.readings.iter())
-        .filter(|(_, run)| run.timer.is_some())
+        .filter(|(_, query)| looks_again(query))
         .map(|(ticket, _)| *ticket)
         .collect();
-    Task::batch(tickets.into_iter().filter_map(|ticket| {
-        let mut run = app.agent.readings.remove(&ticket)?;
-        run.timer = None;
-        Some(go_on(app, run))
-    }))
+    Task::batch(tickets.into_iter().filter_map(
+        |ticket| match app.agent.readings.remove(&ticket)? {
+            ParkedQuery::Reading(mut run) => {
+                run.wait.end();
+                Some(go_on(app, run))
+            }
+            ParkedQuery::Whole(run) if run.wait.is_running() => {
+                Some(whole_read::wait_ended(app, run))
+            }
+            ParkedQuery::Whole(run) => Some(whole_read::start_again(app, run)),
+            ParkedQuery::LateWork => None,
+        },
+    ))
 }
 
 /// The next round of `run`.
@@ -180,7 +196,9 @@ fn go_on(app: &mut Signex, mut run: Box<ReadingRun>) -> Task<Message> {
 }
 
 fn park(app: &mut Signex, run: Box<ReadingRun>, task: Task<Message>) -> Task<Message> {
-    app.agent.readings.insert(run.waiting.ticket, run);
+    app.agent
+        .readings
+        .insert(run.waiting.ticket, ParkedQuery::Reading(run));
     task
 }
 
@@ -254,8 +272,8 @@ fn start_again_if_changed(app: &Signex, run: &mut ReadingRun) -> Result<bool, Tr
     if is_same_project && fold == run.reads.fold() && revision == run.revision {
         return Ok(false);
     }
-    if !run.reads.is_empty() && time_left(app, run).is_zero() {
-        return Err(Translatable::new(ids::COMMAND_NEEDS_READ_STILL_CHANGING));
+    if !run.reads.is_empty() && run.wait.left(app.agent.read_wait).is_zero() {
+        return Err(still_changing());
     }
     run.project = project.id;
     run.folder = project.dir().to_path_buf();
@@ -383,18 +401,10 @@ fn wait_until_settled(
 ) -> Result<Option<Task<Message>>, Translatable> {
     let docs = &app.document_state;
     let project = docs.project_by_id(run.project).ok_or_else(project_closed)?;
-    match docs.settled(project) {
-        Settled::Yes => Ok(None),
-        Settled::NotYet => {
-            let too_long = Translatable::new(ids::COMMAND_NEEDS_READ_STILL_CHANGING);
-            wait(app, run, too_long).map(Some)
-        }
-        Settled::BehindItsFiles => Err(about_folder(run, ids::COMMAND_NEEDS_READ_BEHIND_FILES)),
-        Settled::SheetBehindSwitch(sheet) => {
-            let reason = Translatable::new(ids::COMMAND_NEEDS_READ_SHEET_BEHIND_SWITCH);
-            Err(reason.arg("file", sheet.display().to_string()))
-        }
+    if may_read(docs.settled(project), &run.folder)? {
+        return Ok(None);
     }
+    wait(app, run, still_changing()).map(Some)
 }
 
 /// Wait until the project folder is bound where it is.
@@ -411,27 +421,15 @@ fn wait(
     run: &mut ReadingRun,
     too_long: Translatable,
 ) -> Result<Task<Message>, Translatable> {
-    let left = time_left(app, run);
-    if left.is_zero() {
-        return Err(too_long);
-    }
+    let ended = wait_ended_message(run.waiting.ticket);
+    let timer = run.wait.start(app.agent.read_wait, ended).ok_or(too_long)?;
     run.reads = SheetReads::new(run.reads.fold());
-    let ticket = run.waiting.ticket;
-    let (timer, handle) = Task::perform(crate::io_ports::sleep(left), move |()| {
-        landed(ticket, Step::WaitEnded)
-    })
-    .abortable();
-    run.timer = Some(handle.abort_on_drop());
     Ok(timer)
 }
 
-/// What is left of the time `run` may wait and start again
-/// (`AgentState::read_wait`), which begins with the first call.
-fn time_left(app: &Signex, run: &mut ReadingRun) -> Duration {
-    let longest = app.agent.read_wait;
-    run.limit
-        .get_or_insert_with(|| TimeLimit::starting(longest))
-        .left()
+/// The time the query on `ticket` may wait is over.
+pub(super) fn wait_ended_message(ticket: u64) -> Message {
+    landed(ticket, Step::WaitEnded)
 }
 
 fn landed(ticket: u64, step: Step) -> Message {
@@ -448,7 +446,7 @@ fn answered(run: &ReadingRun, answer: Result<Value, Translatable>) -> Task<Messa
     Task::done(query_answered(waiting, document, answer))
 }
 
-fn query_answered(
+pub(super) fn query_answered(
     waiting: WaitingCommand,
     document: PathBuf,
     answer: Result<Value, Translatable>,
@@ -475,10 +473,6 @@ fn refusal_words(refusal: QueryRefusal) -> Translatable {
 
 fn not_answered(why: String) -> Translatable {
     Translatable::new(ids::COMMAND_NEEDS_READ_NOT_ANSWERED).arg("why", why)
-}
-
-fn project_closed() -> Translatable {
-    Translatable::new(ids::COMMAND_NEEDS_READ_PROJECT_CLOSED)
 }
 
 fn folder_lost(run: &ReadingRun, lost: FolderLost) -> Translatable {

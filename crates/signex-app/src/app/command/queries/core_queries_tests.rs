@@ -273,6 +273,7 @@ fn the_registry_alone_says_which_ids_are_queries() {
     let shell_query = ShellQuery {
         answer: names_the_shell as ShellQueryHandler,
         is_check: false,
+        reads: None,
     };
     app.commands = CommandRegistryBuilder::new()
         .queries([("ask_the_core", CoreQuery::new(names_the_registry))])

@@ -6,8 +6,10 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use super::{DocumentState, ProjectId};
+use super::reads::lies_under;
+use super::{DocumentState, LoadedProject, ProjectId};
 use crate::app::TabKind;
+use crate::app::core::project::paths::project_pages;
 
 impl DocumentState {
     /// A switch of the repository at `root` starts: its files are not to be
@@ -36,6 +38,19 @@ impl DocumentState {
         for path in behind {
             self.document_saves.note_behind_switch(path);
         }
+    }
+
+    /// The open projects that may read a file of the repository at `root`:
+    /// their folder is in it or holds it, or one of their pages is in it.
+    pub(crate) fn projects_reading_under(&self, root: &Path) -> Vec<ProjectId> {
+        let reads_it = |project: &&LoadedProject| {
+            lies_under(root, project.dir())
+                || lies_under(project.dir(), root)
+                || (project_pages(Some(project)).iter()).any(|page| lies_under(root, page))
+        };
+        (self.projects.iter().filter(reads_it))
+            .map(|project| project.id)
+            .collect()
     }
 
     /// A Save All pass started probing its volumes: a switch waits for it.

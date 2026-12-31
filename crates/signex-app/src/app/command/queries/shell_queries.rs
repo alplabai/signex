@@ -9,6 +9,7 @@ use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome, Ran};
 use crate::app::notebook_measurements::query as notebook_query;
 use crate::app::state::command_registry::ShellQuery;
+use crate::app::state::reads::ProjectReads::{self, Files, Sheets, SheetsAndBoards};
 use crate::keymap::AppCommandId;
 
 /// Answers one query of the shell from its parsed operands.
@@ -19,6 +20,7 @@ const fn lookup(answer: ShellQueryHandler) -> ShellQuery<ShellQueryHandler> {
     ShellQuery {
         answer,
         is_check: false,
+        reads: None,
     }
 }
 
@@ -27,66 +29,105 @@ const fn check(answer: ShellQueryHandler) -> ShellQuery<ShellQueryHandler> {
     ShellQuery {
         answer,
         is_check: true,
+        reads: None,
+    }
+}
+
+/// `query`, which reads its project in one go (`whole_read`): open documents
+/// of the kinds `reads` names, joined with files.
+const fn over(
+    reads: ProjectReads,
+    query: ShellQuery<ShellQueryHandler>,
+) -> ShellQuery<ShellQueryHandler> {
+    ShellQuery {
+        reads: Some(reads),
+        ..query
     }
 }
 
 /// The queries of the shell, by id.
 pub(crate) const SHELL_QUERIES: &[(&str, ShellQuery<ShellQueryHandler>)] = &[
-    ("check_erc", check(Signex::check_erc)),
+    ("check_erc", over(Sheets, check(Signex::check_erc))),
     ("check_drc", check(Signex::check_drc)),
-    ("check_requirements", check(Signex::check_requirements)),
+    (
+        "check_requirements",
+        over(SheetsAndBoards, check(Signex::check_requirements)),
+    ),
     // Waits for the project's net index when it is not current.
     (
         "query_cross_references",
-        lookup(Signex::query_cross_references),
+        over(Sheets, lookup(Signex::query_cross_references)),
     ),
     // The project's power tree, stitched off the UI thread (#1313).
-    ("query_power_tree", lookup(Signex::query_power_tree)),
+    (
+        "query_power_tree",
+        over(Sheets, lookup(Signex::query_power_tree)),
+    ),
     // The project's notebook files are read first (mockup row 198).
-    ("list_annotations", lookup(Signex::list_annotations)),
-    // The notebook's measurement reads wait for the notebook's files.
-    ("notebook_measurements", lookup(notebook_query)),
-    ("notebook_timeline", lookup(notebook_query)),
-    ("notebook_attachments", lookup(notebook_query)),
+    (
+        "list_annotations",
+        over(Files, lookup(Signex::list_annotations)),
+    ),
+    // The notebook's measurement reads wait for the notebook's files, and
+    // compare its readings with the part values of the sheets.
+    (
+        "notebook_measurements",
+        over(Sheets, lookup(notebook_query)),
+    ),
+    ("notebook_timeline", over(Sheets, lookup(notebook_query))),
+    ("notebook_attachments", over(Sheets, lookup(notebook_query))),
     // Compare Board with Schematic as a query (#2462) and the board counters
     // with it (#2460), answered once the reads land.
     (
         "check_board_against_schematic",
-        lookup(Signex::check_board_against_schematic),
+        over(
+            SheetsAndBoards,
+            lookup(Signex::check_board_against_schematic),
+        ),
     ),
-    ("board_status", lookup(Signex::board_status_query)),
+    (
+        "board_status",
+        over(SheetsAndBoards, lookup(Signex::board_status_query)),
+    ),
     // Waits for the board job when its counts are not kept yet.
     (
         "query_unrouted_connections",
         lookup(Signex::query_unrouted_connections),
     ),
     // The project's rails against its parts, read off the UI thread.
-    ("query_rail_budget", lookup(Signex::query_rail_budget)),
+    (
+        "query_rail_budget",
+        over(SheetsAndBoards, lookup(Signex::query_rail_budget)),
+    ),
     // A sheet or a board drawn off the UI thread to a PNG (#3075).
     ("render_view", lookup(Signex::render_view)),
     // The Project tab's sections (#1689-#1693).
     ("project_settings", lookup(project_settings)),
     // The Variant Manager's Compare variants and Open in BOM Studio (#2949).
-    ("compare_variants", lookup(compare_variants)),
-    ("variant_bom", lookup(variant_bom)),
+    ("compare_variants", over(Sheets, lookup(compare_variants))),
+    ("variant_bom", over(SheetsAndBoards, lookup(variant_bom))),
     // The Design Checklist tab (#1291).
     ("project_checklist", lookup(project_checklist)),
     // A profile preset may need the profile library read first.
     ("rules_preset_diff", lookup(rules_preset_diff)),
     // #1116: answered once the scan of the folder lands.
-    ("list_image_assets", lookup(list_image_assets)),
+    ("list_image_assets", over(Sheets, lookup(list_image_assets))),
     // #1283: answered once the project's and the library's folders are read.
     ("list_snippets", lookup(Signex::list_snippets)),
     ("list_templates", lookup(Signex::list_templates)),
     // #2938: answered once the BOM, built off the UI thread, lands.
-    ("query_bom", lookup(Signex::query_bom)),
+    (
+        "query_bom",
+        over(SheetsAndBoards, lookup(Signex::query_bom)),
+    ),
     ("document_info", lookup(document_query)),
     ("read_document", lookup(document_query)),
-    ("bom_lines", lookup(bom_lines)),
-    // #2937: every part's footprint (`footprint_assign_operands`).
+    ("bom_lines", over(SheetsAndBoards, lookup(bom_lines))),
+    // #2937: every part's footprint (`footprint_assign_operands`). It reads
+    // several open sheets, which a branch switch reloads one after another.
     (
         "query_footprint_assignments",
-        lookup(query_footprint_assignments),
+        over(Sheets, lookup(query_footprint_assignments)),
     ),
     ("search_parts", lookup(search_parts)),
     // #2944: the rows of an open library.

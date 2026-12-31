@@ -36,7 +36,9 @@
 //! never guesses. An id is a query when the registry the app holds
 //! (`Signex::commands`) routes it as one: to the core (`app::state::queries`,
 //! or `app::state::reads` for one that may need files, which `reading` runs)
-//! or, for one that has not moved, to its row in `shell_queries`.
+//! or, for one that has not moved, to its row in `shell_queries`. One whose
+//! row says that it reads its whole project waits, and reads again, until it
+//! can answer from one state of it (`whole_read`).
 //!
 //! Which ids the commands print, and where each kind stores one, is in
 //! `docs/DOCUMENT_IDS.md`; the answer shapes are in `docs/COMMANDS.md`.
@@ -66,9 +68,10 @@ pub(in crate::app::command) use crate::app::state::queries::pins::pin_id;
 mod power_tree;
 mod rail_budget;
 mod read;
+mod read_wait;
+pub(crate) use read_wait::ParkedQuery;
 mod reading;
 pub use reading::ReadingLanded;
-pub(crate) use reading::ReadingRun;
 mod reading_files;
 mod render_raster;
 mod render_view;
@@ -77,6 +80,7 @@ pub(super) use shell_queries::SHELL_QUERIES;
 pub(crate) use shell_queries::ShellQueryHandler;
 mod transient;
 mod unrouted;
+mod whole_read;
 
 use iced::Task;
 use serde_json::Value;
@@ -157,7 +161,7 @@ fn run_query(
             run_core_query(app, command, query, &args)
         }
         QueryRoute::Reads(query) => reading::start_reading(app, command, args, query),
-        QueryRoute::Shell(query) => (query.answer)(app, command, args),
+        QueryRoute::Shell(query) => whole_read::ask(app, command, args, query),
     })
 }
 
@@ -271,6 +275,8 @@ mod check_requirements_tests;
 mod core_queries_tests;
 #[cfg(test)]
 mod library_tests;
+#[cfg(test)]
+mod one_branch_tests;
 #[cfg(test)]
 mod path_keys_tests;
 #[cfg(test)]
