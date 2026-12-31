@@ -22,6 +22,7 @@ use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::app::timing::TimingLaneMsg;
 use crate::diagnostics::recent_entries;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 // The command on the command client's socket.
 mod socket_tests;
@@ -160,15 +161,12 @@ fn keep(lane: u32) -> TimingLaneMsg {
     TimingLaneMsg::NameKept { diagram: ID, lane }
 }
 
-/// The Messages lines `msg` adds. Every line counts, so it needs the process
-/// of its own that nextest gives a test.
+/// The Messages lines `msg` adds on this thread, where it runs. Every line
+/// counts; other tests' lines do not reach it.
 fn lines_of(app: &mut Signex, msg: TimingLaneMsg) -> Vec<String> {
-    let last = recent_entries().last().map(|entry| entry.id);
+    let caught = OwnLines::begin();
     app.timing_lane_msg(msg);
-    (recent_entries().into_iter())
-        .filter(|entry| last.is_none_or(|last| entry.id > last))
-        .map(|entry| entry.message)
-        .collect()
+    caught.messages()
 }
 
 fn command_id(name: &str) -> AppCommandId {
