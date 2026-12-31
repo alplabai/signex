@@ -932,7 +932,7 @@ pub use sheet::*;
 mod sheet_entry_shape;
 pub use sheet_entry_shape::*;
 mod font_uses;
-pub use font_uses::{FontUses, TextAsk, text_asks};
+pub use font_uses::{FontUses, TextAsk, drawn_text_asks, text_asks};
 #[cfg(test)]
 mod font_uses_tests;
 mod sheet_frame;

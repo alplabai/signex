@@ -40,7 +40,9 @@ impl ExportFontNotes {
 
     /// The warnings of an export that reported `undrawn`
     /// (`PdfOutput::undrawn_fonts`): one line when the project's fonts
-    /// were not read yet, then one per family and reason.
+    /// were not read yet, then one per family and reason. The caller puts
+    /// what made the file in front: "PDF export: " in the dialog, the
+    /// output's name in an Export Job.
     pub(crate) fn warnings<'a>(
         &'a self,
         undrawn: &'a [(String, UndrawnFont)],

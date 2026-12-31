@@ -90,8 +90,9 @@ pub struct TextAsk {
 }
 
 /// What every text of `sheet` asks for, each once: labels, notes, part
-/// texts, sheet symbols and the body texts its parts draw. The canvas's
-/// no-bold notice (#4435) and the export's font notes (#4410) both read it.
+/// texts, sheet symbols and the body texts its parts draw, hidden or not:
+/// what the canvas's no-bold notice (#4435) reads. An export reads
+/// [`drawn_text_asks`], the texts it prints.
 pub fn text_asks(sheet: &SchematicSheet) -> std::collections::BTreeSet<TextAsk> {
     let document = sheet.font_family.clone();
     let mut out = std::collections::BTreeSet::new();
@@ -127,6 +128,54 @@ pub fn text_asks(sheet: &SchematicSheet) -> std::collections::BTreeSet<TextAsk> 
             .chain(child.pins.iter().map(|pin| &pin.font));
         for font in fonts {
             add(font.family.as_deref(), font.style);
+        }
+    }
+    out
+}
+
+/// What the texts a schematic export prints of `sheet` ask for, each once
+/// (#4410). Unlike [`text_asks`], which the no-bold notice reads for every
+/// text a part or sheet carries, it leaves out what the export does not
+/// print: hidden designators, values and fields, power symbols' fields,
+/// and a sheet symbol text that names no face. A body text that names no
+/// family prints in the bundled face, so it asks for no sheet default.
+pub fn drawn_text_asks(sheet: &SchematicSheet) -> std::collections::BTreeSet<TextAsk> {
+    let document = sheet.font_family.clone();
+    let mut out = std::collections::BTreeSet::new();
+    let mut add = |own: Option<&str>, document: Option<String>, style: super::TextStyle| {
+        out.insert(TextAsk {
+            own: own.map(str::to_string),
+            document,
+            bold: style.bold,
+            italic: style.italic,
+        });
+    };
+    for label in &sheet.labels {
+        add(label.font_family.as_deref(), document.clone(), label.style);
+    }
+    for note in &sheet.text_notes {
+        add(note.font_family.as_deref(), document.clone(), note.style);
+    }
+    for symbol in &sheet.symbols {
+        let shown = (symbol.ref_text.iter())
+            .chain(symbol.val_text.iter())
+            .filter(|prop| !prop.hidden)
+            .chain(symbol.drawn_field_texts().map(|field| &field.text));
+        for prop in shown {
+            add(prop.font_family.as_deref(), document.clone(), prop.style);
+        }
+        for (own, style) in sheet.body_text_styles(symbol) {
+            if own.is_some() {
+                add(own, None, style);
+            }
+        }
+    }
+    for child in &sheet.child_sheets {
+        let fonts = [&child.name_font, &child.filename_font]
+            .into_iter()
+            .chain(child.pins.iter().map(|pin| &pin.font));
+        for font in fonts.filter(|font| font.names_a_face()) {
+            add(font.family.as_deref(), document.clone(), font.style);
         }
     }
     out

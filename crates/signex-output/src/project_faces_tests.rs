@@ -522,10 +522,10 @@ fn a_face_without_a_postscript_name_is_named_by_its_alias() {
 /// default 400.
 const EXO2: &[u8] = include_bytes!("../../signex-gfx/tests/fonts/Exo2-wght-subset.ttf");
 
-/// From the review of #4481.
+/// From the review of #4481 (its own copy of `EXO2` dropped for the
+/// module's).
 #[test]
 fn a_bold_text_in_a_variable_font_is_not_printed_plain_unsaid() {
-    const EXO2: &[u8] = include_bytes!("../../signex-gfx/tests/fonts/Exo2-wght-subset.ttf");
     let faces = accepted_for(EXO2, "Exo 2");
     let sheet_with = |bold: bool| {
         let mut text = note("VOLTAGE REFERENCE", "Exo 2", 30.0);
@@ -659,5 +659,147 @@ fn bold_text_in_a_family_with_only_a_regular_file_is_said() {
             UndrawnFont::NoBoldFace { weight: 400 }
         )],
         "once, for the bold text only"
+    );
+}
+
+/// `bytes` with its `OS/2` weight class at `weight`.
+fn with_weight_class(bytes: &[u8], weight: u16) -> Vec<u8> {
+    let (offset, _) = span(bytes, b"OS/2");
+    let at = offset as usize + 4;
+    let mut out = bytes.to_vec();
+    out[at..at + 2].copy_from_slice(&weight.to_be_bytes());
+    out
+}
+
+/// A static face of weight `weight` the project lists for Exo 2: DejaVu's
+/// outlines, its weight class changed and its faces registering Exo 2 too.
+fn static_exo2(weight: u16) -> Files {
+    let mut files = files_for(&with_weight_class(DEJAVU, weight), "Exo 2");
+    for face in &mut files[0].0 {
+        face.families.push(pcb_geom::listed_family("Exo 2"));
+    }
+    files
+}
+
+/// The alias the text `text` of `page` is drawn in.
+fn alias_of_text(page: &SchematicSheet, faces: &ProjectFaces, text: &str) -> &'static str {
+    (text_aliases(page, faces).into_iter())
+        .find(|(_, own)| own == text)
+        .map(|(alias, _)| alias)
+        .expect("the text is drawn")
+}
+
+/// A variable roman (`wght` 100 to 900) and a static SemiBold: the canvas
+/// draws bold from the variable face at 700, the weight nearest bold the
+/// family holds. The export cannot, so it does not print the SemiBold
+/// unsaid: the bundled bold cut, and why.
+#[test]
+fn bold_the_canvas_draws_from_a_variable_face_is_not_printed_semibold() {
+    let mut files = files_for(EXO2, "Exo 2");
+    files.extend(static_exo2(600));
+    let faces = faces_of(files);
+    assert_eq!(faces.drawn().count(), 2, "control: both faces are drawn");
+    let mut bold = note("VOLT", "Exo 2", 30.0);
+    bold.style.bold = true;
+    let page = sheet(vec![bold, note("AGE", "Exo 2", 40.0)]);
+
+    assert_eq!(alias_of_text(&page, &faces, "VOLT"), "F4");
+    let plain = alias_of_text(&page, &faces, "AGE");
+    assert_eq!(faces.face(plain).map(|face| face.bytes()), Some(EXO2));
+    let why = UndrawnFont::VariableWeight {
+        weight: 700,
+        default: 400,
+    };
+    assert_eq!(
+        pdf(&page, &faces).undrawn_fonts,
+        [("exo 2".to_string(), why)]
+    );
+}
+
+/// A variable face whose default is thin and a static Light: the canvas
+/// draws plain text from the variable face at 400. The export prints
+/// neither the Light nor the thin instance unsaid.
+#[test]
+fn plain_text_the_canvas_draws_from_a_thin_default_face_is_not_printed_light() {
+    let thin = with_weight_class(&with_axis_default(EXO2, 100), 100);
+    let mut files = files_for(&thin, "Exo 2");
+    files.extend(static_exo2(300));
+    let faces = faces_of(files);
+    assert_eq!(faces.drawn().count(), 2, "control: both faces are drawn");
+    let page = sheet(vec![note("VOLTAGE", "Exo 2", 30.0)]);
+
+    assert_eq!(alias_of_text(&page, &faces, "VOLTAGE"), "F3");
+    let why = UndrawnFont::VariableWeight {
+        weight: 400,
+        default: 100,
+    };
+    assert_eq!(
+        pdf(&page, &faces).undrawn_fonts,
+        [("exo 2".to_string(), why)]
+    );
+}
+
+/// The export says only what it prints: a hidden bold field in a variable
+/// family, which the no-bold notice's walk counts, gives no warning.
+#[test]
+fn a_hidden_bold_field_in_a_variable_family_is_not_said() {
+    use signex_types::schematic::{Symbol, SymbolFieldText, TextProp, TextStyle};
+    let faces = accepted_for(EXO2, "Exo 2");
+    let bold = TextStyle {
+        bold: true,
+        italic: false,
+    };
+    let hidden = SymbolFieldText {
+        uuid: uuid::Uuid::from_u128(1),
+        name: "MPN".to_string(),
+        show_name: false,
+        text: TextProp {
+            position: Point::new(30.0, 30.0),
+            rotation: 0.0,
+            font_size: 1.27,
+            font_family: Some("Exo 2".to_string()),
+            style: bold,
+            justify_h: HAlign::Left,
+            justify_v: VAlign::Bottom,
+            hidden: true,
+        },
+    };
+    let mut page = sheet(Vec::new());
+    page.symbols.push(Symbol {
+        field_texts: vec![hidden],
+        ..Symbol::default()
+    });
+    let counted = signex_types::schematic::text_asks(&page);
+    assert!(
+        counted.iter().any(|ask| ask.bold),
+        "control: the notice counts it"
+    );
+    let said = faces.undrawn_in([&page]);
+    assert!(said.is_empty(), "{said:?}");
+
+    // Control: a bold note the export prints in the family is said.
+    let mut note_bold = note("VOLTAGE", "Exo 2", 40.0);
+    note_bold.style = bold;
+    page.text_notes.push(note_bold);
+    assert_eq!(faces.undrawn_in([&page]).len(), 1);
+}
+
+/// A face that states no cap height and has no `H` is sized at the
+/// canvas's fallback, not measured as a bundled face.
+#[test]
+fn a_face_with_no_cap_height_and_no_h_takes_the_canvas_fallback() {
+    let family = "No H";
+    let tables = vec![
+        cmap_table(&[('A', 1)]),
+        name_table(&[(ttf_parser::name_id::FAMILY, family)]),
+    ];
+    let bytes = font(&[&[], &SIMPLE], tables);
+    let faces = accepted_for(&bytes, family);
+    let face = faces.parsed("P1").expect("the face is drawn");
+    assert_eq!(face.capital_height(), None);
+    assert_eq!(face.glyph_index('H'), None);
+    assert_eq!(
+        faces.mm_per_em("P1"),
+        Some(signex_types::font::FALLBACK_MM_PER_EM)
     );
 }

@@ -233,7 +233,9 @@ fn build_pdf(
             .chain(crate::app::timing::export::broken_timing_warning(
                 &output.broken_timing_diagrams,
             ))
-            .chain(fonts.warnings(&output.undrawn_fonts))
+            .chain(
+                (fonts.warnings(&output.undrawn_fonts)).map(|line| format!("PDF export: {line}")),
+            )
             .collect(),
         bytes: output.bytes,
     })

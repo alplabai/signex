@@ -78,12 +78,9 @@ pub fn held_weight(
         return Some(asked);
     }
     ranges.follow(db);
-    pool.iter()
-        .map(|face| {
-            let (lightest, heaviest) = ranges.range(db, face);
-            fontdb::Weight(asked.0.clamp(lightest, heaviest))
-        })
-        .min_by_key(|weight| (weight.0.abs_diff(asked.0), u16::MAX - weight.0))
+    let spans: Vec<(u16, u16)> = pool.iter().map(|face| ranges.range(db, face)).collect();
+    // The export checks its faces against the same rule (#4410).
+    signex_types::font::nearest_held_weight(spans, asked.0).map(fontdb::Weight)
 }
 
 /// The lightest and heaviest weight `face` draws: the span of its `wght`

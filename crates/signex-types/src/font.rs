@@ -222,6 +222,17 @@ pub fn wght_axis_span(min_value: f32, max_value: f32) -> Option<(u16, u16)> {
     (lightest <= heaviest).then_some((lightest, heaviest))
 }
 
+/// The weight a text asking `asked` draws at in a family whose faces draw
+/// the weights `spans` (a static face `(w, w)`, a variable one its
+/// [`wght_axis_span`]): the nearest, a tie going to the heavier. The rule
+/// the canvas holds a weight by (#4403) and the export checks against
+/// (#4410). `None` for no face.
+pub fn nearest_held_weight(spans: impl IntoIterator<Item = (u16, u16)>, asked: u16) -> Option<u16> {
+    (spans.into_iter())
+        .map(|(lightest, heaviest)| asked.clamp(lightest, heaviest.max(lightest)))
+        .min_by_key(|weight| (weight.abs_diff(asked), u16::MAX - weight))
+}
+
 /// A `wght` axis value as a weight: rounded into 1 to 1000.
 pub fn axis_weight(value: f32) -> u16 {
     value.round().clamp(1.0, 1000.0) as u16
@@ -389,6 +400,24 @@ mod tests {
         assert_eq!(wght_axis_span(100.0, 900.0), Some((100, 900)));
         assert_eq!(wght_axis_span(99.6, 2000.0), Some((100, 1000)));
         assert_eq!(wght_axis_span(700.0, 400.0), None);
+    }
+
+    /// The nearest weight the faces hold, a variable face holding its
+    /// whole axis; a tie goes to the heavier.
+    #[test]
+    fn the_nearest_held_weight_counts_each_variable_axis() {
+        let variable_and_semibold = [(100, 900), (600, 600)];
+        assert_eq!(nearest_held_weight(variable_and_semibold, 700), Some(700));
+        assert_eq!(
+            nearest_held_weight([(400, 400), (600, 600)], 700),
+            Some(600)
+        );
+        assert_eq!(
+            nearest_held_weight([(300, 300), (500, 500)], 400),
+            Some(500)
+        );
+        assert_eq!(nearest_held_weight([(100, 500)], 700), Some(500));
+        assert_eq!(nearest_held_weight(std::iter::empty(), 700), None);
     }
 
     #[test]

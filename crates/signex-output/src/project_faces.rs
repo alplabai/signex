@@ -16,13 +16,13 @@
 //! face prints in the bundled cut, said ([`UndrawnFont::VariableWeight`]).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use pcb_geom::{FaceBytes, FaceLookup, FaceWanted, ListedFile, ProjectFace};
 use signex_types::font::{FaceStyle, requested_family};
 use signex_types::pcb_text_face::FaceRef;
 use signex_types::project::FontEmbedding;
-use signex_types::schematic::{FontUses, SchematicSheet, text_asks};
+use signex_types::schematic::{FontUses, SchematicSheet, drawn_text_asks};
 use ttf_parser::Face;
 
 /// Most project faces one export draws in.
@@ -88,6 +88,56 @@ struct Held {
     drawn: Vec<FaceBytes>,
     /// Per accepted family no face of which is drawn, why.
     undrawn: BTreeMap<String, UndrawnFont>,
+    /// Per accepted file, every face, drawn or not, and the families it
+    /// was accepted for: the faces the canvas draws the family from.
+    every: Vec<(Vec<ProjectFace>, Vec<String>)>,
+    /// The weights each face of `every` draws, read on first use.
+    weights: OnceLock<BTreeMap<FaceRef, FaceWeights>>,
+}
+
+/// The weights one face draws.
+#[derive(Debug, Clone, Copy)]
+struct FaceWeights {
+    /// On the canvas: its `wght` axis for a variable face, else its one
+    /// weight twice.
+    span: (u16, u16),
+    /// In an export: the weight of its default instance.
+    default: u16,
+}
+
+impl Held {
+    fn weights(&self) -> &BTreeMap<FaceRef, FaceWeights> {
+        self.weights.get_or_init(|| {
+            (self.every.iter())
+                .flat_map(|(faces, _)| faces)
+                .filter_map(|face| Some((face.face.id().clone(), face_weights(&face.face)?)))
+                .collect()
+        })
+    }
+
+    /// The faces of `family` (trimmed, lower case) the project accepted,
+    /// those of the slant `italic` asks when it has any, as the canvas's
+    /// shaper pools them (`signex_gfx::pipeline::held_weight`).
+    fn pool(&self, family: &str, italic: bool) -> Vec<&FaceBytes> {
+        let mut faces: Vec<&FaceBytes> = (self.every.iter())
+            .filter(|(_, listed)| listed.iter().any(|own| own == family))
+            .flat_map(|(faces, _)| faces)
+            .filter(|face| face.families.iter().any(|own| own == family))
+            .map(|face| &face.face)
+            .collect();
+        faces.sort_by(|a, b| a.id().cmp(b.id()));
+        faces.dedup_by(|a, b| a.id() == b.id());
+        let slanted: Vec<&FaceBytes> = (faces.iter().copied())
+            .filter(|face| face.is_italic() == italic)
+            .collect();
+        if slanted.is_empty() { faces } else { slanted }
+    }
+
+    /// The alias `face` is drawn under, if it is drawn.
+    fn alias(&self, face: &FaceBytes) -> Option<&'static str> {
+        let slot = self.drawn.iter().position(|d| d.id() == face.id())?;
+        ALIASES.get(slot).copied()
+    }
 }
 
 impl ProjectFaces {
@@ -167,6 +217,8 @@ impl ProjectFaces {
             files: kept,
             drawn,
             undrawn,
+            every: files,
+            weights: OnceLock::new(),
         })))
     }
 
@@ -187,34 +239,60 @@ impl ProjectFaces {
     /// project draws `family` from a file, with why. None when no face of
     /// `family` is drawn from the project's files.
     ///
-    /// An export draws a face's default instance only. The canvas draws a
-    /// variable face at the asked weight within its `wght` axis (the held
-    /// bold weight for bold, #4403), so a cut whose weight is not the
-    /// default one prints in the bundled cut instead, said, rather than in
-    /// another weight than on screen.
+    /// The canvas draws the weight nearest the asked one that the family's
+    /// faces hold, a variable face holding its whole `wght` axis
+    /// ([`signex_types::font::nearest_held_weight`], #4403). An export draws
+    /// a face's default instance only, so it draws a drawn face whose
+    /// default is that weight; when only a variable face holds it, the text
+    /// prints in the bundled cut instead, said, rather than in another
+    /// weight than on screen.
     fn drawn_as(&self, family: &str, style: FaceStyle) -> Option<DrawnAs> {
+        use signex_types::font::{BOLD_ENOUGH_WEIGHT, BOLD_WEIGHT, REGULAR_WEIGHT};
         let held = self.0.as_ref()?;
+        let key = pcb_geom::listed_family(family);
         let wanted = FaceWanted {
-            family: pcb_geom::listed_family(family),
+            family: key.clone(),
             bold: style.bold,
             italic: style.italic,
         };
         let files = (held.files.iter()).map(|(faces, listed)| ListedFile { faces, listed });
-        let FaceLookup::Ready(face) = pcb_geom::project_face_lookup(files, &wanted) else {
+        let FaceLookup::Ready(picked) = pcb_geom::project_face_lookup(files, &wanted) else {
             return None;
         };
-        let slot = held.drawn.iter().position(|d| d.id() == face.id())?;
-        let alias = ALIASES.get(slot).copied()?;
-        let parsed = parse(face)?;
-        let (weight, default) = drawn_weights(&parsed, style.bold);
-        if weight != default {
-            return Some(Err(UndrawnFont::VariableWeight { weight, default }));
-        }
-        let unbold = style.bold && weight < signex_types::font::BOLD_ENOUGH_WEIGHT;
-        Some(Ok((
-            alias,
-            unbold.then_some(UndrawnFont::NoBoldFace { weight }),
-        )))
+        let weights = held.weights();
+        let default_of = |face: &FaceBytes| weights.get(face.id()).map(|w| w.default);
+        let pool = held.pool(&key, style.italic);
+        let asked = if style.bold {
+            BOLD_WEIGHT
+        } else {
+            REGULAR_WEIGHT
+        };
+        let spans = (pool.iter()).filter_map(|face| weights.get(face.id()).map(|w| w.span));
+        let face = match signex_types::font::nearest_held_weight(spans, asked) {
+            Some(weight) if default_of(picked) != Some(weight) => {
+                let drawn_at = (pool.iter().copied())
+                    .find(|&face| held.alias(face).is_some() && default_of(face) == Some(weight));
+                let variable = (pool.iter())
+                    .filter_map(|face| weights.get(face.id()))
+                    .find(|w| w.span.0 < w.span.1 && (w.span.0..=w.span.1).contains(&weight));
+                match (drawn_at, variable) {
+                    (Some(face), _) => face,
+                    (None, Some(variable)) => {
+                        let default = variable.default;
+                        return Some(Err(UndrawnFont::VariableWeight { weight, default }));
+                    }
+                    // A static face of that weight that is not drawn: the
+                    // face the lookup picks, as before.
+                    (None, None) => picked,
+                }
+            }
+            _ => picked,
+        };
+        let alias = held.alias(face)?;
+        let unbold = (default_of(face))
+            .filter(|&weight| style.bold && weight < BOLD_ENOUGH_WEIGHT)
+            .map(|weight| UndrawnFont::NoBoldFace { weight });
+        Some(Ok((alias, unbold)))
     }
 
     /// Whether `alias` names a project face rather than a bundled one.
@@ -246,7 +324,9 @@ impl ProjectFaces {
 
     /// Cap height per em of the face under `alias`, by the rule the canvas
     /// sizes a text by: its stated cap height, else the top of its `H`
-    /// ([`signex_types::font::cap_height_per_em`]).
+    /// ([`signex_types::font::cap_height_per_em`]), else
+    /// [`signex_types::font::FALLBACK_MM_PER_EM`] as the canvas falls back
+    /// to. None only when `alias` names no project face.
     pub(crate) fn mm_per_em(&self, alias: &str) -> Option<f32> {
         let face = self.parsed(alias)?;
         let ratio = signex_types::font::cap_height_per_em(
@@ -256,8 +336,9 @@ impl ProjectFaces {
                 let h = face.glyph_index('H')?;
                 face.glyph_bounding_box(h).map(|b| b.y_max)
             },
-        )?;
-        signex_types::font::usable_mm_per_em(ratio)
+        );
+        let usable = ratio.and_then(signex_types::font::usable_mm_per_em);
+        Some(usable.unwrap_or(signex_types::font::FALLBACK_MM_PER_EM))
     }
 
     /// Why texts in `family` are not drawn from the project's file, if they
@@ -291,7 +372,8 @@ impl ProjectFaces {
             said.extend(undrawn);
         }
         if !held.drawn.is_empty() {
-            for ask in sheets.iter().flat_map(|sheet| text_asks(sheet)) {
+            // Only the texts the export prints (`drawn_text_asks`).
+            for ask in sheets.iter().flat_map(|sheet| drawn_text_asks(sheet)) {
                 let Some(family) = requested_family(ask.own.as_deref(), ask.document.as_deref())
                 else {
                     continue;
@@ -315,25 +397,22 @@ impl ProjectFaces {
 /// why it takes a bundled face.
 type DrawnAs = Result<(&'static str, Option<UndrawnFont>), UndrawnFont>;
 
-/// The weight the canvas draws a text of `bold` in `face` at, and the one
-/// an export draws: a static face draws its one weight; a variable face
-/// draws the asked weight within its `wght` axis on the canvas, as the
-/// shaper does (`signex_gfx::pipeline::held_weight`), and its default
-/// instance in an export.
-fn drawn_weights(face: &Face<'_>, bold: bool) -> (u16, u16) {
-    use signex_types::font::{BOLD_WEIGHT, REGULAR_WEIGHT, axis_weight, wght_axis_span};
-    let own = face.weight().to_number();
+/// The weights `face` draws: a static face its one weight; a variable face
+/// its `wght` axis on the canvas, as the shaper reads it
+/// (`signex_gfx::pipeline::held_weight`), and its default instance in an
+/// export. None when it does not read.
+fn face_weights(face: &FaceBytes) -> Option<FaceWeights> {
+    use signex_types::font::{axis_weight, wght_axis_span};
+    let parsed = parse(face)?;
+    let own = parsed.weight().to_number();
     let wght = ttf_parser::Tag::from_bytes(b"wght");
-    let axis = (face.variation_axes().into_iter()).find(|axis| axis.tag == wght);
-    let Some(axis) = axis else {
-        return (own, own);
-    };
-    let Some((lightest, heaviest)) = wght_axis_span(axis.min_value, axis.max_value) else {
-        return (own, own);
-    };
-    let asked = if bold { BOLD_WEIGHT } else { REGULAR_WEIGHT };
-    let default = axis_weight(axis.def_value).clamp(lightest, heaviest);
-    (asked.clamp(lightest, heaviest), default)
+    let axis = (parsed.variation_axes().into_iter()).find(|axis| axis.tag == wght);
+    let spanned = axis.and_then(|axis| {
+        let span = wght_axis_span(axis.min_value, axis.max_value)?;
+        Some((span, axis_weight(axis.def_value).clamp(span.0, span.1)))
+    });
+    let (span, default) = spanned.unwrap_or(((own, own), own));
+    Some(FaceWeights { span, default })
 }
 
 /// The face's own bytes, read.
