@@ -535,3 +535,7 @@ pub(crate) fn banner_line(i18n: &I18n, format: &str) -> Localized {
 #[cfg(test)]
 #[path = "read_only_project_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "read_only_project_discard_tests.rs"]
+mod discard_tests;
