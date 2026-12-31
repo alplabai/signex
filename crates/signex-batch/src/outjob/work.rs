@@ -11,7 +11,7 @@
 use signex_output::bom::board_left_out;
 use signex_output::job::{NetlistGaps, bom_file, netlist_file, pdf_file, png_files};
 use signex_output::{BomOptions, ExportContext, NetlistFormat, PdfOptions, PreviewOptions};
-use signex_types::output_job::{OutputKind, PlannedOutput};
+use signex_types::output_job::{DrcStatus, OutputKind, PlannedOutput};
 use signex_types::pcb::PcbBoard;
 
 use super::board_work::{self, BoardWork};
@@ -282,8 +282,9 @@ fn netlist(scope: &Scope, output: &PlannedOutput) -> Result<(Work, Vec<String>),
 
 /// Draw the pages of `work`, after Validate. The files in the order of the
 /// plan, and the warnings of the drawing; `Err` is the reason an output could
-/// not be made.
-pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String> {
+/// not be made. The board files state the design rule check status `drc`,
+/// Validate's (#4259).
+pub(super) fn render(work: Vec<Work>, drc: &DrcStatus) -> Result<(Vec<Made>, Vec<String>), String> {
     let mut made = Vec::new();
     let mut warnings = Vec::new();
     for item in work {
@@ -346,7 +347,7 @@ pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String
                 }));
             }
             Work::Board(work) => {
-                let (files, said) = board_work::make(*work)?;
+                let (files, said) = board_work::make(*work, drc)?;
                 made.extend(files);
                 warnings.extend(said);
             }

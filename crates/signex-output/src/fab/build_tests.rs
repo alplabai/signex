@@ -27,6 +27,7 @@ fn build_kinds(board: PcbBoard, kinds: &FabOutputKinds) -> Result<Built, BuildPr
             designator_standard: None,
             gerber: &gerber,
             edge_gaps: &pcb_geom::EdgeGaps::none(),
+            drc: &signex_types::output_job::DrcStatus::NotChecked,
         },
     )
 }

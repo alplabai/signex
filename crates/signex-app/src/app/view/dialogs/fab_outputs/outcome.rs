@@ -12,7 +12,7 @@ use signex_widgets::{text, text_input};
 use super::{SP, TS, fo, kit};
 use crate::app::Message;
 use crate::app::fab_outputs::{
-    FabOutputsMsg, FabOutputsState, FabProblem, FabWritten, NoteSeverity, outcome_notes,
+    FabOutputsMsg, FabOutputsState, FabProblem, FabWritten, NoteSeverity, drc_text, outcome_notes,
     problem_text, written_lead,
 };
 use crate::styles::{PillTone, Radii, chrome_px, ti, tokens};
@@ -124,15 +124,28 @@ pub(super) fn result<'a>(
 }
 
 /// "**14 files written to** `folder`": the count in the medium weight, the
-/// folder in the mono face (mockup row 115).
+/// folder in the mono face (mockup row 115). A design rule check that
+/// passed is said under it (#4259); one that failed or did not run is a
+/// note.
 fn written_body<'a>(written: &FabWritten, i18n: &I18n) -> Element<'a, Message> {
+    let body = TS.body;
+    let lead = written_lead_row(written, i18n, body);
+    if !written.drc.is_clean() {
+        return lead;
+    }
+    column![lead, text(drc_text(written, i18n)).size(body)]
+        .spacing(SP.xs)
+        .into()
+}
+
+fn written_lead_row<'a>(written: &FabWritten, i18n: &I18n, body: f32) -> Element<'a, Message> {
     let folder = written.folder.display().to_string();
     row![
         text(written_lead(written, i18n))
-            .size(TS.body)
+            .size(body)
             .font(kit::medium()),
         text(signex_i18n::UserText::new(folder))
-            .size(TS.body)
+            .size(body)
             .font(crate::fonts::iced_font_for_family(
                 crate::fonts::CHROME_MONO_FONT,
             ))

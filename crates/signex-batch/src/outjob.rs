@@ -45,8 +45,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use signex_types::output_job::{
-    AT_VALIDATE, JobReport, OutputGroup, ValidateDecision, ValidateOutcome, policy_stop_reason,
-    stopped_text, validate_decision,
+    AT_VALIDATE, DrcStatus, JobReport, OutputGroup, ValidateDecision, ValidateOutcome,
+    policy_stop_reason, stopped_text, validate_decision,
 };
 
 use crate::args::OutjobArgs;
@@ -127,8 +127,12 @@ fn execute(
         }
     }
 
+    // The board files state this run's own check, or not checked (#4259).
+    let drc = checks
+        .as_ref()
+        .map_or(DrcStatus::NotChecked, ValidateOutcome::drc_status);
     let (made, drawing_warnings) =
-        work::render(work).map_err(|reason| refused(notes.clone(), reason))?;
+        work::render(work, &drc).map_err(|reason| refused(notes.clone(), reason))?;
     warnings.extend(drawing_warnings);
     let groups: BTreeMap<String, OutputGroup> = job
         .run

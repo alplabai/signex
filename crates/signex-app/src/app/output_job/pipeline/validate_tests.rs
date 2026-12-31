@@ -4,6 +4,8 @@
 
 use serde_json::json;
 use signex_types::check::{CheckReport, Finding, Severity};
+use signex_types::output_job::{CheckedRules, RulesSource};
+use signex_types::project::DrcRuleSet;
 
 use super::ChecksJob;
 
@@ -19,6 +21,11 @@ fn finding(severity: Severity, message: &str) -> Finding {
     }
 }
 
+/// The rules a captured DRC applies.
+fn rules() -> CheckedRules {
+    CheckedRules::of(RulesSource::Project, &DrcRuleSet::default())
+}
+
 /// A report of `check` with 60 warnings and one error finding.
 fn with_sixty(check: &str, label: &str) -> CheckReport {
     let warnings = (0..60)
@@ -32,7 +39,7 @@ fn with_sixty(check: &str, label: &str) -> CheckReport {
 fn sixty_warnings_a_check_leave_the_findings_in_the_log() {
     let job = ChecksJob {
         erc: Some(Box::new(|| with_sixty("erc", "ERC"))),
-        drc: Some(Box::new(|| Ok(with_sixty("drc", "DRC")))),
+        drc: Some((Box::new(|| Ok(with_sixty("drc", "DRC"))), rules())),
         bom_errors: 0,
         bom_warnings: 0,
     };
@@ -63,7 +70,7 @@ fn a_drc_caution_alone_is_a_listed_warning() {
     .with_cautions(vec![lowered.clone()]);
     let job = ChecksJob {
         erc: None,
-        drc: Some(Box::new(move || Ok(report))),
+        drc: Some((Box::new(move || Ok(report)), rules())),
         bom_errors: 0,
         bom_warnings: 0,
     };
@@ -73,4 +80,6 @@ fn a_drc_caution_alone_is_a_listed_warning() {
     assert_eq!((outcome.errors, outcome.warnings), (0, 1));
     assert!(outcome.failing.is_empty(), "{outcome:?}");
     assert_eq!(outcome.lines, [lowered]);
+    // #4259: the files of the run state its DRC clean, its warning counted.
+    assert_eq!(outcome.drc_status().word(), "Clean");
 }

@@ -3,6 +3,7 @@
 
 use pcb_geom::PointNm;
 use serde_json::{Value, json};
+use signex_types::output_job::DrcStatus;
 
 use super::{FabFile, FabFileKind};
 
@@ -13,6 +14,9 @@ pub(crate) struct JobFacts {
     pub extent: Option<(PointNm, PointNm)>,
     pub copper_layers: usize,
     pub thickness_mm: f64,
+    /// The design rule check status of the board (#4259), written as the
+    /// `DesignRuleCheck` object.
+    pub drc: DrcStatus,
 }
 
 pub(crate) fn write_job(facts: &JobFacts, files: &[FabFile]) -> String {
@@ -63,6 +67,7 @@ pub(crate) fn write_job(facts: &JobFacts, files: &[FabFile]) -> String {
             "GenerationSoftware": { "Vendor": "Alp Lab", "Application": "Signex" },
         },
         "GeneralSpecs": Value::Object(specs),
+        "DesignRuleCheck": facts.drc.job_json(),
         "FilesAttributes": attributes,
         "OtherFiles": others,
     });

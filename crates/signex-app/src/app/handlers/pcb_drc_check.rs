@@ -18,6 +18,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 use signex_types::check::CheckReport;
+use signex_types::output_job::{CheckedDrc, DrcCounts, DrcStatus};
 use signex_types::pcb::PcbBoard;
 use signex_types::project::ProjectRules;
 
@@ -192,6 +193,42 @@ pub(super) fn drc_leading_warnings(
         .collect();
     warnings.extend(app.insert_rule_source(stored.is_some(), rule_set));
     warnings
+}
+
+/// The design rule check status the fabrication files of the open board at
+/// `path` state (#4259): its last check when that is of the board as it is
+/// now ([`DocumentState::is_drc_stale`]), counted from the report
+/// `check_drc` would give for it; else not checked. Generate runs no check
+/// of its own.
+///
+/// [`DocumentState::is_drc_stale`]: crate::app::state::DocumentState::is_drc_stale
+pub(crate) fn last_drc_status(app: &Signex, path: &Path) -> DrcStatus {
+    let docs = &app.document_state;
+    let (Some(done), Some(board)) = (docs.pcb_drc.done_for(path), docs.pcb_board(path)) else {
+        return DrcStatus::NotChecked;
+    };
+    if docs.is_drc_stale(done) {
+        return DrcStatus::NotChecked;
+    }
+    let project = docs.board_project(path, None);
+    let stored = project.and_then(|p| p.data.rules.as_ref());
+    let mut rule_set = drc_rule_set(app, project, stored);
+    let warnings = drc_leading_warnings(app, project, &mut rule_set);
+    let name = path.display().to_string();
+    let en_us = signex_i18n::I18n::en_us();
+    let report = signex_drc::findings::check_report(
+        &done.report,
+        board,
+        &done.net_names,
+        &name,
+        warnings,
+        rule_set,
+        &*en_us,
+    );
+    DrcStatus::Checked(CheckedDrc {
+        counts: DrcCounts::of(&report),
+        rules: docs.drc_rules_of(project),
+    })
 }
 
 fn drc_rule_set(

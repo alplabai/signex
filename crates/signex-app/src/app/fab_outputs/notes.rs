@@ -5,6 +5,7 @@ use signex_i18n::{I18n, Localized, Translatable, ids, t};
 use signex_output::fab::{
     FabMessage, FabNote, note_message, panel_refused_message, refused_message,
 };
+use signex_types::output_job::{CheckedDrc, DrcStatus};
 
 use super::{FabProblem, FabWritten};
 
@@ -117,6 +118,29 @@ pub(crate) fn stale_text(written: &FabWritten, i18n: &I18n) -> Option<Localized>
     ))
 }
 
+/// What the files state of the board's own design rule check (#4259):
+/// passed, failed with its counts, or not checked. The board's check also
+/// for a set made from its panel.
+pub(crate) fn drc_text(written: &FabWritten, i18n: &I18n) -> Localized {
+    match &written.drc {
+        DrcStatus::NotChecked => t!(i18n, ids::FAB_OUTPUTS_DRC_NOT_CHECKED),
+        DrcStatus::Checked(CheckedDrc { counts, rules }) if counts.is_clean() => t!(
+            i18n,
+            ids::FAB_OUTPUTS_DRC_CLEAN,
+            "rules" => rules.source.as_str(),
+            "warnings" => counts.warnings
+        ),
+        DrcStatus::Checked(CheckedDrc { counts, rules }) => t!(
+            i18n,
+            ids::FAB_OUTPUTS_DRC_FAILING,
+            "rules" => rules.source.as_str(),
+            "errors" => counts.errors,
+            "warnings" => counts.warnings,
+            "unchecked" => counts.not_checked
+        ),
+    }
+}
+
 /// How much a note of a finished Generate matters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoteSeverity {
@@ -128,8 +152,9 @@ pub enum NoteSeverity {
 }
 
 /// Every note of `written`, in the order the dialog lists them, each with
-/// its severity: what the files and the documents leave out, then the stale
-/// files.
+/// its severity: what the files and the documents leave out, a design rule
+/// check that failed or did not run (#4259), then the stale files. A check
+/// that passed is said in the banner, not as a note.
 pub(crate) fn outcome_notes(written: &FabWritten, i18n: &I18n) -> Vec<(NoteSeverity, Localized)> {
     let mut notes: Vec<(NoteSeverity, Localized)> = written
         .notes
@@ -142,14 +167,22 @@ pub(crate) fn outcome_notes(written: &FabWritten, i18n: &I18n) -> Vec<(NoteSever
             .iter()
             .map(|n| (NoteSeverity::Warning, board_note_text(n, i18n))),
     );
+    if !written.drc.is_clean() {
+        notes.push((NoteSeverity::Warning, drc_text(written, i18n)));
+    }
     notes.extend(stale_text(written, i18n).map(|line| (NoteSeverity::Error, line)));
     notes
 }
 
 /// The Messages line of a finished Generate: what was written, then every
-/// note and the stale files. It is a warning when the set is incomplete
-/// or the folder holds older files, so it is not read as a clean set.
+/// note, the design rule check status (#4259) and the stale files. It is a
+/// warning when the set is incomplete, the board's check failed or did not
+/// run, or the folder holds older files, so it is not read as a clean set.
 pub(crate) fn written_message(written: &FabWritten, i18n: &I18n) -> (String, bool) {
+    let is_warning = !written.notes.is_empty()
+        || !written.board_notes.is_empty()
+        || !written.drc.is_clean()
+        || !written.stale.is_empty();
     let mut parts = vec![written_text(written, i18n).into_string()];
     parts.extend(
         written
@@ -163,7 +196,7 @@ pub(crate) fn written_message(written: &FabWritten, i18n: &I18n) -> (String, boo
             .iter()
             .map(|n| board_note_text(n, i18n).into_string()),
     );
+    parts.push(drc_text(written, i18n).into_string());
     parts.extend(stale_text(written, i18n).map(Localized::into_string));
-    let is_warning = parts.len() > 1;
     (parts.join(" "), is_warning)
 }

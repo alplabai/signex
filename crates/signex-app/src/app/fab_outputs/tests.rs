@@ -211,6 +211,7 @@ fn a_set_with_notes_or_stale_files_is_a_warning_in_messages() {
         notes: Vec::new(),
         board_notes: Vec::new(),
         stale: Vec::new(),
+        drc: super::tests_dialog::passed_drc(),
     };
     let (line, is_warning) = super::written_message(&clean, &i18n);
     assert!(!is_warning, "{line}");
@@ -238,6 +239,59 @@ fn a_set_with_notes_or_stale_files_is_a_warning_in_messages() {
     let (line, is_warning) = super::written_message(&stale, &i18n);
     assert!(is_warning);
     assert!(line.contains("b-npth.drl"), "{line}");
+}
+
+/// #4259: the board's own design rule check is said with every set: in
+/// the banner when it passed, as a warning note and a warning Messages line
+/// when it failed or did not run.
+#[test]
+fn the_design_rule_check_status_is_said_and_warns_unless_it_passed() {
+    use signex_types::output_job::{CheckedDrc, DrcCounts, DrcStatus};
+    let i18n = signex_i18n::I18n::en_us();
+    let plain = |s: String| s.replace(['\u{2068}', '\u{2069}'], "");
+    let passed = super::FabWritten {
+        files: vec!["b-job.gbrjob".into()],
+        folder: PathBuf::from("out"),
+        notes: Vec::new(),
+        board_notes: Vec::new(),
+        stale: Vec::new(),
+        drc: super::tests_dialog::passed_drc(),
+    };
+    let (line, is_warning) = super::written_message(&passed, &i18n);
+    assert!(!is_warning, "{line}");
+    assert!(plain(line).contains("design rule check passed"));
+    assert!(super::outcome_notes(&passed, &i18n).is_empty(), "no note");
+
+    let DrcStatus::Checked(CheckedDrc { rules, .. }) = super::tests_dialog::passed_drc() else {
+        unreachable!("a check")
+    };
+    let counts = DrcCounts {
+        errors: 3,
+        warnings: 1,
+        not_checked: 2,
+    };
+    let failing = super::FabWritten {
+        drc: DrcStatus::Checked(CheckedDrc { counts, rules }),
+        ..passed.clone()
+    };
+    let (line, is_warning) = super::written_message(&failing, &i18n);
+    assert!(is_warning, "{line}");
+    let line = plain(line);
+    for said in ["failed", "3 error", "1 warning", "2 item"] {
+        assert!(line.contains(said), "{said}: {line}");
+    }
+    let notes = super::outcome_notes(&failing, &i18n);
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].0, super::NoteSeverity::Warning);
+
+    let unchecked = super::FabWritten {
+        drc: DrcStatus::NotChecked,
+        ..passed
+    };
+    let (line, is_warning) = super::written_message(&unchecked, &i18n);
+    assert!(is_warning, "{line}");
+    assert!(plain(line).contains("not checked"));
+    assert_eq!(super::outcome_notes(&unchecked, &i18n).len(), 1);
 }
 
 #[test]

@@ -267,5 +267,7 @@ fn answer(app: &Signex, run: &FabCommandRun, written: &FabWritten, files: &[File
         "files": files,
         "notes": notes,
         "stale": written.stale,
+        // The job file's `DesignRuleCheck` object (#4259).
+        "design_rule_check": written.drc.job_json(),
     })
 }

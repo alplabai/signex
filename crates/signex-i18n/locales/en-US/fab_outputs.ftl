@@ -288,6 +288,20 @@ fab-outputs-stale = { $count ->
     [one] One older file in the folder is not part of this set: { $files }. Remove it before sending the folder.
    *[other] { $count } older files in the folder are not part of this set: { $files }. Remove them before sending the folder.
 }
+# The board's own design rule check, said with every set (#4259): its last
+# check when the board is unchanged since, or an Export Job's own Validate.
+# The job file states the same. $rules is Project, MachineProfile or BuiltIn.
+fab-outputs-drc-clean = The board's own design rule check passed against { $rules ->
+        [Project] the project's rules
+        [MachineProfile] this machine's rule profile
+       *[other] the built-in rules
+    }, with { $warnings } warning(s). The job file states it.
+fab-outputs-drc-failing = The board's own design rule check failed against { $rules ->
+        [Project] the project's rules
+        [MachineProfile] this machine's rule profile
+       *[other] the built-in rules
+    }: { $errors } error(s), { $warnings } warning(s), { $unchecked } item(s) not checked. The job file states it.
+fab-outputs-drc-not-checked = The board was not checked as it is now, so the job file says not checked. Run DRC before you send the files.
 # `fabrication_outputs` run from its operands (#2470): why it wrote nothing
 # before it started. $kind is the token as given, $kinds the tokens it takes.
 fab-outputs-command-no-path = Name the output folder with the operand `path`.

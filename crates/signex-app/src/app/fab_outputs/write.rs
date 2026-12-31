@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 use signex_io::ListedKind;
 use signex_output::fab::{BuildRequest, FabNote, build_files};
+use signex_types::output_job::DrcStatus;
 use signex_types::pcb::PcbBoard;
 
 use super::documents::{DocumentsJob, MadeFile, make_documents};
@@ -33,6 +34,8 @@ pub struct FabWritten {
     /// not write (a layer or a kind dropped since), sorted. They are left
     /// in place, never deleted, and reported.
     pub stale: Vec<String>,
+    /// The design rule check status the job file states (#4259).
+    pub drc: DrcStatus,
 }
 
 /// Everything one Generate makes, taken in `update` and moved to the
@@ -56,6 +59,9 @@ pub(crate) struct GenerateJob {
     /// The dialog's Stop (#2498): once set, nothing is written; `None`
     /// cannot be stopped.
     pub stop: Option<StopFlag>,
+    /// The design rule check status the files state (#4259): the board's
+    /// last check when it is unchanged since, an Export Job's own Validate.
+    pub drc: DrcStatus,
 }
 
 /// One written file as the `fabrication_outputs` answer lists it (#2470):
@@ -136,6 +142,7 @@ pub(crate) struct Made {
     pub files: Vec<MadeFile>,
     pub notes: Vec<FabNote>,
     pub board_notes: Vec<BoardNote>,
+    pub drc: DrcStatus,
 }
 
 /// Make every file of `job`; when one cannot be made, none is.
@@ -149,6 +156,7 @@ pub(crate) fn make_generate(job: GenerateJob) -> Result<Made, FabProblem> {
             designator_standard: job.designator_standard,
             gerber: &job.gerber,
             edge_gaps: &job.edge_gaps,
+            drc: &job.drc,
         },
     )?;
     let (board, name, notes) = (built.board, built.name, built.notes);
@@ -172,6 +180,7 @@ pub(crate) fn make_generate(job: GenerateJob) -> Result<Made, FabProblem> {
         files: made,
         notes,
         board_notes,
+        drc: job.drc,
     })
 }
 
@@ -195,6 +204,7 @@ pub(crate) fn write_fab_outputs(
         files,
         notes,
         board_notes: Vec::new(),
+        drc: DrcStatus::NotChecked,
     };
     futures::executor::block_on(write_made(made, GenerateInto::outside_projects(folder)))
 }
@@ -226,6 +236,7 @@ async fn write_made(made: Made, into: GenerateInto) -> Result<FabWritten, FabPro
         notes: made.notes,
         board_notes: made.board_notes,
         stale,
+        drc: made.drc,
     })
 }
 
