@@ -222,6 +222,10 @@ pub enum BomAlternateProblem {
     BadBuildQuantity,
     #[error("the project's `{0}` could not be read; it is kept as written and is not edited")]
     UnreadableSetting(&'static str),
+    /// The project file may not change now (another program holds it); the
+    /// reason as the app worded it.
+    #[error("{0}")]
+    Held(String),
 }
 
 /// `cell` with its two names trimmed; refused when one is empty, too long

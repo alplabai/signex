@@ -602,6 +602,56 @@ fn move_to_line_fixes_it_as_one_step_and_undo_strands_it_again() {
     assert_eq!(f.stranded(), vec!["mpn:NEW-T".to_string()], "one undo");
 }
 
+/// Add MPN and Move to line on a held project store nothing, keep the card
+/// and the move open, and leave one line in Messages: the hold's own.
+#[test]
+fn a_held_project_keeps_the_add_card_and_the_move_and_says_why_once() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host, release};
+    let mut f = fixture();
+    let (host, book) = holder_host();
+    f.app = f.app.with_extensions(host);
+    f.list("mpn:GONE", &[10]);
+    let add = AddMpn {
+        line: "mpn:OLD".into(),
+        mode: AddMode::Parametric,
+        query: "typed".into(),
+        found: vec![suggestion(11, "AAA")],
+        ticked: BTreeSet::from([row(11)]),
+    };
+    let tabs = &mut f.app.document_view.bom_studio_tabs;
+    tabs.get_mut(&f.id).expect("the tab").edit.add = Some(add);
+    f.edit(EditEvent::MoveListRequested("mpn:GONE".into()));
+    let moved = EditEvent::ListMoved {
+        from: "mpn:GONE".into(),
+        to: "mpn:OLD".into(),
+    };
+    // A name no other test logs, so the lines can be counted.
+    let project = f._dir.path().join("HeldBomEdit.snxprj");
+    f.app.document_state.projects[0].path = project.clone();
+    let held = format!("Not changed: HeldBomEdit.snxprj cannot be edited now. {HELD_REASON}");
+    let before = crate::diagnostics::logged_count(&held);
+    hold(&book, &project);
+
+    f.edit(EditEvent::AddConfirmed);
+    f.edit(moved.clone());
+    assert!(f.approved("mpn:OLD").is_empty(), "nothing is stored");
+    assert_eq!(f.approved("mpn:GONE"), vec![row(10)]);
+    let edit = &tab(&f.app, f.id).edit;
+    let card = edit.add.as_ref().expect("the card stays open");
+    assert_eq!(card.query, "typed");
+    assert!(card.ticked.contains(&row(11)), "what was ticked stays");
+    assert!(edit.moving.is_some(), "the move stays open");
+    // A line that wraps the hold's own would count too.
+    let said = crate::diagnostics::logged_count(&held);
+    assert_eq!(said, before + 1, "the hold is said once");
+
+    release(&book);
+    f.edit(EditEvent::AddConfirmed);
+    f.edit(moved);
+    assert_eq!(f.approved("mpn:OLD"), vec![row(11), row(10)]);
+    assert!(tab(&f.app, f.id).edit.add.is_none());
+}
+
 #[test]
 fn an_mpn_edit_of_a_line_named_by_its_library_row_is_refused_and_changes_nothing() {
     let mut f = fixture_of(Some((Uuid::from_u128(77), Uuid::from_u128(5))));
