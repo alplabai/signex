@@ -45,10 +45,7 @@ fn dispatch_bom_studio_message(app: &mut Signex, msg: BomStudioMsg) -> Task<Mess
             project_id,
             generation,
             result,
-        } => {
-            app.bom_studio_built(project_id, generation, *result);
-            Task::none()
-        }
+        } => app.bom_studio_built(project_id, generation, *result),
         BomStudioMsg::Export(event) => app.bom_export_event(event),
     }
 }

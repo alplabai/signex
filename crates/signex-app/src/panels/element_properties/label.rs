@@ -1,10 +1,10 @@
 //! Properties of a selected net label or port (mockup row 44): the illustration, then
-//! Location, then Properties (the name, its Net Class, Font, Font Size with
+//! Location, then Properties (the name, its Net Class, Font, Style, Font Size with
 //! B / I / U / T, and a net label's justification grid naming its anchor).
 //! State ▸ Locked follows from the shared router.
 
 use super::super::*;
-use super::font_row::{font_family_row, font_size_row};
+use super::font_row::{font_family_row, font_size_row, info_text_style, text_style_row};
 use super::rows::{
     PanelStyle, h_align_from_row, info_row, justify_h_row, labelled_row_top, rotation_degrees,
 };
@@ -41,6 +41,7 @@ pub(super) fn push_label_sections<'a>(
     let text_size_pt = get("Text Size").parse::<u32>().unwrap_or(10);
     let justify_h = h_align_from_row(&justify_h_row(&ctx.selection_info));
     let label_font_family = Some(get("Font Family")).filter(|family| !family.is_empty());
+    let label_style = info_text_style(&ctx.selection_info);
 
     let Some(id) = uuid else {
         return col;
@@ -123,6 +124,12 @@ pub(super) fn push_label_sections<'a>(
                     },
                     i18n,
                 ));
+                c = c.push(text_style_row(i18n, label_style, move |style| {
+                    PanelMsg::PlacedEdit(PlacedEditMsg::TextStylePicked {
+                        target: signex_engine::TextTarget::Label(id),
+                        style,
+                    })
+                }));
                 c = c.push(font_size_row(i18n, text_size_pt, move |pt| {
                     PanelMsg::EditLabelFontSizePt(id, pt)
                 }));

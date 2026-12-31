@@ -17,6 +17,7 @@ use signex_types::bom_snapshot::{self, SNXBOM_EXTENSION, SnapshotProject};
 
 use super::msg::{ExportEvent, ExportKind, Prepared};
 use super::rows::sheet_of;
+use super::settled;
 use super::snapshot::{rfc3339, snapshot_of, tab_of, with_folder};
 use super::state::Alternates;
 use crate::app::bom_tab::msg::{BomStudioMsg, TabEvent};
@@ -69,7 +70,11 @@ impl Signex {
     }
 
     /// Write the prepared file to `path` through the export write.
-    fn write_prepared(&mut self, file: Prepared, path: crate::io_ports::SavePick) -> Task<Message> {
+    pub(super) fn write_prepared(
+        &mut self,
+        file: Prepared,
+        path: crate::io_ports::SavePick,
+    ) -> Task<Message> {
         write_prepared(self, file, path)
     }
 
@@ -117,8 +122,12 @@ fn bom_export_event(app: &mut Signex, event: ExportEvent) -> Task<Message> {
         ExportEvent::FileRequested { project_id, kind } => {
             app.ask_for_export_place(project_id, kind)
         }
-        ExportEvent::FilePicked { file, path } => match path {
-            Some(path) => app.write_prepared(file, path),
+        ExportEvent::FilePicked {
+            file,
+            made_from,
+            path,
+        } => match path {
+            Some(path) => settled::write_picked(app, file, made_from, path),
             None => Task::none(),
         },
         ExportEvent::SnapshotOpenRequested => app.pick_bom_snapshot(),
@@ -141,6 +150,7 @@ fn ask_for_export_place(app: &mut Signex, id: ProjectId, kind: ExportKind) -> Ta
     let Some(file) = app.prepare_export(id, kind) else {
         return Task::none();
     };
+    let made_from = settled::MadeFrom::of(app, id, kind);
     let (title, filter, ext) = match kind {
         ExportKind::Csv => (ids::FILE_DIALOG_EXPORT_BOM, ids::FILE_FILTER_CSV_EXT, "csv"),
         ExportKind::Xlsx => (
@@ -170,6 +180,7 @@ fn ask_for_export_place(app: &mut Signex, id: ProjectId, kind: ExportKind) -> Ta
         move |path| {
             message(ExportEvent::FilePicked {
                 file: file.clone(),
+                made_from: made_from.clone(),
                 path,
             })
         },

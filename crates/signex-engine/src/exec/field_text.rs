@@ -153,6 +153,7 @@ impl Engine {
         if let Some(family) = &prop.font_family {
             info.push(("Font Family".to_string(), family.clone()));
         }
+        crate::selection::push_text_style(&mut info, prop.style);
         info.extend([
             (
                 info_keys::JUSTIFY_H.to_string(),

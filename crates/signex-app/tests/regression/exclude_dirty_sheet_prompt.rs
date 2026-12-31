@@ -190,6 +190,7 @@ fn save_writes_the_text_widths_of_an_installed_face() {
         shape: String::new(),
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify: signex_types::schematic::HAlign::Left,
         justify_v: signex_types::schematic::VAlign::Bottom,
         unknown_columns: Default::default(),

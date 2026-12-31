@@ -129,6 +129,12 @@ impl ProjectLibSymbols {
         self.bodies.values().any(LibSymbol::has_pin_inside_marks)
     }
 
+    /// A held body has a text with its own font family (#4401), which a
+    /// build that reads up to `snxprj/1.9` would drop on save.
+    pub fn has_text_family(&self) -> bool {
+        self.bodies.values().any(LibSymbol::has_text_family)
+    }
+
     /// A held body holds a picture (#4367), which a build that reads up to
     /// `snxprj/1.8` cannot read.
     pub fn has_symbol_images(&self) -> bool {

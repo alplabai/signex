@@ -11,6 +11,7 @@ fn label(n: u128, text: &str, family: Option<&str>, size: f64) -> Label {
         shape: String::new(),
         font_size: size,
         font_family: family.map(str::to_string),
+        style: Default::default(),
         justify: HAlign::Left,
         justify_v: VAlign::Bottom,
         unknown_columns: Default::default(),
@@ -24,6 +25,7 @@ fn prop(size: f64) -> TextProp {
         rotation: 0.0,
         font_size: size,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         hidden: false,
@@ -41,6 +43,7 @@ fn sheet() -> SchematicSheet {
             rotation: 0.0,
             font_size: 1.27,
             font_family: Some("Note Face".into()),
+            style: Default::default(),
             justify_h: HAlign::Left,
             justify_v: VAlign::Bottom,
             locked: false,
@@ -145,6 +148,32 @@ fn an_overbar_record_is_hashed_from_the_shown_text() {
     assert_eq!(
         measured(&sheet()).iter().next().unwrap().1.text_hash,
         text_hash("NET1")
+    );
+}
+
+/// #4394: a bold or italic text's record hashes its cut too, so a record
+/// measured in another cut is stale; a plain text's hash is the one it had.
+#[test]
+fn a_styled_record_goes_stale_when_the_cut_changes() {
+    let mut bold = sheet();
+    bold.labels[0].style = crate::schematic::TextStyle {
+        bold: true,
+        italic: false,
+    };
+    let bold_hash = measured(&bold).iter().next().unwrap().1.text_hash.clone();
+    assert_ne!(bold_hash, text_hash("NET1"), "the cut is hashed");
+    let stored = measured(&bold);
+    assert!(stored.matching(&first_probe(&bold)).is_some());
+    assert!(
+        stored.matching(&first_probe(&sheet())).is_none(),
+        "plain text does not take the bold record"
+    );
+    let mut italic = bold.clone();
+    italic.labels[0].style.italic = true;
+    assert!(stored.matching(&first_probe(&italic)).is_none());
+    assert!(
+        measured(&sheet()).matching(&first_probe(&bold)).is_none(),
+        "bold text does not take the plain record"
     );
 }
 

@@ -122,6 +122,14 @@ fn report_missing_fonts(app: &mut Signex, path: &Path) {
     let Some(engine) = app.document_state.engines.get(path) else {
         return;
     };
+    let unheld = (app.document_view.missing_fonts).claim_unheld_bold(
+        &scope,
+        engine.document(),
+        crate::fonts::measure::held_bold_weight,
+    );
+    for family in &unheld {
+        log_unheld_bold(app, family, in_project);
+    }
     let families = (app.document_view.missing_fonts).claim(&scope, engine.document(), catalog);
     if families.is_empty() {
         return;
@@ -137,6 +145,32 @@ fn report_missing_fonts(app: &mut Signex, path: &Path) {
     for missing in &families {
         app.log_missing_font(path, missing);
     }
+}
+
+/// Say once that `unheld`'s bold text draws in a lighter weight of its own
+/// family (#4403 review); a sheet in no project is told to install the face,
+/// not to add it to project fonts it has none of.
+fn log_unheld_bold(app: &Signex, unheld: &crate::fonts::unheld_bold::UnheldBold, in_project: bool) {
+    let message = unheld_bold_line(&app.ui_state.i18n, unheld, in_project);
+    crate::diagnostics::log_worded_warning(message);
+}
+
+/// The Messages line for `unheld`.
+fn unheld_bold_line(
+    i18n: &signex_i18n::I18n,
+    unheld: &crate::fonts::unheld_bold::UnheldBold,
+    in_project: bool,
+) -> String {
+    let yes_no = |on: bool| if on { "yes" } else { "no" };
+    t!(
+        i18n,
+        ids::PROJECT_FONTS_NO_BOLD_FACE,
+        "family" => unheld.family.as_str(),
+        "weight" => u32::from(unheld.weight),
+        "italic" => yes_no(unheld.italic),
+        "project" => yes_no(in_project)
+    )
+    .into_string()
 }
 
 fn font_scope(app: &Signex, path: &Path) -> String {
@@ -209,10 +243,14 @@ fn show_font_texts(app: &mut Signex, document: &Path, family: &str) {
         .document_state
         .active_engine()
         .map(|engine| {
-            texts_asking_for(engine.document(), family)
-                .into_iter()
-                .map(|text| text.item)
-                .collect()
+            // A part with several body texts is selected once.
+            let mut items = Vec::new();
+            for text in texts_asking_for(engine.document(), family) {
+                if !items.contains(&text.item) {
+                    items.push(text.item);
+                }
+            }
+            items
         })
         .unwrap_or_default();
     if items.is_empty() {
@@ -237,6 +275,7 @@ fn substituted_family_of(app: &Signex, item: SelectedItem) -> Option<String> {
         item.kind,
         SelectedKind::Label
             | SelectedKind::TextNote
+            | SelectedKind::Symbol
             | SelectedKind::SymbolRefField
             | SelectedKind::SymbolValField
             | SelectedKind::SymbolParamField
@@ -286,6 +325,26 @@ mod action_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #4403 review: the line names the face that is missing (bold, or bold
+    /// italic over an upright bold), and tells a sheet in no project to
+    /// install it rather than add it to project fonts.
+    #[test]
+    fn the_no_bold_face_line_names_the_face_and_where_it_goes() {
+        let i18n = signex_i18n::I18n::en_us();
+        let unheld = |italic| crate::fonts::unheld_bold::UnheldBold {
+            family: "Roboto".into(),
+            weight: 400,
+            italic,
+        };
+        let line = unheld_bold_line(&i18n, &unheld(false), true);
+        assert!(line.contains("has no bold face"), "{line}");
+        assert!(line.contains("project's fonts"), "{line}");
+        let line = unheld_bold_line(&i18n, &unheld(true), false);
+        assert!(line.contains("has no bold italic face"), "{line}");
+        assert!(line.contains("Install that face"), "{line}");
+        assert!(!line.contains("project"), "{line}");
+    }
 
     #[test]
     fn font_scan_clears_every_window_canvas_cache() {

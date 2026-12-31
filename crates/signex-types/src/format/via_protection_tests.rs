@@ -48,6 +48,7 @@ fn stack_type(protection: ViaProtection) -> StackViaType {
         diameter_mm: 0.45,
         drill_mm: 0.2,
         protection,
+        read: Default::default(),
     }
 }
 
@@ -140,6 +141,49 @@ fn stored_via_types_write_1_15_and_round_trip() {
     assert!(!file.is_from_newer_minor());
     assert_eq!(file.board.stackup, board.stackup);
     assert_eq!(file.write_string().unwrap(), text, "byte-identical re-save");
+}
+
+/// #4469: a board saved before #4469 wrote a stored type's tenting keys
+/// only when `true`. Its I-a, I-b and V tables now read as covered where a
+/// key is missing, and re-save byte for byte while the type is unchanged;
+/// changing the type writes both keys.
+#[test]
+fn an_old_stored_types_table_re_saves_byte_for_byte() {
+    let open = |top: bool| ViaProtection {
+        tented_top: top,
+        ..ViaProtection::default()
+    };
+    let filled = ViaProtection {
+        fill: ViaFill::Resin,
+        ..ViaProtection::default()
+    };
+    // What this build writes, and the edit that makes the older bytes.
+    let cases = [
+        (open(true), "tented_bottom = false\n", ""),
+        (
+            open(true),
+            "tented_bottom = false\n",
+            "tented_bottom = true\n",
+        ),
+        (filled, "tented_top = false\ntented_bottom = false\n", ""),
+    ];
+    for (protection, now, then) in cases {
+        let text = save(&board_with_types(vec![stack_type(protection)]));
+        assert!(text.contains(now), "{now:?} in {text}");
+        let old = text.replacen(now, then, 1);
+        let mut file = SnxPcb::parse(&old).unwrap();
+        let types = &mut file.board.stackup.as_mut().expect("a stack").via_types;
+        assert!(
+            types[0].protection.tented_bottom,
+            "a missing key is covered"
+        );
+        assert_eq!(file.write_string().unwrap(), old, "byte-identical re-save");
+        let types = &mut file.board.stackup.as_mut().expect("a stack").via_types;
+        types[0].protection.plug_from = PlugSide::Both;
+        let changed = file.write_string().unwrap();
+        assert!(changed.contains("tented_top = "), "{changed}");
+        assert!(changed.contains("tented_bottom = true"), "{changed}");
+    }
 }
 
 /// Tenting alone has been stored since #2378: it keeps the board's token.

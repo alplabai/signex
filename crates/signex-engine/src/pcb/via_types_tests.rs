@@ -63,9 +63,10 @@ fn run(b: &mut PcbBoard, commands: Vec<BoardCommand>) {
 
 #[test]
 fn a_through_only_board_has_one_type_per_tenting_sized_by_most_vias() {
-    let mut tented = through(5, (0.6, 0.3));
-    tented.attributes.top.tented = true;
-    tented.attributes.bottom.tented = true;
+    // A via with no mask settings is covered (#4469); this one is open.
+    let mut open = through(5, (0.6, 0.3));
+    open.attributes.top.tented = false;
+    open.attributes.bottom.tented = false;
     let mut b = board();
     b.vias = vec![
         through(1, (0.8, 0.4)),
@@ -73,29 +74,29 @@ fn a_through_only_board_has_one_type_per_tenting_sized_by_most_vias() {
         through(3, (0.6, 0.3)),
         through(4, (0.8, 0.4)),
         through(6, (0.6, 0.3)),
-        tented,
+        open,
     ];
     let types = via_types(&b);
     assert_eq!(types.len(), 2, "{types:?}");
-    let open = &types[0];
+    let covered = &types[0];
     assert_eq!(
-        (open.kind, open.top, open.bottom),
+        (covered.kind, covered.top, covered.bottom),
         (ViaType::Through, CopperLayer::Top, CopperLayer::Bottom)
     );
     assert_eq!(
-        open.span,
+        covered.span,
         (1, 2),
         "the fixture lists no layers: Top and Bottom"
     );
     assert_eq!(
-        (open.diameter, open.drill),
+        (covered.diameter, covered.drill),
         (0.6, 0.3),
         "three of five vias"
     );
+    assert!(covered.protection.tented_top && covered.protection.tented_bottom);
+    let open = &types[1];
     assert!(!open.protection.tented_top && !open.protection.tented_bottom);
-    let both = &types[1];
-    assert!(both.protection.tented_top && both.protection.tented_bottom);
-    assert_eq!(both.key().kind, ViaType::Through);
+    assert_eq!(open.key().kind, ViaType::Through);
 }
 
 #[test]
@@ -152,16 +153,17 @@ fn a_via_finds_its_type_and_an_own_size_is_an_override() {
     assert_eq!(type_of(&types, &b.vias[3]), Some(1));
     assert!(!is_overridden(&types[0], &b.vias[0]));
     assert!(is_overridden(&types[0], &b.vias[2]), "its diameter differs");
-    let mut tented = b.vias[0].clone();
-    tented.attributes.top.tented = true;
-    assert_eq!(type_of(&types, &tented), None, "no tented through type");
+    let mut open = b.vias[0].clone();
+    open.attributes.top.tented = false;
+    assert_eq!(type_of(&types, &open), None, "no top-open through type");
 }
 
 #[test]
 fn applying_a_type_sets_span_kind_size_and_tenting_in_one_command() {
-    let mut tented = through(1, (0.8, 0.4));
-    tented.attributes.top.tented = true;
-    let mut b = four_layer_board(vec![tented, blind(2, (0.3, 0.15))]);
+    // Open on top; the blind type's vias have no settings, covered (#4469).
+    let mut open = through(1, (0.8, 0.4));
+    open.attributes.top.tented = false;
+    let mut b = four_layer_board(vec![open, blind(2, (0.3, 0.15))]);
     let types = via_types(&b);
     let pair = types
         .iter()
@@ -175,7 +177,7 @@ fn applying_a_type_sets_span_kind_size_and_tenting_in_one_command() {
     assert_eq!(v.via_type, ViaType::Blind);
     assert_eq!(v.layers, ["TopCopper", "Inner1Copper"]);
     assert_eq!((v.diameter, v.drill), (0.3, 0.15));
-    assert!(!v.attributes.top.tented && !v.attributes.bottom.tented);
+    assert!(v.attributes.top.tented && v.attributes.bottom.tented);
     assert_eq!(
         type_of(&via_types(&b), v),
         types.iter().position(|t| *t == pair)
