@@ -177,11 +177,10 @@ pub(super) fn rules_explain(
         .violations
         .get(index)
         .ok_or_else(|| format!("the last run has no finding {index}"))?;
-    let explanation = done
-        .report
-        .rules
-        .explain(violation)
-        .ok_or("an unconnected link or a keepout has no rule value to explain")?;
+    let explanation =
+        done.report.rules.explain(violation).ok_or(
+            "an unconnected link, a keepout or a length finding has no rule value to explain",
+        )?;
     let classes = docs.rules_net_classes(project);
     let sides: Vec<Value> = explanation
         .sides

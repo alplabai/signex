@@ -114,6 +114,7 @@ define_ids! {
     RULES_PREVIEW_CAP_SILK_PAD = "rules-preview-cap-silk-pad";
     RULES_PREVIEW_CAP_SILK_SPACING = "rules-preview-cap-silk-spacing";
     RULES_PREVIEW_CAP_SLIVER = "rules-preview-cap-sliver";
+    RULES_PREVIEW_CAP_SKEW = "rules-preview-cap-skew";
     RULES_PREVIEW_TITLE_CLEARANCE = "rules-preview-title-clearance";
     RULES_PREVIEW_TITLE_TRACK = "rules-preview-title-track";
     RULES_PREVIEW_TITLE_VIA = "rules-preview-title-via";
@@ -124,6 +125,7 @@ define_ids! {
     RULES_PREVIEW_TITLE_PASTE = "rules-preview-title-paste";
     RULES_PREVIEW_TITLE_COURTYARD = "rules-preview-title-courtyard";
     RULES_PREVIEW_TITLE_COMPONENT = "rules-preview-title-component";
+    RULES_PREVIEW_TITLE_MATCHED_LENGTH = "rules-preview-title-matched-length";
     RULES_PREVIEW_NOTE_CLEARANCE = "rules-preview-note-clearance";
     RULES_PREVIEW_NOTE_TRACK = "rules-preview-note-track";
     RULES_PREVIEW_NOTE_VIA = "rules-preview-note-via";
@@ -135,6 +137,7 @@ define_ids! {
     RULES_PREVIEW_NOTE_PASTE = "rules-preview-note-paste";
     RULES_PREVIEW_NOTE_COURTYARD = "rules-preview-note-courtyard";
     RULES_PREVIEW_NOTE_COMPONENT = "rules-preview-note-component";
+    RULES_PREVIEW_NOTE_MATCHED_LENGTH = "rules-preview-note-matched-length";
     RULES_MATRIX_CAPTION = "rules-matrix-caption";
     RULES_MATRIX_CLEAR_CELL = "rules-matrix-clear-cell";
     RULES_MATRIX_CLEAR_PAIR = "rules-matrix-clear-pair";
@@ -176,6 +179,7 @@ define_ids! {
     RULES_PRESET_RULE_PASTE = "rules-preset-rule-paste";
     RULES_PRESET_RULE_COURTYARD = "rules-preset-rule-courtyard";
     RULES_PRESET_RULE_COMPONENT = "rules-preset-rule-component";
+    RULES_PRESET_RULE_MATCHED_LENGTH = "rules-preset-rule-matched-length";
     RULES_TEXT_PROBLEM_AT = "rules-text-problem-at";
     RULES_TEXT_UNDO_NOTE = "rules-text-undo-note";
     RULES_TEXT_ALL_DOMAINS = "rules-text-all-domains";

@@ -631,6 +631,8 @@ fn erc_during_checkout(message: &crate::app::ErcMsg) -> DuringCheckout {
         | M::UserDefaultLoaded(_)
         | M::ProfileWriteFinished(_)
         | M::ProfileWritesFlushed(_)
+        | M::ProfileWritesWaitedAtQuit(_)
+        | M::ProfileWritesRanAtQuit(_)
         | M::ProfileLoadedForUpdate { .. }
         | M::ProfileDriftChecked { .. }
         | M::DefaultProfileMigrated(_)

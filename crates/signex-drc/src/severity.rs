@@ -125,8 +125,8 @@ impl ViolationKind {
             | ViolationKind::PocketCopper
             | ViolationKind::PartOutsideBoard
             | ViolationKind::MatchedLength
-            | ViolationKind::MatchedLengthSkew
             | ViolationKind::MatchedLengthUnrouted => &[],
+            ViolationKind::MatchedLengthSkew => &[LimitKind::MaxMatchedLengthSkew],
             ViolationKind::TrackWidth => &[LimitKind::MinTrackWidth, LimitKind::MaxTrackWidth],
             ViolationKind::ViaDiameter => &[LimitKind::MinViaDiameter],
             ViolationKind::ViaDrill => &[LimitKind::MinViaDrill],

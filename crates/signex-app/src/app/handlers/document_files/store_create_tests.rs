@@ -454,6 +454,50 @@ fn a_new_project_the_store_did_not_write_still_reports_a_failed_profile_write() 
     a_failed_profile_write_is_shown_after_new_project(1);
 }
 
+/// #4268 through the document store: a failed write of the profile the new
+/// project copies gives the "rules lack" line, so the copied profile comes
+/// out of the store's creation.
+#[test]
+fn a_new_project_through_the_store_says_its_copied_rules_lack_a_failed_change() {
+    let scope = crate::test_scope::TestScope::begin();
+    let mut s = scene();
+    assert!(s.app.effect_ports.is_some(), "setup: the store path");
+    let location = tempfile::tempdir().expect("a temp folder");
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
+    std::fs::create_dir_all(&lib).unwrap();
+    crate::rule_profiles::save_named_profile(&lib, "Company", "1.0", Default::default(), false)
+        .unwrap();
+    s.app.set_default_rule_profile(Some("Company".into()));
+    let edit = QueuedWrite::ProfileEdit {
+        name: "Company".into(),
+        edit: RuleEdit::PinCell(1, 1, Severity::Off),
+    };
+    // The queue's own worker never runs here.
+    let _worker = s.app.submit_profile_write("Company", edit);
+    let seq = (s.app.pending_profile_writes().last())
+        .expect("setup: queued")
+        .seq;
+    s.app.profile_write_gate.fail_write(seq, "disk full");
+
+    let chosen = location.path().join("Demo.snxprj");
+    let task = s.app.start_new_project(chosen, Default::default());
+    let bind = s.app.update(Message::noop());
+    settle(&mut s.app, Task::batch([task.expect("started"), bind]));
+
+    let project_file = location.path().join("Demo").join("Demo.snxprj");
+    assert!(project_file.is_file(), "the project is written");
+    let lines: Vec<String> = (scope.lines().into_iter())
+        .map(|line| line.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .filter(|message| message.starts_with("New project rules lack a change"))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "New project rules lack a change, check them: \"Demo\" copied \"Company\" without a change that was not saved: disk full"
+        ]
+    );
+}
+
 /// A location the store refuses gets no project, and the reason is shown.
 #[test]
 fn a_new_project_in_a_refused_location_writes_nothing() {

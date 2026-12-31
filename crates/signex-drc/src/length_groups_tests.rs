@@ -25,7 +25,7 @@ fn net(n: u32, length: f64) -> Segment {
 
 /// A board with nets A (1), B (2) and C (3), A and B routed `a` and `b`
 /// mm long, C not routed, and `groups`.
-fn with_groups(a: f64, b: f64, groups: Vec<LengthGroup>) -> PcbBoard {
+pub(super) fn with_groups(a: f64, b: f64, groups: Vec<LengthGroup>) -> PcbBoard {
     let mut board = board(Vec::new(), vec![net(1, a), net(2, b)], Vec::new());
     board.nets = [(1, "A"), (2, "B"), (3, "C")]
         .into_iter()
@@ -38,7 +38,12 @@ fn with_groups(a: f64, b: f64, groups: Vec<LengthGroup>) -> PcbBoard {
     board
 }
 
-fn group(members: &[&str], target_mm: f64, tolerance_mm: f64, skew_mm: Option<f64>) -> LengthGroup {
+pub(super) fn group(
+    members: &[&str],
+    target_mm: f64,
+    tolerance_mm: f64,
+    skew_mm: Option<f64>,
+) -> LengthGroup {
     LengthGroup {
         uuid: id(0x4365),
         name: "DDR".into(),
@@ -134,7 +139,7 @@ fn a_spread_over_the_skew_is_one_finding() {
     assert_eq!(
         messages(&b),
         [
-            "length group DDR spreads 0.343 mm from B (10.343 mm) to A (10 mm), needs at most 0.25 mm"
+            "length group DDR spreads 0.343 mm from B (10.343 mm) to A (10 mm), needs at most 0.25 mm (group skew)"
         ]
     );
 }
@@ -163,7 +168,7 @@ fn a_group_with_a_target_and_a_skew_checks_both() {
         messages(&b),
         [
             "B in length group DDR is over: 10.343 mm, +0.343 mm from its target 10 ± 0.25 mm",
-            "length group DDR spreads 0.343 mm from B (10.343 mm) to A (10 mm), needs at most 0.25 mm",
+            "length group DDR spreads 0.343 mm from B (10.343 mm) to A (10 mm), needs at most 0.25 mm (group skew)",
         ]
     );
 }

@@ -36,6 +36,7 @@ mod distributors;
 mod document_store;
 mod file_by_path;
 mod folder_by_path;
+mod granted_listing;
 mod history_view;
 mod http_transport;
 mod journal_leftover;
@@ -65,6 +66,8 @@ mod tests_artifacts;
 mod tests_file_by_path;
 #[cfg(test)]
 mod tests_folder_by_path;
+#[cfg(test)]
+mod tests_granted_listing;
 #[cfg(test)]
 mod tests_history_view;
 #[cfg(test)]
@@ -98,7 +101,7 @@ mod tests_version_history;
 #[cfg(test)]
 mod tests_version_recorder;
 
-pub use artifact_sink::NativeArtifactSink;
+pub use artifact_sink::{CaseProbe, NativeArtifactSink};
 pub use bin::{Bin, OsBin};
 pub use converter::NativeConverter;
 pub use credential_vault::{Keychain, NativeVault, OsKeychain};

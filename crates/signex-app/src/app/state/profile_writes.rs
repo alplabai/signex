@@ -5,6 +5,7 @@
 //! it runs (`rule_profile_ui::WriteGate`); it is never core state.
 
 use super::DocumentState;
+use crate::app::core::checks::missing_profile_changes::{MissingChange, MissingChanges};
 use crate::app::core::checks::profile_writes::{
     OrderedWrite, ProfileWriteDecision, ProfileWriteEnd, ProfileWriteTarget, QueuedWrite,
 };
@@ -18,6 +19,38 @@ impl DocumentState {
         write: QueuedWrite,
     ) -> Option<OrderedWrite> {
         self.profile_writes.submit(name, write)
+    }
+
+    /// Whether the failed write `seq` of the profile `key` may run again
+    /// (`ProfileWriteOrder::may_run_again`).
+    pub(crate) fn may_run_profile_write_again(&self, key: &str, seq: u64) -> bool {
+        self.profile_writes.may_run_again(key, seq)
+    }
+
+    /// The failed library-profile edits their files still lack (#4220).
+    pub(crate) fn missing_profile_changes(&self) -> &MissingChanges {
+        self.profile_writes.missing()
+    }
+
+    /// Drop the missing change `seq`; returns it, if it was listed.
+    pub(crate) fn drop_missing_profile_change(&mut self, seq: u64) -> Option<MissingChange> {
+        self.profile_writes.missing_mut().drop_change(seq)
+    }
+
+    /// The profile `old` was renamed to `new`, or deleted (`new` is `None`):
+    /// its missing changes follow it, or go with it.
+    pub(crate) fn missing_profile_changes_follow(&mut self, old: &str, new: Option<&str>) {
+        let missing = self.profile_writes.missing_mut();
+        match new {
+            Some(new) => missing.renamed(old, new),
+            None => missing.deleted(old),
+        }
+    }
+
+    /// The missing changes, for tests that list one directly.
+    #[cfg(test)]
+    pub(crate) fn missing_profile_changes_mut(&mut self) -> &mut MissingChanges {
+        self.profile_writes.missing_mut()
     }
 
     /// The running write ended; returns the next one to start, if any.

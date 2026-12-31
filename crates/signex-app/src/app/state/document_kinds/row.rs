@@ -44,6 +44,10 @@ impl OpenDocumentKind for RowKind {
         false
     }
 
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
     /// None: the tab writes no file of its own.
     fn history_file<'a>(&self, _tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
         None

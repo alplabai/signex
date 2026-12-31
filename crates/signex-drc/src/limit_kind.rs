@@ -79,6 +79,7 @@ limits! {
     MinCourtyardGap => "min_courtyard_gap", false;
     MaxComponentHeight => "max_component_height", true;
     MinBodyClearance => "min_body_clearance", false;
+    MaxMatchedLengthSkew => "max_matched_length_skew", true;
 }
 
 impl LimitKind {
@@ -132,6 +133,7 @@ impl LimitKind {
             LimitKind::MinCourtyardGap => V::CourtyardOverlap,
             LimitKind::MaxComponentHeight => V::ComponentHeight,
             LimitKind::MinBodyClearance => V::BodyClearance,
+            LimitKind::MaxMatchedLengthSkew => V::MatchedLengthSkew,
         }
     }
 

@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use signex_commands::DocumentTarget;
 
 use super::model::{LogRow, LogSource};
+use crate::command::catalog::InstalledCatalog;
 
 /// Why a picked row is not in the script.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,21 +48,22 @@ struct Request {
     acts_on: Option<String>,
 }
 
-/// The script of `rows`, taken oldest first whatever order they come in. A
-/// fresh run has nothing open, so an `open_document` line comes before the
-/// first line of each document, and again whenever the document changes,
-/// which also brings it to the front for a command that names none.
-pub fn script_of(rows: &[&LogRow]) -> Script {
+/// The script of `rows`, taken oldest first whatever order they come in; what
+/// each command is, the installed `catalog` says. A fresh run has nothing
+/// open, so an `open_document` line comes before the first line of each
+/// document, and again whenever the document changes, which also brings it to
+/// the front for a command that names none.
+pub fn script_of(catalog: &InstalledCatalog, rows: &[&LogRow]) -> Script {
     let mut rows = rows.to_vec();
     rows.sort_by_key(|row| row.seq);
     let mut script = Script::default();
     let mut open: Option<String> = None;
     for row in rows {
-        if let Some(why) = left_out(row) {
+        if let Some(why) = left_out(catalog, row) {
             script.left_out.push((row.seq, why));
             continue;
         }
-        for request in requests_of(row) {
+        for request in requests_of(catalog, row) {
             if let Some(path) = request.acts_on
                 && open.as_ref() != Some(&path)
             {
@@ -84,7 +86,7 @@ fn push_line(text: &mut String, line: &Value) {
 }
 
 /// Why `row` stays out of a script; `None` when it goes in.
-fn left_out(row: &LogRow) -> Option<LeftOut> {
+fn left_out(catalog: &InstalledCatalog, row: &LogRow) -> Option<LeftOut> {
     if row.outcome.is_failed() {
         Some(LeftOut::Failed)
     } else if row.undone_at.is_some() {
@@ -96,7 +98,7 @@ fn left_out(row: &LogRow) -> Option<LeftOut> {
         Some(LeftOut::UndoStep)
     } else if matches!(row.source, LogSource::Extension { .. }) {
         Some(LeftOut::Extension)
-    } else if needs_a_window(&row.command)
+    } else if needs_a_window(catalog, &row.command)
         || (matches!(row.source, LogSource::Gui { .. }) && !row.has_given_operands())
     {
         Some(LeftOut::Window)
@@ -105,16 +107,15 @@ fn left_out(row: &LogRow) -> Option<LeftOut> {
     }
 }
 
-fn needs_a_window(id: &str) -> bool {
-    crate::command::catalog::metadata_for_str(id)
-        .is_some_and(|meta| meta.window_only_refusal().is_some())
+fn needs_a_window(catalog: &InstalledCatalog, id: &str) -> bool {
+    (catalog.row(id)).is_some_and(|meta| meta.window_only_refusal().is_some())
 }
 
 /// The lines that repeat `row`. A path in the project folder is written from
 /// it, which `signex-cli` reads against the project it runs on. An
 /// `apply_edits` call becomes one line per edit: its `expect_revision` names
 /// a revision of this session, which a fresh copy never has.
-fn requests_of(row: &LogRow) -> Vec<Request> {
+fn requests_of(catalog: &InstalledCatalog, row: &LogRow) -> Vec<Request> {
     let folder = row.project.as_deref().and_then(Path::parent);
     let document = row
         .document
@@ -132,7 +133,7 @@ fn requests_of(row: &LogRow) -> Vec<Request> {
     {
         return edits
             .iter()
-            .map(|edit| edit_request(edit, document.as_deref(), folder))
+            .map(|edit| edit_request(catalog, edit, document.as_deref(), folder))
             .collect();
     }
     vec![Request {
@@ -157,7 +158,12 @@ fn edit_list(args: &Map<String, Value>) -> Option<Vec<Value>> {
 /// One edit of an `apply_edits` call as a command of its own, on the sheet
 /// it names or else the call's, which is filled in where the command takes
 /// a `document`, as the call fills it.
-fn edit_request(edit: &Value, call_document: Option<&str>, folder: Option<&Path>) -> Request {
+fn edit_request(
+    catalog: &InstalledCatalog,
+    edit: &Value,
+    call_document: Option<&str>,
+    folder: Option<&Path>,
+) -> Request {
     let id = edit.get("id").and_then(Value::as_str).unwrap_or_default();
     let mut args = edit
         .get("args")
@@ -176,7 +182,7 @@ fn edit_request(edit: &Value, call_document: Option<&str>, folder: Option<&Path>
             (!is_id).then_some(text)
         }
         None => {
-            if takes_document(id)
+            if takes_document(catalog, id)
                 && let Some(document) = call_document
             {
                 args.insert("document".to_string(), Value::String(document.to_string()));
@@ -190,9 +196,8 @@ fn edit_request(edit: &Value, call_document: Option<&str>, folder: Option<&Path>
     }
 }
 
-fn takes_document(id: &str) -> bool {
-    crate::command::catalog::metadata_for_str(id)
-        .is_some_and(|meta| meta.operands.iter().any(|op| op.name == "document"))
+fn takes_document(catalog: &InstalledCatalog, id: &str) -> bool {
+    (catalog.row(id)).is_some_and(|meta| meta.operands.iter().any(|op| op.name == "document"))
 }
 
 /// Each `document` and `path` operand that lies in `folder`, written from it
@@ -235,7 +240,13 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::command::catalog::built_in_rows;
     use crate::panels::command_log::model::{CommandLog, LogOutcome, RECORDED_TARGETS};
+
+    /// The script by the built-in rows.
+    fn script_of(rows: &[&LogRow]) -> Script {
+        super::script_of(built_in_rows(), rows)
+    }
 
     fn row(seq: u64, command: &str, source: LogSource, args: Value) -> LogRow {
         LogRow {

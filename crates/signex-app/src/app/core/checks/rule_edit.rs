@@ -22,6 +22,19 @@ pub enum RuleEdit {
 }
 
 impl RuleEdit {
+    /// Whether `self` and `other` set the same thing: one rule, or one
+    /// pin-matrix cell and its mirror. A reset sets everything (#4220).
+    pub fn same_target(self, other: RuleEdit) -> bool {
+        match (self, other) {
+            (RuleEdit::ResetToShipped, _) | (_, RuleEdit::ResetToShipped) => true,
+            (RuleEdit::Severity(a, _), RuleEdit::Severity(b, _)) => a == b,
+            (RuleEdit::PinCell(r, c, _), RuleEdit::PinCell(r2, c2, _)) => {
+                (r, c) == (r2, c2) || (r, c) == (c2, r2)
+            }
+            _ => false,
+        }
+    }
+
     pub fn apply(self, erc: &mut ErcRules) {
         use signex_erc::pin_matrix::baseline_cell;
         use signex_erc::project_rules::{pin_matrix_key, set_severity};

@@ -16,6 +16,7 @@ use super::entry::{AccessEntry, EditEntry, JOURNAL_VERSION};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::{DocumentEntry, DocumentTarget};
 use crate::app::{Message, Signex};
+use crate::command::catalog::InstalledCatalog;
 use crate::keymap::AppCommandId;
 
 type Ran = (CommandOutcome, Task<Message>);
@@ -47,9 +48,9 @@ const ALSO_JOURNALED: [&str; 5] = [
 
 /// Does `command` change a document, or what is on disk or open? Only those
 /// are journaled; a selection step or a copy is not.
-pub(super) fn changes_documents(command: &AppCommandId) -> bool {
+pub(super) fn changes_documents(catalog: &InstalledCatalog, command: &AppCommandId) -> bool {
     ALSO_JOURNALED.contains(&command.as_str())
-        || crate::command::catalog::metadata_for(command).is_some_and(|meta| meta.flags.mutates_doc)
+        || (catalog.row(command.as_str())).is_some_and(|meta| meta.flags.mutates_doc)
 }
 
 /// The rights of a client as one project may see them: every capability, and
@@ -248,7 +249,10 @@ fn journaled(
     args: &CommandArgs,
     run: impl FnOnce(&mut Signex) -> Ran,
 ) -> Ran {
-    if !app.agent.journals_on || !app.agent.origin.is_agent() || !changes_documents(command) {
+    if !app.agent.journals_on
+        || !app.agent.origin.is_agent()
+        || !changes_documents(app.commands.catalog(), command)
+    {
         return run(app);
     }
     let started = app.journal_started(command, args);

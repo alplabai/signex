@@ -1,6 +1,7 @@
 //! App quit: the quit request, its confirmation and the gates that hold it.
 
 use super::*;
+use crate::app::handlers::erc::profile_quit_wait;
 use crate::app::running_exports::QuitStep;
 use crate::app::state::document_kinds::settle_open_documents;
 
@@ -89,6 +90,7 @@ fn handle_app_quit_started(app: &mut Signex) -> Task<Message> {
     let waiting = close_check::is_waiting(app, CloseTarget::App);
     if app.ui_state.app_quit_confirm.is_none() && !waiting {
         close_check::forget(app, CloseTarget::App);
+        profile_quit_wait::start_quit(app);
     }
     handle_app_quit_requested(app)
 }
@@ -131,7 +133,9 @@ fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
     // (#3325); Save All cannot write it.
     let unsaved = app.unsaved_set();
     let keymap_draft = app.has_kept_keymap_draft();
-    if unsaved.is_empty() && !keymap_draft && !unreviewed {
+    // So is a rule-profile change the quit's wait could not save (#4269).
+    let profile_writes = profile_quit_wait::is_asking(app);
+    if unsaved.is_empty() && !keymap_draft && !unreviewed && !profile_writes {
         return app.close_main_window_now();
     }
     app.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
@@ -158,14 +162,17 @@ fn prune_settled_quit_confirm(app: &mut Signex) -> Task<Message> {
     let live_keymap_draft = app.has_kept_keymap_draft();
     // The extension stage stays up with nothing unsaved (#3897).
     let unreviewed = app.extensions.close_check.shown(CloseTarget::App).is_some();
+    let profile_writes = profile_quit_wait::is_asking(app);
     let Some(confirm) = app.ui_state.app_quit_confirm.as_mut() else {
         return Task::none();
     };
     confirm.dirty_paths.retain(|p| live_paths.contains(p));
     confirm.dirty_rows.retain(|r| live.rows.contains(r));
     confirm.keymap_draft &= live_keymap_draft;
-    let settled =
-        confirm.dirty_paths.is_empty() && confirm.dirty_rows.is_empty() && !confirm.keymap_draft;
+    let settled = confirm.dirty_paths.is_empty()
+        && confirm.dirty_rows.is_empty()
+        && !confirm.keymap_draft
+        && !profile_writes;
     if settled && !unreviewed {
         close_check::forget(app, CloseTarget::App);
         app.ui_state.app_quit_confirm = None;
@@ -180,6 +187,11 @@ fn close_main_window_now(app: &mut Signex) -> Task<Message> {
     // A keymap write that may not save is waited for before any quit
     // teardown, so a quit that then asks loses nothing (#3325).
     if let Some(wait) = app.wait_for_keymap_write_before_quit() {
+        return wait;
+    }
+    // So are the rule-profile writes, and one a quit could not save before
+    // runs again first (#4269).
+    if let Some(wait) = profile_quit_wait::wait_before_quit(app) {
         return wait;
     }
     // So is an export under way. With no window left the exit itself waits.
@@ -257,6 +269,8 @@ fn handle_app_quit_confirm(
         // declines the quit like Cancel.
         ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs => {
             app.ui_state.quit_prompt_unsaved = None;
+            // The next quit runs a failed profile write again first (#4269).
+            profile_quit_wait::stop_asking(app);
             close_check::forget(app, CloseTarget::App);
             Signex::decline_quit()
         }
@@ -292,6 +306,7 @@ fn handle_app_quit_confirm(
                 return Task::none();
             }
             app.discard_kept_keymap_draft();
+            profile_quit_wait::discard(app);
             // The user declined to keep these edits, so their
             // recovery copies go too, and are gone before the exit.
             let cleanup = app.autosave_discard_all();
@@ -308,6 +323,8 @@ fn handle_app_quit_confirm(
                 return Task::none();
             }
             app.ui_state.quit_prompt_unsaved = None;
+            // A failed profile write is run again before the quit closes.
+            profile_quit_wait::stop_asking(app);
             // A read-only project is left out; the quit gate prompts for
             // it again (#2904).
             let paths = app.saveable_paths("Exit", &state.dirty_paths);

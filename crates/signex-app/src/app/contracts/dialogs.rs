@@ -296,6 +296,11 @@ pub enum ErcMsg {
     ProfileWriteFinished(std::sync::Arc<Result<crate::app::rule_profile_ui::WriteOutcome, String>>),
     /// The quit path ran the writes still queued; every one that failed.
     ProfileWritesFlushed(std::sync::Arc<Result<(), crate::app::rule_profile_ui::FailedWrites>>),
+    /// A quit with the main window open waited for the profile writes: what
+    /// the wait got, in time or not (#4269).
+    ProfileWritesWaitedAtQuit(std::sync::Arc<crate::app::state::ProfileQuitRun>),
+    /// The profile writes a quit's wait gave up on ended later (#4269).
+    ProfileWritesRanAtQuit(std::sync::Arc<crate::app::state::ProfileQuitRun>),
     /// "Update from profile": look up the profile the project was seeded
     /// from and show what applying it would change.
     ProfileUpdateRequested,

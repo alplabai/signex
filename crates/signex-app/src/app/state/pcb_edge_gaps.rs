@@ -23,6 +23,12 @@ impl DrcSetup {
             .map(|rules| rules.pour_edge_gaps(board))
             .unwrap_or_default()
     }
+
+    /// The rules a check of `board` of this setup applies, for an answer
+    /// read once an edit has run (#4454); `None` when they do not compile.
+    pub(crate) fn rules(&self, board: &PcbBoard) -> Option<DrcRules> {
+        compile_rules(board, &self.net_classes, &self.layers).ok()
+    }
 }
 
 impl DocumentState {

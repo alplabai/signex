@@ -385,6 +385,8 @@ fn short_and_unconnected_groups_have_no_rule_link() {
     assert!(!has_rule_link(ViolationKind::Keepout));
     assert!(has_rule_link(ViolationKind::PartOutsideRoom));
     assert!(has_rule_link(ViolationKind::TrackWidth));
+    // A skew finding's limit is a matched length rule's (#4388).
+    assert!(has_rule_link(ViolationKind::MatchedLengthSkew));
 }
 
 /// Mockup row 88: in a 300 px dock the three filter dropdowns share one

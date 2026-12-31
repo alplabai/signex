@@ -929,7 +929,7 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
     if let Some(why) = allow::refusal(&app.commands, &command) {
         return (refused(why), none());
     }
-    if let Some(why) = crate::command::catalog::metadata_for(&command).and_then(|meta| {
+    if let Some(why) = app.commands.row(command.as_str()).and_then(|meta| {
         agent_network_refusal(app, meta, &request.operands, &request.claimed_rights)
     }) {
         return (refused(why), none());
