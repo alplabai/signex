@@ -11,8 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use signex_types::schematic::{
-    InstancePath, Label, LabelType, PortFlag, SCHEMATIC_TEXT_MM, SchematicSheet, port_flag_em_mm,
-    port_flag_glyph_mm, port_flag_to_world,
+    InstancePath, Label, LabelType, PortFlag, SCHEMATIC_TEXT_MM, SchematicSheet, port_flag_to_world,
 };
 use uuid::Uuid;
 
@@ -157,9 +156,24 @@ impl CrossRefMark {
     }
 }
 
-/// The marks of `page` on `sheet`: one per Global label of the sheet that has
-/// a target. A label no longer on the sheet is skipped.
+/// The port flag a mark is placed past: the page's flag for an export, the
+/// one the canvas draws on the canvas, whose faces can differ (#4403 review).
+/// Called with the label and the sheet's font family.
+pub type FlagOf<'a> = &'a dyn Fn(&Label, Option<&str>) -> PortFlag;
+
+/// The marks of `page` on `sheet` as an export prints them: one per Global
+/// label of the sheet that has a target, past the printed flag. A label no
+/// longer on the sheet is skipped.
 pub fn lower_cross_refs(sheet: &SchematicSheet, page: &PageCrossRefs) -> Vec<CrossRefMark> {
+    lower_cross_refs_with(sheet, page, &crate::svg::printed_port_flag)
+}
+
+/// [`lower_cross_refs`] with each mark past the flag `flag_of` gives.
+pub fn lower_cross_refs_with(
+    sheet: &SchematicSheet,
+    page: &PageCrossRefs,
+    flag_of: FlagOf<'_>,
+) -> Vec<CrossRefMark> {
     page.labels
         .iter()
         .filter_map(|(uuid, targets)| {
@@ -167,7 +181,8 @@ pub fn lower_cross_refs(sheet: &SchematicSheet, page: &PageCrossRefs) -> Vec<Cro
                 .labels
                 .iter()
                 .find(|l| l.uuid == *uuid && l.label_type == LabelType::Global)?;
-            mark_for(label, sheet.font_family.as_deref(), targets)
+            let flag = flag_of(label, sheet.font_family.as_deref());
+            mark_for(label, &flag, targets)
         })
         .collect()
 }
@@ -197,11 +212,7 @@ pub fn cross_ref_text(targets: &[CrossRefTarget]) -> Option<String> {
 }
 
 /// The mark beside `label`'s flag listing `targets`; `None` with no target.
-fn mark_for(
-    label: &Label,
-    document_family: Option<&str>,
-    targets: &[CrossRefTarget],
-) -> Option<CrossRefMark> {
+fn mark_for(label: &Label, flag: &PortFlag, targets: &[CrossRefTarget]) -> Option<CrossRefMark> {
     let entries = unique_entries(targets);
     if entries.is_empty() {
         return None;
@@ -211,7 +222,7 @@ fn mark_for(
     let width = |text: &str| signex_types::font::family_width_mm(text, Some(MARK_FAMILY), cap_mm);
     let text = joined(&entries);
     let line_h = size_mm * f64::from(signex_types::font::TEXT_LINE_HEIGHT_EM);
-    let (x, y) = mark_origin(label, document_family, width(&text), line_h, size_mm);
+    let (x, y) = mark_origin(label, flag, width(&text), line_h, size_mm);
 
     let mut prefix = String::from("[");
     let mut links = Vec::with_capacity(entries.len());
@@ -246,15 +257,11 @@ fn mark_for(
 /// port geometry, `PortFlag`, #4060).
 fn mark_origin(
     label: &Label,
-    document_family: Option<&str>,
+    flag: &PortFlag,
     text_w: f64,
     line_h: f64,
     size_mm: f64,
 ) -> (f64, f64) {
-    let cap_mm = port_flag_glyph_mm(label);
-    let family = signex_types::font::resolve_family(label.font_family.as_deref(), document_family);
-    let text_mm = signex_types::font::family_width_mm(&label.text, family.as_deref(), cap_mm);
-    let flag = PortFlag::of_label(label, text_mm, port_flag_em_mm(label, family.as_deref()));
     let (sin, cos) = label.rotation.to_radians().sin_cos();
     let far = port_flag_to_world(label, (flag.length, 0.0));
     let gap = MARK_GAP_EM * size_mm;

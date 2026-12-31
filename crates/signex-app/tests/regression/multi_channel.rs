@@ -76,6 +76,8 @@ fn fixture(designator: &str, active_child: bool) -> Fixture {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     let mut child = sheet();
     child.symbols.push(Symbol {
@@ -495,6 +497,8 @@ fn contents_project() -> ContentsProject {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     let mut buck = sheet();
     buck.title_block.insert("title".into(), "Buck".into());

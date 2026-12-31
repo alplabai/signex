@@ -788,6 +788,7 @@ pub mod resolve;
 mod routing;
 mod setup_profiles;
 mod text_size;
+pub mod unheld_bold;
 
 #[cfg(test)]
 pub(crate) use prefs_file::PrefsIoHold;

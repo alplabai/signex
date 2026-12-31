@@ -222,6 +222,8 @@ fn app_placing(dir: &std::path::Path, reference: &str) -> Signex {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     let mut app = app_with_sheet_at(dir.join("top.snxsch"), sheet);
     select(&mut app, &[("R1", 1)], true);

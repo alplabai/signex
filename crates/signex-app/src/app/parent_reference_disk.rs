@@ -124,6 +124,8 @@ mod tests {
             pins: Vec::new(),
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         };
         let sheet = signex_types::schematic::SchematicSheet {
             child_sheets: vec![child("a.snxsch")],

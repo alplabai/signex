@@ -151,6 +151,7 @@ pub(crate) fn typed_sheet_symbol(
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     };
     sheet.harness.entry_types.insert(pin.uuid, ty.to_string());
     sheet.child_sheets.push(ChildSheet {
@@ -167,6 +168,8 @@ pub(crate) fn typed_sheet_symbol(
         pins: vec![pin],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
 }
 

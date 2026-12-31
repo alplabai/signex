@@ -576,6 +576,7 @@ fn harness_to_child(
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     };
     sheet.harness.entry_types.insert(pin.uuid, ty.into());
     sheet.child_sheets.push(ChildSheet {
@@ -592,6 +593,8 @@ fn harness_to_child(
         pins: vec![pin],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     let id = c.uuid;
     sheet.harness.connectors.push(c);
@@ -1809,6 +1812,8 @@ fn a_stale_finding_on_an_undeclared_closed_child_is_rechecked() {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     let (a, b) = (dir.path().join("a.snxsch"), dir.path().join("b.snxsch"));
     app.open_schematic_tab(a.clone(), "a".into(), a_sheet);
@@ -2157,6 +2162,7 @@ fn rootless_rig() -> Rig {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     };
     a.child_sheets.push(ChildSheet {
         uuid: Uuid::now_v7(),
@@ -2172,6 +2178,8 @@ fn rootless_rig() -> Rig {
         pins: vec![pin],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
 
     let port = wire((0.0, 0.0), (10.0, 0.0));

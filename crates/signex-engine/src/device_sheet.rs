@@ -154,6 +154,7 @@ pub(crate) fn apply_library_ports(
             rotation,
             auto_generated: true,
             user_moved: false,
+            font: Default::default(),
         });
         changed = true;
     }

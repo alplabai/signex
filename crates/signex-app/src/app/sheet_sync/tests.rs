@@ -28,6 +28,7 @@ fn pin(name: &str, direction: &str, y: f64, auto_generated: bool) -> SheetPin {
         rotation: if direction == "output" { 180.0 } else { 0.0 },
         auto_generated,
         user_moved: false,
+        font: Default::default(),
     }
 }
 
@@ -46,6 +47,8 @@ fn sheet_symbol(pins: Vec<SheetPin>) -> ChildSheet {
         pins,
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 
