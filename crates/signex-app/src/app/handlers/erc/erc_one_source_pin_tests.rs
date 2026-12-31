@@ -1812,6 +1812,8 @@ fn a_stale_finding_on_an_undeclared_closed_child_is_rechecked() {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     let (a, b) = (dir.path().join("a.snxsch"), dir.path().join("b.snxsch"));
     app.open_schematic_tab(a.clone(), "a".into(), a_sheet);
