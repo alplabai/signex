@@ -14,6 +14,7 @@ use super::{
     RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins,
     StepHistory, WaitingSave,
 };
+use crate::app::block_diagram::is_block_diagram_path;
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
@@ -202,6 +203,15 @@ impl OpenDocumentKind for BlockDiagramKind {
 
     fn opens(&self) -> Option<OpenFile> {
         Some(open_diagram)
+    }
+
+    /// In any letter case, as a sheet's and unlike the other rows.
+    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
+        is_block_diagram_path(Path::new(name)).then_some(open_diagram as OpenFile)
+    }
+
+    fn show_parked_behind(&self, _app: &mut Signex, _path: &Path, _title: &str) -> bool {
+        false
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {

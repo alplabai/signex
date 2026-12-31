@@ -192,6 +192,14 @@ impl OpenDocumentKind for NotebookKind {
         None
     }
 
+    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+        None
+    }
+
+    fn show_parked_behind(&self, _app: &mut Signex, _path: &Path, _title: &str) -> bool {
+        false
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         None
     }
@@ -429,6 +437,14 @@ impl OpenDocumentKind for DesignReportKind {
 
     fn opens(&self) -> Option<OpenFile> {
         None
+    }
+
+    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+        None
+    }
+
+    fn show_parked_behind(&self, _app: &mut Signex, _path: &Path, _title: &str) -> bool {
+        false
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {

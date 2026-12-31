@@ -23,6 +23,7 @@ use crate::app::command::{
 };
 use crate::app::core::undo_groups::UndoGroupSheets;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
+use crate::app::handlers::dock::project_navigation::open_board_row;
 use crate::app::handlers::document_files::{
     apply_board_saved_as, begin_board_save_as, drop_unread_board, install_board, open_pcb_file,
     overwrite_board_at, save_sheet_and_project,
@@ -207,6 +208,15 @@ impl OpenDocumentKind for BoardKind {
 
     fn opens(&self) -> Option<OpenFile> {
         Some(open_pcb_file)
+    }
+
+    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
+        name.ends_with(".snxpcb")
+            .then_some(open_board_row as OpenFile)
+    }
+
+    fn show_parked_behind(&self, app: &mut Signex, path: &Path, title: &str) -> bool {
+        app.attach_parked_pcb_tab_behind(path.to_path_buf(), title.to_string())
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {

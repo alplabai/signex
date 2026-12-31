@@ -208,6 +208,14 @@ impl OpenDocumentKind for ProjectKind {
         Some(open_project)
     }
 
+    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+        None
+    }
+
+    fn show_parked_behind(&self, _app: &mut Signex, _path: &Path, _title: &str) -> bool {
+        false
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         None
     }

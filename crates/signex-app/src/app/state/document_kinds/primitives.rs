@@ -18,6 +18,7 @@ use super::{
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
+use crate::app::handlers::dock::project_navigation::open_primitive_row;
 use crate::app::handlers::document_files::{
     drop_unread_primitive, install_footprint, install_symbol, open_primitive_file,
     overwrite_primitive_at, refuse_tab_save, spawn_save_as_for_primitive,
@@ -188,6 +189,15 @@ impl OpenDocumentKind for SymbolKind {
 
     fn opens(&self) -> Option<OpenFile> {
         Some(open_primitive_file)
+    }
+
+    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
+        name.ends_with(".snxsym")
+            .then_some(open_primitive_row as OpenFile)
+    }
+
+    fn show_parked_behind(&self, _app: &mut Signex, _path: &Path, _title: &str) -> bool {
+        false
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
@@ -561,6 +571,15 @@ impl OpenDocumentKind for FootprintKind {
 
     fn opens(&self) -> Option<OpenFile> {
         Some(open_primitive_file)
+    }
+
+    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
+        name.ends_with(".snxfpt")
+            .then_some(open_primitive_row as OpenFile)
+    }
+
+    fn show_parked_behind(&self, _app: &mut Signex, _path: &Path, _title: &str) -> bool {
+        false
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {

@@ -22,6 +22,7 @@ use crate::app::command::{
 };
 use crate::app::core::undo_groups::UndoGroupSheets;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
+use crate::app::handlers::dock::project_navigation::open_sheet_row;
 use crate::app::handlers::document_files::{
     apply_sheet_saved_as, begin_schematic_save_checked, begin_sheet_path_save, drop_unread_sheet,
     install_sheet, open_schematic_file, overwrite_sheet_at, save_sheet_and_project,
@@ -210,6 +211,21 @@ impl OpenDocumentKind for SheetKind {
 
     fn opens(&self) -> Option<OpenFile> {
         Some(open_schematic_file)
+    }
+
+    /// In any letter case, as a block diagram's.
+    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
+        super::claims(self, Path::new(name)).then_some(open_sheet_row as OpenFile)
+    }
+
+    /// Only with unsaved edits: a clean one is read from its file.
+    fn show_parked_behind(&self, app: &mut Signex, path: &Path, title: &str) -> bool {
+        let docs = &app.document_state;
+        let is_parked = docs.engines.contains_key(path) && docs.is_document_dirty(path);
+        if is_parked {
+            app.attach_parked_schematic_tab_behind(path.to_path_buf(), title.to_string());
+        }
+        is_parked
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {

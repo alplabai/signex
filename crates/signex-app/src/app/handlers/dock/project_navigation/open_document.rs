@@ -3,9 +3,10 @@
 use super::*;
 use anyhow::{Context, Result};
 use iced::Task;
+use signex_commands::admission::Subject;
 
 use crate::app::document_read::ReadJob;
-use crate::app::state::document_kinds::is_sheet_file;
+use crate::app::state::document_kinds::document_kinds;
 
 /// The registered library whose resolved `.snxlib` path is `key` (a library
 /// row's tree key). Never falls back to the file name: two libraries may
@@ -190,46 +191,10 @@ fn open_project_tree_document(
         return Ok(Task::none());
     }
 
-    // The file read + parse of a schematic / PCB runs on a worker; the
-    // tab is installed by `handle_document_read_finished` (#859).
-    if is_sheet_file(&file_path) {
-        let title = Signex::document_title(&file_path);
-        // If we parked an engine for this file (closed while dirty),
-        // restore it instead of reparsing, so reopening shows the unsaved
-        // edits the user closed it with. Re-parsing
-        // would silently discard the user's in-memory edits, which is
-        // exactly what the dirty mark exists to prevent.
-        if app.document_state.engines.contains_key(&file_path)
-            && app.document_state.is_document_dirty(&file_path)
-        {
-            app.attach_parked_schematic_tab(file_path, title);
-            return Ok(Task::none());
-        }
-        let job = ReadJob::TreeSchematic { title };
-        return Ok(app.begin_document_read(file_path, job, &app.command_subject()));
-    }
-
-    if filename.ends_with(".snxpcb") {
-        let title = Signex::document_title(&file_path);
-        // A board parked when its dirty tab closed holds the unsaved
-        // edits; reading the file would discard them (#2149).
-        if app.attach_parked_pcb_tab(file_path.clone(), title.clone()) {
-            return Ok(Task::none());
-        }
-        let job = ReadJob::TreePcb { title };
-        return Ok(app.begin_document_read(file_path, job, &app.command_subject()));
-    }
-
-    if crate::app::block_diagram::is_block_diagram_path(&file_path) {
-        return Ok(app.open_block_diagram_file(file_path));
-    }
-
-    // Standalone primitive editor tabs — `.snxsym` / `.snxfpt`
-    // route through the library subsystem so the same
-    // `OpenPrimitiveEditor` path used by the Library panel
-    // right-click handles project-tree double-clicks too.
-    if filename.ends_with(".snxsym") || filename.ends_with(".snxfpt") {
-        return Ok(app.handle_open_primitive_from(file_path, true, &app.command_subject()));
+    let opened = (document_kinds().into_iter()).find_map(|kind| kind.opens_tree_row(&filename));
+    if let Some(open) = opened {
+        let asked_by = app.command_subject();
+        return open(app, file_path, &asked_by);
     }
 
     // `.snxlib/` is a directory package, not a document. Open it
@@ -241,6 +206,52 @@ fn open_project_tree_document(
     }
 
     anyhow::bail!("unsupported project tree document: {filename}")
+}
+
+/// Open the sheet of a tree row. The file is read on a worker; the tab is
+/// installed by `handle_document_read_finished` (#859).
+pub(crate) fn open_sheet_row(
+    app: &mut Signex,
+    path: std::path::PathBuf,
+    asked_by: &Subject,
+) -> Result<Task<Message>> {
+    let title = Signex::document_title(&path);
+    // If we parked an engine for this file (closed while dirty),
+    // restore it instead of reparsing, so reopening shows the unsaved
+    // edits the user closed it with. Re-parsing
+    // would silently discard the user's in-memory edits, which is
+    // exactly what the dirty mark exists to prevent.
+    if app.document_state.engines.contains_key(&path) && app.document_state.is_document_dirty(&path)
+    {
+        app.attach_parked_schematic_tab(path, title);
+        return Ok(Task::none());
+    }
+    Ok(app.begin_document_read(path, ReadJob::TreeSchematic { title }, asked_by))
+}
+
+/// [`open_sheet_row`] for a board.
+pub(crate) fn open_board_row(
+    app: &mut Signex,
+    path: std::path::PathBuf,
+    asked_by: &Subject,
+) -> Result<Task<Message>> {
+    let title = Signex::document_title(&path);
+    // A board parked when its dirty tab closed holds the unsaved
+    // edits; reading the file would discard them (#2149).
+    if app.attach_parked_pcb_tab(path.clone(), title.clone()) {
+        return Ok(Task::none());
+    }
+    Ok(app.begin_document_read(path, ReadJob::TreePcb { title }, asked_by))
+}
+
+/// Open the symbol or footprint of a tree row through the library subsystem,
+/// the route the Library panel's right-click takes too.
+pub(crate) fn open_primitive_row(
+    app: &mut Signex,
+    path: std::path::PathBuf,
+    asked_by: &Subject,
+) -> Result<Task<Message>> {
+    Ok(app.handle_open_primitive_from(path, true, asked_by))
 }
 
 /// F24 — strip the "  (missing)" suffix `build_project_tree` appends
