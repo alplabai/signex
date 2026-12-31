@@ -96,6 +96,68 @@ pub struct Skew {
     pub is_over: bool,
 }
 
+/// Where the skew a group is held to comes from (#4454).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SkewSource {
+    /// The group's own skew.
+    Group,
+    /// A written `matched_length` rule's (#4388), by its id
+    /// (`user::<name>`).
+    Rule(String),
+}
+
+impl SkewSource {
+    /// The word the JSON answers use.
+    pub fn token(&self) -> &'static str {
+        match self {
+            SkewSource::Group => "group",
+            SkewSource::Rule(_) => "rule",
+        }
+    }
+
+    /// The rule's name as the Rules tab shows it, for a rule's skew.
+    pub fn rule_name(&self) -> Option<&str> {
+        match self {
+            SkewSource::Group => None,
+            SkewSource::Rule(id) => Some(rule_name_of(id)),
+        }
+    }
+}
+
+/// The skew a group is held to and where it comes from: what the check,
+/// the Length Matching tab and the command answers all read (#4454).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AppliedSkew {
+    pub skew_mm: f64,
+    pub source: SkewSource,
+}
+
+/// The skew `group` on `board` is held to: its own, else the skew of the
+/// written rule whose scope covers every member net the board has (#4388),
+/// when `rules` are known. `None` with neither.
+pub fn applied_skew(
+    board: &PcbBoard,
+    group: &LengthGroup,
+    rules: Option<&DrcRules>,
+) -> Option<AppliedSkew> {
+    if let Some(skew_mm) = group.skew_mm {
+        return Some(AppliedSkew {
+            skew_mm,
+            source: SkewSource::Group,
+        });
+    }
+    let (skew_nm, id) = rule_skew(board, group, rules?)?;
+    Some(AppliedSkew {
+        skew_mm: pcb_geom::nm_to_mm(skew_nm),
+        source: SkewSource::Rule(id),
+    })
+}
+
+/// A rule's name from its id: without the `user::` prefix.
+fn rule_name_of(id: &str) -> &str {
+    id.strip_prefix(USER_RULE_ID_PREFIX).unwrap_or(id)
+}
+
 /// One group with its members' lengths.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GroupReport {
@@ -318,15 +380,16 @@ pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
         }
         // The group's own skew wins; else a written rule's, if one covers
         // every member net (#4388).
-        let (skew, rule) = match group.group.skew_mm {
-            Some(_) => (group.skew(), None),
-            None => match rule_skew(board, &group.group, rules) {
-                Some((skew_nm, id)) => (group.skew_against(pcb_geom::nm_to_mm(skew_nm)), Some(id)),
-                None => (None, None),
-            },
+        let Some(applied) = applied_skew(board, &group.group, Some(rules)) else {
+            continue;
         };
+        let skew = group.skew_against(applied.skew_mm);
         let Some(skew) = skew.filter(|skew| skew.is_over) else {
             continue;
+        };
+        let rule = match applied.source {
+            SkewSource::Group => None,
+            SkewSource::Rule(id) => Some(id),
         };
         let longest = member_net(board, &skew.longest).unwrap_or(0);
         let shortest = member_net(board, &skew.shortest).unwrap_or(0);
@@ -400,10 +463,7 @@ pub fn describe_on(board: &PcbBoard, v: &Violation) -> Option<String> {
         let (long, short) = (net_name(v.nets.0), net_name(v.nets.1));
         // Where the skew came from (#4388): the group's own, or a rule's.
         let source = match v.rule.as_deref() {
-            Some(id) => format!(
-                "rule {}",
-                id.strip_prefix(USER_RULE_ID_PREFIX).unwrap_or(id)
-            ),
+            Some(id) => format!("rule {}", rule_name_of(id)),
             None => "group skew".to_string(),
         };
         return Some(format!(
