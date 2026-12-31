@@ -788,7 +788,7 @@ fn an_apply_at_the_checked_revision_runs_when_only_glyphs_moved() {
 /// worked out after its read, and is stale after a real board edit.
 #[test]
 fn a_report_goes_stale_on_a_board_edit_not_on_glyphs() {
-    use signex_engine::pcb::{BoardCommand, BoardItem};
+    use signex_engine::pcb::BoardCommand;
     use signex_types::pcb::BoardText;
     use signex_types::pcb_text_face::{DrawnGlyphs, GlyphMiss, GlyphSource};
 
@@ -823,10 +823,11 @@ fn a_report_goes_stale_on_a_board_edit_not_on_glyphs() {
     assert!(docs.set_board_glyphs(&rig.board, vec![(text_id, Some(glyphs.into()))]));
     assert!(!stale(&rig), "glyphs only");
 
-    let mut r1 = board_footprint(&rig, FP_R1).expect("R1 on the board");
-    r1.value = "33k".into();
-    let edit = BoardCommand::ReplaceItems {
-        items: vec![BoardItem::Footprint(r1)],
+    let r1 = board_footprint(&rig, FP_R1).expect("R1 on the board");
+    let edit = BoardCommand::SetFootprintText {
+        footprint: FP_R1,
+        reference: r1.reference.clone(),
+        value: "33k".into(),
     };
     let docs = &mut rig.app.document_state;
     (docs.execute_board(&rig.board, vec![edit], None)).expect("the edit");

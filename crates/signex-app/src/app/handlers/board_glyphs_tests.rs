@@ -414,12 +414,13 @@ fn a_wait_for_the_fonts_does_not_say_the_nearest_face_again() {
     let dir = app.document_state.projects[0].dir().to_path_buf();
     let path = dir.join("nearest-wait.snxpcb");
     app.document_state.projects[0].data.pcb_file = Some("nearest-wait.snxpcb".into());
-    // A family name no other test says, so their lines are not counted.
-    let mut board = board("RobotoWait");
+    // The family Roboto's file registers, in a spelling no other test
+    // says, so their lines are not counted.
+    let mut board = board("ROBOTO");
     board.texts[0].face.bold = true;
     app.open_pcb_tab(path.clone(), "board".into(), board);
-    carry_font(&mut app, "RobotoWait");
-    let listed: ListedFonts = [(pcb_geom::listed_family("RobotoWait"), font_file())].into();
+    carry_font(&mut app, "ROBOTO");
+    let listed: ListedFonts = [(pcb_geom::listed_family("ROBOTO"), font_file())].into();
     app.document_state
         .board_faces
         .note_read_for(&dir, listed.clone());
@@ -427,7 +428,7 @@ fn a_wait_for_the_fonts_does_not_say_the_nearest_face_again() {
     let _task = app.update(Message::noop());
     let said = || {
         (crate::diagnostics::entries_since(mark).entries.iter())
-            .filter(|entry| entry.message.contains("Bold board strings in RobotoWait"))
+            .filter(|entry| entry.message.contains("Bold board strings in ROBOTO"))
             .count()
     };
     assert!(

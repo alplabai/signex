@@ -236,12 +236,6 @@ impl BoardFaces {
         if self.listed_now.get(project_dir) == Some(&listed) {
             return;
         }
-        // An empty list whose boards draw from no file may start no read at
-        // all: it is read already, or its strings would wait for good.
-        if listed.is_empty() && !self.draws_from_files(project_dir) {
-            self.read_for
-                .insert(project_dir.to_path_buf(), listed.clone());
-        }
         self.listed_now.insert(project_dir.to_path_buf(), listed);
         self.generation += 1;
     }
@@ -263,12 +257,17 @@ impl BoardFaces {
     }
 
     /// Whether the project at `project_dir` lists other fonts than its last
-    /// landed read was for: a read of the new list has not landed yet.
+    /// landed read was for: a read of the new list has not landed yet. An
+    /// empty list whose boards draw from no file may start no read at all,
+    /// so it is never behind, or its strings would wait for good. It is
+    /// a rule here, not a read noted for the empty list, so a later read
+    /// is not measured against a list it was never started for.
     fn is_read_behind(&self, project_dir: &Path) -> bool {
         match (
             self.read_for.get(project_dir),
             self.listed_now.get(project_dir),
         ) {
+            (_, Some(now)) if now.is_empty() && !self.draws_from_files(project_dir) => false,
             (Some(read), Some(now)) => read != now,
             _ => false,
         }
