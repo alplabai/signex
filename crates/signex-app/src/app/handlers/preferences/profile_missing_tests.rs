@@ -1,0 +1,285 @@
+//! A failed edit of a library profile stays listed, and its profile marked
+//! not saved, until it is applied again or dropped (#4220). Each runner of
+//! the writes (the queue's worker, New Project, the quit's flush) lists it
+//! the same way; a later edit that lands does not take it off.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use iced::Task;
+use signex_erc::{RuleKind, Severity};
+
+use crate::app::state::rule_profile_ui::QueuedWrite;
+use crate::app::{FileMsg, Message, Signex};
+use crate::persist::run_task::outputs;
+use crate::preferences::ProfilesMsg;
+use crate::rule_profiles::RuleEdit;
+use crate::test_scope::TestScope;
+
+fn app() -> Signex {
+    let (mut app, _) = Signex::new();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
+    app
+}
+
+/// The profile "Company", with no rules of its own, in the test's own
+/// library, listed and selected on the page. Returns the library folder.
+fn library_with_company(app: &mut Signex) -> PathBuf {
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
+    std::fs::create_dir_all(&lib).unwrap();
+    crate::rule_profiles::save_named_profile(&lib, "Company", "1.0", Default::default(), false)
+        .unwrap();
+    relist(app, &lib);
+    let _ = app.handle_profiles_message(ProfilesMsg::Selected("Company".into()));
+    lib
+}
+
+fn relist(app: &mut Signex, lib: &Path) {
+    let listing = crate::rule_profiles::list_library(Some(lib));
+    let _ = app.handle_profiles_message(ProfilesMsg::Listed(std::sync::Arc::new(listing)));
+}
+
+fn cell(edit_cell: u8, severity: Severity) -> RuleEdit {
+    RuleEdit::PinCell(edit_cell, edit_cell, severity)
+}
+
+/// Queue `edit` of `name`; returns its place in the order.
+fn queue(app: &mut Signex, name: &str, edit: RuleEdit) -> u64 {
+    let write = QueuedWrite::ProfileEdit {
+        name: name.into(),
+        edit,
+    };
+    let _ = app.submit_profile_write(name, write);
+    let pending = app.pending_profile_writes();
+    pending.last().expect("setup: queued").seq
+}
+
+/// Run every queued write as the queue's worker does, applying each report.
+fn worker_runs_the_queue(app: &mut Signex, lib: &Path) {
+    while let Some(write) = app.running_profile_write() {
+        let ran = write.run(lib);
+        let _ = app.handle_profile_write_finished(&ran);
+    }
+}
+
+fn missing(app: &Signex, key: &str) -> Vec<u64> {
+    let changes = app.document_state.missing_profile_changes();
+    changes.of(key).map(|change| change.seq).collect()
+}
+
+/// The pin matrix the profile file `name` holds.
+fn pin_matrix(lib: &Path, name: &str) -> BTreeMap<String, String> {
+    let file = lib.join(crate::rule_profiles::file_name_for(name));
+    let bytes = std::fs::read(file).unwrap();
+    let profile = signex_types::project::RuleProfile::from_json_bytes(&bytes).unwrap();
+    profile.erc.pin_matrix
+}
+
+/// The pin matrix after `edits`, from the empty one.
+fn matrix_with(edits: &[RuleEdit]) -> BTreeMap<String, String> {
+    let mut erc = signex_types::project::ErcRules::default();
+    for edit in edits {
+        edit.apply(&mut erc);
+    }
+    erc.pin_matrix
+}
+
+/// Edit 1 of "Company" fails once; edit 2 lands after it. Returns the two
+/// places in the order.
+fn edit_1_fails_and_edit_2_waits(app: &mut Signex) -> (u64, u64) {
+    let one = queue(app, "Company", cell(1, Severity::Off));
+    app.profile_write_gate.fail_write(one, "disk full");
+    let two = queue(app, "Company", cell(2, Severity::Warning));
+    (one, two)
+}
+
+/// The queue's worker: edit 1 fails and edit 2 lands. Edit 1 stays listed;
+/// applied again, it lands and leaves the list, and the file holds both.
+#[test]
+fn the_worker_lists_a_failed_edit_until_it_is_applied_again() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let (one, _) = edit_1_fails_and_edit_2_waits(&mut app);
+
+    worker_runs_the_queue(&mut app, &lib);
+    assert_eq!(missing(&app, "company"), vec![one], "a later edit landed");
+    assert_eq!(
+        pin_matrix(&lib, "Company"),
+        matrix_with(&[cell(2, Severity::Warning)]),
+        "setup: edit 1 is not in the file"
+    );
+
+    // The worker's task is not run: the test runs the queue itself.
+    let _ = app.handle_profiles_message(ProfilesMsg::MissingChangeApplyAgainRequested(one));
+    worker_runs_the_queue(&mut app, &lib);
+
+    assert!(missing(&app, "company").is_empty(), "applied again");
+    assert_eq!(
+        pin_matrix(&lib, "Company"),
+        matrix_with(&[cell(2, Severity::Warning), cell(1, Severity::Off)])
+    );
+}
+
+/// New Project's drain: edit 1 fails and edit 2 lands. Edit 1 stays listed;
+/// dropped, it leaves the list and nothing is written.
+#[test]
+fn new_project_lists_a_failed_edit_until_it_is_dropped() {
+    let _scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let (one, _) = edit_1_fails_and_edit_2_waits(&mut app);
+
+    let create = app
+        .start_new_project(tmp.path().join("Missing.snxprj"), Default::default())
+        .expect("started");
+    let written = outputs(create)
+        .into_iter()
+        .find(|message| matches!(message, Message::File(FileMsg::NewProjectWritten { .. })))
+        .expect("the New Project worker reported");
+    let _ = app.update(written);
+    assert_eq!(missing(&app, "company"), vec![one]);
+
+    let dropped = app.handle_profiles_message(ProfilesMsg::MissingChangeDropRequested(one));
+    for message in outputs(dropped) {
+        let _ = app.update(message);
+    }
+    assert!(missing(&app, "company").is_empty(), "dropped");
+    assert_eq!(
+        pin_matrix(&lib, "Company"),
+        matrix_with(&[cell(2, Severity::Warning)]),
+        "nothing was written"
+    );
+}
+
+/// The quit's flush: edit 1 fails and edit 2 lands. Edit 1 is listed.
+#[test]
+fn the_quit_flush_lists_a_failed_edit() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let _lib = library_with_company(&mut app);
+    let (one, _) = edit_1_fails_and_edit_2_waits(&mut app);
+
+    for message in outputs(app.wait_for_profile_writes_then(Task::none())) {
+        let _ = app.update(message);
+    }
+
+    assert_eq!(missing(&app, "company"), vec![one]);
+}
+
+/// Two failed edits of one profile, then one that lands: both are listed,
+/// in the order they were made.
+#[test]
+fn two_failed_edits_are_listed_in_the_order_they_were_made() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let one = queue(&mut app, "Company", cell(1, Severity::Off));
+    let two = queue(&mut app, "Company", cell(2, Severity::Off));
+    app.profile_write_gate.fail_write(one, "disk full");
+    app.profile_write_gate.fail_write(two, "disk full");
+    let _three = queue(&mut app, "Company", cell(3, Severity::Warning));
+
+    worker_runs_the_queue(&mut app, &lib);
+
+    assert_eq!(missing(&app, "company"), vec![one, two]);
+}
+
+/// Run a profile action the page started and apply its end.
+fn finish_action(app: &mut Signex, task: Task<Message>) {
+    for message in outputs(task) {
+        let _ = app.update(message);
+    }
+}
+
+/// Edit 1 fails, then the profile is deleted: its change goes with it,
+/// Apply again writes nothing, and a new profile of the same name lists
+/// nothing.
+#[test]
+fn a_deleted_profile_takes_its_missing_changes_with_it() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let (one, _) = edit_1_fails_and_edit_2_waits(&mut app);
+    worker_runs_the_queue(&mut app, &lib);
+    assert_eq!(missing(&app, "company"), vec![one], "setup");
+
+    let _ = app.handle_profiles_message(ProfilesMsg::DeleteRequested);
+    let delete = app.handle_profiles_message(ProfilesMsg::DeleteConfirmed);
+    finish_action(&mut app, delete);
+    assert!(
+        !lib.join(crate::rule_profiles::file_name_for("Company"))
+            .exists(),
+        "setup"
+    );
+
+    assert!(missing(&app, "company").is_empty());
+    let again = app.handle_profiles_message(ProfilesMsg::MissingChangeApplyAgainRequested(one));
+    assert!(outputs(again).is_empty(), "nothing is queued");
+    assert!(app.document_state.profile_writes_idle());
+    assert!(
+        !lib.join(crate::rule_profiles::file_name_for("Company"))
+            .exists(),
+        "nothing is written to the deleted profile"
+    );
+}
+
+/// Edit 1 fails, then the profile is renamed: its change is listed under
+/// the new name only, and applied again it lands in the renamed file.
+#[test]
+fn a_renamed_profile_keeps_its_missing_changes_under_the_new_name() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company(&mut app);
+    let (one, _) = edit_1_fails_and_edit_2_waits(&mut app);
+    worker_runs_the_queue(&mut app, &lib);
+
+    let _ = app.handle_profiles_message(ProfilesMsg::NameInputChanged("Renamed".into()));
+    let rename = app.handle_profiles_message(ProfilesMsg::RenameRequested);
+    finish_action(&mut app, rename);
+    relist(&mut app, &lib);
+    assert!(
+        lib.join(crate::rule_profiles::file_name_for("Renamed"))
+            .exists(),
+        "setup"
+    );
+
+    assert!(
+        missing(&app, "company").is_empty(),
+        "not under the old name"
+    );
+    assert_eq!(missing(&app, "renamed"), vec![one]);
+    let _ = app.handle_profiles_message(ProfilesMsg::MissingChangeApplyAgainRequested(one));
+    worker_runs_the_queue(&mut app, &lib);
+    assert!(missing(&app, "renamed").is_empty());
+    assert_eq!(
+        pin_matrix(&lib, "Renamed"),
+        matrix_with(&[cell(2, Severity::Warning), cell(1, Severity::Off)])
+    );
+}
+
+/// The machine's rules keep their behaviour: a later write that lands holds
+/// the whole rule set, so an earlier failure leaves nothing listed and the
+/// rules are saved.
+#[test]
+fn a_failed_machine_rules_write_lists_nothing_and_a_later_one_saves_them() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
+    std::fs::create_dir_all(&lib).unwrap();
+    // The boot read's origin, as the queue's machine-rules tests start from.
+    app.document_state.set_machine_rules_origin(
+        crate::app::core::checks::machine_rules::MachineRulesOrigin::UserDefault,
+    );
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
+    let first = app.pending_profile_writes()[0].seq;
+    app.profile_write_gate.fail_write(first, "disk full");
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
+
+    worker_runs_the_queue(&mut app, &lib);
+
+    assert!(missing(&app, "user default").is_empty());
+    assert_eq!(app.ui_state.machine_rules_problem, None);
+}

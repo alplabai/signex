@@ -8,6 +8,7 @@ use std::collections::{HashMap, VecDeque};
 
 use signex_types::project::ErcRules;
 
+use super::missing_profile_changes::{MissingChange, MissingChanges};
 use super::rule_edit::RuleEdit;
 
 /// Which file a profile write goes to.
@@ -65,6 +66,11 @@ pub struct ProfileWriteOrder {
     ended: HashMap<String, u64>,
     /// The newest write submitted, per profile key.
     submitted: HashMap<String, u64>,
+    /// The library-profile edit each write carries, by its seq, until its
+    /// end is known: what a failure lists as missing (#4220).
+    edits: HashMap<u64, (String, RuleEdit)>,
+    /// The failed library-profile edits their files still lack (#4220).
+    missing: MissingChanges,
 }
 
 impl ProfileWriteOrder {
@@ -78,6 +84,9 @@ impl ProfileWriteOrder {
             write,
         };
         self.submitted.insert(write.key.clone(), write.seq);
+        if let QueuedWrite::ProfileEdit { name, edit } = &write.write {
+            self.edits.insert(write.seq, (name.clone(), *edit));
+        }
         if self.running.is_some() {
             self.waiting.push_back(write);
             None
@@ -127,8 +136,9 @@ impl ProfileWriteOrder {
     /// the worker's in-order reports would, and a landed write older than a
     /// shown failure is stale. A machine-rules failure older than a landed
     /// write is stale too. A library-profile one is not
-    /// ([`ProfileWriteTarget::landed_write_replaces_older_failures`]): this
-    /// only leaves the screen as it is, and that edit is still lost (#4220).
+    /// ([`ProfileWriteTarget::landed_write_replaces_older_failures`]): its
+    /// edit is listed as missing however late the failure is reported, until
+    /// it is applied again or dropped (#4220).
     pub fn end(
         &mut self,
         target: ProfileWriteTarget,
@@ -136,6 +146,9 @@ impl ProfileWriteOrder {
         seq: u64,
         end: ProfileWriteEnd<'_>,
     ) -> ProfileWriteDecision {
+        if target == ProfileWriteTarget::LibraryProfile {
+            self.note_missing(key, seq, end);
+        }
         let newest = self.ended.get(key).copied().unwrap_or(0);
         match end {
             ProfileWriteEnd::RanElsewhere => target.decide(key, end),
@@ -144,6 +157,39 @@ impl ProfileWriteOrder {
                 self.ended.insert(key.to_string(), seq);
                 target.decide(key, end)
             }
+        }
+    }
+
+    /// The failed library-profile edits their files still lack.
+    pub fn missing(&self) -> &MissingChanges {
+        &self.missing
+    }
+
+    /// The missing changes, to drop one or to follow a rename or a delete.
+    pub fn missing_mut(&mut self) -> &mut MissingChanges {
+        &mut self.missing
+    }
+
+    /// List the edit of the write `seq` as missing when it failed, or take
+    /// the change it applies again off the list when it landed. A report from
+    /// a runner that did not run the write says nothing about the file.
+    fn note_missing(&mut self, key: &str, seq: u64, end: ProfileWriteEnd<'_>) {
+        if end == ProfileWriteEnd::RanElsewhere {
+            return;
+        }
+        let Some((name, edit)) = self.edits.remove(&seq) else {
+            return;
+        };
+        match end {
+            ProfileWriteEnd::Failed(why) => self.missing.failed(MissingChange {
+                key: key.to_string(),
+                name,
+                seq,
+                edit,
+                why: why.to_string(),
+            }),
+            ProfileWriteEnd::Landed => self.missing.landed(key, seq, edit),
+            ProfileWriteEnd::RanElsewhere => {}
         }
     }
 }
@@ -389,5 +435,69 @@ mod tests {
                 "{name}: an older landed write reported late"
             );
         }
+    }
+
+    fn cell(name: &str, cell: u8) -> QueuedWrite {
+        QueuedWrite::ProfileEdit {
+            name: name.into(),
+            edit: RuleEdit::PinCell(cell, cell, signex_erc::Severity::Off),
+        }
+    }
+
+    fn missing_seqs(order: &ProfileWriteOrder, key: &str) -> Vec<u64> {
+        order.missing().of(key).map(|change| change.seq).collect()
+    }
+
+    /// #4220: two failed edits of a library profile stay listed, in the order
+    /// they were made, although a newer edit landed and one failure was
+    /// reported after it; the same edit landing again takes its change off.
+    #[test]
+    fn failed_library_edits_stay_missing_until_the_same_edit_lands() {
+        use ProfileWriteTarget::LibraryProfile;
+        let mut order = ProfileWriteOrder::default();
+        for edited in [1, 2, 3] {
+            let _ = order.submit("Company", cell("Company", edited));
+        }
+        let seqs: Vec<u64> = order.pending().iter().map(|write| write.seq).collect();
+        let [one, two, three] = seqs[..] else {
+            panic!("setup: three writes queued: {seqs:?}");
+        };
+        let failed = ProfileWriteEnd::Failed("disk full");
+
+        let _ = order.end(LibraryProfile, "company", two, failed);
+        let _ = order.end(LibraryProfile, "company", three, ProfileWriteEnd::Landed);
+        // Reported after a newer write landed: stale for the screen, but the
+        // edit is still not in the file.
+        let _ = order.end(LibraryProfile, "company", one, failed);
+        assert_eq!(
+            missing_seqs(&order, "company"),
+            vec![one, two],
+            "both listed, in the order made"
+        );
+
+        let _ = order.submit("Company", cell("Company", 1));
+        let again = order.pending().last().map(|write| write.seq).unwrap();
+        let _ = order.end(LibraryProfile, "company", again, ProfileWriteEnd::Landed);
+        assert_eq!(missing_seqs(&order, "company"), vec![two]);
+    }
+
+    /// The machine's rules are never listed as missing: each of their writes
+    /// is the whole rule set.
+    #[test]
+    fn a_failed_machine_rules_write_lists_nothing_missing() {
+        let mut order = ProfileWriteOrder::default();
+        let write = order
+            .submit(
+                "User Default",
+                QueuedWrite::UserDefault(ErcRules::default()),
+            )
+            .unwrap();
+        let _ = order.end(
+            ProfileWriteTarget::MachineRules,
+            &write.key,
+            write.seq,
+            ProfileWriteEnd::Failed("full"),
+        );
+        assert!(!order.missing().has("user default"));
     }
 }

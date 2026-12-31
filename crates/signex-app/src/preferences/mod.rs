@@ -551,6 +551,8 @@ pub struct PrefsView<'a> {
     pub profiles: &'a crate::app::rule_profile_ui::ProfileManager,
     /// A profile edit is still on its way to its file.
     pub profiles_saving: bool,
+    /// The failed library-profile edits their files still lack (#4220).
+    pub profiles_missing: &'a crate::app::core::checks::missing_profile_changes::MissingChanges,
     /// A Save's keyboard-shortcuts write is still running (#2969).
     pub keymap_saving: bool,
     /// Why edits of `User Default` are not reaching its file, if they are not.
@@ -683,7 +685,11 @@ fn build_content<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
         }
         PrefNav::RuleProfiles => content_profiles(
             v.profiles,
-            v.profiles_saving,
+            profiles::ProfilesPage {
+                saving: v.profiles_saving,
+                missing: v.profiles_missing,
+                scale: v.text_scale,
+            },
             v.machine_rules_issue,
             v.default_profile,
             v.live_erc,

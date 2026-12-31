@@ -414,6 +414,28 @@ preferences-profiles-reset-confirm = Put every rule of "{ $name }" back to the {
 preferences-profiles-reset = Reset
 # The ellipsis says the button asks before it acts.
 preferences-profiles-reset-to-default = Reset to { -brand-name } Default…
+# The changes a library profile's file lacks: an edit whose save failed
+# (#4220). $rule is the rule's name; $row and $col are the pin types of a
+# matrix cell; $severity is the level the change set.
+preferences-profiles-missing-heading = Changes not saved to this profile
+preferences-profiles-missing-severity = { $rule }: { $severity ->
+        [error] Error
+        [warning] Warning
+        [info] Info
+       *[off] Off
+    } was not saved
+preferences-profiles-missing-pin-cell = Pin matrix cell { $row }/{ $col }: { $severity ->
+        [error] Error
+        [warning] Warning
+        [info] Info
+       *[off] Off
+    } was not saved
+preferences-profiles-missing-reset = Reset to the { -brand-name } Default values was not saved
+preferences-profiles-missing-apply-again = Apply again
+preferences-profiles-missing-drop = Drop
+# The Messages line when a change that was not saved is dropped; $name is
+# the profile's name.
+preferences-profiles-missing-dropped-log = Rule profile "{ $name }": a change that was not saved was dropped
 
 ## Designators on paste: the choices (also in Paste Array)
 # The pasted part keeps its designator unless the project already uses it.
