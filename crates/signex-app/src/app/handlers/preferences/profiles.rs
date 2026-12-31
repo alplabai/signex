@@ -110,6 +110,7 @@ fn handle_profiles_message(app: &mut Signex, msg: ProfilesMsg) -> Task<Message> 
             manager.selected = Some(name);
             manager.confirm_delete = None;
             manager.confirm_reset = None;
+            manager.confirm_apply_again = None;
             manager.name_prompt = None;
             manager.open_rule = None;
             Task::none()
@@ -208,6 +209,13 @@ fn handle_profiles_message(app: &mut Signex, msg: ProfilesMsg) -> Task<Message> 
                 rule_profiles::delete_profile(dir, &name).map(|()| ProfileAction::Deleted(name))
             })
         }
+        ProfilesMsg::MissingChangeApplyAgainRequested(seq) => app.apply_missing_change_again(seq),
+        ProfilesMsg::MissingChangeApplyAgainConfirmed => app.confirm_missing_change_again(),
+        ProfilesMsg::MissingChangeApplyAgainCancelled => {
+            app.ui_state.profile_manager.confirm_apply_again = None;
+            Task::none()
+        }
+        ProfilesMsg::MissingChangeDropRequested(seq) => app.drop_missing_change(seq),
         ProfilesMsg::ActionFinished(result) => app.profile_action_finished(&result),
         // The same setter as `toggle_live_erc`, so the two always agree.
         ProfilesMsg::LiveErcToggled(on) => app.set_live_erc(on),
@@ -333,6 +341,7 @@ fn profile_action_finished(
                     (format!("Created profile \"{name}\"."), Some(name.clone()))
                 }
                 ProfileAction::Renamed { old, new } => {
+                    app.missing_changes_follow_profile(old, Some(new));
                     if app.default_rule_profile() == Some(old.as_str()) {
                         follow.push(app.choose_default_profile(Some(new.clone())));
                     }
@@ -345,6 +354,7 @@ fn profile_action_finished(
                     )
                 }
                 ProfileAction::Deleted(name) => {
+                    app.missing_changes_follow_profile(name, None);
                     let mut text = format!(
                         "Deleted profile \"{name}\". Projects that recorded it keep their \
                              rules but can no longer find it for Update from profile."
