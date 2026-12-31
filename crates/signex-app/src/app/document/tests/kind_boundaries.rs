@@ -24,6 +24,7 @@ mod disk_changes;
 mod installs;
 mod loose_folders;
 mod pages;
+mod saves;
 mod status;
 mod steps;
 mod tab_files;

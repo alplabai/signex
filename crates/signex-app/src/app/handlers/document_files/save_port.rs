@@ -448,7 +448,7 @@ pub(super) fn run_queued(app: &mut Signex, path: &Path, after: QueuedAfter) -> T
 }
 
 /// Begin the save of `path` that waited, by the kind of file it is.
-fn begin_again(
+pub(crate) fn begin_again(
     app: &mut Signex,
     path: PathBuf,
     asked_by: Subject,

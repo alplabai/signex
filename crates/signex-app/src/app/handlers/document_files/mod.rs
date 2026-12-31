@@ -145,6 +145,8 @@ mod save_as_rekey_tests;
 mod save_async;
 pub(crate) use save_async::is_pcb_path;
 mod save_port;
+#[cfg(test)]
+pub(crate) use save_port::begin_again;
 pub(crate) use save_port::{PortSaveMsg, UnboundSave};
 #[cfg(test)]
 mod board_store_save_tests;
