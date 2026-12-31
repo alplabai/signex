@@ -19,8 +19,11 @@ type NamedCase = (&'static str, fn() -> Case);
 /// Land the copy the person chose for the document at `path`, as the read of
 /// it hands it over.
 fn land(app: &mut Signex, path: &Path, copy: RestoredDocument) {
-    // The answer to the prompt holds autosave back until the copy is in.
+    // The check at open found the copy. The answer to the prompt then holds
+    // autosave back until the copy is in.
+    app.document_state.autosave.finish_check(path);
     app.document_state.autosave.defer(path);
+    assert!(!app.document_state.autosave.needs_write(path, STAMP));
     let offer = RecoveryOffer {
         path: path.to_path_buf(),
         age_secs: 0,
