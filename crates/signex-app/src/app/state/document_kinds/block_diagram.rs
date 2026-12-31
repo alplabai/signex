@@ -43,6 +43,11 @@ impl OpenDocumentKind for BlockDiagramKind {
         false
     }
 
+    /// Not when it is shown: only a person's save of it asks for the folder.
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
     /// The diagram's own file; a restore reads it back into the tab.
     fn history_file<'a>(&self, tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
         match tab {

@@ -51,6 +51,11 @@ impl OpenDocumentKind for ProjectKind {
         false
     }
 
+    /// Never: a project's folder is bound when it loads.
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
     /// None until the Project tab can reload a restored file safely: see
     /// [`Self::restored_as`] (#1084).
     fn history_file<'a>(&self, _tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {

@@ -52,6 +52,11 @@ impl OpenDocumentKind for BoardKind {
         matches!(tab, TabKind::Pcb)
     }
 
+    /// The board's own tab; a page grants nothing by itself.
+    fn grants_loose_folder(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::Pcb)
+    }
+
     /// None for a page: its board's tab offers the board's history.
     fn history_file<'a>(&self, tab: &'a TabKind, path: &'a Path) -> Option<&'a Path> {
         matches!(tab, TabKind::Pcb).then_some(path)
@@ -138,14 +143,15 @@ impl OpenDocumentKind for BoardKind {
         }
     }
 
+    /// A page closes by itself and leaves its board as it is.
     fn close_tab(
         &self,
-        _app: &mut Signex,
-        _idx: usize,
+        app: &mut Signex,
+        idx: usize,
         _park_dirty: bool,
-        _keep_session: bool,
+        keep_session: bool,
     ) -> Option<Task<Message>> {
-        None
+        app.close_document_page_tab(idx, TabKind::is_board_page, keep_session)
     }
 
     /// The board's pages go with its own tab.
