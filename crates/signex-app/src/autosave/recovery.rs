@@ -15,7 +15,6 @@
 //! the sweep for stale copies; the startup sweep removes the temp files that
 //! cannot be reached that way.
 
-use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
@@ -134,6 +133,8 @@ pub struct SweepReport {
 /// store over a test's own folder.
 #[cfg(any(test, feature = "__internal_tests"))]
 mod support {
+    use std::path::Path;
+
     use super::*;
     use crate::app::recovery_copies::RecoveryJob;
     use crate::autosave::RestoredDocument;
@@ -189,6 +190,8 @@ mod support {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     struct Fixture {
