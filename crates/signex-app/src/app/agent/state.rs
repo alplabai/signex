@@ -137,11 +137,16 @@ pub(crate) struct AgentState {
     /// for its reads (#2199): its reply is sent when they land, not now.
     pub(crate) deferred: Option<super::deferred::DeferredRequest>,
     /// The queries that wait for files, for a bind or for their project to
-    /// settle, by ticket (#2326).
+    /// settle, by ticket (#2326), and the exports that wait for the last
+    /// (#4445).
     pub(crate) readings: std::collections::BTreeMap<u64, crate::app::command::queries::ParkedQuery>,
-    /// How long such a query waits for its project folder to be bound, or
+    /// How long one of them waits for its project folder to be bound, or
     /// for the project to be read again after a change (a test shortens it).
     pub(crate) read_wait: std::time::Duration,
+    /// The state the files were in when the command running again now was
+    /// first asked for; `None` while a command runs for the first time. Set
+    /// only for the length of that run (#4445).
+    pub(crate) rerun_asked_at: Option<crate::app::state::reads::ReadRevision>,
     /// The replies of requests waiting for their reads, by ticket.
     pub(super) waiting: std::collections::HashMap<u64, super::deferred::WaitingReply>,
     /// The sketch moves whose solve is still owed, admitted again at every
@@ -247,6 +252,7 @@ impl AgentState {
             deferred: None,
             readings: std::collections::BTreeMap::new(),
             read_wait: crate::app::core::ports::effect::SAVE_OVERDUE_AFTER,
+            rerun_asked_at: None,
             waiting: std::collections::HashMap::new(),
             owed_solves: Vec::new(),
             owed_copper: std::collections::HashMap::new(),
