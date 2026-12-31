@@ -266,7 +266,7 @@ fn a_reserved_name_past_the_name_bound_refuses_the_file() {
 fn a_reserved_name_in_a_record_over_256_bytes_refuses_the_file() {
     let long = "L".repeat(129);
     let bytes = font_with(vec![windows(16, &long), family("Alpha")]);
-    assert_eq!(database_names(&bytes), [long.clone()]);
+    assert_eq!(database_names(&bytes), std::slice::from_ref(&long));
 
     let (read, path) = load(&bytes, "Alpha", &long);
     assert_refused_past_the_bounds(&read, &path);
