@@ -148,9 +148,12 @@ the box with the text cut out (#4383). A filled drawing, a part's or the board's
 measured by its area too, the one the Gerber fills (`pcb_geom::solid_area`,
 #4326): a silkscreen block over a pad is silkscreen on the pad though its
 outline is clear. A mask opening is a pad's copper grown by its resolved
-expansion (#3228), a via not tented on that side grown by its manual
-expansion, a track with a manual mask expansion, or a filled drawing on a
-solder mask layer, over its area (#4326). A pad is measured on each
+expansion (#3228), a via on a side marked open (a via is covered unless
+one is, #4469) as the mask image cuts it (`pcb_geom::via_mask_opening`:
+its size on that face grown by its own expansion, else the board's mask
+rule), a track with a manual mask
+expansion, or a filled drawing on a solder mask layer, over its area
+(#4326). A pad is measured on each
 side at its size on that side's copper (#4308), as the mask image and the 3D
 view draw it, its opening and its copper alike; its opening only on the
 sides the mask image opens it (#4335: the mask layers it lists, or its
@@ -789,7 +792,7 @@ changes the least it can to clear its finding:
 | Annular ring | Grow the via's diameter, or the pad's sides, to its hole plus the rule's ring on each side. The hole stays. |
 | Hole to hole | Move the via of the two the least distance that takes its hole the rule's gap from the other hole; the tracks on it follow. Two pad holes are left: a pad's hole moves with its part. |
 | Silkscreen to pad | Move the board string or drawing the least distance that takes it the rule's gap from the pad. A part's own silkscreen is its footprint's and is left. |
-| Solder mask sliver | Shrink the opening of a via, or of a track with a mask expansion of its own, by what the strip lacks; between two openings of one net, merge them by growing one until they meet. A pad's opening comes from its footprint and is left. |
+| Solder mask sliver | Shrink the opening of a via, or of a track with a mask expansion of its own, by what the strip lacks; between two openings of one net, merge them by growing one until they meet. A via side's opening is taken as the mask image cuts it, the board's mask rule included (#4469), and the fix stores the new size as a manual expansion of that side: a side that followed the rule stops following it, as before #4469. A pad's opening comes from its footprint and is left. |
 
 Every fix is tried on a copy of the board and checked with the same rules
 as Run DRC. It is kept only when its finding is gone and no new finding
