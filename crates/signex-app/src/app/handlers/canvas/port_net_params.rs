@@ -262,9 +262,7 @@ fn net_parameters_snapshot(
         return (None, orphans);
     }
     let here = app
-        .document_state
-        .active_path
-        .as_ref()
+        .sheet_in_view()
         .and_then(|p| p.file_name())
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();

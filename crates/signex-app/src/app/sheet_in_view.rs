@@ -1,0 +1,57 @@
+//! Which sheet is in view: the one place the shell asks (#2326). Which sheet a
+//! window shows is the shell's to know (ADR-0006, H7); it hands the answer to
+//! the core as an argument.
+
+use std::path::Path;
+
+use super::Signex;
+
+impl Signex {
+    /// The sheet of the window that acts: the main window's, or that of an
+    /// undocked one while it handles an event (`run_in_window`; for an
+    /// undocked board window the path is its board's, #494). `None` with no
+    /// schematic in view. An agent's edit target is not in view
+    /// (`DocumentState::edit_path`).
+    pub(crate) fn sheet_in_view(&self) -> Option<&Path> {
+        // Kept in the core until the last read of it has moved here.
+        self.document_state.active_path.as_deref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use iced::Task;
+    use iced::window::Id;
+
+    use crate::app::command::queries::tests::{app_with, path};
+    use crate::app::state::WindowKind;
+    use crate::canvas::CanvasSlot;
+
+    #[test]
+    fn the_sheet_in_view_is_that_of_the_window_that_acts() {
+        let mut app = app_with(&[("b.snxsch", 101), ("a.snxsch", 100)]);
+        let (a, b) = (path("a.snxsch"), path("b.snxsch"));
+        app.ui_state.main_window_id = Some(Id::unique());
+        let window = Id::unique();
+        let shown = WindowKind::UndockedTab {
+            path: b.clone(),
+            title: "b".to_string(),
+        };
+        app.ui_state.windows.insert(window, shown);
+        let canvases = &mut app.interaction_state.canvases;
+        canvases.insert(window, CanvasSlot::default());
+        assert_eq!(app.sheet_in_view(), Some(a.as_path()));
+
+        let mut seen = None;
+        let _task = app.run_in_window(window, false, |app| {
+            seen = app.sheet_in_view().map(std::path::Path::to_path_buf);
+            Task::none()
+        });
+
+        assert_eq!(seen, Some(b.clone()), "the window's while it acts");
+        assert_eq!(app.sheet_in_view(), Some(a.as_path()), "main's after it");
+        app.on_edit_target(&b, |app| {
+            assert_eq!(app.sheet_in_view(), Some(a.as_path()), "no edit target");
+        });
+    }
+}
