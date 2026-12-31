@@ -44,12 +44,19 @@ impl super::DocumentState {
 
     /// Each open project's font list as this update leaves it (#4408): a
     /// list that moved past the last read makes its boards' strings wait
-    /// for the read of the new list, not miss their family.
+    /// for the read of the new list, not miss their family. A stored list
+    /// the last update left as it is is not read again.
     pub(crate) fn note_board_font_lists(&mut self) {
         for project in &self.projects {
+            let raw = project.data.project_fonts_raw();
+            if self.board_faces.is_list_unchanged(project.dir(), raw) {
+                continue;
+            }
             let fonts = project.data.project_fonts().unwrap_or_default();
             let listed = crate::app::core::board_faces::listed_fonts(&fonts);
             self.board_faces.note_listed(project.dir(), listed);
+            self.board_faces
+                .note_listed_raw(project.dir(), raw.cloned());
         }
     }
 

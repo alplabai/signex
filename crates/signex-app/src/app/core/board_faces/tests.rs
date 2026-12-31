@@ -243,6 +243,35 @@ fn a_family_just_added_waits_for_the_read_of_the_new_list() {
     assert!(matches!(faces.capture(Some(dir)), DiskBoardFaces::Read(_)));
 }
 
+/// #4408 review: a list emptied while its boards draw from no file starts
+/// no read, so it does not wait; emptied while they still draw from one,
+/// it waits for the read that forgets the faces.
+#[test]
+fn an_emptied_list_waits_only_while_its_boards_draw_from_a_file() {
+    use super::ListedFonts;
+    let dir = Path::new("/p");
+    let gone: ListedFonts = [("house".to_string(), "assets/fonts/x.ttf".to_string())].into();
+    let mut faces = BoardFaces::default();
+    faces.keep_read(dir, &[], Listing::new());
+    faces.note_read_for(dir, gone.clone());
+    faces.note_listed(dir, gone.clone());
+    faces.note_listed(dir, ListedFonts::new());
+    assert!(matches!(
+        faces.lookup(Some(dir), &wanted("house", false)),
+        FaceLookup::Missing
+    ));
+
+    let mut drawing = faces_with_roboto(dir);
+    let roboto: ListedFonts = [("roboto".to_string(), roboto_file())].into();
+    drawing.note_read_for(dir, roboto.clone());
+    drawing.note_listed(dir, roboto);
+    drawing.note_listed(dir, ListedFonts::new());
+    assert!(matches!(
+        drawing.lookup(Some(dir), &wanted("roboto", false)),
+        FaceLookup::Unknown
+    ));
+}
+
 /// #4408: a project whose list never moved past a read, or that has had
 /// no read with the list recorded, does not wait.
 #[test]

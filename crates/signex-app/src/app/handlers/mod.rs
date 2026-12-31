@@ -18,6 +18,8 @@ pub(crate) mod board_3d;
 #[cfg(test)]
 pub(crate) mod board_3d_model_tests;
 mod board_3d_screenshot;
+#[cfg(test)]
+mod board_font_wait_tests;
 mod board_glyphs;
 pub(crate) mod board_net_classes;
 mod board_sketch;

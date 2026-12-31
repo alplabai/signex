@@ -121,6 +121,9 @@ pub(crate) struct BoardFaces {
     /// it differs from [`Self::read_for`], a read of the new list is on its
     /// way: its boards' families are not known yet, not missing.
     listed_now: BTreeMap<PathBuf, ListedFonts>,
+    /// Per project folder, the stored font list [`Self::listed_now`] was
+    /// taken from, so an update that left it alone reads nothing again.
+    listed_raw: BTreeMap<PathBuf, Option<serde_json::Value>>,
 }
 
 impl BoardFaces {
@@ -178,6 +181,7 @@ impl BoardFaces {
         self.verified.remove(project_dir);
         self.read_for.remove(project_dir);
         self.listed_now.remove(project_dir);
+        self.listed_raw.remove(project_dir);
         self.said_missing
             .retain(|(board, _)| !board.starts_with(project_dir));
         self.generation += 1;
@@ -196,6 +200,9 @@ impl BoardFaces {
             if let Some(listed) = lists.remove(from) {
                 lists.insert(to.to_path_buf(), listed);
             }
+        }
+        if let Some(raw) = self.listed_raw.remove(from) {
+            self.listed_raw.insert(to.to_path_buf(), raw);
         }
         self.said_missing = std::mem::take(&mut self.said_missing)
             .into_iter()
@@ -226,10 +233,33 @@ impl BoardFaces {
     /// every board due again, so a string in a family just added reads as
     /// not read yet until the read of the new list lands.
     pub(crate) fn note_listed(&mut self, project_dir: &Path, listed: ListedFonts) {
-        if self.listed_now.get(project_dir) != Some(&listed) {
-            self.listed_now.insert(project_dir.to_path_buf(), listed);
-            self.generation += 1;
+        if self.listed_now.get(project_dir) == Some(&listed) {
+            return;
         }
+        // An empty list whose boards draw from no file may start no read at
+        // all: it is read already, or its strings would wait for good.
+        if listed.is_empty() && !self.draws_from_files(project_dir) {
+            self.read_for
+                .insert(project_dir.to_path_buf(), listed.clone());
+        }
+        self.listed_now.insert(project_dir.to_path_buf(), listed);
+        self.generation += 1;
+    }
+
+    /// Whether the stored font list of the project at `project_dir` is
+    /// `raw`, as the last [`Self::note_listed_raw`] kept it.
+    pub(crate) fn is_list_unchanged(
+        &self,
+        project_dir: &Path,
+        raw: Option<&serde_json::Value>,
+    ) -> bool {
+        (self.listed_raw.get(project_dir)).is_some_and(|kept| kept.as_ref() == raw)
+    }
+
+    /// The stored font list [`Self::note_listed`] was just given for the
+    /// project at `project_dir`.
+    pub(crate) fn note_listed_raw(&mut self, project_dir: &Path, raw: Option<serde_json::Value>) {
+        self.listed_raw.insert(project_dir.to_path_buf(), raw);
     }
 
     /// Whether the project at `project_dir` lists other fonts than its last

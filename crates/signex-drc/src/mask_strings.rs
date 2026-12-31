@@ -15,6 +15,9 @@ pub struct MaskString {
     pub text: Uuid,
     /// The layer as the board names it.
     pub layer: String,
+    /// Whether its TrueType glyphs were not worked out either: it is then
+    /// counted once, among the pending strings.
+    pub pending: bool,
 }
 
 /// The strings of `board` that print something on a solder mask layer, in
@@ -26,6 +29,7 @@ pub(crate) fn unchecked(board: &PcbBoard) -> Vec<MaskString> {
         .map(|text| MaskString {
             text: text.uuid,
             layer: text.layer.clone(),
+            pending: text.glyphs_pending(),
         })
         .collect()
 }

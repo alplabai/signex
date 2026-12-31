@@ -110,25 +110,43 @@ fn say_nearest_faces(app: &mut Signex, path: &Path) {
         return;
     };
     let project_dir = docs.board_project(path, None).and_then(board_font_dir);
-    // Per family (as listed) and style, the family in the string's spelling.
-    let mut lacking: BTreeMap<(String, &'static str), String> = BTreeMap::new();
-    let drawn = (engine.board().texts.iter()).filter(|text| text.glyphs().is_some());
-    for source in drawn.filter_map(GlyphSource::of) {
-        let wanted = FaceWanted::of(&source);
-        let FaceLookup::Ready(face) = docs.board_faces.lookup(project_dir.as_deref(), &wanted)
-        else {
+    // Per family (as listed) and style a string asks for: the family in the
+    // string's spelling, and whether a drawn string lacks the style.
+    let mut asked: BTreeMap<(String, &'static str), (String, bool)> = BTreeMap::new();
+    for text in &engine.board().texts {
+        let Some(source) = GlyphSource::of(text) else {
             continue;
         };
+        let wanted = FaceWanted::of(&source);
+        let face = match docs.board_faces.lookup(project_dir.as_deref(), &wanted) {
+            FaceLookup::Ready(face) if text.glyphs().is_some() => Some(face),
+            _ => None,
+        };
         let styles = [
-            ("bold", wanted.bold && !face.is_bold()),
-            ("italic", wanted.italic && !face.is_italic()),
+            (
+                "bold",
+                wanted.bold,
+                face.is_some_and(|face| !face.is_bold()),
+            ),
+            (
+                "italic",
+                wanted.italic,
+                face.is_some_and(|face| !face.is_italic()),
+            ),
         ];
-        for (style, _) in styles.into_iter().filter(|(_, lacks)| *lacks) {
-            (lacking.entry((wanted.family.clone(), style))).or_insert(source.family.clone());
+        for (style, _, lacks) in styles.into_iter().filter(|(_, wants, _)| *wants) {
+            let entry = (asked.entry((wanted.family.clone(), style)))
+                .or_insert_with(|| (source.family.clone(), false));
+            entry.1 |= lacks;
         }
     }
-    for ((family, style), spelled) in lacking {
+    for ((family, style), (spelled, lacks)) in asked {
         let key = format!("style:{family}:{style}");
+        // Said again once the face comes back without the style.
+        if !lacks {
+            app.document_state.forget_board_font_note(path, &key);
+            continue;
+        }
         if !app.document_state.first_board_font_note(path, &key) {
             continue;
         }

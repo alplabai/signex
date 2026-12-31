@@ -17,7 +17,7 @@ use crate::app::project_tab::spare_font;
 use crate::app::{Message, Signex};
 
 /// The family `spare_font('6')` names; no other test takes the tag.
-const FAMILY: &str = "Robot6";
+pub(super) const FAMILY: &str = "Robot6";
 
 fn board() -> PcbBoard {
     let mut board: PcbBoard =
@@ -40,7 +40,7 @@ fn board() -> PcbBoard {
 
 /// A bound project on disk with its board open, a string in [`FAMILY`] on
 /// it, and the font's file in the project's font folder, not listed.
-fn app() -> (Signex, PathBuf, tempfile::TempDir) {
+pub(super) fn app() -> (Signex, PathBuf, tempfile::TempDir) {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("a folder");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
@@ -56,7 +56,7 @@ fn app() -> (Signex, PathBuf, tempfile::TempDir) {
 
 /// The font file's path as the font list names it, written to the
 /// project's font folder.
-fn font_file(dir: &Path) -> String {
+pub(super) fn font_file(dir: &Path) -> String {
     let bytes = spare_font('6');
     let name = format!(
         "assets/fonts/{}.ttf",
@@ -69,32 +69,32 @@ fn font_file(dir: &Path) -> String {
 }
 
 /// The project's data with the font list `fonts`.
-fn copy_with(app: &Signex, fonts: Option<serde_json::Value>) -> ProjectData {
+pub(super) fn copy_with(app: &Signex, fonts: Option<serde_json::Value>) -> ProjectData {
     let mut copy = app.document_state.projects[0].data.clone();
     copy.restore_project_fonts_raw(fonts);
     copy
 }
 
 /// One update and every task it leaves, run to the end.
-fn settle(app: &mut Signex) {
+pub(super) fn settle(app: &mut Signex) {
     let task = app.update(Message::noop());
     crate::task_driver::TaskDriver::new()
         .settle(app, task)
         .expect("the task settles");
 }
 
-fn restore(app: &mut Signex, copy: ProjectData) {
+pub(super) fn restore(app: &mut Signex, copy: ProjectData) {
     let path = app.document_state.projects[0].path.clone();
     assert!(app.restore_project_copy(&path, copy));
     settle(app);
 }
 
-fn miss(app: &Signex, board: &Path) -> Option<GlyphMiss> {
+pub(super) fn miss(app: &Signex, board: &Path) -> Option<GlyphMiss> {
     let board = app.document_state.pcb_board(board).expect("the board");
     board.texts[0].glyph_miss().cloned()
 }
 
-fn drawn(app: &Signex, board: &Path) -> bool {
+pub(super) fn drawn(app: &Signex, board: &Path) -> bool {
     let board = app.document_state.pcb_board(board).expect("the board");
     board.texts[0].glyphs().is_some()
 }

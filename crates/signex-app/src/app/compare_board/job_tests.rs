@@ -784,6 +784,55 @@ fn an_apply_at_the_checked_revision_runs_when_only_glyphs_moved() {
     assert!(stale.contains("check it again"), "{stale}");
 }
 
+/// #4408 review: a Compare report is not stale when only glyphs were
+/// worked out after its read, and is stale after a real board edit.
+#[test]
+fn a_report_goes_stale_on_a_board_edit_not_on_glyphs() {
+    use signex_engine::pcb::{BoardCommand, BoardItem};
+    use signex_types::pcb::BoardText;
+    use signex_types::pcb_text_face::{DrawnGlyphs, GlyphMiss, GlyphSource};
+
+    let text_id = Uuid::from_u128(0x4408);
+    let mut on_board = board();
+    let mut text = BoardText {
+        uuid: text_id,
+        text: "AB".into(),
+        position: BoardPoint::new(0.0, 0.0),
+        layer: "TopSilkscreen".into(),
+        font_size: 1.0,
+        rotation: 0.0,
+        locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
+    };
+    text.face.font = Some("No Such Family".into());
+    let source = GlyphSource::of(&text).expect("a TrueType string");
+    on_board.texts.push(text);
+    let mut rig = rig_on(on_board, true);
+    let project = rig.app.document_state.projects[0].id;
+    let request = (rig.app)
+        .compare_request(project, &rig.board)
+        .expect("a request");
+    let read = super::read::compute(request).expect("the reads");
+    let report = rig.app.compare_report_of(project, &read);
+    let stale = |rig: &Rig| rig.app.compare_read_stale(&rig.board, &report, &read);
+    assert!(!stale(&rig), "control");
+
+    let glyphs = DrawnGlyphs::missed(source, GlyphMiss::TooComplex);
+    let docs = &mut rig.app.document_state;
+    assert!(docs.set_board_glyphs(&rig.board, vec![(text_id, Some(glyphs.into()))]));
+    assert!(!stale(&rig), "glyphs only");
+
+    let mut r1 = board_footprint(&rig, FP_R1).expect("R1 on the board");
+    r1.value = "33k".into();
+    let edit = BoardCommand::ReplaceItems {
+        items: vec![BoardItem::Footprint(r1)],
+    };
+    let docs = &mut rig.app.document_state;
+    (docs.execute_board(&rig.board, vec![edit], None)).expect("the edit");
+    assert!(stale(&rig), "an edit");
+}
+
 /// #3491: Update PCB says why a library did not open, after its long path.
 #[test]
 fn update_pcb_says_why_a_library_did_not_open_after_a_long_path() {

@@ -288,7 +288,7 @@ impl DrcReport {
     /// items on an unknown layer name (#4341), length-group members whose
     /// length was not measured (#4381 review), TrueType strings whose
     /// glyphs were not worked out (#4383) and strings on a solder mask
-    /// layer (#4408).
+    /// layer (#4408), a string that is both counted once.
     pub fn items_not_checked(&self) -> usize {
         self.skipped.len()
             + self.skipped_drawings.len()
@@ -298,7 +298,9 @@ impl DrcReport {
             + self.unknown_layers.len()
             + self.unmeasured_lengths.len()
             + self.pending_strings
-            + self.mask_strings.len()
+            + (self.mask_strings.iter())
+                .filter(|string| !string.pending)
+                .count()
     }
 
     /// The resolved severity of `violation`'s rule; `None` when switched off.
