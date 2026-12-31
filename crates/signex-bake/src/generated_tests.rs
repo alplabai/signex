@@ -270,3 +270,96 @@ fn switching_a_feature_off_clears_its_strokes() {
     bake_generated(&mut fp);
     assert!(fp.generated.is_default());
 }
+
+/// The silkscreen outline and its marker on, at a 0.1 mm line and a 0.2 mm
+/// clearance.
+fn with_marker(mut fp: Footprint) -> Footprint {
+    fp.generated.silk_outline = true;
+    fp.generated.silk_line_width_mm = 0.1;
+    fp.generated.pad_clearance_mm = 0.2;
+    fp
+}
+
+/// A 2 x 2 grid array, `A1`, `A2`, `B1`, `B2`, under a 4 x 4 mm body.
+fn grid_part() -> Footprint {
+    let mut fp = Footprint::empty("GRID");
+    let square = |number: &str, position| Pad {
+        size: [0.6, 0.6],
+        ..pad(number, position)
+    };
+    fp.pads = vec![
+        square("A1", [-1.0, -1.0]),
+        square("A2", [1.0, -1.0]),
+        square("B1", [-1.0, 1.0]),
+        square("B2", [1.0, 1.0]),
+    ];
+    fp.body_3d.outline = Some(Polygon::new(vec![
+        [-2.0, -2.0],
+        [2.0, -2.0],
+        [2.0, 2.0],
+        [-2.0, 2.0],
+    ]));
+    with_marker(fp)
+}
+
+/// The number of the pad nearest `point`.
+fn nearest_pad(fp: &Footprint, point: [f64; 2]) -> &str {
+    let distance = |pad: &Pad| (pad.position[0] - point[0]).hypot(pad.position[1] - point[1]);
+    let nearest = (fp.pads.iter()).min_by(|a, b| distance(a).total_cmp(&distance(b)));
+    nearest.map_or("", |pad| pad.number.as_str())
+}
+
+/// #4219: a footprint that names its Pin 1 pad gets its dot beside that
+/// pad, and keeps it after a second bake and after a save and reopen.
+#[test]
+fn a_named_pin_one_pad_gets_the_dot_and_keeps_it() {
+    let mut fp = grid_part();
+    fp.generated.set_pin_one_number("A1");
+    bake_generated(&mut fp);
+    let dot = dots(&fp.generated.silk);
+    assert_eq!(dot.len(), 1, "{dot:?}");
+    assert_eq!(nearest_pad(&fp, dot[0]), "A1", "{dot:?}");
+    assert!(!pin_one_dot_is_missing(&fp));
+
+    let baked = fp.generated.silk.clone();
+    bake_generated(&mut fp);
+    assert_eq!(fp.generated.silk, baked, "a second bake");
+
+    let file = signex_library::FootprintFile::from_footprint(fp);
+    let text = file.to_toml_string().expect("save");
+    let reopened = signex_library::FootprintFile::from_toml_str(&text).expect("reopen");
+    let mut fp = reopened.footprints[0].clone();
+    assert_eq!(fp.generated.pin_one_number(), "A1");
+    bake_generated(&mut fp);
+    assert_eq!(fp.generated.silk, baked, "after save and reopen");
+}
+
+/// #4219: unset, the dot sits beside pad 1 as before (its outer side, one
+/// clearance and one line width out), and nothing new is written.
+#[test]
+fn without_the_setting_pad_1_bakes_as_before() {
+    let mut fp = with_marker(part());
+    bake_generated(&mut fp);
+    let dot = dots(&fp.generated.silk);
+    assert_eq!(dot.len(), 1, "{dot:?}");
+    assert!((dot[0][0] + 2.8).abs() < 1e-9, "{dot:?}");
+    assert!(dot[0][1].abs() < 1e-9, "{dot:?}");
+    assert_eq!(fp.generated.pin_one_pad, None);
+
+    let text = signex_library::FootprintFile::from_footprint(fp)
+        .to_toml_string()
+        .expect("save");
+    assert!(!text.contains("pin_one_pad"), "{text}");
+    assert!(!text.contains("snxfpt/1.13"), "{text}");
+}
+
+/// #4219: a setting that names no pad of the footprint draws no dot and is
+/// reported as missing; the dot does not fall back to pad 1.
+#[test]
+fn a_named_pad_that_is_missing_gives_no_dot() {
+    let mut fp = with_marker(part());
+    fp.generated.set_pin_one_number("A9");
+    bake_generated(&mut fp);
+    assert!(dots(&fp.generated.silk).is_empty(), "no fall back to pad 1");
+    assert!(pin_one_dot_is_missing(&fp), "the panel says so");
+}

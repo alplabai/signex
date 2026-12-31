@@ -116,7 +116,15 @@ fn pin_one_row<'a>(cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
     let dot = text(t!(i18n, ids::EDITORS_FP_PROPS_PIN_ONE_DOT))
         .size(TS.caption)
         .color(muted);
-    let field = row![check.boxed(), dot.boxed()]
+    // The pad the dot sits beside (#4219), by number.
+    let named = fp.generated.pin_one_number().to_owned();
+    let selected = fp.pin_one_pads.contains(&named).then_some(named);
+    let pad = crate::kit::dropdown::dropdown(
+        &fp.pin_one_pads,
+        selected,
+        Some(|number: String| msg(Edit::PinOnePadPicked(number))),
+    );
+    let field = row![check.boxed(), dot.boxed(), pad]
         .spacing(SP.s)
         .align_y(iced::Alignment::Center);
     control_row(
@@ -128,7 +136,8 @@ fn pin_one_row<'a>(cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
 
 /// Says why the marker that is on draws no dot.
 fn pin_one_missing_note<'a>(cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
-    let note = text(t!(cx.i18n, ids::EDITORS_FP_PROPS_PIN_ONE_NO_DOT))
+    let pad = cx.fp.generated.pin_one_number().to_owned();
+    let note = text(t!(cx.i18n, ids::EDITORS_FP_PROPS_PIN_ONE_NO_DOT, "pad" => pad))
         .size(TS.caption)
         .color(cx.palette.muted);
     container(note)

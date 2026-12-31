@@ -86,8 +86,9 @@ format declares only its own table row below.
   constraint (#2687), `snxfpt/1.9` when it holds 1.9 content (a Close up
   pattern, #3257; a named sketch pad, #3255), `snxfpt/1.10` when the Grid
   Manager's list differs from the defaults (#3284), `snxfpt/1.11` for
-  such a pocket, whatever else it holds, and `snxfpt/1.12` when a pattern
-  numbers counter-clockwise from pin 1. A sheet saved
+  such a pocket, whatever else it holds, `snxfpt/1.12` when a pattern
+  numbers counter-clockwise from pin 1, and `snxfpt/1.13` when a Pin 1
+  marker names its pad (#4219). A sheet saved
   as part of its project writes `snxsch/1.6` with its library symbol bodies
   left in the project's table (#2212). A project stays `snxprj/1`, byte for
   byte, writes `snxprj/1.1` when it has variant settings, `snxprj/1.2`
@@ -215,6 +216,7 @@ format declares only its own table row below.
 | `.snxfpt`, footprint grids | `snxfpt/1.10` while the file's stored grid list differs from the defaults, whatever else the file holds (#3284, DECISIONS 2026-11-29, Caner): the footprint editor's Grid Manager list, written as top-level `[[grids]]`, one table per grid in priority order (first highest; the last is the footprint's base grid) with `name`, `step_mm`, `fine_display` and `coarse_display` (`lines`, `dots` or `hidden`), `coarse_multiplier`, `color` (`#rrggbbaa`) and `origin` (`[x, y]` mm). The defaults are the one base grid (`Global Snap Grid`, 1 mm, lines and lines, multiplier 5, first mark colour, origin 0,0); a list equal to them is written as nothing (`FootprintFile::has_custom_grids`), so an older file re-saves byte for byte. One rule (`FootprintFile::needs_1_10`), checked before `needs_1_9`; later 1.10 fields join that predicate, not a new token. The minor compares as a number: 1.10 is above 1.9; 1.11 is pocket depth (row below), and a file newer than 1.11 is refused. A 1.9 build would ignore the list and drop it on save, so it refuses the file by name | adds `snxfpt/1.10` | refused | refused |
 | `.snxfpt`, pocket depth | `snxfpt/1.11` while a cutout is a pocket with a depth or a bottom side: the baked `[[footprints.cutouts]]` entry's `depth_mm` / `side` or the sketch attribute's `depth_expr` / `side` (#2595; DECISIONS 2026-11-27 and 2026-11-29), whatever else the file holds (1.10, 1.9, 1.8, 1.7 and 1.5 content and models included: pockets are checked first); else the tokens above, byte for byte, and removing the last depth writes the lower token again. Builds from before pockets (trunk builds; 1.7 to 1.10 are in no release yet) read at most 1.10, so they refuse the file by name rather than drop the depth on save and cut the pocket through. A through cutout's leftover side is cleared on save and its leftover depth is no pocket, so neither writes 1.11 (#3320; DECISIONS 2026-11-30). `snxfpt/1.6`, its first number, is retired: never written, refused by name. `snxfpt/1.9` and `1.10` are L5+L6's (#3296, rows above); 1.11 stays above them | adds `snxfpt/1.11` | refused | refused |
 | `.snxfpt`, counter-clockwise numbering sweep | `snxfpt/1.12` while a footprint sketch pattern's numbering sweep is Counter-clockwise from pin 1 (`sweep = "CounterClockwise"` on the array's `LinearIncrement` numbering; `SketchData::has_counter_clockwise_sweep`, mockup row 221; DECISIONS 2026-12-02), whatever else the file holds, pockets included; checked first (`FootprintFile::needs_1_12`); else the tokens above, byte for byte, and changing the last such pattern to another sweep writes the lower token again. The other sweeps keep `snxfpt/1.3`. A 1.11 build cannot read the value, so it refuses the file by name. Set by one constant (`SNXFPT_FORMAT_V1_12`). `.snxlib` stores no pattern sweep and takes no token | adds `snxfpt/1.12` | refused | refused |
+| `.snxfpt`, Pin 1 pad | `snxfpt/1.13` while a footprint's Pin 1 marker names the pad it sits beside (`generated.pin_one_pad`, #4219), whatever else the file holds, the sweep included; checked first (`FootprintFile::needs_1_13`); else the tokens above, byte for byte. Pad `1` is the default and is stored as unset, so choosing pad 1 again writes the lower token. A 1.12 build would ignore the key, draw the dot beside pad 1 and drop the key on save, so it refuses the file by name. Set by one constant (`SNXFPT_FORMAT_V1_13`). A board stores the footprint's sketch, not its generated features, so `.snxpcb` takes no token | adds `snxfpt/1.13` | refused | refused |
 | `.snxblk`, block diagram | `snxblk/1` (mockup row 171, #2796; `docs/architecture/snxblk-format.md`) | `snxblk/1` | opens read-only | refused |
 | `.snxsym` | `snxsym/v1`, `v2` or `v3` by content; `v4` while any graphic is a Bezier, Pie Chart, Elliptical Arc or Round Rectangle (#2838); `v5` while any graphic is marked No fill (`unfilled = true`, #2511; DECISIONS 2026-11-27); `v6` while any graphic is a picture (`kind = "image"`, #4367; maintainer decision 2026-12-27, "Library file + copy, v6"; `docs/LIBRARY_FORMAT.md` 3.4), whatever else it holds; else the tokens before, byte for byte. A v5 build refuses a v6 file by name rather than open it and drop the picture. A v4 build refuses a v5 file by name; it would otherwise give the shape the default body fill and drop the key on save | `snxsym/v1` to `v6` | refused | refused |
 | `.snxsim` | `snxsim/v1` | `snxsim/v1` | refused | refused |
@@ -330,6 +332,12 @@ a pattern uses it, `snxfpt/1.12` for a footprint (next above pockets'
 other file keeps its token and bytes. `.snxlib` stores no sweep and keeps
 `snxlib/2.1`. An older `.snxfpt` build refuses a 1.12 file by name (the
 `.snxfpt` policy); an older `.snxpcb` build opens a 1.18 board read-only.
+
+**`snxfpt/1.13` (#4219, 2026-12-31).** A footprint's Pin 1 marker can name
+its pad. The key is written only while it names a pad other than `1`, so
+the token rises only then, to the next one above the sweep's `1.12`; every
+other footprint keeps its token and bytes. Tests that needed a "newer than
+this build" example moved from `snxfpt/1.13` to `snxfpt/1.14`.
 
 **`snxsch/1.9`, `snxprj/1.5` and older builds (#3229).** Maintainer decision
 2026-12-02: the combined pin marks are a symbol format change with a bump

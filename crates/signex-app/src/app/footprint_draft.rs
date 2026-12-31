@@ -366,9 +366,12 @@ impl FootprintContent {
     /// Write the pad list back onto the primitive. Called after every
     /// mutation so the saved row sees the current pad layout. Other
     /// Footprint fields (graphics, body_3d, etc.) are left untouched —
-    /// they're edited by their own panes.
+    /// they're edited by their own panes. A rename of the pad the Pin 1
+    /// marker names moves the marker with it (#4219).
     pub fn sync_pads_to_primitive(content: &Self, fp: &mut Footprint) {
-        fp.pads = content.pads.iter().map(EditorPad::to_pad).collect();
+        let pads: Vec<_> = content.pads.iter().map(EditorPad::to_pad).collect();
+        fp.generated.follow_renamed_pad(&fp.pads, &pads);
+        fp.pads = pads;
         if let Some(c) = content.courtyard_mm {
             fp.courtyard = signex_library::Polygon::new(vec![
                 [c.min_x, c.min_y],

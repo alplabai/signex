@@ -432,10 +432,11 @@ editors-fp-props-silk-clipped = clipped at pads
 editors-fp-props-line-width = Line width
 # How far the silkscreen outline stays from the pads.
 editors-fp-props-pad-clearance = Pad clearance
-# Checkbox text of the Pin 1 marker row.
-editors-fp-props-pin-one-dot = Dot beside pad 1
+# Checkbox text of the Pin 1 marker row; the pad chooser follows it.
+editors-fp-props-pin-one-dot = Dot beside pad
 # Note under the Pin 1 marker row when it is on and no dot could be placed.
-editors-fp-props-pin-one-no-dot = No dot placed: needs a pad 1 with a clear side
+# $pad is the number of the pad the marker names, such as 1 or A1.
+editors-fp-props-pin-one-no-dot = No dot placed: needs a pad { $pad } with a clear side
 # Size of the part's body. $width and $height are millimetre numbers.
 editors-fp-props-assembly-body = body { $width } × { $height }
 # Note when a generated outline has no body to follow.
