@@ -12,7 +12,12 @@ fn inner1() -> CopperLayer {
     CopperLayer::Inner(InnerCopper::new(1).expect("inner 1"))
 }
 
+/// A via open on both sides: one with no mask settings is covered (#4469),
+/// and these fixtures tent a side by hand.
 fn via(n: u128, kind: ViaType, layers: &[&str], size: (f64, f64)) -> Via {
+    let mut attributes = signex_types::pcb::ViaAttributes::default();
+    attributes.top.tented = false;
+    attributes.bottom.tented = false;
     Via {
         uuid: Uuid::from_u128(n),
         position: Point::new(n as f64, 0.0),
@@ -24,7 +29,7 @@ fn via(n: u128, kind: ViaType, layers: &[&str], size: (f64, f64)) -> Via {
         locked: false,
         layer_sizes: None,
         removed_rings: Vec::new(),
-        attributes: Default::default(),
+        attributes,
         unknown_columns: Default::default(),
     }
 }

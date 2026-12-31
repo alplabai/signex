@@ -601,10 +601,26 @@ fn vias(
         let flashes = copper_layers(stack, flashed)
             .map(|copper| Ok((copper, via_flash(via, copper, frame)?)))
             .collect::<Result<Vec<_>, GeomError>>();
-        let Ok(flashes) = flashes else {
+        // A side marked open flashes its mask opening (#4469); one that
+        // cannot be built skips the via whole, as for a pad.
+        let openings = super::via_mask::via_mask_openings(board, via);
+        let at = frame.of_mm(via.position, "via.position");
+        let (Ok(flashes), Ok(openings), Ok(at)) = (flashes, openings, at) else {
             tally.skipped += 1;
             continue;
         };
+        for (face, diameter) in openings {
+            push(
+                images,
+                FabLayer::Mask(face),
+                Mark::Flash {
+                    shape: ApertureShape::Circle { diameter },
+                    function: Function::ViaOpening,
+                    at,
+                    attributes: Attributes::default(),
+                },
+            );
+        }
         let net = names.get(via.net);
         for (copper, (at, diameter)) in flashes {
             push(

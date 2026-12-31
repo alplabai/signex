@@ -2,7 +2,8 @@ use std::collections::{BTreeSet, HashMap};
 
 use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::{
-    ComponentAttributes, Footprint, Pad, PadShape, PadType, PcbBoard, Point, Segment, Via, ViaType,
+    ComponentAttributes, Footprint, Pad, PadShape, PadType, PcbBoard, Point, Segment, Via,
+    ViaAttributes, ViaType,
 };
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 use uuid::Uuid;
@@ -103,8 +104,18 @@ fn footprint(uuid: Uuid, at: (f64, f64), layer: &str, height_mm: f64) -> Footpri
     }
 }
 
+/// A via's mask settings with both sides marked open: a via with none is
+/// covered on both sides (#4469).
+fn open_via_attributes() -> ViaAttributes {
+    let mut open = ViaAttributes::default();
+    open.top.tented = false;
+    open.bottom.tented = false;
+    open
+}
+
 /// A 50 x 30 mm board, 1.6 mm thick; U1 on top at (10, 10), 2 mm tall;
-/// U2 on the bottom at (30, 15), 1 mm tall; a through via at (40, 20).
+/// U2 on the bottom at (30, 15), 1 mm tall; a through via at (40, 20), open
+/// on both sides.
 fn board() -> PcbBoard {
     let outline = [(0.0, 0.0), (50.0, 0.0), (50.0, 30.0), (0.0, 30.0)];
     PcbBoard {
@@ -122,7 +133,7 @@ fn board() -> PcbBoard {
         ],
         segments: Vec::new(),
         vias: vec![Via {
-            attributes: Default::default(),
+            attributes: open_via_attributes(),
             uuid: Uuid::from_u128(4),
             position: Point::new(40.0, 20.0),
             diameter: 0.6,
@@ -384,7 +395,7 @@ fn via_at(id: u128, x: f64, y: f64) -> Via {
         net: 1,
         via_type: ViaType::Through,
         unknown_columns: Default::default(),
-        attributes: Default::default(),
+        attributes: open_via_attributes(),
         layer_sizes: None,
         removed_rings: Vec::new(),
         locked: false,

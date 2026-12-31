@@ -96,6 +96,21 @@ fn an_untented_via_shows_its_annulus_on_both_sides() {
     assert_eq!(seen(&scene, VIA_RING, Face::Bottom), colors().finish);
 }
 
+/// #4469: a via with no mask settings is covered on both sides, as the
+/// fabrication output makes it: no finish on its ring, the mask over its
+/// drill.
+#[test]
+fn a_via_with_no_mask_settings_is_covered_on_both_sides() {
+    let mut board = board();
+    board.vias[0].attributes = Default::default();
+    let scene = layers_of(&board);
+    let raised = mask_over_copper(colors().mask);
+    for side in [Face::Top, Face::Bottom] {
+        assert_eq!(seen(&scene, VIA_RING, side), raised, "{side:?}");
+        assert_eq!(seen(&scene, VIA_CENTRE, side), raised, "{side:?}");
+    }
+}
+
 #[test]
 fn a_tented_via_has_no_exposed_copper_on_its_tented_side() {
     let mut board = board();

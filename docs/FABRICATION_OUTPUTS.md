@@ -175,8 +175,19 @@ a pad's flash on a mask or paste image is `Other,PadOpening`.
   expansion (#3228); a custom pad's opening is its outline offset by it,
   each piece flashed when it shrinks apart, none when it vanishes (#4311,
   `pcb_geom::pad_openings_on`; rules in `docs/PCB_TOOLS.md`, "Pad mask
-  and paste expansion"). Vias are tented. A panel fiducial lists the
-  top mask, so it opens the mask and takes no paste.
+  and paste expansion"). A panel fiducial lists the top mask, so it opens
+  the mask and takes no paste.
+- Via mask openings (#4469): a via is covered on both sides unless a side
+  is marked open, so a via with no mask settings opens nothing and its
+  mask images are what they always were. A side marked open, on an outer
+  copper layer the via reaches (a blind or buried via does not reach both),
+  flashes a round opening (`Other,ViaOpening`) of the via's diameter on that
+  layer, or of its drill with From Hole Edge or where its ring was removed
+  (#3499), grown on every edge by the side's expansion: its own, else the
+  board's mask rule, as a pad's (`PcbBoard::via_mask_value`). An expansion
+  that shrinks it to nothing opens nothing. The test netlist marks the via
+  uncovered on exactly the faces the mask images open
+  (`fab::via_mask::via_mask_openings`).
 - Tracks are drawn with a round aperture of their width; vias flashed on
   every copper layer they span, at their diameter there (#2401).
 - Board and footprint graphics on a fabrication layer are drawn: lines,
@@ -308,7 +319,9 @@ IPC-4761 type (#2576, `ViaProtection::class`; I-a to VII, not II, which the
 board cannot make) carries it in each output that has a place for it. Open
 vias, vias that are only tented (I-a, I-b from tenting alone) and Custom
 settings carry nothing, and a board with only those writes what it wrote
-before, byte for byte (Caner, 2026-11-29).
+before, byte for byte (Caner, 2026-11-29). A via with no tenting cells is
+covered on both sides (#4469), so a filled or plugged one is of the covered
+type (VI-b, IV-b).
 
 - **Drill file.** Vias of one drill but different types take different
   tools. A protected tool is preceded by `; #@! TA.AperFunction,ViaDrill,<type>`

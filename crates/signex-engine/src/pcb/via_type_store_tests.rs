@@ -10,7 +10,12 @@ use crate::pcb::primitive_edit::{ViaEdit, via_edit_command};
 use crate::pcb::tests::board;
 use crate::pcb::via_types::{apply_type_commands, type_of, via_types};
 
+/// A through via open on both sides (IPC-4761 open): one with no mask
+/// settings is covered (#4469).
 fn through(n: u128, size: (f64, f64)) -> Via {
+    let mut attributes = signex_types::pcb::ViaAttributes::default();
+    attributes.top.tented = false;
+    attributes.bottom.tented = false;
     Via {
         uuid: Uuid::from_u128(n),
         position: Point::new(n as f64, 0.0),
@@ -22,7 +27,7 @@ fn through(n: u128, size: (f64, f64)) -> Via {
         locked: false,
         layer_sizes: None,
         removed_rings: Vec::new(),
-        attributes: Default::default(),
+        attributes,
         unknown_columns: Default::default(),
     }
 }

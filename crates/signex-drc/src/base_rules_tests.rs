@@ -28,6 +28,9 @@ fn report(b: &PcbBoard, user: Vec<UserRule>) -> DrcReport {
 #[test]
 fn a_manual_via_mask_expansion_outside_the_range_is_a_finding_once() {
     let mut v = via(1, (5.0, 5.0), 1);
+    // Both sides marked open: a via is covered unless they are (#4469).
+    v.attributes.top.tented = false;
+    v.attributes.bottom.tented = false;
     v.attributes.top.expansion = MaskExpansion::Manual { mm: 0.2 };
     v.attributes.bottom.expansion = MaskExpansion::Manual { mm: 0.2 };
     let b = board(vec![], vec![], vec![v.clone()]);
