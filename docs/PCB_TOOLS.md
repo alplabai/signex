@@ -803,7 +803,14 @@ through an update from the library. The canvas draws them as board keepouts
 are drawn, where the part puts them (the View Options Keepouts row hides
 them too); a click inside one picks its part, while a box select still takes
 the part by its body; and the part's Properties lists each one, read only,
-with its layers and what it keeps out (#4357).
+with its layers and what it keeps out (#4357). A layer stack edit renames
+their copper with the part's pads, and refuses to remove a copper layer one
+of them is on, naming the part ([PCB_LAYER_STACK.md](PCB_LAYER_STACK.md)).
+
+With several keepouts selected, each Keeps Out box shows its own kind:
+ticked when every one keeps it out, cleared when none or only some do (a
+click then sets it on all). While every one keeps all copper out, the
+tracks, vias, pours and both pad boxes show ticked and take no click.
 
 ## Room
 

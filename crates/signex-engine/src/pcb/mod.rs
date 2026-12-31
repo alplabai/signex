@@ -113,7 +113,7 @@ pub use batch::BatchRefusal;
 pub use clipboard::BoardClipboard;
 pub use command::{Applied, BoardCommand, BoardPatch, BoardPatchKind};
 pub use engine::BoardEngine;
-pub use error::BoardCommandError;
+pub use error::{BoardCommandError, KeepoutOwner};
 pub use footprint::FootprintFace;
 pub use footprint_content::FootprintText;
 pub use items::{BoardItem, BoardItemId, RemovedItem};

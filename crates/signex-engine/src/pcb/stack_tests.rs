@@ -544,3 +544,110 @@ fn a_stack_edit_keeps_the_via_types_on_the_copper_they_name() {
     applied.inverse.apply(&mut b).unwrap();
     assert_eq!(snapshot(&b), before, "undo is exact");
 }
+
+/// A no-copper keepout on the layer `token` names.
+fn keepout_on(token: &str) -> signex_types::pcb_sketch::PcbKeepout {
+    signex_types::pcb_sketch::PcbKeepout {
+        uuid: Uuid::from_u128(0x70),
+        boundary: vec![
+            signex_types::pcb::Point { x: 0.0, y: 0.0 },
+            signex_types::pcb::Point { x: 2.0, y: 0.0 },
+            signex_types::pcb::Point { x: 2.0, y: 2.0 },
+        ],
+        layers: vec![signex_types::format::parse_pcb_layer(token).unwrap()],
+        forbids: signex_types::sketch::attr::KeepoutKinds::ALL_COPPER,
+    }
+}
+
+/// A 4-layer board with a top part `U1` that owns a keepout on Inner 2.
+fn board_with_part_keepout() -> PcbBoard {
+    let mut b = board(4, "TopCopper");
+    let mut part: signex_types::pcb::Footprint = serde_json::from_value(serde_json::json!({
+        "uuid": Uuid::from_u128(0x60), "reference": "U1", "layer": "TopCopper",
+        "position": {"x": 5.0, "y": 5.0}
+    }))
+    .unwrap();
+    part.keepouts = vec![keepout_on("Inner2Copper")];
+    b.footprints.push(part);
+    b
+}
+
+fn part_keepout_layers(b: &PcbBoard) -> Vec<String> {
+    b.footprints[0].keepouts[0]
+        .layers
+        .iter()
+        .map(|l| signex_types::format::pcb_layer_token(*l))
+        .collect()
+}
+
+/// #4414 review: a part's own keepout follows its copper when a layer is
+/// added above it, as the part's pads do, and undo puts it back.
+#[test]
+fn a_parts_own_keepout_follows_its_copper_when_a_layer_is_added() {
+    let mut b = board_with_part_keepout();
+    let before = snapshot(&b);
+    let mut stack = LayerStack::derived(&b.layers, b.thickness);
+    add_inner_below(&mut stack, 1);
+    let applied = set(&mut b, stack).unwrap();
+    assert_eq!(part_keepout_layers(&b), ["Inner3Copper"]);
+    applied.inverse.apply(&mut b).unwrap();
+    assert_eq!(snapshot(&b), before, "undo is exact");
+    assert_eq!(part_keepout_layers(&b), ["Inner2Copper"]);
+}
+
+/// #4414 review: removing the layer a part's own keepout is on is refused,
+/// naming the part, and leaves the board and the keepout as they were.
+#[test]
+fn the_layer_a_parts_own_keepout_is_on_cannot_be_removed() {
+    use crate::pcb::KeepoutOwner;
+    let mut b = board_with_part_keepout();
+    let before = snapshot(&b);
+    assert_eq!(crate::pcb::items_on_layer(&b, "Inner2Copper"), 1);
+    let mut stack = LayerStack::derived(&b.layers, b.thickness);
+    stack.layers.remove(copper_row(&stack, 2));
+    let refused = set(&mut b, stack).unwrap_err();
+    assert_eq!(
+        refused,
+        BoardCommandError::KeepoutOnLayer {
+            layer: "Inner2Copper".into(),
+            owner: KeepoutOwner::Part("U1".into()),
+        }
+    );
+    assert_eq!(
+        refused.to_string(),
+        "a keepout of part U1 covers Inner2Copper; edit the part's keepouts first"
+    );
+    assert_eq!(snapshot(&b), before, "a refusal changes nothing");
+    assert_eq!(part_keepout_layers(&b), ["Inner2Copper"]);
+}
+
+/// A board-sketch keepout still refuses both a move and a removal of its
+/// layer, with the sketch's words.
+#[test]
+fn a_sketch_keepout_still_refuses_a_move_or_removal_of_its_layer() {
+    use crate::pcb::KeepoutOwner;
+    let mut b = board(4, "TopCopper");
+    b.sketch = Some(signex_types::pcb_sketch::BoardSketch {
+        keepouts: vec![keepout_on("Inner2Copper")],
+        ..Default::default()
+    });
+    let before = snapshot(&b);
+    let want = BoardCommandError::KeepoutOnLayer {
+        layer: "Inner2Copper".into(),
+        owner: KeepoutOwner::Sketch,
+    };
+
+    let mut added = LayerStack::derived(&b.layers, b.thickness);
+    add_inner_below(&mut added, 1);
+    assert_eq!(set(&mut b, added), Err(want.clone()));
+    assert_eq!(snapshot(&b), before);
+
+    let mut removed = LayerStack::derived(&b.layers, b.thickness);
+    removed.layers.remove(copper_row(&removed, 2));
+    assert_eq!(set(&mut b, removed), Err(want.clone()));
+    assert_eq!(snapshot(&b), before);
+    assert_eq!(
+        want.to_string(),
+        "a keepout of the board sketch covers Inner2Copper; edit the sketch first"
+    );
+}

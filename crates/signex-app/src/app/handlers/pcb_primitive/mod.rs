@@ -25,6 +25,8 @@ mod zone;
 #[cfg(test)]
 mod dimension_style_tests;
 #[cfg(test)]
+mod keepout_kinds_tests;
+#[cfg(test)]
 mod layer_names_tests;
 #[cfg(test)]
 mod search_tests;

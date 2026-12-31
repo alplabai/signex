@@ -75,6 +75,54 @@ pub fn parse_keepout_kinds(list: &str) -> Result<KeepoutKinds, String> {
     Ok(kinds)
 }
 
+/// What several keepouts keep out, kind by kind (#4355): the kinds every
+/// one forbids and the kinds some forbid, so a kind they agree on reads as
+/// shared while another differs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SharedKeepoutKinds {
+    pub every: KeepoutKinds,
+    pub some: KeepoutKinds,
+}
+
+impl SharedKeepoutKinds {
+    /// The kinds `sets` share; `None` for no set.
+    pub fn of(sets: impl IntoIterator<Item = KeepoutKinds>) -> Option<Self> {
+        let mut sets = sets.into_iter();
+        let first = sets.next()?;
+        let mut shared = Self {
+            every: first,
+            some: first,
+        };
+        for set in sets {
+            for name in KEEPOUT_KIND_NAMES {
+                let mut probe = set;
+                let on = keepout_kind_flag(&mut probe, name).is_some_and(|on| *on);
+                if let Some(flag) = keepout_kind_flag(&mut shared.every, name) {
+                    *flag &= on;
+                }
+                if let Some(flag) = keepout_kind_flag(&mut shared.some, name) {
+                    *flag |= on;
+                }
+            }
+        }
+        Some(shared)
+    }
+
+    /// Whether every set forbids the kind `name` names: `Some(true)` when
+    /// all do, `Some(false)` when none does, `None` when they differ or the
+    /// name names no kind.
+    pub fn kind(&self, name: &str) -> Option<bool> {
+        let (mut every, mut some) = (self.every, self.some);
+        let every = *keepout_kind_flag(&mut every, name)?;
+        let some = *keepout_kind_flag(&mut some, name)?;
+        match (every, some) {
+            (true, _) => Some(true),
+            (false, false) => Some(false),
+            (false, true) => None,
+        }
+    }
+}
+
 /// The copper layer a keepout drawn on `layer` keeps clear: the layer
 /// itself for copper, the side's outer copper for a keep-out layer, none for
 /// any other layer.

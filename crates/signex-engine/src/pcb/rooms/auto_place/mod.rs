@@ -157,17 +157,33 @@ fn traits_of(fp: &Footprint, marks: &[(Uuid, PartRoles)]) -> Traits {
     Traits { nets, roles }
 }
 
-/// A keepout that forbids components: its box, and the index of the part
-/// that owns it, if one does (#4355).
+/// A keepout that forbids components: its box, the index of the part that
+/// owns it, if one does (#4355), and the sides whose outer copper it covers.
 struct ComponentKeepout {
     owner: Option<usize>,
     area: RectNm,
+    top: bool,
+    bottom: bool,
 }
 
-/// The keepouts that forbid components, on either side, as the design rule
-/// check reads them (`pcb_geom::board_keepouts`): the board sketch's, the
-/// keepout zones and the parts' own.
+impl ComponentKeepout {
+    /// Whether the keepout keeps out a part on `side`. A part's own keeps
+    /// out only a part on a side whose outer copper it covers, as the
+    /// design rule check reads a body against it; the board sketch's and
+    /// the keepout zones keep parts out on either side.
+    fn keeps_out_side(&self, side: Side) -> bool {
+        self.owner.is_none()
+            || match side {
+                Side::Top => self.top,
+                Side::Bottom => self.bottom,
+            }
+    }
+}
+
+/// The keepouts that forbid components (`pcb_geom::board_keepouts`): the
+/// board sketch's, the keepout zones and the parts' own.
 fn component_keepouts(board: &PcbBoard) -> Vec<ComponentKeepout> {
+    use signex_types::pcb_layer::{CopperLayer, PcbLayer};
     let owner_of = |id| {
         let owner = board.keepout_owner(id)?;
         (board.footprints.iter()).position(|fp| fp.uuid == owner.uuid)
@@ -180,6 +196,8 @@ fn component_keepouts(board: &PcbBoard) -> Vec<ComponentKeepout> {
             Some(ComponentKeepout {
                 owner: owner_of(k.uuid),
                 area: RectNm::bounding(corners)?,
+                top: k.layers.contains(&PcbLayer::Copper(CopperLayer::Top)),
+                bottom: k.layers.contains(&PcbLayer::Copper(CopperLayer::Bottom)),
             })
         })
         .collect()
@@ -276,29 +294,33 @@ impl Search<'_> {
     }
 
     /// Whether part `i`'s own component keepouts, moved with it to `at`,
-    /// stay off every settled part, either side, as another part's
-    /// keepout keeps `i` out on either side.
+    /// stay off every settled part on a side they cover, as another part's
+    /// keepout keeps `i` out on the sides it covers.
     fn own_keepouts_clear(&self, i: usize, at: &RectNm) -> bool {
         let field = self.field;
-        let own = (self.keepouts.iter()).filter(|k| k.owner == Some(i));
-        own.map(|k| moved(k.area, Some(*at), self.start[i]))
-            .all(|area| {
-                field.boxes.iter().enumerate().all(|(j, other)| {
-                    let other = other.as_ref();
-                    j == i || !field.settled[j] || other.is_none_or(|o| !overlaps(&area, o))
-                })
+        let mut own = (self.keepouts.iter()).filter(|k| k.owner == Some(i));
+        own.all(|k| {
+            let area = moved(k.area, Some(*at), self.start[i]);
+            field.boxes.iter().enumerate().all(|(j, other)| {
+                let other = other.as_ref();
+                j == i
+                    || !field.settled[j]
+                    || !k.keeps_out_side(self.sides[j])
+                    || other.is_none_or(|o| !overlaps(&area, o))
             })
+        })
     }
 
-    /// Where keepout `k` stands while part `i` is placed. A part's own
-    /// keepout does not keep its own part out, as the check does not flag
-    /// its own body; another part's stands where that part is once it is
-    /// settled, and is not in the way before.
+    /// Where keepout `k` stands while part `i` is placed; `None` when it
+    /// does not keep `i` out. A part's own keepout does not keep its own
+    /// part out, as the check does not flag its own body, nor a part on a
+    /// side it does not cover; another part's stands where that part is
+    /// once it is settled, and is not in the way before.
     fn keepout_box(&self, i: usize, k: &ComponentKeepout) -> Option<RectNm> {
         let Some(j) = k.owner else {
             return Some(k.area);
         };
-        if j == i || !self.field.settled[j] {
+        if j == i || !self.field.settled[j] || !k.keeps_out_side(self.sides[i]) {
             return None;
         }
         Some(moved(k.area, self.field.boxes[j], self.start[j]))

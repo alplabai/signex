@@ -177,7 +177,11 @@ routed, and no part turns or changes side.
   before it) and out of every keepout that forbids components: the board
   sketch's, the keepout zones and those a settled part owns, where that
   part now stands, but not the part's own; nor where the part's own
-  keepout, moved with it, would cover a settled part (#4357). At most
+  keepout, moved with it, would cover a settled part (#4357). A part's own
+  keepout keeps out only parts on a side whose outer copper it covers, as
+  the design rule check reads a body (a top-copper keepout of a top part
+  leaves bottom parts free); the board sketch's and the keepout zones keep
+  parts out on either side. At most
   4096 places per part: the pitch doubles until they fit. Among equal
   scores the first in rows from the top-left wins.
 - **Order:** the parts that share the most nets first, then the largest,

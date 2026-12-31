@@ -154,27 +154,20 @@ fn properties<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelM
     s.finish()
 }
 
-/// A keepout's Keeps Out boxes (#4355): ticked for what every selected
-/// keepout keeps out, cleared where they differ. A click sets that kind
-/// only, on each keepout's own set (#4357), as one undo step; clearing the
-/// last kind of any of them is refused, as a keepout must keep something
-/// out.
+/// A keepout's Keeps Out boxes (#4355): each kind on its own, ticked when
+/// every selected keepout keeps it out, cleared when they differ in it (the
+/// kit has no mixed box), whatever the other kinds do. A click sets that
+/// kind only, on each keepout's own set (#4357), as one undo step; clearing
+/// the last kind of any of them is refused, as a keepout must keep
+/// something out.
 fn keeps_out<'a>(look: Look<'a>, common: &PrimitiveCommon, f: &ZoneFacts) -> Element<'a, PanelMsg> {
     use crate::panels::keepout_kinds::KEEPOUT_KIND_LABELS;
-    use signex_types::zone_keepout::keepout_kind_flag;
     let shown = f.keepout_kinds;
-    // No copper covers tracks, vias and both pad kinds: while it is on,
-    // they show ticked and take no click, so the boxes show what is kept
-    // out (review of #4355).
-    let covered = |name: &str| {
-        shown.is_some_and(|k| k.no_copper)
-            && matches!(name, "routing" | "vias" | "smd_pads" | "th_pads")
-    };
     let boxes = KEEPOUT_KIND_LABELS.iter().map(|&(name, label)| {
-        if covered(name) {
+        if covered_by_copper(f, name) {
             return fixed_checkbox(look, label, true);
         }
-        let checked = shown.and_then(|mut kinds| keepout_kind_flag(&mut kinds, name).map(|on| *on));
+        let checked = shown.and_then(|kinds| kinds.kind(name));
         let target = common.target.clone();
         live_checkbox(look, common, label, checked, move |on| {
             PcbPrimitiveMsg::KeepoutKindToggled {
@@ -185,6 +178,15 @@ fn keeps_out<'a>(look: Look<'a>, common: &PrimitiveCommon, f: &ZoneFacts) -> Ele
         })
     });
     stack(boxes.map(Some).collect())
+}
+
+/// Whether the Keeps Out box `name` is kept out through No copper: while
+/// every selected keepout forbids copper, tracks, vias, pours and both pad
+/// kinds show ticked and take no click, so the boxes show what is kept out
+/// (`KeepoutKinds::forbids_pour` and the others; review of #4355).
+fn covered_by_copper(f: &ZoneFacts, name: &str) -> bool {
+    f.keepout_kinds.and_then(|k| k.kind("copper")) == Some(true)
+        && matches!(name, "routing" | "vias" | "pours" | "smd_pads" | "th_pads")
 }
 
 /// A pour cutout's Vertices and Area (#2871), read only; nothing while
@@ -911,6 +913,35 @@ mod tests {
         let at = shown.iter().position(|t| *t == layer).expect("Layer");
         assert_eq!(shown.get(at + 1), Some(&keeps_out), "{shown:?}");
         assert!(!texts(&pour(Some(false))).contains(&keeps_out));
+    }
+
+    /// #4414 review: No copper keeps pours out too (`forbids_pour`), so No
+    /// pours shows ticked and fixed under it, like tracks, vias and pads;
+    /// drilling and bodies stay their own.
+    #[test]
+    fn no_copper_covers_no_pours() {
+        use signex_types::sketch::attr::KeepoutKinds;
+        use signex_types::zone_keepout::SharedKeepoutKinds;
+        let mut keepout = pour(None);
+        keepout.kind = Some(ZoneKind::Keepout);
+        let copper_only = KeepoutKinds {
+            no_copper: true,
+            ..KeepoutKinds::default()
+        };
+        assert!(copper_only.forbids_pour());
+        keepout.keepout_kinds = SharedKeepoutKinds::of([copper_only]);
+        for name in ["routing", "vias", "pours", "smd_pads", "th_pads"] {
+            assert!(covered_by_copper(&keepout, name), "{name}");
+        }
+        for name in ["copper", "drilling", "components"] {
+            assert!(!covered_by_copper(&keepout, name), "{name}");
+        }
+        let pours_only = KeepoutKinds {
+            no_pours: true,
+            ..KeepoutKinds::default()
+        };
+        keepout.keepout_kinds = SharedKeepoutKinds::of([pours_only]);
+        assert!(!covered_by_copper(&keepout, "pours"), "a live box");
     }
 
     /// #2580: the Thermal Relief switch sends a toggle for the panel's

@@ -489,3 +489,26 @@ fn a_parts_own_components_keepout_does_not_keep_it_out() {
     assert!(plan.not_placed.is_empty(), "{:?}", plan.not_placed);
     assert_eq!(plan.moves.len(), 1, "{plan:?}");
 }
+
+/// #4414 review: a locked top part owns a top-copper components keepout
+/// over the whole room. It keeps a top part out, but not a bottom part,
+/// as the design rule check reads a body against its own side's copper.
+#[test]
+fn a_parts_top_only_keepout_does_not_keep_a_bottom_part_out() {
+    let with_u1 = |u1: Value| {
+        let parts = vec![u1, part(9, "U9", (45.0, 15.0), 0, "", true)];
+        let mut b = board((10.0, 10.0, 40.0, 10.0), parts);
+        // U9 at (45, 15): its local (-35, -5)..(5, 5) is the room's area.
+        b.footprints[1].keepouts = vec![components_keepout(0x74, (-35.0, -5.0, 5.0, 5.0))];
+        auto_place(&b, &AutoPlaceOptions::default())
+    };
+    let top = with_u1(part(1, "U1", (5.0, 35.0), 0, "", false));
+    assert_eq!(top.not_placed.len(), 1, "a top part is kept out: {top:?}");
+
+    let mut bottom = part(1, "U1", (5.0, 35.0), 0, "", false);
+    bottom["layer"] = json!("BottomCopper");
+    bottom["pads"][0]["layers"] = json!(["BottomCopper"]);
+    let plan = with_u1(bottom);
+    assert!(plan.not_placed.is_empty(), "{:?}", plan.not_placed);
+    assert_eq!(plan.moves.len(), 1, "{plan:?}");
+}
