@@ -313,17 +313,23 @@ fn an_edit_installed_only_at_construction_is_greyed_under_a_surface() {
     assert!(live(&app));
 }
 
-/// The menus and the palette take the rows from the app: with none installed,
-/// Undo is not known for an edit, and with the app's own ones it is.
+/// The menus and the palette take the rows from the app: with an installed row
+/// that does not call Undo an edit it is offered, and with the app's own one it
+/// is not.
 #[test]
 fn the_menus_and_the_palette_judge_a_row_by_the_installed_catalog() {
+    static NO_EDIT: CommandMetadata = CommandMetadata {
+        id: "undo",
+        ..CommandMetadata::DEFAULT
+    };
     let mut app = app_with_selected_symbol();
     let _ = app.dispatch_command(&id("delete_selection"), CommandArgs::none(), None);
     enter(&mut app);
     assert!(!command_row_live(&menu_rows(&app), "undo"));
     assert!(!palette_offers(&app, "undo"));
 
-    app.commands = CommandRegistryBuilder::new(InstalledCatalog::new([]).expect("no row"))
+    let catalog = InstalledCatalog::new([&NO_EDIT]).expect("one row");
+    app.commands = CommandRegistryBuilder::new(catalog)
         .build()
         .expect("no route");
     assert!(command_row_live(&menu_rows(&app), "undo"));
