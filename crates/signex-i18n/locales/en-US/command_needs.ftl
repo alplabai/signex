@@ -101,3 +101,9 @@ command-needs-read-folder-gone = The project folder `{ $folder }` is not there.
 command-needs-read-project-closed = The project is no longer open.
 # $why is the reason, in English.
 command-needs-read-not-answered = The query was not answered: { $why }
+# An export that would have joined documents of two states of its project
+# (#4445). $file is the document concerned, in backticks as above.
+command-needs-export-still-changing = Nothing was written, because `{ $file }` is still being read again after a branch switch or a reload from disk; try again in a moment.
+command-needs-export-behind-files = Nothing was written, because `{ $file }` changed on disk while the project stayed open as it was; close the project and open it again.
+command-needs-export-sheet-behind-switch = Nothing was written, because `{ $file }` is open as it was before the branch switch and was not read again; close the document, or reload it from disk.
+command-needs-export-project-closed = Nothing was written, because the project `{ $file }` is no longer open.

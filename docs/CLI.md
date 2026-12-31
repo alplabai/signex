@@ -2066,6 +2066,23 @@ Known limits:
   takes longer than 30 seconds, is refused when any document is opened or
   saved during that read.
 
+The commands that write files made from the project follow the same rule:
+`export_schematic_pdf`, `export_sheet_png`, `fabrication_outputs`,
+`export_board_glb`, `export_notebook_pdf`, `export_notebook_timeline`,
+`notebook_timing_svg` with `path`, `generate_design_notebook` and
+`run_output_job`.
+
+- They wait for a branch switch or a reload, at most 30 seconds in all. One
+  that is refused begins with "Nothing was written" and names the document.
+- When a switch started, or a document of the project was read again, after the
+  command read the project and before its first file, it starts again within
+  the same 30 seconds or is refused. `run_output_job` checks the whole package
+  this way, so its files are never of two branches.
+- A document that is only opened, edited, saved or closed meanwhile does not
+  start them again.
+- Exports that read one open board alone, such as `export_board_step`, do not
+  wait: they write the board as it is in memory.
+
 ## Checks on demand
 
 ```text

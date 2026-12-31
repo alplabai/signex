@@ -497,6 +497,9 @@ pub struct NetlistIncompletePrompt {
     /// The prompt's list: one row per page left out of the netlist, from the
     /// same derivation as `messages` (`ExportIssues::omitted_pages`).
     pub omitted: Vec<OmittedPage>,
+    /// The sheet asked about and what `ctx` was taken from: after a branch
+    /// switch it is taken again.
+    pub(crate) taken: Option<(PathBuf, reads::ProjectTaken)>,
 }
 
 /// One printed page copy in the export file picker: the sheet file plus the

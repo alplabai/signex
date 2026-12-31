@@ -23,7 +23,7 @@ use signex_io::{BindRefusal, StoreKey};
 
 use super::read_wait::{ParkedQuery, ReadWait, may_read, project_closed, still_changing};
 use super::reading_files::{FileRead, FolderLost, WantedRead, probe_sheets, read_files};
-use super::{in_words, whole_read};
+use super::{in_words, settled_work, whole_read};
 use crate::app::agent::{AgentMsg, QueryAnswered, WaitingCommand};
 use crate::app::command::request::admission_refusal;
 use crate::app::command::{CommandArgs, CommandOutcome};
@@ -98,6 +98,14 @@ impl Signex {
     pub(crate) fn reads_after_wait(&mut self) -> Task<Message> {
         reads_after_wait(self)
     }
+
+    /// A project closed: what waits looks again once this step is over, so
+    /// that one over it is refused now and not at the end of its time. A
+    /// branch switch opens the project again in the same step, and then the
+    /// wait goes on.
+    pub(crate) fn reads_after_close(&self) -> Task<Message> {
+        end_waits(self)
+    }
 }
 
 /// Run `query` for `command`. A project it cannot name is refused at once;
@@ -142,6 +150,7 @@ fn handle_reading_landed(app: &mut Signex, landed: ReadingLanded) -> Task<Messag
         Some(ParkedQuery::Reading(run)) => run,
         // Its one step that lands here is the end of its wait.
         Some(ParkedQuery::Whole(run)) => return whole_read::wait_ended(app, run),
+        Some(ParkedQuery::Work(waiting)) => return settled_work::wait_ended(app, waiting),
         Some(late @ ParkedQuery::LateWork) => {
             app.agent.readings.insert(ticket, late);
             return Task::none();
@@ -181,9 +190,15 @@ fn reads_after_wait(app: &mut Signex) -> Task<Message> {
                 Some(whole_read::wait_ended(app, run))
             }
             ParkedQuery::Whole(run) => Some(whole_read::start_again(app, run)),
+            ParkedQuery::Work(waiting) => Some(settled_work::wait_ended(app, waiting)),
             ParkedQuery::LateWork => None,
         },
     ))
+}
+
+fn end_waits(app: &Signex) -> Task<Message> {
+    let waiting = (app.agent.readings.iter()).filter(|(_, query)| query.is_waiting());
+    Task::batch(waiting.map(|(ticket, _)| Task::done(wait_ended_message(*ticket))))
 }
 
 /// The next round of `run`.

@@ -17,12 +17,14 @@ use signex_renderer::board3d::StepSchema;
 
 use super::glb::GlbRun;
 use super::step::StepTarget;
+use crate::app::command::queries::{Writes, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::handlers::menu::export::command_file::CommandFile;
 use crate::app::handlers::menu::export::write::{CommandTarget, WriteRule};
 use crate::app::notebook_project::{
     because, export_target, overwrite, protected_target, target_extension,
 };
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 
 pub(super) type Ran = (CommandOutcome, Task<Message>);
@@ -306,8 +308,14 @@ pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// by the one export rule ([`command_target`]). The command is answered
 /// once the file is written, with what is written where and its warnings;
 /// refused while another glTF export runs, or when a sheet of the project
-/// could not be taken, since which parts are fitted is then unknown.
+/// could not be taken, since which parts are fitted is then unknown. While
+/// the project changes under a branch switch it waits first (#4445).
 pub(crate) fn export_board_glb(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reads = (ProjectReads::SheetsAndBoards, Writes::Later);
+    export_settled(app, "export_board_glb", args, reads, board_glb_of)
+}
+
+fn board_glb_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
         Ok(board) => board,
         Err(reason) => return refused(reason),

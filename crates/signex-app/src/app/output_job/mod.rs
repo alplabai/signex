@@ -38,6 +38,8 @@ mod gerber_tests;
 #[cfg(test)]
 mod history_tests;
 #[cfg(test)]
+mod one_state_tests;
+#[cfg(test)]
 mod package_tests;
 #[cfg(test)]
 mod pipeline_tests;

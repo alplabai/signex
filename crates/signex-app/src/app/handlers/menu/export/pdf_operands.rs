@@ -18,9 +18,11 @@ use signex_types::schematic::{SheetOrientation, SheetSize};
 use super::command_file::settling;
 use super::pdf_command::{layers_operand, page_range_operand};
 use super::write::WriteRule;
+use crate::app::command::queries::{Writes, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::notebook_project::{because, protected_target, target_extension};
+use crate::app::state::reads::ProjectReads;
 use crate::app::state::{
     PageKey, PdfExportRequest, WatermarkDraft, WatermarkPreset, colour_hex, parse_watermark_angle,
     parse_watermark_opacity,
@@ -299,8 +301,14 @@ fn table_link_answer(ctx: &ExportContext, options: &PdfOptions) -> (Vec<Value>, 
 /// `pages` names (every page of the sheet's project when left out), as Export
 /// PDF opens on it, built and written off the UI thread; the answer says what
 /// is written where. Refused when no export writes `path`
-/// ([`protected_target`]) or it is not a `.pdf` file.
+/// ([`protected_target`]) or it is not a `.pdf` file. While the project
+/// changes under a branch switch it waits first (#4445).
 pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reads = (ProjectReads::Sheets, Writes::AtOnce);
+    export_settled(app, "export_schematic_pdf", args, reads, schematic_pdf_of)
+}
+
+fn schematic_pdf_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let source = match app.named_export_sheet(args) {
         Ok(source) => source,
         Err(reason) => return refused(reason),

@@ -10,6 +10,7 @@ use std::time::Instant;
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_i18n::{RenderTranslatable as _, Translatable};
 use signex_types::output_job::{
     OutputJob, RunRequest, RunTrigger, expand_naming, folder_below, is_plain_name,
     release_folder_name,
@@ -17,12 +18,15 @@ use signex_types::output_job::{
 
 use super::{FlowNode, JobRun, Layout, NodeState, RunStage};
 use crate::app::agent::WaitingCommand;
+use crate::app::command::queries::{ReadHold, SettledWork};
 use crate::app::output_job::run::RunAsk;
 use crate::app::output_job::write::JobReport;
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 
 /// A run to start: the job as read (or as its tab holds it) and what is
 /// asked of it.
+#[derive(Clone)]
 pub struct StartRun {
     pub(crate) job_path: PathBuf,
     pub(crate) job: OutputJob,
@@ -35,20 +39,60 @@ pub struct StartRun {
 }
 
 impl Signex {
-    /// Start the run `start` asks for; a run that cannot start writes
-    /// nothing and says why.
+    /// Start the run `start` asks for, once its project is of one state; a
+    /// run that cannot start writes nothing and says why.
     pub(crate) fn start_job_run(&mut self, start: StartRun) -> Task<Message> {
         start_job_run(self, start)
     }
 
     /// Plan the run, build its outputs' work and capture its checks.
-    fn prepare_job_run(&mut self, start: &StartRun) -> Result<JobRun, String> {
-        prepare_job_run(self, start)
+    fn prepare_job_run(&mut self, start: &StartRun, hold: ReadHold) -> Result<JobRun, String> {
+        prepare_job_run(self, start, hold)
     }
 }
 
 fn start_job_run(app: &mut Signex, start: StartRun) -> Task<Message> {
-    match app.prepare_job_run(&start) {
+    let reads = ProjectReads::SheetsAndBoards;
+    let read = app.document_state.whole_read_of(&start.job_path, reads);
+    app.start_settled(read, Box::new(start))
+}
+
+impl SettledWork for StartRun {
+    fn start(self: Box<Self>, app: &mut Signex, hold: ReadHold) -> Task<Message> {
+        run_now(app, *self, hold)
+    }
+
+    fn refused(self: Box<Self>, app: &mut Signex, why: Translatable) -> Task<Message> {
+        app.finish_unstarted_run(
+            self.job_path,
+            self.trigger,
+            self.waiting,
+            why.render_en_us(),
+        )
+    }
+}
+
+/// Start `run` again from nothing when its project changed since it started
+/// (#4445): its checks read sheets on a worker, and a package holds outputs
+/// of one state only. Asked before the first file is written. `None`: the
+/// run goes on.
+pub(super) fn started_again(app: &mut Signex, run: u64) -> Option<Task<Message>> {
+    let holds = (app.output_jobs().runs.get(run))?
+        .hold
+        .holds(&app.document_state);
+    if holds {
+        return None;
+    }
+    let mut run = app.output_jobs_mut().runs.take(run)?;
+    app.end_project_write(&run.job);
+    let released = app.release_when_unused(run.project);
+    run.start.waiting = run.waiting.take();
+    let started = app.start_again_settled(run.hold, Box::new(run.start));
+    Some(Task::batch([released, started]))
+}
+
+fn run_now(app: &mut Signex, mut start: StartRun, hold: ReadHold) -> Task<Message> {
+    match app.prepare_job_run(&start, hold) {
         Ok(run) => {
             let id = run.id;
             app.begin_project_write(&start.job_path);
@@ -58,7 +102,7 @@ fn start_job_run(app: &mut Signex, start: StartRun) -> Task<Message> {
             };
             let mut run = run;
             run.stage = first;
-            run.waiting = start.waiting;
+            run.waiting = start.waiting.take();
             app.output_jobs_mut().runs.insert(run);
             app.show_run_flow(&start.job_path);
             match first {
@@ -72,7 +116,7 @@ fn start_job_run(app: &mut Signex, start: StartRun) -> Task<Message> {
     }
 }
 
-fn prepare_job_run(app: &mut Signex, start: &StartRun) -> Result<JobRun, String> {
+fn prepare_job_run(app: &mut Signex, start: &StartRun, hold: ReadHold) -> Result<JobRun, String> {
     let job_path = &start.job_path;
     if app.output_jobs().runs.running(job_path).is_some() {
         return Err("a run of this job is going; stop it or wait for it".to_string());
@@ -227,6 +271,11 @@ fn prepare_job_run(app: &mut Signex, start: &StartRun) -> Result<JobRun, String>
         asked_by: start.asked_by.clone(),
         waiting: None,
         package_work: None,
+        start: StartRun {
+            waiting: None,
+            ..start.clone()
+        },
+        hold,
     })
 }
 

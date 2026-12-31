@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use signex_types::bom_snapshot::Snapshot;
 
+use super::settled::MadeFrom;
 use super::state::Alternates;
 use crate::app::state::ProjectId;
 
@@ -41,9 +42,11 @@ pub enum ExportEvent {
         project_id: ProjectId,
         kind: ExportKind,
     },
-    /// The save dialog answered; `None` is a cancel.
+    /// The save dialog answered; a `path` of `None` is a cancel. `made_from`
+    /// is `None` for a snapshot tab's file, which reads no project.
     FilePicked {
         file: Prepared,
+        made_from: Option<MadeFrom>,
         path: Option<crate::io_ports::SavePick>,
     },
     /// Open .snxbom… was pressed.

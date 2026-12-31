@@ -9,9 +9,11 @@ use iced::Task;
 use signex_i18n::{Translatable, ids};
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, RunTrigger};
 
+use crate::app::command::queries::{Writes, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::state::commands::job_edits::parse_dpi;
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -108,8 +110,14 @@ pub(crate) fn run_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// folder, drawn and written off the UI thread, then answered with the
 /// files ([`CommandOutcome::Deferred`]). A folder no export writes into
 /// ([`Signex::refuse_command_export_folder`]) is refused before anything is
-/// made.
+/// made. While the project changes under a branch switch it waits first
+/// (#4445).
 pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reads = (ProjectReads::Sheets, Writes::AtOnce);
+    export_settled(app, "export_sheet_png", args, reads, sheet_png_of)
+}
+
+fn sheet_png_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let refused = |reason: String| (png_refusal(reason), Task::none());
     let source = match app.named_png_sheet(args) {
         Ok(source) => source,

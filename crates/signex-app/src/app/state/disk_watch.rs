@@ -43,6 +43,10 @@ pub struct DiskPoll {
     /// have moved files and put them back, which `documents_epoch` does not
     /// count.
     branch_switches: u64,
+    /// Reload reads started so far.
+    reloads: u64,
+    /// The number of the last one of each path.
+    reloaded: HashMap<PathBuf, u64>,
 }
 
 impl DiskPoll {
@@ -58,6 +62,8 @@ impl DiskPoll {
 
     /// A Reload read of `path` began.
     pub(super) fn begin_reload(&mut self, path: PathBuf) {
+        self.reloads += 1;
+        self.reloaded.insert(path.clone(), self.reloads);
         self.reloading.insert(path);
     }
 
@@ -78,6 +84,18 @@ impl DiskPoll {
 
     pub(super) fn branch_switches(&self) -> u64 {
         self.branch_switches
+    }
+
+    pub(super) fn reloads(&self) -> u64 {
+        self.reloads
+    }
+
+    /// The documents whose Reload read began after `reloads` counted
+    /// `earlier`.
+    pub(super) fn reloaded_since(&self, earlier: u64) -> impl Iterator<Item = &Path> {
+        (self.reloaded.iter())
+            .filter(move |(_, number)| **number > earlier)
+            .map(|(path, _)| path.as_path())
     }
 }
 

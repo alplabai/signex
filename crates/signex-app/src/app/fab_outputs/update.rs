@@ -9,6 +9,7 @@ use signex_renderer::board3d::StepSchema;
 use signex_types::pcb::PcbBoard;
 
 use super::documents::{DocumentsJob, assembly_pdf_options, step_file_name};
+use super::settled::GenerateFiles;
 use super::stop::{FabStepWatch, PROGRESS_QUEUE, StopFlag};
 use super::write::{GenerateInto, GenerateJob, run_generate};
 use super::{FabOutputKinds, FabOutputsMsg, FabOutputsState, FabProblem};
@@ -41,6 +42,26 @@ pub(super) fn stopped_or(stop: &StopFlag, problem: FabProblem) -> FabProblem {
         FabProblem::StepRefused(_) if stop.is_set() => FabProblem::Stopped,
         problem => problem,
     }
+}
+
+/// Make and write the files of `job` as run `generation` of the dialog. The
+/// STEP model's progress comes back as `Progressed` on the way, the outcome
+/// as `Written` (#2498).
+pub(super) fn run_watched(
+    job: GenerateJob,
+    into: GenerateInto,
+    generation: u64,
+    stop: StopFlag,
+) -> Task<Message> {
+    let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
+        let job = watched_job(job, generation, stop.clone(), out.clone());
+        let written = run_generate(job, into).await;
+        let result = written.map_err(|problem| stopped_or(&stop, problem));
+        out.send(Message::from(FabOutputsMsg::Written { generation, result }))
+            .await
+            .ignore("the runtime stopped listening; nothing is left to tell");
+    });
+    Task::run(stream, |message| message)
 }
 
 impl Signex {
@@ -270,7 +291,8 @@ impl Signex {
     }
 
     /// Generate: copy the board as it is in memory and build and write its
-    /// files on a worker. The dialog stays open with the outcome.
+    /// files on a worker, once its project is of one state. The dialog stays
+    /// open with the outcome.
     fn generate_fab_outputs(&mut self) -> Task<Message> {
         let Some(state) = self.ui_state.fab_outputs.as_deref() else {
             return Task::none();
@@ -278,25 +300,11 @@ impl Signex {
         if !state.can_generate(&self.fab_output_kinds(state)) {
             return Task::none();
         }
-        // The copy the files are written from: designators as the project's
-        // standard shows them (#1416).
-        let job = self
-            .document_state
-            .pcb_board_shown(&state.board)
-            .map(std::borrow::Cow::into_owned)
-            .map(|board| self.generate_job(state, self.fab_output_kinds(state), board));
-        let pick = FolderPick::from_fab_folder_field(PathBuf::from(state.folder.trim()));
-        let into = GenerateInto {
-            listing: self.admit_picked_folder_listing(&pick),
-            target: self.admit_picked_folder(pick),
-        };
+        let dialog = state.clone();
+        let folder = FolderPick::from_fab_folder_field(PathBuf::from(state.folder.trim()));
         self.ui_state.fab_outputs_writes += 1;
         let generation = self.ui_state.fab_outputs_writes;
         let Some(state) = self.ui_state.fab_outputs.as_mut() else {
-            return Task::none();
-        };
-        let Some(job) = job else {
-            state.outcome = Some(Err(FabProblem::BoardGone));
             return Task::none();
         };
         let stop = StopFlag::default();
@@ -306,17 +314,13 @@ impl Signex {
         state.stopping = false;
         state.outcome = None;
         state.generated_at = None;
-        // The STEP model's progress comes back as `Progressed` on the way,
-        // the outcome as `Written` (#2498).
-        let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
-            let job = watched_job(job, generation, stop.clone(), out.clone());
-            let written = run_generate(job, into).await;
-            let result = written.map_err(|problem| stopped_or(&stop, problem));
-            out.send(Message::from(FabOutputsMsg::Written { generation, result }))
-                .await
-                .ignore("the runtime stopped listening; nothing is left to tell");
-        });
-        Task::run(stream, |message| message)
+        let files = GenerateFiles {
+            dialog,
+            folder,
+            generation,
+            stop,
+        };
+        files.start_settled(self)
     }
 
     /// Write `generation`'s STEP model reached `percent`; an answer for a
@@ -345,7 +349,7 @@ impl Signex {
     /// A write finished: the outcome shows in the dialog and in Messages,
     /// with every note and stale file, as a warning when there is any. An
     /// answer for a closed or newer dialog only reaches Messages.
-    fn fab_outputs_written(
+    pub(super) fn fab_outputs_written(
         &mut self,
         generation: u64,
         result: Result<super::FabWritten, FabProblem>,

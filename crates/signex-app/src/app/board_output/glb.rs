@@ -202,6 +202,11 @@ fn write_board_glb(
     let Some(run) = in_flight.take_if(|run| run.path == path) else {
         return Task::none();
     };
+    // Its closed sheets were read off the update thread: a file of two states
+    // of the project is not written (#4445).
+    if let Some(goes_on) = app.read_again_if_changed(run.owed.waiting().ticket) {
+        return goes_on;
+    }
     let built = match built {
         Ok(built) => built,
         Err(failure) => {

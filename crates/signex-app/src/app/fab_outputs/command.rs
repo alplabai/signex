@@ -20,7 +20,9 @@ use super::{
 };
 use crate::app::agent::WaitingCommand;
 use crate::app::board_output::output_board;
+use crate::app::command::queries::{Writes, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -60,7 +62,13 @@ fn refused(reason: Translatable) -> Ran {
 /// in memory, into `path`. Without `kinds`, the kinds the dialog has ticked
 /// for the board (its project's); without `name`, the board's file name;
 /// a board with a panel writes the whole panel unless `whole_panel=false`.
+/// While the project changes under a branch switch it waits first (#4445).
 pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reads = (ProjectReads::SheetsAndBoards, Writes::AtOnce);
+    export_settled(app, "fabrication_outputs", args, reads, outputs_of)
+}
+
+fn outputs_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match output_board(app, args) {
         Ok(board) => board,
         Err(outcome) => return (outcome, Task::none()),

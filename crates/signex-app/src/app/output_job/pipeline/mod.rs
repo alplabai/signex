@@ -43,6 +43,7 @@ use package_work::PackageWork;
 
 use super::write::JobReport;
 use crate::app::agent::WaitingCommand;
+use crate::app::command::queries::ReadHold;
 use crate::app::handlers::menu::export::job_outputs::{JobFile, JobWork};
 use crate::app::output_job::file::RecordWrite;
 use crate::app::state::ProjectId;
@@ -154,6 +155,10 @@ pub struct JobRun {
     /// The package's admission: made when the run comes to package, or when
     /// its project closes before that (`closing.rs`).
     pub(crate) package_work: Option<Result<PackageWork, Translatable>>,
+    /// What was asked, to start again when the project changed since.
+    start: StartRun,
+    /// The state of the project the run is made from.
+    hold: ReadHold,
 }
 
 impl JobRun {
@@ -224,6 +229,11 @@ impl RunBook {
     /// The run of `job` going now.
     pub fn running(&self, job: &Path) -> Option<&JobRun> {
         self.latest(job).filter(|run| run.is_running())
+    }
+
+    /// Take `run` out of the book: it goes on as a new one.
+    fn take(&mut self, run: u64) -> Option<JobRun> {
+        self.runs.remove(&run)
     }
 
     /// Keep `run` and forget the ended runs of its job before it.
