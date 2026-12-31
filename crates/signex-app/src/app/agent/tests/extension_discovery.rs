@@ -42,14 +42,15 @@ fn requests(f: &Fixture, id: &str) -> [(String, Value); 5] {
     ]
 }
 
-/// What each request that names `id` is answered with.
+/// The whole reply to each request that names `id`, without the number of the
+/// request.
 fn answers(f: &mut Fixture, id: &str) -> Vec<String> {
     (requests(f, id).into_iter())
         .map(|(command, args)| {
-            let reply = f.ask(&command, args);
+            let mut reply = f.ask(&command, args);
             assert_eq!(reply["status"], "refused", "{command} {id}: {reply}");
-            let said = ["reason", "data", "messages"].map(|key| reply[key].to_string());
-            format!("{command}: {}", said.join(" "))
+            reply.as_object_mut().expect("an object").remove("id");
+            format!("{command}: {reply}")
         })
         .collect()
 }
