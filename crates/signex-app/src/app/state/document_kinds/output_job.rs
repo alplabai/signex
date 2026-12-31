@@ -11,7 +11,7 @@ use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 use super::{
     AgentSteps, DocumentStatus, FileReader, GroupSteps, LibraryDrafts, OpenDocumentKind, OpenFile,
     RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins,
-    StepHistory, WaitingSave,
+    StepHistory, TrackedStates, WaitingSave,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::path_ops::PathOpId;
@@ -199,6 +199,10 @@ impl OpenDocumentKind for OutputJobKind {
     }
 
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
         None
     }
 

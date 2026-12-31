@@ -11,7 +11,7 @@ use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
     LibraryDrafts, OpenDocumentKind, OpenFile, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded,
-    SettleFor, SettleScope, SpellingTwins, StepHistory, WaitingSave,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -234,6 +234,10 @@ impl OpenDocumentKind for ProjectKind {
     }
 
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
         None
     }
 

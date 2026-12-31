@@ -15,7 +15,7 @@ use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy,
     LibraryDrafts, MemberPlace, OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded,
-    SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers, WaitingSave,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave,
     not_saved_by_path,
 };
 use crate::app::command::{
@@ -237,6 +237,10 @@ impl OpenDocumentKind for BoardKind {
     }
 
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
         None
     }
 

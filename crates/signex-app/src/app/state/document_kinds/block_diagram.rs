@@ -12,7 +12,7 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::{
     AgentSteps, DocumentStatus, GroupSteps, LibraryDrafts, OpenDocumentKind, OpenFile,
     RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins,
-    StepHistory, WaitingSave,
+    StepHistory, TrackedStates, WaitingSave,
 };
 use crate::app::block_diagram::is_block_diagram_path;
 use crate::app::command::Ran;
@@ -233,6 +233,10 @@ impl OpenDocumentKind for BlockDiagramKind {
     }
 
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
         None
     }
 

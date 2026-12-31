@@ -13,9 +13,9 @@ use signex_types::schematic::SchematicSheet;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, HeldState, InstalledCopy,
     LibraryDrafts, MemberPlace, OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded,
-    SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers, WaitingSave,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
@@ -60,6 +60,23 @@ pub(super) static SHEET_SAVE_AS: SaveAs = SaveAs {
     begin: begin_schematic_save_checked,
     landed: apply_sheet_saved_as,
 };
+
+impl TrackedStates for SheetKind {
+    fn states<'a>(
+        &self,
+        docs: &'a DocumentState,
+    ) -> Box<dyn Iterator<Item = (&'a PathBuf, HeldState)> + 'a> {
+        Box::new(
+            (docs.engines.iter()).map(|(path, held)| (path, (held.instance_id(), held.revision()))),
+        )
+    }
+
+    fn state(&self, docs: &DocumentState, path: &Path) -> Option<HeldState> {
+        docs.engines
+            .get(path)
+            .map(|held| (held.instance_id(), held.revision()))
+    }
+}
 
 impl OpenDocumentKind for SheetKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
@@ -246,6 +263,10 @@ impl OpenDocumentKind for SheetKind {
 
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
         None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
+        Some(&SheetKind)
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {

@@ -13,8 +13,8 @@
 //! `DocumentKey` arms, a `RestoreKind` and a `RestoreJobDocument` variant when
 //! it is read back (`restore_job.rs`), a `RestoredDocument` variant when it
 //! has recovery copies, a list in `UndoGroupSheets` when its steps carry a
-//! group, and an arm at each boundary not moved yet (the revisions, the stamp
-//! of an undo step and others).
+//! group, and an arm at each boundary not moved yet (the stamp of an undo step
+//! and others).
 //! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
@@ -56,6 +56,7 @@ mod sheet;
 mod spellings;
 mod status;
 mod steps;
+mod tracked;
 
 pub(crate) use file_reader::{
     FileReader, LandedRead, ReadAs, ReadRefusal, ReadTarget, install_read,
@@ -74,6 +75,7 @@ pub(crate) use status::{DocumentStatus, SaveStatus, document_status};
 pub(crate) use steps::{
     AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
 };
+pub(crate) use tracked::{HeldState, TrackedStates, tracked_kinds};
 
 /// Open the document in the file at a path, for who asked.
 pub(crate) type OpenFile = fn(&mut Signex, PathBuf, &Subject) -> anyhow::Result<Task<Message>>;
@@ -258,6 +260,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// The library drafts of this kind, whose editors keep the unsaved flag
     /// themselves beside the stored dirty marks; `None` for a kind without.
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts>;
+
+    /// The states the revision tracker compares after every update, for a
+    /// kind that does not report its changes itself; `None` for one that does.
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates>;
 
     /// Unsaved work neither a mark nor a draft names. Every prompt asks
     /// about it.

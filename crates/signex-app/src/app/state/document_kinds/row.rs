@@ -11,8 +11,8 @@ use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
     LibraryDrafts, OpenDocumentKind, OpenFile, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded,
-    SettleFor, SettleScope, SpellingTwins, StepHistory, WaitingSave, not_saved_automatically,
-    not_saved_by_path, not_stepped_by_command,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
+    not_saved_automatically, not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -195,6 +195,10 @@ impl OpenDocumentKind for RowKind {
 
     /// No file is a row; see [`Self::unsaved_elsewhere`].
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
         None
     }
 

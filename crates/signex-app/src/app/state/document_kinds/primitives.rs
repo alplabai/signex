@@ -11,9 +11,9 @@ use signex_types::format_version::FormatVersion;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, InstalledCopy, LibraryDrafts,
-    OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope,
-    SpellingTwins, StepHistory, WaitingSave, not_stepped_by_command,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, HeldState, InstalledCopy,
+    LibraryDrafts, OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
+    SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
@@ -49,6 +49,24 @@ impl LibraryDrafts for FootprintKind {
 
     fn has_edits(&self, docs: &DocumentState, path: &Path) -> bool {
         (docs.footprint_editors.get(path)).is_some_and(|editor| editor.is_dirty())
+    }
+}
+
+/// A new draft starts at a revision no draft had, so it needs no instance.
+impl TrackedStates for SymbolKind {
+    fn states<'a>(
+        &self,
+        docs: &'a DocumentState,
+    ) -> Box<dyn Iterator<Item = (&'a PathBuf, HeldState)> + 'a> {
+        Box::new(
+            (docs.symbol_editors.iter()).map(|(path, held)| (path, (0, held.draft.revision()))),
+        )
+    }
+
+    fn state(&self, docs: &DocumentState, path: &Path) -> Option<HeldState> {
+        docs.symbol_editors
+            .get(path)
+            .map(|held| (0, held.draft.revision()))
     }
 }
 
@@ -218,6 +236,10 @@ impl OpenDocumentKind for SymbolKind {
     }
 
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        Some(&SymbolKind)
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
         Some(&SymbolKind)
     }
 
@@ -437,6 +459,24 @@ impl RecoveryCopies for SymbolKind {
     }
 }
 
+/// A new draft starts at a revision no draft had, so it needs no instance.
+impl TrackedStates for FootprintKind {
+    fn states<'a>(
+        &self,
+        docs: &'a DocumentState,
+    ) -> Box<dyn Iterator<Item = (&'a PathBuf, HeldState)> + 'a> {
+        Box::new(
+            (docs.footprint_editors.iter()).map(|(path, held)| (path, (0, held.draft.revision()))),
+        )
+    }
+
+    fn state(&self, docs: &DocumentState, path: &Path) -> Option<HeldState> {
+        docs.footprint_editors
+            .get(path)
+            .map(|held| (0, held.draft.revision()))
+    }
+}
+
 impl OpenDocumentKind for FootprintKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         let key = app.document_state.document_key_for_path(path);
@@ -600,6 +640,10 @@ impl OpenDocumentKind for FootprintKind {
     }
 
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        Some(&FootprintKind)
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
         Some(&FootprintKind)
     }
 
