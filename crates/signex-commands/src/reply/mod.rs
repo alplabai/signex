@@ -40,7 +40,7 @@ pub trait CommandReply: Serialize + JsonSchema {
 }
 
 impl CommandReply for BoardCoordinateLimitReply {
-    const COMMANDS: &'static [&'static str] = &["set_board_coordinate_limit"];
+    const COMMANDS: &'static [&'static str] = &["project_set_board_coordinate_limit"];
 }
 
 impl CommandReply for BoardDimensionReply {

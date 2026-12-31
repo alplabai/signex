@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_engine::pcb::coordinate_limit::outside_limit;
+use signex_engine::pcb::coordinate_limit::{LimitedPart, PartNoun, outside_limit, part_label};
 use signex_i18n::{Arg, I18n, ids};
 use signex_types::pcb::PcbBoard;
 
@@ -53,7 +53,7 @@ pub(crate) fn outside_line(
         return None;
     }
     let named: Vec<String> = (outside.keys().take(NAMED))
-        .map(ToString::to_string)
+        .map(|part| part_name(board, *part, i18n))
         .collect();
     let file = path.file_name().unwrap_or_default().to_string_lossy();
     let args = [
@@ -64,4 +64,31 @@ pub(crate) fn outside_line(
         ("more", Arg::from(outside.len() - named.len())),
     ];
     Some(i18n.message_plain(ids::PROJECT_BOARD_LIMIT_OUTSIDE_ON_OPEN, &args))
+}
+
+/// How the line names `part` of `board`: a footprint by its designator, a
+/// room by its name, a zone by its net, anything else by a short id.
+fn part_name(board: &PcbBoard, part: LimitedPart, i18n: &I18n) -> String {
+    let label = part_label(board, part);
+    let id = match label.noun {
+        PartNoun::Footprint => ids::PROJECT_BOARD_LIMIT_PART_FOOTPRINT,
+        PartNoun::Track => ids::PROJECT_BOARD_LIMIT_PART_TRACK,
+        PartNoun::Via => ids::PROJECT_BOARD_LIMIT_PART_VIA,
+        PartNoun::Zone => ids::PROJECT_BOARD_LIMIT_PART_ZONE,
+        PartNoun::Text => ids::PROJECT_BOARD_LIMIT_PART_TEXT,
+        PartNoun::Arc => ids::PROJECT_BOARD_LIMIT_PART_ARC,
+        PartNoun::FreePad => ids::PROJECT_BOARD_LIMIT_PART_FREE_PAD,
+        PartNoun::Dimension => ids::PROJECT_BOARD_LIMIT_PART_DIMENSION,
+        PartNoun::Drawing => ids::PROJECT_BOARD_LIMIT_PART_DRAWING,
+        PartNoun::Room => ids::PROJECT_BOARD_LIMIT_PART_ROOM,
+        PartNoun::Outline => ids::PROJECT_BOARD_LIMIT_PART_OUTLINE,
+        PartNoun::Origin => ids::PROJECT_BOARD_LIMIT_PART_ORIGIN,
+        PartNoun::SketchPoint => ids::PROJECT_BOARD_LIMIT_PART_SKETCH_POINT,
+        PartNoun::Keepout => ids::PROJECT_BOARD_LIMIT_PART_KEEPOUT,
+        PartNoun::Cutout => ids::PROJECT_BOARD_LIMIT_PART_CUTOUT,
+        PartNoun::Hole => ids::PROJECT_BOARD_LIMIT_PART_HOLE,
+        PartNoun::VScore => ids::PROJECT_BOARD_LIMIT_PART_V_SCORE,
+    };
+    let args = [("name", Arg::from(label.name.unwrap_or_default()))];
+    i18n.message_plain(id, &args)
 }

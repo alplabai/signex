@@ -184,11 +184,13 @@ pub enum BoardCommandError {
     /// An edit would leave a stored point past the board coordinate limit
     /// (#4227); a board read from a file is never refused.
     #[error(
-        "{part} would end outside the board coordinate limit of {limit_mm} mm from the board \
+        "{label} would end outside the board coordinate limit of {limit_mm} mm from the board \
          file's zero point on each axis"
     )]
     OutsideCoordinateLimit {
         part: super::coordinate_limit::LimitedPart,
+        /// How the part is named, as `part_label` gives it.
+        label: super::coordinate_limit::PartLabel,
         limit_mm: f64,
     },
 }

@@ -610,8 +610,8 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         DocumentState::plan_project_set_annotate_undo,
     ),
     (
-        "set_board_coordinate_limit",
-        DocumentState::plan_set_board_coordinate_limit,
+        "project_set_board_coordinate_limit",
+        DocumentState::plan_project_set_board_coordinate_limit,
     ),
     (
         "project_set_default_variant",

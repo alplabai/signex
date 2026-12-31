@@ -900,9 +900,9 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     // #4227: the board coordinate limit of the project's boards.
     CommandMetadata {
-        id: "set_board_coordinate_limit",
+        id: "project_set_board_coordinate_limit",
         category: "design",
-        label: command_ids::CMD_SET_BOARD_COORDINATE_LIMIT,
+        label: command_ids::CMD_PROJECT_SET_BOARD_COORDINATE_LIMIT,
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,

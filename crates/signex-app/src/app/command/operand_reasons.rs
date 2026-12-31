@@ -474,8 +474,8 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
              right-click a component on the board and pick the block",
         ),
         // #4227: no Project tab row sets it yet.
-        "set_board_coordinate_limit" => Some(
-            "`set_board_coordinate_limit` needs the operand `document`, the project, and \
+        "project_set_board_coordinate_limit" => Some(
+            "`project_set_board_coordinate_limit` needs the operand `document`, the project, and \
              `limit` to set one: run it from a script or the command line",
         ),
         "project_move_sheet"

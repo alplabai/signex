@@ -281,8 +281,12 @@ pub(super) struct SectionsSnapshot {
     /// The default variant and what each variant changes on its parts.
     variant_settings: VariantSettings,
     enable_git: bool,
-    /// The board coordinate limit (#4227) and its unread stored value.
-    board_coordinate_limit: (Option<f64>, Option<signex_types::project::UnreadValue>),
+    /// The board coordinate limit (#4227) as stored, so an undo keeps its
+    /// bytes, and its unread stored value.
+    board_coordinate_limit: (
+        Option<serde_json::Value>,
+        Option<signex_types::project::UnreadValue>,
+    ),
     /// The Requirements section (#2339): the whole list; only it writes it.
     requirements: Vec<RequirementEntry>,
     channel_naming: ChannelNaming,
@@ -317,7 +321,7 @@ impl SectionsSnapshot {
             variant_settings: data.variant_settings.clone(),
             enable_git: data.enable_git,
             board_coordinate_limit: (
-                data.board_coordinate_limit_setting(),
+                data.board_coordinate_limit_raw().cloned(),
                 (data.unread(UnreadSetting::BoardCoordinateLimit)).cloned(),
             ),
             requirements: data.requirements.clone(),
@@ -340,8 +344,8 @@ impl SectionsSnapshot {
         data.active_variant = self.active_variant;
         data.variant_settings = self.variant_settings;
         data.enable_git = self.enable_git;
-        let (limit_mm, unread) = self.board_coordinate_limit;
-        data.restore_board_coordinate_limit(limit_mm, unread);
+        let (raw, unread) = self.board_coordinate_limit;
+        data.restore_board_coordinate_limit_raw(raw, unread);
         data.requirements = self.requirements;
         data.schematic_design.channel_naming = self.channel_naming;
         data.schematic_design.harness_definitions = self.harness_definitions;

@@ -1,4 +1,4 @@
-//! The answer of `set_board_coordinate_limit` (#4227): the limit the
+//! The answer of `project_set_board_coordinate_limit` (#4227): the limit the
 //! project's boards are held to after the edit, and what of its open boards
 //! lies past it.
 
@@ -28,7 +28,9 @@ pub struct BoardCoordinateLimitReply {
 pub struct BoardLimitOutside {
     /// The board's file.
     pub document: String,
-    /// Each item past the limit, such as `footprint <id>`, `the board
-    /// outline` or `the board origin`.
+    /// Each item past the limit, named as an edit's refusal names it: a
+    /// footprint by its designator (`footprint U1`), a room by its name, a
+    /// zone by its net, anything else by a short id (`track 1a2b3c4d`), or
+    /// `the board outline`, `the board origin`.
     pub items: Vec<String>,
 }

@@ -12,6 +12,8 @@
 //! unread (#4210) and the default is in use. Rules: `docs/PCB_TOOLS.md`,
 //! "Board coordinate limit".
 
+use serde_json::Value;
+
 use super::ProjectData;
 use super::unread::{UnreadSetting, UnreadValue};
 
@@ -53,13 +55,29 @@ impl ProjectData {
         self.restore_board_coordinate_limit(mm, None);
     }
 
-    /// Put back the limit and the unread value an undo step holds.
-    pub fn restore_board_coordinate_limit(&mut self, mm: Option<f64>, unread: Option<UnreadValue>) {
+    /// Store `mm`, or drop the key for `None`, and set the unread value.
+    fn restore_board_coordinate_limit(&mut self, mm: Option<f64>, unread: Option<UnreadValue>) {
+        self.restore_board_coordinate_limit_raw(mm.map(Into::into), unread);
+    }
+
+    /// The limit as stored, for an undo snapshot: the number as written
+    /// (`2500` stays `2500`), or a `null`.
+    pub fn board_coordinate_limit_raw(&self) -> Option<&Value> {
+        self.unknown.get(BOARD_COORDINATE_LIMIT_KEY)
+    }
+
+    /// Put back a value taken with [`Self::board_coordinate_limit_raw`] and
+    /// the unread value the same undo step holds.
+    pub fn restore_board_coordinate_limit_raw(
+        &mut self,
+        raw: Option<Value>,
+        unread: Option<UnreadValue>,
+    ) {
         let key = BOARD_COORDINATE_LIMIT_KEY;
-        match mm {
-            Some(mm) => self.unknown.insert(key.to_string(), mm.into()),
+        match raw {
+            Some(raw) => self.unknown.insert(key.to_string(), raw),
             None => self.unknown.remove(key),
-        }
+        };
         (self.unknown).set_unread(UnreadSetting::BoardCoordinateLimit, unread);
     }
 }

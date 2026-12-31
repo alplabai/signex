@@ -13,7 +13,7 @@ use signex_types::pcb_text_face::DrawnGlyphs;
 
 use super::board_tools::restore_touched_rings;
 use super::command::{BoardCommand, BoardPatch};
-use super::coordinate_limit::{Outside, first_newly_outside, outside_limit};
+use super::coordinate_limit::{Outside, first_newly_outside, outside_limit, part_label};
 use super::error::BoardCommandError;
 use crate::UndoGroupId;
 
@@ -81,10 +81,6 @@ impl BoardEngine {
         self.coordinate_limit_mm = limit_mm;
     }
 
-    pub fn coordinate_limit(&self) -> Option<f64> {
-        self.coordinate_limit_mm
-    }
-
     pub fn board(&self) -> &PcbBoard {
         &self.board
     }
@@ -146,9 +142,11 @@ impl BoardEngine {
         // #3915: a whole board put back is a state the history held, as it
         // was; nothing follows it.
         let whole = (commands.iter()).any(|c| matches!(c, BoardCommand::ReplaceBoard { .. }));
-        // #4227: what lies outside the limit before the step; a whole board
-        // put back is a state the history held, and is not held to it.
-        let limit = self.coordinate_limit_mm.filter(|_| !whole);
+        // #4227: what lies outside the limit before the step; a batch that is
+        // only a whole board put back is a state the history held, and is
+        // not held to it.
+        let put_back = matches!(commands.as_slice(), [BoardCommand::ReplaceBoard { .. }]);
+        let limit = self.coordinate_limit_mm.filter(|_| !put_back);
         let outside_before = limit.map(|mm| outside_limit(&self.board, mm));
         let marks = super::dimension_follow::follow_marks(&self.board);
         let (inverses, patches) = apply_all(&mut self.board, commands)
@@ -467,12 +465,17 @@ fn within_limit(
     inverses: Vec<BoardCommand>,
     patches: Vec<BoardPatch>,
 ) -> Result<(Vec<BoardCommand>, Vec<BoardPatch>), BoardCommandError> {
-    let after = outside_limit(board, limit_mm);
-    let Some(part) = first_newly_outside(before, &after) else {
+    let Some(part) = first_newly_outside(before, board, limit_mm) else {
         return Ok((inverses, patches));
     };
+    // Named before the roll back, while a part the run added is there.
+    let label = part_label(board, part);
     roll_back(board, inverses)?;
-    Err(BoardCommandError::OutsideCoordinateLimit { part, limit_mm })
+    Err(BoardCommandError::OutsideCoordinateLimit {
+        part,
+        label,
+        limit_mm,
+    })
 }
 
 /// Put back what a refused run did: apply its `inverses`, last first. A

@@ -35,7 +35,7 @@ pub const SESSION_WIDE: &[&str] = &[
     "project_set_annotate_numbering",
     "project_set_version_control",
     // The board coordinate limit of every board of the project (#4227).
-    "set_board_coordinate_limit",
+    "project_set_board_coordinate_limit",
     // Requirements.
     "project_add_requirement",
     "project_set_requirement",

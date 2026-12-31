@@ -55,7 +55,7 @@ const PROJECT_WIDE: [&str; 60] = [
     "project_set_annotate_undo",
     "project_set_annotate_numbering",
     "project_set_version_control",
-    "set_board_coordinate_limit",
+    "project_set_board_coordinate_limit",
     "project_add_requirement",
     "project_set_requirement",
     "project_remove_requirement",

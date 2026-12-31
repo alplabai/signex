@@ -996,6 +996,8 @@ project_set_annotate_numbering document document required
 project_set_annotate_numbering value text optional
 project_set_annotate_undo document document required
 project_set_annotate_undo value text optional
+project_set_board_coordinate_limit document document required
+project_set_board_coordinate_limit limit length optional
 project_set_checklist_item document document required
 project_set_checklist_item field text required
 project_set_checklist_item item text required
@@ -1280,8 +1282,6 @@ send_to_back document document optional
 send_to_back ids targets optional
 set_active_layer document document required
 set_active_layer layer text required
-set_board_coordinate_limit document document required
-set_board_coordinate_limit limit length optional
 set_board_graphic document document required
 set_board_graphic field text required
 set_board_graphic id text required

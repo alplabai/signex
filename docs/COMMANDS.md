@@ -302,6 +302,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `project_set_active_variant` | Choose the active variant of the project | design | — | — |
 | `project_set_annotate_numbering` | Set how Annotate numbers the designators of the project | design | — | — |
 | `project_set_annotate_undo` | Set how many undo steps an annotate run of the project is | design | — | — |
+| `project_set_board_coordinate_limit` | Set how far from the zero point the project's boards may reach | design | — | — |
 | `project_set_checklist_item` | Set a field of a design checklist item | design | — | — |
 | `project_set_checklist_state` | Mark a design checklist item open, done or waived | design | — | — |
 | `project_set_default_variant` | Choose the default variant of the project | design | — | — |
@@ -360,7 +361,6 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `select_gerber_object` | Select an object in the Gerber Viewer | select | — | — |
 | `send_drawings_backward` | Send drawings backward | edit | — | — |
 | `send_drawings_to_back` | Send drawings to back | edit | — | — |
-| `set_board_coordinate_limit` | Set how far from the zero point the project's boards may reach | design | — | — |
 | `set_dock_panel` | Open, close, collapse or expand a dock panel | panels | — | — |
 | `set_job_gerber_apertures` | Set how an Export Job's Gerber output defines its apertures | design | — | — |
 | `set_job_gerber_format` | Set the number format of an Export Job's Gerber output | design | — | — |

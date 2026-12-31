@@ -2150,6 +2150,11 @@
     "category": "design"
   },
   {
+    "id": "project_set_board_coordinate_limit",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "project_set_checklist_item",
     "group": "General",
     "category": "design"
@@ -2698,11 +2703,6 @@
     "id": "set_active_layer",
     "group": "Pcb",
     "category": "view"
-  },
-  {
-    "id": "set_board_coordinate_limit",
-    "group": "General",
-    "category": "design"
   },
   {
     "id": "set_board_graphic",

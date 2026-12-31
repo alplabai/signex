@@ -82,7 +82,7 @@ pub const PROJECT_VERSION_CONTROL: &[Operand] = &[
     required("document", OperandKind::Document),
     required("on", OperandKind::Bool),
 ];
-/// `set_board_coordinate_limit` (#4227): the limit per axis, at most
+/// `project_set_board_coordinate_limit` (#4227): the limit per axis, at most
 /// 5000 mm; none clears it, so the default 1000 mm is in use.
 pub const BOARD_COORDINATE_LIMIT: &[Operand] = &[
     required("document", OperandKind::Document),

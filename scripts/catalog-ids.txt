@@ -431,6 +431,7 @@ project_save_checklist_template
 project_set_active_variant
 project_set_annotate_numbering
 project_set_annotate_undo
+project_set_board_coordinate_limit
 project_set_checklist_item
 project_set_checklist_state
 project_set_default_variant
@@ -541,7 +542,6 @@ send_drawings_to_back
 send_to_back
 send_to_back_of
 set_active_layer
-set_board_coordinate_limit
 set_board_graphic
 set_board_origin
 set_board_outline

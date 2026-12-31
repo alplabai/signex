@@ -41,27 +41,42 @@ an edit of its boards may leave a stored point (#4227). The limit is the
 open project, it is 1000 mm. The largest limit is 5000 mm. The file format's
 own range (`MAX_ABS_NM`) is far wider and does not change.
 
-- **What counts.** Only stored points, in the board file's coordinates:
-  item positions, track and dimension ends, arc points, zone outline and
-  hole corners, board outline and room corners, string anchors, the pads
-  and drawings of a footprint after its placement, and the board origin.
-  What is drawn around a point does not count: a track's width, a pad's
-  size, a string's ink, an arc's bulge.
+- **What counts.** Only stored points, in the board file's coordinates,
+  and exactly these:
+  - a footprint's position, and its pads, drawings, cutouts and property
+    text positions (such as the designator's) placed by its position and
+    rotation, mirrored for a part on the bottom;
+  - track ends, via positions, free pad positions and string anchors;
+  - the start, middle and end of a free arc;
+  - dimension ends and text position;
+  - a board drawing's start, end, centre and points;
+  - zone outline and hole corners, and room corners;
+  - the board outline and the board origin;
+  - the board sketch's points, and the keepouts, cutouts, holes and
+    V-scores it baked to.
+
+  Guides, grids and the panel set-up do not count, and nor does what is
+  drawn around a point: a track's width, a pad's size, a string's ink, an
+  arc's bulge.
 - **Edits.** An edit that would leave a point of an item past the limit is
   refused whole, with nothing changed and no undo step, and the refusal
-  names the item and the limit. An item already past it may stay, be
-  deleted, be edited where it is, or be brought back inside; moving it to
-  another place past the limit is refused. Undo and redo are never refused,
-  and nor is a whole board put back from History. A dry run is held to the
-  same limit.
+  names the item and the limit: a footprint by its designator, a room by
+  its name, a zone by its net, anything else by the first eight characters
+  of its id. The check is on the whole item: an item already past it may
+  stay, be deleted, be edited where it is, or be brought back inside;
+  an edit that changes, adds or removes any of its points past the limit is
+  refused, so moving it to another place past the limit is refused too.
+  Undo and redo are never refused, and nor is a whole board put back from
+  History, alone in its edit. A dry run is held to the same limit.
 - **Open and reload.** A board read from a file is never refused. When
   stored points lie past the limit, Messages names the items once per open
   or reload.
-- **Setting it.** `set_board_coordinate_limit document=<project> limit=<mm>`
-  sets the limit, one step of the project's General history; without
-  `limit` it clears it, so the default is in use. A limit past 5000 mm is
-  refused. A limit below items already past it is not refused: Messages
-  names them, as on open, and the answer lists them. A stored value this
+- **Setting it.** `project_set_board_coordinate_limit document=<project>
+  limit=<mm>` sets the limit, one step of the project's General history;
+  without `limit` it clears it, so the default is in use. A limit at or
+  below zero, or past 5000 mm, is refused. A limit below items already
+  past it is not refused: Messages names them, as on open, and the answer
+  lists them, named as a refusal names them. A stored value this
   version cannot use (not a number, not above zero, or past 5000 mm) opens
   with the default, is named once in Messages and is saved back as it is
   until the limit is set.

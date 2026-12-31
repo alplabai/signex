@@ -88,8 +88,23 @@ fn an_unusable_limit_opens_with_the_default_and_is_kept_until_set() {
         assert!(data.unread_settings().is_empty(), "{stored}");
         assert_eq!(written(&data), with_limit("100.0"));
         // Undo puts the unread value back.
-        data.restore_board_coordinate_limit(None, kept);
+        data.restore_board_coordinate_limit_raw(None, kept);
         assert_eq!(written(&data), file, "{stored}: undone");
+    }
+}
+
+/// An undo snapshot holds the value as stored, so putting it back keeps
+/// the bytes: `2500` stays `2500`, not `2500.0`, and a `null` stays.
+#[test]
+fn the_raw_value_put_back_keeps_the_bytes() {
+    for stored in ["2500", "null", "2500.25"] {
+        let file = with_limit(stored);
+        let mut data = opened(&file);
+        let raw = data.board_coordinate_limit_raw().cloned();
+        let unread = data.unread(UnreadSetting::BoardCoordinateLimit).cloned();
+        data.set_board_coordinate_limit(Some(100.0));
+        data.restore_board_coordinate_limit_raw(raw, unread);
+        assert_eq!(written(&data), file, "{stored}");
     }
 }
 

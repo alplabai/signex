@@ -1,13 +1,13 @@
 //! #4227 through the app: a board opened with an item past its project's
 //! board coordinate limit opens and Messages names the item; an edit that
 //! leaves an item past the limit is refused with nothing changed;
-//! `set_board_coordinate_limit` sets, lowers and clears the limit as one
+//! `project_set_board_coordinate_limit` sets, lowers and clears the limit as one
 //! General step each, and a lower limit names what lies past it.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use signex_engine::pcb::coordinate_limit::LimitedPart;
+use signex_engine::pcb::coordinate_limit::{LimitedPart, PartLabel, PartNoun};
 use signex_engine::pcb::{BoardCommand, BoardCommandError, BoardItemId};
 use signex_i18n::RenderTranslatable;
 use signex_types::pcb::{PcbBoard, Point};
@@ -61,7 +61,7 @@ fn set_limit(app: &mut Signex, operands: &[&str]) -> CommandOutcome {
     let document = format!("document={}", app.document_state.projects[0].path.display());
     let mut all = vec![document.as_str()];
     all.extend_from_slice(operands);
-    let command = AppCommandId::new("set_board_coordinate_limit").expect("a catalog id");
+    let command = AppCommandId::new("project_set_board_coordinate_limit").expect("a catalog id");
     let args = CommandArgs::parse_operands(&command, &all).expect("operands parse");
     app.run_operands(&command, &args).0
 }
@@ -88,11 +88,12 @@ fn outside_items(answer: &Value) -> Vec<String> {
 fn a_board_opened_past_the_limit_names_the_item_and_refuses_an_edit_left_past_it() {
     let dir = tempfile::tempdir().unwrap();
     let report = "limit4227a.snxpcb: 1 item lies outside the board coordinate limit of \
-                  1000 mm from the board file's zero point: track. The board opens as it is";
+                  1000 mm from the board file's zero point: track 00000000. The board opens as it is";
     let before = crate::diagnostics::logged_count(report);
     let (mut app, path) = app_with_board(dir.path(), "limit4227a.snxpcb");
     assert_eq!(crate::diagnostics::logged_count(report), before + 1);
     let kept = live(&app, &path);
+    assert!(!app.document_state.is_document_dirty(&path), "control");
     let board = app.document_state.pcb_board(&path).expect("board");
     assert_eq!(
         board.segments[0].end.x, 1200.0,
@@ -109,15 +110,31 @@ fn a_board_opened_past_the_limit_names_the_item_and_refuses_an_edit_left_past_it
         why,
         BoardCommandError::OutsideCoordinateLimit {
             part: LimitedPart::Item(BoardItemId::Footprint(Uuid::from_u128(PART))),
+            label: PartLabel {
+                noun: PartNoun::Footprint,
+                name: Some("U1".into()),
+            },
             limit_mm: 1000.0,
         }
     );
+    assert!(
+        why.to_string()
+            .starts_with("footprint U1 would end outside")
+    );
     assert_eq!(live(&app, &path), kept, "nothing changed");
+    assert!(
+        !app.document_state.is_document_dirty(&path),
+        "a refused edit leaves the tab clean"
+    );
 
     let moved = app
         .document_state
         .execute_board(&path, move_part(999.0), None);
     assert!(moved.is_ok(), "{moved:?}");
+    assert!(
+        app.document_state.is_document_dirty(&path),
+        "an edit inside marks it"
+    );
 }
 
 #[test]
@@ -140,9 +157,7 @@ fn the_project_limit_holds_its_boards_and_a_lower_limit_names_what_lies_past_it(
     let before = crate::diagnostics::logged_count(report);
     let lowered = answer(&mut app, &["limit=1100"]);
     assert_eq!(lowered["limit_mm"], 1100.0);
-    let part = format!("footprint {}", Uuid::from_u128(PART));
-    let mut expected = vec![part, "track".to_string()];
-    expected.sort();
+    let expected = vec!["footprint U1".to_string(), "track 00000000".to_string()];
     assert_eq!(outside_items(&lowered), expected, "not refused, listed");
     assert_eq!(crate::diagnostics::logged_count(report), before + 1);
 
