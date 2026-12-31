@@ -128,7 +128,7 @@ fn told_of(app: &Signex) -> Vec<(String, ClosedAnyway)> {
 #[test]
 fn close_anyway_on_close_project_tells_each_listed_extension_once() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let mut app = app_workspace(&dir.to_string_lossy(), &[]);
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     let (host, log, quiet_log) = holder_and_quiet(Answer::Holds);
     app.install_extensions(host);
     app.extensions.close_check.budget = Duration::from_millis(1);
