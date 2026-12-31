@@ -126,10 +126,11 @@ fn a_new_variable_named_pi_is_refused_and_the_table_is_unchanged() {
     assert!(variables(&app).is_empty());
 
     let said = "Sheet variable 'pi' was not added: `pi` is a constant in expressions";
-    let before = crate::diagnostics::logged_count(said);
+    // The panel's edits are handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     panel(&mut app, SheetVariableMsg::NewNameTyped("pi".into()));
     panel(&mut app, SheetVariableMsg::Added);
-    assert_eq!(crate::diagnostics::logged_count(said), before + 1);
+    assert_eq!(caught.count(said), 1);
     assert!(variables(&app).is_empty());
     let sheet = app.document_state.active_path.clone().expect("a sheet");
     let typed = app.document_view.drafts.sheet_variable_text(&sheet, None);

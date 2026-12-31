@@ -1378,20 +1378,10 @@ mod tests {
         LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Records currently in the ring that name this command id.
-    ///
-    /// Counting *total* entries instead would make these tests depend on
-    /// whatever else the binary happened to log in a neighbouring thread —
-    /// which is exactly how the first version of
-    /// `asking_whether_a_command_resolves_reports_nothing` failed in CI
-    /// (`left: 2, right: 1`). The claim under test is about records naming
-    /// this id, so count those.
-    fn records_naming(id: &str) -> usize {
-        let needle = format!("command '{id}'");
-        crate::diagnostics::recent_entries()
-            .iter()
-            .filter(|entry| entry.message.contains(&needle))
-            .count()
+    /// Records `caught` took that name this command id. The calls under test
+    /// run on the test's thread, so a neighbouring test cannot add one.
+    fn records_naming(caught: &crate::test_scope::OwnLines, id: &str) -> usize {
+        caught.count(&format!("command '{id}'"))
     }
 
     /// #619 — a query must not narrate. The palette filters its rows by
@@ -1410,7 +1400,7 @@ mod tests {
             .first()
             .expect("the pinned list is non-empty while any id is unmapped");
         let command = AppCommandId::new(id).expect("a pinned id is a valid command id");
-        let before = records_naming(id);
+        let caught = crate::test_scope::OwnLines::begin();
 
         // Act — the query, run as often as a few palette rebuilds would.
         for _ in 0..25 {
@@ -1422,8 +1412,8 @@ mod tests {
 
         // Assert
         assert_eq!(
-            records_naming(id),
-            before,
+            records_naming(&caught, id),
+            0,
             "asking whether `{id}` resolves must leave the Messages panel untouched"
         );
     }
@@ -1785,7 +1775,7 @@ mod tests {
             .first()
             .expect("the pinned list is non-empty while any id is unmapped");
         let command = AppCommandId::new(id).expect("a pinned id is a valid command id");
-        let before = records_naming(id);
+        let caught = crate::test_scope::OwnLines::begin();
 
         // Act
         assert!(core_to_message(&command, &CommandArgs::none()).is_none());
@@ -1793,8 +1783,8 @@ mod tests {
         // Assert — exactly one new record, so a future change that reports
         // the same failure twice is caught too.
         assert_eq!(
-            records_naming(id),
-            before + 1,
+            records_naming(&caught, id),
+            1,
             "dispatching `{id}` must still say it did nothing"
         );
     }

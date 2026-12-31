@@ -807,11 +807,12 @@ mod tests {
         };
         let count = |needle: &str| crate::diagnostics::logged_count(needle);
 
-        let disabled = count("Menu: place_wire did nothing: No schematic is open");
+        // The click is handled in `update`, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         click(&mut app, "place_wire");
         assert_eq!(
-            count("Menu: place_wire did nothing: No schematic is open"),
-            disabled + 1
+            caught.count("Menu: place_wire did nothing: No schematic is open"),
+            1
         );
 
         let unmapped = count("command 'reset_local_coordinates'");
