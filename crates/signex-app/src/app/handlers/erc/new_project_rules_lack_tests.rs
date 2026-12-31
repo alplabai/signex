@@ -245,10 +245,45 @@ fn a_listed_change_of_the_copied_profile_says_the_project_lacks_it() {
     let lines = lack_lines(&scope);
     assert_eq!(lines.len(), 1, "{lines:?}");
     let head = format!(
-        "{LACK}: \"Board\" copied \"Company\" without a change listed as not saved: Pin matrix cell "
+        "{LACK}: \"Board\" copied \"Company\" without a change still listed on its Rule Profiles page: Pin matrix cell "
     );
     assert!(lines[0].starts_with(&head), "{}", lines[0]);
     assert!(lines[0].ends_with(": Off was not saved"), "{}", lines[0]);
+}
+
+/// A listed Off that a newer Error of the same cell came after: the project
+/// holds Error, so the line carries the page's note (#4464).
+#[test]
+fn an_overtaken_listed_change_says_a_newer_one_was_saved() {
+    let scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    company_is_the_default(&mut app);
+    let seq = listed_before_new_project(&mut app, "Company");
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
+    let write = QueuedWrite::ProfileEdit {
+        name: "Company".into(),
+        edit: RuleEdit::PinCell(1, 1, Severity::Error),
+    };
+    let _ = app.submit_profile_write("Company", write);
+    let newer = app
+        .running_profile_write()
+        .expect("setup: running")
+        .run(&lib);
+    assert!(newer.is_ok(), "setup: Error landed: {newer:?}");
+    let _ = app.handle_profile_write_finished(&newer);
+    let listed = app.document_state.missing_profile_changes();
+    assert!(
+        listed.get(seq).is_some_and(|change| change.overtaken),
+        "setup: Off is listed and overtaken"
+    );
+
+    let _ = create_project(&mut app, tmp.path(), "Board");
+
+    let lines = lack_lines(&scope);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let tail = ": Off was not saved. A newer change of the same rules was saved after it.";
+    assert!(lines[0].ends_with(tail), "{}", lines[0]);
 }
 
 #[test]

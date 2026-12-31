@@ -110,7 +110,9 @@ fn note_new_project_rules_lack(
 
 /// One Messages line per change of `profile` listed as not saved, each in
 /// words as the Rule Profiles page lists it (#4464). A change the drain
-/// itself failed has its own line ([`new_project_rules_lack_line`]).
+/// itself failed has its own line ([`new_project_rules_lack_line`]). One a
+/// newer saved change came after carries the page's note, as the project
+/// holds that newer one.
 pub(crate) fn new_project_listed_lines(
     project: &std::path::Path,
     profile: &str,
@@ -123,7 +125,12 @@ pub(crate) fn new_project_listed_lines(
     (missing.of(&key))
         .filter(|change| !drained(change.seq))
         .map(|change| {
-            Translatable::new(ids::DIALOG_NEW_PROJECT_RULES_LACK_LISTED_CHANGE)
+            let id = if change.overtaken {
+                ids::DIALOG_NEW_PROJECT_RULES_LACK_LISTED_CHANGE_OVERTAKEN
+            } else {
+                ids::DIALOG_NEW_PROJECT_RULES_LACK_LISTED_CHANGE
+            };
+            Translatable::new(id)
                 .arg("project", name.to_string_lossy().into_owned())
                 .arg("profile", profile.to_string())
                 .arg(

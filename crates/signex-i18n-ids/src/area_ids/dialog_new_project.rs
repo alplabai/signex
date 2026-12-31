@@ -101,4 +101,6 @@ define_ids! {
     DIALOG_NEW_PROJECT_LOCATION_PLACEHOLDER = "dialog-new-project-location-placeholder";
     DIALOG_NEW_PROJECT_RULES_LACK_CHANGE = "dialog-new-project-rules-lack-change";
     DIALOG_NEW_PROJECT_RULES_LACK_LISTED_CHANGE = "dialog-new-project-rules-lack-listed-change";
+    DIALOG_NEW_PROJECT_RULES_LACK_LISTED_CHANGE_OVERTAKEN =
+        "dialog-new-project-rules-lack-listed-change-overtaken";
 }

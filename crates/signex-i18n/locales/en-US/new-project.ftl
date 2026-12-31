@@ -233,7 +233,10 @@ dialog-new-project-rules-lack-change = New project rules lack a change, check th
 # change listed as not saved (Preferences, Rule Profiles), so the project was
 # made without it. One line per change, key words first. $project and
 # $profile as above; $change is the change in words, as the page lists it.
-dialog-new-project-rules-lack-listed-change = New project rules lack a change, check them: "{ $project }" copied "{ $profile }" without a change listed as not saved: { $change }
+dialog-new-project-rules-lack-listed-change = New project rules lack a change, check them: "{ $project }" copied "{ $profile }" without a change still listed on its Rule Profiles page: { $change }
+# The same line for a listed change a newer saved change of the same rules
+# came after: the project holds that newer one, as the page notes.
+dialog-new-project-rules-lack-listed-change-overtaken = New project rules lack a change, check them: "{ $project }" copied "{ $profile }" without a change still listed on its Rule Profiles page: { $change }. A newer change of the same rules was saved after it.
 
 # File ▸ Save Project As… (#2908), a copy of an open project in a new
 # folder: the dialog title.
