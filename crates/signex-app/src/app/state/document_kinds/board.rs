@@ -5,11 +5,13 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
+use signex_types::pcb::PcbBoard;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_saved_by_path,
+    AgentSteps, CopiedDocument, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
+    not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
@@ -21,6 +23,7 @@ use crate::app::handlers::document_files::{
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 
 pub(super) struct BoardKind;
 
@@ -206,9 +209,7 @@ impl FileReader for BoardKind {
     }
 
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
-        let parsed =
-            signex_types::format::SnxPcb::parse(text_of(bytes)?).map_err(ReadRefusal::malformed)?;
-        Ok(RestoreJobDocument::Pcb(Box::new(parsed.board)))
+        parse_board(bytes).map(RestoreJobDocument::Pcb)
     }
 
     fn install(
@@ -321,4 +322,27 @@ impl RecoveryCopies for BoardKind {
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         app.autosave_pcb_snapshot_task(path)
     }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        super::claims(self, path)
+    }
+
+    fn copy_name(&self) -> &'static str {
+        "PCB"
+    }
+
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        _document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        parse_board(bytes).map(RestoredDocument::Pcb)
+    }
+}
+
+/// The board in `bytes`, a file's or a recovery copy's.
+fn parse_board(bytes: &[u8]) -> Result<Box<PcbBoard>, ReadRefusal> {
+    let parsed =
+        signex_types::format::SnxPcb::parse(text_of(bytes)?).map_err(ReadRefusal::malformed)?;
+    Ok(Box::new(parsed.board))
 }

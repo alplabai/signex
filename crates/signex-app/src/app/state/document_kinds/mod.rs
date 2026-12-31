@@ -2,8 +2,9 @@
 //! "Stage C", slice 6). Settle, save, close, discard, recovery copies,
 //! re-key, undo, `revert`, the extensions a kind claims, which tabs a reload,
 //! the folder probe, the bind of a loose folder, the History panel and a
-//! restore act on, the parser of a file read back and its install, the route
-//! a restore writes by, and Overwrite of a file changed on disk ask
+//! restore act on, the parser of a file read back and its install, the parser
+//! of a recovery copy, the route a restore writes by, and Overwrite of a file
+//! changed on disk ask
 //! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
 //! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
 //! a `RestoreKind` and a `RestoreJobDocument` variant when it is read back
@@ -29,6 +30,7 @@ use crate::app::document::UnsavedDocuments;
 use crate::app::file_extension::has_extension;
 use crate::app::restore_job::RestoreKind;
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 
 mod block_diagram;
 mod board;
@@ -203,6 +205,31 @@ pub(crate) trait RecoveryCopies: Sync {
     /// Start the write of `path`'s copy. `None` when the copy
     /// there is up to date, or nothing can be encoded.
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>>;
+
+    /// Is the document at `path`, held or not, one of this kind? At most one
+    /// kind answers yes; for a path none does, see [`copy_kind`].
+    fn reads_copy_of(&self, path: &Path) -> bool;
+
+    /// What the refusal of a copy calls the document.
+    fn copy_name(&self) -> &'static str;
+
+    /// The document the `bytes` of a copy hold. It is given the bytes and
+    /// touches no file: a sheet that names its library symbol bodies in its
+    /// project file still waits for them. A library file that holds nothing
+    /// is read, where a [`FileReader`] refuses it.
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal>;
+}
+
+/// The document a recovery copy is of.
+#[derive(Clone, Copy)]
+pub(crate) struct CopiedDocument<'a> {
+    pub(crate) path: &'a Path,
+    /// Is there a file of this name in the document's folder?
+    pub(crate) file_exists: &'a dyn Fn(&str) -> bool,
 }
 
 /// The registry: one line per kind.
@@ -291,6 +318,14 @@ pub(crate) fn recovery_kinds() -> impl Iterator<Item = &'static dyn RecoveryCopi
     document_kinds()
         .into_iter()
         .filter_map(|kind| kind.recovery_copies())
+}
+
+/// The kind that reads the recovery copy of the document at `path`. A name no
+/// kind claims is a sheet's: Open takes `.standard_sch` as one.
+pub(crate) fn copy_kind(path: &Path) -> &'static dyn RecoveryCopies {
+    recovery_kinds()
+        .find(|kind| kind.reads_copy_of(path))
+        .unwrap_or(&sheet::SheetKind)
 }
 
 /// Save All's refusal of a file it cannot write.

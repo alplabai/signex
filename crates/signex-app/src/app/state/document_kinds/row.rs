@@ -8,8 +8,8 @@ use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
-    not_saved_automatically, not_saved_by_path, not_stepped_by_command,
+    AgentSteps, CopiedDocument, FileReader, OpenDocumentKind, ReadRefusal, RecoveryCopies,
+    SettleFor, StepHistory, not_saved_automatically, not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -17,6 +17,7 @@ use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 use crate::library::state::EditorAddress;
 
 pub(super) struct RowKind;
@@ -233,5 +234,23 @@ impl RecoveryCopies for RowKind {
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         let bytes = app.row_autosave_bytes(path)?;
         app.autosave_bytes_task(path, bytes)
+    }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        EditorAddress::is_synthetic_tab_path(path)
+    }
+
+    fn copy_name(&self) -> &'static str {
+        "component row"
+    }
+
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        _document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        serde_json::from_slice(bytes)
+            .map(RestoredDocument::Row)
+            .map_err(ReadRefusal::malformed)
     }
 }

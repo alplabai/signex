@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
+use signex_types::schematic::SchematicSheet;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{AgentSteps, CopiedDocument, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
 };
@@ -20,6 +21,7 @@ use crate::app::handlers::document_files::{
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 
 pub(super) struct SheetKind;
 
@@ -211,9 +213,7 @@ impl FileReader for SheetKind {
     }
 
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
-        let parsed = signex_types::format::SnxSchematic::parse(text_of(bytes)?)
-            .map_err(ReadRefusal::malformed)?;
-        Ok(RestoreJobDocument::Schematic(Box::new(parsed.sheet)))
+        parse_sheet(bytes).map(RestoreJobDocument::Schematic)
     }
 
     fn install(
@@ -339,4 +339,27 @@ impl RecoveryCopies for SheetKind {
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         app.autosave_snapshot_task(path)
     }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        super::claims(self, path)
+    }
+
+    fn copy_name(&self) -> &'static str {
+        "schematic"
+    }
+
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        _document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        parse_sheet(bytes).map(RestoredDocument::Schematic)
+    }
+}
+
+/// The sheet in `bytes`, a file's or a recovery copy's.
+fn parse_sheet(bytes: &[u8]) -> Result<Box<SchematicSheet>, ReadRefusal> {
+    let parsed = signex_types::format::SnxSchematic::parse(text_of(bytes)?)
+        .map_err(ReadRefusal::malformed)?;
+    Ok(Box::new(parsed.sheet))
 }

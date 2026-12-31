@@ -6,7 +6,10 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
-use super::{AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{
+    AgentSteps, CopiedDocument, FileReader, OpenDocumentKind, ReadRefusal, RecoveryCopies,
+    SettleFor, StepHistory,
+};
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
@@ -16,6 +19,7 @@ use crate::app::restore_job::RestoreKind;
 use crate::app::rules_tab::TEXT_UNAPPLIED;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 
 pub(super) struct ProjectKind;
 
@@ -255,5 +259,24 @@ impl RecoveryCopies for ProjectKind {
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         let bytes = app.project_autosave_bytes(path)?;
         app.autosave_bytes_task(path, bytes)
+    }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        super::claims(self, path)
+    }
+
+    fn copy_name(&self) -> &'static str {
+        "project"
+    }
+
+    /// As the project the copy is of: its folder is the project file's.
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        signex_types::project::parse_project_bytes(document.path, bytes, document.file_exists)
+            .map(|data| RestoredDocument::Project(Box::new(data)))
+            .map_err(ReadRefusal::malformed)
     }
 }
