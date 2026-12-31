@@ -335,11 +335,8 @@ impl DocumentState {
     }
 }
 
-/// Whether a change to the document at `path` can change an ERC finding. A
-/// project file may (rules, the sheet list, a rename), so it counts; when in
-/// doubt a path counts.
+/// Whether a change to the document at `path` can change an ERC finding, by
+/// the kind that claims the file.
 fn can_change_erc_results(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("snxsch") || e.eq_ignore_ascii_case("snxprj"))
+    super::document_kinds::kinds_claiming(path).any(|kind| kind.changes_erc_results())
 }

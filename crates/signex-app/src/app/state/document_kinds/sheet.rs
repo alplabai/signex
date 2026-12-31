@@ -44,6 +44,10 @@ impl OpenDocumentKind for SheetKind {
         &["snxsch", "standard_sch"]
     }
 
+    fn changes_erc_results(&self) -> bool {
+        true
+    }
+
     fn reloads(&self, tab: &TabKind) -> bool {
         self.shows(tab)
     }

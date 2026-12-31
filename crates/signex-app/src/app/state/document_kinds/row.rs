@@ -37,6 +37,10 @@ impl OpenDocumentKind for RowKind {
         &[]
     }
 
+    fn changes_erc_results(&self) -> bool {
+        false
+    }
+
     /// Never: the tab's path is made up, no file is at it.
     fn reloads(&self, _tab: &TabKind) -> bool {
         false

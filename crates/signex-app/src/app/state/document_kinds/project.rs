@@ -47,6 +47,10 @@ impl OpenDocumentKind for ProjectKind {
         &["snxprj", "standard_pro"]
     }
 
+    fn changes_erc_results(&self) -> bool {
+        true
+    }
+
     /// Never: the project is closed and opened again instead.
     fn reloads(&self, _tab: &TabKind) -> bool {
         false

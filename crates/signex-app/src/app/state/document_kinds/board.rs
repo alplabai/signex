@@ -47,6 +47,10 @@ impl OpenDocumentKind for BoardKind {
         &["snxpcb", "standard_pcb"]
     }
 
+    fn changes_erc_results(&self) -> bool {
+        false
+    }
+
     /// The board's own tab; a page follows its board.
     fn reloads(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Pcb)

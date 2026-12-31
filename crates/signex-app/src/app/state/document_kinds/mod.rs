@@ -69,6 +69,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// Empty for a kind with no file of its own.
     fn file_extensions(&self) -> &'static [&'static str];
 
+    /// Can an edit of a file this kind claims change an ERC finding? A
+    /// project file's can: its rules, its sheet list, a rename.
+    fn changes_erc_results(&self) -> bool;
+
     /// Does a Reload read back from disk land in `tab`, one this kind shows?
     /// This and the other questions about where a tab leads take the tab: a
     /// page shares its document's path and answers for itself.

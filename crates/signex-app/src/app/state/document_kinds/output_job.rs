@@ -28,6 +28,10 @@ impl OpenDocumentKind for OutputJobKind {
         &[OUTPUT_JOB_EXTENSION]
     }
 
+    fn changes_erc_results(&self) -> bool {
+        false
+    }
+
     /// Not here: a job reads its file back itself (`reload_output_job_at`).
     fn reloads(&self, _tab: &TabKind) -> bool {
         false

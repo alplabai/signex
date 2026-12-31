@@ -34,6 +34,10 @@ impl OpenDocumentKind for BlockDiagramKind {
         &[BLOCK_DIAGRAM_EXTENSION]
     }
 
+    fn changes_erc_results(&self) -> bool {
+        false
+    }
+
     fn reloads(&self, tab: &TabKind) -> bool {
         self.shows(tab)
     }
