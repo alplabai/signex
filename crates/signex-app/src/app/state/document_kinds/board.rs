@@ -14,9 +14,9 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy,
-    LibraryDrafts, MemberPlace, OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded,
-    SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave,
-    not_saved_by_path,
+    LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies,
+    SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers,
+    TrackedStates, WaitingSave, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
@@ -338,6 +338,32 @@ impl OpenDocumentKind for BoardKind {
             .cloned()
             .collect()
     }
+
+    /// Every board that was ever opened: its revision outlives its tab.
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.pcb_revisions.keys().cloned().collect()
+    }
+
+    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
+
+    /// Moved before its board, the tab would read as another board already at
+    /// the new path, and the board would stay behind.
+    fn rekey_moves_tab(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::Pcb)
+    }
+
+    fn stays_behind(
+        &self,
+        docs: &DocumentState,
+        new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        (docs.boards.keys())
+            .filter(|from| new_path(from).is_some_and(|to| docs.pcb_path_clash(from, &to)))
+            .map(|from| (from.clone(), "a board is already open at its new path"))
+            .collect()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
 impl FileReader for BoardKind {

@@ -12,8 +12,9 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, HeldState, InstalledCopy,
-    LibraryDrafts, OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
-    SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave, not_stepped_by_command,
+    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs,
+    SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
+    not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
@@ -314,6 +315,28 @@ impl OpenDocumentKind for SymbolKind {
     fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
         self.held(&app.document_state)
     }
+
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        self.held(docs)
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.symbol_editors.retain(|path, _| !is_gone(path));
+    }
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
 impl FileReader for SymbolKind {
@@ -715,6 +738,28 @@ impl OpenDocumentKind for FootprintKind {
     fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
         self.held(&app.document_state)
     }
+
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        self.held(docs)
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.footprint_editors.retain(|path, _| !is_gone(path));
+    }
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
 impl DocumentState {

@@ -19,7 +19,7 @@ use crate::app::path_op_jobs::{rename_project_file, run_blocking};
 use crate::app::path_ops::RenameIoError;
 use crate::app::recovery_copies::RecoveryJob;
 use crate::app::state::CommitBytes;
-use crate::app::state::document_kinds::recovery_kinds;
+use crate::app::state::document_kinds::{document_kinds, recovery_kinds};
 use crate::persist::SharedBytes;
 
 /// Why a folder rename is refused when the project's journal writes in
@@ -242,12 +242,8 @@ impl Signex {
             .tabs
             .iter()
             .map(|t| t.path.clone())
-            .chain(ds.engines.keys().cloned())
-            .chain(ds.symbol_editors.keys().cloned())
-            .chain(ds.footprint_editors.keys().cloned())
-            .chain(ds.block_diagrams.editors.keys().cloned())
+            .chain((document_kinds().into_iter()).flat_map(|kind| kind.folder_rename_paths(ds)))
             .chain(ds.dirty_document_paths())
-            .chain(ds.pcb_revisions.keys().cloned())
             .chain(ds.active_path.iter().cloned())
             .chain(ds.autosave.document_keys().map(Path::to_path_buf))
             .filter(|p| crate::app::state::scope::path_is_under(p, &job.old_dir, fold))

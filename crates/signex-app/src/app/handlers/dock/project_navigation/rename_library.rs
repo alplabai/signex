@@ -9,7 +9,7 @@ use crate::app::path_ops::{
     LibraryRenameDone, LibraryRenameRequest, LibraryRollbackDone, PathOpKind, RenameIoError,
 };
 use crate::app::project_entry_disk::EntryPatch;
-use crate::app::state::document_kinds::{document_kinds, draft_kinds};
+use crate::app::state::document_kinds::{document_kind_shown, document_kinds, draft_kinds};
 use crate::app::state::{ErrorNotice, ProjectId};
 use crate::app::undo_groups::UndoGroupSheets;
 use crate::library::access::library_parts;
@@ -848,10 +848,11 @@ fn rekey_library_documents(
     // stays whole at its old path, tabs and dirty mark included (#2971).
     let stays = app.boards_clashing_under(old_path, new_path);
     for tab in app.document_state.tabs.iter_mut() {
-        // A board's tab is left to `rekey_document` below, which moves
-        // it with its board: moved here first, it would read as another
-        // board already at the new path, and the board would stay behind.
-        if stays.contains(&tab.path) || matches!(tab.kind, crate::app::TabKind::Pcb) {
+        // Some tabs are left to `rekey_document` below, which moves them
+        // with their document.
+        let moves_with_document =
+            document_kind_shown(&tab.kind).is_some_and(|kind| kind.rekey_moves_tab(&tab.kind));
+        if stays.contains(&tab.path) || moves_with_document {
             continue;
         }
         if let Some(moved) = rebase_path(&tab.path, old_path, new_path) {
@@ -893,21 +894,17 @@ fn rekey_library_documents(
 
 fn boards_clashing_under(app: &Signex, old_path: &Path, new_path: &Path) -> Vec<PathBuf> {
     let docs = &app.document_state;
-    let clashing: Vec<PathBuf> = docs
-        .boards
-        .keys()
-        .filter(|from| {
-            rebase_path(from, old_path, new_path).is_some_and(|to| docs.pcb_path_clash(from, &to))
-        })
-        .cloned()
+    let moved = |path: &Path| rebase_path(path, old_path, new_path);
+    let clashing: Vec<(PathBuf, &str)> = (document_kinds().into_iter())
+        .flat_map(|kind| kind.stays_behind(docs, &moved))
         .collect();
-    for from in &clashing {
+    for (from, reason) in &clashing {
         crate::diagnostics::log_warning(format!(
-            "{} was not moved with its library: a board is already open at its new path",
+            "{} was not moved with its library: {reason}",
             from.display()
         ));
     }
-    clashing
+    clashing.into_iter().map(|(from, _)| from).collect()
 }
 
 #[cfg(test)]

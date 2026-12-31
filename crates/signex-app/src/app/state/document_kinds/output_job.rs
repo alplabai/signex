@@ -9,9 +9,9 @@ use signex_types::format_version::FormatVersion;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, LibraryDrafts, OpenDocumentKind, OpenFile,
-    RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins,
-    StepHistory, TrackedStates, WaitingSave,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, LibraryDrafts, NewPath, OpenDocumentKind,
+    OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope,
+    SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::path_ops::PathOpId;
@@ -270,4 +270,24 @@ impl OpenDocumentKind for OutputJobKind {
     fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
         app.document_state.output_jobs.keys().cloned().collect()
     }
+
+    fn folder_rename_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }

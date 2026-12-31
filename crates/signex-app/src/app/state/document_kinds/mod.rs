@@ -80,6 +80,12 @@ pub(crate) use tracked::{HeldState, TrackedStates, tracked_kinds};
 /// Open the document in the file at a path, for who asked.
 pub(crate) type OpenFile = fn(&mut Signex, PathBuf, &Subject) -> anyhow::Result<Task<Message>>;
 
+/// Which files a path operation reaches.
+pub(crate) type PathTest<'a> = &'a dyn Fn(&Path) -> bool;
+
+/// Where a rename puts a file.
+pub(crate) type NewPath<'a> = &'a dyn Fn(&Path) -> Option<PathBuf>;
+
 /// One kind of document, at each boundary.
 pub(crate) trait OpenDocumentKind: Sync {
     /// Is the document at `path` held, open or parked, as this kind? At most
@@ -319,6 +325,36 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// library folder's rename re-keys those inside it. Empty for a kind it
     /// moves only by what every kind shares (tab, dirty mark, save records).
     fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf>;
+
+    /// [`Self::keyed_paths`] for the rename of a project's folder, whose list
+    /// is another one: it takes the diagrams, and leaves the export jobs to
+    /// their tab or dirty mark.
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf>;
+
+    /// The files `is_gone` names were deleted, or excluded with their edits
+    /// discarded, and their tabs are closed: drop what is still held for
+    /// them. The caller clears the dirty marks, and a parked board goes with
+    /// its mark. The tree removes no file of a kind that drops nothing here.
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>);
+
+    /// In a library folder's rename: does [`Self::rekey`] have to move `tab`,
+    /// one this kind shows, together with its document? Any other tab moves
+    /// before the documents do.
+    fn rekey_moves_tab(&self, tab: &TabKind) -> bool;
+
+    /// The open documents a library folder's rename leaves where they are,
+    /// tabs and dirty marks included (#2971), and why. `new_path` answers
+    /// where the rename puts a path; `None` outside the library.
+    fn stays_behind(
+        &self,
+        docs: &DocumentState,
+        new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)>;
+
+    /// A project closes after its unsaved work was saved, discarded or kept:
+    /// drop what is held with no tab for the files `closes` names. Only a
+    /// sheet is: a clean one can be held for another sheet's sake.
+    fn sweep_with_project(&self, docs: &mut DocumentState, closes: PathTest<'_>);
 }
 
 /// Autosave's side of a kind that keeps recovery copies.

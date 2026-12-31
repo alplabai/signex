@@ -10,9 +10,9 @@ use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
-    AgentSteps, DocumentStatus, GroupSteps, LibraryDrafts, OpenDocumentKind, OpenFile,
-    RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins,
-    StepHistory, TrackedStates, WaitingSave,
+    AgentSteps, DocumentStatus, GroupSteps, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile,
+    PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope,
+    SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
 use crate::app::block_diagram::is_block_diagram_path;
 use crate::app::command::Ran;
@@ -313,6 +313,26 @@ impl OpenDocumentKind for BlockDiagramKind {
     fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
         Vec::new()
     }
+
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.block_diagrams.editors.keys().cloned().collect()
+    }
+
+    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
 impl FileReader for BlockDiagramKind {

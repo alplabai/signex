@@ -9,6 +9,7 @@ use crate::app::handlers::document_files::store_path_op::DeleteFiles;
 use crate::app::path_op_jobs::{DeleteJob, run_blocking};
 use crate::app::path_ops::{DeleteDone, DeleteIo, DeleteRequest, PathOpKind};
 use crate::app::project_entry_disk::{EntryPatch, remove_entries};
+use crate::app::state::document_kinds::document_kinds;
 use crate::app::state::scope::{CaseFold, path_is_under, path_key_with};
 use crate::io_ports::BinRefusal;
 use signex_i18n::RenderTranslatable;
@@ -588,10 +589,9 @@ fn drop_documents_where(
     // The file is gone: a replace that read it earlier must not bring it back.
     app.document_state.note_document_written_behind_engines();
     let doc = &mut app.document_state;
-    doc.engines.retain(|p, _| !gone(p));
-    doc.forget_previews_where(&gone);
-    doc.symbol_editors.retain(|p, _| !gone(p));
-    doc.footprint_editors.retain(|p, _| !gone(p));
+    for kind in document_kinds() {
+        kind.drop_gone(doc, &gone);
+    }
     doc.discard_documents_where(&gone);
     doc.document_saves.forget_where(&gone);
     if discarded > 0 {

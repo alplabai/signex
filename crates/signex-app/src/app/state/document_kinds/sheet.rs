@@ -14,8 +14,9 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, HeldState, InstalledCopy,
-    LibraryDrafts, MemberPlace, OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded,
-    SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave,
+    LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies,
+    SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers,
+    TrackedStates, WaitingSave,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
@@ -363,6 +364,38 @@ impl OpenDocumentKind for SheetKind {
 
     fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
         app.document_state.engines.keys().cloned().collect()
+    }
+
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.engines.keys().cloned().collect()
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.engines.retain(|path, _| !is_gone(path));
+        docs.forget_previews_where(is_gone);
+    }
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, docs: &mut DocumentState, closes: PathTest<'_>) {
+        let sweep: Vec<PathBuf> = (docs.engines.keys())
+            .filter(|path| closes(path))
+            .cloned()
+            .collect();
+        for path in sweep {
+            docs.remove_engine(&path);
+            docs.document_saves.forget_disk_records(&path);
+        }
     }
 }
 
