@@ -101,7 +101,14 @@ pub(crate) fn run_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
     }
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let task = super::run::read_job(job, ask, app.command_subject(), Some(waiting));
+    let task = super::run::read_job(super::run::JobAsked {
+        from: super::pipeline::JobFrom::file_now(app, &job),
+        job,
+        ask,
+        asked_by: app.command_subject(),
+        waiting: Some(waiting),
+        hold: None,
+    });
     (CommandOutcome::Deferred { ticket }, task)
 }
 

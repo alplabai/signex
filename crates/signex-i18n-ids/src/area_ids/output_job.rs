@@ -211,6 +211,8 @@ define_ids! {
     OUTPUT_JOB_VIEWER_BACK = "output-job-viewer-back";
     OUTPUT_JOB_VIEWER_CLOSE = "output-job-viewer-close";
     OUTPUT_JOB_AUTO_UNREADABLE = "output-job-auto-unreadable";
+    OUTPUT_JOB_RUN_WAITS = "output-job-run-waits";
+    OUTPUT_JOB_NOT_READ_SINCE_SWITCH = "output-job-not-read-since-switch";
     OUTPUT_JOB_RELEASE_NAME_NOT_PLAIN = "output-job-release-name-not-plain";
     OUTPUT_JOB_PACKAGE_RELEASE_NOT_PLAIN = "output-job-package-release-not-plain";
     OUTPUT_JOB_PACKAGE_RELEASE_FULL = "output-job-package-release-full";

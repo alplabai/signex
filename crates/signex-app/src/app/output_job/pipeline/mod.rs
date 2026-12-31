@@ -20,7 +20,7 @@ mod test_package;
 mod validate;
 mod written;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -33,7 +33,9 @@ use signex_types::output_job::{OnErrors, OnWarnings, OutputGroup, OutputKind, Ru
 pub use package::Packaged;
 pub use package_steps::PackageStep;
 pub use signex_types::output_job::ValidateOutcome;
+pub(crate) use start::JobFrom;
 pub use start::StartRun;
+pub(super) use start::go_on_with_job;
 #[cfg(test)]
 pub(crate) use test_package::package_for_parity;
 pub(crate) use validate::ChecksJob;
@@ -203,6 +205,9 @@ impl JobRun {
 pub struct RunBook {
     next: u64,
     runs: BTreeMap<u64, JobRun>,
+    /// The jobs with a run that has not started yet: it waits until its
+    /// project is of one state, or for its job file.
+    starting: BTreeSet<PathBuf>,
     /// Closed projects' folders, released when their last run ended.
     held: Vec<HeldRelease>,
 }
@@ -229,6 +234,21 @@ impl RunBook {
     /// The run of `job` going now.
     pub fn running(&self, job: &Path) -> Option<&JobRun> {
         self.latest(job).filter(|run| run.is_running())
+    }
+
+    /// Whether a run of `job` goes or is about to start.
+    pub(crate) fn is_busy(&self, job: &Path) -> bool {
+        self.starting.contains(job) || self.running(job).is_some()
+    }
+
+    /// Note that a run of `job` is about to start.
+    fn begin_start(&mut self, job: &Path) {
+        self.starting.insert(job.to_path_buf());
+    }
+
+    /// The run [`Self::begin_start`] noted starts, or will not.
+    pub(super) fn end_start(&mut self, job: &Path) {
+        self.starting.remove(job);
     }
 
     /// Take `run` out of the book: it goes on as a new one.

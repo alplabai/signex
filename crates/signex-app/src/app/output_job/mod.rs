@@ -38,6 +38,8 @@ mod gerber_tests;
 #[cfg(test)]
 mod history_tests;
 #[cfg(test)]
+mod job_again_tests;
+#[cfg(test)]
 mod one_state_tests;
 #[cfg(test)]
 mod package_tests;
@@ -63,7 +65,6 @@ mod view_tests;
 use std::path::PathBuf;
 
 use iced::Task;
-use signex_commands::admission::Subject;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, OutputJob};
 
 use crate::app::agent::WaitingCommand;
@@ -84,6 +85,7 @@ pub(crate) use operands::{export_sheet_png, run_output_job};
 pub use pipeline::{Built, Packaged, RunMsg, ValidateOutcome};
 #[cfg(test)]
 pub(crate) use pipeline::{Layout, package_for_parity};
+use run::JobAsked;
 pub use run::RunAsk;
 pub use tab::{JobTabMsg, NamingMode, OutputJobUi, PackagingSwitch, TabPage, TriggerEdit};
 pub use write::{CheckCounts, JobReport, WrittenOutput};
@@ -146,12 +148,7 @@ pub enum OutputJobMsg {
 /// A job file read for a run.
 #[derive(Debug, Clone)]
 pub struct JobRead {
-    pub(crate) job: PathBuf,
-    /// The profile, the one output, Run Selected and what started it.
-    pub(crate) ask: RunAsk,
-    pub(crate) asked_by: Subject,
-    /// The headless or agent call answered when the run ends.
-    pub(crate) waiting: Option<WaitingCommand>,
+    pub(crate) asked: JobAsked,
     pub(crate) result: Result<OutputJob, String>,
 }
 

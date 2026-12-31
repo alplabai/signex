@@ -10,10 +10,11 @@ use signex_commands::admission::Subject;
 use signex_i18n::{Translatable, ids};
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, RunTrigger};
 
-use super::pipeline::StartRun;
+use super::pipeline::{JobFrom, StartRun, go_on_with_job};
 use super::write::JobReport;
 use super::{JobRead, OutputJobMsg};
 use crate::app::agent::WaitingCommand;
+use crate::app::command::queries::ReadHold;
 use crate::app::output_job::file::read_output_job;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
@@ -42,15 +43,25 @@ pub struct RunAsk {
     pub(crate) trigger: Option<RunTrigger>,
 }
 
+/// A run whose job file is being read.
+#[derive(Debug, Clone)]
+pub(crate) struct JobAsked {
+    pub(crate) job: PathBuf,
+    /// Where the job comes from, taken before the file is read.
+    pub(crate) from: JobFrom,
+    /// The profile, the one output, Run Selected and what started it.
+    pub(crate) ask: RunAsk,
+    pub(crate) asked_by: Subject,
+    /// The headless or agent call answered when the run ends.
+    pub(crate) waiting: Option<WaitingCommand>,
+    /// The start the job is read again for, with what is left of its time.
+    pub(crate) hold: Option<ReadHold>,
+}
+
 /// Read the job file off the UI thread; the outcome comes back as
 /// `OutputJobMsg::JobRead`.
-pub(super) fn read_job(
-    job: PathBuf,
-    ask: RunAsk,
-    asked_by: Subject,
-    waiting: Option<WaitingCommand>,
-) -> Task<Message> {
-    let reading = job.clone();
+pub(super) fn read_job(asked: JobAsked) -> Task<Message> {
+    let reading = asked.job.clone();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
@@ -61,13 +72,8 @@ pub(super) fn read_job(
             .and_then(|read| read)
         },
         move |result| {
-            Message::from(OutputJobMsg::JobRead(Box::new(JobRead {
-                job,
-                ask,
-                asked_by,
-                waiting,
-                result,
-            })))
+            let read = JobRead { asked, result };
+            Message::from(OutputJobMsg::JobRead(Box::new(read)))
         },
     )
 }
@@ -193,32 +199,50 @@ fn start_picked_output_job(app: &mut Signex, job: PathBuf) -> Task<Message> {
         trigger: Some(RunTrigger::Manual),
         ..RunAsk::default()
     };
-    let asked_by = app.command_subject();
-    read_job(job, ask, asked_by, None)
+    read_job(JobAsked {
+        from: JobFrom::file_now(app, &job),
+        job,
+        ask,
+        asked_by: app.command_subject(),
+        waiting: None,
+        hold: None,
+    })
 }
 
 fn handle_output_job_read(app: &mut Signex, read: JobRead) -> Task<Message> {
-    let JobRead {
+    let JobAsked {
         job,
+        from,
         ask,
         asked_by,
         waiting,
-        result,
-    } = read;
+        hold,
+    } = read.asked;
     let trigger = ask.trigger.unwrap_or(match waiting {
         Some(_) => RunTrigger::Command,
         None => RunTrigger::Manual,
     });
-    match result {
-        Ok(loaded) => app.start_job_run(StartRun {
-            job_path: job,
-            job: loaded,
-            ask,
-            asked_by,
-            trigger,
-            waiting,
-        }),
-        Err(reason) => app.finish_unstarted_run(job, trigger, waiting, reason),
+    let loaded = match read.result {
+        Ok(loaded) => loaded,
+        Err(reason) => {
+            if hold.is_some() {
+                app.output_jobs_mut().runs.end_start(&job);
+            }
+            return app.finish_unstarted_run(job, trigger, waiting, reason);
+        }
+    };
+    let start = StartRun {
+        job_path: job,
+        job: loaded,
+        from,
+        ask,
+        asked_by,
+        trigger,
+        waiting,
+    };
+    match hold {
+        Some(hold) => go_on_with_job(app, start, hold),
+        None => app.start_job_run(start),
     }
 }
 

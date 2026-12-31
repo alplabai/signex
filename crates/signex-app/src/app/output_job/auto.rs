@@ -11,14 +11,16 @@ use std::time::Duration;
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_i18n::{Translatable, ids};
 use signex_types::output_job::{BeforeClose, OutputJob, OutputKind, RunTrigger};
 
 use super::OutputJobMsg;
 use super::document::list_jobs;
-use super::pipeline::StartRun;
+use super::pipeline::{JobFrom, StartRun};
 use super::run::RunAsk;
 use crate::app::output_job::file::read_output_job;
 use crate::app::state::ProjectId;
+use crate::app::state::reads::ReadRevision;
 use crate::app::{Message, Signex};
 
 /// The shortest wait before a run that found its job busy tries again.
@@ -29,11 +31,18 @@ const BUSY_RETRY_SECONDS: u64 = 5;
 /// why a job file could not be read, said once in Messages until it changes.
 #[derive(Default)]
 pub struct AutoRuns {
-    known: BTreeMap<PathBuf, OutputJob>,
+    known: BTreeMap<PathBuf, SavedJob>,
     waits: HashMap<(PathBuf, String), u64>,
     generation: u64,
     stale: BTreeMap<PathBuf, BTreeSet<String>>,
     unreadable: BTreeMap<PathBuf, String>,
+}
+
+/// The saved content of a job, and the state of the documents it was found
+/// in.
+struct SavedJob {
+    job: OutputJob,
+    found_at: ReadRevision,
 }
 
 impl AutoRuns {
@@ -52,9 +61,12 @@ impl AutoRuns {
         true
     }
 
-    /// Keep `job` as the saved content of the file at `path`.
-    pub(crate) fn remember(&mut self, path: &Path, job: &OutputJob) {
-        self.known.insert(path.to_path_buf(), job.clone());
+    /// Keep `job` as the saved content of the file at `path`, as of
+    /// `found_at`.
+    pub(crate) fn remember(&mut self, path: &Path, job: &OutputJob, found_at: ReadRevision) {
+        let job = job.clone();
+        self.known
+            .insert(path.to_path_buf(), SavedJob { job, found_at });
     }
 
     /// How many of `among` are out of date.
@@ -94,6 +106,14 @@ fn feeds(saved: &Path, kind: OutputKind) -> bool {
     }
 }
 
+/// The jobs of a folder, each read.
+#[derive(Debug, Clone)]
+pub struct ScannedJobs {
+    /// The state of the documents when the read started.
+    found_at: ReadRevision,
+    jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
+}
+
 /// What happened to automation, namespaced under `OutputJobMsg::Auto`.
 #[derive(Debug, Clone)]
 pub enum AutoMsg {
@@ -102,7 +122,7 @@ pub enum AutoMsg {
     JobsScanned {
         saved: PathBuf,
         asked_by: Option<Subject>,
-        jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
+        scanned: ScannedJobs,
     },
     /// The wait after a save of a watched file ended.
     WaitEnded {
@@ -163,13 +183,13 @@ impl Signex {
         &mut self,
         saved: &Path,
         asked_by: Option<&Subject>,
-        jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
+        scanned: ScannedJobs,
     ) -> Task<Message> {
-        auto_jobs_scanned(self, saved, asked_by, jobs)
+        auto_jobs_scanned(self, saved, asked_by, scanned)
     }
 
-    /// The wait ended with no newer save: run the profile from the saved
-    /// job. A job whose run is going waits again.
+    /// The wait ended with no newer save: run the profile, from the job file
+    /// as it is now. A job whose run goes or is about to start waits again.
     fn auto_wait_ended(
         &mut self,
         job: PathBuf,
@@ -215,13 +235,15 @@ fn auto_runs_after_save(
     };
     let folder = project.dir().to_path_buf();
     let saved = saved.to_path_buf();
+    let found_at = app.document_state.read_revision();
     Task::perform(
         crate::app::path_op_jobs::run_blocking(move || scan(&folder)),
         move |jobs| {
+            let jobs = jobs.unwrap_or_default();
             Message::from(AutoMsg::JobsScanned {
                 saved,
                 asked_by,
-                jobs: jobs.unwrap_or_default(),
+                scanned: ScannedJobs { found_at, jobs },
             })
         },
     )
@@ -232,8 +254,8 @@ fn dispatch_auto_message(app: &mut Signex, msg: AutoMsg) -> Task<Message> {
         AutoMsg::JobsScanned {
             saved,
             asked_by,
-            jobs,
-        } => app.auto_jobs_scanned(&saved, asked_by.as_ref(), jobs),
+            scanned,
+        } => app.auto_jobs_scanned(&saved, asked_by.as_ref(), scanned),
         AutoMsg::WaitEnded {
             job,
             profile,
@@ -249,8 +271,9 @@ fn auto_jobs_scanned(
     app: &mut Signex,
     saved: &Path,
     asked_by: Option<&Subject>,
-    jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
+    scanned: ScannedJobs,
 ) -> Task<Message> {
+    let ScannedJobs { found_at, jobs } = scanned;
     let name = saved
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -266,7 +289,7 @@ fn auto_jobs_scanned(
         };
         let auto = &mut app.output_jobs_mut().auto;
         auto.unreadable.remove(&path);
-        auto.remember(&path, &job);
+        auto.remember(&path, &job, found_at);
         let fed: Vec<String> = job
             .outputs
             .iter()
@@ -332,10 +355,10 @@ fn auto_wait_ended(
     if !auto.is_newest(&job, &profile, generation) {
         return Task::none();
     }
-    let Some(saved) = auto.known.get(&job).cloned() else {
+    let Some(saved) = auto.known.get(&job).map(|saved| saved.job.clone()) else {
         return Task::none();
     };
-    if app.output_jobs().runs.running(&job).is_some() {
+    if app.output_jobs().runs.is_busy(&job) {
         let msg = AutoMsg::WaitEnded {
             job,
             profile,
@@ -355,6 +378,8 @@ fn auto_wait_ended(
     app.start_job_run(StartRun {
         job_path: job,
         job: saved,
+        // Read at the save: the file may be another branch's since.
+        from: JobFrom::File(None),
         ask,
         asked_by,
         trigger,
@@ -366,7 +391,7 @@ fn say_job_unreadable(app: &mut Signex, path: &Path, why: &str) {
     if !app.output_jobs_mut().auto.newly_unreadable(path, why) {
         return;
     }
-    let line = signex_i18n::Translatable::new(signex_i18n::ids::OUTPUT_JOB_AUTO_UNREADABLE)
+    let line = Translatable::new(ids::OUTPUT_JOB_AUTO_UNREADABLE)
         .arg("job", path.display().to_string())
         .arg("reason", why.to_string());
     crate::diagnostics::log_warning(line.render(&app.ui_state.i18n));
@@ -394,9 +419,13 @@ fn auto_runs_before_close(app: &mut Signex, project: ProjectId) -> Task<Message>
     let asked_by = app.command_subject();
     let auto = &app.output_jobs().auto;
     let mut due: Vec<(PathBuf, OutputJob, String, BeforeClose, usize)> = Vec::new();
-    for (path, job) in &auto.known {
+    let mut outdated = BTreeSet::new();
+    for (path, SavedJob { job, found_at }) in &auto.known {
         if path.parent() != Some(dir.as_path()) {
             continue;
+        }
+        if app.document_state.switched_since(*found_at) {
+            outdated.insert(path.clone());
         }
         for profile in &job.profiles {
             let stale = auto.stale_count(path, &profile.outputs);
@@ -414,7 +443,15 @@ fn auto_runs_before_close(app: &mut Signex, project: ProjectId) -> Task<Message>
     let mut tasks = Vec::new();
     for (path, job, profile, when, stale) in due {
         match when {
+            // The project closes now, so there is no time to read the file.
+            BeforeClose::Always if outdated.contains(&path) => {
+                let why = Translatable::new(ids::OUTPUT_JOB_NOT_READ_SINCE_SWITCH)
+                    .arg("profile", profile)
+                    .render(&app.ui_state.i18n);
+                tasks.push(app.finish_unstarted_run(path, RunTrigger::BeforeClose, None, why));
+            }
             BeforeClose::Always => tasks.push(app.start_job_run(StartRun {
+                from: JobFrom::file_now(app, &path),
                 job_path: path,
                 job,
                 ask: RunAsk {
@@ -427,7 +464,7 @@ fn auto_runs_before_close(app: &mut Signex, project: ProjectId) -> Task<Message>
                 waiting: None,
             })),
             BeforeClose::Ask => app.refuse_export(
-                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_OUTPUT_JOB_OUT_OF_DATE)
+                Translatable::new(ids::NOTICE_OUTPUT_JOB_OUT_OF_DATE)
                     .arg("job", path.display().to_string())
                     .arg("profile", profile)
                     .arg("count", stale.to_string()),

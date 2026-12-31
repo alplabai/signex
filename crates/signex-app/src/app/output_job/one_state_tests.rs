@@ -1,29 +1,41 @@
-//! A run's outputs are of one state of its project (#4445): a branch switch
-//! between the reading of the project and the first file starts the run again
-//! from nothing, within the one time limit, or stops it with nothing written.
+//! A run's outputs are of one state of its project (#4445): when a sheet is
+//! read again from disk between the reading of the project and the first
+//! file, the run starts again from nothing, within the one time limit, or
+//! stops with nothing written. The app itself switches no branch while a run
+//! writes; another program can.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use iced::Task;
 use signex_i18n::RenderTranslatable as _;
+use signex_types::format::SnxSchematic;
 use signex_types::output_job::{JobOutput, OutputJob, OutputKind, RunTrigger};
 
-use super::pipeline::StartRun;
+use super::pipeline::{JobFrom, StartRun};
 use super::pipeline_tests::{tree, write_job};
 use super::run::RunAsk;
 use super::tests::project_app;
 use crate::app::agent::Origin;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::settle;
-use crate::app::handlers::menu::export::tests::{open_with, sheet_with_net};
-use crate::app::project_git::{ProjectGitMsg, SwitchDone};
-use crate::app::{Message, Signex};
+use crate::app::handlers::menu::export::tests::sheet_with_net;
+use crate::app::{Message, Signex, TabKind};
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
 
+/// The project in `dir` with its sheet, which has R1, open in a tab.
+pub(super) fn app_with_tab(dir: &Path) -> Signex {
+    let mut app = project_app(dir);
+    let sheet = dir.join("main.snxsch");
+    let mut tab = crate::test_adapter::boardless_tab("main", sheet, TabKind::Schematic);
+    tab.project_id = Some(app.document_state.projects[0].id);
+    app.document_state.tabs.push(tab);
+    app
+}
+
 /// A BOM and a netlist into `out`.
-fn job() -> OutputJob {
+pub(super) fn job() -> OutputJob {
     OutputJob {
         outputs: vec![
             JobOutput::new("BOM", OutputKind::Bom),
@@ -34,45 +46,53 @@ fn job() -> OutputJob {
 }
 
 /// Start the job in `dir` as the window does; its first step has not run.
-fn start(app: &mut Signex, dir: &Path) -> Task<Message> {
+pub(super) fn start(app: &mut Signex, dir: &Path) -> Task<Message> {
     let job_path = write_job(dir, &job());
+    start_profile(app, job_path, None)
+}
+
+/// Start `profile` of the job at `job_path`, which was read just now.
+pub(super) fn start_profile(
+    app: &mut Signex,
+    job_path: PathBuf,
+    profile: Option<&str>,
+) -> Task<Message> {
+    let job = super::file::read_output_job(&job_path).expect("the job file");
     app.start_job_run(StartRun {
+        from: JobFrom::file_now(app, &job_path),
         job_path,
-        job: job(),
-        ask: RunAsk::default(),
+        job,
+        ask: RunAsk {
+            profile: profile.map(str::to_string),
+            ..RunAsk::default()
+        },
         asked_by: app.window_subject(),
         trigger: RunTrigger::Manual,
         waiting: None,
     })
 }
 
-/// Switch to a branch whose sheet has R2 in place of R1, the reload of the
-/// open sheet included.
-fn switch(app: &mut Signex, dir: &Path) {
-    app.document_state.begin_branch_switch(dir.to_path_buf());
-    app.begin_checkout("other".to_string());
-    let done = SwitchDone {
-        root: dir.to_path_buf(),
-        branch: "other".to_string(),
-        changed: Vec::new(),
-        reopen: Vec::new(),
-        projects: Vec::new(),
-    };
-    let landed = app.update(
-        ProjectGitMsg::BranchSwitched {
-            project_id: app.document_state.projects[0].id,
-            result: Ok(done),
-        }
-        .into(),
-    );
-    settle(app, landed);
+/// The file of the sheet has R2 in place of R1 now, and its read starts: the
+/// task that lands it.
+pub(super) fn begin_reload(app: &mut Signex, dir: &Path) -> Task<Message> {
     let sheet = dir.join("main.snxsch");
-    let other = sheet_with_net("R2", "NET_B", &[]);
-    open_with(&mut app.document_state, &sheet, other);
+    let other = SnxSchematic::new(sheet_with_net("R2", "NET_B", &[]));
+    let text = other.write_string().expect("encode");
+    std::fs::write(&sheet, text).expect("write the sheet");
+    app.start_disk_reload(sheet)
+}
+
+/// [`begin_reload`], landed.
+pub(super) fn reload(app: &mut Signex, dir: &Path) {
+    let read = begin_reload(app, dir);
+    settle(app, read);
+    let sheet = &app.document_state.engines[&dir.join("main.snxsch")];
+    let part = &sheet.document().symbols[0].reference;
+    assert_eq!(part, "R2", "fixture: the sheet was read again");
 }
 
 /// The texts of all files the job wrote.
-fn written(dir: &Path) -> Vec<String> {
+pub(super) fn written(dir: &Path) -> Vec<String> {
     let files = tree(&dir.join("out")).into_values();
     files
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
@@ -80,11 +100,11 @@ fn written(dir: &Path) -> Vec<String> {
 }
 
 #[test]
-fn a_switch_before_the_first_file_starts_the_run_again() {
+fn a_sheet_read_again_before_the_first_file_starts_the_run_again() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(dir.path());
+    let mut app = app_with_tab(dir.path());
     let first_step = start(&mut app, dir.path());
-    switch(&mut app, dir.path());
+    reload(&mut app, dir.path());
 
     settle(&mut app, first_step);
 
@@ -97,13 +117,13 @@ fn a_switch_before_the_first_file_starts_the_run_again() {
 }
 
 #[test]
-fn a_switch_before_the_first_file_with_no_time_left_writes_nothing() {
+fn a_sheet_read_again_with_no_time_left_writes_nothing() {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(dir.path());
+    let mut app = app_with_tab(dir.path());
     app.agent.read_wait = Duration::ZERO;
     let first_step = start(&mut app, dir.path());
-    switch(&mut app, dir.path());
+    reload(&mut app, dir.path());
 
     settle(&mut app, first_step);
 
@@ -153,7 +173,7 @@ fn assert_turned_away(app: &Signex, dir: &Path, outcome: &CommandOutcome) {
 #[test]
 fn a_run_is_turned_away_when_its_caller_may_no_longer_start_it() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(dir.path());
+    let mut app = app_with_tab(dir.path());
     let (ticket, read) = run_for_an_agent(&mut app, dir.path());
     app.document_state.admission.forget_membership();
 
@@ -165,7 +185,7 @@ fn a_run_is_turned_away_when_its_caller_may_no_longer_start_it() {
 #[test]
 fn a_run_is_turned_away_before_its_first_file() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(dir.path());
+    let mut app = app_with_tab(dir.path());
     let (ticket, read) = run_for_an_agent(&mut app, dir.path());
     let left = read_and_started(&mut app, dir.path(), read);
     app.document_state.admission.forget_membership();
@@ -178,10 +198,10 @@ fn a_run_is_turned_away_before_its_first_file() {
 #[test]
 fn a_run_that_would_start_again_is_turned_away() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(dir.path());
+    let mut app = app_with_tab(dir.path());
     let (ticket, read) = run_for_an_agent(&mut app, dir.path());
     let left = read_and_started(&mut app, dir.path(), read);
-    switch(&mut app, dir.path());
+    reload(&mut app, dir.path());
     app.document_state.admission.forget_membership();
 
     let (outcome, _) = app.settle_deferred(ticket, left);
@@ -192,7 +212,7 @@ fn a_run_that_would_start_again_is_turned_away() {
 #[test]
 fn an_agents_run_goes_through_while_it_may_run_it() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(dir.path());
+    let mut app = app_with_tab(dir.path());
     let (ticket, read) = run_for_an_agent(&mut app, dir.path());
 
     let (outcome, _) = app.settle_deferred(ticket, read);
@@ -208,7 +228,7 @@ fn an_agents_run_goes_through_while_it_may_run_it() {
 #[test]
 fn with_no_switch_a_run_goes_through() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(dir.path());
+    let mut app = app_with_tab(dir.path());
     app.agent.read_wait = Duration::ZERO;
 
     let first_step = start(&mut app, dir.path());
