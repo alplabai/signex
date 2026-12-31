@@ -20,7 +20,6 @@ use crate::app::compiled_design::channel_view_tests::place_as_repeat;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::app::timing::TimingLaneMsg;
-use crate::diagnostics::recent_entries;
 use crate::keymap::AppCommandId;
 use crate::test_scope::OwnLines;
 
