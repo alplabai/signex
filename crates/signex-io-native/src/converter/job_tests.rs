@@ -2,7 +2,7 @@
 //! fake converter is a PowerShell script that starts a long `ping`, writes
 //! its process id, and sleeps; the Unix twins are in `run_tests.rs`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::channel;
@@ -20,18 +20,39 @@ use super::NativeConverter;
 use crate::tests::key_in;
 
 /// How long a cold PowerShell may take to start the converter's child on a
-/// loaded test runner (Windows trunk run 46510836129 timed out at 30 s).
-const STARTED_WITHIN: Duration = Duration::from_secs(90);
+/// loaded test runner (Windows trunk run 46510836129 timed out at 30 s, a
+/// run of #4156 at 90 s). Past it the start is reported as slow or stuck,
+/// apart from a cancel that did not work.
+const STARTED_WITHIN: Duration = Duration::from_secs(240);
 
-/// A run whose child `ping` runs for 30 s; its id goes to `pid_file`.
+/// The file the fake converter notes its steps in, next to `pid_file`.
+fn steps_file(pid_file: &Path) -> PathBuf {
+    pid_file.with_file_name("steps.txt")
+}
+
+/// The steps the fake converter noted, for a failure message.
+fn steps(pid_file: &Path) -> String {
+    std::fs::read_to_string(steps_file(pid_file)).map_or_else(
+        |_| "none: PowerShell had not run the script".to_string(),
+        |text| text.lines().collect::<Vec<_>>().join(", "),
+    )
+}
+
+/// A run whose child `ping` runs for 30 s; its id goes to `pid_file`. Any
+/// error stops the script at once, so a script that fails before the id is
+/// written ends the run with its exit status and stderr.
 fn converter_with_child(dir: &Path, pid_file: &Path) -> ConverterRun {
     let script = dir.join("fake-converter.ps1");
     let body = format!(
-        "$child = Start-Process -FilePath ping.exe -ArgumentList '-n','30','127.0.0.1' \
+        "$ErrorActionPreference = 'Stop'\n\
+         Add-Content -LiteralPath '{steps}' -Value 'script running'\n\
+         $child = Start-Process -FilePath ping.exe -ArgumentList '-n','30','127.0.0.1' \
          -WindowStyle Hidden -PassThru\n\
-         Set-Content -LiteralPath '{}' -Value $child.Id -Encoding Ascii\n\
+         Add-Content -LiteralPath '{steps}' -Value \"child $($child.Id) started\"\n\
+         Set-Content -LiteralPath '{pid}' -Value $child.Id -Encoding Ascii\n\
          Start-Sleep -Seconds 30\n",
-        pid_file.display()
+        steps = steps_file(pid_file).display(),
+        pid = pid_file.display()
     );
     std::fs::write(&script, body).unwrap();
     ConverterRun {
@@ -49,30 +70,39 @@ fn converter_with_child(dir: &Path, pid_file: &Path) -> ConverterRun {
         .chain([script.into_os_string()])
         .collect(),
         folder: dir.into(),
-        silence: Duration::from_secs(120),
+        // Longer than the wait for the child, so a slow start is not cut
+        // short as a silent converter.
+        silence: STARTED_WITHIN + Duration::from_secs(60),
         stdout_cap: 1 << 16,
         cancel: Arc::default(),
         lines: channel().0,
     }
 }
 
-/// The child's id once the converter has written it.
-/// `None` when the run ended first: the caller then reports the run's own
-/// result instead of waiting out the deadline.
-fn child_pid(pid_file: &Path, run_ended: impl Fn() -> bool) -> Option<u32> {
+/// What the wait for the converter's child saw.
+enum Start {
+    /// The child's id, once the converter wrote it.
+    Child(u32),
+    /// The run ended first: the caller reports the run's own result.
+    RunEnded,
+    /// Neither within [`STARTED_WITHIN`]: the converter still runs.
+    StillRunning,
+}
+
+/// Wait for the converter's child, the end of the run, or the deadline.
+fn child_pid(pid_file: &Path, run_ended: impl Fn() -> bool) -> Start {
     let deadline = Instant::now() + STARTED_WITHIN;
     loop {
         let read = std::fs::read_to_string(pid_file).ok();
         if let Some(pid) = read.and_then(|text| text.trim().parse().ok()) {
-            return Some(pid);
+            return Start::Child(pid);
         }
         if run_ended() {
-            return None;
+            return Start::RunEnded;
         }
-        assert!(
-            Instant::now() < deadline,
-            "the converter never started its child"
-        );
+        if Instant::now() >= deadline {
+            return Start::StillRunning;
+        }
         std::thread::sleep(Duration::from_millis(50));
     }
 }
@@ -123,9 +153,26 @@ fn cancel_kills_what_the_converter_started() {
             let scope = scope_of(&run.output);
             answer_inline(|reply| NativeConverter.convert(&scope, run, reply))
         });
-        let Some(pid) = child_pid(&pid_file, || handle.is_finished()) else {
-            let ended = handle.join().unwrap();
-            panic!("the run ended before the converter started its child: {ended:?}");
+        let pid = match child_pid(&pid_file, || handle.is_finished()) {
+            Start::Child(pid) => pid,
+            Start::RunEnded => {
+                let ended = handle.join().unwrap();
+                panic!(
+                    "the run ended before the converter started its child: {ended:?}; \
+                     script steps: {}",
+                    steps(&pid_file)
+                );
+            }
+            Start::StillRunning => {
+                cancel.store(true, Ordering::Relaxed);
+                let ended = handle.join().unwrap();
+                panic!(
+                    "the converter still ran after {STARTED_WITHIN:?} without starting its \
+                     child (a slow or stuck start, not a cancel defect); script steps: {}; \
+                     the run when cancelled: {ended:?}",
+                    steps(&pid_file)
+                );
+            }
         };
         cancel.store(true, Ordering::Relaxed);
         (handle.join().unwrap(), pid)
