@@ -35,6 +35,8 @@ mod reference_display;
 pub mod substitution;
 pub mod svg;
 pub mod template;
+#[cfg(test)]
+mod test_font;
 pub mod timing;
 pub mod variant_fit;
 pub mod view_raster;
@@ -83,7 +85,7 @@ pub use preview::{
     MAX_PREVIEW_EDGE_PX, PreviewOptions, PreviewPage, PreviewPageInfo, PreviewRasterizer, SheetPng,
     encode_png, png_resolution_capped, preview_raster_size,
 };
-pub use project_faces::{MAX_EXPORT_FACES, ProjectFaces, UndrawnFont};
+pub use project_faces::{MAX_EXPORT_FACES, MAX_EXPORT_FONT_BYTES, ProjectFaces, UndrawnFont};
 pub use reference_display::show_board_references;
 pub use substitution::{SubstitutionContext, resolve, resolve_text};
 pub use svg::block_diagram::block_diagram_svg;

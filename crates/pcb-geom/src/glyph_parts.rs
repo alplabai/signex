@@ -137,12 +137,24 @@ pub fn outline_glyph_within_bounds(
     id: GlyphId,
     builder: &mut dyn ttf_parser::OutlineBuilder,
 ) -> bool {
-    let max = crate::truetype_glyphs::MAX_GLYPH_POINTS;
-    let Some(glyphs) = Glyphs::of(face).filter(|glyphs| glyphs.cost(id, max).is_some()) else {
+    let Some(glyphs) = bounded_glyphs(face, id) else {
         return false;
     };
     glyphs.outline(id, builder);
     true
+}
+
+/// Whether [`outline_glyph_within_bounds`] outlines glyph `id` of `face`.
+/// A PDF export hands a project face's glyph out only when it is, so the
+/// PDF and its preview leave out the same glyphs (#4410).
+pub fn glyph_within_bounds(face: &Face<'_>, id: GlyphId) -> bool {
+    bounded_glyphs(face, id).is_some()
+}
+
+/// The face's glyph data, when glyph `id` of it is within the bounds.
+fn bounded_glyphs<'a>(face: &Face<'a>, id: GlyphId) -> Option<Glyphs<'a>> {
+    let max = crate::truetype_glyphs::MAX_GLYPH_POINTS;
+    Glyphs::of(face).filter(|glyphs| glyphs.cost(id, max).is_some())
 }
 
 /// The points a simple glyph of `contours` contours declares: its last

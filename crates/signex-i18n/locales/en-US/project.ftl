@@ -913,7 +913,13 @@ project-fonts-scan-failed = The installed fonts could not be listed: { $why }
 
 ## A family whose project font file a schematic PDF export could not draw
 ## from (#4410): its texts printed in the bundled default font. One line per
-## family per export. $max is the most project faces one export embeds.
+## family per export. $max is the most project faces one export embeds,
+## $megabytes the most project font data, in MB.
 project-fonts-export-not-truetype = PDF export: text in { $family } was printed in the bundled default font; its project font file has no TrueType outlines.
+project-fonts-export-unreadable = PDF export: text in { $family } was printed in the bundled default font; its project font file could not be read.
+project-fonts-export-damaged = PDF export: text in { $family } was printed in the bundled default font; its project font file is damaged.
 project-fonts-export-not-embeddable = PDF export: text in { $family } was printed in the bundled default font; its project font file does not allow embedding.
+project-fonts-export-no-subsetting = PDF export: text in { $family } was printed in the bundled default font; its project font file may only be embedded whole, and an export embeds only the characters it uses.
+project-fonts-export-bitmap-only = PDF export: text in { $family } was printed in the bundled default font; its project font file allows embedding only bitmaps, not outlines.
 project-fonts-export-too-many = PDF export: text in { $family } was printed in the bundled default font; the export already embeds { $max } project font faces.
+project-fonts-export-too-large = PDF export: text in { $family } was printed in the bundled default font; the export already embeds { $megabytes } MB of project font data.

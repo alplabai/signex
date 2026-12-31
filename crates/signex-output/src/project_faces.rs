@@ -8,20 +8,28 @@
 //!
 //! A face is drawn under its own alias (`P1`, `P2`, ...) next to the
 //! bundled `F1`-`F6`. Only TrueType faces whose embedding permission allows
-//! it are drawn; a family none of whose faces can be is drawn in the bundled
-//! default and said once per export ([`ProjectFaces::undrawn`]).
+//! a subset of their outlines, and whose subset builds, are drawn; a family
+//! none of whose faces can be is drawn in the bundled default and said once
+//! per export ([`ProjectFaces::undrawn`]).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use pcb_geom::{FaceBytes, FaceLookup, FaceWanted, ListedFile, ProjectFace};
 use signex_types::font::FaceStyle;
+use signex_types::pcb_text_face::FaceRef;
 use signex_types::project::FontEmbedding;
 use signex_types::schematic::{FontUses, SchematicSheet};
 use ttf_parser::Face;
 
 /// Most project faces one export draws in.
 pub const MAX_EXPORT_FACES: usize = 16;
+
+/// Most bytes of project font data one export embeds, each drawn face
+/// counted as the subset of all its glyphs: what one project may load
+/// (`MAX_PROJECT_FONT_TOTAL_BYTES`). The faces of a collection share the
+/// file's bytes, so without it each could embed the whole file.
+pub const MAX_EXPORT_FONT_BYTES: usize = 64 * 1024 * 1024;
 
 /// The alias of drawn face `i`, as content streams and `/Font` name it.
 const ALIASES: [&str; MAX_EXPORT_FACES] = [
@@ -34,10 +42,23 @@ const ALIASES: [&str; MAX_EXPORT_FACES] = [
 pub enum UndrawnFont {
     /// Its faces have no TrueType outlines, the only ones embedded.
     NotTrueType,
+    /// Its faces do not read as fonts.
+    Unreadable,
+    /// Its faces' tables do not hold together (a glyph or a metric past
+    /// its table, tables larger than the file): no subset of them builds.
+    Damaged,
     /// Its faces do not allow embedding (`OS/2.fsType`).
     NotEmbeddable,
+    /// Its faces may be embedded only whole (`OS/2.fsType` bit 8); an
+    /// export embeds the glyphs it uses.
+    NoSubsetting,
+    /// Its faces may embed only bitmaps (`OS/2.fsType` bit 9); an export
+    /// embeds outlines.
+    BitmapOnly,
     /// The export already draws [`MAX_EXPORT_FACES`] other faces.
     TooManyFaces,
+    /// The faces the export already draws hold [`MAX_EXPORT_FONT_BYTES`].
+    TooMuchFontData,
 }
 
 /// The project faces of one export. Empty (the default) draws every text in
@@ -59,17 +80,20 @@ struct Held {
 impl ProjectFaces {
     /// The faces of `files`: per file the project accepted, its faces
     /// (`pcb_geom::project_faces`) and the families it was accepted for.
+    /// Each face that may be drawn is subset whole once here, so a damaged
+    /// one falls back to the bundled default rather than fail the export.
     pub fn new(files: Vec<(Vec<ProjectFace>, Vec<String>)>) -> Self {
-        let mut usable: Vec<&FaceBytes> = (files.iter())
+        Self::within(files, MAX_EXPORT_FONT_BYTES)
+    }
+
+    /// [`Self::new`], embedding at most `max_bytes` of project font data.
+    fn within(files: Vec<(Vec<ProjectFace>, Vec<String>)>, max_bytes: usize) -> Self {
+        let mut all: Vec<&FaceBytes> = (files.iter())
             .flat_map(|(faces, _)| faces.iter().map(|face| &face.face))
-            .filter(|face| why_undrawn(face).is_none())
             .collect();
-        usable.sort_by(|a, b| a.id().cmp(b.id()));
-        usable.dedup_by(|a, b| a.id() == b.id());
-        let drawn: Vec<FaceBytes> = (usable.into_iter())
-            .take(MAX_EXPORT_FACES)
-            .cloned()
-            .collect();
+        all.sort_by(|a, b| a.id().cmp(b.id()));
+        all.dedup_by(|a, b| a.id() == b.id());
+        let (drawn, refused) = pick_drawn(&all, max_bytes);
         let is_drawn = |face: &FaceBytes| drawn.iter().any(|d| d.id() == face.id());
         let kept: Vec<(Vec<ProjectFace>, Vec<String>)> = (files.iter())
             .map(|(faces, listed)| {
@@ -91,8 +115,7 @@ impl ProjectFaces {
                 }
                 let why = (faces.iter())
                     .filter(|face| face.families.contains(family))
-                    .map(|face| why_undrawn(&face.face).unwrap_or(UndrawnFont::TooManyFaces))
-                    .next();
+                    .find_map(|face| refused.get(face.face.id()).copied());
                 if let Some(why) = why {
                     undrawn.insert(family.clone(), why);
                 }
@@ -198,16 +221,79 @@ pub(crate) fn parse(face: &FaceBytes) -> Option<Face<'_>> {
     Face::parse(face.bytes(), face.id().index).ok()
 }
 
-/// Why `face` cannot be embedded, if it cannot.
-fn why_undrawn(face: &FaceBytes) -> Option<UndrawnFont> {
+/// The faces drawn, in the order of `faces`, and why each other one is not.
+/// A face is drawn while fewer than [`MAX_EXPORT_FACES`] are and the
+/// subsets of all their glyphs stay within `max_bytes`; once one does not
+/// fit, no later face is subset either.
+fn pick_drawn(
+    faces: &[&FaceBytes],
+    max_bytes: usize,
+) -> (Vec<FaceBytes>, BTreeMap<FaceRef, UndrawnFont>) {
+    let mut drawn: Vec<FaceBytes> = Vec::new();
+    let mut refused = BTreeMap::new();
+    let (mut spent, mut full) = (0usize, false);
+    for &face in faces {
+        let why = if let Some(why) = why_refused(face) {
+            why
+        } else if drawn.len() == MAX_EXPORT_FACES {
+            UndrawnFont::TooManyFaces
+        } else if full {
+            UndrawnFont::TooMuchFontData
+        } else {
+            match whole_subset_bytes(face) {
+                Err(why) => why,
+                Ok(bytes) => match spent.checked_add(bytes).filter(|total| *total <= max_bytes) {
+                    Some(total) => {
+                        spent = total;
+                        drawn.push(face.clone());
+                        continue;
+                    }
+                    None => {
+                        full = true;
+                        UndrawnFont::TooMuchFontData
+                    }
+                },
+            }
+        };
+        refused.insert(face.id().clone(), why);
+    }
+    (drawn, refused)
+}
+
+/// Why `face` may not be embedded, if its permission or its outlines say
+/// so: only TrueType outlines a face allows embedding as a subset are. The
+/// reader takes `OS/2.fsType` bits 8 and 9 from version 2 of the table on.
+fn why_refused(face: &FaceBytes) -> Option<UndrawnFont> {
     if !face.is_truetype() {
         return Some(UndrawnFont::NotTrueType);
     }
     let Some(parsed) = parse(face) else {
-        return Some(UndrawnFont::NotTrueType);
+        return Some(UndrawnFont::Unreadable);
     };
-    (crate::font_file::face_embedding(&parsed) == FontEmbedding::Restricted)
-        .then_some(UndrawnFont::NotEmbeddable)
+    if crate::font_file::face_embedding(&parsed) == FontEmbedding::Restricted {
+        return Some(UndrawnFont::NotEmbeddable);
+    }
+    let os2 = parsed.tables().os2.as_ref();
+    if os2.is_some_and(|os2| !os2.is_subsetting_allowed()) {
+        return Some(UndrawnFont::NoSubsetting);
+    }
+    if os2.is_some_and(|os2| !os2.is_outline_embedding_allowed()) {
+        return Some(UndrawnFont::BitmapOnly);
+    }
+    None
+}
+
+/// The size of the subset of every glyph of `face`, at least what an
+/// export embeds of it, or [`UndrawnFont::Damaged`] when it does not build.
+/// The face reader reads the glyph and metric tables only when asked, so a
+/// face that parses may still not subset. Once this one builds, a subset of
+/// fewer glyphs, each kept once, builds too (`pdf::embed`).
+fn whole_subset_bytes(face: &FaceBytes) -> Result<usize, UndrawnFont> {
+    let count = parse(face).map_or(0, |parsed| parsed.number_of_glyphs());
+    let mut keep: Vec<u16> = (0..count.max(1)).collect();
+    crate::pdf::subset::subset_truetype_at(face.bytes(), face.id().index, &mut keep)
+        .map(|subset| subset.len())
+        .map_err(|_| UndrawnFont::Damaged)
 }
 
 /// The longest PostScript name record read, bytes, and the records of that
@@ -232,6 +318,12 @@ pub(crate) fn postscript_name(face: &Face<'_>, fallback: &str) -> String {
         })
         .find(|name| !name.is_empty());
     own.unwrap_or_else(|| fallback.to_string())
+}
+
+/// The name a PDF names the project face under `alias` by when the face
+/// gives none [`postscript_name`] keeps.
+pub(crate) fn fallback_postscript_name(alias: &str) -> String {
+    format!("Project-{alias}")
 }
 
 #[cfg(test)]

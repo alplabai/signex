@@ -325,7 +325,7 @@ impl PdfTextRun {
 
 /// The face a text's `runs` are drawn in: `font_alias`, unless another
 /// bundled face covers more of their glyphs. A project face (#4410) gives
-/// way only to a bundled cut of its weight that covers more.
+/// way only to a bundled cut of its weight and slant that covers more.
 fn runs_face(faces: &ProjectFaces, font_alias: &str, runs: &[PdfTextRun]) -> &'static str {
     let plain_text: String = runs.iter().map(|r| r.text.as_str()).collect();
     let plain_text = normalize_pdf_text(&plain_text);
@@ -339,7 +339,14 @@ fn runs_face(faces: &ProjectFaces, font_alias: &str, runs: &[PdfTextRun]) -> &'s
     if covered >= 1.0 {
         return own_alias;
     }
-    let bundled = best_alias_for_text(if own.is_bold() { "F4" } else { "F3" }, &plain_text);
+    // Iosevka's cuts, as `pcb_geom::FaceBytes` reads a face's slant.
+    let cut = match (own.is_bold(), own.is_italic() || own.is_oblique()) {
+        (false, false) => "F3",
+        (true, false) => "F4",
+        (false, true) => "F5",
+        (true, true) => "F6",
+    };
+    let bundled = best_alias_for_text(cut, &plain_text);
     match font_for_alias(bundled).face() {
         Some(face) if face_coverage(face, &plain_text) > covered => bundled,
         _ => own_alias,

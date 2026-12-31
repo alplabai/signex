@@ -169,7 +169,7 @@ pub(super) fn subset_truetype(data: &[u8], keep: &mut Vec<u16>) -> Result<Vec<u8
 
 /// [`subset_truetype`] of the face at `index` of a collection (#4410); 0
 /// for a file of one face.
-pub(super) fn subset_truetype_at(
+pub(crate) fn subset_truetype_at(
     data: &[u8],
     index: u32,
     keep: &mut Vec<u16>,
@@ -177,6 +177,19 @@ pub(super) fn subset_truetype_at(
     let raw = RawFace::parse(data, index).map_err(|e| format!("unparseable font: {e}"))?;
     let src = Source::parse(&raw)?;
     let truncated = || "truncated composite glyph".to_string();
+
+    // Table records may overlap, so each table read here could span the
+    // whole file. The tables of a sound font besides its glyph data fit in
+    // the file once; a font whose tables do not is refused (#4410), so the copied
+    // tables are never larger than the file.
+    let others = [src.head, src.hhea, src.maxp, src.hmtx, src.loca].map(<[u8]>::len);
+    let optional = (OPTIONAL_TABLES.into_iter().chain([POST]))
+        .filter_map(|tag| raw.table(tag))
+        .map(<[u8]>::len);
+    let others = (others.into_iter().chain(optional)).fold(0usize, usize::saturating_add);
+    if others > data.len() {
+        return Err("font tables larger than the font file".into());
+    }
 
     // The glyphs of a sound font do not share bytes, so a subset that reads
     // or writes past twice the font's own glyph data (a project file is
@@ -281,8 +294,9 @@ fn fix_checksum_adjustment(font: &mut [u8]) {
     }
 }
 
-/// Lay out an sfnt container: directory followed by 4-byte-aligned tables.
-fn assemble(tables: &[(Tag, Vec<u8>)]) -> Vec<u8> {
+/// Lay out an sfnt container: directory followed by 4-byte-aligned tables,
+/// in the order given (a reader looks tags up sorted).
+pub(crate) fn assemble(tables: &[(Tag, Vec<u8>)]) -> Vec<u8> {
     let n = tables.len() as u16;
     let entry_selector = n.ilog2() as u16;
     let search_range = (1u16 << entry_selector) * 16;
@@ -307,3 +321,7 @@ fn assemble(tables: &[(Tag, Vec<u8>)]) -> Vec<u8> {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "subset_tests.rs"]
+mod tests;

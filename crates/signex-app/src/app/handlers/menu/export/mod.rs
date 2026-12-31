@@ -204,22 +204,35 @@ pub(crate) fn unfinished_notes_warning(count: usize) -> Option<String> {
 
 /// One warning per family whose project font file the export could not
 /// draw from (#4410): its texts printed in the bundled default font. It
-/// travels with the write outcome like [`uncovered_chars_warning`].
-pub(crate) fn undrawn_fonts_warnings(
-    undrawn: &[(String, signex_output::UndrawnFont)],
-) -> impl Iterator<Item = String> + '_ {
+/// travels with the write outcome like [`uncovered_chars_warning`]. A family
+/// is named as the project's fonts spell it (`project`), the export's own
+/// key being lower case.
+pub(crate) fn undrawn_fonts_warnings<'a>(
+    undrawn: &'a [(String, signex_output::UndrawnFont)],
+    project: &'a crate::fonts::project_fonts::ProjectFamilies,
+) -> impl Iterator<Item = String> + 'a {
     use signex_i18n::RenderTranslatable as _;
     use signex_i18n::ids;
     use signex_output::UndrawnFont;
     undrawn.iter().map(|(family, why)| {
         let id = match why {
             UndrawnFont::NotTrueType => ids::PROJECT_FONTS_EXPORT_NOT_TRUETYPE,
+            UndrawnFont::Unreadable => ids::PROJECT_FONTS_EXPORT_UNREADABLE,
+            UndrawnFont::Damaged => ids::PROJECT_FONTS_EXPORT_DAMAGED,
             UndrawnFont::NotEmbeddable => ids::PROJECT_FONTS_EXPORT_NOT_EMBEDDABLE,
+            UndrawnFont::NoSubsetting => ids::PROJECT_FONTS_EXPORT_NO_SUBSETTING,
+            UndrawnFont::BitmapOnly => ids::PROJECT_FONTS_EXPORT_BITMAP_ONLY,
             UndrawnFont::TooManyFaces => ids::PROJECT_FONTS_EXPORT_TOO_MANY,
+            UndrawnFont::TooMuchFontData => ids::PROJECT_FONTS_EXPORT_TOO_LARGE,
         };
+        let shown = project.canonical(family).unwrap_or(family);
         signex_i18n::Translatable::new(id)
-            .arg("family", family.clone())
+            .arg("family", shown.to_string())
             .arg("max", signex_output::MAX_EXPORT_FACES)
+            .arg(
+                "megabytes",
+                signex_output::MAX_EXPORT_FONT_BYTES / (1024 * 1024),
+            )
             .render_en_us()
     })
 }

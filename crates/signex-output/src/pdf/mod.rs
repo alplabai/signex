@@ -41,7 +41,7 @@ mod page;
 mod page_list;
 mod page_setup;
 pub mod palette;
-mod subset;
+pub(crate) mod subset;
 mod surface;
 mod table_links;
 pub(crate) mod text_document;

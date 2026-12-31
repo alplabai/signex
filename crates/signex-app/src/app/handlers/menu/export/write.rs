@@ -165,13 +165,15 @@ fn export_pdf_task(
         source,
     } = job;
     let path = file.path().to_path_buf();
+    // How the project's fonts spell their families, for the warnings.
+    let families = crate::fonts::project_fonts::current();
     Task::perform(
         async move {
             let made = crate::io_ports::worker::run_job(move || {
                 // The placed images' files are read here, off the UI thread
                 // (#1116); a file left out is said, not hidden (#3249).
                 let (options, image_warnings) = images.into_options(options);
-                build_pdf(&ctx, &options).map(|made| MadePdf {
+                build_pdf(&ctx, &options, &families).map(|made| MadePdf {
                     warnings: made.warnings.into_iter().chain(image_warnings).collect(),
                     ..made
                 })
@@ -209,6 +211,7 @@ struct MadePdf {
 fn build_pdf(
     ctx: &signex_output::ExportContext,
     options: &signex_output::PdfOptions,
+    families: &crate::fonts::project_fonts::ProjectFamilies,
 ) -> Result<MadePdf, String> {
     use signex_output::Exporter;
     let output = signex_output::PdfExporter
@@ -229,7 +232,10 @@ fn build_pdf(
             .chain(crate::app::timing::export::broken_timing_warning(
                 &output.broken_timing_diagrams,
             ))
-            .chain(super::undrawn_fonts_warnings(&output.undrawn_fonts))
+            .chain(super::undrawn_fonts_warnings(
+                &output.undrawn_fonts,
+                families,
+            ))
             .collect(),
         bytes: output.bytes,
     })

@@ -3,7 +3,9 @@
 //! While content streams are generated, [`FontUsage`] hands out a compact CID
 //! per distinct (glyph, character) pair per font (CID 0 is `.notdef`), so a
 //! glyph shared by several characters (Roboto's OHM SIGN and GREEK CAPITAL
-//! OMEGA) still maps back to the exact character through `/ToUnicode`. After every page is built, [`write_fonts`] emits for each
+//! OMEGA) still maps back to the exact character through `/ToUnicode`; a
+//! project face (#4410) keeps each glyph once, under its first character.
+//! After every page is built, [`write_fonts`] emits for each
 //! used font a Type0 dict (`Identity-H`), a `CIDFontType2` descendant with a
 //! `/W` array, a `/FontDescriptor`, a subset `/FontFile2` stream holding only
 //! the used glyphs, and a `/ToUnicode` CMap so text stays searchable.
@@ -64,7 +66,8 @@ impl FaceSource {
         match self {
             Self::Bundled(font) => font.base_name().to_string(),
             Self::Project { alias, .. } => {
-                crate::project_faces::postscript_name(face, &format!("Project-{alias}"))
+                let fallback = crate::project_faces::fallback_postscript_name(alias);
+                crate::project_faces::postscript_name(face, &fallback)
             }
         }
     }
@@ -103,8 +106,8 @@ impl FaceUsage {
     /// has or lacks.
     fn cid_for(&mut self, face: Option<&Face<'_>>, ch: char) -> u16 {
         let gid = face
-            .and_then(|face| face.glyph_index(ch))
-            .map_or(0, |g| g.0);
+            .and_then(|face| self.drawn_glyph(face, ch))
+            .unwrap_or(0);
         if gid == 0 {
             if !ch.is_control() {
                 self.uncovered.insert(ch);
@@ -112,6 +115,17 @@ impl FaceUsage {
             return 0;
         }
         if let Some(&cid) = self.cid_by_glyph_char.get(&(gid, ch)) {
+            return cid;
+        }
+        // A project face keeps each glyph once, under the CID of the first
+        // character drawn with it: its whole subset was built before it was
+        // drawn (`ProjectFaces::new`), and one of fewer glyphs, each once,
+        // then builds too, so its export cannot fail.
+        if self.is_project()
+            && let Some(cid) = (self.orig_gids.iter()).position(|&kept| kept == gid)
+            && let Ok(cid) = u16::try_from(cid)
+        {
+            self.cid_by_glyph_char.insert((gid, ch), cid);
             return cid;
         }
         // Past 65535 distinct pairs a CID no longer fits; show `.notdef`.
@@ -123,6 +137,25 @@ impl FaceUsage {
         self.orig_gids.push(gid);
         self.chars.push(ch);
         cid
+    }
+
+    /// The glyph `face` draws `ch` with: none for a character it lacks or
+    /// maps past its glyph count, nor, in a project face, for a glyph past
+    /// the bounds the preview outlines within (#4410), so the PDF and its
+    /// preview leave out the same glyphs.
+    fn drawn_glyph(&self, face: &Face<'_>, ch: char) -> Option<u16> {
+        let gid = face.glyph_index(ch)?;
+        if gid.0 >= face.number_of_glyphs() {
+            return None;
+        }
+        if self.is_project() && !pcb_geom::glyph_within_bounds(face, gid) {
+            return None;
+        }
+        Some(gid.0)
+    }
+
+    fn is_project(&self) -> bool {
+        matches!(self.source, FaceSource::Project { .. })
     }
 
     fn is_used(&self) -> bool {

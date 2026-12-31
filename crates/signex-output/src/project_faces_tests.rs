@@ -10,19 +10,31 @@ use signex_types::schematic::{HAlign, Point, SchematicSheet, TextNote, VAlign};
 use super::*;
 use crate::pdf::{PdfExporter, PdfOptions, PdfOutput};
 use crate::svg::{SvgElement, SvgRenderContext};
+use crate::test_font::{SIMPLE, cmap_table, composite, font, name_table, respanned, span};
 use crate::{Exporter, SheetSnapshot};
 
 /// A TrueType family no bundled face has, with embedding allowed.
 const DEJAVU: &[u8] = include_bytes!("../../signex-notebook/fonts/DejaVuSansMono.ttf");
 const FAMILY: &str = "DejaVu Sans Mono";
 
-/// The faces of `bytes`, stored under their hash name, as the project
-/// accepted the file for `listed`.
-fn accepted_for(bytes: &[u8], listed: &str) -> ProjectFaces {
+/// A bundled face's file, as a project could list it too.
+const ROBOTO: &[u8] = include_bytes!("../../signex-app/assets/fonts/Roboto-Regular.ttf");
+
+type Files = Vec<(Vec<ProjectFace>, Vec<String>)>;
+
+/// The faces of `bytes`, stored under their hash name, the file accepted
+/// for `listed`.
+fn files_for(bytes: &[u8], listed: &str) -> Files {
     let path = project_font_asset_path(&content_hash(bytes), "ttf");
     let faces = pcb_geom::project_faces(&path, Arc::new(bytes.to_vec()));
     assert!(!faces.is_empty(), "the file gives a face");
-    ProjectFaces::new(vec![(faces, vec![pcb_geom::listed_family(listed)])])
+    vec![(faces, vec![pcb_geom::listed_family(listed)])]
+}
+
+/// The faces of `bytes`, stored under their hash name, as the project
+/// accepted the file for `listed`.
+fn accepted_for(bytes: &[u8], listed: &str) -> ProjectFaces {
+    ProjectFaces::new(files_for(bytes, listed))
 }
 
 fn accepted(bytes: &[u8]) -> ProjectFaces {
@@ -192,4 +204,214 @@ fn the_preview_raster_draws_the_project_face() {
         raster(&ProjectFaces::default()),
         "the note's glyphs come from the project file"
     );
+}
+
+/// `bytes` with an `OS/2` table of version 2, the first whose `fsType`
+/// bits 8 and 9 the reader takes, and `fs_type`. DejaVu's table is of
+/// version 1, 86 bytes; the record is stretched over the 96 bytes version
+/// 2 has.
+fn with_fs_type(bytes: &[u8], fs_type: u16) -> Vec<u8> {
+    let (offset, _) = span(bytes, b"OS/2");
+    let mut out = respanned(bytes, b"OS/2", offset, 96);
+    let at = offset as usize;
+    out[at..at + 2].copy_from_slice(&2u16.to_be_bytes());
+    out[at + 8..at + 10].copy_from_slice(&fs_type.to_be_bytes());
+    out
+}
+
+/// `faces` draw no face, say `why` for the family, and an export of a page
+/// in it succeeds in the bundled face with one report.
+fn falls_back(faces: &ProjectFaces, why: UndrawnFont) {
+    assert!(faces.is_empty(), "no face is drawn");
+    assert_eq!(faces.undrawn(FAMILY), Some(why));
+    let page = sheet(vec![note("ONE", FAMILY, 30.0), note("TWO", FAMILY, 40.0)]);
+    let aliases: Vec<&str> = (text_aliases(&page, faces).into_iter())
+        .map(|(alias, _)| alias)
+        .collect();
+    assert_eq!(aliases, ["F3", "F3"]);
+    let out = pdf(&page, faces);
+    assert_eq!(
+        out.undrawn_fonts,
+        [(pcb_geom::listed_family(FAMILY), why)],
+        "one report for the family"
+    );
+    assert!(!latin1(&out.bytes).contains("DejaVuSansMono"));
+}
+
+#[test]
+fn a_face_that_forbids_subsetting_falls_back() {
+    let control = accepted(&with_fs_type(DEJAVU, 0));
+    assert!(!control.is_empty(), "control: version 2, installable");
+    falls_back(
+        &accepted(&with_fs_type(DEJAVU, 0x0100)),
+        UndrawnFont::NoSubsetting,
+    );
+}
+
+#[test]
+fn a_face_that_allows_only_bitmaps_falls_back() {
+    falls_back(
+        &accepted(&with_fs_type(DEJAVU, 0x0200)),
+        UndrawnFont::BitmapOnly,
+    );
+}
+
+/// The reader takes a `loca` shorter than the glyph count, so the face
+/// parses; its subset does not build, and the export falls back rather
+/// than fail.
+#[test]
+fn a_face_with_a_truncated_loca_falls_back() {
+    let (offset, length) = span(DEJAVU, b"loca");
+    let truncated = respanned(DEJAVU, b"loca", offset, length / 2);
+    assert!(Face::parse(&truncated, 0).is_ok(), "the face still parses");
+    falls_back(&accepted(&truncated), UndrawnFont::Damaged);
+}
+
+/// A table record spanning the whole file makes the copied tables larger
+/// than the file: refused, not embedded.
+#[test]
+fn a_face_whose_tables_overlap_past_its_size_falls_back() {
+    let whole = u32::try_from(DEJAVU.len()).expect("a length");
+    let spanning = respanned(DEJAVU, b"prep", 0, whole);
+    falls_back(&accepted(&spanning), UndrawnFont::Damaged);
+}
+
+#[test]
+fn faces_past_the_export_font_data_ceiling_fall_back() {
+    let size = |files: &Files| whole_subset_bytes(&files[0].0[0].face).expect("a sound face");
+    let dejavu = files_for(DEJAVU, FAMILY);
+    let one = size(&dejavu);
+    assert!(
+        !ProjectFaces::within(dejavu.clone(), one).is_empty(),
+        "it fits"
+    );
+    falls_back(
+        &ProjectFaces::within(dejavu.clone(), one - 1),
+        UndrawnFont::TooMuchFontData,
+    );
+
+    // Of two faces, the one that no longer fits falls back and is said.
+    let roboto = files_for(ROBOTO, "Roboto");
+    let both: Files = dejavu.iter().chain(&roboto).cloned().collect();
+    let faces = ProjectFaces::within(both.clone(), one.max(size(&roboto)));
+    let undrawn = [FAMILY, "Roboto"].map(|family| faces.undrawn(family));
+    assert_eq!(faces.drawn().count(), 1, "{undrawn:?}");
+    assert!(
+        undrawn.contains(&Some(UndrawnFont::TooMuchFontData)) && undrawn.contains(&None),
+        "{undrawn:?}"
+    );
+    let roomy = ProjectFaces::within(both, one + size(&roboto));
+    assert_eq!(roomy.drawn().count(), 2, "both fit");
+}
+
+/// Faces that are not drawn change no byte of a bundled-only export; nor
+/// does a project face no text is in.
+#[test]
+fn a_bundled_only_export_is_the_same_whatever_project_faces_it_has() {
+    let styled = |text: &str, family: &str, y: f64, bold: bool, italic: bool| {
+        let mut styled = note(text, family, y);
+        styled.style.bold = bold;
+        styled.style.italic = italic;
+        styled
+    };
+    let page = sheet(vec![
+        styled("Roboto", "Roboto", 30.0, false, false),
+        styled("Roboto bold", "Roboto", 40.0, true, false),
+        styled("Iosevka", "Iosevka", 50.0, false, false),
+        styled("Iosevka bold", "Iosevka", 60.0, true, false),
+        styled("Iosevka italic", "Iosevka", 70.0, false, true),
+        styled("Iosevka both", "Iosevka", 80.0, true, true),
+    ]);
+    let (offset, length) = span(DEJAVU, b"loca");
+    let damaged = respanned(DEJAVU, b"loca", offset, length / 2);
+    let mut files = files_for(DEJAVU, FAMILY);
+    files.extend(files_for(&damaged, "Damaged Family"));
+    files.extend(files_for(&restricted(DEJAVU), "Restricted Family"));
+    let present = ProjectFaces::new(files);
+    assert!(!present.is_empty(), "control: a face is drawn");
+
+    let bundled = pdf(&page, &ProjectFaces::default());
+    assert_eq!(pdf(&page, &present).bytes, bundled.bytes);
+    assert!(!latin1(&bundled.bytes).contains("/P1 "));
+}
+
+/// A glyph past the outline bounds (65 parts) is blank in the preview, so
+/// the PDF draws it as `.notdef` and says so, rather than embed it.
+#[test]
+fn a_glyph_past_the_outline_bounds_is_uncovered_in_the_pdf() {
+    let family = "Bounds Test";
+    let heavy = composite(&[1; 65]);
+    let tables = vec![
+        cmap_table(&[('A', 2), ('B', 1)]),
+        name_table(&[(ttf_parser::name_id::FAMILY, family)]),
+    ];
+    let bytes = font(&[&[], &SIMPLE, &heavy], tables);
+    let faces = accepted_for(&bytes, family);
+    assert!(!faces.is_empty(), "the face is drawn");
+    let page = sheet(vec![note("AB", family, 30.0)]);
+
+    assert_eq!(text_aliases(&page, &faces), [("P1", "AB".to_string())]);
+    let out = pdf(&page, &faces);
+    assert!(
+        latin1(&out.bytes)
+            .lines()
+            .any(|l| l.starts_with("/P1 ") && l.ends_with(" Tf"))
+    );
+    assert!(
+        out.uncovered_chars.contains(&'A'),
+        "{:?}",
+        out.uncovered_chars
+    );
+    assert!(
+        !out.uncovered_chars.contains(&'B'),
+        "{:?}",
+        out.uncovered_chars
+    );
+}
+
+const PS: u16 = ttf_parser::name_id::POST_SCRIPT_NAME;
+
+/// The name a PDF names a face with `records` by, under alias `P3`.
+fn ps_name(records: &[(u16, &str)]) -> String {
+    let bytes = font(&[&[], &SIMPLE], vec![name_table(records)]);
+    let face = Face::parse(&bytes, 0).expect("a face");
+    postscript_name(&face, &fallback_postscript_name("P3"))
+}
+
+#[test]
+fn a_postscript_name_keeps_letters_digits_and_hyphens_up_to_48() {
+    assert_eq!(
+        ps_name(&[(PS, "My Font_Name-Bold 2!é")]),
+        "MyFontName-Bold2"
+    );
+    let long = "A".repeat(100);
+    assert_eq!(ps_name(&[(PS, long.as_str())]), "A".repeat(48));
+    assert_eq!(ps_name(&[(PS, "!?")]), "Project-P3", "nothing kept");
+}
+
+#[test]
+fn a_postscript_name_record_past_256_bytes_is_not_read() {
+    let (fits, over) = ("B".repeat(128), "B".repeat(129));
+    assert_eq!(ps_name(&[(PS, fits.as_str())]), "B".repeat(48), "256 bytes");
+    assert_eq!(ps_name(&[(PS, over.as_str())]), "Project-P3", "258 bytes");
+}
+
+#[test]
+fn at_most_16_postscript_name_records_are_read() {
+    let records = |bad: usize| {
+        let mut records = vec![(PS, "!?"); bad];
+        records.push((PS, "Good"));
+        records
+    };
+    assert_eq!(ps_name(&records(15)), "Good", "the 16th is read");
+    assert_eq!(ps_name(&records(16)), "Project-P3", "the 17th is not");
+    let mut others = vec![(ttf_parser::name_id::FAMILY, "X"); 20];
+    others.push((PS, "Good"));
+    assert_eq!(ps_name(&others), "Good", "only PostScript records count");
+}
+
+#[test]
+fn a_face_without_a_postscript_name_is_named_by_its_alias() {
+    assert_eq!(fallback_postscript_name("P2"), "Project-P2");
+    assert_eq!(ps_name(&[]), "Project-P3");
 }
