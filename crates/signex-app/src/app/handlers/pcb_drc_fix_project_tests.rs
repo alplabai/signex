@@ -1,8 +1,8 @@
 //! #4332: `fix_drc` checks a board in the project its target was named
 //! through, as `check_drc` does, so the two agree on the rules, the
 //! loose-board warning and the rule source when two open projects list the
-//! same board. An open board is named through the first project that lists
-//! it; whether its tab's project should count instead is #4338's question.
+//! same board. Here the board's tab is in the first project, which lists it;
+//! with the tab in the second project, see `board_project_rule_tests` (#4338).
 
 use std::path::PathBuf;
 
@@ -21,7 +21,7 @@ const BOARD: &str = "board.snxpcb";
 /// Standard setup's 0.15 mm the first project checks with.
 const WIDE: &str = "rule wide on clearance require clearance >= 1mm then warning";
 
-fn wide() -> DrcRuleSet {
+pub(super) fn wide() -> DrcRuleSet {
     DrcRuleSet {
         dsl: Some(WIDE.into()),
         ..DrcRuleSet::default()
@@ -30,13 +30,13 @@ fn wide() -> DrcRuleSet {
 
 /// The second project's rule: a clearance no gap on the board misses, so a
 /// check that read it would find nothing.
-const NARROW: &str = "rule narrow on clearance require clearance >= 0.01mm then warning";
+pub(super) const NARROW: &str = "rule narrow on clearance require clearance >= 0.01mm then warning";
 
 /// The board open in its tab, listed by the workspace's project A, which
 /// stores [`WIDE`], and by a second project B, which stores [`NARROW`].
 /// A target named by the board's path is named through A, the first
 /// project that lists it (`DocumentEntry::named_project`).
-fn two_projects(dir: &tempfile::TempDir) -> (Signex, PathBuf, ProjectId) {
+pub(super) fn two_projects(dir: &tempfile::TempDir) -> (Signex, PathBuf, ProjectId) {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     app.document_state.machine_rules.drc = Default::default();
@@ -68,7 +68,7 @@ fn answered(app: &mut Signex, command: &str, operands: &[&str]) -> Value {
 }
 
 /// The rule of each finding in `findings`, sorted.
-fn rules(findings: &Value) -> Vec<String> {
+pub(super) fn rules(findings: &Value) -> Vec<String> {
     let mut out: Vec<String> = (findings.as_array().expect("findings").iter())
         .map(|f| f["rule"].as_str().expect("a rule").to_string())
         .collect();

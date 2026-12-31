@@ -664,12 +664,14 @@ impl CellValues for Cells<'_> {
 
 /// Whether a value of `field` can be set on `row`. A board-wide kind
 /// (silkscreen, mask, paste, courtyard) has only the All row; a scoped
-/// rule takes the limits of its own kind.
+/// rule takes the limits of its own kind. A layer row takes only the kinds
+/// a layer condition narrows (no matched length skew, #4388).
 pub(crate) fn applies(table: &RuleTable, row: &RowRef, field: LimitField) -> bool {
     match row {
         RowRef::All => true,
         RowRef::Heading(_) => false,
-        RowRef::Class(_) | RowRef::Net(_) | RowRef::Layer { .. } => field.kind().is_scoped(),
+        RowRef::Class(_) | RowRef::Net(_) => field.kind().is_scoped(),
+        RowRef::Layer { .. } => field.kind().takes_layer(),
         RowRef::Scoped(name) => table
             .row(name)
             .is_some_and(|r| r.kind == Some(field.kind()) && !r.text_only),

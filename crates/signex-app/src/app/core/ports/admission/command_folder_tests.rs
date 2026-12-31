@@ -97,6 +97,23 @@ fn a_command_folder_stamp_issues_the_write_by_path_there_and_nothing_else() {
     }
 }
 
+/// #4306: a command folder stamp lists the folder the command named, and
+/// no folder below it, nor the agent's own folder it is kept in.
+#[test]
+fn a_command_folder_stamp_lists_only_the_named_folder() {
+    let admission = Admission::desktop(unrestricted().0).0;
+    let stamp = agents_stamp(&admission);
+
+    assert!(Effect::list_granted(key("out")).issue(&stamp).is_ok());
+    let below = key("out").join("sub").expect("a key");
+    for other in [below, key("project")] {
+        assert_eq!(
+            Effect::list_granted(other.clone()).issue(&stamp).err(),
+            Some(IssueRefused::OutsideTarget(other))
+        );
+    }
+}
+
 /// The store is handed the agent's own folder to check, never the folder
 /// the command named.
 #[test]

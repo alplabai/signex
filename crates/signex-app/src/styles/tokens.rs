@@ -76,8 +76,8 @@ pub fn on_accent(_tokens: &ThemeTokens) -> Color {
 
 // The contrast helpers live once, in the widgets crate the app builds on.
 pub use signex_widgets::theme_ext::{
-    MIN_GLYPH_CONTRAST, MIN_TEXT_CONTRAST, UNREADABLE_CONTRAST, contrast_ratio, keep_readable_on,
-    readable_on, relative_luminance, status_on_selected,
+    MIN_GLYPH_CONTRAST, MIN_TEXT_CONTRAST, UNREADABLE_CONTRAST, contrast_ratio, is_light_colour,
+    keep_readable_on, readable_on, relative_luminance, status_on_selected,
 };
 
 /// A copper `mark` (an edge bar) beside a `selected` fill: the mark under

@@ -366,6 +366,8 @@ mod self_crossing_zone_tests;
 #[cfg(test)]
 mod severity_tests;
 #[cfg(test)]
+mod silk_string_tests;
+#[cfg(test)]
 mod slot_hole_tests;
 #[cfg(test)]
 mod solid_zone_rule_tests;

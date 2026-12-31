@@ -142,6 +142,8 @@ pub fn entries(
         SymActiveBarMenu::Pin => pin_entries(active_tool, pin_type, path, i18n),
         SymActiveBarMenu::Text => text_entries(active_tool, path, tid),
         SymActiveBarMenu::Shapes => shapes_entries(active_tool, path, tid, i18n),
+        // Built from the bar's hidden slots (`super::dropdown_overlay`).
+        SymActiveBarMenu::More(_) => Vec::new(),
     }
 }
 

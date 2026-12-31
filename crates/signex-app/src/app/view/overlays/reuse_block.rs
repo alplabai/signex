@@ -50,7 +50,11 @@ fn reuse_block_anchor(app: &Signex, window_id: iced::window::Id) -> (f32, f32) {
         + ui.active_bar_size
             .px(crate::active_bar::BAR_DROPDOWN_GAP_PX);
     let span = app.active_bar_span(window_id);
-    let left = crate::active_bar::bar_left_in(app.interaction_state.current_tool, span, &metrics)
-        + crate::active_bar::dropdown_x_offset(ActiveBarMenu::SheetSymbol, &metrics);
+    let left = crate::active_bar::trigger_x_in(
+        ActiveBarMenu::SheetSymbol,
+        app.interaction_state.current_tool,
+        span,
+        &metrics,
+    );
     (left, top)
 }
