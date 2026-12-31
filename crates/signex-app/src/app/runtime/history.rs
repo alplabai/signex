@@ -1,6 +1,7 @@
 use super::super::*;
 use super::history_source::{note_folder_reached, source_of};
 use crate::app::history_port::may_look;
+use crate::app::state::document_kinds::document_kind_shown;
 use crate::panels::history::HistoryPanelState;
 
 impl Signex {
@@ -344,9 +345,8 @@ fn history_dirty_of(
 }
 
 /// The file the History panel tracks for the active tab, from Model state
-/// alone. `None` when there is no active tab or it has no addressable
-/// file (a ComponentEditor tab: the row-shaped editor doesn't write an
-/// addressable file in v1; a Project tab: see the arm).
+/// alone. `None` when there is no active tab or its document kind lists no
+/// history for it (`OpenDocumentKind::history_file`).
 ///
 /// A Library Browser tab is keyed on its `.snxlib` directory (or the file
 /// itself, depending on entry point); whether it is a directory is decided
@@ -359,36 +359,16 @@ fn history_target_of(
     library: &crate::library::state::LibraryState,
     active: &crate::app::TabInfo,
 ) -> Option<std::path::PathBuf> {
-    match &active.kind {
-        // Fabrication files are read, never written: nothing to restore.
-        crate::app::TabKind::GerberViewer => None,
-        // An Export Job is not restored from History yet.
-        crate::app::TabKind::OutputJob => None,
+    if let crate::app::TabKind::LibraryBrowser(library_path) = &active.kind {
         // A library on a server keeps no git history to list.
-        crate::app::TabKind::LibraryBrowser(p) if library.is_server_library_at(p) => None,
-        crate::app::TabKind::LibraryBrowser(p) => Some(p.clone()),
-        crate::app::TabKind::ComponentEditor(_) => None,
-        // A board page; its board's tab offers the board's history.
-        crate::app::TabKind::PolygonManager | crate::app::TabKind::LengthMatching => None,
-        // A restored `.snxprj` would replace the whole loaded project
-        // (libraries, sheets, variants) under every open document; not
-        // offered until the Project tab can reload it safely (#1084).
-        crate::app::TabKind::Project(_)
-        | crate::app::TabKind::Rules(_)
-        | crate::app::TabKind::LayerStack
-        | crate::app::TabKind::PinTable
-        | crate::app::TabKind::VariantManager(_)
-        | crate::app::TabKind::BomStudio(_)
-        | crate::app::TabKind::DesignChecklist(_) => None,
-        // The diagram's own file; a restore reads it back into the tab.
-        crate::app::TabKind::BlockDiagram(path) => Some(path.clone()),
-        // A notebook restore would replace text the tab holds; not offered
-        // until the tab can reload a restored file.
-        crate::app::TabKind::Notebook(_) => None,
-        // Regenerate makes the design report; nothing to restore (#2978).
-        crate::app::TabKind::DesignReport(_) => None,
-        _ => Some(active.path.clone()),
+        let is_local = !library.is_server_library_at(library_path);
+        return is_local.then(|| library_path.clone());
     }
+    // No kind shows a Gerber Viewer: its files are read, never written, so
+    // there is nothing to restore.
+    document_kind_shown(&active.kind)?
+        .history_file(&active.kind, &active.path)
+        .map(std::path::Path::to_path_buf)
 }
 
 /// Blocking: find the repository a library's own file `target` belongs to and

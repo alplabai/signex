@@ -13,6 +13,7 @@ use signex_types::schematic::{
 use uuid::Uuid;
 
 use crate::app::Signex;
+use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::keymap::AppCommandId;
@@ -61,7 +62,7 @@ fn test_point_symbol() -> LibSymbol {
 
 /// One named net per entry: a wire at y = 10·i, its label at the left end
 /// and a test point at each end.
-fn nets(names: &[&str]) -> SchematicSheet {
+pub(in crate::app) fn nets(names: &[&str]) -> SchematicSheet {
     let mut sheet = SchematicSheet::default();
     sheet
         .lib_symbols
@@ -90,10 +91,18 @@ fn nets(names: &[&str]) -> SchematicSheet {
     sheet
 }
 
+/// The project `ProjectA` in `dir` with the pages `listed`, bound on the
+/// native ports.
+fn workspace(dir: &std::path::Path, listed: &[&str]) -> Signex {
+    let mut app = app_workspace(&dir.to_string_lossy(), listed);
+    bound_project(&mut app, dir);
+    app
+}
+
 /// Project `a.snxsch` + `b.snxsch`, the class `USB90`; `a` is open with a
 /// USB pair its directive marks and a CLK pair found by name; `b` is not.
 fn app(dir: &std::path::Path) -> Signex {
-    let mut app = app_workspace(&dir.to_string_lossy(), &["a.snxsch", "b.snxsch"]);
+    let mut app = workspace(dir, &["a.snxsch", "b.snxsch"]);
     app.document_state.projects[0]
         .data
         .schematic_design
@@ -187,7 +196,7 @@ fn a_sheet_of_the_project_names_the_same_list() {
 }
 
 /// Write `sheet` to `dir/name`, as a saved sheet that is not open.
-fn save(dir: &std::path::Path, name: &str, sheet: SchematicSheet) {
+pub(in crate::app) fn save(dir: &std::path::Path, name: &str, sheet: SchematicSheet) {
     let text = signex_types::format::SnxSchematic::new(sheet)
         .write_string()
         .expect("encode");
@@ -199,7 +208,7 @@ fn save(dir: &std::path::Path, name: &str, sheet: SchematicSheet) {
 #[test]
 fn the_pairs_of_sheets_that_are_not_open_are_listed() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch", "b.snxsch"]);
+    let mut app = workspace(dir.path(), &["a.snxsch", "b.snxsch"]);
     app.document_state.projects[0]
         .data
         .schematic_design
@@ -257,7 +266,7 @@ fn the_pairs_of_sheets_that_are_not_open_are_listed() {
 }
 
 /// The names of the pairs an answer lists, in its order.
-fn pair_names(value: &Value) -> Vec<String> {
+pub(in crate::app) fn pair_names(value: &Value) -> Vec<String> {
     (value["pairs"].as_array().expect("pairs").iter())
         .map(|pair| pair["name"].as_str().unwrap_or("-").to_string())
         .collect()
@@ -274,10 +283,7 @@ fn a_confined_list_names_a_held_page_outside_the_folder_as_refused() {
     let outside = tempfile::tempdir().expect("tempdir");
     let far = outside.path().join("c.snxsch");
     let far_name = far.display().to_string();
-    let mut app = app_workspace(
-        &dir.path().to_string_lossy(),
-        &["a.snxsch", "b.snxsch", far_name.as_str()],
-    );
+    let mut app = workspace(dir.path(), &["a.snxsch", "b.snxsch", far_name.as_str()]);
     save(dir.path(), "a.snxsch", nets(&["CLK+", "CLK-"]));
     save(dir.path(), "b.snxsch", nets(&["D+", "D-"]));
     save(outside.path(), "c.snxsch", nets(&["X+", "X-"]));
@@ -307,7 +313,7 @@ fn a_confined_list_names_a_held_page_outside_the_folder_as_refused() {
 #[test]
 fn a_sheet_that_cannot_be_read_is_named_with_why() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch", "b.snxsch"]);
+    let mut app = workspace(dir.path(), &["a.snxsch", "b.snxsch"]);
     save(dir.path(), "a.snxsch", nets(&["CLK+", "CLK-"]));
     std::fs::write(dir.path().join("b.snxsch"), "not a sheet").expect("write");
     let project = app.document_state.projects[0].path.display().to_string();

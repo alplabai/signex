@@ -5,10 +5,13 @@
 
 use std::collections::BTreeSet;
 
-use super::{CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY};
+use super::{
+    CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY, QueryRoute, ShellQuery,
+};
 use crate::app::command::built_in_commands;
 use crate::app::state::commands::CORE_COMMANDS;
-use crate::app::state::queries::CORE_QUERIES;
+use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS};
+use crate::app::state::reads::READING_QUERIES;
 use crate::command::catalog::{all_command_ids, metadata_for_str};
 use signex_commands::catalog::window_only::SHOWN_IN_A_WINDOW;
 
@@ -19,14 +22,50 @@ a new command adds its line, a command registered by a context, by the shell or 
 regenerate with `UPDATE_GOLDEN=1 cargo test -p signex-app every_built_in_command_is_in_one_place` \
 and commit the file.";
 
+/// A builder whose handlers are numbers.
+type Builder = CommandRegistryBuilder<i32, i32>;
+
+const fn shell_query(answer: i32, is_check: bool) -> ShellQuery<i32> {
+    ShellQuery {
+        answer,
+        is_check,
+        reads: None,
+    }
+}
+
+/// What is a query, and what a check, is said by the route alone.
+#[test]
+fn an_id_is_a_query_exactly_when_its_route_is_one() {
+    let commands = Builder::new()
+        .queries(CORE_QUERIES.iter().copied())
+        .reports(CORE_REPORTS.iter().copied())
+        .shell_queries([
+            ("ask_the_shell", shell_query(1, false)),
+            ("check_the_shell", shell_query(2, true)),
+        ])
+        .handlers([("undo", 3)])
+        .build()
+        .expect("each id once");
+    for id in ["describe", "ask_the_shell", "check_the_shell"] {
+        assert!(commands.is_query(id), "{id}");
+        assert_eq!(commands.is_check(id), id == "check_the_shell", "{id}");
+    }
+    for id in ["board_report_bom", "undo", "not_registered"] {
+        assert!(!commands.is_query(id) && !commands.is_check(id), "{id}");
+    }
+    assert!(commands.core_read("describe").is_some());
+    assert!(commands.core_read("board_report_bom").is_some());
+    assert!(commands.core_read("ask_the_shell").is_none());
+}
+
 #[test]
 fn a_command_registered_twice_fails_the_construction() {
-    let twice_in_a_table = CommandRegistryBuilder::new()
+    let twice_in_a_table = Builder::new()
         .handlers([("undo", 1), ("redo", 2), ("undo", 3)])
         .build();
     assert_eq!(twice_in_a_table.err(), Some(DuplicateCommand("undo")));
 
-    let window_and_handler = CommandRegistryBuilder::new()
+    let window_and_handler = Builder::new()
         .gui_only(["open_net_classes"])
         .handlers([("open_net_classes", 1)])
         .build();
@@ -35,7 +74,7 @@ fn a_command_registered_twice_fails_the_construction() {
         Some(DuplicateCommand("open_net_classes"))
     );
 
-    let core_and_handler = CommandRegistryBuilder::new()
+    let core_and_handler = Builder::new()
         .core(CORE_COMMANDS.iter().copied())
         .handlers([("bind_timing_lane", 1)])
         .build();
@@ -44,13 +83,31 @@ fn a_command_registered_twice_fails_the_construction() {
         Some(DuplicateCommand("bind_timing_lane"))
     );
 
-    let query_and_handler = CommandRegistryBuilder::new()
+    let query_and_handler = Builder::new()
         .queries(CORE_QUERIES.iter().copied())
         .handlers([("describe", 1)])
         .build();
     assert_eq!(query_and_handler.err(), Some(DuplicateCommand("describe")));
 
-    let shell_and_handler = CommandRegistryBuilder::new()
+    let in_the_core_and_the_shell = Builder::new()
+        .queries(CORE_QUERIES.iter().copied())
+        .shell_queries([("describe", shell_query(1, false))])
+        .build();
+    assert_eq!(
+        in_the_core_and_the_shell.err(),
+        Some(DuplicateCommand("describe"))
+    );
+
+    let reading_and_the_shell = Builder::new()
+        .reading_queries(READING_QUERIES.iter().copied())
+        .shell_queries([("list_diff_pairs", shell_query(1, false))])
+        .build();
+    assert_eq!(
+        reading_and_the_shell.err(),
+        Some(DuplicateCommand("list_diff_pairs"))
+    );
+
+    let shell_and_handler = Builder::new()
         .shell([("hide_layer", Some(1))])
         .handlers([("hide_layer", 2)])
         .build();
@@ -71,7 +128,8 @@ fn every_built_in_command_is_in_one_place() {
                 CommandRoute::GuiOnly
                     | CommandRoute::Shell(_)
                     | CommandRoute::Core(_)
-                    | CommandRoute::Query(_)
+                    | CommandRoute::Query(QueryRoute::Core(_) | QueryRoute::Reads(_))
+                    | CommandRoute::Report(_)
             )
         )
     };

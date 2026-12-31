@@ -107,6 +107,9 @@ pub enum AgentMsg {
     /// `query_rail_budget`, #2943; `query_power_tree`, #1313): answer its
     /// caller (the socket, or a headless run).
     QueryAnswered(Box<QueryAnswered>),
+    /// Files a query waited for were read, or its wait for a bind ended
+    /// (`list_diff_pairs`, #2326): its next round, or its answer.
+    ReadingLanded(Box<crate::app::command::queries::ReadingLanded>),
     /// The write of a save a socket request waited on settled (#4035):
     /// answer its caller with what the write came to.
     SaveSettled(Box<SaveSettled>),

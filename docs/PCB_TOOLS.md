@@ -721,9 +721,13 @@ The PCB Active Bar's **Tune** group runs the same accordion on nets:
   length (`tune_pair`).
 
 Each is one undo step, and Messages says what was tuned or why nothing
-was. An agent or the CLI names the board (`document`), the net (`net`;
-else the selection, on the board in view only) and for Length Tuning the
-target in mm (`value`); the answer lists each tuned net and its length.
+was. An agent or the CLI names the board (`document`), the net (`net`) or
+its tracks by uuid (`ids`; every one must be on a net, and for a pair all
+of them of that pair), and for Length Tuning the target in mm (`value`).
+With neither `net` nor `ids` the selection is used, on the board in view
+only. The answer lists each tuned net and its length, and in `skipped`
+each net left as it was with the reason; `long_enough` marks one that has
+the target length already.
 Coupled (both nets at once) pair meanders are not done yet.
 
 What a set of nets must reach is a length-matching group

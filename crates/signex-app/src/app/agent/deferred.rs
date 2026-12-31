@@ -209,16 +209,13 @@ impl Signex {
         handle_edit_reads_loaded(self, loaded)
     }
 
-    /// A waiting edit's reads or a check's run landed while a branch switch's
-    /// checkout runs (#3076): it does not run, and its caller (the socket, or
-    /// a headless run by `ticket`) is answered with `reason`.
-    pub(crate) fn refuse_waiting_during_checkout(
-        &mut self,
-        ticket: u64,
-        id: &str,
-        reason: Translatable,
-    ) {
-        refuse_waiting_during_checkout(self, ticket, id, reason)
+    /// Refuse the waiting request on `ticket`: its caller (the socket, or a
+    /// headless run by `ticket`) is answered with `reason`, and what it
+    /// waited for does not run. So ends an edit whose reads, or a check whose
+    /// run, landed while a branch switch's checkout runs (#3076), and a query
+    /// whose work outlasted its time over a switch.
+    pub(crate) fn refuse_waiting(&mut self, ticket: u64, id: &str, reason: Translatable) {
+        refuse_waiting(self, ticket, id, reason)
     }
 
     /// The run of a check finished: answer its caller with the report. A
@@ -243,6 +240,17 @@ impl Signex {
         serving: bool,
     ) -> Task<Message> {
         rerun_after_read(self, ticket, command, args, document, origin, serving)
+    }
+
+    /// [`Self::rerun_after_read`] of the command or query `waiting`, with the
+    /// ticket its caller waits on now when the run waits again.
+    pub(crate) fn rerun_waiting(
+        &mut self,
+        waiting: WaitingCommand,
+        document: &Path,
+        serving: bool,
+    ) -> (Task<Message>, Option<u64>) {
+        rerun_waiting(self, waiting, document, serving)
     }
 
     /// [`Self::rerun_after_read`] for a command run again on the reuse
@@ -478,6 +486,9 @@ fn finish_owed_command(
     owed: OwedWork,
     run: impl FnOnce(&mut Signex) -> CommandOutcome,
 ) -> Task<Message> {
+    if let Some(goes_on) = app.read_again_if_changed(waiting.ticket) {
+        return goes_on;
+    }
     let WaitingCommand {
         ticket,
         command,
@@ -523,7 +534,8 @@ fn handle_edit_reads_loaded(app: &mut Signex, loaded: ReadsLoaded) -> Task<Messa
     task
 }
 
-fn refuse_waiting_during_checkout(app: &mut Signex, ticket: u64, id: &str, reason: Translatable) {
+fn refuse_waiting(app: &mut Signex, ticket: u64, id: &str, reason: Translatable) {
+    app.agent.readings.remove(&ticket);
     let caught = RequestMessages::begin();
     let before = app.change_snapshot();
     let refused = Waited::Ran(CommandOutcome::Disabled { reason });
@@ -534,6 +546,10 @@ fn handle_check_finished(app: &mut Signex, finished: &CheckFinished) -> Task<Mes
     // Kept whether or not its caller is still answered (#4093).
     app.land_drc_check_run(finished);
     let request = &finished.request;
+    // Before the run gets a number: one that is not answered is not kept.
+    if let Some(goes_on) = app.read_again_if_changed(request.ticket) {
+        return goes_on;
+    }
     let caught = RequestMessages::begin();
     let before = app.change_snapshot();
     let (outcome, task) = app.run_waiting(
@@ -559,16 +575,37 @@ fn rerun_after_read(
     origin: super::Origin,
     serving: bool,
 ) -> Task<Message> {
+    let waiting = WaitingCommand {
+        ticket,
+        command: command.clone(),
+        args: args.clone(),
+        origin,
+    };
+    app.rerun_waiting(waiting, document, serving).0
+}
+
+fn rerun_waiting(
+    app: &mut Signex,
+    waiting: WaitingCommand,
+    document: &Path,
+    serving: bool,
+) -> (Task<Message>, Option<u64>) {
+    let WaitingCommand {
+        ticket,
+        command,
+        args,
+        origin,
+    } = waiting;
     let (caught, before, outcome, task) =
-        app.rerun_in_full(ticket, command, args, document, origin, serving);
+        app.rerun_in_full(ticket, &command, &args, document, origin, serving);
     if let Waited::Ran(CommandOutcome::Deferred { ticket: next }) = outcome
         && next != ticket
     {
         app.move_waiting(ticket, next);
-        return task;
+        return (task, Some(next));
     }
     app.answer_waiting(ticket, command.as_str(), caught, &before, outcome);
-    task
+    (task, None)
 }
 
 fn rerun_on_reuse_listing(
@@ -597,13 +634,13 @@ fn rerun_in_full(
     // Nothing of the command ran before its read: it runs in full now.
     let owed = (OwedWork::NotStarted, &origin.clone());
     let (outcome, task) = app.run_waiting(ticket, command, args, document, owed, |app| {
-        app.with_origin(origin, |app| {
-            let serving = std::mem::replace(&mut app.agent.serving, serving);
-            let ran = app.stamped_by_origin(command, args, |app| {
-                app.journaled(command, args, |app| app.run_operands(command, args))
-            });
-            app.agent.serving = serving;
-            ran
+        app.as_asked(origin, serving, |app| {
+            app.stamped_by_origin(command, args, |app| {
+                app.journaled(command, args, |app| match app.run_query(command, args) {
+                    Some(ran) => ran,
+                    None => app.run_operands(command, args),
+                })
+            })
         })
     });
     (caught, before, outcome, task)

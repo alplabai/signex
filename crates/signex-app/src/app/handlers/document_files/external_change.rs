@@ -15,7 +15,7 @@ use iced::Task;
 use super::reload_sheet::{FinishedRead, ReadSource};
 use super::save::file_label;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind, read_document};
-use crate::app::state::document_kinds::{FileReader, ReadAs, ReadRefusal};
+use crate::app::state::document_kinds::{FileReader, ReadAs, ReadRefusal, claimed_reader};
 use crate::app::state::{DiskReloadEnd, ErrorNotice, NoticeAction};
 use crate::app::{FileMsg, Message, Signex};
 use crate::persist::{ContentHash, DiskDrift};
@@ -28,30 +28,15 @@ pub struct ReloadedFile {
     pub hash: ContentHash,
 }
 
-/// What a Reload of `path` reads it as, by extension.
+/// What a Reload of `path` reads it as: by the kind that claims its
+/// extension, and as a sheet when none with a reader does.
 fn reload_kind(path: &Path) -> RestoreKind {
-    use crate::app::file_extension::has_extension;
-    if super::save_async::is_pcb_path(path) {
-        RestoreKind::Pcb
-    } else if has_extension(path, "snxsym") {
-        RestoreKind::Symbol
-    } else if has_extension(path, "snxfpt") {
-        RestoreKind::Footprint
-    } else if has_extension(path, "snxblk") {
-        RestoreKind::BlockDiagram
-    } else {
-        RestoreKind::Schematic
-    }
-}
-
-/// A symbol or footprint container, whose save merges with disk.
-fn is_primitive(kind: RestoreKind) -> bool {
-    matches!(kind, RestoreKind::Symbol | RestoreKind::Footprint)
+    claimed_reader(path).map_or(RestoreKind::Schematic, FileReader::reads)
 }
 
 /// Blocking half of a Reload; run it on a worker.
 fn read_for_reload(path: &Path, reader: &dyn FileReader) -> Result<Box<ReloadedFile>, String> {
-    if is_primitive(reader.reads()) {
+    if !reader.is_stored_whole() {
         let bytes = std::fs::read(path).map_err(|e| format!("could not be read: {e}"))?;
         let document = read_document(reader, &bytes, path).map_err(not_reloaded)?;
         return Ok(Box::new(ReloadedFile {
@@ -491,51 +476,7 @@ fn handle_disk_conflict_overwrite(app: &mut Signex) -> Task<Message> {
     let Some(path) = app.take_disk_conflict() else {
         return Task::none();
     };
-    // A Design Notebook writes through its own save (#3082).
-    if let Some(task) = app.overwrite_notebook_at(&path) {
-        return task;
-    }
-    // So does an Export Job draft (#3749).
-    if let Some(task) = app.overwrite_output_job_at(&path) {
-        return task;
-    }
-    let name = file_label(&path);
-    crate::diagnostics::log_info(format!("[save] Overwriting {name} as the user chose"));
-    if let Some(task) = app.overwrite_block_diagram_at(&path) {
-        return task;
-    }
-    // A symbol or footprint keeps merging the primitives it did not
-    // change (#3197).
-    if app.holds_primitive_editor(&path) {
-        return match app.save_primitive_overwriting_their_changes(&path) {
-            Ok(task) => task,
-            Err(error) => {
-                app.report_save_failure("Save failed", &error);
-                Task::none()
-            }
-        };
-    }
-    let begun = if super::project_store_save::is_project_path(&path) {
-        app.begin_project_save_unchecked(&path)
-    } else if super::save_async::is_pcb_path(&path) {
-        app.begin_pcb_save_unchecked(path).map(|task| {
-            task.unwrap_or_else(|| {
-                crate::diagnostics::log_info(format!(
-                    "[save] {name} has no unsaved changes; nothing was written"
-                ));
-                Task::none()
-            })
-        })
-    } else {
-        app.begin_schematic_save_unchecked(path)
-    };
-    match begun {
-        Ok(task) => task,
-        Err(error) => {
-            app.report_save_failure("Failed to save active document", &error);
-            Task::none()
-        }
-    }
+    super::overwrite::overwrite_at(app, &path)
 }
 
 fn show_parked_conflict(app: &mut Signex, path: &Path) {
@@ -652,12 +593,48 @@ fn handle_disk_reload_finished(
     if !is_sheet {
         // A symbol or footprint save merges with disk instead of comparing
         // with a baseline, and the disk poll reads only files that have one.
-        let baseline = (!is_primitive(reload_kind(&path))).then_some(hash);
+        // A file no kind reads is read as a sheet, which has one.
+        let has_baseline = claimed_reader(&path).is_none_or(FileReader::is_stored_whole);
+        let baseline = has_baseline.then_some(hash);
         (app.document_state).settle_reloaded_file(&path, baseline, repaired);
     }
     crate::diagnostics::log_info(format!("[reload] Reloaded {name} from disk"));
     app.refresh_panel_ctx();
     Task::batch([task, app.autosave_after_disk_write(&path)])
+}
+
+#[cfg(test)]
+mod reload_kind_tests {
+    use super::*;
+
+    #[test]
+    fn a_reload_reads_a_file_by_its_extension_in_any_letter_case() {
+        for (name, kind) in [
+            ("a.snxsch", RestoreKind::Schematic),
+            ("A.SNXPCB", RestoreKind::Pcb),
+            ("a.standard_pcb", RestoreKind::Pcb),
+            ("a.snxsym", RestoreKind::Symbol),
+            ("A.SnxFpt", RestoreKind::Footprint),
+            ("a.SNXBLK", RestoreKind::BlockDiagram),
+        ] {
+            assert_eq!(reload_kind(Path::new(name)), kind, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_reload_reads_a_file_with_no_reader_of_its_own_as_a_sheet() {
+        for name in [
+            "a.standard_sch",
+            "a.snxprj",
+            "a.snxout",
+            "a.snxnbk",
+            "a.txt",
+            "a",
+        ] {
+            let kind = reload_kind(Path::new(name));
+            assert_eq!(kind, RestoreKind::Schematic, "{name}");
+        }
+    }
 }
 
 #[cfg(test)]
