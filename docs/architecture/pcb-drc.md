@@ -400,6 +400,19 @@ an edit is usually not checked twice, also after an undo. An incomplete check
 and the board of a dry run are not kept, and a board's checks go when its tab
 closes or its file is renamed. `SIGNEX_DRC_REUSE=0` runs every check in full.
 
+A check whose answer is stale stops early (#4300). When an edit's check
+starts on a board, each check still running for an older edit of the same
+board, taken at another revision of it, is told to stop; a dry run moves no
+revision, so the check before it runs on. A check asks its `Workers` whether
+to stop (`Workers::stopped`) after the pour fills, after the copper pairs and
+between its rule groups, and gives up with `RunError::Stopped`, never a
+partial report. The stop is the job's own (`command::check_stop`, kept with
+its ticket in `agent::owed_copper`), not shared state. The stopped check lands
+as it would have after running to its end: its answer says the board changed
+(`"drc": null`, `board_changed`), nothing is kept and nothing is said in
+Messages. Run DRC, `check_drc` and `fix_drc` are not stopped: their answers
+are the report of the board as their run began.
+
 ### Checking an edit
 
 A check the app cannot take whole starts from the newest kept one

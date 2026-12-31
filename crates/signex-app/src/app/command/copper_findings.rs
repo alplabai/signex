@@ -27,6 +27,7 @@ use signex_drc_dsl::hermetic::{CheckedReport, check_report_after};
 use signex_types::check::CheckReport;
 use signex_types::pcb::PcbBoard;
 
+use super::check_stop::{CheckStop, Stoppable};
 use super::core_route::run_board;
 use super::drc_coverage;
 use super::{CommandArgs, CommandOutcome, Ran};
@@ -58,42 +59,45 @@ pub(crate) type CheckResult = Result<EditFindings, CheckFailure>;
 
 /// The check of `board` as the board at `path` is reported, started from
 /// the check `earlier` where that is sound and from `drawn`, the fills and
-/// ratsnest of the same board.
+/// ratsnest of the same board; it gives up once `stop` is set (#4300).
 fn report_of(
-    path: &Path,
-    rules: &DrcRules,
+    (path, rules): (&Path, &DrcRules),
     board: &PcbBoard,
     earlier: Option<&CheckedBoard>,
     drawn: Option<Drawn<'_>>,
+    stop: &CheckStop,
 ) -> Result<CheckedReport, CheckFailure> {
     #[cfg(test)]
     REPORT_RUNS.with(|runs| runs.set(runs.get() + 1));
     let name = path.display().to_string();
     let en_us = signex_i18n::I18n::en_us();
-    let workers = crate::io_ports::cores::checks();
+    let workers = Stoppable {
+        workers: crate::io_ports::cores::checks(),
+        stop,
+    };
     let known = Known {
         earlier: earlier.and_then(CheckedBoard::as_earlier),
         drawn,
     };
-    check_report_after(known, board, rules, &name, &*en_us, workers)
+    check_report_after(known, board, rules, &name, &*en_us, &workers)
         .map_err(|why| CheckFailure::new(CheckFailure::CHECK_FAILED, why))
 }
 
 /// The check of `board`: the one of `earlier` made from the same board and
 /// rules (#4139), or a new one, started from the first of `earlier`.
 fn checked(
-    path: &Path,
-    rules: &DrcRules,
+    (path, rules): (&Path, &DrcRules),
     board: PcbBoard,
     earlier: &[Arc<CheckedBoard>],
     drawn: &[DrawnBoard],
+    stop: &CheckStop,
 ) -> Result<Arc<CheckedBoard>, CheckFailure> {
     if let Some(same) = (earlier.iter()).find(|check| check.is_of(path, rules, &board)) {
         return Ok(Arc::clone(same));
     }
     let start = earlier.first().map(Arc::as_ref);
     let drawn = drawn.iter().find_map(|drawn| drawn.of(&board));
-    let report = report_of(path, rules, &board, start, drawn)?;
+    let report = report_of((path, rules), &board, start, drawn, stop)?;
     let check = CheckedBoard::new(path, rules, board, report);
     #[cfg(test)]
     let check = check.made_from_view(drawn.is_some());
@@ -150,6 +154,8 @@ struct CheckJob {
     /// The board in view then and the one in view before it, each with its
     /// fills and ratsnest.
     drawn: Vec<DrawnBoard>,
+    /// Set once a newer edit made the answer stale (#4300).
+    stop: Arc<CheckStop>,
 }
 
 /// What a [`CheckJob`] found, and the checks it leaves for the next edit,
@@ -166,6 +172,12 @@ impl Landed {
             checks: Vec::new(),
         }
     }
+
+    /// The check stopped before it ended: nothing it found is a report.
+    fn stopped() -> Self {
+        let why = "the check was stopped: a newer edit of the board made its answer stale";
+        Self::failed(CheckFailure::new(CheckFailure::CHECK_FAILED, why))
+    }
 }
 
 impl CheckJob {
@@ -175,6 +187,7 @@ impl CheckJob {
             check,
             earlier: Vec::new(),
             drawn: Vec::new(),
+            stop: Arc::default(),
         }
     }
 
@@ -182,16 +195,24 @@ impl CheckJob {
     /// a board before an edit that moved existing copper, only those that
     /// board did not have. With what each check did not cover (#4141). The
     /// board before is checked first, so the check of the board after can
-    /// start from it (#4139).
+    /// start from it (#4139). A stop set meanwhile ends it at its next step
+    /// (#4300).
     fn run(self) -> Landed {
         let Self {
             check: asked,
             mut earlier,
             drawn,
+            stop,
         } = self;
-        let check =
-            |board, earlier: &[_]| checked(&asked.path, &asked.rules, board, earlier, &drawn);
+        let at = (asked.path.as_path(), &asked.rules);
+        let check = |board, earlier: &[_]| checked(at, board, earlier, &drawn, &stop);
+        if stop.is_set() {
+            return Landed::stopped();
+        }
         let before = asked.before.map(|board| check(board, &earlier));
+        if stop.is_set() {
+            return Landed::stopped();
+        }
         if crate::io_ports::cores::reuse_checks()
             && let Some(Ok(before)) = &before
         {
@@ -268,8 +289,10 @@ pub(super) fn run_board_then_check(
 }
 
 /// Start `check` off the UI thread for `edit`, which landed: its command
-/// waits on the ticket and is answered when the check lands.
+/// waits on the ticket and is answered when the check lands. The checks
+/// still running for older edits of the board are stopped (#4300).
 fn start_check(app: &mut Signex, edit: CheckedEdit<'_>, check: CopperCheck) -> Ran {
+    let (ticket, stop) = app.owe_copper_check(edit);
     let job = if crate::io_ports::cores::reuse_checks() {
         let view = &app.interaction_state.pcb_ratsnest;
         CheckJob {
@@ -278,11 +301,14 @@ fn start_check(app: &mut Signex, edit: CheckedEdit<'_>, check: CopperCheck) -> R
                 .chain(view.drawn_before())
                 .collect(),
             check,
+            stop,
         }
     } else {
-        CheckJob::of(check)
+        CheckJob {
+            stop,
+            ..CheckJob::of(check)
+        }
     };
-    let ticket = app.owe_copper_check(edit);
     let task = check_task(ticket, move || job.run());
     (CommandOutcome::Deferred { ticket }, task)
 }

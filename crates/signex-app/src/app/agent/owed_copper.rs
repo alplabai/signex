@@ -11,6 +11,7 @@
 //! headless run, or for the person's own run its Command Log row.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use iced::Task;
 use serde_json::Value;
@@ -18,7 +19,7 @@ use serde_json::Value;
 use super::deferred::{OwedWork, Waited, WaitingCommand};
 use super::{ChangeSnapshot, MessageLine, RequestMessages};
 use crate::app::command::{
-    CheckedAnswer, CommandArgs, CommandOutcome, CopperChecked, answer_landed_check,
+    CheckStop, CheckedAnswer, CommandArgs, CommandOutcome, CopperChecked, answer_landed_check,
     answer_stale_check, checked_row_outcome,
 };
 use crate::app::{Message, Signex};
@@ -69,13 +70,23 @@ pub(crate) struct OwedCopperCheck {
     before: ChangeSnapshot,
     /// The person's Command Log row of the run, settled when it lands.
     log_row: Option<u64>,
+    /// Its check's stop, set when a newer edit's check starts on the board
+    /// and this answer is stale (#4300).
+    stop: Arc<CheckStop>,
 }
 
 impl Signex {
     /// The edit landed and its answer waits for a check: a new ticket, in
-    /// flight until the check lands.
-    pub(crate) fn owe_copper_check(&mut self, edit: CheckedEdit<'_>) -> u64 {
+    /// flight until the check lands, and the check's stop. The checks owed
+    /// older edits of the board whose answers are stale are stopped.
+    pub(crate) fn owe_copper_check(&mut self, edit: CheckedEdit<'_>) -> (u64, Arc<CheckStop>) {
         owe_copper_check(self, edit)
+    }
+
+    /// The stop of the check the answer on `ticket` waits for (tests only).
+    #[cfg(test)]
+    pub(crate) fn copper_check_stop(&self, ticket: u64) -> Option<Arc<CheckStop>> {
+        (self.agent.owed_copper.get(&ticket)).map(|owed| Arc::clone(&owed.stop))
     }
 
     /// Whether the command waiting on `ticket` landed its edit and waits
@@ -119,11 +130,13 @@ fn owes_copper_check(app: &Signex, ticket: u64) -> bool {
     app.agent.owed_copper.contains_key(&ticket)
 }
 
-fn owe_copper_check(app: &mut Signex, edit: CheckedEdit<'_>) -> u64 {
+fn owe_copper_check(app: &mut Signex, edit: CheckedEdit<'_>) -> (u64, Arc<CheckStop>) {
     let waiting = app.wait_for_command(edit.command, edit.args);
     app.document_state.agent_edit_started();
     let ticket = waiting.ticket;
     let revision = app.document_state.pcb_revisions.get(edit.board).copied();
+    stop_stale_checks(app, edit.board, revision);
+    let stop = Arc::new(CheckStop::default());
     let owed = OwedCopperCheck {
         waiting,
         board: edit.board.to_path_buf(),
@@ -133,9 +146,23 @@ fn owe_copper_check(app: &mut Signex, edit: CheckedEdit<'_>) -> u64 {
         said: Vec::new(),
         before: ChangeSnapshot::new(),
         log_row: None,
+        stop: Arc::clone(&stop),
     };
     app.agent.owed_copper.insert(ticket, owed);
-    ticket
+    (ticket, stop)
+}
+
+/// A check starts on the board at `board`, now at `revision`: the checks
+/// owed older edits of it taken at another revision are stopped (#4300).
+/// Revisions only grow, so each of those answers is `board_changed` when
+/// it lands, as it would be had it run to its end; one at this revision
+/// (a dry run moves none) runs on.
+fn stop_stale_checks(app: &Signex, board: &Path, revision: Option<u64>) {
+    let stale = (app.agent.owed_copper.values())
+        .filter(|owed| owed.board == board && owed.revision != revision);
+    for owed in stale {
+        owed.stop.stop();
+    }
 }
 
 fn keep_copper_check_reply(
@@ -184,6 +211,7 @@ fn copper_check_landed(app: &mut Signex, checked: &CopperChecked) -> Task<Messag
         said,
         before,
         log_row,
+        stop: _,
     } = owed;
     let caught = RequestMessages::after(said);
     let row = match stale_reason(app, &board, revision) {

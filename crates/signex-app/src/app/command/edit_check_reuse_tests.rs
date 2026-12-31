@@ -127,6 +127,49 @@ fn two_checks_that_land_in_reverse_order_answer_each_for_its_own_board() {
     }
 }
 
+/// #4300: a newer edit of the board stops the check of the older one, whose
+/// answer is stale. The older check stops before its first step, lands as
+/// stale as it did when it ran to its end, and keeps nothing; the newer
+/// check runs whole and its answer and report are the ones kept.
+#[test]
+fn a_check_made_stale_by_a_newer_edit_stops_and_the_newer_one_is_kept() {
+    let (_dir, mut app, path) = opened();
+    let (first, first_task) = move_dispatched(&mut app, &path, -1.0, 0.0);
+    let first_stop = app.copper_check_stop(first).expect("its check is owed");
+    let (second, second_task) = move_dispatched(&mut app, &path, 0.0, 6.0);
+    let second_stop = app.copper_check_stop(second).expect("its check is owed");
+
+    let stale = landed(&mut app, first, first_task);
+    let why = "the board changed before the check finished";
+    assert_eq!(stale["drc_reason"], why, "{stale}");
+    assert_eq!(stale["drc_coverage"]["reasons"][0]["code"], "board_changed");
+    assert!(app.document_state.edit_checks.of(&path).is_empty(), "kept");
+    assert_eq!(first_stop.asked(), 1, "it stopped before its first step");
+
+    let answer = landed(&mut app, second, second_task);
+    assert!(answer.get("drc_reason").is_none(), "{answer}");
+    newest_is_in_full(&app, &path);
+    let kept = app.document_state.edit_checks.of(&path);
+    assert!(has_short(kept[0].report()), "net A's track crosses net B's");
+    assert!(
+        second_stop.asked() > first_stop.asked(),
+        "it ran every step"
+    );
+}
+
+/// #4300: with no newer edit nothing stops a check: it runs whole.
+#[test]
+fn a_check_with_no_newer_edit_runs_whole() {
+    let (_dir, mut app, path) = opened();
+    let (ticket, task) = move_dispatched(&mut app, &path, 0.0, 6.0);
+    let stop = app.copper_check_stop(ticket).expect("its check is owed");
+    let answer = landed(&mut app, ticket, task);
+    assert!(answer.get("drc_reason").is_none(), "{answer}");
+    assert!(answer.get("drc_coverage").is_none(), "complete: {answer}");
+    newest_is_in_full(&app, &path);
+    assert!(stop.asked() > 2, "asked at each of its steps");
+}
+
 /// The first edit after opening, and one after a move that dragged no copper
 /// and so had no check: the board before is checked with the fills a headless
 /// view made of it, not filled again.
@@ -334,4 +377,68 @@ fn a_panic_on_a_worker_is_answered_as_a_failed_check() {
     let next = move_p1(&mut app, &path, 0.0, 6.0);
     assert!(next.get("drc_coverage").is_none(), "{next}");
     newest_is_in_full(&app, &path);
+}
+
+/// Whether `report` lists a short naming the item `id`.
+fn short_names(report: &CheckReport, id: u128) -> bool {
+    let id = Uuid::from_u128(id).to_string();
+    (report.findings.iter()).any(|finding| {
+        finding.rule == ViolationKind::Short.rule_id() && finding.items.contains(&id)
+    })
+}
+
+/// The board at `path` replaced on disk by `board` and reloaded from there,
+/// as the drifted-file card's Reload does.
+fn reload_from_disk(app: &mut Signex, path: &Path, board: Value) {
+    use crate::app::handlers::document_files::restore_commit_tests::collect_messages;
+    use crate::app::{FileMsg, Message};
+
+    let board: signex_types::pcb::PcbBoard = serde_json::from_value(board).unwrap();
+    let text = signex_types::format::SnxPcb::new(board)
+        .write_string()
+        .expect("encodes");
+    std::fs::write(path, text).expect("written");
+    app.record_disk_baseline(path, crate::persist::ContentHash::of(b"as opened"));
+    let read = collect_messages(app.start_disk_reload(path.to_path_buf()));
+    let finished =
+        |message: &Message| matches!(message, Message::File(FileMsg::DiskReloadFinished { .. }));
+    assert_eq!(read.iter().filter(|m| finished(m)).count(), 1, "one read");
+    for message in read.into_iter().filter(finished) {
+        let _ = app.update(message);
+    }
+}
+
+/// #4300: the board is reloaded from disk, changed there, while a check of
+/// it is kept. The next edit is checked against the reloaded board: its
+/// findings are those of a check in full of that board, a short on the
+/// track only the file has and none on the track only the kept board had.
+#[test]
+fn an_edit_after_a_reload_from_disk_is_checked_against_the_reloaded_board() {
+    // Net B's track at x = 2 under another id: only the file holds it.
+    const ON_DISK: u128 = 12;
+    const KEPT_ONLY: u128 = 11;
+    let (_dir, mut app, path) = opened();
+    move_p1(&mut app, &path, 0.0, 6.0);
+    let kept = app.document_state.edit_checks.of(&path);
+    assert!(short_names(kept[0].report(), KEPT_ONLY), "the kept check");
+
+    let mut changed = poured_board();
+    changed["segments"][1] = track(ON_DISK, (2.0, 1.0), (2.0, 5.0), 2);
+    reload_from_disk(&mut app, &path, changed);
+    let reloaded = app.document_state.pcb_board(&path).expect("open");
+    let ids: Vec<Uuid> = reloaded.segments.iter().map(|s| s.uuid).collect();
+    assert!(ids.contains(&Uuid::from_u128(ON_DISK)), "reloaded: {ids:?}");
+    assert!(
+        !ids.contains(&Uuid::from_u128(KEPT_ONLY)),
+        "reloaded: {ids:?}"
+    );
+    let reloaded_in_full = in_full(&app, &path);
+
+    // From the file's P1 at (0, 0): net A's track now crosses x = 2.
+    move_p1(&mut app, &path, 0.0, 6.0);
+    newest_is_in_full(&app, &path);
+    let kept = app.document_state.edit_checks.of(&path);
+    assert!(*kept[1].report() == reloaded_in_full, "the board before");
+    assert!(short_names(kept[0].report(), ON_DISK), "the file's track");
+    assert!(!short_names(kept[0].report(), KEPT_ONLY), "the old track");
 }
