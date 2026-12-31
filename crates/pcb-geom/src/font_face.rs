@@ -239,6 +239,10 @@ fn mac_roman(bytes: &[u8]) -> String {
 }
 
 #[cfg(test)]
+#[path = "font_face_names_tests.rs"]
+mod names_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

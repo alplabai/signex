@@ -160,9 +160,10 @@ fn tab_faces(bytes: &[u8]) -> Vec<Face> {
         .collect()
 }
 
-/// The font database's faces of `bytes`, as the font system loads them.
+/// The font database's faces of `bytes`, as the font system loads them: its
+/// own fontdb, the one cosmic-text uses.
 fn database_faces(bytes: &[u8]) -> Vec<Face> {
-    let mut db = fontdb::Database::new();
+    let mut db = iced::advanced::graphics::text::cosmic_text::fontdb::Database::new();
     db.load_font_data(bytes.to_vec());
     let mut faces: Vec<Face> = (db.faces())
         .map(|info| {
