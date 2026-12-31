@@ -379,7 +379,9 @@ fn close_net_parameters_menu(app: &mut Signex) {
 }
 
 fn end_net_parameter_typing_run(app: &mut Signex) {
-    app.document_state.end_edit_typing_run();
+    if let Some(sheet) = (app.document_state.edit_path()).map(std::path::Path::to_path_buf) {
+        app.document_state.end_typing_run_on(&sheet);
+    }
 }
 
 fn add_net_parameter(app: &mut Signex) {
