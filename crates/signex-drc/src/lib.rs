@@ -62,8 +62,8 @@ pub use pcb_geom::{EdgeGaps, OneWorker, Workers};
 
 pub use bodies::{BodyModel, BodyModels, HeightSource, PartBody, part_bodies, part_body};
 pub use check::{
-    CheckParts, CheckScope, Checked, Drawn, Earlier, FullCheck, Known, run, run_after, run_known,
-    run_on, run_with_bodies,
+    CheckParts, CheckScope, Checked, Drawn, Earlier, FullCheck, Known, RunError, run, run_after,
+    run_known, run_on, run_with_bodies,
 };
 pub use checklist::RuleResult;
 pub use drawings::{SkippedDrawing, skipped_drawing_warning};
@@ -375,6 +375,8 @@ mod solid_zone_rule_tests;
 mod solid_zone_tests;
 #[cfg(test)]
 mod stale_stock_lands_tests;
+#[cfg(test)]
+mod stop_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

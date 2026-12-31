@@ -400,6 +400,19 @@ an edit is usually not checked twice, also after an undo. An incomplete check
 and the board of a dry run are not kept, and a board's checks go when its tab
 closes or its file is renamed. `SIGNEX_DRC_REUSE=0` runs every check in full.
 
+A check whose answer is stale stops early (#4300). When an edit's check
+starts on a board, each check still running for an older edit of the same
+board, taken at another revision of it, is told to stop; a dry run moves no
+revision, so the check before it runs on. A check asks its `Workers` whether
+to stop (`Workers::stopped`) after the pour fills, after the copper pairs and
+between its rule groups, and gives up with `RunError::Stopped`, never a
+partial report. The stop is the job's own (`command::check_stop`, kept with
+its ticket in `agent::owed_copper`), not shared state. The stopped check lands
+as it would have after running to its end: its answer says the board changed
+(`"drc": null`, `board_changed`), nothing is kept and nothing is said in
+Messages. Run DRC, `check_drc` and `fix_drc` are not stopped: their answers
+are the report of the board as their run began.
+
 ### Checking an edit
 
 A check the app cannot take whole starts from the newest kept one
@@ -471,6 +484,41 @@ place is leftmost is reported, then lowest in y (`pcb_geom::FillIndex`), so
 copper elsewhere in the pour does not move the marker. Along one edge the
 place is the one `Shape::separation` gives, as for other copper: beside a long
 edge, the end a track was drawn from.
+
+### Bench
+
+A bench run by hand, never in CI and with no time limit on a shared runner
+(#4300), measures one board file:
+
+```text
+bash scripts/bench_drc.sh <board.snxpcb> [out-file]
+```
+
+- `full_check`: a check of the whole board on the app's check workers, the
+  median and the least of `SIGNEX_DRC_BENCH_RUNS` runs (default 10).
+- `edit_answer`: the time from an edit command to its answer, its check
+  included, over `SIGNEX_DRC_BENCH_EDITS` edits that reach copper (default
+  60): footprint moves of up to 1 mm that drag copper and vias of the board's
+  nets, alternating, from the seed `SIGNEX_DRC_BENCH_SEED` (default
+  `0x4300`). Each edit is undone after its answer, so every edit starts from
+  the board as read. A try that drags no copper or is refused is counted in
+  `skipped`, not timed.
+- `at_once_1`, `at_once_2`: the checks of the boards the first two edits
+  left, each started from the check of the board as read, first alone, then
+  both at the same time on the same workers, timed from a common start.
+  `together_ms` against `alone_ms` is how long each waits for the other.
+
+The board's own setup rules are used, with this machine's rule layers; no
+project is read. `SIGNEX_DRC_WORKERS` sets the workers. The output is a
+table and one line `DRC-BENCH-JSON` with the board name, `nproc`, `workers`,
+the seed, and the runs, median and least of each measure. The code is
+`crates/signex-app/src/app/command/drc_bench_tests.rs`; its smoke test runs
+the same path once on a small board on every `cargo test`, timing nothing.
+
+Proposed budgets, not enforced: a check of a whole board within TBD ms
+(median), and the answer to an edit within TBD ms (median), on the corpus
+board TBD, release build, measured with the command above at Automatic
+workers.
 
 ## In the app
 
