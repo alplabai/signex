@@ -43,11 +43,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Rule grep helper fails on a broken pattern
+        if: ${{ !cancelled() }}
+        # Every blocking rule below greps through scripts/guard_grep.sh so a
+        # git grep error fails the step instead of reading as "no match".
+        run: bash scripts/test_guard_grep.sh
+
       - name: No GPL-licensed parser/writer imports in crates/
         if: ${{ !cancelled() }}
         run: |
           set -e
-          if git grep -nE 'use\s+(kicad_parser|kicad_writer)::' -- 'crates/**/*.rs'; then
+          . scripts/guard_grep.sh
+          if found -nE 'use\s+(kicad_parser|kicad_writer)::' -- 'crates/**/*.rs'; then
             echo ""
             echo "::error::Found 'use kicad_parser::' or 'use kicad_writer::' in crates/."
             echo "::error::Those crates moved to the GPL-3.0 companion repo signex-kicad-import."
@@ -61,7 +68,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -e
-          if git grep -nE '^\s*kicad-(parser|writer)\s*=' -- 'crates/**/Cargo.toml' 'Cargo.toml'; then
+          . scripts/guard_grep.sh
+          if found -nE '^\s*kicad-(parser|writer)\s*=' -- 'crates/**/Cargo.toml' 'Cargo.toml'; then
             echo ""
             echo "::error::Found a Cargo.toml dependency on kicad-parser / kicad-writer."
             echo "::error::Those crates moved to the GPL-3.0 companion repo signex-kicad-import."
@@ -74,11 +82,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -e
+          . scripts/guard_grep.sh
           # These names existed in pre-cutover signex-types and have
           # been replaced. A reintroduction (e.g. via a copy-paste
           # from the GPL companion) would regress the licensing
           # invariant.
-          if git grep -nE '\bPinElectricalType\b|\bkicad_auto_net_name_from_pins\b|\bexpand_kicad_char_escapes\b|\bparse_markup\s*\(' -- 'crates/**/*.rs'; then
+          if found -nE '\bPinElectricalType\b|\bkicad_auto_net_name_from_pins\b|\bexpand_kicad_char_escapes\b|\bparse_markup\s*\(' -- 'crates/**/*.rs'; then
             echo ""
             echo "::error::Re-introduction of a KiCad-shaped API surface that was removed in the issue-62 cutover."
             echo "::error::Use the Signex-curated equivalents instead (PinDirection, parse_signex_markup)."
@@ -91,11 +100,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -e
+          . scripts/guard_grep.sh
           # Strict check: the substring "kicad" (any case) is not allowed
           # anywhere under crates/. Renamed equivalents (e.g. ::Standard,
           # escape_for_storage, normalize_text, from_paper_name) are the
           # supported APIs.
-          if git grep -niE 'kicad' -- 'crates/**/*.rs' 'crates/**/*.toml'; then
+          if found -niE 'kicad' -- 'crates/**/*.rs' 'crates/**/*.toml'; then
             echo ""
             echo "::error::A 'kicad' / 'KiCad' mention was introduced under crates/."
             echo "::error::Use the renamed equivalents or rephrase the comment to avoid the substring."
@@ -108,6 +118,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -e
+          . scripts/guard_grep.sh
           # KiCad's pre-7 `PCB_LAYER_ID` used numeric constants for
           # layer ids (F_CU=0, B_CU=31, …). signex-types replaced
           # this with a semantic layer enum in v0.9.0 (now `PcbLayer`); any
@@ -116,8 +127,9 @@ jobs:
           # Pattern requires the `const`/`static` keyword immediately
           # before the name so doc comments mentioning the historical
           # constants in backticks (e.g. the old layer module's "//! `F_CU = 0`
-          # … was replaced") don't false-positive.
-          if git grep -nE '\b(?:pub\s+)?(?:const|static)\s+(F_CU|B_CU|F_SILKS|B_SILKS|F_MASK|B_MASK)\b' -- 'crates/**/*.rs'; then
+          # … was replaced") don't false-positive. Plain groups only:
+          # ERE has no `(?:...)`, and git grep exits 128 on it (#4072).
+          if found -nE '\b(pub\s+)?(const|static)\s+(F_CU|B_CU|F_SILKS|B_SILKS|F_MASK|B_MASK)\b' -- 'crates/**/*.rs'; then
             echo ""
             echo "::error::KiCad-numbered layer-id const/static declaration detected."
             echo "::error::Use signex_types::pcb_layer::PcbLayer instead — see crates/signex-types/src/pcb_layer.rs."
@@ -130,11 +142,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -e
+          . scripts/guard_grep.sh
           # KiCad's auto-generated unnamed-net format. v0.9.0
           # replaced it with `unnamed-<sheet>:<ref>:<pin>`. A
           # reintroduction would regress the format-design
           # cleanroom we built.
-          if git grep -nE 'Net-\([^)]*-Pad' -- 'crates/**/*.rs'; then
+          if found -nE 'Net-\([^)]*-Pad' -- 'crates/**/*.rs'; then
             echo ""
             echo "::error::KiCad auto-net-name format string Net-(...-Pad...) detected."
             echo "::error::Unnamed nets are named N$<id> by signex-net's netlist builder."
@@ -147,6 +160,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -e
+          . scripts/guard_grep.sh
           # KiCad's C++ implementation uses specific class names
           # (SCH_PAINTER, SCH_FIELD, SCH_SYMBOL, LIB_SYMBOL, …) and
           # filenames (sch_painter.cpp, sch_symbol.cpp, …). Comments
@@ -160,7 +174,7 @@ jobs:
           # without scope operator) is allowed — it's our own
           # bitflag name. Only `LIB_SYMBOL::` and `LIB_PIN::`
           # (singular + scope, the C++ form) are forbidden.
-          if git grep -nE '\bSCH_(PAINTER|FIELD|LABEL|PIN|SYMBOL|LINE|RECTANGLE|JUNCTION|BUS|WIRE|TEXT|SHEET|MARKER)\b|\bLIB_(SYMBOL|PIN|FIELD|TEXT)::|\b(sch_painter|sch_symbol\.cpp|sch_label\.cpp|sch_pin\.cpp|lib_symbol\.cpp)\b|\beeschema/' -- 'crates/**/*.rs' 'crates/**/*.toml'; then
+          if found -nE '\bSCH_(PAINTER|FIELD|LABEL|PIN|SYMBOL|LINE|RECTANGLE|JUNCTION|BUS|WIRE|TEXT|SHEET|MARKER)\b|\bLIB_(SYMBOL|PIN|FIELD|TEXT)::|\b(sch_painter|sch_symbol\.cpp|sch_label\.cpp|sch_pin\.cpp|lib_symbol\.cpp)\b|\beeschema/' -- 'crates/**/*.rs' 'crates/**/*.toml'; then
             echo ""
             echo "::error::KiCad C++ class name or .cpp file reference detected in crates/."
             echo "::error::Source comments must describe behaviour in neutral terms and"
@@ -175,6 +189,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -e
+          . scripts/guard_grep.sh
           # The v0.10.0 "Standard" rename of KiCad-class names was a
           # cosmetic substitution that left structural derivation in
           # place. The v0.12 cleanroom rewrite removed those references
@@ -195,7 +210,7 @@ jobs:
             fi
           done
           # shellcheck disable=SC2086
-          MATCHES=$(git grep -nE '\bStandard\b' -- $SCANNED || true)
+          MATCHES=$(matches -nE '\bStandard\b' -- $SCANNED) || exit 1
           if [ -n "$MATCHES" ]; then
             # Whitelist: render-style enum variant declarations + their
             # Display impls. Anything else is a comment-word euphemism
@@ -217,13 +232,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -e
+          . scripts/guard_grep.sh
           # The clean-room Signex repo doesn't read or write KiCad
           # files; the GPL-3.0 companion does. Any literal containing
           # `.kicad_sch` / `.kicad_pcb` / `.kicad_sym` (test fixture
           # filenames, error messages, file dialogs) signals a probable
           # GPL-companion code drift. Use `.snxsch` / `.snxpcb` / `.snxsym`
           # in the Signex crates.
-          if git grep -nE '\.kicad_(sch|pcb|sym)\b' -- 'crates/**/*.rs' 'crates/**/*.toml'; then
+          if found -nE '\.kicad_(sch|pcb|sym)\b' -- 'crates/**/*.rs' 'crates/**/*.toml'; then
             echo ""
             echo "::error::Published KiCad file-format extension substring detected in crates/."
             echo "::error::This Signex crate doesn't interop with KiCad files. Use the Signex"
@@ -237,6 +253,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -e
+          . scripts/guard_grep.sh
           # The v0.13 sketch-mode solver is a cleanroom implementation
           # derived from textbook references (Hearn & Baker, Numerical
           # Recipes). Any reference to a third-party constraint-solver
@@ -249,7 +266,7 @@ jobs:
           # legitimately describes our own product in three audit-allowed
           # files (Cargo.toml description, lib.rs heading, bench example
           # comment) — those are excluded via pathspec.
-          if git grep -niE '\b(solvespace|freecad|planegcs|opencascade|sketcher)\b' -- \
+          if found -niE '\b(solvespace|freecad|planegcs|opencascade|sketcher)\b' -- \
                'crates/signex-sketch/**/*.rs' 'crates/signex-sketch/**/*.toml' \
                'crates/signex-bake/**/*.rs' 'crates/signex-bake/**/*.toml' \
                ':!crates/signex-sketch/Cargo.toml' \
@@ -268,11 +285,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -e
+          . scripts/guard_grep.sh
           # Catches the form "// from <Solver>" or "// based on
           # <Solver>" that an agent might use to credit derivation.
           # Word-boundary the solver names to avoid colliding with our
           # own English use of "sketcher" in product descriptions.
-          if git grep -niE '(from|based on|adapted from|derived from|copied from|inspired by) [^.]*\b(solvespace|freecad|planegcs|opencascade|sketcher)\b' -- ':!docs/audit/' ':!.github/workflows/license-guard.yml'; then
+          if found -niE '(from|based on|adapted from|derived from|copied from|inspired by) [^.]*\b(solvespace|freecad|planegcs|opencascade|sketcher)\b' -- ':!docs/audit/' ':!.github/workflows/license-guard.yml'; then
             echo ""
             echo "::error::Attribution comment referencing a third-party constraint solver detected."
             echo "::error::All algorithm references must cite public textbooks (Hearn & Baker, Numerical Recipes) — see docs/audit/sketch-solver-2026-05-03.md."
@@ -285,12 +303,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -e
+          . scripts/guard_grep.sh
           # Specific markers that appeared in pre-v0.9.0 agent-context
           # skill docs as derivation attribution. They have no
           # legitimate use in Signex source / docs and any future
           # appearance would signal a regression of the agent-context
           # discipline documented in docs/LICENSING.md.
-          if git grep -niE 'DeepWiki|KiCad mirror source|extracted from KiCad|based on KiCad source' -- ':!docs/audit/' ':!.github/workflows/license-guard.yml' ':!docs/LICENSING.md' ':!CHANGELOG.md'; then
+          if found -niE 'DeepWiki|KiCad mirror source|extracted from KiCad|based on KiCad source' -- ':!docs/audit/' ':!.github/workflows/license-guard.yml' ':!docs/LICENSING.md' ':!CHANGELOG.md'; then
             echo ""
             echo "::error::Derivation-attribution marker (DeepWiki / KiCad-mirror-source / etc.) detected."
             echo "::error::These have no legitimate use in source or docs outside the audit trail."
@@ -303,11 +322,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -e
+          . scripts/guard_grep.sh
           # #2588: the `.NET` text netlist is named by what it is. The
           # bracket keeps this pattern from matching its own line. CHANGELOG.md
           # is left out: released history changes only in a release PR.
           PATTERN='pr[o]tel'
-          if git grep -niE "$PATTERN" -- ':!CHANGELOG.md' || git ls-files | grep -iE "$PATTERN"; then
+          if found -niE "$PATTERN" -- ':!CHANGELOG.md' || git ls-files | grep -iE "$PATTERN"; then
             echo ""
             echo "::error::A retired vendor name for the netlist format is back (#2588)."
             echo "::error::Call the format the .NET text netlist."
