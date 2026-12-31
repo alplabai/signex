@@ -195,8 +195,9 @@ a pad's flash on a mask or paste image is `Other,PadOpening`.
   its own copper and is written as drawn without its area being worked
   out (#4267), which keeps a large hatched pour quick to write; the bytes
   are the same either way. Each region's own area is taken first, its
-  outline and each hole alone, so a lobe of a self-crossing outline wound against
-  the rest neither fills a hole nor cancels another region. Generate builds
+  outline and each hole alone, so a lobe of a self-crossing outline wound
+  against the rest neither fills a hole nor cancels another region.
+  Generate builds
   it with `FabExtras::of_board`: each pour's fill as `pcb_geom::zone_fills`
   computes it (#2216), the fill the canvas, the board PDF and the ratsnest
   read, and every other copper zone (Fill, Solid Region) solid. A zone's
