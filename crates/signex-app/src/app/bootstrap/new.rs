@@ -515,9 +515,8 @@ impl Signex {
                 preferences_keymap_editor: keymap_editor,
                 preferences_keymap_status: crate::app::KeymapStatus::default(),
                 keymap_load_error,
-                // #603 — probed independently of `keymap_load_error`,
-                // because the backup outlives the failure that produced
-                // it and must stay reachable after a successful save
+                // #603: probed independently of `keymap_load_error`, because the backup outlives
+                // the failure that produced it and must stay reachable after a successful save
                 // clears the banner.
                 keymap_backup: crate::keymap::existing_backup_profiles_path()
                     .map(|bak| bak.display().to_string()),
@@ -528,6 +527,7 @@ impl Signex {
                 preferences_keymap_recorder: None,
                 preferences_keymap_writing: None,
                 quit_wait_unsaved: None,
+                quit_profile_writes: None,
                 running_exports: Default::default(),
                 quit_prompt_unsaved: None,
                 preferences_dirty: false,

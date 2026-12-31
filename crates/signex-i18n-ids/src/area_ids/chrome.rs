@@ -23,6 +23,8 @@ define_ids! {
     CHROME_ACTIVE_BAR_DRAWING_TOOLS = "chrome-active-bar-drawing-tools";
     CHROME_ACTIVE_BAR_NET_COLOR = "chrome-active-bar-net-color";
     CHROME_ACTIVE_BAR_PLANNED_TOOLTIP = "chrome-active-bar-planned-tooltip";
+    CHROME_ACTIVE_BAR_MORE = "chrome-active-bar-more";
+    CHROME_ACTIVE_BAR_MORE_ARMED = "chrome-active-bar-more-armed";
     CHROME_ACTIVE_BAR_CORNER_90 = "chrome-active-bar-corner-90";
     CHROME_ACTIVE_BAR_CORNER_45 = "chrome-active-bar-corner-45";
     CHROME_ACTIVE_BAR_CORNER_ANY = "chrome-active-bar-corner-any";

@@ -115,6 +115,8 @@ mod hierarchy_operand_tests;
 mod hierarchy_operands;
 mod image_operands;
 #[cfg(test)]
+mod installed_rows_tests;
+#[cfg(test)]
 pub(in crate::app) mod interaction_snapshot_tests;
 #[cfg(test)]
 mod junction_already_there_tests;
@@ -273,7 +275,7 @@ pub(crate) use agent_edits::{
 };
 pub use args::CommandArgs;
 pub(crate) use args::InvocationContext;
-use bridge::core_to_message;
+use bridge::core_to_message_in;
 pub(crate) use component_operand::component_by_uuid;
 pub use copper_findings::CopperChecked;
 #[cfg(test)]
@@ -286,7 +288,7 @@ pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};
 pub(crate) use opened::answers_with_the_new_document;
 pub(crate) use operand_handlers::{
-    OperandHandler, built_in_commands, refused, runs_headless_without_operands,
+    AppCommands, built_in_commands, refused, runs_headless_without_operands,
 };
 pub use operands::{OperandError, OperandValue};
 pub(crate) use operands::{missing_headless_operand, operand_str};
@@ -492,7 +494,7 @@ fn dispatch_command_unlogged(
     // A query answers an agent or the CLI with data; no GUI surface shows
     // that answer, so a palette, key or menu call is refused rather than
     // reported as run (#2172).
-    if queries::is_query(command) {
+    if app.commands.is_query(command.as_str()) {
         return (
             CommandOutcome::disabled(format!(
                 "`{}` is for agents and the CLI: it answers with data",
@@ -569,7 +571,7 @@ fn dispatch_command_unlogged(
         return result;
     }
     let context = app.command_context(window);
-    let unmet = enablement::disabled_reason(command, &context);
+    let unmet = enablement::disabled_reason(app.commands.catalog(), command, &context);
     if let Some(reason) = unmet
         && !enablement::explains_when_unavailable(command)
         && !enablement::explains_refusal_in(command, &context)
@@ -584,19 +586,18 @@ fn dispatch_command_unlogged(
     // Undo / Redo follow the window the stroke came from: in the ERC
     // dialog they step the project's rule history and never reach the
     // sheet, whatever that history holds.
+    let to_message = || core_to_message_in(app.commands.catalog(), command, &args);
     let resolved = if app.erc_dialog_takes_input(window) {
-        routing::erc_dialog_step(command).or_else(|| core_to_message(command, &args))
+        routing::erc_dialog_step(command).or_else(to_message)
     } else {
-        core_to_message(command, &args)
+        to_message()
     };
     let outcome = match (unmet, &resolved) {
         (Some(reason), _) => CommandOutcome::Disabled {
             reason: reason.into(),
         },
         (None, Some(_)) => CommandOutcome::Ran,
-        (None, None) if crate::command::catalog::metadata_for(command).is_some() => {
-            CommandOutcome::NoBridgeArm
-        }
+        (None, None) if app.commands.row(command.as_str()).is_some() => CommandOutcome::NoBridgeArm,
         (None, None) => CommandOutcome::UnknownId,
     };
     let task = match resolved {

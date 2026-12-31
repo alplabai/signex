@@ -15,7 +15,7 @@ use iced::Task;
 use signex_engine::{Command, ProjectBomCommand};
 use signex_i18n::{ids, t};
 use signex_output::bom::studio::StudioLine;
-use signex_types::project::{bom_line_key, bom_mpn_key};
+use signex_types::project::{BomAlternateProblem, bom_line_key, bom_mpn_key};
 use signex_types::schematic::{MPN_FIELDS, SchematicSheet, Symbol};
 use uuid::Uuid;
 
@@ -320,6 +320,8 @@ fn bom_add_approved(app: &mut Signex, project: ProjectId, adds: Vec<(String, Str
     }
     match app.apply_bom_alternate(project, &ProjectBomCommand::AddAlternates { adds: keyed }) {
         Ok(changed) => changed,
+        // The hold is in Messages already.
+        Err(BomAlternateProblem::Held(_)) => false,
         Err(problem) => {
             let line = t!(
                 app.ui_state.i18n,

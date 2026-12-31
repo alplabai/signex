@@ -31,6 +31,7 @@ use super::part_height_operands as part_heights;
 use super::part_operands as part;
 use super::placed_operands as placed;
 use super::placement_extras_operands as extras;
+use super::queries::{SHELL_QUERIES, ShellQueryHandler};
 use super::reuse_operands as snippet;
 use super::rich_note_operands as rich_note;
 use super::sheet_sync_operands as sheet_sync;
@@ -42,7 +43,6 @@ use crate::app::board_output as output;
 use crate::app::board_reuse as reuse;
 use crate::app::handlers::menu::export::pdf_operands as sheet_pdf;
 use crate::app::handlers::pcb_component::part_swap_operands as swap;
-use crate::app::handlers::pcb_tune as tune;
 use crate::app::notebook_references::commands as notebook;
 use crate::app::project_tab as project;
 use crate::app::rooms;
@@ -50,8 +50,10 @@ use crate::app::state::command_registry::{
     CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY,
 };
 use crate::app::state::commands::CORE_COMMANDS;
-use crate::app::state::queries::CORE_QUERIES;
+use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS};
+use crate::app::state::reads::READING_QUERIES;
 use crate::app::{Message, Signex};
+use crate::command::catalog::{InstalledCatalog, names_its_objects_or_none};
 use crate::keymap::AppCommandId;
 
 pub(crate) use super::operand_reasons::needs_operands_reason;
@@ -61,6 +63,12 @@ use super::Ran;
 
 /// Runs one command from its parsed operands.
 pub(crate) type OperandHandler = fn(&mut Signex, &CommandArgs) -> Ran;
+
+/// The registry the app holds, with the handlers of this shell.
+pub(crate) type AppCommands = CommandRegistry<OperandHandler, ShellQueryHandler>;
+
+/// How a command registered in [`AppCommands`] runs.
+pub(crate) type AppRoute = CommandRoute<OperandHandler, ShellQueryHandler>;
 
 /// The commands that run their operands and have not moved to the core or to
 /// the shell's own table, by id. Each needs a click-equivalence
@@ -279,9 +287,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         crate::app::rules_tab::rules_preset_apply,
     ),
     ("repour_all", crate::app::handlers::pcb_pour::repour_all),
-    // #2389: length tuning on a named board.
-    ("tune_net_length", tune::tune_net_length),
-    ("tune_diff_pair", tune::tune_diff_pair),
     // #2585: a differential pair's track width on a named board.
     (
         "set_diff_pair_width",
@@ -499,27 +504,26 @@ fn board_net_request(
 }
 
 /// How `command`, registered in `commands`, runs its operands, if it does. A
-/// query command does not: it is asked through `run_query`.
-pub(super) fn operand_route(
-    commands: &CommandRegistry<OperandHandler>,
-    command: &AppCommandId,
-) -> Option<CommandRoute<OperandHandler>> {
+/// query does not: it is asked through `run_query`.
+pub(super) fn operand_route(commands: &AppCommands, command: &AppCommandId) -> Option<AppRoute> {
     match commands.route(command.as_str())? {
-        CommandRoute::GuiOnly | CommandRoute::Shell(None) => None,
-        CommandRoute::Query(_) if super::queries::is_query(command) => None,
+        CommandRoute::GuiOnly | CommandRoute::Shell(None) | CommandRoute::Query(_) => None,
         route => Some(*route),
     }
 }
 
-/// The built-in commands as the app registers them: the window's own, the
-/// shell's, the core's commands and queries, then every handler of the table
-/// above.
-pub(crate) fn built_in_commands() -> Result<CommandRegistry<OperandHandler>, DuplicateCommand> {
-    CommandRegistryBuilder::new()
+/// The built-in commands as the app registers them, over the built-in catalog
+/// rows: the window's own, the shell's, the core's commands, queries and
+/// reports, the shell's queries, then every handler of the table above.
+pub(crate) fn built_in_commands() -> Result<AppCommands, DuplicateCommand> {
+    CommandRegistryBuilder::new(InstalledCatalog::built_in()?)
         .gui_only(GUI_ONLY.iter().copied().flatten().copied())
         .shell(SHELL_COMMANDS.iter().copied())
         .core(CORE_COMMANDS.iter().copied())
         .queries(CORE_QUERIES.iter().copied())
+        .reading_queries(READING_QUERIES.iter().copied())
+        .reports(CORE_REPORTS.iter().copied())
+        .shell_queries(SHELL_QUERIES.iter().copied())
         .handlers(HANDLERS.iter().copied())
         .build()
 }
@@ -562,13 +566,11 @@ pub(crate) fn runs_headless_without_operands(command: &AppCommandId) -> bool {
 #[cfg(test)]
 pub(super) fn handled_ids() -> impl Iterator<Item = &'static str> {
     let core = CORE_COMMANDS.iter().map(|(id, _)| *id);
-    // A board's reports and its length-matching groups: no query commands.
-    let queries = (CORE_QUERIES.iter().map(|(id, _)| *id))
-        .filter(|id| !super::queries::query_command_ids().any(|query| query == *id));
+    let reports = CORE_REPORTS.iter().map(|(id, _)| *id);
     let shell = (SHELL_COMMANDS.iter()).filter_map(|(id, handler)| handler.map(|_| *id));
     (HANDLERS.iter().map(|(id, _)| *id))
         .chain(core)
-        .chain(queries)
+        .chain(reports)
         .chain(shell)
 }
 
@@ -576,9 +578,9 @@ pub(super) fn handled_ids() -> impl Iterator<Item = &'static str> {
 /// `document`, or because a call that gives any operand must give it
 /// (`names_its_objects_or_none`)?
 /// A placement takes an optional one and keeps the active tab's gate without it.
-pub(crate) fn names_its_document(command: &AppCommandId) -> bool {
-    crate::command::catalog::metadata_for(command).is_some_and(|meta| {
-        crate::command::catalog::names_its_objects_or_none(meta.id)
+pub(crate) fn names_its_document(catalog: &InstalledCatalog, command: &AppCommandId) -> bool {
+    catalog.row(command.as_str()).is_some_and(|meta| {
+        names_its_objects_or_none(meta.id)
             || (meta.operands.iter()).any(|op| op.name == "document" && op.required)
     })
 }
@@ -589,8 +591,8 @@ pub(crate) fn names_its_document(command: &AppCommandId) -> bool {
 /// (#2470) takes the active project's board, or the one project's when none
 /// is active, and refuses with the boards to name otherwise (Caner,
 /// 2026-11-25).
-pub(crate) fn picks_its_own_project(command: &AppCommandId) -> bool {
-    crate::command::catalog::metadata_for(command).is_some_and(|meta| meta.picks_own_project)
+pub(crate) fn picks_its_own_project(catalog: &InstalledCatalog, command: &AppCommandId) -> bool {
+    (catalog.row(command.as_str())).is_some_and(|meta| meta.picks_own_project)
 }
 
 impl Signex {
@@ -611,13 +613,16 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     let Some(route) = operand_route(&app.commands, command) else {
         return refused(NOT_RUN);
     };
-    if names_its_document(command) || args.operand("document").is_some() {
+    let catalog = app.commands.catalog();
+    if names_its_document(catalog, command) || args.operand("document").is_some() {
         app.reconcile_document_ids();
-    } else if picks_its_own_project(command) {
+    } else if picks_its_own_project(catalog, command) {
         if let Some(refusal) = app.surface_refusal(command, None) {
             return (refusal, Task::none());
         }
-    } else if let Some(reason) = enablement::disabled_reason(command, &app.command_context(None)) {
+    } else if let Some(reason) =
+        enablement::disabled_reason(catalog, command, &app.command_context(None))
+    {
         let outcome = CommandOutcome::Disabled {
             reason: reason.into(),
         };

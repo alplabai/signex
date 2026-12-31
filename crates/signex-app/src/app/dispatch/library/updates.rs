@@ -8,10 +8,13 @@
 //! completion, one undo step per `lib_id`.
 
 use super::*;
+use crate::app::command::{OwnStep, Planned, RunShown, run_click};
 use crate::library::drift::{ApplyInput, CapturedStamp, SymbolRead, SymbolsRead, apply_input};
 use crate::library::part_sync::PartSync;
 use signex_types::schematic::{LibSymbol, LinkStamp};
 
+#[cfg(test)]
+mod adopt_tests;
 #[cfg(test)]
 mod lease_tests;
 #[cfg(test)]
@@ -965,20 +968,13 @@ fn adopt_library_symbol(
         commands.extend(part_syncs.iter().flat_map(PartSync::commands));
     }
     let refused = if app.document_state.active_path.as_deref() == Some(sheet) {
-        // Through the mutation gateway: canvas sync, dirty flag,
-        // netlist and panel refresh. A refusal is already in Messages.
-        let (outcome, _) = match commands.len() {
-            1 => {
-                let command = commands.remove(0);
-                if record_history {
-                    app.apply_engine_command_reporting(command, true, true)
-                } else {
-                    app.apply_engine_command_unrecorded(command)
-                }
-            }
-            _ => app.apply_engine_commands_reporting(commands, true, true),
+        // A refusal is already in Messages.
+        let planned = Planned {
+            commands,
+            kept: (),
+            step: (!record_history).then_some(OwnStep::Unrecorded),
         };
-        outcome == crate::app::mutation_gateway::MutationOutcome::Failed
+        run_click(app, RunShown::ONE_EDIT, planned).is_err()
     } else {
         app.replace_on_parked_sheet(sheet, commands, record_history)
     };

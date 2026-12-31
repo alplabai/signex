@@ -1617,8 +1617,10 @@ sync_sheet_pins document document optional
 sync_sheet_pins sheet text required
 toggle_live_erc enabled bool optional
 tune_diff_pair document document required
+tune_diff_pair ids targets optional
 tune_diff_pair net text optional
 tune_net_length document document required
+tune_net_length ids targets optional
 tune_net_length net text optional
 tune_net_length value text optional
 undo document document required

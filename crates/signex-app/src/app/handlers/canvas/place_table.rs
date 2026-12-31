@@ -62,7 +62,7 @@ fn table_link_path(app: &Signex, link: &str) -> Option<std::path::PathBuf> {
     use crate::app::project_sheets::{
         lexically_normalize, resolve_child_reference, resolve_child_reference_quiet,
     };
-    let Some(carrier) = app.document_state.active_path.clone() else {
+    let Some(carrier) = app.sheet_in_view() else {
         return app.resolve_child_sheet_path(link);
     };
     let Some(dir) = carrier.parent() else {
@@ -77,7 +77,7 @@ fn table_link_path(app: &Signex, link: &str) -> Option<std::path::PathBuf> {
     }
     let target = lexically_normalize(&dir.join(trimmed));
     let docs = &app.document_state;
-    let known = docs.document_project(&carrier).is_some_and(|project| {
+    let known = docs.document_project(carrier).is_some_and(|project| {
         let fold = crate::app::state::project_case::fold_of(Some(project));
         super::relative_within(project.dir(), &target, fold).is_some()
             || docs

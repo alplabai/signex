@@ -18,6 +18,7 @@ mod copper_check_rows;
 mod fixtures;
 mod result_lines;
 mod sketch_drag;
+mod tune_replay;
 mod variant_fit_replay;
 use fixtures::*;
 

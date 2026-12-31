@@ -374,20 +374,8 @@ fn close_background_tab_parking_dirty(app: &mut Signex, idx: usize) -> Task<Mess
 }
 
 fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool) -> Task<Message> {
-    // A document page tab (Layer Stack, Polygon Manager, Pin table)
-    // shares its owner's path but holds no document: nothing below,
-    // which acts on that path, may run for it.
-    if app
-        .document_state
-        .tabs
-        .get(idx)
-        .is_some_and(|tab| tab.kind.is_document_page())
-    {
-        app.close_document_page_tab(idx, keep_session);
-        return Task::none();
-    }
-    // The Gerber Viewer holds no document either; its path is its
-    // package's, which no engine or draft is keyed by.
+    // The Gerber Viewer holds no document; its path is its package's,
+    // which no engine or draft is keyed by.
     if app
         .document_state
         .tabs
@@ -399,7 +387,9 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
     let shown = (app.document_state.tabs)
         .get(idx)
         .and_then(|tab| document_kind_shown(&tab.kind));
-    // A kind whose slice closes its own tab takes over here.
+    // A kind whose slice closes its own tab takes over here, and one whose
+    // page this is: a page (Layer Stack, Pin table) shares its document's
+    // path, so nothing below, which acts on that path, may run for it.
     if let Some(kind) = shown
         && let Some(closed) = kind.close_tab(app, idx, park_dirty, keep_session)
     {

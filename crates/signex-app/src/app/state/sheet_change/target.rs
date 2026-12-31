@@ -48,14 +48,13 @@ impl DocumentState {
         self.settle_sheet_at(&turn.path, owed, ChangeCause::Edit)
     }
 
-    /// The sheet an edit may start on: the edit target's path, or why not (no
-    /// schematic open, or a read-only sheet). The lease is not asked here: the
-    /// caller asks it for the returned path, before it runs the edit.
-    pub(crate) fn admit_edit(&mut self) -> Result<PathBuf, EditRefusal> {
-        let open = self
-            .edit_path()
-            .filter(|path| self.engines.contains_key(*path));
-        let Some(path) = open.map(Path::to_path_buf) else {
+    /// `sheet`, when an edit may start on it, or why not (no schematic open, or
+    /// a read-only sheet). The caller names the sheet, and `None` is refused:
+    /// the core picks none. The lease is not asked here: the caller asks it
+    /// for the returned path, before it runs the edit.
+    pub(crate) fn admit_edit(&mut self, sheet: Option<PathBuf>) -> Result<PathBuf, EditRefusal> {
+        let open = sheet.filter(|path| self.engines.contains_key(path));
+        let Some(path) = open else {
             return Err(EditRefusal {
                 reason: "no schematic is open".to_string(),
                 notice: None,

@@ -29,7 +29,7 @@ pub use crate::app::agent::{
     ChangeSnapshot, changed_between, is_agent_window_command, journal as agent_journal,
     messages_since, names_document_on_channel, outcome_verdict,
 };
-pub use crate::app::command::queries::{is_check, is_query};
+use crate::app::command::{AppCommands, built_in_commands};
 pub use crate::app::command::{
     CommandArgs, CommandOutcome, CommandRequest, OperandError, OperandValue, RefusalCause,
     RequestOutcome, RequestSurface, edit_refusal,
@@ -43,6 +43,37 @@ use crate::keymap::AppCommandId;
 use crate::library::access::LibraryHandle;
 
 pub use signex_notebook::cell::TrustAnswers as CellTrustAnswers;
+
+/// The commands a binary runs with, as its app registers them. Its
+/// configurator makes this once and passes it to what classifies a command
+/// before an app is there to ask.
+#[derive(Debug)]
+pub struct InstalledCommands(AppCommands);
+
+impl InstalledCommands {
+    /// The commands Signex itself brings.
+    ///
+    /// # Errors
+    ///
+    /// The id registered twice.
+    pub fn built_in() -> Result<Self, String> {
+        built_in_commands()
+            .map(Self)
+            .map_err(|twice| twice.to_string())
+    }
+
+    /// Is `command` a query: does it answer with data and change nothing?
+    #[must_use]
+    pub fn is_query(&self, command: &AppCommandId) -> bool {
+        self.0.is_query(command.as_str())
+    }
+
+    /// Is `command` a query that runs a check?
+    #[must_use]
+    pub fn is_check(&self, command: &AppCommandId) -> bool {
+        self.0.is_check(command.as_str())
+    }
+}
 
 /// `signex-cli agent-log`: the edit journal of the project `project` (its
 /// folder, or its `.snxprj` for the folder it is named in), read with no

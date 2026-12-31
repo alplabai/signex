@@ -53,6 +53,11 @@ define_ids! {
     DIALOG_QUIT_GROUP_LIBRARIES = "dialog-quit-group-libraries";
     DIALOG_QUIT_GROUP_PREFERENCES = "dialog-quit-group-preferences";
     DIALOG_QUIT_KEYMAP_DRAFT_META = "dialog-quit-keymap-draft-meta";
+    DIALOG_QUIT_RULE_PROFILE_ROW = "dialog-quit-rule-profile-row";
+    DIALOG_QUIT_MACHINE_RULES_ROW = "dialog-quit-machine-rules-row";
+    DIALOG_QUIT_PROFILE_WRITE_TIMED_OUT_META = "dialog-quit-profile-write-timed-out-meta";
+    DIALOG_QUIT_PROFILE_WRITE_TIMED_OUT_LOG = "dialog-quit-profile-write-timed-out-log";
+    DIALOG_QUIT_PROFILE_WRITE_DISCARDED_LOG = "dialog-quit-profile-write-discarded-log";
     DIALOG_QUIT_LIST_CHANGED = "dialog-quit-list-changed";
     DIALOG_UNSAVED_READ_ONLY_PROJECTS = "dialog-unsaved-read-only-projects";
     DIALOG_UNSAVED_READ_ONLY_PROJECTS_ONLY = "dialog-unsaved-read-only-projects-only";

@@ -5,12 +5,15 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_types::block_diagram::BLOCK_DIAGRAM_EXTENSION;
 
-use super::file_reader::{FileReader, ReadRefusal, text_of};
+use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
-use crate::app::handlers::document_files::refuse_tab_save;
+use crate::app::handlers::document_files::{
+    drop_unread_block_diagram, log_overwriting, refuse_tab_save,
+};
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -27,6 +30,10 @@ impl OpenDocumentKind for BlockDiagramKind {
         matches!(tab, TabKind::BlockDiagram(_))
     }
 
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &[BLOCK_DIAGRAM_EXTENSION]
+    }
+
     fn reloads(&self, tab: &TabKind) -> bool {
         self.shows(tab)
     }
@@ -34,6 +41,19 @@ impl OpenDocumentKind for BlockDiagramKind {
     /// Not probed ahead today, unlike a sheet's folder.
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    /// Not when it is shown: only a person's save of it asks for the folder.
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    /// The diagram's own file; a restore reads it back into the tab.
+    fn history_file<'a>(&self, tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
+        match tab {
+            TabKind::BlockDiagram(held) => Some(held),
+            _ => None,
+        }
     }
 
     fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
@@ -81,6 +101,14 @@ impl OpenDocumentKind for BlockDiagramKind {
             _ => path,
         };
         self.begin_path_save(app, diagram, asked_by)
+    }
+
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        if !self.holds(app, path) {
+            return None;
+        }
+        log_overwriting(path);
+        app.overwrite_block_diagram_at(path)
     }
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
@@ -167,10 +195,40 @@ impl FileReader for BlockDiagramKind {
         RestoreKind::BlockDiagram
     }
 
+    fn is_stored_whole(&self) -> bool {
+        true
+    }
+
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
         let read = signex_types::block_diagram::parse_block_diagram(text_of(bytes)?)
             .map_err(ReadRefusal::malformed)?;
         Ok(RestoreJobDocument::BlockDiagram(Box::new(read)))
+    }
+
+    fn install(
+        &self,
+        app: &mut Signex,
+        document: RestoreJobDocument,
+        at: ReadTarget<'_>,
+    ) -> Result<LandedRead, RestoreJobDocument> {
+        match document {
+            RestoreJobDocument::BlockDiagram(read) => {
+                // Clean, with a new history, and nothing for a save to put back.
+                app.install_restored_block_diagram(at.path, *read);
+                Ok(LandedRead::CLEAN)
+            }
+            other => Err(other),
+        }
+    }
+
+    fn drop_unread(
+        &self,
+        app: &mut Signex,
+        tab: usize,
+        path: &Path,
+        card: String,
+    ) -> Task<Message> {
+        drop_unread_block_diagram(app, tab, path, card)
     }
 }
 

@@ -590,7 +590,7 @@ fn record_command(
     source: LogSource,
     document: Option<PathBuf>,
 ) -> Option<u64> {
-    let meta = crate::command::catalog::metadata_for_str(command);
+    let meta = app.commands.row(command);
     let label = meta.map_or_else(
         || command.to_string(),
         |meta| t!(app.ui_state.i18n, meta.label).into_string(),
@@ -633,7 +633,8 @@ fn project_file_of(app: &Signex, document: Option<&Path>) -> Option<PathBuf> {
 fn sync_command_log_panel_ctx(app: &mut Signex) {
     let endpoint = app.agent_listening_endpoint();
     app.ui_state.command_log.endpoint = endpoint;
-    let shared = Arc::new((*app.ui_state.command_log).clone());
+    let shown = (*app.ui_state.command_log).clone();
+    let shared = Arc::new(shown.with_picked_script(app.commands.catalog()));
     app.document_view.panel_ctx.command_log = Arc::clone(&shared);
     for ctx in app.document_view.window_panel_ctx.values_mut() {
         ctx.command_log = Arc::clone(&shared);
@@ -740,7 +741,7 @@ fn copy_from_row(app: &mut Signex, seq: u64, target: CopyTarget) -> Task<Message
 }
 
 fn copy_script(app: &mut Signex) -> Task<Message> {
-    let script = app.ui_state.command_log.script();
+    let script = app.ui_state.command_log.script(app.commands.catalog());
     if script.commands == 0 {
         return Task::none();
     }

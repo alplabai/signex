@@ -6,7 +6,7 @@ use super::*;
 use crate::pcb::{Footprint, Pad, PadShape, PadType, Point as PcbPoint};
 use uuid::Uuid;
 
-fn board_with(pads: Vec<Pad>) -> crate::pcb::PcbBoard {
+pub(super) fn board_with(pads: Vec<Pad>) -> crate::pcb::PcbBoard {
     let mut board = empty_board();
     board.footprints.push(Footprint {
         cutouts: Vec::new(),
@@ -31,7 +31,7 @@ fn board_with(pads: Vec<Pad>) -> crate::pcb::PcbBoard {
     board
 }
 
-fn pad(n: u128, shape: PadShape, ratio: f64, rotation: f64) -> Pad {
+pub(super) fn pad(n: u128, shape: PadShape, ratio: f64, rotation: f64) -> Pad {
     Pad {
         unknown_columns: Default::default(),
         unknown: Default::default(),

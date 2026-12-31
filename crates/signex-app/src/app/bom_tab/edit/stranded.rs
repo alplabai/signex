@@ -11,7 +11,7 @@ use iced::Task;
 use signex_engine::ProjectBomCommand;
 use signex_i18n::{ids, t};
 use signex_output::bom::studio::StudioModel;
-use signex_types::project::{BomLineAlternates, MPN_LINE_PREFIX};
+use signex_types::project::{BomAlternateProblem, BomLineAlternates, MPN_LINE_PREFIX};
 
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
@@ -103,6 +103,8 @@ fn bom_move_list(app: &mut Signex, id: ProjectId, from: &str, to: &str) -> bool 
     };
     match app.apply_bom_alternate(id, &command) {
         Ok(changed) => changed,
+        // The hold is in Messages already.
+        Err(BomAlternateProblem::Held(_)) => false,
         Err(problem) => {
             let line = t!(
                 app.ui_state.i18n,

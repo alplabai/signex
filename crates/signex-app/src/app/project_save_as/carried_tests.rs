@@ -1,13 +1,17 @@
 //! What a Save Project As carries beyond the project's list (its open
 //! block diagram, notebook and Export Job with unsaved edits), and that it
-//! says the folder's other files stay.
+//! says the folder's other files stay. Its shared and global libraries are
+//! the files the original names.
 
 use std::fs;
+use std::path::PathBuf;
 
+use serde_json::{Value, json};
 use signex_notebook::NotebookDocument;
+use signex_types::project::parse_project;
 
 use super::plan::plan_copy;
-use super::tests::put;
+use super::tests::{newer_project, put};
 use super::write::{CopyOutcome, others_stay, write_copy};
 use crate::app::core::block_diagram_editor::BlockDiagramEditor;
 use crate::app::handlers::menu::export::tests::app_workspace;
@@ -59,4 +63,82 @@ fn unsaved_diagrams_notebooks_and_export_jobs_are_in_the_copy() {
     assert!(!diagram.exists(), "the original folder is only read");
     let after = crate::diagnostics::logged_count(&said);
     assert_eq!(after, before + 1, "{said}");
+}
+
+/// #4217 (Caner, 2026-12-30): the copy writes a relative shared or global
+/// library as the full path it names from the original's folder; read from
+/// the copy's folder it would name another library. A project-local, an
+/// absolute and a `C:\…` entry stay as written. The rewrite is on purpose,
+/// so a newer-minor copy's key check does not name it.
+#[test]
+fn a_relative_shared_or_global_library_is_written_as_its_full_path() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (dir, on_disk) = newer_project(tmp.path());
+    let absolute = tmp.path().join("elsewhere").join("A.snxlib");
+    let mut value: Value = serde_json::from_str(&on_disk).expect("json");
+    let libraries = value["libraries"].as_array_mut().expect("a list");
+    libraries.extend([
+        json!({"path": "../common/Power.snxlib", "kind": "shared"}),
+        json!({"path": "G.snxlib", "kind": "global"}),
+        json!({"path": absolute, "kind": "shared"}),
+        json!({"path": "C:\\Libs\\W.snxlib", "kind": "shared"}),
+    ]);
+    let prj = dir.join("P.snxprj");
+    put(&prj, &serde_json::to_vec_pretty(&value).expect("json"));
+    let data = parse_project(&prj).expect("parse");
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+
+    let plan = plan_copy(&data, &prj, "Copy", &out, Vec::new()).expect("plan");
+    let CopyOutcome::Written(written) = write_copy(&plan).expect("the copy") else {
+        panic!("the rewrite is not a key the copy drops");
+    };
+
+    let copy = parse_project(&written).expect("the copy parses");
+    let stored: Vec<PathBuf> = (copy.libraries.iter())
+        .map(|entry| entry.path.clone())
+        .collect();
+    assert_eq!(
+        stored,
+        [
+            PathBuf::from("libs/L.snxlib"),
+            tmp.path().join("common").join("Power.snxlib"),
+            dir.join("G.snxlib"),
+            absolute,
+            PathBuf::from("C:\\Libs\\W.snxlib"),
+        ]
+    );
+    // The copy mounts the shared and global libraries the original mounts.
+    let files = |project: &signex_types::project::ProjectData| -> Vec<PathBuf> {
+        (project.libraries[1..4].iter())
+            .map(|entry| project.resolve_library_path(entry))
+            .collect()
+    };
+    assert_eq!(files(&copy), files(&data));
+}
+
+/// Review of #4217: on Windows a full path another host wrote (`/opt/…`,
+/// rooted but with no drive) is not rewritten onto the copy's drive; the
+/// copy keeps its text, as a mixed-OS team needs.
+#[cfg(windows)]
+#[test]
+fn a_rooted_shared_library_with_no_drive_is_written_as_stored() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (dir, on_disk) = newer_project(tmp.path());
+    let mut value: Value = serde_json::from_str(&on_disk).expect("json");
+    let libraries = value["libraries"].as_array_mut().expect("a list");
+    libraries.push(json!({"path": "/opt/libs/X.snxlib", "kind": "shared"}));
+    let prj = dir.join("P.snxprj");
+    put(&prj, &serde_json::to_vec_pretty(&value).expect("json"));
+    let data = parse_project(&prj).expect("parse");
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+
+    let plan = plan_copy(&data, &prj, "Copy", &out, Vec::new()).expect("plan");
+    let CopyOutcome::Written(written) = write_copy(&plan).expect("the copy") else {
+        panic!("nothing is dropped");
+    };
+
+    let copy: Value = serde_json::from_slice(&fs::read(&written).expect("read")).expect("json");
+    assert_eq!(copy["libraries"][1]["path"], json!("/opt/libs/X.snxlib"));
 }

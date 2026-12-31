@@ -2,24 +2,28 @@
 //! refusals they had before they moved, whole objects and `null`s included.
 //! What the three surfaces agree on is in `agent/tests/query_surfaces.rs`.
 
+use iced::Task;
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
 use signex_i18n_ids::{Translatable, ids};
 use signex_types::pcb::{NetDef, PcbBoard, Point as BoardPoint, Segment};
 
 use super::pins_tests::pin_sheet;
-use super::query_command_ids;
 use super::tests::{SHEET, WIRE_A, answer, app_with, path, refusal, uid};
+use super::{ShellQueryHandler, query_command_ids};
 use crate::app::Signex;
 use crate::app::agent::tests::app_at_work;
 use crate::app::command::core_route::run_route;
-use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::command::{CommandArgs, CommandOutcome, Ran};
 use crate::app::core::call_context::CallContext;
 use crate::app::core::operand_value::OperandValues;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
-use crate::app::state::command_registry::{CommandRegistryBuilder, CommandRoute};
-use crate::app::state::queries::{CORE_QUERIES, CoreQuery, QueryAnswer, QueryData, QueryRefusal};
+use crate::app::state::command_registry::{CommandRegistryBuilder, CommandRoute, ShellQuery};
+use crate::app::state::queries::{
+    CORE_QUERIES, CORE_REPORTS, CoreQuery, QueryAnswer, QueryData, QueryRefusal,
+};
 use crate::app::state::{DocumentState, WindowKind};
+use crate::command::catalog::built_in_catalog;
 use crate::keymap::AppCommandId;
 
 fn doc(file: &str) -> String {
@@ -44,10 +48,11 @@ const RUN_AS_COMMANDS: [&str; 5] = [
     "length_matching",
 ];
 
-/// One id has one path: a query of the core is in the catalog once and has no
-/// arm of its own in `run_query`. Each is a query command but the five above.
+/// One id has one path: a read of the core is registered once and `run_query`
+/// names no id, of the core or of the shell. Each is a query but the five
+/// above.
 #[test]
-fn a_query_of_the_core_has_no_arm_in_the_router() {
+fn no_query_has_an_arm_in_the_router() {
     let source = include_str!("mod.rs");
     let start = source.find("\nfn run_query(").expect("the router");
     let end = source[start..]
@@ -55,10 +60,13 @@ fn a_query_of_the_core_has_no_arm_in_the_router() {
         .map(|len| start + len)
         .expect("the router's end");
     let router = &source[start..end];
-    // The slice read is the router's: it holds the arm of a query that stays.
-    assert!(router.contains("\"document_info\" =>"));
+    // The slice read is the router's: it hands a query to its route.
+    assert!(router.contains("QueryRoute::Shell(query) =>"));
+    for id in query_command_ids() {
+        assert!(!router.contains(&format!("\"{id}\"")), "`{id}` has an arm");
+    }
     let mut seen = Vec::new();
-    for (id, _) in CORE_QUERIES {
+    for (id, _) in CORE_QUERIES.iter().chain(CORE_REPORTS) {
         assert!(!seen.contains(id), "`{id}` is in the table twice");
         seen.push(*id);
         assert_eq!(
@@ -215,7 +223,7 @@ fn the_router_puts_a_querys_catalog_texts_into_words() {
     let mut app = app_at_work();
     let command = AppCommandId::new("describe").expect("a valid id");
     let mut ask = |query: CoreQuery| {
-        let route = CommandRoute::Query(query);
+        let route = CommandRoute::Report(query);
         let (outcome, task) = run_route(&mut app, &command, route, &CommandArgs::none());
         assert_eq!(task.units(), 0);
         outcome
@@ -242,7 +250,7 @@ fn names_the_registry(_: &DocumentState, _: &CallContext<()>, _: &OperandValues)
 #[test]
 fn a_query_registered_only_at_construction_answers() {
     let mut app = app_with(&[("a.snxsch", SHEET)]);
-    app.commands = CommandRegistryBuilder::new()
+    app.commands = CommandRegistryBuilder::new(built_in_catalog())
         .queries([("document_info", CoreQuery::new(names_the_registry))])
         .build()
         .expect("one id");
@@ -250,6 +258,52 @@ fn a_query_registered_only_at_construction_answers() {
         answer(&mut app, "document_info", &[&doc("a.snxsch")]),
         json!({ "answered_by": "the registry" })
     );
+}
+
+fn names_the_shell(_: &mut Signex, _: &AppCommandId, _: &CommandArgs) -> Ran {
+    let answer = json!({ "answered_by": "the shell" });
+    (CommandOutcome::Answered(answer), Task::none())
+}
+
+/// Ids no list in the repository names are queries once registered: they
+/// answer in both entries and are refused in a window. A built-in query left
+/// out of the registry is none, and nothing answers in its place.
+#[test]
+fn the_registry_alone_says_which_ids_are_queries() {
+    let mut app = app_with(&[("a.snxsch", SHEET)]);
+    let shell_query = ShellQuery {
+        answer: names_the_shell as ShellQueryHandler,
+        is_check: false,
+        reads: None,
+    };
+    app.commands = CommandRegistryBuilder::new(built_in_catalog())
+        .queries([("ask_the_core", CoreQuery::new(names_the_registry))])
+        .shell_queries([("ask_the_shell", shell_query)])
+        .build()
+        .expect("each id once");
+    let none = CommandArgs::none();
+    for (id, by) in [
+        ("ask_the_core", "the registry"),
+        ("ask_the_shell", "the shell"),
+    ] {
+        let command = AppCommandId::new(id).expect("a valid id");
+        let answered = CommandOutcome::Answered(json!({ "answered_by": by }));
+        let ran = app.run_query(&command, &none).expect("a query").0;
+        assert_eq!(ran, answered, "{id}");
+        let headless = app.run_query_headless(&command, &none).expect("a query").0;
+        assert_eq!(headless, answered, "{id}");
+        let (in_a_window, _) = app.dispatch_command_reporting(&command, none.clone(), None);
+        assert_eq!(
+            in_a_window,
+            CommandOutcome::disabled(format!(
+                "`{id}` is for agents and the CLI: it answers with data"
+            )),
+            "{id}"
+        );
+    }
+    let left_out = AppCommandId::new("read_document").expect("a valid id");
+    assert!(app.run_query(&left_out, &none).is_none());
+    assert!(app.run_query_headless(&left_out, &none).is_none());
 }
 
 /// A board's reports and its length-matching groups run as commands: were

@@ -194,8 +194,8 @@ impl Signex {
         open_selected_child_sheet(self)
     }
 
-    /// The document a reported cursor point belongs to: the active schematic,
-    /// else the active tab (a PCB has no `active_path`). `active_path` comes
+    /// The document a reported cursor point belongs to: the sheet in view,
+    /// else the active tab (a PCB tab is no sheet). The sheet in view comes
     /// first because an undocked schematic window's event swaps it but not
     /// `active_tab`. An undocked PCB window's event swaps both (#494), and
     /// both then name its tab.
@@ -633,7 +633,7 @@ fn open_selected_child_sheet(app: &mut Signex) -> Option<Task<Message>> {
 }
 
 fn cursor_document_now(app: &Signex) -> Option<&std::path::Path> {
-    app.document_state.active_path.as_deref().or_else(|| {
+    app.sheet_in_view().or_else(|| {
         app.document_state
             .tabs
             .get(app.document_state.active_tab)

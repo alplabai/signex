@@ -688,6 +688,9 @@ length-matching-over-skew = over skew
 length-matching-skew-field = Skew
 length-matching-spread = spread { $spread } mm
 length-matching-spread-none = spread -
+# #4454: beside the skew pill of a group with no skew of its own that a
+# written rule holds; $rule is the rule's name, edited in the Rules tab.
+length-matching-skew-from-rule = from rule { $rule }
 length-matching-members = { $count ->
     [one] 1 member
    *[other] { $count } members

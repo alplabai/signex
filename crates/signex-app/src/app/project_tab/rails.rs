@@ -12,15 +12,16 @@ use crate::app::state::ProjectId;
 impl Signex {
     /// Apply one rails edit to the project's data as one step of its General
     /// history and mark the `.snxprj` dirty. `Ok(false)` when nothing
-    /// changed or the project is no longer loaded.
+    /// changed or the project is no longer loaded; `Held` with the reason
+    /// when the project file may not change now.
     pub(crate) fn apply_project_rail(
         &mut self,
         project_id: ProjectId,
         command: &ProjectRailCommand,
     ) -> Result<bool, RailProblem> {
         let edit = crate::extension::EditKind::Edit;
-        if self.refuse_if_project_leased(project_id, edit).is_some() {
-            return Ok(false);
+        if let Some(held) = self.refuse_if_project_leased(project_id, edit) {
+            return Err(RailProblem::Held(held));
         }
         let document = &mut self.document_state;
         document.note_project_clean_state(project_id);

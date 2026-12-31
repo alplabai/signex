@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 
-use super::{CommandArgs, CommandOutcome, OperandValue, query_command_ids};
+use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -101,12 +101,10 @@ fn run_query_headless(
     command: &AppCommandId,
     args: &CommandArgs,
 ) -> Option<(CommandOutcome, Task<Message>)> {
-    if !query_command_ids().any(|query| query == command.as_str()) {
-        return None;
-    }
+    let is_check = app.commands.query(command.as_str())?.is_check();
     // A check writes nothing to Messages (#2199): its report names what
     // it did not read.
-    app.read_wanted_document_headers_said(!super::is_check(command));
+    app.read_wanted_document_headers_said(!is_check);
     let keep = keeps_what_it_reads(app, command);
     let installed = app.install_for_query(command, args, keep);
     let answered = app.run_query(command, args);

@@ -554,8 +554,10 @@ An item on a layer name this build does not know (#4216; a board edited by
 hand or written by another tool, `Top Copper` or `Inner01Copper`) is in no
 image. An item whose copper the name could carry is refused: a track, arc
 or copper zone, a blind or micro via (its span is read from known names
-only), a non-plated hole's pad, and a surface pad with no known copper
-name (it falls back to its footprint's side). A set that asks for Gerber
+only), a non-plated hole's pad, a surface pad with no known copper
+name (it falls back to its footprint's side), and a footprint whose own
+layer is such a name (#4385: it is placed on the top, which may be the
+wrong side for its copper). A set that asks for Gerber
 (when its list names any copper layer of the stack, inner layers the
 board's items use included), IPC-2581 or ODB++ writes nothing, drill files
 included, and names each item by kind, id and layer name
@@ -566,11 +568,13 @@ whatever its list holds), a surface pad with a known copper name, and a
 board drawing, string or footprint drawing are named in a note
 (`FabNote::UnknownLayer`): nothing is written on that name, at most a mask
 or paste opening, or the drawing, is lost. A refusing item in a set that
-writes images but no copper is named in a note too. The Gerber Viewer's
+writes no copper (images without copper, or only drill, placement or
+test-netlist files) is named in a note too; a footprint's note says it is
+placed on the top side. The Gerber Viewer's
 Compare with board refuses such a board the same way. An item on a layer this
 build knows that has no image (a mechanical layer) is no such item and
-gets no note, and an empty layer name is no layer. A footprint's own
-layer and its property texts are not checked. The design rule check reads
+gets no note, and an empty layer name is no layer. A footprint's
+property texts are not checked. The design rule check reads
 no copper layer from such a name and checks nothing of the item.
 
 A pad whose shape cannot be built (#4288, `FabError::PadsUnbuildable`): a

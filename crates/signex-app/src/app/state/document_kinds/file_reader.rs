@@ -1,17 +1,93 @@
 //! The one reader of a kind's files, for a Reload from disk and a History
-//! restore. It is given the bytes and touches no file.
+//! restore. It is given the bytes and touches no file; what it read it also
+//! puts in the place of the open document.
+
+use std::path::Path;
+
+use iced::Task;
 
 use super::document_kinds;
-use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
+use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
+use crate::app::{Message, Signex};
+use crate::persist::ContentHash;
 
 /// Reads the files of one kind of document.
 pub(crate) trait FileReader: Sync {
     /// What a Reload and a restore call the files it reads.
     fn reads(&self) -> RestoreKind;
 
+    /// Does the document store write these files whole, and a save compare
+    /// the file with the version last read or written, its baseline? False
+    /// for a library file, whose save merges with what is on disk.
+    fn is_stored_whole(&self) -> bool;
+
     /// The document `bytes` hold. A sheet that names its library symbol
     /// bodies in its project file still waits for them.
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal>;
+
+    /// Put `document` in the place of the open one at `at`. `Err` gives back
+    /// a document of another kind, untouched.
+    fn install(
+        &self,
+        app: &mut Signex,
+        document: RestoreJobDocument,
+        at: ReadTarget<'_>,
+    ) -> Result<LandedRead, RestoreJobDocument>;
+
+    /// The file at `path`, open in the tab at index `tab`, was restored and
+    /// cannot be read: drop the open document, which a save would write over
+    /// it, and raise the error card, which says `card`.
+    fn drop_unread(&self, app: &mut Signex, tab: usize, path: &Path, card: String)
+    -> Task<Message>;
+}
+
+/// Where a document read back goes.
+#[derive(Clone, Copy)]
+pub(crate) struct ReadTarget<'a> {
+    pub(crate) path: &'a Path,
+    /// The index of its tab, which need not be the one in view.
+    pub(crate) tab: usize,
+    /// The open document as this read may replace it.
+    pub(crate) read_from: EditStamp,
+    /// The fingerprint of a file read again from disk; `None` for a restore.
+    pub(crate) disk: Option<ContentHash>,
+}
+
+/// What came of a document read back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LandedRead {
+    /// False when the older document was kept.
+    pub(crate) is_installed: bool,
+    /// A repair left the document differing from its file.
+    pub(crate) is_repaired: bool,
+    /// A restore's bytes are committed now.
+    pub(crate) commits: bool,
+}
+
+impl LandedRead {
+    /// The document is what its file holds.
+    pub(crate) const CLEAN: Self = Self {
+        is_installed: true,
+        is_repaired: false,
+        commits: true,
+    };
+}
+
+/// Install `document` by the kind that takes it; `Err` gives back one that
+/// no kind takes.
+pub(crate) fn install_read(
+    app: &mut Signex,
+    mut document: RestoreJobDocument,
+    at: ReadTarget<'_>,
+) -> Result<LandedRead, RestoreJobDocument> {
+    let kinds = document_kinds().into_iter();
+    for reader in kinds.filter_map(|kind| kind.file_reader()) {
+        match reader.install(app, document, at) {
+            Ok(landed) => return Ok(landed),
+            Err(given_back) => document = given_back,
+        }
+    }
+    Err(document)
 }
 
 /// Why a file's bytes give no document. Whoever asked words it.
@@ -65,6 +141,14 @@ impl ReadAs {
         match self {
             Self::Library => RestoreKind::Library,
             Self::File(reader) => reader.reads(),
+        }
+    }
+
+    /// [`FileReader::is_stored_whole`]; a library is not.
+    pub(crate) fn is_stored_whole(self) -> bool {
+        match self {
+            Self::Library => false,
+            Self::File(reader) => reader.is_stored_whole(),
         }
     }
 }

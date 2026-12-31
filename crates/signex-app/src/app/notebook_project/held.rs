@@ -7,7 +7,7 @@ use std::path::Path;
 
 use signex_notebook::NotebookSources;
 
-use crate::app::document_ids::{inside_folder, resolves_inside};
+use crate::app::document_ids::{NotReadable, inside_or_not_there, resolves_inside};
 
 /// Whether the held file `path` of the notebook in `folder` may be used by
 /// a run confined to the project folder `dir`. The notebook file `main`
@@ -16,10 +16,13 @@ use crate::app::document_ids::{inside_folder, resolves_inside};
 pub(crate) fn held_inside(dir: &Path, folder: &Path, main: &str, path: &str) -> Result<(), String> {
     let place = folder.join(path);
     if path == main {
-        inside_folder(dir, &place)
-    } else {
-        resolves_inside(dir, &place)
+        return inside_or_not_there(dir, &place);
     }
+    resolves_inside(dir, &place).map_err(|why| match why {
+        // With the folder gone, the file in it is gone too.
+        NotReadable::NoFolder(_) => NotReadable::NotThere(place.clone()).to_string(),
+        why => why.to_string(),
+    })
 }
 
 /// Blocking: the held `sources` of the notebook in `folder` as a read

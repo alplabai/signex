@@ -221,7 +221,7 @@ rule:
 | `session-wide` | a session-wide command without the ceiling's session-wide flag (ADR-0008 D13): Save All, a change to what `project_settings` answers with (sheets, variants, libraries, annotation, version control, requirements, fonts), or to a rule (design rules, net classes, power rails, schematic layout rules, board teardrop and length rules, check waivers, and the No ERC, net parameter, net tie, Net Blanket, Compile Mask and Differential Pair directives); `signex_commands::admission::SESSION_WIDE` lists them |
 | `mode-refuses` | the permission mode refuses it; the reason is Plan's, as before |
 | `owed-work` | owed work that already made its change (a sketch move whose solve is owed) meets a mode that now asks; its change is taken back (ADR-0008 D9, until park-and-ask, #3731) |
-| `consent-stale` | the request the person allowed changed since it was asked, or a document of its project did ("Consent tickets" below) |
+| `consent-stale` | the request the person allowed changed since it was asked, or a document of its project did, or its document is now in another open project ("Consent tickets" below) |
 | `consent-used` | its consent ticket was used already |
 
 A request that passes is allowed by one of `ceiling-holds`, `mode-allows`,
@@ -349,8 +349,11 @@ by Caner on 2026-11-27). Four modes:
   the request is not the one asked about, it is refused (`consent-stale`),
   and a ticket used once is refused again (`consent-used`). So an edit the
   person makes anywhere in the project while the line is up means the agent
-  must ask again. A session allowance is kept per acting user, connection
-  and class.
+  must ask again. An answered request whose document is now in another open
+  project (its tab was closed or opened while the person was asked, #4338)
+  is refused too (`consent-stale`), with "the document's project changed
+  while you were asked; ask again". A session allowance is kept per acting
+  user, connection and class.
 - **Journal.** Each ask, answer, timeout and mode change is a line of the
   project's `agent-access.jsonl`: `event` is `approval_asked`, `approved`,
   `approved_for_session`, `denied`, `approval_timed_out` or `mode`, with the
@@ -474,7 +477,8 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   for the CLI; [CLI.md](CLI.md), "Symbol pins"), and the
   length tuning commands
   `tune_net_length` and `tune_diff_pair` (#2389; one undo step on the named
-  board, answered with the tuned nets and their lengths as JSON), the pair
+  board, for the net `net` names or the tracks `ids` names, answered with
+  the tuned nets and their lengths as JSON), the pair
   width `set_diff_pair_width` (#2585; one undo step, answered with the pair,
   its nets, the tracks changed and the gap), the length-matching commands
   `length_matching` (the groups as JSON), `set_length_group` and
