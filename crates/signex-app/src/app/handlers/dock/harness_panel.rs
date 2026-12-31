@@ -6,12 +6,15 @@
 //! type rename renames it in every connector of the open sheets, one step
 //! per sheet.
 
+use std::path::Path;
+
 use iced::Task;
 use signex_i18n::{ids, t};
 
 use super::super::super::*;
 use super::row_edit::{row_batch, row_edit};
 use crate::app::command::RunShown;
+use crate::app::handlers::canvas::place_harness::edited_connector;
 use crate::panels::{HarnessField, HarnessMismatchRow, HarnessPanel, HarnessPanelMsg};
 use signex_types::schematic::{
     HarnessDefinition, HarnessDefinitionEntry, SelectedKind, harness_type_uses,
@@ -50,12 +53,13 @@ impl Signex {
         harness_panel_facts(self)
     }
 
-    /// The far-side mismatches of `c` from the sheet's ERC findings.
+    /// The far-side mismatches of `c` from the ERC findings of `sheet`.
     fn harness_mismatch_rows(
         &self,
+        sheet: &Path,
         c: &signex_types::schematic::HarnessConnector,
     ) -> Vec<HarnessMismatchRow> {
-        harness_mismatch_rows(self, c)
+        harness_mismatch_rows(self, sheet, c)
     }
 
     /// The caption the canvas draws under the marker of a far-side mismatch
@@ -166,10 +170,12 @@ fn harness_facts_key(app: &Signex) -> u64 {
         })
         .fold(0u64, u64::wrapping_add);
     (sheets, docs.engines.len()).hash(&mut hasher);
-    docs.active_engine()
+    let in_view = app.sheet_in_view();
+    in_view
+        .and_then(|path| docs.engines.get(path))
         .map(signex_engine::Engine::revision)
         .hash(&mut hasher);
-    docs.active_path.hash(&mut hasher);
+    in_view.hash(&mut hasher);
     (
         document_view.panel_ctx.selected_uuid,
         document_view.panel_ctx.selected_kind,
@@ -206,15 +212,15 @@ fn harness_panel_facts(app: &Signex) -> HarnessPanel {
         .chain(&facts.undefined_types)
         .map(|d| harness_type_uses(sheets(), &d.name))
         .collect();
-    let Some(engine) = app.document_state.active_engine() else {
+    let in_view = app
+        .sheet_in_view()
+        .and_then(|path| Some((path, app.document_state.engines.get(path)?)));
+    let Some((path, engine)) = in_view else {
         return facts;
     };
     let sheet = engine.document();
-    facts.sheet_name = app
-        .document_state
-        .active_path
-        .as_ref()
-        .and_then(|p| p.file_name())
+    facts.sheet_name = path
+        .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let (Some(id), Some(kind)) = (
@@ -232,7 +238,7 @@ fn harness_panel_facts(app: &Signex) -> HarnessPanel {
                 .cloned();
             if let Some(c) = &connector {
                 facts.entry_nets = entry_nets(sheet, c);
-                facts.mismatches = app.harness_mismatch_rows(c);
+                facts.mismatches = app.harness_mismatch_rows(path, c);
             }
             facts.connector = connector;
         }
@@ -253,12 +259,10 @@ fn harness_panel_facts(app: &Signex) -> HarnessPanel {
 
 fn harness_mismatch_rows(
     app: &Signex,
+    sheet: &Path,
     c: &signex_types::schematic::HarnessConnector,
 ) -> Vec<HarnessMismatchRow> {
-    let Some(path) = app.document_state.active_path.as_deref() else {
-        return Vec::new();
-    };
-    app.erc_findings_shown_on(path)
+    app.erc_findings_shown_on(sheet)
         .into_iter()
         .filter_map(|v| {
             let (entry, far, expects) = far_side_mismatch(v)?;
@@ -321,8 +325,8 @@ fn handle_dock_harness_message(
             app.rename_harness_entry(connector, entry, &to);
         }
         HarnessPanelMsg::GoToSheetClicked { far } => {
-            let target = app.document_state.active_engine().and_then(|e| {
-                e.document()
+            let target = app.sheet_in_view().and_then(|sheet| {
+                (app.document_state.engines.get(sheet)?.document())
                     .child_sheets
                     .iter()
                     .find(|cs| cs.name == far)
@@ -393,19 +397,15 @@ fn handle_dock_harness_message(
 }
 
 fn retype_harness_connector(app: &mut Signex, id: uuid::Uuid, harness_type: String) {
-    let Some(mut c) = app
-        .document_state
-        .edit_engine()
-        .and_then(|e| e.document().harness.connector(id).cloned())
-    else {
+    let Some((sheet, mut c)) = edited_connector(app, id) else {
         return;
     };
     c.harness_type = harness_type.clone();
-    app.end_directive_edit_run();
+    app.document_state.end_typing_run_on(&sheet);
     if app.update_harness_connector(c) {
         app.interaction_state.last_harness_type = Some(harness_type);
     }
-    app.end_directive_edit_run();
+    app.document_state.end_typing_run_on(&sheet);
 }
 
 fn type_harness_field(
@@ -419,10 +419,8 @@ fn type_harness_field(
         return Some((field, text));
     };
     app.document_view.panel_ctx.harness.draft = None;
-    let (mut c, stored_y) = app.document_state.edit_engine().and_then(|e| {
-        let sheet = e.document();
-        Some((sheet.harness.connector(id).cloned()?, sheet.page_y(value)))
-    })?;
+    let (sheet, mut c) = edited_connector(app, id)?;
+    let stored_y = (app.document_state.engines.get(&sheet)?.document()).page_y(value);
     match field {
         HarnessField::X => c.position.x = value,
         HarnessField::Y => c.position.y = stored_y,
@@ -435,7 +433,10 @@ fn type_harness_field(
 
 fn add_harness_entry(app: &mut Signex, id: uuid::Uuid) -> bool {
     let definitions = app.harness_definitions_in_view();
-    let Some((entry, index)) = app.document_state.edit_engine().and_then(|e| {
+    let Some(sheet) = app.document_state.edit_path().map(Path::to_path_buf) else {
+        return false;
+    };
+    let Some((entry, index)) = app.document_state.engines.get(&sheet).and_then(|e| {
         let c = e.document().harness.connector(id)?;
         let entry = signex_types::schematic::HarnessEntry {
             uuid: uuid::Uuid::now_v7(),
@@ -445,7 +446,7 @@ fn add_harness_entry(app: &mut Signex, id: uuid::Uuid) -> bool {
     }) else {
         return false;
     };
-    app.end_directive_edit_run();
+    app.document_state.end_typing_run_on(&sheet);
     let done = row_edit(
         app,
         RunShown::ONE_EDIT_OVERLAY_KEPT,
@@ -455,7 +456,7 @@ fn add_harness_entry(app: &mut Signex, id: uuid::Uuid) -> bool {
             index,
         }],
     );
-    app.end_directive_edit_run();
+    app.document_state.end_typing_run_on(&sheet);
     done
 }
 
@@ -512,7 +513,7 @@ fn rename_harness_type(app: &mut Signex, index: usize, name: String) {
     if !edited || old == name {
         return;
     }
-    let active = app.document_state.active_path.clone();
+    let in_view = app.sheet_in_view().map(Path::to_path_buf);
     let paths: Vec<std::path::PathBuf> = app.document_state.engines.keys().cloned().collect();
     for path in paths {
         let Some(engine) = app.document_state.engines.get_mut(&path) else {
@@ -536,7 +537,7 @@ fn rename_harness_type(app: &mut Signex, index: usize, name: String) {
             continue;
         }
         engine.end_field_edit_run();
-        if active.as_ref() == Some(&path) {
+        if in_view.as_ref() == Some(&path) {
             // The core runs the sheet in view's, so it redraws.
             row_batch(app, RunShown::COMMAND, commands);
             continue;
