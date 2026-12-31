@@ -187,6 +187,12 @@ fn plan_switch(
         let before = pointer(delta.old_file().id())?;
         let after = pointer(delta.new_file().id())?;
         if before.is_none() && after.is_none() {
+            // A path the checkout cannot name refuses here, before any write;
+            // a refusal from the checkout itself would roll back as if files
+            // were written.
+            git2::build::CheckoutBuilder::new()
+                .path(rel)
+                .map_err(|e| failed("git checkout path", e))?;
             plan.plain.push(rel.to_path_buf());
         } else if !is_safe_to_write(workdir, rel) {
             return Err(SwitchRefusal::UnsafePath(shown(rel)));

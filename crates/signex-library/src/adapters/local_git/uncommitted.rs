@@ -207,9 +207,12 @@ impl LocalGitAdapter {
             Err(e) => return Err(e),
         };
         let mut opts = git2::DiffOptions::new();
+        // A read: leave `.git/index` and its lock alone (libgit2 2.0
+        // refreshes stale entries by default).
         opts.include_untracked(true)
             .recurse_untracked_dirs(true)
-            .include_typechange(true);
+            .include_typechange(true)
+            .update_index(false);
         if let Some(name) = self.file_path.file_name().and_then(|n| n.to_str()) {
             opts.pathspec(name)?;
         }
