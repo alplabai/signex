@@ -177,7 +177,10 @@ fn new_sheet_symbol(
 ) -> Result<ChildSheet, String> {
     refuse_pin_ref(&args.operands.values, "start")?;
     refuse_pin_ref(&args.operands.values, "end")?;
-    let (start, end) = (app.grid_point(args, "start")?, app.grid_point(args, "end")?);
+    let (start, end) = (
+        app.grid_point(sheet, args, "start")?,
+        app.grid_point(sheet, args, "end")?,
+    );
     let name = text(args, "name")?.trim().to_string();
     let filename = app.child_file_reference(sheet, &text(args, "file")?, allow_merge)?;
     let document = (app.document_state.engines.get(sheet))

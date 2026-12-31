@@ -223,14 +223,14 @@ fn symbol_from_sheet_from_operands(
 ) -> Result<CommandOutcome, String> {
     let allow_merge = matches!(args.operand("allow_merge"), Some(OperandValue::Bool(true)));
     let file = sheet_file_operand(args)?;
+    let sheet = edited_sheet(app)?;
     let at = match args.operand("at") {
         Some(_) => {
             refuse_pin_ref(&args.operands.values, "at")?;
-            Some(app.grid_point(args, "at")?)
+            Some(app.grid_point(&sheet, args, "at")?)
         }
         None => None,
     };
-    let sheet = edited_sheet(app)?;
     let placed = app.place_symbol_from_sheet_file(&sheet, &file, at, allow_merge)?;
     Ok(CommandOutcome::Answered(placed.answer()))
 }

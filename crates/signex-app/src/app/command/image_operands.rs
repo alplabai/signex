@@ -87,7 +87,7 @@ pub(super) fn place_graphic(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_on_document(app, args, |app| {
         let (_, (sheet, picked, before)) = place_from_payload(app, |app, sheet| {
             let path = path_operand(args)?;
-            let at = app.grid_point(args, "at")?;
+            let at = app.grid_point(sheet, args, "at")?;
             let width = width_operand(args)?;
             let picked = read_image(app, &path)?;
             let target = sheet.to_path_buf();

@@ -314,14 +314,18 @@ pub(super) fn text(args: &CommandArgs, name: &str) -> Result<String, String> {
 }
 
 impl Signex {
-    /// The point operand `name`, refused when off the edited sheet's grid.
-    pub(super) fn grid_point(&self, args: &CommandArgs, name: &str) -> Result<Point, String> {
-        grid_point(self, args, name)
+    /// The point operand `name`, refused when off the grid of `sheet`.
+    pub(super) fn grid_point(
+        &self,
+        sheet: &Path,
+        args: &CommandArgs,
+        name: &str,
+    ) -> Result<Point, String> {
+        grid_point(self, sheet, args, name)
     }
 }
 
-fn grid_point(app: &Signex, args: &CommandArgs, name: &str) -> Result<Point, String> {
+fn grid_point(app: &Signex, sheet: &Path, args: &CommandArgs, name: &str) -> Result<Point, String> {
     let docs = &app.document_state;
-    let sheet = docs.edit_path().ok_or("no schematic is open")?;
     docs.grid_point(&app.call_context(()), sheet, &args.operands.values, name)
 }

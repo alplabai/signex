@@ -426,6 +426,32 @@ fn an_off_grid_point_or_a_pin_reference_for_at_is_refused() {
     assert_eq!(symbols(&app).len(), 1);
 }
 
+/// The sheet in view has another grid than the named one: a point is judged
+/// on the grid of the sheet the part goes to.
+#[test]
+fn the_point_of_a_part_is_judged_on_the_grid_of_the_named_sheet() {
+    let lib = library();
+    let on_grid = |grid_mm: f64| SchematicSheet {
+        grid_mm,
+        ..Default::default()
+    };
+    let mut app = app_on(&lib, on_grid(0.5));
+    let front = std::env::temp_dir().join("snx-2326-front");
+    add_sheet_with(&mut app, &front.join("front.snxsch"), on_grid(1.27));
+    let document = format!("document={}", sheet_path().display());
+    // 50.5 is on the 0.5 mm grid only, 50.8 on the 1.27 mm one only.
+    let (named, in_view) = (Point::new(50.5, 50.5), Point::new(50.8, 50.8));
+
+    let off = refusal(place(&mut app, &lib, in_view, &[&document]));
+    assert!(off.contains("the 0.5 mm grid"), "{off}");
+    let off = refusal(place(&mut app, &lib, named, &[]));
+    assert!(off.contains("the 1.27 mm grid"), "{off}");
+    let placed = answered(place(&mut app, &lib, named, &[&document]));
+
+    assert_eq!(placed["at"], json!([50.5, 50.5]));
+    assert!(symbols(&app).is_empty(), "the sheet in view");
+}
+
 #[test]
 fn a_pin_tip_landing_on_a_wire_end_is_refused_with_no_escape() {
     let lib = library();

@@ -54,7 +54,7 @@ pub(super) fn place_snippet(app: &mut Signex, args: &CommandArgs) -> Ran {
             let docs = &app.document_state;
             let file = (docs.prefetched_snippet_file(&file).cloned())
                 .unwrap_or_else(|| app.reuse_file(ReuseKind::Snippet, &file));
-            let at = app.grid_point(args, "at")?;
+            let at = app.grid_point(sheet, args, "at")?;
             let read = app
                 .document_state
                 .prefetched_sheet(&file)?

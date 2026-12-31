@@ -45,18 +45,19 @@ pub(super) fn place_from_payload<T>(
     app: &mut Signex,
     plan: impl FnOnce(&mut Signex, &Path) -> Result<(Vec<Command>, T), String>,
 ) -> Result<(HashSet<Uuid>, T), String> {
-    let (placed, kept) = run_placement(app, RunShown::PLACED_BATCH, NO_PART_PLACED, |app| {
-        let sheet = app.document_state.edit_path();
-        let sheet = sheet.ok_or("no schematic is open")?.to_path_buf();
-        let (commands, kept) = plan(app, &sheet)?;
-        let kept = (placed_symbols(&commands), kept);
-        Ok(Planned {
-            commands,
-            kept,
-            step: None,
-        })
-    })?;
-    warn_of_placed_versions(app, &placed);
+    let (placed, sheet, kept) =
+        run_placement(app, RunShown::PLACED_BATCH, NO_PART_PLACED, |app| {
+            let sheet = app.document_state.edit_path();
+            let sheet = sheet.ok_or("no schematic is open")?.to_path_buf();
+            let (commands, kept) = plan(app, &sheet)?;
+            let kept = (placed_symbols(&commands), sheet, kept);
+            Ok(Planned {
+                commands,
+                kept,
+                step: None,
+            })
+        })?;
+    warn_of_placed_versions(app, &sheet, &placed);
     Ok((placed, kept))
 }
 
@@ -318,7 +319,7 @@ fn component_commands(
     if let Some(OperandValue::PinRef { .. }) = args.operand("at") {
         return Err("`at` of a part is a coordinate, not a pin reference".to_string());
     }
-    let at: Point = app.grid_point(args, "at")?;
+    let at: Point = app.grid_point(sheet, args, "at")?;
     let library = app.open_library_scoped(&text(args, "library")?, args)?;
     let (table, row_id) = library_row(library, &text(args, "part")?)?;
     let resolved = app
