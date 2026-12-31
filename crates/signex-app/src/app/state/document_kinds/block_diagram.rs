@@ -9,7 +9,10 @@ use signex_types::block_diagram::{BLOCK_DIAGRAM_EXTENSION, SNXBLK_VERSION};
 use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{
+    AgentSteps, DocumentStatus, OpenDocumentKind, RecoveryCopies, SaveStatus, SettleFor,
+    StepHistory,
+};
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
@@ -25,6 +28,21 @@ impl OpenDocumentKind for BlockDiagramKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         let key = app.document_state.document_key_for_path(path);
         matches!(key, Some(DocumentKey::BlockDiagram(_)))
+    }
+
+    /// Its slice keeps the paths being written apart from the save records.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        let diagrams = &docs.block_diagrams;
+        let editor = diagrams.editors.get(path)?;
+        let save = SaveStatus {
+            is_running: diagrams.saving.contains(path),
+            ..SaveStatus::recorded(docs, path)
+        };
+        Some(DocumentStatus {
+            is_unsaved: editor.is_dirty(),
+            save,
+            is_read_only: editor.is_read_only(),
+        })
     }
 
     fn shows(&self, tab: &TabKind) -> bool {
@@ -142,10 +160,6 @@ impl OpenDocumentKind for BlockDiagramKind {
 
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
-        None
-    }
-
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
         None
     }
 

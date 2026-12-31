@@ -1,16 +1,16 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
-//! "Stage C", slice 6). Settle, save, close, discard, recovery copies,
-//! re-key, undo, `revert`, the extensions and the format token a kind claims,
-//! which tabs a reload, the folder probe, the bind of a loose folder, the
-//! History panel and a restore act on, the parser of a file read back and its
-//! install, the parser of a recovery copy and its install, the route a restore
-//! writes by, Overwrite of a file changed on disk, the disk poll and a branch
-//! switch ask [`document_kinds`]; for these a new kind is one line in
+//! "Stage C", slice 6). Status, settle, save, close, discard, recovery
+//! copies, re-key, undo, `revert`, the extensions and the format token a kind
+//! claims, which tabs a reload, the folder probe, the bind of a loose folder,
+//! the History panel and a restore act on, the parser of a file read back and
+//! its install, the parser of a recovery copy and its install, the route a
+//! restore writes by, Overwrite of a file changed on disk, the disk poll and a
+//! branch switch ask [`document_kinds`]; for these a new kind is one line in
 //! [`KINDS`] and one [`OpenDocumentKind`]. It still needs its `TabKind` and
-//! `DocumentKey` arms, a `RestoreKind` and a `RestoreJobDocument` variant when it is read back
-//! (`restore_job.rs`), a `RestoredDocument` variant when it has recovery
-//! copies, and an arm at each boundary not moved yet (status, saved, open and
-//! others).
+//! `DocumentKey` arms, a `RestoreKind` and a `RestoreJobDocument` variant when
+//! it is read back (`restore_job.rs`), a `RestoredDocument` variant when it
+//! has recovery copies, and an arm at each boundary not moved yet (saved, open
+//! and others).
 //! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
@@ -45,12 +45,14 @@ mod project_pages;
 mod row;
 mod settle;
 mod sheet;
+mod status;
 mod steps;
 
 pub(crate) use file_reader::{
     FileReader, LandedRead, ReadAs, ReadRefusal, ReadTarget, install_read,
 };
 pub(crate) use settle::{SettleFor, SettleScope, settle_open_documents, settle_open_sketch};
+pub(crate) use status::{DocumentStatus, SaveStatus, document_status};
 pub(crate) use steps::{
     AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
 };
@@ -60,6 +62,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// Is the document at `path` held, open or parked, as this kind? At most
     /// one kind answers yes, so the order of the kinds does not matter.
     fn holds(&self, app: &Signex, path: &Path) -> bool;
+
+    /// How the document at `path` stands against its file; `None` when this
+    /// kind holds none there. At most one kind answers.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus>;
 
     /// Does a tab of `tab`'s kind show a document of this kind, itself or as
     /// one of its pages?
@@ -178,10 +184,6 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// How `revert` takes a step back on the document held at `path`;
     /// `None` for a kind it does not act on, or a document not loaded.
     fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps>;
-
-    /// The save error the document at `path` keeps itself, which Save All
-    /// names when the save records hold none.
-    fn save_error(&self, app: &Signex, path: &Path) -> Option<String>;
 
     /// The held paths another spelling of which is the same file on a volume
     /// that ignores case, so that one save never overwrites the other's edits.

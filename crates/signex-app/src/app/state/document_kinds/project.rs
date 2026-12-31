@@ -9,8 +9,8 @@ use signex_types::project::SNXPRJ_VERSION;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, CopiedDocument, FileReader, InstalledCopy, OpenDocumentKind, ReadRefusal,
-    RecoveryCopies, SettleFor, StepHistory,
+    AgentSteps, CopiedDocument, DocumentStatus, FileReader, InstalledCopy, OpenDocumentKind,
+    ReadRefusal, RecoveryCopies, SettleFor, StepHistory,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -29,6 +29,13 @@ impl OpenDocumentKind for ProjectKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         let key = app.document_state.document_key_for_path(path);
         matches!(key, Some(DocumentKey::Project(_)))
+    }
+
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        let project = docs.projects.iter().find(|held| held.path == path)?;
+        let is_read_only = project.data.is_from_newer_minor();
+        let key = DocumentKey::Project(project.id);
+        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
     }
 
     /// The project tab and every page that edits the project file.
@@ -158,10 +165,6 @@ impl OpenDocumentKind for ProjectKind {
 
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
-        None
-    }
-
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
         None
     }
 

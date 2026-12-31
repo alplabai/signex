@@ -12,8 +12,8 @@ use signex_types::pcb::PcbBoard;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, RecoveryCopies, SettleFor,
-    StepHistory, not_saved_by_path,
+    AgentSteps, CopiedDocument, DocumentStatus, InstalledCopy, OpenDocumentKind, RecoveryCopies,
+    SettleFor, StepHistory, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
@@ -34,6 +34,18 @@ impl OpenDocumentKind for BoardKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         let key = app.document_state.document_key_for_path(path);
         matches!(key, Some(DocumentKey::Pcb(_)))
+    }
+
+    /// A tab whose board a failed History restore dropped has no board to
+    /// read, and is not read-only.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        if !docs.holds_pcb(path) {
+            return None;
+        }
+        let key = DocumentKey::Pcb(path.to_path_buf());
+        let board = docs.pcb_board(path);
+        let is_read_only = board.is_some_and(|board| board.unknown.newer_minor_source.is_some());
+        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
     }
 
     /// The Layer Stack, Polygon Manager and Length Matching tabs are pages
@@ -149,10 +161,6 @@ impl OpenDocumentKind for BoardKind {
 
     fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps> {
         (app.document_state.board_engine(path)).map(|_| &BoardKind as &dyn AgentSteps)
-    }
-
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
-        None
     }
 
     /// Not guarded: two spellings of one board are two documents today.

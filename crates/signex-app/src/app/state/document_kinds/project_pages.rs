@@ -10,8 +10,8 @@ use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT};
 use signex_types::format_version::FormatVersion;
 
 use super::{
-    AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
-    not_saved_by_path,
+    AgentSteps, DocumentStatus, FileReader, OpenDocumentKind, RecoveryCopies, SaveStatus,
+    SettleFor, StepHistory, not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::save_sheet_and_project;
@@ -27,6 +27,21 @@ pub(super) struct DesignReportKind;
 impl OpenDocumentKind for NotebookKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         app.notebook_at_path(path).is_some()
+    }
+
+    /// #3082: a notebook keeps its own save state, beside the records.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        let notebook = docs.notebooks.get(&docs.notebook_at_path(path)?)?;
+        let recorded = SaveStatus::recorded(docs, path);
+        let own_failure = || notebook.save_error.clone();
+        Some(DocumentStatus {
+            is_unsaved: docs.is_document_dirty(path),
+            save: SaveStatus {
+                is_running: recorded.is_running || notebook.saving,
+                last_failure: recorded.last_failure.or_else(own_failure),
+            },
+            is_read_only: notebook.is_read_only(),
+        })
     }
 
     fn shows(&self, tab: &TabKind) -> bool {
@@ -144,11 +159,6 @@ impl OpenDocumentKind for NotebookKind {
         None
     }
 
-    /// #3082: a notebook keeps its own save error.
-    fn save_error(&self, app: &Signex, path: &Path) -> Option<String> {
-        app.notebook_save_error_at(path)
-    }
-
     /// Not guarded: its path follows its project's folder.
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
@@ -209,6 +219,16 @@ impl OpenDocumentKind for NotebookKind {
 impl OpenDocumentKind for DesignReportKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         app.generated_report_at(path).is_some()
+    }
+
+    /// Never read-only: it is made here, not read from a file.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        docs.generated_report_at(path)?;
+        Some(DocumentStatus {
+            is_unsaved: docs.is_document_dirty(path),
+            save: SaveStatus::recorded(docs, path),
+            is_read_only: false,
+        })
     }
 
     fn shows(&self, tab: &TabKind) -> bool {
@@ -323,10 +343,6 @@ impl OpenDocumentKind for DesignReportKind {
 
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
-        None
-    }
-
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
         None
     }
 

@@ -9,9 +9,9 @@ use signex_types::format_version::FormatVersion;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, CopiedDocument, FileReader, InstalledCopy, OpenDocumentKind, ReadRefusal,
-    RecoveryCopies, SettleFor, StepHistory, not_saved_automatically, not_saved_by_path,
-    not_stepped_by_command,
+    AgentSteps, CopiedDocument, DocumentStatus, FileReader, InstalledCopy, OpenDocumentKind,
+    ReadRefusal, RecoveryCopies, SettleFor, StepHistory, not_saved_automatically,
+    not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -28,6 +28,11 @@ impl OpenDocumentKind for RowKind {
     /// No file is a row: every list of files goes past it.
     fn holds(&self, _app: &Signex, _path: &Path) -> bool {
         false
+    }
+
+    /// Not held by a path: its draft answers under its address.
+    fn status(&self, _docs: &DocumentState, _path: &Path) -> Option<DocumentStatus> {
+        None
     }
 
     fn shows(&self, tab: &TabKind) -> bool {
@@ -138,10 +143,6 @@ impl OpenDocumentKind for RowKind {
 
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
-        None
-    }
-
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
         None
     }
 

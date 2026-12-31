@@ -9,7 +9,6 @@ use std::sync::Arc;
 use iced::Task;
 use signex_notebook::{
     DEFAULT_NOTEBOOK_FILE, LoadProblem, NotebookDocument, NotebookFileError, NotebookSources,
-    notebook_path,
 };
 
 use super::{Load, NotebookMsg};
@@ -194,8 +193,7 @@ impl Signex {
 }
 
 fn notebook_path_of(app: &Signex, id: ProjectId) -> Option<PathBuf> {
-    let project = app.document_state.project_by_id(id)?;
-    Some(notebook_path(project.dir()))
+    app.document_state.notebook_path_of(id)
 }
 
 fn notebook_tab_index(app: &Signex, id: ProjectId) -> Option<usize> {
@@ -420,13 +418,7 @@ fn forget_notebook(app: &mut Signex, id: ProjectId) {
 }
 
 fn notebook_at_path(app: &Signex, path: &Path) -> Option<ProjectId> {
-    app.document_state
-        .notebooks
-        .iter()
-        .find(|(id, tab)| {
-            tab.path == path || app.notebook_path_of(**id).is_some_and(|now| now == path)
-        })
-        .map(|(id, _)| *id)
+    app.document_state.notebook_at_path(path)
 }
 
 fn sync_notebook_path(app: &mut Signex, id: ProjectId) -> Option<PathBuf> {

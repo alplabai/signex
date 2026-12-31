@@ -8,7 +8,10 @@ use signex_commands::admission::Subject;
 use signex_types::format_version::FormatVersion;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
-use super::{AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{
+    AgentSteps, DocumentStatus, FileReader, OpenDocumentKind, RecoveryCopies, SaveStatus,
+    SettleFor, StepHistory,
+};
 use crate::app::document::UnsavedDocuments;
 use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
@@ -19,6 +22,15 @@ pub(super) struct OutputJobKind;
 impl OpenDocumentKind for OutputJobKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         app.document_state.output_jobs.contains_key(path)
+    }
+
+    /// Never read-only: the reader refuses a job from a newer Signex.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        docs.output_jobs.contains_key(path).then(|| DocumentStatus {
+            is_unsaved: docs.is_document_dirty(path),
+            save: SaveStatus::recorded(docs, path),
+            is_read_only: false,
+        })
     }
 
     fn shows(&self, tab: &TabKind) -> bool {
@@ -125,10 +137,6 @@ impl OpenDocumentKind for OutputJobKind {
 
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
-        None
-    }
-
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
         None
     }
 

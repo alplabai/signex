@@ -11,8 +11,8 @@ use signex_types::format_version::FormatVersion;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, RecoveryCopies, SettleFor,
-    StepHistory, not_stepped_by_command,
+    AgentSteps, CopiedDocument, DocumentStatus, InstalledCopy, OpenDocumentKind, RecoveryCopies,
+    SettleFor, StepHistory, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
@@ -34,6 +34,13 @@ impl OpenDocumentKind for SymbolKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         let key = app.document_state.document_key_for_path(path);
         matches!(key, Some(DocumentKey::Symbol(_)))
+    }
+
+    /// Read-only while its file was repaired as it was read and not saved.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        let is_read_only = docs.symbol_editors.get(path)?.draft.is_read_only();
+        let key = DocumentKey::Symbol(path.to_path_buf());
+        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
     }
 
     /// The Pin table tab is a page of its symbol.
@@ -138,10 +145,6 @@ impl OpenDocumentKind for SymbolKind {
 
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
-        None
-    }
-
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
         None
     }
 
@@ -359,6 +362,13 @@ impl OpenDocumentKind for FootprintKind {
         matches!(key, Some(DocumentKey::Footprint(_)))
     }
 
+    /// Never read-only: a footprint draft takes edits however it was read.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        docs.footprint_editors.get(path)?;
+        let key = DocumentKey::Footprint(path.to_path_buf());
+        Some(DocumentStatus::of_held(docs, &key, path, false))
+    }
+
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::FootprintEditor(_))
     }
@@ -458,10 +468,6 @@ impl OpenDocumentKind for FootprintKind {
 
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
-        None
-    }
-
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
         None
     }
 

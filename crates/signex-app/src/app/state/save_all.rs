@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use signex_commands::admission::Subject;
 
 use super::DocumentState;
-use super::document_kinds::document_kinds;
+use super::document_kinds::{document_kinds, document_status};
 use super::project_case::{CaseProbeOutcome, undecided_identity_fold, undecided_message};
 use super::scope::{CaseFold, path_key_with};
 use super::sheet_refs::{SheetRefs, file_label};
@@ -296,13 +296,11 @@ impl DocumentState {
     }
 
     /// How the Save All `settle` ended, once none of its writes is owed.
-    /// `row_failures` are its rows whose write failed; `own_error` is the
-    /// save error a document keeps itself.
+    /// `row_failures` are its rows whose write failed.
     pub(crate) fn end_save_all(
         &self,
         settle: SaveAllSettle,
         row_failures: Vec<(String, String)>,
-        own_error: impl Fn(&Path) -> Option<String>,
     ) -> SaveAllEnd {
         let SaveAllSettle {
             next,
@@ -315,9 +313,10 @@ impl DocumentState {
         let unsaved = (paths.iter()).filter(|path| self.is_document_dirty(path));
         let mut failed: Vec<(String, String)> = unsaved
             .map(|path| {
+                // The records come first, for a file no document holds too.
                 let reason = (self.document_saves.failure(path))
                     .map(str::to_string)
-                    .or_else(|| own_error(path))
+                    .or_else(|| document_status(self, path)?.save.last_failure)
                     .unwrap_or_else(|| CHANGED_MEANWHILE_REASON.to_string());
                 (file_label(path), reason)
             })

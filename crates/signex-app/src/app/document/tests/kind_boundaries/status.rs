@@ -8,7 +8,9 @@ use signex_i18n::RenderTranslatable;
 use super::{ALL, Doc, World};
 use crate::app::contracts::{SaveAllNext, SaveAllSettle};
 use crate::app::document_ids::DocumentKind;
-use crate::app::state::document_kinds::in_reverse_order;
+use crate::app::state::document_kinds::{
+    DocumentStatus, SaveStatus, document_kinds, document_status, in_reverse_order,
+};
 
 /// What the document list says of one document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -210,9 +212,54 @@ fn save_all_names_the_reason_the_records_hold_then_the_notebooks_own() {
     }
 }
 
+/// Every kind but a row answers for its document, and one kind only.
+#[test]
+fn one_kind_says_how_each_document_stands() {
+    let mut world = World::new();
+    make_read_only(&mut world);
+    for doc in ALL {
+        let (docs, path) = (&world.app.document_state, world.path(doc));
+        let kinds = document_kinds().into_iter();
+        let mut said = kinds.filter_map(|kind| kind.status(docs, &path));
+        let status = said.next();
+        assert!(said.next().is_none(), "{doc:?} is answered twice");
+        let want = (doc != Doc::Row).then(|| DocumentStatus {
+            is_unsaved: true,
+            save: SaveStatus {
+                is_running: false,
+                last_failure: None,
+            },
+            is_read_only: matches!(
+                doc,
+                Doc::Sheet | Doc::Board | Doc::Symbol | Doc::Project | Doc::Diagram
+            ),
+        });
+        assert_eq!(status, want, "{doc:?}");
+    }
+}
+
+/// A notebook keeps both itself, and says both at once.
+#[test]
+fn a_notebook_can_be_saving_and_still_name_its_last_failure() {
+    let mut world = World::new();
+    let path = world.path(Doc::Notebook);
+    let docs = &mut world.app.document_state;
+    let notebook = docs.notebooks.values_mut().next().unwrap();
+    notebook.saving = true;
+    notebook.save_error = Some("why".into());
+    let status = document_status(docs, &path).expect("the notebook is held");
+    let both = SaveStatus {
+        is_running: true,
+        last_failure: Some("why".into()),
+    };
+    assert_eq!(status.save, both);
+}
+
 #[test]
 fn every_status_reads_the_same_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 5] = [
+    let checks: [fn(); 7] = [
+        one_kind_says_how_each_document_stands,
+        a_notebook_can_be_saving_and_still_name_its_last_failure,
         the_document_list_says_the_same_of_a_board_with_no_tab,
         the_document_list_says_which_documents_are_unsaved,
         the_document_list_says_which_documents_are_being_saved,

@@ -12,8 +12,8 @@ use signex_types::schematic::SchematicSheet;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, RecoveryCopies, SettleFor,
-    StepHistory,
+    AgentSteps, CopiedDocument, DocumentStatus, InstalledCopy, OpenDocumentKind, RecoveryCopies,
+    SettleFor, StepHistory,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
@@ -36,6 +36,13 @@ impl OpenDocumentKind for SheetKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         let key = app.document_state.document_key_for_path(path);
         matches!(key, Some(DocumentKey::Schematic(_)))
+    }
+
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        let sheet = docs.engines.get(path)?.document();
+        let key = DocumentKey::Schematic(path.to_path_buf());
+        let is_read_only = sheet.is_read_only();
+        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
     }
 
     fn shows(&self, tab: &TabKind) -> bool {
@@ -148,10 +155,6 @@ impl OpenDocumentKind for SheetKind {
 
     fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps> {
         (app.document_state.engines.get(path)).map(|_| &SheetKind as &dyn AgentSteps)
-    }
-
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
-        None
     }
 
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
