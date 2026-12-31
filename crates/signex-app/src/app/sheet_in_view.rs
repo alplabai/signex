@@ -14,9 +14,13 @@ impl Signex {
     /// a caller that needs one asks for its engine. An agent's edit target is
     /// not in view (`DocumentState::edit_path`).
     pub(crate) fn sheet_in_view(&self) -> Option<&Path> {
-        // Kept in the core until the last read of it has moved here.
-        self.document_state.active_path.as_deref()
+        in_view(self)
     }
+}
+
+/// Kept in the core until the last read of it has moved here.
+fn in_view(app: &Signex) -> Option<&Path> {
+    app.document_state.active_path.as_deref()
 }
 
 #[cfg(test)]
