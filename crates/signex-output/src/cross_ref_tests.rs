@@ -104,6 +104,24 @@ fn the_mark_sits_past_the_flag_on_its_side() {
     assert!(mark.links[0].y1 < 50.0, "{mark:?}");
 }
 
+/// #4403 review: an italic Roboto port prints in Iosevka Italic, a
+/// monospace face in which narrow letters are far wider than in Roboto; the
+/// mark is placed past that printed flag, not past a Roboto one.
+#[test]
+fn the_mark_clears_the_printed_flag_of_an_italic_port() {
+    let (mut sheet, uuid) = sheet_with(0.0);
+    let label = &mut sheet.labels[0];
+    label.text = "illiterate lilt".into();
+    label.font_family = Some("Roboto".into());
+    label.style = signex_types::schematic::TextStyle {
+        bold: false,
+        italic: true,
+    };
+    let area = crate::svg::port_flag_area(&sheet.labels[0], None).expect("a port flag");
+    let mark = &lower_cross_refs(&sheet, &page_for(uuid, vec![target(2, None)]))[0];
+    assert!(mark.x > area.max_x, "mark at {} inside {area:?}", mark.x);
+}
+
 /// Each entry's link box lies inside the line, in order, without overlap.
 #[test]
 fn the_link_boxes_follow_the_entries() {

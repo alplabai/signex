@@ -23,6 +23,7 @@ fn exported_em(family: &str) -> (String, f32) {
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         font_family: Some(family.to_string()),
+        style: Default::default(),
         locked: false,
         format: Default::default(),
         rich: Default::default(),

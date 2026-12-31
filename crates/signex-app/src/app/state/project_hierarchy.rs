@@ -121,5 +121,7 @@ fn child_sheet((name, filename, uuid): &ChildRef) -> ChildSheet {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }

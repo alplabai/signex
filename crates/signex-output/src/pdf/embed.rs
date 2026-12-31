@@ -15,7 +15,7 @@ use pdf_writer::{Finish, Name, Pdf, Rect, Ref, Str};
 use ttf_parser::{Face, GlyphId};
 
 use super::PdfError;
-use super::font::PdfFont;
+use super::font::{PdfFont, RESERVED_FACES};
 use super::subset::subset_truetype;
 
 /// PDF objects written per embedded font: Type0, CIDFont, descriptor,
@@ -107,7 +107,7 @@ impl FaceUsage {
 
 /// Per-document record of which glyphs each bundled font must embed.
 pub(crate) struct FontUsage {
-    faces: [FaceUsage; 4],
+    faces: [FaceUsage; PdfFont::ALL.len()],
 }
 
 impl FontUsage {
@@ -154,20 +154,54 @@ pub(super) struct EmbeddedFont {
     pub type0: Ref,
 }
 
-/// Write every used font's objects, starting at ref id `base`. Font `i` of
-/// [`PdfFont::ALL`] owns `base + i * REFS_PER_FONT ..`.
-pub(super) fn write_fonts(
+impl FontUsage {
+    /// Refs the used faces past [`RESERVED_FACES`] take.
+    pub(super) fn extra_ref_count(&self) -> i32 {
+        let used = self.faces[RESERVED_FACES..]
+            .iter()
+            .filter(|f| f.is_used())
+            .count();
+        used as i32 * REFS_PER_FONT
+    }
+}
+
+/// [`write_fonts`] for a document whose fonts are its last objects: the
+/// used faces past [`RESERVED_FACES`] follow the reserved block.
+pub(super) fn write_fonts_last(
     pdf: &mut Pdf,
     usage: &FontUsage,
     base: i32,
 ) -> Result<Vec<EmbeddedFont>, PdfError> {
+    write_fonts(
+        pdf,
+        usage,
+        base,
+        base + RESERVED_FACES as i32 * REFS_PER_FONT,
+    )
+}
+
+/// Write every used font's objects. Font `i < RESERVED_FACES` of
+/// [`PdfFont::ALL`] owns `base + i * REFS_PER_FONT ..`; the used faces past
+/// them follow one another from `extra_base`.
+pub(super) fn write_fonts(
+    pdf: &mut Pdf,
+    usage: &FontUsage,
+    base: i32,
+    extra_base: i32,
+) -> Result<Vec<EmbeddedFont>, PdfError> {
     let mut written = Vec::new();
+    let mut next_extra = extra_base;
     for (slot, &font) in PdfFont::ALL.iter().enumerate() {
         let face_usage = &usage.faces[slot];
         if !face_usage.is_used() {
             continue;
         }
-        let first = base + slot as i32 * REFS_PER_FONT;
+        let first = if slot < RESERVED_FACES {
+            base + slot as i32 * REFS_PER_FONT
+        } else {
+            next_extra += REFS_PER_FONT;
+            next_extra - REFS_PER_FONT
+        };
         let refs = FontRefs {
             type0: Ref::new(first),
             cid: Ref::new(first + 1),

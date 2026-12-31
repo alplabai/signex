@@ -57,6 +57,8 @@ On purpose, as for symbols:
 - `SetSymbolLocked` and `SetItemLocked`: the way out of the lock.
 - `SetTextFontFamily` on a locked label or text note: the font family is a
   display choice, as it is for a locked symbol's text.
+- `SetTextStyle` (#4394) on the same items, for the same reason: bold and
+  italic are a display choice like the family.
 - `ReorderObjects`, `ArrangeDrawings` and `SetDrawingPlacement` on a locked
   drawing: they change only paint order (front/back, above/behind the
   circuit), never geometry or content. `ReorderObjects` also applies to

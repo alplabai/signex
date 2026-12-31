@@ -10,6 +10,7 @@ use super::{
     Aabb, FillType, Graphic, HAlign, LibPin, LibSymbol, PIN_LENGTH_MM, Point, SCHEMATIC_TEXT_MM,
     Symbol, SymbolTransform, VAlign, circumcircle, item_shown, readable_text_style,
 };
+use crate::font::FaceStyle;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 /// Segments a cubic bezier is sampled into.
@@ -60,6 +61,10 @@ pub enum SymbolPrimitive {
         size: f64,
         h_align: HAlign,
         v_align: VAlign,
+        /// The bold and italic the library text stores (#4394).
+        style: FaceStyle,
+        /// The text's own font family (#4401); `None` takes the caller's.
+        family: Option<String>,
     },
     /// Pin stub from its connection point (`tip`) to the body end, stroked at
     /// the symbol's library width ([`super::SchematicDefaults::symbol_stroke_mm`]).
@@ -355,17 +360,33 @@ fn lower_graphic(
             position,
             rotation,
             font_size,
+            bold,
+            italic,
+            font_family,
             justify_h,
             justify_v,
-            ..
         } => out.push(readable_text(
-            t, text, *position, *rotation, *font_size, *justify_h, *justify_v,
+            t,
+            text,
+            *position,
+            *rotation,
+            *font_size,
+            (*justify_h, *justify_v),
+            (
+                font_family.as_deref(),
+                FaceStyle {
+                    bold: *bold,
+                    italic: *italic,
+                },
+            ),
         )),
         Graphic::TextBox {
             text,
             position,
             size,
             font_size,
+            bold,
+            italic,
             width,
             fill,
             ..
@@ -381,8 +402,14 @@ fn lower_graphic(
                 top_left,
                 0.0,
                 *font_size,
-                HAlign::Left,
-                VAlign::Top,
+                (HAlign::Left, VAlign::Top),
+                (
+                    None,
+                    FaceStyle {
+                        bold: *bold,
+                        italic: *italic,
+                    },
+                ),
             ));
         }
         // The picture itself is drawn from the image cache
@@ -404,8 +431,8 @@ fn readable_text(
     position: Point,
     rotation: f64,
     font_size: f64,
-    justify_h: HAlign,
-    justify_v: VAlign,
+    (justify_h, justify_v): (HAlign, VAlign),
+    (family, style): (Option<&str>, FaceStyle),
 ) -> SymbolPrimitive {
     let (rotation_deg, h_align, v_align) = readable_text_style(
         t.rotation_deg + rotation,
@@ -421,6 +448,8 @@ fn readable_text(
         size: text_size(font_size),
         h_align,
         v_align,
+        style,
+        family: family.map(str::to_owned),
     }
 }
 
@@ -506,14 +535,16 @@ fn primitive_bounds(primitive: &SymbolPrimitive, family: Option<&str>) -> Option
             size,
             h_align,
             v_align,
-        } => Some(text_aabb(
+            style,
+            family: own,
+        } => Some(text_aabb_styled(
             text,
             *size,
             (position.x, position.y),
             *rotation_deg,
-            *h_align,
-            *v_align,
-            family,
+            (*h_align, *v_align),
+            own.as_deref().or(family),
+            *style,
         )),
         SymbolPrimitive::Pin { tip, body, .. } => points_bounds(&[*tip, *body]),
         SymbolPrimitive::PinMark { mark, width } => Some(match mark {
@@ -604,7 +635,31 @@ pub fn text_aabb(
     v_align: VAlign,
     family: Option<&str>,
 ) -> Aabb {
-    let w = crate::font::drawn_width_mm_checked(text, family, text_height_mm(font_size)).0;
+    text_aabb_styled(
+        text,
+        font_size,
+        anchor,
+        rotation_deg,
+        (h_align, v_align),
+        family,
+        FaceStyle::REGULAR,
+    )
+}
+
+/// [`text_aabb`] of a text drawn in the `style` cut of `family`, measured
+/// in that cut (bold is wider).
+pub fn text_aabb_styled(
+    text: &str,
+    font_size: f64,
+    anchor: (f64, f64),
+    rotation_deg: f64,
+    (h_align, v_align): (HAlign, VAlign),
+    family: Option<&str>,
+    style: FaceStyle,
+) -> Aabb {
+    let w =
+        crate::font::drawn_styled_width_mm_checked(text, family, text_height_mm(font_size), style)
+            .0;
     let lines = crate::font::line_count(text);
     text_aabb_lines(
         w,

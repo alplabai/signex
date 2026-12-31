@@ -39,6 +39,8 @@ fn sheet_symbol_app() -> (Signex, uuid::Uuid) {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     (app_with(sheet), id)
 }

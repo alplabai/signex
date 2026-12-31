@@ -1,7 +1,7 @@
 //! Properties of a selected symbol Reference or Value field.
 
 use super::super::*;
-use super::font_row::font_family_row;
+use super::font_row::{font_family_row, info_text_style, text_style_row};
 use super::rows::{PanelStyle, info_row, justify_h_row, justify_v_row, yes_no_shown};
 use iced::Widget;
 use signex_i18n::{ids, t};
@@ -26,6 +26,7 @@ pub(super) fn push_symbol_field_sections<'a>(
     let visible = yes_no_shown(i18n, get("Visible"));
     let fields_autoplaced = yes_no_shown(i18n, get("Fields Autoplaced"));
     let font_family = Some(get("Font Family")).filter(|family| !family.is_empty());
+    let style = info_text_style(&ctx.selection_info);
     let is_reference = matches!(
         selected_kind,
         Some(signex_types::schematic::SelectedKind::SymbolRefField)
@@ -94,21 +95,21 @@ pub(super) fn push_symbol_field_sections<'a>(
                         muted,
                         input_bg,
                     );
+                    let target = if is_reference {
+                        signex_engine::TextTarget::SymbolReference(id)
+                    } else {
+                        signex_engine::TextTarget::SymbolValue(id)
+                    };
                     c = c.push(font_family_row(
                         t!(i18n, ids::PROPERTIES_FONT),
                         font_family.as_deref(),
                         muted,
-                        move |family| {
-                            let target = if is_reference {
-                                signex_engine::TextTarget::SymbolReference(id)
-                            } else {
-                                signex_engine::TextTarget::SymbolValue(id)
-                            };
-                            PanelMsg::EditTextFontFamily(target, family)
-                        },
+                        move |family| PanelMsg::EditTextFontFamily(target, family),
                         i18n,
                     ));
-                    c
+                    c.push(text_style_row(i18n, style, move |style| {
+                        PanelMsg::PlacedEdit(PlacedEditMsg::TextStylePicked { target, style })
+                    }))
                 },
             )
             .boxed(),

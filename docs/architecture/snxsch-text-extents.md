@@ -40,8 +40,11 @@ else the sheet default) and is left out when none was asked for. `size_nm` is
 the text height measured at. `text` is 16 lowercase hex characters of the
 SHA-256 of the exact UTF-8 measured. The width and the hash are of the text
 as the canvas shows it, with the overbar sigils (`_~…~_`) removed (#4317); a
-text without `_~` is measured and hashed as written. The width is the
-unrotated advance.
+text without `_~` is measured and hashed as written. A bold or italic text
+(#4394) is measured in that cut, and its hash is of the shown text, a NUL and
+the cut's words (`bold`, `italic` or `bold italic`); a plain text hashes as
+before, so a sheet of plain texts keeps its records and its bytes. The width
+is the unrotated advance.
 
 A key that is not `<uuid>:<field>` and a negative width match nothing and are
 dropped on load.
@@ -49,7 +52,8 @@ dropped on load.
 ## Staleness guard
 
 A record is valid for a text only when its family, `size_nm` and text hash all
-match what the text measures from now. On save, a record for a missing item or
+match what the text measures from now, so a change of bold or italic makes
+the record stale. On save, a record for a missing item or
 from other inputs is dropped (like `note_font_families` entries of a deleted
 note). A symbol's reference is measured per hierarchy instance: the file
 records the symbol's own reference, and an instance whose designator differs

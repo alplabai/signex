@@ -197,6 +197,8 @@ fn placed_child_hierarchy() -> crate::app::sheet_hierarchy::SheetHierarchy {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }];
     let sheets = std::collections::HashMap::from([
         (root.clone(), root_sheet),

@@ -17,6 +17,7 @@ fn label(n: u128, text: &str) -> Label {
         shape: String::new(),
         font_size: 1.27,
         font_family: Some("Fira Mono".into()),
+        style: Default::default(),
         justify: HAlign::Left,
         justify_v: VAlign::Bottom,
         unknown_columns: Default::default(),

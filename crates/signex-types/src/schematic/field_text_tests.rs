@@ -6,6 +6,7 @@ fn prop(y: f64) -> TextProp {
         rotation: 0.0,
         font_size: 1.5,
         font_family: Some("Inter".into()),
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Top,
         hidden: false,
