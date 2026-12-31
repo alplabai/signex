@@ -139,6 +139,7 @@ impl Default for LibraryState {
             symbol_props: HashMap::new(),
             mirror_cards: HashMap::new(),
             footprint_origins: HashMap::new(),
+            last_refusal: None,
         }
     }
 }
