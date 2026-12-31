@@ -1,4 +1,4 @@
-//! Catalog commands an extension adds.
+//! Catalog commands an extension adds, and its queries (`queries`).
 //!
 //! The application core reads this table (ADR-0006), so this file names no
 //! iced type and no GUI state. A command's id is `ext.<name>.<command>`
@@ -8,21 +8,27 @@
 
 use std::any::Any;
 use std::fmt;
+use std::sync::Arc;
 
+use serde_json::Value;
 use signex_commands::AppCommandId;
 use signex_commands::catalog::{CommandMetadata, HeadlessUse};
 use signex_i18n_ids::Translatable;
 
-use super::RegisterError;
-use crate::app::command::CommandArgs;
+use super::queries::check_query;
+use super::{ExtensionQuery, QueryInput, RegisterError};
+use crate::app::command::{AppCommandsBuilder, CommandArgs};
 use crate::extension::{ExtensionId, ExtensionMsg};
 
 /// What a command's handler returns: the message for its owner's
 /// [`Extension::update`](crate::extension::Extension::update), or the reason
 /// it did nothing.
-type Handler = Box<dyn Fn(&CommandArgs) -> Result<ExtensionMsg, Translatable> + Send + Sync>;
+type Handler = Arc<dyn Fn(&CommandArgs) -> Result<ExtensionMsg, Translatable> + Send + Sync>;
 
-/// One command an extension added: its catalog row and its handler.
+/// One command an extension added: its catalog row and its handler. A clone
+/// is the same command: the app's registry holds one of what the extension's
+/// points list.
+#[derive(Clone)]
 pub struct ExtensionCommand {
     metadata: &'static CommandMetadata,
     handler: Handler,
@@ -48,10 +54,12 @@ impl fmt::Debug for ExtensionCommand {
     }
 }
 
-/// The catalog commands one extension adds, in the order it added them.
+/// The catalog commands and queries one extension adds, each in the order it
+/// added them.
 pub struct CatalogCommands {
     owner: ExtensionId,
     commands: Vec<ExtensionCommand>,
+    queries: Vec<ExtensionQuery>,
     pub(super) errors: Vec<RegisterError>,
 }
 
@@ -60,6 +68,7 @@ impl CatalogCommands {
         Self {
             owner,
             commands: Vec::new(),
+            queries: Vec::new(),
             errors: Vec::new(),
         }
     }
@@ -80,34 +89,64 @@ impl CatalogCommands {
         T: Any + fmt::Debug + Send + Sync,
         F: Fn(&CommandArgs) -> Result<T, Translatable> + Send + Sync + 'static,
     {
-        if let Err(error) = self.check(metadata) {
-            self.errors.push(error.clone());
-            return Err(error);
-        }
+        self.check(metadata)
+            .inspect_err(|error| self.errors.push(error.clone()))?;
         let owner = self.owner.clone();
         self.commands.push(ExtensionCommand {
             metadata,
-            handler: Box::new(move |args| {
+            handler: Arc::new(move |args| {
                 handler(args).map(|payload| ExtensionMsg::new(owner.clone(), payload))
             }),
         });
         Ok(())
     }
 
+    /// Add the query `metadata` describes: a read a headless caller asks, with
+    /// `input` saying what it takes. `handler` runs each time it is asked and
+    /// returns the answer, or the reason there is none. It reads only `args`,
+    /// which hold every required operand of the row, and what it captured; it
+    /// changes nothing, names no GUI state and never blocks.
+    ///
+    /// Refused, as [`Self::add`] refuses, when `input` and the row do not
+    /// agree, or when the row is not that of a headless read off the network.
+    pub fn add_query<F>(
+        &mut self,
+        metadata: &'static CommandMetadata,
+        input: QueryInput,
+        handler: F,
+    ) -> Result<(), RegisterError>
+    where
+        F: Fn(&CommandArgs) -> Result<Value, Translatable> + Send + Sync + 'static,
+    {
+        self.check_id(metadata.id)
+            .and_then(|()| check_query(metadata, input))
+            .inspect_err(|error| self.errors.push(error.clone()))?;
+        self.queries.push(ExtensionQuery::new(metadata, handler));
+        Ok(())
+    }
+
+    /// The checks of an id, a command's or a query's: the two share one set.
+    fn check_id(&self, id: &str) -> Result<(), RegisterError> {
+        use RegisterError as Error;
+        let raw = id.to_owned();
+        if crate::command::catalog::metadata_for_str(id).is_some() {
+            return Err(Error::ShadowsBuiltIn(raw));
+        }
+        if !self.owner.owns(id) {
+            return Err(Error::NotOwned(raw));
+        }
+        AppCommandId::new(id).map_err(|_| Error::InvalidId(raw.clone()))?;
+        if self.get(id).is_some() || self.query(id).is_some() {
+            return Err(Error::Duplicate(raw));
+        }
+        Ok(())
+    }
+
     /// The checks of [`Self::add`], in the order their errors are reported.
     fn check(&self, metadata: &CommandMetadata) -> Result<(), RegisterError> {
         use RegisterError as Error;
+        self.check_id(metadata.id)?;
         let raw = metadata.id.to_owned();
-        if crate::command::catalog::metadata_for_str(metadata.id).is_some() {
-            return Err(Error::ShadowsBuiltIn(raw));
-        }
-        if !self.owner.owns(metadata.id) {
-            return Err(Error::NotOwned(raw));
-        }
-        AppCommandId::new(metadata.id).map_err(|_| Error::InvalidId(raw.clone()))?;
-        if self.get(metadata.id).is_some() {
-            return Err(Error::Duplicate(raw));
-        }
         if !metadata.operands.is_empty() {
             return Err(Error::TakesOperands(raw));
         }
@@ -132,9 +171,29 @@ impl CatalogCommands {
         self.commands.iter()
     }
 
-    /// Were no commands added?
+    /// The query added under `id`.
+    pub fn query(&self, id: &str) -> Option<&ExtensionQuery> {
+        self.queries.iter().find(|query| query.row().id == id)
+    }
+
+    /// The queries added, in the order they were added.
+    pub fn queries(&self) -> impl Iterator<Item = &ExtensionQuery> {
+        self.queries.iter()
+    }
+
+    /// Were no commands and no queries added?
     pub fn is_empty(&self) -> bool {
-        self.commands.is_empty()
+        self.commands.is_empty() && self.queries.is_empty()
+    }
+
+    /// `registry` with these commands and queries, each under its own row.
+    pub(crate) fn registered_in(&self, registry: AppCommandsBuilder) -> AppCommandsBuilder {
+        let registry = (self.commands.iter()).fold(registry, |registry, command| {
+            registry.outside_command(command.metadata, command.clone())
+        });
+        (self.queries.iter()).fold(registry, |registry, query| {
+            registry.outside_query(query.row(), query.clone())
+        })
     }
 }
 
@@ -143,6 +202,7 @@ impl fmt::Debug for CatalogCommands {
         f.debug_struct("CatalogCommands")
             .field("owner", &self.owner)
             .field("commands", &self.commands)
+            .field("queries", &self.queries)
             .field("errors", &self.errors)
             .finish()
     }

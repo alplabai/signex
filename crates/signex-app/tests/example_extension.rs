@@ -25,8 +25,8 @@ mod extension;
 use std::sync::Arc;
 
 use extension::{
-    GREETING, GreetingChosen, HelloAsked, NAME, NOTES, NotesPressed, SAY_HELLO, Shared, WELCOME,
-    WelcomePressed, example_host,
+    GREET, GREETING, GreetingChosen, HelloAsked, NAME, NOTES, NotesPressed, SAY_HELLO, Shared,
+    WELCOME, WelcomePressed, example_host,
 };
 use signex_app::app::{PcbBarMsg, PcbMsg, Signex};
 use signex_app::config_root::set_config_root_override;
@@ -346,7 +346,7 @@ fn preferences() {
 }
 
 /// Boot headless as `signex-cli` does, install the example, and run its
-/// command by id: directly, then as a headless request.
+/// command by id: directly, then as a headless request. Then ask its query.
 fn headless() {
     let isolated = tempfile::tempdir().expect("override root");
     set_config_root_override(isolated.path().to_path_buf()).expect("override");
@@ -368,4 +368,13 @@ fn headless() {
     assert_eq!(outcome, RequestOutcome::ran());
     driver.settle(&mut app, task).expect("the request settled");
     assert_eq!(seen.lock().expect("seen").hellos, 2);
+
+    let greet = AppCommandId::new(GREET).expect("an extension query id");
+    let args = (app.parse_operands(&greet, &["name=Ada"])).expect("the declared operand");
+    let request = CommandRequest::new(greet, args);
+    let subject = app.agent_subject();
+    let (outcome, task) = app.run_command_request(RequestSurface::Headless, subject, request);
+    let answer = serde_json::json!({ "hello": "Ada" });
+    assert_eq!(outcome, RequestOutcome::answered(answer));
+    driver.settle(&mut app, task).expect("the query settled");
 }

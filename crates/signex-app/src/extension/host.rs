@@ -5,7 +5,8 @@ use std::fmt;
 use std::path::Path;
 
 use iced::Task;
-use signex_commands::catalog::CommandMetadata;
+use signex_commands::catalog::{CommandMetadata, InstalledCatalog};
+use signex_i18n::{ids, t};
 
 use super::points::DocumentKey;
 use super::task_guard::guard_for;
@@ -14,6 +15,7 @@ use super::{
     PreferenceValues, RegisterError,
 };
 use crate::app::Message;
+use crate::app::command::{AppCommands, with_built_in_routes};
 
 /// One installed extension and what it registered.
 pub(super) struct Installed {
@@ -32,6 +34,13 @@ pub(super) struct Installed {
 #[derive(Default)]
 pub struct ExtensionHost {
     pub(super) installed: Vec<Installed>,
+    /// The built-in commands with what these extensions added, made by
+    /// [`Self::install`] and moved into the app that takes the extensions;
+    /// `None` when there are none, and the app keeps the built-in ones.
+    commands: Option<AppCommands>,
+    /// Whether an app took these extensions: its commands, panels and rows
+    /// are fixed from then on.
+    fixed: bool,
     /// The title bar item whose popover is open, by key (#3072).
     pub(super) open_item: Option<&'static str>,
     /// The lease refusals already shown in Messages (#3076).
@@ -81,6 +90,8 @@ pub enum InstallError {
         /// What was refused, and why.
         error: RegisterError,
     },
+    /// The application's registry of commands would hold this id twice.
+    DuplicateCommand(String),
 }
 
 impl fmt::Display for InstallError {
@@ -93,17 +104,32 @@ impl fmt::Display for InstallError {
             Self::Refused { extension, error } => {
                 write!(f, "extension {extension:?} was refused: {error}")
             }
+            Self::DuplicateCommand(id) => write!(f, "the command {id:?} is registered twice"),
         }
     }
 }
 
 impl std::error::Error for InstallError {}
 
+/// The registry of an app with `installed`: the built-in commands, then each
+/// extension's in install order.
+fn commands_with(installed: &[Installed]) -> Result<AppCommands, InstallError> {
+    let twice = |id: &str| InstallError::DuplicateCommand(id.to_owned());
+    let built_in = InstalledCatalog::built_in().map_err(|row| twice(row.0))?;
+    installed
+        .iter()
+        .fold(with_built_in_routes(built_in), |registry, entry| {
+            entry.points.commands.registered_in(registry)
+        })
+        .build()
+        .map_err(|command| twice(command.0))
+}
+
 impl ExtensionHost {
     /// Install `extensions` in order: check each name, then let each one
     /// register its additions. Refuses the whole set if a name is invalid or
-    /// taken, or a point refused an addition, so a binary never runs with
-    /// half its extensions.
+    /// taken, a point refused an addition, or an id would be registered
+    /// twice, so a binary never runs with half its extensions.
     pub fn install(extensions: Vec<Box<dyn Extension>>) -> Result<Self, InstallError> {
         let mut installed: Vec<Installed> = Vec::with_capacity(extensions.len());
         for mut extension in extensions {
@@ -126,8 +152,12 @@ impl ExtensionHost {
                 preference_values: None,
             });
         }
+        let commands = (!installed.is_empty())
+            .then(|| commands_with(&installed))
+            .transpose()?;
         Ok(Self {
             installed,
+            commands,
             ..Self::default()
         })
     }
@@ -300,7 +330,10 @@ impl crate::app::Signex {
     /// the first update. A panel the saved dock layout names under a key
     /// an installed extension registered is docked where it was saved. The
     /// extensions' `.ftl` files join the message catalog, and their commands
-    /// the keymap's names.
+    /// and queries the registry the app runs by, and the keymap's names.
+    ///
+    /// The set is fixed then: a later call changes nothing and says so in
+    /// Messages.
     pub fn with_extensions(mut self, extensions: ExtensionHost) -> Self {
         self.install_extensions(extensions);
         self
@@ -309,7 +342,17 @@ impl crate::app::Signex {
     /// [`Self::with_extensions`] on the app in place, for the window's boxed
     /// boot (#3797).
     pub fn install_extensions(&mut self, extensions: ExtensionHost) {
-        self.extensions = extensions;
+        if self.extensions.fixed {
+            say_extensions_came_late(self, &extensions);
+            return;
+        }
+        self.extensions = ExtensionHost {
+            fixed: true,
+            ..extensions
+        };
+        if let Some(commands) = self.extensions.commands.take() {
+            self.commands = commands;
+        }
         let host = &self.extensions;
         self.document_view
             .dock
@@ -336,17 +379,27 @@ impl crate::app::Signex {
         &self.extensions
     }
 
-    /// The catalog row of `command`: one of the registry, else an installed
-    /// extension's. The lookup every dispatch path that must also know an
-    /// extension's commands goes through.
+    /// The catalog row of `command` in the registry the app runs by, which
+    /// holds the built-in rows and the installed extensions'.
     pub fn command_metadata(
         &self,
         command: &signex_commands::AppCommandId,
     ) -> Option<&'static CommandMetadata> {
-        self.commands.row(command.as_str()).or_else(|| {
-            self.extensions
-                .command(command.as_str())
-                .map(ExtensionCommand::metadata)
-        })
+        self.commands.row(command.as_str())
     }
+}
+
+/// The Messages warning for `late`, a set of extensions that came once `app`
+/// had its own and is not installed.
+fn say_extensions_came_late(app: &crate::app::Signex, late: &ExtensionHost) {
+    let names: Vec<&str> = late.ids().map(ExtensionId::name).collect();
+    crate::diagnostics::log_worded_warning(
+        t!(
+            app.ui_state.i18n,
+            ids::NOTICE_EXTENSIONS_CAME_LATE,
+            "count" => names.len(),
+            "extensions" => names.join(", "),
+        )
+        .into_string(),
+    );
 }

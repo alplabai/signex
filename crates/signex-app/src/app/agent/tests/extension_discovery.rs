@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::admission_journal::{Fixture, fixture};
 use super::installed_row_admission::install;
 use crate::app::command::CommandOutcome;
+use crate::extension::registry_tests;
 use crate::keymap::AppCommandId;
 
 /// The id of the extension query [`install`] adds.
@@ -62,6 +63,31 @@ fn an_installed_extension_changes_no_answer_to_a_client() {
     install(&mut f.app);
     assert!(f.app.commands.row(INSTALLED).is_some());
     assert_eq!(NAMED.map(|id| answers(&mut f, id)), before);
+}
+
+/// The same with what an extension really installs: a command, a view command
+/// and two queries, their routes with them.
+#[test]
+fn an_extension_a_binary_installs_changes_no_answer_to_a_client() {
+    let mut f = fixture();
+    let installed = registry_tests::ROWS.map(|row| row.id);
+    let before = installed.map(|id| answers(&mut f, id));
+    let close_before = NAMED.map(|id| answers(&mut f, id));
+    f.app.install_extensions(registry_tests::host());
+    assert!(
+        installed
+            .iter()
+            .all(|id| f.app.commands.route(id).is_some())
+    );
+    assert_eq!(installed.map(|id| answers(&mut f, id)), before);
+    assert_eq!(NAMED.map(|id| answers(&mut f, id)), close_before);
+    let absent = answers(&mut f, ABSENT);
+    for id in installed {
+        let said: Vec<String> = (answers(&mut f, id).iter())
+            .map(|said| said.replace(id, ABSENT))
+            .collect();
+        assert_eq!(said, absent, "{id}");
+    }
 }
 
 #[test]

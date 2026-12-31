@@ -38,7 +38,8 @@
 //! or `app::state::reads` for one that may need files, which `reading` runs)
 //! or, for one that has not moved, to its row in `shell_queries`. One whose
 //! row says that it reads its whole project waits, and reads again, until it
-//! can answer from one state of it (`whole_read`).
+//! can answer from one state of it (`whole_read`). A query an extension
+//! installed is answered by its own handler, from its operands alone.
 //!
 //! Which ids the commands print, and where each kind stores one, is in
 //! `docs/DOCUMENT_IDS.md`; the answer shapes are in `docs/COMMANDS.md`.
@@ -148,7 +149,7 @@ fn run_query(
     args: &CommandArgs,
 ) -> Option<(CommandOutcome, Task<Message>)> {
     let id = command.as_str();
-    let route = *app.commands.query(id)?;
+    let route = app.commands.query(id)?.clone();
     if let Some(missing) = missing_required(app.commands.catalog(), command, args) {
         return Some(refused(format!("`{id}` needs the operand `{missing}`")));
     }
@@ -163,6 +164,7 @@ fn run_query(
         }
         QueryRoute::Reads(query) => reading::start_reading(app, command, args, query),
         QueryRoute::Shell(query) => whole_read::ask(app, command, args, query),
+        QueryRoute::Outside(query) => (query.answer(args), Task::none()),
     })
 }
 

@@ -32,6 +32,18 @@ pub enum RegisterError {
     /// A command row mutates a document; an extension command cannot in this
     /// version.
     MutatesDocument(String),
+    /// A query is said to take the operands of its row, and the row lists
+    /// none: its input was never declared.
+    QueryInputUndeclared(String),
+    /// A query is said to take no operand, and its row lists some.
+    QueryInputNotEmpty(String),
+    /// A query's row does not run headless, where queries are asked.
+    QueryNotHeadless(String),
+    /// A query's row reaches the network; an extension query cannot in this
+    /// version.
+    QueryNeedsNetwork(String),
+    /// A query's row writes or exports: a query only reads.
+    QueryNotARead(String),
     /// A message file does not parse; the reason.
     InvalidMessages(String),
     /// A preference's label or help is not one of the owner's own messages
@@ -67,6 +79,26 @@ impl fmt::Display for RegisterError {
             Self::MutatesDocument(id) => {
                 write!(f, "{id:?} mutates a document; an extension command cannot")
             }
+            Self::QueryInputUndeclared(id) => write!(
+                f,
+                "the query {id:?} does not declare its input: list operands in its row, \
+                 or declare that it takes none with `QueryInput::Empty`"
+            ),
+            Self::QueryInputNotEmpty(id) => write!(
+                f,
+                "the query {id:?} is declared to take no input, but its row lists operands"
+            ),
+            Self::QueryNotHeadless(id) => {
+                write!(f, "the query {id:?} must run headless (`runs_headless`)")
+            }
+            Self::QueryNeedsNetwork(id) => write!(
+                f,
+                "the query {id:?} reaches the network; an extension query cannot"
+            ),
+            Self::QueryNotARead(id) => write!(
+                f,
+                "the query {id:?} writes or exports; an extension query only reads"
+            ),
             Self::InvalidMessages(why) => f.write_str(why),
             Self::ForeignMessage(id) => {
                 write!(f, "{id:?} is not one of the extension's own messages")

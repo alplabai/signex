@@ -294,10 +294,9 @@ pub(crate) use edit_reads::{PartKey, args_on_target};
 pub(crate) use enablement::is_enabled;
 pub(crate) use enablement::{CommandContext, CommandGate, disabled_reason, needs_met};
 pub(crate) use opened::answers_with_the_new_document;
-#[cfg(test)]
-pub(crate) use operand_handlers::with_built_in_routes;
 pub(crate) use operand_handlers::{
-    AppCommands, built_in_commands, refused, runs_headless_without_operands,
+    AppCommands, AppCommandsBuilder, built_in_commands, refused, runs_headless_without_operands,
+    with_built_in_routes,
 };
 pub use operands::{OperandError, OperandValue};
 pub(crate) use operands::{missing_headless_operand, operand_str};

@@ -18,6 +18,7 @@ use crate::app::core::operand_value::OperandValues;
 use crate::app::state::DocumentState;
 use crate::app::state::queries::{CoreQuery, QueryAnswer};
 use crate::command::catalog::{CommandFlags, CommandMetadata, InstalledCatalog, all_metadata};
+use crate::extension::registry_tests;
 use crate::keymap::AppCommandId;
 
 static EDIT: CommandMetadata = CommandMetadata {
@@ -153,6 +154,57 @@ fn a_request_for_an_installed_row_meets_admission() {
     let reason = refused["reason"].as_str().unwrap_or_default();
     assert!(reason.contains("outside-ceiling"), "{refused}");
     assert!(refused["data"].is_null(), "{refused}");
+}
+
+/// What an extension really installs, commands and queries, is admitted by the
+/// row it came with: each is a read, so it runs for who may read, and nobody
+/// else.
+#[test]
+fn what_an_extension_installs_meets_admission_by_its_own_row() {
+    let mut f = fixture();
+    let ids = registry_tests::ROWS.map(|row| row.id);
+    member_may(&mut f.app, &Capability::ALL, true);
+    for name in ids {
+        let unknown = Decision::deny(RuleId::NoCatalogRow);
+        assert_eq!(
+            decided(&f.app, name),
+            unknown,
+            "{name} is not installed yet"
+        );
+    }
+    f.app.install_extensions(registry_tests::host());
+
+    member_may(&mut f.app, &[Capability::Read], true);
+    for name in ids {
+        let allowed = Decision::allow(RuleId::CeilingHolds);
+        assert_eq!(decided(&f.app, name), allowed, "{name}");
+    }
+    let window = RequestSurface::Gui { window: None };
+    let person = f.app.window_subject();
+    let request = CommandRequest::new(id("ext.sample.say_hello"), CommandArgs::none());
+    let (outcome, _task) = f.app.run_command_request(window, person, request);
+    assert_eq!(outcome, RequestOutcome::ran());
+
+    let others: Vec<_> = (Capability::ALL.into_iter())
+        .filter(|capability| *capability != Capability::Read)
+        .collect();
+    member_may(&mut f.app, &others, true);
+    let agent = f.app.agent_subject();
+    let person = f.app.window_subject();
+    let headless = RequestSurface::Headless;
+    for (surface, subject, name) in [
+        (window, person, "ext.sample.say_hello"),
+        (headless, agent.clone(), "ext.sample.say_hello"),
+        (headless, agent, "ext.sample.count"),
+    ] {
+        let request = CommandRequest::new(id(name), CommandArgs::none());
+        let (outcome, _task) = f.app.run_command_request(surface, subject, request);
+        let RequestOutcome::Refused { cause, .. } = &outcome else {
+            panic!("{name} is not refused: {outcome:?}");
+        };
+        let outside = RefusalCause::Denied(RuleId::OutsideCeiling);
+        assert_eq!(*cause, outside, "{name}");
+    }
 }
 
 /// An installed `ext.` query stays closed to the socket, whatever the member
