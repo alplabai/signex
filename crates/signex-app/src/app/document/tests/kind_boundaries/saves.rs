@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use super::{ALL, Doc, World};
+use super::{ALL, Doc, World, kinds_where};
 use crate::app::handlers::document_files::begin_again;
 use crate::app::path_ops::settle_task;
 use crate::app::state::document_kinds::{
@@ -137,9 +137,26 @@ fn a_sheet_and_a_board_follow_the_copy_a_save_as_writes() {
     }
 }
 
+/// One write may stand for two spellings of one file only where the two are
+/// known to hold the same content: for a sheet alone.
+#[test]
+fn only_a_sheet_open_under_two_spellings_is_written_once() {
+    let written_once = kinds_where(|world, doc| {
+        let path = world.path(doc);
+        let held = [path.clone(), path];
+        world
+            .app
+            .document_state
+            .ensure_variants_agree(&held)
+            .is_ok()
+    });
+    assert_eq!(written_once, [Doc::Sheet]);
+}
+
 #[test]
 fn every_save_goes_the_same_way_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 6] = [
+    let checks: [fn(); 7] = [
+        only_a_sheet_open_under_two_spellings_is_written_once,
         save_as_of_a_name_is_its_kinds,
         a_save_as_whose_tab_left_the_view_is_refused_in_the_kinds_words,
         a_sheet_and_a_board_follow_the_copy_a_save_as_writes,
