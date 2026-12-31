@@ -18,6 +18,7 @@ fn label(label_type: LabelType, family: Option<&str>) -> Label {
         shape: String::new(),
         font_size: signex_types::schematic::SCHEMATIC_TEXT_MM,
         font_family: family.map(str::to_string),
+        style: Default::default(),
         justify: HAlign::Left,
         justify_v: VAlign::Bottom,
         unknown_columns: Default::default(),

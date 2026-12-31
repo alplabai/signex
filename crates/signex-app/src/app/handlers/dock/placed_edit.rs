@@ -237,6 +237,23 @@ fn handle_dock_placed_edit_message(app: &mut Signex, panel_msg: &crate::panels::
                 say_refusal(&refusal);
             }
         }
+        PlacedEditMsg::TextStylePicked { target, style } => {
+            if let Err(refusal) = crate::app::command::set_text_style(app, *target, *style) {
+                say_refusal(&refusal);
+            }
+        }
+        PlacedEditMsg::SheetTextSizePicked { target, size_pt } => {
+            let size =
+                size_pt.map(|pt| f64::from(pt) * signex_types::schematic::SCHEMATIC_PT_TO_MM);
+            if let Err(refusal) = crate::app::command::set_sheet_text_size(app, *target, size) {
+                say_refusal(&refusal);
+            }
+        }
+        PlacedEditMsg::ParameterStylePicked { text_id, style } => {
+            if let Err(refusal) = crate::app::command::set_parameter_style(app, *text_id, *style) {
+                say_refusal(&refusal);
+            }
+        }
     }
     true
 }

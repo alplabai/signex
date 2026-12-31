@@ -34,6 +34,7 @@ fn field(dy: f64) -> TextProp {
         justify_v: VAlign::default(),
         hidden: false,
         font_family: None,
+        style: Default::default(),
     }
 }
 

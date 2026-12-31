@@ -8,7 +8,8 @@ use signex_engine::Command;
 use signex_types::object_id::IdSource;
 use signex_types::schematic::{
     FillType, HAlign, Junction, Label, LabelType, NoConnect, NoErcDirective, Point, SchDrawing,
-    SchematicSheet, Symbol, TextNote, VAlign, power_port_lib_symbol, power_port_value_field_for,
+    SchematicSheet, Symbol, TextNote, TextStyle, VAlign, power_port_lib_symbol,
+    power_port_value_field_for,
 };
 use uuid::Uuid;
 
@@ -29,6 +30,9 @@ pub(crate) struct LabelSpec {
     pub justify_h: HAlign,
     pub justify_v: VAlign,
     pub font_family: Option<String>,
+    /// Bold and italic (#4394): the copied label's on a Copy Attributes
+    /// ghost, else plain.
+    pub style: TextStyle,
 }
 
 impl DocumentState {
@@ -51,6 +55,7 @@ impl DocumentState {
             justify_h: HAlign::Left,
             justify_v: VAlign::Bottom,
             font_family: self.placed_font_family(),
+            style: TextStyle::default(),
         }
     }
 
@@ -67,6 +72,7 @@ impl DocumentState {
             justify_h: HAlign::Left,
             justify_v: VAlign::default(),
             font_family: self.placed_font_family(),
+            style: TextStyle::default(),
             locked: false,
             format: Default::default(),
             rich: Default::default(),
@@ -96,6 +102,7 @@ pub(crate) fn label_command(uuid: Uuid, at: Point, spec: LabelSpec) -> Command {
         justify: spec.justify_h,
         justify_v: spec.justify_v,
         font_family: spec.font_family,
+        style: spec.style,
         ..Label::with_id(uuid, spec.text, at, spec.label_type)
     };
     Command::PlaceLabel { label }

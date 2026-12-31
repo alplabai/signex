@@ -448,6 +448,8 @@ fn a_child_reference_that_escapes_the_project_folder_is_said_on_standard_error()
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     };
     let root = SchematicSheet {
         child_sheets: vec![escaping],
@@ -693,6 +695,8 @@ fn channel_project(naming: Option<Value>) -> MemoryFiles {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     };
     let root = SchematicSheet {
         child_sheets: vec![repeated],

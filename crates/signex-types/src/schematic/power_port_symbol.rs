@@ -314,6 +314,7 @@ pub fn power_port_value_field_for(lib: &LibSymbol, at: Point) -> TextProp {
         justify_v,
         hidden: false,
         font_family: None,
+        style: Default::default(),
     }
 }
 

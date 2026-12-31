@@ -50,6 +50,7 @@ pub(crate) fn contents_sheet(
         rotation: 0.0,
         font_size: HEADING_MM,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         locked: false,

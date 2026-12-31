@@ -70,6 +70,7 @@ pub fn new_sheet_entry(
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     };
     lock_sheet_pin_to_child_edge(
         &mut pin,

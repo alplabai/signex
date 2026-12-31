@@ -12,10 +12,11 @@ use super::drawings::push_placed_drawings;
 use super::family::{alias_for_family, export_face};
 use super::geometry::{circle_path, path_to_tiny_skia, rect_path};
 use super::labels::{
-    family_flag_width, halign_to_svg, label_colour, label_size_pt, label_text_place,
+    alias_flag_width, halign_to_svg, label_colour, label_size_pt, label_text_place,
     port_flag_element, valign_to_svg,
 };
 use super::markers::{push_no_connect_x, push_no_erc_diamond};
+use super::sheet_text::{sheet_text_alias, sheet_text_size};
 use super::symbol_pictures::marks_follow_pictures;
 use super::symbols::{
     push_symbol_body_fills, push_symbol_lib_graphics, push_symbol_pins, symbol_layer,
@@ -256,13 +257,17 @@ impl SvgRenderContext {
         // and stays whole, as it does on the canvas (#4060).
         let document_family = sheet.schematic.font_family.as_deref();
         for label in &sheet.schematic.labels {
-            let (_, measure_family) =
-                export_face(label.font_family.as_deref(), document_family, "F3");
+            let (alias, measure_family) = export_face(
+                label.font_family.as_deref(),
+                document_family,
+                "F3",
+                label.style.face(),
+            );
             let flag_start = elements.len();
             elements.extend(port_flag_element(
                 label,
                 measure_family,
-                &family_flag_width(measure_family),
+                &alias_flag_width(measure_family, alias),
                 &xform,
                 palette,
             ));
@@ -317,10 +322,14 @@ impl SvgRenderContext {
         }
 
         for label in &sheet.schematic.labels {
-            let (font_alias, measure_family) =
-                export_face(label.font_family.as_deref(), document_family, "F3");
+            let (font_alias, measure_family) = export_face(
+                label.font_family.as_deref(),
+                document_family,
+                "F3",
+                label.style.face(),
+            );
             let size_pt = label_size_pt(label.font_size, xform.mm_to_unit, &opts.scale, font_alias);
-            let flag_width = family_flag_width(measure_family);
+            let flag_width = alias_flag_width(measure_family, font_alias);
             let ((anchor_x, anchor_y), align, v_align, rot) =
                 label_text_place(label, measure_family, &flag_width);
             let label_layer = if label.label_type == LabelType::Power {
@@ -398,12 +407,14 @@ impl SvgRenderContext {
                     stroke_width: outline,
                 },
             ));
+            let name_alias = sheet_text_alias(&child.name_font, document_family, "F1");
+            let name_size = sheet_text_size(&child.name_font, 8.5, name_alias, &xform, opts);
             if !child.name.is_empty() {
                 elements.push(SvgElement::Text {
                     x: x + 4.0,
                     y: y + 12.0,
-                    font_alias: "F1",
-                    size_pt: 8.5,
+                    font_alias: name_alias,
+                    size_pt: name_size,
                     align: SvgTextAlign::Left,
                     v_align: SvgTextVAlign::Top,
                     rotation_deg: 0.0,
@@ -412,11 +423,15 @@ impl SvgRenderContext {
                 });
             }
             if !child.filename.is_empty() {
+                let file_alias = sheet_text_alias(&child.filename_font, document_family, "F1");
+                let file_size =
+                    sheet_text_size(&child.filename_font, 7.5, file_alias, &xform, opts);
                 elements.push(SvgElement::Text {
                     x: x + 4.0,
-                    y: y + 22.0,
-                    font_alias: "F1",
-                    size_pt: 7.5,
+                    // A larger name pushes the file name down below it.
+                    y: y + 22.0 + (name_size - 8.5).max(0.0),
+                    font_alias: file_alias,
+                    size_pt: file_size,
                     align: SvgTextAlign::Left,
                     v_align: SvgTextVAlign::Top,
                     rotation_deg: 0.0,
@@ -540,16 +555,18 @@ impl SvgRenderContext {
                 && !ref_text.hidden
             {
                 let ref_style = field_effective_style(ref_text, sym);
+                let ref_alias = alias_for_family(
+                    ref_text.font_family.as_deref(),
+                    document_family,
+                    "F3",
+                    ref_text.style.face(),
+                );
                 elements.push(SvgElement::Text {
                     x: xform.x(ref_text.position.x),
                     y: xform.px_y(ref_text.position.y),
-                    font_alias: alias_for_family(
-                        ref_text.font_family.as_deref(),
-                        document_family,
-                        "F3",
-                    ),
+                    font_alias: ref_alias,
                     size_pt: glyph_em_pt(
-                        alias_for_family(ref_text.font_family.as_deref(), document_family, "F3"),
+                        ref_alias,
                         signex_types::schematic::SCHEMATIC_TEXT_MM,
                         xform.mm_to_unit,
                     ),
@@ -569,16 +586,18 @@ impl SvgRenderContext {
                 && !val_text.hidden
             {
                 let val_style = field_effective_style(&val_text, sym);
+                let val_alias = alias_for_family(
+                    val_text.font_family.as_deref(),
+                    document_family,
+                    "F1",
+                    val_text.style.face(),
+                );
                 elements.push(SvgElement::Text {
                     x: xform.x(val_text.position.x),
                     y: xform.px_y(val_text.position.y),
-                    font_alias: alias_for_family(
-                        val_text.font_family.as_deref(),
-                        document_family,
-                        "F1",
-                    ),
+                    font_alias: val_alias,
                     size_pt: glyph_em_pt(
-                        alias_for_family(val_text.font_family.as_deref(), document_family, "F1"),
+                        val_alias,
                         signex_types::schematic::SCHEMATIC_TEXT_MM,
                         xform.mm_to_unit,
                     ),
@@ -852,3 +871,7 @@ fn rgb_css((r, g, b): (f32, f32, f32)) -> String {
     let to_u8 = |v: f32| -> u8 { (v.clamp(0.0, 1.0) * 255.0).round() as u8 };
     format!("rgb({},{},{})", to_u8(r), to_u8(g), to_u8(b))
 }
+
+#[cfg(test)]
+#[path = "text_style_tests.rs"]
+mod text_style_tests;
