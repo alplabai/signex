@@ -156,7 +156,7 @@ pub(crate) fn project_export_checklist_csv(app: &mut Signex, args: &CommandArgs)
         return refused(Translatable::new(ids::CHECKLIST_REFUSAL_PROJECT_CLOSED));
     };
     let (folder, document) = (project.dir().to_path_buf(), project.path.clone());
-    let target = match export_target(&folder, &path, "csv", true) {
+    let target = match export_target(&folder, &path, "csv", None) {
         Ok(target) => target,
         Err(reason) => return refused(reason),
     };

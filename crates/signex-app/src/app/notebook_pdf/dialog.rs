@@ -208,7 +208,7 @@ impl Signex {
         // The person picked the file, so replacing it is theirs to choose;
         // it is still a PDF and never a Signex document.
         let path =
-            crate::app::notebook_project::export_target(&dialog.project_dir, &path, "pdf", true)
+            crate::app::notebook_project::export_target(&dialog.project_dir, &path, "pdf", None)
                 .map_err(Some)?;
         let mut options = dialog.options.clone();
         options.pages = pages;

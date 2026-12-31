@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use iced::Task;
-use signex_i18n::{Translatable, ids, t};
+use signex_i18n::{RenderTranslatable as _, Translatable, ids, t};
 use signex_notebook::generate::{
     GenerateOptions, generated_path, revision_of, variant_of, variants_of,
 };
@@ -22,6 +22,7 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::document_files::{
     PageExpect, PageFile, PageLanded, PageRefused, begin_command_writes,
 };
+use crate::app::notebook_project::target_exists;
 use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -177,11 +178,22 @@ pub(crate) fn generated_report_written(
             }
         }
         Err(refused) if !finished.request.update && is_kept(&refused) => {
-            finished.outcome = Err(job::already_there());
+            finished.outcome = Err(already_there(&finished));
         }
         Err(refused) => finished.outcome = Err(refused.why),
     }
     answer_notebook_generate(app, finished)
+}
+
+/// Why the report there stays: `update` was not asked for, or before a branch
+/// switch.
+fn already_there(finished: &GenerateFinished) -> String {
+    let args = finished.waiting.as_ref().map(|waiting| &waiting.args);
+    if args.is_some_and(CommandArgs::agreed_before_switch) {
+        let report = finished.request.project.with_file_name(generated_path());
+        return target_exists(true, &report).render_en_us();
+    }
+    job::already_there()
 }
 
 /// Answer the command call of a run, or show its result in the dialog.

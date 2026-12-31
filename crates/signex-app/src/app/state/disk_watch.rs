@@ -89,6 +89,12 @@ impl DiskPoll {
         self.branch_switches
     }
 
+    /// `DocumentState::sheet_content_epoch` when a branch switch last changed
+    /// files.
+    pub(super) fn sheet_files_changed_at(&self) -> u64 {
+        self.sheet_files_changed_at
+    }
+
     pub(super) fn reloads(&self) -> u64 {
         self.reloads
     }

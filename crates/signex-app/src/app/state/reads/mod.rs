@@ -94,6 +94,8 @@ pub(crate) struct ReadRevision {
     documents: u64,
     branch_switches: u64,
     reloads: u64,
+    /// The sheet content count when a branch switch last changed files.
+    files_changed_at: u64,
 }
 
 /// Whether a query may read a project now.
@@ -132,12 +134,19 @@ impl DocumentState {
             documents: self.documents_epoch,
             branch_switches: self.disk_poll.branch_switches(),
             reloads: self.disk_poll.reloads(),
+            files_changed_at: self.disk_poll.sheet_files_changed_at(),
         }
     }
 
     /// Whether a branch switch, of any repository, started after `revision`.
     pub(crate) fn switched_since(&self, revision: ReadRevision) -> bool {
         self.disk_poll.branch_switches() != revision.branch_switches
+    }
+
+    /// Whether a branch switch, of any repository, changed files after
+    /// `revision`. One that failed and put them back did not.
+    pub(crate) fn branch_changed_since(&self, revision: ReadRevision) -> bool {
+        self.disk_poll.sheet_files_changed_at() != revision.files_changed_at
     }
 
     /// The project a query is about: `id`, or the one opened since from the

@@ -134,7 +134,7 @@ fn notebook_pdf_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let path = match args.operand("path") {
         Some(OperandValue::Path(path)) => {
             let path = std::path::Path::new(path);
-            match export_target(project.dir(), path, "pdf", overwrite(args)) {
+            match export_target(project.dir(), path, "pdf", Some(args)) {
                 Ok(target) => Some(target),
                 Err(reason) => return refusal(reason),
             }

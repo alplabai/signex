@@ -107,3 +107,4 @@ command-needs-export-still-changing = Nothing was written, because `{ $file }` i
 command-needs-export-behind-files = Nothing was written, because `{ $file }` changed on disk while the project stayed open as it was; close the project and open it again.
 command-needs-export-sheet-behind-switch = Nothing was written, because `{ $file }` is open as it was before the branch switch and was not read again; close the document, or reload it from disk.
 command-needs-export-project-closed = Nothing was written, because the project `{ $file }` is no longer open.
+command-needs-export-agreed-before = Nothing was written, because the branch changed after this command was sent, and the file at `{ $file }` may not be the one you agreed to replace; look at it and send the command again.

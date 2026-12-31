@@ -279,7 +279,7 @@ impl Signex {
         let mut ask = ask;
         let route = match &mut ask {
             Ask::ExportTimeline { path, .. } => {
-                *path = export_target(project.dir(), path, "csv", overwrite(args))?;
+                *path = export_target(project.dir(), path, "csv", Some(args))?;
                 Some(self.admit_command_file(waiting, path, None))
             }
             // #3522: a timing block's SVG replaces the file `path` names; it

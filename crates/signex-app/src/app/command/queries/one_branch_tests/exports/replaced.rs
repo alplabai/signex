@@ -38,12 +38,12 @@ fn target(scene: &Scene, export: &Export) -> PathBuf {
     }
 }
 
-fn put_a_file_at(path: &PathBuf) {
+fn put_a_file_at(path: &Path) {
     std::fs::create_dir_all(path.parent().expect("a folder")).expect("make the folder");
     std::fs::write(path, THEIRS).expect("write the file");
 }
 
-fn is_theirs(path: &PathBuf) -> bool {
+fn is_theirs(path: &Path) -> bool {
     std::fs::read(path).expect("read the file") == THEIRS
 }
 
@@ -68,7 +68,7 @@ impl Scene {
 }
 
 /// The refusal names the file and does not ask for what was given.
-fn assert_asks_to_look_again(export: &Export, outcome: CommandOutcome, target: &PathBuf) {
+fn assert_asks_to_look_again(export: &Export, outcome: CommandOutcome, target: &Path) {
     let id = export.id;
     let text = refused(id, outcome);
     let name = target.file_name().expect("a name").to_string_lossy();

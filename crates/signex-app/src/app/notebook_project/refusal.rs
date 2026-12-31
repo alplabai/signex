@@ -125,19 +125,32 @@ pub(crate) fn reserved_target(target: &std::path::Path) -> Result<(), Translatab
 
 /// The file an export writes, `path` resolved against the project folder
 /// `project_dir`: refused as [`export_path`] refuses it, and when it exists
-/// without `overwrite`.
+/// and `args`, the operands of its command, do not replace it. Without `args`
+/// a file there is left to the write.
 pub(crate) fn export_target(
     project_dir: &std::path::Path,
     path: &std::path::Path,
     extension: &str,
-    overwrite: bool,
+    args: Option<&CommandArgs>,
 ) -> Result<std::path::PathBuf, Translatable> {
     let target = export_path(project_dir, path, extension)?;
-    let shown = target.display().to_string();
+    let overwrite = args.is_none_or(overwrite);
     if !overwrite && target.exists() {
-        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS).arg("value", shown));
+        let agreed_before = args.is_some_and(CommandArgs::agreed_before_switch);
+        return Err(target_exists(agreed_before, &target));
     }
     Ok(target)
+}
+
+/// Why a command leaves the file at `target`: its caller did not say to
+/// replace it, or said so before a branch switch
+/// ([`CommandArgs::agreed_before_switch`]).
+pub(crate) fn target_exists(agreed_before_switch: bool, target: &std::path::Path) -> Translatable {
+    let shown = target.display().to_string();
+    if agreed_before_switch {
+        return Translatable::new(ids::COMMAND_NEEDS_EXPORT_AGREED_BEFORE).arg("file", shown);
+    }
+    Translatable::new(ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS).arg("value", shown)
 }
 
 /// `path`'s extension in lower case, empty without one: a file extension,

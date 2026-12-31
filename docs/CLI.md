@@ -2079,6 +2079,11 @@ The commands that write files made from the project follow the same rule:
   command read the project and before its first file, it starts again within
   the same 30 seconds or is refused. `run_output_job` checks the whole package
   this way, so its files are never of two branches.
+- `overwrite=true`, or `update=true` of `generate_design_notebook`, does not
+  hold for the file of another branch. When a branch switch changed files after
+  the command was sent, it writes to a free name and leaves a file that is
+  there; look at that file and send the command again. After a reload with no
+  switch it replaces the file as asked.
 - A document that is only opened, edited, saved or closed meanwhile does not
   start them again.
 - `run_output_job` that waited or starts again reads its job file again. It is

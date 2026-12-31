@@ -65,6 +65,8 @@ pub(crate) struct WholeRun {
     /// Whether an agent's request was being served when it was asked.
     serving: bool,
     read: WholeRead,
+    /// The state its caller asked in, kept over every new start.
+    asked_at: ReadRevision,
     /// The state its work started in.
     revision: ReadRevision,
     /// Whether work it started has not landed.
@@ -137,7 +139,19 @@ fn run_over(
         Ok(command) => command,
         Err(reason) => return refusal(because(reason)),
     };
-    ask_over(app, (&command, args), read, asks, |app| run(app, args))
+    // The run is kept with the operands as given, for its next start.
+    let lapsed = (matches!(asks, Asks::Files(_)) && branch_changed_since_asked(app))
+        .then(|| args.without_replacing());
+    ask_over(app, (&command, args), read, asks, |app| {
+        run(app, lapsed.as_ref().unwrap_or(args))
+    })
+}
+
+/// Whether the command running now waited, and a switch changed files since its
+/// caller asked: what the caller agreed to replace may be another file.
+fn branch_changed_since_asked(app: &Signex) -> bool {
+    let asked_at = app.agent.rerun_asked_at;
+    asked_at.is_some_and(|asked_at| app.document_state.branch_changed_since(asked_at))
 }
 
 fn ask_over(
@@ -210,12 +224,14 @@ fn new_run(
     read: WholeRead,
     asks: Asks,
 ) -> Box<WholeRun> {
+    let revision = app.document_state.read_revision();
     Box::new(WholeRun {
         asks,
         waiting: app.wait_for_command(command, args),
         serving: app.call_context(()).project_documents_only,
         read,
-        revision: app.document_state.read_revision(),
+        asked_at: app.agent.rerun_asked_at.unwrap_or(revision),
+        revision,
         is_working: false,
         wait: ReadWait::default(),
     })
@@ -299,12 +315,15 @@ fn ask_again(app: &mut Signex, run: WholeRun) -> Task<Message> {
         waiting,
         serving,
         read,
+        asked_at,
         is_working,
         wait,
         ..
     } = run;
     let ticket = waiting.ticket;
+    let outer = app.agent.rerun_asked_at.replace(asked_at);
     let (task, next) = app.rerun_waiting(waiting, read.file(), serving);
+    app.agent.rerun_asked_at = outer;
     if is_working {
         app.agent.readings.insert(ticket, ParkedQuery::LateWork);
     }
