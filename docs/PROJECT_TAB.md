@@ -667,7 +667,7 @@ list):
 | `project_set_annotate_undo` | `value` `project` / `per_sheet`, optional; none follows Preferences |
 | `project_set_annotate_numbering` | `value` `continuous` / `page_hundreds` / `page_thousands` / `sheet_prefix`, optional; none is continuous (#1292, #3458). The per-sheet prefixes are set in the Annotate dialog only (no command yet) |
 | `project_set_version_control` | `on`; on is refused without a repository |
-| `project_set_board_coordinate_limit` | `limit` in mm, optional, at most 5000; none clears it, so the default 1000 mm is in use (#4227). No row of the tab sets it yet. Its answer lists the open boards with items past it (`docs/PCB_TOOLS.md`, "Board coordinate limit") |
+| `project_set_board_coordinate_limit` | `coordinate_limit` in mm, optional, at most 5000; none clears it, so the default 1000 mm is in use (#4227). No row of the tab sets it yet. Its answer lists the open boards with items past it (`docs/PCB_TOOLS.md`, "Board coordinate limit") |
 | `project_add_requirement` | `kind`, `id` optional (the kind's name, made unique) |
 | `project_set_requirement` | `requirement` (its id), `field` (as the file names it), `value` as typed, never blank, so the command does not clear a field: an optional field is cleared by emptying its box in the tab, and a waiver, which has no box yet, by editing the file. `field=waiver` sets the waiver's reason on any kind (#3066) |
 | `project_remove_requirement` | `requirement` |

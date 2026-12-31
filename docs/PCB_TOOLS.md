@@ -72,8 +72,8 @@ own range (`MAX_ABS_NM`) is far wider and does not change.
   stored points lie past the limit, Messages names the items once per open
   or reload.
 - **Setting it.** `project_set_board_coordinate_limit document=<project>
-  limit=<mm>` sets the limit, one step of the project's General history;
-  without `limit` it clears it, so the default is in use. A limit at or
+  coordinate_limit=<mm>` sets the limit, one step of the project's General
+  history; without `coordinate_limit` it clears it, so the default is in use. A limit at or
   below zero, or past 5000 mm, is refused. A limit below items already
   past it is not refused: Messages names them, as on open, and the answer
   lists them per board in `outside`, each item as `{ id, label }`: its full

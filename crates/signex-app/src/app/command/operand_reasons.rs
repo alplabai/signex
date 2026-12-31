@@ -476,7 +476,7 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         // #4227: no Project tab row sets it yet.
         "project_set_board_coordinate_limit" => Some(
             "`project_set_board_coordinate_limit` needs the operand `document`, the project, and \
-             `limit` to set one: run it from a script or the command line",
+             `coordinate_limit` to set one: run it from a script or the command line",
         ),
         "project_move_sheet"
         | "project_add_variant"

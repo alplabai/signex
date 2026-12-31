@@ -15,17 +15,21 @@ use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::state::{DocumentState, LoadedProject};
 
 impl DocumentState {
-    /// `project_set_board_coordinate_limit document= [limit=]`: none clears
-    /// the limit, so the default is in use.
+    /// `project_set_board_coordinate_limit document= [coordinate_limit=]`:
+    /// none clears the limit, so the default is in use.
     pub(super) fn plan_project_set_board_coordinate_limit(
         &self,
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        let limit_mm = match operands.get("limit") {
+        let limit_mm = match operands.get("coordinate_limit") {
             None => None,
             Some(OperandValue::Length(mm)) => Some(*mm),
-            Some(_) => return Err("`limit` is a length, such as 2000mm".to_string().into()),
+            Some(_) => {
+                return Err("`coordinate_limit` is a length, such as 2000mm"
+                    .to_string()
+                    .into());
+            }
         };
         if let Some(mm) = limit_mm.filter(|mm| !is_usable_board_coordinate_limit(*mm)) {
             return Err(unusable_limit(mm).into());
@@ -39,11 +43,11 @@ impl DocumentState {
 fn unusable_limit(mm: f64) -> String {
     if mm.is_finite() && mm > 0.0 {
         format!(
-            "`limit` {mm} mm is past the largest board coordinate limit, \
+            "`coordinate_limit` {mm} mm is past the largest board coordinate limit, \
              {BOARD_COORDINATE_LIMIT_MAX_MM} mm from the board file's zero point"
         )
     } else {
-        format!("`limit` {mm} mm must be above zero")
+        format!("`coordinate_limit` {mm} mm must be above zero")
     }
 }
 
@@ -89,8 +93,14 @@ mod tests {
     /// says so; one past the largest names the largest.
     #[test]
     fn an_unusable_limit_says_why() {
-        assert_eq!(unusable_limit(0.0), "`limit` 0 mm must be above zero");
-        assert_eq!(unusable_limit(-5.0), "`limit` -5 mm must be above zero");
+        assert_eq!(
+            unusable_limit(0.0),
+            "`coordinate_limit` 0 mm must be above zero"
+        );
+        assert_eq!(
+            unusable_limit(-5.0),
+            "`coordinate_limit` -5 mm must be above zero"
+        );
         assert!(
             unusable_limit(6000.0).contains("past the largest board coordinate limit, 5000 mm")
         );

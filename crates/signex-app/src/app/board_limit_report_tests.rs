@@ -142,7 +142,7 @@ fn the_project_limit_holds_its_boards_and_a_lower_limit_names_what_lies_past_it(
     let (mut app, path) = app_with_board(dir.path(), "limit4227b.snxpcb");
     let project = app.document_state.projects[0].id;
 
-    let raised = answer(&mut app, &["limit=2000"]);
+    let raised = answer(&mut app, &["coordinate_limit=2000"]);
     assert_eq!(raised["limit_mm"], 2000.0);
     assert_eq!(raised["set"], true);
     assert_eq!(raised["changed"], true);
@@ -154,7 +154,7 @@ fn the_project_limit_holds_its_boards_and_a_lower_limit_names_what_lies_past_it(
 
     let report = "limit4227b.snxpcb: 2 items lie outside the board coordinate limit of 1100 mm";
     let before = crate::diagnostics::logged_count(report);
-    let lowered = answer(&mut app, &["limit=1100"]);
+    let lowered = answer(&mut app, &["coordinate_limit=1100"]);
     assert_eq!(lowered["limit_mm"], 1100.0);
     let expected = vec![
         json!({"id": Uuid::from_u128(PART).to_string(), "label": "footprint U1"}),
@@ -167,7 +167,8 @@ fn the_project_limit_holds_its_boards_and_a_lower_limit_names_what_lies_past_it(
     );
     assert_eq!(crate::diagnostics::logged_count(report), before + 1);
 
-    let CommandOutcome::Disabled { reason } = set_limit(&mut app, &["limit=6000"]) else {
+    let CommandOutcome::Disabled { reason } = set_limit(&mut app, &["coordinate_limit=6000"])
+    else {
         panic!("a limit past 5000 mm is refused");
     };
     let reason = reason.render_en_us();
