@@ -4,7 +4,7 @@
 //! check reads the project; a failed read is said; staleness looks at the
 //! target's project only.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use signex_types::schematic::{ChildSheet, Label, LabelType, Point, SchematicSheet, Symbol, Wire};
@@ -295,12 +295,10 @@ fn an_edit_on_another_projects_sheet_during_the_read_does_not_refuse() {
     );
 }
 
-/// An edit that names no `document` belongs to the sheet it was made on, also
-/// when another sheet is in view by the time its read lands.
-#[test]
-fn an_edit_without_a_document_lands_on_its_sheet_after_the_view_changed_during_the_read() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut app = super::project_name_tests::project_app(&dir);
+/// `project_app` with its sheet in view and a loose one behind it that would
+/// take the same wire; the paths of both.
+fn project_with_a_loose_sheet_behind(dir: &tempfile::TempDir) -> (Signex, PathBuf, PathBuf) {
+    let mut app = super::project_name_tests::project_app(dir);
     let top = app.document_state.edit_path().unwrap().to_path_buf();
     let loose = dir.path().join("elsewhere").join("loose.snxsch");
     crate::app::handlers::editing_commands::net_color_driver::add_sheet_with(
@@ -313,15 +311,57 @@ fn an_edit_without_a_document_lands_on_its_sheet_after_the_view_changed_during_t
         },
     );
     app.open_or_focus_sheet_path(top.clone());
+    (app, top, loose)
+}
+
+/// A wire that names no `document` and waits for the project's closed sheet:
+/// its ticket, and the task that reads.
+fn wire_that_waits(app: &mut Signex) -> (u64, iced::Task<crate::app::Message>) {
     let id = AppCommandId::new("place_wire").unwrap();
     let call =
         CommandArgs::parse_operands(&id, &["start=5.08,0", "end=10.16,0", "allow_merge=true"])
             .unwrap();
-    let revisions = |app: &Signex| [&top, &loose].map(|s| app.document_state.engines[s].revision());
-    let before = revisions(&app);
     let (CommandOutcome::Deferred { ticket }, task) = app.run_operands(&id, &call) else {
         panic!("not deferred");
     };
+    (ticket, task)
+}
+
+/// The sheet the edit was made on is closed while its read runs: refused,
+/// and the sheet that came in view does not take the edit.
+#[test]
+fn an_edit_without_a_document_is_refused_when_its_sheet_closed_during_the_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, top, loose) = project_with_a_loose_sheet_behind(&dir);
+    let before = app.document_state.engines[&loose].revision();
+    let (ticket, task) = wire_that_waits(&mut app);
+
+    let tab = (app.document_state.tabs.iter()).position(|tab| tab.path == top);
+    let _closed = app.close_tab_now(tab.expect("the tab of top"));
+    assert!(!app.document_state.engines.contains_key(&top), "closed");
+    let (outcome, _) = app.settle_deferred(ticket, task);
+
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("not refused: {outcome:?}");
+    };
+    assert_eq!(
+        signex_i18n::RenderTranslatable::render_en_us(&reason),
+        "the document changed while its project and files were read; nothing was applied"
+    );
+    let engines = &app.document_state.engines;
+    assert_eq!(engines[&loose].revision(), before, "the sheet in view");
+    assert!(!engines.contains_key(&top), "not opened again");
+}
+
+/// An edit that names no `document` belongs to the sheet it was made on, also
+/// when another sheet is in view by the time its read lands.
+#[test]
+fn an_edit_without_a_document_lands_on_its_sheet_after_the_view_changed_during_the_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, top, loose) = project_with_a_loose_sheet_behind(&dir);
+    let revisions = |app: &Signex| [&top, &loose].map(|s| app.document_state.engines[s].revision());
+    let before = revisions(&app);
+    let (ticket, task) = wire_that_waits(&mut app);
 
     assert!(app.open_or_focus_sheet_path(loose.clone()), "loose in view");
     let (outcome, _) = app.settle_deferred(ticket, task);

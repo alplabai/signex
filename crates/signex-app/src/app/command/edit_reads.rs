@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
+use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 use signex_library::PrimitiveRef;
 use signex_types::image_asset::{ImageReadError, PickedImage};
 use signex_types::pcb::Footprint;
@@ -763,7 +764,8 @@ fn run_with_reads(app: &mut Signex, loaded: ReadsLoaded) -> Ran {
         ));
     }
     let placed = app.with_gui_reads(&loaded.target, &loaded.revisions, loaded.reads, |app| {
-        let args = args_on_target(app, &loaded.args, &loaded.target)?;
+        let args =
+            args_on_target(app, &loaded.args, &loaded.target).map_err(|why| why.render_en_us())?;
         Ok(app.with_origin(loaded.origin, |app| {
             let serving = std::mem::replace(&mut app.agent.serving, loaded.serving);
             let ran = app.run_operands(&loaded.command, &args);
@@ -774,20 +776,25 @@ fn run_with_reads(app: &mut Signex, loaded: ReadsLoaded) -> Ran {
     placed.unwrap_or_else(|why| (CommandOutcome::disabled(why), Task::none()))
 }
 
-/// The operands of a call that waited, for the run after its read. One that
-/// names no `document` belongs to `target`, the sheet it was made on: when
-/// edits go to another sheet by now, it names `target`, so it runs there, or
-/// is refused when that sheet was closed.
-fn args_on_target<'a>(
+/// The operands of a call that waited, for the run after its read or its
+/// snippet listing. One that names no `document` belongs to `target`, the
+/// sheet it was made on: when edits go to another sheet by now, it names
+/// `target`, so it runs there. It is refused when that sheet is not loaded any
+/// more. After a read the revisions say so first ([`with_gui_reads`]); after a
+/// listing, which watches none, this does.
+pub(crate) fn args_on_target<'a>(
     app: &Signex,
     args: &'a CommandArgs,
     target: &Path,
-) -> Result<Cow<'a, CommandArgs>, String> {
-    if args.operand("document").is_some() || app.document_state.edit_path() == Some(target) {
+) -> Result<Cow<'a, CommandArgs>, Translatable> {
+    let docs = &app.document_state;
+    if args.operand("document").is_some() || docs.edit_path() == Some(target) {
         return Ok(Cow::Borrowed(args));
     }
-    let document = document_target(app, target)
-        .ok_or("the sheet this edit was made on is no longer open; nothing was applied")?;
+    let document = (docs.engines.contains_key(target))
+        .then(|| document_target(app, target))
+        .flatten()
+        .ok_or_else(|| Translatable::new(ids::COMMAND_OPERAND_SHEET_CLOSED))?;
     let mut named = args.clone();
     let operands = &mut named.operands.values;
     operands.insert("document".to_string(), OperandValue::Document(document));
