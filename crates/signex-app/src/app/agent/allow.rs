@@ -331,6 +331,7 @@ mod tests {
         let query = ShellQuery {
             answer: answers_nothing as ShellQueryHandler,
             is_check: false,
+            reads: None,
         };
         let commands: AppCommands = CommandRegistryBuilder::new()
             .shell_queries([("duplicate", query)])

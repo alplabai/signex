@@ -11,6 +11,7 @@ use super::{
 use crate::app::command::built_in_commands;
 use crate::app::state::commands::CORE_COMMANDS;
 use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS};
+use crate::app::state::reads::READING_QUERIES;
 use crate::command::catalog::{all_command_ids, metadata_for_str};
 use signex_commands::catalog::window_only::SHOWN_IN_A_WINDOW;
 
@@ -25,7 +26,11 @@ and commit the file.";
 type Builder = CommandRegistryBuilder<i32, i32>;
 
 const fn shell_query(answer: i32, is_check: bool) -> ShellQuery<i32> {
-    ShellQuery { answer, is_check }
+    ShellQuery {
+        answer,
+        is_check,
+        reads: None,
+    }
 }
 
 /// What is a query, and what a check, is said by the route alone.
@@ -93,6 +98,15 @@ fn a_command_registered_twice_fails_the_construction() {
         Some(DuplicateCommand("describe"))
     );
 
+    let reading_and_the_shell = Builder::new()
+        .reading_queries(READING_QUERIES.iter().copied())
+        .shell_queries([("list_diff_pairs", shell_query(1, false))])
+        .build();
+    assert_eq!(
+        reading_and_the_shell.err(),
+        Some(DuplicateCommand("list_diff_pairs"))
+    );
+
     let shell_and_handler = Builder::new()
         .shell([("hide_layer", Some(1))])
         .handlers([("hide_layer", 2)])
@@ -114,7 +128,7 @@ fn every_built_in_command_is_in_one_place() {
                 CommandRoute::GuiOnly
                     | CommandRoute::Shell(_)
                     | CommandRoute::Core(_)
-                    | CommandRoute::Query(QueryRoute::Core(_))
+                    | CommandRoute::Query(QueryRoute::Core(_) | QueryRoute::Reads(_))
                     | CommandRoute::Report(_)
             )
         )

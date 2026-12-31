@@ -39,6 +39,10 @@ pub struct DiskPoll {
     /// Paths whose Reload read is running; the file differs from the baseline
     /// until it lands, which is not a new change.
     reloading: HashSet<PathBuf>,
+    /// Branch switches started so far, landed or refused: a refused one may
+    /// have moved files and put them back, which `documents_epoch` does not
+    /// count.
+    branch_switches: u64,
 }
 
 impl DiskPoll {
@@ -60,6 +64,20 @@ impl DiskPoll {
     /// The Reload read of `path` finished, whatever its outcome.
     pub(super) fn end_reload(&mut self, path: &Path) {
         self.reloading.remove(path);
+    }
+
+    /// The documents whose Reload read is running.
+    pub(super) fn reloading(&self) -> impl Iterator<Item = &Path> {
+        self.reloading.iter().map(PathBuf::as_path)
+    }
+
+    /// A branch switch starts and may change any file of its repository.
+    pub(super) fn note_branch_switch(&mut self) {
+        self.branch_switches += 1;
+    }
+
+    pub(super) fn branch_switches(&self) -> u64 {
+        self.branch_switches
     }
 }
 

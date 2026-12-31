@@ -7,7 +7,8 @@
 //! An id is GUI-only, is the shell's own (`command/shell_commands.rs`), runs
 //! a handler of the core (`state/commands/`) or one of the old table
 //! (`command/operand_handlers.rs`), is a query, answered by the core
-//! (`state/queries/`) or still by the shell (`command/queries/`), is a report
+//! (`state/queries/`, or `state/reads/` when it may need files) or still by
+//! the shell (`command/queries/`), is a report
 //! of the core, or is not registered (a command the bridge alone runs). That
 //! the shell runs a command does not say it needs a window: the catalog's
 //! `window_only` lists say that.
@@ -17,6 +18,7 @@ use std::fmt;
 
 use super::commands::CoreHandler;
 use super::queries::CoreQuery;
+use super::reads::{ProjectReads, ReadingQuery};
 
 /// The commands of the window alone, one list per area. The table sits with
 /// the catalog, whose headless refusal the command line reads without the app.
@@ -50,6 +52,8 @@ pub(crate) enum CommandRoute<H, Q> {
 pub(crate) enum QueryRoute<Q> {
     /// This query of the core.
     Core(CoreQuery),
+    /// This query of the core, which may need files that are not open.
+    Reads(ReadingQuery),
     /// The shell: the query has not moved yet.
     Shell(ShellQuery<Q>),
 }
@@ -68,6 +72,10 @@ pub(crate) struct ShellQuery<Q> {
     /// Whether it runs a check, which says nothing in Messages: its report
     /// names what it did not read.
     pub(crate) is_check: bool,
+    /// What it reads of its project in one go, open documents and files
+    /// together: `run_query` then lets it answer from one state of the
+    /// project only. `None`: it does not join the two.
+    pub(crate) reads: Option<ProjectReads>,
 }
 
 /// An id registered a second time.
@@ -163,6 +171,15 @@ impl<H, Q> CommandRegistryBuilder<H, Q> {
     ) -> Self {
         let routes = table.into_iter();
         self.with(routes.map(|(id, query)| (id, CommandRoute::Query(QueryRoute::Core(query)))))
+    }
+
+    /// Register each id with the query of the core that may read files.
+    pub(crate) fn reading_queries(
+        self,
+        table: impl IntoIterator<Item = (&'static str, ReadingQuery)>,
+    ) -> Self {
+        let routes = table.into_iter();
+        self.with(routes.map(|(id, query)| (id, CommandRoute::Query(QueryRoute::Reads(query)))))
     }
 
     /// Register each id with the query the shell still answers.

@@ -2023,6 +2023,49 @@ Without operands, in a window, `place_snippet` opens a file dialog on the
 snippets folder and puts the picked snippet on the cursor; `save_snippet`
 saves the selection to the project, named after its parts' designators.
 
+## Answers of one state {#one-state}
+
+A query over a whole project reads the open documents as they are in memory
+and the closed ones from disk. A branch switch changes the files at once and
+the open documents when they are read again, so in between the two are of
+different branches. These queries never answer from both (#4445):
+`board_status`, `bom_lines`, `check_board_against_schematic`, `check_erc`,
+`check_requirements`, `compare_variants`, `list_annotations`,
+`list_image_assets`, `notebook_attachments`, `notebook_measurements`,
+`notebook_timeline`, `query_bom`, `query_cross_references`,
+`query_footprint_assignments`, `query_power_tree`, `query_rail_budget` and
+`variant_bom`.
+
+- While a branch switch over the project folder has not finished, or an open
+  document of the project is being reloaded, the query waits.
+- When a document was opened, reloaded, saved, moved or closed, or a branch
+  switch landed, while it was reading, it reads again. A check run that is
+  dropped this way gets no run number. An edit does not start it again.
+- All waits and new starts of one query take at most 30 seconds together.
+  After that it is refused with "The project is still being read again".
+- When files changed in a branch switch and the project stayed open as it was,
+  the query is refused: close the project and open it again.
+- When an open sheet was not read again after the switch (its file is gone, or
+  it was edited meanwhile), the refusal names it, until it is reloaded, saved
+  or closed. The queries that read the board too (`board_status`, `bom_lines`,
+  `check_board_against_schematic`, `check_requirements`, `query_bom`,
+  `query_rail_budget`, `variant_bom`) say the same of an open board.
+  `list_annotations` reads files only and is not refused for either reason.
+
+With no switch and no reload under way a query answers without a wait. Unsaved
+edits, and a file another program changed, do not refuse it: the open document
+counts as it is.
+
+Known limits:
+
+- `find_items` and `project_checklist_link_choices` are not among these
+  queries. Between the reloads of two open sheets they can list items of both
+  branches.
+- Every opened, reloaded, saved or closed document counts, also one of another
+  project. So a query that already had to read again once, and whose next read
+  takes longer than 30 seconds, is refused when any document is opened or
+  saved during that read.
+
 ## Checks on demand
 
 ```text
@@ -3199,27 +3242,55 @@ query_net_ties document=<sheet or board>
 
 `list_diff_pairs document=<project or one of its documents>` lists every
 differential pair of the project's sheets (#2952), so they can be checked
-before Update PCB. A sheet that is not open is read from disk for the answer
-(#4112), off the UI thread, inside the project folder in a headless run or for
-a command client; an open sheet counts with its unsaved edits, so the list is
-the same whichever sheets are open. There, an open sheet outside the project
-folder is not taken: it is refused as the file on disk is. It is a query: it
-answers with data, changes nothing, and is on the agent channel. A pair is
+before Update PCB. A sheet that is not open is read for the answer (#4112),
+through the bound project folder (#2326); an open sheet counts with its unsaved
+edits, so the list is the same whichever sheets are open. In a headless run or
+for a command client an open sheet outside the project folder is not taken: it
+is refused as the file on disk is. It is a query: it answers with data, changes
+nothing, and is on the agent channel. A pair is
 found by a Differential Pair directive (or a Net Parameters directive naming a
 diff-pair class) or by name alone (`X_P` / `X_N`, `XDP` / `XDN` or `XDM`, `X+`
 / `X-` on one sheet); a pair found by name is listed once, and not at all when
 a directive lists the same two nets. The answer is `{"project", "count",
-"unread_sheets", "pairs"}`; each pair is `{"name", "positive", "negative",
+"incomplete", "unread_sheets", "pairs"}`; each pair is `{"name", "positive", "negative",
 "class", "found_by", "directive", "sheet"}`, with `found_by` `directive` (and
 the directive's uuid) or `suffix`, and a missing half `null`. `unread_sheets`
 lists the sheets that could not be read, so their pairs are not listed
 (#4122): each is `{"path", "reason"}`, sorted by path, with `reason` `missing`
 (not on disk: a page the project declares, or a file a sheet symbol places),
 `outside_project` (a sheet symbol's file leaves its sheet's folder), `refused`
-(a headless run or a command client may not read it: outside the project
-folder, not a regular file, or too large), `too_large`, `not_a_file`,
-`read_failed`, `newer_format` (written by a newer Signex) or `not_a_sheet`.
-It is `[]` when every sheet was read.
+(outside the project folder, not a regular file, or too large), `read_failed`,
+`newer_format` (written by a newer Signex), `not_a_sheet` or
+`symbol_bodies_missing` (the symbols of the sheet are neither in the open
+project nor in the project file the sheet names). It is `[]` when every sheet
+was read. `incomplete` is `true` when it is not empty; the exit code is 0
+either way. A page the project declares counts as inside the project when its
+path, as written, lies in the project folder.
+
+A sheet that is not open can only be read when the project folder is bound
+(#2326). While the folder is being bound or moved the command waits, at most
+30 seconds, and then says so. It is refused when the folder could not be bound,
+for example on a USB or network volume without a stable identity; the refusal
+names the sheet, the folder and the reason. Open the sheets first with
+`open_document`, or copy the project to a local drive and open the copy. It is
+also refused when the project folder was removed, or replaced since the project
+was opened. When every sheet is open nothing is read, and the command answers
+in a project that is not bound too.
+
+A change under way does not get into an answer (#2326). While a branch switch over
+the project folder has not finished, or an open document of the project is
+being reloaded, the command waits, and it starts again when the documents or
+files Signex opened, reloaded, saved or moved changed while it was reading. An
+edit does not start it again: the answer has the open sheets as they are when
+it is made. All of its waits and new starts together take at most 30 seconds;
+after that it is refused with "The project is still being read again", also
+when every sheet is open. When files changed in a branch switch and the project
+stayed open as it was, it is refused, and the refusal says to close the project
+and open it again. When only an open sheet was not read again after the
+switch (its file is gone, or it was edited meanwhile), the refusal names that
+sheet, until it is reloaded, saved or closed. Unsaved edits, and a file another
+program changed, do not refuse the command: the open sheet counts as it is
+(#4445).
 
 ## Length matching groups
 

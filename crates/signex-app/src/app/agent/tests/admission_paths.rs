@@ -23,6 +23,7 @@ use crate::app::command_palette::CommandAction;
 use crate::app::core::ports::admission::{Action, Admission};
 use crate::app::state::commands::CORE_COMMANDS;
 use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS};
+use crate::app::state::reads::READING_QUERIES;
 use crate::app::{CommandPaletteMsg, ContextAction, ContextMenuMsg, Message, Signex, Tool, UiMsg};
 use crate::command::catalog::{CatalogTextExt as _, metadata_for_str};
 use crate::keymap::{AppCommandId, KeyStroke};
@@ -336,8 +337,9 @@ fn every_core_command_and_query_is_allowed_to_the_desktop_person_and_agent() {
     let (app, _task) = Signex::new();
     let commands = CORE_COMMANDS.iter().map(|(id, _)| *id);
     let queries = (CORE_QUERIES.iter().chain(CORE_REPORTS)).map(|(id, _)| *id);
+    let reading = READING_QUERIES.iter().map(|(id, _)| *id);
     let subjects = [app.window_subject(), app.agent_subject()];
-    for name in commands.chain(queries) {
+    for name in commands.chain(queries).chain(reading) {
         let row = metadata_for_str(name);
         assert!(row.is_some(), "{name} has no catalog row");
         for subject in &subjects {

@@ -85,7 +85,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         &[Selection, Cursor],
     ),
     // The clearances come from `board_design_rules`, which falls back on the
-    // machine rules (`drc_setup`).
+    // machine rules (`drc_setup`). `window_values` fills `ids` in from the
+    // selection when neither `net` nor `ids` is given.
     (
         &["tune_net_length", "tune_diff_pair"],
         Operand,
@@ -1002,22 +1003,17 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         Bridge,
         &[Selection],
     ),
-    // `handle_board_tools` and `handle_tune`: the selection's nets and
-    // tracks, the clearances from `board_design_rules` (machine rules
-    // without project rules).
+    // `handle_board_tools`: the selection's nets and tracks, the clearances
+    // from `board_design_rules` (machine rules without project rules).
     (
-        &[
-            "add_teardrops",
-            "stitch_vias",
-            "tune_diff_pair",
-            "tune_net_length",
-        ],
+        &["add_teardrops", "stitch_vias"],
         Bridge,
         &[Selection, Settings],
     ),
     // The translators read the board in view and its selection
     // (`translated_targets`, `save_selection_as_block`,
-    // `swap_selected_pads`); the clearances are the operand handler's.
+    // `swap_selected_pads`, `handle_tune`); the clearances are the operand
+    // handler's.
     (
         &[
             "board_shape_from_selection",
@@ -1028,6 +1024,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "swap_pins",
             "swap_schematic_gates",
             "swap_schematic_pins",
+            "tune_diff_pair",
+            "tune_net_length",
         ],
         Translator,
         &[Selection],

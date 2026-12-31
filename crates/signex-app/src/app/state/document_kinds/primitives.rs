@@ -14,7 +14,7 @@ use super::{
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
-use crate::app::handlers::document_files::refuse_tab_save;
+use crate::app::handlers::document_files::{overwrite_primitive_at, refuse_tab_save};
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -34,6 +34,10 @@ impl OpenDocumentKind for SymbolKind {
         matches!(tab, TabKind::SymbolEditor(_) | TabKind::PinTable)
     }
 
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxsym"]
+    }
+
     /// The symbol's own tab; its Pin table follows it.
     fn reloads(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::SymbolEditor(_))
@@ -41,6 +45,11 @@ impl OpenDocumentKind for SymbolKind {
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::SymbolEditor(_))
+    }
+
+    /// None for the Pin table: its symbol's tab offers the history.
+    fn history_file<'a>(&self, tab: &'a TabKind, path: &'a Path) -> Option<&'a Path> {
+        matches!(tab, TabKind::SymbolEditor(_)).then_some(path)
     }
 
     fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
@@ -81,6 +90,11 @@ impl OpenDocumentKind for SymbolKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         begin_draft_tab_save(app, path, tab.as_symbol_editor(), asked_by)
+    }
+
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        self.holds(app, path)
+            .then(|| overwrite_primitive_at(app, path))
     }
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
@@ -165,6 +179,10 @@ impl FileReader for SymbolKind {
         RestoreKind::Symbol
     }
 
+    fn is_stored_whole(&self) -> bool {
+        false
+    }
+
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
         let file = signex_library::SymbolFile::from_bytes(bytes).map_err(ReadRefusal::malformed)?;
         if file.symbols.is_empty() {
@@ -179,6 +197,10 @@ impl FileReader for FootprintKind {
         RestoreKind::Footprint
     }
 
+    fn is_stored_whole(&self) -> bool {
+        false
+    }
+
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
         let file = signex_library::FootprintFile::from_toml_str(text_of(bytes)?)
             .map_err(ReadRefusal::malformed)?;
@@ -190,10 +212,6 @@ impl FileReader for FootprintKind {
 }
 
 impl RecoveryCopies for SymbolKind {
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxsym"]
-    }
-
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         app.document_state.symbol_editors.keys().cloned().collect()
     }
@@ -225,12 +243,20 @@ impl OpenDocumentKind for FootprintKind {
         matches!(tab, TabKind::FootprintEditor(_))
     }
 
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxfpt"]
+    }
+
     fn reloads(&self, tab: &TabKind) -> bool {
         self.shows(tab)
     }
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         self.shows(tab)
+    }
+
+    fn history_file<'a>(&self, tab: &'a TabKind, path: &'a Path) -> Option<&'a Path> {
+        self.shows(tab).then_some(path)
     }
 
     fn restored_as(&self, tab: &TabKind) -> Option<RestoreKind> {
@@ -271,6 +297,11 @@ impl OpenDocumentKind for FootprintKind {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         begin_draft_tab_save(app, path, tab.as_footprint_editor(), asked_by)
+    }
+
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        self.holds(app, path)
+            .then(|| overwrite_primitive_at(app, path))
     }
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
@@ -371,10 +402,6 @@ impl DocumentState {
 }
 
 impl RecoveryCopies for FootprintKind {
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxfpt"]
-    }
-
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         (app.document_state.footprint_editors.keys())
             .cloned()
