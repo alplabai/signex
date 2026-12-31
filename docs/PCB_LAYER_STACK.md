@@ -251,8 +251,10 @@ type reads the same way: a `[[stackup.via_types]]` entry with no
 `protection` table, or a table with no `tented_top` or `tented_bottom` key,
 is covered on that side. So a type stored before #4469 still matches the
 vias with no settings it was made from, and picking it opens no side. A
-type covered on both sides with no fill, plug or cap writes no table; any
-other type writes both tenting keys, `false` for an open side.
+type read from a file writes its table back as read, byte for byte, while
+its protection is what the table held. A type made or changed in this
+build writes no table when covered on both sides with no fill, plug or
+cap; any other writes both tenting keys, `false` for an open side.
 
 The fabrication outputs carry a via's protection when it is a numbered
 IPC-4761 type: see [FABRICATION_OUTPUTS.md](FABRICATION_OUTPUTS.md), "Via

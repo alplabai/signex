@@ -138,6 +138,7 @@ impl ViaTypeDef {
             diameter_mm: self.diameter,
             drill_mm: self.drill,
             protection: self.key().protection(),
+            read: Default::default(),
         }
     }
 

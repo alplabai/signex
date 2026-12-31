@@ -770,7 +770,7 @@ changes the least it can to clear its finding:
 | Annular ring | Grow the via's diameter, or the pad's sides, to its hole plus the rule's ring on each side. The hole stays. |
 | Hole to hole | Move the via of the two the least distance that takes its hole the rule's gap from the other hole; the tracks on it follow. Two pad holes are left: a pad's hole moves with its part. |
 | Silkscreen to pad | Move the board string or drawing the least distance that takes it the rule's gap from the pad. A part's own silkscreen is its footprint's and is left. |
-| Solder mask sliver | Shrink the opening of a via, or of a track with a mask expansion of its own, by what the strip lacks; between two openings of one net, merge them by growing one until they meet. A pad's opening comes from its footprint and is left. |
+| Solder mask sliver | Shrink the opening of a via, or of a track with a mask expansion of its own, by what the strip lacks; between two openings of one net, merge them by growing one until they meet. A via side's opening is taken as the mask image cuts it, the board's mask rule included (#4469), and the fix stores the new size as a manual expansion of that side: a side that followed the rule stops following it, as before #4469. A pad's opening comes from its footprint and is left. |
 
 Every fix is tried on a copy of the board and checked with the same rules
 as Run DRC. It is kept only when its finding is gone and no new finding

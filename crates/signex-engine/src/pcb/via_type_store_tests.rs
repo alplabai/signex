@@ -202,6 +202,7 @@ fn a_type_with_an_end_off_the_board_or_bad_sizes_is_refused() {
         diameter_mm: 0.6,
         drill_mm: 0.3,
         protection: ViaProtection::default(),
+        read: Default::default(),
     };
     let off_board = StackViaType {
         to: "Inner3Copper".into(),
@@ -240,6 +241,7 @@ fn a_type_and_the_protection_edits_set_fill_plug_and_cap() {
                 plug_from: PlugSide::Both,
                 ..ViaProtection::default()
             },
+            read: Default::default(),
         }],
         ..LayerStack::derived(&b.layers, b.thickness)
     });

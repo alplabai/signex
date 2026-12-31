@@ -154,6 +154,20 @@ fn a_removed_via_ring_opens_the_mask_only_round_the_hole() {
     assert_ne!(seen(&scene, VIA_RING, Face::Bottom), colors().mask);
 }
 
+/// #4469: a blind via open on both sides shows its ring on the top it
+/// reaches; the bottom it does not reach has no ring and no opening, only
+/// the mask, as the mask image has none there.
+#[test]
+fn a_blind_via_shows_nothing_on_the_face_it_does_not_reach() {
+    let mut board = board();
+    let via = &mut board.vias[0];
+    via.via_type = ViaType::Blind;
+    via.layers = vec!["TopCopper".into(), "Inner1Copper".into()];
+    let scene = layers_of(&board);
+    assert_eq!(seen(&scene, VIA_RING, Face::Top), colors().finish);
+    assert_eq!(seen(&scene, VIA_RING, Face::Bottom), colors().mask);
+}
+
 /// #4469: an open via side opens as the mask image cuts it, grown by the
 /// board's mask rule as well as by its own expansion; a rule that shrinks
 /// it to nothing leaves the side covered.
