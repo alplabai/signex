@@ -58,7 +58,14 @@ fn start_job_run(app: &mut Signex, start: StartRun) -> Task<Message> {
 }
 
 impl SettledWork for StartRun {
+    /// The mode may have changed since the command asked: while its job was
+    /// read, while it waited or while the run before this one worked (#3703).
     fn start(self: Box<Self>, app: &mut Signex, hold: ReadHold) -> Task<Message> {
+        if let Some(waiting) = &self.waiting
+            && let Some(turned_away) = app.turn_away_owed_change(waiting, &self.job_path)
+        {
+            return turned_away;
+        }
         run_now(app, *self, hold)
     }
 
@@ -83,12 +90,29 @@ pub(super) fn started_again(app: &mut Signex, run: u64) -> Option<Task<Message>>
     if holds {
         return None;
     }
-    let mut run = app.output_jobs_mut().runs.take(run)?;
-    app.end_project_write(&run.job);
-    let released = app.release_when_unused(run.project);
+    let (mut run, released) = take_unwritten(app, run)?;
     run.start.waiting = run.waiting.take();
     let started = app.start_again_settled(run.hold, Box::new(run.start));
     Some(Task::batch([released, started]))
+}
+
+/// End `run` before its first file when the command it runs for would be
+/// turned away now (#3703). `None`: the run goes on.
+pub(super) fn turned_away(app: &mut Signex, run: u64) -> Option<Task<Message>> {
+    let going = app.output_jobs().runs.get(run)?;
+    let (waiting, job) = (going.waiting.clone()?, going.job.clone());
+    let answered = app.turn_away_owed_change(&waiting, &job)?;
+    let released = take_unwritten(app, run).map_or_else(Task::none, |(_, released)| released);
+    Some(Task::batch([answered, released]))
+}
+
+/// Take `run`, which wrote nothing, out of the book, and the task that lets
+/// go of its project.
+fn take_unwritten(app: &mut Signex, run: u64) -> Option<(JobRun, Task<Message>)> {
+    let run = app.output_jobs_mut().runs.take(run)?;
+    app.end_project_write(&run.job);
+    let released = app.release_when_unused(run.project);
+    Some((run, released))
 }
 
 fn run_now(app: &mut Signex, mut start: StartRun, hold: ReadHold) -> Task<Message> {

@@ -260,6 +260,12 @@ impl Signex {
         {
             return self.notebook_pdf_failed(request, why, true);
         }
+        // The mode may have changed while the PDF was made (#3703).
+        if let Some(waiting) = &request.waiting
+            && let Some(turned_away) = self.turn_away_owed_change(waiting, &path)
+        {
+            return turned_away;
+        }
         let log = format!(
             "Wrote {} ({} page(s), {} bytes)",
             path.display(),

@@ -162,6 +162,9 @@ pub struct NotebookRead {
     pub(crate) answer: Arc<Result<Done, Translatable>>,
     /// The file an export made and has not written.
     pub(crate) unwritten: UnwrittenExport,
+    /// Whether that file is written, which is reported also after the session
+    /// ended.
+    pub(crate) is_exported: bool,
 }
 
 /// The file of an export and how it lands, taken once by the step that writes

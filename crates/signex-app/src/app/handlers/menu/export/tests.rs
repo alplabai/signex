@@ -850,7 +850,7 @@ fn cancel_on_the_incomplete_prompt_writes_nothing() {
 
 /// A PDF request for `source` with default options and every sheet of its
 /// scope picked — what an untouched preview modal would capture.
-pub(super) fn pdf_request_all_sheets(
+pub(crate) fn pdf_request_all_sheets(
     app: &Signex,
     source: &std::path::Path,
 ) -> crate::app::state::PdfExportRequest {

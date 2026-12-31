@@ -219,6 +219,10 @@ fn write_board_glb(
     if let Err(why) = app.refuse_while_project_moves(path, "export to") {
         return app.refuse_owed_export(run.owed, because(why.to_string()));
     }
+    // So may the mode have changed (#3703).
+    if let Some(turned_away) = app.turn_away_owed_change(run.owed.waiting(), board) {
+        return turned_away;
+    }
     let warnings = built.warnings.clone();
     let owed = (run.owed)
         .answering("parts", json!(built.parts))

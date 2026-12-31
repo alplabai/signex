@@ -20,6 +20,9 @@ use crate::io_ports::SavePick;
 use crate::keymap::AppCommandId;
 use crate::test_adapter::saves_to_disk;
 
+mod admitted;
+mod window;
+
 /// The folder of the project every export here writes into.
 const OUT: &str = "out";
 
@@ -77,6 +80,11 @@ impl Scene {
     }
 
     fn export(&mut self, export: &Export) -> (CommandOutcome, Task<Message>) {
+        let (command, args) = self.export_command(export);
+        self.app.run_operands(&command, &args)
+    }
+
+    fn export_command(&self, export: &Export) -> (AppCommandId, CommandArgs) {
         let command = AppCommandId::new(export.id).expect("a catalog id");
         let document = self.folder.join(export.document);
         let mut operands = vec![format!("document={}", document.display())];
@@ -87,7 +95,7 @@ impl Scene {
         operands.extend(export.operand.map(str::to_string));
         let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
         let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
-        self.app.run_operands(&command, &args)
+        (command, args)
     }
 
     /// Whether an export left a file or a folder.

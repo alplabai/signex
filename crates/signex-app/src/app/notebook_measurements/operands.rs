@@ -223,6 +223,7 @@ fn start(
                 project_id,
                 answer: Arc::new(answer),
                 unwritten: UnwrittenExport::new(export),
+                is_exported: false,
             })))
         },
     );
@@ -239,9 +240,16 @@ fn write_export(
     if let Some(goes_on) = app.read_again_if_changed(read.waiting.ticket) {
         return goes_on;
     }
+    // The mode may have changed while the file was made (#3703).
+    if let Some(turned_away) = app.turn_away_owed_change(&read.waiting, &read.project) {
+        return turned_away;
+    }
     Task::perform(export.write(route), move |written| {
         let read = match written {
-            Ok(()) => read,
+            Ok(()) => NotebookRead {
+                is_exported: true,
+                ..read
+            },
             Err(reason) => NotebookRead {
                 answer: Arc::new(Err(reason)),
                 ..read
@@ -333,7 +341,8 @@ fn handle_notebook_read(app: &mut Signex, read: NotebookRead) -> Task<Message> {
     }
     let files = edits.map_or_else(Vec::new, |edits| edits.writes.clone());
     if files.is_empty() {
-        return answer_notebook_read(app, read, false);
+        let is_written = read.is_exported;
+        return answer_notebook_read(app, read, is_written);
     }
     let asked_by = app.subject_of(&read.waiting.origin);
     let landed = PageLanded::Command(Box::new(read.clone()));

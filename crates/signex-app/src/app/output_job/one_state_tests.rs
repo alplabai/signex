@@ -6,16 +6,21 @@ use std::path::Path;
 use std::time::Duration;
 
 use iced::Task;
+use signex_i18n::RenderTranslatable as _;
 use signex_types::output_job::{JobOutput, OutputJob, OutputKind, RunTrigger};
 
 use super::pipeline::StartRun;
 use super::pipeline_tests::{tree, write_job};
 use super::run::RunAsk;
 use super::tests::project_app;
+use crate::app::agent::Origin;
+use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::{open_with, sheet_with_net};
 use crate::app::project_git::{ProjectGitMsg, SwitchDone};
 use crate::app::{Message, Signex};
+use crate::keymap::AppCommandId;
+use crate::task_driver::TaskDriver;
 
 /// A BOM and a netlist into `out`.
 fn job() -> OutputJob {
@@ -109,6 +114,94 @@ fn a_switch_before_the_first_file_with_no_time_left_writes_nothing() {
     let entries = crate::diagnostics::recent_entries();
     let is_said = |text: &str| text.contains("Nothing was written") && text.contains(&project);
     assert!(entries.iter().any(|entry| is_said(&entry.message)));
+}
+
+/// `run_output_job` for an agent's headless run: its ticket, and the read of
+/// the job file.
+fn run_for_an_agent(app: &mut Signex, dir: &Path) -> (u64, Task<Message>) {
+    let path = write_job(dir, &job());
+    let command = AppCommandId::new("run_output_job").expect("a catalog id");
+    let operand = format!("path={}", path.display());
+    let args = CommandArgs::parse_operands(&command, &[operand.as_str()]).expect("operands parse");
+    let origin = Origin::agent(Some(4445));
+    match app.with_origin(origin, |app| app.run_operands(&command, &args)) {
+        (CommandOutcome::Deferred { ticket }, task) => (ticket, task),
+        (outcome, _) => panic!("the run did not wait for its job file: {outcome:?}"),
+    }
+}
+
+/// The job file is read and the run started; what that left to do.
+fn read_and_started(app: &mut Signex, dir: &Path, read: Task<Message>) -> Task<Message> {
+    let messages = TaskDriver::new().outputs(read).expect("the job is read");
+    let left: Vec<_> = messages.into_iter().map(|read| app.update(read)).collect();
+    let job = dir.join("fab.snxout");
+    assert!(app.output_jobs().runs.running(&job).is_some(), "it runs");
+    Task::batch(left)
+}
+
+fn assert_turned_away(app: &Signex, dir: &Path, outcome: &CommandOutcome) {
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("not turned away: {outcome:?}");
+    };
+    assert!(reason.render_en_us().contains("no-ceiling"), "{outcome:?}");
+    assert!(!dir.join("out").exists(), "nothing written");
+    let job = dir.join("fab.snxout");
+    assert!(app.output_jobs().runs.running(&job).is_none(), "it ended");
+}
+
+/// What the caller may do can change between its request and the run (#3703).
+#[test]
+fn a_run_is_turned_away_when_its_caller_may_no_longer_start_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let (ticket, read) = run_for_an_agent(&mut app, dir.path());
+    app.document_state.admission.forget_membership();
+
+    let (outcome, _) = app.settle_deferred(ticket, read);
+
+    assert_turned_away(&app, dir.path(), &outcome);
+}
+
+#[test]
+fn a_run_is_turned_away_before_its_first_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let (ticket, read) = run_for_an_agent(&mut app, dir.path());
+    let left = read_and_started(&mut app, dir.path(), read);
+    app.document_state.admission.forget_membership();
+
+    let (outcome, _) = app.settle_deferred(ticket, left);
+
+    assert_turned_away(&app, dir.path(), &outcome);
+}
+
+#[test]
+fn a_run_that_would_start_again_is_turned_away() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let (ticket, read) = run_for_an_agent(&mut app, dir.path());
+    let left = read_and_started(&mut app, dir.path(), read);
+    switch(&mut app, dir.path());
+    app.document_state.admission.forget_membership();
+
+    let (outcome, _) = app.settle_deferred(ticket, left);
+
+    assert_turned_away(&app, dir.path(), &outcome);
+}
+
+#[test]
+fn an_agents_run_goes_through_while_it_may_run_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let (ticket, read) = run_for_an_agent(&mut app, dir.path());
+
+    let (outcome, _) = app.settle_deferred(ticket, read);
+
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert_eq!(written(dir.path()).len(), 2);
 }
 
 /// With no time to wait, a run that waited or started again would stop.

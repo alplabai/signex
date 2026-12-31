@@ -13,7 +13,7 @@ use signex_io::{ClearOutputs, OutputsCleared, PackageWrite, PackageWritten};
 use super::package::{Landed, Next, PackagePlan, Packaged, plan};
 use super::package_work::{PackageWork, admit_package};
 use super::refusals::{not_admitted, unfinished};
-use super::start::started_again;
+use super::start::{started_again, turned_away};
 use super::{NodeState, RunMsg, RunStage};
 use crate::app::core::ports::effect::{Effect, EffectResult};
 use crate::app::path_op_jobs::run_blocking;
@@ -161,6 +161,9 @@ fn write_package(
 ) -> Task<Message> {
     if let Some(started) = started_again(app, run) {
         return started;
+    }
+    if let Some(answered) = turned_away(app, run) {
+        return answered;
     }
     let work = match take_work(app, run) {
         Ok(work) => work,
