@@ -305,6 +305,7 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         | ProjectMsg::Thumbnail { .. }
         | ProjectMsg::CloseRefsResolved { .. }
         | ProjectMsg::UnreviewedWorkAnswered(_)
+        | ProjectMsg::CloseAnywayAnswered(_)
         | ProjectMsg::CaseProbed { .. }
         | ProjectMsg::RootBound { .. }
         | ProjectMsg::RootReleased { .. } | ProjectMsg::LooseFolderBound { .. }
