@@ -10,9 +10,9 @@ use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT};
 use signex_types::format_version::FormatVersion;
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, OpenFile, RecoveryCopies,
-    SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins, StepHistory,
-    WaitingSave, not_saved_by_path,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, LibraryDrafts, OpenDocumentKind, OpenFile,
+    RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins,
+    StepHistory, WaitingSave, not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and_project};
@@ -210,8 +210,8 @@ impl OpenDocumentKind for NotebookKind {
         None
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -274,6 +274,10 @@ impl OpenDocumentKind for NotebookKind {
     /// Nothing: held by project, it follows the project's folder
     /// (`app/notebook_tab/open`).
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+
+    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 impl OpenDocumentKind for DesignReportKind {
@@ -445,8 +449,8 @@ impl OpenDocumentKind for DesignReportKind {
         None
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -509,4 +513,8 @@ impl OpenDocumentKind for DesignReportKind {
 
     /// Nothing: held by project, its path follows the project's folder.
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+
+    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }

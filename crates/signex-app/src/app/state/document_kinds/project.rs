@@ -10,8 +10,8 @@ use signex_types::project::SNXPRJ_VERSION;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
-    OpenDocumentKind, OpenFile, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
-    SettleScope, SpellingTwins, StepHistory, WaitingSave,
+    LibraryDrafts, OpenDocumentKind, OpenFile, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, WaitingSave,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -225,8 +225,8 @@ impl OpenDocumentKind for ProjectKind {
         None
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -287,6 +287,10 @@ impl OpenDocumentKind for ProjectKind {
 
     /// Nothing: the project's rename sets the loaded project's own path.
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+
+    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 /// Two histories, one timeline to the person: the rules' (the Rules tab,

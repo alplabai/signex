@@ -10,8 +10,9 @@ use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
-    AgentSteps, DocumentStatus, GroupSteps, OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs,
-    SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins, StepHistory, WaitingSave,
+    AgentSteps, DocumentStatus, GroupSteps, LibraryDrafts, OpenDocumentKind, OpenFile,
+    RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins,
+    StepHistory, WaitingSave,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -221,8 +222,8 @@ impl OpenDocumentKind for BlockDiagramKind {
         None
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -293,6 +294,10 @@ impl OpenDocumentKind for BlockDiagramKind {
                 *path = new.to_path_buf();
             }
         }
+    }
+
+    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+        Vec::new()
     }
 }
 

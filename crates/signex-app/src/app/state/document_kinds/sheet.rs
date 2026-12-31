@@ -13,9 +13,9 @@ use signex_types::schematic::SchematicSheet;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy, MemberPlace,
-    OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope,
-    SpellingTwins, StepHistory, SteppedMembers, WaitingSave,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy,
+    LibraryDrafts, MemberPlace, OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers, WaitingSave,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
@@ -228,8 +228,8 @@ impl OpenDocumentKind for SheetKind {
         Some(&SheetKind)
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -317,6 +317,10 @@ impl OpenDocumentKind for SheetKind {
             engine.set_path(Some(new.to_path_buf()));
             app.document_state.insert_engine(new.to_path_buf(), engine);
         }
+    }
+
+    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        app.document_state.engines.keys().cloned().collect()
     }
 }
 

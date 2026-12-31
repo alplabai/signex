@@ -11,9 +11,9 @@ use signex_types::format_version::FormatVersion;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, InstalledCopy, OpenDocumentKind,
-    OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins,
-    StepHistory, WaitingSave, not_stepped_by_command,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, InstalledCopy, LibraryDrafts,
+    OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope,
+    SpellingTwins, StepHistory, WaitingSave, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
@@ -29,7 +29,27 @@ use crate::autosave::RestoredDocument;
 
 pub(super) struct SymbolKind;
 
+impl LibraryDrafts for SymbolKind {
+    fn held(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.symbol_editors.keys().cloned().collect()
+    }
+
+    fn has_edits(&self, docs: &DocumentState, path: &Path) -> bool {
+        (docs.symbol_editors.get(path)).is_some_and(|editor| editor.is_dirty())
+    }
+}
+
 pub(super) struct FootprintKind;
+
+impl LibraryDrafts for FootprintKind {
+    fn held(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.footprint_editors.keys().cloned().collect()
+    }
+
+    fn has_edits(&self, docs: &DocumentState, path: &Path) -> bool {
+        (docs.footprint_editors.get(path)).is_some_and(|editor| editor.is_dirty())
+    }
+}
 
 impl OpenDocumentKind for SymbolKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
@@ -187,10 +207,8 @@ impl OpenDocumentKind for SymbolKind {
         None
     }
 
-    fn unsaved_drafts(&self, docs: &DocumentState) -> Vec<PathBuf> {
-        docs.dirty_primitive_paths()
-            .filter(|path| docs.symbol_editors.contains_key(path))
-            .collect()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        Some(&SymbolKind)
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -259,6 +277,10 @@ impl OpenDocumentKind for SymbolKind {
                 *path = new.to_path_buf();
             }
         }
+    }
+
+    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        self.held(&app.document_state)
     }
 }
 
@@ -558,10 +580,8 @@ impl OpenDocumentKind for FootprintKind {
         None
     }
 
-    fn unsaved_drafts(&self, docs: &DocumentState) -> Vec<PathBuf> {
-        docs.dirty_primitive_paths()
-            .filter(|path| docs.footprint_editors.contains_key(path))
-            .collect()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        Some(&FootprintKind)
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -627,6 +647,10 @@ impl OpenDocumentKind for FootprintKind {
                 *path = new.to_path_buf();
             }
         }
+    }
+
+    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        self.held(&app.document_state)
     }
 }
 

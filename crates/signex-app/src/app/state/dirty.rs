@@ -39,6 +39,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::DocumentState;
+use super::document_kinds::draft_kinds;
 
 mod project_history;
 
@@ -80,17 +81,12 @@ impl DocumentState {
     /// one collector the quit, Close Project and Close Library prompts share.
     /// Discard cannot stop a save already in flight: that write still lands.
     pub fn dirty_primitive_paths(&self) -> impl Iterator<Item = PathBuf> + '_ {
-        let symbols = self.symbol_editors.iter().filter(|(_, e)| e.is_dirty());
-        let footprints = self.footprint_editors.iter().filter(|(_, e)| e.is_dirty());
-        let saving = self.dirty_docs.paths.iter().filter(|path| {
-            self.symbol_editors.contains_key(*path) || self.footprint_editors.contains_key(*path)
-        });
-        let paths: HashSet<PathBuf> = symbols
-            .map(|(path, _)| path.clone())
-            .chain(footprints.map(|(path, _)| path.clone()))
-            .chain(saving.cloned())
-            .collect();
-        paths.into_iter()
+        draft_kinds().flat_map(move |drafts| {
+            let held = drafts.held(self).into_iter();
+            held.filter(move |path| {
+                self.is_document_stored_dirty(path) || drafts.has_edits(self, path)
+            })
+        })
     }
 
     /// Record unsaved edits for `path`. A draft open at `path` owns the flag;
@@ -327,11 +323,7 @@ impl DocumentState {
     }
 
     fn editor_draft_is_dirty(&self, path: &Path) -> bool {
-        self.symbol_editors.get(path).is_some_and(|e| e.is_dirty())
-            || self
-                .footprint_editors
-                .get(path)
-                .is_some_and(|e| e.is_dirty())
+        draft_kinds().any(|drafts| drafts.has_edits(self, path))
     }
 }
 

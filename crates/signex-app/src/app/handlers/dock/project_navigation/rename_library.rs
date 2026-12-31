@@ -9,7 +9,9 @@ use crate::app::path_ops::{
     LibraryRenameDone, LibraryRenameRequest, LibraryRollbackDone, PathOpKind, RenameIoError,
 };
 use crate::app::project_entry_disk::EntryPatch;
+use crate::app::state::document_kinds::{document_kinds, draft_kinds};
 use crate::app::state::{ErrorNotice, ProjectId};
+use crate::app::undo_groups::UndoGroupSheets;
 use crate::library::access::library_parts;
 use crate::library::state::rebase_path;
 use crate::persist::ContentHash;
@@ -776,12 +778,9 @@ fn library_draft_paths(
     root: &Path,
     fold: crate::app::state::CaseFold,
 ) -> impl Iterator<Item = PathBuf> {
-    let d = &app.document_state;
-    d.symbol_editors
-        .keys()
-        .chain(d.footprint_editors.keys())
+    draft_kinds()
+        .flat_map(|drafts| drafts.held(&app.document_state))
         .filter(|p| crate::app::state::scope::path_is_under(p, root, fold))
-        .cloned()
         .collect::<Vec<_>>()
         .into_iter()
 }
@@ -792,45 +791,22 @@ fn library_keyed_paths(
     fold: crate::app::state::CaseFold,
 ) -> Vec<PathBuf> {
     let d = &app.document_state;
-    let undo_sheets = d.undo_groups.values().flat_map(|s| {
-        s.live
-            .iter()
-            .chain(&s.undone)
-            .chain(&s.parked)
-            .chain(&s.clean_before)
-            .chain(&s.dropped)
-            .chain(&s.boards)
-    });
+    let held: Vec<PathBuf> = (document_kinds().into_iter())
+        .flat_map(|kind| kind.keyed_paths(app))
+        .collect();
     let windows = app.ui_state.windows.values().filter_map(|kind| match kind {
         crate::app::state::WindowKind::UndockedTab { path, .. } => Some(path),
         _ => None,
     });
-    let sessions = [
-        app.interaction_state
-            .board_sketch
-            .as_ref()
-            .map(|s| &s.board_path),
-        app.interaction_state
-            .board_3d
-            .as_ref()
-            .map(|s| &s.board_path),
-    ];
     let dirty: Vec<PathBuf> = d.dirty_document_paths().into_iter().collect();
     let mut under: Vec<PathBuf> = d
         .tabs
         .iter()
         .map(|t| &t.path)
-        .chain(d.engines.keys())
-        .chain(d.symbol_editors.keys())
-        .chain(d.footprint_editors.keys())
-        .chain(d.boards.keys())
-        .chain(d.parked_pcb_boards.keys())
-        .chain(d.pcb_revisions.keys())
-        .chain(d.output_jobs.keys())
+        .chain(&held)
         .chain(d.active_path.iter())
-        .chain(undo_sheets)
+        .chain(d.undo_groups.values().flat_map(UndoGroupSheets::paths))
         .chain(windows)
-        .chain(sessions.into_iter().flatten())
         .chain(&dirty)
         .map(PathBuf::as_path)
         .chain(d.document_saves.record_paths())

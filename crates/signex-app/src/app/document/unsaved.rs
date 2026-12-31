@@ -35,10 +35,7 @@ impl DocumentState {
     /// The unsaved files that are symbol or footprint drafts: what the Close
     /// Project and Close Library prompts place by their owning library.
     pub(crate) fn unsaved_drafts(&self) -> Vec<PathBuf> {
-        let mut paths: Vec<PathBuf> = document_kinds()
-            .into_iter()
-            .flat_map(|kind| kind.unsaved_drafts(self))
-            .collect();
+        let mut paths: Vec<PathBuf> = self.dirty_primitive_paths().collect();
         paths.sort();
         paths.dedup();
         paths
@@ -79,9 +76,8 @@ fn unsaved_set(app: &Signex) -> UnsavedDocuments {
 fn has_unsaved(app: &Signex) -> bool {
     let docs = &app.document_state;
     docs.stored_dirty_paths().next().is_some()
-        || document_kinds().into_iter().any(|kind| {
-            !kind.unsaved_drafts(docs).is_empty() || !kind.unsaved_elsewhere(app).is_empty()
-        })
+        || docs.dirty_primitive_paths().next().is_some()
+        || (document_kinds().into_iter()).any(|kind| !kind.unsaved_elsewhere(app).is_empty())
 }
 
 fn unsaved_file_count(app: &Signex) -> usize {

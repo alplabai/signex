@@ -9,9 +9,9 @@ use signex_types::format_version::FormatVersion;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, OpenFile, RecoveryCopies,
-    SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins, StepHistory,
-    WaitingSave,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, LibraryDrafts, OpenDocumentKind, OpenFile,
+    RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins,
+    StepHistory, WaitingSave,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::path_ops::PathOpId;
@@ -190,8 +190,8 @@ impl OpenDocumentKind for OutputJobKind {
         None
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -253,5 +253,9 @@ impl OpenDocumentKind for OutputJobKind {
 
     fn rekey(&self, app: &mut Signex, old: &Path, new: &Path) {
         app.rekey_output_job(old, new);
+    }
+
+    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        app.document_state.output_jobs.keys().cloned().collect()
     }
 }

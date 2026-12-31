@@ -10,8 +10,8 @@ use signex_types::format_version::FormatVersion;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
-    OpenDocumentKind, OpenFile, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
-    SettleScope, SpellingTwins, StepHistory, WaitingSave, not_saved_automatically,
+    LibraryDrafts, OpenDocumentKind, OpenFile, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, WaitingSave, not_saved_automatically,
     not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
@@ -186,8 +186,8 @@ impl OpenDocumentKind for RowKind {
     }
 
     /// No file is a row; see [`Self::unsaved_elsewhere`].
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
     }
 
     /// A row with its dirty flag or a half-typed value (#2132).
@@ -257,6 +257,10 @@ impl OpenDocumentKind for RowKind {
 
     /// Nothing: a row is addressed by its library, not by a file.
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+
+    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 impl StepHistory for RowKind {

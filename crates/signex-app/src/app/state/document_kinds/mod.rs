@@ -41,6 +41,7 @@ mod block_diagram;
 mod board;
 mod file_reader;
 mod group_steps;
+mod library_drafts;
 mod output_job;
 mod primitives;
 mod project;
@@ -58,6 +59,7 @@ pub(crate) use file_reader::{
     FileReader, LandedRead, ReadAs, ReadRefusal, ReadTarget, install_read,
 };
 pub(crate) use group_steps::{GroupMove, GroupSteps, MemberPlace, SteppedMembers, group_steppers};
+pub(crate) use library_drafts::{LibraryDrafts, draft_kinds};
 pub(crate) use save_as::{LandedSaveAs, SaveAs, claimed_save_as, save_as_of};
 pub(crate) use saves::{SaveLanded, WaitingSave, save_landed_of, waiting_save_of};
 pub(crate) use settle::{
@@ -239,10 +241,9 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// that is refused then, for its contents are not compared.
     fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins>;
 
-    /// The unsaved library drafts of this kind, whose editors keep the flag
-    /// themselves beside the stored dirty marks. A marked file of any kind
-    /// is unsaved without being named here.
-    fn unsaved_drafts(&self, docs: &DocumentState) -> Vec<PathBuf>;
+    /// The library drafts of this kind, whose editors keep the unsaved flag
+    /// themselves beside the stored dirty marks; `None` for a kind without.
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts>;
 
     /// Unsaved work neither a mark nor a draft names. Every prompt asks
     /// about it.
@@ -293,6 +294,11 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// The gate (`handlers/document_identity`) moves the tab, the dirty mark
     /// and the records every kind shares.
     fn rekey(&self, app: &mut Signex, old: &Path, new: &Path);
+
+    /// The paths this kind keeps what it holds by, with or without a tab: a
+    /// library folder's rename re-keys those inside it. Empty for a kind it
+    /// moves only by what every kind shares (tab, dirty mark, save records).
+    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf>;
 }
 
 /// Autosave's side of a kind that keeps recovery copies.
