@@ -1038,6 +1038,8 @@ fn a_child_sheet_that_is_neither_open_nor_a_declared_page_refuses_the_change() {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     app.document_state
         .active_engine_mut()

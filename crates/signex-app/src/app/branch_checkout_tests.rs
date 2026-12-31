@@ -916,7 +916,7 @@ fn a_recovery_restore_still_reading_holds_off_a_switch() {
 /// checkout; starting a run or opening a job is refused.
 #[test]
 fn an_export_jobs_results_are_held_and_its_starts_are_refused() {
-    use crate::app::output_job::{AutoMsg, JobDocMsg};
+    use crate::app::output_job::{AutoMsg, JobDocMsg, ScannedJobs};
     use crate::app::{ExportMsg, OutputJobMsg as J};
     let job = |m: J| Message::Export(ExportMsg::OutputJob(m));
     let held = [
@@ -927,7 +927,10 @@ fn an_export_jobs_results_are_held_and_its_starts_are_refused() {
         job(J::Auto(AutoMsg::JobsScanned {
             saved: PathBuf::from("/p/a.snxsch"),
             asked_by: None,
-            jobs: Vec::new(),
+            scanned: ScannedJobs {
+                found_at: Signex::new().0.document_state.read_revision(),
+                jobs: Vec::new(),
+            },
         })),
     ];
     for message in &held {

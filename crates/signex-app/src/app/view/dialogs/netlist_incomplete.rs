@@ -280,6 +280,7 @@ mod tests {
                     current_sheet: None,
                     netlist_placements: Vec::new(),
                 },
+                taken: None,
                 omitted: vec![
                     row(
                         "sensors.snxsch",

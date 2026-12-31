@@ -72,6 +72,8 @@ fn project_with_child(mode: AnnotateUndo, child_name: &str) -> Project {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     let child_sheet = sheet_with(vec![
         symbol("Amp:Dual", "U?", 2, 0.0),

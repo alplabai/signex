@@ -47,6 +47,8 @@ fn engine_with_sheet_symbol(id: uuid::Uuid, designator: &str) -> Engine {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     Engine::new(sheet).unwrap()
 }

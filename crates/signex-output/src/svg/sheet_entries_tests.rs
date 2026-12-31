@@ -22,6 +22,7 @@ fn pin(n: u128, name: &str, y: f64) -> SheetPin {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     }
 }
 
@@ -46,6 +47,8 @@ fn sheet() -> SchematicSheet {
         pins: vec![pin(PLAIN, "RESET", 58.42), pin(TYPED, "BUS", 45.72)],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     sheet
         .harness
@@ -75,6 +78,52 @@ fn texts(elements: &[SvgElement]) -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+/// The face alias and size a printed text takes.
+fn face_of(elements: &[SvgElement], wanted: &str) -> (&'static str, f32) {
+    elements
+        .iter()
+        .find_map(|e| match e {
+            SvgElement::Text {
+                text,
+                font_alias,
+                size_pt,
+                ..
+            } if text == wanted => Some((*font_alias, *size_pt)),
+            _ => None,
+        })
+        .expect("printed")
+}
+
+/// #4400: a set font picks the bundled face and size of that text only; an
+/// unset one keeps the face and size it always had.
+#[test]
+fn each_sheet_text_prints_in_its_own_font() {
+    let plain = page(sheet());
+    assert_eq!(face_of(&plain, "Child"), ("F1", 8.5));
+    assert_eq!(face_of(&plain, "child.snxsch"), ("F1", 7.5));
+    assert_eq!(face_of(&plain, "RESET").0, "F3");
+
+    let bold = signex_types::schematic::SheetTextFont {
+        style: signex_types::schematic::TextStyle {
+            bold: true,
+            italic: false,
+        },
+        ..Default::default()
+    };
+    let mut styled = sheet();
+    let child = &mut styled.child_sheets[0];
+    child.name_font = bold.clone();
+    child.filename_font.family = Some("Iosevka".into());
+    child.pins[0].font = bold;
+    child.pins[0].font.size = Some(2.54);
+    let printed = page(styled);
+    assert_eq!(face_of(&printed, "Child"), ("F2", 8.5));
+    assert_eq!(face_of(&printed, "child.snxsch"), ("F3", 7.5));
+    let (alias, size) = face_of(&printed, "RESET");
+    assert_eq!(alias, "F4");
+    assert!(size > face_of(&plain, "RESET").1, "{size}");
 }
 
 #[test]

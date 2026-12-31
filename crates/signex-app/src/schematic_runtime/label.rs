@@ -23,8 +23,8 @@ pub(super) fn label_draw_inputs(
             position: [x as f32, y as f32],
             size_mm,
             color: to_rgba(color),
-            bold: false,
-            italic: false,
+            bold: label.style.bold,
+            italic: label.style.italic,
             family,
             rotation_rad: rotation.to_radians() as f32,
             h_align,
@@ -37,8 +37,8 @@ pub(super) fn label_draw_inputs(
             position: [label.position.x as f32, label.position.y as f32],
             size_mm,
             color: to_rgba(color),
-            bold: false,
-            italic: false,
+            bold: label.style.bold,
+            italic: label.style.italic,
             family,
             rotation_rad: label.rotation.to_radians() as f32,
             h_align: label.justify,
@@ -120,8 +120,22 @@ fn flag_local(
         label.font_family.as_deref(),
         document_family,
     );
-    let glyph_w = text_width::text_width_mm(slot, &label.text, family.as_deref(), size_mm);
+    let face = (family.as_deref(), label.style.face());
+    let glyph_w = text_width::text_width_mm(slot, &label.text, face, size_mm);
     signex_types::schematic::PortFlag::of_label(label, glyph_w, em_mm)
+}
+
+/// `label`'s flag as the canvas draws it on `sheet`, from the sheet's live and
+/// stored widths: the cross-reference marks sit past this flag (#4403).
+pub(crate) fn canvas_flag(
+    sheet: &SchematicSheet,
+    label: &Label,
+) -> signex_types::schematic::PortFlag {
+    flag_local(
+        Some(WidthSources::of(sheet)),
+        label,
+        sheet.font_family.as_deref(),
+    )
 }
 
 /// World-space flag outline; the single source for draw and hit-test.

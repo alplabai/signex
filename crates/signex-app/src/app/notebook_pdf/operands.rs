@@ -9,8 +9,12 @@ use signex_notebook::export::{ExportOptions, PageSelection, Paper, StaleRule};
 use signex_notebook::{AnnotationKind, DEFAULT_NOTEBOOK_FILE, NOTEBOOK_DIR, NOTEBOOK_EXTENSION};
 
 use super::{BuildRequest, jobs};
+use crate::app::command::queries::{Writes, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::notebook_project::{bad_value, because, export_target, overwrite, refusal};
+use crate::app::notebook_project::{
+    bad_value, because, export_target, overwrite, refusal, target_refusal,
+};
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -106,8 +110,14 @@ fn annotation_kinds(
         .collect()
 }
 
-/// Export the notebook `args` name; answered once the PDF is written.
+/// Export the notebook `args` name; answered once the PDF is written. While
+/// the project changes under a branch switch it waits first (#4445).
 pub(crate) fn export_notebook_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reads = (ProjectReads::SheetsAndBoards, Writes::Later);
+    export_settled(app, ID, args, reads, notebook_pdf_of)
+}
+
+fn notebook_pdf_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let command = match AppCommandId::new(ID) {
         Ok(command) => command,
         Err(reason) => return refusal(because(reason)),
@@ -128,7 +138,7 @@ pub(crate) fn export_notebook_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
             let path = std::path::Path::new(path);
             match export_target(project.dir(), path, "pdf", overwrite(args)) {
                 Ok(target) => Some(target),
-                Err(reason) => return refusal(reason),
+                Err(reason) => return refusal(target_refusal(args, reason)),
             }
         }
         _ => None,
@@ -173,6 +183,7 @@ pub(crate) fn export_notebook_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
         options,
         generation: None,
         waiting: Some(waiting),
+        hold: None,
         timings: app.notebook_timing_cache(id),
         clock: app.ui_state.io.clock,
     };
