@@ -10,6 +10,7 @@ use super::needs::{self, NeedReads};
 use super::operand_handlers;
 use super::rows;
 use crate::app::command::translator;
+use crate::command::catalog::built_in_rows;
 use crate::keymap::AppCommandId;
 
 /// Core-owned routes still gated on the window's selection. An entry leaves
@@ -51,7 +52,7 @@ fn core_routes_gated_with_ui(past_named_documents: bool) -> BTreeSet<&'static st
             let command = AppCommandId::new(row.id).expect("catalog id is valid");
             let past_the_gate = past_named_documents
                 && row.form == Form::Operand
-                && operand_handlers::names_its_document(&command);
+                && operand_handlers::names_its_document(built_in_rows(), &command);
             !past_the_gate
                 && needs::needs(&command).is_some_and(|gate| gate.reads() == NeedReads::CoreAndUi)
         })
