@@ -2085,9 +2085,11 @@ The commands that write files made from the project follow the same rule:
   refused when the file is gone or no longer has the profile named.
 - The board drawings (`export_board_pdf`, `export_assembly_svg`,
   `board_assembly_drawing`, `fabrication_outputs` with an assembly document)
-  mark parts not fitted as the sheets say. When a part of the board is on no
-  open sheet, the closed sheets are read at that moment, and the command is
-  refused when one cannot be read.
+  mark parts not fitted as the sheets say. When neither an open sheet nor the
+  variant settings of the project decide it for a footprint, the closed sheets
+  are read at that moment, and the command is refused when one cannot be read.
+  A footprint without a part of the schematic, such as a mounting hole, is one
+  of those.
 - `export_board_report` and `export_board_step` read the open board and nothing
   else, so they do not wait: they write the board as it is in memory.
 
