@@ -424,6 +424,51 @@ fn an_entry_and_a_sync_on_a_named_sheet_are_judged_on_that_sheet() {
     assert!(doc(&app).child_sheets.is_empty(), "the sheet in view");
 }
 
+/// The sheet in view is in another folder and has a `Charger` of its own:
+/// the names, the files and their folder are those of the named sheet.
+#[test]
+fn sheet_symbols_and_their_sync_on_a_named_sheet_are_judged_on_that_sheet() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_child(dir.path(), "charger.snxsch", &["SDA", "SCL"]);
+    write_child(dir.path(), "buck.snxsch", &["VIN"]);
+    let mut app = app_in(dir.path(), SchematicSheet::default());
+    let main = dir.path().join("main.snxsch");
+    let front = dir.path().join("view").join("front.snxsch");
+    add_sheet_with(&mut app, &front, SchematicSheet::default());
+    answered(sheet_symbol(&mut app, "Charger", "charger.snxsch"));
+    let document = format!("document={}", main.display());
+
+    let placed = [
+        format!("start={}", pt(grid(20.0, 20.0))),
+        format!("end={}", pt(grid(40.0, 40.0))),
+        "name=Charger".to_string(),
+        "file=charger.snxsch".to_string(),
+        document.clone(),
+    ];
+    answered(run(&mut app, "place_sheet_symbol", &placed));
+    let synced = [
+        "symbol=Charger".to_string(),
+        "direction=to_symbol".to_string(),
+        document.clone(),
+    ];
+    let synced = answered(run(&mut app, "sync_sheet_entries", &synced));
+    let made = [
+        format!("path={}", dir.path().join("buck.snxsch").display()),
+        format!("at={}", pt(grid(60.0, 20.0))),
+        document,
+    ];
+    let made = answered(run(&mut app, "create_sheet_symbol_from_sheet", &made));
+
+    assert_eq!(synced["added"], json!(["SCL", "SDA"]));
+    assert_eq!(made["file"], "buck.snxsch");
+    assert_eq!(made["entries"], json!(["VIN"]));
+    let named = app.document_state.engines[&main].document();
+    assert_eq!(named.child_sheets.len(), 2);
+    let in_view = &doc(&app).child_sheets;
+    assert_eq!(in_view.len(), 1, "the sheet in view");
+    assert!(in_view[0].pins.is_empty(), "the sheet in view");
+}
+
 #[test]
 fn sync_sheet_pins_of_a_missing_child_file_is_refused() {
     let dir = tempfile::tempdir().expect("tempdir");

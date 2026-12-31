@@ -333,10 +333,10 @@ impl Signex {
         plan_reads(self, id, args, list, target, plan)
     }
 
-    /// The sheet file `file` a sheet symbol is made from: read for its ports,
-    /// and checked as a `place_sheet_symbol` file is.
-    fn plan_symbol_sheet_read(&self, file: &str, plan: &mut ReadPlan) {
-        plan_symbol_sheet_read(self, file, plan)
+    /// The sheet file `file` a sheet symbol on `target` is made from: read for
+    /// its ports, and checked as a `place_sheet_symbol` file is.
+    fn plan_symbol_sheet_read(&self, file: &str, target: &Path, plan: &mut ReadPlan) {
+        plan_symbol_sheet_read(self, file, target, plan)
     }
 
     /// The GUI's Create Sheet Symbol From Sheet (#1276): the same reads the
@@ -563,7 +563,8 @@ fn plan_reads(
         // as a placement reads it.
         "place_component" | "change_component" => app.plan_part_read(args, plan),
         "place_sheet_symbol" => {
-            if let Ok((dir, path, _)) = text(args, "file").and_then(|f| app.child_file_target(&f)) {
+            let file = text(args, "file").and_then(|f| app.child_file_target(target, &f));
+            if let Ok((dir, path, _)) = file {
                 plan.seeds.push(path.clone());
                 plan.links.push((dir, path));
             }
@@ -573,7 +574,7 @@ fn plan_reads(
         // and checked as a `place_sheet_symbol` file is.
         "create_sheet_symbol_from_sheet" => {
             if let Ok(file) = super::sheet_sync_operands::sheet_file_operand(args) {
-                app.plan_symbol_sheet_read(&file, plan);
+                app.plan_symbol_sheet_read(&file, target, plan);
             }
         }
         "sync_sheet_entries" => app.plan_entry_sync_read(args, list, target, plan),
@@ -621,8 +622,8 @@ fn plan_reads(
     }
 }
 
-fn plan_symbol_sheet_read(app: &Signex, file: &str, plan: &mut ReadPlan) {
-    if let Ok((dir, path, _)) = app.child_file_target(file) {
+fn plan_symbol_sheet_read(app: &Signex, file: &str, target: &Path, plan: &mut ReadPlan) {
+    if let Ok((dir, path, _)) = app.child_file_target(target, file) {
         plan.seeds.push(path.clone());
         plan.links.push((dir, path.clone()));
         if !app.document_state.engines.contains_key(&path) {
@@ -640,7 +641,7 @@ fn symbol_sheet_reads(
     impl std::future::Future<Output = EditReads> + use<>,
 ) {
     let mut plan = ReadPlan::default();
-    app.plan_symbol_sheet_read(&file.to_string_lossy(), &mut plan);
+    app.plan_symbol_sheet_read(&file.to_string_lossy(), target, &mut plan);
     app.plan_project_read(target, &mut plan);
     let revisions = app.watched_revisions(target);
     let read = async move { landed(crate::io_ports::worker::run_job(move || plan.read()).await) };
@@ -714,7 +715,7 @@ fn plan_entry_sync_read(
         return;
     };
     let file = match Uuid::parse_str(key.trim()) {
-        Ok(id) => app.document_state.edit_engine().and_then(|engine| {
+        Ok(id) => app.document_state.engines.get(target).and_then(|engine| {
             let found = engine.document().child_sheets.iter().find(|c| c.uuid == id);
             found.map(|c| c.filename.clone())
         }),
@@ -740,7 +741,7 @@ fn planned_child_file(
     list: &[ListedEdit],
     target: &Path,
 ) -> Option<String> {
-    let on_sheet = app.document_state.edit_engine().and_then(|engine| {
+    let on_sheet = app.document_state.engines.get(target).and_then(|engine| {
         let found = engine
             .document()
             .child_sheets

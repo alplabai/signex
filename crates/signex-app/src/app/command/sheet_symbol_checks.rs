@@ -63,20 +63,21 @@ impl Signex {
         file_subtree(self, file, sheet, fold)
     }
 
-    /// The file rules of a sheet symbol placing `path` on the sheet an edit
-    /// acts on (`signex_engine::check_sheet_file`): the project folder, the
-    /// sheet itself, one above it, a loop at any depth and, unless
-    /// `allow_merge`, an unreadable subtree and a file placed already.
+    /// The file rules of a sheet symbol placing `path` on `sheet`
+    /// (`signex_engine::check_sheet_file`): the project folder, the sheet
+    /// itself, one above it, a loop at any depth and, unless `allow_merge`,
+    /// an unreadable subtree and a file placed already.
     pub(super) fn check_sheet_symbol_file(
         &self,
+        sheet: &Path,
         path: &Path,
         allow_merge: bool,
     ) -> Result<(), String> {
-        check_sheet_symbol_file(self, path, allow_merge)
+        check_sheet_symbol_file(self, sheet, path, allow_merge)
     }
 
     /// The name rule (#2199 comment 6761836527) for the nets a sheet symbol's
-    /// file brings into the project: a short or a rename of a project net is
+    /// file brings into the project of `sheet`: a short or a rename of a project net is
     /// refused unless `allow_merge=true`. A file not there yet brings none. In
     /// a project that cannot be read completely the names on other sheets are
     /// unknown, so a file whose subtree carries a name that reaches other
@@ -84,11 +85,12 @@ impl Signex {
     /// not judged for names (`docs/CLI.md`).
     pub(super) fn refuse_child_names(
         &self,
+        sheet: &Path,
         command: &Command,
         path: &Path,
         at: Point,
     ) -> Result<(), String> {
-        refuse_child_names(self, command, path, at)
+        refuse_child_names(self, sheet, command, path, at)
     }
 }
 
@@ -139,10 +141,14 @@ fn file_subtree(
     Ok(signex_engine::subtree_facts(&graph, &file, &edited))
 }
 
-fn check_sheet_symbol_file(app: &Signex, path: &Path, allow_merge: bool) -> Result<(), String> {
+fn check_sheet_symbol_file(
+    app: &Signex,
+    sheet: &Path,
+    path: &Path,
+    allow_merge: bool,
+) -> Result<(), String> {
     let escapes_project = app.document_state.prefetched_escape(path)?;
     let docs = &app.document_state;
-    let sheet = docs.edit_path().ok_or("no schematic is open")?;
     let project = docs.document_project(sheet);
     let fold = crate::app::state::project_case::fold_of(project);
     let (file, edited) = (normalised_key(path, fold), normalised_key(sheet, fold));
@@ -170,12 +176,12 @@ fn check_sheet_symbol_file(app: &Signex, path: &Path, allow_merge: bool) -> Resu
 
 fn refuse_child_names(
     app: &Signex,
+    sheet: &Path,
     command: &Command,
     path: &Path,
     at: Point,
 ) -> Result<(), String> {
     let docs = &app.document_state;
-    let sheet = docs.edit_path().ok_or("no schematic is open")?;
     if docs.document_project(sheet).is_none() {
         return Ok(());
     }
@@ -199,7 +205,7 @@ fn refuse_child_names(
             unreadable_reason(&set)
         ));
     }
-    let engine = docs.edit_engine().ok_or("no schematic is open")?;
+    let engine = (docs.engines.get(sheet)).ok_or("no schematic is open")?;
     let after = sheet_after(engine.document(), std::slice::from_ref(command))?;
     let changes = app
         .document_state
