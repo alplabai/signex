@@ -229,6 +229,12 @@ dialog-new-project-location-placeholder = Folder the project goes in
 # one, also after a fallback to it), $why the write's reason.
 dialog-new-project-rules-lack-change = New project rules lack a change, check them: "{ $project }" copied "{ $profile }" without a change that was not saved: { $why }
 
+# A Messages line (#4464): the profile the new project copied already had a
+# change listed as not saved (Preferences, Rule Profiles), so the project was
+# made without it. One line per change, key words first. $project and
+# $profile as above; $change is the change in words, as the page lists it.
+dialog-new-project-rules-lack-listed-change = New project rules lack a change, check them: "{ $project }" copied "{ $profile }" without a change listed as not saved: { $change }
+
 # File ▸ Save Project As… (#2908), a copy of an open project in a new
 # folder: the dialog title.
 dialog-save-project-as-title = Save Project As

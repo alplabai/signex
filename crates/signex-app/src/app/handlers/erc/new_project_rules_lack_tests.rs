@@ -8,6 +8,7 @@ use signex_erc::{RuleKind, Severity};
 use crate::app::state::rule_profile_ui::QueuedWrite;
 use crate::app::{FileMsg, Message, Signex};
 use crate::persist::run_task::outputs;
+use crate::preferences::ProfilesMsg;
 use crate::rule_profiles::RuleEdit;
 use crate::test_scope::TestScope;
 
@@ -205,6 +206,89 @@ fn a_fallback_to_the_shipped_profile_says_nothing_of_the_picked_one() {
         Some(signex_erc::project_rules::profile::SOURCE_BUILTIN),
         "setup: the project starts from the shipped profile"
     );
+    assert_eq!(lack_lines(&scope), Vec::<String>::new());
+}
+
+/// An edit of `name` that fails in the queue's own worker before New
+/// Project, so the Rule Profiles page lists it as not saved (#4220).
+/// Returns its place in the order.
+fn listed_before_new_project(app: &mut Signex, name: &str) -> u64 {
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
+    let seq = queue_edit(app, name);
+    app.profile_write_gate.fail_write(seq, "disk full");
+    let ran = app
+        .running_profile_write()
+        .expect("setup: running")
+        .run(&lib);
+    assert!(ran.is_err(), "setup: the edit failed: {ran:?}");
+    let _ = app.handle_profile_write_finished(&ran);
+    assert!(
+        app.document_state.profile_writes_idle(),
+        "setup: nothing queued"
+    );
+    let listed = app.document_state.missing_profile_changes();
+    assert!(listed.get(seq).is_some(), "setup: listed as not saved");
+    seq
+}
+
+#[test]
+fn a_listed_change_of_the_copied_profile_says_the_project_lacks_it() {
+    let scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    company_is_the_default(&mut app);
+    let _ = listed_before_new_project(&mut app, "Company");
+
+    let ran = create_project(&mut app, tmp.path(), "Board");
+
+    assert!(ran.is_empty(), "setup: the drain ran nothing: {ran:?}");
+    let lines = lack_lines(&scope);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let head = format!(
+        "{LACK}: \"Board\" copied \"Company\" without a change listed as not saved: Pin matrix cell "
+    );
+    assert!(lines[0].starts_with(&head), "{}", lines[0]);
+    assert!(lines[0].ends_with(": Off was not saved"), "{}", lines[0]);
+}
+
+#[test]
+fn a_listed_change_of_another_profile_does_not_say_the_project_lacks_it() {
+    let scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    company_is_the_default(&mut app);
+    let _ = listed_before_new_project(&mut app, "Other");
+
+    let _ = create_project(&mut app, tmp.path(), "Board");
+
+    assert_eq!(lack_lines(&scope), Vec::<String>::new());
+}
+
+/// A listed change applied again from the page, which lands before New
+/// Project: it is no longer listed, so no line.
+#[test]
+fn a_listed_change_applied_again_before_new_project_says_nothing() {
+    let scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    company_is_the_default(&mut app);
+    let seq = listed_before_new_project(&mut app, "Company");
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
+    let listing = crate::rule_profiles::list_library(Some(&lib));
+    let _ = app.handle_profiles_message(ProfilesMsg::Listed(std::sync::Arc::new(listing)));
+    let _ = app.handle_profiles_message(ProfilesMsg::Selected("Company".into()));
+    let _ = app.handle_profiles_message(ProfilesMsg::MissingChangeApplyAgainRequested(seq));
+    let again = app
+        .running_profile_write()
+        .expect("setup: applied again")
+        .run(&lib);
+    assert!(again.is_ok(), "setup: it landed: {again:?}");
+    let _ = app.handle_profile_write_finished(&again);
+    let listed = app.document_state.missing_profile_changes();
+    assert!(!listed.has("company"), "setup: no longer listed");
+
+    let _ = create_project(&mut app, tmp.path(), "Board");
+
     assert_eq!(lack_lines(&scope), Vec::<String>::new());
 }
 

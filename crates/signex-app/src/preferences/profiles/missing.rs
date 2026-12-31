@@ -6,7 +6,7 @@
 use iced::widget::{Column, row};
 use iced::{Alignment, Element, Length, Widget};
 use signex_erc::pin_matrix::PinAxis;
-use signex_i18n::{I18n, Localized, MessageId, ids, t};
+use signex_i18n::{I18n, Localized, MessageId, RenderTranslatable, Translatable, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
 
@@ -114,21 +114,25 @@ fn confirm<'a>(tokens: &'a ThemeTokens, i18n: &'a I18n) -> Element<'a, PrefMsg> 
 
 /// The change `edit` in words, as not saved.
 fn change_line(i18n: &I18n, edit: RuleEdit) -> Localized {
+    missing_change_words(edit).localized(i18n)
+}
+
+/// The change `edit` in words, as not saved: the page's row, and the
+/// Messages line of a new project that copied a profile without it (#4464).
+pub(crate) fn missing_change_words(edit: RuleEdit) -> Translatable {
     match edit {
-        RuleEdit::Severity(rule, severity) => t!(
-            i18n,
-            ids::PREFERENCES_PROFILES_MISSING_SEVERITY,
-            "rule" => rule.label(),
-            "severity" => severity.key()
-        ),
-        RuleEdit::PinCell(row, col, severity) => t!(
-            i18n,
-            ids::PREFERENCES_PROFILES_MISSING_PIN_CELL,
-            "row" => axis_name(row),
-            "col" => axis_name(col),
-            "severity" => severity.key()
-        ),
-        RuleEdit::ResetToShipped => t!(i18n, ids::PREFERENCES_PROFILES_MISSING_RESET),
+        RuleEdit::Severity(rule, severity) => {
+            Translatable::new(ids::PREFERENCES_PROFILES_MISSING_SEVERITY)
+                .arg("rule", rule.label())
+                .arg("severity", severity.key())
+        }
+        RuleEdit::PinCell(row, col, severity) => {
+            Translatable::new(ids::PREFERENCES_PROFILES_MISSING_PIN_CELL)
+                .arg("row", axis_name(row))
+                .arg("col", axis_name(col))
+                .arg("severity", severity.key())
+        }
+        RuleEdit::ResetToShipped => Translatable::new(ids::PREFERENCES_PROFILES_MISSING_RESET),
     }
 }
 

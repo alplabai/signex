@@ -10,6 +10,7 @@ use signex_i18n::{RenderTranslatable, Translatable, ids};
 
 use crate::app::Signex;
 use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+use crate::app::core::checks::missing_profile_changes::MissingChanges;
 use crate::app::core::checks::profile_writes::{
     OrderedWrite, ProfileWriteDecision, ProfileWriteEnd, ProfileWriteTarget,
 };
@@ -38,15 +39,16 @@ impl Signex {
     }
 
     /// New Project made `project` with the rules of `profile`: when its
-    /// drain failed a write of that profile, Messages says the project's
-    /// rules lack the change (#4268).
+    /// drain failed a write of that profile (#4268), or the profile has
+    /// changes listed as not saved (#4464), Messages says the project's rules
+    /// lack them. Run after the drain's writes are ended.
     pub(crate) fn note_new_project_rules_lack(
         &self,
         project: &std::path::Path,
         profile: &str,
-        ended: &EndedWrites,
+        ended: Option<&EndedWrites>,
     ) {
-        note_new_project_rules_lack(project, profile, ended)
+        note_new_project_rules_lack(self, project, profile, ended)
     }
 
     /// The writes that failed while the quit ran the queue, each ended as a
@@ -92,10 +94,45 @@ fn end_ran_profile_writes(app: &mut Signex, ended: &EndedWrites) {
     }
 }
 
-fn note_new_project_rules_lack(project: &std::path::Path, profile: &str, ended: &EndedWrites) {
-    if let Some(line) = new_project_rules_lack_line(project, profile, ended) {
+fn note_new_project_rules_lack(
+    app: &Signex,
+    project: &std::path::Path,
+    profile: &str,
+    ended: Option<&EndedWrites>,
+) {
+    let drained = ended.and_then(|ended| new_project_rules_lack_line(project, profile, ended));
+    let missing = app.document_state.missing_profile_changes();
+    let listed = new_project_listed_lines(project, profile, missing, ended);
+    for line in drained.into_iter().chain(listed) {
         crate::diagnostics::log_worded_warning(line);
     }
+}
+
+/// One Messages line per change of `profile` listed as not saved, each in
+/// words as the Rule Profiles page lists it (#4464). A change the drain
+/// itself failed has its own line ([`new_project_rules_lack_line`]).
+pub(crate) fn new_project_listed_lines(
+    project: &std::path::Path,
+    profile: &str,
+    missing: &MissingChanges,
+    ended: Option<&EndedWrites>,
+) -> Vec<String> {
+    let drained = |seq: u64| ended.is_some_and(|ended| ended.0.iter().any(|w| w.seq == seq));
+    let key = profile.to_lowercase();
+    let name = project.file_stem().unwrap_or(project.as_os_str());
+    (missing.of(&key))
+        .filter(|change| !drained(change.seq))
+        .map(|change| {
+            Translatable::new(ids::DIALOG_NEW_PROJECT_RULES_LACK_LISTED_CHANGE)
+                .arg("project", name.to_string_lossy().into_owned())
+                .arg("profile", profile.to_string())
+                .arg(
+                    "change",
+                    crate::preferences::profile_missing_change_words(change.edit),
+                )
+                .render_en_us()
+        })
+        .collect()
 }
 
 /// The Messages line for a new project whose copied profile lost a change in

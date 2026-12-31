@@ -11,6 +11,7 @@ mod missing;
 mod page_state;
 mod rule_list_filter;
 
+pub(crate) use missing::missing_change_words;
 pub use page_state::{ProfileEditorTab, ProfileNameAction};
 pub use rule_list_filter::RuleListFilter;
 

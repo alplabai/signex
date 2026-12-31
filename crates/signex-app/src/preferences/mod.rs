@@ -67,6 +67,7 @@ pub use pages_view::{PagesViewMsg, PagesViewState};
 pub use pcb_defaults::PcbDefaultsMsg;
 use pcb_defaults::content_pcb_defaults;
 use profiles::content_profiles;
+pub(crate) use profiles::missing_change_words as profile_missing_change_words;
 #[cfg(test)]
 pub(crate) use profiles::page_texts as profiles_page_texts;
 pub use profiles::{ProfileAction, ProfilePageMsg, ProfilesMsg};
