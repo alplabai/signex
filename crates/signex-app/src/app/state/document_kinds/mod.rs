@@ -1,17 +1,18 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
 //! "Stage C", slice 6). Open, status, settle, save, a save that waited, a
-//! write that landed, Save As, close, discard, recovery copies, re-key, undo,
-//! the undo of a group, `revert`, the extensions and the format token a kind
-//! claims, which tabs a reload, the folder probe, the bind of a loose folder,
-//! the History panel and a restore act on, the parser of a file read back and
-//! its install, the parser of a recovery copy and its install, the route a
-//! restore writes by, Overwrite of a file changed on disk, the disk poll and
-//! a branch switch ask [`document_kinds`]; for these a new kind is one line in
-//! [`KINDS`] and one [`OpenDocumentKind`]. It still needs its `TabKind` and
-//! `DocumentKey` arms, a `RestoreKind` and a `RestoreJobDocument` variant when
-//! it is read back (`restore_job.rs`), a `RestoredDocument` variant when it
-//! has recovery copies, and an arm at each boundary not moved yet (an open
-//! from the project tree and others).
+//! write that landed, two spellings of one file, Save As, close, a quit that
+//! waits, discard, recovery copies, re-key, undo, the undo of a group,
+//! `revert`, the extensions and the format token a kind claims, which tabs a
+//! reload, the folder probe, the bind of a loose folder, the History panel and
+//! a restore act on, the parser of a file read back and its install, the
+//! parser of a recovery copy and its install, the route a restore writes by,
+//! Overwrite of a file changed on disk, the disk poll and a branch switch ask
+//! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
+//! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
+//! a `RestoreKind` and a `RestoreJobDocument` variant when it is read back
+//! (`restore_job.rs`), a `RestoredDocument` variant when it has recovery
+//! copies, and an arm at each boundary not moved yet (an open from the project
+//! tree and others).
 //! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
