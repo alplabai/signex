@@ -20,7 +20,8 @@ use crate::app::state::reads::{ReadRevision, WholeRead};
 use crate::app::{LoadedProject, Message, Signex};
 use crate::io_ports::TimeLimit;
 
-/// Work that starts once its project is of one state.
+/// Work that starts once its project is of one state. It starts as the window,
+/// so what depends on the caller is taken with the request and carried in it.
 pub(crate) trait SettledWork {
     /// Start. Whatever it reads is of the state `hold` stands for.
     fn start(self: Box<Self>, app: &mut Signex, hold: ReadHold) -> Task<Message>;

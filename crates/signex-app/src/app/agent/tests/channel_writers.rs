@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 use signex_types::schematic::SchematicSheet;
 
 use super::{Pending, app_in, call, call_pending, call_settled, fixture, settle_pending};
-use crate::app::Signex;
+use crate::app::project_git::{ProjectGitMsg, SwitchDone};
+use crate::app::{Message, Signex};
 use crate::keymap::permission::AgentPermissionMode as Mode;
 use crate::task_driver::TaskDriver;
 
@@ -397,6 +398,77 @@ fn a_relative_path_a_dot_dot_and_a_sibling_folder_are_refused() {
         let reply = call_settled(&mut app, id, args);
         assert_eq!(reply["status"], "refused", "{id}: {reply}");
     }
+    assert_eq!(std::fs::read_dir(&sibling).expect("read").count(), 0);
+}
+
+/// The checkout of another branch over `project` changed the file of its
+/// board and reported back. The switch is over for an export once the board
+/// is read again, which the task returned does.
+fn switch_branch(app: &mut Signex, project: &Path) -> Task<Message> {
+    app.document_state
+        .begin_branch_switch(project.to_path_buf());
+    app.begin_checkout("other".to_string());
+    let done = SwitchDone {
+        root: project.to_path_buf(),
+        branch: "other".to_string(),
+        changed: vec![PathBuf::from("P.snxpcb")],
+        reopen: Vec::new(),
+        projects: Vec::new(),
+    };
+    let switched = ProjectGitMsg::BranchSwitched {
+        project_id: app.document_state.projects[0].id,
+        result: Ok(done),
+    };
+    app.update(switched.into())
+}
+
+/// What `fabrication_outputs` into `folder` is answered when it is asked for
+/// during a branch switch. What the request itself left to run is dropped, so
+/// an answer comes only from the run that starts when the switch is over. The
+/// assembly drawing makes that run read a closed sheet before it writes.
+fn fabrication_after_a_switch(
+    app: &mut Signex,
+    (project, board): (&Path, &Path),
+    folder: &Path,
+) -> Value {
+    let landing = switch_branch(app, project);
+    let args = json!({
+        "document": text(board),
+        "path": text(folder),
+        "kinds": "gerber,assembly_pdf",
+    });
+    let Pending { task, mut answer } = call_pending(app, "fabrication_outputs", args);
+    assert!(matches!(answer.try_recv(), Ok(None)), "it waits");
+    assert!(!folder.exists(), "nothing is written while it waits");
+    drop(task);
+
+    let task = landing;
+    settle_pending(app, Pending { task, answer })
+}
+
+/// #4445: exports that waited keep their target rules.
+#[test]
+fn an_export_that_waited_for_a_switch_writes_only_inside_the_project() {
+    let base = tempfile::tempdir().expect("temp dir");
+    let project = base.path().join("p");
+    let sibling = base.path().join("pp");
+    std::fs::create_dir_all(&project).expect("project folder");
+    std::fs::create_dir_all(&sibling).expect("sibling folder");
+    let (mut app, board) = app_with_board(&project);
+
+    let inside = project.join("fab");
+    let reply = fabrication_after_a_switch(&mut app, (&project, &board), &inside);
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let files = reply["data"]["files"].as_array().expect("files");
+    assert!(!files.is_empty(), "{reply}");
+    for file in files {
+        let path = PathBuf::from(file["path"].as_str().expect("a path"));
+        assert!(path.starts_with(&inside) && path.is_file(), "{file}");
+    }
+
+    let outside = sibling.join("fab");
+    let reply = fabrication_after_a_switch(&mut app, (&project, &board), &outside);
+    assert_eq!(reply["status"], "refused", "{reply}");
     assert_eq!(std::fs::read_dir(&sibling).expect("read").count(), 0);
 }
 
