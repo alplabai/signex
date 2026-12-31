@@ -83,6 +83,39 @@ fn click(app: &Signex, label: &str) -> Vec<PanelMsg> {
     crate::layout_probe::messages_on_click(view, WINDOW, label)
 }
 
+/// How many times the Properties panel of `item` shows the "export only"
+/// caption (#4436).
+fn export_only_captions(app: &mut Signex, item: SelectedItem) -> usize {
+    select(app, item);
+    let caption =
+        (app.ui_state.i18n).message_plain(signex_i18n::ids::PROPERTIES_FONT_EXPORT_ONLY, &[]);
+    let ctx = &app.document_view.panel_ctx;
+    let view = crate::panels::view_panel(PanelKind::Properties, ctx);
+    (crate::layout_probe::lay_out_texts(view, WINDOW).into_iter())
+        .filter(|laid| laid.text == caption)
+        .count()
+}
+
+/// #4436: the canvas draws no sheet symbol file name and only the type of
+/// a harness-typed entry, so their Font rows say the font shows in export
+/// only; a plain entry, which the canvas draws, says nothing.
+#[test]
+fn texts_the_canvas_does_not_draw_say_their_font_shows_in_export_only() {
+    let (mut app, _dir) = app();
+    let symbol = SelectedItem::new(CHILD, SelectedKind::ChildSheet);
+    let entry = SelectedItem::new(PIN, SelectedKind::SheetPin);
+    assert_eq!(export_only_captions(&mut app, symbol), 1, "the file name");
+    assert_eq!(export_only_captions(&mut app, entry), 0, "a plain entry");
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _task) = Signex::new();
+    app.ui_state.first_run_tour_open = false;
+    let mut typed = sheet();
+    typed.harness.entry_types.insert(PIN, "SPI_BUS".into());
+    add_sheet_with(&mut app, &dir.path().join("typed.snxsch"), typed);
+    assert_eq!(export_only_captions(&mut app, entry), 1, "a harness entry");
+}
+
 fn send(app: &mut Signex, msg: PanelMsg) {
     let _ = app.update(Message::Dock(DockMessage::Panel(msg)));
 }

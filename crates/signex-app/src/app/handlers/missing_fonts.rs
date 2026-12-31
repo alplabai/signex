@@ -128,15 +128,23 @@ fn report_missing_fonts(app: &mut Signex, path: &Path) {
         return;
     };
     let scope = app.font_scope(path);
-    let in_project = app.document_state.document_project(path).is_some();
+    let project = app.document_state.document_project(path);
+    let in_project = project.is_some();
+    // A project font still loading may hold the bold: its landing checks
+    // again (#4435).
+    let faces_known = !project.is_some_and(|p| app.document_state.project_fonts_pending(p));
     let Some(engine) = app.document_state.engines.get(path) else {
         return;
     };
-    let unheld = (app.document_view.missing_fonts).claim_unheld_bold(
-        &scope,
-        engine.document(),
-        crate::fonts::measure::held_bold_weight,
-    );
+    let unheld = if faces_known {
+        (app.document_view.missing_fonts).claim_unheld_bold(
+            &scope,
+            engine.document(),
+            crate::fonts::measure::held_bold_weight,
+        )
+    } else {
+        Vec::new()
+    };
     for family in &unheld {
         log_unheld_bold(
             app,
@@ -145,7 +153,7 @@ fn report_missing_fonts(app: &mut Signex, path: &Path) {
         );
     }
     // The project's other sheets are asked off the UI thread (#4435).
-    if in_project {
+    if in_project && faces_known {
         (app.document_view.missing_fonts).queue_bold_scan(&scope, path);
     }
     let families = (app.document_view.missing_fonts).claim(&scope, engine.document(), catalog);

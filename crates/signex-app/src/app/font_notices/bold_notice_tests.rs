@@ -66,7 +66,10 @@ fn a_bold_text_on_a_closed_sheet_of_the_project_is_said() {
     // Opening the project may have scanned it before the bold text was
     // written: start from a project nothing was said in.
     let scope = app.font_scope(&top);
-    assert!(app.document_state.document_project(&top).is_some(), "a project sheet");
+    assert!(
+        app.document_state.document_project(&top).is_some(),
+        "a project sheet"
+    );
     app.document_view.missing_fonts.forget(&scope);
     let _stale = app.document_view.missing_fonts.take_pending_bold();
     let mark = crate::diagnostics::newest_entry_id();
@@ -83,6 +86,42 @@ fn a_bold_text_on_a_closed_sheet_of_the_project_is_said() {
     let scan = app.start_missing_font_counts();
     driver.settle(&mut app, scan).expect("nothing to scan");
     assert_eq!(no_bold_lines(mark), 1);
+}
+
+/// r1 review: while the project's own fonts are still being read, a bold
+/// face one of them holds is not known yet, so nothing is said; the read
+/// landing checks again.
+#[test]
+fn no_bold_face_is_said_before_the_projects_fonts_are_read() {
+    hermetic_fonts();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, top, child) = placed_twice_on_disk(&dir);
+    let mut sheet = read_sheet(&child);
+    sheet.labels.push(label_in(MONO, true));
+    write_sheet(&child, sheet);
+    let scope = app.font_scope(&top);
+    app.document_view.missing_fonts.forget(&scope);
+    let _stale = app.document_view.missing_fonts.take_pending_bold();
+    // The project lists a font, and its read has not landed.
+    let project = &mut app.document_state.projects[0];
+    let fonts = serde_json::json!([{ "family": "Project Slab" }]);
+    project.data.restore_project_fonts_raw(Some(fonts));
+    let project_dir = project.dir().to_path_buf();
+    app.document_state.forget_board_faces(&project_dir);
+    let mark = crate::diagnostics::newest_entry_id();
+    let mut driver = crate::task_driver::TaskDriver::new();
+
+    app.report_missing_fonts(&top);
+    let scan = app.start_missing_font_counts();
+    driver.settle(&mut app, scan).expect("nothing to scan");
+    assert_eq!(no_bold_lines(mark), 0, "the fonts are still being read");
+
+    app.document_state
+        .keep_board_faces(&project_dir, &[], Default::default());
+    app.report_missing_fonts(&top);
+    let scan = app.start_missing_font_counts();
+    driver.settle(&mut app, scan).expect("the scan settled");
+    assert_eq!(no_bold_lines(mark), 1, "said once the read landed");
 }
 
 /// `set_object_text document=B` with sheet A in front: the notice is about
