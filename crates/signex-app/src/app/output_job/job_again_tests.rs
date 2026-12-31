@@ -182,6 +182,99 @@ fn a_run_on_save_after_a_switch_reads_its_job_again() {
     assert_written_as_the_other_job_says(dir.path());
 }
 
+/// The other branch has `Auto` without the trigger `off` takes away: the run
+/// a save began before the switch writes nothing, and Messages says why.
+fn assert_not_run_without(set: impl Fn(&mut JobProfile), off: impl Fn(&mut JobProfile), id: &str) {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_with_tab(dir.path());
+    let path = write_job(dir.path(), &auto_job(&set));
+    let asked_by = app.window_subject();
+    let scan = app.auto_runs_after_save(&dir.path().join("main.snxsch"), Some(asked_by));
+    let waits = step(&mut app, scan);
+    begin_switch(&mut app, dir.path());
+    let landed = land_switch(&mut app, dir.path());
+    let other = auto_job(|auto| {
+        set(auto);
+        off(auto);
+    });
+    write_job(dir.path(), &other);
+    settle(&mut app, landed);
+
+    settle(&mut app, waits);
+
+    assert!(!dir.path().join("out").exists(), "{id}: nothing written");
+    assert!(!app.output_jobs().runs.is_busy(&path), "{id}: it ended");
+    let file = path.display().to_string();
+    assert!(said(&[&file, "Auto", "no longer starts it", id]), "{id}");
+}
+
+#[test]
+fn a_run_on_save_does_not_run_when_the_other_branch_has_no_such_trigger() {
+    assert_not_run_without(
+        |auto| auto.triggers.on_save = true,
+        |auto| auto.triggers.on_save = false,
+        "on_save",
+    );
+}
+
+#[test]
+fn a_run_to_keep_up_to_date_does_not_run_when_the_other_branch_has_no_such_trigger() {
+    assert_not_run_without(
+        |auto| auto.triggers.keep_up_to_date = true,
+        |auto| auto.triggers.keep_up_to_date = false,
+        "keep_up_to_date",
+    );
+}
+
+/// The trigger is there, but it watches other files than the one saved.
+#[test]
+fn a_run_on_save_does_not_run_when_the_other_branch_watches_other_files() {
+    assert_not_run_without(
+        |auto| auto.triggers.on_save = true,
+        |auto| auto.triggers.sources = vec!["other.snxsch".to_string()],
+        "on_save",
+    );
+}
+
+/// A run the person started needs no trigger, in either branch.
+#[test]
+fn a_run_by_hand_of_a_profile_that_lost_its_trigger_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_with_tab(dir.path());
+    let path = write_job(dir.path(), &auto_job(|auto| auto.triggers.on_save = true));
+    let first_step = start_profile(&mut app, path, Some("Auto"));
+    let mut other = other_job();
+    other.profiles[0].triggers.on_save = false;
+    other.profiles[0].triggers.before_close = BeforeClose::Off;
+    write_job(dir.path(), &other);
+    reload(&mut app, dir.path());
+
+    settle(&mut app, first_step);
+
+    assert_written_as_the_other_job_says(dir.path());
+}
+
+/// Only the job that waits is held: another job of the project starts.
+#[test]
+fn another_job_starts_while_one_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_with_tab(dir.path());
+    let read = begin_reload(&mut app, dir.path());
+    let waits = start(&mut app, dir.path());
+    let beside = dir.path().join("beside.snxout");
+    super::file::write_output_job(&beside, &other_job()).expect("the job file");
+
+    let second = start_profile(&mut app, beside, None);
+
+    assert_eq!(app.agent.readings.len(), 2, "both wait for the sheet");
+    assert!(app.document_view.error_notice.is_none(), "none is refused");
+    settle(&mut app, read);
+    settle(&mut app, Task::batch([waits, second]));
+    assert_eq!(written(dir.path()).len(), 2, "the first");
+    assert!(dir.path().join("next").exists(), "the second");
+}
+
 #[test]
 fn a_run_whose_job_file_is_gone_is_refused_by_its_name() {
     let dir = tempfile::tempdir().unwrap();

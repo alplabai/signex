@@ -91,8 +91,8 @@ pub(crate) fn run_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
         profile: text_operand(args, "profile").map(str::to_string),
         only: text_operand(args, "name").map(str::to_string),
         selected: matches!(args.operand("selected"), Some(OperandValue::Bool(true))),
-        among: None,
         trigger: Some(RunTrigger::Command),
+        ..super::run::RunAsk::default()
     };
     // What the canvas shows is what is written: the project's pending
     // drafts are committed first, as `export_schematic_pdf` does (#3247).

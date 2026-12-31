@@ -173,8 +173,11 @@ are variant-free.
   reads its job file again too, since the file can differ between the branches.
   When the file is gone, or no longer has the profile or output asked for, the
   run writes nothing and says why. The job open in a tab with unsaved edits
-  counts as the tab holds it. A profile that started on save runs also when the
-  file read again no longer has that trigger.
+  counts as the tab holds it. A run that a save or a close started does not
+  go on when the profile in the file read again no longer has that trigger, or
+  no longer watches the saved file: it writes nothing, and Messages names the
+  job, the profile and the trigger. A run a person or a command started needs
+  no trigger.
 - **Validate** (a profile with `validate`): ERC over the project, DRC over
   its board when the run makes a board output, and the BOM checks of a BOM
   output, run off the UI thread with the checks `check_erc` and `check_drc`

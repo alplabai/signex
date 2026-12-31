@@ -41,6 +41,8 @@ pub struct RunAsk {
     pub(crate) selected: bool,
     pub(crate) among: Option<Vec<String>>,
     pub(crate) trigger: Option<RunTrigger>,
+    /// The name of the saved file that started it, when a save did.
+    pub(crate) saved: Option<String>,
 }
 
 /// A run whose job file is being read.

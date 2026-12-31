@@ -247,6 +247,21 @@ fn run_now(app: &mut Signex, mut start: StartRun, hold: ReadHold) -> Task<Messag
     }
 }
 
+/// Why a run nobody asked for does not start: its job file was read again
+/// since, and the profile in it no longer has the trigger (#4445). A profile
+/// that is gone is refused by the plan.
+fn why_not_by_itself(start: &StartRun) -> Option<Translatable> {
+    let profile = start.job.profile(start.ask.profile.as_deref()?)?;
+    let saved = start.ask.saved.as_deref();
+    if profile.triggers.still_start(start.trigger, saved) {
+        return None;
+    }
+    let why = Translatable::new(ids::OUTPUT_JOB_TRIGGER_GONE)
+        .arg("profile", profile.name.clone())
+        .arg("trigger", start.trigger.id());
+    Some(why)
+}
+
 fn prepare_job_run(app: &mut Signex, start: &StartRun, hold: ReadHold) -> Result<JobRun, String> {
     let job_path = &start.job_path;
     if let Some(why) = why_busy(app, job_path) {
@@ -256,6 +271,9 @@ fn prepare_job_run(app: &mut Signex, start: &StartRun, hold: ReadHold) -> Result
     app.refuse_while_project_moves(job_path, "run the Export Job")
         .map_err(|e| e.to_string())?;
     let scope = app.output_job_scope(job_path)?;
+    if let Some(why) = why_not_by_itself(start) {
+        return Err(why.render(&app.ui_state.i18n));
+    }
     let ask = &start.ask;
     let request = RunRequest {
         profile: ask.profile.as_deref(),

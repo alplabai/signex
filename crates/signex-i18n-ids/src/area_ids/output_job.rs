@@ -213,6 +213,7 @@ define_ids! {
     OUTPUT_JOB_AUTO_UNREADABLE = "output-job-auto-unreadable";
     OUTPUT_JOB_RUN_WAITS = "output-job-run-waits";
     OUTPUT_JOB_NOT_READ_SINCE_SWITCH = "output-job-not-read-since-switch";
+    OUTPUT_JOB_TRIGGER_GONE = "output-job-trigger-gone";
     OUTPUT_JOB_RELEASE_NAME_NOT_PLAIN = "output-job-release-name-not-plain";
     OUTPUT_JOB_PACKAGE_RELEASE_NOT_PLAIN = "output-job-package-release-not-plain";
     OUTPUT_JOB_PACKAGE_RELEASE_FULL = "output-job-package-release-full";

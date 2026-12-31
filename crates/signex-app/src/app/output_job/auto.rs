@@ -125,14 +125,20 @@ pub enum AutoMsg {
         scanned: ScannedJobs,
     },
     /// The wait after a save of a watched file ended.
-    WaitEnded {
-        job: PathBuf,
-        profile: String,
-        generation: u64,
-        among: Option<Vec<String>>,
-        trigger: RunTrigger,
-        asked_by: Subject,
-    },
+    WaitEnded(AutoWait),
+}
+
+/// The run of a profile that waits after a save.
+#[derive(Debug, Clone)]
+pub struct AutoWait {
+    pub(crate) job: PathBuf,
+    pub(crate) profile: String,
+    pub(crate) generation: u64,
+    pub(crate) among: Option<Vec<String>>,
+    pub(crate) trigger: RunTrigger,
+    /// The name of the saved file.
+    pub(crate) saved: String,
+    pub(crate) asked_by: Subject,
 }
 
 impl From<AutoMsg> for Message {
@@ -190,16 +196,8 @@ impl Signex {
 
     /// The wait ended with no newer save: run the profile, from the job file
     /// as it is now. A job whose run goes or is about to start waits again.
-    fn auto_wait_ended(
-        &mut self,
-        job: PathBuf,
-        profile: String,
-        generation: u64,
-        among: Option<Vec<String>>,
-        trigger: RunTrigger,
-        asked_by: Subject,
-    ) -> Task<Message> {
-        auto_wait_ended(self, job, profile, generation, among, trigger, asked_by)
+    fn auto_wait_ended(&mut self, wait: AutoWait) -> Task<Message> {
+        auto_wait_ended(self, wait)
     }
 
     /// The job file `path` could not be read after a save, so none of its
@@ -256,14 +254,7 @@ fn dispatch_auto_message(app: &mut Signex, msg: AutoMsg) -> Task<Message> {
             asked_by,
             scanned,
         } => app.auto_jobs_scanned(&saved, asked_by.as_ref(), scanned),
-        AutoMsg::WaitEnded {
-            job,
-            profile,
-            generation,
-            among,
-            trigger,
-            asked_by,
-        } => app.auto_wait_ended(job, profile, generation, among, trigger, asked_by),
+        AutoMsg::WaitEnded(wait) => app.auto_wait_ended(wait),
     }
 }
 
@@ -328,61 +319,47 @@ fn auto_jobs_scanned(
             let generation = auto.arm(&path, &profile.name);
             tasks.push(wait_then(
                 u64::from(triggers.wait_seconds),
-                AutoMsg::WaitEnded {
+                AutoMsg::WaitEnded(AutoWait {
                     job: path.clone(),
                     profile: profile.name.clone(),
                     generation,
                     among,
                     trigger,
+                    saved: name.clone(),
                     asked_by: asked_by.clone(),
-                },
+                }),
             ));
         }
     }
     Task::batch(tasks)
 }
 
-fn auto_wait_ended(
-    app: &mut Signex,
-    job: PathBuf,
-    profile: String,
-    generation: u64,
-    among: Option<Vec<String>>,
-    trigger: RunTrigger,
-    asked_by: Subject,
-) -> Task<Message> {
+fn auto_wait_ended(app: &mut Signex, wait: AutoWait) -> Task<Message> {
     let auto = &app.output_jobs().auto;
-    if !auto.is_newest(&job, &profile, generation) {
+    if !auto.is_newest(&wait.job, &wait.profile, wait.generation) {
         return Task::none();
     }
-    let Some(saved) = auto.known.get(&job).map(|saved| saved.job.clone()) else {
+    let Some(known) = auto.known.get(&wait.job).map(|known| known.job.clone()) else {
         return Task::none();
     };
-    if app.output_jobs().runs.is_busy(&job) {
-        let msg = AutoMsg::WaitEnded {
-            job,
-            profile,
-            generation,
-            among,
-            trigger,
-            asked_by,
-        };
-        return wait_then(BUSY_RETRY_SECONDS, msg);
+    if app.output_jobs().runs.is_busy(&wait.job) {
+        return wait_then(BUSY_RETRY_SECONDS, AutoMsg::WaitEnded(wait));
     }
     let ask = RunAsk {
-        profile: Some(profile),
-        among,
-        trigger: Some(trigger),
+        profile: Some(wait.profile),
+        among: wait.among,
+        trigger: Some(wait.trigger),
+        saved: Some(wait.saved),
         ..RunAsk::default()
     };
     app.start_job_run(StartRun {
-        job_path: job,
-        job: saved,
+        job_path: wait.job,
+        job: known,
         // Read at the save: the file may be another branch's since.
         from: JobFrom::File(None),
         ask,
-        asked_by,
-        trigger,
+        asked_by: wait.asked_by,
+        trigger: wait.trigger,
         waiting: None,
     })
 }
