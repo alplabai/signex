@@ -21,6 +21,8 @@ mod switch_case_tests;
 #[cfg(test)]
 mod switch_notebook_tests;
 #[cfg(test)]
+mod switch_reload_tests;
+#[cfg(test)]
 mod switch_tests;
 #[cfg(test)]
 mod tests;

@@ -20,6 +20,7 @@ use crate::autosave::{AutosaveMsg, sidecar};
 
 mod claims;
 mod copy_reads;
+mod disk_changes;
 mod installs;
 mod loose_folders;
 mod pages;
