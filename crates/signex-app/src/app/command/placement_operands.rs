@@ -14,6 +14,8 @@
 //! (#2326). A wire or bus run bends by its `corner`; left out, `window_values`
 //! fills in the window's draw mode.
 
+use std::path::Path;
+
 use iced::Task;
 use signex_engine::{Command, EngineNotice, StepOrigin};
 use signex_types::schematic::Point;
@@ -116,6 +118,9 @@ pub(crate) enum OwnStep {
     /// A batch's, also when the list holds one command: a locked object is
     /// skipped and named, not refused, and a typed value joins no typing run.
     Batch,
+    /// Nobody's: one command of the maintenance a sheet gets as it loads,
+    /// which leaves no undo step and is no input to replay.
+    Unrecorded,
 }
 
 /// The undo step a request's commands are: the call they are planned for, the
@@ -187,12 +192,15 @@ pub(super) fn run_placement<T>(
 /// and no extension holds the sheet, and run its commands, shown as `shown`.
 /// Answers what the handler kept and what the run did. The core's refusals and
 /// the lease's are in Messages when this returns; `plan`'s own are not.
+///
+/// The edit target is read once, here, and handed to the core as an argument.
 pub(crate) fn run_on_target<T>(
     app: &mut Signex,
     shown: RunShown,
     plan: impl FnOnce(&mut Signex) -> Result<Planned<T>, String>,
 ) -> Result<Landed<T>, String> {
-    let path = match app.document_state.admit_edit() {
+    let sheet = app.document_state.edit_path().map(Path::to_path_buf);
+    let path = match app.document_state.admit_edit(sheet) {
         Ok(path) => path,
         Err(refusal) => {
             if let Some(notice) = &refusal.notice {
@@ -217,27 +225,35 @@ pub(crate) fn run_on_target<T>(
             changed: false,
         });
     }
+    debug_assert_eq!(
+        app.document_state.edit_path(),
+        Some(path.as_path()),
+        "a plan that returns commands leaves the edit target as it was"
+    );
     // A channel tab of a repeated sheet is a compiled view (#1279).
     if !commands.is_empty()
         && let Some(reason) = app.refuse_if_channel_view()
     {
         return Err(reason);
     }
-    let recorded = app.sheet_edit_to_record(&commands);
+    let recorded = (!matches!(step, Some(OwnStep::Unrecorded)))
+        .then(|| app.sheet_edit_to_record(&commands))
+        .flatten();
     let asked_nothing = commands.is_empty();
     let failure = shown.failure;
     let (run, end) = match &step {
         Some(OwnStep::Request(CallStep {
             call, transport, ..
         })) => (app.document_state).run_call_commands(call, *transport, commands, failure),
-        Some(OwnStep::Batch) => (
-            (app.document_state).run_edit_commands(commands, OneCommand::Batch),
-            None,
-        ),
-        None => (
-            (app.document_state).run_edit_commands(commands, OneCommand::Alone(failure)),
-            None,
-        ),
+        shell_step => {
+            let one = match shell_step {
+                Some(OwnStep::Batch) => OneCommand::Batch,
+                Some(OwnStep::Unrecorded) => OneCommand::Unrecorded(failure),
+                None | Some(OwnStep::Request(_)) => OneCommand::Alone(failure),
+            };
+            let run = (app.document_state).run_edit_commands(&path, commands, one);
+            (run, None)
+        }
     };
     let changed = run.outcome == MutationOutcome::Changed;
     let (notices, landed_step) = show_run(app, shown, run, end)?;

@@ -191,3 +191,33 @@ fn a_grouped_undo_and_redo_repaint_a_window_and_a_tile_pane_on_another_sheet() {
     assert_eq!(window_label(&app, window), "CHILD_X", "window, redo");
     assert_eq!(pane_label(&app, &child), "CHILD_X", "tile pane, redo");
 }
+
+/// The step starts from the sheet of the window, not the one the main window
+/// shows: both members move, and the window draws its own.
+#[test]
+fn a_grouped_undo_and_redo_from_an_undocked_window_move_every_member() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, top, child) = with_saved_cached_child(&dir);
+    let window = undock(&mut app, &child);
+    replace_on_both(&mut app, &child);
+
+    for (undo, top_label, child_label) in
+        [(true, "TOP_NET", "CHILD_NET"), (false, "TOP_X", "CHILD_X")]
+    {
+        let mut stepped = false;
+        let _task = app.run_in_window(window, true, |app| {
+            stepped = if undo {
+                app.apply_engine_undo(true)
+            } else {
+                app.apply_engine_redo(true)
+            };
+            iced::Task::none()
+        });
+        assert!(stepped, "undo {undo}");
+        assert_eq!(engine_label(&app, &top), top_label, "undo {undo}");
+        assert_eq!(engine_label(&app, &child), child_label, "undo {undo}");
+        assert_eq!(window_label(&app, window), child_label, "undo {undo}");
+        assert_eq!(dirty(&app, &child), !undo, "undo {undo}: the child's mark");
+        assert_eq!(app.document_state.active_path.as_ref(), Some(&top));
+    }
+}
