@@ -1,6 +1,9 @@
 //! The notice's count: the families a sheet raised, counted on every sheet
 //! of its project off the UI thread, then said once each with the totals.
 
+use std::collections::BTreeSet;
+use std::path::Path;
+
 use iced::Task;
 
 use super::MissingFontMsg;
@@ -8,16 +11,62 @@ use crate::app::path_op_jobs::run_blocking;
 use crate::app::project_sheets::plan_project_sheets_for;
 use crate::app::{Message, Signex};
 use crate::fonts::document_report::{FontCountRequest, MissingFont, project_totals};
+use crate::fonts::unheld_bold::{BoldAsk, bold_asks};
+
+/// Ask every sheet of each project waiting for its bold scan
+/// (`MissingFontReporter::queue_bold_scan`, #4435), off the UI thread, what
+/// its bold texts ask for; the families are resolved when it lands.
+fn start_bold_scans(app: &mut Signex) -> Task<Message> {
+    let sheets = app.document_view.missing_fonts.take_pending_bold();
+    if sheets.is_empty() {
+        return Task::none();
+    }
+    let mut tasks: Vec<Task<Message>> = Vec::with_capacity(sheets.len());
+    for sheet in sheets {
+        let plan = plan_project_sheets_for(&app.document_state, &sheet);
+        let scan = move || {
+            let set = plan.assemble_quiet();
+            (set.sheets.values())
+                .flat_map(bold_asks)
+                .collect::<BTreeSet<BoldAsk>>()
+        };
+        tasks.push(Task::perform(run_blocking(scan), move |result| {
+            Message::from(MissingFontMsg::BoldScanned {
+                sheet: sheet.clone(),
+                result,
+            })
+        }));
+    }
+    Task::batch(tasks)
+}
+
+/// A project's bold scan landed: say its families with no bold face. A scan
+/// whose worker died says nothing more than the open sheets did.
+fn bold_scanned(app: &mut Signex, sheet: &Path, result: Result<BTreeSet<BoldAsk>, String>) {
+    match result {
+        Ok(asks) => app.report_project_unheld_bold(sheet, &asks),
+        Err(why) => {
+            tracing::warn!(target: "signex::fonts", "reading a project's bold texts failed: {why}");
+        }
+    }
+}
 
 impl Signex {
+    /// A project's bold scan landed (#4435).
+    pub(crate) fn bold_scanned(&mut self, sheet: &Path, result: Result<BTreeSet<BoldAsk>, String>) {
+        bold_scanned(self, sheet, result)
+    }
+
     /// Count the project of every notice waiting (`report_missing_fonts`),
     /// off the UI thread. Run by the update loop after every message.
     pub(crate) fn start_missing_font_counts(&mut self) -> Task<Message> {
+        let bold_scans = start_bold_scans(self);
         let requests = self.document_view.missing_fonts.take_pending();
         if requests.is_empty() {
-            return Task::none();
+            return bold_scans;
         }
-        let mut tasks: Vec<Task<Message>> = Vec::with_capacity(requests.len());
+        let mut tasks: Vec<Task<Message>> = Vec::with_capacity(requests.len() + 1);
+        tasks.push(bold_scans);
         for request in requests {
             let plan = plan_project_sheets_for(&self.document_state, &request.sheet);
             let families: Vec<String> = (request.families.iter())

@@ -128,6 +128,7 @@ pub(crate) mod sheet_stamp;
 mod step_provenance;
 mod store_saves;
 mod tab_placements;
+mod text_widths;
 mod ui;
 pub(crate) mod undo_group_step;
 pub(crate) mod untrusted_file;

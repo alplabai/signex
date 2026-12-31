@@ -640,3 +640,22 @@ fn a_font_picked_in_the_form_reaches_a_part() {
     let inter = Some("Inter".to_string());
     assert_eq!(part_fonts(&app), [inter.clone(), inter]);
 }
+
+/// #4435: a placed part whose text names a font this machine lacks raises
+/// the missing-font notice when it lands, not at the next open or scan.
+#[test]
+fn a_placed_part_in_a_missing_font_is_said_at_once() {
+    const GHOST: &str = "Ghost Sans 4435";
+    crate::fonts::catalog::install(
+        crate::fonts::catalog::FontCatalog::from_families::<_, &str>([]),
+    );
+    let mut app = app_with_tool(Tool::Select);
+    arm_part_in(&mut app, Some(GHOST));
+    let mark = crate::diagnostics::newest_entry_id();
+    click(&mut app, OFF_GRID);
+    assert_eq!(part_fonts(&app)[0].as_deref(), Some(GHOST), "placed");
+    let said = (crate::diagnostics::entries_since(mark).entries.into_iter())
+        .filter(|entry| entry.message.contains(GHOST))
+        .count();
+    assert_eq!(said, 1);
+}

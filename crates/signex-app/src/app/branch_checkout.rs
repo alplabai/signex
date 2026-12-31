@@ -319,12 +319,14 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         | ProjectMsg::ProjectFileRenamed { .. }
         | ProjectMsg::SheetFilesListed { .. }
         | ProjectMsg::SheetTemplates { .. } => Hold,
-        // A missing font's count, and a running Replace's reads, are held:
+        // A missing font's count, a project's bold scan (#4435), and a
+        // running Replace's reads, are held:
         // the Replace holds a running slot that a dropped read would leave
         // taken, and the checkout's reloads make its read stale, so it is
         // read again afterwards and never written from the old read.
         ProjectMsg::MissingFont(font) => match font {
             crate::app::MissingFontMsg::Counted { .. }
+            | crate::app::MissingFontMsg::BoldScanned { .. }
             | crate::app::MissingFontMsg::ReplaceRead { .. }
             | crate::app::MissingFontMsg::ReplaceDiskChecked { .. } => Hold,
         },

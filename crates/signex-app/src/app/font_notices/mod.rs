@@ -9,11 +9,14 @@
 //! left unsaved. The notice itself and Show texts are in
 //! `handlers/missing_fonts.rs`.
 
+#[cfg(test)]
+mod bold_notice_tests;
 mod count;
 mod replace;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -21,6 +24,7 @@ pub use replace::{FontReplaces, FontSheetsRead};
 
 use crate::app::{Message, ProjectMsg, Signex};
 use crate::fonts::document_report::{FontCountRequest, MissingFont};
+use crate::fonts::unheld_bold::BoldAsk;
 
 /// What finished off the UI thread for a missing font.
 #[derive(Debug, Clone)]
@@ -30,6 +34,12 @@ pub enum MissingFontMsg {
     Counted {
         request: FontCountRequest,
         result: Result<Vec<MissingFont>, String>,
+    },
+    /// What the bold texts of every sheet of the project of `sheet` ask for
+    /// was read (#4435), or why it could not be.
+    BoldScanned {
+        sheet: PathBuf,
+        result: Result<BTreeSet<BoldAsk>, String>,
     },
     /// The running Replace's project sheets were read.
     ReplaceRead {
@@ -57,6 +67,10 @@ impl Signex {
         match msg {
             MissingFontMsg::Counted { request, result } => {
                 self.missing_font_counted(&request, result);
+                iced::Task::none()
+            }
+            MissingFontMsg::BoldScanned { sheet, result } => {
+                self.bold_scanned(&sheet, result);
                 iced::Task::none()
             }
             MissingFontMsg::ReplaceRead { job, result } => self.font_replace_read(job, result),
