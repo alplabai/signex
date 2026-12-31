@@ -4,11 +4,11 @@
 //! kind claims, which tabs a reload, the folder probe, the bind of a loose
 //! folder, the History panel and a restore act on, the parser of a file read
 //! back and its install, the route a restore writes by, and Overwrite of a
-//! file changed on disk ask [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
-//! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
-//! a `RestoreKind` and a `RestoreJobDocument` variant when it is read back
-//! (`restore_job.rs`), and an arm at each boundary not moved yet (status,
-//! saved, open and others).
+//! file changed on disk ask [`document_kinds`]; for these a new kind is one
+//! line in [`KINDS`] and one [`OpenDocumentKind`]. It still needs its
+//! `TabKind` and `DocumentKey` arms, a `RestoreKind` and a
+//! `RestoreJobDocument` variant when it is read back (`restore_job.rs`), and
+//! an arm at each boundary not moved yet (status, saved, open and others).
 //! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
