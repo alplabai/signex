@@ -16,7 +16,7 @@ use signex_types::pcb::PcbBoard;
 use signex_types::project::{BASE_VARIANT, is_base_variant};
 
 use crate::app::Signex;
-use crate::app::board_output::{PrintedMarks, printed_marks};
+use crate::app::board_output::{BOTH_SIDES, PrintedMarks, printed_marks};
 use crate::app::fab_outputs::{
     DocumentsJob, GenerateJob, assembly_pdf_options, board_note_text, make_generate, note_text,
     problem_text, step_file_name,
@@ -130,7 +130,7 @@ fn job_not_fitted(app: &Signex, path: &Path, variant: &str) -> PrintedMarks {
     let same = active.eq_ignore_ascii_case(variant.trim())
         || (is_base_variant(active) && is_base_variant(variant));
     if same {
-        printed_marks(app, path)
+        printed_marks(app, path, &BOTH_SIDES)
     } else {
         PrintedMarks::Known(HashSet::new())
     }

@@ -207,6 +207,45 @@ fn a_footprint_without_a_part_needs_the_closed_sheets() {
     }
 }
 
+/// Only C1, on the bottom, needs the closed sheets, one of which is gone: a
+/// top drawing does not read them. A copper page does, since the pads of a
+/// through-hole part are on it from either side.
+#[test]
+fn a_drawing_reads_the_closed_sheets_only_for_the_side_it_draws() {
+    let drawings = [
+        ("board_assembly_drawing", "side=top", "side=bottom"),
+        ("export_assembly_svg", "sides=top", "sides=top,bottom"),
+        (
+            "export_board_pdf",
+            "layers=assembly_top",
+            "layers=assembly_bottom",
+        ),
+        ("export_board_pdf", "layers=assembly_top", "layers=top"),
+    ];
+    for (id, top_only, needs_sheets) in drawings {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, board) = app_with_closed_sheets(dir.path());
+        leave_out_by_setting(&mut app, &board, Some("C1"));
+        std::fs::remove_file(dir.path().join("child.snxsch")).unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let target = match id {
+            "export_board_pdf" => vec![path_operand(&out.path().join("board.pdf"))],
+            "export_assembly_svg" => vec![path_operand(out.path())],
+            _ => Vec::new(),
+        };
+        let with = |named: &str| [target.clone(), vec![named.to_string()]].concat();
+
+        let why = refused(run(&mut app, id, &board, &with(needs_sheets)));
+        assert!(why.contains("child.snxsch"), "{id} {needs_sheets}: {why}");
+
+        let answer = answered(run(&mut app, id, &board, &with(top_only)));
+        assert!(
+            is_crossed(&made(&answer, out.path())),
+            "{id} {top_only}: R1 is left out"
+        );
+    }
+}
+
 /// The answers of the window's two dialogs, writing into `out`.
 fn window_exports(app: &mut Signex, board: &Path, out: &Path) -> Vec<Task<Message>> {
     let options = BoardPrintOptions {

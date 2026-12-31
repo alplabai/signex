@@ -7,8 +7,9 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use signex_output::{FitSources, PlacedFits};
+use signex_output::{FitSources, PlacedFits, footprint_side};
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_layer::BoardSide;
 use signex_types::project::VariantSettings;
 use uuid::Uuid;
 
@@ -55,16 +56,18 @@ impl BoardFitCapture {
         &self.variant
     }
 
-    /// Whether the fit of a footprint of `board` is left to a sheet that is
-    /// not open, so [`Self::not_fitted`] has files to read.
-    pub(crate) fn needs_closed_sheets(&self, board: &PcbBoard) -> bool {
+    /// Whether the fit of a footprint on one of the `sides` of `board` is left
+    /// to a sheet that is not open, so [`Self::not_fitted`] has files to read.
+    pub(crate) fn needs_closed_sheets(&self, board: &PcbBoard, sides: &[BoardSide]) -> bool {
         let from_open = FitSources {
             open: &self.open,
             variant: &self.variant,
             settings: &self.settings,
             closed: None,
         };
-        self.read.is_some() && from_open.needs_closed(&board.footprints)
+        let drawn = (board.footprints.iter())
+            .filter(|footprint| sides.contains(&footprint_side(footprint)));
+        self.read.is_some() && from_open.needs_closed(drawn)
     }
 
     /// The footprints of `board` the variant leaves out, the project's

@@ -9,6 +9,7 @@ use iced::Task;
 use signex_i18n::Translatable;
 use signex_output::BoardPrintOptions;
 
+use super::assembly::svg_sides;
 use super::marks::{MarksRead, PrintedMarks, marks_unread, printed_marks, read_marks};
 use crate::app::command::queries::{ReadHold, SettledWork};
 use crate::app::state::reads::ProjectReads;
@@ -53,7 +54,7 @@ impl BoardPdfFile {
 
 impl SettledWork for BoardPdfFile {
     fn start(self: Box<Self>, app: &mut Signex, hold: ReadHold) -> Task<Message> {
-        match printed_marks(app, &self.board) {
+        match printed_marks(app, &self.board, &self.options.marked_sides()) {
             PrintedMarks::Known(marks) => self.land(app, hold, Ok(marks)),
             PrintedMarks::Closed(closed) => {
                 read_marks(app, *closed, move |app, marks| self.land(app, hold, marks))
@@ -88,7 +89,7 @@ impl AssemblySvgFiles {
 
 impl SettledWork for AssemblySvgFiles {
     fn start(self: Box<Self>, app: &mut Signex, hold: ReadHold) -> Task<Message> {
-        match printed_marks(app, &self.board) {
+        match printed_marks(app, &self.board, &svg_sides(&self.options)) {
             PrintedMarks::Known(marks) => self.land(app, hold, Ok(marks)),
             PrintedMarks::Closed(closed) => {
                 read_marks(app, *closed, move |app, marks| self.land(app, hold, marks))

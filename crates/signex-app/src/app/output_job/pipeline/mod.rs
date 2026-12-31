@@ -35,7 +35,7 @@ pub use package_steps::PackageStep;
 pub use signex_types::output_job::ValidateOutcome;
 pub(crate) use start::JobFrom;
 pub use start::StartRun;
-pub(super) use start::go_on_with_job;
+pub(super) use start::{go_on_with_job, why_did_not_run};
 #[cfg(test)]
 pub(crate) use test_package::package_for_parity;
 pub(crate) use validate::ChecksJob;

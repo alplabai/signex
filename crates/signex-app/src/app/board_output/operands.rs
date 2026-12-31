@@ -207,7 +207,10 @@ pub(super) fn print_options(args: &CommandArgs) -> Result<BoardPrintOptions, Str
 /// written off the UI thread; the answer lists the pages. While the project
 /// changes under a branch switch it waits first (#4445).
 pub(crate) fn export_board_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let reads = (ProjectReads::SheetsAndBoards, drawing_writes(app, args));
+    // Options that cannot be read refuse the export, so nothing is written.
+    let sides = print_options(args).map(|options| options.marked_sides());
+    let writes = drawing_writes(app, args, &sides.unwrap_or_default());
+    let reads = (ProjectReads::SheetsAndBoards, writes);
     export_settled(app, "export_board_pdf", args, reads, pdf_of)
 }
 
@@ -237,7 +240,7 @@ fn pdf_of(app: &mut Signex, args: &CommandArgs) -> Ran {
         path,
         rule,
     };
-    match printed_marks(app, &pdf.board) {
+    match printed_marks(app, &pdf.board, &pdf.options.marked_sides()) {
         PrintedMarks::Known(marks) => {
             let output = match pdf.made(app, &marks) {
                 Ok(output) => output,

@@ -10,7 +10,7 @@ use signex_commands::admission::Subject;
 use signex_i18n::{Translatable, ids};
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, RunTrigger};
 
-use super::pipeline::{JobFrom, StartRun, go_on_with_job};
+use super::pipeline::{JobFrom, StartRun, go_on_with_job, why_did_not_run};
 use super::write::JobReport;
 use super::{JobRead, OutputJobMsg};
 use crate::app::agent::WaitingCommand;
@@ -226,11 +226,12 @@ fn handle_output_job_read(app: &mut Signex, read: JobRead) -> Task<Message> {
     });
     let loaded = match read.result {
         Ok(loaded) => loaded,
-        Err(reason) => {
+        Err(why) => {
             if hold.is_some() {
                 app.output_jobs_mut().runs.end_start(&job);
             }
-            return app.finish_unstarted_run(job, trigger, waiting, reason);
+            let why = why_did_not_run(app, &ask, trigger, why);
+            return app.finish_unstarted_run(job, trigger, waiting, why);
         }
     };
     let start = StartRun {

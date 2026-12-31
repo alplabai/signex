@@ -202,6 +202,20 @@ impl BoardPrintOptions {
         self.sets.iter().any(|set| set.is_bottom())
     }
 
+    /// The sides whose footprints these options may mark not fitted (#3376):
+    /// an assembly drawing marks its own side only, a layer page both, since
+    /// the pads of a through-hole part are faint on every copper page.
+    pub fn marked_sides(&self) -> Vec<BoardSide> {
+        let marks = |side| {
+            let mut sets = self.sets.iter();
+            sets.any(|set| set.assembly_side().is_none_or(|drawn| drawn == side))
+        };
+        [BoardSide::Top, BoardSide::Bottom]
+            .into_iter()
+            .filter(|side| marks(*side))
+            .collect()
+    }
+
     /// The layers of `board` a page of `sets` (one entry of
     /// [`Self::page_plan`]) prints, in the board's layer order, for a page
     /// plan that names them. The outline layer comes last when these options

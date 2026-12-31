@@ -75,8 +75,8 @@ impl FitSources<'_> {
     /// neither an open sheet nor the project's own setting decides it. One
     /// without a part of the schematic counts too, since a closed sheet may
     /// have a part of its designator.
-    pub fn needs_closed(&self, footprints: &[Footprint]) -> bool {
-        footprints.iter().any(|footprint| {
+    pub fn needs_closed<'f>(&self, footprints: impl IntoIterator<Item = &'f Footprint>) -> bool {
+        footprints.into_iter().any(|footprint| {
             let link = footprint.schematic_link.as_ref();
             let placed = PlacedPart::new(footprint.reference.as_str(), link);
             self.open_or_setting_fit(footprint, placed).0.is_none()

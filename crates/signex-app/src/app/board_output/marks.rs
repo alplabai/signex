@@ -12,6 +12,7 @@ use std::sync::Arc;
 use iced::Task;
 use signex_i18n::{I18n, Translatable, ids};
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_layer::BoardSide;
 use uuid::Uuid;
 
 use super::BoardOutputMsg;
@@ -63,14 +64,19 @@ impl ClosedMarks {
     }
 }
 
-/// The marks of the open board at `board`: none while "Cross out not-fitted
-/// parts" is off or for a board in no project.
-pub(crate) fn printed_marks(app: &Signex, board: &Path) -> PrintedMarks {
+/// Both sides of a board, for [`printed_marks`].
+pub(crate) const BOTH_SIDES: [BoardSide; 2] = [BoardSide::Top, BoardSide::Bottom];
+
+/// The marks of the open board at `board` for an output that marks the
+/// footprints on `sides`: none while "Cross out not-fitted parts" is off or
+/// for a board in no project. A closed sheet only another side needs is not
+/// read, so the marks of that side may be missing.
+pub(crate) fn printed_marks(app: &Signex, board: &Path, sides: &[BoardSide]) -> PrintedMarks {
     let is_marked = app.document_state.settings.cross_out_not_fitted;
     let pcb = app.document_state.pcb_board(board).filter(|_| is_marked);
     let needs_files = pcb.and_then(|pcb| {
         let fits = board_fit_capture(app, board)?;
-        (fits.needs_closed_sheets(pcb)).then(|| ClosedMarks {
+        (fits.needs_closed_sheets(pcb, sides)).then(|| ClosedMarks {
             fits,
             board: pcb.clone(),
             i18n: app.ui_state.i18n.clone(),
@@ -82,11 +88,11 @@ pub(crate) fn printed_marks(app: &Signex, board: &Path) -> PrintedMarks {
     }
 }
 
-/// When the drawing export `args` asks for writes ([`PrintedMarks::writes`]);
-/// one whose board is not found writes nothing.
-pub(super) fn drawing_writes(app: &Signex, args: &CommandArgs) -> Writes {
+/// When the export `args` asks for, a drawing of `sides`, writes
+/// ([`PrintedMarks::writes`]); one whose board is not found writes nothing.
+pub(super) fn drawing_writes(app: &Signex, args: &CommandArgs, sides: &[BoardSide]) -> Writes {
     match app.named_output_board(args) {
-        Ok(board) => printed_marks(app, &board).writes(),
+        Ok(board) => printed_marks(app, &board, sides).writes(),
         Err(_) => Writes::AtOnce,
     }
 }

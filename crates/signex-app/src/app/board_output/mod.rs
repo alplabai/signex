@@ -27,7 +27,9 @@ use signex_types::pcb_layer::BoardSide;
 
 pub use glb::{BoardGlbBuilt, GlbFailure, GlbRun};
 pub use marks::MarkReads;
-pub(crate) use marks::{ClosedMarks, MarksRead, PrintedMarks, printed_marks, read_marks};
+pub(crate) use marks::{
+    BOTH_SIDES, ClosedMarks, MarksRead, PrintedMarks, printed_marks, read_marks,
+};
 pub(crate) use print::{print_text, set_label};
 pub use reports::{ReportSort, shown_rows};
 pub use step::{BoardStepBuilt, StepExportRun};

@@ -245,7 +245,10 @@ fn look(args: &CommandArgs) -> AssemblySvgOptions {
 /// anything is made. While the project changes under a branch switch it waits
 /// first (#4445).
 pub(crate) fn export_assembly_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let reads = (ProjectReads::SheetsAndBoards, drawing_writes(app, args));
+    // Sides that cannot be read refuse the export, so nothing is written.
+    let sides = named_sides(args).unwrap_or_default();
+    let writes = drawing_writes(app, args, &sides);
+    let reads = (ProjectReads::SheetsAndBoards, writes);
     export_settled(app, "export_assembly_svg", args, reads, drawings_of)
 }
 
@@ -272,7 +275,7 @@ fn drawings_of(app: &mut Signex, args: &CommandArgs) -> Ran {
         sides,
         look,
     };
-    match printed_marks(app, &drawings.board) {
+    match printed_marks(app, &drawings.board, &drawings.sides) {
         PrintedMarks::Known(marks) => {
             let files = match drawings.made(app, &marks) {
                 Ok(files) => files,
@@ -380,7 +383,7 @@ fn drawing_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let mut look = look(args);
     look.mirrored &= side == BoardSide::Bottom;
     let drawing = AnsweredDrawing { board, side, look };
-    let closed = match printed_marks(app, &drawing.board) {
+    let closed = match printed_marks(app, &drawing.board, &[side]) {
         PrintedMarks::Known(marks) => return (drawing.outcome(app, Ok(marks)), Task::none()),
         PrintedMarks::Closed(closed) => closed,
     };

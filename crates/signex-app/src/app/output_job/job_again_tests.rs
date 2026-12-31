@@ -403,6 +403,36 @@ fn assert_not_run_before_close(held: bool) {
     assert!(said(&[&file, "since the last branch switch", "Auto"]));
 }
 
+/// A run before close whose project does not come to one state in time: only
+/// Messages can say which profile did not run, and why.
+#[test]
+fn a_run_before_close_refused_after_its_wait_names_its_profile() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_with_tab(dir.path());
+    let always = |auto: &mut JobProfile| auto.triggers.before_close = BeforeClose::Always;
+    let path = write_job(dir.path(), &auto_job(always));
+    let asked_by = app.window_subject();
+    let scan = app.auto_runs_after_save(&dir.path().join("main.snxsch"), Some(asked_by));
+    settle(&mut app, scan);
+    app.agent.read_wait = Duration::ZERO;
+    let read = begin_reload(&mut app, dir.path());
+
+    let project = app.document_state.projects[0].id;
+    let closing = app.auto_runs_before_close(project);
+    settle(&mut app, closing);
+
+    assert!(!dir.path().join("out").exists(), "nothing written");
+    let file = path.display().to_string();
+    assert!(said(&[
+        &file,
+        "Auto",
+        "before_close",
+        "Nothing was written"
+    ]));
+    settle(&mut app, read);
+}
+
 #[test]
 fn a_job_not_read_since_a_switch_does_not_run_before_close() {
     assert_not_run_before_close(false);

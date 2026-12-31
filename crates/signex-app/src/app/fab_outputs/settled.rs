@@ -16,7 +16,7 @@ use uuid::Uuid;
 use super::stop::StopFlag;
 use super::write::GenerateInto;
 use super::{FabOutputKinds, FabOutputsState, FabProblem};
-use crate::app::board_output::{MarksRead, PrintedMarks, printed_marks, read_marks};
+use crate::app::board_output::{BOTH_SIDES, MarksRead, PrintedMarks, printed_marks, read_marks};
 use crate::app::command::queries::{ReadHold, SettledWork};
 use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
@@ -43,7 +43,7 @@ impl GenerateFiles {
 /// are asked for without one.
 pub(super) fn drawn_marks(app: &Signex, board: &Path, kinds: &FabOutputKinds) -> PrintedMarks {
     if kinds.assembly_pdf || kinds.assembly_svg {
-        printed_marks(app, board)
+        printed_marks(app, board, &BOTH_SIDES)
     } else {
         PrintedMarks::Known(HashSet::new())
     }

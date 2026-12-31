@@ -100,6 +100,7 @@ fn start_job_run(app: &mut Signex, start: StartRun) -> Task<Message> {
         let turned_away = (start.waiting.as_ref())
             .and_then(|waiting| app.turn_away_owed_change(waiting, &start.job_path));
         return turned_away.unwrap_or_else(|| {
+            let why = why_did_not_run(app, &start.ask, start.trigger, why);
             app.finish_unstarted_run(start.job_path, start.trigger, start.waiting, why)
         });
     }
@@ -175,12 +176,8 @@ impl SettledWork for StartRun {
 
     fn refused(self: Box<Self>, app: &mut Signex, why: Translatable) -> Task<Message> {
         app.output_jobs_mut().runs.end_start(&self.job_path);
-        app.finish_unstarted_run(
-            self.job_path,
-            self.trigger,
-            self.waiting,
-            why.render_en_us(),
-        )
+        let why = why_did_not_run(app, &self.ask, self.trigger, why.render_en_us());
+        app.finish_unstarted_run(self.job_path, self.trigger, self.waiting, why)
     }
 }
 
@@ -241,10 +238,33 @@ fn run_now(app: &mut Signex, mut start: StartRun, hold: ReadHold) -> Task<Messag
                 _ => app.generate_next_output(id),
             }
         }
-        Err(reason) => {
-            app.finish_unstarted_run(start.job_path, start.trigger, start.waiting, reason)
+        Err(why) => {
+            let why = why_did_not_run(app, &start.ask, start.trigger, why);
+            app.finish_unstarted_run(start.job_path, start.trigger, start.waiting, why)
         }
     }
+}
+
+/// `why` a run did not start, with its profile and trigger when nobody asked
+/// for the run: Messages is then the only place that says which one it was.
+pub(in crate::app::output_job) fn why_did_not_run(
+    app: &Signex,
+    ask: &RunAsk,
+    trigger: RunTrigger,
+    why: String,
+) -> String {
+    let by_itself = match trigger {
+        RunTrigger::OnSave | RunTrigger::KeepUpToDate | RunTrigger::BeforeClose => true,
+        RunTrigger::Manual | RunTrigger::Selected | RunTrigger::Command => false,
+    };
+    let Some(profile) = ask.profile.clone().filter(|_| by_itself) else {
+        return why;
+    };
+    Translatable::new(ids::OUTPUT_JOB_PROFILE_DID_NOT_RUN)
+        .arg("profile", profile)
+        .arg("trigger", trigger.id())
+        .arg("why", why)
+        .render(&app.ui_state.i18n)
 }
 
 /// Why a run nobody asked for does not start: its job file was read again
@@ -256,10 +276,7 @@ fn why_not_by_itself(start: &StartRun) -> Option<Translatable> {
     if profile.triggers.still_start(start.trigger, saved) {
         return None;
     }
-    let why = Translatable::new(ids::OUTPUT_JOB_TRIGGER_GONE)
-        .arg("profile", profile.name.clone())
-        .arg("trigger", start.trigger.id());
-    Some(why)
+    Some(Translatable::new(ids::OUTPUT_JOB_TRIGGER_GONE))
 }
 
 fn prepare_job_run(app: &mut Signex, start: &StartRun, hold: ReadHold) -> Result<JobRun, String> {
