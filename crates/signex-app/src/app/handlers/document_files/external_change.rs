@@ -15,7 +15,7 @@ use iced::Task;
 use super::reload_sheet::{FinishedRead, ReadSource};
 use super::save::file_label;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind, read_document};
-use crate::app::state::document_kinds::{FileReader, ReadAs, ReadRefusal};
+use crate::app::state::document_kinds::{FileReader, ReadAs, ReadRefusal, claimed_reader};
 use crate::app::state::{DiskReloadEnd, ErrorNotice, NoticeAction};
 use crate::app::{FileMsg, Message, Signex};
 use crate::persist::{ContentHash, DiskDrift};
@@ -28,20 +28,10 @@ pub struct ReloadedFile {
     pub hash: ContentHash,
 }
 
-/// What a Reload of `path` reads it as, by extension.
+/// What a Reload of `path` reads it as: by the kind that claims its
+/// extension, and as a sheet when none with a reader does.
 fn reload_kind(path: &Path) -> RestoreKind {
-    use crate::app::file_extension::has_extension;
-    if super::save_async::is_pcb_path(path) {
-        RestoreKind::Pcb
-    } else if has_extension(path, "snxsym") {
-        RestoreKind::Symbol
-    } else if has_extension(path, "snxfpt") {
-        RestoreKind::Footprint
-    } else if has_extension(path, "snxblk") {
-        RestoreKind::BlockDiagram
-    } else {
-        RestoreKind::Schematic
-    }
+    claimed_reader(path).map_or(RestoreKind::Schematic, FileReader::reads)
 }
 
 /// A symbol or footprint container, whose save merges with disk.
@@ -658,6 +648,40 @@ fn handle_disk_reload_finished(
     crate::diagnostics::log_info(format!("[reload] Reloaded {name} from disk"));
     app.refresh_panel_ctx();
     Task::batch([task, app.autosave_after_disk_write(&path)])
+}
+
+#[cfg(test)]
+mod reload_kind_tests {
+    use super::*;
+
+    #[test]
+    fn a_reload_reads_a_file_by_its_extension_in_any_letter_case() {
+        for (name, kind) in [
+            ("a.snxsch", RestoreKind::Schematic),
+            ("A.SNXPCB", RestoreKind::Pcb),
+            ("a.standard_pcb", RestoreKind::Pcb),
+            ("a.snxsym", RestoreKind::Symbol),
+            ("A.SnxFpt", RestoreKind::Footprint),
+            ("a.SNXBLK", RestoreKind::BlockDiagram),
+        ] {
+            assert_eq!(reload_kind(Path::new(name)), kind, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_reload_reads_a_file_with_no_reader_of_its_own_as_a_sheet() {
+        for name in [
+            "a.standard_sch",
+            "a.snxprj",
+            "a.snxout",
+            "a.snxnbk",
+            "a.txt",
+            "a",
+        ] {
+            let kind = reload_kind(Path::new(name));
+            assert_eq!(kind, RestoreKind::Schematic, "{name}");
+        }
+    }
 }
 
 #[cfg(test)]

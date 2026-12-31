@@ -35,6 +35,10 @@ impl OpenDocumentKind for ProjectKind {
         )
     }
 
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxprj"]
+    }
+
     /// Never: the project is closed and opened again instead.
     fn reloads(&self, _tab: &TabKind) -> bool {
         false
@@ -43,6 +47,12 @@ impl OpenDocumentKind for ProjectKind {
     /// Never: a loaded project's folder has a probe of its own.
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    /// None until the Project tab can reload a restored file safely: see
+    /// [`Self::restored_as`] (#1084).
+    fn history_file<'a>(&self, _tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
+        None
     }
 
     /// None: a restored project file would replace the whole loaded project
@@ -211,10 +221,6 @@ impl StepHistory for ProjectKind {
 }
 
 impl RecoveryCopies for ProjectKind {
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxprj"]
-    }
-
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         (app.document_state.projects.iter())
             .map(|project| project.path.clone())
