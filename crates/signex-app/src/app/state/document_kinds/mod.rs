@@ -399,6 +399,18 @@ pub(crate) trait RecoveryCopies: Sync {
     /// Is the tab of a document brought forward before its copy goes in?
     fn shows_restored_copy(&self) -> bool;
 
+    /// Is the document at `path` open as this kind, and `copy` one of it? At
+    /// most one kind answers yes.
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool;
+
+    /// Does a save in flight of the document held at `path` keep a copy out,
+    /// as unsaved edits do? If the save fails, they are unsaved again.
+    fn waits_for_its_save(&self, docs: &DocumentState, path: &Path) -> bool;
+
+    /// Give `copy`, when it is of this kind, the id the open document at
+    /// `path` holds.
+    fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument);
+
     /// Put `copy` in the place of the open document at `path`, as unsaved
     /// edits. `Err` gives back a copy of another kind, untouched.
     fn install_copy(

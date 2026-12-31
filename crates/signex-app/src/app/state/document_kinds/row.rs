@@ -389,6 +389,17 @@ impl RecoveryCopies for RowKind {
         true
     }
 
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::Row(_)) && docs.row_draft_at(path).is_some()
+    }
+
+    fn waits_for_its_save(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
+    }
+
+    /// A row's id is its place in the library.
+    fn keep_live_id(&self, _docs: &DocumentState, _path: &Path, _copy: &mut RestoredDocument) {}
+
     fn install_copy(
         &self,
         app: &mut Signex,

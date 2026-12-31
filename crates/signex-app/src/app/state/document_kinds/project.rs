@@ -427,6 +427,22 @@ impl RecoveryCopies for ProjectKind {
         false
     }
 
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::Project(_)) && docs.is_project_loaded(path)
+    }
+
+    fn waits_for_its_save(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
+    }
+
+    fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {
+        if let RestoredDocument::Project(data) = copy
+            && let Some(live) = docs.projects.iter().find(|project| project.path == path)
+        {
+            data.document_id = live.data.document_id;
+        }
+    }
+
     fn install_copy(
         &self,
         app: &mut Signex,

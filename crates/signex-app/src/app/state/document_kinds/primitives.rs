@@ -466,6 +466,22 @@ impl RecoveryCopies for SymbolKind {
         true
     }
 
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::Symbol(_)) && docs.symbol_editors.contains_key(path)
+    }
+
+    fn waits_for_its_save(&self, docs: &DocumentState, path: &Path) -> bool {
+        docs.symbol_editors.contains_key(path)
+    }
+
+    fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {
+        if let RestoredDocument::Symbol(file) = copy
+            && let Some(live) = docs.symbol_editors.get(path)
+        {
+            file.file_uuid = live.draft.file.file_uuid;
+        }
+    }
+
     fn install_copy(
         &self,
         app: &mut Signex,
@@ -830,6 +846,22 @@ impl RecoveryCopies for FootprintKind {
 
     fn shows_restored_copy(&self) -> bool {
         true
+    }
+
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::Footprint(_)) && docs.footprint_editors.contains_key(path)
+    }
+
+    fn waits_for_its_save(&self, docs: &DocumentState, path: &Path) -> bool {
+        docs.footprint_editors.contains_key(path)
+    }
+
+    fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {
+        if let RestoredDocument::Footprint(file) = copy
+            && let Some(live) = docs.footprint_editors.get(path)
+        {
+            file.file_uuid = live.draft.file.file_uuid;
+        }
     }
 
     fn install_copy(

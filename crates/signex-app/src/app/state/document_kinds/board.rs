@@ -570,6 +570,22 @@ impl RecoveryCopies for BoardKind {
         true
     }
 
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::Pcb(_)) && docs.holds_pcb(path)
+    }
+
+    fn waits_for_its_save(&self, docs: &DocumentState, path: &Path) -> bool {
+        docs.holds_pcb(path)
+    }
+
+    fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {
+        if let RestoredDocument::Pcb(board) = copy
+            && let Some(live) = docs.pcb_board(path)
+        {
+            board.uuid = live.uuid;
+        }
+    }
+
     fn install_copy(
         &self,
         app: &mut Signex,

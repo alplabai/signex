@@ -614,6 +614,22 @@ impl RecoveryCopies for SheetKind {
         true
     }
 
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::Schematic(_)) && docs.engines.contains_key(path)
+    }
+
+    fn waits_for_its_save(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
+    }
+
+    fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {
+        if let RestoredDocument::Schematic(sheet) = copy
+            && let Some(live) = docs.engines.get(path)
+        {
+            sheet.uuid = live.document().uuid;
+        }
+    }
+
     fn install_copy(
         &self,
         _app: &mut Signex,
