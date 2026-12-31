@@ -80,6 +80,13 @@ mod project_store_save_tests;
 #[cfg(test)]
 mod read_back_tests;
 mod recent;
+mod reload_install;
+pub(crate) use reload_install::{
+    drop_unread_block_diagram, drop_unread_board, drop_unread_primitive, drop_unread_sheet,
+    install_board, install_footprint, install_sheet, install_symbol,
+};
+#[cfg(test)]
+mod reload_install_tests;
 mod reload_pause;
 mod reload_sheet;
 #[cfg(test)]

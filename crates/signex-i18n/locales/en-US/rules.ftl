@@ -146,6 +146,7 @@ rules-preview-cap-edge = To edge
 rules-preview-cap-silk-pad = Silk to pad
 rules-preview-cap-silk-spacing = Silk to silk
 rules-preview-cap-sliver = Min sliver
+rules-preview-cap-skew = Max skew
 rules-preview-title-clearance = Copper clearance
 rules-preview-title-track = Track width
 rules-preview-title-via = Via
@@ -156,6 +157,7 @@ rules-preview-title-mask = Solder mask
 rules-preview-title-paste = Paste mask
 rules-preview-title-courtyard = Courtyard spacing
 rules-preview-title-component = Component height and 3D clearance
+rules-preview-title-matched-length = Matched length skew
 rules-preview-note-clearance = Different nets only
 rules-preview-note-track = Solid: the narrowest track. Dashed: the widest.
 rules-preview-note-via = Tented: the mask covers the via
@@ -167,6 +169,7 @@ rules-preview-note-mask-merged = Openings merge: no mask between the pads
 rules-preview-note-paste = A negative expansion shrinks the aperture
 rules-preview-note-courtyard = Dashed: courtyards. Parts are not to scale; the gap is.
 rules-preview-note-component = Side view. The gap is measured between the 3D bodies.
+rules-preview-note-matched-length = A group's longest and shortest net. Its own skew wins.
 # Clearance matrix (#2530): the caption, the legend, the object-pair card
 # and the preview row.
 rules-matrix-caption = One clearance per pair of net classes. A grey value is what the pair needs without a cell of its own. Type in a cell to set it; click it to open its object pairs.
@@ -213,6 +216,7 @@ rules-preset-rule-mask = solder mask
 rules-preset-rule-paste = paste mask
 rules-preset-rule-courtyard = courtyard
 rules-preset-rule-component = component
+rules-preset-rule-matched-length = matched length skew
 
 # Text view (#2530): the problem banner, the undo note and the bar's label
 # and tag, which stand in for the domain tabs.

@@ -1,16 +1,15 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
 //! "Stage C", slice 6). Settle, save, close, discard, recovery copies,
 //! re-key, undo, `revert`, the extensions a kind claims, which tabs a reload,
-//! the folder probe, the History panel and a restore act on, the parser of a
-//! file read back, the route a restore writes by, and Overwrite of a file
-//! changed on disk ask [`document_kinds`]; for these a new kind is one line
-//! in [`KINDS`] and one [`OpenDocumentKind`]. It still needs its `TabKind`
-//! and `DocumentKey` arms, and an arm at each boundary not moved yet
-//! (status, saved, open and others). Of a reload and a restore these are not
-//! moved: the `RestoreKind` and `RestoreJobDocument` variants
-//! (`restore_job.rs`), and the arm that installs what was read
-//! (`install_reload_outcome`, `history.rs`). Extensions cannot add a kind
-//! yet: [`KINDS`] is fixed.
+//! the folder probe, the bind of a loose folder, the History panel and a
+//! restore act on, the parser of a file read back and its install, the route
+//! a restore writes by, and Overwrite of a file changed on disk ask
+//! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
+//! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
+//! a `RestoreKind` and a `RestoreJobDocument` variant when it is read back
+//! (`restore_job.rs`), and an arm at each boundary not moved yet (status,
+//! saved, open and others).
+//! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
 //! its own file. The hooks that start IO still take the whole app and answer
@@ -43,7 +42,9 @@ mod settle;
 mod sheet;
 mod steps;
 
-pub(crate) use file_reader::{FileReader, ReadAs, ReadRefusal};
+pub(crate) use file_reader::{
+    FileReader, LandedRead, ReadAs, ReadRefusal, ReadTarget, install_read,
+};
 pub(crate) use settle::{SettleFor, SettleScope, settle_open_documents, settle_open_sketch};
 pub(crate) use steps::{
     AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
@@ -65,13 +66,19 @@ pub(crate) trait OpenDocumentKind: Sync {
     fn file_extensions(&self) -> &'static [&'static str];
 
     /// Does a Reload read back from disk land in `tab`, one this kind shows?
-    /// This and the next three take the tab: a page shares its document's
+    /// This and the next four take the tab: a page shares its document's
     /// path and answers for itself.
     fn reloads(&self, tab: &TabKind) -> bool;
 
     /// Is the folder of `tab`, one this kind shows, probed ahead for whether
     /// it ignores case?
     fn probes_folder(&self, tab: &TabKind) -> bool;
+
+    /// Is a person who sees `tab`, one this kind shows and no open project
+    /// owns, granting the folder it lies in, so that it is bound for saves
+    /// (`loose_binding.rs`)? A sheet and a board only: which kinds do is a
+    /// maintainer decision (docs/DECISIONS.md, 2026-12-24), not the kind's.
+    fn grants_loose_folder(&self, tab: &TabKind) -> bool;
 
     /// The file whose commits the History panel lists for `tab`, one this
     /// kind shows, at `path`; `None` for a tab it lists none for.
@@ -146,9 +153,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// about it.
     fn unsaved_elsewhere(&self, app: &Signex) -> UnsavedDocuments;
 
-    /// Close the tab at `idx` whole, for a kind whose slice does it; `None`
-    /// takes the close every other kind shares. With `park_dirty` unsaved
-    /// work outlives the tab; `keep_session` leaves the active document be.
+    /// Close the tab at `idx` whole, for a kind whose slice does it, or for a
+    /// page of the document, which stays as it is; `None` takes the close
+    /// every other tab shares. With `park_dirty` unsaved work outlives the
+    /// tab; `keep_session` leaves the active document be.
     fn close_tab(
         &self,
         app: &mut Signex,

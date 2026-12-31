@@ -63,7 +63,7 @@ domain area, such as `documents.rs`, `wiring.rs` or `view.rs`), as message ids; 
    active contexts, such as `global`, `schematic`, `pcb`, `board_3d`,
    `library`, and `footprint`.
 6. A resolved `AppCommandId` goes through `Signex::dispatch_command`, which maps
-   it to a `Message` with `core_to_message` (`app/command/bridge.rs`).
+   it to a `Message` with `core_to_message_in` (`app/command/bridge.rs`).
 
 If a keymap entry matches but maps to an unknown command or an explicit unbind,
 the event is consumed as `Noop`. This prevents the old fallback code from making
@@ -539,7 +539,7 @@ number.
    that is not listed, and on a listed id that is gone. A command is removed
    only by removing its line there, with a maintainer decision.
 2. Add default bindings to the relevant built-in TOML profiles.
-3. Map the command id in `core_to_message`'s table (`app/command/bridge.rs`).
+3. Map the command id in `core_to_message_in`'s table (`app/command/bridge.rs`).
 4. Use active-keymap lookup for visible labels instead of hardcoded strings.
 5. Add or update keymap tests in `*_tests.rs`.
 

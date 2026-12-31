@@ -224,6 +224,12 @@ pub fn relative_luminance(c: Color) -> f32 {
     0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
 }
 
+/// Whether `c` counts as light: its [`relative_luminance`] is above 0.5.
+/// The one light/dark split of the app's ground and paper colours (#4177).
+pub fn is_light_colour(c: Color) -> bool {
+    relative_luminance(c) > 0.5
+}
+
 /// WCAG contrast ratio between two opaque colours (1.0 ..= 21.0).
 pub fn contrast_ratio(a: Color, b: Color) -> f32 {
     let (la, lb) = (relative_luminance(a), relative_luminance(b));
@@ -729,8 +735,7 @@ const HAZARD_INK_DARK: Color = Color::from_rgb8(0x11, 0x12, 0x14);
 
 /// Whether `tokens` are a light theme: a light panel fill.
 fn is_light(tokens: &ThemeTokens) -> bool {
-    let panel = to_color(&tokens.panel_bg);
-    0.2126 * panel.r + 0.7152 * panel.g + 0.0722 * panel.b > 0.5
+    is_light_colour(to_color(&tokens.panel_bg))
 }
 
 /// Colour of an annotation kind: its icon box, its chip dot and its
@@ -1087,5 +1092,34 @@ mod scale_tests {
         }
         assert_eq!(annotation_hazard_ink(&light), rgb(0x15, 0x17, 0x1A));
         assert_eq!(annotation_hazard_ink(&dark), rgb(0x11, 0x12, 0x14));
+    }
+
+    /// #4177: the light/dark split is the WCAG luminance at 0.5, so a
+    /// mid-tone grey (#9A9A9A, luminance about 0.32) is dark even though
+    /// its unlinearised brightness is about 0.6.
+    #[test]
+    fn a_mid_tone_grey_is_dark_by_relative_luminance() {
+        let grey = Color::from_rgb8(0x9A, 0x9A, 0x9A);
+        assert!(relative_luminance(grey) < 0.5);
+        assert!(!is_light_colour(grey));
+        assert!(is_light_colour(Color::from_rgb8(0xD0, 0xD0, 0xD0)));
+        assert!(!is_light_colour(Color::from_rgb8(0x2A, 0x2A, 0x2A)));
+    }
+
+    /// #4177: the annotation colours split light/dark the shared way: a
+    /// theme whose panel is the mid-tone grey takes the dark-theme inks,
+    /// and the shipped Graphite themes keep their own.
+    #[test]
+    fn annotation_colours_split_on_the_shared_light_test() {
+        use signex_types::theme::theme_tokens;
+        let light = theme_tokens(ThemeId::GraphiteLight);
+        let dark = theme_tokens(ThemeId::GraphiteDark);
+        assert!(is_light(&light));
+        assert!(!is_light(&dark));
+        let mut mid = theme_tokens(ThemeId::GraphiteLight);
+        mid.panel_bg = SxColor::new(0x9A, 0x9A, 0x9A, 0xFF);
+        assert_eq!(is_light(&mid), is_light_colour(to_color(&mid.panel_bg)));
+        assert_eq!(annotation_hazard_ink(&mid), HAZARD_INK_DARK);
+        assert_eq!(annotation_kind_colour(AnnotationTone::Bug, &mid), BUG_DARK);
     }
 }

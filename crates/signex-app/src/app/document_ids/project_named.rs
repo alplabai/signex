@@ -44,9 +44,9 @@ impl Signex {
 
 impl DocumentState {
     /// The open project `entry` names: the project file itself; else the
-    /// project that owns the document, its tab's project first
-    /// (`owning_project`), then the project that lists it (a board by its
-    /// `pcb_file`, the first loaded when two list it).
+    /// project that owns the document (`owning_project`: its tab's project
+    /// when that project lists it, else the first loaded that does, #4338),
+    /// then the project that lists it (a board by its `pcb_file`).
     pub(crate) fn project_of_entry(
         &self,
         entry: &DocumentEntry,
@@ -67,15 +67,21 @@ impl DocumentState {
         found.ok_or_else(|| NoProjectNamed::NotInProject(entry.name.clone()))
     }
 
-    /// The project that owns the document at `path`: its tab's, else the
-    /// one whose folder or sheet list holds it.
+    /// The project that owns the document at `path`:
+    /// [`Self::open_document_project`] (its tab's when that project lists
+    /// it, else the first that owns it), else its tab's, else the one whose
+    /// folder holds it.
     pub(crate) fn owning_project(&self, path: &Path) -> Option<&LoadedProject> {
-        self.tabs
-            .iter()
-            .find(|tab| tab.path == path)
-            .and_then(|tab| tab.project_id)
-            .and_then(|id| self.project_by_id(id))
-            .or_else(|| self.document_project(path))
+        // The one rule (#4338); a tab of a project that lists no copy of the
+        // document, then the folder holding it, only where no project owns it.
+        let tab_project = || {
+            (self.tabs.iter())
+                .find(|tab| tab.path == path)
+                .and_then(|tab| tab.project_id)
+                .and_then(|id| self.project_by_id(id))
+        };
+        self.open_document_project(path)
+            .or_else(tab_project)
             .or_else(|| self.project_for_path(path))
     }
 }

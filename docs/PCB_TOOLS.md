@@ -1297,9 +1297,11 @@ out of it, the stroke text's own strokes or the glyph outlines. The box
 covers the line and the ink, grown by the margin. On a copper layer the
 whole box is copper of no net, so the design rule check measures the
 box, not only the text (Behaviour changes, #4383). On a silkscreen layer
-the silkscreen checks and their fix measure the same printed ink of a
-TrueType or inverted string; a plain stroke string is still measured by
-the box its glyphs fill, and a string that draws nothing is not measured.
+the silkscreen checks and their fix measure the same printed ink: the
+filled outlines of a TrueType or inverted string, and the pen strokes of
+a plain stroke string, the pen's width included (#4409), as the Gerber
+writes them. A TrueType string drawn in the stroke font is measured by its
+strokes. A string that draws nothing is not measured.
 
 ## Arc
 
@@ -2564,7 +2566,14 @@ its per-axis movement nearest zero over the pad's size on each outer face
 it has copper on, #4335: a pad with no copper token on its footprint's
 side, a drilled pad on both). A pad that follows the rule has no value of
 its own to check. A grown pad keeps
-its shape.
+its shape. A rounded rectangle's corner radius grows by the same edge
+movement (#4429): the copper radius plus the expansion (`edge_mm`, so a
+percentage its movement nearest zero), as the outline offset by it would
+be, clamped to 0 (a shrink past the radius opens sharp corners) and to
+half the opening's short edge. The radius is set from the pad's size on
+the face the opening is drawn on. Before #4429 the corner ratio was kept,
+so the radius scaled with the grown box (0.4008 mm in place of 0.4516 mm
+for a 1.4 x 2.6 mm pad at ratio 0.25 grown by 0.1016 mm).
 
 A custom pad's opening is its outline offset by the expansion, on each
 face (#4311): a positive value grows it outward, a negative one shrinks

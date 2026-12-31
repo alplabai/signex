@@ -47,6 +47,10 @@ impl OpenDocumentKind for NotebookKind {
         false
     }
 
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
     /// None until the tab can reload a restored file: see
     /// [`Self::restored_as`].
     fn history_file<'a>(&self, _tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
@@ -193,6 +197,10 @@ impl OpenDocumentKind for DesignReportKind {
     }
 
     fn probes_folder(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
         false
     }
 

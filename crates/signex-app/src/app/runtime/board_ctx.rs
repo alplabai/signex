@@ -62,7 +62,7 @@ fn pcb_layers_panel_state(app: &Signex) -> crate::panels::PcbLayersPanel {
         .is_ok_and(|id| crate::app::command::is_enabled(id, &context));
     let layer_stack_reason = layer_stack
         .ok()
-        .and_then(|id| crate::app::command::disabled_reason(&id, &context));
+        .and_then(|id| crate::app::command::disabled_reason(app.commands.catalog(), &id, &context));
     // Without a path the view is the default one, which has Used On off.
     let used = path
         .as_deref()

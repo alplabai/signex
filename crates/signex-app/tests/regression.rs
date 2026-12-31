@@ -716,6 +716,9 @@ mod directive_look;
 #[path = "regression/schematic_directives.rs"]
 mod schematic_directives;
 
+#[path = "regression/active_bar_overflow.rs"]
+mod active_bar_overflow;
+
 // #1280 — signal harnesses.
 #[path = "regression/signal_harness.rs"]
 mod signal_harness;

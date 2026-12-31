@@ -15,6 +15,9 @@ mod filter;
 mod glyph_tests;
 mod glyphs;
 mod layout;
+mod overflow;
+#[cfg(test)]
+mod overflow_tests;
 mod planned;
 pub mod presets;
 mod size;
@@ -41,7 +44,13 @@ pub(crate) use dropdown::{
 pub use dropdown::{SchematicFilterState, dropdown_x_offset, view_dropdown};
 pub(crate) use layout::{
     BAR_DROPDOWN_GAP_PX, bar_band_bottom, bar_height_for, bar_left_in, bar_top_margin,
-    bar_width_for, bar_zone_height_for, menu_at, shows_draw_mode_pill, symbol_editor_bar_drop,
+    bar_zone_height_for, shows_draw_mode_pill, symbol_editor_bar_drop,
+};
+#[cfg(test)]
+pub(crate) use layout::{bar_width_for, menu_at};
+pub(crate) use overflow::{
+    BarFacts, Fit, bar_width_in, menu_at_in, more_tooltip, overflow_entries, trigger_x_in,
+    view_bar_in,
 };
 pub use planned::{PLANNED_TOOLS, is_planned, planned_name, refusal_line};
 pub use size::ActiveBarSize;
@@ -67,6 +76,10 @@ pub enum ActiveBarMenu {
     TextTools,
     Shapes,
     NetColor, // 10
+    /// The overflow menu of a bar that keeps its first `n` slots (#4183):
+    /// it lists the tools that do not fit. A bar that keeps another number
+    /// draws no menu for it, so the menu closes when the hidden tools change.
+    More(usize),
 }
 
 #[derive(Debug, Clone)]
@@ -149,10 +162,22 @@ pub fn view_bar<'a>(
         has_net_colors,
         metrics,
     };
-    let mut items = bar_items(&state, tokens, i18n);
-    // Named before the right press is remapped below: the ids key on it.
+    let items = bar_items(&state, tokens, i18n);
     let ids = slot_ids(&items);
-    for item in &mut items {
+    view_slots(items.into_iter().zip(ids).collect(), tokens, &metrics)
+}
+
+/// The bar's `slots`, each with its widget id, drawn under `metrics`. The
+/// ids are named before the right press is remapped here: they key on it.
+fn view_slots<'a>(
+    mut slots: Vec<(
+        signex_widgets::active_bar::ActiveBarItem<ActiveBarMsg>,
+        Option<iced::widget::Id>,
+    )>,
+    tokens: &'a ThemeTokens,
+    metrics: &signex_widgets::active_bar::Metrics,
+) -> Element<'a, ActiveBarMsg> {
+    for (item, _) in &mut slots {
         if let signex_widgets::active_bar::ActiveBarItem::Button(button) = item
             && let Some(ActiveBarMsg::ToggleMenu(menu)) = button.on_right_press
         {
@@ -161,8 +186,7 @@ pub fn view_bar<'a>(
     }
     // Buttons take their own right press first; this takes the rest of the
     // bar (the corner pill, separators, padding).
-    let bar =
-        signex_widgets::active_bar::view_with_ids(items.into_iter().zip(ids), tokens, &metrics);
+    let bar = signex_widgets::active_bar::view_with_ids(slots, tokens, metrics);
     iced::widget::mouse_area(bar)
         .on_right_press(ActiveBarMsg::RightPressTaken)
         .boxed()

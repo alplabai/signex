@@ -13,6 +13,7 @@ use crate::app::command::operand_handlers::OperandHandler;
 use crate::app::command::queries::tests::{WIRE_A, app_with, path, uid};
 use crate::app::command::{CommandArgs, CommandOutcome, Ran};
 use crate::app::state::command_registry::CommandRegistryBuilder;
+use crate::command::catalog::built_in_catalog;
 use crate::keymap::AppCommandId;
 
 const SHEET: &str = "registered-edit.snxsch";
@@ -55,7 +56,7 @@ fn a_sheet_edit_registered_only_at_construction_runs_in_an_edit_list() {
         ("preview_edits", preview_edits),
         ("duplicate", deletes_wire_a),
     ];
-    app.commands = CommandRegistryBuilder::new()
+    app.commands = CommandRegistryBuilder::new(built_in_catalog())
         .handlers(table)
         .build()
         .expect("each id once");

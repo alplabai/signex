@@ -174,3 +174,25 @@ fn every_corpus_board_loads_with_the_converter_invariants() {
     });
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// #4433: the reader refuses a negative pad size but keeps zero, a hole
+/// with no copper ring. These two boards hold 0 x 0 hole pads (unplated
+/// ones, and plated ones with a drill) and still load with them.
+#[test]
+fn the_corpus_boards_with_zero_size_hole_pads_still_load() {
+    for name in ["pimx8-io.snxpcb", "spacevnx-baseboard.snxpcb"] {
+        let Some(path) = corpus_paths().into_iter().find(|path| path.ends_with(name)) else {
+            assert!(!corpus_required(), "{name} is not in the routing corpus");
+            continue;
+        };
+        let Some(fixture) = load(&path) else {
+            assert!(!corpus_required(), "{name}: a Git LFS pointer");
+            continue;
+        };
+        let holes = (fixture.board.footprints.iter())
+            .flat_map(|footprint| &footprint.pads)
+            .filter(|pad| pad.size == Point::new(0.0, 0.0) && pad.drill.is_some())
+            .count();
+        assert!(holes > 0, "{name}: no 0 x 0 hole pad was read");
+    }
+}
