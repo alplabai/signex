@@ -11,8 +11,8 @@ use signex_types::format_version::FormatVersion;
 
 use super::{
     AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, OpenFile, RecoveryCopies,
-    SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, StepHistory, WaitingSave,
-    not_saved_by_path,
+    SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins, StepHistory,
+    WaitingSave, not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and_project};
@@ -204,6 +204,10 @@ impl OpenDocumentKind for NotebookKind {
     /// Not guarded: its path follows its project's folder.
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
@@ -435,6 +439,10 @@ impl OpenDocumentKind for DesignReportKind {
     /// Not guarded: its path follows its project's folder.
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {

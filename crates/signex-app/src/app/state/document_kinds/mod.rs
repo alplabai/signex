@@ -49,6 +49,7 @@ mod save_as;
 mod saves;
 mod settle;
 mod sheet;
+mod spellings;
 mod status;
 mod steps;
 
@@ -61,6 +62,7 @@ pub(crate) use saves::{SaveLanded, WaitingSave, save_landed_of, waiting_save_of}
 pub(crate) use settle::{
     SettleFor, SettleScope, settle_open_documents, settle_open_modes, settle_typed_drafts,
 };
+pub(crate) use spellings::{SpellingTwins, spelling_revision, spellings_agree};
 pub(crate) use status::{DocumentStatus, SaveStatus, document_status};
 pub(crate) use steps::{
     AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
@@ -231,6 +233,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// The held paths another spelling of which is the same file on a volume
     /// that ignores case, so that one save never overwrites the other's edits.
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf>;
+
+    /// How one write can stand for two of those spellings; `None` for a kind
+    /// that is refused then, for its contents are not compared.
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins>;
 
     /// The unsaved library drafts of this kind, whose editors keep the flag
     /// themselves beside the stored dirty marks. A marked file of any kind

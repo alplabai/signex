@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use signex_commands::admission::Subject;
 
 use super::DocumentState;
-use super::document_kinds::{document_kinds, document_status};
+use super::document_kinds::{document_kinds, document_status, spelling_revision, spellings_agree};
 use super::project_case::{CaseProbeOutcome, undecided_identity_fold, undecided_message};
 use super::scope::{CaseFold, path_key_with};
 use super::sheet_refs::{SheetRefs, file_label};
@@ -375,7 +375,7 @@ impl DocumentState {
     fn pin_spelling(&self, path: &Path) -> PinnedSpelling {
         PinnedSpelling {
             path: path.to_path_buf(),
-            revision: (self.engines.get(path)).map_or(0, |engine| engine.revision()),
+            revision: spelling_revision(self, path),
         }
     }
 
@@ -406,19 +406,12 @@ impl DocumentState {
         held
     }
 
-    /// Ok only when every spelling is a schematic engine and all of them
-    /// encode to the same bytes (so one write loses nothing). Otherwise errs
-    /// with the advice first and the paths last, because Messages clips an
-    /// entry; the caller logs it, so a refusal is one line.
+    /// Ok only when the kinds know every spelling to hold the same text (so
+    /// one write loses nothing). Otherwise errs with the advice first and the
+    /// paths last, because Messages clips an entry; the caller logs it, so a
+    /// refusal is one line.
     pub(crate) fn ensure_variants_agree(&self, held: &[PathBuf]) -> anyhow::Result<()> {
-        let encode = |path: &PathBuf| -> Option<String> {
-            let engine = self.engines.get(path)?;
-            signex_types::format::SnxSchematic::new(engine.document().clone())
-                .write_string()
-                .ok()
-        };
-        let first = encode(&held[0]);
-        if first.is_some() && held[1..].iter().all(|path| encode(path) == first) {
+        if spellings_agree(self, held) {
             return Ok(());
         }
         anyhow::bail!(

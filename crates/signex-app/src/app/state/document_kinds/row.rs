@@ -11,8 +11,8 @@ use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
     OpenDocumentKind, OpenFile, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
-    SettleScope, StepHistory, WaitingSave, not_saved_automatically, not_saved_by_path,
-    not_stepped_by_command,
+    SettleScope, SpellingTwins, StepHistory, WaitingSave, not_saved_automatically,
+    not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -179,6 +179,10 @@ impl OpenDocumentKind for RowKind {
 
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     /// No file is a row; see [`Self::unsaved_elsewhere`].

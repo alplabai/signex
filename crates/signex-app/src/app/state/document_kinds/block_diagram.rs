@@ -11,7 +11,7 @@ use signex_types::format_version::FormatVersion;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
     AgentSteps, DocumentStatus, GroupSteps, OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs,
-    SaveLanded, SaveStatus, SettleFor, SettleScope, StepHistory, WaitingSave,
+    SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins, StepHistory, WaitingSave,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -215,6 +215,10 @@ impl OpenDocumentKind for BlockDiagramKind {
     /// Not guarded: two spellings of one diagram are two documents today.
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {

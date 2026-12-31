@@ -15,7 +15,7 @@ use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy, MemberPlace,
     OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope,
-    StepHistory, SteppedMembers, WaitingSave, not_saved_by_path,
+    SpellingTwins, StepHistory, SteppedMembers, WaitingSave, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
@@ -219,6 +219,10 @@ impl OpenDocumentKind for BoardKind {
     /// Not guarded: two spellings of one board are two documents today.
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {

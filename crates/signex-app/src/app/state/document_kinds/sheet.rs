@@ -6,7 +6,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
 use signex_i18n::ids;
-use signex_types::format::SNXSCH_VERSION;
+use signex_types::format::{SNXSCH_VERSION, SnxSchematic};
 use signex_types::format_version::FormatVersion;
 use signex_types::schematic::SchematicSheet;
 
@@ -15,7 +15,7 @@ use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy, MemberPlace,
     OpenDocumentKind, OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope,
-    StepHistory, SteppedMembers, WaitingSave,
+    SpellingTwins, StepHistory, SteppedMembers, WaitingSave,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
@@ -37,6 +37,17 @@ use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
 pub(super) struct SheetKind;
+
+impl SpellingTwins for SheetKind {
+    fn revision(&self, docs: &DocumentState, path: &Path) -> Option<u64> {
+        docs.engines.get(path).map(|engine| engine.revision())
+    }
+
+    fn text(&self, docs: &DocumentState, path: &Path) -> Option<String> {
+        let sheet = docs.engines.get(path)?.document().clone();
+        SnxSchematic::new(sheet).write_string().ok()
+    }
+}
 
 pub(super) static SHEET_SAVE_AS: SaveAs = SaveAs {
     noun: "schematic",
@@ -211,6 +222,10 @@ impl OpenDocumentKind for SheetKind {
 
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         docs.engines.keys().cloned().collect()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        Some(&SheetKind)
     }
 
     fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {

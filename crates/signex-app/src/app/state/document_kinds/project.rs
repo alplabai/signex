@@ -11,7 +11,7 @@ use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
     OpenDocumentKind, OpenFile, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
-    SettleScope, StepHistory, WaitingSave,
+    SettleScope, SpellingTwins, StepHistory, WaitingSave,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -219,6 +219,10 @@ impl OpenDocumentKind for ProjectKind {
 
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         docs.projects.iter().map(|p| p.path.clone()).collect()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {

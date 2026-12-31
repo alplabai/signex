@@ -12,8 +12,8 @@ use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_o
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, InstalledCopy, OpenDocumentKind,
-    OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope, StepHistory, WaitingSave,
-    not_stepped_by_command,
+    OpenFile, RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins,
+    StepHistory, WaitingSave, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
@@ -181,6 +181,10 @@ impl OpenDocumentKind for SymbolKind {
 
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         docs.symbol_editors.keys().cloned().collect()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     fn unsaved_drafts(&self, docs: &DocumentState) -> Vec<PathBuf> {
@@ -548,6 +552,10 @@ impl OpenDocumentKind for FootprintKind {
 
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         docs.footprint_editors.keys().cloned().collect()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     fn unsaved_drafts(&self, docs: &DocumentState) -> Vec<PathBuf> {
