@@ -75,6 +75,12 @@ fn carry_font(app: &mut Signex, family: &str) {
     (app.document_state).keep_board_faces(&dir, &faces, listing.into_iter().collect());
 }
 
+/// `message` without the isolation marks Messages puts round a placeable
+/// such as the family, so a line reads as it is shown.
+fn plain(message: &str) -> String {
+    message.replace(['\u{2068}', '\u{2069}'], "")
+}
+
 fn glyphs_drawn(app: &Signex, path: &Path) -> bool {
     let board = app.document_state.pcb_board(path).expect("the board");
     board.texts[0].glyphs().is_some()
@@ -390,10 +396,8 @@ fn a_bold_italic_string_drawn_in_the_nearest_face_is_said_once_per_style() {
     let said = |style: &str| {
         (crate::diagnostics::entries_since(mark).entries.iter())
             .filter(|entry| {
-                entry
-                    .message
-                    .contains(&format!("{style} board strings in Roboto"))
-                    && entry.message.contains("no ")
+                let line = plain(&entry.message);
+                line.contains(&format!("{style} board strings in Roboto")) && line.contains("no ")
             })
             .count()
     };
@@ -428,7 +432,7 @@ fn a_wait_for_the_fonts_does_not_say_the_nearest_face_again() {
     let _task = app.update(Message::noop());
     let said = || {
         (crate::diagnostics::entries_since(mark).entries.iter())
-            .filter(|entry| entry.message.contains("Bold board strings in ROBOTO"))
+            .filter(|entry| plain(&entry.message).contains("Bold board strings in ROBOTO"))
             .count()
     };
     assert!(
