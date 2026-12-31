@@ -7,11 +7,14 @@
 
 use std::path::{Path, PathBuf};
 
+use iced::Task;
 use serde_json::{Value, json};
+use signex_types::schematic::SchematicSheet;
 
-use super::{app_in, call, call_pending, call_settled, fixture, settle_pending};
+use super::{Pending, app_in, call, call_pending, call_settled, fixture, settle_pending};
 use crate::app::Signex;
 use crate::keymap::permission::AgentPermissionMode as Mode;
+use crate::task_driver::TaskDriver;
 
 /// The corpus regulator board: it has an outline, so its PDF and its
 /// fabrication files can be made.
@@ -25,8 +28,11 @@ fn regulator() -> signex_types::pcb::PcbBoard {
 }
 
 /// The fixture's project in `dir` with the regulator board saved as
-/// `P.snxpcb` and open behind `b`; the board's path.
+/// `P.snxpcb` and open behind `b`; the board's path. The child sheet the
+/// open ones place is on disk: no open sheet has the parts of this board, so
+/// a drawing of it reads the closed sheets for the parts not fitted.
 fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
+    write_the_child(dir);
     let mut app = app_in(dir);
     let board = regulator();
     let path = dir.join("P.snxpcb");
@@ -43,6 +49,34 @@ fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
     fixture::activate(&mut app, &dir.join("b.snxsch"));
     crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     (app, path)
+}
+
+/// Write `power.snxsch`, the empty child sheet the fixture's sheets place.
+fn write_the_child(dir: &Path) {
+    let child = SchematicSheet {
+        uuid: uuid::Uuid::from_u128(0x3814),
+        paper_size: "A4".into(),
+        ..SchematicSheet::default()
+    };
+    let text = signex_types::format::SnxSchematic::new(child)
+        .write_string()
+        .expect("encode");
+    std::fs::write(dir.join("power.snxsch"), text).expect("write the child sheet");
+}
+
+/// Run `pending` until `file` is on disk. The app has not heard of the write
+/// yet: what is left of the request tells it.
+fn run_until_written(app: &mut Signex, pending: Pending, file: &Path) -> Pending {
+    let Pending { mut task, answer } = pending;
+    loop {
+        let brought = TaskDriver::new().outputs(task).expect("the work ran");
+        if file.is_file() {
+            let task = Task::batch(brought.into_iter().map(Task::done));
+            return Pending { task, answer };
+        }
+        assert!(!brought.is_empty(), "nothing wrote {}", file.display());
+        task = Task::batch(brought.into_iter().map(|message| app.update(message)));
+    }
 }
 
 fn reason(reply: &Value) -> &str {
@@ -150,6 +184,26 @@ fn the_pdf_and_the_fabrication_files_are_written_inside_the_project() {
     }
 }
 
+/// Without the child sheet, which parts are fitted is unknown.
+#[test]
+fn a_board_pdf_is_refused_naming_a_child_sheet_that_is_not_there() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, board) = app_with_board(dir.path());
+    std::fs::remove_file(dir.path().join("power.snxsch")).expect("the child sheet");
+    let pdf = dir.path().join("board.pdf");
+
+    let reply = call_settled(
+        &mut app,
+        "export_board_pdf",
+        json!({"document": text(&board), "path": text(&pdf)}),
+    );
+
+    assert_eq!(reply["status"], "refused", "{reply}");
+    assert!(reason(&reply).contains("power.snxsch"), "{reply}");
+    assert!(reason(&reply).contains("is not there"), "{reply}");
+    assert!(!pdf.exists(), "a PDF was written");
+}
+
 /// #3684: the permission mode is met again only by owed work that has not
 /// run. An export Full auto let in writes on a worker; set to Plan while it
 /// writes, its reply still reports the files it wrote, not a refusal.
@@ -220,9 +274,9 @@ fn an_export_written_when_the_session_token_changed_reports_its_files() {
 }
 
 /// #3814: `export_board_report` and `export_board_pdf` write their file on
-/// a worker too. Written while agent connections went off, the reply is the
-/// real result with a note that the session ended, never a refusal for a
-/// file on disk.
+/// a worker too. When agent connections went off after the write and before
+/// the reply, the reply is the real result with a note that the session
+/// ended, never a refusal for a file on disk.
 #[test]
 fn a_board_report_and_pdf_written_when_connections_went_off_report_their_file() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -237,6 +291,7 @@ fn a_board_report_and_pdf_written_when_connections_went_off_report_their_file() 
     ] {
         app.ui_state.agent_connections_enabled = true;
         let pending = call_pending(&mut app, id, args);
+        let pending = run_until_written(&mut app, pending, file);
         app.ui_state.agent_connections_enabled = false;
 
         let reply = settle_pending(&mut app, pending);
@@ -248,6 +303,38 @@ fn a_board_report_and_pdf_written_when_connections_went_off_report_their_file() 
             "{id}: {reply}"
         );
         assert!(file.is_file(), "{id}: the file is on disk");
+    }
+}
+
+/// #4445: the PDF first reads a closed sheet for the parts not fitted, and is
+/// drawn and written once that landed. A session that ends in between turns
+/// it away: nothing is written yet, so nothing is reported as written.
+#[test]
+fn a_board_pdf_is_not_written_when_the_session_ended_before_its_write() {
+    let ends: [(fn(&mut Signex), &str); 2] = [
+        (
+            |app| app.ui_state.agent_connections_enabled = false,
+            "agent connections are off",
+        ),
+        (
+            |app| app.agent.rotate_ids(),
+            "the session token is missing or wrong",
+        ),
+    ];
+    for (end, why) in ends {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (mut app, board) = app_with_board(dir.path());
+        let pdf = dir.path().join("board.pdf");
+        let args = json!({"document": text(&board), "path": text(&pdf)});
+        let pending = call_pending(&mut app, "export_board_pdf", args);
+        end(&mut app);
+
+        let reply = settle_pending(&mut app, pending);
+
+        assert_eq!(reply["status"], "refused", "{reply}");
+        assert!(reason(&reply).contains(why), "{reply}");
+        assert!(!reason(&reply).contains("session ended"), "{reply}");
+        assert!(!pdf.exists(), "{why}: a PDF was written");
     }
 }
 
