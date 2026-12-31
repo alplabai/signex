@@ -117,10 +117,10 @@ pub(crate) fn new_pcb_document(app: &mut Signex, args: &CommandArgs) -> Ran {
         .clone()
         .or_else(|| asked.clone())
         .unwrap_or_else(|| crate::app::update_pcb::new_board_path(&loaded.path));
-    if app.document_state.holds_pcb(&path) || app.is_board_opening(&path) {
+    if let Some(held) = crate::app::update_pcb::board_holding(app, &path) {
         return refused(format!(
             "`new_pcb_document`: {} is already open; a project holds one board",
-            path.display()
+            held.display()
         ));
     }
     let task = app.request_new_pcb_at(Some(project), asked, Some(setup.pcb), setup.fab);
