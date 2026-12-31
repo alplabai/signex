@@ -164,6 +164,33 @@ fn a_raised_revision_is_no_edit_and_never_lowers() {
     assert!(engine.revision() > revision + 5);
 }
 
+/// #4485: the revisions a raise jumped over may be another board's: none
+/// reads as this content, while both ends and a later glyph-only move do.
+#[test]
+fn a_revision_a_raise_jumped_over_is_not_this_content() {
+    let mut engine = engine();
+    let revision = engine.revision();
+    engine.raise_revision_to(revision + 5);
+
+    for between in revision + 1..revision + 5 {
+        assert!(!engine.is_content_at(between), "{between} was jumped over");
+    }
+    assert!(engine.is_content_at(revision), "the revision before");
+    assert!(engine.is_content_at(revision + 5), "the raised one");
+    let refused = engine.execute_labelled(vec![move_to(1.0)], "stale", revision + 2);
+    assert!(
+        refused.is_err(),
+        "a step at a jumped-over revision is refused"
+    );
+    engine
+        .execute_labelled(vec![move_to(1.0)], "current", revision + 5)
+        .unwrap();
+    assert!(
+        !engine.is_content_at(revision),
+        "a content change ends the old range"
+    );
+}
+
 #[test]
 fn undo_back_to_the_save_point_reads_clean_and_redo_dirty_again() {
     let mut engine = engine();
