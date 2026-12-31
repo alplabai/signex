@@ -1,6 +1,6 @@
 //! The app's single id→[`Message`] bridge.
 //!
-//! [`core_to_message`] turns a stable `AppCommandId` (the id a profile
+//! [`core_to_message_in`] turns a stable `AppCommandId` (the id a profile
 //! TOML binds a key to) into the app's namespaced [`Message`] tree
 //! (ADR-0001 D3). It is not keymap-specific — menus, the command
 //! palette, and a future CLI all route a command id through here on
@@ -8,7 +8,7 @@
 
 use crate::app::contracts::BoardOriginMsg;
 use crate::app::pcb_tools::BoardPlaceTool;
-use crate::command::catalog::CatalogTextExt;
+use crate::command::catalog::{CatalogTextExt, InstalledCatalog};
 use crate::keymap::AppCommandId;
 use signex_gfx::camera3d::ViewPreset;
 use signex_types::pcb_dimension_kind::DimensionKind;
@@ -31,9 +31,10 @@ fn board_3d_preset(preset: ViewPreset) -> Message {
 /// Maps a stable command id onto the app's namespaced [`Message`] tree.
 /// Commands without a live dispatch arm return `None`, and
 /// [`log_unmapped`] says so — naming the id and which of the two
-/// failure modes it hit — so an invocation can no longer vanish without
-/// a trace. The catalog ids in `UNMAPPED_CATALOG_IDS` are in that state, every one of them bound to
-/// a trigger in a shipped profile; the set is pinned by
+/// failure modes it hit, by the rows of the installed `catalog` — so an
+/// invocation can no longer vanish without a trace. The catalog ids in
+/// `UNMAPPED_CATALOG_IDS` are in that state, every one of them bound to a
+/// trigger in a shipped profile; the set is pinned by
 /// `tests::UNMAPPED_CATALOG_IDS` and may only shrink.
 ///
 /// Use [`is_dispatchable`] instead when you are merely *asking* whether a
@@ -43,17 +44,28 @@ fn board_3d_preset(preset: ViewPreset) -> Message {
 /// ring buffer, which evicted every real diagnostic before anyone could
 /// read it. The message was also false on that path: nothing had been
 /// invoked.
-pub(crate) fn core_to_message(command: &AppCommandId, args: &CommandArgs) -> Option<Message> {
+pub(crate) fn core_to_message_in(
+    catalog: &InstalledCatalog,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Option<Message> {
     let resolved = resolve(command, args);
     if resolved.is_none() {
-        log_unmapped(command);
+        log_unmapped(catalog, command);
     }
     resolved
 }
 
+/// [`core_to_message_in`] over the built-in rows, for the tests that name a
+/// built-in id.
+#[cfg(test)]
+pub(crate) fn core_to_message(command: &AppCommandId, args: &CommandArgs) -> Option<Message> {
+    core_to_message_in(crate::command::catalog::built_in_rows(), command, args)
+}
+
 /// Does this command resolve to a message? Silent — no diagnostics.
 ///
-/// The counterpart to [`core_to_message`] for callers that are asking a
+/// The counterpart to [`core_to_message_in`] for callers that are asking a
 /// question rather than dispatching. A query must not narrate.
 pub(crate) fn is_dispatchable(command: &AppCommandId) -> bool {
     resolve(command, &CommandArgs::none()).is_some()
@@ -798,9 +810,9 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
 ///
 /// Deliberately `log_warning`, not `log_error`: neither case loses data
 /// or leaves the app wrong, and neither is actionable mid-edit.
-fn log_unmapped(command: &AppCommandId) {
+fn log_unmapped(catalog: &InstalledCatalog, command: &AppCommandId) {
     let id = command.as_str();
-    if let Some(metadata) = crate::command::catalog::metadata_for(command) {
+    if let Some(metadata) = catalog.row(id) {
         crate::diagnostics::log_warning(format!(
             "command '{id}': {} is not available yet",
             // The log is English whatever the UI language.
