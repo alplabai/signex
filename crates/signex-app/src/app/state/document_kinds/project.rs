@@ -6,7 +6,9 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
-use super::{AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{
+    AgentSteps, FileReader, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory,
+};
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
@@ -166,6 +168,9 @@ impl OpenDocumentKind for ProjectKind {
     fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
         Task::none()
     }
+
+    /// Nothing: the Projects tree removes no project file.
+    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
 
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&ProjectKind)

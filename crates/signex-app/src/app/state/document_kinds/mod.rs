@@ -1,6 +1,6 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
-//! "Stage C", slice 6). Settle, save, close, discard, recovery copies,
-//! re-key, undo, `revert`, the extensions a kind claims, which tabs a reload,
+//! "Stage C", slice 6). Settle, save, close, discard, Exclude with Discard,
+//! recovery copies, re-key, undo, `revert`, the extensions a kind claims, which tabs a reload,
 //! the folder probe, the bind of a loose folder, the History panel and a
 //! restore act on, the parser of a file read back and its install, the route
 //! a restore writes by, and Overwrite of a file changed on disk ask
@@ -49,6 +49,9 @@ pub(crate) use settle::{SettleFor, SettleScope, settle_open_documents, settle_op
 pub(crate) use steps::{
     AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
 };
+
+/// Which files a path operation reaches.
+pub(crate) type PathTest<'a> = &'a dyn Fn(&Path) -> bool;
 
 /// One kind of document, at each boundary.
 pub(crate) trait OpenDocumentKind: Sync {
@@ -172,6 +175,12 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// Discard All dropped the save records, the engine and the dirty mark
     /// of `path`: drop what this kind still holds there.
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message>;
+
+    /// The files `is_gone` names were excluded with their edits discarded,
+    /// and their tabs are closed: drop what is still held for them, so the
+    /// next open reads the file. The caller clears the dirty marks, and a
+    /// parked board goes with its mark.
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>);
 
     /// The recovery copies autosave keeps of this kind; `None` for a kind
     /// that keeps none, whose unsaved work a crash loses.

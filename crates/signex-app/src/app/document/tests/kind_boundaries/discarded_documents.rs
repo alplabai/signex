@@ -219,6 +219,19 @@ fn a_diagram_discarded_with_its_library_opens_from_its_file() {
     library.assert_diagram_opens_from_its_file();
 }
 
+/// The tab's side of the diagram, where a Properties value still being typed
+/// waits, goes with the edits.
+#[test]
+fn a_discarded_diagram_leaves_no_view_behind() {
+    let mut library = Library::with_parked_diagram();
+    let path = library.diagram();
+    let views = &library.app.document_view.block_diagrams;
+    assert!(views.contains_key(&path), "kept with the parked diagram");
+    library.remove(Route::ExcludeAndDiscard);
+    let views = &library.app.document_view.block_diagrams;
+    assert!(!views.contains_key(&path));
+}
+
 #[test]
 fn a_job_discarded_with_its_library_opens_from_its_file() {
     let mut library = Library::with_parked_job();
