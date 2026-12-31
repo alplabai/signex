@@ -5,6 +5,7 @@ use std::path::Path;
 
 use super::{ALL, Doc, World};
 use crate::app::handlers::document_files::begin_again;
+use crate::app::path_ops::settle_task;
 use crate::app::state::document_kinds::{in_reverse_order, save_landed_of};
 
 /// The saves of a symbol, a footprint and a row never wait there: their
@@ -62,9 +63,65 @@ fn a_write_of_a_closed_document_saves_a_board_and_no_sheet() {
     }
 }
 
+/// A name typed without an extension gets the kind's, and the refusal calls
+/// the document by the kind's name for it.
+#[test]
+fn a_save_as_whose_tab_left_the_view_is_refused_in_the_kinds_words() {
+    for (doc, extension, noun) in [
+        (Doc::Sheet, "snxsch", "schematic"),
+        (Doc::Board, "snxpcb", "PCB"),
+    ] {
+        let mut world = World::new();
+        crate::test_adapter::saves_to_disk(&mut world.app);
+        world.app.document_state.active_tab = world.tab_of(Doc::Project);
+        let from = world.path(doc);
+        let picked = world.dir.path().join("copy");
+        let refused = world.app.save_sheet_as(&from, picked.clone());
+        let want = format!(
+            "save as {}: the active tab is no longer the {noun} {} (it was switched or closed \
+             while the dialog was open) — nothing was written",
+            picked.with_extension(extension).display(),
+            from.display()
+        );
+        let said = refused.err().map(|error| error.to_string());
+        assert_eq!(said, Some(want), "{doc:?}");
+    }
+}
+
+/// The copy is written and the open document follows it, under the kind's
+/// own extension.
+#[test]
+fn a_sheet_and_a_board_follow_the_copy_a_save_as_writes() {
+    for (doc, extension) in [(Doc::Sheet, "snxsch"), (Doc::Board, "snxpcb")] {
+        let mut world = World::new();
+        crate::test_adapter::saves_to_disk(&mut world.app);
+        let from = world.path(doc);
+        let docs = &mut world.app.document_state;
+        docs.active_tab = (docs.tabs.iter())
+            .position(|tab| tab.path == from)
+            .expect("the document has its tab");
+        docs.active_path = (doc == Doc::Sheet).then(|| from.clone());
+        let begun = world
+            .app
+            .save_sheet_as(&from, world.dir.path().join("copy"));
+        let task = begun.expect("the copy begins");
+        settle_task(&mut world.app, task);
+        let copy = world.dir.path().join("copy").with_extension(extension);
+        assert!(copy.exists(), "{doc:?}");
+        assert!(world.holds(doc, &copy), "{doc:?} follows its copy");
+        assert!(!world.holds(doc, &from), "{doc:?} left its file");
+        assert!(
+            !world.app.document_state.is_document_dirty(&copy),
+            "{doc:?}"
+        );
+    }
+}
+
 #[test]
 fn every_save_goes_the_same_way_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 3] = [
+    let checks: [fn(); 5] = [
+        a_save_as_whose_tab_left_the_view_is_refused_in_the_kinds_words,
+        a_sheet_and_a_board_follow_the_copy_a_save_as_writes,
         a_save_that_waited_goes_on_for_seven_kinds,
         a_landed_write_saves_a_sheet_and_a_board_only_as_they_were_written,
         a_write_of_a_closed_document_saves_a_board_and_no_sheet,
