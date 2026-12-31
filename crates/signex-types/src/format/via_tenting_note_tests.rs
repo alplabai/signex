@@ -37,6 +37,11 @@ fn via(n: u128, top: ViaMaskSide, bottom: ViaMaskSide) -> Via {
     }
 }
 
+/// Every via reaches both faces.
+fn both(_: &Via) -> (bool, bool) {
+    (true, true)
+}
+
 /// `board` written and read back, as a board is opened.
 fn reopened(board: PcbBoard) -> PcbBoard {
     let text = SnxPcb::new(board).write_string().expect("written");
@@ -49,8 +54,8 @@ fn a_board_with_no_such_side_counts_none() {
     let rule = side(MaskExpansion::Rule, true);
     board.vias.push(via(1, rule, rule));
     board.vias.push(via(2, side(OWN, false), rule));
-    assert_eq!(vias_covered_without_tenting_cell(&reopened(board)), 0);
-    assert_eq!(vias_covered_without_tenting_cell(&empty_board()), 0);
+    assert_eq!(vias_covered_without_tenting_cell(&reopened(board), both), 0);
+    assert_eq!(vias_covered_without_tenting_cell(&empty_board(), both), 0);
 }
 
 #[test]
@@ -71,5 +76,46 @@ fn a_covered_side_with_its_own_expansion_and_no_cell_counts_its_via_once() {
 
     let read = reopened(board);
 
-    assert_eq!(vias_covered_without_tenting_cell(&read), 3);
+    assert_eq!(vias_covered_without_tenting_cell(&read, both), 3);
+}
+
+/// A side the via does not reach had no opening before #4469 either, so
+/// an own expansion there is not counted.
+#[test]
+fn a_side_the_via_does_not_reach_is_not_counted() {
+    let mut board = empty_board();
+    let rule = side(MaskExpansion::Rule, true);
+    board.vias.push(via(1, rule, side(OWN, true)));
+    board.vias.push(via(2, side(OWN, true), side(OWN, true)));
+    let read = reopened(board);
+    let top_only = |_: &Via| (true, false);
+
+    assert_eq!(vias_covered_without_tenting_cell(&read, top_only), 1);
+    assert_eq!(
+        vias_covered_without_tenting_cell(&read, |_| (false, false)),
+        0
+    );
+}
+
+/// An empty tenting cell, as an older file may hold, reads covered and is
+/// taken out of the row, so it counts like no cell at all.
+#[test]
+fn an_empty_tenting_cell_counts_like_no_cell() {
+    let mut cells = crate::format::UnknownColumns::default();
+    cells.set("solder_mask_top", "50000".to_string());
+    cells.set("tented_top", String::new());
+    let mut old = via(
+        1,
+        side(MaskExpansion::Rule, true),
+        side(MaskExpansion::Rule, true),
+    );
+    old.attributes = super::pcb_row_columns::take_via_cells(&mut cells, "vias", 0).expect("read");
+    old.unknown_columns = cells;
+    assert!(old.attributes.top.tented);
+    assert!(old.attributes.top.expansion.manual_mm().is_some());
+    assert!(old.unknown_columns.get("tented_top").is_none());
+    let mut board = empty_board();
+    board.vias.push(old);
+
+    assert_eq!(vias_covered_without_tenting_cell(&board, both), 1);
 }

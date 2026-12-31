@@ -77,6 +77,35 @@ fn a_board_with_covered_sides_of_its_own_expansion_is_noted_once_on_open() {
     assert!(notes[0].contains("2 vias have"), "{}", notes[0]);
 }
 
+/// One via gives the one-via wording. A blind via's own expansion on the
+/// bottom, which it does not reach, is not counted: that side had no
+/// opening before either.
+#[test]
+fn one_via_is_noted_as_one_and_a_side_a_blind_via_does_not_reach_is_left_out() {
+    let _ = logged_count("");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    let own = ViaMaskSide {
+        expansion: MaskExpansion::Manual { mm: 0.05 },
+        tented: true,
+    };
+    let mut blind = via(2, ViaMaskSide::default());
+    blind.via_type = ViaType::Blind;
+    blind.layers = vec!["TopCopper".into(), "Inner1Copper".into()];
+    blind.attributes.bottom = own;
+    let single = dir.path().join("single-4486.snxpcb");
+
+    app.open_pcb_tab(
+        single.clone(),
+        "single".into(),
+        board(vec![via(1, own), blind]),
+    );
+
+    let notes = notes_about(&single);
+    assert_eq!(notes.len(), 1, "one line on open: {notes:?}");
+    assert!(notes[0].contains("1 via has"), "{}", notes[0]);
+}
+
 #[test]
 fn a_board_with_none_is_not_noted() {
     let _ = logged_count("");

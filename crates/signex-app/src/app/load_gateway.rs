@@ -682,7 +682,7 @@ pub(crate) fn report_vias_covered_without_tenting(
     path: &std::path::Path,
     board: &PcbBoard,
 ) {
-    let count = signex_types::format::vias_covered_without_tenting_cell(board);
+    let count = signex_types::format::vias_covered_without_tenting_cell(board, via_reaches_faces);
     if count == 0 {
         return;
     }
@@ -693,6 +693,15 @@ pub(crate) fn report_vias_covered_without_tenting(
     let notice =
         crate::app::core::event::Notice::new(crate::app::core::event::NoticeLevel::Warning, line);
     super::projector::log_notice(i18n, &notice);
+}
+
+/// Whether `via` reaches the top and the bottom copper, as its mask opening
+/// is drawn (`pcb_geom::via_mask_opening`).
+fn via_reaches_faces(via: &signex_types::pcb::Via) -> (bool, bool) {
+    use signex_types::pcb_layer::CopperLayer;
+    let layers = pcb_geom::via_layers(via);
+    let reaches = |face| layers & (1u32 << pcb_geom::layer_bit(face)) != 0;
+    (reaches(CopperLayer::Top), reaches(CopperLayer::Bottom))
 }
 
 /// Tell the user, once per sheet load, that the sheet's `paper_size` names no

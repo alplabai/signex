@@ -176,8 +176,13 @@ pub(in crate::format) fn take_via_cells(
 /// covered since; nobody sets an expansion on a side meant to be covered,
 /// so it was most likely left open on purpose. A side marked open, or one
 /// whose row kept a tenting cell (an old `true`, a foreign word), is not
-/// counted.
-pub fn vias_covered_without_tenting_cell(board: &PcbBoard) -> usize {
+/// counted, nor a side the via does not reach: `reaches` gives whether it
+/// reaches the top and the bottom copper, as a blind or buried via does
+/// not, and such a side had no opening before either.
+pub fn vias_covered_without_tenting_cell(
+    board: &PcbBoard,
+    reaches: impl Fn(&Via) -> (bool, bool),
+) -> usize {
     let side_counts = |via: &Via, side: ViaMaskSide, column: &str| {
         side.tented
             && side.expansion.manual_mm().is_some()
@@ -185,8 +190,9 @@ pub fn vias_covered_without_tenting_cell(board: &PcbBoard) -> usize {
     };
     (board.vias.iter())
         .filter(|via| {
-            side_counts(via, via.attributes.top, TENTED_TOP_COLUMN)
-                || side_counts(via, via.attributes.bottom, TENTED_BOTTOM_COLUMN)
+            let (top, bottom) = reaches(via);
+            (top && side_counts(via, via.attributes.top, TENTED_TOP_COLUMN))
+                || (bottom && side_counts(via, via.attributes.bottom, TENTED_BOTTOM_COLUMN))
         })
         .count()
 }
