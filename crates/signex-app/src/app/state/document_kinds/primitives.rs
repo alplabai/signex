@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::file_reader::{FileReader, ReadRefusal, text_of};
+use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_stepped_by_command,
@@ -14,7 +14,10 @@ use super::{
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
-use crate::app::handlers::document_files::{overwrite_primitive_at, refuse_tab_save};
+use crate::app::handlers::document_files::{
+    drop_unread_primitive, install_footprint, install_symbol, overwrite_primitive_at,
+    refuse_tab_save,
+};
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -190,6 +193,29 @@ impl FileReader for SymbolKind {
         }
         Ok(RestoreJobDocument::Symbol(Box::new(file)))
     }
+
+    fn install(
+        &self,
+        app: &mut Signex,
+        document: RestoreJobDocument,
+        at: ReadTarget<'_>,
+    ) -> Result<LandedRead, RestoreJobDocument> {
+        match document {
+            RestoreJobDocument::Symbol(file) => Ok(install_symbol(app, *file, at)),
+            other => Err(other),
+        }
+    }
+
+    fn drop_unread(
+        &self,
+        app: &mut Signex,
+        _tab: usize,
+        path: &Path,
+        card: String,
+    ) -> Task<Message> {
+        drop_unread_primitive(app, path, card);
+        Task::none()
+    }
 }
 
 impl FileReader for FootprintKind {
@@ -208,6 +234,29 @@ impl FileReader for FootprintKind {
             return Err(ReadRefusal::Empty("footprints"));
         }
         Ok(RestoreJobDocument::Footprint(Box::new(file)))
+    }
+
+    fn install(
+        &self,
+        app: &mut Signex,
+        document: RestoreJobDocument,
+        at: ReadTarget<'_>,
+    ) -> Result<LandedRead, RestoreJobDocument> {
+        match document {
+            RestoreJobDocument::Footprint(file) => Ok(install_footprint(app, *file, at)),
+            other => Err(other),
+        }
+    }
+
+    fn drop_unread(
+        &self,
+        app: &mut Signex,
+        _tab: usize,
+        path: &Path,
+        card: String,
+    ) -> Task<Message> {
+        drop_unread_primitive(app, path, card);
+        Task::none()
     }
 }
 
