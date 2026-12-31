@@ -12,6 +12,7 @@ use super::super::tests_support::{hold_line, loaded, queue_line_for, with_native
 use super::edit;
 use crate::app::handlers::menu::export::settle;
 use crate::app::{Message, Signex};
+use crate::test_scope::OwnLines;
 
 fn new_app() -> Signex {
     let _ = crate::diagnostics::init_logging();
@@ -94,10 +95,10 @@ fn a_line_not_written_is_said_at_quit_with_no_other_line_to_carry_it() {
     app.hold_journal_line(&file, Journal::Admission, edit_line("lost"), subject);
     let needle = dir.path().join(".signex").join("agent-admission.jsonl");
     let needle = needle.display().to_string();
-    let before = crate::diagnostics::logged_count(&needle);
+    let caught = OwnLines::begin();
 
     let quit = app.wait_for_journal_then(iced::Task::none());
     settle(&mut app, quit);
 
-    assert_eq!(crate::diagnostics::logged_count(&needle) - before, 1);
+    assert_eq!(caught.count(&needle), 1);
 }
