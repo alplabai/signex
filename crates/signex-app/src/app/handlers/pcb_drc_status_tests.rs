@@ -70,7 +70,7 @@ pub(crate) fn app_with_board(dir: &Path, file: &str, listed: bool) -> (Signex, P
 pub(crate) fn checked(app: &mut Signex, path: &Path, violations: Vec<Violation>) {
     let revision = app.board_revision(path);
     let docs = &app.document_state;
-    let rules = docs.drc_rules_of(docs.board_project(path, None));
+    let rules = docs.checked_drc_rules_of(docs.board_project(path, None));
     let drc = &mut app.document_state.pcb_drc;
     let generation = drc.begin(DrcInput {
         path: path.to_path_buf(),

@@ -56,7 +56,7 @@ impl DocumentState {
     /// The rules a check of a board of `project` (`None`: a loose board)
     /// applies (#4259): the project's stored rules, else this machine's
     /// profile, as [`Self::drc_setup`] picks them.
-    pub(crate) fn drc_rules_of(&self, project: Option<&LoadedProject>) -> CheckedRules {
+    pub(crate) fn checked_drc_rules_of(&self, project: Option<&LoadedProject>) -> CheckedRules {
         match project.and_then(|p| p.data.rules.as_ref()) {
             Some(stored) => CheckedRules::of(RulesSource::Project, &stored.drc),
             None => CheckedRules::of(RulesSource::MachineProfile, &self.machine_rules.drc),
@@ -69,7 +69,7 @@ impl DocumentState {
     pub(crate) fn is_drc_stale(&self, done: &DrcDone) -> bool {
         let board = done.path.as_path();
         let revision = self.pcb_revisions.get(board).copied().unwrap_or(0);
-        let rules = self.drc_rules_of(self.board_project(board, None));
+        let rules = self.checked_drc_rules_of(self.board_project(board, None));
         done.is_stale(revision, self.net_classes_of_board(board), &rules)
     }
 
@@ -88,7 +88,7 @@ impl DocumentState {
             path: board.to_path_buf(),
             revision: self.pcb_revisions.get(board).copied().unwrap_or(0),
             net_classes: setup.net_classes.clone(),
-            rules: Some(self.drc_rules_of(self.board_project(board, named))),
+            rules: Some(self.checked_drc_rules_of(self.board_project(board, named))),
         };
         let generation = match asker {
             DrcAsker::RunDrc => self.begin_pcb_drc(input),
