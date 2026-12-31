@@ -23,6 +23,7 @@ define_ids! {
     DRC_DSL_OBJECT_NOT_CHECKED = "drc-dsl-object-not-checked";
     DRC_DSL_UNKNOWN_OBJECT = "drc-dsl-unknown-object";
     DRC_DSL_SIDE_ONLY = "drc-dsl-side-only";
+    DRC_DSL_SKEW_NO_LAYER = "drc-dsl-skew-no-layer";
     DRC_DSL_BOARD_WIDE = "drc-dsl-board-wide";
     DRC_DSL_ONE_OTHER_CLASS = "drc-dsl-one-other-class";
     DRC_DSL_ONE_LAYER = "drc-dsl-one-layer";

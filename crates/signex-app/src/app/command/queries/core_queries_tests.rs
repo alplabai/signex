@@ -23,6 +23,7 @@ use crate::app::state::queries::{
     CORE_QUERIES, CORE_REPORTS, CoreQuery, QueryAnswer, QueryData, QueryRefusal,
 };
 use crate::app::state::{DocumentState, WindowKind};
+use crate::command::catalog::built_in_catalog;
 use crate::keymap::AppCommandId;
 
 fn doc(file: &str) -> String {
@@ -249,7 +250,7 @@ fn names_the_registry(_: &DocumentState, _: &CallContext<()>, _: &OperandValues)
 #[test]
 fn a_query_registered_only_at_construction_answers() {
     let mut app = app_with(&[("a.snxsch", SHEET)]);
-    app.commands = CommandRegistryBuilder::new()
+    app.commands = CommandRegistryBuilder::new(built_in_catalog())
         .queries([("document_info", CoreQuery::new(names_the_registry))])
         .build()
         .expect("one id");
@@ -275,7 +276,7 @@ fn the_registry_alone_says_which_ids_are_queries() {
         is_check: false,
         reads: None,
     };
-    app.commands = CommandRegistryBuilder::new()
+    app.commands = CommandRegistryBuilder::new(built_in_catalog())
         .queries([("ask_the_core", CoreQuery::new(names_the_registry))])
         .shell_queries([("ask_the_shell", shell_query)])
         .build()

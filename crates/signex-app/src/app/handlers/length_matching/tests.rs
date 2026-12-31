@@ -691,6 +691,80 @@ fn with_rules(app: &mut Signex) {
     });
 }
 
+/// The project stores `text` as its rule text and names the board.
+fn with_rule_text(app: &mut Signex, text: &str) {
+    with_rules(app);
+    let rules = app.document_state.projects[0].data.rules.as_mut();
+    rules.expect("rules").drc.dsl = Some(text.into());
+}
+
+/// #4454: a written rule's skew holds a group with none of its own; the
+/// command and query answers and the tab show it and its source, the
+/// group's own `skew_mm` staying null; a group skew takes over; a rule
+/// whose scope misses a member holds nothing.
+#[test]
+fn the_answers_and_the_tab_show_the_skew_a_rule_holds_a_group_to() {
+    let (mut app, path, _dir) = app();
+    with_rule_text(
+        &mut app,
+        "rule ddr_skew on matched_length require skew <= 0.25mm then error\n",
+    );
+    let document = format!("document={}", path.display());
+    let made = answered(headless(
+        &mut app,
+        "set_length_group",
+        &[
+            &document,
+            "name=DDR_DQ",
+            "target=28.5",
+            "tolerance=1",
+            "members=DDR_DQ0,DDR_DQ6",
+        ],
+    ));
+    let group = &made["groups"][0];
+    assert!(group["skew_mm"].is_null(), "{made}");
+    assert_eq!(group["applied_skew_mm"], 0.25, "{made}");
+    assert_eq!(group["skew_source"], "rule", "{made}");
+    assert_eq!(group["skew_rule"], "ddr_skew", "{made}");
+    let read = answered(headless(&mut app, "length_matching", &[&document]));
+    assert_eq!(read["groups"], made["groups"]);
+
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let facts = app.length_matching_facts().expect("the board is in view");
+    let row = &facts.groups[0];
+    assert_eq!(row.skew_mm, None);
+    assert_eq!(row.applied_skew_mm, Some(0.25));
+    assert_eq!(row.skew_rule.as_deref(), Some("ddr_skew"));
+    // 28.91 - 28.40 mm is over the rule's 0.25 mm, as the check reports.
+    assert!(row.is_over_skew(), "{row:?}");
+
+    let own = answered(headless(
+        &mut app,
+        "set_length_group",
+        &[&document, "name=DDR_DQ", "skew=1mm"],
+    ));
+    let group = &own["groups"][0];
+    assert_eq!(group["skew_mm"], 1.0, "{own}");
+    assert_eq!(group["applied_skew_mm"], 1.0, "{own}");
+    assert_eq!(group["skew_source"], "group", "{own}");
+    assert!(group["skew_rule"].is_null(), "{own}");
+
+    with_rule_text(
+        &mut app,
+        "rule dq0_skew on matched_length when net == \"DDR_DQ0\" require skew <= 0.25mm then error\n",
+    );
+    let cleared = answered(headless(
+        &mut app,
+        "set_length_group",
+        &[&document, "name=DDR_DQ", "skew="],
+    ));
+    let group = &cleared["groups"][0];
+    assert!(group["skew_mm"].is_null(), "{cleared}");
+    assert!(group["applied_skew_mm"].is_null(), "{cleared}");
+    assert!(group["skew_source"].is_null(), "{cleared}");
+    assert!(group["skew_rule"].is_null(), "{cleared}");
+}
+
 fn project_rule_text(app: &Signex) -> String {
     app.document_state.projects[0]
         .data

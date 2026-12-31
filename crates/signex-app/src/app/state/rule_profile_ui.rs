@@ -96,6 +96,9 @@ pub struct ProfileManager {
     pub status: Option<(bool, String)>,
     /// Reset to the shipped rules waiting for confirmation, by profile name.
     pub confirm_reset: Option<String>,
+    /// Apply again of a missing change a newer saved change came after,
+    /// waiting for confirmation, by the change's place in the order (#4220).
+    pub confirm_apply_again: Option<u64>,
     /// A create / duplicate / rename / delete is running. Edits wait: they
     /// would be applied to a file that is about to move.
     pub busy: bool,
@@ -174,6 +177,7 @@ impl ProfileManager {
     pub fn clear_transient(&mut self) {
         self.confirm_delete = None;
         self.confirm_reset = None;
+        self.confirm_apply_again = None;
         self.status = None;
         self.name_prompt = None;
         self.open_rule = None;
@@ -232,6 +236,8 @@ pub struct WriteGate {
     logged_ended: Mutex<VecDeque<u64>>,
     #[cfg(test)]
     failing: Mutex<HashMap<u64, String>>,
+    #[cfg(test)]
+    stalling: Mutex<HashMap<u64, std::sync::mpsc::Receiver<()>>>,
 }
 
 /// How one write ended, shared by the gate and every dispatch joined to it:
@@ -370,6 +376,28 @@ impl WriteGate {
         failing.remove(&seq)
     }
 
+    /// The write `seq` stalls when it runs, as a hung disk would, until the
+    /// returned sender sends or is dropped; then it runs.
+    pub fn stall_write(&self, seq: u64) -> std::sync::mpsc::Sender<()> {
+        let (release, released) = std::sync::mpsc::channel();
+        let mut stalling = self.stalling.lock().unwrap_or_else(|p| p.into_inner());
+        stalling.insert(seq, released);
+        release
+    }
+
+    fn stall_now(&self, seq: u64) {
+        let released = {
+            let mut stalling = self.stalling.lock().unwrap_or_else(|p| p.into_inner());
+            stalling.remove(&seq)
+        };
+        if let Some(released) = released {
+            use crate::ignore::IgnoreResult as _;
+            released
+                .recv()
+                .ignore("a dropped sender releases the write too");
+        }
+    }
+
     /// Whether any runner has run the write `seq` of `key`, or a newer
     /// write of that profile.
     pub fn has_run(&self, key: &str, seq: u64) -> bool {
@@ -449,8 +477,11 @@ impl Dispatch {
         result
     }
 
-    /// The file IO of the write; test builds fail it first when asked.
+    /// The file IO of the write; test builds stall it or fail it first when
+    /// asked.
     fn run_io(&self, dir: &Path) -> Result<WriteOutcome, String> {
+        #[cfg(test)]
+        self.gate.stall_now(self.seq);
         #[cfg(test)]
         if let Some(why) = self.gate.failing_now(self.seq) {
             return Err(why);
@@ -468,6 +499,20 @@ impl Dispatch {
     /// the gate let the write go.
     pub fn claim_log(&self) -> bool {
         claim_end(&self.end).unwrap_or_else(|| self.gate.claim_log(self.seq))
+    }
+
+    /// How the write ended, as [`run_in_order`] reports it, once a runner ran
+    /// it; `None` while it has not ended. Read from its shared end, which no
+    /// runner holds across IO, so a wait may ask while the write runs.
+    pub fn ended(&self) -> Option<EndedWrite> {
+        let failed = lock_end(&self.end).as_ref()?.0.clone();
+        Some(EndedWrite {
+            key: self.key.clone(),
+            seq: self.seq,
+            target: self.target(),
+            replaced: failed.is_some() && self.replaced(),
+            failed,
+        })
     }
 
     /// Whether a newer machine-rules write of this profile has landed, which
@@ -498,26 +543,12 @@ pub struct FailedWrite {
 #[derive(Debug, Clone, PartialEq)]
 pub struct FailedWrites(pub Vec<FailedWrite>);
 
-impl FailedWrite {
-    fn of(write: &Dispatch, why: String) -> Self {
-        Self {
-            key: write.key.clone(),
-            seq: write.seq,
-            target: write.target(),
-            why,
-        }
-    }
-}
-
 impl FailedWrites {
-    /// Each of `writes` failed for `why`.
-    pub fn all(writes: &[Dispatch], why: &str) -> Self {
-        Self(
-            writes
-                .iter()
-                .map(|write| FailedWrite::of(write, why.to_string()))
-                .collect(),
-        )
+    /// The first failure of the profile `name` (a library profile or the
+    /// machine's rules, `User Default`), matched as its write-queue key is.
+    pub fn of_profile(&self, name: &str) -> Option<&FailedWrite> {
+        let key = name.to_lowercase();
+        self.0.iter().find(|failed| failed.key == key)
     }
 
     /// Whether the reason of a failure contains `text`.
@@ -607,7 +638,9 @@ pub fn run_in_order(dir: &Path, writes: &[Dispatch]) -> EndedWrites {
 /// failure, in order. A failure does not stop the writes after it. A write
 /// another runner ran is not run again: a failure there is reported here
 /// too, with its reason. A failed machine-rules write a later landed one
-/// replaced is not reported ([`EndedWrites::failures`]).
+/// replaced is not reported ([`EndedWrites::failures`]). The quit runs
+/// [`run_in_order`] itself, behind its limit (#4269).
+#[cfg(test)]
 pub fn drain(dir: &Path, writes: &[Dispatch]) -> Result<(), FailedWrites> {
     run_in_order(dir, writes).failures()
 }

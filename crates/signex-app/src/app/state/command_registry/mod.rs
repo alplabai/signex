@@ -1,8 +1,10 @@
 //! Which catalog commands are registered, and how each runs from its
 //! operands (ADR-0006, "Contexts register; boundaries iterate a contract").
-//! It is filled once, while the app is made, and an id registered twice
-//! fails that. `H` is what the shell runs a command by and `Q` what it
-//! answers a query by, so nothing here names iced.
+//! It is filled once, while the app is made, with the catalog rows it is made
+//! for, and an id registered twice fails that. Dispatch, its enablement, edit
+//! lists, the agent channel, the journal and the Command Log look a row up
+//! here, never in the built-in table. `H` is what the shell runs a command by
+//! and `Q` what it answers a query by, so nothing here names iced.
 //!
 //! An id is GUI-only, is the shell's own (`command/shell_commands.rs`), runs
 //! a handler of the core (`state/commands/`) or one of the old table
@@ -15,6 +17,8 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+
+use signex_commands::catalog::{CommandMetadata, DuplicateRow, InstalledCatalog};
 
 use super::commands::CoreHandler;
 use super::queries::CoreQuery;
@@ -90,13 +94,31 @@ impl fmt::Display for DuplicateCommand {
 
 impl std::error::Error for DuplicateCommand {}
 
-/// The registered commands, by id.
+impl From<DuplicateRow> for DuplicateCommand {
+    fn from(twice: DuplicateRow) -> Self {
+        Self(twice.0)
+    }
+}
+
+/// The registered commands, by id, and the catalog rows they were built with.
 #[derive(Debug)]
 pub(crate) struct CommandRegistry<H, Q> {
+    catalog: InstalledCatalog,
     routes: BTreeMap<&'static str, CommandRoute<H, Q>>,
 }
 
 impl<H, Q> CommandRegistry<H, Q> {
+    /// The catalog rows the registry was built with, those of the commands
+    /// the bridge alone runs too.
+    pub(crate) fn catalog(&self) -> &InstalledCatalog {
+        &self.catalog
+    }
+
+    /// The catalog row of `id`; `None` when the app was built without one.
+    pub(crate) fn row(&self, id: &str) -> Option<&'static CommandMetadata> {
+        self.catalog.row(id)
+    }
+
     /// How `id` runs from its operands; `None` when it is not registered.
     pub(crate) fn route(&self, id: &str) -> Option<&CommandRoute<H, Q>> {
         self.routes.get(id)
@@ -143,12 +165,15 @@ impl<H, Q> CommandRegistry<H, Q> {
 /// A registry being filled.
 #[derive(Debug)]
 pub(crate) struct CommandRegistryBuilder<H, Q> {
+    catalog: InstalledCatalog,
     entries: Vec<(&'static str, CommandRoute<H, Q>)>,
 }
 
 impl<H, Q> CommandRegistryBuilder<H, Q> {
-    pub(crate) fn new() -> Self {
+    /// An empty registry over the rows of `catalog`.
+    pub(crate) fn new(catalog: InstalledCatalog) -> Self {
         Self {
+            catalog,
             entries: Vec::new(),
         }
     }
@@ -216,6 +241,7 @@ impl<H, Q> CommandRegistryBuilder<H, Q> {
 
     fn with(self, more: impl Iterator<Item = (&'static str, CommandRoute<H, Q>)>) -> Self {
         Self {
+            catalog: self.catalog,
             entries: self.entries.into_iter().chain(more).collect(),
         }
     }
@@ -228,6 +254,9 @@ impl<H, Q> CommandRegistryBuilder<H, Q> {
                 return Err(DuplicateCommand(id));
             }
         }
-        Ok(CommandRegistry { routes })
+        Ok(CommandRegistry {
+            catalog: self.catalog,
+            routes,
+        })
     }
 }

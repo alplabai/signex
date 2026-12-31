@@ -9,7 +9,6 @@ use signex_types::schematic::HAlign;
 
 use crate::copper::{CopperItem, layer_mask};
 use crate::end_cap::board_graphic_strokes;
-use crate::free::text_shape;
 use crate::graphic::{board_graphic_placement, is_polygon_token};
 use crate::graphic_index::copper_graphic_strokes;
 use crate::index::ItemRef;
@@ -121,15 +120,12 @@ pub fn board_text_copper(text: &BoardText) -> Result<Vec<Shape>, DrawnCopperFaul
 }
 
 /// A board string's printed ink as the silkscreen check and its fix measure
-/// it (#4383): filled ink (TrueType glyphs, an inverted box) is the pieces
-/// [`board_text_copper`] gives; a plain stroke string stays the box its
-/// glyphs fill ([`text_shape`]). A string that draws nothing, blank or
-/// refused, is no silkscreen.
+/// it: the same ink [`board_text_copper`] gives, the pen's strokes of a
+/// stroke string (#4409) or the filled pieces of a TrueType or inverted one
+/// (#4383), so the check measures what the Gerber prints. A string that
+/// draws nothing, blank or refused, is no silkscreen.
 pub fn board_text_silk(text: &BoardText) -> Result<Vec<Shape>, DrawnCopperFault> {
-    match crate::board_text_shape::board_text_ink(text)? {
-        crate::BoardTextInk::Strokes { .. } => Ok(vec![text_shape(text)?]),
-        crate::BoardTextInk::Filled(areas) => Ok(filled_pieces(&areas)),
-    }
+    board_text_copper(text)
 }
 
 /// Filled ink cut into one-ring shapes.

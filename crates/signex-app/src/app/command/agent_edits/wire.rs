@@ -4,7 +4,7 @@
 use crate::app::Signex;
 use crate::app::command::operand_handlers::{AppCommands, operand_route};
 use crate::app::state::commands::sheet_table::EMPTY_TABLE;
-use crate::command::catalog::{CommandMetadata, NETWORK_READ_GRANT, OperandKind, metadata_for};
+use crate::command::catalog::{CommandMetadata, NETWORK_READ_GRANT, OperandKind};
 use crate::keymap::AppCommandId;
 
 /// Commands that edit a sheet and still may not be in the list, and why.
@@ -508,7 +508,7 @@ pub(in crate::app::command) fn list_refusal(
 /// yet.
 pub(super) fn step_refusal(commands: &AppCommands, command: &AppCommandId) -> Option<String> {
     let id = command.as_str();
-    let Some(meta) = metadata_for(command) else {
+    let Some(meta) = commands.row(id) else {
         return Some(format!("`{id}` is not a command"));
     };
     if id == "apply_edits" {

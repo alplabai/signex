@@ -31,6 +31,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use signex_types::lexical_path::resolve_declared;
 use signex_types::path_key::{CaseFold, fold_key};
 
 /// One row in `global_libraries.toml`. Mirrors the plan §3 schema —
@@ -102,10 +103,25 @@ pub fn load_at(path: &Path) -> Result<Vec<GlobalLibraryEntry>, String> {
     }
     match std::fs::read_to_string(path) {
         Ok(text) => toml::from_str::<GlobalPrefsFile>(&text)
-            .map(|f| f.libraries)
+            .map(|f| anchored(f.libraries, path))
             .map_err(|e| e.to_string()),
         Err(e) => Err(e.to_string()),
     }
+}
+
+/// `entries` as read from the list file at `list`: a relative `path` (a
+/// file edited by hand; Signex writes absolute ones) is read against the
+/// list file's folder, never the process's working folder, and every path
+/// is normalized (`resolve_declared`, #4217). A later save writes the path
+/// it resolved to.
+fn anchored(entries: Vec<GlobalLibraryEntry>, list: &Path) -> Vec<GlobalLibraryEntry> {
+    let folder = list.parent().unwrap_or(Path::new(""));
+    (entries.into_iter())
+        .map(|entry| GlobalLibraryEntry {
+            path: resolve_declared(folder, &entry.path),
+            ..entry
+        })
+        .collect()
 }
 
 /// Write the whole list. Private: a caller must hold [`with_list_lock`]
@@ -142,7 +158,7 @@ pub fn load_for_update_at(path: &Path) -> Result<Vec<GlobalLibraryEntry>, String
         )
     })?;
     toml::from_str::<GlobalPrefsFile>(&text)
-        .map(|file| file.libraries)
+        .map(|file| anchored(file.libraries, path))
         .map_err(|e| {
             format!(
                 "{} could not be parsed ({e}); it was left unchanged. Fix or remove the file, then try again",
@@ -298,13 +314,14 @@ mod tests {
     fn concurrent_adds_all_land() {
         let tmp = tempfile::tempdir().unwrap();
         let prefs = tmp.path().join("global_libraries.toml");
+        let root = tmp.path();
         std::thread::scope(|scope| {
             for n in 0..16 {
                 let prefs = &prefs;
                 scope.spawn(move || {
                     add_path_at(
                         prefs,
-                        PathBuf::from(format!("/lib{n}.snxlib")),
+                        root.join(format!("lib{n}.snxlib")),
                         CaseFold::PRESERVE,
                     )
                     .unwrap();
@@ -337,10 +354,11 @@ mod tests {
         let workers: Vec<_> = (0..4)
             .map(|w| {
                 let prefs = prefs.clone();
+                let root = tmp.path().to_path_buf();
                 std::thread::spawn(move || {
                     for i in 0..25 {
-                        let keep = PathBuf::from(format!("/w{w}/keep{i}.snxlib"));
-                        let temp = PathBuf::from(format!("/w{w}/temp{i}.snxlib"));
+                        let keep = root.join(format!("w{w}/keep{i}.snxlib"));
+                        let temp = root.join(format!("w{w}/temp{i}.snxlib"));
                         add_path_at(&prefs, temp.clone(), CaseFold::PRESERVE).unwrap();
                         add_path_at(&prefs, keep, CaseFold::PRESERVE).unwrap();
                         remove_path_at(&prefs, &temp, CaseFold::PRESERVE).unwrap();
@@ -402,7 +420,8 @@ mod tests {
     fn add_to_a_missing_file_creates_it() {
         let tmp = tempfile::tempdir().unwrap();
         let prefs = tmp.path().join("global_libraries.toml");
-        let list = add_path_at(&prefs, PathBuf::from("/b.snxlib"), CaseFold::PRESERVE).unwrap();
+        let file = tmp.path().join("b.snxlib");
+        let list = add_path_at(&prefs, file, CaseFold::PRESERVE).unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(load_at(&prefs), Ok(list));
     }
@@ -432,8 +451,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let prefs = tmp.path().join("global_libraries.toml");
         let (one, other) = (
-            PathBuf::from("/x/Lib.snxlib"),
-            PathBuf::from("/x/LIB.snxlib"),
+            tmp.path().join("x").join("Lib.snxlib"),
+            tmp.path().join("x").join("LIB.snxlib"),
         );
         let fold = CaseFold::case_only();
         add_path_at(&prefs, one.clone(), fold).unwrap();
@@ -508,6 +527,57 @@ mod tests {
         assert!(save_at(&path, &replacement).is_err());
 
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+    }
+
+    /// #4217: a relative entry in the list file (edited by hand) is read
+    /// against the list file's folder, by the startup load and by a
+    /// read-modify-write alike, never the working folder; an absolute one
+    /// stands alone. The list sits in a temporary folder, not the test's
+    /// working folder.
+    #[test]
+    fn a_relative_entry_is_read_against_the_list_files_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let prefs = tmp.path().join("global_libraries.toml");
+        let absolute = tmp.path().join("elsewhere").join("A.snxlib");
+        let file = GlobalPrefsFile {
+            libraries: [
+                PathBuf::from("libs/Common.snxlib"),
+                absolute.clone(),
+                PathBuf::from("libs/../shared/B.snxlib"),
+            ]
+            .into_iter()
+            .map(|path| GlobalLibraryEntry {
+                path,
+                remote: None,
+                auto_pull: None,
+            })
+            .collect(),
+        };
+        std::fs::write(&prefs, toml::to_string_pretty(&file).unwrap()).unwrap();
+        let wanted = vec![
+            tmp.path().join("libs").join("Common.snxlib"),
+            absolute,
+            tmp.path().join("shared").join("B.snxlib"),
+        ];
+        let paths = |list: Vec<GlobalLibraryEntry>| -> Vec<PathBuf> {
+            list.into_iter().map(|entry| entry.path).collect()
+        };
+        assert_eq!(paths(load_at(&prefs).unwrap()), wanted);
+        assert_eq!(paths(load_for_update_at(&prefs).unwrap()), wanted);
+        // A removal names the library by the path it resolved to.
+        let left = remove_path_at(&prefs, &wanted[0], CaseFold::PRESERVE).unwrap();
+        assert_eq!(paths(left), wanted[1..].to_vec());
+        // The save writes each entry left as the full path it resolved to,
+        // `..` gone (Caner, 2026-12-30).
+        let text = std::fs::read_to_string(&prefs).unwrap();
+        let saved = toml::from_str::<GlobalPrefsFile>(&text).unwrap().libraries;
+        let saved: Vec<String> = (saved.into_iter())
+            .map(|entry| entry.path.to_string_lossy().into_owned())
+            .collect();
+        let spelled: Vec<String> = (wanted[1..].iter())
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(saved, spelled, "{text}");
     }
 
     #[test]

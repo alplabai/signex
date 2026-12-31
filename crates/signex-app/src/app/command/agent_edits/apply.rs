@@ -20,7 +20,6 @@ use crate::app::command::operand_handlers::{AppRoute, operand_route};
 use crate::app::command::request::admission_reason;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentKind, DocumentTarget};
-use crate::command::catalog::metadata_for;
 use crate::keymap::AppCommandId;
 
 use super::super::{CommandArgs, OperandValue};
@@ -150,7 +149,7 @@ pub(super) fn prepare(
                     (path, value)
                 }
             };
-            let takes_document = metadata_for(&id)
+            let takes_document = (app.commands.row(id.as_str()))
                 .is_some_and(|meta| meta.operands.iter().any(|op| op.name == "document"));
             let mut texts: Vec<String> = spec
                 .operands

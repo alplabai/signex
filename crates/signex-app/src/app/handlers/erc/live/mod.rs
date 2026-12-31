@@ -24,9 +24,11 @@ use crate::app::core::project_id::ProjectId;
 /// the update that edited it, so the next check takes all its findings.
 pub(crate) type Baseline = Option<Arc<SchematicSheet>>;
 
-/// Where the newest edit was made: the project of the document in view and
-/// that document. The check owed to it reads this project's rules, waivers,
-/// pages and root, whichever project is in view when it runs.
+/// Where an edit was made: a sheet it changed and that sheet's own project
+/// (#4370), whichever window showed it. The check owed to it reads this
+/// project's rules, waivers, pages and root, whichever project is in view
+/// when it runs. An edit of the project alone (no sheet changed) is noted
+/// at the document in view.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct EditedIn {
     /// `None` for a sheet of no project.
@@ -70,9 +72,16 @@ pub(crate) struct LiveErc {
     running: bool,
     /// Each open sheet as the last applied check read it.
     pub baselines: HashMap<PathBuf, Baseline>,
-    /// Where the edit still owed a check was made; `None` once it is
-    /// checked or dropped, and for a check with no edit (a template change).
-    edited_in: Option<EditedIn>,
+    /// Each open sheet's engine revision at the last update, so an edit
+    /// finds the sheets it changed.
+    revisions: HashMap<PathBuf, u64>,
+    /// Where the edits still owed a check were made, one entry per sheet;
+    /// empty once they are checked or dropped, and for a check with no edit
+    /// (a template change).
+    edited_in: Vec<EditedIn>,
+    /// The notes of the check out, owed again if it is dropped and waited
+    /// for again.
+    in_flight: Vec<EditedIn>,
 }
 
 impl LiveErc {
@@ -87,7 +96,9 @@ impl LiveErc {
             generation: 0,
             running: false,
             baselines: HashMap::new(),
-            edited_in: None,
+            revisions: HashMap::new(),
+            edited_in: Vec::new(),
+            in_flight: Vec::new(),
         }
     }
 
@@ -112,20 +123,39 @@ impl LiveErc {
 
     /// The new edit [`Self::observe`] saw was made in `at`: the check owed
     /// to it reads that project, even after another one comes into view.
+    /// Edits of several projects before one check are each noted.
     pub(crate) fn note_edited_in(&mut self, at: EditedIn) {
-        if self.is_active() {
-            self.edited_in = Some(at);
+        if self.is_active() && !self.edited_in.contains(&at) {
+            self.edited_in.push(at);
         }
     }
 
-    /// Where the edit still owed a check was made, if one is noted.
-    pub(crate) fn edited_in(&self) -> Option<&EditedIn> {
-        self.edited_in.as_ref()
+    /// Where the edits still owed a check were made; empty when none is
+    /// noted.
+    pub(crate) fn edited_in(&self) -> &[EditedIn] {
+        &self.edited_in
+    }
+
+    /// The open sheets whose engine revision moved since the last call,
+    /// given each open sheet's path and revision; the others are forgotten.
+    pub(crate) fn changed_sheets(
+        &mut self,
+        open: impl IntoIterator<Item = (PathBuf, u64)>,
+    ) -> Vec<PathBuf> {
+        let before = std::mem::take(&mut self.revisions);
+        let mut changed = Vec::new();
+        for (path, revision) in open {
+            if before.get(&path) != Some(&revision) {
+                changed.push(path.clone());
+            }
+            self.revisions.insert(path, revision);
+        }
+        changed
     }
 
     /// The owed check is dropped unrun: the project of its edit closed.
     pub(crate) fn drop_owed_edit(&mut self) {
-        self.edited_in = None;
+        self.edited_in.clear();
     }
 
     /// The wait the subscription times, if any.
@@ -149,26 +179,34 @@ impl LiveErc {
         self.pending = Some(self.debounce);
     }
 
-    /// A live check starts; its token.
+    /// A live check starts; its token. The notes it checks go out with it.
     pub(crate) fn begin(&mut self) -> u64 {
         self.generation += 1;
         self.running = true;
+        self.in_flight = std::mem::take(&mut self.edited_in);
         self.generation
     }
 
     /// A full ERC run started: a live check still out is dropped. With no
-    /// wait owed, nothing is owed any more, so the edit's note goes too.
+    /// wait owed, nothing is owed any more, so the edits' notes go too.
     pub(crate) fn supersede(&mut self) {
         self.generation += 1;
         self.running = false;
+        self.in_flight.clear();
         if self.pending.is_none() {
-            self.edited_in = None;
+            self.edited_in.clear();
         }
     }
 
-    /// Drop the check out and wait again for the same edit, its note kept.
+    /// Drop the check out and wait again for the same edits, their notes
+    /// (the check out's too) kept.
     fn supersede_and_rearm(&mut self) {
-        let noted = self.edited_in.take();
+        let mut noted = std::mem::take(&mut self.edited_in);
+        for at in std::mem::take(&mut self.in_flight) {
+            if !noted.contains(&at) {
+                noted.push(at);
+            }
+        }
         self.supersede();
         self.rearm();
         self.edited_in = noted;
@@ -181,29 +219,30 @@ impl LiveErc {
         self.pending = None;
         self.supersede();
         self.baselines.clear();
-        self.edited_in = None;
+        self.edited_in.clear();
     }
 
     /// The project in view changed or a project closed (#4198): a wait or a
-    /// check from before is dropped, and the edit it was for is owed a new
-    /// check after a new wait, of the project the edit was made in.
+    /// check from before is dropped, and the edits it was for are owed a
+    /// new check after a new wait, of the projects they were made in.
     pub(crate) fn restart_owed(&mut self) {
         if self.pending.is_none() && !self.running {
-            self.edited_in = None;
+            self.edited_in.clear();
             return;
         }
         self.supersede_and_rearm();
     }
 
-    /// A live check `generation` finished: true when it is the newest. With
-    /// no newer edit waiting, its edit is checked.
+    /// A live check `generation` finished: true when it is the newest. Its
+    /// edits are checked; with no newer edit waiting, nothing is owed.
     pub(crate) fn finish(&mut self, generation: u64) -> bool {
         if generation != self.generation {
             return false;
         }
         self.running = false;
+        self.in_flight.clear();
         if self.pending.is_none() {
-            self.edited_in = None;
+            self.edited_in.clear();
         }
         true
     }
@@ -220,7 +259,7 @@ impl LiveErc {
             self.pending = None;
             self.supersede();
             self.baselines.clear();
-            self.edited_in = None;
+            self.edited_in.clear();
         }
     }
 

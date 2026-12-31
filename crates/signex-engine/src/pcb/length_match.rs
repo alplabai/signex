@@ -13,7 +13,9 @@ use signex_types::pcb_length::{LengthGroup, LengthTopology, SKEW_NEGATIVE};
 use signex_types::pcb_options::BoardOptions;
 use uuid::Uuid;
 
-pub use signex_drc::length_groups::{GroupReport, MemberReport, MemberStatus, Skew, report};
+pub use signex_drc::length_groups::{
+    AppliedSkew, GroupReport, MemberReport, MemberStatus, Skew, SkewSource, applied_skew, report,
+};
 
 /// Why a group edit changes nothing.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
