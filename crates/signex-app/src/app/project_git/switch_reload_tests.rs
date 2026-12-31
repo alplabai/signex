@@ -4,11 +4,16 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_library::{Footprint, FootprintFile, Symbol, SymbolFile};
+use signex_types::block_diagram::BlockDiagram;
+use signex_types::document_id::DocumentId;
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::block_diagram::BlockDiagramEditor;
+use crate::app::document_lease::tests::holder_host;
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::state::document_kinds::in_reverse_order;
-use crate::app::{Signex, TabKind};
+use crate::app::{FootprintDocument, Signex, SymbolDocument, TabKind};
 use crate::persist::ContentHash;
 use crate::test_adapter::boardless_tab;
 
@@ -87,9 +92,49 @@ fn a_switch_drops_a_clean_parked_sheet_and_keeps_the_others() {
     }
 }
 
+/// The lease hook is asked about the open documents of these kinds in the
+/// repository, with a tab or without. A symbol and a footprint are held over
+/// a switch anyway, and a sheet elsewhere is not in its reach.
+#[test]
+fn a_switch_asks_for_the_lease_of_a_project_a_sheet_a_board_and_a_diagram() {
+    let root = Path::new(ROOT);
+    let mut app = app_workspace(ROOT, &[]);
+    let docs = &mut app.document_state;
+    for sheet in [root.join("a.snxsch"), PathBuf::from("/w/other/c.snxsch")] {
+        open_with(docs, &sheet, SchematicSheet::default());
+    }
+    let board = root.join("b.snxpcb");
+    docs.tabs.push(boardless_tab("b", &board, TabKind::Pcb));
+    let diagram = root.join("d.snxblk");
+    let editor = BlockDiagramEditor::created(BlockDiagram::with_id(DocumentId::new()));
+    docs.block_diagrams.editors.insert(diagram.clone(), editor);
+    let symbol = root.join("s.snxsym");
+    let file = SymbolFile::from_symbol(Symbol::empty("s"));
+    let editor = SymbolDocument::new(symbol.clone(), file);
+    docs.symbol_editors.insert(symbol, editor);
+    let footprint = root.join("f.snxfpt");
+    let file = FootprintFile::from_footprint(Footprint::empty("f"));
+    let editor = FootprintDocument::new(footprint.clone(), file);
+    docs.footprint_editors.insert(footprint, editor);
+    let project = docs.projects[0].path.clone();
+    let (host, book) = holder_host();
+    let app = app.with_extensions(host);
+
+    let _paths = app.switch_job_paths(root);
+
+    let book = book.lock().expect("the book");
+    let mut asked: Vec<&Path> = book.asked.iter().map(|(path, _)| path.as_path()).collect();
+    asked.sort();
+    let sheet = root.join("a.snxsch");
+    let mut want = [&*project, &*sheet, &*board, &*diagram];
+    want.sort();
+    assert_eq!(asked, want);
+}
+
 /// ADR-0006: "a test permutes the order of the kinds".
 #[test]
 fn a_switch_does_the_same_with_the_kinds_in_reverse_order() {
+    in_reverse_order(a_switch_asks_for_the_lease_of_a_project_a_sheet_a_board_and_a_diagram);
     in_reverse_order(a_switch_reads_the_file_of_a_sheet_and_a_board_tab_again_and_of_no_other);
     in_reverse_order(a_switch_drops_a_clean_parked_sheet_and_keeps_the_others);
 }

@@ -84,10 +84,40 @@ fn a_draft_a_diagram_and_a_project_hold_their_file_without_a_tab() {
     );
 }
 
+/// What a landed switch marks is what it reads again: until then the open
+/// document holds the earlier branch.
+#[test]
+fn a_switch_marks_a_sheet_and_a_board_tab_behind_and_no_other() {
+    on_each_tab(|app, tab, path| {
+        let root = path.parent().expect("the file has a folder");
+        let docs = &mut app.document_state;
+        docs.note_documents_behind_switch(root, &[PathBuf::from("shown")]);
+        let is_marked = docs.document_saves.behind_switch().any(|held| held == path);
+        let want = matches!(tab, TabKind::Schematic | TabKind::Pcb);
+        assert_eq!(is_marked, want, "{tab:?}");
+    });
+}
+
+#[test]
+fn of_the_documents_without_a_tab_a_switch_marks_the_sheet_only() {
+    let mut world = World::new();
+    world.app.document_state.tabs.clear();
+    let root = world.dir.path();
+    let changed: Vec<PathBuf> = (ALL.into_iter())
+        .filter_map(|doc| Some(world.path(doc).strip_prefix(root).ok()?.to_path_buf()))
+        .collect();
+    let docs = &mut world.app.document_state;
+    docs.note_documents_behind_switch(root, &changed);
+    let marked: Vec<&Path> = docs.document_saves.behind_switch().collect();
+    assert_eq!(marked, [world.dir.path().join("a.snxsch")]);
+}
+
 /// ADR-0006: "a test permutes the order of the kinds".
 #[test]
 fn a_change_on_disk_is_met_the_same_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 4] = [
+    let checks: [fn(); 6] = [
+        a_switch_marks_a_sheet_and_a_board_tab_behind_and_no_other,
+        of_the_documents_without_a_tab_a_switch_marks_the_sheet_only,
         a_poll_reads_the_file_of_a_sheet_and_a_board_tab_and_of_no_other,
         of_the_documents_without_a_tab_a_poll_reads_the_sheet_only,
         a_switch_may_not_change_the_file_of_a_tab_other_than_a_sheet_or_a_board,
