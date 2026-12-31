@@ -129,8 +129,7 @@ fn row() -> Sample {
     }
 }
 
-/// Every document a copy is kept for, by each spelling of its file. No kind
-/// claims `.standard_sch`, which Open takes as a sheet.
+/// Every document a copy is kept for, by each spelling of its file.
 fn samples() -> Vec<Sample> {
     vec![
         sheet("a.snxsch"),
