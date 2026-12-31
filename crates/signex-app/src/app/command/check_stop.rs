@@ -31,6 +31,12 @@ impl CheckStop {
         self.stopped.load(Ordering::Relaxed)
     }
 
+    /// Whether it was set, not counted as an ask (tests only).
+    #[cfg(test)]
+    pub(crate) fn was_stopped(&self) -> bool {
+        self.stopped.load(Ordering::Relaxed)
+    }
+
     /// How many times the check asked whether to stop (tests only): one
     /// per step it reached.
     #[cfg(test)]

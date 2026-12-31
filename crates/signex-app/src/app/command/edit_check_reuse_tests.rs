@@ -64,15 +64,32 @@ fn move_p1(app: &mut Signex, path: &Path, x: f64, y: f64) -> Value {
 
 /// P1's move to (`x`, `y`), stopped before its check runs.
 fn move_dispatched(app: &mut Signex, path: &Path, x: f64, y: f64) -> (u64, Task<Message>) {
-    let command = AppCommandId::new("set_footprint_position").unwrap();
     let operands = move_operands(app, path, P1, x, y);
+    dispatched(app, "set_footprint_position", &operands)
+}
+
+/// `id` run with `operands` as an agent's request, stopped before its check
+/// runs.
+fn dispatched(app: &mut Signex, id: &str, operands: &[String]) -> (u64, Task<Message>) {
+    let command = AppCommandId::new(id).unwrap();
     let texts: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&command, &texts).expect("operands parse");
     let agent = crate::app::agent::Origin::agent(Some(4242));
     match app.with_origin(agent, |app| app.run_operands(&command, &args)) {
         (CommandOutcome::Deferred { ticket }, task) => (ticket, task),
-        (other, _) => panic!("the move waits for its check: {other:?}"),
+        (other, _) => panic!("{id} waits for its check: {other:?}"),
     }
+}
+
+/// How many times a check asks whether to stop when nothing stops it: P1's
+/// move to (`x`, `y`) on a board just opened, landed.
+fn plain_asks(x: f64, y: f64) -> usize {
+    let (_dir, mut app, path) = opened();
+    let (ticket, task) = move_dispatched(&mut app, &path, x, y);
+    let stop = app.copper_check_stop(ticket).expect("its check is owed");
+    landed(&mut app, ticket, task);
+    assert!(!stop.was_stopped());
+    stop.asked()
 }
 
 /// The report of a new check of the board at `path`, with nothing kept.
@@ -151,10 +168,97 @@ fn a_check_made_stale_by_a_newer_edit_stops_and_the_newer_one_is_kept() {
     newest_is_in_full(&app, &path);
     let kept = app.document_state.edit_checks.of(&path);
     assert!(has_short(kept[0].report()), "net A's track crosses net B's");
-    assert!(
-        second_stop.asked() > first_stop.asked(),
-        "it ran every step"
+    assert!(!second_stop.was_stopped());
+    assert_eq!(second_stop.asked(), plain_asks(0.0, 6.0), "every step");
+}
+
+/// #4300 r1: a stale check that runs to its end keeps nothing. An undo
+/// before it lands makes it stale and starts no check, so nothing stops
+/// it; the kept checks stay as they were. (Before the stop rule
+/// `two_checks_that_land_in_reverse_order_answer_each_for_its_own_board`
+/// pinned this; there the older check is now stopped at its first step.)
+#[test]
+fn a_stale_check_that_ran_to_its_end_keeps_nothing() {
+    let (_dir, mut app, path) = opened();
+    move_p1(&mut app, &path, 0.0, 6.0);
+    let kept = app.document_state.edit_checks.of(&path);
+    let (ticket, task) = move_dispatched(&mut app, &path, 0.0, 1.0);
+    let stop = app.copper_check_stop(ticket).expect("its check is owed");
+    assert!(app.document_state.undo_board(&path).expect("undoes"));
+
+    let stale = landed(&mut app, ticket, task);
+    let why = "the board changed before the check finished";
+    assert_eq!(stale["drc_reason"], why, "{stale}");
+    assert!(!stop.was_stopped(), "an undo stops nothing");
+    assert!(stop.asked() > 1, "it ran its steps");
+    let now = app.document_state.edit_checks.of(&path);
+    assert_eq!(now.len(), kept.len());
+    for (now, kept) in now.iter().zip(&kept) {
+        assert!(Arc::ptr_eq(now, kept), "a stale check replaced a kept one");
+    }
+}
+
+/// #4300 r1: a dry run moves no revision, so the check it starts does not
+/// stop the one owed a real edit of the same board: that one lands whole.
+#[test]
+fn a_dry_run_does_not_stop_the_check_of_the_edit_before_it() {
+    let (_dir, mut app, path) = opened();
+    let (first, first_task) = move_dispatched(&mut app, &path, 0.0, 6.0);
+    let first_stop = app.copper_check_stop(first).expect("its check is owed");
+    let revision = app.document_state.pcb_revisions.get(&path).copied();
+    let origin = app.document_state.pcb_board(&path).unwrap().options.origin;
+    let at = origin.to_user(Point::new(0.0, 9.0));
+    let dry = [
+        format!("document={}", path.display()),
+        format!("at={},{}", at.x, at.y),
+        "net=B".to_string(),
+        "dry_run=true".to_string(),
+    ];
+    let (preview, preview_task) = dispatched(&mut app, "place_board_via", &dry);
+    assert_eq!(
+        app.document_state.pcb_revisions.get(&path).copied(),
+        revision
     );
+
+    let answer = landed(&mut app, first, first_task);
+    assert!(answer.get("drc_reason").is_none(), "{answer}");
+    newest_is_in_full(&app, &path);
+    assert!(!first_stop.was_stopped(), "a dry run stops nothing");
+    let previewed = landed(&mut app, preview, preview_task);
+    assert_eq!(previewed["dry_run"], true, "{previewed}");
+}
+
+/// #4300 r1: a check on one board does not stop the check of another open
+/// board, also when their revisions differ.
+#[test]
+fn a_check_on_another_board_does_not_stop_this_one() {
+    let (dir, mut app, path) = opened();
+    let other = dir.path().join("other.snxpcb");
+    let board = serde_json::from_value(poured_board()).unwrap();
+    app.open_pcb_tab(other.clone(), "other".into(), board);
+    let alone = move_part(&mut app, &other, P3, 5.0, 7.0);
+    assert!(
+        alone.get("dragged").is_none(),
+        "an edit with no check: {alone}"
+    );
+
+    let (first, first_task) = move_dispatched(&mut app, &path, 0.0, 6.0);
+    let first_stop = app.copper_check_stop(first).expect("its check is owed");
+    let (second, second_task) = move_dispatched(&mut app, &other, 0.0, 6.0);
+    let revisions = &app.document_state.pcb_revisions;
+    assert_ne!(
+        revisions.get(&path),
+        revisions.get(&other),
+        "unlike revisions"
+    );
+
+    let answer = landed(&mut app, first, first_task);
+    assert!(answer.get("drc_reason").is_none(), "{answer}");
+    newest_is_in_full(&app, &path);
+    assert!(!first_stop.was_stopped(), "another board stops nothing");
+    assert_eq!(first_stop.asked(), plain_asks(0.0, 6.0), "it ran whole");
+    let answer = landed(&mut app, second, second_task);
+    assert!(answer.get("drc_reason").is_none(), "{answer}");
 }
 
 /// #4300: with no newer edit nothing stops a check: it runs whole.
