@@ -325,6 +325,74 @@ fn the_sheet_and_naming_options_are_board_data_that_survive_a_save() {
     );
 }
 
+/// #3716: the board's solder mask and paste expansion edit from the board
+/// options, a length in the panel's unit or a percentage, each edit one undo
+/// step that marks the board changed; a value the file cannot store is
+/// refused; the values survive a save, and a board that sets none writes no
+/// table.
+#[test]
+fn the_mask_and_paste_expansion_edit_as_undo_steps_and_survive_a_save() {
+    use signex_types::pcb_pad_mask::MaskValue;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    app.ui_state.unit = signex_types::coord::Unit::Mil;
+    let saved_text = |app: &Signex| {
+        let board = app.document_state.pcb_board(&path).unwrap().clone();
+        SnxPcb::new(board).write_string().expect("saves")
+    };
+    assert!(
+        !saved_text(&app).contains("[board_options.mask_expansion]"),
+        "a board that sets none writes no table"
+    );
+    assert_eq!(app.document_state.dirty_document_count(), 0);
+
+    type_in(&mut app, BoardField::SolderMaskExpansion, "2");
+    let MaskValue::Length { mm } = options(&app, &path).mask_expansion.solder else {
+        panic!("a bare number is a length in the panel's unit");
+    };
+    assert!((mm - 0.0508).abs() < 1e-9, "2 mil, got {mm} mm");
+    assert_eq!(app.document_state.dirty_document_count(), 1);
+
+    type_in(&mut app, BoardField::PasteMaskExpansion, "-10%");
+    type_in(&mut app, BoardField::PasteMaskExpansion, "-20");
+    let paste = options(&app, &path).mask_expansion.paste;
+    assert_eq!(
+        paste,
+        MaskValue::Percent { pct: -20.0 },
+        "a bare number keeps the percentage"
+    );
+    let before = options(&app, &path);
+    type_in(&mut app, BoardField::SolderMaskExpansion, "150%");
+    assert_eq!(options(&app, &path), before, "past 100 % is refused");
+
+    let text = saved_text(&app);
+    assert!(
+        text.contains("[board_options.mask_expansion]"),
+        "the table is written"
+    );
+    let back = SnxPcb::parse(&text)
+        .expect("loads")
+        .board
+        .options
+        .mask_expansion;
+    assert_eq!(back.paste, MaskValue::Percent { pct: -20.0 });
+    let MaskValue::Length { mm: saved } = back.solder else {
+        panic!("the solder mask stays a length");
+    };
+    assert!((saved - mm).abs() < 1e-9, "saved {saved} mm, set {mm} mm");
+
+    undo(&mut app);
+    let rule = options(&app, &path).mask_expansion;
+    assert_eq!(
+        rule.paste,
+        MaskValue::Percent { pct: -10.0 },
+        "one undo step each"
+    );
+    undo(&mut app);
+    undo(&mut app);
+    assert!(options(&app, &path).mask_expansion.is_default());
+}
+
 #[test]
 fn a_fast_grid_button_sets_the_board_step() {
     let dir = tempfile::tempdir().unwrap();

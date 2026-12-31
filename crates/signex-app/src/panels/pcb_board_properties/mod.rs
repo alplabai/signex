@@ -126,8 +126,24 @@ pub enum BoardField {
     SheetY,
     SheetWidth,
     SheetHeight,
+    /// The board's solder mask expansion (#3716): a length or a percentage.
+    SolderMaskExpansion,
+    /// The board's paste expansion (#3716): a length or a percentage.
+    PasteMaskExpansion,
     /// A setting of the board's panel (#2410).
     Panel(PanelField),
+}
+
+impl BoardField {
+    /// The board expansion this field edits, if it is one.
+    pub fn mask_kind(self) -> Option<signex_types::pcb_pad_mask::MaskKind> {
+        use signex_types::pcb_pad_mask::MaskKind;
+        match self {
+            Self::SolderMaskExpansion => Some(MaskKind::Solder),
+            Self::PasteMaskExpansion => Some(MaskKind::Paste),
+            _ => None,
+        }
+    }
 }
 
 /// Which of the board's components a Board Information count selects.
