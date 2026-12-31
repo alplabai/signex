@@ -20,7 +20,6 @@ use signex_library::PrimitiveRef;
 use signex_library::bom_books::{BomLibrary, LibraryRows, lifecycle_book, price_book};
 use signex_output::ExportContext;
 use signex_output::bom::{LifecycleBook, PriceBook};
-use signex_types::lexical_path::lexically_normalize;
 use signex_types::project::LibraryEntryKind;
 use uuid::Uuid;
 
@@ -117,10 +116,12 @@ pub(crate) fn read_library_columns(
     columns
 }
 
-/// The library files `project` declares, in its order, each with why it is
-/// not read, if it is not: a project-local library must stay in the project
-/// folder, links followed. The BOM's columns and Validate's DRC part bodies
-/// (#3663) read the same list.
+/// The library files `project` declares, in its order, as the app reads them
+/// (`resolve_library_path`: a relative one of any kind from the project
+/// folder, #4217), each with why it is not read, if it is not: a
+/// project-local library must stay in the project folder, links followed. A
+/// shared or global one is read wherever it resolves, relative or not. The
+/// BOM's columns and Validate's DRC part bodies (#3663) read the same list.
 pub(crate) fn declared_libraries(
     files: &dyn ProjectFiles,
     project: &Project,
@@ -130,7 +131,7 @@ pub(crate) fn declared_libraries(
         .libraries
         .iter()
         .map(|entry| {
-            let path = lexically_normalize(&project.data.resolve_library_path(entry));
+            let path = project.data.resolve_library_path(entry);
             let outside = entry.kind == LibraryEntryKind::ProjectLocal
                 && (!path.starts_with(&project.dir)
                     || files.escapes_through_symlink(&project.dir, &path));

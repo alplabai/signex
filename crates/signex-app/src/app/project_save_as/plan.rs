@@ -7,6 +7,7 @@ use std::sync::Arc;
 use signex_i18n::I18n;
 use signex_types::document_id::DocumentId;
 use signex_types::image_asset::PendingImageCopy;
+use signex_types::lexical_path::windows_rooted_on_another_host;
 use signex_types::project::{LibraryEntryKind, ProjectData, encode_project};
 
 /// One item the project lists in its own folder, relative to that folder.
@@ -92,9 +93,9 @@ fn outside(text: &str) -> String {
 
 /// Everything `data` lists in its own folder, each once, in list order: the
 /// root sheet, the sheets, the board, then the project libraries. Shared and
-/// global libraries stay where they are and are listed by the copy as they
-/// are. Refused when an entry lies outside the folder: the copy would list
-/// a file it does not hold.
+/// global libraries stay where they are, and the copy lists each by the file
+/// it names (`copy_bytes`). Refused when an entry lies outside the folder:
+/// the copy would list a file it does not hold.
 pub(crate) fn listed(data: &ProjectData) -> Result<Vec<Listed>, String> {
     let mut files: Vec<&str> = Vec::new();
     files.extend(data.schematic_root.as_deref());
@@ -126,8 +127,14 @@ pub(crate) fn listed(data: &ProjectData) -> Result<Vec<Listed>, String> {
 /// project read from a newer minor is written in this build's format; the
 /// keys this build does not know are kept as they were read, and what it
 /// reads leniently or into an object with no bag is checked by `KeysCheck`.
+/// A relative shared or global entry is written as the full path it names
+/// from the open project's folder (`rewritten_libraries`), as the copy would
+/// read it from its own folder and mount another library (Caner, #4217).
 pub(crate) fn copy_bytes(data: &ProjectData, name: &str, folder: &Path) -> Result<Vec<u8>, String> {
     let mut copy = data.clone();
+    for index in rewritten_libraries(data) {
+        copy.libraries[index].path = data.resolve_library_path(&data.libraries[index]);
+    }
     copy.unknown.newer_minor_source = None;
     copy.name = name.to_string();
     copy.dir = folder.to_string_lossy().into_owned();
@@ -135,6 +142,24 @@ pub(crate) fn copy_bytes(data: &ProjectData, name: &str, folder: &Path) -> Resul
         copy.document_id = Some(DocumentId::new());
     }
     encode_project(&copy).map_err(|e| e.to_string())
+}
+
+/// The positions in `data.libraries` of the shared and global entries the
+/// copy writes as full paths: each stored relative, with no root. A rooted
+/// entry keeps its text on every host: `/home/…` read on Windows is another
+/// host's full path, and a `C:\…` entry read off Windows names no file in
+/// either folder (`windows_rooted_on_another_host`). Cost: a hand-typed
+/// `\Libs\…` copied to another drive takes the copy's drive.
+pub(crate) fn rewritten_libraries(data: &ProjectData) -> Vec<usize> {
+    (data.libraries.iter().enumerate())
+        .filter(|(_, entry)| {
+            entry.kind != LibraryEntryKind::ProjectLocal
+                && !entry.path.is_absolute()
+                && !entry.path.has_root()
+                && !windows_rooted_on_another_host(&entry.path)
+        })
+        .map(|(index, _)| index)
+        .collect()
 }
 
 /// Plan the copy of the project read from `source_file` (its `.snxprj`)
