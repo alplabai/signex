@@ -31,7 +31,7 @@ use crate::app::path_ops::PathOpId;
 use crate::app::project_git::drop_parked_sheet;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::sheet_repairs::take_and_log;
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::undo_groups::step_group_sheets;
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
@@ -221,6 +221,14 @@ impl OpenDocumentKind for SheetKind {
         UnsavedDocuments::default()
     }
 
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
+    }
+
     fn close_tab(
         &self,
         _app: &mut Signex,
@@ -239,6 +247,15 @@ impl OpenDocumentKind for SheetKind {
         _tab: &TabKind,
         _park_dirty: bool,
     ) {
+    }
+
+    fn release_closed(&self, docs: &mut DocumentState, path: &Path) {
+        docs.release_closed_sheet(path);
+    }
+
+    /// A parked draft keeps its baseline (#1865).
+    fn keeps_disk_records(&self, docs: &DocumentState, path: &Path) -> bool {
+        docs.engines.contains_key(path)
     }
 
     /// What was typed while the prompt was up goes with the edits.

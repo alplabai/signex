@@ -23,7 +23,7 @@ use crate::app::handlers::document_files::{
     overwrite_primitive_at, refuse_tab_save, spawn_save_as_for_primitive,
 };
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
@@ -193,6 +193,14 @@ impl OpenDocumentKind for SymbolKind {
         UnsavedDocuments::default()
     }
 
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
+    }
+
     /// The Pin table closes by itself and leaves its symbol as it is.
     fn close_tab(
         &self,
@@ -211,6 +219,12 @@ impl OpenDocumentKind for SymbolKind {
         };
         release_editor(app, symbol, park_dirty);
         app.drop_pin_table_tab_of(symbol);
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
@@ -546,6 +560,14 @@ impl OpenDocumentKind for FootprintKind {
         UnsavedDocuments::default()
     }
 
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
+    }
+
     fn close_tab(
         &self,
         _app: &mut Signex,
@@ -560,6 +582,12 @@ impl OpenDocumentKind for FootprintKind {
         if let Some(footprint) = tab.as_footprint_editor() {
             release_editor(app, footprint, park_dirty);
         }
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {

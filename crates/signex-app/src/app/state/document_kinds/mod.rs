@@ -29,7 +29,7 @@ use signex_commands::admission::Subject;
 use signex_types::format_version::FormatVersion;
 use signex_types::schematic::SchematicSheet;
 
-use super::DocumentState;
+use super::{DocumentState, QuitWaitUnsaved};
 use crate::app::document::UnsavedDocuments;
 use crate::app::file_extension::has_extension;
 use crate::app::restore_job::RestoreKind;
@@ -241,6 +241,11 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// about it.
     fn unsaved_elsewhere(&self, app: &Signex) -> UnsavedDocuments;
 
+    /// Add to `mark`, what a waiting quit remembers of the `unsaved` work, all
+    /// that a file's revision does not tell: the quit asks again only for
+    /// work that changed since (#3991).
+    fn mark_unsaved(&self, app: &Signex, unsaved: &UnsavedDocuments, mark: &mut QuitWaitUnsaved);
+
     /// Close the tab at `idx` whole, for a kind whose slice does it, or for a
     /// page of the document, which stays as it is; `None` takes the close
     /// every other tab shares. With `park_dirty` unsaved work outlives the
@@ -256,6 +261,14 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// In the shared close, just before the tab at `idx` goes: release what
     /// the kind holds for it, or park it.
     fn release_closing_tab(&self, app: &mut Signex, idx: usize, tab: &TabKind, park_dirty: bool);
+
+    /// Earlier in the same close: release, or park, what is held by `path`
+    /// alone. Every kind is asked, whatever kind of tab closes there.
+    fn release_closed(&self, docs: &mut DocumentState, path: &Path);
+
+    /// With the last tab at `path` gone: is a document of this kind still
+    /// held there whose next save compares the file with what was read?
+    fn keeps_disk_records(&self, docs: &DocumentState, path: &Path) -> bool;
 
     /// Discard All dropped the save records, the engine and the dirty mark
     /// of `path`: drop what this kind still holds there.

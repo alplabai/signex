@@ -29,7 +29,7 @@ use crate::app::handlers::document_files::{
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::sheet_repairs::take_and_log_board;
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::undo_groups::step_group_boards;
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
@@ -234,6 +234,13 @@ impl OpenDocumentKind for BoardKind {
         }
     }
 
+    /// The sketch a board has not taken yet.
+    fn mark_unsaved(&self, app: &Signex, _unsaved: &UnsavedDocuments, mark: &mut QuitWaitUnsaved) {
+        mark.owed_sketch = (app.interaction_state.board_sketch.as_ref())
+            .filter(|session| session.has_changes())
+            .map(|session| session.working_sketch());
+    }
+
     /// A page closes by itself and leaves its board as it is.
     fn close_tab(
         &self,
@@ -255,6 +262,13 @@ impl OpenDocumentKind for BoardKind {
         };
         app.drop_board_pages_of(&board);
         app.park_or_drop_closing_pcb(idx, park_dirty);
+    }
+
+    /// Nothing by path: its tab parked or dropped it.
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, docs: &DocumentState, path: &Path) -> bool {
+        docs.holds_pcb(path)
     }
 
     /// Nothing: a parked board went with its dirty mark, and an open one

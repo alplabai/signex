@@ -18,7 +18,7 @@ use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::restore_job::RestoreKind;
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, QuitWaitUnsaved, RowWork};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 use crate::library::state::EditorAddress;
@@ -194,6 +194,13 @@ impl OpenDocumentKind for RowKind {
         }
     }
 
+    /// Each row with its edit count, its working copy and its typed text.
+    fn mark_unsaved(&self, app: &Signex, unsaved: &UnsavedDocuments, mark: &mut QuitWaitUnsaved) {
+        mark.rows = (unsaved.rows.iter())
+            .filter_map(|at| Some((at.clone(), row_work(app, at)?)))
+            .collect();
+    }
+
     fn close_tab(
         &self,
         _app: &mut Signex,
@@ -217,6 +224,12 @@ impl OpenDocumentKind for RowKind {
         }
         app.close_row_editor(&address);
         app.library.alternate_generations.remove(&address);
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     /// Nothing: the prompts discard their rows by address
@@ -268,6 +281,20 @@ impl StepHistory for RowKind {
         let refusal = refuse_no_step(self.availability(app, key)?, undo);
         Some(refusal.unwrap_or_else(|| not_stepped_by_command(key, name)))
     }
+}
+
+/// The unsaved work of the row at `at`; `None` when no draft is held.
+fn row_work(app: &Signex, at: &EditorAddress) -> Option<RowWork> {
+    let draft = app.document_state.row_drafts.get(at)?;
+    let typed = (app.library.editors.get(at))
+        .map(|view| view.params_edit_buf.clone())
+        .unwrap_or_default();
+    Some(RowWork {
+        edit_epoch: draft.edit_epoch,
+        row: draft.row.clone(),
+        sim: draft.sim.clone(),
+        typed,
+    })
 }
 
 /// A row's copy is keyed by the made-up path of its tab.

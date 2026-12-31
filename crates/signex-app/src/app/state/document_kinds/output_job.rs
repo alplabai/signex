@@ -15,7 +15,7 @@ use super::{
 use crate::app::document::UnsavedDocuments;
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
 
 pub(super) struct OutputJobKind;
@@ -193,6 +193,14 @@ impl OpenDocumentKind for OutputJobKind {
         UnsavedDocuments::default()
     }
 
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
+    }
+
     fn close_tab(
         &self,
         app: &mut Signex,
@@ -210,6 +218,12 @@ impl OpenDocumentKind for OutputJobKind {
         _tab: &TabKind,
         _park_dirty: bool,
     ) {
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     /// Only a parked draft goes: one with a tab stays with it.

@@ -19,7 +19,7 @@ use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and
 use crate::app::notebook_generate::ReportTabMsg;
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
 
 pub(super) struct NotebookKind;
@@ -214,6 +214,14 @@ impl OpenDocumentKind for NotebookKind {
         UnsavedDocuments::default()
     }
 
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
+    }
+
     /// The text stays with its project however the tab is closed.
     fn close_tab(
         &self,
@@ -232,6 +240,12 @@ impl OpenDocumentKind for NotebookKind {
         _tab: &TabKind,
         _park_dirty: bool,
     ) {
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     /// The unsaved text goes, and its tab with it.
@@ -431,6 +445,14 @@ impl OpenDocumentKind for DesignReportKind {
         UnsavedDocuments::default()
     }
 
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
+    }
+
     /// A held report stays with its project however the tab is closed (#2978).
     fn close_tab(
         &self,
@@ -449,6 +471,12 @@ impl OpenDocumentKind for DesignReportKind {
         _tab: &TabKind,
         _park_dirty: bool,
     ) {
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     /// The held report goes; its tab stays open.

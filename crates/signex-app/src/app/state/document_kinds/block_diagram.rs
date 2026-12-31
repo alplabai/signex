@@ -20,7 +20,7 @@ use crate::app::handlers::document_files::{
 };
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
 
 pub(super) struct BlockDiagramKind;
@@ -225,6 +225,14 @@ impl OpenDocumentKind for BlockDiagramKind {
         UnsavedDocuments::default()
     }
 
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
+    }
+
     /// Keeps a dirty diagram however the tab is closed.
     fn close_tab(
         &self,
@@ -243,6 +251,12 @@ impl OpenDocumentKind for BlockDiagramKind {
         _tab: &TabKind,
         _park_dirty: bool,
     ) {
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     /// Nothing today: only the dirty mark goes, the editor stays held.
