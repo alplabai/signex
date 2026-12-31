@@ -3,6 +3,8 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use signex_types::pcb::PcbBoard;
+
 use super::run_after_tests::{Numbers, crowded_board};
 use super::*;
 
