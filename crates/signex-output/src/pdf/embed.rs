@@ -51,7 +51,7 @@ impl FaceSource {
     fn alias(&self) -> &'static str {
         match self {
             Self::Bundled(font) => font.alias(),
-            Self::Project { alias, .. } => *alias,
+            Self::Project { alias, .. } => alias,
         }
     }
 
