@@ -107,7 +107,12 @@ measured once:
   to DDR_DQ0 (28.4 mm), needs at most 0.25 mm (group skew)". A group with
   no skew of its own is held to a written `matched_length` rule's skew
   when the rule covers all its member nets (#4388); its finding then ends
-  "(rule ddr_skew)" and is under that rule (`user::ddr_skew`).
+  "(rule ddr_skew)" and is under that rule (`user::ddr_skew`). The tab,
+  the panel and the command answers read the same pick
+  (`signex_drc::length_groups::applied_skew`, #4454): such a group shows
+  its spread against the rule's skew with "from rule ddr_skew" beside the
+  pill. The group's Skew field stays empty; the rule is edited in the
+  Rules tab, and a skew typed in the group's field takes over.
 - `builtin::matched_length_unrouted`: one finding per member with no
   routed length or a net the board does not have, as the tab reports it:
   "DDR_DQ7 in length group DDR_DQ is unrouted", "length group DDR_DQ
@@ -197,11 +202,17 @@ rebuilt, so the bars follow each committed piece of the route.
 | `remove_length_group` | `document`, `name` | `{document, groups: [the rest], removed}` |
 
 A group in an answer is `{name, rule, target_mm, tolerance_mm, topology,
-skew_mm, spread_mm, out_of_band, unrouted, members: [{net, length_mm,
-delta_mm, status}]}`; `status` is `in_band`, `over`, `short`, `unrouted`,
-`missing` or `not_measured` (a member with a via the layer stack cannot
-place: its `delta_mm` is `null`). `skew_mm` is `null` for a group with no skew, and
-`target_mm` and `tolerance_mm` are `null` for a skew-only group;
+skew_mm, applied_skew_mm, skew_source, skew_rule, spread_mm, out_of_band,
+unrouted, members: [{net, length_mm, delta_mm, status}]}`; `status` is
+`in_band`, `over`, `short`, `unrouted`, `missing` or `not_measured` (a
+member with a via the layer stack cannot place: its `delta_mm` is
+`null`). `skew_mm` is the group's own skew, `null` for a group with no skew.
+`applied_skew_mm` is the skew the check holds the group to (#4454), and
+`skew_source` says where it comes from: `group` for the group's own, or
+`rule` for a written rule's, with `skew_rule` its name. All three are
+`null` for a group held to no skew, and `skew_rule` is `null` unless the
+source is `rule`. `target_mm` and `tolerance_mm` are `null` for a
+skew-only group;
 `spread_mm` is the longest minus the shortest measured member, the same
 spread the skew is checked against, and `null` while fewer than two members
 are routed. `set_length_group` makes the group when the board has none of

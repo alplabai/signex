@@ -12,6 +12,7 @@ use signex_types::pcb::PcbBoard;
 use signex_types::violation::Severity;
 
 use super::tests::{group, with_groups};
+use super::{AppliedSkew, SkewSource, applied_skew};
 use crate::findings::check_report;
 use crate::{DrcRules, Limit, NetScope, UserRule, Violation, ViolationKind, run};
 
@@ -190,6 +191,54 @@ fn a_rule_narrowed_to_a_layer_holds_no_group() {
         ..skew_rule("top", NetScope::Board, 0.25)
     }];
     assert!(skew_findings(&b, on_top).is_empty());
+}
+
+/// #4454: the skew the tab and the answers show is the check's pick.
+fn applied(b: &PcbBoard, written: Vec<UserRule>) -> Option<AppliedSkew> {
+    let rules = rules_for(b, written);
+    applied_skew(b, &b.options.length_groups[0], Some(&rules))
+}
+
+#[test]
+fn the_applied_skew_of_a_group_with_its_own_is_the_groups() {
+    let b = spread_board(Some(0.5));
+    let written = vec![skew_rule("ddr_skew", NetScope::Class("DDR".into()), 0.25)];
+    let skew = applied(&b, written).expect("the group sets a skew");
+    assert_eq!(skew.skew_mm, 0.5);
+    assert_eq!(skew.source, SkewSource::Group);
+    assert_eq!(skew.source.token(), "group");
+    assert_eq!(skew.source.rule_name(), None);
+}
+
+#[test]
+fn the_applied_skew_of_a_rule_held_group_names_the_rule() {
+    let b = spread_board(None);
+    let written = vec![skew_rule("ddr_skew", NetScope::Class("DDR".into()), 0.25)];
+    let skew = applied(&b, written).expect("the rule holds the group");
+    assert_eq!(skew.skew_mm, 0.25);
+    assert_eq!(skew.source, SkewSource::Rule("user::ddr_skew".into()));
+    assert_eq!(skew.source.token(), "rule");
+    assert_eq!(skew.source.rule_name(), Some("ddr_skew"));
+}
+
+#[test]
+fn a_group_with_no_skew_and_no_rule_has_no_applied_skew() {
+    let b = spread_board(None);
+    assert_eq!(applied(&b, Vec::new()), None);
+    // Without the rules (they did not compile), only the group's own.
+    assert_eq!(applied_skew(&b, &b.options.length_groups[0], None), None);
+    let own = spread_board(Some(0.5));
+    let skew = applied_skew(&own, &own.options.length_groups[0], None);
+    assert_eq!(skew.map(|s| s.source), Some(SkewSource::Group));
+}
+
+#[test]
+fn a_rule_that_misses_a_member_net_gives_no_applied_skew() {
+    let b = spread_board(None);
+    for scope in [NetScope::Pattern("A".into()), NetScope::Net("A".into())] {
+        let written = vec![skew_rule("a_only", scope.clone(), 0.25)];
+        assert_eq!(applied(&b, written), None, "{scope:?}");
+    }
 }
 
 #[test]

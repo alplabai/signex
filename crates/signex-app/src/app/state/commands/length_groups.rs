@@ -42,8 +42,10 @@ impl DocumentState {
             length_match::set_group(board, &edit, || (&call.ids).next_id())
         })?;
         let now = edit.rename.unwrap_or(edit.name);
+        let setup = self.drc_setup(self.board_project(&path, None));
         let answer = BoardAnswer::read(move |path, engine, _| {
-            groups_answer(path, engine.board(), Some(&now))
+            let rules = setup.rules(engine.board());
+            groups_answer(path, engine.board(), Some(&now), rules.as_ref())
         });
         Ok(plan(path, command, answer))
     }
@@ -58,8 +60,10 @@ impl DocumentState {
         let name = group_name(operands)?.to_string();
         refuse_read_only(board)?;
         let command = groups_command(board, |board| length_match::remove_group(board, &name))?;
+        let setup = self.drc_setup(self.board_project(&path, None));
         let answer = BoardAnswer::read(move |path, engine, _| {
-            let mut answer = groups_answer(path, engine.board(), None);
+            let rules = setup.rules(engine.board());
+            let mut answer = groups_answer(path, engine.board(), None, rules.as_ref());
             answer["removed"] = json!(name);
             answer
         });
