@@ -1,7 +1,7 @@
 //! The catalog words of the Requirements section: kinds, fields and the
 //! reason an edit was refused.
 
-use signex_i18n::{I18n, Localized, MessageId, ids, t};
+use signex_i18n::{I18n, Localized, MessageId, RenderTranslatable, ids, t};
 use signex_types::project::{MAX_REQUIREMENT_ID_CHARS, RequirementField, RequirementProblem};
 
 /// The name of a kind as the section shows it.
@@ -97,5 +97,6 @@ pub(super) fn problem_words(problem: &RequirementProblem, i18n: &I18n) -> Locali
             t!(i18n, ids::REQUIREMENTS_PROBLEM_NOT_A_PERCENT, "text" => text.as_str())
         }
         P::LayerCountAsksNothing => t!(i18n, ids::REQUIREMENTS_PROBLEM_LAYER_COUNT_ASKS_NOTHING),
+        P::Held(line) => crate::app::state::untranslated(line.as_str()).localized(i18n),
     }
 }

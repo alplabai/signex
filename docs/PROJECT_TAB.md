@@ -321,7 +321,10 @@ of the last run with its measured values. A field box commits on Enter; a
 value that is not valid (a length or cost that is no number above 0, a count
 below 1, an unknown lifecycle state, a `net_class` with neither a class nor a
 minimum) stays in its box, which turns to the error colours, with the reason
-under it, and changes nothing. An empty box clears an optional field. A
+under it, and changes nothing. While an extension's lease hook holds the
+project file, every edit is refused the same way: a typed value stays in its
+box, and the reason shows under the field, on the card, or under the section
+header for an add. An empty box clears an optional field. A
 requirement switched off is dimmed, its fields take no input, its pill reads
 Off and the counts leave it out. An entry this build cannot read is shown
 with the reason and can only be removed; a `requirements` value that is not
@@ -679,7 +682,11 @@ needs `--save`, and it takes a path, so it is not on the agent channel.
 
 A requirement edit answers with the requirements (as `project_settings`
 does) plus `changed`; an id that names no entry, or more than one, is
-refused. `project_run_requirements` runs the tab's Run checks and answers at
+refused. On a project file an extension's lease hook holds
+([EXTENSION_API.md](EXTENSION_API.md), "Document lease hook") a requirement
+edit, like `project_set_rail`, is refused with the reason, also when it would
+change nothing; `changed` false only says there was nothing to change.
+`project_run_requirements` runs the tab's Run checks and answers at
 once; the results land in the tab. `check_requirements` is the query that
 answers with the report.
 

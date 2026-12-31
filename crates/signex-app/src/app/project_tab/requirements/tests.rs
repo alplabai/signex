@@ -5,7 +5,7 @@
 //! same. The card look (mockup row 38): outcome counts, which cards
 //! open, the value summaries and where a refusal shows.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
@@ -17,6 +17,7 @@ use signex_types::project::{
 use super::view::{OutcomeCounts, Verdict, is_open, outcome_counts, summary_words};
 use super::{EntryKey, RequirementsMsg};
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::document_lease::tests::{HELD_REASON, LeaseBook, hold, holder_host, release};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex};
@@ -657,6 +658,85 @@ fn a_refused_field_names_its_field_until_the_next_edit() {
         "a remove of no entry is refused, at no entry"
     );
     assert_eq!(state.problem_field, None, "and names no field");
+}
+
+/// [`app`] with a stored board size requirement, then held by another
+/// editor.
+fn held_app() -> (Signex, ProjectId, tempfile::TempDir, Arc<Mutex<LeaseBook>>) {
+    let (host, book) = holder_host();
+    let (app, id, dir) = app();
+    let mut app = app.with_extensions(host);
+    add(&mut app, id, "board_size");
+    hold(&book, &app.document_state.projects[0].path);
+    (app, id, dir, book)
+}
+
+fn held_problem() -> RequirementProblem {
+    RequirementProblem::Held(format!(
+        "Not changed: ProjectA.snxprj cannot be edited now. {HELD_REASON}"
+    ))
+}
+
+/// A field submitted while the project file is held keeps what was typed
+/// and shows why; released, the same submit lands.
+#[test]
+fn a_held_field_commit_keeps_the_typed_text_and_shows_why() {
+    let (mut app, id, _dir, book) = held_app();
+    let field = RequirementField::MaxWidthMm;
+    let entry = EntryKey::first("board_size");
+    type_and_submit(&mut app, id, field, "80.5");
+
+    assert_eq!(stored(&app)[0]["max_width_mm"], json!(100), "not stored");
+    let state = tab(&app, id);
+    let draft = state.drafts.get(&(entry.clone(), field));
+    assert_eq!(draft.map(String::as_str), Some("80.5"));
+    assert_eq!(state.problem, Some((Some(entry), held_problem())));
+    assert_eq!(state.problem_field, Some(field), "said under its box");
+    let shown = super::words::problem_words(&held_problem(), &app.ui_state.i18n);
+    assert_eq!(shown.to_string(), held_problem().to_string());
+    let _ = app.view_project_tab(id);
+
+    release(&book);
+    submit(&mut app, id, 0, field);
+    assert_eq!(stored(&app)[0]["max_width_mm"], json!(80.5));
+    assert!(tab(&app, id).drafts.is_empty(), "the landed draft is gone");
+    assert!(tab(&app, id).problem.is_none());
+}
+
+/// Add is refused under the section header, the other edits at their card;
+/// none is stored and none is an undo step.
+#[test]
+fn a_held_add_switch_pick_and_remove_store_nothing_and_say_why() {
+    let (mut app, id, _dir, book) = held_app();
+    let before = stored(&app);
+    let card = Some(EntryKey::first("board_size"));
+    let pick = RequirementsMsg::FieldPicked {
+        index: 0,
+        field: RequirementField::Severity,
+        value: "warning".into(),
+    };
+    let off = RequirementsMsg::EnabledToggled {
+        index: 0,
+        on: false,
+    };
+    for (msg, at, field) in [
+        (RequirementsMsg::AddPicked { kind: "erc_clean" }, None, None),
+        (off, card.clone(), None),
+        (pick, card.clone(), Some(RequirementField::Severity)),
+        (RequirementsMsg::Removed { index: 0 }, card, None),
+    ] {
+        let sent = format!("{msg:?}");
+        let _ = send(&mut app, id, msg);
+        let state = tab(&app, id);
+        assert_eq!(state.problem, Some((at, held_problem())), "{sent}");
+        assert_eq!(state.problem_field, field, "{sent}");
+        assert_eq!(stored(&app), before, "{sent}");
+    }
+
+    release(&book);
+    assert!(undo(&mut app, id, true), "the add before the hold");
+    assert!(stored(&app).is_empty());
+    assert!(!undo(&mut app, id, true), "no other step");
 }
 
 /// The texts typed and not committed, in no order.
