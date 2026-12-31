@@ -206,6 +206,7 @@ fn lib_text(rotation: f64) -> Graphic {
         font_size: 1.27,
         bold: false,
         italic: false,
+        font_family: None,
         justify_h: HAlign::Left,
         justify_v: VAlign::Top,
     }

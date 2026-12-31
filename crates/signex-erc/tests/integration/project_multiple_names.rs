@@ -105,11 +105,14 @@ fn child(name: &str, filename: &str, pin: Option<&str>) -> ChildSheet {
                 rotation: 0.0,
                 auto_generated: false,
                 user_moved: false,
+                font: Default::default(),
             })
             .into_iter()
             .collect(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 

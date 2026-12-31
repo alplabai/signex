@@ -2,7 +2,7 @@
 //! own coordinates; a rectangle adds Width / Height, written as its End
 //! corner) and Style (stroke, and the fill colour of a closed shape).
 
-use iced::{Color, Element};
+use iced::{Color, Element, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 
 use super::super::{
@@ -11,8 +11,11 @@ use super::super::{
 };
 use super::illustration::{self, field};
 use super::object_context;
-use super::rows::Form;
+use super::rows::{Choice, Form};
 use crate::library::editor::symbol::rect_extent;
+use crate::panels::element_properties::font_row::{
+    FontOption, font_family_list, font_stand_in, option_message,
+};
 
 const GEOMETRY: &str = "symprops.geometry";
 const STYLE: &str = "symprops.style";
@@ -240,6 +243,7 @@ fn geometry_rows<'a>(g: &GraphicSummary, form: &Form<'_>) -> Vec<Element<'a, Pan
             position,
             content,
             size,
+            font_family,
         } => vec![
             pair(
                 ids::EDITORS_SYMPROPS_X_Y,
@@ -252,6 +256,7 @@ fn geometry_rows<'a>(g: &GraphicSummary, form: &Form<'_>) -> Vec<Element<'a, Pan
                 (F::TextSize, *size),
                 field::G_TEXT_SIZE,
             ),
+            font_row(idx, font_family.as_deref(), form),
             form.field(
                 t!(i18n, ids::EDITORS_SYMPROPS_CONTENT),
                 form.input(
@@ -276,6 +281,28 @@ fn geometry_rows<'a>(g: &GraphicSummary, form: &Form<'_>) -> Vec<Element<'a, Pan
             form.read_only(UserText::new(file.as_str()).into(), true),
             None,
         )],
+    }
+}
+
+/// A text's Font row (#4401): the schematic's Font list in this panel's row.
+fn font_row<'a>(idx: usize, current: Option<&str>, form: &Form<'_>) -> Element<'a, PanelMsg> {
+    let i18n = form.i18n;
+    let (choices, selected) = font_family_list(current, i18n);
+    let choices = (choices.into_iter())
+        .map(|c| Choice {
+            value: c.value,
+            label: c.label,
+        })
+        .collect();
+    let list = form.dropdown(choices, Some(selected.value), move |option: FontOption| {
+        option_message(&option, |family| {
+            PanelMsg::SymEditorSetGraphicFont(idx, family)
+        })
+    });
+    let row = form.field(t!(i18n, ids::PROPERTIES_FONT), list, None);
+    match font_stand_in(current, i18n, form.look.ink3) {
+        Some(line) => iced::widget::column![row, line].boxed(),
+        None => row,
     }
 }
 

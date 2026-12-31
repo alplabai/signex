@@ -20,6 +20,11 @@ fn colour_wire_a(r: u8) -> Command {
     Command::SetNetColors { colors }
 }
 
+/// The sheet the group step starts from, as the gateway names it.
+fn in_view(app: &Signex) -> PathBuf {
+    (app.document_state.active_path.clone()).expect("a sheet in view")
+}
+
 /// Number Schematic Sheets over an open, active parent and a closed one the
 /// run parks: the parked one is the group's non-active member.
 fn renumbered() -> (Rig, UndoGroupId) {
@@ -44,10 +49,11 @@ fn an_undo_keeps_a_parked_member_an_undocked_window_shows() {
     let (mut rig, group) = renumbered();
     let parked = rig.closed_parent.clone();
     let undocked: HashSet<PathBuf> = [parked.clone()].into_iter().collect();
+    let in_view = in_view(&rig.app);
     let step = rig
         .app
         .document_state
-        .step_undo_group(group, true, &undocked);
+        .step_undo_group(&in_view, group, true, &undocked);
     assert!(step.ran && step.stepped, "the group moved: {step:?}");
     assert!(
         rig.app.document_state.engines.contains_key(&parked),
@@ -76,10 +82,11 @@ fn an_undo_keeps_a_parked_member_the_user_opened_in_a_tab() {
         project_id: None,
         kind: crate::app::TabKind::Schematic,
     });
+    let in_view = in_view(&rig.app);
     let step = rig
         .app
         .document_state
-        .step_undo_group(group, true, &HashSet::new());
+        .step_undo_group(&in_view, group, true, &HashSet::new());
     assert!(step.ran && step.stepped, "the group moved: {step:?}");
     assert!(
         rig.app.document_state.engines.contains_key(&parked),
@@ -102,10 +109,11 @@ fn an_undo_keeps_a_parked_member_the_user_opened_in_a_tab() {
 fn an_undo_drops_a_parked_member_nothing_holds_open() {
     let (mut rig, group) = renumbered();
     let parked = rig.closed_parent.clone();
+    let in_view = in_view(&rig.app);
     let step = rig
         .app
         .document_state
-        .step_undo_group(group, true, &HashSet::new());
+        .step_undo_group(&in_view, group, true, &HashSet::new());
     assert!(step.ran && step.stepped, "the group moved: {step:?}");
     assert!(!rig.app.document_state.engines.contains_key(&parked));
     assert!(!rig.app.document_state.is_document_dirty(&parked));
@@ -143,9 +151,10 @@ fn a_group_step_whose_active_change_is_owed_still_asks_for_the_drift_check() {
     let group = colour_group(&mut app, &[&a]);
     app.document_state.agent_edits.target = Some(path("other.snxsch"));
     app.library.drift.check_pending = false;
+    let in_view = in_view(&app);
     let step = app
         .document_state
-        .step_undo_group(group, true, &HashSet::new());
+        .step_undo_group(&in_view, group, true, &HashSet::new());
     assert!(step.stepped, "owed counts as a change");
     app.project_group_step(step, true);
     assert!(app.library.drift.check_pending);
@@ -174,9 +183,10 @@ fn a_group_step_owes_a_member_an_agent_edit_list_targets() {
         signex_engine::DocumentPatch::NONE
     );
     app.document_state.agent_edits.target = Some(b.clone());
+    let in_view = in_view(&app);
     let step = app
         .document_state
-        .step_undo_group(group, true, &HashSet::new());
+        .step_undo_group(&in_view, group, true, &HashSet::new());
     assert!(step.ran, "the group moved: {step:?}");
     assert_eq!(app.document_state.engines[&b].next_undo_group(), None);
     assert!(
@@ -195,9 +205,10 @@ fn a_group_step_owes_a_member_an_agent_edit_list_targets() {
 fn a_blocked_group_step_returns_only_a_notice_and_moves_nothing() {
     let (mut app, group, a, b) = blocked_group();
     let epoch = app.document_state.sheet_edit_epoch;
+    let in_view = in_view(&app);
     let step = app
         .document_state
-        .step_undo_group(group, true, &HashSet::new());
+        .step_undo_group(&in_view, group, true, &HashSet::new());
     assert!(!step.ran && !step.stepped);
     assert!(step.active.is_empty(), "{:?}", step.active);
     let levels: Vec<_> = (step.members.iter())
@@ -231,9 +242,10 @@ fn a_split_member_under_a_dead_class_pick_refuses_the_undo() {
         step: 1,
     });
     let before = app.document_state.engines[&b].document().net_colors.clone();
+    let in_view = in_view(&app);
     let step = app
         .document_state
-        .step_undo_group(group, true, &HashSet::new());
+        .step_undo_group(&in_view, group, true, &HashSet::new());
     assert!(!step.ran, "refused: {step:?}");
     assert_eq!(app.document_state.engines[&b].document().net_colors, before);
     assert_eq!(

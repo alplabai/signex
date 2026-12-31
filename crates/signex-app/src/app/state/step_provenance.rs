@@ -84,24 +84,9 @@ impl DocumentState {
         }
     }
 
-    /// Close the open typing run on the sheet being edited, so its next
-    /// edit is a step of its own.
-    pub(crate) fn end_edit_typing_run(&mut self) {
-        if let Some(engine) = self.edit_engine_mut() {
-            engine.end_field_edit_run();
-        }
-    }
-
-    /// Mark how the next text edit on the sheet being edited edits its label
-    /// (`Engine::mark_text_edit`: a keystroke or the rename's commit); `None`
-    /// clears the mark.
-    pub(crate) fn mark_text_edit(&mut self, mark: Option<signex_engine::TextMark>) {
-        if let Some(engine) = self.edit_engine_mut() {
-            engine.mark_text_edit(mark);
-        }
-    }
-
-    /// [`Self::mark_text_edit`] on the sheet at `sheet`, in view or not.
+    /// Mark how the next text edit on the sheet at `sheet`, in view or not,
+    /// edits its label (`Engine::mark_text_edit`: a keystroke or the rename's
+    /// commit); `None` clears the mark.
     pub(crate) fn mark_text_edit_on(
         &mut self,
         sheet: &std::path::Path,
@@ -110,11 +95,6 @@ impl DocumentState {
         if let Some(engine) = self.engines.get_mut(sheet) {
             engine.mark_text_edit(mark);
         }
-    }
-
-    /// The text of label `id` on the sheet being edited.
-    pub(crate) fn edit_label_text(&self, id: uuid::Uuid) -> Option<String> {
-        self.label_text_on(self.edit_path()?, id)
     }
 
     /// The text of label `id` on the sheet at `sheet`.

@@ -446,15 +446,16 @@ fn symbol_file_tokens_follow_the_shared_version_policy() {
         "snxsym/v4",
         "snxsym/v5",
         "snxsym/v6",
+        "snxsym/v7",
     ] {
         let file = SymbolFile::from_toml_str(&format!("format = \"{token}\"\n{body}"))
             .unwrap_or_else(|e| panic!("{token}: {e}"));
         assert_eq!(file.format, token);
     }
-    match SymbolFile::from_toml_str(&format!("format = \"snxsym/v7\"\n{body}")) {
+    match SymbolFile::from_toml_str(&format!("format = \"snxsym/v8\"\n{body}")) {
         Err(error @ SymbolFileError::UnsupportedFormat(_)) => {
             let message = error.to_string();
-            assert!(message.contains("snxsym/v7"), "{message}");
+            assert!(message.contains("snxsym/v8"), "{message}");
             assert!(message.contains("newer Signex"), "{message}");
         }
         other => panic!("expected UnsupportedFormat, got {other:?}"),
@@ -538,6 +539,7 @@ fn symbol_graphic_kind_round_trip_each_variant() {
             position: [0.0, 0.0],
             content: "U1".into(),
             size: 1.27,
+            font_family: None,
         },
         SymbolGraphicKind::Polygon {
             vertices: vec![[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]],

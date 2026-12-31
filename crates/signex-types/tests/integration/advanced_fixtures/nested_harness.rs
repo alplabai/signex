@@ -121,6 +121,7 @@ fn typed_sheet_symbol(
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     };
     s.harness.entry_types.insert(pin.uuid, ty.to_string());
     s.child_sheets.push(ChildSheet {
@@ -137,6 +138,8 @@ fn typed_sheet_symbol(
         pins: vec![pin],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
 }
 

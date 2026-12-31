@@ -181,6 +181,8 @@ fn undocked_sheet_with_a_selected_symbol(dir: &Path) -> (Signex, iced::window::I
             pins: Vec::new(),
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         }],
         ..Default::default()
     };

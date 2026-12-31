@@ -84,6 +84,7 @@ mod turned_marquee;
 mod union_find;
 mod units;
 mod via_barrel;
+mod via_opening;
 mod workers;
 mod zone_fill;
 
@@ -113,7 +114,10 @@ pub use fills_and_rats::{
     FillsAndRats, fills_and_rats, fills_and_rats_keeping_edges_on, fills_and_rats_on,
 };
 pub use flip::{flip_footprint, rebind_bottom_footprint};
-pub use font_face::collection_offsets_fit;
+pub use font_face::{
+    BoundedNames, MAX_FAMILY_NAMES, MAX_NAME_RECORD_BYTES, MAX_NAME_RECORDS, NamesCut,
+    bounded_family_names, collection_offsets_fit, faces_in_file, font_system_families,
+};
 pub use footprint_copper::{
     FootprintCopperDrawing, footprint_copper_drawing, footprint_copper_drawings,
     footprint_copper_faults, footprint_drawn_copper, footprint_graphic, footprint_graphic_copper,
@@ -201,6 +205,7 @@ pub use turned_marquee::{turned_marquee_corners, turned_marquee_mode, turned_mar
 pub use union_find::UnionFind;
 pub use units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
 pub use via_barrel::{net_matched_length_mm, net_via_barrels_measurable, net_via_barrels_mm};
+pub use via_opening::{ViaMaskOpening, via_mask_opening};
 pub use workers::{OneWorker, Workers, both_on, results_on};
 pub use zone_fill::{
     EdgeGaps, FailedFill, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills, pour_fill_order,
