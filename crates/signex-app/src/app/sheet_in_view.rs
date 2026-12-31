@@ -10,8 +10,9 @@ impl Signex {
     /// The sheet of the window that acts: the main window's, or that of an
     /// undocked one while it handles an event (`run_in_window`; for an
     /// undocked board window the path is its board's, #494). `None` with no
-    /// schematic in view. An agent's edit target is not in view
-    /// (`DocumentState::edit_path`).
+    /// schematic in view. A path does not say that a schematic is open there:
+    /// a caller that needs one asks for its engine. An agent's edit target is
+    /// not in view (`DocumentState::edit_path`).
     pub(crate) fn sheet_in_view(&self) -> Option<&Path> {
         // Kept in the core until the last read of it has moved here.
         self.document_state.active_path.as_deref()
