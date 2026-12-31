@@ -175,6 +175,43 @@ fn a_picked_folder_stamp_issues_an_export_under_that_folder_and_nothing_else() {
     }
 }
 
+/// #4306: a picked folder stamp lists that folder itself and nothing else:
+/// not a folder below it, not its parent, not a place beside it; a picked
+/// file's stamp and a command's lists no granted folder.
+#[test]
+fn a_picked_folder_stamp_lists_only_that_folder() {
+    let admission = Admission::desktop(unrestricted().0).0;
+    let stamp = admission
+        .admit_picked_folder(&person(), key("out"))
+        .expect("admitted");
+    let below = key("out").join("sub").expect("a key");
+    let parent = StoreKey::root("/")
+        .and_then(|root| root.join("p"))
+        .expect("a key");
+
+    assert!(Effect::list_granted(key("out")).issue(&stamp).is_ok());
+    for other in [below, parent, key("beside")] {
+        assert_eq!(
+            Effect::list_granted(other.clone()).issue(&stamp).err(),
+            Some(IssueRefused::OutsideTarget(other))
+        );
+    }
+    let file = admission
+        .admit_picked_file(&person(), key("out"))
+        .expect("admitted");
+    let command = super::Admitted::for_effect_tests(
+        stamp.scope().clone(),
+        signex_commands::capability::Capability::Read,
+        EffectTarget::Under(key("out")),
+    );
+    for other in [file, command] {
+        assert_eq!(
+            Effect::list_granted(key("out")).issue(&other).err(),
+            Some(IssueRefused::Rule(RuleId::EffectExceedsCapability))
+        );
+    }
+}
+
 /// Neither an agent nor a headless run, whose person is confined to the
 /// project, gets either grant.
 #[test]

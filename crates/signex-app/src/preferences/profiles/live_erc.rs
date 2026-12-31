@@ -68,7 +68,11 @@ mod tests {
     fn page(app: &Signex) -> Element<'_, PrefMsg> {
         super::super::content_profiles(
             &app.ui_state.profile_manager,
-            false,
+            super::super::ProfilesPage {
+                saving: false,
+                missing: app.document_state.missing_profile_changes(),
+                scale: app.ui_state.text_scale,
+            },
             None,
             None,
             app.ui_state.live_erc.enabled,

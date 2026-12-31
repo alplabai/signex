@@ -6,7 +6,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
 
-use super::file_reader::{FileReader, ReadRefusal, text_of};
+use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
     AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_saved_by_path,
@@ -15,7 +15,9 @@ use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
 };
 use crate::app::document::{DocumentKey, UnsavedDocuments};
-use crate::app::handlers::document_files::{overwrite_board_at, save_sheet_and_project};
+use crate::app::handlers::document_files::{
+    drop_unread_board, install_board, overwrite_board_at, save_sheet_and_project,
+};
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -47,6 +49,11 @@ impl OpenDocumentKind for BoardKind {
     }
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::Pcb)
+    }
+
+    /// The board's own tab; a page grants nothing by itself.
+    fn grants_loose_folder(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Pcb)
     }
 
@@ -136,14 +143,15 @@ impl OpenDocumentKind for BoardKind {
         }
     }
 
+    /// A page closes by itself and leaves its board as it is.
     fn close_tab(
         &self,
-        _app: &mut Signex,
-        _idx: usize,
+        app: &mut Signex,
+        idx: usize,
         _park_dirty: bool,
-        _keep_session: bool,
+        keep_session: bool,
     ) -> Option<Task<Message>> {
-        None
+        app.close_document_page_tab(idx, TabKind::is_board_page, keep_session)
     }
 
     /// The board's pages go with its own tab.
@@ -201,6 +209,29 @@ impl FileReader for BoardKind {
         let parsed =
             signex_types::format::SnxPcb::parse(text_of(bytes)?).map_err(ReadRefusal::malformed)?;
         Ok(RestoreJobDocument::Pcb(Box::new(parsed.board)))
+    }
+
+    fn install(
+        &self,
+        app: &mut Signex,
+        document: RestoreJobDocument,
+        at: ReadTarget<'_>,
+    ) -> Result<LandedRead, RestoreJobDocument> {
+        match document {
+            RestoreJobDocument::Pcb(board) => Ok(install_board(app, *board, at)),
+            other => Err(other),
+        }
+    }
+
+    fn drop_unread(
+        &self,
+        app: &mut Signex,
+        tab: usize,
+        path: &Path,
+        card: String,
+    ) -> Task<Message> {
+        drop_unread_board(app, tab, path, card);
+        Task::none()
     }
 }
 

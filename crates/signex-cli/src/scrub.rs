@@ -139,12 +139,11 @@ fn document_ok(document: &Map<String, Value>, inside: &dyn Fn(&str) -> bool) -> 
 
 /// Whether a library object may be shown. Its `path` is as the project stores
 /// it and is judged where the app resolves it: an absolute one as it is, a
-/// relative one against the project's folder `dir` only when its `kind` is
-/// `project_local` ([`resolve_declared`]; the app reads a relative shared or
-/// global one from its working folder, `ProjectData::resolve_library_path`).
-/// Fail closed: a path that does not resolve to an absolute one with no `..`
-/// left (no `path`, an empty one, a relative one of another kind or with no
-/// project folder) is hidden.
+/// relative one, of any kind, against the project's folder `dir`
+/// ([`resolve_declared`], as `ProjectData::resolve_library_path` reads it,
+/// #4217). Fail closed: a path that does not resolve to an absolute one with
+/// no `..` left (no `path`, an empty one, a relative one with no project
+/// folder) is hidden.
 fn library_ok(library: &Value, dir: Option<&Path>, inside: &dyn Fn(&str) -> bool) -> bool {
     let Some(stored) = library.get("path").and_then(Value::as_str) else {
         return false;
@@ -152,8 +151,7 @@ fn library_ok(library: &Value, dir: Option<&Path>, inside: &dyn Fn(&str) -> bool
     if stored.is_empty() {
         return false;
     }
-    let project_local = library.get("kind").and_then(Value::as_str) == Some("project_local");
-    let base = dir.filter(|_| project_local).unwrap_or(Path::new(""));
+    let base = dir.unwrap_or(Path::new(""));
     let resolved = resolve_declared(base, Path::new(stored));
     resolved.is_absolute()
         && !resolved
@@ -610,17 +608,19 @@ mod tests {
         assert_eq!(settings_libraries(dotted)[0]["path"], dotted);
     }
 
-    /// The app reads a relative shared or global library from its working
-    /// folder, not the project's: such a path is hidden even when it would
-    /// lie inside the project folder.
+    /// #4217: the app reads a relative shared or global library from the
+    /// project's folder, as a project-local one: such a path inside the
+    /// project folder is shown as stored, and one that leaves it is hidden.
     #[test]
-    fn a_relative_library_that_is_not_project_local_is_hidden() {
+    fn a_relative_shared_or_global_library_is_judged_from_the_project_folder() {
         let folder = run_folder();
         let inside = |path: &str| Path::new(path).starts_with(&folder);
         let project = folder.join("P.snxprj");
         for kind in ["shared", "global"] {
             let kept = scrubbed_libraries(&project, kind, "libs/mine.snxlib", &inside);
-            assert_eq!(kept, json!([]), "{kind}");
+            assert_eq!(kept[0]["path"], "libs/mine.snxlib", "{kind}");
+            let left = scrubbed_libraries(&project, kind, "../theirs.snxlib", &inside);
+            assert_eq!(left, json!([]), "{kind}");
         }
         let absolute = folder.join("libs").join("mine.snxlib");
         let absolute = absolute.to_str().unwrap();

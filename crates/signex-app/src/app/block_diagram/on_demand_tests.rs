@@ -18,6 +18,7 @@ use crate::app::state::DocumentState;
 use crate::app::state::command_registry::CommandRegistryBuilder;
 use crate::app::state::queries::{CoreQuery, QueryAnswer, QueryRefusal};
 use crate::app::{Message, Signex};
+use crate::command::catalog::built_in_catalog;
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
 
@@ -207,7 +208,7 @@ fn a_query_registered_only_at_construction_answers_after_the_read() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(&dir);
     let path = on_disk(&dir);
-    app.commands = CommandRegistryBuilder::new()
+    app.commands = CommandRegistryBuilder::new(built_in_catalog())
         .queries([("document_info", CoreQuery::new(counts_open_diagrams))])
         .build()
         .expect("one id");

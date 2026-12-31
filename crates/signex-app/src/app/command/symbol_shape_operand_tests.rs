@@ -13,6 +13,7 @@ use signex_types::theme::{ThemeId, theme_tokens};
 use super::enablement::{disabled_reason, is_enabled};
 use super::{CommandArgs, CommandContext, CommandOutcome};
 use crate::app::{Message, Signex, SymbolDocument, TabInfo, TabKind};
+use crate::command::catalog::built_in_rows;
 use crate::keymap::AppCommandId;
 use crate::library::editor::symbol::{SymActiveBarMenu, SymbolTool};
 use crate::library::messages::{LibraryMessage, PrimitiveEdit, SymbolEditorMsg};
@@ -455,7 +456,7 @@ fn the_commands_need_a_symbol_editor_and_say_where_the_tools_are() {
     for name in IDS {
         assert!(!is_enabled(&id(name), &off), "{name}");
         assert!(is_enabled(&id(name), &on), "{name}");
-        let reason = disabled_reason(&id(name), &off).expect("a reason");
+        let reason = disabled_reason(built_in_rows(), &id(name), &off).expect("a reason");
         assert_eq!(en.message_plain(reason, &[]), "No symbol editor is open");
     }
     let (mut app, _path) = symbol_app();

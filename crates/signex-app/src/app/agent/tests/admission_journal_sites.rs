@@ -9,6 +9,7 @@ use iced::futures::channel::oneshot;
 use serde_json::json;
 
 use super::admission_journal::{Fixture, decision, fixture};
+use super::consent_project::{ask_add_line, board_in_two_projects, tab_project, waiting};
 use super::owed_sketch::ceiling_trusts_at_most;
 use super::{AgentCall, AgentMsg, AgentReply, Input, line};
 use crate::app::agent::{ApprovalAnswer, Origin};
@@ -157,6 +158,34 @@ fn a_stale_ticket_when_the_request_runs_is_a_deny_line() {
 
     assert!(
         holds(&f, "color_net", "deny", "consent-stale"),
+        "{:?}",
+        f.decisions()
+    );
+}
+
+/// #4338: an allowed request whose board moved to another project while
+/// the person was asked (its tab left project B) is refused; the refusal is
+/// a `consent-stale` deny line, since the ticket was opened on project B.
+#[test]
+fn an_answer_whose_board_moved_project_is_a_stale_consent_line() {
+    let mut f = manual();
+    let dir = f.dir.path().to_path_buf();
+    let (board, _first, b) = board_in_two_projects(&mut f.app, &dir);
+    tab_project(&mut f.app, &board, Some(b));
+    let _answer = ask_add_line(&mut f.app, &board);
+    let (ticket, _) = waiting(&f.app);
+    tab_project(&mut f.app, &board, None);
+
+    let answer = ApprovalAnswer::Allow;
+    let answered = (f.app).update(Message::Agent(AgentMsg::ApprovalAnswered {
+        ticket,
+        answer,
+    }));
+    let task = Task::batch([answered, f.app.start_admission_lines()]);
+    f.driver.settle(&mut f.app, task).unwrap();
+
+    assert!(
+        holds(&f, "add_board_graphic", "deny", "consent-stale"),
         "{:?}",
         f.decisions()
     );

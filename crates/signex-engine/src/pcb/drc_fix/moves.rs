@@ -157,7 +157,7 @@ pub(super) fn silk_to_pad(board: &PcbBoard, v: &Violation) -> Result<Vec<Plan>, 
         ));
     };
     let theirs = [pad_copper];
-    // A string's filled ink is many pieces: head away from all of it, not
+    // A string's ink is many pieces: head away from all of it, not
     // from its first piece.
     let heading = match id {
         BoardItemId::Text(_) if mine.len() > 1 => bounds_of(&mine),

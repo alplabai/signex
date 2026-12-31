@@ -5264,13 +5264,12 @@ in the middle of continues.
   is inside. The `libraries` of `document_info` and `project_settings`
   (#4054) are judged by each library's `path`. `project_settings` answers
   the path as stored and leaves it so; the CLI judges where the app
-  resolves it: an absolute one as it is, a relative `project_local` one
-  read from the project file's folder as `document_info` reads it. A
-  relative project-local library inside the folder is shown; one whose
-  `../` leaves the folder, an absolute one outside, a relative `shared` or
-  `global` one (the app reads it from its working folder) and one that does
-  not resolve (no or an empty `path`, or no project folder to read a
-  relative one from) are not.
+  resolves it: an absolute one as it is, a relative one of any kind
+  (`project_local`, `shared` or `global`) read from the project file's
+  folder as `document_info` reads it (#4217). A relative library inside the
+  folder is shown; one whose `../` leaves the folder, an absolute one
+  outside, and one that does not resolve (no or an empty `path`, or no
+  project folder to read a relative one from) are not.
   The `sheets` of `document_info` and `project_settings` on a project list
   the project's sheets: each is kept when its `path` is inside the run's
   folders, headless and attached, though the call named only the project
