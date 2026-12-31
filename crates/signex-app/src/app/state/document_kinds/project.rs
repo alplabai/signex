@@ -9,7 +9,9 @@ use super::steps::refuse_no_step;
 use super::{AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
-use crate::app::handlers::document_files::{refuse_tab_save, save_sheet_and_project};
+use crate::app::handlers::document_files::{
+    overwrite_project_at, refuse_tab_save, save_sheet_and_project,
+};
 use crate::app::restore_job::RestoreKind;
 use crate::app::rules_tab::TEXT_UNAPPLIED;
 use crate::app::state::DocumentState;
@@ -35,6 +37,10 @@ impl OpenDocumentKind for ProjectKind {
         )
     }
 
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxprj"]
+    }
+
     /// Never: the project is closed and opened again instead.
     fn reloads(&self, _tab: &TabKind) -> bool {
         false
@@ -43,6 +49,12 @@ impl OpenDocumentKind for ProjectKind {
     /// Never: a loaded project's folder has a probe of its own.
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    /// None until the Project tab can reload a restored file safely: see
+    /// [`Self::restored_as`] (#1084).
+    fn history_file<'a>(&self, _tab: &'a TabKind, _path: &'a Path) -> Option<&'a Path> {
+        None
     }
 
     /// None: a restored project file would replace the whole loaded project
@@ -94,6 +106,10 @@ impl OpenDocumentKind for ProjectKind {
         };
         refuse_tab_save(app, path)?;
         app.begin_project_save_asked(*id, asked_by)
+    }
+
+    fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        super::claims(self, path).then(|| overwrite_project_at(app, path))
     }
 
     fn step_history(&self) -> Option<&'static dyn StepHistory> {
@@ -211,10 +227,6 @@ impl StepHistory for ProjectKind {
 }
 
 impl RecoveryCopies for ProjectKind {
-    fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxprj"]
-    }
-
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         (app.document_state.projects.iter())
             .map(|project| project.path.clone())

@@ -29,13 +29,6 @@ use crate::keymap::AppCommandId;
 
 type Ran = (CommandOutcome, Task<Message>);
 
-/// The read commands, answered by [`query`].
-pub(crate) const QUERY_IDS: [&str; 3] = [
-    "notebook_measurements",
-    "notebook_timeline",
-    "notebook_attachments",
-];
-
 fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
     match args.operand(name) {
         Some(OperandValue::Text(text)) => Some(text.trim()).filter(|t| !t.is_empty()),

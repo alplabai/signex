@@ -193,8 +193,9 @@ fn annotate_during_checkout(message: &crate::app::AnnotateMsg) -> DuringCheckout
 /// fix, and the results inside the 3D view, fab outputs, back annotation,
 /// board comparison, board outputs, footprint swap, layer sets, DXF import,
 /// reuse blocks, room creation and the view save are held; every board
-/// edit, tool, route, pour, lock and dialog action is refused. The action
-/// set is large, so it defaults to refuse; every result is named.
+/// edit, tool, route, pour, lock and dialog action is refused, and so is a
+/// step of a command's Apply of the comparison. The action set is large, so
+/// it defaults to refuse; every result is named.
 fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
     use crate::app::board_reuse::ReuseBlockMsg;
     use crate::app::rooms::CreateRoomsMsg;
@@ -203,6 +204,8 @@ fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
         FootprintSwapMsg, LayerSetMsg, PcbMsg as M,
     };
     match message {
+        // The query that waits for it reads again after the checkout.
+        M::CompareBoard(CompareBoardMsg::Job(step)) if !step.is_of_apply() => DuringCheckout::Hold,
         M::DrcFinished { .. }
         | M::BoardWorkDone { .. }
         | M::PartHeightsRead(_)
@@ -516,8 +519,8 @@ fn preferences_during_checkout(message: &crate::app::PreferencesMsg) -> DuringCh
 
 /// The `Ui` family: the no-op redraw and the switch's own History result
 /// run; the results of preference writes, keymap migrations, History reads
-/// and jobs, the font scan, the net-class style resolve and a window resize
-/// are held; every other message (a theme or language change, a key stroke,
+/// and jobs, the font scan, the net-class style resolve, a net index build
+/// and a window resize are held; every other message (a theme or language change, a key stroke,
 /// a grid or zoom pick, a drag, a status-bar action) is a person's and is
 /// refused. The action set is large, so it defaults to refuse.
 fn ui_during_checkout(message: &UiMsg) -> DuringCheckout {
@@ -534,6 +537,7 @@ fn ui_during_checkout(message: &UiMsg) -> DuringCheckout {
         | UiMsg::HistoryRepo { .. }
         | UiMsg::InstalledFontsScanned
         | UiMsg::NetClassStylesResolved(_)
+        | UiMsg::NetNav(crate::app::NetNavMsg::IndexResolved(_))
         | UiMsg::WindowResized(..) => DuringCheckout::Hold,
         _ => DuringCheckout::Refuse,
     }
@@ -561,6 +565,7 @@ fn agent_during_checkout(message: &AgentMsg) -> DuringCheckout {
         | AgentMsg::AnnotationsListed(_)
         | AgentMsg::NotebookRead(_)
         | AgentMsg::QueryAnswered(_)
+        | AgentMsg::ReadingLanded(_)
         | AgentMsg::SaveSettled(_)
         | AgentMsg::CopperChecked(_)
         | AgentMsg::ConnectionOpened { .. }
@@ -820,7 +825,7 @@ impl Signex {
         };
         self.document_state.agent_edit_landed();
         let reason = Translatable::new(ids::PROJECT_VCS_SWITCHING_REFUSED);
-        self.refuse_waiting_during_checkout(ticket, &id, reason);
+        self.refuse_waiting(ticket, &id, reason);
     }
 
     /// The checkout to `branch` started: the app is modal from now on.

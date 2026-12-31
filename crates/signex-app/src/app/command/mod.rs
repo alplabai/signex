@@ -286,7 +286,7 @@ pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};
 pub(crate) use opened::answers_with_the_new_document;
 pub(crate) use operand_handlers::{
-    OperandHandler, built_in_commands, refused, runs_headless_without_operands,
+    AppCommands, built_in_commands, refused, runs_headless_without_operands,
 };
 pub use operands::{OperandError, OperandValue};
 pub(crate) use operands::{missing_headless_operand, operand_str};
@@ -492,7 +492,7 @@ fn dispatch_command_unlogged(
     // A query answers an agent or the CLI with data; no GUI surface shows
     // that answer, so a palette, key or menu call is refused rather than
     // reported as run (#2172).
-    if queries::is_query(command) {
+    if app.commands.is_query(command.as_str()) {
         return (
             CommandOutcome::disabled(format!(
                 "`{}` is for agents and the CLI: it answers with data",
