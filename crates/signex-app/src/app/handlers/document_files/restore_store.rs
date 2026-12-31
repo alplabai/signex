@@ -19,8 +19,9 @@ use super::store_write::{SaveExpect, StoreWrite};
 use crate::app::core::ports::effect::SAVE_OVERDUE_AFTER;
 use crate::app::document_read::ReadRequest;
 use crate::app::images::reencode::ReencodedWrite;
-use crate::app::restore_job::{EditStamp, RestoreFailure, RestoreKind, RestoredFile, Revision};
+use crate::app::restore_job::{EditStamp, RestoreFailure, RestoredFile, Revision};
 use crate::app::state::ErrorNotice;
+use crate::app::state::document_kinds::ReadAs;
 use crate::app::{Message, Signex};
 use crate::autosave::SaveHold;
 use crate::ignore::IgnoreResult as _;
@@ -80,24 +81,17 @@ pub(super) enum RestoreRoute {
     Library(Subject, SaveClaim),
 }
 
-/// How a restore of the file at `path` goes, for the subject that asked.
-pub(super) fn admit_restore(app: &Signex, path: &Path, kind: RestoreKind) -> Result<RestoreRoute> {
-    route_of(app, path, kind, app.command_subject()).with_context(|| {
+/// How a restore of the file at `path`, read back as `read_as`, goes, for
+/// the subject that asked.
+pub(super) fn admit_restore(app: &Signex, path: &Path, read_as: ReadAs) -> Result<RestoreRoute> {
+    route_of(app, path, read_as, app.command_subject()).with_context(|| {
         let name = crate::app::state::sheet_refs::file_label(path);
         format!("{name} was not restored")
     })
 }
 
-fn route_of(
-    app: &Signex,
-    path: &Path,
-    kind: RestoreKind,
-    asked_by: Subject,
-) -> Result<RestoreRoute> {
-    if matches!(
-        kind,
-        RestoreKind::Schematic | RestoreKind::Pcb | RestoreKind::BlockDiagram
-    ) {
+fn route_of(app: &Signex, path: &Path, read_as: ReadAs, asked_by: Subject) -> Result<RestoreRoute> {
+    if read_as.is_stored_whole() {
         let save = admit_replace(app, path, asked_by)?;
         return Ok(RestoreRoute::Store(Box::new(save)));
     }
@@ -214,6 +208,11 @@ pub(super) fn store_restore_ended(
     } = end;
     let path = request.path.clone();
     let after = (app.document_state).store_restore_ended(&path, result.is_ok(), lost, seen);
+    // The store wrote these exact bytes: the next save compares with them,
+    // not with what the document was opened from.
+    if let Ok(restored) = &result {
+        app.record_disk_baseline(&path, ContentHash::of(&restored.bytes));
+    }
     let finished =
         super::history::restore_finished(app, request, &sha, edit_stamp, result, asked_by);
     Task::batch([finished, run_queued(app, &path, after)])

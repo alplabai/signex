@@ -86,3 +86,18 @@ command-needs-sketch-unsolved = Sketch: { $document } ended its settle unsolved 
 command-needs-sketch-drag-not-run = Sketch: the drag on { $document } did not run: { $reason }
 # Bring to Front / Send to Back with every selected item already in place.
 command-needs-nothing-to-reorder = The selected items are already in that place; nothing was changed.
+# A query that needs a sheet which is not open (#2326). $file is that sheet
+# and $folder the project's folder. Both stay in backticks, and no other path
+# goes in these texts: the command line judges each path it shows. $why is
+# the reason the folder was not bound, in English.
+command-needs-read-not-bound = `{ $file }` is not open and was not read: the project folder `{ $folder }` could not be bound safely ({ $why }). Open the sheet first with `open_document`, or copy the project to a local drive and open the copy.
+command-needs-read-never-bound = `{ $file }` is not open and was not read: the project folder `{ $folder }` was not bound. Close the project and open it again.
+command-needs-read-still-binding = The project folder `{ $folder }` is still being bound, so the sheets that are not open were not read; try again in a moment.
+command-needs-read-still-changing = The project is still being read again after its files or open documents changed, so the query was not answered; try again in a moment.
+command-needs-read-behind-files = Files in `{ $folder }` changed while the project stayed open as it was, so the query was not answered; close the project and open it again.
+command-needs-read-sheet-behind-switch = `{ $file }` is open as it was before the branch switch, because it was not read again, so the query was not answered; close the document, or reload it from disk.
+command-needs-read-folder-changed = The project folder `{ $folder }` changed since the project was opened; close the project and open it again.
+command-needs-read-folder-gone = The project folder `{ $folder }` is not there.
+command-needs-read-project-closed = The project is no longer open.
+# $why is the reason, in English.
+command-needs-read-not-answered = The query was not answered: { $why }

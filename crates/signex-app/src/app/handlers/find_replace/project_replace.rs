@@ -20,23 +20,19 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use signex_engine::{Command, Engine};
+use signex_engine::Engine;
 
 use super::super::super::*;
 use super::project_scan::{designator_scope_of, shown_path};
 use crate::app::project_sheets;
 use crate::app::sheet_hierarchy::build_sheet_hierarchy;
+use crate::app::state::commands::replace_text::{
+    HitKey, Replacement, SheetReplace, replace_found_again,
+};
 use crate::app::state::sheet_group::{GroupRules, OnRefusal, SheetGroupRun};
 use crate::find_replace::{
     ChildSheetSignature, FindMatch, FindReplaceMsg, ReplaceJob, ReplacePrep,
 };
-
-/// Identity of a hit across a rescan: the item and the placement it was read at.
-type HitKey = (signex_types::schematic::SelectedItem, Option<String>);
-
-fn hit_key(hit: &signex_engine::FindHit) -> HitKey {
-    (hit.item, hit.placement.as_ref().map(ToString::to_string))
-}
 
 /// The distinct sheets of `matches`, in first-seen order.
 fn sheets_of(matches: &[FindMatch]) -> Vec<PathBuf> {
@@ -360,12 +356,11 @@ fn replace_across_sheets(app: &mut Signex, job: &ReplaceJob, prep: &ReplacePrep)
 
         // A locked label or note is skipped and named, as the active
         // sheet's Replace does, instead of failing the whole run.
-        let (commands, hits, dropped, skipped) =
-            live_replacement(engine, job, prep, &path, &listed);
-        left_alone += dropped;
-        crate::diagnostics::log_locked_skips(&skipped);
-        match app.run_group_sheet(&mut run, "Replace", &path, tabless, commands) {
-            Ok(true) => replaced += hits,
+        let plan = live_replacement(engine, job, prep, &path, &listed);
+        left_alone += plan.left_alone;
+        crate::diagnostics::log_locked_skips(&plan.locked);
+        match app.run_group_sheet(&mut run, "Replace", &path, tabless, plan.commands) {
+            Ok(true) => replaced += plan.replaced,
             Ok(false) => {}
             Err(refused) => {
                 crate::diagnostics::log_warning(format!(
@@ -478,52 +473,26 @@ fn prepare(inputs: &super::project_scan::ScanInputs, wanted: &[PathBuf]) -> Repl
     }
 }
 
-/// The commands for the hits the user was shown on `listed`, found again in
-/// the sheet's live document, and how many hits they replace and how many shown hits
-/// are no longer there (or no longer match) and were left alone.
+/// What `job` replaces on the sheet listed as `listed` and held at `path`:
+/// the hits the user was shown there, found again in its live document with
+/// the placements the prepared hierarchy gives it.
 pub(super) fn live_replacement(
     engine: &Engine,
     job: &ReplaceJob,
     prep: &ReplacePrep,
     path: &Path,
     listed: &Path,
-) -> (Vec<Command>, usize, usize, Vec<String>) {
+) -> SheetReplace {
     let shown: HashSet<HitKey> = job
         .matches
         .iter()
         .filter(|m| m.sheet.as_deref() == Some(listed))
-        .map(|m| hit_key(&m.hit))
+        .map(|m| HitKey::of(&m.hit))
         .collect();
     let scope = designator_scope_of(prep.hierarchy.as_ref(), true, path);
-    let document = engine.document();
-    let mut commands = Vec::new();
-    let mut hits = 0;
-    let mut locked = Vec::new();
-    let mut still_there: HashSet<HitKey> = HashSet::new();
-    for hit in signex_engine::scan_sheet(document, &job.find, &scope) {
-        let key = hit_key(&hit);
-        if !shown.contains(&key) {
-            continue;
-        }
-        // A hit whose rewrite is a no-op (already the replacement's
-        // spelling) is done, not stale.
-        still_there.insert(key);
-        let mine = signex_engine::replace_commands(document, &hit, &job.find, &job.replacement);
-        // A hit on a locked label or note is skipped and named, and not
-        // counted as replaced.
-        let (mine, skipped) = crate::app::core::locked_items::locked_items_pruned(engine, mine);
-        locked.extend(skipped);
-        if !mine.is_empty() {
-            hits += 1;
-            commands.extend(mine);
-        }
-    }
-    locked.sort();
-    locked.dedup();
-    (
-        commands,
-        hits,
-        shown.len().saturating_sub(still_there.len()),
-        locked,
-    )
+    let with = Replacement {
+        query: &job.find,
+        text: &job.replacement,
+    };
+    replace_found_again(engine, &shown, with, &scope)
 }

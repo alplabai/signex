@@ -229,6 +229,34 @@ fn a_comma_overage_is_refused_and_kept_in_its_box() {
     );
 }
 
+/// A setting typed while an extension holds the project is not stored, and
+/// Messages says why once, in the hold's own line.
+#[test]
+fn a_setting_of_a_held_project_is_not_stored_and_says_why_once() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, id) = studio_in(tmp.path());
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    // A name no other test logs, so the lines can be counted.
+    let project = tmp.path().join("HeldBomSetting.snxprj");
+    app.document_state.projects[0].path = project.clone();
+    let _ = app.open_bom_studio_tab(id);
+    let before = stored(&app);
+    let line = format!("Not changed: HeldBomSetting.snxprj cannot be edited now. {HELD_REASON}");
+    let said = crate::diagnostics::logged_count(&line);
+    hold(&book, &project);
+
+    send(&mut app, id, TabEvent::BuildQtyEdited("250".into()));
+    send(&mut app, id, TabEvent::OverageEdited("3.5".into()));
+    line_edit(&mut app, id, LINE, "5");
+    assert_eq!(stored(&app), before);
+    assert!(!is_unsaved(&app));
+    // A line that wraps the hold's own would count too.
+    let now = crate::diagnostics::logged_count(&line);
+    assert_eq!(now, said + 1, "the hold is said once");
+}
+
 /// The hover tips over the project overage box holding `typed`.
 fn overage_tips(typed: &str) -> Vec<String> {
     use crate::layout_probe::{lay_out_inputs, probe_points};

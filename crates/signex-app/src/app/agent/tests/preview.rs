@@ -308,6 +308,7 @@ fn save_as_moves_the_preview_to_the_new_path() {
 
 #[test]
 fn the_preview_commands_are_reads_and_open_on_the_agent_socket() {
+    let mut app = app_at_work();
     for id in ["preview_edits", "clear_preview"] {
         let meta = metadata_for_str(id).expect("a catalog row");
         assert!(!meta.flags.mutates_doc, "{id}");
@@ -319,9 +320,9 @@ fn the_preview_commands_are_reads_and_open_on_the_agent_socket() {
             "{id}"
         );
         let command = AppCommandId::new(id).expect("a valid id");
-        assert_eq!(super::super::allow::refusal(&command), None, "{id}");
+        let refusal = super::super::allow::refusal(&app.commands, &command);
+        assert_eq!(refusal, None, "{id}");
     }
     // And the socket answers one.
-    let mut app = app_at_work();
     previewed(&mut app);
 }

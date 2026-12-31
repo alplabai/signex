@@ -9,6 +9,11 @@ pub(crate) trait FileReader: Sync {
     /// What a Reload and a restore call the files it reads.
     fn reads(&self) -> RestoreKind;
 
+    /// Does the document store write these files whole, and a save compare
+    /// the file with the version last read or written, its baseline? False
+    /// for a library file, whose save merges with what is on disk.
+    fn is_stored_whole(&self) -> bool;
+
     /// The document `bytes` hold. A sheet that names its library symbol
     /// bodies in its project file still waits for them.
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal>;
@@ -65,6 +70,14 @@ impl ReadAs {
         match self {
             Self::Library => RestoreKind::Library,
             Self::File(reader) => reader.reads(),
+        }
+    }
+
+    /// [`FileReader::is_stored_whole`]; a library is not.
+    pub(crate) fn is_stored_whole(self) -> bool {
+        match self {
+            Self::Library => false,
+            Self::File(reader) => reader.is_stored_whole(),
         }
     }
 }

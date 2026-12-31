@@ -802,8 +802,9 @@ fn apply_saved_as_to_active(
 /// mid-write still logs and commits. Any letter case, as open accepts it, so
 /// a board opened as `Board.SNXPCB` completes as a board (#1832).
 pub(crate) fn is_pcb_path(path: &std::path::Path) -> bool {
-    use crate::app::file_extension::has_extension;
-    has_extension(path, "snxpcb") || has_extension(path, "standard_pcb")
+    use crate::app::restore_job::RestoreKind;
+    use crate::app::state::document_kinds::claimed_reader;
+    claimed_reader(path).is_some_and(|reader| reader.reads() == RestoreKind::Pcb)
 }
 
 /// The project preview a save rebuilds (mockup row 1).

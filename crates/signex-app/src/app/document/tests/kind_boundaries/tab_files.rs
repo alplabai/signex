@@ -1,6 +1,6 @@
-//! What a Reload, the folder probe and a History restore make of each kind of
-//! tab. A page shares the path of the document it belongs to, and still
-//! answers for itself.
+//! What a Reload, the folder probe, the History panel and a History restore
+//! make of each kind of tab. A page shares the path of the document it
+//! belongs to, and still answers for itself.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -19,12 +19,24 @@ struct Rule {
     probes: bool,
     /// What a History restore reads the file back as.
     restored_as: Option<RestoreKind>,
+    /// The file whose commits the History panel lists.
+    history: HistoryOf,
+}
+
+/// Which path the History panel follows for a tab.
+enum HistoryOf {
+    Nothing,
+    /// The path of the tab.
+    Tab,
+    /// The path its kind carries, whatever the tab's own is.
+    Held,
 }
 
 const NOTHING: Rule = Rule {
     reloads: false,
     probes: false,
     restored_as: None,
+    history: HistoryOf::Nothing,
 };
 
 const fn document(kind: RestoreKind) -> Rule {
@@ -32,6 +44,7 @@ const fn document(kind: RestoreKind) -> Rule {
         reloads: true,
         probes: true,
         restored_as: Some(kind),
+        history: HistoryOf::Tab,
     }
 }
 
@@ -60,9 +73,17 @@ tab_rules! {
     TabKind::FootprintEditor(_) => TabKind::FootprintEditor(file("f.snxfpt")),
         document(RestoreKind::Footprint);
     TabKind::BlockDiagram(_) => TabKind::BlockDiagram(file("d.snxblk")),
-        Rule { probes: false, ..document(RestoreKind::BlockDiagram) };
+        Rule {
+            probes: false,
+            history: HistoryOf::Held,
+            ..document(RestoreKind::BlockDiagram)
+        };
     TabKind::LibraryBrowser(_) => TabKind::LibraryBrowser(file("l.snxlib")),
-        Rule { restored_as: Some(RestoreKind::Library), ..NOTHING };
+        Rule {
+            restored_as: Some(RestoreKind::Library),
+            history: HistoryOf::Held,
+            ..NOTHING
+        };
     TabKind::ComponentEditor(_) => TabKind::ComponentEditor(row()),
         Rule { restored_as: Some(RestoreKind::Library), ..NOTHING };
     TabKind::GerberViewer => TabKind::GerberViewer, NOTHING;
@@ -146,6 +167,27 @@ fn a_restore_reads_each_tab_as_what_it_shows() {
     }
 }
 
+/// The path a tab's kind carries.
+fn held_path(tab: &TabKind) -> Option<PathBuf> {
+    match tab {
+        TabKind::BlockDiagram(path) | TabKind::LibraryBrowser(path) => Some(path.clone()),
+        _ => None,
+    }
+}
+
+#[test]
+fn history_lists_the_file_of_a_document_a_restore_brings_back_and_of_no_page() {
+    on_each_tab(|app, tab, path| {
+        app.document_state.active_tab = 0;
+        let want = match rule_of(tab).history {
+            HistoryOf::Nothing => None,
+            HistoryOf::Tab => Some(path.to_path_buf()),
+            HistoryOf::Held => Some(held_path(tab).expect("the kind carries a path")),
+        };
+        assert_eq!(app.history_target_path(), want, "{tab:?}");
+    });
+}
+
 /// A library has no reader here: its tab reloads it from its adapter.
 #[test]
 fn every_tab_restored_as_a_file_has_the_one_reader_of_it() {
@@ -166,10 +208,11 @@ fn every_tab_restored_as_a_file_has_the_one_reader_of_it() {
 /// ADR-0006: "a test permutes the order of the kinds".
 #[test]
 fn every_tab_answers_the_same_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 3] = [
+    let checks: [fn(); 4] = [
         a_reload_lands_in_a_document_with_a_reader_and_in_no_page,
         the_folder_of_a_sheet_a_board_and_a_library_draft_is_probed,
         a_restore_reads_each_tab_as_what_it_shows,
+        history_lists_the_file_of_a_document_a_restore_brings_back_and_of_no_page,
     ];
     for check in checks {
         in_reverse_order(check);

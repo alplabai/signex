@@ -11,7 +11,7 @@ use signex_types::schematic::{Point, SchematicSheet, Wire};
 use signex_types::theme::Color;
 use uuid::Uuid;
 
-use super::operand_handlers::{OperandHandler, built_in_commands, handled_ids, operand_route};
+use super::operand_handlers::{AppRoute, built_in_commands, handled_ids, operand_route};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::handlers::editing_commands::net_color_driver as colours;
@@ -438,24 +438,21 @@ fn run_operands_refuses_the_shells_commands_that_take_no_operands() {
 
 /// `run_operands` and the agent edits take a handler through `operand_route`:
 /// it gives each catalog id the one it is registered with. A query command
-/// has no handler, only the query of the core once it moved.
+/// has no handler: `run_query` asks it.
 #[test]
 fn every_command_runs_its_operands_as_it_is_registered() {
     let commands = built_in_commands().expect("no built-in id is registered twice");
-    let runs = |route: CommandRoute<OperandHandler>| match route {
+    let runs = |route: AppRoute| match route {
         CommandRoute::Handler(handler) => Some(("old table", handler as usize)),
         CommandRoute::Shell(Some(handler)) => Some(("shell", handler as usize)),
         CommandRoute::Core(handler) => Some(("core", handler as usize)),
-        CommandRoute::Query(query) => Some(("query", query.answer as usize)),
-        CommandRoute::GuiOnly | CommandRoute::Shell(None) => None,
+        CommandRoute::Report(report) => Some(("report", report.answer as usize)),
+        CommandRoute::GuiOnly | CommandRoute::Shell(None) | CommandRoute::Query(_) => None,
     };
     for name in all_command_ids() {
-        if super::queries::is_query(&id(name)) {
+        if commands.is_query(name) {
             let route = commands.route(name);
-            assert!(
-                matches!(route, None | Some(CommandRoute::Query(_))),
-                "{name}"
-            );
+            assert!(matches!(route, Some(CommandRoute::Query(_))), "{name}");
             assert!(
                 operand_route(&commands, &id(name)).is_none(),
                 "{name} is a query"
@@ -478,7 +475,7 @@ fn every_operand_command_has_a_handler_or_is_refused() {
     for name in all_command_ids() {
         let declares = !metadata_for_str(name).expect("row").operands.is_empty();
         let command = id(name);
-        if super::queries::query_command_ids().any(|query| query == name) {
+        if commands.is_query(name) {
             assert!(
                 operand_route(&commands, &command).is_none(),
                 "{name} is a query"

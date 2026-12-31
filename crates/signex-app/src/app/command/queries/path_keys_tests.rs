@@ -16,6 +16,7 @@ use super::query_command_ids;
 use super::render_view_tests;
 use super::tests::{WIRE_A, answer, path, uid};
 use crate::app::Signex;
+use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::agent::tests::app_at_work;
 use crate::app::command::project_name_tests::project_app;
 use crate::app::command::{CommandArgs, CommandOutcome};
@@ -74,6 +75,25 @@ fn a_provenance_answer_declares_the_document_it_names() {
     );
 }
 
+/// `list_diff_pairs` reads the closed sheet `child`, so it needs its project
+/// folder on disk and bound, which [`app_asked`] has not.
+#[test]
+fn a_pair_listing_of_a_closed_sheet_declares_the_documents_it_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    let (project, _) = bound_project(&mut app, dir.path());
+    let operand = format!("document={}", project.display());
+    let outcome = run_headless_with(&mut app, "list_diff_pairs", vec![operand]);
+    let CommandOutcome::Answered(listed) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert_eq!(listed["incomplete"], false, "{listed}");
+    assert_eq!(
+        undeclared_document_keys("list_diff_pairs", &listed),
+        Vec::<String>::new()
+    );
+}
+
 /// The check itself: an object under an undeclared key is reported, a string
 /// is not (a file name is the answer's own data).
 #[test]
@@ -106,6 +126,8 @@ const NOT_RUN: &[(&str, &str)] = &[
     ("query_power_tree", "reads the project's sheets on disk"),
     ("query_rail_budget", "reads the project's sheets on disk"),
     ("query_bom", "reads the project's sheets on disk"),
+    // Checked by `a_pair_listing_of_a_closed_sheet_declares_the_documents_it_names`.
+    ("list_diff_pairs", "reads the project's sheets on disk"),
     ("list_annotations", "reads the project's notebook files"),
     ("list_snippets", "reads the snippet folders"),
     ("list_templates", "reads the template folders"),

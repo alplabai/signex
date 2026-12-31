@@ -93,6 +93,11 @@ fn edit(
             }
             (CommandOutcome::Answered(answer), Task::none())
         }
+        // Said as the other edits of a held project say it.
+        Err(BomAlternateProblem::Held(held)) => {
+            let reason = crate::app::state::untranslated(held);
+            (CommandOutcome::Disabled { reason }, Task::none())
+        }
         Err(problem) => refused(problem.to_string()),
     }
 }
@@ -129,15 +134,17 @@ impl Signex {
 
     /// Apply one alternates edit to project `id` as one step of its General
     /// history and mark the `.snxprj` dirty. `Ok(false)` when nothing
-    /// changed or the project is no longer loaded.
+    /// changed or the project is no longer loaded; `Held` with the reason,
+    /// which Messages already shows, when the project file may not change
+    /// now.
     pub(crate) fn apply_bom_alternate(
         &mut self,
         project_id: ProjectId,
         command: &ProjectBomCommand,
     ) -> Result<bool, BomAlternateProblem> {
         let edit = crate::extension::EditKind::Edit;
-        if self.refuse_if_project_leased(project_id, edit).is_some() {
-            return Ok(false);
+        if let Some(held) = self.refuse_if_project_leased(project_id, edit) {
+            return Err(BomAlternateProblem::Held(held));
         }
         let document = &mut self.document_state;
         document.note_project_clean_state(project_id);
