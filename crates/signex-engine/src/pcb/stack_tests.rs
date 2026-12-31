@@ -524,6 +524,7 @@ fn a_stack_edit_keeps_the_via_types_on_the_copper_they_name() {
         diameter_mm: 0.3,
         drill_mm: 0.15,
         protection: Default::default(),
+        read: Default::default(),
     };
     let mut b = board(4, "TopCopper");
     BoardCommand::SetViaTypes {

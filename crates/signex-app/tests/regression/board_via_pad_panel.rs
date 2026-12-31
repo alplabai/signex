@@ -31,9 +31,14 @@ const FP: Uuid = Uuid::from_u128(0x301);
 const TH: Uuid = Uuid::from_u128(0x302);
 const SMD: Uuid = Uuid::from_u128(0x303);
 
+/// A via open on both sides: one with no mask settings is covered (#4469),
+/// and these fixtures tent a side by hand.
 fn via(uuid: Uuid, x: f64, kind: ViaType, layers: [&str; 2], size: (f64, f64)) -> Via {
+    let mut attributes = signex_types::pcb::ViaAttributes::default();
+    attributes.top.tented = false;
+    attributes.bottom.tented = false;
     Via {
-        attributes: Default::default(),
+        attributes,
         uuid,
         position: Point::new(x, 10.0),
         diameter: size.0,

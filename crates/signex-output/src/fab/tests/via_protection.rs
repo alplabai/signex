@@ -106,6 +106,7 @@ fn board_with_tented_vias() -> PcbBoard {
     top_only.uuid = uuid::Uuid::from_u128(42);
     top_only.position = p(17.0, 5.0);
     top_only.attributes.top.tented = true;
+    top_only.attributes.bottom.tented = false;
     board.vias[0].attributes.top.tented = true;
     board.vias[0].attributes.bottom.tented = true;
     board.vias.push(top_only);
