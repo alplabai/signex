@@ -236,10 +236,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// tree opens fewer names than Open takes. At most one kind opens a row.
     fn opens_tree_row(&self, name: &str) -> Option<OpenFile>;
 
-    /// An open behind the tab in front: show the document parked at `path`
-    /// with unsaved edits in a tab named `title`, reading nothing. `false`
-    /// when this kind parks none there.
-    fn show_parked_behind(&self, app: &mut Signex, path: &Path, title: &str) -> bool;
+    /// An open that meets the document parked at `path` with unsaved edits:
+    /// show it in a tab named `title`, brought to the `front` or added behind
+    /// the tab there, reading nothing. `false` when this kind parks none.
+    fn show_parked(&self, app: &mut Signex, path: &Path, title: &str, front: bool) -> bool;
 
     /// The undo and redo of a group on this kind's members; `None` for a
     /// kind whose steps carry none.
@@ -443,6 +443,17 @@ pub(crate) fn document_kind_at(app: &Signex, path: &Path) -> Option<&'static dyn
     document_kinds()
         .into_iter()
         .find(|kind| kind.holds(app, path))
+}
+
+/// [`OpenDocumentKind::show_parked`] of the kind that parks a document at
+/// `path`; `false` when none does.
+pub(crate) fn show_parked_document(
+    app: &mut Signex,
+    path: &Path,
+    title: &str,
+    front: bool,
+) -> bool {
+    (document_kinds().into_iter()).any(|kind| kind.show_parked(app, path, title, front))
 }
 
 /// The kind a tab of `tab`'s kind shows; `None` for a Library Browser and a

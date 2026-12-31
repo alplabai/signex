@@ -236,13 +236,18 @@ impl OpenDocumentKind for SheetKind {
     }
 
     /// Only with unsaved edits: a clean one is read from its file.
-    fn show_parked_behind(&self, app: &mut Signex, path: &Path, title: &str) -> bool {
+    fn show_parked(&self, app: &mut Signex, path: &Path, title: &str, front: bool) -> bool {
         let docs = &app.document_state;
-        let is_parked = docs.engines.contains_key(path) && docs.is_document_dirty(path);
-        if is_parked {
-            app.attach_parked_schematic_tab_behind(path.to_path_buf(), title.to_string());
+        if !(docs.engines.contains_key(path) && docs.is_document_dirty(path)) {
+            return false;
         }
-        is_parked
+        let (path, title) = (path.to_path_buf(), title.to_string());
+        if front {
+            app.attach_parked_schematic_tab(path, title);
+        } else {
+            app.attach_parked_schematic_tab_behind(path, title);
+        }
+        true
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {

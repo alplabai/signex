@@ -215,8 +215,13 @@ impl OpenDocumentKind for BoardKind {
             .then_some(open_board_row as OpenFile)
     }
 
-    fn show_parked_behind(&self, app: &mut Signex, path: &Path, title: &str) -> bool {
-        app.attach_parked_pcb_tab_behind(path.to_path_buf(), title.to_string())
+    fn show_parked(&self, app: &mut Signex, path: &Path, title: &str, front: bool) -> bool {
+        let (path, title) = (path.to_path_buf(), title.to_string());
+        if front {
+            app.attach_parked_pcb_tab(path, title)
+        } else {
+            app.attach_parked_pcb_tab_behind(path, title)
+        }
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {

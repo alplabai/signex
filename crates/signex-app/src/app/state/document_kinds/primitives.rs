@@ -214,7 +214,7 @@ impl OpenDocumentKind for SymbolKind {
             .then_some(open_primitive_row as OpenFile)
     }
 
-    fn show_parked_behind(&self, _app: &mut Signex, _path: &Path, _title: &str) -> bool {
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
         false
     }
 
@@ -618,7 +618,7 @@ impl OpenDocumentKind for FootprintKind {
             .then_some(open_primitive_row as OpenFile)
     }
 
-    fn show_parked_behind(&self, _app: &mut Signex, _path: &Path, _title: &str) -> bool {
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
         false
     }
 

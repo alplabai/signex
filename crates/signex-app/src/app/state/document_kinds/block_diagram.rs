@@ -210,7 +210,7 @@ impl OpenDocumentKind for BlockDiagramKind {
         is_block_diagram_path(Path::new(name)).then_some(open_diagram as OpenFile)
     }
 
-    fn show_parked_behind(&self, _app: &mut Signex, _path: &Path, _title: &str) -> bool {
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
         false
     }
 

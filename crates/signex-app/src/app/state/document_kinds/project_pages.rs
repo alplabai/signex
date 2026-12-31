@@ -196,7 +196,7 @@ impl OpenDocumentKind for NotebookKind {
         None
     }
 
-    fn show_parked_behind(&self, _app: &mut Signex, _path: &Path, _title: &str) -> bool {
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
         false
     }
 
@@ -447,7 +447,7 @@ impl OpenDocumentKind for DesignReportKind {
         None
     }
 
-    fn show_parked_behind(&self, _app: &mut Signex, _path: &Path, _title: &str) -> bool {
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
         false
     }
 

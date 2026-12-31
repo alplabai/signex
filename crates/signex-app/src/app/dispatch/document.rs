@@ -1,6 +1,7 @@
 use iced::Task;
 
 use super::super::*;
+use crate::app::state::document_kinds::show_parked_document;
 
 impl Signex {
     /// Edit-command message handler (namespaced family, ADR-0001 D3).
@@ -339,7 +340,7 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
                 // without taking the front (#3044).
                 if result.is_ok() && behind {
                     if !app.has_tab_for(&path) {
-                        app.attach_parked_pcb_tab_behind(path.clone(), title);
+                        show_parked_document(app, &path, &title, false);
                     }
                 } else if result.is_ok() {
                     app.attach_parked_tab_for_superseded_open(&path, title);
