@@ -390,6 +390,9 @@ fn a_cut_that_keeps_a_blanket_pour_says_why() {
 #[test]
 fn a_paste_onto_a_board_without_the_copys_layer_says_so() {
     use signex_engine::pcb::{BoardClipboard, BoardItemId};
+    // #4135: counts only this thread's lines; a sibling paste test logs the
+    // same words at the same time.
+    let scope = crate::test_scope::TestScope::begin();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());
     let mut four_layers = board();
@@ -406,15 +409,14 @@ fn a_paste_onto_a_board_without_the_copys_layer_says_so() {
         .expect("the string is copied");
     app.interaction_state.pcb_clipboard = Some(copy);
     let needle = "which this board does not have";
-    let before = crate::diagnostics::logged_count(needle);
+    let before = scope.count(needle);
     let unchanged = live(&app, &path);
     run(&mut app, "paste");
     point_at(&mut app, 30.0, 60.0);
     click(&mut app, 30.0, 60.0);
     assert_eq!(live(&app, &path), unchanged, "nothing was pasted");
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
-    let said = crate::diagnostics::recent_entries()
-        .into_iter()
+    assert_eq!(scope.count(needle), before + 1);
+    let said = (scope.lines().into_iter())
         .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
         .any(|line| {
             line.contains("Paste: nothing was pasted. The copy holds an item on Inner1Copper")

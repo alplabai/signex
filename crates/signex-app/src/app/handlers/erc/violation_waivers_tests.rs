@@ -115,8 +115,10 @@ fn a_waived_finding_is_hidden_from_results_but_listed_as_waived() {
 /// reason typed and the lease line, and Messages says nothing was waived.
 #[test]
 fn confirm_on_a_held_project_file_keeps_the_form_and_its_reason() {
-    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
-    let _ = crate::diagnostics::init_logging();
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host, release};
+    // #4135: only this thread's lines, so another waiver test's line is not
+    // read as this one's.
+    let scope = crate::test_scope::TestScope::begin();
     let (app, dir, _) = app_with_two_failing_nets();
     let (host, book) = holder_host();
     let mut app = app.with_extensions(host);
@@ -135,10 +137,16 @@ fn confirm_on_a_held_project_file_keeps_the_form_and_its_reason() {
     assert!(error.contains(HELD_REASON), "{error}");
     assert_eq!(draft.reason.text().trim(), "pulled up off-board");
     assert_eq!(flagged(&app), ["NET_C", "NET_T"]);
-    let waived = crate::diagnostics::recent_entries()
-        .iter()
-        .any(|e| Some(e.id) > since && e.message.starts_with("ERC: waived"));
-    assert!(!waived, "no line says it was waived");
+    let waived = |scope: &crate::test_scope::TestScope| {
+        (scope.lines_since(since).iter()).any(|e| e.message.starts_with("ERC: waived"))
+    };
+    assert!(!waived(&scope), "no line says it was waived");
+
+    // The scope sees the line once the file is free and Confirm lands.
+    release(&book);
+    send(&mut app, ErcWaiverMsg::Confirmed);
+    app.run_erc_blocking();
+    assert!(waived(&scope), "the waiver line is seen");
     std::fs::remove_dir_all(&dir).ok();
 }
 

@@ -278,6 +278,8 @@ fn the_undocked_window(app: &mut Signex) -> Option<iced::window::Id> {
 
 #[test]
 fn every_live_row_does_something() {
+    // #4135: each fixture boots with no other test's prefs or config files.
+    let _scope = crate::test_scope::TestScope::begin();
     let mut inert = Vec::new();
     for (state, build) in FIXTURES {
         inert.extend(inert_rows(state, *build, |_| None));
