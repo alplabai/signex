@@ -18,6 +18,7 @@ use crate::drawn_copper::pen_strokes;
 use crate::graphic::board_text_placement;
 use crate::rect::RectNm;
 use crate::region::{Polygon, difference, union};
+use crate::shape::Shape;
 use crate::stroke_font::{stroke_text_width_mm, text_stroke_width_mm, text_strokes};
 use crate::text::TextPlacement;
 use crate::units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
@@ -51,9 +52,7 @@ impl BoardTextInk {
                 let pen = mm_to_nm(pen_mm / 2.0, "text.pen").unwrap_or(0).abs();
                 RectNm::bounding(strokes.iter().flatten().copied()).map(|b| b.inflate(pen))
             }
-            BoardTextInk::Filled(areas) => {
-                RectNm::bounding(areas.iter().flat_map(|area| area.outer.iter().copied()))
-            }
+            BoardTextInk::Filled(areas) => ink_bounds(areas),
         }
     }
 }
@@ -80,20 +79,63 @@ pub fn board_text_ink(text: &BoardText) -> Result<BoardTextInk, GeomError> {
             }),
         };
     }
-    let (ink, width_mm) = match text.glyphs() {
-        Some(glyphs) => (glyph_areas(glyphs)?, glyphs.width_mm),
-        None => (
-            stroke_areas(&text.text, size)?,
-            stroke_text_width_mm(&text.text, size) + text_stroke_width_mm(size),
-        ),
+    let (ink, boxed) = match text.glyphs() {
+        Some(glyphs) => glyph_knockout(text, glyphs)?,
+        None => {
+            let ink = stroke_areas(&text.text, size)?;
+            let width_mm = stroke_text_width_mm(&text.text, size) + text_stroke_width_mm(size);
+            let line = line_box(width_mm, size)?;
+            let reach = ink_bounds(&ink).map_or(line, |inked| line.union(&inked));
+            let margin = text.face.inverted_margin_mm(size);
+            (
+                ink,
+                reach.inflate(mm_to_nm(margin, "text.inverted_margin")?),
+            )
+        }
     };
-    let margin = text.face.inverted_margin_mm(size);
-    let line = line_box(width_mm, size)?;
-    let reach = RectNm::bounding(ink.iter().flat_map(|area| area.outer.iter().copied()))
-        .map_or(line, |inked| line.union(&inked));
-    let boxed = reach.inflate(mm_to_nm(margin, "text.inverted_margin")?);
+    // With margin 0 a solid glyph fills its box, and the cut is empty: the
+    // string then draws nothing, as the source's knockout does.
     let cut = difference(&[Polygon::new(boxed.corners().to_vec(), Vec::new())], &ink);
     Ok(BoardTextInk::Filled(placed(&cut, &at)?))
+}
+
+/// An inverted TrueType string's glyph areas and its knockout's box in the
+/// text's frame (#4541): [`glyph_reach`] grown by the margin.
+fn glyph_knockout(
+    text: &BoardText,
+    glyphs: &DrawnGlyphs,
+) -> Result<(Vec<Polygon>, RectNm), GeomError> {
+    let size = board_text_size_mm(text.font_size);
+    let ink = glyph_areas(glyphs)?;
+    let reach = glyph_reach(&text.text, &ink, glyphs.width_mm, size)?;
+    let margin = text.face.inverted_margin_mm(size);
+    Ok((
+        ink,
+        reach.inflate(mm_to_nm(margin, "text.inverted_margin")?),
+    ))
+}
+
+/// The box an inverted TrueType string's knockout fills, as a turned
+/// rectangle on the board: what the index keeps for it, so a pick lands
+/// where the knockout is drawn (#4541). None for a blank string, one that
+/// is not inverted, and one with no glyphs drawn.
+pub(crate) fn inverted_glyph_rect(text: &BoardText) -> Result<Option<Shape>, GeomError> {
+    let glyphs = match text.glyphs() {
+        Some(glyphs) if text.face.inverted && !text.text.trim().is_empty() => glyphs,
+        _ => return Ok(None),
+    };
+    let (_, boxed) = glyph_knockout(text, glyphs)?;
+    let at = board_text_placement(text)?;
+    let centre = at.offset_mm(
+        nm_to_mm(boxed.min.x) / 2.0 + nm_to_mm(boxed.max.x) / 2.0,
+        nm_to_mm(boxed.min.y) / 2.0 + nm_to_mm(boxed.max.y) / 2.0,
+    )?;
+    Ok(Some(Shape::Rect {
+        center: centre,
+        half_w: boxed.width() / 2,
+        half_h: boxed.height() / 2,
+        rotation_deg: text.rotation,
+    }))
 }
 
 /// Why [`board_text_ink`] refuses `text` before any geometry is built: an
@@ -173,6 +215,35 @@ const OWN_FRAME: TextPlacement = TextPlacement {
     rotation_deg: 0.0,
     mirrored: false,
 };
+
+/// The bounds of `areas`' outer rings; None for no areas.
+fn ink_bounds(areas: &[Polygon]) -> Option<RectNm> {
+    RectNm::bounding(areas.iter().flat_map(|area| area.outer.iter().copied()))
+}
+
+/// The box an inverted TrueType string's knockout grows from (#4541): the
+/// bounds of its ink, widened along the line over leading spaces to the
+/// pen's start and over trailing spaces to its end (the line runs from
+/// `-width_mm / 2` to `width_mm / 2`). Its height is the ink's alone. With
+/// no ink, the line's box.
+fn glyph_reach(
+    content: &str,
+    ink: &[Polygon],
+    width_mm: f64,
+    size_mm: f64,
+) -> Result<RectNm, GeomError> {
+    let line = line_box(width_mm, size_mm)?;
+    let Some(mut reach) = ink_bounds(ink) else {
+        return Ok(line);
+    };
+    if content.starts_with(char::is_whitespace) {
+        reach.min.x = reach.min.x.min(line.min.x);
+    }
+    if content.ends_with(char::is_whitespace) {
+        reach.max.x = reach.max.x.max(line.max.x);
+    }
+    Ok(reach)
+}
 
 /// The line's box in the text's frame: its width centred on the anchor,
 /// the cap height centred on it too.
