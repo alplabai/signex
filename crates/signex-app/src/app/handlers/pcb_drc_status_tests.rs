@@ -132,6 +132,39 @@ fn a_project_rules_edit_after_the_check_states_not_checked() {
     assert_eq!(last_drc_status(&app, &path), DrcStatus::NotChecked);
 }
 
+/// #4536 review point 2: a project whose stored rules this build cannot
+/// read is checked with this machine's profile; the check says so and
+/// counts it as an item not checked, as `signex-batch` counts it, so the
+/// files never state `Clean` with nothing not checked. The same project
+/// with no rules section at all is clean (the control).
+#[test]
+fn unreadable_project_rules_state_an_item_not_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path(), "board.snxpcb", true);
+    checked(&mut app, &path, Vec::new());
+    assert_eq!(last_drc_status(&app, &path).word(), "Clean", "control");
+
+    let project = &mut app.document_state.projects[0].data;
+    project.rules = None;
+    project.unknown = serde_json::from_value(serde_json::json!({
+        "rules": {"schema": 99, "drc": {}}
+    }))
+    .expect("unknown keys");
+    assert!(project.has_unreadable_rules(), "fixture");
+
+    let DrcStatus::Checked(status) = last_drc_status(&app, &path) else {
+        panic!("the machine's rules did not change: the check still holds")
+    };
+    assert_eq!(status.rules.source, RulesSource::MachineProfile);
+    assert_eq!(status.counts.errors, 0, "{status:?}");
+    assert_eq!(status.counts.not_checked, 1, "{status:?}");
+    assert!(!status.counts.is_clean());
+    let project = app.document_state.board_project(&path, None);
+    let mut rule_set = serde_json::Map::new();
+    let warnings = super::pcb_drc_check::drc_leading_warnings(&app, project, &mut rule_set);
+    assert_eq!(warnings, [app.unreadable_rules_note()]);
+}
+
 /// (a): a board no project names is checked under this machine's rule
 /// profile; an edit of that profile after the check states not checked.
 /// Its check ran without net classes, which Validate counts as an item not

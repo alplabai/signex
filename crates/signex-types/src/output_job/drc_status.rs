@@ -19,15 +19,24 @@ pub struct DrcCounts {
     /// The report's warnings that say the run skipped a part: the items it
     /// did not check.
     pub not_checked: usize,
+    /// Findings of error or warning severity a waiver of the board hides.
+    /// They count in neither `errors` nor `warnings`, so a board whose only
+    /// errors are waived is clean, and this count tells it apart from a
+    /// board with no finding (`docs/DECISIONS.md`, 2027-01-01).
+    pub waived: usize,
 }
 
 impl DrcCounts {
-    /// The counts of `report`. Info findings are left out.
+    /// The counts of `report`. Info findings are left out, waived ones too.
     pub fn of(report: &CheckReport) -> Self {
         let not_checked = report.skipped_part_count();
+        let waived = (report.waived.iter())
+            .filter(|waived| waived.finding.severity != Severity::Info)
+            .count();
         let mut counts = DrcCounts {
             warnings: report.warnings.len() - not_checked,
             not_checked,
+            waived,
             ..DrcCounts::default()
         };
         for finding in &report.findings {
@@ -40,8 +49,10 @@ impl DrcCounts {
         counts
     }
 
-    /// Whether the check passed: no error, and every item checked. A check
-    /// that did not cover the whole board does not pass, as in Validate.
+    /// Whether the check passed: no error in the rules this version
+    /// evaluated, and every item checked. A check that did not cover the
+    /// whole board does not pass, as in Validate. Waived findings do not
+    /// count; [`Self::waived`] says how many there are.
     pub fn is_clean(&self) -> bool {
         self.errors == 0 && self.not_checked == 0
     }
@@ -128,7 +139,8 @@ impl DrcStatus {
     }
 
     /// The `DesignRuleCheck` object of the job file: the status, and for a
-    /// check that ran its counts, its rules' source and their digest.
+    /// check that ran its counts (the waived findings always among them),
+    /// its rules' source and their digest.
     pub fn job_json(&self) -> Value {
         match self {
             DrcStatus::NotChecked => json!({ "Status": self.word() }),
@@ -137,6 +149,7 @@ impl DrcStatus {
                 "Errors": counts.errors,
                 "Warnings": counts.warnings,
                 "NotChecked": counts.not_checked,
+                "Waived": counts.waived,
                 "Rules": rules.source.as_str(),
                 "RulesDigest": rules.digest,
             }),

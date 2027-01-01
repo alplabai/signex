@@ -327,6 +327,7 @@ fn the_drc_counts_are_kept_apart_from_the_totals() {
         errors: 0,
         warnings: 1,
         not_checked: 1,
+        waived: 0,
     };
     assert_eq!(
         outcome.drc_status(),

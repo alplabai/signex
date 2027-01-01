@@ -28,6 +28,7 @@ fn failing() -> DrcStatus {
             errors: 2,
             warnings: 1,
             not_checked: 0,
+            waived: 1,
         },
         rules: CheckedRules {
             source: RulesSource::Project,
@@ -57,6 +58,7 @@ fn a_failing_check_is_stated_with_its_counts_and_rules() {
         "Errors": 2,
         "Warnings": 1,
         "NotChecked": 0,
+        "Waived": 1,
         "Rules": "Project",
         "RulesDigest": "0123456789ab",
     });
@@ -75,6 +77,27 @@ fn a_clean_check_is_stated_clean() {
     let check = job_check(&generated_with(clean));
     assert_eq!(check["Status"], "Clean");
     assert_eq!(check["Rules"], "MachineProfile");
+    assert_eq!(check["Waived"], 0, "the waived count is always written");
+}
+
+/// #4536 review point 1: a check whose only errors are waived is stated
+/// clean, with the waived count beside it.
+#[test]
+fn a_clean_check_with_waived_errors_states_the_waived_count() {
+    let waived = DrcStatus::Checked(CheckedDrc {
+        counts: DrcCounts {
+            waived: 2,
+            ..DrcCounts::default()
+        },
+        rules: CheckedRules {
+            source: RulesSource::Project,
+            digest: "0123456789ab".to_owned(),
+        },
+    });
+    let check = job_check(&generated_with(waived));
+    assert_eq!(check["Status"], "Clean");
+    assert_eq!(check["Errors"], 0);
+    assert_eq!(check["Waived"], 2);
 }
 
 /// The status is in the job file only: every other file is the same bytes.

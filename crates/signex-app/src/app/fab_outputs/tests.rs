@@ -269,20 +269,53 @@ fn the_design_rule_check_status_is_said_and_warns_unless_it_passed() {
         errors: 3,
         warnings: 1,
         not_checked: 2,
+        waived: 4,
     };
     let failing = super::FabWritten {
-        drc: DrcStatus::Checked(CheckedDrc { counts, rules }),
+        drc: DrcStatus::Checked(CheckedDrc {
+            counts,
+            rules: rules.clone(),
+        }),
         ..passed.clone()
     };
     let (line, is_warning) = super::written_message(&failing, &i18n);
     assert!(is_warning, "{line}");
     let line = plain(line);
-    for said in ["failed", "3 error", "1 warning", "2 item"] {
+    for said in ["failed", "3 error", "1 warning", "2 item", "4 finding(s) waived"] {
         assert!(line.contains(said), "{said}: {line}");
     }
     let notes = super::outcome_notes(&failing, &i18n);
     assert_eq!(notes.len(), 1);
     assert_eq!(notes[0].0, super::NoteSeverity::Warning);
+
+    // #4536 review points 1 and 3: every error waived still passes, and the
+    // dialog and Messages say the waived count and what passed means.
+    let waived = DrcCounts {
+        waived: 2,
+        ..DrcCounts::default()
+    };
+    let all_waived = super::FabWritten {
+        drc: DrcStatus::Checked(CheckedDrc {
+            counts: waived,
+            rules,
+        }),
+        ..passed.clone()
+    };
+    let (line, is_warning) = super::written_message(&all_waived, &i18n);
+    assert!(!is_warning, "{line}");
+    let line = plain(line);
+    for said in [
+        "design rule check passed",
+        "no errors in the rules this version evaluated",
+        "2 finding(s) waived",
+    ] {
+        assert!(line.contains(said), "{said}: {line}");
+    }
+    let banner = super::drc_text(&all_waived, &i18n).expect("a job file");
+    assert!(
+        plain(banner.into_string()).contains("2 finding(s) waived"),
+        "the dialog says it"
+    );
 
     let unchecked = super::FabWritten {
         drc: DrcStatus::NotChecked,

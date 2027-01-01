@@ -175,11 +175,13 @@ fn drc_check_run_job_with(
 }
 
 /// What a check of a board in `project` (`None`: a loose board) says
-/// before the run's notes: the board is in no open project, and the
+/// before the run's notes: the board is in no open project, the project
+/// stores rules this build cannot read, so this machine's rules ran
+/// instead (the note the ERC gives, as `signex-batch` warns), and the
 /// machine's rule profile could not be read when the project stores no
 /// rules (`insert_rule_source`, which names every rule source in
-/// `rule_set`). Each makes the check incomplete; `check_drc` and
-/// `fix_drc` both read this (#4313).
+/// `rule_set`). Each makes the check incomplete; `check_drc`, `fix_drc`
+/// and the fabrication files' status all read this (#4313, #4259).
 pub(super) fn drc_leading_warnings(
     app: &Signex,
     project: Option<&LoadedProject>,
@@ -191,6 +193,8 @@ pub(super) fn drc_leading_warnings(
         .then(|| LOOSE_BOARD_WARNING.to_string())
         .into_iter()
         .collect();
+    let unreadable = stored.is_none() && project.is_some_and(|p| p.data.has_unreadable_rules());
+    warnings.extend(unreadable.then(|| app.unreadable_rules_note()));
     warnings.extend(app.insert_rule_source(stored.is_some(), rule_set));
     warnings
 }

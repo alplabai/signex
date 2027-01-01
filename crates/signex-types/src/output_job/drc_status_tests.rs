@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::check::Finding;
+use crate::check::{Finding, WaivedFinding};
 
 fn finding(severity: Severity, key: &str) -> Finding {
     Finding {
@@ -45,9 +45,40 @@ fn the_counts_leave_info_out_and_count_skipped_items_apart_from_cautions() {
             errors: 1,
             warnings: 2,
             not_checked: 1,
+            waived: 0,
         }
     );
     assert!(!counts.is_clean());
+}
+
+fn waived(finding: Finding) -> WaivedFinding {
+    WaivedFinding {
+        finding,
+        waiver: json!({ "kind": "finding", "reason": "accepted" }),
+    }
+}
+
+/// #4536 review point 1: a board whose only error is waived is clean, and
+/// the job file says how many findings were waived, so it is told apart
+/// from a board with no finding. A waived info finding is not counted.
+#[test]
+fn waived_findings_are_counted_beside_a_clean_status() {
+    let hidden = vec![
+        waived(finding(Severity::Error, "short")),
+        waived(finding(Severity::Warning, "gap")),
+        waived(finding(Severity::Info, "note")),
+    ];
+    let all_waived = CheckReport::new("drc", Vec::new(), hidden, Vec::new(), Vec::new());
+    let counts = DrcCounts::of(&all_waived);
+    assert_eq!(counts.errors, 0, "{counts:?}");
+    assert_eq!(counts.waived, 2, "{counts:?}");
+    let status = checked(counts);
+    assert_eq!(status.word(), "Clean");
+    assert_eq!(status.job_json()["Waived"], 2);
+
+    let nothing = checked(DrcCounts::of(&report(Vec::new(), &[])));
+    assert_eq!(nothing.word(), "Clean");
+    assert_eq!(nothing.job_json()["Waived"], 0, "always written");
 }
 
 #[test]
@@ -103,6 +134,7 @@ fn the_job_object_holds_the_counts_and_rules_only_for_a_check_that_ran() {
         errors: 2,
         warnings: 1,
         not_checked: 0,
+        waived: 3,
     });
     let digest = rules_digest(&DrcRuleSet::default());
     assert_eq!(
@@ -112,6 +144,7 @@ fn the_job_object_holds_the_counts_and_rules_only_for_a_check_that_ran() {
             "Errors": 2,
             "Warnings": 1,
             "NotChecked": 0,
+            "Waived": 3,
             "Rules": "Project",
             "RulesDigest": digest,
         })

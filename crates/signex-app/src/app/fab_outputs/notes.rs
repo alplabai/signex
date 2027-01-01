@@ -130,7 +130,8 @@ pub(crate) fn drc_text(written: &FabWritten, i18n: &I18n) -> Option<Localized> {
             i18n,
             ids::FAB_OUTPUTS_DRC_CLEAN,
             "rules" => rules.source.as_str(),
-            "warnings" => counts.warnings
+            "warnings" => counts.warnings,
+            "waived" => counts.waived
         ),
         DrcStatus::Checked(CheckedDrc { counts, rules }) => t!(
             i18n,
@@ -138,7 +139,8 @@ pub(crate) fn drc_text(written: &FabWritten, i18n: &I18n) -> Option<Localized> {
             "rules" => rules.source.as_str(),
             "errors" => counts.errors,
             "warnings" => counts.warnings,
-            "unchecked" => counts.not_checked
+            "unchecked" => counts.not_checked,
+            "waived" => counts.waived
         ),
     })
 }
