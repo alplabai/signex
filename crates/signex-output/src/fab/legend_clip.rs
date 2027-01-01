@@ -4,7 +4,7 @@
 //! graphics (`gerber::write_image`), each grown by the clearance. See
 //! `docs/OUTPUT_JOBS.md`, "Gerber settings".
 
-use pcb_geom::{PointNm, Polygon, hole_free_pieces, offset};
+use pcb_geom::{PointNm, Polygon, drawn_or_normalised, hole_free_pieces, offset};
 
 use super::collect::Images;
 use super::layers::FabLayer;
@@ -133,7 +133,11 @@ fn grown_region(
     attributes: &Attributes,
 ) -> Vec<Mark> {
     let whole = Polygon::new(outline, holes);
-    let pieces = offset(std::slice::from_ref(&whole), by);
+    // Read as the Gerber writer and the design rule check read a drawn
+    // outline first: offset alone can lose a self-crossing outline's
+    // smaller lobe.
+    let areas = drawn_or_normalised(whole.clone());
+    let pieces = offset(&areas, by);
     let pieces = if pieces.is_empty() {
         vec![whole]
     } else {
@@ -369,6 +373,40 @@ mod tests {
         };
         assert_eq!(diameter(0), 1_000_000);
         assert_eq!(diameter(250_000), 1_500_000);
+    }
+
+    /// #4432 review: a mask region whose outline crosses itself is grown
+    /// from all it encloses, so the smaller lobe is cut too.
+    #[test]
+    fn a_self_crossing_opening_grows_both_its_lobes() {
+        const M: i64 = 1_000_000;
+        // Crossing at (2, 1.5) mm: a 2 mm2 lobe on the left, 18 mm2 on the
+        // right, wound the other way.
+        let bowtie = Mark::Region {
+            outline: vec![
+                PointNm::new(0, 0),
+                PointNm::new(8 * M, 6 * M),
+                PointNm::new(8 * M, 0),
+                PointNm::new(0, 2 * M),
+            ],
+            holes: Vec::new(),
+            attributes: Attributes::default(),
+        };
+        let area: i128 = (grown(&bowtie, 10_000).iter())
+            .map(|m| match m {
+                Mark::Region { outline, holes, .. } => {
+                    let holes: i128 = holes
+                        .iter()
+                        .map(|h| pcb_geom::twice_signed_area(h).abs())
+                        .sum();
+                    (pcb_geom::twice_signed_area(outline).abs() - holes) / 2
+                }
+                other => panic!("a region: {other:?}"),
+            })
+            .sum();
+        let (lobes, one) = (20 * i128::from(M).pow(2), 18 * i128::from(M).pow(2));
+        assert!(area > lobes, "both lobes and their growth: {area}");
+        assert!(area < lobes + one / 10, "{area}");
     }
 
     /// A split that gives no piece cuts the opening whole, and a degenerate

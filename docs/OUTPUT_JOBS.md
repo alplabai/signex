@@ -145,7 +145,9 @@ all. The legend's own marks are written as without the setting, and the
 other images are not changed. With a clearance, each cut is grown by it on
 every side: a round opening is cut that much wider in radius, a rectangle
 becomes a rectangle with corners rounded to the clearance, a region or a
-polygon pad's opening is offset outward. A region or polygon whose offset
+polygon pad's opening is offset outward from all it encloses, as the Gerber
+writer reads a drawn outline, so an outline that crosses itself keeps its
+smaller lobe. A region or polygon whose offset
 gives nothing (a degenerate outline) is cut at its own size, with no
 clearance, rather than not at all. The setting is the Gerber output's
 only: the ODB++, IPC-2581 and PDF outputs keep the whole legend.
