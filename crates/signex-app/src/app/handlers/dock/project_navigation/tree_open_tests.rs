@@ -143,6 +143,52 @@ fn a_listed_board_with_a_development_time_name_is_refused_from_its_row() {
     }
 }
 
+/// The project lists the file, so its row is selected and says why it does
+/// not open, whatever the extension is.
+#[test]
+fn a_listed_sheet_without_a_sheets_name_is_refused_from_its_row() {
+    for name in ["SheetRefused.standard_sch", "SheetRefused.txt"] {
+        for way in WAYS {
+            let tmp = tempfile::tempdir().expect("tempdir");
+            write_sheet(tmp.path(), name, &[]);
+            let mut app = project_app(tmp.path(), &[name], None, &[]);
+            let (key, _) = row(&app, name);
+            let reason = format!("unsupported project tree document: {name}");
+            let said = crate::diagnostics::logged_count(&reason);
+
+            open_row(&mut app, name, way);
+
+            let selected = app.document_view.panel_ctx.project_tree_selected.clone();
+            assert_eq!(selected, Some(key), "{name} {way:?}");
+            assert!(open_tabs(&app).is_empty(), "{name} {way:?}");
+            let now = crate::diagnostics::logged_count(&reason);
+            assert!(now > said, "{name} {way:?}");
+        }
+    }
+}
+
+/// A file the project does not list as a document does nothing.
+#[test]
+fn a_row_of_an_ordinary_file_is_neither_selected_nor_refused() {
+    for way in WAYS {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        write_sheet(tmp.path(), "top.snxsch", &[]);
+        write_board(&tmp.path().join("main.snxpcb"));
+        let mut app = project_app(tmp.path(), &["top.snxsch"], Some("main.snxpcb"), &[]);
+        let name = "ordinary-row.json";
+        let file = TreeNode::leaf(name, signex_widgets::tree_view::TreeIcon::File);
+        let documents = &mut app.document_view.panel_ctx.project_tree[0].children[0];
+        documents.children.push(file);
+
+        open_row(&mut app, name, way);
+
+        let panel = &app.document_view.panel_ctx;
+        assert_eq!(panel.project_tree_selected, None, "{way:?}");
+        assert!(open_tabs(&app).is_empty(), "{way:?}");
+        assert_eq!(crate::diagnostics::logged_count(name), 0, "{way:?}");
+    }
+}
+
 /// The row stays, opens nothing and gives the reason it always gave.
 #[test]
 fn a_missing_file_is_refused_with_the_same_reason_in_any_letter_case() {
