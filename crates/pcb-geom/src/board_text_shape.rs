@@ -80,17 +80,21 @@ pub fn board_text_ink(text: &BoardText) -> Result<BoardTextInk, GeomError> {
             }),
         };
     }
-    let (ink, width_mm) = match text.glyphs() {
-        Some(glyphs) => (glyph_areas(glyphs)?, glyphs.width_mm),
-        None => (
-            stroke_areas(&text.text, size)?,
-            stroke_text_width_mm(&text.text, size) + text_stroke_width_mm(size),
-        ),
+    let (ink, reach) = match text.glyphs() {
+        Some(glyphs) => {
+            let ink = glyph_areas(glyphs)?;
+            let reach = glyph_reach(&text.text, &ink, glyphs.width_mm, size)?;
+            (ink, reach)
+        }
+        None => {
+            let ink = stroke_areas(&text.text, size)?;
+            let width_mm = stroke_text_width_mm(&text.text, size) + text_stroke_width_mm(size);
+            let line = line_box(width_mm, size)?;
+            let reach = ink_bounds(&ink).map_or(line, |inked| line.union(&inked));
+            (ink, reach)
+        }
     };
     let margin = text.face.inverted_margin_mm(size);
-    let line = line_box(width_mm, size)?;
-    let reach = RectNm::bounding(ink.iter().flat_map(|area| area.outer.iter().copied()))
-        .map_or(line, |inked| line.union(&inked));
     let boxed = reach.inflate(mm_to_nm(margin, "text.inverted_margin")?);
     let cut = difference(&[Polygon::new(boxed.corners().to_vec(), Vec::new())], &ink);
     Ok(BoardTextInk::Filled(placed(&cut, &at)?))
@@ -173,6 +177,35 @@ const OWN_FRAME: TextPlacement = TextPlacement {
     rotation_deg: 0.0,
     mirrored: false,
 };
+
+/// The bounds of `areas`' outer rings; None for no areas.
+fn ink_bounds(areas: &[Polygon]) -> Option<RectNm> {
+    RectNm::bounding(areas.iter().flat_map(|area| area.outer.iter().copied()))
+}
+
+/// The box an inverted TrueType string's knockout grows from (#4541): the
+/// bounds of its ink, widened along the line over leading spaces to the
+/// pen's start and over trailing spaces to its end (the line runs from
+/// `-width_mm / 2` to `width_mm / 2`). Its height is the ink's alone. With
+/// no ink, the line's box.
+fn glyph_reach(
+    content: &str,
+    ink: &[Polygon],
+    width_mm: f64,
+    size_mm: f64,
+) -> Result<RectNm, GeomError> {
+    let line = line_box(width_mm, size_mm)?;
+    let Some(mut reach) = ink_bounds(ink) else {
+        return Ok(line);
+    };
+    if content.starts_with(char::is_whitespace) {
+        reach.min.x = reach.min.x.min(line.min.x);
+    }
+    if content.ends_with(char::is_whitespace) {
+        reach.max.x = reach.max.x.max(line.max.x);
+    }
+    Ok(reach)
+}
 
 /// The line's box in the text's frame: its width centred on the anchor,
 /// the cap height centred on it too.
