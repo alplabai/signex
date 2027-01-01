@@ -853,17 +853,21 @@ project-fonts-missing-notice = Font “{ $family }” is missing: it is not inst
 ## nearest bold, $weight (100 to 900), so it keeps its typeface (#4403).
 ## $italic is "yes" when the text is bold italic and the family lacks the bold
 ## italic face (its upright bold may be there), else "no". $project is "yes"
-## when the sheet is in a project, else "no". The face name is written out in
+## when the face can be added to the project's fonts, "bundled" for a family
+## built into Signex (a project font may not take its name, #4435), else "no"
+## (install it on the machine). The face name is written out in
 ## each $italic variant, not selected mid-sentence: a selected word would be
 ## wrapped in direction-isolation marks and split the phrase.
 project-fonts-no-bold-face =
     { $italic ->
         [yes] Font “{ $family }” has no bold italic face: its bold italic text is drawn in the family's weight { $weight }, so it looks lighter than bold. { $project ->
             [yes] Add that face of { $family } to the project's fonts to draw it bold.
+            [bundled] { $family } is built in without that face: pick a family that has one to draw it bold.
            *[no] Install that face of { $family } to draw it bold.
         }
        *[no] Font “{ $family }” has no bold face: its bold text is drawn in the family's weight { $weight }, so it looks lighter than bold. { $project ->
             [yes] Add that face of { $family } to the project's fonts to draw it bold.
+            [bundled] { $family } is built in without that face: pick a family that has one to draw it bold.
            *[no] Install that face of { $family } to draw it bold.
         }
     }

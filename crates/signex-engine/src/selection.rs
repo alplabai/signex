@@ -441,6 +441,10 @@ impl Engine {
                 info.push(("Sheet File".into(), sheet_file));
                 info.push(("Name".into(), sheet_pin.name.clone()));
                 info.push(("Direction".into(), sheet_pin.direction.clone()));
+                // A harness-typed entry draws its type, not its name (#4436).
+                if let Some(harness) = self.document.harness.entry_type(sheet_pin.uuid) {
+                    info.push(("Harness Type".into(), harness.to_string()));
+                }
                 info.push((
                     "Position".into(),
                     format!(
@@ -1090,16 +1094,28 @@ mod tests {
             }],
             ..Default::default()
         };
+        let mut typed = sheet.clone();
         let engine = Engine::new(sheet).expect("engine");
         let details = engine
             .describe_single_selection(&[SelectedItem::new(pin_uuid, SelectedKind::SheetPin)])
             .expect("details");
-        let direction = details
-            .info
-            .iter()
-            .find(|(k, _)| k == "Direction")
-            .map(|(_, v)| v.as_str());
-        assert_eq!(direction, Some("input"));
+        let row = |info: &[(String, String)], key: &str| {
+            (info.iter().find(|(k, _)| k == key)).map(|(_, v)| v.clone())
+        };
+        assert_eq!(row(&details.info, "Direction").as_deref(), Some("input"));
+        assert_eq!(row(&details.info, "Harness Type"), None);
+
+        // #4436: a harness-typed entry names its type, which Properties
+        // reads to say the entry's font is not drawn on the canvas.
+        typed.harness.entry_types.insert(pin_uuid, "SPI_BUS".into());
+        let engine = Engine::new(typed).expect("engine");
+        let details = engine
+            .describe_single_selection(&[SelectedItem::new(pin_uuid, SelectedKind::SheetPin)])
+            .expect("details");
+        assert_eq!(
+            row(&details.info, "Harness Type").as_deref(),
+            Some("SPI_BUS")
+        );
     }
 
     /// #3145: a part says whether it is a net tie; a power port never does.
