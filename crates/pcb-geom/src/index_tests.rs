@@ -46,6 +46,7 @@ fn footprint(uuid: Uuid, x: f64, y: f64, rotation: f64, layer: &str, pads: Vec<P
         graphics: Vec::new(),
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -398,6 +399,7 @@ fn area(uuid: Uuid, fill: &str, outline: &[(f64, f64)]) -> Zone {
         hatch_width: 0.0,
         hatch_gap: 0.0,
         blanket: None,
+        keepout_forbids: None,
         unknown: Default::default(),
         locked: false,
     }
@@ -762,4 +764,98 @@ fn a_part_inside_a_filled_rectangle_is_picked_before_it() {
     );
     assert_eq!(pick(at(5.0, 8.0)), Some(rect), "inside, nothing else there");
     assert_eq!(pick(at(0.0, 5.0)), Some(rect), "on its stroke");
+}
+
+/// A part at (10, 10) on `layer` with one 1 mm pad at its origin and, when
+/// `keepout`, a keepout of its own over its local (3, 0)..(6, 3).
+fn part_board(layer: &str, keepout: bool) -> PcbBoard {
+    use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+    let mut part = footprint(
+        id(0x50),
+        10.0,
+        10.0,
+        0.0,
+        layer,
+        vec![pad(id(0x51), 0.0, 0.0, 1.0, 1.0)],
+    );
+    if keepout {
+        part.keepouts = vec![signex_types::pcb_sketch::PcbKeepout {
+            uuid: id(0x52),
+            boundary: [(3.0, 0.0), (6.0, 0.0), (6.0, 3.0), (3.0, 3.0)]
+                .iter()
+                .map(|&(x, y)| Point::new(x, y))
+                .collect(),
+            layers: vec![PcbLayer::Copper(CopperLayer::Top)],
+            forbids: Default::default(),
+        }];
+    }
+    board(vec![part], vec![], vec![])
+}
+
+fn mm(x: f64, y: f64) -> PointNm {
+    PointNm::new((x * MM as f64) as i64, (y * MM as f64) as i64)
+}
+
+/// #4357: a click inside a part's own keepout, away from its body, picks
+/// the part; outside it, nothing. On the bottom the keepout is mirrored
+/// about the part's origin, and so is where a click picks it.
+#[test]
+fn a_click_inside_an_owned_keepout_picks_its_part() {
+    let part = ItemRef::Footprint(id(0x50));
+    let top = BoardIndex::build_selectable(&part_board("TopCopper", true));
+    assert_eq!(top.hit_point(mm(14.5, 11.5), 0), vec![part]);
+    assert!(top.hit_point(mm(20.0, 20.0), 0).is_empty());
+    assert!(top.hit_point(mm(5.5, 11.5), 0).is_empty(), "not mirrored");
+
+    let bottom = BoardIndex::build_selectable(&part_board("BottomCopper", true));
+    assert_eq!(bottom.hit_point(mm(5.5, 11.5), 0), vec![part]);
+    assert!(bottom.hit_point(mm(14.5, 11.5), 0).is_empty());
+}
+
+/// The part's own keepout is the last thing a click picks: a pour, or a
+/// keepout zone drawn on the board, under it is picked over the part.
+#[test]
+fn a_drawn_area_under_an_owned_keepout_is_picked_over_the_part() {
+    for (fill, kind) in [
+        ("pour", PickKind::Polygons),
+        ("keepout", PickKind::Keepouts),
+    ] {
+        let mut b = part_board("TopCopper", true);
+        b.zones.push(crate::tool_fixture::zone(
+            0x70,
+            0,
+            fill,
+            (12.0, 9.0, 17.0, 14.0),
+        ));
+        let index = BoardIndex::build_selectable(&b);
+        let zone = ItemRef::Zone {
+            zone: id(0x70),
+            kind,
+        };
+        let picked = crate::pick(&index, mm(14.5, 11.5), 0).map(|i| i.item);
+        assert_eq!(picked, Some(zone), "{fill}");
+        // Off the zone but inside the keepout there is nothing else: the part.
+        let mut lone = part_board("TopCopper", true);
+        lone.zones.clear();
+        let index = BoardIndex::build_selectable(&lone);
+        let picked = crate::pick(&index, mm(14.5, 11.5), 0).map(|i| i.item);
+        assert_eq!(picked, Some(ItemRef::Footprint(id(0x50))));
+    }
+}
+
+/// A box select still takes a part by its body only, and its box is the
+/// same with and without a keepout of its own.
+#[test]
+fn a_box_and_the_item_box_read_the_parts_body_only() {
+    let index = BoardIndex::build_selectable(&part_board("TopCopper", true));
+    let over_keepout = RectNm::new(mm(12.5, 9.5), mm(16.5, 13.5));
+    assert!(
+        index
+            .hit_rect(&over_keepout, RectSelect::Touching)
+            .is_empty()
+    );
+    assert_eq!(
+        crate::item_box(&part_board("TopCopper", true), id(0x50)),
+        crate::item_box(&part_board("TopCopper", false), id(0x50))
+    );
 }

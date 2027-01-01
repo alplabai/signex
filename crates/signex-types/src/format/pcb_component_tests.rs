@@ -22,6 +22,7 @@ fn footprint(n: u128, component: ComponentAttributes) -> Footprint {
         graphics: Vec::new(),
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Box::new(component),
