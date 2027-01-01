@@ -73,7 +73,7 @@ impl InstalledCommands {
 
     /// The commands of a binary that installs `extensions`, without booting
     /// its app: the registry that app would run by, and the extensions' own
-    /// en-US messages.
+    /// en-US messages. A rebranded app's product name is not in these texts.
     ///
     /// # Errors
     ///
