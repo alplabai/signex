@@ -22,7 +22,7 @@ use super::symbols::{
     push_symbol_body_fills, push_symbol_lib_graphics, push_symbol_pins, symbol_layer,
 };
 use super::text::face_em_pt;
-use super::text::{TextStyle, draw_text_outline};
+use super::text::{PagePoints, TextStyle, draw_text_outline};
 use super::*;
 use crate::SheetSnapshot;
 use crate::markup_escape::escape_markup;
@@ -693,6 +693,21 @@ impl SvgRenderContext {
         height: u32,
         colour_mode: ColourMode,
     ) -> Option<Vec<u8>> {
+        let (rgba, _) = self.rasterize_within(width, height, colour_mode, None)?;
+        Some(rgba)
+    }
+
+    /// [`Self::rasterize_rgba_with_colour_mode`], its texts in project faces
+    /// walking at most `points` outline points when given (#4480): the
+    /// pixels, and how many texts were drawn in the bundled default past them.
+    pub(crate) fn rasterize_within(
+        &self,
+        width: u32,
+        height: u32,
+        colour_mode: ColourMode,
+        points: Option<usize>,
+    ) -> Option<(Vec<u8>, usize)> {
+        let mut points = points.map_or_else(PagePoints::default, PagePoints::within);
         let mut pixmap = Pixmap::new(width, height)?;
         pixmap.fill(Color::WHITE);
 
@@ -748,7 +763,8 @@ impl SvgRenderContext {
                         fill_rgb: mapped_fill,
                         font_alias,
                     };
-                    draw_text_outline(&mut pixmap, &style, text, &self.project_faces);
+                    let faces = &self.project_faces;
+                    draw_text_outline(&mut pixmap, &style, text, faces, &mut points);
                 }
                 SvgElement::Image {
                     x,
@@ -768,7 +784,7 @@ impl SvgRenderContext {
             }
         }
 
-        Some(pixmap.data().to_vec())
+        Some((pixmap.data().to_vec(), points.fell_back))
     }
 }
 

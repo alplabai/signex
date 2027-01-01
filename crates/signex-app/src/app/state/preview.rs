@@ -137,6 +137,10 @@ pub struct PreviewState {
     /// that rich notes show as their source: once per layout, not per
     /// lazily drawn page (#3275).
     pub unfinished_notes_said: Option<u64>,
+    /// The layout generation whose drawn pages already said in Messages
+    /// that texts in project fonts past a page's outline points show in the
+    /// bundled default: once per layout (#4480).
+    pub fonts_past_budget_said: Option<u64>,
 }
 
 impl PreviewState {
