@@ -522,7 +522,9 @@ uses (#4410). An export prints such text
 in the bundled default, and says why in the export's warnings, for a file
 without TrueType outlines, one whose embedding bits forbid a subset of its
 outlines, a damaged one, past 16 faces or 64 MB of font data in one
-export, and when the project's font read has not landed yet. A file this
+export, and when the project's font read has not landed yet, or a read of
+its changed font list is still out (#4480; the export says the fonts were
+not read yet, as the board strings wait for the same read). A file this
 section refused is never drawn. An export draws a variable font at its
 default weight only, so text the canvas draws at another weight (bold, or
 plain text in a file whose default is thin) prints in the bundled cut of
@@ -532,8 +534,7 @@ sized by the face's cap height, else the top of its `H`, the rule the
 canvas sizes it by (`signex_types::font::cap_height_per_em`).
 
 Not built yet: installed fonts and the command line PDF in a schematic
-export, variable font instances other than the default in an export, an
-export started while the project's fonts are read again (#4480), SVG
+export, variable font instances other than the default in an export, SVG
 export in a project font (not checked here), silkscreen outlines, and
 board strings placed and drawn in the board text font.
 
