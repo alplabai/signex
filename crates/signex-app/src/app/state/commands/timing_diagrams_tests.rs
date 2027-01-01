@@ -20,6 +20,7 @@ fn a_new_diagram_takes_its_id_from_the_call() {
     add_sheet_with(&mut app, sheet, SchematicSheet::default());
     let call = CommandCall {
         target: Err("no document named".to_string()),
+        implied_sheet: Some(sheet.to_path_buf()),
         project_documents_only: false,
         in_own_window: Vec::new(),
         person_busy: None,

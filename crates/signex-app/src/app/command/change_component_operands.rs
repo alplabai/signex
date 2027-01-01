@@ -137,10 +137,7 @@ fn change_component_from_operands(
             resolved.internal_pn
         ));
     }
-    let engine = app
-        .document_state
-        .edit_engine()
-        .ok_or("no schematic is open")?;
+    let engine = (app.document_state.engines.get(&sheet)).ok_or("no schematic is open")?;
     let doc = engine.document();
     let symbol = doc
         .symbols

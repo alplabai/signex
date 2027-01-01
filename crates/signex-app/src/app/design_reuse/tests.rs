@@ -541,6 +541,89 @@ fn a_snippet_place_on_a_project_not_in_view_finds_the_file_in_any_extension_case
     assert_eq!(snippet_files(other.path()), ["ldo.SNXSCH"]);
 }
 
+/// `app_in` with a loose sheet open behind `main.snxsch`, which holds the
+/// same objects; the paths of `main` and of the loose sheet.
+fn app_with_a_loose_sheet_behind(dir: &Path) -> (Signex, PathBuf, PathBuf) {
+    let mut app = app_in(dir);
+    let main = dir.join("main.snxsch");
+    let loose = dir.join("elsewhere").join("loose.snxsch");
+    add_sheet_with(&mut app, &loose, sheet());
+    assert!(app.open_or_focus_sheet_path(main.clone()), "main in view");
+    (app, main, loose)
+}
+
+/// `command` asked for on the sheet in view without a `document`, and
+/// `meanwhile` done before the listing it waits for lands.
+fn run_with(
+    app: &mut Signex,
+    command: &str,
+    operands: &[&str],
+    meanwhile: impl FnOnce(&mut Signex),
+) -> CommandOutcome {
+    let id = AppCommandId::new(command).expect("a catalog id");
+    let args = CommandArgs::parse_operands(&id, operands).expect("operands");
+    let (CommandOutcome::Deferred { ticket }, task) = app.run_operands(&id, &args) else {
+        panic!("{command} waits for the listing");
+    };
+    meanwhile(app);
+    app.settle_deferred(ticket, task).0
+}
+
+/// A snippet command that names no `document` belongs to the sheet it was
+/// asked for on, also when another sheet is in view once the folders are
+/// listed (#2326).
+#[test]
+fn a_snippet_command_stays_on_its_sheet_when_the_view_changes_during_the_listing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, main, loose) = app_with_a_loose_sheet_behind(dir.path());
+    let show_loose = |app: &mut Signex| {
+        assert!(app.open_or_focus_sheet_path(loose.clone()), "loose in view");
+    };
+
+    let ids = ids();
+    let saved = run_with(&mut app, "save_snippet", &["name=ldo", &ids], show_loose);
+    assert_eq!(answered(saved)["document"], json!(main));
+
+    assert!(app.open_or_focus_sheet_path(main.clone()), "main in view");
+    let operands = ["name=ldo", "at=50.8,50.8"];
+    let placed = run_with(&mut app, "place_snippet", &operands, show_loose);
+    assert_eq!(answered(placed)["placed"], 2);
+    let parts = |sheet: &Path| app.document_state.engines[sheet].document().symbols.len();
+    assert_eq!((parts(&main), parts(&loose)), (2, 1));
+    assert_eq!(app.document_state.active_path, Some(loose.clone()));
+}
+
+/// The sheet closed while the folders were listed: refused, and the sheet
+/// that came in view is not touched.
+#[test]
+fn a_snippet_command_whose_sheet_closed_during_the_listing_is_refused() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    for (command, operand) in [
+        ("place_snippet", "at=50.8,50.8".to_string()),
+        ("save_snippet", ids()),
+    ] {
+        let (mut app, main, loose) = app_with_a_loose_sheet_behind(dir.path());
+        let revision = app.document_state.engines[&loose].revision();
+        let outcome = run_with(&mut app, command, &["name=ldo", &operand], |app| {
+            close_sheet(app, &main);
+        });
+
+        let why = refusal(outcome);
+        assert!(why.contains("is no longer open"), "{command}: {why}");
+        let engine = &app.document_state.engines[&loose];
+        assert_eq!(engine.revision(), revision, "{command}: the other sheet");
+        assert!(!dir.path().join("snippets").exists(), "{command}: no file");
+    }
+}
+
+/// Close every tab of the unchanged sheet at `path`.
+fn close_sheet(app: &mut Signex, path: &Path) {
+    while let Some(index) = (app.document_state.tabs.iter()).position(|tab| tab.path == path) {
+        let _closed = app.close_tab_now(index);
+    }
+    assert!(!app.document_state.engines.contains_key(path), "closed");
+}
+
 #[test]
 fn snippet_commands_refuse_what_they_cannot_name() {
     let dir = tempfile::tempdir().expect("tempdir");

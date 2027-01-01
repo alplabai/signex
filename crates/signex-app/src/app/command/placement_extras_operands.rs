@@ -29,19 +29,20 @@ pub(super) fn path_operand(args: &CommandArgs) -> Result<PathBuf, String> {
 /// how many objects were placed and how many sheet symbols were left out.
 pub(super) fn place_design_block(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_on_document(app, args, |app| {
-        let (_, answer) = place_from_payload(app, |app| {
+        let (_, answer) = place_from_payload(app, |app, sheet| {
             let path = path_operand(args)?;
-            let at = app.grid_point(args, "at")?;
-            let sheet = app
+            let at = app.grid_point(sheet, args, "at")?;
+            let read = app
                 .document_state
                 .prefetched_sheet(&path)?
                 .ok_or_else(|| format!("there is no file at {}", path.display()))?;
-            let block = app.design_block_from(&path, Ok(Arc::new(sheet)))?;
+            let block = app.design_block_from(&path, Ok(Arc::new(read)))?;
             let answer = json!({
                 "placed": block.copied.payload.item_count(),
                 "skipped_sheet_symbols": block.skipped_sheet_symbols,
             });
-            Ok((app.fragment_commands(&block.copied, at)?, answer))
+            let commands = app.fragment_commands(&block.copied, sheet, at)?;
+            Ok((commands, answer))
         })?;
         Ok(CommandOutcome::Answered(answer))
     })
@@ -51,9 +52,9 @@ pub(super) fn place_design_block(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// many drawings were placed and how many entities were skipped.
 pub(super) fn import_graphics(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_on_document(app, args, |app| {
-        let (_, answer) = place_from_payload(app, |app| {
+        let (_, answer) = place_from_payload(app, |app, sheet| {
             let path = path_operand(args)?;
-            let at = app.grid_point(args, "at")?;
+            let at = app.grid_point(sheet, args, "at")?;
             let dxf = app.document_state.prefetched_text(&path)?;
             let graphics = signex_engine::drawings_from_dxf(
                 &dxf,
@@ -68,7 +69,7 @@ pub(super) fn import_graphics(app: &mut Signex, args: &CommandArgs) -> Ran {
                 "placed": copied.payload.item_count(),
                 "skipped": skipped,
             });
-            Ok((app.fragment_commands(&copied, at)?, answer))
+            Ok((app.fragment_commands(&copied, sheet, at)?, answer))
         })?;
         Ok(CommandOutcome::Answered(answer))
     })

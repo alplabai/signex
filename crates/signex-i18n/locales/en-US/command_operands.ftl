@@ -18,6 +18,9 @@ command-operand-comma-decimal = operand `{ $operand }` got `{ $got }`: { command
 # (#2182), in an operand or a field. Keep the '.': it is what the user must
 # type in every language. The other lines that give this reason refer to it.
 command-operand-number-comma-decimal = Use '.' as the decimal separator.
+# An edit or a snippet command waited for a read, and the sheet it was made
+# on was closed meanwhile.
+command-operand-sheet-closed = the sheet this edit was made on is no longer open; nothing was applied
 
 ## The form a refused value must have, read into { $expected }. One line
 ## per form, shared by every command whose operand has it.

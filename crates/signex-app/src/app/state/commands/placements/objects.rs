@@ -3,12 +3,13 @@
 //! from operands build the same object here; each passes its own ids and look.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use signex_engine::Command;
 use signex_types::object_id::IdSource;
 use signex_types::schematic::{
     FillType, HAlign, Junction, Label, LabelType, NoConnect, NoErcDirective, Point, SchDrawing,
-    SchematicSheet, Symbol, TextNote, TextStyle, VAlign, power_port_lib_symbol,
+    SchematicDefaults, SchematicSheet, Symbol, TextNote, TextStyle, VAlign, power_port_lib_symbol,
     power_port_value_field_for,
 };
 use uuid::Uuid;
@@ -36,42 +37,59 @@ pub(crate) struct LabelSpec {
 }
 
 impl DocumentState {
+    /// The size in mm and the font the project of `sheet` places text in; the
+    /// built-in ones with no sheet.
+    fn placed_text_look(&self, sheet: Option<&Path>) -> (f64, Option<String>) {
+        let defaults = sheet.map(|sheet| self.schematic_defaults_for(sheet));
+        let font = (sheet.and_then(|sheet| self.document_project(sheet)))
+            .and_then(|project| project.data.schematic_defaults.placed_font_family());
+        (defaults.unwrap_or_default().placed_text_mm(), font)
+    }
+
     /// A label of `label_type`, `shape` and `text` in the look the project
-    /// defaults give the sheet the edit targets: unrotated, the default text
-    /// size and font, left and bottom justified. It never reads the
-    /// pre-placement form (#2326).
+    /// defaults give `sheet`: unrotated, the default text size and font, left
+    /// and bottom justified. It never reads the pre-placement form (#2326).
     pub(crate) fn label_spec_from_defaults(
         &self,
+        sheet: Option<&Path>,
         label_type: LabelType,
         shape: String,
         text: String,
     ) -> LabelSpec {
+        let (font_size_mm, font_family) = self.placed_text_look(sheet);
         LabelSpec {
             label_type,
             shape,
             text,
             rotation: 0.0,
-            font_size_mm: self.active_schematic_defaults().placed_text_mm(),
+            font_size_mm,
             justify_h: HAlign::Left,
             justify_v: VAlign::Bottom,
-            font_family: self.placed_font_family(),
+            font_family,
             style: TextStyle::default(),
         }
     }
 
     /// A note reading `text` at `at` in the look the project defaults give
-    /// the sheet the edit targets: unrotated, the default text size and font
-    /// (#2026), left justified. It never reads the pre-placement form (#2326).
-    pub(crate) fn text_note_from_defaults(&self, uuid: Uuid, at: Point, text: String) -> TextNote {
+    /// `sheet`: unrotated, the default text size and font (#2026), left
+    /// justified. It never reads the pre-placement form (#2326).
+    pub(crate) fn text_note_from_defaults(
+        &self,
+        sheet: Option<&Path>,
+        uuid: Uuid,
+        at: Point,
+        text: String,
+    ) -> TextNote {
+        let (font_size, font_family) = self.placed_text_look(sheet);
         TextNote {
             uuid,
             text,
             position: at,
             rotation: 0.0,
-            font_size: self.active_schematic_defaults().placed_text_mm(),
+            font_size,
             justify_h: HAlign::Left,
             justify_v: VAlign::default(),
-            font_family: self.placed_font_family(),
+            font_family,
             style: TextStyle::default(),
             locked: false,
             format: Default::default(),
@@ -84,12 +102,11 @@ impl DocumentState {
     }
 }
 
-/// The project's shape width and fill on the sheet the edit targets: what a
-/// shape placed without the form takes (an agent or CLI run, #2326). An unset
-/// width is written as the project's shape default (#2026), so the placed
-/// shape shows the width it draws at.
-pub(crate) fn default_shape(state: &DocumentState) -> (f64, FillType) {
-    let defaults = state.active_schematic_defaults();
+/// The shape width and fill of the project `defaults`: what a shape placed
+/// without the form takes (an agent or CLI run, #2326). An unset width is
+/// written as the project's shape default (#2026), so the placed shape shows
+/// the width it draws at.
+pub(crate) fn default_shape(defaults: &SchematicDefaults) -> (f64, FillType) {
     (defaults.shape_stroke_mm(0.0), defaults.shape_fill)
 }
 

@@ -113,8 +113,8 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
-            let (start, end) = self.region_corners(call, operands)?;
+        plan_on_edit_sheet(call, operands, |sheet| {
+            let (start, end) = self.region_corners(call, sheet, operands)?;
             let class = optional_text(operands, "class");
             let exclusions = exclusions(operands)?.unwrap_or_default();
             let id = (&call.ids).next_id();
@@ -129,8 +129,8 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
-            let (start, end) = self.region_corners(call, operands)?;
+        plan_on_edit_sheet(call, operands, |sheet| {
+            let (start, end) = self.region_corners(call, sheet, operands)?;
             let id = (&call.ids).next_id();
             Ok(placed(sheet, compile_mask_directive(id, start, end)))
         })
@@ -142,8 +142,8 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
-            let at = self.grid_point(call, operands, "at")?;
+        plan_on_edit_sheet(call, operands, |sheet| {
+            let at = self.grid_point(call, sheet, operands, "at")?;
             let id = (&call.ids).next_id();
             let mut directive = diff_pair_directive(id, at);
             if let SchDirective::DiffPair { color, .. } = &mut directive {
@@ -162,8 +162,8 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
-            let at = self.grid_point(call, operands, "at")?;
+        plan_on_edit_sheet(call, operands, |sheet| {
+            let at = self.grid_point(call, sheet, operands, "at")?;
             let mut directive = net_parameters_directive((&call.ids).next_id(), at);
             if let SchDirective::NetParameters {
                 net_class,
@@ -199,9 +199,9 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let stored = self.directive_named(sheet, operands)?;
-            let edited = self.blanket_as_edited(stored, call, operands)?;
+            let edited = self.blanket_as_edited(stored, call, sheet, operands)?;
             // On a channel view the run refuses the edit with that reason.
             if edited == *stored && self.compiled_design.shown_channel(sheet).is_none() {
                 return Err(DIRECTIVE_AS_GIVEN.to_string().into());
@@ -218,6 +218,7 @@ impl DocumentState {
         &self,
         stored: &SchDirective,
         call: &CommandCall,
+        sheet: &Path,
         operands: &OperandValues,
     ) -> Result<SchDirective, String> {
         let mut directive = stored.clone();
@@ -232,10 +233,10 @@ impl DocumentState {
             return Err("only a Blanket has parameters to edit".to_string());
         };
         if operands.contains_key("start") {
-            *start = self.grid_point(call, operands, "start")?;
+            *start = self.grid_point(call, sheet, operands, "start")?;
         }
         if operands.contains_key("end") {
-            *end = self.grid_point(call, operands, "end")?;
+            *end = self.grid_point(call, sheet, operands, "end")?;
         }
         if operands.contains_key("class") {
             *net_class = optional_text(operands, "class");
@@ -265,10 +266,11 @@ impl DocumentState {
     fn region_corners(
         &self,
         call: &CommandCall,
+        sheet: &Path,
         operands: &OperandValues,
     ) -> Result<(Point, Point), String> {
-        let start = self.grid_point(call, operands, "start")?;
-        let end = self.grid_point(call, operands, "end")?;
+        let start = self.grid_point(call, sheet, operands, "start")?;
+        let end = self.grid_point(call, sheet, operands, "end")?;
         if start.x == end.x || start.y == end.y {
             return Err("`start` and `end` must be opposite corners of a region".to_string());
         }

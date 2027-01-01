@@ -25,9 +25,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
-            self.bind_on_sheet(sheet, operands)
-        })
+        plan_on_edit_sheet(call, operands, |sheet| self.bind_on_sheet(sheet, operands))
     }
 
     fn bind_on_sheet(

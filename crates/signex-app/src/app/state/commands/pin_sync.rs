@@ -28,7 +28,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |path| {
+        plan_on_edit_sheet(call, operands, |path| {
             let sheet_name = text(operands, "sheet")?;
             let engine =
                 (self.engines.get(path)).ok_or_else(|| "no schematic is open".to_string())?;
@@ -45,7 +45,7 @@ impl DocumentState {
             let load = |path: &Path| self.prefetched_sheet(path);
             let sync = PendingFileSync::prepare(parent, filename, Some(&child), &load)?;
             let command = sync.command();
-            self.refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
+            self.refuse_contacts(path, std::slice::from_ref(&command), "synced entries")?;
             let after = sheet_after(parent, std::slice::from_ref(&command))?;
             // Entries that match already are no edit, and are said to match. A
             // channel view refuses the command either way.

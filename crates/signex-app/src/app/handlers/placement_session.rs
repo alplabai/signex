@@ -416,7 +416,9 @@ fn place_part_at(
         },
     ) {
         Ok(landed) if landed.changed => {
-            warn_of_placed_versions(app, &landed.kept);
+            if let Some(sheet) = app.document_state.edit_path() {
+                warn_of_placed_versions(app, sheet, &landed.kept);
+            }
             Ok(landed.kept)
         }
         // A refusal is in Messages; an unchanged sheet has no part either.
@@ -448,15 +450,14 @@ pub(crate) fn placed_symbols(commands: &[Command]) -> std::collections::HashSet<
         .collect()
 }
 
-/// Say which of the `placed` symbols of the edit target have another version
-/// of their part on the sheet.
+/// Say which of the symbols `placed` on `sheet` have another version of their
+/// part there.
 pub(crate) fn warn_of_placed_versions(
     app: &Signex,
+    sheet: &Path,
     placed: &std::collections::HashSet<uuid::Uuid>,
 ) {
-    if let Some(path) = app.document_state.edit_path().map(Path::to_path_buf) {
-        app.warn_mixed_version_parts(&[(path, placed.clone())].into());
-    }
+    app.warn_mixed_version_parts(&[(sheet.to_path_buf(), placed.clone())].into());
 }
 
 fn after_placement_commit(app: &mut Signex, used: Option<&str>) {

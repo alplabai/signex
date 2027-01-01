@@ -485,7 +485,7 @@ fn a_hierarchy_being_read_refuses_pin_references_and_query_pins_keeps_its_refusa
     use crate::app::handlers::menu::export::tests::current_placement::placed_twice_listing;
 
     let dir = tempfile::tempdir().unwrap();
-    let (mut app, _top, child) = placed_twice_listing(&dir, &["top.snxsch", "child.snxsch"]);
+    let (mut app, top, child) = placed_twice_listing(&dir, &["top.snxsch", "child.snxsch"]);
     let command = AppCommandId::new("query_pins").unwrap();
     let operands = [
         format!("document={}", child.display()),
@@ -502,14 +502,14 @@ fn a_hierarchy_being_read_refuses_pin_references_and_query_pins_keeps_its_refusa
     }
     let reason = app
         .document_state
-        .pin_ref_tip(&app.call_context(()), "R_TOP", "1")
+        .pin_ref_tip(&app.call_context(()), &top, "R_TOP", "1")
         .unwrap_err();
     assert!(reason.contains("being re-read"), "{reason}");
     crate::app::runtime::sheet_tree_tests::settle(&mut app, true);
     // Read: the gate is open (whatever the part answers is its own reason).
     let after = app
         .document_state
-        .pin_ref_tip(&app.call_context(()), "R_TOP", "1");
+        .pin_ref_tip(&app.call_context(()), &top, "R_TOP", "1");
     assert!(
         after
             .as_ref()
