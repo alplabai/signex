@@ -42,6 +42,7 @@ use signex_commands::admission::Subject;
 use signex_i18n::{Translatable, ids, t};
 
 use self::job::SyncWrite;
+use self::operands::{open_diagram_at, open_in_tab};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::translator;
 use crate::app::command::{CommandOutcome, OperandValue};
@@ -86,7 +87,8 @@ pub struct SyncLanded {
 }
 
 /// Write what the run gave through the document store; the run lands with
-/// the write's end.
+/// the write's end. A diagram opened in a tab since the run started is not
+/// written under (#4508).
 fn write_derived(app: &mut Signex, derived: SyncDerived) -> Task<Message> {
     let SyncDerived {
         mut landed,
@@ -95,16 +97,22 @@ fn write_derived(app: &mut Signex, derived: SyncDerived) -> Task<Message> {
     } = derived;
     let SyncWrite {
         target,
+        fold,
         bytes,
         expect,
+        overwrites,
     } = write;
+    if open_diagram_at(app, &target, fold).is_some() {
+        landed.result = Err(open_in_tab(&target));
+        return app.land_block_diagram_sync(*landed);
+    }
     app.begin_file_write(FileWrite {
         path: target.clone(),
         asked_by,
         content: FileContent::Bytes { bytes, expect },
         done: Box::new(move |end| {
             if end.landed().is_err() {
-                landed.result = Err(SyncWrite::refusal(&target, expect, &end));
+                landed.result = Err(SyncWrite::refusal(&target, expect, overwrites, &end));
             }
             Message::Project(ProjectMsg::BlockDiagramSync(BlockDiagramSyncMsg::Synced(
                 landed,

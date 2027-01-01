@@ -127,7 +127,8 @@ fn a_write_that_waited_for_a_restore_is_answered_when_it_ends() {
 
     let command = AppCommandId::new("regenerate_block_diagram").expect("catalog id");
     let project = format!("document={}", dir.path().join("ProjectA.snxprj").display());
-    let operands = [project.as_str(), "path=dcdc.snxblk", "apply=true"];
+    let target = format!("path={}", path.display());
+    let operands = [project.as_str(), target.as_str(), "apply=true"];
     let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
     let (outcome, run) = app.run_operands(&command, &args);
     let CommandOutcome::Deferred { ticket } = outcome else {
@@ -138,12 +139,15 @@ fn a_write_that_waited_for_a_restore_is_answered_when_it_ends() {
     let opened = app.open_block_diagram_file(path.clone());
     TaskDriver::new().settle(&mut app, opened).expect("settles");
     let restoring = app.click_restore_on_listed_history(&sha);
+    // The run never writes under an open tab; the restore goes on without it.
+    let tab = app.block_diagram_tab(&path).expect("its tab");
+    let closed = app.close_tab_now(tab);
     let landed: Vec<Task<_>> = (derived.into_iter())
         .map(|message| app.update(message))
         .collect();
     assert_eq!(app.ui_state.waiting_file_writes.len(), 1, "it waits");
 
-    let rest = Task::batch(landed.into_iter().chain([restoring]));
+    let rest = Task::batch(landed.into_iter().chain([restoring, closed]));
     let (outcome, _) = app.settle_deferred(ticket, rest);
     let CommandOutcome::Disabled { reason } = outcome else {
         panic!("{outcome:?}");

@@ -89,7 +89,7 @@ impl SyncJob {
     /// The run, and what it gives to write put on disk; the write through
     /// the document store is tested in `store_tests`.
     pub(super) fn run(self) -> Result<Value, Translatable> {
-        let run = self.derive_write()?;
+        let run = self.derive_write(None)?;
         if let Some(write) = run.write {
             std::fs::write(&write.target, &write.bytes).expect("the diagram file");
         }

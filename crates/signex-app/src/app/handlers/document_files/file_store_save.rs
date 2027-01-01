@@ -13,14 +13,17 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use iced::futures::SinkExt as _;
 use signex_commands::admission::Subject;
+use signex_io::Failure;
 
 use super::save_port::{
     PortSaveMsg, SaveRoute, StoreSave, file_write_stamp, run_queued, written_by_the_store,
 };
 use super::store_write::{SaveExpect, StoreWrite};
+use crate::app::core::ports::effect::{Effect, EffectResult, NotPerformed, Performer};
 use crate::app::images::reencode::ReencodedWrite;
 use crate::app::path_ops::PathOpId;
 use crate::app::state::FileWriteLanding;
+use crate::app::store_failure::{OVERDUE, failure_text};
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
 use crate::persist::{ContentHash, DocumentSaveJob, SaveOutcome};
@@ -45,6 +48,40 @@ pub(crate) struct FileWrite {
     pub(crate) asked_by: Subject,
     pub(crate) content: FileContent,
     pub(crate) done: FileWriteDone,
+}
+
+/// A read of a file a run will write, under the stamp its write would get:
+/// which version of it the run may replace.
+pub(crate) struct FileRead(StoreSave);
+
+impl FileRead {
+    /// The version the file holds, `None` when nothing is there; `Err` when
+    /// that is not known. Blocking: on the run's worker.
+    pub(crate) fn version(self) -> Result<Option<ContentHash>, String> {
+        let Self(StoreSave {
+            ports,
+            admitted,
+            key,
+            ..
+        }) = self;
+        let unread = |why: &str| format!("the file there could not be read first: {why}");
+        let read = Performer::within(&ports, admitted, |performer| {
+            performer.perform(Effect::ReadDocument(key))
+        });
+        match read {
+            Ok(EffectResult::ReadDocument(Ok(bytes))) => Ok(Some(ContentHash::of(&bytes))),
+            Ok(EffectResult::ReadDocument(Err(Failure::NotFound))) => Ok(None),
+            Ok(EffectResult::ReadDocument(Err(failure))) => Err(unread(&failure_text(
+                &failure,
+                "the project folder",
+                "the store could not read it",
+            ))),
+            Ok(_) => Err(unread("the store answered something else")),
+            Err(NotPerformed::Refused(refused)) => Err(unread(&refused.to_string())),
+            Err(NotPerformed::Lost) => Err(unread("the store lost the read")),
+            Err(NotPerformed::Overdue) => Err(unread(OVERDUE)),
+        }
+    }
 }
 
 /// Writes that wait for another write of their file, or for their project's
@@ -119,6 +156,17 @@ impl Signex {
         begin_file_write(self, write)
     }
 
+    /// Admit the read of `path` at the start of a run that will write it as
+    /// `asked_by`. `Err` when that write would be refused, and while the
+    /// opening of its project has not finished.
+    pub(crate) fn admit_file_read(
+        &self,
+        path: &Path,
+        asked_by: &Subject,
+    ) -> anyhow::Result<FileRead> {
+        admit_file_read(self, path, asked_by)
+    }
+
     /// Why the open document at `path` may not be saved now: its folder or
     /// its repository is being changed, or its own path is.
     pub(crate) fn refuse_save_while_files_move(
@@ -161,6 +209,14 @@ fn begin_file_write(app: &mut Signex, write: FileWrite) -> Task<Message> {
         }
         Err(why) => Task::done((write.done)(FileWriteEnd::refused(format!("{why:#}")))),
     }
+}
+
+fn admit_file_read(app: &Signex, path: &Path, asked_by: &Subject) -> anyhow::Result<FileRead> {
+    file_write_stamp(app, path, asked_by)?
+        .map(FileRead)
+        .ok_or_else(|| {
+            anyhow::anyhow!("the opening of its project has not finished; run the command again")
+        })
 }
 
 /// The stamp of a write of `path` now; `None` while it must wait.
