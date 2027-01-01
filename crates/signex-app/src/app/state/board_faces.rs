@@ -44,6 +44,12 @@ impl super::DocumentState {
             .capture(project.and_then(board_font_dir).as_deref())
     }
 
+    /// Whether `project` lists fonts whose read has not landed yet: its
+    /// faces are not in the font systems, so what they hold is not known.
+    pub(crate) fn project_fonts_pending(&self, project: &LoadedProject) -> bool {
+        board_font_dir(project).is_some_and(|dir| !self.board_faces.fonts_read(&dir))
+    }
+
     /// The project at `project_dir` closed: its boards draw from no face.
     pub(crate) fn forget_board_faces(&mut self, project_dir: &Path) {
         self.board_faces.forget_project(project_dir);
