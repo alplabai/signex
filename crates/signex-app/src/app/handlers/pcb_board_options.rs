@@ -299,6 +299,13 @@ fn submit_mask_expansion(app: &mut Signex, kind: MaskKind, text: &str) {
         app.say_pcb_options_refused(why);
         return;
     };
+    // A zero in either kind is no expansion: stored as the default, so a
+    // board that sets none still writes no table.
+    let value = match value {
+        MaskValue::Length { mm } if mm == 0.0 => MaskValue::ZERO,
+        MaskValue::Percent { pct } if pct == 0.0 => MaskValue::ZERO,
+        other => other,
+    };
     app.edit_pcb_board_options(|o| match kind {
         MaskKind::Solder => set(&mut o.mask_expansion.solder, value),
         MaskKind::Paste => set(&mut o.mask_expansion.paste, value),

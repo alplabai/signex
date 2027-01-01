@@ -353,6 +353,15 @@ fn the_mask_and_paste_expansion_edit_as_undo_steps_and_survive_a_save() {
         MaskValue::Percent { .. } => false,
     };
 
+    // A zero in either kind is no expansion: no step, no table.
+    type_in(&mut app, BoardField::PasteMaskExpansion, "0");
+    type_in(&mut app, BoardField::SolderMaskExpansion, "0%");
+    assert_eq!(app.document_state.dirty_document_count(), 0);
+    assert!(
+        !saved_text(&app).contains("[board_options.mask_expansion]"),
+        "a typed zero writes no table"
+    );
+
     type_in(&mut app, BoardField::PasteMaskExpansion, "-10");
     assert_eq!(
         paste(&app),
