@@ -258,6 +258,11 @@ impl<'a> TrueType<'a> {
             let mut at = 10;
             loop {
                 let flags = read_u16(data, at)?;
+                // Each queued component is a part to come: past the cap the
+                // glyph is refused anyway, so stop before queueing more.
+                if parts + stack.len() >= MAX_GLYPH_PARTS {
+                    return None;
+                }
                 stack.push((GlyphId(read_u16(data, at + 2)?), depth + 1));
                 at += 4 + component_tail(flags);
                 if at > data.len() {

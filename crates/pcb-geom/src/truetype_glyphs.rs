@@ -35,8 +35,10 @@ const MAX_CURVE_STEPS: f64 = 64.0;
 const MAX_GLYPH_CHARS: usize = 512;
 
 /// The most outline points one string's glyphs may give; the fill's work
-/// grows with them.
-pub(crate) const MAX_GLYPH_POINTS: usize = 50_000;
+/// grows with them. It also bounds one glyph's cost
+/// (`glyph_cost_within_bounds`), so a print preview charges a glyph past
+/// it this much (#4480).
+pub const MAX_GLYPH_POINTS: usize = 50_000;
 
 /// The most outline points all of one board's strings may give in one
 /// pass: past it, the strings left draw in the stroke font. A print preview

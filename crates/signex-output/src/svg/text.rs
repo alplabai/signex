@@ -49,16 +49,25 @@ impl PagePoints {
         }
     }
 
-    /// Whether a text whose glyphs cost `cost` is drawn from its project
-    /// face, charged if so. The first text past what is left spends the
-    /// budget: it and every later project text fall back.
-    fn charge(&mut self, cost: usize) -> bool {
+    /// Whether `shown` is drawn from the project face `face`, its glyphs
+    /// charged if so. The first text past what is left spends the budget:
+    /// it and every later project text fall back, costed no more. Costing
+    /// stops at the first glyph past what is left, so a page costs at most
+    /// as many glyphs as it has points.
+    fn admits(&mut self, face: &Face<'_>, shown: &ShownText) -> bool {
         let Some(left) = self.left.as_mut() else {
             return true;
         };
-        if !self.spent && cost <= *left {
-            *left -= cost;
-            return true;
+        if !self.spent {
+            let mut cost = 0usize;
+            let mut costs = glyph_costs(face, shown);
+            if costs.all(|glyph| {
+                cost = cost.saturating_add(glyph);
+                cost <= *left
+            }) {
+                *left -= cost;
+                return true;
+            }
         }
         self.spent = true;
         self.fell_back += 1;
@@ -66,16 +75,21 @@ impl PagePoints {
     }
 }
 
-/// What the glyphs of `shown` cost in the project face `face`, each as
-/// `pcb_geom::glyph_cost_within_bounds` charges it; a glyph past the
-/// per-glyph bounds is not walked and costs nothing.
-fn text_cost(face: &Face<'_>, shown: &ShownText) -> usize {
+/// What each character of `shown` costs in the project face `face`: its
+/// glyph's cost as `pcb_geom::glyph_cost_within_bounds` counts it, and at
+/// least one point, so a text of empty or missing glyphs still uses up the
+/// budget. A glyph past the per-glyph bounds is not drawn, but costing it
+/// was work: it is charged the whole per-glyph bound.
+fn glyph_costs<'a>(face: &'a Face<'a>, shown: &'a ShownText) -> impl Iterator<Item = usize> + 'a {
     (shown.runs.iter())
         .flat_map(|run| shown.run_text(run).chars())
         .filter(|ch| *ch != '\n' && *ch != '\r')
-        .filter_map(|ch| face.glyph_index(ch))
-        .filter_map(|gid| pcb_geom::glyph_cost_within_bounds(face, gid))
-        .fold(0, usize::saturating_add)
+        .map(|ch| match face.glyph_index(ch) {
+            Some(id) => pcb_geom::glyph_cost_within_bounds(face, id)
+                .unwrap_or(pcb_geom::MAX_GLYPH_POINTS)
+                .max(1),
+            None => 1,
+        })
 }
 
 /// The bundled default's cut of the weight and slant of `face`: what a
@@ -104,7 +118,7 @@ pub(super) fn draw_text_outline(
     // within its points.
     let project = faces.parsed(style.font_alias);
     if let Some(face) = &project
-        && !points.charge(text_cost(face, &shown))
+        && !points.admits(face, &shown)
     {
         let fallback = TextStyle {
             font_alias: fallback_alias(face),

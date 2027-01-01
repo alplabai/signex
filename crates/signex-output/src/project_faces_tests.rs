@@ -891,6 +891,26 @@ fn a_later_text_that_would_fit_still_falls_back() {
     assert_eq!(past, 2, "the second and the third text fall back");
 }
 
+/// #4480: a glyph past the per-glyph bounds is not drawn but is charged
+/// the whole per-glyph bound, so a long text of such glyphs uses up the
+/// page's points instead of being costed for free, character by character.
+#[test]
+fn glyphs_past_their_bounds_use_up_the_page_points() {
+    let family = "Bounds Test";
+    let heavy = composite(&[1; 65]);
+    let tables = vec![cmap_table(&[('A', 2), ('B', 1)]), family_names(family)];
+    let bytes = font(&[&[], &SIMPLE, &heavy], tables);
+    let faces = accepted_for(&bytes, family);
+    let page = sheet(vec![note("AAAA", family, 30.0), note("B", family, 60.0)]);
+    let four = 4 * pcb_geom::MAX_GLYPH_POINTS;
+
+    let (_, past_short) = raster_within(&page, &faces, Some(four - 1));
+    let (_, past_fits) = raster_within(&page, &faces, Some(four + 1_000));
+
+    assert_eq!(past_short, 2, "the refused glyphs spend the points");
+    assert_eq!(past_fits, 0, "both texts fit what they are charged");
+}
+
 /// #4480: a page with no text in a project face is charged nothing: its
 /// pixels are the same under any budget, none at all included.
 #[test]
