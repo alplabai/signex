@@ -152,7 +152,9 @@ impl<T> PaneCanvases<T> {
 }
 
 /// The first canvas that draws `path`, as the map this type replaced read
-/// it; panics when none does. Under plain tiling a document has one.
+/// it; panics when none does. Under plain tiling a document has one. Test
+/// builds only, like [`PaneCanvases::only`]: app code names the pane.
+#[cfg(any(test, feature = "__internal_tests"))]
 impl<T> std::ops::Index<&Path> for PaneCanvases<T> {
     type Output = T;
 

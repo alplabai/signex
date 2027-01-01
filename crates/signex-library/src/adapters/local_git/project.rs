@@ -301,10 +301,9 @@ impl LocalGitProjectAdapter {
             // root commit). If `rel_path` is touched, include the
             // commit + populate diff stats.
             let stats = commit_diff_stats_for_path(&repo, &commit, &rel_str)?;
-            if stats.is_none() {
+            let Some(stats) = stats else {
                 continue;
-            }
-            let stats = stats.unwrap();
+            };
             entries.push(history_entry_from_commit(&commit, stats));
         }
         Ok(entries)

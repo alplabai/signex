@@ -411,7 +411,10 @@ fn finalize_ring(raw: Vec<[f64; 2]>) -> Result<Vec<[f64; 2]>, ChainError> {
             _ => ring.push(p),
         }
     }
-    while ring.len() > 1 && dist_sq(ring[0], *ring.last().unwrap()) <= eps_sq {
+    while ring.len() > 1
+        && let Some(&last) = ring.last()
+        && dist_sq(ring[0], last) <= eps_sq
+    {
         ring.pop();
     }
 

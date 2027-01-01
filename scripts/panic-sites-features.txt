@@ -1,0 +1,24 @@
+# Workspace features for the panic-site ratchet (scripts/check_panic_sites.sh,
+# docs/architecture/panic-sites.md). Every workspace feature is on exactly one
+# line: `production` features are built into the measurement, `excluded` ones
+# are not. A feature on neither list fails the ratchet, so a new test feature
+# cannot slip into the production scope unreviewed.
+#
+# <production|excluded> <crate>/<feature>   # why
+production signex-library/default
+production signex-library/ai-stub                 # signex-app ships it
+production signex-library/database                # signex-app, signex-cli ship it
+production signex-library/distributors-community  # signex-app, signex-cli ship it
+production signex-library/local-git               # signex-app, signex-cli ship it
+production signex-library/search-tantivy          # signex-app ships it
+excluded signex-app/__internal_tests        # test redirect and test adapters
+excluded signex-app/input-bench             # input bench build, never shipped
+excluded signex-cell-runtime/escape-tests   # Windows sandbox escape tests
+excluded signex-drc-dsl/test-support        # base-rule boards for the app's tests
+excluded signex-gfx/debug-pass              # offscreen golden passes for tests
+excluded signex-gfx/test-support            # test helpers for dependent crates
+excluded signex-i18n-ids/test-support       # id lists for signex-i18n's tests
+excluded signex-i18n/test-support           # constructors for other crates' tests
+excluded signex-library/test-identity       # hermetic git identity for tests
+excluded signex-library/test-support        # keyring bypass seams for tests
+excluded signex-net/test-support            # test-only, see its Cargo.toml
