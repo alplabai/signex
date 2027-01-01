@@ -1283,14 +1283,18 @@ read, draws its strings in the stroke font. Of the family's faces, one of
 the string's slant is picked (else an upright one), with the OS/2 weight
 nearest 400, or 700 for bold; between two as near, the lighter for plain
 and the heavier for bold; between faces of one weight, the first by file
-and index. A face with TrueType outlines comes before any without. A
+and index. A face with outlines board strings are drawn from (TrueType
+or CFF ones, as in an `.otf` file, #4497) comes before any without. A
 variable font is drawn in its default instance; its other weights and
 slants are not used. The characters of a line are laid out left to right
 in the order they are stored, one glyph per character: there is no
 right-to-left ordering and no joined or shaped letters, so a script that
 needs them does not print as it reads (#4408). The
 glyphs are filled outlines worked out in `pcb_geom` from the
-font bytes when the board opens, a font file is read again, or the
+font bytes (a character is found through the face's Unicode character
+map; a symbol font, which has none, keeps a character below U+0100 at
+U+F000 plus its code in its Windows symbol map, and is read there,
+#4535) when the board opens, a font file is read again, or the
 string's text, family, weight, slant or size changes; they are derived
 and never saved. They record the face file they came from and are
 checked again on each pass, so a font that leaves the project, a
@@ -1340,8 +1344,9 @@ being read. A bold or italic string whose family has no such face is
 drawn in the nearest face it has, as the pick above gives; Messages says
 so once per board, family and style ("Bold board strings in <family> are
 drawn in its nearest face ..."), and the fab outputs give no note for it,
-since the string is drawn (#4408). A font whose glyphs cannot be drawn (not a font, no TrueType
-outlines, or past the bounds below) is said in Messages for the string,
+since the string is drawn (#4408). A font whose glyphs cannot be drawn
+(not a font, no TrueType or CFF outlines, CFF2 outlines, which are not
+drawn yet, or past the bounds below) is said in Messages for the string,
 which is drawn in the stroke font. A string with a character its face
 has no glyph for is drawn whole in the stroke font, never with the font's
 missing-glyph box or a gap; Messages and the note name up to 8 such
@@ -1352,6 +1357,78 @@ note. The work is bounded: a string draws at most 512
 characters and 50 000 outline points, a glyph at most 64 parts, and a
 board at most 400 000 points per pass; each glyph is charged its parts
 and declared points before it is drawn.
+
+A CFF glyph has no parts or declared points: it is a program whose
+subroutines may call others, ten levels deep, with no bound on how many
+calls each makes, so one glyph of a few bytes could take the reader
+billions of steps. Before the reader walks a CFF glyph, for its outline
+or its box, `pcb_geom` (`cff_cost.rs`, over the tables `cff_tables.rs`
+finds) walks it once without drawing and counts each operator and
+operand, subroutine bodies each time they are called. A glyph over
+20 000 is too complex to draw, and the count is what the glyph is
+charged against the string's and the board's budgets. The count reads
+the same bytes the reader does (the last table record of a tag wins)
+and follows the stack rules of the reader's version, ttf-parser 0.25.1
+(`tables/cff/cff1.rs`):
+
+- numbers: 28 (two bytes), 32 to 246 (one), 247 to 254 (two), 255
+  (four, a 16.16 fixed value); at most 48 on the stack, and a 49th ends
+  the walk;
+- stem hints (1, 3, 18, 23) and masks (19, 20): an odd operand count
+  means a leading width; each pair is a stem, and a mask skips one byte
+  per eight stems;
+- moves (4, 21, 22) read a width when they have one operand more than
+  they take; lines and curves (5 to 8, 24 to 27, 30, 31) and the flex
+  operators (12 34 to 12 37) clear the stack; any other two-byte
+  operator, a reserved operator (0, 2, 9, 13, 15 to 17) or a cut-off
+  number ends the walk, as it does the reader's;
+- calls (10 local, 29 global) take the last operand plus the bias for
+  the subroutine count (107 below 1240, 1131 below 33 900, else 32 768);
+  a call past ten levels, with an empty stack or to a subroutine that is
+  not there ends the walk; a CID-keyed font's local subroutines are
+  those of the glyph's font dictionary;
+- 11 returns to the caller, and 14 ends the glyph; a 14 with four
+  operands, or five before a width, builds the glyph from two others
+  (`seac`, an accented letter), and such a glyph is refused, not drawn,
+  with its own reason: "the font builds an accented glyph from two
+  others, which is not drawn yet".
+
+Where the reader stops with an error, the count stops there too or goes
+on, so it never counts less than the reader walks. The string is then
+refused ("a glyph's outline in the font does not read to its end"), so
+the part of an outline drawn before the error never reaches copper; an
+empty glyph, such as a space, is no error. A face whose CFF table the
+count cannot read is refused as having no outlines. ttf-parser is pinned
+to 0.25.1 in the workspace `Cargo.toml`; bumping it means checking these
+rules against its new version. A face with CFF2 outlines (variable
+`.otf` fonts) is refused, with its own reason, until the same count
+covers them.
+
+The reader also reads a CFF table's dictionaries (DICTs), outside any
+glyph: the Top DICT and a name-keyed face's Private DICT each time the
+face is read (once per string), and, for a CID-keyed face, the glyph's
+FDSelect entry and its Font and Private DICT each time a glyph calls its
+first local subroutine. So these are bounded, and what is read per glyph
+is charged:
+
+- a Top, Font or Private DICT is at most 1024 bytes (real ones are a few
+  hundred), and a format 3 FDSelect at most 4096 ranges; a face past
+  either is refused, "the font's CFF tables are larger than board text
+  reads";
+- where each Font DICT's local subroutines are (at most 256 Font DICTs,
+  the ones FDSelect can name) is read once, when the face is read, with
+  every DICT; the count reads no DICT for a string or a glyph;
+- a CID-keyed glyph's count adds, at its first local call, the FDSelect
+  entries the reader reads for it (1 for format 0, the ranges read for
+  format 3) and the bytes of its Font and Private DICT, so the string's
+  and the board's budgets pay for the reader's look-up.
+
+The cap height of a face that states none is the top of its "H", worked
+out once when the face is read, with the "H" walked only when the count
+says it may be; a string then walks only its own glyphs, so a string
+refused before its glyphs are walked (a character the font lacks) has
+cost nothing to charge. A face refused when it is read is not read again
+for its strings.
 
 A blank string draws nothing, inverted or not, in every output and on
 copper. A string whose shape cannot be worked out (an inverted margin out

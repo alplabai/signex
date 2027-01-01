@@ -26,8 +26,8 @@ pub struct ProjectFace {
 /// The faces of the font file at `path` (relative to the project, as its
 /// font list names it) that board strings may be drawn in. None when the
 /// file is not named by the hash of its `bytes`; a face that is no font,
-/// or registers no family name, is left out. One without TrueType outlines
-/// is kept, so a string asking for it is told why it is not drawn. Every
+/// or registers no family name, is left out. One without TrueType or CFF
+/// outlines is kept, so a string asking for it is told why it is not drawn. Every
 /// face of a collection is read, each at its own index; a collection whose
 /// header counts more faces than the file holds gives none.
 pub fn project_faces(path: &str, bytes: Arc<Vec<u8>>) -> Vec<ProjectFace> {

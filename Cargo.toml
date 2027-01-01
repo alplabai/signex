@@ -143,7 +143,10 @@ regex = "1"
 pdf-writer = "0.15"
 rust_xlsxwriter = "0.101"
 tiny-skia = "0.12"
-ttf-parser = "0.25"
+# Pinned: pcb-geom's CFF glyph count mirrors this version's charstring
+# rules (docs/PCB_TOOLS.md, "Fonts and inverted strings", #4497); a bump
+# means checking them against the new one.
+ttf-parser = "=0.25.1"
 # Reading a cell figure's axes back for the out-of-date plot preview
 # (#3214). The release Typst's SVG reader already builds, so it adds no crate.
 roxmltree = "0.21"

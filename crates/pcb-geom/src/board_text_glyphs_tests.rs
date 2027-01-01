@@ -272,6 +272,38 @@ fn refused_strings_are_refused_once_and_the_rest_still_draw() {
     assert!(!again.deferred);
 }
 
+/// #4497: a CFF face that states no cap height has it from the top of its
+/// "H", worked out once when the face is read. Every string drawn from
+/// the face after that reads the height kept with it: changed there, the
+/// strings follow it, which a string walking the "H" again would not.
+#[test]
+fn a_faces_cap_height_is_worked_out_once_not_per_string() {
+    use crate::cff_cost::tests::{cff, cff_face, h_glyph, op};
+    let bytes = cff_face(cff(&[op(&[], 14), h_glyph()], &[], &[]), 2);
+    let mut face = FaceBytes::checked("assets/fonts/h.otf", Arc::new(bytes), 0).expect("a font");
+    let outlines = face.outlines.as_mut().expect("CFF outlines");
+    assert_eq!(outlines.cap_height, 700.0, "the top of its \"H\"");
+    outlines.cap_height = 1400.0;
+    let texts: Vec<BoardText> = (0..50)
+        .map(|i| {
+            let mut t = text(400 + i, Some("Built"));
+            t.text = "H".into();
+            t
+        })
+        .collect();
+    let work = glyph_work(&board(texts), |_| FaceLookup::Ready(&face));
+    assert_eq!(work.updates.len(), 50);
+    for (_, drawn) in &work.updates {
+        let drawn = drawn.as_deref().expect("glyphs");
+        assert!(drawn.miss.is_none(), "{drawn:?}");
+        let outlines = drawn.regions.iter().map(|r| &r.outline);
+        let ys = outlines.flat_map(|ring| ring.iter().map(|p| p.y));
+        let (low, high) = ys.fold((f64::MAX, f64::MIN), |(a, b), y| (a.min(y), b.max(y)));
+        // Size 1 at a cap height of 1400: the 700-high "H" is 0.5 high.
+        assert!((high - low - 0.5).abs() < 1e-6, "ink {low}..{high}");
+    }
+}
+
 #[test]
 fn a_regular_face_says_it_is_neither_bold_nor_italic() {
     let face = face();

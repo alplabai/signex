@@ -17,6 +17,8 @@ mod bare_hole;
 mod board_text_glyphs;
 mod board_text_shape;
 mod body;
+mod cff_cost;
+mod cff_tables;
 mod closed_path;
 mod connections;
 mod copper;
@@ -33,6 +35,7 @@ mod free;
 #[cfg(test)]
 mod free_tests;
 mod gloss;
+mod glyph_lookup;
 mod glyph_parts;
 #[cfg(test)]
 mod glyph_parts_tests;

@@ -5,7 +5,7 @@
 
 use ttf_parser::{Face, GlyphId};
 
-use crate::glyph_parts::Glyphs;
+use crate::glyph_parts::FaceOutlines;
 use crate::{GlyphFault, draw_glyphs};
 use signex_types::pcb_text_face::GlyphSource;
 
@@ -36,12 +36,12 @@ fn composite_of(records: &[(u16, u16, Vec<u8>)]) -> Vec<u8> {
 }
 
 /// A simple glyph with no contours.
-fn empty_simple() -> Vec<u8> {
+pub(crate) fn empty_simple() -> Vec<u8> {
     vec![0; 10]
 }
 
 /// The glyf and long loca tables of `glyphs`.
-fn glyf_loca(glyphs: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>) {
+pub(crate) fn glyf_loca(glyphs: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>) {
     let (mut glyf, mut loca) = (Vec::new(), Vec::new());
     for glyph in glyphs {
         loca.extend_from_slice(&(glyf.len() as u32).to_be_bytes());
@@ -55,7 +55,7 @@ fn glyf_loca(glyphs: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>) {
 }
 
 /// head, hhea and maxp for `count` glyphs and a long loca.
-fn base_tables(count: usize) -> Vec<([u8; 4], Vec<u8>)> {
+pub(crate) fn base_tables(count: usize) -> Vec<([u8; 4], Vec<u8>)> {
     let mut head = vec![0u8; 54];
     head[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
     head[18..20].copy_from_slice(&1000u16.to_be_bytes());
@@ -68,7 +68,7 @@ fn base_tables(count: usize) -> Vec<([u8; 4], Vec<u8>)> {
 }
 
 /// A font file of `tables`, its records in the order given.
-fn font_of(tables: &[([u8; 4], Vec<u8>)]) -> Vec<u8> {
+pub(crate) fn font_of(tables: &[([u8; 4], Vec<u8>)]) -> Vec<u8> {
     let mut font = 0x0001_0000u32.to_be_bytes().to_vec();
     font.extend_from_slice(&(tables.len() as u16).to_be_bytes());
     font.extend_from_slice(&[0; 6]);
@@ -106,6 +106,12 @@ fn face_bytes(glyphs: &[Vec<u8>]) -> Vec<u8> {
 /// A cmap table mapping only 'A', to glyph `id`: one Windows Unicode BMP
 /// subtable of format 4.
 fn cmap_of_a(id: u16) -> ([u8; 4], Vec<u8>) {
+    cmap_of(0x41, id)
+}
+
+/// A cmap table mapping only character `code`, to glyph `id`: one Windows
+/// Unicode BMP subtable of format 4.
+pub(crate) fn cmap_of(code: u16, id: u16) -> ([u8; 4], Vec<u8>) {
     // Version, one record: platform 3, encoding 1, subtable at byte 12.
     let header: [u16; 6] = [0, 1, 3, 1, 0, 12];
     // Format, length, language, segCountX2, searchRange, entrySelector,
@@ -113,8 +119,8 @@ fn cmap_of_a(id: u16) -> ([u8; 4], Vec<u8>) {
     let format4: [u16; 7] = [4, 32, 0, 4, 4, 1, 0];
     // End codes, the pad, start codes, id deltas, id range offsets; the
     // last segment is the 0xFFFF terminator.
-    let delta = id.wrapping_sub(0x41);
-    let segments: [u16; 9] = [0x41, 0xFFFF, 0, 0x41, 0xFFFF, delta, 1, 0, 0];
+    let delta = id.wrapping_sub(code);
+    let segments: [u16; 9] = [code, 0xFFFF, 0, code, 0xFFFF, delta, 1, 0, 0];
     let words = header.iter().chain(&format4).chain(&segments);
     (
         *b"cmap",
@@ -143,7 +149,8 @@ fn source(content: &str) -> GlyphSource {
 fn a_composite_is_counted_with_its_parts() {
     let bytes = face_bytes(&[composite(&[1, 1]), empty_simple()]);
     let face = Face::parse(&bytes, 0).expect("the built face parses");
-    let glyphs = Glyphs::of(&face).expect("TrueType outlines");
+    let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
+    let glyphs = outlines.glyphs(&face).expect("its glyph data");
     assert_eq!(glyphs.parts(GlyphId(0), 64), Some(3));
     assert_eq!(glyphs.parts(GlyphId(1), 64), Some(1));
     assert_eq!(glyphs.parts(GlyphId(0), 2), None, "past the bound");
@@ -156,7 +163,8 @@ fn records_are_read_as_the_reader_reads_them() {
     let records = [(0, 1, Vec::new()), (XY_BYTES | 0x0001, 1, vec![0; 4])];
     let bytes = face_bytes(&[composite_of(&records), empty_simple()]);
     let face = Face::parse(&bytes, 0).expect("the built face parses");
-    let glyphs = Glyphs::of(&face).expect("TrueType outlines");
+    let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
+    let glyphs = outlines.glyphs(&face).expect("its glyph data");
     assert_eq!(glyphs.parts(GlyphId(0), 64), Some(3));
 }
 
@@ -166,7 +174,8 @@ fn records_are_read_as_the_reader_reads_them() {
 fn a_glyph_that_names_itself_is_refused_not_followed() {
     let bytes = face_bytes_with_a(&[composite(&[0, 0]), composite(&[1, 1])], 1);
     let face = Face::parse(&bytes, 0).expect("the built face parses");
-    let glyphs = Glyphs::of(&face).expect("TrueType outlines");
+    let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
+    let glyphs = outlines.glyphs(&face).expect("its glyph data");
     assert_eq!(glyphs.parts(GlyphId(0), 64), None);
     let drawn = draw_glyphs(&bytes, 0, source("A"));
     assert_eq!(drawn.err(), Some(GlyphFault::TooComplex));
@@ -195,20 +204,25 @@ fn a_glyph_is_charged_its_declared_points_before_it_is_walked() {
     // "A" is glyph 1: its 60 001 is over the drawing budget by itself.
     let bytes = face_bytes_with_a(&[composite(&[1, 1]), simple], 1);
     let face = Face::parse(&bytes, 0).expect("the built face parses");
-    let glyphs = Glyphs::of(&face).expect("TrueType outlines");
-    assert_eq!(glyphs.cost(GlyphId(1), usize::MAX), Some(60_001));
-    assert_eq!(glyphs.cost(GlyphId(0), usize::MAX), Some(120_003));
-    assert_eq!(glyphs.cost(GlyphId(0), 120_002), None);
+    let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
+    let glyphs = outlines.glyphs(&face).expect("its glyph data");
+    assert_eq!(glyphs.cost(GlyphId(1), usize::MAX), Ok(60_001));
+    assert_eq!(glyphs.cost(GlyphId(0), usize::MAX), Ok(120_003));
+    assert_eq!(
+        glyphs.cost(GlyphId(0), 120_002),
+        Err(GlyphFault::TooComplex)
+    );
     let drawn = draw_glyphs(&bytes, 0, source("A"));
     assert_eq!(drawn.err(), Some(GlyphFault::TooComplex));
 }
 
-/// A face with no TrueType outlines is not drawn from, nor costed.
+/// A face with no TrueType or CFF outlines is not drawn from, nor costed.
 #[test]
-fn a_face_without_truetype_outlines_is_refused() {
+fn a_face_without_truetype_or_cff_outlines_is_refused() {
     let bytes = font_of(&base_tables(1));
     let face = Face::parse(&bytes, 0).expect("the built face parses");
-    assert!(Glyphs::of(&face).is_none());
+    let refused = FaceOutlines::read(&face).err();
+    assert_eq!(refused, Some(GlyphFault::NoOutlines));
     let drawn = draw_glyphs(&bytes, 0, source("A"));
-    assert_eq!(drawn.err(), Some(GlyphFault::NotTrueType));
+    assert_eq!(drawn.err(), Some(GlyphFault::NoOutlines));
 }
