@@ -47,6 +47,7 @@ fn footprint(n: u128, layer: &str, pads: Vec<Pad>) -> Footprint {
         layer: layer.into(),
         locked: false,
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -480,6 +481,7 @@ fn zone(net: u32, layer: &str, rect: (f64, f64, f64, f64)) -> signex_types::pcb:
         hatch_width: 0.0,
         hatch_gap: 0.0,
         blanket: None,
+        keepout_forbids: None,
         unknown: Default::default(),
         locked: false,
     }

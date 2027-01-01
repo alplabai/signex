@@ -39,6 +39,7 @@ mod pockets;
 mod roles;
 mod text;
 mod unknown_layers;
+mod via_mask;
 
 #[cfg(test)]
 mod build_tests;

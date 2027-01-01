@@ -264,9 +264,12 @@ fn every_uuid_kind_is_repaired() {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }],
         instances: vec![],
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }];
     sheet.no_connects = vec![NoConnect {
         uuid: id(9),
@@ -406,6 +409,8 @@ fn a_repaired_sheet_symbol_says_its_designators_need_annotating() {
         pins: vec![],
         instances: vec![],
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     };
     sheet.child_sheets = vec![child("a"), child("b")];
     let loaded = load(&save(&sheet));

@@ -59,6 +59,7 @@ fn problem_message(problem: &FabProblem) -> FabMessage {
         FabProblem::Refused(error) => refused_message(error),
         FabProblem::PanelRefused(why) => panel_refused_message(why),
         FabProblem::BoardGone => FabMessage::new(ids::FAB_OUTPUTS_BOARD_GONE),
+        FabProblem::NotOneState(why) => with_why(ids::FAB_OUTPUTS_NOT_ONE_STATE, why),
         FabProblem::WriteFailed(why) => with_why(ids::FAB_OUTPUTS_WRITE_FAILED, why),
         FabProblem::AssemblyRefused(why) => with_why(ids::FAB_OUTPUTS_ASSEMBLY_REFUSED, why),
         FabProblem::StepRefused(why) => with_why(ids::FAB_OUTPUTS_STEP_REFUSED, why),

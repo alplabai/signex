@@ -150,6 +150,8 @@ pub struct FootprintFace {
     graphic_layers: Vec<String>,
     property_layers: Vec<Option<String>>,
     cutout_sides: Vec<PocketSide>,
+    /// The layers of each of the part's own keepouts (#4355).
+    keepout_layers: Vec<Vec<signex_types::pcb_layer::PcbLayer>>,
 }
 
 impl FootprintFace {
@@ -161,6 +163,7 @@ impl FootprintFace {
             graphic_layers: fp.graphics.iter().map(|g| g.layer.clone()).collect(),
             property_layers: fp.properties.iter().map(|p| p.layer.clone()).collect(),
             cutout_sides: fp.cutouts.iter().map(|c| c.side).collect(),
+            keepout_layers: fp.keepouts.iter().map(|k| k.layers.clone()).collect(),
         }
     }
 
@@ -171,6 +174,7 @@ impl FootprintFace {
             && self.graphic_layers.len() == fp.graphics.len()
             && self.property_layers.len() == fp.properties.len()
             && self.cutout_sides.len() == fp.cutouts.len()
+            && self.keepout_layers.len() == fp.keepouts.len()
     }
 
     fn write(self, fp: &mut Footprint) {
@@ -187,6 +191,9 @@ impl FootprintFace {
         }
         for (cutout, side) in fp.cutouts.iter_mut().zip(self.cutout_sides) {
             cutout.side = side;
+        }
+        for (keepout, layers) in fp.keepouts.iter_mut().zip(self.keepout_layers) {
+            keepout.layers = layers;
         }
     }
 }

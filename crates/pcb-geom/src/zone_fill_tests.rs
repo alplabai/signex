@@ -70,6 +70,7 @@ fn zone(n: u128, net: u32, fill: &str, layer: &str, rect: (f64, f64, f64, f64)) 
         hatch_width: 0.0,
         hatch_gap: 0.0,
         blanket: None,
+        keepout_forbids: None,
         unknown: Default::default(),
         locked: false,
     }
@@ -88,6 +89,7 @@ fn board(pads: Vec<Pad>) -> PcbBoard {
         layer: "TopCopper".into(),
         locked: false,
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -268,6 +270,64 @@ fn a_keepout_without_a_hole_keeps_its_area_clear() {
     assert_eq!(fill[0].holes.len(), 1);
     assert_eq!(
         twice_area(&fill),
+        FULL - 2 * (6 * MM as i128) * (6 * MM as i128)
+    );
+}
+
+/// #4355: a keepout zone that forbids only vias does not cut the pour; one
+/// that forbids pours keeps its square clear, as an all-copper one does.
+#[test]
+fn a_vias_only_keepout_zone_does_not_cut_the_pour() {
+    let mut b = board(Vec::new());
+    let mut vias_only = zone(2, 0, KEEPOUT_FILL, "TopCopper", (2.0, 2.0, 8.0, 8.0));
+    vias_only.keepout_forbids = Some(signex_types::sketch::attr::KeepoutKinds {
+        no_vias: true,
+        ..Default::default()
+    });
+    b.zones.push(vias_only);
+    assert_eq!(twice_area(&pieces(&b)), FULL);
+}
+
+#[test]
+fn a_pours_keepout_zone_cuts_the_pour() {
+    let mut b = board(Vec::new());
+    let mut pours = zone(2, 0, KEEPOUT_FILL, "TopCopper", (2.0, 2.0, 8.0, 8.0));
+    pours.keepout_forbids = Some(signex_types::sketch::attr::KeepoutKinds {
+        no_pours: true,
+        ..Default::default()
+    });
+    b.zones.push(pours);
+    assert_eq!(
+        twice_area(&pieces(&b)),
+        FULL - 2 * (6 * MM as i128) * (6 * MM as i128)
+    );
+}
+
+/// #4355: a part's own keepout that forbids pours keeps its placed square
+/// clear of the pour, wherever the part stands.
+#[test]
+fn a_parts_own_pours_keepout_cuts_the_pour_where_the_part_stands() {
+    use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+    let mut b = board(Vec::new());
+    // The fixture's one footprint, its pads taken away.
+    let mut part = b.footprints[0].clone();
+    part.pads.clear();
+    part.position = Point::new(2.0, 2.0);
+    part.keepouts = vec![signex_types::pcb_sketch::PcbKeepout {
+        uuid: uuid::Uuid::from_u128(0x78),
+        boundary: [(0.0, 0.0), (6.0, 0.0), (6.0, 6.0), (0.0, 6.0)]
+            .iter()
+            .map(|&(x, y)| Point::new(x, y))
+            .collect(),
+        layers: vec![PcbLayer::Copper(CopperLayer::Top)],
+        forbids: signex_types::sketch::attr::KeepoutKinds {
+            no_pours: true,
+            ..Default::default()
+        },
+    }];
+    b.footprints = vec![part];
+    assert_eq!(
+        twice_area(&pieces(&b)),
         FULL - 2 * (6 * MM as i128) * (6 * MM as i128)
     );
 }

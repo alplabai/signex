@@ -3,9 +3,10 @@
 //! openings of one net, merge them by growing one until they meet. A pad's
 //! opening comes from its footprint and is left alone.
 
-use pcb_geom::ItemRef;
+use pcb_geom::{ItemRef, via_mask_opening};
 use signex_drc::Violation;
 use signex_types::pcb::{MaskExpansion, PcbBoard};
+use signex_types::pcb_layer::CopperLayer;
 
 use super::LeftReason;
 use super::plan::{Plan, found, locked_name, shortfall, step_mm};
@@ -59,11 +60,22 @@ fn opening_grown(board: &PcbBoard, item: ItemRef, by: f64) -> Option<BoardItem> 
     };
     match item {
         ItemRef::Via(id) => {
-            let mut via = board.vias.iter().find(|v| v.uuid == id)?.clone();
-            let sides = [&mut via.attributes.top, &mut via.attributes.bottom];
+            let original = board.vias.iter().find(|v| v.uuid == id)?;
+            let mut via = original.clone();
+            // Each side's opening as the mask image cuts it (#4469): grown
+            // from its edge there, the board's rule included.
+            let sides = [
+                (CopperLayer::Top, &mut via.attributes.top),
+                (CopperLayer::Bottom, &mut via.attributes.bottom),
+            ];
             let mut open = false;
-            for side in sides.into_iter().filter(|s| !s.tented) {
-                side.expansion = grow(side.expansion);
+            for (face, side) in sides {
+                let Some(opening) = via_mask_opening(board, original, face) else {
+                    continue;
+                };
+                side.expansion = MaskExpansion::Manual {
+                    mm: opening.edge_growth_mm() + by,
+                };
                 open = true;
             }
             open.then_some(BoardItem::Via(via))

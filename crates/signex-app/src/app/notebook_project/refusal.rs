@@ -133,11 +133,34 @@ pub(crate) fn export_target(
     overwrite: bool,
 ) -> Result<std::path::PathBuf, Translatable> {
     let target = export_path(project_dir, path, extension)?;
-    let shown = target.display().to_string();
     if !overwrite && target.exists() {
-        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS).arg("value", shown));
+        return Err(target_exists(false, &target));
     }
     Ok(target)
+}
+
+/// The refusal of [`export_target`] for the command of `args`: a file left
+/// there because its caller agreed to replace it before a branch switch is
+/// told as that ([`target_exists`]).
+pub(crate) fn target_refusal(args: &CommandArgs, reason: Translatable) -> Translatable {
+    let is_there = reason.id() == Some(ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS);
+    match args.operand("path") {
+        Some(OperandValue::Path(path)) if is_there && args.agreed_before_switch() => {
+            target_exists(true, std::path::Path::new(path))
+        }
+        _ => reason,
+    }
+}
+
+/// Why a command leaves the file at `target`: its caller did not say to
+/// replace it, or said so before a branch switch
+/// ([`CommandArgs::agreed_before_switch`]).
+pub(crate) fn target_exists(agreed_before_switch: bool, target: &std::path::Path) -> Translatable {
+    let shown = target.display().to_string();
+    if agreed_before_switch {
+        return Translatable::new(ids::COMMAND_NEEDS_EXPORT_AGREED_BEFORE).arg("file", shown);
+    }
+    Translatable::new(ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS).arg("value", shown)
 }
 
 /// `path`'s extension in lower case, empty without one: a file extension,

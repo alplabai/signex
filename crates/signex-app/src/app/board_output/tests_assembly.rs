@@ -363,11 +363,12 @@ fn the_assembly_drawings_print_the_shown_designators() {
     assert!(svg.contains(&label), "agent drawing: {svg}");
     assert!(!svg.contains(">C1</text>"), "no unsigned designator");
 
+    let marks = app.printed_not_fitted(&board);
     let files = app
         .assembly_svgs_of(
             &board,
             &[BoardSide::Bottom],
-            AssemblySvgOptions::default(),
+            (AssemblySvgOptions::default(), &marks),
             dir.path(),
         )
         .expect("open board");

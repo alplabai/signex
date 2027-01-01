@@ -515,6 +515,7 @@ define_ids! {
     PROJECT_FONTS_NOT_LOADED_TOO_BIG = "project-fonts-not-loaded-too-big";
     PROJECT_FONTS_NOT_LOADED_NOT_HASHED = "project-fonts-not-loaded-not-hashed";
     PROJECT_FONTS_NOT_LOADED_FAMILY_ABSENT = "project-fonts-not-loaded-family-absent";
+    PROJECT_FONTS_NOT_LOADED_NAMES_CUT = "project-fonts-not-loaded-names-cut";
     // Block diagram from the sheet hierarchy (#2968).
     PROJECT_BLOCK_DIAGRAM_GENERATED = "project-block-diagram-generated";
     PROJECT_BLOCK_DIAGRAM_CHANGES = "project-block-diagram-changes";
@@ -570,7 +571,10 @@ define_ids! {
     // One missing-font notice per family across the project, and a Replace
     // across it that changed nothing (#3401 Q1, Q6)
     PROJECT_FONTS_MISSING_NOTICE = "project-fonts-missing-notice";
+    // A family whose bold text draws in a lighter weight it holds (#4403)
+    PROJECT_FONTS_NO_BOLD_FACE = "project-fonts-no-bold-face";
     PROJECT_FONTS_NO_TEXTS_IN_PROJECT = "project-fonts-no-texts-in-project";
+    PROJECT_FONTS_BODY_TEXTS_KEPT = "project-fonts-body-texts-kept";
     PROJECT_FONTS_REPLACE_REFUSED = "project-fonts-replace-refused";
     PROJECT_FONTS_REPLACE_WHY_STALE = "project-fonts-replace-why-stale";
     PROJECT_FONTS_REPLACE_WHY_READ_FAILED = "project-fonts-replace-why-read-failed";

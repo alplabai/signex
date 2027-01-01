@@ -66,6 +66,52 @@ fn a_teardrop_that_would_crowd_another_net_is_skipped() {
     assert_eq!(plan.drops[0].track, Uuid::from_u128(3));
 }
 
+/// A via at (25, 25) with a track out to (35, 25), under a top-copper
+/// keepout zone over (20, 20)..(30, 30) that forbids `forbids`.
+fn via_under_keepout(forbids: signex_types::sketch::attr::KeepoutKinds) -> PcbBoard {
+    use signex_types::zone_keepout::KEEPOUT_FILL;
+    let mut board = empty_board();
+    let mut keepout = crate::tool_fixture::zone(5, 0, KEEPOUT_FILL, (20.0, 20.0, 30.0, 30.0));
+    keepout.keepout_forbids = Some(forbids);
+    board.zones.push(keepout);
+    board.vias.push(via(1, (25.0, 25.0), 1.0, 1));
+    board.segments.push(track(2, (25.0, 25.0), (35.0, 25.0), 1));
+    board
+}
+
+/// #4357 review: a teardrop is solid copper, so a keepout that forbids only
+/// pours keeps it out, as the check reads it; the end is counted as
+/// skipped.
+#[test]
+fn a_pours_only_keepout_skips_the_teardrop_inside_it() {
+    let plan = teardrops(
+        &via_under_keepout(signex_types::sketch::attr::KeepoutKinds {
+            no_pours: true,
+            ..Default::default()
+        }),
+        None,
+        clearance,
+    );
+    assert!(plan.drops.is_empty(), "{plan:?}");
+    assert_eq!(plan.skipped, 1);
+}
+
+/// A keepout that forbids only routing skips the teardrop too, as before:
+/// a teardrop widens the track it may not cross.
+#[test]
+fn a_routing_only_keepout_skips_the_teardrop_too() {
+    let plan = teardrops(
+        &via_under_keepout(signex_types::sketch::attr::KeepoutKinds {
+            no_routing: true,
+            ..Default::default()
+        }),
+        None,
+        clearance,
+    );
+    assert!(plan.drops.is_empty(), "{plan:?}");
+    assert_eq!(plan.skipped, 1);
+}
+
 #[test]
 fn a_track_as_wide_as_the_via_gets_none() {
     let mut board = board();
