@@ -130,6 +130,7 @@ pub(crate) fn check_golden_hash(name: &str, bytes: &[u8]) {
         .join(&golden);
     if std::env::var_os("UPDATE_GOLDEN").is_some_and(|v| v == "1") {
         check_golden(&golden, digest.as_bytes());
+        eprintln!("{name}: the export is at {}", keep_export(name, bytes));
         return;
     }
     let expected = std::fs::read_to_string(&path).unwrap_or_else(|e| {
@@ -138,10 +139,27 @@ pub(crate) fn check_golden_hash(name: &str, bytes: &[u8]) {
             path.display()
         )
     });
-    assert_eq!(
-        digest, expected,
-        "{name} differs from its golden hash (an intentional change: rerun with UPDATE_GOLDEN=1 and review the export)"
-    );
+    if digest != expected {
+        let kept = keep_export(name, bytes);
+        assert_eq!(
+            digest, expected,
+            "{name} differs from its golden hash; the export is at {kept} (an intentional change: rerun with UPDATE_GOLDEN=1 and review the export)"
+        );
+    }
+}
+
+/// Write `bytes`, an export a golden hash pins, where it can be opened:
+/// `$CARGO_TARGET_TMPDIR`, else the system temp dir, never the repository.
+/// Its path, or why it was not written.
+fn keep_export(name: &str, bytes: &[u8]) -> String {
+    let dir = std::env::var_os("CARGO_TARGET_TMPDIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let path = dir.join(format!("signex-golden-{name}"));
+    match std::fs::write(&path, bytes) {
+        Ok(()) => path.display().to_string(),
+        Err(e) => format!("{} (not written: {e})", path.display()),
+    }
 }
 
 fn bom_options(variant: &str) -> BomOptions {

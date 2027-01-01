@@ -22,6 +22,9 @@
 //! The faces cut out of a collection count toward the byte cap on top of
 //! the file, on the read that cuts them and on every later one that keeps
 //! them.
+//!
+//! [`MAX_PROJECT_FONT_FILES`]: signex_types::project::MAX_PROJECT_FONT_FILES
+//! [`MAX_PROJECT_FONT_TOTAL_BYTES`]: signex_types::project::MAX_PROJECT_FONT_TOTAL_BYTES
 
 mod listing;
 mod read;
