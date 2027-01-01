@@ -142,8 +142,8 @@ impl Signex {
     /// deleted in memory but not yet saved still names the file on disk. A
     /// parent another move or delete holds, or whose open is in flight, is left
     /// out; its reference follows in memory (dirty) instead. `is_sheet` says
-    /// which files count as sheets: a rename takes every file the sheet kind
-    /// claims, a Save As `.snxsch` alone, as before (#2326).
+    /// which of `from` and the listed pages count as sheets: a rename takes
+    /// every file the sheet kind claims, a Save As `.snxsch` alone (#2326).
     pub(crate) fn disk_parent_candidates(
         &self,
         owner: Option<crate::app::state::ProjectId>,

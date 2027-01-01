@@ -186,6 +186,12 @@ fn save_as_of_a_standard_sch_child_leaves_an_unopened_parent_on_disk() {
         std::fs::read(&fx.child).unwrap(),
         std::fs::read(&fx.top).unwrap(),
     );
+    let writes = fx.app.save_side_writes(&fx.child, true);
+    assert_eq!(
+        writes,
+        std::slice::from_ref(&fx.project),
+        "what it may write"
+    );
 
     save_as(
         &mut fx.app,
