@@ -133,6 +133,44 @@ fn an_item_outside_from_the_file_may_stay_be_edited_in_place_or_come_back() {
     assert!(engine.redo().unwrap().is_some());
 }
 
+/// #4536 review point 4: a 1200 mm board outline read from a file can be
+/// brought back inside one corner at a time. Pulling one right-hand corner
+/// in to 900 mm is allowed while the other is still outside, and so is
+/// moving a corner inside; only a point newly outside is refused.
+#[test]
+fn a_too_large_outline_can_be_brought_back_one_corner_at_a_time() {
+    let outline = |right_bottom: f64, right_top: f64, left: f64| {
+        let outline = vec![
+            p(left, 0.0),
+            p(right_bottom, 0.0),
+            p(right_top, 50.0),
+            p(0.0, 50.0),
+        ];
+        BoardCommand::SetBoardOutline { outline }
+    };
+    let mut start = board();
+    start.outline = vec![p(0.0, 0.0), p(1200.0, 0.0), p(1200.0, 50.0), p(0.0, 50.0)];
+    let mut engine = limited(start);
+
+    engine
+        .execute(outline(900.0, 1200.0, 0.0))
+        .expect("one corner pulled in, the other still outside");
+    engine
+        .execute(outline(900.0, 1200.0, 10.0))
+        .expect("a corner inside moved");
+    let further = engine.execute(outline(900.0, 1300.0, 10.0)).unwrap_err();
+    assert_eq!(refused_part(&further), LimitedPart::Outline);
+    assert_eq!(
+        outside_limit(engine.board(), LIMIT)[&LimitedPart::Outline],
+        [p(10.0, 0.0), p(900.0, 0.0), p(1200.0, 50.0), p(0.0, 50.0)],
+        "the refused edit changed nothing"
+    );
+    engine
+        .execute(outline(900.0, 900.0, 10.0))
+        .expect("the last corner pulled in");
+    assert!(outside_limit(engine.board(), LIMIT).is_empty());
+}
+
 #[test]
 fn deleting_an_item_outside_the_limit_is_not_refused() {
     let mut engine = limited(board_with_seg_1_at(-FAR));

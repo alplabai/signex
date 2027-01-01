@@ -474,9 +474,9 @@ fn apply_all(
     Ok((inverses, patches))
 }
 
-/// The run's result, or its refusal when it left a part outside
-/// `limit_mm` that was not outside it as it is now in `before` (#4227):
-/// the run is then put back.
+/// The run's result, or its refusal when it gave a part a point outside
+/// `limit_mm` that the part did not have in `before` (#4227): the run is
+/// then put back.
 fn within_limit(
     board: &mut PcbBoard,
     limit_mm: f64,

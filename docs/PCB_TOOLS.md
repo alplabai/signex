@@ -62,10 +62,14 @@ own range (`MAX_ABS_NM`) is far wider and does not change.
   refused whole, with nothing changed and no undo step, and the refusal
   names the item and the limit: a footprint by its designator, a room by
   its name, a zone by its net, anything else by the first eight characters
-  of its id. The check is on the whole item: an item already past it may
-  stay, be deleted, be edited where it is, or be brought back inside;
-  an edit that changes, adds or removes any of its points past the limit is
-  refused, so moving it to another place past the limit is refused too.
+  of its id. The check is on each point of an item: an edit is refused
+  only when it gives an item a point past the limit that the item did not
+  have before. An item already past it may stay, be deleted, be edited
+  where it is, or be brought back inside, also one point at a time: a too
+  large board outline can have one corner pulled inside while another
+  corner is still past the limit, and a corner inside can move. Moving a
+  point past the limit to another place past it is refused, and so is
+  moving the whole item while it is still past the limit.
   Undo and redo are never refused, and nor is a whole board put back from
   History, alone in its edit. A dry run is held to the same limit.
 - **Open and reload.** A board read from a file is never refused. When

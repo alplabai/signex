@@ -140,22 +140,25 @@ pub fn outside_limit(board: &PcbBoard, limit_mm: f64) -> Outside {
     }
 }
 
-/// The first part of `board` outside `limit_mm` that was not outside it in
-/// `before` with the same points: a part put or moved outside, or one that
-/// was outside and was moved and is still outside. The walk stops there,
-/// and only parts outside are compared with `before`.
+/// The first part of `board` with a point outside `limit_mm` that the part
+/// did not have in `before`: a part put or moved outside, or one outside
+/// whose outside point moved to another place outside. A part outside may
+/// keep its outside points while others move, so an item too large can be
+/// brought back inside one point at a time. The walk stops there, and only
+/// parts outside are compared with `before`.
 pub fn first_newly_outside(
     before: &Outside,
     board: &PcbBoard,
     limit_mm: f64,
 ) -> Option<LimitedPart> {
     let mut found = None;
-    let mut points = Vec::new();
     let walked = visit_parts(board, &mut |part, stored| {
-        points.clear();
-        points.extend(stored);
-        let is_outside = points.iter().any(|point| !is_inside(*point, limit_mm));
-        if !is_outside || before.get(&part).map(Vec::as_slice) == Some(points.as_slice()) {
+        let known = before.get(&part).map_or(&[][..], Vec::as_slice);
+        let mut stored = stored;
+        let adds = Iterator::any(&mut stored, |point| {
+            !is_inside(point, limit_mm) && !known.contains(&point)
+        });
+        if !adds {
             return ControlFlow::Continue(());
         }
         found = Some(part);
