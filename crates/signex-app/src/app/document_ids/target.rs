@@ -2,6 +2,7 @@
 //! to the document it names.
 
 use std::path::Path;
+use std::sync::Arc;
 
 pub use signex_commands::DocumentTarget;
 use signex_types::document_id::DocumentId;
@@ -17,7 +18,7 @@ use crate::app::state::{DocumentState, WindowKind};
 impl Signex {
     /// What the shell tells the core with a call on `target` (`()` for a
     /// query): whether an agent's request is being served, the documents with
-    /// a window of their own, and the app's id source.
+    /// a window of their own, the app's id source and its catalog rows.
     pub(crate) fn call_context<Target>(&self, target: Target) -> CallContext<Target> {
         call_context(self, target)
     }
@@ -69,6 +70,7 @@ fn call_context<Target>(app: &Signex, target: Target) -> CallContext<Target> {
         in_own_window: shown.collect(),
         person_busy: None,
         ids: CallIds::new(app_ids()),
+        catalog: Arc::clone(app.commands.catalog()),
     }
 }
 

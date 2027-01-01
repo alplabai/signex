@@ -57,6 +57,7 @@ fn native_menu_inputs(app: &Signex) -> crate::menu_bar::native::MenuInputs {
 
     crate::menu_bar::native::MenuInputs::new(
         app.command_context(app.native_menu_window()),
+        Arc::clone(app.commands.catalog()),
         app.ui_state.recent_projects.entries(),
         app.has_locking_confirm_modal(),
         app.open_panels(),

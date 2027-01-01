@@ -430,10 +430,12 @@ fn layer_tab_menu_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Elem
         return Vec::new();
     }
     let view = app.pcb_layer_view_of_window(menu.window);
-    let layer_stack_live = crate::keymap::AppCommandId::new(LAYER_STACK_COMMAND)
-        .is_ok_and(|id| crate::app::command::is_enabled(&id, &app.command_context(menu.window)));
-    let colours_live = crate::keymap::AppCommandId::new("reset_layer_colors")
-        .is_ok_and(|id| crate::app::command::is_enabled(&id, &app.command_context(menu.window)));
+    let context = app.command_context(menu.window);
+    let gate = crate::app::command::CommandGate::of(app, &context);
+    let layer_stack_live =
+        crate::keymap::AppCommandId::new(LAYER_STACK_COMMAND).is_ok_and(|id| gate.allows(&id));
+    let colours_live =
+        crate::keymap::AppCommandId::new("reset_layer_colors").is_ok_and(|id| gate.allows(&id));
     let board = app.pcb_view_target(menu.window).map(|(_, board)| board);
     let colours = board.map_or_else(TabColours::default, |board| TabColours {
         own: board.options.layer_color(menu.layer).is_some(),

@@ -146,7 +146,7 @@ fn land_waited_client_run(
     origin: &crate::app::agent::Origin,
 ) -> RequestOutcome {
     let surface = RequestSurface::Agent(super::AgentGatePassed::after_gate());
-    let read = RequestOutcome::of(command.as_str(), outcome);
+    let read = RequestOutcome::of(app.commands.catalog(), command.as_str(), outcome);
     let read = app.with_landed_group(read, watch, surface);
     if let Some(group) = read.undo_group() {
         app.record_client_step(group, label, origin);

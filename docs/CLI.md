@@ -336,7 +336,7 @@ new board".
 
 An argument is a string, a number, a boolean, or `[x, y]` for a point (mm).
 The names, kinds and units of a command's arguments are in
-`signex-cli commands --json`; the same checks as `CommandArgs::parse_operands`
+`signex-cli commands --json`; the same checks as `Signex::parse_operands`
 apply. Each entry there also gives its `capability`, `headless` (`runnable`
 or `gui_only`, with the `reason`) and `writes_user_config` (`true` for a row
 that writes the person's own config, which a run needs `save` for; #3686,
@@ -511,8 +511,9 @@ the same headless, attached and on the agent socket:
 | `input_schema` | the schema of `args`: each operand, which are required, and the JSON forms it takes |
 | `output_schema` | the schema of the answer's `data`, `null` while `typed` is `false` |
 
-An id the catalog does not have is refused with the nearest id. That includes
-a command an extension adds.
+An id the catalog does not have is refused with the nearest id. A client of
+the agent socket, an attached run too, is answered that way about every `ext.`
+id, installed or not, and no `ext.` id is offered to it.
 
 - The output schema is derived from the Rust type the answer is written from
   (`crates/signex-commands/src/reply/`), so the two cannot part. Typed today:
@@ -2085,6 +2086,38 @@ Known limits:
   project. So a query that already had to read again once, and whose next read
   takes longer than 30 seconds, is refused when any document is opened or
   saved during that read.
+
+The commands that write files made from the project follow the same rule:
+`export_schematic_pdf`, `export_sheet_png`, `fabrication_outputs`,
+`export_board_pdf`, `export_assembly_svg`, `export_board_glb`,
+`export_notebook_pdf`, `export_notebook_timeline`, `notebook_timing_svg` with
+`path`, `generate_design_notebook` and `run_output_job`. So does
+`board_assembly_drawing`, which writes no file.
+
+- They wait for a branch switch or a reload, at most 30 seconds in all. One
+  that is refused begins with "Nothing was written" and names the document.
+- When a switch started, or a document of the project was read again, after the
+  command read the project and before its first file, it starts again within
+  the same 30 seconds or is refused. `run_output_job` checks the whole package
+  this way, so its files are never of two branches.
+- `overwrite=true`, or `update=true` of `generate_design_notebook`, does not
+  hold for the file of another branch. When a branch switch changed files after
+  the command was sent, it writes to a free name and leaves a file that is
+  there; look at that file and send the command again. After a reload with no
+  switch it replaces the file as asked.
+- A document that is only opened, edited, saved or closed meanwhile does not
+  start them again.
+- `run_output_job` that waited or starts again reads its job file again. It is
+  refused when the file is gone or no longer has the profile named.
+- The board drawings (`export_board_pdf`, `export_assembly_svg`,
+  `board_assembly_drawing`, `fabrication_outputs` with an assembly document)
+  mark parts not fitted as the sheets say. When neither an open sheet nor the
+  variant settings of the project decide it for a footprint, the closed sheets
+  are read at that moment, and the command is refused when one cannot be read.
+  A footprint without a part of the schematic, such as a mounting hole, is one
+  of those. An assembly drawing asks this for the side it draws only.
+- `export_board_report` and `export_board_step` read the open board and nothing
+  else, so they do not wait: they write the board as it is in memory.
 
 ## Checks on demand
 
@@ -3815,7 +3848,7 @@ them afterwards. A read-only board, or one that is not open, is refused.
 place_board_fill document=<board> layer=<copper> start=x,y end=x,y [net=<name>]
 place_board_region document=<board> layer=<copper> corners=x,y;x,y;x,y.. [net=<name>]
 place_board_polygon_pour document=<board> layer=<copper> corners=.. [net=<name>]
-place_board_keepout document=<board> layer=<copper or keep-out> corners=..
+place_board_keepout document=<board> layer=<copper or keep-out> corners=.. [forbids=<kinds>]
 place_board_pour_cutout document=<board> layer=<copper> corners=..
 ```
 
@@ -3831,9 +3864,18 @@ place_board_pour_cutout document=<board> layer=<copper> corners=..
   the area takes the net of the copper under its corners, as a click does.
   A net the board does not have is refused. A keepout and a cutout have no
   net.
+- `forbids` (a keepout only, #4355) names what the keepout keeps out, kind
+  names separated by commas: `routing` (tracks), `vias`, `copper` (tracks,
+  vias and pads), `pours`, `smd_pads` (surface pads), `th_pads` (drilled
+  pads), `drilling` (vias and drilled pads on every layer) and
+  `components` (part bodies). Left out, the keepout keeps out all copper,
+  as before; `routing,vias,copper,pours` is that same all copper and is
+  stored as Properties stores it, as no set (#4357). An unknown name, an
+  empty list, or `forbids` on another area is refused.
 - The answer is `{"document", "id", "kind", "layer", "net", "net_name",
   "revision", "zone"}`: `kind` is `fill`, `region`, `pour`, `keepout` or
-  `pour_cutout`, and `zone` the area as stored. A pour's answer also has
+  `pour_cutout`, and `zone` the area as stored. A keepout's answer also
+  has `forbids`, the kinds it keeps out by name. A pour's answer also has
   `fill`, its copper as `repour_all` reports each pour (`zone`, `filled`,
   `pieces`, `area_mm2`, `islands_removed`, ...).
 

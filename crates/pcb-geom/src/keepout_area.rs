@@ -12,10 +12,13 @@ use crate::region::Polygon;
 use crate::units::{GeomError, PointNm};
 use crate::zone_fill::zone_area_pieces;
 
-/// Every keepout of `board`, the board sketch's then those drawn as zones,
-/// with the polygons it keeps copper out of. An error for a boundary corner
-/// the geometry cannot hold: the keepout keeps nothing out where it is read,
+/// Every keepout of `board`, the board sketch's, then those drawn as zones,
+/// then each footprint's own ([`Footprint::placed_keepouts`], #4355), with
+/// the polygons it keeps copper out of. An error for a boundary corner the
+/// geometry cannot hold: the keepout keeps nothing out where it is read,
 /// and the check says so.
+///
+/// [`Footprint::placed_keepouts`]: signex_types::pcb::Footprint::placed_keepouts
 pub fn board_keepouts(board: &PcbBoard) -> Vec<(PcbKeepout, Result<Vec<Polygon>, GeomError>)> {
     let sketch = (board.sketch.iter())
         .flat_map(|stored| stored.keepouts.iter())
@@ -25,7 +28,13 @@ pub fn board_keepouts(board: &PcbBoard) -> Vec<(PcbKeepout, Result<Vec<Polygon>,
         let area = zone_area_pieces(zone).map_or_else(|| boundary_area(&keepout), Ok);
         Some((keepout, area))
     });
-    sketch.chain(drawn).collect()
+    let owned = (board.footprints.iter())
+        .flat_map(|fp| fp.placed_keepouts())
+        .map(|keepout| {
+            let area = boundary_area(&keepout);
+            (keepout, area)
+        });
+    sketch.chain(drawn).chain(owned).collect()
 }
 
 /// `keepout`'s boundary as drawn, one polygon with no hole.

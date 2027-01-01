@@ -176,15 +176,16 @@ fn a_block_that_is_gone_opens_at_the_start_and_says_so() {
     let read = FILE.replace("Pick L1", "Vanished choice 3090");
     let gone = FILE.replace("id: \"DEC-001\", title: \"Pick L1\"", "title: \"Other\"");
     let (mut app, id) = closed_tab(dir.path(), &gone, &read);
-    let before = crate::diagnostics::logged_count("Vanished choice 3090");
+    // The landing is applied in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     click_badge(&mut app);
 
     assert_eq!(cursor_line(&app, id), 0, "the first body line");
     assert!(from_schematic(&app, id).ring.is_none());
     assert_eq!(
-        crate::diagnostics::logged_count("Vanished choice 3090"),
-        before + 1,
+        caught.count("Vanished choice 3090"),
+        1,
         "Messages names the block"
     );
 }

@@ -3,9 +3,9 @@
 # Command entry ratchet (#2731): a command's operands run through the entries
 # in crates/signex-app/src/app/command (`replay_operands`,
 # `run_headless_operands`) or the agent route in app/agent. Zero production
-# calls of `run_operands(` or `CommandArgs::parse_operands(` are allowed
-# anywhere else in signex-app, so a new front end cannot grow its own route
-# past the command gates.
+# calls of `run_operands(`, `parse_operands(` (of the app or of `CommandArgs`)
+# or `parse_operands_in(` are allowed anywhere else in signex-app, so a new
+# front end cannot grow its own route past the command gates.
 #
 # Left out: test files (`tests.rs`, `tests_*.rs`, `*_tests.rs`, anything under
 # a `tests/` or `*_tests/` folder) and `src/test_adapter/`, the test harness's
@@ -33,7 +33,7 @@ if [[ ! -d "$APP" ]]; then
 fi
 
 status=0
-hits="$(grep -rnE --include='*.rs' 'run_operands\(|CommandArgs::parse_operands\(' "$APP")" || status=$?
+hits="$(grep -rnE --include='*.rs' 'run_operands\(|parse_operands(_in)?\(' "$APP")" || status=$?
 if (( status > 1 )); then
   echo "Command entry ratchet: FAIL — grep could not scan $APP."
   exit 2
@@ -47,7 +47,7 @@ outside="$(printf '%s\n' "$hits" | awk -F: -v app="^$APP/(app/(command|agent)|te
     code = $0
     sub(/^[^:]*:[0-9]+:/, "", code)
     sub(/\/\/.*/, "", code)
-    if (code ~ /run_operands\(|CommandArgs::parse_operands\(/) print
+    if (code ~ /run_operands\(|parse_operands(_in)?\(/) print
   }')"
 
 if [[ -n "$outside" ]]; then

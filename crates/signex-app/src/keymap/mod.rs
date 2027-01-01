@@ -12,6 +12,7 @@ mod extension_names;
 mod mod_migration;
 mod physical;
 mod profile;
+mod shown_commands;
 #[cfg(test)]
 pub(crate) mod write_hooks;
 
@@ -58,6 +59,7 @@ pub use profile::{
     read_backup_profiles_at, read_profile_file, save_profile_set, save_profile_set_at,
     save_profile_set_over_at, save_profile_set_over_at_with, with_profile_file_locked,
 };
+pub(crate) use shown_commands::ShownCommands;
 pub use signex_commands::{AppCommandId, Platform, capability, permission};
 
 #[cfg(test)]

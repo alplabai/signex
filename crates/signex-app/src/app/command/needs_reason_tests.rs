@@ -119,7 +119,8 @@ fn the_agent_reply_and_the_messages_line_keep_their_text() {
     let command = AppCommandId::new("zoom_in_at_cursor").expect("id");
 
     let (outcome, _task) = app.dispatch_command_reporting(&command, CommandArgs::none(), None);
-    let reply = crate::app::agent::outcome_verdict(command.as_str(), outcome, None);
+    let reply =
+        crate::app::agent::outcome_verdict(app.commands.catalog(), command.as_str(), outcome, None);
     assert_eq!(reply.1.as_deref(), Some("No schematic or PCB is open"));
 
     let since = crate::diagnostics::newest_entry_id().unwrap_or(0);

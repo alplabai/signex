@@ -148,7 +148,7 @@ fn a_step_not_made_by_a_client_is_refused() {
     let CommandRequest { command, args, .. } = request("lock_board_items", &operands);
     let watch = app.watch_run();
     let (ran, _) = app.run_headless_command_in_test(&command, args);
-    let outcome = RequestOutcome::of(command.as_str(), ran);
+    let outcome = RequestOutcome::of(app.commands.catalog(), command.as_str(), ran);
     let outcome = app.with_landed_group(outcome, watch, RequestSurface::Headless);
     let group = outcome
         .undo_group()

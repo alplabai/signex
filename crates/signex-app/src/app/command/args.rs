@@ -16,6 +16,8 @@
 //! Both are plain `Clone + Debug` data a CLI could build from text: no UI
 //! handles, no window ids.
 
+use super::OperandValue;
+
 /// Where a GUI surface invoked the command from. [`Self::default`] is what a
 /// keystroke or the command palette sends.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -36,8 +38,9 @@ pub(crate) struct InvocationContext {
 }
 
 /// Values a command acts on, parsed and checked against the catalog's
-/// operand descriptor ([`CommandArgs::parse_operands`]); only the `command`
-/// module can read or set them. GUI modules cannot construct a
+/// operand descriptor
+/// ([`Signex::parse_operands`](crate::app::Signex::parse_operands)); only the
+/// `command` module can read or set them. GUI modules cannot construct a
 /// non-empty one, so a context-menu row that carries the click point in
 /// [`InvocationContext::origin`] can never trigger an operand form of the
 /// same command.
@@ -64,9 +67,32 @@ pub struct CommandArgs {
     /// Private to the `command` module: a GUI surface cannot set it, nor
     /// write a `CommandArgs { .. }` literal.
     pub(super) operands: Operands,
+    /// Its caller said to replace a file, before a branch switch changed the
+    /// files ([`Self::without_replacing`]).
+    pub(super) agreed_before_switch: bool,
 }
 
+/// The operands that tell a command to replace the file at its target.
+const REPLACING: [&str; 2] = ["overwrite", "update"];
+
 impl CommandArgs {
+    /// The same operands without the word to replace a file: a branch switch
+    /// may have put another one there than its caller agreed to (#4445).
+    pub(crate) fn without_replacing(&self) -> Self {
+        let mut args = self.clone();
+        for name in REPLACING {
+            if let Some(OperandValue::Bool(replaces)) = args.operands.values.get_mut(name) {
+                args.agreed_before_switch |= std::mem::take(replaces);
+            }
+        }
+        args
+    }
+
+    /// Whether its caller's word to replace a file no longer counts.
+    pub(crate) fn agreed_before_switch(&self) -> bool {
+        self.agreed_before_switch
+    }
+
     /// No context, no operands: a keystroke, the command palette or a
     /// headless run of a command that takes no operand.
     pub fn none() -> Self {
@@ -77,7 +103,7 @@ impl CommandArgs {
     pub(crate) fn in_context(context: InvocationContext) -> Self {
         Self {
             context,
-            operands: Operands::default(),
+            ..Self::default()
         }
     }
 }

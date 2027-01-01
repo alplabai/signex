@@ -285,7 +285,7 @@ fn autoplace_fields_reports_its_group_and_undo_takes_it_back() {
             format!("document={}", document.display()),
         ],
     );
-    let outcome = super::RequestOutcome::of("autoplace_fields", outcome);
+    let outcome = super::RequestOutcome::of(app.commands.catalog(), "autoplace_fields", outcome);
     let outcome = app.with_landed_group(outcome, watch, super::RequestSurface::Headless);
 
     let group = outcome.undo_group().expect("the autoplace has a group");

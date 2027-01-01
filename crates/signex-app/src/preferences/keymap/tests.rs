@@ -1,4 +1,5 @@
 use super::*;
+use crate::command::catalog::{CommandGroup, CommandMetadata, InstalledCatalog, built_in_rows};
 use crate::keymap::KeymapEditorModel;
 
 #[test]
@@ -310,12 +311,17 @@ fn the_conflict_banner_keeps_10_px_above_the_search_row() {
     );
     let conflicts = editor.active_conflicts();
     assert!(!conflicts.is_empty());
+    let none = crate::keymap::ExtensionCommandNames::default();
+    let shown = ShownCommands {
+        installed: built_in_rows(),
+        extensions: &none,
+    };
     let window = iced::Size::new(900.0, 400.0);
     for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
         let t = theme_tokens(id);
-        let banner = profile_row::conflict_banner(i18n, &conflicts, Platform::Windows, &t)
+        let banner = profile_row::conflict_banner(i18n, shown, &conflicts, Platform::Windows, &t)
             .expect("a conflict shows the banner");
-        let notice = profile_row::conflict_notice(i18n, &conflicts, Platform::Windows, &t)
+        let notice = profile_row::conflict_notice(i18n, shown, &conflicts, Platform::Windows, &t)
             .expect("a conflict shows the notice");
         let (with_gap, bare) = (root_size(banner, window), root_size(notice, window));
         assert!(
@@ -408,11 +414,15 @@ fn the_page_lists_commands_without_a_key_as_unbound_rows_with_edit() {
     use filters::RowState;
     let editor = editor_in_contexts(&[("Ctrl+F", "find", crate::keymap::ShortcutContext::Global)]);
     let none = crate::keymap::ExtensionCommandNames::default();
+    let shown = ShownCommands {
+        installed: built_in_rows(),
+        extensions: &none,
+    };
     let page = |search: &str, filter| {
         filters::page_rows(
             &editor,
             signex_i18n::I18n::en_us_ref(),
-            &none,
+            shown,
             search,
             filter,
             &[],
@@ -459,6 +469,75 @@ fn the_page_lists_commands_without_a_key_as_unbound_rows_with_edit() {
     );
     assert!(searched.len() < rows.len());
     assert!(page("", KeymapContextFilter::Conflicts).is_empty());
+}
+
+/// The page lists the rows the app installed: a bound command and one with no
+/// key take label, category and context from them. An extension's command
+/// keeps its extension's name and is listed once, even with a row of its own.
+#[test]
+fn the_page_reads_the_installed_rows() {
+    use crate::keymap::{
+        AppCommandId, ExtensionCommandName, ExtensionCommandNames, Platform, ShortcutContext,
+    };
+    use signex_i18n::{command_ids, shortcut_ids};
+    static FIND: CommandMetadata = CommandMetadata {
+        id: "find",
+        category: "outside",
+        label: command_ids::CMD_DUPLICATE,
+        ..CommandMetadata::DEFAULT
+    };
+    static SELECT_ALL: CommandMetadata = CommandMetadata {
+        id: "select_all",
+        category: "outside",
+        label: command_ids::CMD_UNDO,
+        group: CommandGroup::Pcb,
+        ..CommandMetadata::DEFAULT
+    };
+    static HELLO: CommandMetadata = CommandMetadata {
+        id: "ext.sample.say_hello",
+        category: "outside",
+        group: CommandGroup::Pcb,
+        ..CommandMetadata::DEFAULT
+    };
+    let installed = InstalledCatalog::new([&FIND, &SELECT_ALL, &HELLO]).expect("each id once");
+    let mut names = ExtensionCommandNames::default();
+    let hello = AppCommandId::new(HELLO.id).expect("a valid id");
+    let name = ExtensionCommandName {
+        extension: "sample".to_string(),
+        label: shortcut_ids::PREF_KEYMAP_OK,
+        category: "sample",
+    };
+    names.insert(hello, name);
+    let shown = ShownCommands {
+        installed: &installed,
+        extensions: &names,
+    };
+    let i18n = signex_i18n::I18n::en_us_ref();
+    let find_key = ("Ctrl+F", FIND.id, ShortcutContext::Global);
+    let hello_key = ("Ctrl+H", HELLO.id, ShortcutContext::Global);
+    // The extension's command without a key, then with one.
+    for keys in [&[find_key][..], &[find_key, hello_key][..]] {
+        let editor = editor_in_contexts(keys);
+        let all = KeymapContextFilter::All;
+        let rows = filters::page_rows(&editor, i18n, shown, "", all, &[], Platform::Windows);
+
+        assert_eq!(rows.len(), 3, "{rows:?}");
+        let row = |id: &str| {
+            let of_id = |row: &&crate::keymap::KeymapEditorRow| {
+                row.command.as_ref().is_some_and(|c| c.as_str() == id)
+            };
+            rows.iter().find(of_id).expect("a row")
+        };
+        let find = row(FIND.id);
+        assert_eq!((&*find.label, &*find.category), ("Duplicate", "outside"));
+        let unbound = row(SELECT_ALL.id);
+        assert_eq!((&*unbound.label, &*unbound.category), ("Undo", "outside"));
+        assert_eq!(unbound.context, ShortcutContext::Pcb);
+        let hello = row(HELLO.id);
+        assert!(hello.label.starts_with("sample: "), "{}", hello.label);
+        assert_eq!(hello.category, "sample");
+        assert_eq!(hello.context, ShortcutContext::Global);
+    }
 }
 
 #[test]

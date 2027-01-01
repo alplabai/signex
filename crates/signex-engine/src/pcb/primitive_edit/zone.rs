@@ -8,7 +8,7 @@ use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pad_thermal::is_thermal_length;
 use signex_types::pcb::{PCB_THERMAL_BRIDGE_MM, PCB_THERMAL_GAP_MM, PcbBoard, Zone};
 use signex_types::pcb_layer::PcbLayer;
-use signex_types::zone_keepout::{KEEPOUT_FILL, keepout_copper};
+use signex_types::zone_keepout::{KEEPOUT_FILL, keepout_copper, keepout_kind_flag};
 use signex_types::zone_pour_shape::{PourCorners, PourFillMode};
 use uuid::Uuid;
 
@@ -74,6 +74,17 @@ pub enum ZoneEdit {
     /// A pour's spoke width in mm, above 0. Other areas are left as they
     /// are.
     ThermalSpokeWidth(f64),
+    /// What a keepout keeps out (#4355); a set with no kind is refused.
+    /// Other areas are left as they are.
+    KeepoutKinds(signex_types::sketch::attr::KeepoutKinds),
+    /// One kind a keepout keeps out, by its name (`keepout_kind_flag`),
+    /// switched on or off on each keepout's own set (#4357), so keepouts
+    /// of differing sets change only in that kind. A set left with no kind
+    /// is refused; an unknown name and other areas are left as they are.
+    KeepoutKind {
+        name: &'static str,
+        on: bool,
+    },
     /// A pour's thermal air gap in mm, above 0. Other areas are left as
     /// they are.
     ThermalAirGap(f64),
@@ -169,6 +180,11 @@ pub fn apply_zone_edit(
     {
         return Err(PrimitiveEditRefusal::NotPositive);
     }
+    if let ZoneEdit::KeepoutKinds(kinds) = edit
+        && kinds.is_empty()
+    {
+        return Err(PrimitiveEditRefusal::NoKeepoutKind);
+    }
     match edit {
         ZoneEdit::Layer(layer) => {
             if !zone_layer_allowed(zone, layer) {
@@ -235,6 +251,19 @@ pub fn apply_zone_edit(
         }
         ZoneEdit::ThermalSpokeWidth(v) => zone.thermal_width = v,
         ZoneEdit::ThermalAirGap(v) => zone.thermal_gap = v,
+        ZoneEdit::KeepoutKinds(_) if zone.fill_type != KEEPOUT_FILL => {}
+        ZoneEdit::KeepoutKinds(kinds) => zone.set_keepout_kinds(kinds),
+        ZoneEdit::KeepoutKind { .. } if zone.fill_type != KEEPOUT_FILL => {}
+        ZoneEdit::KeepoutKind { name, on } => {
+            let mut kinds = zone.keepout_kinds();
+            if let Some(flag) = keepout_kind_flag(&mut kinds, name) {
+                *flag = on;
+            }
+            if kinds.is_empty() {
+                return Err(PrimitiveEditRefusal::NoKeepoutKind);
+            }
+            zone.set_keepout_kinds(kinds);
+        }
     }
     Ok(())
 }

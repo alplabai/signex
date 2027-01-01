@@ -16,6 +16,7 @@ use super::agent::WaitingCommand;
 use super::export_stamp::{ExportStamp, answered_else};
 use super::folder_export::{FolderFile, FolderGrant, FolderRefusal, artifact_of, named_key};
 use super::library_folder_check::LibraryFolderCheck;
+use super::notebook_project::target_exists;
 use super::picked_file::ports_of;
 use super::root_binding::{HOST_SEPARATORS, folder_key};
 use super::running_exports::ExportHold;
@@ -53,6 +54,10 @@ pub(crate) struct ProjectExport {
     root: StoreKey,
     /// The folder every file of the export lies under.
     folder: StoreKey,
+    /// [`CommandArgs::agreed_before_switch`] of its command.
+    ///
+    /// [`CommandArgs::agreed_before_switch`]: super::command::CommandArgs::agreed_before_switch
+    agreed_before_switch: bool,
 }
 
 /// Why a command's file was not written.
@@ -80,6 +85,11 @@ impl FileRefusal {
     /// `place` lies outside the folder an agent may write in.
     fn outside(place: &Path) -> Self {
         Self::Outside(outside_confine(place))
+    }
+
+    /// A file is at `path` that the command may not replace.
+    fn exists(agreed_before_switch: bool, path: &Path) -> Self {
+        Self::Said(target_exists(agreed_before_switch, path).render_en_us())
     }
 
     /// The sentence `id` about `path`.
@@ -176,7 +186,7 @@ fn route_of(
     };
     let admitted = app.document_state.admit_in_project(
         &app.subject_of(&waiting.origin),
-        &action_of(waiting),
+        &action_of(app, waiting),
         project.id,
         EffectTarget::Under(folder.clone()),
     );
@@ -186,15 +196,15 @@ fn route_of(
             project: project.dir().to_path_buf(),
             root,
             folder,
+            agreed_before_switch: waiting.args.agreed_before_switch(),
         })
     });
     CommandRoute::Project(export.map_err(|refused| refused.to_string()))
 }
 
-/// The action of the catalog row of the command `waiting`.
-pub(super) fn action_of(waiting: &WaitingCommand) -> Action {
-    let command = waiting.command.as_str();
-    Action::of(crate::command::catalog::metadata_for_str(command))
+/// The action of the installed catalog row of the command `waiting`.
+pub(super) fn action_of(app: &Signex, waiting: &WaitingCommand) -> Action {
+    Action::of(app.commands.row(waiting.command.as_str()))
 }
 
 /// The grant of an export into `folder`, outside every open project.
@@ -219,13 +229,17 @@ fn grant_outside(
         .admission
         .admit_command_folder(
             &app.subject_of(&waiting.origin),
-            &action_of(waiting),
+            &action_of(app, waiting),
             key.clone(),
             within,
         )
         .map_err(|refused| FileRefusal::Because(refused.to_string()))?;
     let stamp = ExportStamp::new(app, ports, admitted);
-    Ok(Box::new(FolderGrant { stamp, key }))
+    Ok(Box::new(FolderGrant {
+        stamp,
+        key,
+        agreed_before_switch: waiting.args.agreed_before_switch(),
+    }))
 }
 
 /// An agent's place outside the folder it may write in.
@@ -301,9 +315,7 @@ async fn write_outside(
         )
     };
     written.map_err(|refused| match refused {
-        FileNotWritten::AlreadyThere => {
-            FileRefusal::about(ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS, path)
-        }
+        FileNotWritten::AlreadyThere => FileRefusal::exists(grant.agreed_before_switch, path),
         FileNotWritten::NotAFile => FileRefusal::about(ids::NOTEBOOK_TAB_CMD_TARGET_NOT_FILE, path),
         FileNotWritten::FolderNotMade(failure) => FileRefusal::FolderNotMade(said(&failure)),
         FileNotWritten::Failed(Failure::RefusedReference) => FileRefusal::outside(path),
@@ -338,10 +350,7 @@ impl ProjectExport {
                 ));
             }
             PlaceKind::File if !replace => {
-                return Err(FileRefusal::about(
-                    ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS,
-                    path,
-                ));
+                return Err(FileRefusal::exists(self.agreed_before_switch, path));
             }
             PlaceKind::File | PlaceKind::Nothing => {}
         }

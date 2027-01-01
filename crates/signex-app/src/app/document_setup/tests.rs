@@ -1,7 +1,7 @@
 //! #2232 — `new_pcb_document profile=..` and `new_schematic_sheet profile=..`
 //! run headless: the document is made with the named profile, no dialog.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use signex_types::designator::DesignatorStandard;
 use signex_types::project::{
@@ -10,6 +10,8 @@ use signex_types::project::{
 };
 
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::state::ProjectId;
+use crate::app::state::scope::CaseFold;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -247,7 +249,8 @@ fn a_missing_profile_is_said_once_per_session() {
     stored.profile = Some("user-gone-2232".into());
     let mut f = fixture(stored);
     let needle = "names a setup profile that was removed or is not among your saved profiles";
-    let before = crate::diagnostics::logged_count(needle);
+    // The open is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     for _ in 0..2 {
         let _ = f
             .app
@@ -259,7 +262,7 @@ fn a_missing_profile_is_said_once_per_session() {
             .app
             .update(Message::from(super::DocumentSetupMsg::CancelRequested));
     }
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
 }
 
 #[test]
@@ -393,6 +396,138 @@ fn headless_new_pcb_keeps_the_board_the_project_names() {
     // The name it names is the board it makes.
     let outcome = run(&mut f.app, "new_pcb_document", &["name=demo.snxpcb"]);
     assert_answers_board(&outcome, &f.dir.join("demo.snxpcb"));
+}
+
+/// A second project in the folder of `f`, both on a volume whose case rule
+/// is `fold`.
+fn add_twin(f: &mut Fixture, fold: CaseFold) -> ProjectId {
+    let twin = f.app.document_state.mint_project_id();
+    let path = f.dir.join("twin.snxprj");
+    let data = f.app.document_state.projects[0].data.clone();
+    signex_types::project::write_project(&path, &data).expect("write project");
+    f.app
+        .document_state
+        .projects
+        .push(crate::app::LoadedProject {
+            id: twin,
+            path,
+            data,
+            pending_libraries: Default::default(),
+            case_fold: fold,
+            case_probed: true,
+            case_decided: true,
+        });
+    let first = &mut f.app.document_state.projects[0];
+    (first.case_fold, first.case_probed, first.case_decided) = (fold, true, true);
+    twin
+}
+
+/// [`add_twin`], and the new board `Main.snxpcb` of the first project: open,
+/// unsaved, no file on disk yet.
+fn twin_beside_an_unsaved_board(f: &mut Fixture, fold: CaseFold) -> (ProjectId, PathBuf) {
+    let twin = add_twin(f, fold);
+    let demo = format!("document={}", f.dir.join("demo.snxprj").display());
+    let board = f.dir.join("Main.snxpcb");
+    let outcome = run(&mut f.app, "new_pcb_document", &[&demo, "name=Main"]);
+    assert_answers_board(&outcome, &board);
+    (twin, board)
+}
+
+/// The twin project asks for `main.snxpcb`.
+fn ask_twin_for_main(f: &mut Fixture) -> CommandOutcome {
+    let twin = format!("document={}", f.dir.join("twin.snxprj").display());
+    run(&mut f.app, "new_pcb_document", &[&twin, "name=main"])
+}
+
+fn assert_only_main_is_held(app: &Signex, board: &Path) {
+    let docs = &app.document_state;
+    assert_eq!(docs.held_pcb_paths(), [board.to_path_buf()]);
+    assert!(docs.is_document_dirty(board), "its edits are still unsaved");
+    assert_eq!(docs.projects[1].data.pcb_file, None, "the twin names none");
+}
+
+/// #1149: a new board has no file yet, so only the open documents can say
+/// that another spelling of its name is taken.
+#[test]
+fn new_pcb_under_another_case_of_an_unsaved_board_is_refused() {
+    let mut f = fixture(ProjectDefaults::default());
+    let (_, board) = twin_beside_an_unsaved_board(&mut f, CaseFold::FOLD);
+
+    let outcome = ask_twin_for_main(&mut f);
+
+    assert!(
+        matches!(&outcome, CommandOutcome::Disabled { reason } if signex_i18n::RenderTranslatable::render_en_us(reason).contains("Main.snxpcb is already open")),
+        "{outcome:?}"
+    );
+    assert_only_main_is_held(&f.app, &board);
+}
+
+#[test]
+fn new_pcb_under_another_case_of_a_closed_unsaved_board_is_refused() {
+    let mut f = fixture(ProjectDefaults::default());
+    let (_, board) = twin_beside_an_unsaved_board(&mut f, CaseFold::FOLD);
+    let _closed = f.app.close_tab_parking_dirty(0);
+    assert!(f.app.document_state.tabs.is_empty());
+
+    let outcome = ask_twin_for_main(&mut f);
+
+    assert!(
+        matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+    assert_only_main_is_held(&f.app, &board);
+}
+
+/// Both requests pass their first check before either board is made; the
+/// second one to land meets the first.
+#[test]
+fn two_new_pcb_requests_for_one_file_make_one_board() {
+    let mut f = fixture(ProjectDefaults::default());
+    let twin = add_twin(&mut f, CaseFold::FOLD);
+    let demo = f.app.document_state.projects[0].id;
+
+    let asked = [(demo, "Main.snxpcb"), (twin, "main.snxpcb")].map(|(project, name)| {
+        let path = f.dir.join(name);
+        f.app
+            .request_new_pcb_at(Some(project), Some(path), None, None)
+    });
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut f.app, iced::Task::batch(asked))
+        .expect("the task chain settled");
+
+    assert_eq!(f.app.document_state.held_pcb_paths().len(), 1);
+    assert!(f.app.document_view.error_notice.is_some(), "one is refused");
+}
+
+/// The dialog refuses before it opens, as for the board's own spelling.
+#[test]
+fn the_new_pcb_dialog_does_not_open_for_another_case_of_an_open_board() {
+    let mut f = fixture(ProjectDefaults::default());
+    let (twin, _) = twin_beside_an_unsaved_board(&mut f, CaseFold::FOLD);
+    f.app.document_state.projects[1].data.pcb_file = Some("main.snxpcb".into());
+
+    let _refused = f
+        .app
+        .update(Message::from(super::DocumentSetupMsg::OpenRequested {
+            kind: super::SetupKind::Pcb,
+            project: Some(twin),
+        }));
+
+    assert!(f.app.ui_state.document_setup.is_none(), "no dialog");
+    assert!(f.app.document_view.error_notice.is_some(), "and says why");
+}
+
+/// On a volume that keeps case the two names are two boards.
+#[test]
+fn new_pcb_under_another_case_is_another_board_on_a_volume_that_keeps_case() {
+    let mut f = fixture(ProjectDefaults::default());
+    let (_, upper) = twin_beside_an_unsaved_board(&mut f, CaseFold::PRESERVE);
+    let lower = f.dir.join("main.snxpcb");
+
+    let outcome = ask_twin_for_main(&mut f);
+
+    assert_answers_board(&outcome, &lower);
+    assert_eq!(f.app.document_state.held_pcb_paths(), [upper, lower]);
 }
 
 #[test]

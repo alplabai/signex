@@ -20,7 +20,7 @@ use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem};
 use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem};
 
 use crate::active_bar::CustomFilterPreset;
-use crate::app::command::{CommandContext, is_enabled};
+use crate::app::command::CommandGate;
 use crate::app::pcb_bar_groups::{PcbBarGroup, PcbBarLastTools};
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::{Message, PcbBarMenu, PcbBarMsg, PcbMsg, Signex};
@@ -178,7 +178,7 @@ fn pcb_bar_strip(app: &Signex) -> PcbBarStrip<'_> {
     };
     let ctx = app.command_context(None);
     let sources = MenuSources {
-        ctx: &ctx,
+        gate: CommandGate::of(app, &ctx),
         filter: &app.ui_state.pcb_pick_filter,
         presets: &app.ui_state.pcb_filter_presets,
         editing: app.ui_state.pcb_filter_preset_editing,
@@ -505,7 +505,7 @@ fn menu_commands(menu: PcbBarMenu) -> &'static [MenuRow] {
 /// What the bar's dropdowns are built from, besides the theme.
 pub(in crate::app::view) struct MenuSources<'a> {
     /// The menu bar's gate, which greys a command row.
-    pub ctx: &'a CommandContext,
+    pub gate: CommandGate<'a>,
     /// The Selection Filter the filter dropdown edits.
     pub filter: &'a pcb_geom::PickFilter,
     /// The saved filter presets.
@@ -519,7 +519,7 @@ pub(in crate::app::view) struct MenuSources<'a> {
 }
 
 /// The rows of `menu`: each runs its command, labelled and greyed as its
-/// menu row is in `src.ctx`. The Selection Filter's rows toggle the kinds of
+/// menu row is by `src.gate`. The Selection Filter's rows toggle the kinds of
 /// `src.filter` instead, and a tool group's rows come from its table.
 pub(in crate::app::view) fn pcb_bar_menu_entries(
     menu: PcbBarMenu,
@@ -533,9 +533,9 @@ pub(in crate::app::view) fn pcb_bar_menu_entries(
             return filter::entries(i18n, tokens, src.filter, src.presets, src.editing);
         }
         PcbBarMenu::Group(group) => {
-            let mut entries = groups::entries(group, i18n, tid, src.ctx, src.last);
+            let mut entries = groups::entries(group, i18n, tid, src.gate, src.last);
             let extension_rows = src.extensions.active_bar_rows_of(group);
-            entries.extend(groups::extension_entries(extension_rows, i18n, src.ctx));
+            entries.extend(groups::extension_entries(extension_rows, i18n, src.gate));
             return entries;
         }
         // Built from the bar's hidden buttons (`overflow::entries`).
@@ -546,7 +546,7 @@ pub(in crate::app::view) fn pcb_bar_menu_entries(
         .iter()
         .filter_map(|&(id, icon)| {
             let command = AppCommandId::new(id).ok()?;
-            let enabled = is_enabled(&command, src.ctx);
+            let enabled = src.gate.allows(&command);
             let label = crate::menu_bar::cmd_label(i18n, id, id);
             let pick = bar_message(PcbBarMsg::CommandPicked(command));
             let mut row = DropdownItem::new(label, pick)

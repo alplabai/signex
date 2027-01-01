@@ -4,6 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use iced::Task;
+use signex_commands::admission::{Decision, RuleId};
 use signex_commands::catalog::{CommandFlags, CommandMetadata, Operand, OperandKind};
 use signex_i18n_ids::{Translatable, UserText};
 
@@ -171,6 +172,19 @@ fn command_metadata_finds_built_in_and_installed_rows() {
             "ext.sample.refuse"
         ]
     );
+}
+
+/// Admission finds the row its extension gave the command; an id nobody
+/// installed is denied for having none (ADR-0008 D7).
+#[test]
+fn an_extension_command_is_admitted_by_its_own_row() {
+    let (app, _log) = app_with_sample();
+    let agent = app.agent_subject();
+    let decided = |command: &str| app.row_decision(&id(command), &agent);
+    let allowed = Decision::allow(RuleId::CeilingHolds);
+    assert_eq!(decided(SAY_HELLO.id), allowed);
+    let denied = Decision::deny(RuleId::NoCatalogRow);
+    assert_eq!(decided("ext.sample.missing"), denied);
 }
 
 /// An extension that offers one row and keeps what `add` answered.

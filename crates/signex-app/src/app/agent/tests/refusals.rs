@@ -7,6 +7,7 @@ use super::{Input, SHEET_A, app_at_work, ask, ask_raw_as, line, path, snapshot};
 use crate::app::Signex;
 use crate::app::command::queries::tests::sheet;
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
+use crate::test_scope::OwnLines;
 
 fn doc(file: &str) -> String {
     path(file).display().to_string()
@@ -37,8 +38,8 @@ fn held(app: &Signex) -> (String, crate::headless::ChangeSnapshot, usize, usize)
 fn refused_with(app: &mut Signex, input: Input, named: &str, fragment: &str) -> (Value, u32) {
     let pid = refusing_pid();
     let needle = format!("Agent request (pid {pid}): {named} -> refused: ");
-    let _ = crate::diagnostics::init_logging();
-    let mark = crate::diagnostics::newest_entry_id();
+    // The request's line is logged in `update`, on this thread.
+    let caught = OwnLines::begin();
     let before = held(app);
 
     let reply = ask_raw_as(app, pid, input);
@@ -52,7 +53,7 @@ fn refused_with(app: &mut Signex, input: Input, named: &str, fragment: &str) -> 
     );
     assert_eq!(reply["changed"], json!([]));
     assert_eq!(
-        refusals_logged_since(mark, &needle, fragment),
+        refusals_logged(&caught, &needle, fragment),
         1,
         "not logged exactly once: {needle}{fragment}"
     );
@@ -67,13 +68,11 @@ fn refusing_pid() -> u32 {
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
-/// How many Messages lines logged after `mark` begin with `start` and say
+/// How many of the lines `caught` holds begin with `start` and say
 /// `fragment`. A line over 160 bytes is compacted and ends in `...`; the reasons
 /// come first, so what the person needs is still in it.
-fn refusals_logged_since(mark: Option<u64>, start: &str, fragment: &str) -> usize {
-    crate::diagnostics::entries_since(mark)
-        .entries
-        .iter()
+fn refusals_logged(caught: &OwnLines, start: &str, fragment: &str) -> usize {
+    (caught.lines().iter())
         .filter(|entry| entry.message.starts_with(start) && entry.message.contains(fragment))
         .count()
 }

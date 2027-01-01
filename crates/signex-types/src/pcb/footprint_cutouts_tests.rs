@@ -37,6 +37,7 @@ fn footprint(position: Point, rotation: f64, layer: &str) -> Footprint {
         pads: Vec::new(),
         graphics: Vec::new(),
         cutouts: vec![pocket(PocketSide::Top)],
+        keepouts: Vec::new(),
         properties: Vec::new(),
         schematic_link: None,
         library_ref: None,

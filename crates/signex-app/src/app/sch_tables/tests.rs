@@ -351,7 +351,6 @@ fn the_refresh_rebuilds_a_pin_table_as_one_undo_step_and_only_when_stale() {
 /// is no failed refresh.
 #[test]
 fn the_refresh_skips_a_locked_table_and_says_so_once() {
-    let _ = crate::diagnostics::init_logging();
     let mut sheet = sheet_with_pin_table();
     for drawing in &mut sheet.drawings {
         if let SchDrawing::Table(table) = drawing {
@@ -362,14 +361,14 @@ fn the_refresh_skips_a_locked_table_and_says_so_once() {
     let mut app = app_with_sheet(sheet);
     let path = app.document_state.active_path.clone().expect("active");
     let steps = app.document_state.engines[&path].undo_position();
-    let mark = crate::diagnostics::newest_entry_id();
+    // The refresh is a direct call, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     app.refresh_bound_tables(None);
 
-    let lines: Vec<String> = crate::diagnostics::entries_since(mark)
-        .entries
+    let lines: Vec<String> = caught
+        .messages()
         .into_iter()
-        .map(|e| e.message)
         .filter(|m| m.contains("table (23.26, 45.67)") || m.contains("Table refresh failed on"))
         .collect();
     assert_eq!(lines.len(), 1, "{lines:?}");

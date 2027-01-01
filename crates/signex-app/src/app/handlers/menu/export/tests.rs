@@ -640,16 +640,6 @@ fn a_stale_persisted_dir_does_not_desync_ownership_from_the_sheet_paths() {
 
 // -- Definition of done (b): per-deliverable severity policy ---------------
 
-/// Count the diagnostics mentioning `marker`. The panel buffer is global, so
-/// every test that asserts on it uses a filename unique to itself.
-fn diagnostic_count(marker: &str) -> usize {
-    let _ = crate::diagnostics::init_logging();
-    crate::diagnostics::recent_entries()
-        .iter()
-        .filter(|e| e.message.contains(marker))
-        .count()
-}
-
 /// Whether the Messages panel holds a warning from an "Export anyway" write
 /// that also names `marker`.
 fn export_anyway_warning_reached_the_panel(marker: &str) -> bool {
@@ -852,7 +842,7 @@ fn cancel_on_the_incomplete_prompt_writes_nothing() {
 
 /// A PDF request for `source` with default options and every sheet of its
 /// scope picked — what an untouched preview modal would capture.
-pub(super) fn pdf_request_all_sheets(
+pub(crate) fn pdf_request_all_sheets(
     app: &Signex,
     source: &std::path::Path,
 ) -> crate::app::state::PdfExportRequest {
@@ -863,6 +853,7 @@ pub(super) fn pdf_request_all_sheets(
         source: source.to_path_buf(),
         options: Default::default(),
         descended_placement: app.document_view.tab_placements.get(source).cloned(),
+        listed: None,
         files: ctx
             .sheets
             .iter()
@@ -878,8 +869,8 @@ fn pdf_export_proceeds_and_warns_once_per_user_action() {
     // rather than refuses — but the warning must reach the Messages panel, and
     // exactly once per user action.
     let marker = format!("gone-pdf-{}.snxsch", Uuid::now_v7());
-    let _ = crate::diagnostics::init_logging();
-    let before = diagnostic_count(&marker);
+    // The PDF request and its outcome are handled on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let mut app = app_with_missing_child(&marker);
     let out = std::env::temp_dir().join(format!("signex-partial-{}.pdf", Uuid::now_v7()));
 
@@ -898,7 +889,7 @@ fn pdf_export_proceeds_and_warns_once_per_user_action() {
     );
     assert!(out.exists(), "the PDF must still be written");
     assert_eq!(
-        diagnostic_count(&marker) - before,
+        caught.count(&marker),
         1,
         "the stitch warning must reach the user exactly once per user action"
     );
@@ -913,17 +904,17 @@ fn rerasterizing_the_preview_does_not_flood_the_messages_panel() {
     // panel keeps 200 entries with no dedupe, so the warnings evicted the
     // user's ERC results and then their own earliest copies.
     let marker = format!("gone-rerender-{}.snxsch", Uuid::now_v7());
-    let _ = crate::diagnostics::init_logging();
     let app = app_with_missing_child(&marker);
-    let before = diagnostic_count(&marker);
+    // The context builder runs here, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     for _ in 0..25 {
         let _ = super::build_export_context(&app.document_state);
     }
 
     assert_eq!(
-        diagnostic_count(&marker),
-        before,
+        caught.count(&marker),
+        0,
         "the shared context builder must not log — surfacing belongs to the \
          three user-action entry points"
     );

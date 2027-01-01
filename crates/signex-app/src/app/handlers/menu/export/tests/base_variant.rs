@@ -70,6 +70,7 @@ pub(super) fn export(app: &mut Signex, variant: Option<&str>) -> Vec<u8> {
         options: preview.pdf_options.clone(),
         files: preview.selected_files.clone(),
         descended_placement: None,
+        listed: None,
     });
     let dir = tempfile::tempdir().expect("temp dir");
     let out = dir.path().join("variant.pdf");

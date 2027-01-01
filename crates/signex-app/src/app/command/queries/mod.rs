@@ -75,12 +75,16 @@ pub use reading::ReadingLanded;
 mod reading_files;
 mod render_raster;
 mod render_view;
+mod settled_work;
+pub use settled_work::ReadHold;
+pub(crate) use settled_work::SettledWork;
 mod shell_queries;
 pub(super) use shell_queries::SHELL_QUERIES;
 pub(crate) use shell_queries::ShellQueryHandler;
 mod transient;
 mod unrouted;
 mod whole_read;
+pub(crate) use whole_read::{Writes, answer as answer_settled, export as export_settled};
 
 use iced::Task;
 use serde_json::Value;
@@ -93,6 +97,7 @@ use crate::app::state::command_registry::QueryRoute;
 use crate::app::state::queries::sheet_view;
 use crate::app::state::queries::{CoreQuery, QueryData, QueryRefusal};
 use crate::app::{Message, Signex};
+use crate::command::catalog::InstalledCatalog;
 use crate::keymap::AppCommandId;
 
 /// Every id the built-in commands register as a query.
@@ -148,7 +153,7 @@ fn run_query(
 ) -> Option<(CommandOutcome, Task<Message>)> {
     let id = command.as_str();
     let route = *app.commands.query(id)?;
-    if let Some(missing) = missing_required(command, args) {
+    if let Some(missing) = missing_required(app.commands.catalog(), command, args) {
         return Some(refused(format!("`{id}` needs the operand `{missing}`")));
     }
     // A computed token (`${CurrentDate}`) answers the time of the query.
@@ -233,8 +238,13 @@ pub(super) fn refused(reason: String) -> (CommandOutcome, Task<Message>) {
 }
 
 /// The first required operand `command` was not given.
-fn missing_required(command: &AppCommandId, args: &CommandArgs) -> Option<&'static str> {
-    crate::command::catalog::metadata_for(command)?
+fn missing_required(
+    catalog: &InstalledCatalog,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Option<&'static str> {
+    catalog
+        .row(command.as_str())?
         .operands
         .iter()
         .find(|op| op.required && args.operand(op.name).is_none())

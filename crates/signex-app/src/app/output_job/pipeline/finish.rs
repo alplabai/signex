@@ -263,7 +263,8 @@ fn say_run_ended(
         (Err(_), Some(partial)) if card => app.refuse_export(partial.clone()),
         (Err(reason), None) if card => app.refuse_output_job(&job, reason),
         (Err(_), Some(partial)) => crate::diagnostics::log_worded_warning(partial.render_en_us()),
-        (Err(reason), None) => crate::diagnostics::log_warning(format!(
+        // Kept whole: the reason can name a second path (#4445).
+        (Err(reason), None) => crate::diagnostics::log_worded_warning(format!(
             "{WHAT} {} wrote nothing: {reason}",
             job.display()
         )),

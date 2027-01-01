@@ -1,7 +1,7 @@
 //! Home of the Command Registry (#278): the id->[`crate::app::Message`] bridge
 //! (`bridge.rs`), the dispatch entry point ([`Signex::dispatch_command`]) and
 //! its argument type ([`CommandArgs`]), and the enablement gate
-//! ([`enablement::is_enabled`]) the menu bar reads too. The palette and the
+//! ([`enablement::CommandGate`]) the menu bar reads too. The palette and the
 //! keymap run commands through [`Signex::dispatch_command`], and so do the
 //! context menus' command rows (`ContextAction::Command`, #1727), which pass
 //! the click point and project in [`InvocationContext`]. The menu bar's rows
@@ -42,7 +42,7 @@ mod board_area_operand_tests;
 #[cfg(test)]
 mod board_call_id_tests;
 #[cfg(test)]
-mod board_click_operand_tests;
+pub(in crate::app) mod board_click_operand_tests;
 #[cfg(test)]
 mod board_graphic_operand_tests;
 #[cfg(test)]
@@ -114,6 +114,10 @@ mod headless_gui_only_tests;
 mod hierarchy_operand_tests;
 mod hierarchy_operands;
 mod image_operands;
+#[cfg(test)]
+mod installed_rows_answer_tests;
+#[cfg(test)]
+mod installed_rows_list_tests;
 #[cfg(test)]
 mod installed_rows_tests;
 #[cfg(test)]
@@ -284,9 +288,12 @@ pub(crate) use copper_findings::{CheckedAnswer, answer_landed_check, answer_stal
 pub(crate) use drc_coverage::{answered_row_outcome, checked_row_outcome};
 pub(crate) use edit_reads::PartKey;
 pub use edit_reads::{EditReads, ReadsLoaded};
-pub(crate) use enablement::CommandContext;
-pub(crate) use enablement::{disabled_reason, is_enabled};
+#[cfg(test)]
+pub(crate) use enablement::is_enabled;
+pub(crate) use enablement::{CommandContext, CommandGate, disabled_reason, needs_met};
 pub(crate) use opened::answers_with_the_new_document;
+#[cfg(test)]
+pub(crate) use operand_handlers::with_built_in_routes;
 pub(crate) use operand_handlers::{
     AppCommands, built_in_commands, refused, runs_headless_without_operands,
 };
@@ -810,11 +817,12 @@ mod tests {
         };
         let count = |needle: &str| crate::diagnostics::logged_count(needle);
 
-        let disabled = count("Menu: place_wire did nothing: No schematic is open");
+        // The click is handled in `update`, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         click(&mut app, "place_wire");
         assert_eq!(
-            count("Menu: place_wire did nothing: No schematic is open"),
-            disabled + 1
+            caught.count("Menu: place_wire did nothing: No schematic is open"),
+            1
         );
 
         let unmapped = count("command 'reset_local_coordinates'");

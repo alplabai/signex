@@ -45,6 +45,7 @@ fn r1_footprint() -> Footprint {
         graphics: Vec::new(),
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: Some(SymbolLink::new(InstancePath::root(), [R1])),
         library_ref: None,
         component: Default::default(),
@@ -138,7 +139,7 @@ fn apply_reports_its_group_and_undo_takes_the_run_back() {
     let watch = app.watch_run();
 
     let outcome = run(&mut app, &[&document(tmp.path()), "apply=true"]);
-    let outcome = RequestOutcome::of("update_pcb_from_schematic", outcome);
+    let outcome = RequestOutcome::of(app.commands.catalog(), "update_pcb_from_schematic", outcome);
     let outcome = app.with_landed_group(outcome, watch, RequestSurface::Headless);
 
     let group = outcome.undo_group().expect("the update lands in a group");

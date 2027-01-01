@@ -22,6 +22,11 @@ pub const BUNDLED_FAMILIES: [&str; 4] = [
     crate::fonts::CHROME_MONO_FONT,
 ];
 
+/// Is `family` one of [`BUNDLED_FAMILIES`], whatever its case?
+pub fn is_bundled(family: &str) -> bool {
+    (BUNDLED_FAMILIES.iter()).any(|bundled| bundled.eq_ignore_ascii_case(family.trim()))
+}
+
 /// The set of installed family names.
 #[derive(Debug, Clone)]
 pub struct FontCatalog {

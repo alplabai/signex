@@ -743,9 +743,10 @@ mod tests {
         let (app, _boot) = Signex::new();
         let why = "a reason only this test gives";
         let long = std::path::PathBuf::from(format!("/{}/board-3d.png", "deep".repeat(40)));
-        let before = crate::diagnostics::logged_count(why);
+        // The report is called directly, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         app.report_board_3d_save(&long, Some(why));
-        assert_eq!(crate::diagnostics::logged_count(why), before + 1);
+        assert_eq!(caught.count(why), 1);
     }
 
     /// The view changed size between the two passes: nothing is written,
@@ -761,14 +762,15 @@ mod tests {
         pass(&mut app, &target, &[[0, 0, 0, 255]]);
         frame(&mut app);
 
-        let before = crate::diagnostics::logged_count(&resized);
+        // The pass is handled in `update`, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         pass(
             &mut app,
             &target,
             &[[255, 255, 255, 255], [255, 255, 255, 255]],
         );
         assert!(!target.exists());
-        assert_eq!(crate::diagnostics::logged_count(&resized), before + 1);
+        assert_eq!(caught.count(&resized), 1);
         assert!(!session(&app).is_capturing());
     }
 
@@ -797,12 +799,13 @@ mod tests {
         assert!(!session(&app).is_flipping());
 
         let other = dir.path().join("other.png");
-        let refused = crate::diagnostics::logged_count(&busy);
+        // The pick and the late pass are handled in `update`, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let _ = view_3d(
             &mut app,
             Board3dMsg::ScreenshotSavePicked(Some(crate::io_ports::SavePick::for_test(other))),
         );
-        assert_eq!(crate::diagnostics::logged_count(&busy), refused + 1);
+        assert_eq!(caught.count(&busy), 1);
         assert!(
             session(&app).awaits_pass(Some(&target)),
             "the transparent save keeps its capture"
@@ -810,10 +813,9 @@ mod tests {
 
         let _ = view_3d(&mut app, Board3dMsg::Toggled);
         assert!(app.interaction_state.board_3d.is_none(), "the view is left");
-        let dropped = crate::diagnostics::logged_count(&interrupted);
         pass(&mut app, &target, &[[0, 0, 0, 255]]);
         assert!(!target.exists(), "the pass over black is not written");
-        assert_eq!(crate::diagnostics::logged_count(&interrupted), dropped + 1);
+        assert_eq!(caught.count(&interrupted), 1);
     }
 
     /// #3724: on the software renderer the view shows the "needs a graphics
@@ -830,7 +832,8 @@ mod tests {
         let _ = app.update(Message::Window(WindowMsg::GraphicsReported(software)));
         assert!(!app.ui_state.schematic_gpu.draws_3d());
 
-        let before = crate::diagnostics::logged_count(&no_card);
+        // Both requests are handled in `update`, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let _ = view_3d(&mut app, Board3dMsg::ScreenshotCopyRequested);
         assert!(!session(&app).is_capturing(), "no copy is captured");
         let target = dir.path().join("board-3d.png");
@@ -843,7 +846,7 @@ mod tests {
         assert!(!session(&app).is_capturing(), "no save is captured");
         frame(&mut app);
         assert!(!target.exists());
-        assert_eq!(crate::diagnostics::logged_count(&no_card), before + 2);
+        assert_eq!(caught.count(&no_card), 2);
     }
 
     /// A drag over the view between the two passes of a transparent save

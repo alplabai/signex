@@ -635,6 +635,14 @@ pub struct KeepoutKinds {
     pub no_drilling: bool,
     #[serde(default)]
     pub no_pours: bool,
+    /// Surface (undrilled) pads (#4355). Off unless set, and not written
+    /// when off, so a keepout saved before it reads the same.
+    #[serde(default, skip_serializing_if = "crate::zone_pour::is_off")]
+    pub no_smd_pads: bool,
+    /// Drilled (through-hole) pads, their copper on every layer the keepout
+    /// covers (#4355). Off unless set, and not written when off.
+    #[serde(default, skip_serializing_if = "crate::zone_pour::is_off")]
+    pub no_th_pads: bool,
 }
 
 impl KeepoutKinds {
@@ -646,6 +654,8 @@ impl KeepoutKinds {
         no_vias: true,
         no_drilling: false,
         no_pours: true,
+        no_smd_pads: false,
+        no_th_pads: false,
     };
 
     /// Antenna keep-clear — alias for ALL_COPPER.
@@ -659,7 +669,46 @@ impl KeepoutKinds {
         no_vias: true,
         no_drilling: false,
         no_pours: false,
+        no_smd_pads: false,
+        no_th_pads: false,
     };
+
+    /// Whether no kind is forbidden: a keepout that keeps nothing out,
+    /// which a command or Properties refuses (#4355).
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Whether a pad's copper is forbidden here: `no_copper` forbids every
+    /// pad, `no_smd_pads` an undrilled one, `no_th_pads` a drilled one
+    /// (#4355). The drilled part alone under `no_drilling` is judged apart.
+    pub fn forbids_pad(&self, drilled: bool) -> bool {
+        self.no_copper
+            || if drilled {
+                self.no_th_pads
+            } else {
+                self.no_smd_pads
+            }
+    }
+
+    /// Whether a via is forbidden here: under `no_vias`, `no_drilling` or
+    /// `no_copper`. The one rule the design rule check, the router and the
+    /// stitching, teardrop and gloss obstacles share (#4355).
+    pub fn forbids_via(&self) -> bool {
+        self.no_vias || self.no_drilling || self.no_copper
+    }
+
+    /// Whether a track or arc is forbidden here: under `no_routing` or
+    /// `no_copper`.
+    pub fn forbids_track(&self) -> bool {
+        self.no_routing || self.no_copper
+    }
+
+    /// Whether a polygon pour is kept out of this keepout's area: under
+    /// `no_pours` or `no_copper`.
+    pub fn forbids_pour(&self) -> bool {
+        self.no_pours || self.no_copper
+    }
 }
 
 /// Closed sketch profile on a `BoardTopPlane` bakes as a board cutout.

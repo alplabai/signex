@@ -5,7 +5,6 @@ use crate::{AppCommandId, Modifiers, ShortcutContext};
 use signex_i18n_ids::{MessageId, command_ids};
 
 pub use categories::{category_title_id, title_words};
-pub use closest::{closest_command_ids, did_you_mean};
 pub use footprint_operands::{
     IDS_TAKE_DESIGNATORS, IDS_TAKE_ITEM_REFS, IDS_TAKE_PART_TEXTS, ids_take_designators,
     ids_take_item_refs, ids_take_part_texts, names_its_objects_or_none,
@@ -581,12 +580,13 @@ const GLOBAL_COMMANDS: &[&str] = &[
     "export_notebook_pdf",
 ];
 
-/// The editor contexts in which `command` can act, or `None` when it is
-/// global (File, Preferences, panels, the palette itself).
+/// The editor contexts in which the command of `row` can act, or `None` when
+/// it is global (File, Preferences, panels, the palette itself).
 ///
-/// Derived from the command's own metadata, never from a keymap profile's
-/// binding sections: the built-in profiles bind nearly everything under
-/// `global`, so a binding says nothing about where a command belongs.
+/// Derived from the command's own row, the one the app installed, never from
+/// a keymap profile's binding sections: the built-in profiles bind nearly
+/// everything under `global`, so a binding says nothing about where a command
+/// belongs.
 ///
 /// 1. Ids in [`GLOBAL_COMMANDS`] are global.
 /// 2. A few `General` commands act in one editor (`break_wire`, the grid
@@ -595,17 +595,17 @@ const GLOBAL_COMMANDS: &[&str] = &[
 /// 3. `Enablement::RequiresDocument(kind)` names the editor outright.
 /// 4. The `Schematic` / `Pcb` / `ThreeD` surface group decides.
 /// 5. Any other `General` command is editor-scoped.
-pub fn required_contexts(command: &AppCommandId) -> Option<&'static [ShortcutContext]> {
+pub fn required_contexts(row: &CommandMetadata) -> Option<&'static [ShortcutContext]> {
     const EDITORS: &[ShortcutContext] = &[
         ShortcutContext::Schematic,
         ShortcutContext::Pcb,
         ShortcutContext::Footprint,
         ShortcutContext::Library,
     ];
-    if GLOBAL_COMMANDS.contains(&command.as_str()) {
+    if GLOBAL_COMMANDS.contains(&row.id) {
         return None;
     }
-    match command.as_str() {
+    match row.id {
         "break_wire"
         | "drag_keep_connections"
         | "cycle_wire_bus_graphic_mode"
@@ -620,9 +620,7 @@ pub fn required_contexts(command: &AppCommandId) -> Option<&'static [ShortcutCon
         }
         _ => {}
     }
-    // An id with no metadata is not in the catalog, so nothing to offer.
-    let metadata = metadata_for(command)?;
-    if let Enablement::RequiresDocument(kind) = metadata.enable {
+    if let Enablement::RequiresDocument(kind) = row.enable {
         return Some(match kind {
             DocumentKind::Schematic => &[ShortcutContext::Schematic],
             DocumentKind::Pcb => &[ShortcutContext::Pcb],
@@ -630,7 +628,7 @@ pub fn required_contexts(command: &AppCommandId) -> Option<&'static [ShortcutCon
             DocumentKind::Symbol | DocumentKind::Library => &[ShortcutContext::Library],
         });
     }
-    match metadata.group {
+    match row.group {
         CommandGroup::Schematic => Some(&[ShortcutContext::Schematic]),
         CommandGroup::Pcb => Some(&[ShortcutContext::Pcb]),
         CommandGroup::ThreeD => Some(&[ShortcutContext::Footprint]),
@@ -638,9 +636,10 @@ pub fn required_contexts(command: &AppCommandId) -> Option<&'static [ShortcutCon
     }
 }
 
-/// Whether `command` may be offered while `live` contexts are active.
-pub fn offered_in(command: &AppCommandId, live: &[ShortcutContext]) -> bool {
-    required_contexts(command).is_none_or(|needed| needed.iter().any(|c| live.contains(c)))
+/// Whether the command of `row` may be offered while `live` contexts are
+/// active.
+pub fn offered_in(row: &CommandMetadata, live: &[ShortcutContext]) -> bool {
+    required_contexts(row).is_none_or(|needed| needed.iter().any(|c| live.contains(c)))
 }
 
 pub fn fallback_label(command: &AppCommandId) -> String {
@@ -668,11 +667,25 @@ mod tests {
             assert_eq!(metadata.enable, Enablement::Always, "{id}");
             assert_eq!(group_of(id), CommandGroup::General, "{id}");
             assert_eq!(
-                required_contexts(&command),
+                required_contexts(metadata),
                 Some(&[ShortcutContext::Schematic, ShortcutContext::Pcb][..]),
                 "{id}"
             );
         }
+    }
+
+    /// The contexts come from the row given, so a command only an installed
+    /// catalog holds is offered in its own editor.
+    #[test]
+    fn a_row_outside_the_built_in_table_is_offered_in_its_own_editor() {
+        let row = CommandMetadata {
+            id: "edit_from_outside",
+            group: CommandGroup::Pcb,
+            ..CommandMetadata::DEFAULT
+        };
+        assert!(metadata_for_str(row.id).is_none());
+        assert!(offered_in(&row, &[ShortcutContext::Pcb]));
+        assert!(!offered_in(&row, &[ShortcutContext::Schematic]));
     }
 
     /// #3451: shortcuts are edited only in the desktop Preferences; the

@@ -1,6 +1,7 @@
 //! Close-Project + app-quit lifecycle for the project-navigation dock.
 
 use super::*;
+use crate::app::agreed_discards;
 #[cfg(test)]
 use crate::app::handlers::document_files::FoldAnswer;
 use crate::app::state::ProjectId;
@@ -134,7 +135,8 @@ impl Signex {
     /// project entry. Called either directly (clean project) or via
     /// the project-close confirm modal once the user picks Save All
     /// or Discard All. Trusts that the dirty marks for this project are
-    /// already empty apart from `kept` (callers ensure this).
+    /// already empty apart from `kept` and the discards agreed on for this
+    /// close (`agreed_discards`), which it makes itself (callers ensure this).
     ///
     /// `kept` are dirty documents another open project claims: their tabs
     /// stay open (re-homed to no project) and their engines are never swept.
@@ -205,6 +207,7 @@ fn close_project_at(app: &mut Signex, tree_path: &[usize], run_auto: bool) -> Ta
     // A new close asks the extensions afresh (#3897).
     if run_auto {
         close_check::forget(app, CloseTarget::Project(project_id));
+        agreed_discards::forget(app, CloseTarget::Project(project_id));
     }
     if let Err(refusal) = app.refuse_project_while_delete_pending(project_id, "closed") {
         crate::diagnostics::log_warning(refusal.to_string());
@@ -309,7 +312,10 @@ fn handle_close_refs_resolved(
     // up too. Component Preview rows are keyed by row, not file, so they
     // are not among the dirty paths; the scan places them too (#666): a
     // row is the project's only when its library is the project's own.
-    let scan = app.current_close_scan_with(project_idx, &sheet_refs, &reach);
+    let mut scan = app.current_close_scan_with(project_idx, &sheet_refs, &reach);
+    // What was discarded at an earlier prompt of this close is not asked again.
+    let target = CloseTarget::Project(project_id);
+    scan.mine = agreed_discards::still_asked(app, target, scan.mine);
     if let Some(line) = scan.warning(&project_name) {
         crate::diagnostics::log_warning(line);
         app.refresh_panel_ctx();
@@ -389,6 +395,8 @@ fn execute_close_project(
         app.refresh_panel_ctx();
         return Task::none();
     }
+    // Nothing holds the close any more: the discards agreed on happen now.
+    let discarded = agreed_discards::discard_with_project(app, project_id);
 
     // Reads and restores still running for this project's files must not
     // open or rewrite anything once it is gone (#859).
@@ -436,7 +444,8 @@ fn execute_close_project(
         .filter_map(|(i, t)| (t.project_id == Some(target_id)).then_some(i))
         .collect();
     indices.sort_unstable_by(|a, b| b.cmp(a));
-    let mut tasks: Vec<Task<Message>> = Vec::with_capacity(indices.len());
+    let mut tasks: Vec<Task<Message>> = Vec::with_capacity(indices.len() + 1);
+    tasks.push(discarded);
     for idx in indices {
         tasks.push(app.close_tab_now(idx));
     }
@@ -534,7 +543,8 @@ fn execute_close_project(
     });
     app.document_state.net_class_history.remove(&target_id);
     app.document_view.project_tabs.remove(&target_id);
-    app.document_view.bom_studio_tabs.remove(&target_id);
+    let studio = app.document_view.bom_studio_tabs.remove(&target_id);
+    crate::app::bom_tab::refuse_owed_of_closed(app, studio);
     app.forget_notebook(target_id);
     app.document_state.rules_history.remove(&target_id);
     app.document_state.general_history.remove(&target_id);
@@ -551,12 +561,8 @@ fn execute_close_project(
         .map(|p| p.id);
 
     app.refresh_panel_ctx();
-
-    if tasks.is_empty() {
-        Task::none()
-    } else {
-        Task::batch(tasks)
-    }
+    tasks.push(app.reads_after_close());
+    Task::batch(tasks)
 }
 
 /// Whether `path` closes with the project at `project_idx`, whose folder is

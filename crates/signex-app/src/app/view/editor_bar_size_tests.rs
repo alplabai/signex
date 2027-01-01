@@ -208,6 +208,8 @@ fn the_footprint_dropdown_opens_below_the_bar_of_every_size() {
 
 #[test]
 fn the_symbol_bar_draws_at_every_active_bar_size() {
+    // #4135: boots with no other test's saved dock or bar size.
+    let _scope = crate::test_scope::TestScope::begin();
     assert_the_drawn_bar_grows(TabKind::SymbolEditor, symbol_overlays);
 }
 

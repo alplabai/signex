@@ -184,6 +184,7 @@ impl Project {
             options: ExportOptions::default(),
             generation: None,
             waiting: None,
+            hold: None,
             timings: None,
             clock: self.app.ui_state.io.clock,
         }
