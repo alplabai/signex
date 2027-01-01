@@ -83,7 +83,7 @@ fn by_context_menu_row(app: &mut Signex) -> Task<Message> {
 
 /// One member, made the configured person, whose ceiling holds
 /// `capabilities` and the session-wide flag as `session_wide` says.
-fn member_may(app: &mut Signex, capabilities: &[Capability], session_wide: bool) {
+pub(super) fn member_may(app: &mut Signex, capabilities: &[Capability], session_wide: bool) {
     let ceiling = Ceiling {
         project_read: true,
         capabilities: capabilities.iter().copied().collect(),

@@ -145,18 +145,17 @@ pub(super) fn dd_cmd_disabled(
 
 /// A row for the catalog command `command_id`, live when `applies` (the
 /// right-clicked selection is the kind it acts on) and the command's own
-/// enablement rule allows it in `ctx`, the rule the menu bar greys the same
+/// enablement rule allows it by `gate`, the rule the menu bar greys the same
 /// command by and a keystroke is dropped by (#2419). Greyed otherwise.
 pub(super) fn dd_ruled(
     i18n: &I18n,
     icon: Option<Handle>,
     command_id: &'static str,
     shortcut: &str,
-    ctx: &crate::app::command::CommandContext,
+    gate: crate::app::command::CommandGate<'_>,
     applies: bool,
 ) -> DropdownEntry<Message> {
-    let allowed = crate::keymap::AppCommandId::new(command_id)
-        .is_ok_and(|id| crate::app::command::is_enabled(&id, ctx));
+    let allowed = crate::keymap::AppCommandId::new(command_id).is_ok_and(|id| gate.allows(&id));
     if applies && allowed {
         dd_command(i18n, icon, command_id, shortcut, None)
     } else {

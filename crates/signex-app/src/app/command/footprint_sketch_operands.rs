@@ -128,7 +128,7 @@ fn handle_sketch_drag_ticked(
         format!("by={dx},{dy}"),
     ];
     let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
-    match CommandArgs::parse_operands(&command, &operands) {
+    match app.parse_operands(&command, &operands) {
         Ok(args) => app.run_window_drag_tick(&command, &args),
         Err(error) => {
             let line = app.ui_state.i18n.message_plain(

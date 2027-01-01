@@ -36,8 +36,10 @@ fn project_root_rows(
     // Save writes the active document and the active project, so the
     // row follows the same gate as Ctrl+S and File ▸ Save, not the
     // clicked project's own state.
-    let can_save = crate::keymap::AppCommandId::new("save_document")
-        .is_ok_and(|id| crate::app::command::is_enabled(&id, &app.command_context(ctx.window)));
+    let context = app.command_context(ctx.window);
+    let gate = crate::app::command::CommandGate::of(app, &context);
+    let can_save =
+        crate::keymap::AppCommandId::new("save_document").is_ok_and(|id| gate.allows(&id));
 
     let mut v: Vec<DropdownEntry<Message>> = Vec::with_capacity(20);
     // Add.

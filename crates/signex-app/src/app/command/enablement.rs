@@ -1,7 +1,8 @@
 //! Command enablement (#368, slice 3 of the Command Registry #278).
 //!
-//! "Is this command available right now?" has one answer, [`is_enabled`],
-//! read by the menu bar to grey its rows and by
+//! "Is this command available right now?" has one answer, by the row the app
+//! installed: [`CommandGate::allows`], read by the menus, buttons and the
+//! palette to grey their rows, and [`disabled_reason`], read by
 //! [`Signex::dispatch_command`] to drop a keystroke for a command that has
 //! nothing to act on. Before this, only the menu asked, so Ctrl+S with no
 //! document open still fired while File ▸ Save was greyed.
@@ -19,7 +20,7 @@
 //! test checks every such pair in the catalog.
 
 pub(crate) use crate::app::handlers::pcb_placement::PcbTargets;
-use crate::command::catalog::{CommandMetadata, InstalledCatalog, metadata_for};
+use crate::command::catalog::{CommandMetadata, InstalledCatalog};
 use crate::keymap::AppCommandId;
 
 use super::super::*;
@@ -134,12 +135,51 @@ pub(crate) struct CommandContext {
     pub documents_hidden: bool,
 }
 
-/// Whether a row that names the built-in `command` is live in `ctx`, by the
-/// built-in catalog table. Unlisted commands are enabled. What is about to
-/// run asks [`disabled_reason`].
+/// What greys the command rows of one window: the catalog the app installed
+/// and the window's facts. Menus, buttons and the palette ask it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CommandGate<'a> {
+    pub installed: &'a InstalledCatalog,
+    pub ctx: &'a CommandContext,
+}
+
+impl<'a> CommandGate<'a> {
+    /// The gate of `app`'s own rows in `ctx`.
+    pub(crate) fn of(app: &'a Signex, ctx: &'a CommandContext) -> Self {
+        Self {
+            installed: app.commands.catalog(),
+            ctx,
+        }
+    }
+
+    /// The gate of the built-in rows, for a test with no app to ask.
+    #[cfg(test)]
+    pub(crate) fn built_in(ctx: &'a CommandContext) -> Self {
+        Self {
+            installed: crate::command::catalog::built_in_rows(),
+            ctx,
+        }
+    }
+
+    /// Whether a row that runs `command` is live. A command with no entry in
+    /// the needs table is enabled. What is about to run asks
+    /// [`disabled_reason`].
+    pub(crate) fn allows(self, command: &AppCommandId) -> bool {
+        !hidden_by_surface(self.installed.row(command.as_str()), self.ctx)
+            && needs_met(command, self.ctx)
+    }
+}
+
+/// Whether `ctx` holds what `command` needs. It does not say whether a
+/// surface hides the document the command would edit: [`CommandGate`] does.
+pub(crate) fn needs_met(command: &AppCommandId, ctx: &CommandContext) -> bool {
+    super::needs::needs(command).is_none_or(|needs| needs.is_met(ctx))
+}
+
+/// [`CommandGate::allows`] by the built-in rows.
+#[cfg(test)]
 pub(crate) fn is_enabled(command: &AppCommandId, ctx: &CommandContext) -> bool {
-    !hidden_by_surface(metadata_for(command), ctx)
-        && super::needs::needs(command).is_none_or(|needs| needs.is_met(ctx))
+    CommandGate::built_in(ctx).allows(command)
 }
 
 /// Why `command`, a row of the installed `catalog`, cannot act in `ctx`, or
@@ -186,7 +226,7 @@ pub(crate) fn remove_part_menu_enabled(ctx: &CommandContext) -> bool {
 }
 
 /// Commands whose handler explains to the user why it did nothing. The
-/// menu greys them by [`is_enabled`], but a keystroke still reaches the
+/// menu greys them by [`CommandGate`], but a keystroke still reaches the
 /// handler so the explanation is not lost (Save As in a PCB tab, #671;
 /// Print with no schematic; Up Hierarchy on a top-level sheet, whose handler
 /// also assembles the sheets itself when the Navigator cache is cold). Find

@@ -226,11 +226,17 @@ fn run_admitted_request(
     let (outcome, task) = app.stamped(&provenance, |app| match surface {
         RequestSurface::Gui { window } => {
             let (outcome, task) = app.dispatch_command_reporting(&command, args, window);
-            (RequestOutcome::of(command.as_str(), outcome), task)
+            (
+                RequestOutcome::of(app.commands.catalog(), command.as_str(), outcome),
+                task,
+            )
         }
         RequestSurface::Headless => {
             let (outcome, task) = app.dispatch_command_headless(&command, args);
-            (RequestOutcome::of(command.as_str(), outcome), task)
+            (
+                RequestOutcome::of(app.commands.catalog(), command.as_str(), outcome),
+                task,
+            )
         }
         RequestSurface::Agent(_) => app.run_agent_request(&command, &args),
     });
@@ -269,7 +275,10 @@ fn run_agent_request(
 ) -> (RequestOutcome, Task<Message>) {
     if crate::app::agent::is_window_layout(command) {
         let (outcome, task) = app.run_agent_window_layout(command, args);
-        return (RequestOutcome::of(command.as_str(), outcome), task);
+        return (
+            RequestOutcome::of(app.commands.catalog(), command.as_str(), outcome),
+            task,
+        );
     }
     app.settle_person_edit_before_save(command, args);
     app.settle_person_timing_drafts(command, args);
@@ -284,7 +293,10 @@ fn run_agent_request(
     };
     app.agent.serving = false;
     match ran {
-        Some((outcome, task)) => (RequestOutcome::of(command.as_str(), outcome), task),
+        Some((outcome, task)) => (
+            RequestOutcome::of(app.commands.catalog(), command.as_str(), outcome),
+            task,
+        ),
         None => (
             RequestOutcome::refused("not a query", RefusalCause::NotAvailable),
             Task::none(),

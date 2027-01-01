@@ -57,9 +57,8 @@ fn pcb_layers_panel_state(app: &Signex) -> crate::panels::PcbLayersPanel {
         crate::app::handlers::pcb_layer_strip::LAYER_STACK_COMMAND,
     );
     let context = app.command_context(None);
-    let layer_stack_live = layer_stack
-        .as_ref()
-        .is_ok_and(|id| crate::app::command::is_enabled(id, &context));
+    let gate = crate::app::command::CommandGate::of(app, &context);
+    let layer_stack_live = layer_stack.as_ref().is_ok_and(|id| gate.allows(id));
     let layer_stack_reason = layer_stack
         .ok()
         .and_then(|id| crate::app::command::disabled_reason(app.commands.catalog(), &id, &context));

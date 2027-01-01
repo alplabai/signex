@@ -822,7 +822,7 @@ fn log_unmapped(catalog: &InstalledCatalog, command: &AppCommandId) {
         crate::diagnostics::log_warning(format!(
             "command '{id}' is not in the command catalog — check the id in \
              your keyboard-shortcuts profile{}",
-            signex_commands::catalog::did_you_mean(id)
+            catalog.did_you_mean(id)
         ));
     }
 }
@@ -1771,6 +1771,32 @@ mod tests {
                 .iter()
                 .any(|entry| entry.message.starts_with(want)),
             "no warning starting {want:?}"
+        );
+    }
+
+    /// The warning offers a row only the app's own registry holds.
+    #[test]
+    fn an_unknown_id_warns_with_a_close_installed_id() {
+        static ROW: crate::command::catalog::CommandMetadata =
+            crate::command::catalog::CommandMetadata {
+                id: "bend_the_outline_twice",
+                ..crate::command::catalog::CommandMetadata::DEFAULT
+            };
+        let _guard = serial();
+        let _ = crate::diagnostics::init_logging();
+        let command = AppCommandId::new("bend_the_outline_twic").unwrap();
+        let catalog = InstalledCatalog::new([&ROW]).expect("one row");
+
+        log_unmapped(&catalog, &command);
+
+        let want = "command 'bend_the_outline_twic' is not in the command catalog — check \
+                    the id in your keyboard-shortcuts profile; did you mean \
+                    `bend_the_outline_twice`?";
+        assert!(
+            crate::diagnostics::recent_entries()
+                .iter()
+                .any(|entry| entry.message == want),
+            "no warning {want:?}"
         );
     }
 

@@ -336,7 +336,7 @@ new board".
 
 An argument is a string, a number, a boolean, or `[x, y]` for a point (mm).
 The names, kinds and units of a command's arguments are in
-`signex-cli commands --json`; the same checks as `CommandArgs::parse_operands`
+`signex-cli commands --json`; the same checks as `Signex::parse_operands`
 apply. Each entry there also gives its `capability`, `headless` (`runnable`
 or `gui_only`, with the `reason`) and `writes_user_config` (`true` for a row
 that writes the person's own config, which a run needs `save` for; #3686,
@@ -511,8 +511,9 @@ the same headless, attached and on the agent socket:
 | `input_schema` | the schema of `args`: each operand, which are required, and the JSON forms it takes |
 | `output_schema` | the schema of the answer's `data`, `null` while `typed` is `false` |
 
-An id the catalog does not have is refused with the nearest id. That includes
-a command an extension adds.
+An id the catalog does not have is refused with the nearest id. A client of
+the agent socket, an attached run too, is answered that way about every `ext.`
+id, installed or not, and no `ext.` id is offered to it.
 
 - The output schema is derived from the Rust type the answer is written from
   (`crates/signex-commands/src/reply/`), so the two cannot part. Typed today:

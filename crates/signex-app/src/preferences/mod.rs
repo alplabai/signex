@@ -601,6 +601,8 @@ pub struct PrefsView<'a> {
     pub extensions: &'a crate::extension::ExtensionHost,
     /// Their commands as the Keyboard shortcuts page names them.
     pub extension_commands: &'a crate::keymap::ExtensionCommandNames,
+    /// The rows of the other commands, as the app installed them.
+    pub(crate) installed: &'a crate::command::catalog::InstalledCatalog,
 }
 
 // ─── Dialog entry points ──────────────────────────────────────

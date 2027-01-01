@@ -11,7 +11,7 @@ use signex_i18n::{ids, t};
 use signex_widgets::tab_pill::{AccentPosition, TabPill, TabPillStyle};
 use signex_widgets::{button, text};
 
-use crate::app::command::enablement::is_enabled;
+use crate::app::command::CommandGate;
 use crate::app::handlers::document_panes::TiledPanes;
 use crate::app::{Message, PaneMsg, Signex, Tile, WindowMsg};
 use crate::document_panes::geometry::SPLITTER_GRIP;
@@ -268,6 +268,7 @@ fn pane_menu_overlay(app: &Signex) -> Option<Element<'_, Message>> {
     let tile = *app.pane_cells(&view, (area.width, area.height)).get(pane)?;
     let tokens = &app.document_view.panel_ctx.tokens;
     let context = app.command_context(None);
+    let gate = CommandGate::of(app, &context);
     let rows = PANE_MENU_ROWS.iter().filter_map(|id| {
         let command = AppCommandId::new(*id).ok()?;
         let label = crate::menu_bar::cmd_label(&app.ui_state.i18n, id, id);
@@ -275,7 +276,7 @@ fn pane_menu_overlay(app: &Signex) -> Option<Element<'_, Message>> {
             .width(Length::Fill)
             .padding([4.0, 10.0])
             .style(crate::kit::ghost(tokens));
-        let row = if is_enabled(&command, &context) {
+        let row = if gate.allows(&command) {
             row.on_press(pane_msg(PaneMsg::MenuCommandPicked { pane, command }))
         } else {
             row
