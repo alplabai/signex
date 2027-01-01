@@ -67,18 +67,7 @@ impl DocumentState {
     pub(crate) fn rekey_undo_sheets(&mut self, old: &Path, new: &Path) {
         self.rekey_call_steps(old, new);
         for sheets in self.undo_groups.values_mut() {
-            for list in [
-                &mut sheets.live,
-                &mut sheets.undone,
-                &mut sheets.parked,
-                &mut sheets.clean_before,
-                &mut sheets.dropped,
-                &mut sheets.boards,
-            ] {
-                for sheet in list.iter_mut().filter(|sheet| sheet.as_path() == old) {
-                    *sheet = new.to_path_buf();
-                }
-            }
+            sheets.rekey(old, new);
         }
     }
 }

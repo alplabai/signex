@@ -10,9 +10,9 @@ use signex_types::format_version::FormatVersion;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
-    OpenDocumentKind, OpenFile, PathTest, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded,
-    SettleFor, SettleScope, SpellingTwins, StepHistory, WaitingSave, not_saved_automatically,
-    not_saved_by_path, not_stepped_by_command,
+    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, ReadRefusal, RecoveryCopies,
+    SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates,
+    WaitingSave, not_saved_automatically, not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -164,6 +164,14 @@ impl OpenDocumentKind for RowKind {
         None
     }
 
+    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+        None
+    }
+
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
+        false
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         None
     }
@@ -182,8 +190,12 @@ impl OpenDocumentKind for RowKind {
     }
 
     /// No file is a row; see [`Self::unsaved_elsewhere`].
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
+        None
     }
 
     /// A row with its dirty flag or a half-typed value (#2132).
@@ -238,9 +250,6 @@ impl OpenDocumentKind for RowKind {
         Task::none()
     }
 
-    /// Nothing: a row has no file of its own.
-    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
-
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&RowKind)
     }
@@ -256,6 +265,31 @@ impl OpenDocumentKind for RowKind {
 
     /// Nothing: a row is addressed by its library, not by a file.
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+
+    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn folder_rename_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    /// Nothing: a row has no file of its own.
+    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
 impl StepHistory for RowKind {

@@ -9,9 +9,9 @@ use signex_types::format_version::FormatVersion;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, OpenFile, PathTest,
-    RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins,
-    StepHistory, WaitingSave,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, LibraryDrafts, NewPath, OpenDocumentKind,
+    OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope,
+    SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::path_ops::PathOpId;
@@ -168,6 +168,14 @@ impl OpenDocumentKind for OutputJobKind {
         None
     }
 
+    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+        None
+    }
+
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
+        false
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         None
     }
@@ -186,8 +194,12 @@ impl OpenDocumentKind for OutputJobKind {
         None
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
+        None
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -233,10 +245,6 @@ impl OpenDocumentKind for OutputJobKind {
         Task::none()
     }
 
-    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
-        docs.output_jobs.retain(|path, _| !is_gone(path));
-    }
-
     /// None today: a crash loses the unsaved draft.
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         None
@@ -254,4 +262,30 @@ impl OpenDocumentKind for OutputJobKind {
     fn rekey(&self, app: &mut Signex, old: &Path, new: &Path) {
         app.rekey_output_job(old, new);
     }
+
+    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        app.document_state.output_jobs.keys().cloned().collect()
+    }
+
+    fn folder_rename_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.output_jobs.retain(|path, _| !is_gone(path));
+    }
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }

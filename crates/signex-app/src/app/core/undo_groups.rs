@@ -69,6 +69,45 @@ pub enum UndoGroupKind {
 }
 
 impl UndoGroupSheets {
+    /// Every document the group names, in whichever of its lists. The lists
+    /// are taken apart by name here and in [`Self::rekey`], so that a new one
+    /// does not compile until both move it.
+    pub(crate) fn paths(&self) -> impl Iterator<Item = &std::path::PathBuf> {
+        let Self {
+            live,
+            undone,
+            kind: _,
+            parked,
+            clean_before,
+            dropped,
+            boards,
+        } = self;
+        [live, undone, parked, clean_before, dropped, boards]
+            .into_iter()
+            .flatten()
+    }
+
+    /// The document at `old` moved to `new`.
+    pub(crate) fn rekey(&mut self, old: &std::path::Path, new: &std::path::Path) {
+        let Self {
+            live,
+            undone,
+            kind: _,
+            parked,
+            clean_before,
+            dropped,
+            boards,
+        } = self;
+        let lists = [live, undone, parked, clean_before, dropped, boards];
+        for path in lists
+            .into_iter()
+            .flatten()
+            .filter(|path| path.as_path() == old)
+        {
+            *path = new.to_path_buf();
+        }
+    }
+
     pub(crate) fn noun(&self) -> &'static str {
         match self.kind {
             UndoGroupKind::Annotate => "annotate",

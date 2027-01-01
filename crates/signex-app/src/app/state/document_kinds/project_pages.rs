@@ -10,9 +10,9 @@ use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT, notebook_path};
 use signex_types::format_version::FormatVersion;
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, OpenFile, PathTest,
-    RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins,
-    StepHistory, WaitingSave, not_saved_by_path,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, LibraryDrafts, NewPath, OpenDocumentKind,
+    OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope,
+    SpellingTwins, StepHistory, TrackedStates, WaitingSave, not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and_project};
@@ -188,6 +188,14 @@ impl OpenDocumentKind for NotebookKind {
         None
     }
 
+    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+        None
+    }
+
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
+        false
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         None
     }
@@ -206,8 +214,12 @@ impl OpenDocumentKind for NotebookKind {
         None
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
+        None
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -253,18 +265,6 @@ impl OpenDocumentKind for NotebookKind {
         app.discard_notebook_at(path)
     }
 
-    /// By the path it was opened at, or where its project puts it now.
-    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
-        let gone: Vec<ProjectId> = (docs.notebooks.iter())
-            .filter(|(id, doc)| {
-                let project = docs.project_by_id(**id);
-                is_gone(&doc.path) || project.is_some_and(|p| is_gone(&notebook_path(p.dir())))
-            })
-            .map(|(id, _)| *id)
-            .collect();
-        docs.notebooks.retain(|id, _| !gone.contains(id));
-    }
-
     /// None today: a crash loses the unsaved text.
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         None
@@ -282,6 +282,40 @@ impl OpenDocumentKind for NotebookKind {
     /// Nothing: held by project, it follows the project's folder
     /// (`app/notebook_tab/open`).
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+
+    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn folder_rename_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    /// By the path it was opened at, or where its project puts it now.
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        let gone: Vec<ProjectId> = (docs.notebooks.iter())
+            .filter(|(id, doc)| {
+                let project = docs.project_by_id(**id);
+                is_gone(&doc.path) || project.is_some_and(|p| is_gone(&notebook_path(p.dir())))
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        docs.notebooks.retain(|id, _| !gone.contains(id));
+    }
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
 impl OpenDocumentKind for DesignReportKind {
@@ -431,6 +465,14 @@ impl OpenDocumentKind for DesignReportKind {
         None
     }
 
+    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+        None
+    }
+
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
+        false
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         None
     }
@@ -449,8 +491,12 @@ impl OpenDocumentKind for DesignReportKind {
         None
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
+        None
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -497,16 +543,6 @@ impl OpenDocumentKind for DesignReportKind {
         Task::none()
     }
 
-    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
-        let gone: Vec<ProjectId> = (docs.generated_reports.iter())
-            .filter(|(id, report)| {
-                (docs.project_by_id(**id)).is_some_and(|p| is_gone(&p.dir().join(&report.path)))
-            })
-            .map(|(id, _)| *id)
-            .collect();
-        docs.generated_reports.retain(|id, _| !gone.contains(id));
-    }
-
     /// None: a report is generated again.
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         None
@@ -523,4 +559,36 @@ impl OpenDocumentKind for DesignReportKind {
 
     /// Nothing: held by project, its path follows the project's folder.
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+
+    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn folder_rename_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        let gone: Vec<ProjectId> = (docs.generated_reports.iter())
+            .filter(|(id, report)| {
+                (docs.project_by_id(**id)).is_some_and(|p| is_gone(&p.dir().join(&report.path)))
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        docs.generated_reports.retain(|id, _| !gone.contains(id));
+    }
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }

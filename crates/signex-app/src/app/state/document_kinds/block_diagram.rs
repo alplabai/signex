@@ -10,10 +10,11 @@ use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::{
-    AgentSteps, DocumentStatus, GroupSteps, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies,
-    SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins, StepHistory,
-    WaitingSave,
+    AgentSteps, DocumentStatus, GroupSteps, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile,
+    PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope,
+    SpellingTwins, StepHistory, TrackedStates, WaitingSave,
 };
+use crate::app::block_diagram::is_block_diagram_path;
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
@@ -200,6 +201,15 @@ impl OpenDocumentKind for BlockDiagramKind {
         Some(open_diagram)
     }
 
+    /// In any letter case, unlike the other rows.
+    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
+        is_block_diagram_path(Path::new(name)).then_some(open_diagram as OpenFile)
+    }
+
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
+        false
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         None
     }
@@ -218,8 +228,12 @@ impl OpenDocumentKind for BlockDiagramKind {
         None
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
+        None
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -265,10 +279,6 @@ impl OpenDocumentKind for BlockDiagramKind {
         Task::none()
     }
 
-    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
-        (docs.block_diagrams.editors).retain(|path, _| !is_gone(path));
-    }
-
     /// None: nothing writes or reads a copy of a diagram.
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         None
@@ -295,6 +305,32 @@ impl OpenDocumentKind for BlockDiagramKind {
             }
         }
     }
+
+    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.block_diagrams.editors.keys().cloned().collect()
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        (docs.block_diagrams.editors).retain(|path, _| !is_gone(path));
+    }
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
 impl FileReader for BlockDiagramKind {

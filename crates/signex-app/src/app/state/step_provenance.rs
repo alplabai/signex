@@ -8,6 +8,7 @@ use std::sync::Arc;
 use signex_engine::{StepMark, StepProvenance, UndoGroupId};
 
 use super::DocumentState;
+use super::document_kinds::{group_steppers, recorded_members};
 use crate::app::core::undo_groups::{UndoGroupKind, UndoGroupSheets};
 
 impl DocumentState {
@@ -127,25 +128,18 @@ impl DocumentState {
     pub(crate) fn group_steps_after(&mut self, mark: StepMark) -> Option<UndoGroupId> {
         self.prune_command_groups();
         let group = UndoGroupId::new(self.next_undo_group);
-        let mut sheets = UndoGroupSheets {
+        let mut record = UndoGroupSheets {
             kind: UndoGroupKind::Command,
             ..UndoGroupSheets::default()
         };
-        for (path, engine) in &mut self.engines {
-            if engine.group_steps_after(mark, group) > 0 {
-                sheets.live.push(path.clone());
-            }
+        for stepper in group_steppers() {
+            *stepper.members_mut(&mut record) = stepper.group_after(self, mark, group);
         }
-        for (path, board) in &mut self.boards {
-            if board.group_steps_after(mark, group) > 0 {
-                sheets.boards.push(path.clone());
-            }
-        }
-        if sheets.live.is_empty() && sheets.boards.is_empty() {
+        if recorded_members(&record).is_empty() {
             return None;
         }
         self.next_undo_group += 1;
-        self.record_undo_group(group, sheets);
+        self.record_undo_group(group, record);
         Some(group)
     }
 
@@ -154,11 +148,8 @@ impl DocumentState {
     /// sheet and board that holds it. Nothing changes when there are none.
     pub(crate) fn fold_steps_into(&mut self, mark: StepMark, group: UndoGroupId) {
         let mut folded = false;
-        for engine in self.engines.values_mut() {
-            folded |= engine.group_steps_after(mark, group) > 0;
-        }
-        for board in self.boards.values_mut() {
-            folded |= board.group_steps_after(mark, group) > 0;
+        for stepper in group_steppers() {
+            folded |= !stepper.group_after(self, mark, group).is_empty();
         }
         if !folded {
             return;
@@ -172,14 +163,12 @@ impl DocumentState {
             kind,
             ..UndoGroupSheets::default()
         });
-        for (path, engine) in &self.engines {
-            if engine.has_undo_group(group) && !record.live.contains(path) {
-                record.live.push(path.clone());
-            }
-        }
-        for (path, board) in &self.boards {
-            if board.has_undo_group(group) && !record.boards.contains(path) {
-                record.boards.push(path.clone());
+        for stepper in group_steppers() {
+            let members = stepper.members_mut(&mut record);
+            for holder in stepper.holders(self, group) {
+                if !members.contains(&holder) {
+                    members.push(holder);
+                }
             }
         }
         self.record_undo_group(group, record);
@@ -203,11 +192,6 @@ impl DocumentState {
 
     /// Whether an open or parked sheet or board history holds `group`.
     fn history_holds(&self, group: UndoGroupId) -> bool {
-        self.engines
-            .values()
-            .any(|engine| engine.holds_group(group))
-            || (self.boards.values())
-                .chain(self.parked_pcb_boards.values())
-                .any(|board| board.holds_group(group))
+        (group_steppers().into_iter()).any(|stepper| stepper.history_holds(self, group))
     }
 }

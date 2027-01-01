@@ -10,8 +10,9 @@ use signex_types::project::SNXPRJ_VERSION;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
-    OpenDocumentKind, OpenFile, PathTest, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded,
-    SettleFor, SettleScope, SpellingTwins, StepHistory, WaitingSave,
+    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, ReadRefusal, RecoveryCopies,
+    SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates,
+    WaitingSave,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -202,6 +203,14 @@ impl OpenDocumentKind for ProjectKind {
         Some(open_project)
     }
 
+    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+        None
+    }
+
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
+        false
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         None
     }
@@ -219,8 +228,12 @@ impl OpenDocumentKind for ProjectKind {
         None
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
+        None
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -266,9 +279,6 @@ impl OpenDocumentKind for ProjectKind {
         Task::none()
     }
 
-    /// Nothing: the Projects tree removes no project file.
-    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
-
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&ProjectKind)
     }
@@ -284,6 +294,31 @@ impl OpenDocumentKind for ProjectKind {
 
     /// Nothing: the project's rename sets the loaded project's own path.
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+
+    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn folder_rename_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    /// Nothing: the Projects tree removes no project file.
+    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
 /// Two histories, one timeline to the person: the rules' (the Rules tab,

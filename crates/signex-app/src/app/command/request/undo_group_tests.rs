@@ -336,6 +336,32 @@ fn a_command_group_record_goes_once_no_history_holds_it() {
     );
 }
 
+/// A board whose tab closed unsaved still holds the step, so the record of its
+/// command group stays with it.
+#[test]
+fn a_command_group_record_stays_while_a_parked_board_holds_it() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let board_path = dir.path().join("board.snxpcb");
+    let (mut app, _task) = Signex::new();
+    open_empty_board(&mut app, &board_path);
+    let watch = app.watch_run();
+    app.execute_board_commands(&board_path, vec![outline(10.0)], None)
+        .expect("the board takes the edit");
+    let outcome = app.with_landed_group(RequestOutcome::ran(), watch, RequestSurface::Headless);
+    let group = outcome.undo_group().expect("a board edit lands in a group");
+
+    let docs = &mut app.document_state;
+    let engine = docs.take_tab_board_engine(docs.active_tab);
+    docs.park_pcb_board(board_path, engine.expect("its engine"));
+    let now = signex_engine::step_mark();
+    assert_eq!(docs.group_steps_after(now), None);
+    assert!(docs.undo_groups.contains_key(&group), "parked");
+
+    docs.parked_pcb_boards = Default::default();
+    assert_eq!(docs.group_steps_after(now), None);
+    assert!(!docs.undo_groups.contains_key(&group), "the board is gone");
+}
+
 #[test]
 fn a_project_wide_edit_reports_the_group_it_minted() {
     let mut app = app_with(&[("a.snxsch", 100), ("b.snxsch", 101)]);
@@ -557,7 +583,11 @@ fn a_group_is_recorded_while_it_names_a_sheet_or_a_board() {
 
 #[test]
 fn a_mixed_group_steps_the_same_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 5] = [
+    let checks: [fn(); 9] = [
+        a_board_edit_reports_its_group_and_undo_takes_the_run_back_in_one_step,
+        a_board_step_beside_a_minted_sheet_group_joins_it,
+        a_command_group_record_goes_once_no_history_holds_it,
+        a_command_group_record_stays_while_a_parked_board_holds_it,
         a_refused_mixed_undo_names_its_sheets_before_its_boards,
         a_mixed_undo_names_every_member_out_of_reach_sheets_first,
         a_group_is_recorded_while_it_names_a_sheet_or_a_board,

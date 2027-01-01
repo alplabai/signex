@@ -24,7 +24,7 @@ use crate::app::command::document_operands::named;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentTarget;
 use crate::app::projector::log_notices;
-use crate::app::state::document_kinds::agent_steps_at;
+use crate::app::state::document_kinds::{agent_steps_at, recorded_members};
 
 use super::super::{CommandArgs, CommandOutcome, OperandValue};
 
@@ -86,18 +86,12 @@ pub(super) fn gives_back_newest_only(app: &Signex, path: &Path) -> Option<&'stat
     (!steps.takes_back_as_new_step()).then(|| steps.noun())
 }
 
-/// The documents of `group`: the sheets and boards its record holds, else
-/// `path` alone.
+/// The documents of `group`: the members its record holds, else `path` alone.
 pub(super) fn members_of(app: &Signex, group: UndoGroupId, path: &Path) -> Vec<PathBuf> {
-    match app.document_state.undo_groups.get(&group) {
-        Some(record) if !(record.live.is_empty() && record.boards.is_empty()) => {
-            (record.live.iter())
-                .chain(&record.boards)
-                .cloned()
-                .collect()
-        }
-        _ => vec![path.to_path_buf()],
-    }
+    (app.document_state.undo_groups.get(&group))
+        .map(recorded_members)
+        .filter(|members| !members.is_empty())
+        .unwrap_or_else(|| vec![path.to_path_buf()])
 }
 
 /// Why `group` cannot be taken back on the document at `path` right now, or

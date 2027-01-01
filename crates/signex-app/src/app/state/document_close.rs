@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use super::DocumentState;
-use super::document_kinds::document_kinds;
+use super::document_kinds::{PathTest, document_kinds};
 
 /// What is left of a document once its tab went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +47,14 @@ impl DocumentState {
         // project close).
         if self.document_project(path).is_none() {
             self.instance_note_scopes.remove(path);
+        }
+    }
+
+    /// A project closes: each kind drops what it holds with no tab for the
+    /// files `closes` names.
+    pub(crate) fn sweep_with_project(&mut self, closes: PathTest<'_>) {
+        for kind in document_kinds() {
+            kind.sweep_with_project(self, closes);
         }
     }
 

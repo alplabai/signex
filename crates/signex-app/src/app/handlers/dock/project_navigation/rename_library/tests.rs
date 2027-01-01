@@ -490,3 +490,86 @@ fn a_rollback_of_an_unsaved_project_moves_the_file_back() {
     assert!(old_path.exists() && !new_path.exists(), "moved back");
     assert!(!app.document_state.is_document_dirty(&project_path));
 }
+
+/// A folder rename moves what is held under the folder without a tab too:
+/// a sheet, a library draft, a parked board, a board's save revision, an
+/// Export Job, and each list of an undo group. A block diagram is not among
+/// them today.
+#[test]
+fn a_library_folder_rename_names_every_document_held_without_a_tab() {
+    use crate::app::state::document_kinds::in_reverse_order;
+    documents_held_without_a_tab_are_named();
+    in_reverse_order(documents_held_without_a_tab_are_named);
+}
+
+fn documents_held_without_a_tab_are_named() {
+    let (mut app, _task) = Signex::new();
+    let root = Path::new("/w/Lib.snxlib");
+    let under = |name: &str| root.join(name);
+    let docs = &mut app.document_state;
+    let sheet = signex_engine::Engine::new(Default::default()).expect("engine");
+    docs.insert_engine(under("a.snxsch"), sheet);
+    let symbol = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("s"));
+    let symbol = crate::app::SymbolDocument::new(under("s.snxsym"), symbol);
+    docs.symbol_editors.insert(under("s.snxsym"), symbol);
+    let footprint = signex_library::Footprint::empty("f");
+    let footprint = signex_library::FootprintFile::from_footprint(footprint);
+    let footprint = crate::app::FootprintDocument::new(under("f.snxfpt"), footprint);
+    docs.footprint_editors.insert(under("f.snxfpt"), footprint);
+    let board = signex_engine::pcb::BoardEngine::new(empty_board(), 1);
+    docs.park_pcb_board(under("parked.snxpcb"), board);
+    docs.pcb_revisions.insert(under("saved.snxpcb"), 3);
+    docs.output_jobs
+        .insert(under("j.snxout"), Default::default());
+    let diagram = signex_types::block_diagram::BlockDiagram::with_id(
+        signex_types::document_id::DocumentId::new(),
+    );
+    let diagram = crate::app::block_diagram::BlockDiagramEditor::created(diagram);
+    let diagrams = &mut docs.block_diagrams.editors;
+    diagrams.insert(under("d.snxblk"), diagram);
+    let one = |name: &str| vec![under(name)];
+    let group = crate::app::undo_groups::UndoGroupSheets {
+        live: one("live"),
+        undone: one("undone"),
+        kind: Default::default(),
+        parked: one("parked"),
+        clean_before: one("clean"),
+        dropped: one("dropped"),
+        boards: one("boards"),
+    };
+    let id = signex_engine::UndoGroupId::new(9_000);
+    app.document_state.undo_groups.insert(id, group);
+
+    let mut want = [
+        "a.snxsch",
+        "s.snxsym",
+        "f.snxfpt",
+        "parked.snxpcb",
+        "saved.snxpcb",
+        "j.snxout",
+        "live",
+        "undone",
+        "parked",
+        "clean",
+        "dropped",
+        "boards",
+    ]
+    .map(under);
+    want.sort();
+    assert_eq!(app.library_keyed_paths(root, Default::default()), want);
+    let mut drafts: Vec<_> = app.library_draft_paths(root, Default::default()).collect();
+    drafts.sort();
+    assert_eq!(drafts, [under("f.snxfpt"), under("s.snxsym")]);
+
+    let (old, new) = (under("live"), under("moved"));
+    for name in ["undone", "parked", "clean", "dropped", "boards"] {
+        app.document_state.rekey_undo_sheets(&under(name), &old);
+    }
+    app.document_state.rekey_undo_sheets(&old, &new);
+    let group = &app.document_state.undo_groups[&id];
+    let lists = [&group.live, &group.undone, &group.parked];
+    let more = [&group.clean_before, &group.dropped, &group.boards];
+    for list in lists.into_iter().chain(more) {
+        assert_eq!(list, std::slice::from_ref(&new));
+    }
+}
