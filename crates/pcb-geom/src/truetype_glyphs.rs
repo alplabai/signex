@@ -18,6 +18,7 @@ use signex_types::pcb_text_face::{
 };
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
 
+use crate::glyph_lookup::glyph_of;
 use crate::glyph_parts::FaceOutlines;
 use crate::region::{Polygon, fill_rings};
 use crate::units::{GeomError, PointNm, mm_to_nm, nm_to_mm};
@@ -169,7 +170,7 @@ fn draw_in(
     // walked; the flattened points are bounded as they are made.
     let mut charged = 0usize;
     for glyph in source.content.chars() {
-        let id = face.glyph_index(glyph).unwrap_or(GlyphId(0));
+        let id = glyph_of(face, glyph).unwrap_or(GlyphId(0));
         charged += glyphs.cost(id, max_points - charged)?;
         glyphs.outline(id, &mut rings)?;
         rings.end_glyph(f64::from(face.glyph_hor_advance(id).unwrap_or(0)));
@@ -208,7 +209,7 @@ fn draw_in(
 fn missing_characters(face: &Face<'_>, content: &str) -> Vec<char> {
     let mut lacking = Vec::new();
     for c in content.chars() {
-        if face.glyph_index(c).is_none_or(|id| id.0 == 0) && !lacking.contains(&c) {
+        if glyph_of(face, c).is_none_or(|id| id.0 == 0) && !lacking.contains(&c) {
             lacking.push(c);
             if lacking.len() > MAX_NAMED_MISSING_CHARS {
                 break;

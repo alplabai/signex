@@ -34,6 +34,7 @@ mod free;
 #[cfg(test)]
 mod free_tests;
 mod gloss;
+mod glyph_lookup;
 mod glyph_parts;
 #[cfg(test)]
 mod glyph_parts_tests;

@@ -36,12 +36,12 @@ fn composite_of(records: &[(u16, u16, Vec<u8>)]) -> Vec<u8> {
 }
 
 /// A simple glyph with no contours.
-fn empty_simple() -> Vec<u8> {
+pub(crate) fn empty_simple() -> Vec<u8> {
     vec![0; 10]
 }
 
 /// The glyf and long loca tables of `glyphs`.
-fn glyf_loca(glyphs: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>) {
+pub(crate) fn glyf_loca(glyphs: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>) {
     let (mut glyf, mut loca) = (Vec::new(), Vec::new());
     for glyph in glyphs {
         loca.extend_from_slice(&(glyf.len() as u32).to_be_bytes());

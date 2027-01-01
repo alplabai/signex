@@ -13,6 +13,7 @@ use ttf_parser::loca;
 use ttf_parser::{CFFError, Face, GlyphId, OutlineBuilder, Tag};
 
 use crate::cff_tables::{Cff, CffLayout};
+use crate::glyph_lookup::glyph_of;
 use crate::truetype_glyphs::GlyphFault;
 
 /// The most parts (a glyph and the components it names) one glyph may
@@ -96,7 +97,7 @@ impl FaceOutlines {
 fn cap_height_units(face: &Face<'_>, glyphs: &Glyphs<'_>) -> f64 {
     let stated = face.capital_height().filter(|h| *h > 0).map(f64::from);
     let of_h = || {
-        let id = face.glyph_index('H').filter(|id| glyphs.walkable(*id))?;
+        let id = glyph_of(face, 'H').filter(|id| glyphs.walkable(*id))?;
         let top = glyphs.stated_top(id)?;
         (top > 0).then_some(f64::from(top))
     };

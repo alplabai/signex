@@ -1268,7 +1268,10 @@ and the heavier for bold; between faces of one weight, the first by file
 and index. A face with outlines board strings are drawn from (TrueType
 or CFF ones, as in an `.otf` file, #4497) comes before any without. The
 glyphs are filled outlines worked out in `pcb_geom` from the
-font bytes when the board opens, a font file is read again, or the
+font bytes (a character is found through the face's Unicode character
+map; a symbol font, which has none, keeps a character below U+0100 at
+U+F000 plus its code in its Windows symbol map, and is read there,
+#4535) when the board opens, a font file is read again, or the
 string's text, family, weight, slant or size changes; they are derived
 and never saved. They record the face file they came from and are
 checked again on each pass, so a font that leaves the project, a
