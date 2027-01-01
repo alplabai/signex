@@ -1283,7 +1283,11 @@ in step with the list, a restored recovery copy of the project with
 another font list included. From a change of the list until the read of
 the new list lands, the project's board strings read as "fonts still
 being read", not as missing, so a check in that moment is not complete
-(#4408). Glyphs moving a board's revision is no change to
+(#4408). Each open project's list is measured against its own last
+read, so a second project open in the same folder does not hold the
+first one's strings; while either project's read of a changed list is
+out, the folder's strings wait, since its projects share its faces.
+Glyphs moving a board's revision is no change to
 it: an agent's `if_revision` and `expect_revisions` still hold, and so
 does the revision `apply_board_schematic_differences` is given in
 `expect_revision` (#4408). The
