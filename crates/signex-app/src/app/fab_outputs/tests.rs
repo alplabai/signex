@@ -309,11 +309,11 @@ fn generate_states_the_board_last_check() {
         .pcb_board(&path)
         .expect("the board")
         .clone();
-    let job = app.generate_job(&state, state.kinds, board.clone());
+    let job = app.generate_job(&state, state.kinds, (board.clone(), Default::default()));
     assert_eq!(job.drc, DrcStatus::NotChecked, "never checked");
 
     checked(&mut app, &path, vec![clearance(1)]);
-    let job = app.generate_job(&state, state.kinds, board);
+    let job = app.generate_job(&state, state.kinds, (board, Default::default()));
 
     assert!(matches!(job.drc, DrcStatus::Checked(_)), "{:?}", job.drc);
     assert_eq!(job.drc, last_drc_status(&app, &path));
