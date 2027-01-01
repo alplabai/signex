@@ -89,7 +89,8 @@ fn an_older_build_opens_a_1_29_board_read_only() {
     let text = save(&clipped(true, 0.0));
     let older = FormatVersion {
         current: SNXPCB_FORMAT_KEEPOUT_KINDS,
-        readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 1],
+        // Up to 1.28: this build's list ends with 1.29 and then 1.30.
+        readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 2],
         ..SNXPCB_VERSION
     };
     let token = token_of(&text);
