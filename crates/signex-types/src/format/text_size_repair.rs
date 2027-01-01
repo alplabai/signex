@@ -35,8 +35,39 @@ fn clamp(size: &mut f64, object: impl FnOnce() -> RepairedObject, made: &mut Vec
     });
 }
 
+/// A sheet symbol or sheet entry text's own size (#4400): above
+/// [`MAX_TEXT_SIZE_MM`] it is capped; one that is not a positive number is
+/// dropped, so the text keeps its default size. Unset stays unset.
+fn clamp_own(
+    size: &mut Option<f64>,
+    object: impl FnOnce() -> RepairedObject,
+    made: &mut Vec<SheetLoadRepair>,
+) {
+    let Some(old) = *size else {
+        return;
+    };
+    if old.is_finite() && old > 0.0 && old <= MAX_TEXT_SIZE_MM {
+        return;
+    }
+    if old.is_finite() && old > MAX_TEXT_SIZE_MM {
+        *size = Some(MAX_TEXT_SIZE_MM);
+        made.push(SheetLoadRepair::TextSizeClamped {
+            object: object(),
+            old,
+            new: MAX_TEXT_SIZE_MM,
+        });
+    } else {
+        *size = None;
+        made.push(SheetLoadRepair::TextSizeCleared {
+            object: object(),
+            old,
+        });
+    }
+}
+
 /// Clamp every label, text note and symbol field text above
-/// [`MAX_TEXT_SIZE_MM`]; one repair each.
+/// [`MAX_TEXT_SIZE_MM`], and the own sizes of sheet symbol and sheet entry
+/// texts (`clamp_own`); one repair each.
 pub(super) fn clamp_oversize_text(sheet: &mut SchematicSheet) -> Vec<SheetLoadRepair> {
     let mut made = Vec::new();
     for (i, label) in sheet.labels.iter_mut().enumerate() {
@@ -77,6 +108,32 @@ pub(super) fn clamp_oversize_text(sheet: &mut SchematicSheet) -> Vec<SheetLoadRe
             );
         }
     }
+    for (i, child) in sheet.child_sheets.iter_mut().enumerate() {
+        let sheet_object = |name: &str| RepairedObject {
+            kind: kind::SHEET_SYMBOL,
+            name: name.to_string(),
+            position: i + 1,
+        };
+        let name = child.name.clone();
+        clamp_own(&mut child.name_font.size, || sheet_object(&name), &mut made);
+        clamp_own(
+            &mut child.filename_font.size,
+            || sheet_object(&name),
+            &mut made,
+        );
+        for (j, pin) in child.pins.iter_mut().enumerate() {
+            let pin_name = pin.name.clone();
+            clamp_own(
+                &mut pin.font.size,
+                || RepairedObject {
+                    kind: kind::SHEET_PIN,
+                    name: pin_name,
+                    position: j + 1,
+                },
+                &mut made,
+            );
+        }
+    }
     made
 }
 
@@ -93,6 +150,7 @@ mod tests {
             rotation: 0.0,
             font_size: size,
             font_family: None,
+            style: Default::default(),
             justify_h: HAlign::Left,
             justify_v: VAlign::Top,
             locked: false,

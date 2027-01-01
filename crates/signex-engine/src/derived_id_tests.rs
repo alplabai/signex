@@ -232,6 +232,7 @@ fn a_new_child_documents_labels_get_fresh_ids() {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         });
     }
     let blank = test_sheet();

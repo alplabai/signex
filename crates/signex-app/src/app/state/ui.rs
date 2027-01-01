@@ -539,6 +539,9 @@ pub struct UiState {
     /// All asks again for an edit made since, to a listed item too (#3996).
     /// Boxed: no mark is one pointer of `UiState` (#2412 ceiling).
     pub quit_prompt_unsaved: Option<Box<super::QuitWaitUnsaved>>,
+    /// The discards answered in an Exit or Close Project still asking about
+    /// the rest. Boxed: one pointer of `UiState` (#2412 ceiling).
+    pub(crate) agreed_discards: Box<crate::app::agreed_discards::AgreedDiscards>,
     pub preferences_dirty: bool,
     /// Rename-sheet modal state. Opened from the Projects-panel tree
     /// context menu; `None` when the modal is closed. Boxed: a closed dialog

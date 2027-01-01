@@ -10,8 +10,8 @@ use signex_types::pcb::PcbBoard;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, RecoveryCopies, SettleFor,
-    StepHistory, not_saved_by_path,
+    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, PathTest, RecoveryCopies,
+    SettleFor, StepHistory, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
@@ -195,6 +195,9 @@ impl OpenDocumentKind for BoardKind {
     fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
         Task::none()
     }
+
+    /// Nothing: a parked board goes with its dirty mark.
+    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
 
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&BoardKind)

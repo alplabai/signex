@@ -77,6 +77,22 @@ pub fn stored_text(
                 None => symbol.reference.clone(),
             })
         }
+        TextTarget::SheetName(id) => sheet
+            .child_sheets
+            .iter()
+            .find(|c| c.uuid == id)
+            .map(|c| c.name.clone()),
+        TextTarget::SheetFileName(id) => sheet
+            .child_sheets
+            .iter()
+            .find(|c| c.uuid == id)
+            .map(|c| c.filename.clone()),
+        TextTarget::SheetEntry(id) => sheet
+            .child_sheets
+            .iter()
+            .flat_map(|c| c.pins.iter())
+            .find(|p| p.uuid == id)
+            .map(|p| p.name.clone()),
     }
 }
 

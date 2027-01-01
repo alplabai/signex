@@ -177,9 +177,15 @@ impl Engine {
                     TextTarget::SymbolReference(_) | TextTarget::SymbolValue(_) => {
                         DocumentPatch::SYMBOLS
                     }
+                    TextTarget::SheetName(_)
+                    | TextTarget::SheetFileName(_)
+                    | TextTarget::SheetEntry(_) => return Err(EngineError::SheetTextNotEdited),
                 };
 
                 let changed = match target {
+                    TextTarget::SheetName(_)
+                    | TextTarget::SheetFileName(_)
+                    | TextTarget::SheetEntry(_) => false,
                     TextTarget::Label(uuid) => self
                         .document
                         .labels
@@ -626,6 +632,10 @@ impl Engine {
                 target,
                 font_family,
             } => self.set_text_font_family(before, target, font_family),
+            Command::SetTextStyle { target, style } => self.set_text_style(before, target, style),
+            Command::SetSheetTextSize { target, size } => {
+                self.set_sheet_text_size(before, target, size)
+            }
             Command::SetSymbolDesignatorIn {
                 symbol,
                 placement,

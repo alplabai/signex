@@ -16,6 +16,7 @@ fn prop(y: f64, font_size: f64) -> TextProp {
         rotation: 0.0,
         font_size,
         font_family: None,
+        style: Default::default(),
         justify_h: Default::default(),
         justify_v: Default::default(),
         hidden: false,

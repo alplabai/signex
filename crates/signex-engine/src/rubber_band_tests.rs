@@ -722,6 +722,7 @@ pub(crate) fn child_fixture() -> (Engine, Uuid, Uuid) {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     };
     let pin_id = pin.uuid;
     let child = ChildSheet {
@@ -738,6 +739,8 @@ pub(crate) fn child_fixture() -> (Engine, Uuid, Uuid) {
         pins: vec![pin],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     };
     let child_id = child.uuid;
     sheet.child_sheets.push(child);
@@ -989,6 +992,7 @@ pub(crate) fn random_case(rng: &mut Lcg) -> Option<Case> {
                 rotation: 0.0,
                 auto_generated: false,
                 user_moved: false,
+                font: Default::default(),
             })
             .collect();
         let sheet_pin = pins[0].uuid;
@@ -1007,6 +1011,8 @@ pub(crate) fn random_case(rng: &mut Lcg) -> Option<Case> {
             pins,
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
         child = Some((id, sheet_pin));
     }

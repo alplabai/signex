@@ -111,6 +111,7 @@ fn build(broken_page: bool) -> Project {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     });
     root.child_sheets[1].uuid = id(501);
     root.child_sheets[1].name = "Third".to_string();
@@ -281,6 +282,7 @@ fn placed_twice_at(a_y: f64, b_y: f64) -> (Project, PathBuf) {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         });
         root.wires
             .push(wire(pt(0.0, y), pt(5.0, y), 800 + i as u128));

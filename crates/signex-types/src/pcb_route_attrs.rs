@@ -5,7 +5,8 @@
 //! `[tracks]` / `[vias]` columns (`format::pcb_row_columns`), written only
 //! when a setting differs from the default, so a board that never sets one
 //! re-saves byte-identical. A via's hole protection (fill, plug side, cap;
-//! #2576) rides here too.
+//! #2576) rides here too. A via is covered on a side unless that side is
+//! marked open (#4469); a track is open unless tented (#2581).
 
 use serde::{Deserialize, Serialize};
 
@@ -84,13 +85,36 @@ impl TrackAttributes {
 }
 
 /// One side of a via's solder mask.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ViaMaskSide {
     #[serde(default)]
     pub expansion: MaskExpansion,
-    /// Mask covers the via on this side: no opening at all.
-    #[serde(default)]
+    /// Mask covers the via on this side: no opening at all. True unless
+    /// the side is marked open (#4469): a via with no mask settings is
+    /// covered on both sides, unlike a track (#2581).
+    #[serde(default = "covered")]
     pub tented: bool,
+}
+
+fn covered() -> bool {
+    true
+}
+
+impl Default for ViaMaskSide {
+    /// The rule's expansion, covered (#4469).
+    fn default() -> Self {
+        Self {
+            expansion: MaskExpansion::Rule,
+            tented: covered(),
+        }
+    }
+}
+
+impl ViaMaskSide {
+    /// Whether the mask is open over the via on this side.
+    pub fn is_open(self) -> bool {
+        !self.tented
+    }
 }
 
 /// The settings of a via beyond its geometry, span and net.
@@ -219,12 +243,23 @@ mod tests {
     }
 
     #[test]
-    fn defaults_are_rule_masks_and_open_vias() {
+    fn defaults_are_rule_masks_open_tracks_and_covered_vias() {
         let track = TrackAttributes::default();
         assert!(track.is_default());
         assert_eq!(track.solder_mask, MaskExpansion::Rule);
+        assert!(!track.tented_top && !track.tented_bottom);
         let via = ViaAttributes::default();
-        assert!(via.is_default() && !via.top.tented && !via.bottom.tented);
+        assert!(via.is_default() && via.top.tented && via.bottom.tented);
+        assert!(!via.top.is_open() && !via.bottom.is_open());
+    }
+
+    #[test]
+    fn a_serialized_via_side_without_tenting_reads_as_covered() {
+        let side: ViaMaskSide = serde_json::from_str("{}").expect("an empty side");
+        assert_eq!(side, ViaMaskSide::default());
+        assert!(side.tented);
+        let via: ViaAttributes = serde_json::from_str("{}").expect("empty attributes");
+        assert!(via.is_default());
     }
 
     #[test]

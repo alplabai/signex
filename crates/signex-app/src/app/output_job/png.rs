@@ -1,7 +1,7 @@
 //! `export_sheet_png`: the pages of a schematic's project as PNG files in a
 //! folder, at the resolution asked (300 dpi from a key or the palette).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_i18n::{Translatable, ids};
@@ -11,7 +11,9 @@ use super::write::{JobReport, build_and_write};
 use super::{JobWritten, OutputJobMsg};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
+use crate::app::command::queries::{ReadHold, SettledWork};
 use crate::app::folder_export::FolderTarget;
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::io_ports::FolderPick;
 
@@ -78,14 +80,35 @@ fn pick_sheet_png_folder(app: &mut Signex) -> Task<Message> {
 }
 
 fn start_picked_sheet_png(app: &mut Signex, source: &Path, folder: FolderPick) -> Task<Message> {
-    app.commit_drafts_in_scope_of(Some(source));
-    let target = app.admit_picked_folder(folder);
-    match app.start_sheet_png(source, target, DEFAULT_PNG_DPI, None) {
-        Ok(task) => task,
-        Err(reason) => {
-            app.refuse_sheet_png(&reason);
-            Task::none()
+    let read = (app.document_state).whole_read_of(source, ProjectReads::Sheets);
+    let source = source.to_path_buf();
+    app.start_settled(read, Box::new(PickedPng { source, folder }))
+}
+
+/// The pages of the sheets `source` belongs to, into the folder a person
+/// picked. They are read in the step it starts in.
+struct PickedPng {
+    source: PathBuf,
+    folder: FolderPick,
+}
+
+impl SettledWork for PickedPng {
+    fn start(self: Box<Self>, app: &mut Signex, _hold: ReadHold) -> Task<Message> {
+        let Self { source, folder } = *self;
+        app.commit_drafts_in_scope_of(Some(&source));
+        let target = app.admit_picked_folder(folder);
+        match app.start_sheet_png(&source, target, DEFAULT_PNG_DPI, None) {
+            Ok(task) => task,
+            Err(reason) => {
+                app.refuse_sheet_png(&reason);
+                Task::none()
+            }
         }
+    }
+
+    fn refused(self: Box<Self>, app: &mut Signex, why: Translatable) -> Task<Message> {
+        app.refuse_export(why);
+        Task::none()
     }
 }
 

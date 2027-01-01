@@ -235,6 +235,16 @@ fn pcb_component_facts(app: &Signex, path: &Path, board: &PcbBoard) -> Option<Pc
             _ => None,
         },
         illustration_hover: state.illustration_hover.clone(),
+        // One component only, as the drawing (#4357).
+        keepouts: match fps {
+            [one] => (one.keepouts.iter())
+                .map(|k| crate::panels::pcb_component::OwnedKeepoutFacts {
+                    layers: k.layers.clone(),
+                    kinds: k.forbids,
+                })
+                .collect(),
+            _ => Vec::new(),
+        },
         footprints: ids,
     })
 }
@@ -315,6 +325,7 @@ mod tests {
             layer: layer.into(),
             locked: false,
             cutouts: Vec::new(),
+            keepouts: Vec::new(),
             schematic_link: None,
             library_ref: None,
             component: Default::default(),
