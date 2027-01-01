@@ -136,6 +136,7 @@ fn top_side_footprint(
             text_property("Value", TechnicalLayer::FabTop),
         ],
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Box::new(component_attributes(footprint)),

@@ -231,6 +231,22 @@ impl PcbSelectionState {
         pick_under_texts(index, p, tol, &self.filter, &self.layers).map(|i| i.item)
     }
 
+    /// [`Self::part_at`] reading a part by its body only, not its own
+    /// keepouts (#4357): what Measure measures to.
+    pub fn part_body_at(
+        &mut self,
+        board: &PcbBoard,
+        at: Point,
+        tolerance_mm: f64,
+    ) -> Option<ItemRef> {
+        let p = PointNm::from_mm(at, "pointer").ok()?;
+        let tol = pcb_geom::mm_to_nm(tolerance_mm, "tolerance").ok()?;
+        self.ensure_index(board);
+        let index = self.index.as_ref()?;
+        let picked = pcb_geom::pick_under_texts_bodies(index, p, tol, &self.filter, &self.layers);
+        picked.map(|i| i.item)
+    }
+
     /// A box from `from` to `to`, drawn along the screen of a view turned
     /// `view_rotation_deg` (#2316). Whether the selection changed.
     pub fn box_select(
@@ -487,11 +503,12 @@ impl PcbSelectionState {
         let p = PointNm::from_mm(at, "press").ok()?;
         let selected = self.selection.footprints();
         // Exactly under the press: a via merely near a part is not on it. A
-        // part the selection filter does not pick does not count (#2725).
+        // part the selection filter does not pick does not count (#2725),
+        // nor a part whose own keepout alone is under the via (#4357).
         let under: Vec<Uuid> = self
             .index
             .as_ref()?
-            .items_at(p, 0)
+            .items_at_bodies(p, 0)
             .iter()
             .filter(|i| self.filter.allows(i.item))
             .filter_map(|i| match i.item {
@@ -597,7 +614,14 @@ impl PcbSelectionState {
             return index;
         }
         let hidden = hidden_items(board, &self.view);
-        index.without(|item| hidden.contains(&item))
+        let index = index.without(|item| hidden.contains(&item));
+        // A part's own keepouts are not drawn while Keepouts are hidden, so
+        // a click there picks nothing (#4357, as #2363 has it).
+        if self.view.shows_object(BoardObject::Keepouts) {
+            index
+        } else {
+            index.without_owned_keepouts()
+        }
     }
 }
 
@@ -1106,6 +1130,7 @@ mod tests {
             hatch_width: 0.0,
             hatch_gap: 0.0,
             blanket: None,
+            keepout_forbids: None,
             locked: false,
             unknown: Default::default(),
         }];
