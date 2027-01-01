@@ -225,12 +225,13 @@ fn a_picture_the_library_cannot_give_is_said_and_drawn_as_missing() {
     let (mut app, sheet) = app_in(project.path(), sheet_with_part(&image, false));
     // The catalog isolates the part name in the logged line.
     let needle = "of \u{2068}LOGO-MISSING-4367\u{2069} could not be read from its library";
-    let before = crate::diagnostics::logged_count(needle);
+    // The pictures are noted by a direct call, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let read = Err(ImageReadError::Unreadable("no such file".into()));
     app.note_library_pictures(&sheet, "LOGO-MISSING-4367", &given(&image, read));
 
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1, "said");
+    assert_eq!(caught.count(needle), 1, "said");
     assert!(app.document_state.image_copies.is_empty());
     // The part stays, and the canvas draws the placeholder for its picture.
     let task = app.request_image_loads();

@@ -18,6 +18,7 @@ use crate::app::command::queries::typed_reply_tests::assert_typed;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::diagnostics::DiagnosticLevel;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 fn top(dir: &tempfile::TempDir) -> PathBuf {
     dir.path().join("top.snxsch")
@@ -492,6 +493,14 @@ fn logged_lines(mark: Option<u64>, text: &str) -> Vec<(DiagnosticLevel, String)>
         .collect()
 }
 
+/// The level and stored text of each line `caught` took containing `text`.
+fn caught_lines(caught: &OwnLines, text: &str) -> Vec<(DiagnosticLevel, String)> {
+    (caught.lines().into_iter())
+        .filter(|entry| entry.message.contains(text))
+        .map(|entry| (entry.level, entry.message))
+        .collect()
+}
+
 /// The longest line Messages keeps whole, and the bytes it keeps of a longer
 /// one before `...` (`diagnostics::compact_message`).
 const KEPT_WHOLE: usize = 160;
@@ -515,9 +524,10 @@ fn run_erc_says_a_reference_out_of_the_folder_as_before() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, reference) = escaping_project(&dir);
     let line = refusal_line(dir.path(), &reference);
-    let mark = crate::diagnostics::newest_entry_id();
+    // Run ERC's job and its result both run here, on this thread.
+    let caught = OwnLines::begin();
     app.run_erc_blocking();
-    let said = logged_lines(mark, &reference);
+    let said = caught_lines(&caught, &reference);
     assert_eq!(said.len(), RUN_ERC_REFUSAL_LINES, "{said:?}");
     for (level, stored) in &said {
         assert_eq!(*level, DiagnosticLevel::Error, "{stored}");
@@ -573,9 +583,10 @@ fn run_erc_says_an_unrecognised_rule_entry_as_before() {
     let mut rules = ProjectRules::default();
     rules.erc.severity.insert(id.clone(), "error".into());
     set_rules(&mut app, rules);
-    let mark = crate::diagnostics::newest_entry_id();
+    // Run ERC's job and its result both run here, on this thread.
+    let caught = OwnLines::begin();
     app.run_erc_blocking();
-    let said = logged_lines(mark, &id);
+    let said = caught_lines(&caught, &id);
     let line = format!("Project ERC rules: ignoring unrecognised entry (severity {id} = error)");
     assert_eq!(said, [(DiagnosticLevel::Warning, line)]);
 }

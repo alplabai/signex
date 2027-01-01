@@ -444,12 +444,11 @@ fn a_second_save_of_a_block_is_written_after_the_first() {
     assert_eq!(written.footprints.len(), 2, "the second save is the file");
 }
 
-/// What Messages said, since `mark`, about the block file `file` with
-/// `word` in it.
-fn said_about(mark: Option<u64>, file: &Path, word: &str) -> usize {
+/// What `caught` holds about the block file `file` with `word` in it.
+fn said_about(caught: &crate::test_scope::OwnLines, file: &Path, word: &str) -> usize {
     let file = file.display().to_string();
-    crate::diagnostics::entries_since(mark)
-        .entries
+    caught
+        .lines()
         .iter()
         .filter(|entry| entry.message.contains(&file) && entry.message.contains(word))
         .count()
@@ -494,8 +493,8 @@ fn a_waiting_block_write_is_dropped_when_the_project_folder_moves() {
         .outputs(first)
         .expect("the first write ran");
     assert!(file.is_file(), "the first save is written before the move");
-    let _ = crate::diagnostics::logged_count("");
-    let mark = crate::diagnostics::newest_entry_id();
+    // Each write's result is said in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     std::fs::rename(&old, root.path().join("Bar")).unwrap();
     let project = app.document_state.projects[0].id;
     app.document_state.project_folder_renames.insert(project);
@@ -506,12 +505,12 @@ fn a_waiting_block_write_is_dropped_when_the_project_folder_moves() {
 
     assert!(!old.exists(), "the old project folder is not made again");
     assert_eq!(
-        said_about(mark, &file, "saved to"),
+        said_about(&caught, &file, "saved to"),
         1,
         "the first save only"
     );
     assert_eq!(
-        said_about(mark, &file, "could not be written"),
+        said_about(&caught, &file, "could not be written"),
         1,
         "the second save says it was not written"
     );

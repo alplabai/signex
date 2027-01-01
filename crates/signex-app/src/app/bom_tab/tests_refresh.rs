@@ -27,6 +27,7 @@ use crate::app::state::NoticeAction;
 use crate::library::bom_refresh_run::BomRefreshRun;
 use crate::library::pricing::{LineLevel, PricingRefreshRun};
 use crate::library::state::{LibraryDisplaySettings, LibraryState, OpenLibrary};
+use crate::test_scope::OwnLines;
 
 /// Admit and run `plan` with `resolve` for the distributors' clients.
 fn run(
@@ -459,20 +460,21 @@ fn used_library(name: &str, file: PathBuf) -> LibraryState {
     state
 }
 
-/// How many times Messages named `library` as not refreshed. Each test has
-/// its own library names, since tests share one log.
-fn said_not_refreshed(library: &str) -> usize {
+/// How many of the `caught` lines named `library` as not refreshed.
+fn said_not_refreshed(caught: &OwnLines, library: &str) -> usize {
     // Fluent puts isolation marks around an argument.
     let named = format!("\u{2068}{library}\u{2069} were not refreshed: ");
-    crate::diagnostics::logged_count(&named)
+    caught.count(&named)
 }
 
 #[test]
 fn a_refresh_of_an_unbound_projects_library_is_refused_and_says_so() {
+    // The press is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     let (mut app, id) = shown();
     with_native_ports(&mut app);
     app.library = used_library("Unbound1", "/work/dcdc/lib/U.snxlib".into());
-    assert_eq!(said_not_refreshed("Unbound1"), 0);
+    assert_eq!(said_not_refreshed(&caught, "Unbound1"), 0);
     drop(app.update(Message::from(RefreshMsg::Pressed(id))));
 
     assert!(!tab(&app, id).refreshing, "nothing ran");
@@ -481,13 +483,16 @@ fn a_refresh_of_an_unbound_projects_library_is_refused_and_says_so() {
     let card = app.document_view.error_notice.as_ref().expect("a card");
     let offer = NoticeAction::SaveProjectAs { project: id };
     assert_eq!(card.action, Some(offer));
-    assert_eq!(said_not_refreshed("Unbound1"), 1);
+    assert_eq!(said_not_refreshed(&caught, "Unbound1"), 1);
 }
 
 /// The refused library is skipped, the others are refreshed, and the run
 /// counts as their save until its end, a failed one too, was handled.
 #[test]
 fn a_refresh_skips_the_refused_library_and_counts_the_rest_as_saving() {
+    // The press is handled in `update`, on this thread; the run's task is
+    // dropped, so nothing of it runs elsewhere.
+    let caught = OwnLines::begin();
     let (mut app, id) = shown();
     let dir = tempfile::tempdir().unwrap();
     another_bound_project(&mut app, &dir.path().join("Bound.snxprj"));
@@ -495,13 +500,13 @@ fn a_refresh_skips_the_refused_library_and_counts_the_rest_as_saving() {
     app.library = used_library("Bound2", bound.clone());
     let refused = used_library("Unbound2", "/work/dcdc/lib/U.snxlib".into());
     app.library.open_libraries.extend(refused.open_libraries);
-    assert_eq!(said_not_refreshed("Unbound2"), 0);
+    assert_eq!(said_not_refreshed(&caught, "Unbound2"), 0);
     drop(app.update(Message::from(RefreshMsg::Pressed(id))));
 
     let run = app.library.bom_refresh.as_ref().expect("a run");
     assert_eq!(run.libraries, vec![bound.clone()]);
-    assert_eq!(said_not_refreshed("Unbound2"), 1);
-    assert_eq!(said_not_refreshed("Bound2"), 0);
+    assert_eq!(said_not_refreshed(&caught, "Unbound2"), 1);
+    assert_eq!(said_not_refreshed(&caught, "Bound2"), 0);
     assert!(app.document_state.document_saves.is_saving(&bound));
 
     let outcome = std::sync::Arc::new(Err::<RefreshOutcome, String>("offline".into()));

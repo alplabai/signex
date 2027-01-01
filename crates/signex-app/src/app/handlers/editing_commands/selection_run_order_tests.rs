@@ -30,6 +30,7 @@ use crate::panels::PanelMsg;
 use crate::paste_array::{PasteArrayMsg, PasteArrayState};
 use crate::paste_prefs::PasteDesignators;
 use crate::smart_paste::SmartPasteState;
+use crate::test_scope::OwnLines;
 
 mod arrange_and_turn;
 
@@ -145,6 +146,16 @@ fn steps(app: &Signex) -> usize {
 
 /// The lines Messages took after `mark` that name one of the refusals here.
 fn said_since(mark: Option<u64>) -> Vec<String> {
+    let lines = entries_since(mark).entries;
+    refusals(lines.into_iter().map(|entry| entry.message).collect())
+}
+
+/// The lines `caught` holds that name one of the refusals here.
+fn said_by(caught: &OwnLines) -> Vec<String> {
+    refusals(caught.messages())
+}
+
+fn refusals(mut lines: Vec<String>) -> Vec<String> {
     let wanted = [
         CHANNEL,
         HELD_REASON,
@@ -152,12 +163,8 @@ fn said_since(mark: Option<u64>) -> Vec<String> {
         LOCKED_REF,
         "Engine command",
     ];
-    entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .filter(|line| wanted.iter().any(|part| line.contains(part)))
-        .collect()
+    lines.retain(|line| wanted.iter().any(|part| line.contains(part)));
+    lines
 }
 
 fn select(app: &mut Signex, ids: &[Uuid], kind: SelectedKind) {
@@ -373,11 +380,12 @@ fn an_edit_of_the_selection_names_the_channel_then_the_lease_then_read_only() {
         ] {
             let mut app = app_barred(bars);
             let before = document(&app);
-            let mark = newest_entry_id();
+            // The gesture is handled on this thread.
+            let caught = OwnLines::begin();
 
             run(&mut app);
 
-            let said = said_since(mark);
+            let said = said_by(&caught);
             assert_eq!(said.len(), 1, "{name} {bars:?}: {said:?}");
             assert!(said[0].contains(expected), "{name} {bars:?}: {said:?}");
             assert_eq!(document(&app), before, "{name} {bars:?}");
@@ -442,7 +450,8 @@ fn an_edit_by_ids_answers_the_channel_then_the_lease_then_read_only() {
         ] {
             let mut app = app_barred(bars);
             let before = document(&app);
-            let mark = newest_entry_id();
+            // The command is run on this thread.
+            let caught = OwnLines::begin();
 
             let (outcome, _) = app.run_operands(&command, &args);
 
@@ -451,7 +460,7 @@ fn an_edit_by_ids_answers_the_channel_then_the_lease_then_read_only() {
             };
             let reason = reason.render_en_us();
             assert!(reason.contains(expected), "{command:?} {bars:?}: {reason}");
-            let said = said_since(mark);
+            let said = said_by(&caught);
             assert_eq!(said.len(), 1, "{command:?} {bars:?}: {said:?}");
             assert_eq!(document(&app), before, "{command:?} {bars:?}");
         }
@@ -479,12 +488,13 @@ fn autoplace_and_repair_name_read_only_then_the_lease_then_the_channel() {
         ] {
             let mut app = app_barred(bars);
             let before = document(&app);
-            let mark = newest_entry_id();
+            // The edit is asked for on this thread.
+            let caught = OwnLines::begin();
 
             let reason = run(&mut app).expect_err("the sheet may not be edited");
 
             assert!(reason.contains(expected), "{name} {bars:?}: {reason}");
-            let said = said_since(mark);
+            let said = said_by(&caught);
             assert_eq!(said.len(), 1, "{name} {bars:?}: {said:?}");
             assert!(said[0].contains(expected), "{name} {bars:?}: {said:?}");
             assert_eq!(document(&app), before, "{name} {bars:?}");
@@ -514,7 +524,8 @@ fn autoplace_from_operands_names_an_unknown_part_between_the_lease_and_the_chann
             .expect("the operands parse");
         let mut app = app_barred(bars);
         let before = document(&app);
-        let mark = newest_entry_id();
+        // The command is run on this thread.
+        let caught = OwnLines::begin();
 
         let (outcome, _) = app.run_operands(&command, &args);
 
@@ -523,7 +534,7 @@ fn autoplace_from_operands_names_an_unknown_part_between_the_lease_and_the_chann
         };
         let reason = reason.render_en_us();
         assert!(reason.contains(expected), "{id} {bars:?}: {reason}");
-        let said = said_since(mark);
+        let said = said_by(&caught);
         assert_eq!(said.len(), lines, "{id} {bars:?}: {said:?}");
         assert_eq!(document(&app), before, "{id} {bars:?}");
     }
@@ -588,11 +599,12 @@ fn a_paste_names_the_channel_then_the_lease_and_is_one_undo_step() {
         ] {
             let mut app = app_barred_after(bars, copy_the_wire);
             let before = document(&app);
-            let mark = newest_entry_id();
+            // The paste is applied on this thread.
+            let caught = OwnLines::begin();
 
             run(&mut app);
 
-            let said = said_since(mark);
+            let said = said_by(&caught);
             assert_eq!(said.len(), 1, "{name} {bars:?}: {said:?}");
             assert!(said[0].contains(expected), "{name} {bars:?}: {said:?}");
             assert_eq!(document(&app), before, "{name} {bars:?}");
@@ -618,11 +630,12 @@ fn clearing_the_colours_of_the_sheet_in_view_is_refused_and_redrawn_as_a_pen_cli
     ] {
         let mut app = app_barred_after(bars, colour_a_net);
         let before = document(&app);
-        let mark = newest_entry_id();
+        // The colours are cleared on this thread.
+        let caught = OwnLines::begin();
 
         assert_eq!(app.clear_net_colors(None).sheets, 0, "{bars:?}");
 
-        let said = said_since(mark);
+        let said = said_by(&caught);
         assert_eq!(said.len(), 1, "{bars:?}: {said:?}");
         assert!(said[0].contains(expected), "{bars:?}: {said:?}");
         assert_eq!(document(&app), before, "{bars:?}");
@@ -642,9 +655,10 @@ fn a_locked_part_refuses_a_turn_and_is_skipped_by_an_alignment() {
     let mut app = app_barred(bars(false, false, false));
     let (before, at) = (document(&app), steps(&app));
     select_parts(&mut app, &[LOCKED]);
-    let mark = newest_entry_id();
+    // Both edits are handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     edit(&mut app, EditMsg::RotateSelectedClockwise);
-    let said = said_since(mark);
+    let said = said_by(&caught);
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(
         said[0].contains("is locked and cannot be rotated"),
@@ -652,9 +666,10 @@ fn a_locked_part_refuses_a_turn_and_is_skipped_by_an_alignment() {
     );
 
     select_parts(&mut app, &[PART, LOCKED]);
-    let mark = newest_entry_id();
+    // The alignment is handled on this thread.
+    let caught = OwnLines::begin();
     bar(&mut app, ActiveBarAction::AlignLeft);
-    let said = said_since(mark);
+    let said = said_by(&caught);
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].contains("Skipped 1 locked object(s)"), "{said:?}");
     assert_eq!(document(&app), before);

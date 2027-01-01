@@ -11,9 +11,9 @@ use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::compiled_design::channel_view_tests::place_as_repeat;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
-use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::io_ports::Clock;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 /// The named sheet; another one is in view.
 const FILE: &str = "net-colour-target.snxsch";
@@ -97,13 +97,11 @@ fn document(app: &Signex) -> serde_json::Value {
     serde_json::to_value(engine.document()).expect("a sheet serialises")
 }
 
-/// The lines Messages took after `mark` that name one of the refusals here.
-fn said_since(mark: Option<u64>) -> Vec<String> {
+/// The lines `caught` took that name one of the refusals here. Commands run
+/// with the app, on the test's thread.
+fn said_in(caught: &OwnLines) -> Vec<String> {
     let wanted = [CHANNEL, HELD_REASON, READ_ONLY, "Engine command"];
-    entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
+    (caught.messages().into_iter())
         .filter(|line| wanted.iter().any(|part| line.contains(part)))
         .collect()
 }
@@ -118,12 +116,12 @@ fn a_net_colour_names_read_only_then_the_lease_then_the_channel() {
         ] {
             let mut app = coloured(bars);
             let before = document(&app);
-            let mark = newest_entry_id();
+            let caught = OwnLines::begin();
 
             let reason = refusal(&mut app, name, operands);
 
             assert!(reason.contains(expected), "{name} {bars:?}: {reason}");
-            let said = said_since(mark);
+            let said = said_in(&caught);
             assert_eq!(said.len(), 1, "{name} {bars:?}: {said:?}");
             assert!(said[0].contains(expected), "{name} {bars:?}: {said:?}");
             assert_eq!(document(&app), before, "{name} {bars:?}");

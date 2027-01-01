@@ -606,7 +606,8 @@ fn two_quick_commits_still_refresh_the_first_rows_clean_preview() {
 /// once, naming the library.
 #[test]
 fn a_failed_refresh_without_a_follow_up_warns_once_naming_the_library() {
-    let _ = crate::diagnostics::init_logging();
+    // The refresh's end is handled with the app, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let (mut app, address) = app_with_row(1, 1);
     let path = address.library_path.clone();
     let name = app
@@ -625,8 +626,7 @@ fn a_failed_refresh_without_a_follow_up_warns_once_naming_the_library() {
         crate::library::refresh::RefreshSnapshotCell::new(failed),
     ));
 
-    let hits: Vec<_> = crate::diagnostics::recent_entries()
-        .into_iter()
+    let hits: Vec<_> = (caught.lines().into_iter())
         .filter(|entry| entry.message.contains("marker-1374"))
         .collect();
     assert_eq!(hits.len(), 1, "exactly one warning for the failed read");
