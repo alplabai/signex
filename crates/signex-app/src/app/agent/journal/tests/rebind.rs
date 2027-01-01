@@ -17,6 +17,7 @@ use crate::app::handlers::menu::export::settle;
 use crate::app::{Message, ProjectId, ProjectMsg, ProjectRenameJob, Signex};
 use crate::configure::PortSet;
 use crate::configure::native::native_ports;
+use crate::test_scope::OwnLines;
 
 fn new_app() -> Signex {
     let _ = crate::diagnostics::init_logging();
@@ -34,13 +35,15 @@ pub(super) fn edits_in(dir: &Path) -> Vec<String> {
 }
 
 /// A project `Foo` open and bound in `<base>/Foo` (its file on disk), one
-/// line written there.
+/// line written there, and the Messages lines this thread logs from its
+/// start. The journal's lines are logged in `update`, on this thread.
 pub(super) struct Scene {
     _base: tempfile::TempDir,
     pub(super) app: Signex,
     pub(super) project: ProjectId,
     pub(super) old: PathBuf,
     pub(super) new: PathBuf,
+    pub(super) lines: OwnLines,
 }
 
 pub(super) fn scene() -> Scene {
@@ -64,6 +67,7 @@ pub(super) fn unbound_scene() -> Scene {
 }
 
 fn unbound_scene_with(ports: PortSet) -> Scene {
+    let lines = OwnLines::begin();
     let base = tempfile::tempdir().unwrap();
     let (old, new) = (base.path().join("Foo"), base.path().join("Bar"));
     std::fs::create_dir(&old).unwrap();
@@ -77,6 +81,7 @@ fn unbound_scene_with(ports: PortSet) -> Scene {
         project,
         old,
         new,
+        lines,
     }
 }
 
@@ -106,7 +111,7 @@ impl Scene {
     /// How often Messages said a line for the old folder's edit journal.
     pub(super) fn said_for_old(&self) -> usize {
         let needle = self.old.join(".signex").join("agent-edits.jsonl");
-        crate::diagnostics::logged_count(&needle.display().to_string())
+        self.lines.count(&needle.display().to_string())
     }
 
     /// The rename handler's answer that the folder moved: it re-keys the
@@ -151,7 +156,7 @@ impl Scene {
     /// How often Messages said a line for the new folder's edit journal.
     pub(super) fn said_for_new(&self) -> usize {
         let needle = self.new.join(".signex").join("agent-edits.jsonl");
-        crate::diagnostics::logged_count(&needle.display().to_string())
+        self.lines.count(&needle.display().to_string())
     }
 }
 
@@ -212,9 +217,8 @@ fn a_refused_rebind_writes_none_of_the_lines_made_during_it_and_says_each() {
     assert_eq!(scene.said_for_new() - before, 1);
     // The project is still open: the line is out of reach, not closed.
     let new = scene.new.join(".signex").join("agent-edits.jsonl");
-    let said = |why: &str| {
-        crate::diagnostics::logged_count(&format!("{} was not written: {why}", new.display()))
-    };
+    let said =
+        |why: &str| (scene.lines).count(&format!("{} was not written: {why}", new.display()));
     assert_eq!(said("the journal cannot be"), 1);
     assert_eq!(said("the project closed"), 0);
     assert_eq!(edits_in(&scene.old).len(), 1, "the old folder got nothing");
@@ -300,9 +304,7 @@ fn a_rebind_never_issued_leaves_nothing_waiting_for_it() {
     let rename = scene.renamed();
     scene.app.configured_person = person;
     let old = scene.old.join(".signex").join("agent-edits.jsonl");
-    let said = |scene: &Scene| {
-        scene.said_for_new() + crate::diagnostics::logged_count(&old.display().to_string())
-    };
+    let said = |scene: &Scene| scene.said_for_new() + scene.lines.count(&old.display().to_string());
     let before = said(&scene);
 
     assert!(scene.app.agent.journal_binds_running.is_empty());

@@ -124,9 +124,9 @@ fn a_drc_only_profile_change_is_noted_as_drift() {
         .severity
         .insert("builtin::short".into(), "warning".into());
     let before = rules(&app);
-    let logged = crate::diagnostics::logged_count(&profile.name);
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = app.handle_profile_drift_checked(id, &found(local));
-    assert_eq!(crate::diagnostics::logged_count(&profile.name), logged + 1);
+    assert_eq!(caught.count(&profile.name), 1);
     assert_eq!(rules(&app), before, "drift never overwrites");
 }
 
@@ -143,9 +143,9 @@ fn a_record_from_before_drc_entered_the_hash_is_refreshed_by_one_update() {
     let before = rules(&app);
     let id = app.document_state.projects[0].id;
 
-    let logged = crate::diagnostics::logged_count(&profile.name);
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = app.handle_profile_drift_checked(id, &found(profile.clone()));
-    assert_eq!(crate::diagnostics::logged_count(&profile.name), logged + 1);
+    assert_eq!(caught.count(&profile.name), 1);
     let modified = format!("{} (modified)", profile.name);
     let identity = app.current_rule_set_identity();
     assert_eq!(identity.profile_name.as_deref(), Some(modified.as_str()));

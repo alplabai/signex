@@ -8,22 +8,19 @@ use signex_notebook::{NotebookLoad, Template};
 
 use super::{NOTEBOOK, app_in, app_with_notebook, body, notebook_file, panel, settle};
 use crate::app::{Message, NotebookMsg};
-use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::panels::AnnotationsMsg;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// The length of a notebook path in a macOS temp folder, plus margin.
 const LONG_PATH_BYTES: usize = 90;
 
-/// The Messages lines since `mark` about Import .typ… on the notebook `file`.
-fn import_lines(mark: Option<u64>, file: &Path) -> Vec<String> {
+/// The Messages lines `caught` holds about Import .typ on the notebook `file`.
+fn import_lines(caught: &OwnLines, file: &Path) -> Vec<String> {
     let file = file.display().to_string();
-    entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .filter(|line| line.contains(&file) && line.contains("Import .typ"))
-        .collect()
+    let mut lines = caught.messages();
+    lines.retain(|line| line.contains(&file) && line.contains("Import .typ"));
+    lines
 }
 
 /// macOS CI: a temp folder there makes an 82-byte notebook path, and the
@@ -50,9 +47,10 @@ fn a_refused_import_names_a_long_notebook_path_whole() {
             template: Template::DesignReport,
         }),
     );
-    let mark = newest_entry_id();
+    // The press is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     panel(&mut app, AnnotationsMsg::ImportPressed);
-    let said = import_lines(mark, &notebook_file(&dir));
+    let said = import_lines(&caught, &notebook_file(&dir));
     assert_eq!(said.len(), 1, "one Messages line: {said:?}");
     assert!(said[0].contains("already holds a notebook"), "{}", said[0]);
 }
@@ -73,18 +71,19 @@ fn an_import_during_the_read_is_refused_once_the_read_lands() {
         app.document_state.notebooks[&id].load,
         NotebookLoad::Reading
     );
-    let mark = newest_entry_id();
+    // The press and the read's outcome are handled on this thread.
+    let caught = OwnLines::begin();
     panel(&mut app, AnnotationsMsg::ImportPressed);
     let file = notebook_file(dir.path());
     assert!(
-        import_lines(mark, &file).is_empty(),
+        import_lines(&caught, &file).is_empty(),
         "nothing said while the read runs"
     );
     assert!(app.ui_state.notebook_tabs[&id].import_pending);
     TaskDriver::new()
         .settle(&mut app, read)
         .expect("the read lands");
-    let said = import_lines(mark, &file);
+    let said = import_lines(&caught, &file);
     assert_eq!(said.len(), 1, "one Messages line: {said:?}");
     assert!(said[0].contains("already holds a notebook"), "{}", said[0]);
     assert!(!app.ui_state.notebook_tabs[&id].import_pending);

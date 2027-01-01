@@ -1169,7 +1169,8 @@ fn close_library_waits_for_the_row_write_the_store_started() {
     let (mut app, address, file) = app_with_git_library(tmp.path());
     pick(&mut app, &address, PDF);
     let needle = format!("refresh of {}", file.display());
-    let before = crate::diagnostics::logged_count(&needle);
+    // A refresh is started, or refused, with the app, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let task = close_library_save_all(&mut app, &address);
 
     let (row_write, after_settle) = settle_before_the_row_write(&mut app, task);
@@ -1185,8 +1186,8 @@ fn close_library_waits_for_the_row_write_the_store_started() {
     assert!(app.document_state.parked_save_all_settles.is_empty());
     assert!(app.library.batch_rows_in_flight.is_empty());
     assert_eq!(
-        crate::diagnostics::logged_count(&needle),
-        before,
+        caught.count(&needle),
+        0,
         "no refresh was attempted on the library the close unmounted"
     );
 }

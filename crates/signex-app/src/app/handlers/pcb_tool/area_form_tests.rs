@@ -249,14 +249,11 @@ fn a_selected_pours_edge_clearance_row_sets_refuses_and_clears() {
     assert_eq!(own(&app), Some(0.6));
     assert_eq!(zone_form(&app).edge_clearance, Some(Some(0.6)));
     let needle = "edge-six";
-    let before = crate::diagnostics::logged_count(needle);
+    // The typed row is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     type_on(&mut app, &target, PrimitiveField::EdgeClearance, needle);
     assert_eq!(own(&app), Some(0.6), "not a number: nothing changes");
-    assert_eq!(
-        crate::diagnostics::logged_count(needle),
-        before + 1,
-        "Messages says why"
-    );
+    assert_eq!(caught.count(needle), 1, "Messages says why");
     type_on(&mut app, &target, PrimitiveField::EdgeClearance, "");
     assert_eq!(own(&app), None, "an empty row follows the rule again");
     undo(&mut app);

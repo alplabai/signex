@@ -168,8 +168,9 @@ fn a_double_click_on_the_notebook_row_opens_the_notebook() {
             crate::panels::PanelMsg::Tree(TreeMsg::Select(key.clone())),
         ))
     };
-    let opened =
-        || crate::diagnostics::logged_count("Design Notebook: Open /w/nb-row-double-click");
+    // Both clicks are handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
+    let opened = || caught.count("Design Notebook: Open /w/nb-row-double-click");
     let _ = app.update(select());
     assert_eq!(opened(), 0, "one click opens nothing");
     let _ = app.update(select());

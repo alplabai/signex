@@ -126,9 +126,9 @@ fn refused_in_named_diagram(dir: &Path, name: &str) -> (Signex, PathBuf) {
     (app, path)
 }
 
-/// Lines logged after `mark` that name the diagram `name`.
-fn lines_naming(mark: Option<u64>, name: &str) -> usize {
-    (crate::diagnostics::entries_since(mark).entries.iter())
+/// Lines in `caught` that name the diagram `name`.
+fn lines_naming(caught: &crate::test_scope::OwnLines, name: &str) -> usize {
+    (caught.lines().iter())
         .filter(|entry| {
             entry
                 .message
@@ -144,9 +144,10 @@ fn close_project_says_a_refused_draft_once() {
     let dir = tempfile::tempdir().expect("tempdir");
     let name = format!("n3-close-{}", Uuid::now_v7());
     let (mut app, _path) = refused_in_named_diagram(dir.path(), &name);
-    let mark = crate::diagnostics::newest_entry_id();
+    // The close is a direct call, so the refusal is said on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     drop(app.close_active_project());
-    assert_eq!(lines_naming(mark, &name), 1, "one line for the draft");
+    assert_eq!(lines_naming(&caught, &name), 1, "one line for the draft");
 }
 
 /// N3: a headless end says each refused draft once.
@@ -155,10 +156,11 @@ fn a_headless_end_says_a_refused_draft_once() {
     let dir = tempfile::tempdir().expect("tempdir");
     let name = format!("n3-end-{}", Uuid::now_v7());
     let (mut app, _path) = refused_in_named_diagram(dir.path(), &name);
-    let mark = crate::diagnostics::newest_entry_id();
+    // The session end and its messages are handled on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let end = app.end_headless_session();
     settle(&mut app, end);
-    assert_eq!(lines_naming(mark, &name), 1, "one line for the draft");
+    assert_eq!(lines_naming(&caught, &name), 1, "one line for the draft");
 }
 
 /// N7: two sheets of one name in two folders read apart on the card.

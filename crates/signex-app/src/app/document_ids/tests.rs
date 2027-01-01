@@ -270,21 +270,18 @@ fn an_agents_head_read_is_confined_on_the_worker() {
     std::fs::create_dir(&top).unwrap();
     let named = top.display().to_string();
     app.agent.serving = true;
-    let before = crate::diagnostics::logged_count(&named);
+    // A refusal is named in `update`, both when asking and when the read lands.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let task = app.read_missing_document_headers(project);
-    assert_eq!(
-        crate::diagnostics::logged_count(&named),
-        before,
-        "the update thread checks nothing"
-    );
+    assert_eq!(caught.count(&named), 0, "the update thread checks nothing");
 
     for message in crate::persist::run_task::outputs(task) {
         let _ = app.update(message);
     }
     assert_eq!(
-        crate::diagnostics::logged_count(&named),
-        before + 1,
+        caught.count(&named),
+        1,
         "the folder named like a sheet is refused once the read lands"
     );
     assert!(app.document_state.document_ids.header(&top).is_none());

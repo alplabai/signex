@@ -21,6 +21,7 @@ use super::tests::{app_in, device, write_sheet};
 use crate::app::{EditMsg, Message, Signex};
 use crate::canvas_marks::MarkKind;
 use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+use crate::test_scope::OwnLines;
 
 const USB: Uuid = Uuid::from_u128(0x3511);
 
@@ -129,10 +130,10 @@ fn status(rig: &Rig) -> Option<DeviceSymbolStatus> {
     Some(check.status.clone())
 }
 
-/// The Messages lines since `mark` that name `name` and hold `phrase`.
-fn lines(mark: Option<u64>, name: &str, phrase: &str) -> Vec<String> {
-    crate::diagnostics::entries_since(mark)
-        .entries
+/// The Messages lines in `caught` that name `name` and hold `phrase`.
+fn lines(caught: &OwnLines, name: &str, phrase: &str) -> Vec<String> {
+    caught
+        .lines()
         .into_iter()
         .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
         .filter(|m| m.contains(&format!("\"{name}\"")) && m.contains(phrase))
@@ -156,10 +157,11 @@ fn marks(rig: &Rig) -> Vec<MarkKind> {
 fn an_unchanged_library_sheet_flags_nothing_and_says_nothing() {
     let ports = ["VBUS", "CC1", "GND"];
     let mut rig = rig("USB_SAME", &ports, &ports, true);
-    let mark = crate::diagnostics::newest_entry_id();
+    // The check's line is logged in `update`, on this thread.
+    let caught = OwnLines::begin();
     send(&mut rig.app, Message::noop());
     assert_eq!(status(&rig), Some(DeviceSymbolStatus::Current));
-    assert!(lines(mark, "USB_SAME", "library sheet").is_empty());
+    assert!(lines(&caught, "USB_SAME", "library sheet").is_empty());
     assert_eq!(
         marks(&rig),
         [MarkKind::Link("Stock ▸ USB-C power input".into())],
@@ -182,7 +184,8 @@ fn a_changed_library_sheet_is_flagged_and_said_once_and_never_applied() {
         &["VBUS", "CC1", "CC2", "5V"],
         true,
     );
-    let mark = crate::diagnostics::newest_entry_id();
+    // The check's line is logged in `update`, on this thread.
+    let caught = OwnLines::begin();
     send(&mut rig.app, Message::noop());
     let Some(DeviceSymbolStatus::Differs(changes)) = status(&rig) else {
         panic!("flagged: {:?}", status(&rig));
@@ -195,7 +198,7 @@ fn a_changed_library_sheet_is_flagged_and_said_once_and_never_applied() {
         "Library sheet changed: 2 ports added, 1 removed".into()
     )));
     let said = lines(
-        mark,
+        &caught,
         "USB_CHANGED",
         "differs from its library sheet (Stock)",
     );
@@ -205,7 +208,7 @@ fn a_changed_library_sheet_is_flagged_and_said_once_and_never_applied() {
     // The next updates say nothing more and change nothing.
     send(&mut rig.app, Message::noop());
     send(&mut rig.app, Message::noop());
-    let said = lines(mark, "USB_CHANGED", "differs from its library sheet");
+    let said = lines(&caught, "USB_CHANGED", "differs from its library sheet");
     assert_eq!(said.len(), 1, "not repeated: {said:?}");
     assert_eq!(entries(&rig.app), ["CC1", "GND", "VBUS"], "never silently");
     let id = symbol(&rig.app).uuid;
@@ -230,12 +233,13 @@ fn the_canvas_marks_work_out_no_library_update() {
 fn a_closed_library_keeps_the_symbol_and_says_its_sheet_cannot_be_read() {
     let ports = ["VBUS", "CC1", "GND"];
     let mut rig = rig("USB_CLOSED", &ports, &["VBUS"], false);
-    let mark = crate::diagnostics::newest_entry_id();
+    // The check's line is logged in `update`, on this thread.
+    let caught = OwnLines::begin();
     send(&mut rig.app, Message::noop());
     send(&mut rig.app, Message::noop());
     assert_eq!(status(&rig), Some(DeviceSymbolStatus::LibraryClosed));
     let said = lines(
-        mark,
+        &caught,
         "USB_CLOSED",
         "cannot be read: the library Stock is not open",
     );
@@ -265,9 +269,10 @@ fn a_replaced_library_sheet_is_said() {
     let mut rig = rig("USB_REPLACED", &ports, &ports, true);
     let other = device(Uuid::from_u128(0x9999), None, &ports);
     write_sheet(&rig.stock.join("devices").join("usb.snxsch"), other);
-    let mark = crate::diagnostics::newest_entry_id();
+    // The check's line is logged in `update`, on this thread.
+    let caught = OwnLines::begin();
     send(&mut rig.app, Message::noop());
-    let said = lines(mark, "USB_REPLACED", "was replaced by another sheet");
+    let said = lines(&caught, "USB_REPLACED", "was replaced by another sheet");
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(status(&rig), Some(DeviceSymbolStatus::Current));
 }

@@ -160,13 +160,14 @@ fn a_footprint_picked_in_properties_is_one_step_and_skips_a_locked_part() {
     let engine = app.document_state.engines.get_mut(&sheet).expect("open");
     assert!(engine.execute(lock).is_ok());
     let at = steps(&app);
-    let mark = crate::diagnostics::newest_entry_id();
+    // The pick is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let _ = app.update(pick);
 
     assert_eq!(footprint_of(&app, &sheet), before);
     assert_eq!(steps(&app), at, "no undo step");
-    let skipped = (crate::diagnostics::entries_since(mark).entries.iter())
+    let skipped = (caught.lines().iter())
         .filter(|entry| entry.message.contains("Skipped 1 locked object(s): R1"))
         .count();
     assert_eq!(skipped, 1);

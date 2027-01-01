@@ -7,6 +7,7 @@ use signex_types::format::SnxSchematic;
 
 use crate::app::handlers::menu::export::tests::{app_workspace, sheet_with_net};
 use crate::app::{FootprintDocument, Signex, SymbolDocument, TabInfo, TabKind};
+use crate::test_scope::OwnLines;
 
 const PROJECT_BYTES: &[u8] = b"{\"project\":\"bytes that must survive\"}";
 
@@ -160,11 +161,11 @@ fn save_as_of_a_sheet_waiting_for_its_bodies_is_refused_and_writes_nothing() {
     assert!(!copy.exists(), "nothing written");
 
     let needle = "pending3301.snxsch: the sheet's library symbol bodies were not read";
-    let before = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
     let task = app.handle_active_document_save_as_requested(from.clone(), copy.clone());
     crate::app::path_ops::settle_task(&mut app, task);
     assert!(!copy.exists(), "nothing written");
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
     assert_eq!(app.active_tab_path().as_deref(), Some(from.as_path()));
 }
 
@@ -230,16 +231,12 @@ fn save_as_onto_a_case_variant_says_the_picked_name_was_not_written() {
         let (mut app, from, _project) = primitive_fixture_named(dir.path(), "caseu5", ext);
         let picked = dir.path().join(format!("CASEU5.{ext}"));
         let needle = format!("CASEU5.{ext} was not written: it spells caseu5.{ext}");
-        let before = crate::diagnostics::logged_count(&needle);
+        let caught = OwnLines::begin();
         let task = app
             .handle_save_primitive_as(&from, &picked)
             .expect("a save of the editor's own file starts");
         crate::app::path_ops::settle_task(&mut app, task);
-        assert_eq!(
-            crate::diagnostics::logged_count(&needle),
-            before + 1,
-            "{ext}"
-        );
+        assert_eq!(caught.count(&needle), 1, "{ext}");
         // Names as listed, so a case-insensitive volume reads the same.
         let names = entries(dir.path());
         assert!(names.contains(&format!("caseu5.{ext}")), "{ext}: {names:?}");
@@ -263,12 +260,12 @@ fn save_as_onto_an_nfd_variant_says_the_picked_name_was_not_written() {
     let (mut app, from, _project) = primitive_fixture_named(dir.path(), composed, "snxsym");
     let picked = dir.path().join(format!("{decomposed}.snxsym"));
     let needle = format!("{decomposed}.snxsym was not written");
-    let before = crate::diagnostics::logged_count(&needle);
+    let caught = OwnLines::begin();
     let task = app
         .handle_save_primitive_as(&from, &picked)
         .expect("a save of the editor's own file starts");
     crate::app::path_ops::settle_task(&mut app, task);
-    assert_eq!(crate::diagnostics::logged_count(&needle), before + 1);
+    assert_eq!(caught.count(&needle), 1);
     assert!(app.document_state.tabs.iter().any(|t| t.path == from));
 }
 
@@ -278,12 +275,12 @@ fn save_as_onto_the_same_name_says_nothing_about_a_spelling() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, from, _project) = primitive_fixture_named(dir.path(), "sameu5", "snxsym");
     let needle = "sameu5.snxsym was not written";
-    let before = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
     let task = app
         .handle_save_primitive_as(&from, &from)
         .expect("a plain save starts");
     crate::app::path_ops::settle_task(&mut app, task);
-    assert_eq!(crate::diagnostics::logged_count(needle), before);
+    assert_eq!(caught.count(needle), 0);
     assert!(from.exists());
 }
 

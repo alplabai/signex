@@ -11,10 +11,10 @@ use uuid::Uuid;
 use crate::app::path_ops::PathOpKind;
 use crate::app::state::scope::CaseFold;
 use crate::app::{FootprintDocument, InputMsg, Message, Signex, TabInfo, TabKind};
-use crate::diagnostics::logged_count;
 use crate::library::editor::footprint::step_attach::{
     StepModelBytes, StepModelMsg, step_model_msg,
 };
+use crate::test_scope::OwnLines;
 
 fn tab_path() -> PathBuf {
     std::env::temp_dir().join("step-model-3132.snxfpt")
@@ -158,11 +158,11 @@ fn each_refusal_says_why_and_attaches_nothing() {
     ];
     for (file, refusal, why) in cases {
         let mut app = app_with_footprint_tab();
-        let before = logged_count(file);
+        // The read's answer is handled in `update`, on this thread.
+        let caught = OwnLines::begin();
         land(&mut app, file, Err(refusal));
-        assert_eq!(logged_count(file), before + 1, "{file} is named");
-        let said = crate::diagnostics::recent_entries()
-            .into_iter()
+        assert_eq!(caught.count(file), 1, "{file} is named");
+        let said = (caught.lines().into_iter())
             .rev()
             .find(|e| e.message.contains(file))
             .expect("the refusal line");
@@ -183,7 +183,7 @@ fn each_refusal_says_why_and_attaches_nothing() {
 fn a_read_for_a_footprint_or_tab_no_longer_open_attaches_nothing_and_says_so() {
     let mut app = app_with_footprint_tab();
     let file = "gone-3132-d.step";
-    let before = logged_count(file);
+    let caught = OwnLines::begin();
     drop(send(
         &mut app,
         StepModelMsg::FileRead {
@@ -192,14 +192,13 @@ fn a_read_for_a_footprint_or_tab_no_longer_open_attaches_nothing_and_says_so() {
             read: bytes(b"ISO-10303-21;"),
         },
     ));
-    assert_eq!(logged_count(file), before + 1);
+    assert_eq!(caught.count(file), 1);
     assert!(editor(&app).draft.file.models.is_empty());
     assert!(!editor(&app).is_dirty());
 
     let footprint = editor(&app).primitive().uuid;
     app.document_state.footprint_editors.clear();
     let file = "closed-3132-e.step";
-    let before = logged_count(file);
     drop(send(
         &mut app,
         StepModelMsg::FileRead {
@@ -208,11 +207,7 @@ fn a_read_for_a_footprint_or_tab_no_longer_open_attaches_nothing_and_says_so() {
             read: bytes(b"ISO-10303-21;"),
         },
     ));
-    assert_eq!(
-        logged_count(file),
-        before + 1,
-        "the closed tab's read says so"
-    );
+    assert_eq!(caught.count(file), 1, "the closed tab's read says so");
 }
 
 /// A read that answers while the footprint's library is being deleted

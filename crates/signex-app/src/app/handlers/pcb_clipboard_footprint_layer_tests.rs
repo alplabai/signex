@@ -15,6 +15,7 @@ use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::pcb_canvas::PcbCanvasMsg;
+use crate::test_scope::OwnLines;
 
 const J1: Uuid = Uuid::from_u128(0x10);
 
@@ -115,12 +116,10 @@ fn copy_of_j1(source: &PcbBoard) -> BoardClipboard {
 }
 
 /// How many Messages lines from `command` name `layer` as missing.
-fn said_missing(command: &str, layer: &str) -> usize {
+fn said_missing(caught: &OwnLines, command: &str, layer: &str) -> usize {
     let wanted = format!("{command}: nothing was pasted. The copy holds an item on {layer}");
-    let _ = crate::diagnostics::logged_count(&wanted);
-    crate::diagnostics::recent_entries()
-        .into_iter()
-        .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
+    (caught.messages().into_iter())
+        .map(|line| line.replace(['\u{2068}', '\u{2069}'], ""))
         .filter(|line| line.contains(&wanted))
         .count()
 }
@@ -131,7 +130,8 @@ fn assert_refused(source: &PcbBoard, command: &str, layer: &str, paste: impl Fn(
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with(dir.path(), two_layer_board());
     app.interaction_state.pcb_clipboard = Some(copy_of_j1(source));
-    let before = said_missing(command, layer);
+    // The paste is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     let unchanged = live(&app, &path);
     paste(&mut app);
     assert_eq!(
@@ -141,8 +141,8 @@ fn assert_refused(source: &PcbBoard, command: &str, layer: &str, paste: impl Fn(
     );
     assert_eq!(app.document_state.dirty_document_count(), 0, "{command}");
     assert_eq!(
-        said_missing(command, layer),
-        before + 1,
+        said_missing(&caught, command, layer),
+        1,
         "{command}: names {layer}"
     );
 }
@@ -172,12 +172,13 @@ fn duplicate_of_a_part_on_a_layer_the_board_lacks_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with(dir.path(), board);
     app.select_pcb_items(&[ItemRef::Footprint(J1)]);
-    let before = said_missing("Duplicate", "Inner2Copper");
+    // The Duplicate is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     let unchanged = live(&app, &path);
     run(&mut app, "duplicate");
     assert_eq!(live(&app, &path), unchanged, "nothing was duplicated");
     assert_eq!(app.document_state.dirty_document_count(), 0);
-    assert_eq!(said_missing("Duplicate", "Inner2Copper"), before + 1);
+    assert_eq!(said_missing(&caught, "Duplicate", "Inner2Copper"), 1);
 }
 
 /// A through-hole part of a two-layer board names only the outer copper (or

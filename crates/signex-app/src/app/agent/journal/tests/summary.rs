@@ -9,6 +9,7 @@ use super::super::queue::JournalMark;
 use super::super::summary::{MAX_LISTED, message_with_agent_summary};
 use super::super::{EditEntry, Journal};
 use super::edit;
+use crate::test_scope::OwnLines;
 
 const OLD: &str = "2000-01-01T00:00:00.000Z";
 const NEW: &str = "2099-01-01T00:00:00.000Z";
@@ -176,14 +177,11 @@ fn an_unreadable_journal_keeps_the_plain_message_and_says_why() {
     let root = tempfile::tempdir().unwrap();
     // A folder where the journal file should be: not a regular file.
     std::fs::create_dir_all(root.path().join(".signex").join(Journal::Edits.file_name())).unwrap();
-    let before = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     assert_eq!(message(root.path(), "a.snxsch", None), "Save it");
 
-    let said = crate::diagnostics::entries_since(before)
-        .entries
-        .iter()
-        .any(|entry| entry.message.contains(&root.path().display().to_string()));
+    let said = caught.said(&root.path().display().to_string());
     assert!(said, "Messages names the journal that could not be read");
 }
 
@@ -198,15 +196,12 @@ fn damaged_lines_are_skipped_said_and_the_rest_still_listed() {
     let file = root.path().join(".signex").join(Journal::Edits.file_name());
     let good = std::fs::read_to_string(&file).unwrap();
     std::fs::write(&file, format!("{{not json}}\n{good}")).unwrap();
-    let before = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let text = message(root.path(), "a.snxsch", None);
 
     assert!(text.contains("command=color_net"), "{text}");
-    let said = crate::diagnostics::entries_since(before)
-        .entries
-        .iter()
-        .any(|entry| entry.message.contains("not journal entries"));
+    let said = caught.said("not journal entries");
     assert!(said, "Messages says a line was skipped");
 }
 
@@ -218,7 +213,7 @@ fn an_unreadable_last_commit_keeps_the_plain_message_and_says_why() {
         root.path(),
         vec![of(root.path(), "a.snxsch", "color_net", NEW)],
     );
-    let before = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let text = message_with_agent_summary(
         root.path(),
@@ -230,13 +225,10 @@ fn an_unreadable_last_commit_keeps_the_plain_message_and_says_why() {
     );
 
     assert_eq!(text, "Save it");
-    let said = crate::diagnostics::entries_since(before)
-        .entries
-        .iter()
-        .any(|entry| {
-            entry.message.contains("unique_last_commit_error.snxsch")
-                && entry.message.contains("git open: boom")
-        });
+    let said = (caught.lines().iter()).any(|entry| {
+        entry.message.contains("unique_last_commit_error.snxsch")
+            && entry.message.contains("git open: boom")
+    });
     assert!(said);
 }
 

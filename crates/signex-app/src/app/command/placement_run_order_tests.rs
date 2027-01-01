@@ -19,8 +19,8 @@ use crate::app::handlers::canvas::blanket_directive;
 use crate::app::handlers::canvas::placement_tests::click;
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::app::{Signex, Tool};
-use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 const CHANNEL: &str = "is a compiled view";
 const READ_ONLY: &str = "is read-only";
@@ -146,13 +146,11 @@ fn refusal(outcome: CommandOutcome) -> String {
     }
 }
 
-/// The lines Messages took after `mark` that name one of the refusals here.
-fn said_since(mark: Option<u64>) -> Vec<String> {
+/// The lines `caught` took that name one of the refusals here. Clicks and
+/// commands are handled with the app, on the test's thread.
+fn said_in(caught: &OwnLines) -> Vec<String> {
     let wanted = [CHANNEL, HELD_REASON, READ_ONLY, "Engine command"];
-    entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
+    (caught.messages().into_iter())
         .filter(|line| wanted.iter().any(|part| line.contains(part)))
         .collect()
 }
@@ -222,11 +220,11 @@ fn a_placing_click_names_the_channel_then_the_lease_then_read_only() {
             arm(&mut app, file, armed);
             bar(&mut app, bars);
             let before = document(&app, file);
-            let mark = newest_entry_id();
+            let caught = OwnLines::begin();
 
             click(&mut app, FREE);
 
-            let said = said_since(mark);
+            let said = said_in(&caught);
             assert_eq!(said.len(), 1, "{armed:?} {bars:?}: {said:?}");
             assert!(said[0].contains(expected), "{armed:?} {bars:?}: {said:?}");
             assert_eq!(document(&app, file), before, "{armed:?} {bars:?}");
@@ -342,12 +340,12 @@ fn a_placing_command_names_read_only_then_the_lease_then_the_channel() {
         for (bars, answer, line) in answers(CHANNEL) {
             let mut app = barred(file, bars);
             let before = document(&app, file);
-            let mark = newest_entry_id();
+            let caught = OwnLines::begin();
 
             let reason = refusal(run(&mut app, id, &operands));
 
             assert!(reason.contains(answer), "{id} {bars:?}: {reason}");
-            let said = said_since(mark);
+            let said = said_in(&caught);
             assert_eq!(said.len(), 1, "{id} {bars:?}: {said:?}");
             assert!(said[0].contains(line), "{id} {bars:?}: {said:?}");
             assert_eq!(document(&app, file), before, "{id} {bars:?}");
@@ -383,10 +381,10 @@ fn a_wrong_operand_is_named_after_the_lease_and_before_the_channel() {
         assert!(reason.contains(HELD_REASON), "{id}: {reason}");
 
         let mut app = barred(file, ONLY_CHANNEL);
-        let mark = newest_entry_id();
+        let caught = OwnLines::begin();
         let reason = refusal(run(&mut app, id, &operands));
         assert!(reason.contains("not where a click lands"), "{id}: {reason}");
-        assert!(said_since(mark).is_empty(), "{id}");
+        assert!(said_in(&caught).is_empty(), "{id}");
     }
 }
 
@@ -475,12 +473,12 @@ fn a_part_or_a_block_from_operands_keeps_the_order_and_its_own_words() {
             let mut app = barred(file, bars);
             with_library(&mut app, &lib);
             let before = document(&app, file);
-            let mark = newest_entry_id();
+            let caught = OwnLines::begin();
 
             let reason = refusal(run(&mut app, id, &operands));
 
             assert!(reason.contains(answer), "{id} {bars:?}: {reason}");
-            let said = said_since(mark);
+            let said = said_in(&caught);
             assert_eq!(said.len(), 1, "{id} {bars:?}: {said:?}");
             assert!(said[0].contains(line), "{id} {bars:?}: {said:?}");
             assert_eq!(document(&app, file), before, "{id} {bars:?}");
@@ -498,14 +496,14 @@ fn a_junction_that_is_already_there_is_not_refused_on_a_channel_view() {
     click(&mut app, FREE);
     bar(&mut app, ONLY_CHANNEL);
     let before = document(&app, file);
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
 
     click(&mut app, FREE);
     let outcome = run(&mut app, "place_junction", &["at=50.8,50.8"]);
 
     assert_eq!(outcome, CommandOutcome::Ran);
     assert_eq!(document(&app, file), before);
-    assert_eq!(said_since(mark), Vec::<String>::new());
+    assert_eq!(said_in(&caught), Vec::<String>::new());
 }
 
 /// The engine refuses a flat region: one line in the words of a single edit,
@@ -517,16 +515,16 @@ fn a_region_the_engine_refuses_is_logged_in_the_words_of_one_edit() {
     let (mut app, _) = open(file);
     arm(&mut app, file, Armed::Corner(Tool::CompileMask));
     let before = document(&app, file);
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
     click(&mut app, (25.4, 50.8));
-    let said = said_since(mark);
+    let said = said_in(&caught);
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].starts_with(words), "{said:?}");
 
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
     let id = format!("id={BLANKET}");
     let reason = refusal(run(&mut app, "edit_blanket", &[&id, "end=76.2,101.6"]));
-    let said = said_since(mark);
+    let said = said_in(&caught);
     assert_eq!(said, [format!("{words}{reason}")]);
     assert_eq!(document(&app, file), before);
 }
