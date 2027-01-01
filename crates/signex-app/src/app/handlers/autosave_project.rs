@@ -44,7 +44,13 @@ impl Signex {
             return false;
         };
         let id = project.id;
+        let fonts_moved = data.project_fonts_raw() != project.data.project_fonts_raw();
         project.data = data;
+        // A copy with another font list reads the files, as an undo of the
+        // list does, so the boards draw from the fonts it lists (#4408).
+        if fonts_moved {
+            document.owe_font_read(id);
+        }
         // The undo steps were recorded against the data just replaced.
         document_view
             .project_tabs

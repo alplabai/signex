@@ -68,6 +68,7 @@ fn waived_counts_every_finding_of_the_report_not_the_panel_rows() {
         unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
         pending_strings: 0,
+        mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
         unknown_layers: Vec::new(),
     };
@@ -130,6 +131,7 @@ fn violations_leave_out_the_findings_of_a_rule_switched_off() {
         unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
         pending_strings: 0,
+        mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
         unknown_layers: Vec::new(),
     };

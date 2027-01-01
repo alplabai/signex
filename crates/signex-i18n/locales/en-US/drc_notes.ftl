@@ -32,6 +32,10 @@ drc-note-pour-not-filled = DRC: pour { $pour } was not checked, its fill could n
 # Board strings in a TrueType font (#4383) whose glyphs are not worked out,
 # so what they print as was not checked. $count is digits.
 drc-note-strings-not-checked = DRC: board strings in a TrueType font were not checked ({ $count }): their outlines are not drawn yet.
+# A board string on a solder mask layer (#4408), as a converted board may
+# have: the mask checks do not read strings. $id is the string's id, $layer
+# the layer as the board names it.
+drc-note-mask-string-not-checked = DRC: board string { $id } on { $layer } was not checked: the solder mask checks do not read strings.
 # A length-group member (#4381 review) with a via whose barrel the layer
 # stack cannot place, so its length was not checked; $group is the group's
 # name, $net the member's. No cause is named: several stack faults lead here.

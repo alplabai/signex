@@ -115,3 +115,36 @@ fn a_compare_before_the_fonts_are_read_compares_nothing() {
         "{result:?}"
     );
 }
+
+/// #4408: a board in no open project has no project fonts, so a compare of
+/// its TrueType strings would compare stroke text: it is refused, and the
+/// sentence names the board and the reason. A loose board with only stroke
+/// strings still compares.
+#[test]
+fn a_board_in_no_open_project_with_a_truetype_string_is_refused() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let app = project_app(&dir);
+    let loose = tempfile::tempdir().expect("a folder");
+    let path = save_board(loose.path(), &board_with_string());
+    assert!(
+        app.document_state.board_project(&path, None).is_none(),
+        "control: the board is in no open project"
+    );
+
+    let result = compare(&app, &board_with_string(), &path);
+
+    let Err(CompareFailure::NotInProject { path: refused }) = &result else {
+        panic!("refused for its project: {result:?}");
+    };
+    assert_eq!(refused, &path);
+    let words = run::no_project_failure(refused).render(&app.ui_state.i18n);
+    assert!(words.contains(BOARD_NAME), "{words}");
+    assert!(words.contains("in no open project"), "{words}");
+
+    let stroke = written_board();
+    let path = save_board(loose.path(), &stroke);
+    assert!(
+        compare(&app, &stroke, &path).is_ok(),
+        "stroke text compares"
+    );
+}

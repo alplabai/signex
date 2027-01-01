@@ -704,6 +704,9 @@ fn log_report(
     if let Some(note) = findings::pending_strings_warning(report) {
         crate::diagnostics::log_warning(note.render_en_us());
     }
+    for string in &report.mask_strings {
+        crate::diagnostics::log_warning(signex_drc::mask_string_warning(string).render_en_us());
+    }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));
     }

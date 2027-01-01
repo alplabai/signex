@@ -29,6 +29,7 @@ pub mod length_groups;
 mod limit_kind;
 mod limits;
 mod mask;
+mod mask_strings;
 mod near;
 pub mod notes;
 pub mod outside_board;
@@ -71,6 +72,7 @@ pub use explain::{Candidate, Effective, Explanation, Source, Verdict};
 pub use fab_floor::{FAB_RULE_PREFIX, is_fab_rule};
 pub use flags::{FlaggedRule, RuleFlag};
 pub use length_groups::{LengthSubject, UnmeasuredMember, unmeasured_member_warning};
+pub use mask_strings::{MaskString, mask_string_warning};
 pub use profile::{DrcRuleChange, DrcRuleSection, adopt_profile_drc, diff_drc_against_profile};
 pub use rules::{DEFAULT_CLEARANCE_MM, DrcRules};
 pub use severity::{
@@ -240,6 +242,9 @@ pub struct DrcReport {
     /// whose glyphs were not worked out when the run read the board
     /// (#4383): what they print as was not checked.
     pub pending_strings: usize,
+    /// Strings on a solder mask layer (#4408), in board order: the mask
+    /// checks do not read strings, so they were not checked.
+    pub mask_strings: Vec<MaskString>,
     /// Footprints that still have a stock land drawn mirrored before 0.0.2
     /// (#4244), in board order: a caution, so the run stays clean.
     pub stale_stock_lands: Vec<StaleStockLand>,
@@ -284,6 +289,7 @@ impl DrcReport {
             && self.unknown_layers.is_empty()
             && self.unmeasured_lengths.is_empty()
             && self.pending_strings == 0
+            && self.mask_strings.is_empty()
     }
 
     /// The items the run could not check, as the DRC panel and the summary
@@ -291,8 +297,9 @@ impl DrcReport {
     /// out (#2912), pours whose fill could not be computed (#4013), pads
     /// whose shape (#4288) or mask or paste opening (#4335) cannot be built,
     /// items on an unknown layer name (#4341), length-group members whose
-    /// length was not measured (#4381 review) and TrueType strings whose
-    /// glyphs were not worked out (#4383).
+    /// length was not measured (#4381 review), TrueType strings whose
+    /// glyphs were not worked out (#4383) and strings on a solder mask
+    /// layer (#4408), a string that is both counted once.
     pub fn items_not_checked(&self) -> usize {
         self.skipped.len()
             + self.skipped_drawings.len()
@@ -302,6 +309,9 @@ impl DrcReport {
             + self.unknown_layers.len()
             + self.unmeasured_lengths.len()
             + self.pending_strings
+            + (self.mask_strings.iter())
+                .filter(|string| !string.pending)
+                .count()
     }
 
     /// The resolved severity of `violation`'s rule; `None` when switched off.
@@ -352,6 +362,8 @@ mod keepout_area_tests;
 mod keepout_kinds_tests;
 #[cfg(test)]
 mod keepout_tests;
+#[cfg(test)]
+mod mask_strings_tests;
 #[cfg(test)]
 mod net_tie_tests;
 #[cfg(test)]

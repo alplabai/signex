@@ -9,7 +9,7 @@
 //! operations of `app/state/board_faces.rs`. Rules: `docs/PCB_TOOLS.md`,
 //! "Fonts and inverted strings".
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use pcb_geom::{FaceLookup, FaceWanted, ListedFile, ProjectFace};
@@ -39,14 +39,32 @@ pub(crate) enum ListedRead {
 /// under, and how the read saw it.
 pub(crate) type Listing = BTreeMap<String, (Vec<String>, ListedRead)>;
 
+/// A project's font list as its board strings depend on it (#4408): each
+/// family (as `pcb_geom::listed_family` keys it) with each listed file.
+/// The licence and the other keys do not change which faces are drawn.
+pub(crate) type ListedFonts = BTreeSet<(String, String)>;
+
+/// The [`ListedFonts`] of `fonts`.
+pub(crate) fn listed_fonts(fonts: &[signex_types::project::ProjectFontFamily]) -> ListedFonts {
+    (fonts.iter())
+        .flat_map(|family| {
+            let name = pcb_geom::listed_family(&family.family);
+            (family.files.iter()).map(move |file| (name.clone(), file.path.clone()))
+        })
+        .collect()
+}
+
 /// The faces a board read from disk is drawn from, as the app's open boards
 /// are: what [`BoardFaces`] holds of its project, taken on the update
 /// thread for the worker that reads the board. Nothing here reads a file.
 #[derive(Debug, Clone, Default)]
 pub(crate) enum DiskBoardFaces {
-    /// In no project, or in one that lists no fonts: families are missing.
+    /// In a project that lists no fonts: families are missing.
     #[default]
     NoFonts,
+    /// In no open project (#4408): families are missing, and a reader that
+    /// would compare the strings as printed refuses the board.
+    Loose,
     /// The project's font read has not landed: nothing is known yet.
     Unread,
     /// Per listed file, its faces and the families it is listed under.
@@ -63,7 +81,7 @@ impl DiskBoardFaces {
 
     fn lookup(&self, wanted: &FaceWanted) -> FaceLookup<'_> {
         match self {
-            Self::NoFonts => FaceLookup::Missing,
+            Self::NoFonts | Self::Loose => FaceLookup::Missing,
             Self::Unread => FaceLookup::Unknown,
             Self::Read(files) => pcb_geom::project_face_lookup(
                 (files.iter()).map(|(faces, listed)| ListedFile { faces, listed }),
@@ -96,6 +114,39 @@ pub(crate) struct BoardFaces {
     /// Projects whose font list or folder changed with no read started
     /// yet; the end of the update starts them.
     reads_owed: Vec<ProjectId>,
+    /// Per project folder, each open project's font lists (#4408). Kept per
+    /// project: two projects in one folder list fonts of their own, and a
+    /// read is measured only against the list it was started for.
+    lists: BTreeMap<PathBuf, HashMap<ProjectId, ProjectLists>>,
+}
+
+/// One project's font lists as its reads and updates left them (#4408).
+#[derive(Debug, Default)]
+struct ProjectLists {
+    /// The font list its last landed read was started for.
+    read_for: Option<ListedFonts>,
+    /// Its font list as the last update left it. While it differs from
+    /// `read_for`, a read of the new list is on its way: the folder's
+    /// families are not known yet, not missing.
+    listed_now: Option<ListedFonts>,
+    /// The stored font list `listed_now` was taken from (outer `None`: not
+    /// taken yet), so an update that left it alone reads nothing again.
+    listed_raw: Option<Option<serde_json::Value>>,
+}
+
+impl ProjectLists {
+    /// Whether this project lists other fonts than its last landed read was
+    /// for. An empty list whose folder draws from no file may start no read
+    /// at all, so it is never behind, or its strings would wait for good. It
+    /// is a rule here, not a read noted for the empty list, so a later read
+    /// is not measured against a list it was never started for.
+    fn is_read_behind(&self, draws_from_files: bool) -> bool {
+        match (&self.read_for, &self.listed_now) {
+            (_, Some(now)) if now.is_empty() && !draws_from_files => false,
+            (Some(read), Some(now)) => read != now,
+            _ => false,
+        }
+    }
 }
 
 impl BoardFaces {
@@ -151,6 +202,7 @@ impl BoardFaces {
     pub(crate) fn forget_project(&mut self, project_dir: &Path) {
         self.present.remove(project_dir);
         self.verified.remove(project_dir);
+        self.lists.remove(project_dir);
         self.said_missing
             .retain(|(board, _)| !board.starts_with(project_dir));
         self.generation += 1;
@@ -164,6 +216,9 @@ impl BoardFaces {
         }
         if let Some(verified) = self.verified.remove(from) {
             self.verified.insert(to.to_path_buf(), verified);
+        }
+        if let Some(lists) = self.lists.remove(from) {
+            self.lists.insert(to.to_path_buf(), lists);
         }
         self.said_missing = std::mem::take(&mut self.said_missing)
             .into_iter()
@@ -181,6 +236,80 @@ impl BoardFaces {
         self.present
             .get(project_dir)
             .is_some_and(|files| !files.is_empty())
+    }
+
+    fn lists_mut(&mut self, project_dir: &Path, id: ProjectId) -> &mut ProjectLists {
+        let folder = self.lists.entry(project_dir.to_path_buf()).or_default();
+        folder.entry(id).or_default()
+    }
+
+    /// The read of the project `id` at `project_dir` that just landed was
+    /// started for the font list `listed`.
+    pub(crate) fn note_read_for(&mut self, project_dir: &Path, id: ProjectId, listed: ListedFonts) {
+        self.lists_mut(project_dir, id).read_for = Some(listed);
+        self.generation += 1;
+    }
+
+    /// The project `id` at `project_dir` lists `listed` now. A change makes
+    /// every board due again, so a string in a family just added reads as
+    /// not read yet until the read of the new list lands.
+    pub(crate) fn note_listed(&mut self, project_dir: &Path, id: ProjectId, listed: ListedFonts) {
+        let lists = self.lists_mut(project_dir, id);
+        if lists.listed_now.as_ref() == Some(&listed) {
+            return;
+        }
+        lists.listed_now = Some(listed);
+        self.generation += 1;
+    }
+
+    /// Whether the stored font list of the project `id` at `project_dir` is
+    /// `raw`, as the last [`Self::note_listed_raw`] kept it.
+    pub(crate) fn is_list_unchanged(
+        &self,
+        project_dir: &Path,
+        id: ProjectId,
+        raw: Option<&serde_json::Value>,
+    ) -> bool {
+        (self.lists.get(project_dir))
+            .and_then(|folder| folder.get(&id)?.listed_raw.as_ref())
+            .is_some_and(|kept| kept.as_ref() == raw)
+    }
+
+    /// The stored font list [`Self::note_listed`] was just given for the
+    /// project `id` at `project_dir`.
+    pub(crate) fn note_listed_raw(
+        &mut self,
+        project_dir: &Path,
+        id: ProjectId,
+        raw: Option<serde_json::Value>,
+    ) {
+        self.lists_mut(project_dir, id).listed_raw = Some(raw);
+    }
+
+    /// Whether a project at `project_dir` lists other fonts than its own
+    /// last landed read was for: a read of its new list has not landed yet.
+    /// The folder's faces are shared by its projects, so all its boards
+    /// wait for it.
+    fn is_read_behind(&self, project_dir: &Path) -> bool {
+        let draws = self.draws_from_files(project_dir);
+        (self.lists.get(project_dir))
+            .is_some_and(|folder| folder.values().any(|lists| lists.is_read_behind(draws)))
+    }
+
+    /// Whether the fonts of the project `id` at `project_dir` are read for
+    /// `listed`, its font list as it is now, and the folder's strings wait
+    /// for no other read: what its boards draw with is what it lists. A
+    /// list just changed, with the read of it still out, is not read.
+    #[cfg(test)]
+    pub(crate) fn is_read_for_current_list(
+        &self,
+        project_dir: &Path,
+        id: ProjectId,
+        listed: &ListedFonts,
+    ) -> bool {
+        let own =
+            (self.lists.get(project_dir)).and_then(|folder| folder.get(&id)?.read_for.as_ref());
+        self.fonts_read(project_dir) && own == Some(listed) && !self.is_read_behind(project_dir)
     }
 
     /// Whether the fonts of the project at `project_dir` were read since it
@@ -217,6 +346,9 @@ impl BoardFaces {
     /// What is known of `wanted` for a board of the project at
     /// `project_dir` (None: a board in no project, which carries no fonts).
     pub(crate) fn lookup(&self, project_dir: Option<&Path>, wanted: &FaceWanted) -> FaceLookup<'_> {
+        if project_dir.is_some_and(|dir| self.is_read_behind(dir)) {
+            return FaceLookup::Unknown;
+        }
         let Some(present) = project_dir.and_then(|dir| self.present.get(dir)) else {
             return match project_dir {
                 Some(_) => FaceLookup::Unknown,
@@ -246,6 +378,9 @@ impl BoardFaces {
         let Some(present) = self.present.get(dir) else {
             return DiskBoardFaces::Unread;
         };
+        if self.is_read_behind(dir) {
+            return DiskBoardFaces::Unread;
+        }
         let files = self.listed_files(present);
         DiskBoardFaces::Read(
             files

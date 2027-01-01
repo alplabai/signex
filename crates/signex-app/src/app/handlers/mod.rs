@@ -7,6 +7,8 @@ pub mod autosave_pcb;
 pub mod autosave_primitives;
 pub mod autosave_project;
 #[cfg(test)]
+mod autosave_project_font_tests;
+#[cfg(test)]
 mod autosave_project_tests;
 pub mod autosave_recovery;
 #[cfg(test)]
@@ -16,6 +18,8 @@ pub(crate) mod board_3d;
 #[cfg(test)]
 pub(crate) mod board_3d_model_tests;
 mod board_3d_screenshot;
+#[cfg(test)]
+mod board_font_wait_tests;
 mod board_glyphs;
 pub(crate) mod board_net_classes;
 mod board_sketch;

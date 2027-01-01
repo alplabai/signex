@@ -1283,7 +1283,12 @@ read, draws its strings in the stroke font. Of the family's faces, one of
 the string's slant is picked (else an upright one), with the OS/2 weight
 nearest 400, or 700 for bold; between two as near, the lighter for plain
 and the heavier for bold; between faces of one weight, the first by file
-and index. A face with TrueType outlines comes before any without. The
+and index. A face with TrueType outlines comes before any without. A
+variable font is drawn in its default instance; its other weights and
+slants are not used. The characters of a line are laid out left to right
+in the order they are stored, one glyph per character: there is no
+right-to-left ordering and no joined or shaped letters, so a script that
+needs them does not print as it reads (#4408). The
 glyphs are filled outlines worked out in `pcb_geom` from the
 font bytes when the board opens, a font file is read again, or the
 string's text, family, weight, slant or size changes; they are derived
@@ -1292,8 +1297,18 @@ checked again on each pass, so a font that leaves the project, a
 replaced file or a pasted string in a project without the font draws in
 the stroke font. A change of the project's font list, an undo or redo of
 one included, and a rename of the project folder keep the board strings
-in step with the list. Glyphs moving a board's revision is no change to
-it: an agent's `if_revision` and `expect_revisions` still hold. The
+in step with the list, a restored recovery copy of the project with
+another font list included. From a change of the list until the read of
+the new list lands, the project's board strings read as "fonts still
+being read", not as missing, so a check in that moment is not complete
+(#4408). Each open project's list is measured against its own last
+read, so a second project open in the same folder does not hold the
+first one's strings; while either project's read of a changed list is
+out, the folder's strings wait, since its projects share its faces.
+Glyphs moving a board's revision is no change to
+it: an agent's `if_revision` and `expect_revisions` still hold, and so
+does the revision `apply_board_schematic_differences` is given in
+`expect_revision` (#4408). The
 canvas, the 3D legend, the Gerber files (dark filled regions cut into
 hole-free pieces: a hole is clear polarity and would erase ink drawn under
 the text), the PDF (filled paths, no embedded font), the assembly
@@ -1307,7 +1322,13 @@ app already holds for its project; no font file is read again. A DRC
 run over a copper, silkscreen or solder mask string whose glyphs are not
 worked out (the project's fonts are not read yet, or the outlines are
 not drawn yet) says so and is not complete. Compare with board compares
-nothing while a string of the board is in that state.
+nothing while a string of the board is in that state. A board in no open
+project has no project fonts, so Compare with board refuses one with a
+string in a TrueType font, in the bar and in Messages, and asks for its
+project to be opened (#4408); a loose board whose strings are all in the
+stroke font compares as before. A string on a solder mask layer is not
+read by the mask checks, so a DRC run names it as not checked (#4408,
+[DRC_RULES.md](DRC_RULES.md)).
 
 A string whose family is not in the project's fonts is drawn and written
 in the stroke font, as before. Messages says so once per family ("Board
@@ -1315,7 +1336,11 @@ strings in <family> are drawn in the stroke font ... Add it to the
 project's fonts"), and the fab outputs note each such string with its
 cause: not in the project's fonts, could not be read (with the reason),
 too complex to draw, the characters the font lacks, or the fonts still
-being read. A font whose glyphs cannot be drawn (not a font, no TrueType
+being read. A bold or italic string whose family has no such face is
+drawn in the nearest face it has, as the pick above gives; Messages says
+so once per board, family and style ("Bold board strings in <family> are
+drawn in its nearest face ..."), and the fab outputs give no note for it,
+since the string is drawn (#4408). A font whose glyphs cannot be drawn (not a font, no TrueType
 outlines, or past the bounds below) is said in Messages for the string,
 which is drawn in the stroke font. A string with a character its face
 has no glyph for is drawn whole in the stroke font, never with the font's

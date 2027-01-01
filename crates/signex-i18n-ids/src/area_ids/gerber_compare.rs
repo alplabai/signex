@@ -24,6 +24,7 @@ define_ids! {
     GERBER_COMPARE_FAILED_READ = "gerber-compare-failed-read";
     GERBER_COMPARE_FAILED_PARSE = "gerber-compare-failed-parse";
     GERBER_COMPARE_FAILED_FONTS = "gerber-compare-failed-fonts";
+    GERBER_COMPARE_FAILED_NO_PROJECT = "gerber-compare-failed-no-project";
     GERBER_COMPARE_FAILED_POURS = "gerber-compare-failed-pours";
     GERBER_COMPARE_FAILED_ZONES = "gerber-compare-failed-zones";
     GERBER_COMPARE_FAILED_PADS = "gerber-compare-failed-pads";
