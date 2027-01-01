@@ -97,20 +97,25 @@ impl super::DocumentState {
     }
 
     /// Whether a schematic export of `sheet` comes before its project's
-    /// font read landed while a text of `exported` is in a family the
-    /// project gives a file for (#4410): those texts print in the bundled
-    /// default, and the export says so once.
+    /// font read landed, or while a read of its changed font list is still
+    /// out (#4480), while a text of `exported` is in a family the project
+    /// gives a file for (#4410): those texts print in the bundled default,
+    /// and the export says so once.
     pub(crate) fn export_fonts_unread<'a>(
         &self,
         sheet: &Path,
         exported: impl IntoIterator<Item = &'a signex_types::schematic::SchematicSheet>,
     ) -> bool {
+        let Some(dir) = self.document_project(sheet).and_then(board_font_dir) else {
+            return false;
+        };
+        // Also while a read of a changed list is still out (#4480).
+        if !self.board_faces.is_export_read_pending(&dir) {
+            return false;
+        }
         let Some(project) = self.document_project(sheet) else {
             return false;
         };
-        if !self.project_fonts_pending(project) {
-            return false;
-        }
         let mut uses = signex_types::schematic::FontUses::default();
         for exported in exported {
             uses.add_sheet(exported);

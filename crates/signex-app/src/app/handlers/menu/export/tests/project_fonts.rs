@@ -347,3 +347,54 @@ fn an_export_before_the_font_read_says_the_fonts_are_not_read_yet() {
         assert!(warnings.is_empty(), "{warnings:?}");
     }
 }
+
+/// #4480: an export while the project's fonts are read again, its font
+/// list having changed since the last read landed, is told the same as
+/// one before the first read: those texts print in the bundled default and
+/// the export says the fonts are not read yet, once. It never draws as if
+/// the project accepted no font and says nothing. Once the read of the new
+/// list lands, it draws the project face again.
+#[test]
+fn an_export_while_the_fonts_are_read_again_says_they_are_not_read_yet() {
+    use signex_types::output_job::OutputKind;
+    const DIR: &str = "/w/export_project_font_reread";
+    let (mut app, registered) = project_at(DIR);
+    let plan = [planned("PDF", OutputKind::SchematicPdf, "top.pdf")];
+    let dir = registered.0.clone();
+    let id = app.document_state.projects[0].id;
+    let listed_now = |app: &Signex| {
+        let fonts = (app.document_state.projects[0].data)
+            .project_fonts()
+            .unwrap_or_default();
+        crate::app::core::board_faces::listed_fonts(&fonts)
+    };
+    // The read landed for the list as it is: the export draws the face.
+    let listed = listed_now(&app);
+    (app.document_state).note_board_fonts_read_for(&dir, id, listed);
+    app.document_state.note_board_font_lists();
+    let read = run_job(&app, DIR, &plan);
+    assert!(latin1(&read[0].0[0].bytes).contains("+DejaVuSansMono"));
+    assert!(read[0].1.is_empty(), "control: {:?}", read[0].1);
+
+    // A family added to the list: its read is out.
+    let list = json!([
+        {"family": FAMILY, "files": [{"path": font_file(), "embedding": "installable"}]},
+        {"family": "House", "files": [{"path": "assets/fonts/house.ttf", "embedding": "installable"}]}
+    ]);
+    (app.document_state.projects[0].data).restore_project_fonts_raw(Some(list));
+    app.document_state.note_board_font_lists();
+    let rereading = run_job(&app, DIR, &plan);
+    let (files, warnings) = &rereading[0];
+    let unread: Vec<&String> = (warnings.iter())
+        .filter(|line| line.contains("were not read yet"))
+        .collect();
+    assert_eq!(unread.len(), 1, "{warnings:?}");
+    assert!(!latin1(&files[0].bytes).contains("DejaVuSansMono"));
+
+    // The read of the new list landed.
+    let listed = listed_now(&app);
+    (app.document_state).note_board_fonts_read_for(&dir, id, listed);
+    let read = run_job(&app, DIR, &plan);
+    assert!(latin1(&read[0].0[0].bytes).contains("+DejaVuSansMono"));
+    assert!(read[0].1.is_empty(), "{:?}", read[0].1);
+}
