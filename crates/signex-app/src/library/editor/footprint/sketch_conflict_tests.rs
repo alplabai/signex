@@ -249,7 +249,8 @@ fn repeated_failing_solves_reach_the_messages_panel_once() {
         entries.iter().any(|e| e.message.contains(&line_id)),
         "the first failing solve logged a line naming the zero-length line"
     );
-    let marker = entries.last().map_or(0, |e| e.id);
+    // The solves are direct calls, so their lines are logged on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     for _ in 0..5 {
         apply_sketch_edit_with_warnings(
             &mut state,
@@ -263,11 +264,7 @@ fn repeated_failing_solves_reach_the_messages_panel_once() {
     // generic phrase such as "constraint colours" matches their entries too
     // (#1320). Count only entries that name this test's line: the failure
     // message carries the line id, which no other test's sketch can have.
-    let added = crate::diagnostics::recent_entries()
-        .into_iter()
-        .filter(|e| e.id > marker)
-        .filter(|e| e.message.contains(&line_id))
-        .count();
+    let added = caught.count(&line_id);
     assert_eq!(added, 0, "five more failing solves, no new log line");
     assert!(
         state
@@ -291,7 +288,8 @@ fn reject_and_report(
     mm: f64,
     needle: &str,
 ) -> usize {
-    let before = crate::diagnostics::logged_count(needle);
+    // The edit and the report are direct calls, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let result = apply_sketch_edit(
         state,
         content,
@@ -300,7 +298,7 @@ fn reject_and_report(
     );
     let error = result.expect_err("the conflicting edit is rejected");
     super::sketch_dispatch::report_solve_failure(state, &error);
-    crate::diagnostics::logged_count(needle) - before
+    caught.count(needle)
 }
 
 /// The revert re-solves the last good sketch, and that clean solve must not
@@ -345,7 +343,8 @@ fn a_different_rejected_conflict_is_logged() {
         kind: ConstraintKind::Coincident { p1, p2 },
         suppressed: false,
     };
-    let before = crate::diagnostics::logged_count(&needle);
+    // The edit and the report are direct calls, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let error = apply_sketch_edit(
         &mut state,
         &mut content,
@@ -354,7 +353,7 @@ fn a_different_rejected_conflict_is_logged() {
     )
     .expect_err("joining the points 5 mm apart is rejected");
     super::sketch_dispatch::report_solve_failure(&mut state, &error);
-    assert_eq!(crate::diagnostics::logged_count(&needle) - before, 1);
+    assert_eq!(caught.count(&needle), 1);
 }
 
 /// A bake warning that holds across rejections (here a cutout on a circle)
@@ -383,13 +382,10 @@ fn a_standing_bake_warning_is_not_relogged_by_a_rejected_edit() {
     fp.sketch.as_mut().expect("sketch").entities.push(entity);
 
     let needle = format!("entity {circle}: BoardCutoutAttr requires");
-    let before = crate::diagnostics::logged_count(&needle);
+    // The edits are direct calls, so their lines are logged on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     apply_sketch_edit(&mut state, &mut content, &mut fp, SketchEdit::ForceRebuild).expect("solves");
-    assert_eq!(
-        crate::diagnostics::logged_count(&needle) - before,
-        1,
-        "logged with the sketch"
-    );
+    assert_eq!(caught.count(&needle), 1, "logged with the sketch");
 
     let kept = fp.sketch.as_ref().expect("sketch").constraints[1]
         .id
@@ -398,7 +394,7 @@ fn a_standing_bake_warning_is_not_relogged_by_a_rejected_edit() {
         reject_and_report(&mut state, &mut content, &mut fp, p1, p2, 9.0, &kept);
     }
     assert_eq!(
-        crate::diagnostics::logged_count(&needle) - before,
+        caught.count(&needle),
         1,
         "rejections leave the standing warning alone"
     );

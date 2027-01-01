@@ -20,6 +20,7 @@ use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 /// A footprint holding one round 1 mm top pad at (`x`, `y`) on net A.
 fn pad(n: u128, x: f64, y: f64) -> Value {
@@ -169,19 +170,21 @@ fn a_board_changed_under_the_route_lands_unglossed_and_says_so() {
         drawn(&app).is_some(),
         "the board change keeps the drawn copy"
     );
-    let _ = crate::diagnostics::init_logging();
     let line = format!("{name}: the board changed under the route");
-    let said = |needle: &str| {
-        crate::diagnostics::recent_entries()
-            .into_iter()
-            .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
-            .filter(|m| m.contains(needle))
-            .count()
-    };
-    let before = said(&line);
+    // The route lands in `update`, on this thread.
+    let caught = OwnLines::begin();
     escape(&mut app);
     assert_eq!(tracks(&app, &path).len(), 2, "unglossed");
-    assert_eq!(said(&line), before + 1);
+    assert_eq!(said_in(&caught, &line), 1);
+}
+
+/// How many lines `caught` holds with `needle`, Fluent's isolation marks
+/// taken out.
+fn said_in(caught: &OwnLines, needle: &str) -> usize {
+    (caught.messages().into_iter())
+        .map(|m| m.replace(['\u{2068}', '\u{2069}'], ""))
+        .filter(|m| m.contains(needle))
+        .count()
 }
 
 #[test]
@@ -227,8 +230,8 @@ fn a_glossed_quick_route_click_lands_glossed() {
     let (mut app, path) = app_with(dir.path(), name);
     grid_only(&mut app);
     app.interaction_state.route_page.gloss.route = GlossEffort::Strong;
-    let _ = crate::diagnostics::init_logging();
-    let mark = crate::diagnostics::newest_entry_id();
+    // The clicks are handled and the route lands on this thread.
+    let caught = OwnLines::begin();
     run(&mut app, "place_board_quick_route");
     click(&mut app, 0.0, 0.0);
     click(&mut app, 8.0, 5.0);
@@ -238,15 +241,8 @@ fn a_glossed_quick_route_click_lands_glossed() {
         [(Point::new(0.0, 0.0), Point::new(8.0, 5.0))],
         "the two legs glossed into one"
     );
-    // Only this board's line: other tests in the process drop a gloss on purpose.
     let line = format!("{name}: the board changed under the route");
-    let changed = crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
-        .filter(|m| m.contains(&line))
-        .count();
-    assert_eq!(changed, 0);
+    assert_eq!(said_in(&caught, &line), 0);
 }
 
 /// Review (extends Decision 4): a route of one net of a differential pair
@@ -303,14 +299,6 @@ fn an_effort_picked_mid_route_is_drawn_and_lands() {
 /// Messages says why (Decision 5), also when Off came between.
 #[test]
 fn an_effort_picked_after_a_board_change_keeps_decision_5() {
-    let _ = crate::diagnostics::init_logging();
-    let said = |needle: &str| {
-        crate::diagnostics::recent_entries()
-            .into_iter()
-            .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
-            .filter(|m| m.contains(needle))
-            .count()
-    };
     let orders: [&[GlossEffort]; 2] =
         [&[GlossEffort::Weak], &[GlossEffort::Off, GlossEffort::Weak]];
     for (n, picks) in orders.into_iter().enumerate() {
@@ -329,10 +317,11 @@ fn an_effort_picked_after_a_board_change_keeps_decision_5() {
             pick_route_effort(&mut app, *effort);
         }
         let line = format!("{name}: the board changed under the route");
-        let before = said(&line);
+        // The route lands in `update`, on this thread.
+        let caught = OwnLines::begin();
         escape(&mut app);
         assert_eq!(tracks(&app, &path).len(), 2, "{picks:?}: unglossed");
-        assert_eq!(said(&line), before + 1, "{picks:?}: Messages says why");
+        assert_eq!(said_in(&caught, &line), 1, "{picks:?}: Messages says why");
     }
 }
 
@@ -341,7 +330,6 @@ fn an_effort_picked_after_a_board_change_keeps_decision_5() {
 /// no "landed without gloss" line: nothing drawn was dropped.
 #[test]
 fn a_board_change_under_a_gloss_that_drew_nothing_says_nothing() {
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().unwrap();
     let name = "gloss-3573-nothing-drawn.snxpcb";
     let (mut app, path) = app_with(dir.path(), name);
@@ -360,17 +348,15 @@ fn a_board_change_under_a_gloss_that_drew_nothing_says_nothing() {
     app.execute_board_commands(&path, vec![far], None)
         .expect("an edit under the route");
     let line = format!("{name}: the board changed under the route");
-    let said = || {
-        crate::diagnostics::recent_entries()
-            .into_iter()
-            .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
-            .filter(|m| m.contains(&line))
-            .count()
-    };
-    let before = said();
+    // The route lands in `update`, on this thread.
+    let caught = OwnLines::begin();
     escape(&mut app);
     assert_eq!(tracks(&app, &path).len(), 1, "landed as drawn");
-    assert_eq!(said(), before, "no line for a gloss that drew nothing");
+    assert_eq!(
+        said_in(&caught, &line),
+        0,
+        "no line for a gloss that drew nothing"
+    );
 }
 
 #[test]

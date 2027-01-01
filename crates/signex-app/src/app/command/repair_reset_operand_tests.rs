@@ -14,8 +14,9 @@ use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::pin_junction_repair::tests::sheet_with_bare_tap;
-use crate::diagnostics::{entries_since, logged_count, newest_entry_id};
+use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     let command = AppCommandId::new(id).expect("a catalog id");
@@ -53,14 +54,15 @@ fn repair_adds_the_dots_on_the_named_sheet() {
         "Added 1 pin junction(s)",
         "No pin touches a wire without a junction",
     );
-    let (added_before, none_before) = (logged_count(added), logged_count(none));
+    // The command runs with the app, on this thread.
+    let caught = OwnLines::begin();
     let answer = answered(run(&mut app, "repair_pin_junctions", &[&document]));
     assert_eq!(answer["added"], 1);
     assert_eq!(junctions(&app), 1);
-    assert_eq!(logged_count(added), added_before + 1);
+    assert_eq!(caught.count(added), 1);
     let again = answered(run(&mut app, "repair_pin_junctions", &[&document]));
     assert_eq!(again["added"], 0);
-    assert_eq!(logged_count(none), none_before + 1);
+    assert_eq!(caught.count(none), 1);
     let engine = app.document_state.engines.get_mut(&bare).expect("open");
     engine.undo().expect("undo");
     assert_eq!(junctions(&app), 0, "one undo step");

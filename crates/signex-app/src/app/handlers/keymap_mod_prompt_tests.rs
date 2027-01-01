@@ -4,6 +4,7 @@ use crate::config_root::isolated::IsolatedConfigRoot;
 use crate::keymap::{
     AppCommandId, ShortcutProfileKind, ShortcutTrigger, TomlShortcutProfile, migrate_active_to_mod,
 };
+use crate::test_scope::OwnLines;
 
 const LEGACY: &str = r#"
 [signex_settings]
@@ -59,30 +60,6 @@ fn deliver(app: &mut Signex, result: Result<KeymapModMigration, String>) -> Task
 fn serial() -> std::sync::MutexGuard<'static, ()> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-/// The newest Messages line now; count against it with [`lines_since`].
-fn mark() -> Option<u64> {
-    let _ = crate::diagnostics::init_logging();
-    crate::diagnostics::newest_entry_id()
-}
-
-/// How many lines logged after `mark` contain `needle`. Lines older than the
-/// mark, which the ring may drop meanwhile, never move the count. A line
-/// logged after the mark but evicted before the read fails the test, since
-/// the count would silently miss it.
-fn lines_since(mark: Option<u64>, needle: &str) -> usize {
-    let delta = crate::diagnostics::entries_since(mark);
-    assert_eq!(
-        delta.missed, 0,
-        "diagnostics ring overflowed: {} lines logged after the mark were evicted before the count",
-        delta.missed
-    );
-    delta
-        .entries
-        .iter()
-        .filter(|entry| entry.message.contains(needle))
-        .count()
 }
 
 fn app_with_legacy_profile() -> Signex {
@@ -185,12 +162,13 @@ fn a_failed_move_leaves_the_keymap_alone_reports_to_messages_and_keeps_the_flag_
     let mut app = app_with_legacy_profile();
     let before = app.ui_state.keymap_profiles.clone();
     let needle = "Shortcuts were not moved to \u{2318}: disk said no";
-    let seen = mark();
+    // The result is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
 
     let task = deliver(&mut app, Err("disk said no".to_string()));
 
     assert_eq!(app.ui_state.keymap_profiles, before);
-    assert_eq!(lines_since(seen, needle), 1);
+    assert_eq!(caught.count(needle), 1);
     assert_eq!(
         task.units(),
         0,
@@ -205,12 +183,13 @@ fn a_finished_move_is_adopted_reported_and_remembered() {
     let source = app.ui_state.keymap_profiles.clone();
     let moved = migrate_active_to_mod(&source).unwrap().set;
     let needle = "the standard commands now use \u{2318}.";
-    let seen = mark();
+    // The result is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
 
     let task = deliver(&mut app, Ok(written(moved.clone(), source)));
 
     assert_eq!(app.ui_state.keymap_profiles, moved);
-    assert_eq!(lines_since(seen, needle), 1);
+    assert_eq!(caught.count(needle), 1);
     assert!(
         task.units() >= 1,
         "the asked flag is written once it landed"
@@ -227,7 +206,8 @@ fn a_stale_result_is_not_adopted_and_the_question_stays_open() {
     let moved = migrate_active_to_mod(&legacy_set()).unwrap().set;
     let before = app.ui_state.keymap_profiles.clone();
     let needle = "not adopted: shortcuts changed meanwhile; earlier file kept as keyboard_shortcuts.toml.bak";
-    let seen = mark();
+    // The result is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
 
     let task = deliver(&mut app, Ok(written(moved, source)));
 
@@ -235,7 +215,7 @@ fn a_stale_result_is_not_adopted_and_the_question_stays_open() {
         app.ui_state.keymap_profiles, before,
         "the stale set is dropped"
     );
-    assert_eq!(lines_since(seen, needle), 1);
+    assert_eq!(caught.count(needle), 1);
     assert_eq!(
         task.units(),
         1,
@@ -302,11 +282,12 @@ fn skipped_chords_are_listed_in_messages() {
     let mut done = written(moved, source);
     done.skipped = vec!["Ctrl+Skipped".to_string()];
     let needle = "already bound: Ctrl+Skipped.";
-    let seen = mark();
+    // The result is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
 
     let _ = deliver(&mut app, Ok(done));
 
-    assert_eq!(lines_since(seen, needle), 1);
+    assert_eq!(caught.count(needle), 1);
 }
 
 fn dirty_draft() -> crate::keymap::KeymapEditorModel {
@@ -366,7 +347,8 @@ fn a_closed_preferences_draft_is_reseeded_quietly() {
     let source = app.ui_state.keymap_profiles.clone();
     let moved = migrate_active_to_mod(&source).unwrap().set;
     let needle = "the open Preferences draft was moved";
-    let seen = mark();
+    // The result is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
 
     let _ = deliver(&mut app, Ok(written(moved.clone(), source)));
 
@@ -374,12 +356,9 @@ fn a_closed_preferences_draft_is_reseeded_quietly() {
         app.ui_state.preferences_keymap_editor,
         crate::keymap::KeymapEditorModel::new(moved)
     );
-    assert_eq!(lines_since(seen, needle), 0);
-    // Positive control: the move itself was reported after the mark.
-    assert_eq!(
-        lines_since(seen, "the standard commands now use \u{2318}."),
-        1
-    );
+    assert_eq!(caught.count(needle), 0);
+    // Positive control: the move itself was reported in the capture.
+    assert_eq!(caught.count("the standard commands now use \u{2318}."), 1);
 }
 
 #[test]
@@ -387,15 +366,13 @@ fn keeping_control_changes_nothing_says_so_and_remembers_at_once() {
     let _turn = serial();
     let mut app = app_with_legacy_profile();
     let before = app.ui_state.keymap_profiles.clone();
-    let seen = mark();
+    // The answer is handled directly, on this thread.
+    let caught = OwnLines::begin();
 
     let task = app.handle_keymap_mod_prompt_answered(false);
 
     assert_eq!(app.ui_state.keymap_profiles, before);
-    assert_eq!(
-        lines_since(seen, "kept Control for the standard commands"),
-        1
-    );
+    assert_eq!(caught.count("kept Control for the standard commands"), 1);
     assert!(task.units() >= 1, "the asked flag is persisted by a Task");
 }
 

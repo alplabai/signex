@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::app::state::project_case::CaseProbeOutcome;
 use crate::app::{FileMsg, Message, Signex};
+use crate::test_scope::OwnLines;
 
 const DIR: &str = "/w/loose-1447";
 
@@ -203,27 +204,24 @@ fn ctrl_s_refuses_when_another_spelling_holds_different_edits() {
     let (mut app, upper, lower) = app_with_dirty_variants(dir.path(), true);
     let sink = count_writes(&mut app);
     let _ = probe_dir(&mut app, dir.path(), CaseProbeOutcome::Decided(true));
-    let refusals = || {
-        crate::diagnostics::recent_entries()
-            .iter()
-            .filter(|e| {
-                e.message.contains("Failed to save active document")
-                    && e.message.contains("Nothing was saved")
-            })
-            .count()
-    };
-    let before = refusals();
+    // The refusal is reported by the save handler, on this thread.
+    let caught = OwnLines::begin();
 
     let task = app.handle_active_document_save_requested();
     feed(&mut app, task);
+    let refusals = (caught.lines().iter())
+        .filter(|e| {
+            e.message.contains("Failed to save active document")
+                && e.message.contains("Nothing was saved")
+        })
+        .count();
 
     assert!(sink.0.lock().unwrap().is_empty(), "nothing was written");
     assert!(tab_dirty(&app, &upper) && tab_dirty(&app, &lower));
     assert!(app.document_state.is_document_dirty(&upper));
     assert!(app.document_state.is_document_dirty(&lower));
     assert_eq!(
-        refusals(),
-        before + 1,
+        refusals, 1,
         "one refusal is one Messages line, advice first"
     );
 }
@@ -269,7 +267,8 @@ fn ctrl_s_probes_first_when_two_spellings_are_held_in_an_unprobed_directory() {
 
 #[test]
 fn a_probe_revealing_two_engines_on_one_file_warns_and_keeps_both_dirty() {
-    let _ = crate::diagnostics::init_logging();
+    // The probe's answer is reported in `update`, on this thread.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     // Opened while the directory's rule was unknown to the caller, so both
     // spellings got their own engine.
@@ -279,13 +278,12 @@ fn a_probe_revealing_two_engines_on_one_file_warns_and_keeps_both_dirty() {
     // A repeated answer is ignored, warning included.
     let _ = probe_dir(&mut app, dir.path(), CaseProbeOutcome::Decided(true));
 
-    // The phrase plus this test's own temp path: the ring is shared with
-    // parallel tests, and the entry is clipped before the second path.
+    // The phrase plus the first path: the entry is clipped before the second.
     let needle = format!(
         "One file open as two documents; saving is refused while they differ, close one: {}",
         upper.display()
     );
-    assert_eq!(crate::diagnostics::logged_count(&needle), 1, "warned once");
+    assert_eq!(caught.count(&needle), 1, "warned once");
     assert_eq!(app.document_state.tabs.len(), 2, "neither tab was closed");
     assert!(tab_dirty(&app, &upper) && tab_dirty(&app, &lower));
     assert!(app.document_state.engines.contains_key(&upper));
@@ -294,7 +292,7 @@ fn a_probe_revealing_two_engines_on_one_file_warns_and_keeps_both_dirty() {
 
 #[test]
 fn an_undecided_directory_probe_is_reported_once_and_folds() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, upper, lower) = app_with_dirty_variants(dir.path(), false);
     let shown = dir.path().display().to_string();
@@ -303,7 +301,7 @@ fn an_undecided_directory_probe_is_reported_once_and_folds() {
     let _ = probe_dir(&mut app, dir.path(), CaseProbeOutcome::Undecided);
 
     assert_eq!(
-        crate::diagnostics::logged_count(&format!("assuming case-insensitive: {shown}")),
+        caught.count(&format!("assuming case-insensitive: {shown}")),
         1,
         "reported once per directory, saying what was assumed"
     );

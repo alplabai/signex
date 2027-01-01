@@ -8,7 +8,7 @@ use crate::app::command::queries::tests::{app_with, path, sheet};
 use crate::app::compiled_design::channel_view_tests::place_as_repeat;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::{DeviceSheetMsg, Signex};
-use crate::diagnostics::{entries_since, newest_entry_id};
+use crate::test_scope::OwnLines;
 
 const FILE: &str = "sheet-symbol-target.snxsch";
 const READ_ONLY: &str = "is read-only";
@@ -21,12 +21,11 @@ const BARRED: [(bool, bool, &str); 3] = [
     (false, true, HELD_REASON),
 ];
 
-/// The refusals Messages took after `mark` that name the sheet.
-fn refused_since(mark: Option<u64>) -> Vec<String> {
-    entries_since(mark)
-        .entries
+/// The refusals among the `caught` lines that name the sheet.
+fn refused_in(caught: &OwnLines) -> Vec<String> {
+    caught
+        .messages()
         .into_iter()
-        .map(|entry| entry.message)
         .filter(|line| line.contains(FILE) && line.contains("Not changed: "))
         .collect()
 }
@@ -56,20 +55,22 @@ fn ask_for_a_device_sheet(app: &mut Signex) {
 fn a_barred_sheet_asks_for_no_sheet_file_and_says_why_in_two_lines() {
     for (read_only, leased, expected) in BARRED {
         let mut app = sheet_in_view(read_only, leased);
-        let mark = newest_entry_id();
+        // The dialog is asked for by a direct call, on this thread.
+        let caught = OwnLines::begin();
 
         assert_eq!(app.create_symbol_dialog().units(), 0, "no dialog");
 
-        let said = refused_since(mark);
+        let said = refused_in(&caught);
         assert_eq!(said.len(), 2, "{said:?}");
         assert!(said[0].starts_with("Not changed: "), "{said:?}");
         let own = "Create Sheet Symbol From Sheet: Not changed: ";
         assert!(said[1].starts_with(own), "{said:?}");
         assert!(said.iter().all(|line| line.contains(expected)), "{said:?}");
 
-        let mark = newest_entry_id();
+        // Asked again by a direct call, on this thread.
+        let caught = OwnLines::begin();
         assert_eq!(app.create_symbol_dialog().units(), 0, "asked again");
-        assert_eq!(refused_since(mark), said[1..], "asked again");
+        assert_eq!(refused_in(&caught), said[1..], "asked again");
     }
 }
 
@@ -77,13 +78,14 @@ fn a_barred_sheet_asks_for_no_sheet_file_and_says_why_in_two_lines() {
 fn a_barred_sheet_opens_no_device_sheet_picker_and_says_why_once() {
     for (read_only, leased, expected) in BARRED {
         let mut app = sheet_in_view(read_only, leased);
-        let mark = newest_entry_id();
+        // Both requests are handled in `update`, on this thread.
+        let caught = OwnLines::begin();
 
         ask_for_a_device_sheet(&mut app);
         ask_for_a_device_sheet(&mut app);
 
         assert!(app.ui_state.device_sheet.picker.is_none(), "{expected}");
-        let said = refused_since(mark);
+        let said = refused_in(&caught);
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(said[0].starts_with("Not changed: "), "{said:?}");
         assert!(said[0].contains(expected), "{said:?}");
@@ -101,13 +103,14 @@ fn a_free_sheet_and_a_channel_view_open_both_dialogs() {
             app.set_shown_channel(path(FILE), Some(1));
         }
         let revision = app.document_state.engines[&path(FILE)].revision();
-        let mark = newest_entry_id();
+        // Both dialogs are asked for on this thread.
+        let caught = OwnLines::begin();
 
         assert_eq!(app.create_symbol_dialog().units(), 1, "{channel_view}");
         ask_for_a_device_sheet(&mut app);
 
         assert!(app.ui_state.device_sheet.picker.is_some(), "{channel_view}");
-        assert_eq!(refused_since(mark), Vec::<String>::new());
+        assert_eq!(refused_in(&caught), Vec::<String>::new());
         let engine = &app.document_state.engines[&path(FILE)];
         assert_eq!(engine.revision(), revision, "nothing changed");
         assert!(!app.document_state.is_document_dirty(&path(FILE)));

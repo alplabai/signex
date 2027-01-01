@@ -249,7 +249,8 @@ fn a_missing_profile_is_said_once_per_session() {
     stored.profile = Some("user-gone-2232".into());
     let mut f = fixture(stored);
     let needle = "names a setup profile that was removed or is not among your saved profiles";
-    let before = crate::diagnostics::logged_count(needle);
+    // The open is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     for _ in 0..2 {
         let _ = f
             .app
@@ -261,7 +262,7 @@ fn a_missing_profile_is_said_once_per_session() {
             .app
             .update(Message::from(super::DocumentSetupMsg::CancelRequested));
     }
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
 }
 
 #[test]

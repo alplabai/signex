@@ -14,6 +14,7 @@ use crate::app::agent::AgentMsg;
 use crate::app::agent::journal::Lane;
 use crate::app::handlers::menu::export::settle;
 use crate::app::{Message, ProjectId, Signex};
+use crate::test_scope::OwnLines;
 
 fn new_app() -> Signex {
     let _ = crate::diagnostics::init_logging();
@@ -46,12 +47,12 @@ fn a_line_waiting_for_a_bind_that_is_refused_is_said_once_and_writes_nothing() {
     std::fs::remove_dir_all(&folder).unwrap();
     let needle = folder.join(".signex").join("agent-edits.jsonl");
     let needle = needle.display().to_string();
-    let before = crate::diagnostics::logged_count(&needle);
+    let caught = OwnLines::begin();
 
     settle(&mut app, bind);
 
     assert_eq!(app.document_state.admission.project_root(project), None);
-    assert_eq!(crate::diagnostics::logged_count(&needle) - before, 1);
+    assert_eq!(caught.count(&needle), 1);
     assert!(!folder.join(".signex").exists(), "nothing was made");
     assert!(app.agent.journal_waiting.is_empty());
     assert!(
@@ -104,14 +105,14 @@ fn admission_failures_are_said_once_per_project_instance_not_per_folder() {
     let a = loaded(&mut app, &dir.path().join("a.snxprj"));
     let b = loaded(&mut app, &dir.path().join("b.snxprj"));
     let needle = format!("disk full {}", uuid::Uuid::now_v7().simple());
-    let before = crate::diagnostics::logged_count(&needle);
+    let caught = OwnLines::begin();
 
     admission_failure(&mut app, dir.path(), a, &needle);
     admission_failure(&mut app, dir.path(), a, &needle);
     admission_failure(&mut app, dir.path(), b, &needle);
 
     assert_eq!(
-        crate::diagnostics::logged_count(&needle) - before,
+        caught.count(&needle),
         2,
         "A's run of failures once, B's own once"
     );

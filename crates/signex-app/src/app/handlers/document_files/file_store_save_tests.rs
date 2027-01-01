@@ -206,6 +206,46 @@ fn an_extension_message_told_at_a_writes_end_is_stamped() {
     assert_eq!(out.requester(), read);
 }
 
+/// Why the read a run starts with is refused now; `None` when it is not.
+fn first_read_refusal(s: &Scene) -> Option<String> {
+    let subject = s.app.window_subject();
+    let read = (s.app).admit_file_read(&s.dir.path().join("notes.txt"), &subject);
+    read.err().map(|why| why.to_string())
+}
+
+/// The read a run starts with is admitted first: a refusal of the admission
+/// reads the same whatever the project's folder is doing.
+#[test]
+fn a_runs_first_read_is_admitted_before_its_folder_is_looked_at() {
+    let mut s = scene();
+    assert_eq!(first_read_refusal(&s), None);
+    s.app.agent.journal_binds_running.insert(s.project);
+    let binding = first_read_refusal(&s).expect("the bind runs");
+    assert!(binding.contains("run the command again"), "{binding}");
+
+    s.app.document_state.admission.forget_membership();
+    let while_binding = first_read_refusal(&s).expect("not admitted");
+    s.app.agent.journal_binds_running.clear();
+    let bound = first_read_refusal(&s).expect("not admitted");
+    assert!(bound.contains("not admitted"), "{bound}");
+    assert_eq!(while_binding, bound);
+}
+
+/// While a project's folder is bound for the first time, a run is asked for
+/// again later; it is not told that the folder is not bound.
+#[test]
+fn a_runs_first_read_during_the_first_bind_says_to_run_it_again() {
+    let mut s = unbound_scene();
+    let unbound = first_read_refusal(&s).expect("not bound");
+    assert!(!unbound.contains("run the command again"), "{unbound}");
+
+    let bind = s.app.bind_project_root(s.project, s.dir.path());
+    let binding = first_read_refusal(&s).expect("the bind runs");
+    assert!(binding.contains("run the command again"), "{binding}");
+    settle(&mut s.app, bind);
+    assert_eq!(first_read_refusal(&s), None);
+}
+
 /// An edit asked while the project's folder is being bound waits for it; in
 /// a project that is not bound it is refused and says so.
 #[test]

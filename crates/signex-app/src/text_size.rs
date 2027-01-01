@@ -146,9 +146,10 @@ mod prefs_file_tests {
             .tempdir()
             .unwrap();
         let path = prefs_in(&dir);
-        let before = crate::diagnostics::logged_count("snx-4084-none");
+        // The read is a direct call, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         assert_eq!(read_text_size_pref_at(&path), 12);
-        assert_eq!(crate::diagnostics::logged_count("snx-4084-none"), before);
+        assert_eq!(caught.count("snx-4084-none"), 0);
     }
 
     #[test]
@@ -159,9 +160,10 @@ mod prefs_file_tests {
             .unwrap();
         let path = prefs_in(&dir);
         std::fs::write(&path, br#"{"text_size": 30}"#).unwrap();
-        let before = crate::diagnostics::logged_count("snx-4084-hi");
+        // The read is a direct call, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         assert_eq!(read_text_size_pref_at(&path), 16);
-        assert_eq!(crate::diagnostics::logged_count("snx-4084-hi"), before + 1);
+        assert_eq!(caught.count("snx-4084-hi"), 1);
     }
 
     #[test]
@@ -172,9 +174,10 @@ mod prefs_file_tests {
             .unwrap();
         let path = prefs_in(&dir);
         std::fs::write(&path, br#"{"text_size": "huge"}"#).unwrap();
-        let before = crate::diagnostics::logged_count("snx-4084-bad");
+        // The read is a direct call, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         assert_eq!(read_text_size_pref_at(&path), 12);
-        assert_eq!(crate::diagnostics::logged_count("snx-4084-bad"), before + 1);
+        assert_eq!(caught.count("snx-4084-bad"), 1);
     }
 
     #[test]

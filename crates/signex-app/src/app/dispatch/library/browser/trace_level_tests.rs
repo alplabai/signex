@@ -3,14 +3,15 @@
 //! the Messages panel reads.
 
 use crate::app::Signex;
-use crate::diagnostics::logged_count;
+use crate::test_scope::OwnLines;
 
 #[test]
 fn opening_a_library_does_not_put_its_trace_in_messages() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _task) = Signex::new();
     let needle = "open_library_browser: enter";
-    let before = logged_count(needle);
+    // The handler runs here, on this thread.
+    let caught = OwnLines::begin();
     let _task = app.handle_open_library_browser(dir.path().join("trace-level.snxlib"));
-    assert_eq!(logged_count(needle), before);
+    assert_eq!(caught.count(needle), 0);
 }

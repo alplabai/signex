@@ -48,7 +48,8 @@ fn unsaved_diagrams_notebooks_and_export_jobs_are_in_the_copy() {
     let source = dir.join("ProjectA.snxprj");
     let plan = plan_copy(data, &source, "Copy", &out, unsaved).expect("plan");
     let said = others_stay(&dir);
-    let before = crate::diagnostics::logged_count(&said);
+    // `write_copy` is called directly, so its line is logged on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let CopyOutcome::Written(_) = write_copy(&plan).expect("the copy") else {
         panic!("nothing to agree to");
     };
@@ -61,8 +62,7 @@ fn unsaved_diagrams_notebooks_and_export_jobs_are_in_the_copy() {
     let kept = fs::read_to_string(copy.join("fab.snxout")).expect("the job");
     signex_types::output_job::parse_output_job(&kept).expect("an export job");
     assert!(!diagram.exists(), "the original folder is only read");
-    let after = crate::diagnostics::logged_count(&said);
-    assert_eq!(after, before + 1, "{said}");
+    assert_eq!(caught.count(&said), 1, "{said}");
 }
 
 /// #4217 (Caner, 2026-12-30): the copy writes a relative shared or global

@@ -702,7 +702,8 @@ fn the_exists_line_names_the_path_another_file_took() {
     let Picked { mut app, sheet, .. } = picked_into(project.path());
     let copy = app.document_state.image_copies[0].clone();
     let taken = "assets/images/taken-3249-race.png";
-    let before = crate::diagnostics::logged_count(taken);
+    // The copy result is landed by a direct call, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let save = CopiesFor {
         source: sheet.clone(),
         target: sheet,
@@ -710,6 +711,6 @@ fn the_exists_line_names_the_path_another_file_took() {
 
     app.image_copies_written(&save, vec![(copy, Err(CopyFailure::Exists(taken.into())))]);
 
-    assert_eq!(crate::diagnostics::logged_count(taken), before + 1);
+    assert_eq!(caught.count(taken), 1);
     assert_eq!(app.document_state.image_copies.len(), 1, "the bytes stay");
 }

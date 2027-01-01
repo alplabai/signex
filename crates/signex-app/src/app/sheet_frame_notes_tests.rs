@@ -10,6 +10,7 @@ use signex_types::format::SnxSchematic;
 use signex_types::schematic::{SchematicSheet, SheetFrameSettings};
 
 use crate::app::Signex;
+use crate::test_scope::OwnLines;
 
 /// A sheet written with a custom frame, its frame table replaced by `table`
 /// and read back as a file would be.
@@ -32,7 +33,6 @@ fn opened_sheet(table: &str) -> (String, SchematicSheet) {
 
 #[test]
 fn an_opened_sheet_names_each_unread_frame_value_once() {
-    let _ = crate::diagnostics::init_logging();
     let file = format!("frame-{}.snxsch", uuid::Uuid::now_v7());
     let border = format!(
         "{file}: this version cannot use the sheet frame setting show_border = \"no\", so true is in use"
@@ -41,14 +41,15 @@ fn an_opened_sheet_names_each_unread_frame_value_once() {
         "{file}: this version cannot use the sheet frame setting horizontal_zones = 300, so 52 is in use"
     );
     let all = format!("{file}: this version cannot use");
-    let before = crate::diagnostics::logged_count(&all);
+    // The open reports the sheet directly, on this thread.
+    let caught = OwnLines::begin();
     let (text, sheet) = opened_sheet("show_border = \"no\"\nhorizontal_zones = 300");
     let (mut app, _task) = Signex::new();
     app.open_schematic_tab(PathBuf::from(&file), "frame".into(), sheet);
 
-    assert_eq!(crate::diagnostics::logged_count(&border), 1);
-    assert_eq!(crate::diagnostics::logged_count(&zones), 1);
-    assert_eq!(crate::diagnostics::logged_count(&all), before + 2);
+    assert_eq!(caught.count(&border), 1);
+    assert_eq!(caught.count(&zones), 1);
+    assert_eq!(caught.count(&all), 2);
     let engine = app
         .document_state
         .active_engine()
@@ -64,7 +65,8 @@ fn an_opened_sheet_names_each_unread_frame_value_once() {
 
 #[test]
 fn an_opened_sheet_with_a_readable_frame_says_nothing() {
-    let _ = crate::diagnostics::init_logging();
+    // The open reports the sheet directly, on this thread.
+    let caught = OwnLines::begin();
     let file = format!("frame-{}.snxsch", uuid::Uuid::now_v7());
     let all = format!("{file}: this version cannot use");
     let (_, sheet) = opened_sheet("show_border = false\nhorizontal_zones = 52\nzone_font = 2");
@@ -72,5 +74,5 @@ fn an_opened_sheet_with_a_readable_frame_says_nothing() {
     let lines = super::sheet_lines(&PathBuf::from(&file), &sheet, &app.ui_state.i18n);
     assert!(lines.is_empty(), "{lines:?}");
     app.open_schematic_tab(PathBuf::from(&file), "frame".into(), sheet);
-    assert_eq!(crate::diagnostics::logged_count(&all), 0);
+    assert_eq!(caught.count(&all), 0);
 }

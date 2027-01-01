@@ -476,9 +476,11 @@ impl MixedGroup {
     /// The step is refused with `line` in Messages, and nothing moved.
     fn assert_refused(&mut self, undo: bool, line: &str) {
         let before = (self.revisions(), self.unsaved());
+        // The step is refused with the app, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         assert!(!self.app.step_board_undo_group(self.group, undo));
         assert_eq!((self.revisions(), self.unsaved()), before, "nothing moved");
-        assert_eq!(crate::diagnostics::logged_count(line), 1, "{line}");
+        assert_eq!(caught.count(line), 1, "{line}");
     }
 }
 
