@@ -331,3 +331,59 @@ fn spaces_widen_an_inverted_knockout_to_the_pen() {
     let trailing = hand_inked("I ", "TopSilkscreen");
     assert_box(knockout_mm(&trailing), [9.0, 18.7, 11.5, 21.7]);
 }
+
+/// #4541 review: a quarter turn. Signex places a point `along` the line
+/// and `down` from it at x = X - down, y = Y + along at 90 degrees, and
+/// mirrors `along` first on the bottom side. The box in the text's frame
+/// runs along -1.0..0.8 and down -1.3..1.7, so unmirrored x is 10 - 1.7
+/// to 10 + 1.3 and y 20 - 1.0 to 20 + 0.8; mirrored, along runs
+/// -0.8..1.0, so y is 20 - 0.8 to 20 + 1.0. (The spec's table is in the
+/// source's Y-up frame; this is the same box in Signex's.)
+#[test]
+fn a_turned_inverted_glyph_knockout_follows_its_ink() {
+    let mut top = hand_inked("I", "TopSilkscreen");
+    top.rotation = 90.0;
+    assert_box(knockout_mm(&top), [8.3, 19.0, 11.3, 20.8]);
+    let mut bottom = hand_inked("I", "BottomSilkscreen");
+    bottom.rotation = 90.0;
+    assert_box(knockout_mm(&bottom), [8.3, 19.2, 11.3, 21.0]);
+}
+
+/// #4541 review: with margin 0 a solid glyph fills its knockout's box, so
+/// the cut is empty and the string draws nothing. That is expected, as the
+/// source's knockout does the same; it is neither refused nor said.
+#[test]
+fn a_solid_glyph_with_no_margin_knocks_out_everything() {
+    let mut text = hand_inked("I", "TopSilkscreen");
+    text.face.inverted_margin = Some(0.0);
+    assert!(areas(board_text_ink(&text).unwrap()).is_empty());
+}
+
+/// #4541 review: the pick index keeps an inverted TrueType string's
+/// knockout box, not its advance box, so a click beside the drawn box
+/// does not pick it; mirrored, flat and turned alike (30 degrees shows
+/// the turn goes the same way).
+#[test]
+fn an_inverted_glyph_strings_hit_box_is_its_knockout() {
+    for (layer, rotation) in [
+        ("TopSilkscreen", 0.0),
+        ("BottomSilkscreen", 0.0),
+        ("TopSilkscreen", 90.0),
+        ("BottomSilkscreen", 90.0),
+        ("TopSilkscreen", 30.0),
+        ("BottomSilkscreen", 30.0),
+    ] {
+        let mut text = hand_inked("I", layer);
+        text.rotation = rotation;
+        let hit = crate::text_shape(&text).unwrap().aabb();
+        let drawn = board_text_ink(&text).unwrap().bounds().unwrap();
+        for (h, d) in [
+            (hit.min.x, drawn.min.x),
+            (hit.min.y, drawn.min.y),
+            (hit.max.x, drawn.max.x),
+            (hit.max.y, drawn.max.y),
+        ] {
+            assert!((h - d).abs() <= 2, "{layer} {rotation}: {hit:?} {drawn:?}");
+        }
+    }
+}
