@@ -16,8 +16,10 @@ instead.
 
 `advanced_schematic/` holds the outputs of the Advanced Schematic
 exit-criteria projects (`crates/signex-types/tests/corpus/advanced/`): a BOM
-(CSV, LF line ends, no byte order mark) and a PDF per variant of
-`four-channel-variants`, and what Update PCB reads and stores for
+(CSV, LF line ends, no byte order mark) and the SHA-256 of a PDF per
+variant of `four-channel-variants` (`<name>.pdf.sha256`: the hash of
+every byte, so any change still fails, while an update of the bundled
+font it embeds changes one line, #4480), and what Update PCB reads and stores for
 `net-class-directives`. Written by `handlers::menu::export::tests::exit_fixtures`;
 regenerate with a filter so the command golden above is left alone:
 
