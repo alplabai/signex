@@ -103,13 +103,27 @@ fn entry_font_rows<'a>(
 ) -> Element<'a, PanelMsg> {
     let info = &ctx.selection_info;
     let family = Some(info_row(info, "Font Family")).filter(|family| !family.is_empty());
-    sheet_font_rows(
+    let rows = sheet_font_rows(
         &ctx.i18n,
         muted,
         TextTarget::SheetEntry(pin),
         (family.as_deref(), info_row(info, "Text Size").parse().ok()),
         info_text_style(info),
-    )
+    );
+    // A harness-typed entry draws its type, not its name, on the canvas
+    // and in export (#4436).
+    if info_row(info, "Harness Type").is_empty() {
+        return rows;
+    }
+    let i18n: &signex_i18n::I18n = &ctx.i18n;
+    let caption = t!(i18n, ids::PROPERTIES_FONT_NOT_DRAWN);
+    Column::new()
+        .width(Length::Fill)
+        .push(rows)
+        .push(crate::panels::multi_selection::inset_caption(
+            caption, muted,
+        ))
+        .boxed()
 }
 
 /// A wire or bus: the caption, the illustration, then Location with the

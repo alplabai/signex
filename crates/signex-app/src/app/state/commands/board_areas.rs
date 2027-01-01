@@ -18,6 +18,7 @@ use signex_i18n_ids::{MessageId, ids};
 use signex_types::format::{mm_as_stored_nm, parse_pcb_layer};
 use signex_types::object_id::IdSource as _;
 use signex_types::pcb::{PcbBoard, Point, Zone};
+use signex_types::zone_keepout::{KEEPOUT_FILL, keepout_kind_names, parse_keepout_kinds};
 use uuid::Uuid;
 
 use super::board::{BoardAnswer, BoardPlan, refused_under};
@@ -53,7 +54,7 @@ impl DocumentState {
     }
 
     /// `place_board_keepout document=<board> layer=<copper or keep-out>
-    /// corners=..`.
+    /// corners=.. [forbids=<kinds>]` (#4355).
     pub(super) fn plan_place_board_keepout(
         &self,
         call: &CommandCall,
@@ -177,13 +178,23 @@ fn new_zone(
     })?;
     let outline = outline(board, kind, operands)?;
     let net = named_net(board, operands)?;
-    named_area(board, kind, id, outline, layer, net).map_err(|why| match why {
+    // #4355: a keepout may name what it keeps out; left out, all copper.
+    let forbids = match (kind, text(operands, "forbids")) {
+        (AreaKind::Keepout, Some(list)) => Some(parse_keepout_kinds(list)?),
+        (_, Some(_)) => return Err("only a keepout takes the operand `forbids`".to_string()),
+        (_, None) => None,
+    };
+    let mut zone = named_area(board, kind, id, outline, layer, net).map_err(|why| match why {
         // A layer the area cannot go on lists the board's copper (#4117).
         AreaRefusal::NeedsCopper | AreaRefusal::LayerNotOnBoard => {
             format!("{why}; its copper layers are {}", board_copper_names(board))
         }
         _ => why.to_string(),
-    })
+    })?;
+    if let Some(kinds) = forbids {
+        zone.set_keepout_kinds(kinds);
+    }
+    Ok(zone)
 }
 
 /// The area `id` as an answer carries it, with a pour's fill kept the edge
@@ -207,6 +218,10 @@ fn area_answer(
         "revision": engine.revision(),
         "zone": zone.and_then(|z| serde_json::to_value(z).ok()),
     });
+    // #4355: a keepout answers what it keeps out, by name.
+    if let Some(zone) = zone.filter(|z| z.fill_type == KEEPOUT_FILL) {
+        answer["forbids"] = json!(keepout_kind_names(zone.keepout_kinds()));
+    }
     if zone.is_some_and(Zone::is_pour) {
         let fills = pcb_geom::zone_fills_keeping_edges(board, &setup.pour_edge_gaps(board));
         let report = pour_report(board, &fills, Some(&BTreeSet::from([id])));

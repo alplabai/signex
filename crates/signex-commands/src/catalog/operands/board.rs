@@ -27,13 +27,24 @@ pub const BOARD_COPPER_AREA: &[Operand] = &[
     optional("net", OperandKind::Text),
 ];
 
-/// `place_board_keepout` (a copper or keep-out `layer`) and
-/// `place_board_pour_cutout` (a copper `layer`) from their operands (#2470):
-/// `corners` as for [`BOARD_COPPER_AREA`]. Neither has a net.
+/// `place_board_pour_cutout` (a copper `layer`) from its operands (#2470):
+/// `corners` as for [`BOARD_COPPER_AREA`]. It has no net.
 pub const BOARD_NETLESS_AREA: &[Operand] = &[
     required("document", OperandKind::Document),
     required("layer", OperandKind::Text),
     required("corners", OperandKind::Text),
+];
+
+/// `place_board_keepout` (a copper or keep-out `layer`) from its operands
+/// (#2470): `corners` as for [`BOARD_COPPER_AREA`], no net, and what it
+/// keeps out (#4355): `forbids`, kind names separated by commas
+/// (`routing`, `vias`, `copper`, `pours`, `smd_pads`, `th_pads`,
+/// `drilling`, `components`); left out, all copper.
+pub const BOARD_KEEPOUT_AREA: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("layer", OperandKind::Text),
+    required("corners", OperandKind::Text),
+    optional("forbids", OperandKind::Text),
 ];
 
 /// `set_board_outline` (#4092): the outline's `corners` `<x>,<y>;<x>,<y>;..`

@@ -123,3 +123,45 @@ fn the_reporter_says_a_family_once_per_scope() {
     reporter.forget("p");
     assert_eq!(reporter.claim_unheld_bold("p", &sheet, held).len(), 1);
 }
+
+/// #4435: a bold text in a part's library body is a bold text too.
+#[test]
+fn a_bold_body_text_in_a_family_without_bold_is_named() {
+    use signex_types::schematic::{Graphic, HAlign, LibGraphic, LibSymbol, Symbol, VAlign};
+    let mut lib: LibSymbol =
+        serde_json::from_value(serde_json::json!({ "id": "L:Ref" })).expect("lib symbol");
+    lib.graphics.push(LibGraphic {
+        unit: 0,
+        body_style: 1,
+        graphic: Graphic::Text {
+            text: "VREF".into(),
+            position: Point::new(0.0, 0.0),
+            rotation: 0.0,
+            font_size: 1.27,
+            bold: true,
+            italic: false,
+            font_family: Some("Roboto".into()),
+            justify_h: HAlign::Left,
+            justify_v: VAlign::Bottom,
+        },
+        authored_fill: None,
+    });
+    let mut sheet = SchematicSheet {
+        symbols: vec![Symbol {
+            lib_id: lib.id.clone(),
+            ..Symbol::default()
+        }],
+        ..Default::default()
+    };
+    sheet.lib_symbols.insert(lib.id.clone(), lib);
+
+    let found = unheld_bold(&sheet, |_, _| Some(500));
+    assert_eq!(
+        found,
+        vec![UnheldBold {
+            family: "Roboto".into(),
+            weight: 500,
+            italic: false,
+        }]
+    );
+}

@@ -593,3 +593,45 @@ fn a_designator_given_with_the_sign_is_stored_without_it() {
     assert_eq!(answer["designator"], "U7");
     assert_eq!(symbols(&app)[0].reference, "U7");
 }
+
+/// `lib`'s symbol given a body text in `family`, written to its file.
+fn with_body_text_in(lib: &mut Library, family: &str) {
+    lib.symbol.graphics.push(SymbolGraphic {
+        body_style: 1,
+        kind: SymbolGraphicKind::Text {
+            position: [1.27, 1.27],
+            content: "VREF".into(),
+            size: 1.27,
+            font_family: Some(family.to_string()),
+        },
+        stroke_width: 0.1,
+        fill: None,
+        part_number: 0,
+        unfilled: false,
+    });
+    let text = SymbolFile::from_symbol(lib.symbol.clone())
+        .to_toml_string()
+        .expect("emit");
+    std::fs::write(&lib.symbol_file, text).expect("write symbol");
+}
+
+/// #4435: a part placed by `place_component` whose body text names a font
+/// this machine lacks raises the missing-font notice when it lands.
+#[test]
+fn a_part_placed_by_command_with_a_body_text_in_a_missing_font_is_said() {
+    const GHOST: &str = "Ghost Sans 4435 Command";
+    crate::fonts::catalog::install(
+        crate::fonts::catalog::FontCatalog::from_families::<_, &str>([]),
+    );
+    let mut lib = library();
+    with_body_text_in(&mut lib, GHOST);
+    let mut app = app(&lib);
+    let mark = crate::diagnostics::newest_entry_id();
+
+    answered(place(&mut app, &lib, grid(8.0, 16.0), &[]));
+
+    let said = (crate::diagnostics::entries_since(mark).entries.into_iter())
+        .filter(|entry| entry.message.contains(GHOST))
+        .count();
+    assert_eq!(said, 1);
+}

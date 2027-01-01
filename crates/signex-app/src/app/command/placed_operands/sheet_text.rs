@@ -79,8 +79,32 @@ pub(super) fn set_sheet_text(
     }
     let mut answer = app.placed_answer(item).map_err(|refusal| refusal.reason)?;
     answer["text"] = stored_font_json(app, target);
+    say_font_not_drawn(app, target, &mut answer);
     Ok(CommandOutcome::Answered(answer))
 }
+
+/// The canvas draws no sheet symbol file name, so its font shows only in
+/// SVG and PDF export; a harness-typed sheet entry draws its type, not its
+/// name, on the canvas and in export, so its font is drawn nowhere. The
+/// answer says which (#4436).
+fn say_font_not_drawn(app: &Signex, target: TextTarget, answer: &mut Value) {
+    let why = match target {
+        TextTarget::SheetFileName(_) => Some(EXPORT_ONLY_WHY),
+        TextTarget::SheetEntry(pin) => (app.document_state.edit_engine())
+            .is_some_and(|engine| engine.document().harness.entry_type(pin).is_some())
+            .then_some(HARNESS_ENTRY_WHY),
+        _ => None,
+    };
+    if let Some(why) = why.filter(|_| answer["text"].is_object()) {
+        answer["text"]["font_drawn"] = json!(false);
+        answer["text"]["font_why"] = json!(why);
+    }
+}
+
+const EXPORT_ONLY_WHY: &str =
+    "the canvas does not draw this text; its font shows in SVG and PDF export only";
+const HARNESS_ENTRY_WHY: &str = "the font is stored but not drawn, on the canvas or in export, \
+                                 while the entry has a harness type";
 
 /// Set the size of the sheet text `target`, `None` back to the default: one
 /// undo step. The Properties Size row sets it here.
