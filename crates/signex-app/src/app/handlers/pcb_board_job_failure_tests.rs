@@ -12,7 +12,7 @@ use super::pcb_board_job_tab_tests::tab_of;
 use super::pcb_board_job_tests::{active_key, app, land_jobs, move_u1, open, status};
 use crate::app::state::{JobTicket, poured_board};
 use crate::app::{Message, PcbMsg, Signex, UiMsg};
-use crate::diagnostics::{logged_count, long_test_dir, said_on_this_thread, said_whole};
+use crate::diagnostics::{long_test_dir, said_on_this_thread};
 use crate::test_scope::OwnLines;
 
 /// Fail the job in flight for the board in view through `update`.
@@ -31,16 +31,16 @@ pub(super) fn fail_job(app: &mut Signex, reason: &str) {
 
 #[test]
 fn a_failed_job_says_so_once_and_leaves_the_fills_unavailable() {
+    // The failure and the report are handled on this thread.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, main) = app(dir.path());
     let path = dir.path().join("board.snxpcb");
     let _never_run = open(&mut app, &path, poured_board());
     let key = active_key(&app);
     let reason = "worker panicked (#3971 failure test)";
-    assert_eq!(logged_count(reason), 0);
+    assert_eq!(caught.count(reason), 0);
 
-    // The failure and the report are handled on this thread.
-    let caught = OwnLines::begin();
     fail_job(&mut app, reason);
     assert_eq!(caught.count(reason), 1, "said once");
     let ratsnest = &app.interaction_state.pcb_ratsnest;
@@ -66,7 +66,7 @@ fn a_failed_job_says_so_once_and_leaves_the_fills_unavailable() {
     let board = path.display().to_string();
     let unavailable =
         t!(app.ui_state.i18n, ids::PCB_POUR_UNAVAILABLE, "board" => board).into_string();
-    assert_eq!(logged_count(&unavailable), 0);
+    assert_eq!(caught.count(&unavailable), 0);
     app.report_pours(&path, None);
     assert_eq!(caught.count(&unavailable), 1);
     assert!(app.interaction_state.pcb_ratsnest.fills_for(&key).is_none());
@@ -84,13 +84,15 @@ fn a_failed_job_says_so_once_and_leaves_the_fills_unavailable() {
 /// revision in view runs next.
 #[test]
 fn a_failed_job_of_an_older_revision_is_not_said_and_the_next_job_runs() {
+    // The failure is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _main) = app(dir.path());
     let path = dir.path().join("board.snxpcb");
     let _never_run = open(&mut app, &path, poured_board());
     let opened = active_key(&app);
     let reason = "worker panicked (#3971 older revision test)";
-    assert_eq!(logged_count(reason), 0);
+    assert_eq!(caught.count(reason), 0);
     move_u1(&mut app, &path, 12.0);
     let ratsnest = &app.interaction_state.pcb_ratsnest;
     let (_, job) = ratsnest.job_of(&path).expect("the opened board's job");
@@ -100,7 +102,7 @@ fn a_failed_job_of_an_older_revision_is_not_said_and_the_next_job_runs() {
         result: Err(reason.into()),
         ticket: JobTicket::default(),
     }));
-    assert_eq!(logged_count(reason), 0, "not the revision in view");
+    assert_eq!(caught.count(reason), 0, "not the revision in view");
     // The landing's own update started the job of the revision in view.
     let _next = app.update(Message::Ui(UiMsg::Noop));
     let key = active_key(&app);
@@ -139,7 +141,7 @@ fn a_failed_job_says_its_reason_and_repour_after_a_long_path() {
         let _ = app.update(Message::Ui(UiMsg::Noop));
 
         let point = format!("could not be updated: {reason}. Repour to try again.");
-        let said = (said_whole(path, &point), caught.count(&reason));
+        let said = (caught.said_whole(path, &point), caught.count(&reason));
         if said != (true, 1) {
             wrong.push((case, said));
         }
@@ -168,7 +170,7 @@ fn unavailable_fills_say_repour_after_a_long_path() {
         let point = "are unavailable; Repour to try again";
         let board = path.display().to_string();
         let line = t!(app.ui_state.i18n, ids::PCB_POUR_UNAVAILABLE, "board" => board).into_string();
-        let said = (said_whole(path, point), caught.count(&line));
+        let said = (caught.said_whole(path, point), caught.count(&line));
         if said != (true, 1) {
             wrong.push((case, said));
         }
@@ -189,6 +191,8 @@ fn a_failed_job_of_a_closed_board_is_not_said() {
         let _closed = app.close_tab_now(tab_of(&app, path));
         let reason = format!("worker panicked (#4160 closed {case})");
         let said = said_on_this_thread();
+        // The result is handled in `update`, on this thread.
+        let caught = OwnLines::begin();
 
         let _ = app.update(Message::Pcb(PcbMsg::BoardWorkDone {
             key,
@@ -198,6 +202,6 @@ fn a_failed_job_of_a_closed_board_is_not_said() {
         }));
 
         assert_eq!(said_on_this_thread(), said, "{}", path.display());
-        assert_eq!(logged_count(&reason), 0, "{}", path.display());
+        assert_eq!(caught.count(&reason), 0, "{}", path.display());
     }
 }

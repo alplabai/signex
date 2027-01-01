@@ -14,6 +14,7 @@ use crate::app::{Message, Signex};
 use crate::panels::object_list::cell_edit::{CellEditMsg, ObjectColumn};
 use crate::panels::object_list::model::{SheetLook, sheet_rows};
 use crate::panels::{ObjectListMsg, ObjectRef, PanelMsg};
+use crate::test_scope::OwnLines;
 
 const PART: u128 = 1;
 const LABEL: u128 = 2;
@@ -179,7 +180,7 @@ fn esc_and_an_unchanged_draft_write_nothing() {
 #[test]
 fn a_cell_rename_that_splits_a_net_is_applied_and_warned() {
     use signex_net::join_cases::label_port_join::{LABEL_R3_2, one_sheet};
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _task) = Signex::new();
     let path = dir.path().join("main.snxsch");
@@ -203,7 +204,7 @@ fn a_cell_rename_that_splits_a_net_is_applied_and_warned() {
     let label = doc(&app).labels.iter().find(|l| l.uuid == LABEL_R3_2);
     assert_eq!(label.expect("the label").text, "AGND", "applied");
     assert!(
-        crate::diagnostics::recent_entries().iter().any(|entry| {
+        caught.lines().iter().any(|entry| {
             entry
                 .message
                 .contains("Object List: the label is renamed to AGND")

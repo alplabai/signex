@@ -14,6 +14,7 @@ use crate::app::{EditMsg, Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::pcb_canvas::PcbCanvasMsg;
+use crate::test_scope::OwnLines;
 
 /// A board saved before #2384: no origin (the model's zero), and an
 /// outline from (10, 20) to (60, 50).
@@ -140,11 +141,11 @@ fn snap_with_no_pointer_on_the_board_says_so_and_moves_nothing() {
     let (mut app, path) = open(dir.path(), old_board());
     app.ui_state.cursor_document = None;
     let needle = "Origin: point at the board first";
-    let said = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
     run(&mut app, "snap_board_origin_to_corner");
     assert_eq!(origin(&app, &path), Point::ZERO);
     assert_eq!(undo_steps(&app, &path), 0);
-    assert!(crate::diagnostics::logged_count(needle) > said);
+    assert!(caught.count(needle) > 0);
 }
 
 /// Someone else holds the board: neither row moves the origin, and Messages
@@ -160,7 +161,7 @@ fn a_held_board_keeps_its_origin_and_says_why() {
     hold(&book, &path);
     let needle = "Board option not changed:";
     for snap in [false, true] {
-        let said = crate::diagnostics::logged_count(needle);
+        let caught = OwnLines::begin();
         if snap {
             snap_near_top_right(&mut app, &path);
         } else {
@@ -168,7 +169,7 @@ fn a_held_board_keeps_its_origin_and_says_why() {
         }
         assert_eq!(origin(&app, &path), Point::ZERO);
         assert_eq!(undo_steps(&app, &path), 0);
-        assert!(crate::diagnostics::logged_count(needle) > said);
+        assert!(caught.count(needle) > 0);
     }
 }
 

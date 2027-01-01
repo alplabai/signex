@@ -15,9 +15,9 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{EditMsg, Message, Signex};
-use crate::diagnostics::{entries_since, init_logging, newest_entry_id};
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
+use crate::test_scope::OwnLines;
 
 pub(super) const NET_LENGTH: &str = "tune_net_length";
 pub(super) const DIFF_PAIR: &str = "tune_diff_pair";
@@ -153,11 +153,9 @@ fn unmarked(text: &str) -> String {
 
 /// What Messages says while `run` runs.
 fn said(app: &mut Signex, run: impl FnOnce(&mut Signex)) -> Vec<String> {
-    let _ = init_logging();
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
     run(app);
-    let entries = entries_since(mark).entries;
-    entries.iter().map(|e| unmarked(&e.message)).collect()
+    caught.messages().iter().map(|m| unmarked(m)).collect()
 }
 
 fn lock(app: &mut Signex, path: &Path, track: u128) {

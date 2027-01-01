@@ -17,6 +17,7 @@ use crate::app::{
 };
 use crate::panels::object_list::model::{ObjectKind, RowName, RowValue, sheet_rows};
 use crate::schematic_runtime::RenderInvalidation;
+use crate::test_scope::OwnLines;
 
 const A: &str = "/w/a.snxsch";
 const B: &str = "/w/b.snxsch";
@@ -476,12 +477,10 @@ fn add_mpn_column(app: &mut Signex) {
     let _ = app.update(Message::ParameterManager(Pm::ColumnAdded));
 }
 
-/// The Messages lines said since `before`, without the bidi isolates.
-fn said_since(before: Option<u64>) -> Vec<String> {
-    crate::diagnostics::entries_since(before)
-        .entries
-        .into_iter()
-        .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+/// The Messages lines `caught` holds, without the bidi isolates.
+fn said_since(caught: &OwnLines) -> Vec<String> {
+    (caught.messages().into_iter())
+        .map(|message| message.replace(['\u{2068}', '\u{2069}'], ""))
         .collect()
 }
 
@@ -489,7 +488,6 @@ fn said_since(before: Option<u64>) -> Vec<String> {
 /// column on a too, and Messages says why.
 #[test]
 fn a_read_only_sheet_refuses_the_whole_cross_sheet_edit() {
-    let _ = crate::diagnostics::init_logging();
     let mut app = app();
     let mut newer = SchematicSheet {
         uuid: Uuid::now_v7(),
@@ -500,7 +498,7 @@ fn a_read_only_sheet_refuses_the_whole_cross_sheet_edit() {
     let engine = signex_engine::Engine::new(newer).expect("engine");
     app.document_state.engines.insert(PathBuf::from(B), engine);
     all_sheets(&mut app);
-    let before = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     add_mpn_column(&mut app);
 
     assert_eq!(field(&app, A, 1, "MPN"), None, "a is left as it was");
@@ -510,7 +508,7 @@ fn a_read_only_sheet_refuses_the_whole_cross_sheet_edit() {
         app.ui_state.parameter_table.new_key, "MPN",
         "the typed name stays for another try"
     );
-    let lines = said_since(before);
+    let lines = said_since(&caught);
     assert!(
         lines
             .iter()
@@ -672,16 +670,15 @@ fn an_edit_of_a_closed_sheet_opens_it_and_writes_nothing() {
 /// on the open sheets either, and names the sheet to open.
 #[test]
 fn an_edit_across_sheets_that_reaches_a_closed_sheet_changes_nothing() {
-    let _ = crate::diagnostics::init_logging();
     let mut app = with_closed_b_read();
-    let before = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     add_mpn_column(&mut app);
     assert_eq!(
         field(&app, A, 1, "MPN"),
         None,
         "a is open but nothing changed"
     );
-    let said = said_since(before);
+    let said = said_since(&caught);
     assert!(
         said.iter().any(|line| line.contains("open b.snxsch first")),
         "{said:?}"
@@ -865,18 +862,17 @@ fn a_closed_sheet_that_cannot_be_read_is_named_in_messages_with_why() {
         read.unread[0].1
     );
 
-    let _ = crate::diagnostics::init_logging();
     let mut app = app();
     close_tab(&mut app, B);
     all_sheets(&mut app);
     let generation = app.ui_state.parameter_table.closed.generation;
-    let before = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let _ = app.update(Message::ParameterManager(Pm::ClosedSheetsRead {
         generation,
         sheets: std::sync::Arc::default(),
         unread: vec![(PathBuf::from(B), "could not be parsed (line 1)".to_string())],
     }));
-    let said = said_since(before);
+    let said = said_since(&caught);
     assert!(
         said.iter().any(|line| line
             == "Parameter Manager: b.snxsch is not listed, it could not be parsed (line 1)."),
@@ -907,18 +903,17 @@ fn a_failed_read_of_the_closed_sheets_names_each_sheet_in_messages() {
         read.unread[0].1
     );
 
-    let _ = crate::diagnostics::init_logging();
     let mut app = app();
     close_tab(&mut app, B);
     all_sheets(&mut app);
     let generation = app.ui_state.parameter_table.closed.generation;
-    let before = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let _ = app.update(Message::ParameterManager(Pm::ClosedSheetsRead {
         generation,
         sheets: std::sync::Arc::new(read.sheets),
         unread: read.unread,
     }));
-    let said = said_since(before);
+    let said = said_since(&caught);
     assert!(
         said.iter()
             .any(|line| line.contains("b.snxsch is not listed, it could not be read")),

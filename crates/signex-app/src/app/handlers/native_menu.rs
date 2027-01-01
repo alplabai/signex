@@ -228,14 +228,14 @@ mod tests {
     fn a_failed_system_menu_brings_the_in_window_row_back_and_is_logged() {
         let (mut app, _task) = Signex::new();
         let needle = "could not build the system menu bar (boom)";
-        let logged_before = crate::diagnostics::logged_count(needle);
+        let caught = crate::test_scope::OwnLines::begin();
         let _ = app.update(Message::Window(crate::app::WindowMsg::NativeMenuFailed(
             "boom".into(),
         )));
         assert!(app.native_menu.has_failed());
         assert!(!app.native_menu.hides_in_window_menu());
         assert!(
-            crate::diagnostics::logged_count(needle) > logged_before,
+            caught.count(needle) > 0,
             "the failure did not reach the log"
         );
     }

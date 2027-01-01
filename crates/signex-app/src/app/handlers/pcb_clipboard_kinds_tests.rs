@@ -376,7 +376,8 @@ fn a_cut_that_keeps_a_blanket_pour_says_why() {
     select(&mut app, &[new_kinds()[0], ItemRef::Text(TEXT)]);
     run(&mut app, "cut");
     assert_eq!(caught.count(needle), 1);
-    let said = crate::diagnostics::recent_entries()
+    let said = caught
+        .lines()
         .into_iter()
         .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
         .any(|line| {

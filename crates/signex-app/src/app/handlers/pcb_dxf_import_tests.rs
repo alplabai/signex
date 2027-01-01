@@ -13,6 +13,7 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::{DxfImportMsg, Message, PcbMsg, Signex};
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// A rectangle 20 x 10 mm of four lines, as a DXF file in mm.
 const RECT: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n\
@@ -281,25 +282,14 @@ fn the_menu_row_on_a_copper_layer_opens_no_dialog() {
     // registry probes) settles before the row is pressed.
     let first = f.app.update(Message::noop());
     drive(&mut f.app, first);
-    // Messages reads the ring the logger fills; run alone, this test
-    // installs it.
-    {
-        use crate::ignore::IgnoreResult;
-        crate::diagnostics::init_logging()
-            .ignore("another test in this binary already installed the same logger");
-    }
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let task = f
         .app
         .update(Message::Pcb(PcbMsg::DxfImport(DxfImportMsg::Requested {
             outline: false,
         })));
     assert_eq!(task.units(), 0, "no file dialog was asked for");
-    let said: Vec<String> = crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .collect();
+    let said: Vec<String> = caught.messages();
     assert!(
         said.iter()
             .any(|m| m.starts_with("No DXF file was asked for") && m.contains("TopCopper")),

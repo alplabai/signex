@@ -8,6 +8,7 @@ use signex_types::pcb::Point as BoardPoint;
 
 use crate::app::{BoardSketchMsg, FileMsg, Message, PcbMsg, Signex};
 use crate::layout_probe;
+use crate::test_scope::OwnLines;
 
 const WINDOW: Size = Size::new(1200.0, 800.0);
 
@@ -827,7 +828,7 @@ fn a_role_on_the_wrong_shape_is_refused_with_a_message() {
         })
         .expect("the point")
         .clone();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     send(
         &mut app,
         Message::Dock(crate::dock::DockMessage::Panel(
@@ -848,14 +849,11 @@ fn a_role_on_the_wrong_shape_is_refused_with_a_message() {
         .clone();
     assert_eq!(after, point, "the point keeps its role");
     // Fluent wraps the role name in isolation marks; read the line without.
-    let said = crate::diagnostics::entries_since(mark)
-        .entries
-        .iter()
-        .any(|e| {
-            e.message
-                .replace(['\u{2068}', '\u{2069}'], "")
-                .contains("V-score was not set")
-        });
+    let said = caught.messages().iter().any(|message| {
+        message
+            .replace(['\u{2068}', '\u{2069}'], "")
+            .contains("V-score was not set")
+    });
     assert!(said, "Messages says why");
 }
 

@@ -8,7 +8,7 @@ use iced_runtime::{Action, system};
 
 use crate::app::state::Signex;
 use crate::app::{Message, PreferencesMsg, WindowMsg};
-use crate::diagnostics::{logged_count, said_on_this_thread};
+use crate::diagnostics::said_on_this_thread;
 use crate::preferences::{PrefMsg, PrefNav};
 use crate::schematic_gpu::tests::{fallen_back, on_opengl, report};
 use crate::test_scope::OwnLines;
@@ -173,7 +173,6 @@ fn a_fallback_is_said_in_messages_once_per_run() {
 fn the_technical_reason_stays_out_of_messages() {
     let mut app = launched(true, None);
     let line = "Hardware acceleration: not in use, no compatible graphics card was found.";
-    let lines = logged_count(line);
     // The report is handled in `update`, on this thread.
     let caught = OwnLines::begin();
     reported(
@@ -184,15 +183,17 @@ fn the_technical_reason_stays_out_of_messages() {
         },
     );
     assert_eq!(caught.count("zq199-reason"), 0);
-    assert!(logged_count(line) > lines);
+    assert!(caught.count(line) > 0);
 }
 
 #[test]
 fn nothing_is_said_with_the_preference_off_or_on_hardware() {
+    // Each report is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     let off = serde_json::json!({ "hardware_acceleration": false });
     let mut app = launched(true, Some(&off));
     reported(&mut app, software_named("zq199-off"));
-    assert_eq!(logged_count("zq199-off"), 0);
+    assert_eq!(caught.count("zq199-off"), 0);
 
     let mut app = launched(true, None);
     reported(
@@ -202,7 +203,7 @@ fn nothing_is_said_with_the_preference_off_or_on_hardware() {
             ..report(GraphicsDevice::Discrete)
         },
     );
-    assert_eq!(logged_count("zq199-hardware"), 0);
+    assert_eq!(caught.count("zq199-hardware"), 0);
 }
 
 #[test]
@@ -401,10 +402,10 @@ fn a_board_kept_on_the_cpu_is_said_in_messages_once() {
     // On at startup.
     let mut app = launched_with_gpu_render(true);
     let line = "GPU Render: not in use, no compatible graphics card was found.";
-    let (said, lines) = (said_on_this_thread(), logged_count(line));
+    let (said, caught) = (said_on_this_thread(), OwnLines::begin());
     let _ = app.handle_graphics_reported(fallen_back());
     assert_eq!(said_on_this_thread(), said + 1);
-    assert!(logged_count(line) > lines);
+    assert!(caught.count(line) > 0);
     send(&mut app, PrefMsg::DraftPcbGpuRender(false));
     send(&mut app, PrefMsg::DraftPcbGpuRender(true));
     assert_eq!(said_on_this_thread(), said + 1);

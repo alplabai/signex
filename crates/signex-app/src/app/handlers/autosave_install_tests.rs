@@ -14,6 +14,7 @@ use crate::app::state::document_kinds::in_reverse_order;
 use crate::app::{Signex, SymbolDocument, TabKind};
 use crate::autosave::{DocStamp, RecoveryOffer, RestoreLoaded, RestoredDocument};
 use crate::test_adapter::boardless_tab;
+use crate::test_scope::OwnLines;
 
 const STAMP: DocStamp = DocStamp { revision: 1 };
 
@@ -115,12 +116,12 @@ fn restoring_a_sheet_copy_logs_and_clears_its_repairs() {
     let mut app = Signex::new().0;
     let path = PathBuf::from("/w/restore-install/install_repair.snxsch");
     app.open_schematic_tab(path.clone(), "sheet".into(), Default::default());
-    let before = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
 
     let copy = RestoredDocument::Schematic(Box::new(repaired_sheet(false)));
     land(&mut app, &path, copy);
 
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
     let sheet = app.document_state.engines[&path].document();
     assert!(sheet.unknown.load_repairs.is_empty());
     assert_restored(&app, &path, "schematic");

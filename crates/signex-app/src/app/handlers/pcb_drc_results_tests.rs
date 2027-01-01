@@ -19,6 +19,7 @@ use crate::app::{EditMsg, Message, Signex};
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
 use crate::panels::{DrcFilterChoice, DrcPanelMsg, PanelKind, PanelMsg};
+use crate::test_scope::OwnLines;
 
 const BOARD: &str = "board.snxpcb";
 const GND_TRACK: Uuid = Uuid::from_u128(0x2001);
@@ -858,13 +859,13 @@ fn a_refused_show_is_logged_as_a_show() {
     let _serial = drc_serial();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _path) = board_app(&dir);
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     run_drc(&mut app);
     let key = "no-row-2399-show";
     panel(&mut app, DrcPanelMsg::RowPicked(key.into()));
-    let said: Vec<String> = crate::diagnostics::recent_entries()
+    let said: Vec<String> = caught
+        .messages()
         .into_iter()
-        .map(|e| e.message)
         .filter(|m| m.contains(key))
         .collect();
     assert!(
@@ -940,7 +941,7 @@ fn a_moved_object_lapses_its_waiver_and_a_new_waiver_replaces_it() {
     let _serial = drc_serial();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = board_app(&dir);
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     run_drc(&mut app);
     let key = waive_clearance(&mut app, "first");
     let first = board_waivers(&app, &path)[0].fingerprint.clone();
@@ -948,10 +949,7 @@ fn a_moved_object_lapses_its_waiver_and_a_new_waiver_replaces_it() {
     run_drc(&mut app);
     let row = rows(&app).into_iter().find(|r| r.key == key).unwrap();
     assert_eq!(row.waiver, None, "a lapsed waiver leaves the row open");
-    let said: Vec<String> = crate::diagnostics::recent_entries()
-        .into_iter()
-        .map(|e| e.message)
-        .collect();
+    let said: Vec<String> = caught.messages();
     assert!(
         said.iter()
             .any(|m| m.contains("1 waived finding(s) are back")),
@@ -1015,7 +1013,7 @@ fn a_run_edited_during_its_check_logs_no_lapsed_waivers() {
     let _serial = drc_serial();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = board_app(&dir);
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     run_drc(&mut app);
     waive_clearance(&mut app, "ok");
     let mark = "a_run_edited_during_its_check_logs_no_lapsed_waivers";
@@ -1026,9 +1024,9 @@ fn a_run_edited_during_its_check_logs_no_lapsed_waivers() {
         .settle(&mut app, task)
         .expect("the run lands");
     assert!(app.pcb_drc_panel().unwrap().stale);
-    let said: Vec<String> = crate::diagnostics::recent_entries()
+    let said: Vec<String> = caught
+        .messages()
         .into_iter()
-        .map(|e| e.message)
         .skip_while(|m| m != mark)
         .collect();
     assert!(!said.is_empty(), "the mark is logged");

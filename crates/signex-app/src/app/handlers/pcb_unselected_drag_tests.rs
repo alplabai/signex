@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{EditMsg, Message, Signex};
 use crate::pcb_canvas::{PcbCanvasMsg, PcbCanvasState, carried_board, with_stretched_tracks};
+use crate::test_scope::OwnLines;
 
 const U1: Uuid = Uuid::from_u128(0x2513_0001);
 const VIA: Uuid = Uuid::from_u128(0x2513_0002);
@@ -406,11 +407,11 @@ fn a_locked_track_stays_and_says_why() {
     let mut r = rig();
     let before = r.live();
     let needle = format!("track {LOCKED} is locked");
-    let said = crate::diagnostics::logged_count(&needle);
+    let caught = OwnLines::begin();
     r.drag(p(32.5, 0.0), p(32.5, 3.0));
     assert_eq!(r.live(), before, "the locked track stays");
     assert!(
-        crate::diagnostics::logged_count(&needle) > said,
+        caught.count(&needle) > 0,
         "the refusal names the locked track"
     );
 }

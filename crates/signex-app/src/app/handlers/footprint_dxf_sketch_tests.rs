@@ -20,6 +20,7 @@ use crate::dock::DockMessage;
 use crate::library::editor::footprint::{EditorMode, SketchTool};
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use crate::panels::PanelMsg;
+use crate::test_scope::OwnLines;
 
 /// A 10 x 10 mm square on OUTLINE and a circle on HOLES.
 const FILE: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n\
@@ -446,10 +447,10 @@ fn the_card_follows_a_rename() {
 /// The read of `file` answers for the footprint at [`tab_path`]: whether its
 /// card opened, and whether Messages named `file`.
 fn late_read(app: &mut Signex, file: &str) -> (bool, bool) {
-    let before = crate::diagnostics::logged_count(file);
+    let caught = OwnLines::begin();
     let source = DxfSource::read(FILE).expect("the file reads");
     drop(app.update(read_answer(file, source)));
-    let said = crate::diagnostics::logged_count(file) > before;
+    let said = caught.count(file) > 0;
     (dialog_step(app).is_some(), said)
 }
 

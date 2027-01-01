@@ -10,7 +10,6 @@ use super::pcb_board_job_panel_tests::{board_of_pours, repour_line};
 use super::pcb_board_job_tests::{active_key, app, land_jobs, land_jobs_of, open};
 use crate::app::state::poured_board;
 use crate::app::{Message, Signex, TabKind, UiMsg};
-use crate::diagnostics::logged_count;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::tab_bar::TabMessage;
@@ -114,7 +113,7 @@ fn closing_the_polygon_manager_keeps_the_report_owed_for_the_board() {
     let _closed = app.close_tab_now(page);
     let ratsnest = &app.interaction_state.pcb_ratsnest;
     assert!(ratsnest.owes_report(&path), "kept");
-    assert_eq!(logged_count(&said), 0, "not before the job lands");
+    assert_eq!(caught.count(&said), 0, "not before the job lands");
 
     land_jobs(&mut app);
     assert!(!app.interaction_state.pcb_ratsnest.owes_report(&path));
@@ -125,6 +124,8 @@ fn closing_the_polygon_manager_keeps_the_report_owed_for_the_board() {
 /// Manager tab is still open at that moment: a later reopen says nothing.
 #[test]
 fn closing_the_board_with_its_polygon_manager_open_drops_the_report() {
+    // A report would be said as a job lands through `update`, on this thread.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _main) = app(dir.path());
     let path = dir.path().join("board.snxpcb");
@@ -152,7 +153,7 @@ fn closing_the_board_with_its_polygon_manager_open_drops_the_report() {
         app.current_pour_fills(&path).is_some(),
         "the reopen's job landed"
     );
-    assert_eq!(logged_count(&said), 0, "and said no report");
+    assert_eq!(caught.count(&said), 0, "and said no report");
 }
 
 /// A Repour of one board, then of another while the first's job runs,
@@ -187,7 +188,7 @@ fn repours_of_two_boards_each_say_their_own_report() {
     assert_eq!(caught.count(&said_b), 1, "B's report, its job landed");
     assert!(!app.interaction_state.pcb_ratsnest.owes_report(&b));
     assert!(app.interaction_state.pcb_ratsnest.owes_report(&a));
-    assert_eq!(logged_count(&said_a), 0, "A's waits for A's job");
+    assert_eq!(caught.count(&said_a), 0, "A's waits for A's job");
 
     let _back = app.update(Message::Tab {
         window_id: main,

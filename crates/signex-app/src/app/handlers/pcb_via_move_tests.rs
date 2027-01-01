@@ -15,6 +15,7 @@ use crate::app::{EditMsg, Message, Signex};
 use crate::pcb_canvas::{
     PcbCanvasState, board_without, carried_board, followed_arcs, with_stretched_tracks,
 };
+use crate::test_scope::OwnLines;
 
 const U1: Uuid = Uuid::from_u128(0x10);
 const FREE: Uuid = Uuid::from_u128(0x40);
@@ -635,8 +636,7 @@ fn a_via_dropped_on_its_arcs_far_end_is_refused_and_the_board_stays() {
 /// start, from the catalog, never by its id.
 #[test]
 fn a_refused_arc_is_named_by_net_layer_and_start_in_messages() {
-    let _ = crate::diagnostics::init_logging();
-    let since = crate::diagnostics::newest_entry_id().unwrap_or(0);
+    let caught = OwnLines::begin();
     let mut board = board_with_arc();
     board.nets.push(signex_types::pcb::NetDef {
         number: 1,
@@ -645,9 +645,10 @@ fn a_refused_arc_is_named_by_net_layer_and_start_in_messages() {
     let mut rig = rig_on(board);
     rig.drag(Point::new(20.0, 10.0), Point::new(24.0, 10.0));
     assert!(close(rig.via(FREE).position, 20.0, 10.0), "refused");
-    let said: Vec<String> = crate::diagnostics::recent_entries()
+    let said: Vec<String> = caught
+        .lines()
         .into_iter()
-        .filter(|entry| entry.id > since && entry.message.contains("VBUS_2725"))
+        .filter(|entry| entry.message.contains("VBUS_2725"))
         .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
         .collect();
     let wanted = "Move: the arc on net VBUS_2725 on L1 (Top) from (20.000, 10.000) mm \

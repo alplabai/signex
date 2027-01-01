@@ -14,11 +14,11 @@ use super::pcb_board_job_tests::{app, land_jobs, open};
 use crate::app::state::pour_report::pour_report;
 use crate::app::state::poured_board;
 use crate::app::{Message, Signex, UiMsg};
-use crate::diagnostics::logged_count;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::panels::pcb_primitive_properties::{PcbPrimitiveFacts, ZoneFacts, copper_updating};
 use crate::pcb_canvas::PcbCanvasMsg;
+use crate::test_scope::OwnLines;
 
 /// The area panel of the pour picked on the board in view.
 fn area_panel(app: &Signex) -> ZoneFacts {
@@ -94,6 +94,8 @@ fn the_polygon_manager_shows_updating_rows_then_their_copper() {
 
 #[test]
 fn a_repour_report_waits_for_the_job_and_is_said_when_it_lands() {
+    // The report is said when the job lands through `update`, on this thread.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _main) = app(dir.path());
     let path = dir.path().join("board.snxpcb");
@@ -102,16 +104,14 @@ fn a_repour_report_waits_for_the_job_and_is_said_when_it_lands() {
     let said = repour_line(&app, &path);
     let words = said.replace(['\u{2068}', '\u{2069}'], "");
     assert!(words.contains("9 polygon pours"), "{said}");
-    assert_eq!(logged_count(&said), 0);
+    assert_eq!(caught.count(&said), 0);
 
-    // The report is said when the job lands through `update`, on this thread.
-    let caught = crate::test_scope::OwnLines::begin();
     app.repour_board_in_view(false);
     let _held = app.update(Message::Ui(UiMsg::Noop));
     let ratsnest = &app.interaction_state.pcb_ratsnest;
     assert!(ratsnest.owes_report(&path), "owed to the job");
     assert!(ratsnest.job_in_flight(&path));
-    assert_eq!(logged_count(&said), 0, "not said before the job lands");
+    assert_eq!(caught.count(&said), 0, "not said before the job lands");
 
     land_jobs(&mut app);
     assert!(!app.interaction_state.pcb_ratsnest.owes_report(&path));

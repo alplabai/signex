@@ -17,6 +17,7 @@ use crate::app::{BoardSketchMsg, Message, PcbMsg, Signex};
 use crate::keymap::AppCommandId;
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use crate::library::editor::footprint::sketch_mode::SketchEdit;
+use crate::test_scope::OwnLines;
 
 const TRACK: Uuid = Uuid::from_u128(0x3246_0001);
 
@@ -172,14 +173,14 @@ fn cut_is_live_in_board_sketch_mode_and_says_why_it_cuts_nothing() {
 
     let said = crate::diagnostics::said_on_this_thread();
     let needle = "A board sketch has no pads to cut";
-    let logged = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
     stroke(&mut app, &ctrl_x());
     assert_eq!(
         crate::diagnostics::said_on_this_thread(),
         said + 1,
         "Cut says why it cut nothing"
     );
-    assert!(crate::diagnostics::logged_count(needle) > logged);
+    assert!(caught.count(needle) > 0);
     assert!(has_track(&app) && sketch_has(&app, point));
     assert!(
         app.interaction_state.pcb_clipboard.is_none(),
@@ -238,14 +239,14 @@ fn paste_is_live_in_board_sketch_mode_and_says_why_it_pastes_nothing() {
     let tracks = app.active_pcb().expect("the board").segments.len();
     let said = crate::diagnostics::said_on_this_thread();
     let needle = "A board sketch takes no pasted objects";
-    let logged = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
     stroke(&mut app, &ctrl("v", key::Code::KeyV));
     assert_eq!(
         crate::diagnostics::said_on_this_thread(),
         said + 1,
         "Paste says why it pasted nothing"
     );
-    assert!(crate::diagnostics::logged_count(needle) > logged);
+    assert!(caught.count(needle) > 0);
     assert!(
         app.interaction_state.pcb_carry.is_none(),
         "nothing is on the cursor to drop on the board"

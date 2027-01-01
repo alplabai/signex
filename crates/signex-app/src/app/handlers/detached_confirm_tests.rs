@@ -4,6 +4,7 @@
 
 use crate::app::state::ModalId;
 use crate::app::{InputMsg, Message, ProjectCloseChoice, ProjectMsg, Signex, WindowMsg};
+use crate::test_scope::OwnLines;
 
 fn quit_app() -> (Signex, iced::window::Id) {
     let (mut app, _task) = Signex::new();
@@ -141,9 +142,8 @@ fn cancel_leaves_everything_open_and_discard_all_exits() {
 /// answers the pending system quit request: macOS would wait forever otherwise.
 #[test]
 fn a_vanished_quit_prompt_window_declines_the_system_quit_request() {
-    let _ = crate::diagnostics::init_logging();
     let needle = "Quit: not quitting, Signex stays open";
-    let logged_before = crate::diagnostics::logged_count(needle);
+    let caught = OwnLines::begin();
     let (mut app, main) = quit_app();
     let confirm = raise_quit_confirm(&mut app, main);
 
@@ -160,10 +160,7 @@ fn a_vanished_quit_prompt_window_declines_the_system_quit_request() {
         ),
         "the main window closed"
     );
-    assert!(
-        crate::diagnostics::logged_count(needle) > logged_before,
-        "the decision was not logged"
-    );
+    assert!(caught.count(needle) > 0, "the decision was not logged");
 }
 
 #[test]

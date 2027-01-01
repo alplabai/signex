@@ -11,6 +11,7 @@ use signex_types::schematic::{SelectedItem, SelectedKind};
 use super::*;
 use crate::app::command::queries::tests::{SHEET, app_with, path};
 use crate::canvas_marks::MarkKind;
+use crate::test_scope::OwnLines;
 
 /// A family no machine has.
 const GHOST: &str = "Ghost Sans 3401";
@@ -39,11 +40,13 @@ fn ghost_texts(app: &Signex, sheet: &Path) -> Vec<SelectedItem> {
 
 #[test]
 fn the_notice_carries_its_sheet_and_family_for_its_actions() {
+    let caught = OwnLines::begin();
     let (mut app, sheet) = ghost_app("notice-3401.snxsch");
     app.report_missing_fonts(&sheet);
     // Caner (2026-12-02), #3401 Q6: the text counts sheets and names none,
     // so the notice is found by the sheet its actions act on.
-    let entry = crate::diagnostics::recent_entries()
+    let entry = caught
+        .lines()
         .into_iter()
         .rev()
         .find(|entry| {
