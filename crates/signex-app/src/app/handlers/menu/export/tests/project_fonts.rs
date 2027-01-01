@@ -129,6 +129,7 @@ fn request(app: &Signex) -> Box<crate::app::state::PdfExportRequest> {
         options: preview.pdf_options.clone(),
         files: preview.selected_files.clone(),
         descended_placement: None,
+        listed: preview.listed_pages(),
     })
 }
 
