@@ -126,3 +126,6 @@ board-glb-sheets-unread = The board glTF model was not written, because which pa
 board-glb-sheet-unreadable = The sheet { $path } { $why }.
 board-glb-sheet-missing = The sheet { $path } is not there.
 board-glb-sheet-refused = The sheet { $parent } places the child sheet { $reference }, which is outside its folder, so it is not read.
+# A board PDF or assembly drawing that marks the parts not fitted. $why is the
+# reason the sheets were not read, a full sentence.
+board-marks-unread = The drawings of the board were not made, because which parts are fitted is unknown. { $why }

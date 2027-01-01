@@ -14,8 +14,9 @@ use signex_output::bom::studio::{
 };
 use uuid::Uuid;
 
-use super::export::{ExportState, SnapshotMeta};
+use super::export::{ExportState, OwedFile, SnapshotMeta};
 use super::sourcing::SourcingView;
+use crate::app::state::reads::ProjectTaken;
 
 /// Where a designator sits: the sheet to open and the part to select there.
 #[derive(Debug, Clone, PartialEq)]
@@ -69,6 +70,10 @@ pub struct BuildState {
     pub alternates_seen: Option<Vec<signex_types::project::BomLineAlternates>>,
     /// Why the last build failed, in words.
     pub error: Option<String>,
+    /// What the last request read.
+    pub(crate) requested: Option<ProjectTaken>,
+    /// What the model shown was built from.
+    pub(crate) taken: Option<ProjectTaken>,
 }
 
 /// What one project's BOM Studio tab holds.
@@ -111,6 +116,8 @@ pub struct BomStudioTab {
     pub edit: super::edit::EditState,
     /// The Export popover.
     pub export: ExportState,
+    /// Files to write once the build under way lands (#4445).
+    pub(super) owed_files: Vec<OwedFile>,
     /// `Some` for a tab opened from a `.snxbom`: read-only, never built.
     pub snapshot: Option<SnapshotMeta>,
     /// The column mode, the Sourcing pane and its divider.
@@ -150,6 +157,7 @@ impl BomStudioTab {
             refreshing: false,
             edit: super::edit::EditState::default(),
             export: ExportState::default(),
+            owed_files: Vec::new(),
             snapshot: None,
             sourcing: SourcingView::seeded(&no_suppliers),
         }

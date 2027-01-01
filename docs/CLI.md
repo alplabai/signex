@@ -2086,6 +2086,38 @@ Known limits:
   takes longer than 30 seconds, is refused when any document is opened or
   saved during that read.
 
+The commands that write files made from the project follow the same rule:
+`export_schematic_pdf`, `export_sheet_png`, `fabrication_outputs`,
+`export_board_pdf`, `export_assembly_svg`, `export_board_glb`,
+`export_notebook_pdf`, `export_notebook_timeline`, `notebook_timing_svg` with
+`path`, `generate_design_notebook` and `run_output_job`. So does
+`board_assembly_drawing`, which writes no file.
+
+- They wait for a branch switch or a reload, at most 30 seconds in all. One
+  that is refused begins with "Nothing was written" and names the document.
+- When a switch started, or a document of the project was read again, after the
+  command read the project and before its first file, it starts again within
+  the same 30 seconds or is refused. `run_output_job` checks the whole package
+  this way, so its files are never of two branches.
+- `overwrite=true`, or `update=true` of `generate_design_notebook`, does not
+  hold for the file of another branch. When a branch switch changed files after
+  the command was sent, it writes to a free name and leaves a file that is
+  there; look at that file and send the command again. After a reload with no
+  switch it replaces the file as asked.
+- A document that is only opened, edited, saved or closed meanwhile does not
+  start them again.
+- `run_output_job` that waited or starts again reads its job file again. It is
+  refused when the file is gone or no longer has the profile named.
+- The board drawings (`export_board_pdf`, `export_assembly_svg`,
+  `board_assembly_drawing`, `fabrication_outputs` with an assembly document)
+  mark parts not fitted as the sheets say. When neither an open sheet nor the
+  variant settings of the project decide it for a footprint, the closed sheets
+  are read at that moment, and the command is refused when one cannot be read.
+  A footprint without a part of the schematic, such as a mounting hole, is one
+  of those. An assembly drawing asks this for the side it draws only.
+- `export_board_report` and `export_board_step` read the open board and nothing
+  else, so they do not wait: they write the board as it is in memory.
+
 ## Checks on demand
 
 ```text

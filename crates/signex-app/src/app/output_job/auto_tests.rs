@@ -7,7 +7,7 @@ use signex_types::output_job::{
     BeforeClose, JobOutput, JobProfile, OutputJob, OutputKind, RunTrigger,
 };
 
-use super::auto::AutoMsg;
+use super::auto::{AutoMsg, AutoWait};
 use super::pipeline_tests::{tree, write_job};
 use super::tests::project_app;
 use crate::app::handlers::menu::export::settle;
@@ -93,14 +93,15 @@ fn a_superseded_wait_starts_nothing() {
     let mut app = project_app(dir.path());
     let job = write_job(dir.path(), &auto_job(|p| p.triggers.on_save = true));
     let asked_by = app.window_subject();
-    let task = app.update(Message::from(AutoMsg::WaitEnded {
+    let task = app.update(Message::from(AutoMsg::WaitEnded(AutoWait {
         job: job.clone(),
         profile: "Auto".into(),
         generation: 7,
         among: None,
         trigger: RunTrigger::OnSave,
+        saved: "main.snxsch".into(),
         asked_by,
-    }));
+    })));
     settle(&mut app, task);
     assert!(app.output_jobs().runs.latest(&job).is_none());
     assert!(!dir.path().join("out").exists());

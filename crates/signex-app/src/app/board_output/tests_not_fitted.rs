@@ -73,7 +73,8 @@ fn board_print_crosses_out_the_part_on_its_side_page_and_drawing() {
         ..BoardPrintOptions::default()
     };
     let crosses = |app: &Signex| {
-        let pdf = app.board_pdf_of(&board, &options).expect("the PDF");
+        let marks = app.printed_not_fitted(&board);
+        let pdf = app.board_pdf_of(&board, &options, &marks).expect("the PDF");
         String::from_utf8_lossy(&pdf.bytes)
             .matches(&pdf_cross())
             .count()
@@ -88,11 +89,12 @@ fn the_assembly_svg_and_the_agents_drawing_cross_out_the_part() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, board) = app_with_board(dir.path());
     lite_leaves_out_r1(&mut app);
+    let marks = app.printed_not_fitted(&board);
     let files = app
         .assembly_svgs_of(
             &board,
             &[BoardSide::Top, BoardSide::Bottom],
-            AssemblySvgOptions::default(),
+            (AssemblySvgOptions::default(), &marks),
             dir.path(),
         )
         .expect("open board");
