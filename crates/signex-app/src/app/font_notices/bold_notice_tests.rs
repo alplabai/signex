@@ -124,6 +124,71 @@ fn no_bold_face_is_said_before_the_projects_fonts_are_read() {
     assert_eq!(no_bold_lines(mark), 1, "said once the read landed");
 }
 
+/// The font list of `app`'s project as it is now.
+fn listed_now(app: &Signex) -> crate::app::core::board_faces::ListedFonts {
+    let fonts = app.document_state.projects[0].data.project_fonts();
+    crate::app::core::board_faces::listed_fonts(&fonts.unwrap_or_default())
+}
+
+/// #4546: after the project's fonts were read once, a file joins its list.
+/// Until the read of the new list lands, a bold face the file may hold is
+/// not known, so nothing is said: not by a bold scan landing meanwhile,
+/// nor by a check in the update that changed the list or a later one. The
+/// read landing with the face still not held says it once.
+#[test]
+fn no_bold_face_is_said_while_a_changed_font_list_is_read_again() {
+    hermetic_fonts();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, top, child) = placed_twice_on_disk(&dir);
+    let mut sheet = read_sheet(&child);
+    sheet.labels.push(label_in(MONO, true));
+    write_sheet(&child, sheet);
+    let scope = app.font_scope(&top);
+    app.document_view.missing_fonts.forget(&scope);
+    let _stale = app.document_view.missing_fonts.take_pending_bold();
+    // The project's fonts were read for its list as it is.
+    let project = &app.document_state.projects[0];
+    let (project_dir, project_id) = (project.dir().to_path_buf(), project.id);
+    let read_for = listed_now(&app);
+    let state = &mut app.document_state;
+    state.keep_board_faces(&project_dir, &[], Default::default());
+    state.note_board_fonts_read_for(&project_dir, project_id, read_for);
+    state.note_board_font_lists();
+    let mark = crate::diagnostics::newest_entry_id();
+    let mut driver = crate::task_driver::TaskDriver::new();
+
+    // A bold scan starts; a file joins the list before the scan lands.
+    app.report_missing_fonts(&top);
+    let scan = app.start_missing_font_counts();
+    let fonts = serde_json::json!([{
+        "family": "Project Slab",
+        "files": [{"path": "assets/fonts/slab-bold.ttf", "embedding": "installable"}]
+    }]);
+    let project = &mut app.document_state.projects[0];
+    project.data.restore_project_fonts_raw(Some(fonts));
+    driver.settle(&mut app, scan).expect("the scan settled");
+    assert_eq!(no_bold_lines(mark), 0, "the scan landed during the read");
+
+    // A check in the update that changed the list, then after the update
+    // noted it.
+    app.report_missing_fonts(&top);
+    assert_eq!(no_bold_lines(mark), 0, "the list just changed");
+    app.document_state.note_board_font_lists();
+    app.report_missing_fonts(&top);
+    let scan = app.start_missing_font_counts();
+    driver.settle(&mut app, scan).expect("nothing to scan");
+    assert_eq!(no_bold_lines(mark), 0, "the new list is still being read");
+
+    // The read of the new list lands; the file held no bold face of it.
+    let read_for = listed_now(&app);
+    let state = &mut app.document_state;
+    state.note_board_fonts_read_for(&project_dir, project_id, read_for);
+    app.report_missing_fonts(&top);
+    let scan = app.start_missing_font_counts();
+    driver.settle(&mut app, scan).expect("the scan settled");
+    assert_eq!(no_bold_lines(mark), 1, "said once the read landed");
+}
+
 /// #4475 review: a project's fonts read landing scans its closed sheets
 /// again, so what a face added or taken away changes there is said then,
 /// without opening the sheet. Here the closed sheet gains its bold text

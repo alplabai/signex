@@ -97,9 +97,10 @@ impl super::DocumentState {
     }
 
     /// Whether a schematic export of `sheet` comes before its project's
-    /// font read landed while a text of `exported` is in a family the
-    /// project gives a file for (#4410): those texts print in the bundled
-    /// default, and the export says so once.
+    /// font read landed, or while a read of its changed font list is still
+    /// out (#4480), while a text of `exported` is in a family the project
+    /// gives a file for (#4410): those texts print in the bundled default,
+    /// and the export says so once.
     pub(crate) fn export_fonts_unread<'a>(
         &self,
         sheet: &Path,
@@ -108,7 +109,10 @@ impl super::DocumentState {
         let Some(project) = self.document_project(sheet) else {
             return false;
         };
-        if !self.project_fonts_pending(project) {
+        // Also while a read of a changed list is still out (#4480).
+        let pending = board_font_dir(project)
+            .is_some_and(|dir| self.board_faces.is_export_read_pending(&dir));
+        if !pending {
             return false;
         }
         let mut uses = signex_types::schematic::FontUses::default();
@@ -130,10 +134,16 @@ impl super::DocumentState {
         self.board_faces.keep_export_checks(checks);
     }
 
-    /// Whether `project` lists fonts whose read has not landed yet: its
-    /// faces are not in the font systems, so what they hold is not known.
+    /// Whether `project` lists fonts whose read has not landed yet, the
+    /// first or one of its changed list (#4546): its faces are not in the
+    /// font systems, so what they hold is not known.
     pub(crate) fn project_fonts_pending(&self, project: &LoadedProject) -> bool {
-        board_font_dir(project).is_some_and(|dir| !self.board_faces.fonts_read(&dir))
+        let Some(dir) = board_font_dir(project) else {
+            return false;
+        };
+        let fonts = project.data.project_fonts().unwrap_or_default();
+        let listed = crate::app::core::board_faces::listed_fonts(&fonts);
+        (self.board_faces).is_face_read_pending(&dir, project.id, &listed)
     }
 
     /// Whether the fonts `project` lists now are read (#4408): true for a

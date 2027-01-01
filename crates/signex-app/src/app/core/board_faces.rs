@@ -331,6 +331,38 @@ impl BoardFaces {
         self.present.contains_key(project_dir)
     }
 
+    /// Whether a schematic export of the project at `project_dir` comes
+    /// before the fonts it draws from are known (#4480): its first read has
+    /// not landed, or a read of a changed list is still out. The export
+    /// then prints those texts in the bundled default and says so, as the
+    /// folder's boards wait for the same read.
+    pub(crate) fn is_export_read_pending(&self, project_dir: &Path) -> bool {
+        !self.fonts_read(project_dir) || self.is_read_behind(project_dir)
+    }
+
+    /// Whether the faces the project `id` at `project_dir`, listing `listed`
+    /// now, holds are not known yet (#4546): as for an export, or its own
+    /// list moved past its last landed read earlier in this update, before
+    /// the update's end notes the list. A bold text waits for that read.
+    /// An empty list whose folder draws from no file starts no read, so it
+    /// is never behind (as `ProjectLists::is_read_behind` has it).
+    pub(crate) fn is_face_read_pending(
+        &self,
+        project_dir: &Path,
+        id: ProjectId,
+        listed: &ListedFonts,
+    ) -> bool {
+        if self.is_export_read_pending(project_dir) {
+            return true;
+        }
+        if listed.is_empty() && !self.draws_from_files(project_dir) {
+            return false;
+        }
+        let own =
+            (self.lists.get(project_dir)).and_then(|folder| folder.get(&id)?.read_for.as_ref());
+        own.is_some_and(|read| read != listed)
+    }
+
     /// The project `id` owes a font read.
     pub(crate) fn owe_read(&mut self, id: ProjectId) {
         if !self.reads_owed.contains(&id) {
@@ -416,6 +448,11 @@ impl BoardFaces {
         accepted: &BTreeMap<String, BTreeSet<String>>,
         used: impl Fn(&str) -> bool,
     ) -> signex_output::ProjectFaces {
+        // A read of a changed list still out: what the folder holds is not
+        // known yet, as for its boards (#4480).
+        if self.is_export_read_pending(project_dir) {
+            return signex_output::ProjectFaces::default();
+        }
         let Some(present) = self.present.get(project_dir) else {
             return signex_output::ProjectFaces::default();
         };

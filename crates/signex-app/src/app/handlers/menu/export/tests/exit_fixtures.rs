@@ -118,6 +118,50 @@ pub(crate) fn check_golden(name: &str, bytes: &[u8]) {
     );
 }
 
+/// As [`check_golden`] for a file too large to keep whole, such as a PDF
+/// embedding the bundled face (#4480): its golden `<name>.sha256` holds
+/// the SHA-256 of every byte, so any change of a byte still fails, while an
+/// update of the bundled font changes one line, not a binary file.
+pub(crate) fn check_golden_hash(name: &str, bytes: &[u8]) {
+    let digest = format!("{}\n", signex_types::image_asset::content_hash(bytes));
+    let golden = format!("{name}.sha256");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/advanced_schematic")
+        .join(&golden);
+    if std::env::var_os("UPDATE_GOLDEN").is_some_and(|v| v == "1") {
+        check_golden(&golden, digest.as_bytes());
+        eprintln!("{name}: the export is at {}", keep_export(name, bytes));
+        return;
+    }
+    let expected = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        panic!(
+            "{}: {e} (run with UPDATE_GOLDEN=1 to write it)",
+            path.display()
+        )
+    });
+    if digest != expected {
+        let kept = keep_export(name, bytes);
+        assert_eq!(
+            digest, expected,
+            "{name} differs from its golden hash; the export is at {kept} (an intentional change: rerun with UPDATE_GOLDEN=1 and review the export)"
+        );
+    }
+}
+
+/// Write `bytes`, an export a golden hash pins, where it can be opened:
+/// `$CARGO_TARGET_TMPDIR`, else the system temp dir, never the repository.
+/// Its path, or why it was not written.
+fn keep_export(name: &str, bytes: &[u8]) -> String {
+    let dir = std::env::var_os("CARGO_TARGET_TMPDIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let path = dir.join(format!("signex-golden-{name}"));
+    match std::fs::write(&path, bytes) {
+        Ok(()) => path.display().to_string(),
+        Err(e) => format!("{} (not written: {e})", path.display()),
+    }
+}
+
 fn bom_options(variant: &str) -> BomOptions {
     BomOptions {
         columns: vec![
@@ -242,7 +286,7 @@ fn each_variant_exports_its_golden_pdf_of_the_top_page_and_four_channels() {
             pdf(&app, &options).0,
             "{variant}: two exports of the same project give the same file"
         );
-        check_golden(&format!("{FOUR_CHANNEL}.{variant}.pdf"), &bytes);
+        check_golden_hash(&format!("{FOUR_CHANNEL}.{variant}.pdf"), &bytes);
     }
 }
 

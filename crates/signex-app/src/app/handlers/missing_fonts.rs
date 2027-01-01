@@ -232,10 +232,17 @@ fn report_project_unheld_bold(
     let Some(catalog) = crate::fonts::catalog::installed() else {
         return;
     };
-    if app.document_state.document_project(sheet).is_none() {
+    let Some(project) = app.document_state.document_project(sheet) else {
+        return;
+    };
+    let pending = app.document_state.project_fonts_pending(project);
+    let scope = app.font_scope(sheet);
+    // A scan that landed while a changed list is read again waits for that
+    // read; the project is scanned again after it (#4546).
+    if pending {
+        (app.document_view.missing_fonts).rescan_bold(&scope);
         return;
     }
-    let scope = app.font_scope(sheet);
     let unheld = (app.document_view.missing_fonts).claim_unheld_bold_of(
         &scope,
         asks,
