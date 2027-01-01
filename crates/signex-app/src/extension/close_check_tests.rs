@@ -151,13 +151,13 @@ pub(crate) fn holder_and_quiet(answer: Answer) -> (ExtensionHost, Shared, Shared
 /// answer is over the budget, any other within it ([`budget_for`]).
 fn booted(answer: Answer) -> (TaskDriver, Signex, Shared) {
     let (host, log) = holder(answer);
-    boot_with(host, log)
+    boot_with(host, log, budget_for(answer))
 }
 
-fn boot_with(host: ExtensionHost, log: Shared) -> (TaskDriver, Signex, Shared) {
+fn boot_with(host: ExtensionHost, log: Shared, budget: Duration) -> (TaskDriver, Signex, Shared) {
     let (app, boot) = Signex::new();
     let mut app = app.with_extensions(host);
-    app.extensions.close_check.budget = budget_for(answer);
+    app.extensions.close_check.budget = budget;
     let mut driver = TaskDriver::new();
     driver.settle(&mut app, boot).expect("boot settled");
     (driver, app, log)
@@ -256,7 +256,8 @@ fn close_anyway_quits_although_the_extension_still_holds_its_work() {
 fn close_anyway_on_exit_tells_each_listed_extension_once() {
     let _root = IsolatedConfigRoot::new();
     let (host, log, quiet_log) = holder_and_quiet(Answer::Holds);
-    let (mut driver, mut app, _) = boot_with(host, Shared::clone(&log));
+    let budget = budget_for(Answer::Holds);
+    let (mut driver, mut app, _) = boot_with(host, Shared::clone(&log), budget);
     quit(&mut driver, &mut app);
     assert_eq!(listed(&app), vec![(HOLDER.into(), REASON.into())]);
 

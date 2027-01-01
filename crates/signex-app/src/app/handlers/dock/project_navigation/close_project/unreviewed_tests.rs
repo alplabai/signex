@@ -129,7 +129,7 @@ fn close_anyway_on_close_project_tells_each_listed_extension_once() {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     let (host, log, quiet_log) = holder_and_quiet(Answer::Holds);
     app.install_extensions(host);
-    app.extensions.close_check.budget = Duration::from_millis(1);
+    app.extensions.close_check.budget = budget_for(Answer::Holds);
     let id = app.document_state.projects[0].id;
     let told = told_of(&app);
     let _ = close(&mut app, id);

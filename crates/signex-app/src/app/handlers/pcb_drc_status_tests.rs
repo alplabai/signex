@@ -46,6 +46,8 @@ fn report(violations: Vec<Violation>) -> DrcReport {
         pending_strings: 0,
         stale_stock_lands: Vec::new(),
         unknown_layers: Vec::new(),
+        mask_strings: Vec::new(),
+        source_fills: Vec::new(),
     }
 }
 
