@@ -156,6 +156,39 @@ fn a_composite_is_counted_with_its_parts() {
     assert_eq!(glyphs.parts(GlyphId(0), 2), None, "past the bound");
 }
 
+/// The count stops queueing components once they would pass the part cap:
+/// a root with one component fewer than the cap is the cap's parts and is
+/// costed, a root with as many components as the cap is refused.
+#[test]
+fn a_composite_at_the_part_cap_is_costed_and_one_past_it_is_refused() {
+    use crate::glyph_parts::MAX_GLYPH_PARTS;
+    let at_cap = vec![1u16; MAX_GLYPH_PARTS - 1];
+    let bytes = face_bytes(&[composite(&at_cap), empty_simple()]);
+    let face = Face::parse(&bytes, 0).expect("the built face parses");
+    let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
+    let glyphs = outlines.glyphs(&face).expect("its glyph data");
+    assert_eq!(
+        glyphs.parts(GlyphId(0), MAX_GLYPH_PARTS),
+        Some(MAX_GLYPH_PARTS)
+    );
+    assert_eq!(
+        crate::glyph_cost_within_bounds(&face, GlyphId(0)),
+        Some(MAX_GLYPH_PARTS)
+    );
+
+    let past_cap = vec![1u16; MAX_GLYPH_PARTS];
+    let bytes = face_bytes(&[composite(&past_cap), empty_simple()]);
+    let face = Face::parse(&bytes, 0).expect("the built face parses");
+    let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
+    let glyphs = outlines.glyphs(&face).expect("its glyph data");
+    assert_eq!(
+        glyphs.parts(GlyphId(0), usize::MAX),
+        None,
+        "one part past the cap"
+    );
+    assert_eq!(crate::glyph_cost_within_bounds(&face, GlyphId(0)), None);
+}
+
 /// Offsets that are not x and y values are not read by the reader, so
 /// the record ends after its glyph: three parts, not a misread record.
 #[test]
