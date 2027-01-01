@@ -52,9 +52,10 @@ pub(super) fn run_route(
     args: &CommandArgs,
 ) -> Ran {
     match route {
-        CommandRoute::GuiOnly | CommandRoute::Shell(None) | CommandRoute::Query(_) => {
-            refused(NOT_RUN)
-        }
+        CommandRoute::GuiOnly
+        | CommandRoute::Shell(None)
+        | CommandRoute::Query(_)
+        | CommandRoute::Outside(_) => refused(NOT_RUN),
         CommandRoute::Handler(handler) | CommandRoute::Shell(Some(handler)) => handler(app, args),
         CommandRoute::Core(handler) => run_core(app, command, handler, args, None),
         CommandRoute::Report(report) => run_core_query(app, command, report, args),

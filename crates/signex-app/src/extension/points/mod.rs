@@ -21,6 +21,7 @@ mod new_project;
 mod panels;
 mod preferences;
 mod project_options;
+mod queries;
 mod start_screen;
 mod title_bar;
 
@@ -42,6 +43,7 @@ pub use panels::PanelTabStrip;
 pub use panels::{ExtensionPanelKind, PanelBodyMode, PanelChrome, Panels};
 pub use preferences::{PreferenceTexts, PreferenceValues, Preferences};
 pub use project_options::ProjectOptionsSections;
+pub use queries::{ExtensionQuery, QueryInput};
 pub use start_screen::{StartScreenSections, StartScreenSlot};
 pub use title_bar::{TitleBarItemShape, TitleBarItems};
 
@@ -53,8 +55,8 @@ use super::{ExtensionId, ExtensionView};
 #[non_exhaustive]
 pub struct ExtensionPoints {
     owner: ExtensionId,
-    /// Catalog commands, each with an id under the owner's `ext.<name>.`
-    /// prefix.
+    /// Catalog commands and queries, each with an id under the owner's
+    /// `ext.<name>.` prefix.
     pub commands: CatalogCommands,
     /// Dock panels.
     pub panels: Panels,

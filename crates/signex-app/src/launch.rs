@@ -16,6 +16,9 @@ use crate::fonts::bundled;
 use crate::startup_args::StartupAction;
 use crate::{diagnostics, fonts, gpu_backend, pan_zoom_bench, startup_args};
 
+#[cfg(test)]
+mod boot_tests;
+
 /// How the input bench was asked for (#3946). A build without the
 /// `input-bench` feature has none: no value of this type exists there.
 #[cfg(feature = "input-bench")]

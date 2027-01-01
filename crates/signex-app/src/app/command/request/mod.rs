@@ -178,6 +178,7 @@ fn run_command_request(
     subject: Subject,
     request: CommandRequest,
 ) -> (RequestOutcome, Task<Message>) {
+    app.extensions.fix();
     // A refusal's name belongs to the request that gave it (#4132).
     app.document_state.clear_refusal_code();
     let (outcome, task) = app.run_admitted_request(surface, &subject, request);

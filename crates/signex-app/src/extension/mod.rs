@@ -51,8 +51,8 @@ pub use id::{ExtensionId, InvalidExtensionName};
 pub use lease::{EditKind, EditRequest, LeaseRefused};
 pub use message::ExtensionMsg;
 pub use points::{
-    ExtensionCommand, ExtensionPoints, NewProjectClosed, NewProjectDraft, PreferenceValues,
-    RegisterError, TitleBarItemShape,
+    ExtensionCommand, ExtensionPoints, ExtensionQuery, NewProjectClosed, NewProjectDraft,
+    PreferenceValues, QueryInput, RegisterError, TitleBarItemShape,
 };
 pub use prefs::PreferenceSaved;
 pub use requests::agent_connections_request;
@@ -79,9 +79,10 @@ pub use reveal::{ObjectsRevealed, RevealRefused, reveal_objects};
 // The close and quit hook (#3897).
 pub(crate) mod close_check;
 pub use close_check::{CloseReviewRequested, Closing, UnreviewedWork, UnreviewedWorkReply};
-// The one extension id rule, the catalog row types a command is added with,
-// and its handler's refusal.
-pub use signex_commands::catalog::{CommandFlags, CommandMetadata};
+// The one extension id rule, the catalog row types a command or a query is
+// added with, what its handler is given, and its refusal.
+pub use crate::app::command::{CommandArgs, OperandValue};
+pub use signex_commands::catalog::{CommandFlags, CommandMetadata, Operand, OperandKind};
 pub use signex_commands::is_extension_id;
 pub use signex_i18n_ids::Translatable;
 
@@ -218,6 +219,10 @@ pub(crate) mod panel_body_tests;
 pub(crate) mod panel_chrome_tests;
 #[cfg(test)]
 mod panel_toggle_tests;
+#[cfg(test)]
+mod registry_refusal_tests;
+#[cfg(test)]
+pub(crate) mod registry_tests;
 #[cfg(test)]
 mod root_message_tests;
 #[cfg(test)]

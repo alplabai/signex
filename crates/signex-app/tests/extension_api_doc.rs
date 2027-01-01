@@ -20,6 +20,18 @@ const ENUMS: &[(&str, &str)] = &[
         "RegisterError",
         include_str!("../src/extension/points/error.rs"),
     ),
+    (
+        "QueryInput",
+        include_str!("../src/extension/points/queries.rs"),
+    ),
+    (
+        "OperandValue",
+        include_str!("../src/app/core/operand_value.rs"),
+    ),
+    (
+        "OperandKind",
+        include_str!("../../signex-commands/src/catalog/operands.rs"),
+    ),
     ("EditKind", include_str!("../src/extension/lease.rs")),
     (
         "SelectedObject",
