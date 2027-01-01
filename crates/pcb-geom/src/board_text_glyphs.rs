@@ -154,10 +154,11 @@ pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup
     glyph_work_parsing(board, face, &mut ParsedFaces::default())
 }
 
-/// The faces one pass of [`glyph_work`] has parsed (#4545), each once for
-/// all its strings. Parsing a face reads its tables, and a CFF face's
-/// charset is scanned then (one range per glyph at most), so a parse per
-/// string paid that scan again for each.
+/// The faces a pass of [`glyph_work`], or all the passes of
+/// [`fill_glyphs`], have parsed (#4545), each once for all its strings.
+/// Parsing a face reads its tables, and a CFF face's charset is scanned
+/// then (one range per glyph at most), so a parse per string paid that
+/// scan again for each.
 #[derive(Default)]
 struct ParsedFaces<'a> {
     /// Each face by its bytes and index, and its parse (`None`: the bytes
@@ -166,7 +167,7 @@ struct ParsedFaces<'a> {
 }
 
 impl<'a> ParsedFaces<'a> {
-    /// `face` parsed, parsed now if this pass has not yet.
+    /// `face` parsed, parsed now if it was not yet.
     fn of(&mut self, face: &'a FaceBytes) -> Option<&Face<'a>> {
         let (bytes, index) = (face.bytes.as_ptr(), face.id.index);
         let known = (self.faces.iter()).position(|(b, i, _)| *b == bytes && *i == index);
@@ -178,7 +179,7 @@ impl<'a> ParsedFaces<'a> {
         self.faces[at].2.as_ref()
     }
 
-    /// How many faces this pass parsed.
+    /// How many faces were parsed.
     #[cfg(test)]
     fn parsed(&self) -> usize {
         self.faces.len()
@@ -358,8 +359,10 @@ pub fn fill_glyphs<'a>(
     mut each_pass: impl FnMut(&PcbBoard, &GlyphWork),
 ) -> bool {
     let mut owed = false;
+    // The faces outlive the passes: each is parsed once for all of them.
+    let mut parsed = ParsedFaces::default();
     for _ in 0..MAX_GLYPH_PASSES {
-        let work = glyph_work(board, &face);
+        let work = glyph_work_parsing(board, &face, &mut parsed);
         each_pass(board, &work);
         owed = work.deferred;
         put_glyphs(board, work.updates);

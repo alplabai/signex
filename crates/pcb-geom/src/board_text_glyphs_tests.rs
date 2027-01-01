@@ -362,6 +362,35 @@ fn strings_sharing_a_parse_draw_as_each_parsed_alone() {
     }
 }
 
+/// #4545 review: two files holding one copy of the same bytes are parsed
+/// once, and each string names the file it was drawn from.
+#[test]
+fn faces_sharing_bytes_parse_once_and_each_string_names_its_file() {
+    let bytes = Arc::new(ROBOTO.to_vec());
+    let first = FaceBytes::checked("assets/fonts/a.ttf", bytes.clone(), 0).expect("a font");
+    let second = FaceBytes::checked("assets/fonts/b.ttf", bytes, 0).expect("a font");
+    let contents: Vec<String> = ["A", "B"].map(str::to_string).to_vec();
+    let mut texts = texts_of(10, "Roboto", &contents);
+    texts.extend(texts_of(20, "Copy", &contents));
+    let lookup = |wanted: &FaceWanted| {
+        let face = if wanted.family == "roboto" {
+            &first
+        } else {
+            &second
+        };
+        FaceLookup::Ready(face)
+    };
+    let mut parsed = ParsedFaces::default();
+    let work = glyph_work_parsing(&board(texts), lookup, &mut parsed);
+    assert_eq!(parsed.parsed(), 1);
+    assert_eq!(work.updates.len(), 4);
+    for (id, drawn) in &work.updates {
+        let file = if id.as_u128() < 20 { &first } else { &second };
+        let drawn = drawn.as_deref().expect("drawn");
+        assert_eq!(drawn.drawn_from.as_ref(), Some(&file.id), "{id}");
+    }
+}
+
 /// #4545: a pass parses each face once, however many strings it draws.
 #[test]
 fn a_pass_parses_each_face_once_for_its_strings() {
