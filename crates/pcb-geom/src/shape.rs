@@ -339,17 +339,44 @@ impl Shape {
         }
     }
 
+    /// The shape grown by `by` nm on every side (a negative `by` counts as
+    /// 0), a rectangle's corners kept square: the area a pour clears round
+    /// copper. Every other shape grows as [`inflated`](Self::inflated).
+    pub fn inflated_square(self, by: i64) -> Shape {
+        let by = by.max(0);
+        match self {
+            Shape::Rect {
+                center,
+                half_w,
+                half_h,
+                rotation_deg,
+            } => Shape::Rect {
+                center,
+                half_w: half_w + by,
+                half_h: half_h + by,
+                rotation_deg,
+            },
+            other => other.inflated(by),
+        }
+    }
+
     /// A closed counter-clockwise ring holding the whole shape: the
     /// [`ring`](Self::ring) of the shape grown by how far its chords fall
     /// inside a round part, plus 2 nm for vertex rounding. A clearance cut
-    /// with it never comes closer than the true shape allows.
+    /// with it never comes closer than the true shape allows. A rectangle's
+    /// ring is its corners, exact when it is square to the axes; turned,
+    /// each corner rounds to the nm, so its sides move out by 1 nm.
     pub fn covering_ring(&self, steps: usize) -> Vec<PointNm> {
         let steps = steps.max(2);
         let radius = match *self {
             Shape::Disc { radius, .. }
             | Shape::Capsule { radius, .. }
             | Shape::RoundRect { radius, .. } => radius.max(0),
-            Shape::Rect { .. } => return self.ring(steps),
+            Shape::Rect { rotation_deg, .. } => {
+                let (sin, cos) = sin_cos_deg(rotation_deg);
+                let turned = sin != 0.0 && cos != 0.0;
+                return self.clone().inflated_square(i64::from(turned)).ring(steps);
+            }
             Shape::Polygon { ref ring, radius } => return polygon_covering_ring(ring, radius),
         };
         // `ring` puts 4 * steps points on a full turn of a round part.

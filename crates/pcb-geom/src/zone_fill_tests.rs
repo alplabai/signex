@@ -1,5 +1,6 @@
 use super::*;
 use crate::rect::RectNm;
+use crate::shape::Shape;
 use crate::transform::pad_shape;
 use signex_types::pcb::{Footprint, Pad, PadNet, PadShape, PadType, Point, Segment};
 use signex_types::pcb_arc::TrackArc;
@@ -162,15 +163,94 @@ fn copper_of_another_net_is_cut_out_with_the_clearance_and_no_closer() {
     assert_eq!(fill[0].holes.len(), 1);
     let pad_copper = pad_shape(&b.footprints[0], &b.footprints[0].pads[0]).unwrap();
     let clearance = MM / 2;
-    let (near, far) = (
-        pad_copper.clone().inflated(clearance - 1),
-        pad_copper.inflated(clearance + MM / 50),
-    );
+    let near = pad_copper.clone().inflated(clearance - 1);
     for p in &fill[0].holes[0] {
         assert!(!near.contains(*p, 0), "{p:?} inside the clearance");
-        // ... and not much further: the hole hugs the clearance.
-        assert!(far.contains(*p, 0), "{p:?} too far out");
+        // ... and not much further: the hole hugs the clearance, its
+        // corners square.
+        assert!(
+            pad_copper.contains(*p, clearance + MM / 50),
+            "{p:?} too far out"
+        );
     }
+}
+
+/// Whether the fill's first hole holds `p`, in mm in `pad`'s own frame.
+fn void_at(fill: &[Polygon], pad: &Shape, p: (f64, f64)) -> bool {
+    let Shape::Rect {
+        center,
+        rotation_deg,
+        ..
+    } = *pad
+    else {
+        panic!("a rectangular pad: {pad:?}");
+    };
+    let (sin, cos) = rotation_deg.to_radians().sin_cos();
+    let (x, y) = (p.0 * MM as f64, p.1 * MM as f64);
+    let at = PointNm::new(
+        center.x + (x * cos - y * sin).round() as i64,
+        center.y + (x * sin + y * cos).round() as i64,
+    );
+    crate::shape_overlap::point_in_polygon(&fill[0].holes[0], at)
+}
+
+/// A rectangular pad's void is the pad pushed out by the clearance with
+/// square corners (Caner, 2027-01-01): each side as wide as the clearance,
+/// and the corner of the pushed-out pad void too.
+#[test]
+fn a_rectangular_pad_is_cleared_with_square_corners() {
+    let b = board(vec![pad(1, 0.0, 2)]);
+    let fill = pieces(&b);
+    assert_eq!(fill.len(), 1);
+    assert_eq!(fill[0].holes.len(), 1);
+    // The 0.5 mm half side and the 0.5 mm clearance.
+    let (low, high) = (PointNm::new(-MM, -MM), PointNm::new(MM, MM));
+    let bounds = RectNm::bounding(fill[0].holes[0].iter().copied());
+    assert_eq!(bounds, Some(RectNm::new(low, high)));
+    assert_eq!(twice_area(&fill), FULL - square(2.0));
+    let pad_copper = pad_shape(&b.footprints[0], &b.footprints[0].pads[0]).unwrap();
+    assert!(void_at(&fill, &pad_copper, (0.999, 0.999)), "corner");
+    assert!(
+        !void_at(&fill, &pad_copper, (1.001, 0.999)),
+        "past the side"
+    );
+}
+
+/// The same for a turned pad of two sides: square corners, sides the
+/// clearance wide, within the nm its turned corners round by.
+#[test]
+fn a_turned_rectangular_pad_is_cleared_with_square_corners() {
+    let mut turned = pad(1, 0.0, 2);
+    turned.size = Point::new(2.0, 1.0);
+    turned.rotation = 30.0;
+    let b = board(vec![turned]);
+    let fill = pieces(&b);
+    assert_eq!(fill.len(), 1);
+    assert_eq!(fill[0].holes.len(), 1);
+    let pad_copper = pad_shape(&b.footprints[0], &b.footprints[0].pads[0]).unwrap();
+    assert!(
+        matches!(pad_copper, Shape::Rect { rotation_deg, .. } if rotation_deg.rem_euclid(90.0) != 0.0),
+        "{pad_copper:?}"
+    );
+    // 3 mm by 2 mm: the pad and 0.5 mm on each side.
+    let void = 2 * 3 * 2 * (MM as i128) * (MM as i128);
+    let rounding = 2 * 10 * (MM as i128) * 4;
+    assert!((FULL - twice_area(&fill) - void).abs() <= rounding);
+    let clearance = MM / 2;
+    let near = pad_copper.clone().inflated(clearance - 1);
+    for p in &fill[0].holes[0] {
+        assert!(!near.contains(*p, 0), "{p:?} inside the clearance");
+        assert!(pad_copper.contains(*p, clearance + 3), "{p:?} too far out");
+    }
+    for (sx, sy) in [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
+        let corner = (sx * 1.499, sy * 0.999);
+        assert!(void_at(&fill, &pad_copper, corner), "corner {corner:?}");
+    }
+    // Across the middle of each side: void to the clearance, copper past it.
+    assert!(void_at(&fill, &pad_copper, (0.0, 0.9995)));
+    assert!(!void_at(&fill, &pad_copper, (0.0, 1.0005)));
+    assert!(void_at(&fill, &pad_copper, (1.4995, 0.0)));
+    assert!(!void_at(&fill, &pad_copper, (1.5005, 0.0)));
 }
 
 #[test]

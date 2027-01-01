@@ -194,6 +194,70 @@ fn inflating_grows_every_side_and_rounds_a_rectangle() {
 }
 
 #[test]
+fn inflating_square_keeps_a_rectangles_corners_square() {
+    let rect = Shape::Rect {
+        center: p(MM, 0),
+        half_w: MM,
+        half_h: MM / 2,
+        rotation_deg: 30.0,
+    };
+    assert_eq!(
+        rect.clone().inflated_square(MM / 4),
+        Shape::Rect {
+            center: p(MM, 0),
+            half_w: MM + MM / 4,
+            half_h: MM / 2 + MM / 4,
+            rotation_deg: 30.0,
+        }
+    );
+    assert_eq!(rect.clone().inflated_square(-5), rect);
+    // Every other shape grows as `inflated` grows it.
+    let round = Shape::RoundRect {
+        center: p(0, 0),
+        half_w: MM,
+        half_h: MM / 2,
+        radius: MM / 8,
+        rotation_deg: 0.0,
+    };
+    assert_eq!(
+        round.clone().inflated_square(MM / 4),
+        round.inflated(MM / 4)
+    );
+    assert_eq!(track().inflated_square(MM), track().inflated(MM));
+}
+
+#[test]
+fn a_rectangles_covering_ring_is_its_corners_and_never_cuts_in_turned() {
+    let square_on = Shape::Rect {
+        center: p(0, 0),
+        half_w: 2 * MM,
+        half_h: MM,
+        rotation_deg: 90.0,
+    };
+    assert_eq!(square_on.covering_ring(8), square_on.ring(8));
+    let turned = Shape::Rect {
+        center: p(MM / 3, -MM / 7),
+        half_w: 2 * MM + 1,
+        half_h: MM - 3,
+        rotation_deg: 33.0,
+    };
+    let ring = turned.covering_ring(8);
+    assert_eq!(ring.len(), 4);
+    // Each corner lies out past both sides it closes, in the rectangle's own
+    // frame measured without rounding, so every side between two corners
+    // keeps out of the rectangle too.
+    let (sin, cos) = 33.0_f64.to_radians().sin_cos();
+    for q in ring {
+        let (dx, dy) = ((q.x - MM / 3) as f64, (q.y + MM / 7) as f64);
+        let local = (dx * cos + dy * sin, dy * cos - dx * sin);
+        for (along, half) in [(local.0, 2 * MM + 1), (local.1, MM - 3)] {
+            let out = along.abs() - half as f64;
+            assert!((0.2..1.8).contains(&out), "{q:?} is {out} nm out");
+        }
+    }
+}
+
+#[test]
 fn a_covering_ring_never_cuts_into_the_shape() {
     // Every edge of the ring keeps out of the shape: its midpoint, where a
     // chord comes closest to the arc, is not inside.

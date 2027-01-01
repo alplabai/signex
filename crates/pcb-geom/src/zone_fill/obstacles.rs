@@ -187,9 +187,12 @@ impl Obstacles<'_> {
         self.zone.net == 0 || net != self.zone.net
     }
 
-    /// `shape` grown by the clearance, if it can reach the fill.
+    /// `shape` grown by the clearance, if it can reach the fill. A
+    /// rectangle's corners stay square (Caner, 2027-01-01): the void is the
+    /// pad pushed out by the clearance, never nearer than it. Its straight
+    /// sides take no chord sag; round shapes take theirs in the covering ring.
     fn grown(&self, shape: Shape) -> Option<Polygon> {
-        let grown = shape.inflated(self.clearance);
+        let grown = shape.inflated_square(self.clearance);
         grown
             .aabb()
             .intersects(&self.reach)
