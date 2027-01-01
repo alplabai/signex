@@ -167,6 +167,37 @@ fn a_file_through_a_link_out_of_the_folder_is_not_read_and_is_said() {
     }
 }
 
+/// What the project file holds reaches the terminal with its control
+/// characters escaped, and a listed path that is no font asset path is cut
+/// short: the project cannot drive the terminal or flood it.
+#[test]
+fn a_line_escapes_control_characters_and_cuts_a_long_odd_path() {
+    let escape = char::from_u32(0x1b).expect("ESC");
+    let odd = format!("{escape}[2J{}", "x".repeat(500));
+    let family = format!("House{escape}[31m Mono");
+    let file = hashed(DEJAVU);
+    let list = json!([
+        {"family": FAMILY, "files": [{"path": odd, "embedding": "installable"}]},
+        {"family": FAMILY, "files": [{"path": file, "embedding": "installable"}]},
+        {"family": family, "files": [{"path": file, "embedding": "installable"}]}
+    ]);
+    let (files, project) = project(list, &[(&file, DEJAVU)]);
+
+    let read = read_export_fonts(&files, &project);
+
+    assert_eq!(read.notes.len(), 2, "{:?}", read.notes);
+    for line in &read.notes {
+        assert!(!line.contains(escape), "{line:?}");
+        assert!(line.chars().count() < 400, "{line:?}");
+    }
+    assert!(read.notes[0].contains("\\u{1b}[2J"), "{:?}", read.notes[0]);
+    assert!(
+        read.notes[1].contains("House\\u{1b}[31m Mono"),
+        "{:?}",
+        read.notes[1]
+    );
+}
+
 /// A family the file does not hold is said, and the file still draws the
 /// family it holds.
 #[test]

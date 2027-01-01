@@ -78,7 +78,7 @@ impl ExportFonts {
         (undrawn.iter())
             .map(|(family, why)| {
                 let shown = self.spelled.get(family).unwrap_or(family);
-                why.warning(shown).render_en_us()
+                terminal_safe(&why.warning(shown).render_en_us())
             })
             .collect()
     }
@@ -109,7 +109,7 @@ pub(crate) fn read_export_fonts(files: &dyn ProjectFiles, project: &Project) -> 
             // The fonts tab marks such a file missing.
             Listed::Missing => {
                 let why = Translatable::new(ids::PROJECT_FONTS_FILE_MISSING);
-                say(&mut said, not_loaded(&path, why));
+                say(&mut said, not_loaded(&clipped(&path), why));
                 continue;
             }
             Listed::Refused(why) => {
@@ -147,9 +147,38 @@ pub(crate) fn read_export_fonts(files: &dyn ProjectFiles, project: &Project) -> 
         }
     }
     read.notes = (said.iter())
-        .map(|line| format!("signex-batch: {}", line.render_en_us()))
+        .map(|line| format!("signex-batch: {}", terminal_safe(&line.render_en_us())))
         .collect();
     read
+}
+
+/// The most characters of a listed path that is not a font asset path a
+/// line shows: such a path is whatever the project file holds.
+const MAX_SHOWN_PATH_CHARS: usize = 120;
+
+/// `path` as a line shows it: a font asset path whole (its name is letters,
+/// digits, `-` and `_`), any other cut to [`MAX_SHOWN_PATH_CHARS`].
+fn clipped(path: &str) -> String {
+    if is_project_font_asset_path(path) || path.chars().count() <= MAX_SHOWN_PATH_CHARS {
+        return path.to_string();
+    }
+    let kept: String = path.chars().take(MAX_SHOWN_PATH_CHARS).collect();
+    format!("{kept}...")
+}
+
+/// `line` with each control character written as its escape, so a name
+/// from the project file or a font file cannot drive the terminal the run
+/// prints to.
+fn terminal_safe(line: &str) -> String {
+    let mut safe = String::with_capacity(line.len());
+    for ch in line.chars() {
+        if ch.is_control() {
+            safe.extend(ch.escape_default());
+        } else {
+            safe.push(ch);
+        }
+    }
+    safe
 }
 
 /// What reading one listed file gave.
