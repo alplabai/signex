@@ -28,7 +28,7 @@ fn num(n: i32) -> Vec<u8> {
 }
 
 /// `args` as charstring numbers, then operator `op`.
-fn op(args: &[i32], op: u8) -> Vec<u8> {
+pub(crate) fn op(args: &[i32], op: u8) -> Vec<u8> {
     let mut bytes: Vec<u8> = args.iter().flat_map(|n| num(*n)).collect();
     bytes.push(op);
     bytes
@@ -60,7 +60,7 @@ fn index(items: &[Vec<u8>]) -> Vec<u8> {
 
 /// A name-keyed CFF table: `glyphs`' charstrings, the global `gsubrs`
 /// and the local `subrs`.
-fn cff(glyphs: &[Vec<u8>], gsubrs: &[Vec<u8>], subrs: &[Vec<u8>]) -> Vec<u8> {
+pub(crate) fn cff(glyphs: &[Vec<u8>], gsubrs: &[Vec<u8>], subrs: &[Vec<u8>]) -> Vec<u8> {
     cff_padded(glyphs, gsubrs, subrs, 0)
 }
 
@@ -115,7 +115,7 @@ fn cff_padded(glyphs: &[Vec<u8>], gsubrs: &[Vec<u8>], subrs: &[Vec<u8>], pad: us
 }
 
 /// A face whose only outlines are `table` (a CFF one), its 'H' glyph 1.
-fn cff_face(table: Vec<u8>, glyphs: usize) -> Vec<u8> {
+pub(crate) fn cff_face(table: Vec<u8>, glyphs: usize) -> Vec<u8> {
     let mut tables = base_tables(glyphs);
     tables.insert(0, (*b"CFF ", table));
     tables.insert(1, cmap_of(0x48, 1));
@@ -123,7 +123,7 @@ fn cff_face(table: Vec<u8>, glyphs: usize) -> Vec<u8> {
 }
 
 /// An "H" 500 wide and 700 high, drawn from (100, 0) with lines.
-fn h_glyph() -> Vec<u8> {
+pub(crate) fn h_glyph() -> Vec<u8> {
     [op(&[100, 0], 21), h_lines(), vec![14]].concat()
 }
 

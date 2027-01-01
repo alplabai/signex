@@ -30,12 +30,18 @@ const MORE_COMPONENTS: u16 = 0x0020;
 const HAS_X_Y_SCALE: u16 = 0x0040;
 const HAS_TWO_BY_TWO: u16 = 0x0080;
 
+/// The cap height of a face that states none, as a share of its em.
+const CAP_HEIGHT_EM: f64 = 0.7;
+
 /// What is read of a face's outlines once, when the face is, not for each
-/// string drawn from it (#4497): which kind they are and, for CFF ones,
-/// where the table's parts are.
+/// string drawn from it (#4497): which kind they are, for CFF ones where
+/// the table's parts are, and the cap height. Reading them walks one
+/// glyph at most, the "H", within the per-glyph bounds.
 #[derive(Debug, Clone)]
 pub(crate) struct FaceOutlines {
     kind: OutlineKind,
+    /// Font units.
+    pub(crate) cap_height: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -58,7 +64,17 @@ impl FaceOutlines {
         } else {
             return Err(GlyphFault::NoOutlines);
         };
-        Ok(FaceOutlines { kind })
+        let mut outlines = FaceOutlines {
+            kind,
+            cap_height: 0.0,
+        };
+        // The glyph data is dropped before the height is kept.
+        let cap_height = {
+            let glyphs = outlines.glyphs(face).ok_or(GlyphFault::NoOutlines)?;
+            cap_height_units(face, &glyphs)
+        };
+        outlines.cap_height = cap_height;
+        Ok(outlines)
     }
 
     /// The glyph data of `face`, the face these were read from; nothing is
@@ -73,6 +89,20 @@ impl FaceOutlines {
             }
         }
     }
+}
+
+/// The face's cap height in font units: the one it states, else the top of
+/// its "H" (when it may be walked), else a share of its em.
+fn cap_height_units(face: &Face<'_>, glyphs: &Glyphs<'_>) -> f64 {
+    let stated = face.capital_height().filter(|h| *h > 0).map(f64::from);
+    let of_h = || {
+        let id = face.glyph_index('H').filter(|id| glyphs.walkable(*id))?;
+        let top = glyphs.stated_top(id)?;
+        (top > 0).then_some(f64::from(top))
+    };
+    stated
+        .or_else(of_h)
+        .unwrap_or(f64::from(face.units_per_em()) * CAP_HEIGHT_EM)
 }
 
 /// The face's glyph data, when its outlines are ones this build draws:

@@ -238,7 +238,8 @@ fn draw_within(face: &FaceBytes, source: GlyphSource, points_left: &mut usize) -
             *points_left = 0;
             Drawn::Owed
         }
-        // Refused before any glyph was walked: nothing to charge.
+        // Refused before any glyph was walked (the cap height's "H" is
+        // walked once, when the face is read): nothing to charge.
         Err(
             fault @ (GlyphFault::MissingCharacters(_)
             | GlyphFault::NoOutlines

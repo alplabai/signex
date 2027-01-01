@@ -237,4 +237,4 @@ fn subroutine<'a>(subrs: Index<'a>, n: f32) -> Option<&'a [u8]> {
 
 #[cfg(test)]
 #[path = "cff_cost_tests.rs"]
-mod tests;
+pub(crate) mod tests;

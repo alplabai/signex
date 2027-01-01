@@ -18,7 +18,7 @@ use signex_types::pcb_text_face::{
 };
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
 
-use crate::glyph_parts::{FaceOutlines, Glyphs};
+use crate::glyph_parts::FaceOutlines;
 use crate::region::{Polygon, fill_rings};
 use crate::units::{GeomError, PointNm, mm_to_nm, nm_to_mm};
 
@@ -27,9 +27,6 @@ pub const GLYPH_TOLERANCE_MM: f64 = 0.001;
 
 /// The most lines one curve is cut into.
 const MAX_CURVE_STEPS: f64 = 64.0;
-
-/// The cap height of a face that states none, as a share of its em.
-const CAP_HEIGHT_EM: f64 = 0.7;
 
 /// The most characters one string is drawn from in a face. A project font
 /// is untrusted and the glyphs are drawn on the update thread, so the work
@@ -142,8 +139,9 @@ fn draw_in(
 ) -> Result<(DrawnGlyphs, usize), GlyphFault> {
     let max_points = max_points.min(MAX_GLYPH_POINTS);
     let glyphs = outlines.glyphs(face).ok_or(GlyphFault::NoOutlines)?;
-    // Every glyph walked is checked first, the cap height's "H" too.
-    let scale = source.size_mm / cap_height_units(face, &glyphs);
+    // The cap height was worked out once, with the face: a string walks
+    // only its own glyphs, each checked first.
+    let scale = source.size_mm / outlines.cap_height;
     if !(scale.is_finite() && scale > 0.0) {
         return Err(GeomError::Unrepresentable("text.size").into());
     }
@@ -209,20 +207,6 @@ fn missing_characters(face: &Face<'_>, content: &str) -> Vec<char> {
         }
     }
     lacking
-}
-
-/// The face's cap height in font units: the one it states, else the top of
-/// its "H" (when it may be walked), else a share of its em.
-fn cap_height_units(face: &Face<'_>, glyphs: &Glyphs<'_>) -> f64 {
-    let stated = face.capital_height().filter(|h| *h > 0).map(f64::from);
-    let of_h = || {
-        let id = face.glyph_index('H').filter(|id| glyphs.walkable(*id))?;
-        let top = glyphs.stated_top(id)?;
-        (top > 0).then_some(f64::from(top))
-    };
-    stated
-        .or_else(of_h)
-        .unwrap_or(f64::from(face.units_per_em()) * CAP_HEIGHT_EM)
 }
 
 /// A filled glyph area, nm in the text's frame, as the mm the board holds.
