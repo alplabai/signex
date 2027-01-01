@@ -341,7 +341,10 @@ impl Obstacles<'_> {
                 // pour fills a keepout's hole (Caner, "a hole is a hole").
                 // #4419: grown by the clearance, as other copper is, so the
                 // copper keeps that gap from the keepout, its holes too.
-                if self.keeps_out(&keepout.layers)
+                // Only a keepout that forbids pours or copper cuts the pour
+                // (#4355); one that forbids only vias or tracks does not.
+                if keepout.forbids.forbids_pour()
+                    && self.keeps_out(&keepout.layers)
                     && let Some(pieces) = zone_area_pieces(other)
                 {
                     self.grown_areas(&pieces, out);
@@ -378,15 +381,20 @@ impl Obstacles<'_> {
         }
     }
 
-    /// Board-sketch keepouts that forbid copper or pours on the layer, grown
-    /// by the clearance (#4419). One that forbids neither keeps nothing out.
+    /// Board-sketch keepouts and the placed parts' own keepouts (#4355)
+    /// that forbid copper or pours on the layer, grown by the clearance
+    /// (#4419). One that forbids neither keeps nothing out.
     fn sketch_keepouts(&self, out: &mut Vec<Polygon>) {
-        let Some(sketch) = &self.board.sketch else {
-            return;
-        };
-        for keepout in &sketch.keepouts {
-            let forbids = keepout.forbids.no_copper || keepout.forbids.no_pours;
-            if forbids
+        use std::borrow::Cow;
+        // The sketch's are read as stored; only a part's, placed, is built.
+        let sketch = (self.board.sketch.iter())
+            .flat_map(|stored| stored.keepouts.iter())
+            .map(Cow::Borrowed);
+        let owned = (self.board.footprints.iter())
+            .flat_map(|fp| fp.placed_keepouts())
+            .map(Cow::Owned);
+        for keepout in sketch.chain(owned) {
+            if keepout.forbids.forbids_pour()
                 && self.keeps_out(&keepout.layers)
                 && let Some(area) = ring_nm(&keepout.boundary).filter(|r| r.len() >= 3)
             {

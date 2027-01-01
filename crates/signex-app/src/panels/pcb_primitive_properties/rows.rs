@@ -534,17 +534,45 @@ pub(super) fn live_checkbox<'a>(
     checked: Option<bool>,
     on_toggle: impl Fn(bool) -> PcbPrimitiveMsg + 'a,
 ) -> Element<'a, PanelMsg> {
+    checkbox_with(
+        look,
+        label,
+        checked,
+        common.is_editable().then_some(on_toggle),
+    )
+}
+
+/// A box that shows `checked` and takes no click: what a stored value
+/// already covers (#4355, a keepout's kinds under No copper).
+pub(super) fn fixed_checkbox<'a>(
+    look: Look<'a>,
+    label: MessageId,
+    checked: bool,
+) -> Element<'a, PanelMsg> {
+    checkbox_with(
+        look,
+        label,
+        Some(checked),
+        None::<fn(bool) -> PcbPrimitiveMsg>,
+    )
+}
+
+fn checkbox_with<'a>(
+    look: Look<'a>,
+    label: MessageId,
+    checked: Option<bool>,
+    on_toggle: Option<impl Fn(bool) -> PcbPrimitiveMsg + 'a>,
+) -> Element<'a, PanelMsg> {
     let check = checkbox::<PanelMsg, Theme, iced::Renderer>(checked == Some(true))
         .labelled(look.t(label))
         .size(TS.body)
         .text_size(TS.body)
         .style(form_look::checkbox_style);
-    if common.is_editable() {
-        check
+    match on_toggle {
+        Some(on_toggle) => check
             .on_toggle(move |on| PanelMsg::PcbPrimitive(on_toggle(on)))
-            .boxed()
-    } else {
-        check.boxed()
+            .boxed(),
+        None => check.boxed(),
     }
 }
 

@@ -21,6 +21,8 @@ pub mod component_edit;
 pub mod designators;
 pub mod dimension_edges;
 pub mod dimension_follow;
+#[cfg(test)]
+mod dimension_follow_tests;
 pub mod dimension_refit;
 #[cfg(test)]
 mod dimension_refit_kinds_tests;
@@ -111,7 +113,7 @@ pub use batch::BatchRefusal;
 pub use clipboard::BoardClipboard;
 pub use command::{Applied, BoardCommand, BoardPatch, BoardPatchKind};
 pub use engine::BoardEngine;
-pub use error::BoardCommandError;
+pub use error::{BoardCommandError, KeepoutOwner};
 pub use footprint::FootprintFace;
 pub use footprint_content::FootprintText;
 pub use items::{BoardItem, BoardItemId, RemovedItem};

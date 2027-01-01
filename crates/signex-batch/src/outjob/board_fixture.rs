@@ -116,6 +116,7 @@ pub(super) fn footprint(id: u128, reference: &str, x: f64, thru: bool) -> Footpr
         graphics: Vec::new(),
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

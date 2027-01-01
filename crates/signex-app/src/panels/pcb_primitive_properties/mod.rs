@@ -143,6 +143,14 @@ pub enum PcbPrimitiveMsg {
         target: PrimitiveTarget,
         on: bool,
     },
+    /// A keepout's Keeps Out box `name` (a `keepout_kind_flag` name) was
+    /// ticked or cleared (#4355): that kind only, on each selected
+    /// keepout's own set (#4357), one undo step.
+    KeepoutKindToggled {
+        target: PrimitiveTarget,
+        name: &'static str,
+        on: bool,
+    },
     /// A pour's Corners segment was picked (#2578): one undo step.
     PourCornersPicked {
         target: PrimitiveTarget,
