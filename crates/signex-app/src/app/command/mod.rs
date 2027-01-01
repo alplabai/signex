@@ -42,7 +42,7 @@ mod board_area_operand_tests;
 #[cfg(test)]
 mod board_call_id_tests;
 #[cfg(test)]
-mod board_click_operand_tests;
+pub(in crate::app) mod board_click_operand_tests;
 #[cfg(test)]
 mod board_graphic_operand_tests;
 #[cfg(test)]

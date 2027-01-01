@@ -7,6 +7,8 @@ use signex_types::schematic::Junction;
 use super::*;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host, release};
 
+mod board_step_tests;
+
 const JUNCTION: u128 = 30;
 
 /// [`sheet`] with a junction at (20, 30).
