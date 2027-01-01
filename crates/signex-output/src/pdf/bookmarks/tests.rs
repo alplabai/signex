@@ -93,6 +93,7 @@ fn default_opts() -> PdfOptions {
         schematic_defaults: Default::default(),
         port_cross_refs: Default::default(),
         images: Default::default(),
+        project_faces: Default::default(),
         draw_not_fitted: true,
         note_compiler: Default::default(),
     }

@@ -32,6 +32,9 @@ fn all_three() -> Vec<SchDirective> {
             include_edge_nets: false,
             board_pour: None,
             display: Default::default(),
+            color: None,
+            fill: None,
+            line_style: None,
         },
         SchDirective::CompileMask {
             uuid: Uuid::from_u128(0x0192_a8c0_0004_7000_8000_0000_0000_0002),
@@ -62,6 +65,9 @@ fn every_new_field() -> Vec<SchDirective> {
             include_edge_nets: true,
             board_pour: None,
             display: Default::default(),
+            color: None,
+            fill: None,
+            line_style: None,
         },
         SchDirective::DiffPair {
             uuid: Uuid::from_u128(0x0192_a8c0_0004_7000_8000_0000_0000_0012),
@@ -166,6 +172,9 @@ fn a_blanket_without_parameters_writes_only_its_region() {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     }];
 
     let text = save(&sheet);
@@ -222,6 +231,9 @@ fn blanket_with_pour(board_pour: Option<BlanketBoardPour>) -> SchDirective {
         include_edge_nets: false,
         board_pour,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 

@@ -8,6 +8,7 @@ use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
 
 use super::PrimitiveEdit;
 use crate::app::Signex;
+use crate::app::core::typed_mm::length_with_unit_mm;
 use crate::panels::pcb_primitive_properties::{PrimitiveField, PrimitiveTarget, parse_number};
 
 /// The pad mask `field` names, if it is one of the Pad panel's.
@@ -27,15 +28,15 @@ pub(super) fn is_pad_target(target: &PrimitiveTarget) -> bool {
     )
 }
 
-/// An Expansion typed as `text`: `-40%` a percentage, `0.05mm` a length,
-/// a bare number in `unit_of`'s unit.
+/// An Expansion typed as `text`: `-40%` a percentage, a length with its
+/// unit (`0.05mm`, `2mil`) a length, a bare number in `unit_of`'s unit.
 pub(super) fn typed_value(text: &str, unit_of: MaskValue) -> Option<MaskValue> {
     let text = text.trim();
     if let Some(pct) = text.strip_suffix('%') {
         return parse_number(pct).map(|pct| MaskValue::Percent { pct });
     }
-    if let Some(mm) = text.strip_suffix("mm") {
-        return parse_number(mm).map(|mm| MaskValue::Length { mm });
+    if let Some(mm) = length_with_unit_mm(text) {
+        return Some(MaskValue::Length { mm });
     }
     let number = parse_number(text)?;
     Some(match unit_of {
@@ -112,6 +113,11 @@ mod tests {
             typed_value("0.02mm", pct),
             Some(MaskValue::Length { mm: 0.02 })
         );
+        assert_eq!(
+            typed_value("2mil", pct),
+            Some(MaskValue::Length { mm: 0.0508 })
+        );
         assert_eq!(typed_value("wide", mm), None);
+        assert_eq!(typed_value("widemm", mm), None);
     }
 }

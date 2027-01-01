@@ -2019,6 +2019,23 @@ can keep it (behind a `Mutex`, since the hook has `&self`) and send it from
   `CloseReviewRequested` (the reason it gave, and whether it was a quit) in
   an `ExtensionMsg` addressed to the extension itself, so it can show the
   work. **Cancel** cancels and sends nothing.
+- **Close anyway is told** (#4206). Each extension the prompt listed gets
+  one `CloseAnywayChosen` in an `ExtensionMsg` addressed to itself, once
+  the close goes through: as the project is removed, or at the quit's last
+  step before the window closes. It carries the reason the extension gave
+  and `closing`, a `ClosedAnyway`: `Project { name, folder }` or `App`
+  (both `#[non_exhaustive]`). Nothing is sent while the close can still be
+  cancelled, so a Cancel on the unsaved edits asked about next tells
+  nobody. An extension that answered `None` gets nothing.
+- **The quit waits for the reply.** `CloseAnywayChosen::reply()` hands the
+  extension a `CloseAnywayReply` (the first call; later ones get `None`).
+  It is `Send`: keep it while work of the extension's own finishes, from
+  `update` or a worker, and call `finished()`. The window closes once every
+  told extension finished, dropped its reply or never took it, or 200 ms
+  after the notices went out, whichever comes first; at the deadline
+  Messages names each extension that had not finished. The wait runs
+  through a `Task`, so `update` must not block on the work. A project
+  close does not wait: the application stays open.
 - **An extension never blocks closing by itself.** It only answers; the
   person decides. An extension whose hook panics, whose reply is dropped
   unanswered, or whose answer comes more than 200 ms after the ask is
@@ -2540,6 +2557,10 @@ Additions since version 1; none raises `API_VERSION`.
 - An app's set of extensions is fixed by the first `with_extensions` or
   `install_extensions`, or by the first request, command or query the app
   serves (#2326, see "The set is fixed when the app starts").
+- `CloseAnywayChosen`, `ClosedAnyway` and `CloseAnywayReply`: an
+  extension the close or quit prompt listed is told when a close or quit
+  the person picked Close anyway on goes through, and a quit waits up to
+  200 ms for its reply (#4206, see "Unreviewed work on close").
 
 ### Version 1
 

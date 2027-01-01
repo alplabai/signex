@@ -53,6 +53,9 @@ pub(crate) fn blanket_directive(
         include_edge_nets: false,
         board_pour: None,
         display: DirectiveDisplay::Box,
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 

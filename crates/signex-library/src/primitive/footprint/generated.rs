@@ -6,7 +6,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{FpGraphic, default_true};
+use super::{FpGraphic, Pad, default_true};
+
+/// The pad the Pin 1 marker sits beside when the footprint names none.
+pub const DEFAULT_PIN_ONE_PAD: &str = "1";
 
 /// Silkscreen outline line width a footprint starts with, in mm.
 pub const DEFAULT_SILK_LINE_WIDTH_MM: f64 = 0.12;
@@ -46,6 +49,10 @@ pub struct GeneratedFeatures {
     pub pad_clearance_mm: f64,
     #[serde(default = "default_true")]
     pub pin_one_marker: bool,
+    /// The number of the pad the Pin 1 marker sits beside (#4219); unset is
+    /// pad [`DEFAULT_PIN_ONE_PAD`] and is not written (`snxfpt/1.13`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin_one_pad: Option<String>,
     #[serde(default, skip_serializing_if = "is_off")]
     pub assembly_outline: bool,
     /// Front silkscreen strokes of the last bake.
@@ -64,6 +71,7 @@ impl Default for GeneratedFeatures {
             silk_line_width_mm: DEFAULT_SILK_LINE_WIDTH_MM,
             pad_clearance_mm: DEFAULT_PAD_CLEARANCE_MM,
             pin_one_marker: true,
+            pin_one_pad: None,
             assembly_outline: false,
             silk: Vec::new(),
             assembly: Vec::new(),
@@ -75,5 +83,36 @@ impl GeneratedFeatures {
     /// Nothing to store: every switch and value is at its default.
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// The number of the pad the Pin 1 marker sits beside.
+    pub fn pin_one_number(&self) -> &str {
+        self.pin_one_pad.as_deref().unwrap_or(DEFAULT_PIN_ONE_PAD)
+    }
+
+    /// Put the Pin 1 marker beside the pad numbered `number`. Pad
+    /// [`DEFAULT_PIN_ONE_PAD`] is the default, so it is stored as unset and
+    /// the file keeps its bytes and token.
+    pub fn set_pin_one_number(&mut self, number: &str) {
+        self.pin_one_pad = (number != DEFAULT_PIN_ONE_PAD).then(|| number.to_owned());
+    }
+
+    /// The pads went from `before` to `after`: when the pad the setting
+    /// names was renamed, the marker follows it (#4219). Followed only when
+    /// the setting is set, its pad is gone from `after`, the pad count is
+    /// the same and the pad at that place now has another number; anything
+    /// else leaves the setting as it is.
+    pub fn follow_renamed_pad(&mut self, before: &[Pad], after: &[Pad]) {
+        let Some(named) = self.pin_one_pad.as_deref() else {
+            return;
+        };
+        if before.len() != after.len() || after.iter().any(|pad| pad.number == named) {
+            return;
+        }
+        let Some(at) = before.iter().position(|pad| pad.number == named) else {
+            return;
+        };
+        let renamed = after[at].number.clone();
+        self.set_pin_one_number(&renamed);
     }
 }

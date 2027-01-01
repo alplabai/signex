@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use signex_types::pcb::{BoardText, Point};
-use signex_types::pcb_text_face::{BoardTextFace, GlyphSource};
+use signex_types::pcb_text_face::{BoardTextFace, DrawnGlyphs, GlyphRegion, GlyphSource};
 use signex_types::schematic::HAlign;
 
 use super::*;
@@ -262,4 +262,128 @@ fn a_string_reaching_past_the_range_is_refused_up_front() {
     let inside = at(edge_mm - 1_000.0, 0.0, inverted);
     assert!(board_text_refusal(&inside).is_none());
     assert!(board_text_ink(&inside).is_ok());
+}
+
+/// `content` 2 mm high at (10, 20) on `layer`, inverted with a 0.5 mm
+/// margin, its glyphs given by hand so the box can be worked out: one ink
+/// rectangle from x -0.5 to 0.3 mm and y -0.8 to 1.2 mm (y down) in the
+/// text's frame, on a line 2 mm long, its pen from x -1 to 1 mm.
+fn hand_inked(content: &str, layer: &str) -> BoardText {
+    let face = BoardTextFace {
+        font: Some("Demo".into()),
+        inverted: true,
+        inverted_margin: Some(0.5),
+        ..Default::default()
+    };
+    let mut text = string(content, layer, face);
+    let ink = [(-0.5, -0.8), (0.3, -0.8), (0.3, 1.2), (-0.5, 1.2)];
+    text.drawn_glyphs = Some(Arc::new(DrawnGlyphs {
+        drawn_for: GlyphSource::of(&text).expect("a family"),
+        regions: vec![GlyphRegion {
+            outline: ink.iter().map(|&(x, y)| Point::new(x, y)).collect(),
+            holes: Vec::new(),
+        }],
+        width_mm: 2.0,
+        drawn_from: None,
+        miss: None,
+    }));
+    text
+}
+
+/// The board box of `text`'s inverted ink, mm: min x, min y, max x, max y.
+fn knockout_mm(text: &BoardText) -> [f64; 4] {
+    let bounds = board_text_ink(text).unwrap().bounds().unwrap();
+    [bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y].map(nm_to_mm)
+}
+
+fn assert_box(got: [f64; 4], want: [f64; 4]) {
+    for (g, w) in got.iter().zip(want) {
+        assert!((g - w).abs() < 1e-6, "{got:?} against {want:?}");
+    }
+}
+
+/// #4541: an inverted TrueType string's knockout is its ink's box grown by
+/// the margin, not the line's advance box: x from 10 - 0.5 - 0.5 to
+/// 10 + 0.3 + 0.5, y from 20 - 0.8 - 0.5 to 20 + 1.2 + 0.5. Before, the
+/// advance box (x 9 to 11 with the ink, y 19 to 21.2) grown by 0.5 gave
+/// x 8.5 to 11.5 and y 18.5 to 21.7.
+#[test]
+fn an_inverted_glyph_knockout_follows_its_ink() {
+    let text = hand_inked("I", "TopSilkscreen");
+    assert_box(knockout_mm(&text), [9.0, 18.7, 10.8, 21.7]);
+}
+
+/// #4541: mirrored on the bottom side, the same box turns about the
+/// anchor: x from 10 - 0.8 to 10 + 1.0.
+#[test]
+fn a_mirrored_inverted_glyph_knockout_follows_its_ink() {
+    let text = hand_inked("I", "BottomSilkscreen");
+    assert_box(knockout_mm(&text), [9.2, 18.7, 11.0, 21.7]);
+}
+
+/// #4541: a leading space widens the box left to the pen's start (x -1 in
+/// the frame, so 10 - 1 - 0.5); a trailing one right to its end
+/// (10 + 1 + 0.5). Neither changes the height.
+#[test]
+fn spaces_widen_an_inverted_knockout_to_the_pen() {
+    let leading = hand_inked(" I", "TopSilkscreen");
+    assert_box(knockout_mm(&leading), [8.5, 18.7, 10.8, 21.7]);
+    let trailing = hand_inked("I ", "TopSilkscreen");
+    assert_box(knockout_mm(&trailing), [9.0, 18.7, 11.5, 21.7]);
+}
+
+/// #4541 review: a quarter turn. Signex places a point `along` the line
+/// and `down` from it at x = X - down, y = Y + along at 90 degrees, and
+/// mirrors `along` first on the bottom side. The box in the text's frame
+/// runs along -1.0..0.8 and down -1.3..1.7, so unmirrored x is 10 - 1.7
+/// to 10 + 1.3 and y 20 - 1.0 to 20 + 0.8; mirrored, along runs
+/// -0.8..1.0, so y is 20 - 0.8 to 20 + 1.0. (The spec's table is in the
+/// source's Y-up frame; this is the same box in Signex's.)
+#[test]
+fn a_turned_inverted_glyph_knockout_follows_its_ink() {
+    let mut top = hand_inked("I", "TopSilkscreen");
+    top.rotation = 90.0;
+    assert_box(knockout_mm(&top), [8.3, 19.0, 11.3, 20.8]);
+    let mut bottom = hand_inked("I", "BottomSilkscreen");
+    bottom.rotation = 90.0;
+    assert_box(knockout_mm(&bottom), [8.3, 19.2, 11.3, 21.0]);
+}
+
+/// #4541 review: with margin 0 a solid glyph fills its knockout's box, so
+/// the cut is empty and the string draws nothing. That is expected, as the
+/// source's knockout does the same; it is neither refused nor said.
+#[test]
+fn a_solid_glyph_with_no_margin_knocks_out_everything() {
+    let mut text = hand_inked("I", "TopSilkscreen");
+    text.face.inverted_margin = Some(0.0);
+    assert!(areas(board_text_ink(&text).unwrap()).is_empty());
+}
+
+/// #4541 review: the pick index keeps an inverted TrueType string's
+/// knockout box, not its advance box, so a click beside the drawn box
+/// does not pick it; mirrored, flat and turned alike (30 degrees shows
+/// the turn goes the same way).
+#[test]
+fn an_inverted_glyph_strings_hit_box_is_its_knockout() {
+    for (layer, rotation) in [
+        ("TopSilkscreen", 0.0),
+        ("BottomSilkscreen", 0.0),
+        ("TopSilkscreen", 90.0),
+        ("BottomSilkscreen", 90.0),
+        ("TopSilkscreen", 30.0),
+        ("BottomSilkscreen", 30.0),
+    ] {
+        let mut text = hand_inked("I", layer);
+        text.rotation = rotation;
+        let hit = crate::text_shape(&text).unwrap().aabb();
+        let drawn = board_text_ink(&text).unwrap().bounds().unwrap();
+        for (h, d) in [
+            (hit.min.x, drawn.min.x),
+            (hit.min.y, drawn.min.y),
+            (hit.max.x, drawn.max.x),
+            (hit.max.y, drawn.max.y),
+        ] {
+            assert!((h - d).abs() <= 2, "{layer} {rotation}: {hit:?} {drawn:?}");
+        }
+    }
 }

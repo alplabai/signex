@@ -226,6 +226,11 @@ impl Signex {
                 log::error!(target: crate::app::gerber_read::TARGET, "{text}");
                 return;
             }
+            CompareFailure::NotInProject { path } => {
+                let text = run::no_project_failure(path).render(&self.ui_state.i18n);
+                log::error!(target: crate::app::gerber_read::TARGET, "{text}");
+                return;
+            }
             CompareFailure::PourFillsFailed { path, failed } => {
                 let text = run::pours_failure(path, failed).render(&self.ui_state.i18n);
                 log::error!(target: crate::app::gerber_read::TARGET, "{text}");

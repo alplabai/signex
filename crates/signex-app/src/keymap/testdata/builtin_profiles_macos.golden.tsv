@@ -180,6 +180,7 @@ signex_standard	hint	-	-	set_job_gerber_format
 signex_standard	hint	-	-	set_job_gerber_zeros
 signex_standard	hint	-	-	set_job_gerber_layers
 signex_standard	hint	-	-	set_job_gerber_apertures
+signex_standard	hint	-	-	set_job_gerber_legend_clip
 signex_standard	hint	-	-	export_block_diagram
 signex_standard	hint	-	-	project_settings
 signex_standard	hint	-	-	project_move_sheet
@@ -199,6 +200,7 @@ signex_standard	hint	-	-	project_move_library
 signex_standard	hint	-	-	project_set_annotate_undo
 signex_standard	hint	-	-	project_set_annotate_numbering
 signex_standard	hint	-	-	project_set_version_control
+signex_standard	hint	-	-	project_set_board_coordinate_limit
 signex_standard	hint	-	-	project_add_requirement
 signex_standard	hint	-	-	project_set_requirement
 signex_standard	hint	-	-	project_remove_requirement
@@ -992,6 +994,7 @@ classic	hint	-	-	set_job_gerber_format
 classic	hint	-	-	set_job_gerber_zeros
 classic	hint	-	-	set_job_gerber_layers
 classic	hint	-	-	set_job_gerber_apertures
+classic	hint	-	-	set_job_gerber_legend_clip
 classic	hint	-	-	export_block_diagram
 classic	hint	-	-	project_settings
 classic	hint	-	-	project_move_sheet
@@ -1011,6 +1014,7 @@ classic	hint	-	-	project_move_library
 classic	hint	-	-	project_set_annotate_undo
 classic	hint	-	-	project_set_annotate_numbering
 classic	hint	-	-	project_set_version_control
+classic	hint	-	-	project_set_board_coordinate_limit
 classic	hint	-	-	project_add_requirement
 classic	hint	-	-	project_set_requirement
 classic	hint	-	-	project_remove_requirement

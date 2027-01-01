@@ -290,7 +290,9 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
         unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
         pending_strings: 0,
+        mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     let landed = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
@@ -299,6 +301,7 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
         path: path.clone(),
         revision,
         net_classes: Vec::new(),
+        rules: None,
     });
     assert!(drc.finish(generation, report, BTreeMap::new(), landed));
     app.ui_state.board_status.now = Some(landed + Duration::from_secs(20));
@@ -369,7 +372,9 @@ fn empty_drc_report() -> signex_drc::DrcReport {
         unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
         pending_strings: 0,
+        mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     }
 }
@@ -400,6 +405,7 @@ fn popover_laid_out_after(report: signex_drc::DrcReport) -> Vec<crate::layout_pr
         path,
         revision,
         net_classes: Vec::new(),
+        rules: None,
     });
     assert!(drc.finish(generation, report, BTreeMap::new(), SystemTime::now()));
     click(&mut app, main, BoardCounter::Drc);

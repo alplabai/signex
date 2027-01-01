@@ -137,7 +137,7 @@ pub(super) fn tracking_branch<'r>(
         .branches(Some(git2::BranchType::Local))
         .map_err(|e| LibraryError::Backend(format!("git branches: {e}")))?;
     for (branch, _) in branches.flatten() {
-        let (Ok(Some(short)), Ok(tip)) = (branch.name(), branch.get().peel_to_commit()) else {
+        let (Ok(short), Ok(tip)) = (branch.name(), branch.get().peel_to_commit()) else {
             continue;
         };
         if tip.tree().is_ok_and(|t| t.get_name(&name).is_some()) {

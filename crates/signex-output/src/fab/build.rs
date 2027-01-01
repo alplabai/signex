@@ -6,7 +6,7 @@
 
 use pcb_geom::{EdgeGaps, FailedFill};
 use signex_types::designator::DesignatorStandard;
-use signex_types::output_job::{GerberSettings, OutputKind};
+use signex_types::output_job::{DrcStatus, GerberSettings, OutputKind};
 use signex_types::pcb::PcbBoard;
 use signex_types::project::{FabOutputKinds, is_base_variant};
 use uuid::Uuid;
@@ -63,6 +63,9 @@ pub struct BuildRequest<'a> {
     /// copy of a pour keeps its source pour's gap from its own copy's
     /// outline.
     pub edge_gaps: &'a EdgeGaps,
+    /// The design rule check status the job file states (#4259): that of
+    /// the board itself, also when the files are made from its panel.
+    pub drc: &'a DrcStatus,
 }
 
 /// The files of a [`BuildRequest`].
@@ -105,6 +108,7 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
         let options = FabOptions {
             designator_standard: request.designator_standard,
             gerber_settings: request.gerber.clone(),
+            drc: request.drc.clone(),
             ..fab_options(request.kinds, &name)
         };
         let notes = fab_files(&board, &edge_gaps, &options, &mut files).map_err(|error| {
@@ -388,6 +392,7 @@ pub fn fab_options(kinds: &FabOutputKinds, name: &str) -> FabOptions {
         odb: kinds.odb.then_some(form),
         designator_standard: None,
         gerber_settings: Default::default(),
+        drc: DrcStatus::NotChecked,
     }
 }
 

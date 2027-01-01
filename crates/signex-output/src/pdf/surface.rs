@@ -19,7 +19,6 @@ use pdf_writer::Name;
 use pdf_writer::writers::{ExtGraphicsState, Resources};
 
 use super::embed::FontUsage;
-use super::font::font_for_alias;
 
 /// An RGB colour (each channel 0.0-1.0). Groups the three channels that
 /// travel together as a single fill colour — built at the `fill_rect` call
@@ -132,6 +131,11 @@ impl<'a> PdfSurface<'a> {
             current_stroke_width: 0.0,
             images: Vec::new(),
         }
+    }
+
+    /// The project faces text may be drawn in (#4410).
+    pub(super) fn project_faces(&self) -> crate::ProjectFaces {
+        self.fonts.project().clone()
     }
 
     /// Paint `picture` with the `cm` matrix `[a b c d e f]` that carries its
@@ -271,7 +275,7 @@ impl<'a> PdfSurface<'a> {
     /// Emit text at (x, y) with given font, size (pt), and string.
     /// Font name should match the resource dictionary (e.g. "F1" for the first registered font).
     pub fn text_at(&mut self, x: f32, y: f32, font_name: &str, size_pt: f32, text: &str) {
-        let shown = self.fonts.encode(font_for_alias(font_name), text);
+        let shown = self.fonts.encode(font_name, text);
         self.write_operator("BT\n");
         self.write_operator(&format!("/{} {} Tf\n", font_name, size_pt));
         self.write_operator(&format!("{} {} Td\n", x, y));
@@ -289,7 +293,7 @@ impl<'a> PdfSurface<'a> {
         text: &str,
         rotation_deg: f32,
     ) {
-        let shown = self.fonts.encode(font_for_alias(font_name), text);
+        let shown = self.fonts.encode(font_name, text);
         let rad = rotation_deg.to_radians();
         let cos = rad.cos();
         let sin = rad.sin();

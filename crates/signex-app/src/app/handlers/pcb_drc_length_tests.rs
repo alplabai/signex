@@ -15,6 +15,7 @@ fn an_unmeasured_length_is_an_item_not_checked_and_never_shown_clean() {
         path,
         revision,
         net_classes: Vec::new(),
+        rules: None,
     });
     let report = signex_drc::DrcReport {
         rules: signex_drc::DrcRules::new(200_000),
@@ -31,7 +32,9 @@ fn an_unmeasured_length_is_an_item_not_checked_and_never_shown_clean() {
             net: "DQ6".into(),
         }],
         pending_strings: 0,
+        mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     assert!(!report.is_clean());

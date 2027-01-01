@@ -35,6 +35,10 @@ fn a_string_without_glyphs_leaves_the_run_incomplete() {
         for layer in ["TopCopper", "TopSilkscreen", "BottomSolderMask"] {
             let report = checked(layer, miss.clone());
             assert_eq!(report.pending_strings, 1, "{layer} {miss:?}");
+            // A string on the mask is also one the mask checks do not read
+            // (#4408), and is still counted once.
+            let on_mask = usize::from(layer.ends_with("SolderMask"));
+            assert_eq!(report.mask_strings.len(), on_mask);
             assert_eq!(report.items_not_checked(), 1);
             assert!(!run_is_complete(&report) && !report.is_clean());
         }

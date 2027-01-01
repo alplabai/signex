@@ -15,7 +15,7 @@ use signex_output::fab::{
     variant_refusal,
 };
 use signex_types::designator::DesignatorStandard;
-use signex_types::output_job::{GerberSettings, OutputKind, PlannedOutput};
+use signex_types::output_job::{DrcStatus, GerberSettings, OutputKind, PlannedOutput};
 use signex_types::pcb::PcbBoard;
 use signex_types::project::FabOutputKinds;
 
@@ -134,8 +134,9 @@ pub(super) fn plan(
 }
 
 /// Make the files of `work`: what `build_files` writes, and its notes as the
-/// output's warnings. `Err` is the reason nothing could be made.
-pub(super) fn make(work: BoardWork) -> Result<(Vec<Made>, Vec<String>), String> {
+/// output's warnings. The job file states the design rule check status
+/// `drc` (#4259). `Err` is the reason nothing could be made.
+pub(super) fn make(work: BoardWork, drc: &DrcStatus) -> Result<(Vec<Made>, Vec<String>), String> {
     let BoardWork {
         output,
         name,
@@ -154,6 +155,7 @@ pub(super) fn make(work: BoardWork) -> Result<(Vec<Made>, Vec<String>), String> 
         designator_standard,
         gerber: &gerber,
         edge_gaps: &edge_gaps,
+        drc,
     };
     let built = build_files(board, &request)
         .map_err(|problem| format!("{output}: {}", said(&problem.message())))?;

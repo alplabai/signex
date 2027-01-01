@@ -252,6 +252,7 @@ fn generated_file() -> FootprintFile {
         silk_line_width_mm: 0.15,
         pad_clearance_mm: 0.25,
         pin_one_marker: false,
+        pin_one_pad: None,
         assembly_outline: true,
         silk: vec![FpGraphic::drawn(
             FpGraphicKind::Line {

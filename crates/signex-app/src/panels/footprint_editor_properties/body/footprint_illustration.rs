@@ -112,7 +112,8 @@ pub(super) fn illustration(fp: &FootprintEditorPanelContext, i18n: &I18n) -> Opt
     ill = ill.parts(silk_parts(&fp.silk_segments, &map, i18n));
     // A generated outline with its marker switched off draws no dot.
     if !fp.generated.silk_outline || fp.generated.pin_one_marker {
-        ill = ill.parts(pin_one_parts(&fp.pad_outlines, &map, i18n));
+        let number = fp.generated.pin_one_number();
+        ill = ill.parts(pin_one_parts(&fp.pad_outlines, number, &map, i18n));
     }
     if let Some(courtyard) = fp.courtyard_extent_mm {
         ill = ill.parts(courtyard_parts(courtyard, pads, &map, i18n));
@@ -184,10 +185,11 @@ fn silk_parts(segments: &[OutlineSegment], map: &Map, i18n: &I18n) -> Vec<Part> 
     parts
 }
 
-/// The dot on the outer side of pad 1, with its leader up its outer side to
-/// the callout above the drawing, clear of the pads (mockup row 124).
-fn pin_one_parts(pads: &[PadOutlineSummary], map: &Map, i18n: &I18n) -> Vec<Part> {
-    let Some(pad) = pads.iter().find(|pad| pad.number == "1") else {
+/// The dot on the outer side of the pad numbered `number` (the footprint's
+/// Pin 1 pad, #4219), with its leader up its outer side to the callout
+/// above the drawing, clear of the pads (mockup row 124).
+fn pin_one_parts(pads: &[PadOutlineSummary], number: &str, map: &Map, i18n: &I18n) -> Vec<Part> {
+    let Some(pad) = pads.iter().find(|pad| pad.number == number) else {
         return Vec::new();
     };
     let xs = pad.corners_mm.map(|c| map.point(c).x);

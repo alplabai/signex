@@ -18,6 +18,9 @@ mod clipboard;
 mod command;
 pub mod component;
 pub mod component_edit;
+pub mod coordinate_limit;
+#[cfg(test)]
+mod coordinate_limit_tests;
 pub mod designators;
 pub mod dimension_edges;
 pub mod dimension_follow;
@@ -73,6 +76,7 @@ pub mod snap;
 mod snap_curves;
 mod snap_placed;
 mod snap_points;
+mod source_fill;
 mod stack;
 pub mod stack_edit;
 pub mod via_type_store;

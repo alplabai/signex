@@ -243,6 +243,9 @@ fn a_blanket_excluding_the_rule_silences_it() {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     };
     let rule = RuleId::builtin(RuleKind::LocalLabelMissesGlobalNet);
     let mut a = fixture::labels_only();

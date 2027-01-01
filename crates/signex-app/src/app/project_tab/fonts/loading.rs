@@ -78,6 +78,7 @@ fn load_project_fonts_task(app: &Signex, project_id: ProjectId) -> Task<Message>
         .map(|tab| tab.fonts.rejected_files.clone())
         .unwrap_or_default();
     let verified = app.document_state.board_verified_files(&dir);
+    let read_for = crate::app::core::board_faces::listed_fonts(&fonts);
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
@@ -114,7 +115,10 @@ fn load_project_fonts_task(app: &Signex, project_id: ProjectId) -> Task<Message>
             .await
             .unwrap_or_default()
         },
-        move |read| message(project_id, ProjectFontsMsg::FontsRead(Arc::new(read))),
+        move |read| {
+            let read = ProjectFontRead { read_for, ..read };
+            message(project_id, ProjectFontsMsg::FontsRead(Arc::new(read)))
+        },
     )
 }
 
@@ -137,6 +141,20 @@ fn finish_project_fonts_read(
     // from every listed file on disk, refused by the fonts tab or not.
     let present = load::board_listing(&fonts, &read);
     (app.document_state).keep_board_faces(&dir, &read.board_faces, present);
+    (app.document_state).note_board_fonts_read_for(&dir, project_id, read.read_for.clone());
+    // A read started for an older list (one that landed after a later
+    // read, #4408) owes another, so the boards settle on the list as it is.
+    // An empty list its boards draw nothing from starts no read: it is read.
+    let now = crate::app::core::board_faces::listed_fonts(&fonts);
+    if now != read.read_for {
+        if now.is_empty() && !app.document_state.has_board_faces(&dir) {
+            (app.document_state).note_board_fonts_read_for(&dir, project_id, now);
+        } else {
+            app.document_state.owe_font_read(project_id);
+        }
+    }
+    // What a schematic export may embed of each face, checked by the read.
+    (app.document_state).keep_export_checks(&read.export_checks);
     let tab = app.fonts_tab(project_id);
     tab.missing_files = read.missing.clone();
     tab.rejected_files = read.refused.iter().cloned().collect();

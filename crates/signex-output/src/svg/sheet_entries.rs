@@ -55,9 +55,8 @@ pub(super) fn push_sheet_entries(
         if pin.name.is_empty() {
             continue;
         }
-        let font_alias = sheet_text_alias(&pin.font, document_family, FONT);
-        let default_pt =
-            label_size_pt(SCHEMATIC_TEXT_MM, xform.mm_to_unit, &opts.scale, font_alias);
+        let font_alias = sheet_text_alias(&pin.font, document_family, FONT, opts);
+        let default_pt = label_size_pt(SCHEMATIC_TEXT_MM, xform.mm_to_unit, opts, font_alias);
         elements.push(SvgElement::Text {
             x: xform.x(shape.name_at.x),
             y: xform.px_y(shape.name_at.y),

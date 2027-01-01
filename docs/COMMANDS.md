@@ -302,6 +302,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `project_set_active_variant` | Choose the active variant of the project | design | — | — |
 | `project_set_annotate_numbering` | Set how Annotate numbers the designators of the project | design | — | — |
 | `project_set_annotate_undo` | Set how many undo steps an annotate run of the project is | design | — | — |
+| `project_set_board_coordinate_limit` | Set how far from the zero point the project's boards may reach | design | — | — |
 | `project_set_checklist_item` | Set a field of a design checklist item | design | — | — |
 | `project_set_checklist_state` | Mark a design checklist item open, done or waived | design | — | — |
 | `project_set_default_variant` | Choose the default variant of the project | design | — | — |
@@ -364,6 +365,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_job_gerber_apertures` | Set how an Export Job's Gerber output defines its apertures | design | — | — |
 | `set_job_gerber_format` | Set the number format of an Export Job's Gerber output | design | — | — |
 | `set_job_gerber_layers` | Set the layers an Export Job's Gerber output writes | design | — | — |
+| `set_job_gerber_legend_clip` | Set whether an Export Job's Gerber output clips its legend at mask openings | design | — | — |
 | `set_job_gerber_units` | Set the units of an Export Job's Gerber output | design | — | — |
 | `set_job_gerber_zeros` | Set which zeros an Export Job's Gerber output leaves out | design | — | — |
 | `set_job_output` | Change or remove an Export Job output | design | — | — |

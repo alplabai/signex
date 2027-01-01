@@ -80,8 +80,8 @@ fn a_project_held_by_a_live_headless_run_is_refused_with_a_message_and_a_notice(
     let mut fx = fixture("HeldByRun1924.snxprj");
     let _run = fx.held_by_a_run();
     let before = fx.app.document_state.projects.len();
-    // Starts the log, which keeps only what is logged after it.
-    crate::diagnostics::logged_count("");
+    // The open's line is logged on this thread.
+    let caught = OwnLines::begin();
 
     fx.open();
 
@@ -113,7 +113,7 @@ fn a_project_held_by_a_live_headless_run_is_refused_with_a_message_and_a_notice(
         notice.detail.render_en_us()
     );
     assert!(
-        crate::diagnostics::logged_count(&format!("HeldByRun1924.snxprj {want}")) > 0,
+        caught.count(&format!("HeldByRun1924.snxprj {want}")) > 0,
         "the refusal is in Messages"
     );
 }

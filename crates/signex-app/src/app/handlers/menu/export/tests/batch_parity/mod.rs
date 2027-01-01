@@ -29,6 +29,7 @@ mod job_ports;
 mod library;
 mod outjob;
 mod package;
+mod project_font;
 mod skipped_sheet_parity;
 
 /// The day both clocks are pinned to.
@@ -89,6 +90,10 @@ pub(super) enum Fixture {
     /// [`Self::Board`] whose project stores DRC rules that make run notes
     /// and no finding (the DRC note parity test, #3675).
     BoardNotes,
+    /// [`Self::Board`] whose project stores a rules section with no DRC
+    /// rule in it, so both sides check against the project's rules (#4259)
+    /// and state the same source (the board job byte parity).
+    BoardRules,
     /// [`Self::Hier`] with no child sheet file (the Validate parity, #3920).
     HierMissingChild,
     /// [`Self::Flat`] whose project also lists a page that is not on disk and
@@ -113,7 +118,7 @@ impl Fixture {
             Self::ErcLayout => "erc_layout",
             Self::ErcPolicy => "erc_policy",
             Self::BomLib => "bom_lib",
-            Self::Board | Self::BoardCrowded | Self::BoardNotes => "board",
+            Self::Board | Self::BoardCrowded | Self::BoardNotes | Self::BoardRules => "board",
             Self::BoardModels => "board_models",
         }
     }
@@ -236,6 +241,11 @@ impl Fixture {
                 ("main.snxsch", fixture_file!("flat/main.snxsch")),
                 ("board.snxpcb", fixture_file!("board/board.snxpcb")),
             ],
+            Self::BoardRules => vec![
+                ("board.snxprj", board_jobs::rules_project()),
+                ("main.snxsch", fixture_file!("flat/main.snxsch")),
+                ("board.snxpcb", fixture_file!("board/board.snxpcb")),
+            ],
         }
     }
 
@@ -258,6 +268,7 @@ impl Fixture {
             | Self::BoardCrowded
             | Self::BoardModels
             | Self::BoardNotes
+            | Self::BoardRules
             | Self::HierMissingChild
             | Self::FlatMissingPage => vec![None],
         }

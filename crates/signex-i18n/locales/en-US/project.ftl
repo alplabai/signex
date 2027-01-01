@@ -107,6 +107,36 @@ project-parameter-reserved-on-open = { $project }: the parameter { $name } keeps
 project-fab-outputs-unread-on-open = { $file }: this version cannot read the fabrication outputs { $setting } = { $value }, so the default outputs are in use. A save keeps the value as it is until you change the outputs.
 project-router-tool-unread-on-open = { $file }: this version cannot read the router tool diameter { $setting } = { $value }, so no router tool diameter is in use and inside corners are not checked. A save keeps the value as it is until a fab tier or profile sets the diameter.
 project-min-slot-unread-on-open = { $file }: this version cannot read the min slot { $setting } = { $value }, so no min slot is in use and slots are not checked. A save keeps the value as it is until a fab tier or profile sets the min slot.
+# A board that opens or reloads with stored points past its project's board
+# coordinate limit (#4227). $items names up to five of them; $more counts
+# the rest.
+project-board-limit-outside-on-open = { $file }: { $count ->
+    [one] 1 item lies
+   *[other] { $count } items lie
+} outside the board coordinate limit of { $limit } mm from the board file's zero point: { $items }{ $more ->
+    [0] {""}
+   *[other] {" "}and { $more } more
+}. The board opens as it is; an edit that leaves an item outside the limit is refused.
+project-board-limit-unread-on-open = { $file }: this version cannot use the board coordinate limit { $setting } = { $value }, so the default limit of 1000 mm from the board file's zero point is in use. A save keeps the value as it is until the limit is set.
+# How the board coordinate limit line names an item (#4227). $name is a
+# footprint's designator, a room's name, a zone's net, or else a short id.
+project-board-limit-part-footprint = footprint { $name }
+project-board-limit-part-track = track { $name }
+project-board-limit-part-via = via { $name }
+project-board-limit-part-zone = zone { $name }
+project-board-limit-part-text = string { $name }
+project-board-limit-part-arc = arc { $name }
+project-board-limit-part-free-pad = free pad { $name }
+project-board-limit-part-dimension = dimension { $name }
+project-board-limit-part-drawing = drawing { $name }
+project-board-limit-part-room = room { $name }
+project-board-limit-part-outline = the board outline
+project-board-limit-part-origin = the board origin
+project-board-limit-part-sketch-point = sketch point { $name }
+project-board-limit-part-keepout = keepout { $name }
+project-board-limit-part-cutout = cutout { $name }
+project-board-limit-part-hole = hole { $name }
+project-board-limit-part-v-score = V-score { $name }
 project-parameter-rename-references = Sheet text that uses { $name } as a special string, and sheet values named { $name }, keep the old name: they stop showing this value. Press Enter to rename anyway.
 # What a project variable's `=` expression evaluates to. $value is the
 # result, such as 1.65V.
@@ -724,6 +754,8 @@ project-fonts-not-loaded-too-many-faces = a font collection loads at most { $max
 project-fonts-not-loaded-too-big = a project loads at most { $mib } MiB of fonts
 project-fonts-not-loaded-not-hashed = its name is not the SHA-256 of its content, which Add font file… gives every project font
 project-fonts-not-loaded-family-absent = the font inside does not contain the family { $family } the project lists for it, so that name is not registered
+# Said only by signex-batch (#4480): the app follows such a link.
+project-fonts-not-loaded-link-out = it is reached through a link that leaves the project folder, which a command line run does not follow
 # $names, $records and $bytes are the bounds a family name table is read within (#4393).
 project-fonts-not-loaded-names-cut = its family names go past what a project font may hold (at most { $names } names per face, { $records } name records of at most { $bytes } bytes each), so not every name it would register can be checked
 # Block diagram from the sheet hierarchy (#2968), said in Messages. $path is
@@ -913,3 +945,33 @@ project-fonts-picker-filter = Filter fonts
 project-fonts-picker-scanning = Reading this computer's fonts…
 project-fonts-picker-empty = No installed font can be added.
 project-fonts-scan-failed = The installed fonts could not be listed: { $why }
+
+## A family whose project font file a schematic PDF or PNG export could not
+## draw from (#4410): its texts printed in the bundled default font. One line
+## per family and reason per export. $max is the most project faces one
+## export embeds, $megabytes the most project font data, in MB. The caller
+## puts what made the file in front: "PDF export: " in the Export PDF
+## dialog, the output's name in an Export Job.
+project-fonts-export-not-truetype = Text in { $family } was printed in the bundled default font; its project font file has no TrueType outlines.
+project-fonts-export-unreadable = Text in { $family } was printed in the bundled default font; its project font file could not be read.
+project-fonts-export-damaged = Text in { $family } was printed in the bundled default font; its project font file is damaged.
+project-fonts-export-not-embeddable = Text in { $family } was printed in the bundled default font; its project font file does not allow embedding.
+project-fonts-export-no-subsetting = Text in { $family } was printed in the bundled default font; its project font file may only be embedded whole, and an export embeds only the characters it uses.
+project-fonts-export-bitmap-only = Text in { $family } was printed in the bundled default font; its project font file allows embedding only bitmaps, not outlines.
+project-fonts-export-too-many = Text in { $family } was printed in the bundled default font; the export already embeds { $max } project font faces.
+project-fonts-export-too-large = Text in { $family } was printed in the bundled default font; the export already embeds { $megabytes } MB of project font data.
+## $weight is the weight the canvas draws the text at, $default the weight
+## of the variable font's default instance, the only one an export draws.
+project-fonts-export-variable-weight = Text in { $family } that the canvas draws at weight { $weight } was printed in the bundled default font; its project font file is a variable font, and an export draws it only at its default weight, { $default }.
+## $weight is the weight of the face bold text was drawn in.
+project-fonts-export-no-bold = Bold text in { $family } was printed in its weight { $weight } face, as on the canvas; the project's font files hold no bold face.
+## An export before the project's font files were read: one line.
+project-fonts-export-not-read = The project's font files were not read yet, so text in its fonts was printed in the bundled default font. Export again once they are read.
+## A Messages line, once per Print Preview layout (#4480): a page of the
+## preview draws at most so many outline points from the project's fonts,
+## and the texts past them are shown in the bundled default font. $count is
+## how many such texts the pages drawn so far hold.
+project-fonts-preview-past-budget = { $count ->
+    [one] Print Preview: a text in the project's fonts is shown in the bundled default font, because its page holds more font outline than the preview draws; the PDF prints it in its font.
+   *[other] Print Preview: { $count } texts in the project's fonts are shown in the bundled default font, because their pages hold more font outline than the preview draws; the PDF prints them in their fonts.
+}

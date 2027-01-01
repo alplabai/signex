@@ -1,10 +1,14 @@
 //! The Gerber settings of an Export Job's Gerber output (#1299, mockup row
-//! 114): units, number format, zero suppression, the layers written and the
-//! aperture form. Every setting left out reads as its default, and the
+//! 114): units, number format, zero suppression, the layers written, the
+//! aperture form and the legend clip at mask openings (#4426). Every setting
+//! left out reads as its default (the legend clip's parts as the board's
+//! own), and the
 //! defaults are the files the fabrication writer wrote before the settings
 //! existed, byte for byte. Rules: `docs/OUTPUT_JOBS.md`, "Gerber settings".
 
 use serde::{Deserialize, Serialize};
+
+use crate::pcb_legend_clip::{LegendClip, MAX_LEGEND_CLEARANCE_MM, is_legend_clearance};
 
 /// The unit a Gerber file's coordinates and apertures are in (`%MO`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -198,9 +202,39 @@ pub struct GerberSettings {
     /// The layers written, by id; every layer when `None`.
     pub layers: Option<Vec<String>>,
     pub apertures: GerberApertures,
+    /// Each legend image cut at its side's solder mask openings (#4426);
+    /// `None` is the board's own setting, off unless the board sets it.
+    pub clip_legend: Option<bool>,
+    /// How far past each opening the cut reaches, in whole nm; `None` is
+    /// the board's own clearance.
+    pub legend_clearance_nm: Option<i64>,
 }
 
 impl GerberSettings {
+    /// The cut's clearance in nm when these settings clip the legend of a
+    /// board whose own setting is `board`, `None` when they do not: each
+    /// part left unset is the board's (#4426).
+    pub fn legend_cut_nm(&self, board: &LegendClip) -> Option<i64> {
+        if !self.clip_legend.unwrap_or(board.clip) {
+            return None;
+        }
+        let board_nm = || {
+            let mm = if is_legend_clearance(board.clearance_mm) {
+                board.clearance_mm
+            } else {
+                0.0
+            };
+            (mm * 1e6).round() as i64
+        };
+        // A job's own clearance is held in range by `OutputJob::fault`.
+        let max_nm = (MAX_LEGEND_CLEARANCE_MM * 1e6) as i64;
+        Some(
+            (self.legend_clearance_nm)
+                .unwrap_or_else(board_nm)
+                .clamp(0, max_nm),
+        )
+    }
+
     /// Whether the image with layer id `id` is written; `is_copper` lets
     /// [`GERBER_ALL_COPPER`] take every copper layer.
     pub fn writes_layer(&self, id: &str, is_copper: bool) -> bool {
@@ -225,6 +259,48 @@ mod tests {
         assert_eq!(settings.zeros, GerberZeros::Leading);
         assert_eq!(settings.layers, None);
         assert_eq!(settings.apertures, GerberApertures::Standard);
+        assert_eq!(settings.clip_legend, None);
+        assert_eq!(settings.legend_clearance_nm, None);
+    }
+
+    /// #4426: a part the output leaves unset is the board's; one it sets
+    /// wins over the board's either way.
+    #[test]
+    fn the_legend_cut_takes_the_boards_setting_for_each_part_left_unset() {
+        let off = LegendClip::default();
+        let on = LegendClip {
+            clip: true,
+            clearance_mm: 0.05,
+        };
+        let unset = GerberSettings::default();
+        assert_eq!(unset.legend_cut_nm(&off), None, "off by default");
+        assert_eq!(unset.legend_cut_nm(&on), Some(50_000));
+        let job_off = GerberSettings {
+            clip_legend: Some(false),
+            ..GerberSettings::default()
+        };
+        assert_eq!(job_off.legend_cut_nm(&on), None);
+        let job_on = GerberSettings {
+            clip_legend: Some(true),
+            legend_clearance_nm: Some(20_000),
+            ..GerberSettings::default()
+        };
+        assert_eq!(job_on.legend_cut_nm(&off), Some(20_000));
+        assert_eq!(job_on.legend_cut_nm(&on), Some(20_000));
+        let job_clearance = GerberSettings {
+            clip_legend: Some(true),
+            ..GerberSettings::default()
+        };
+        assert_eq!(job_clearance.legend_cut_nm(&on), Some(50_000));
+        let broken = LegendClip {
+            clip: true,
+            clearance_mm: f64::NAN,
+        };
+        assert_eq!(
+            unset.legend_cut_nm(&broken),
+            Some(0),
+            "a bad clearance cuts none"
+        );
     }
 
     #[test]

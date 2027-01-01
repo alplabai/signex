@@ -17,6 +17,9 @@ fn blanket() -> SchDirective {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 
@@ -81,10 +84,19 @@ type Pushed = (
 );
 
 fn pushed(snap: &SchematicRenderSnapshot, nets: Option<&DirectiveNets>) -> Pushed {
+    pushed_with_fills(snap, nets).0
+}
+
+/// [`pushed`] and the polygons drawn under the circuit (a blanket's fill).
+fn pushed_with_fills(
+    snap: &SchematicRenderSnapshot,
+    nets: Option<&DirectiveNets>,
+) -> (Pushed, Vec<PolygonInput>) {
     let colors = signex_types::theme::canvas_colors(signex_types::theme::ThemeId::GraphiteDark);
     let bounds = Rectangle::new(iced::Point::ORIGIN, iced::Size::new(1000.0, 1000.0));
     let (mut wires, mut styles, mut polygons, mut texts) =
         (Vec::new(), HashMap::new(), Vec::new(), Vec::new());
+    let mut fills = Vec::new();
     push(
         snap,
         &transform(),
@@ -95,11 +107,44 @@ fn pushed(snap: &SchematicRenderSnapshot, nets: Option<&DirectiveNets>) -> Pushe
         DirectiveOut {
             wires: &mut wires,
             line_styles: &mut styles,
+            polygons: &mut fills,
             top_polygons: &mut polygons,
             texts: &mut texts,
         },
     );
-    (wires, styles, polygons, texts)
+    ((wires, styles, polygons, texts), fills)
+}
+
+/// #4423: a blanket with its own look draws its outline in its colour and
+/// line style, over a see-through fill under the circuit.
+#[test]
+fn a_blanket_look_draws_its_colour_line_style_and_fill() {
+    use signex_types::theme::Color;
+    let mut b = blanket();
+    let red = Color::new(255, 0, 0, 255);
+    b.set_color(Some(red));
+    b.set_region_fill(Some(Color::new(0, 0, 255, 255)));
+    b.set_region_line_style(Some(NetLineStyle::Solid));
+    let snap = SchematicSheet {
+        directives: vec![b],
+        ..Default::default()
+    };
+    let ((wires, styles, _, _), fills) = pushed_with_fills(&snap, None);
+    let outline = to_rgba(to_iced(&red));
+    assert!(
+        wires
+            .iter()
+            .take(4)
+            .all(|w| w.explicit_color == Some(outline))
+    );
+    assert!(styles.values().all(|s| *s == NetLineStyle::Solid));
+    assert_eq!(fills.len(), 1, "one fill under the circuit");
+    assert_eq!(fills[0].vertices.len(), 4);
+    let alpha = fills[0].fill_color[3];
+    assert!((alpha - 125.0 / 255.0).abs() < 1e-3, "see-through: {alpha}");
+
+    let (_, fills) = pushed_with_fills(&sheet(), None);
+    assert!(fills.is_empty(), "no fill of its own, none drawn");
 }
 
 /// A pair drawn as a Tag is a paper-filled pill on the wire with its glyph
@@ -251,6 +296,9 @@ fn a_blanket_class_flag_sits_below_the_outline_clear_of_its_edge() {
         include_edge_nets,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     };
     let f = flag(&classed).expect("a class flag");
     assert!(f.rect.min_y > 40.0, "below the outline: {f:?}");

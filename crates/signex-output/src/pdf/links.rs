@@ -71,6 +71,8 @@ struct Page<'a> {
 pub(crate) struct LinkPages<'a> {
     pages: Vec<Page<'a>>,
     page_h_pt: f32,
+    /// The project faces the pages draw labels in (#4410).
+    faces: crate::ProjectFaces,
 }
 
 impl<'a> LinkPages<'a> {
@@ -91,6 +93,7 @@ impl<'a> LinkPages<'a> {
         Self {
             pages,
             page_h_pt: (page_h_mm * MM_TO_PT) as f32,
+            faces: opts.project_faces.clone(),
         }
     }
 
@@ -143,8 +146,8 @@ impl<'a> LinkPages<'a> {
                 continue;
             };
             // The flag the page prints, the name inside it (#4060).
-            let Some(flag) = crate::svg::port_flag_area(label, schematic.font_family.as_deref())
-            else {
+            let family = schematic.font_family.as_deref();
+            let Some(flag) = crate::svg::port_flag_area(label, family, &self.faces) else {
                 continue;
             };
             links.push(self.link_over(page, flag, target));

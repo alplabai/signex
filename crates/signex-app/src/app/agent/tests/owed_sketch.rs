@@ -20,7 +20,7 @@ use crate::app::footprint_fixture_tests::{
 };
 use crate::app::{InputMsg, Message, Signex};
 use crate::keymap::AppCommandId;
-use crate::test_scope::TestScope;
+use crate::test_scope::{OwnLines, TestScope};
 
 /// An app with a footprint open whose sketch holds one free Point at the
 /// origin.
@@ -96,9 +96,9 @@ pub(super) fn ceiling_trusts_at_most(
     app.document_state.admission.keep_binds_of(old);
 }
 
-/// Whether Messages got a line since `mark` holding every one of `parts`.
-pub(super) fn messages_hold(mark: Option<u64>, parts: &[&str]) -> bool {
-    let said = crate::diagnostics::entries_since(mark).entries;
+/// Whether a line `caught` holds has every one of `parts`.
+pub(super) fn messages_hold(caught: &OwnLines, parts: &[&str]) -> bool {
+    let said = caught.lines();
     said.iter()
         .any(|entry| parts.iter().all(|part| entry.message.contains(part)))
 }
@@ -122,7 +122,7 @@ fn an_agent_sketch_move_denied_before_its_solve_landed_is_taken_back_and_never_s
     let (ticket, task) = start_move(&mut app, &path, (point, 4271));
     assert_eq!(point_at(editor(&app, &path), point), (1.0, 0.0), "applied");
     app.document_state.admission.forget_membership();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let (outcome, _) = app.settle_deferred(ticket, task);
 
@@ -136,9 +136,9 @@ fn an_agent_sketch_move_denied_before_its_solve_landed_is_taken_back_and_never_s
         "taken back"
     );
     assert!(
-        messages_hold(mark, &["footprint_sketch_move", "no-ceiling"]),
+        messages_hold(&caught, &["footprint_sketch_move", "no-ceiling"]),
         "{:?}",
-        crate::diagnostics::entries_since(mark).entries
+        caught.lines()
     );
     restore_ceiling(&mut app);
     save(&mut app);

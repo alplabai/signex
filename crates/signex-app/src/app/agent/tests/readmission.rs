@@ -17,7 +17,7 @@ use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::keymap::permission::AgentPermissionMode as Mode;
 use crate::task_driver::TaskDriver;
-use crate::test_scope::TestScope;
+use crate::test_scope::{OwnLines, TestScope};
 
 const CHILD_FILE: &str = "child.snxsch";
 
@@ -74,10 +74,10 @@ fn settled_reply(
     serde_json::from_str(&reply).expect("JSON")
 }
 
-/// Whether Messages got a line since `mark` holding every one of `parts`
-/// (the line is in the person's locale, with isolated arguments).
-fn messages_hold(mark: Option<u64>, parts: &[&str]) -> bool {
-    let said = crate::diagnostics::entries_since(mark).entries;
+/// Whether a line `caught` holds has every one of `parts` (the line is in
+/// the person's locale, with isolated arguments).
+fn messages_hold(caught: &OwnLines, parts: &[&str]) -> bool {
+    let said = caught.lines();
     said.iter()
         .any(|entry| parts.iter().all(|part| entry.message.contains(part)))
 }
@@ -112,16 +112,16 @@ fn owed_agent_work_denied_after_a_drop_to_plan_is_told_in_messages_and_never_sav
         .permission
         .project_modes
         .insert(project, Mode::Plan);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let reply = settled_reply(&mut app, task, &mut answer);
 
     assert_eq!(reply["status"], "refused", "{reply}");
     assert_eq!(finished_state(&app, dir.path()), finished);
     assert!(
-        messages_hold(mark, &["apply_edits", "mode-refuses"]),
+        messages_hold(&caught, &["apply_edits", "mode-refuses"]),
         "{:?}",
-        crate::diagnostics::entries_since(mark).entries
+        caught.lines()
     );
     save_from_the_window(&mut app);
     let saved = std::fs::read_to_string(b(dir.path())).expect("the saved sheet");
@@ -206,7 +206,7 @@ fn a_headless_edit_is_refused_with_no_ceiling_when_the_ceiling_went_before_its_r
     let finished = finished_state(&app, dir.path());
     let (ticket, task) = start_headless_edit(&mut app, dir.path(), 4263);
     app.document_state.admission.forget_membership();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let (outcome, _) = app.settle_deferred(ticket, task);
 
@@ -215,7 +215,10 @@ fn a_headless_edit_is_refused_with_no_ceiling_when_the_ceiling_went_before_its_r
     };
     assert!(reason.render_en_us().contains("no-ceiling"), "{outcome:?}");
     assert_eq!(finished_state(&app, dir.path()), finished);
-    assert!(messages_hold(mark, &["place_sheet_symbol", "no-ceiling"]));
+    assert!(messages_hold(
+        &caught,
+        &["place_sheet_symbol", "no-ceiling"]
+    ));
 }
 
 /// Control: a headless edit whose ceiling holds runs when its read lands.

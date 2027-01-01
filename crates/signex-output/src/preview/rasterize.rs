@@ -31,13 +31,15 @@ pub fn preview_raster_size(page_w_mm: f64, page_h_mm: f64, dpi: f64) -> (u32, u3
 ///
 /// Uses the same `PageTransform` (FitToPage scale + margin offset) as the PDF
 /// exporter so the preview thumbnail matches the exported document exactly.
+/// Its texts in project faces walk at most `points` outline points when
+/// given (#4480).
 pub fn rasterize_page(
     sheet: &SheetSnapshot,
-    page_w_mm: f64,
-    page_h_mm: f64,
+    (page_w_mm, page_h_mm): (f64, f64),
     opts: &PreviewOptions,
     ctx: &ExportContext,
     expr_tables: &ExpressionTables,
+    points: Option<usize>,
 ) -> Option<PreviewPage> {
     let (page_w_px, page_h_px, px_per_mm, _) = preview_raster_size(page_w_mm, page_h_mm, opts.dpi);
 
@@ -82,8 +84,8 @@ pub fn rasterize_page(
             &opts.pdf, px_per_mm,
         ));
     let unfinished_notes = svg_ctx.unfinished_notes;
-    let rgba =
-        svg_ctx.rasterize_rgba_with_colour_mode(page_w_px, page_h_px, opts.pdf.colour_mode)?;
+    let (rgba, texts_past_budget) =
+        svg_ctx.rasterize_within(page_w_px, page_h_px, opts.pdf.colour_mode, points)?;
     Some(PreviewPage {
         page_number: sheet.sheet_number,
         sheet_count: sheet.sheet_count,
@@ -91,6 +93,7 @@ pub fn rasterize_page(
         height_px: page_h_px,
         rgba,
         unfinished_notes,
+        texts_past_budget,
     })
 }
 

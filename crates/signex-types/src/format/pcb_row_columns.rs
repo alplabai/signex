@@ -26,6 +26,7 @@
 use super::FormatError;
 use super::UnknownColumns;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
+use crate::pcb::{PcbBoard, Via};
 use crate::pcb_end_cap::EndCap;
 use crate::pcb_route_attrs::{MaskExpansion, TrackAttributes, ViaAttributes, ViaMaskSide};
 use crate::pcb_via_protection::{PlugSide, ViaFill};
@@ -168,6 +169,32 @@ pub(in crate::format) fn take_via_cells(
         plug_from: take_word(columns, PLUG_FROM_COLUMN, PlugSide::from_token),
         capped: take_flag(columns, CAPPED_COLUMN),
     })
+}
+
+/// How many vias of `board` have a side with its own mask expansion and no
+/// tenting cell (#4486). Such a side was open before #4469 and reads as
+/// covered since; nobody sets an expansion on a side meant to be covered,
+/// so it was most likely left open on purpose. A side marked open, or one
+/// whose row kept a tenting cell (an old `true`, a foreign word), is not
+/// counted, nor a side the via does not reach: `reaches` gives whether it
+/// reaches the top and the bottom copper, as a blind or buried via does
+/// not, and such a side had no opening before either.
+pub fn vias_covered_without_tenting_cell(
+    board: &PcbBoard,
+    reaches: impl Fn(&Via) -> (bool, bool),
+) -> usize {
+    let side_counts = |via: &Via, side: ViaMaskSide, column: &str| {
+        side.tented
+            && side.expansion.manual_mm().is_some()
+            && via.unknown_columns.get(column).is_none()
+    };
+    (board.vias.iter())
+        .filter(|via| {
+            let (top, bottom) = reaches(via);
+            (top && side_counts(via, via.attributes.top, TENTED_TOP_COLUMN))
+                || (bottom && side_counts(via, via.attributes.bottom, TENTED_BOTTOM_COLUMN))
+        })
+        .count()
 }
 
 /// A via side's tenting cell (#4469): `false` for an open side, written over

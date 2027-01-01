@@ -62,6 +62,9 @@ fn edge_blanket(a: Point, b: Point, class: Option<&str>, include_edge_nets: bool
         include_edge_nets,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 

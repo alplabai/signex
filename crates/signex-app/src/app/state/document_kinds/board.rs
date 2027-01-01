@@ -331,15 +331,16 @@ impl OpenDocumentKind for BoardKind {
     }
 
     fn rekey(&self, app: &mut Signex, old: &Path, new: &Path) {
-        app.document_state.rekey_pcb_revision(old, new);
         app.document_state.rekey_open_pcb_board(old, new);
         app.document_state.rekey_parked_pcb_board(old, new);
+        // After the engine moved: it takes the fresh revision too (#4485).
+        let moved = app.document_state.rekey_pcb_revision(old, new);
         app.rekey_board_sketch(old, new);
         app.rekey_board_3d(old, new);
         app.rekey_only_unrouted(old, new);
         (app.interaction_state.pcb_ratsnest).rekey_gaps_now(old, new);
         // A DRC check an answer waits for follows its board (#4114).
-        app.rekey_copper_checks(old, new);
+        app.rekey_copper_checks(old, new, moved);
     }
 
     /// Open and parked boards, their save revisions, and the two modes.

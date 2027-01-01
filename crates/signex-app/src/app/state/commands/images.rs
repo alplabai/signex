@@ -34,6 +34,8 @@ const IMAGE_FIELDS: &[&str] = &[
     "keep_aspect",
     "opacity",
     "border",
+    "border_width",
+    "border_color",
     "placement",
     "bounds",
 ];
@@ -124,6 +126,8 @@ fn image_json(image: &SchImage, placement: DrawingPlacement) -> Value {
         "keep_aspect": image.keep_aspect,
         "opacity": image.opacity,
         "border": image.border,
+        "border_width_mm": image.border_width_mm,
+        "border_color": image.border_color.map(|c| c.to_hex()),
         "placement": match placement {
             DrawingPlacement::Behind => "behind",
             DrawingPlacement::Above => "above",
@@ -163,6 +167,18 @@ pub(crate) fn parse_image_field(field: &str, value: &str) -> Result<ImageFieldEd
             ImageEdit::Opacity(percent.round() as u8)
         }
         "border" => ImageEdit::Border(flag(field, value)?),
+        // #4423: `default` (or nothing) sends the border back to the
+        // sheet's line width and the theme's colour.
+        "border_width" => ImageEdit::BorderWidth(match value.trim() {
+            "" | "default" => None,
+            _ => Some(number(field, value)?),
+        }),
+        "border_color" => ImageEdit::BorderColor(match value.trim() {
+            "" | "default" => None,
+            hex => Some(signex_types::theme::Color::parse_hex(hex).ok_or_else(|| {
+                format!("`border_color` is #rrggbb, #rrggbbaa or default, got `{value}`")
+            })?),
+        }),
         "placement" => {
             return match value.trim() {
                 "behind" => Ok(ImageFieldEdit::Placement(DrawingPlacement::Behind)),

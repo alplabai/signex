@@ -10,6 +10,13 @@ pub trait Workers: Sync {
     /// Runs `job` once for each number in `0..count`, in any order, and
     /// returns when all have ended. A job that panics makes the call panic.
     fn run(&self, count: usize, job: &(dyn Fn(usize) + Sync));
+
+    /// Whether the computation was asked to stop (#4300): one that checks
+    /// gives up between its steps, so its answer is no answer. Never, unless
+    /// the shell says so.
+    fn stopped(&self) -> bool {
+        false
+    }
 }
 
 /// What `job` gives for each number in `0..count`, in number order whatever

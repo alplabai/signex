@@ -359,6 +359,7 @@ impl PreviewState {
             source_path: None,
             export_status: None,
             unfinished_notes_said: None,
+            fonts_past_budget_said: None,
         }
     }
 }
@@ -375,6 +376,7 @@ mod tests {
             height_px: 1,
             rgba: vec![0, 0, 0, 255],
             unfinished_notes: 0,
+            texts_past_budget: 0,
         }
     }
 

@@ -85,10 +85,11 @@ impl DocumentState {
         let new_id = || (&call.ids).next_id();
         let via = plan_via(board, &order, &new_id).map_err(PlanRefusal::Named)?;
         let commands = vec![add_via(&via)];
+        let limit = self.board_coordinate_limit(&path);
         // The via is new copper, so no check of the board before is needed.
         let check = CopperAsk {
             rules: None,
-            preview: (order.dry_run).then(|| dry_board(board, &commands)),
+            preview: (order.dry_run).then(|| dry_board(board, limit, &commands)),
             copper: AskedCopper::Made {
                 items: BTreeSet::from([via.uuid.to_string()]),
                 before: None,
@@ -121,11 +122,12 @@ fn plan_order(
         glossed,
         gloss_skipped,
     } = plan_route(board, (&rules, &classes), &order, &new_id).map_err(PlanRefusal::Named)?;
+    let limit = docs.board_coordinate_limit(&path);
     // The board before is checked too only when the route pushes existing
     // tracks: their findings from before are then not listed.
     let check = CopperAsk {
         rules: Some(rules),
-        preview: (order.dry_run).then(|| dry_board(board, &commands)),
+        preview: (order.dry_run).then(|| dry_board(board, limit, &commands)),
         copper: AskedCopper::Made {
             items: route_copper(&made),
             before: (!made.draft.shoved.is_empty()).then(|| board.clone()),
@@ -172,9 +174,11 @@ fn landing(
 }
 
 /// For a dry run, the board `commands` would leave of `board`, run on a
-/// copy so the answer can be checked; why not, when they would not apply.
-fn dry_board(board: &PcbBoard, commands: &[BoardCommand]) -> Result<PcbBoard, String> {
+/// copy held to the board's coordinate `limit` (#4227) so the answer can be
+/// checked; why not, when they would not apply.
+fn dry_board(board: &PcbBoard, limit: f64, commands: &[BoardCommand]) -> Result<PcbBoard, String> {
     let mut scratch = BoardEngine::new(board.clone(), 0);
+    scratch.set_coordinate_limit(Some(limit));
     scratch
         .execute_batch(commands.to_vec())
         .map_err(|error| format!("the command would not apply: {error}"))?;

@@ -161,11 +161,11 @@ pub(crate) fn apply_board_schematic_differences(app: &mut Signex, args: &Command
                 "`expect_revision` is the board revision the check answered, not `{text}`"
             ));
         };
-        let now = app
-            .document_state
-            .board_engine(&target.1)
-            .map(|engine| engine.revision());
-        if now != Some(expected) {
+        let engine = app.document_state.board_engine(&target.1);
+        let now = engine.map(|engine| engine.revision());
+        // A revision moved only by glyphs worked out since is still the
+        // content the check answered (#4408).
+        if !engine.is_some_and(|engine| engine.is_content_at(expected)) {
             return refused(format!(
                 "the board {} is at revision {}, not {expected}: check it again",
                 file_name(&target.1),

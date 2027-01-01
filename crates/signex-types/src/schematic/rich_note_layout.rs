@@ -15,11 +15,22 @@ pub enum NoteFrame {
     Border,
     /// An outline over a fill in the sheet's paper tone.
     Filled,
+    /// A sticky note (#4423): Filled, with its lower-right corner cut and
+    /// turned up, over a soft shadow. Written as `sticky`; needs
+    /// `snxsch/1.21`.
+    Sticky,
 }
 
 impl NoteFrame {
     /// Every frame, in the order the Frame row shows them.
-    pub const ALL: [Self; 3] = [Self::None, Self::Border, Self::Filled];
+    pub const ALL: [Self; 4] = [Self::None, Self::Border, Self::Filled, Self::Sticky];
+
+    /// Whether the frame fills its box in the paper tone when the note sets
+    /// no fill of its own.
+    #[must_use]
+    pub const fn fills(self) -> bool {
+        matches!(self, Self::Filled | Self::Sticky)
+    }
 
     /// The word a file, an operand and an answer write.
     #[must_use]
@@ -28,6 +39,7 @@ impl NoteFrame {
             Self::None => "none",
             Self::Border => "border",
             Self::Filled => "filled",
+            Self::Sticky => "sticky",
         }
     }
 
@@ -182,6 +194,9 @@ mod tests {
             assert_eq!(NoteSize::from_word(size.as_str()), Some(size));
         }
         assert_eq!(NoteFrame::from_word("dashed"), None);
+        assert_eq!(NoteFrame::from_word("sticky"), Some(NoteFrame::Sticky));
+        assert!(NoteFrame::Sticky.fills() && NoteFrame::Filled.fills());
+        assert!(!NoteFrame::Border.fills() && !NoteFrame::None.fills());
         assert_eq!(
             NoteSize::from_word("Fit_Text"),
             None,

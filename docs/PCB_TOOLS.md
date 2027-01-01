@@ -33,6 +33,61 @@ the last one greyed "not available on boards yet", runs since #2505.
 - **Nets.** A via or track takes the net of the copper it starts on
   (`pcb_geom::net_at`, integer nm), or no net over bare board.
 
+## Board coordinate limit {#coordinate-limit}
+
+Each project sets how far from the board file's zero point, on each axis,
+an edit of its boards may leave a stored point (#4227). The limit is the
+`.snxprj` key `board_coordinate_limit_mm`; without it, and on a board in no
+open project, it is 1000 mm. The largest limit is 5000 mm. The file format's
+own range (`MAX_ABS_NM`) is far wider and does not change.
+
+- **What counts.** Only stored points, in the board file's coordinates,
+  and exactly these:
+  - a footprint's position, and its pads, drawings, cutouts and property
+    text positions (such as the designator's) placed by its position and
+    rotation, mirrored for a part on the bottom;
+  - track ends, via positions, free pad positions and string anchors;
+  - the start, middle and end of a free arc;
+  - dimension ends and text position;
+  - a board drawing's start, end, centre and points;
+  - zone outline and hole corners, and room corners;
+  - the board outline and the board origin;
+  - the board sketch's points, and the keepouts, cutouts, holes and
+    V-scores it baked to.
+
+  Guides, grids and the panel set-up do not count, and nor does what is
+  drawn around a point: a track's width, a pad's size, a string's ink, an
+  arc's bulge.
+- **Edits.** An edit that would leave a point of an item past the limit is
+  refused whole, with nothing changed and no undo step, and the refusal
+  names the item and the limit: a footprint by its designator, a room by
+  its name, a zone by its net, anything else by the first eight characters
+  of its id. The check is on each point of an item: an edit is refused
+  only when it gives an item a point past the limit that the item did not
+  have before. An item already past it may stay, be deleted, be edited
+  where it is, or be brought back inside, also one point at a time: a too
+  large board outline can have one corner pulled inside while another
+  corner is still past the limit, and a corner inside can move. Moving a
+  point past the limit to another place past it is refused, and so is
+  moving the whole item while it is still past the limit.
+  Undo and redo are never refused, and nor is a whole board put back from
+  History, alone in its edit. A dry run is held to the same limit.
+- **Open and reload.** A board read from a file is never refused. When
+  stored points lie past the limit, Messages names the items once per open
+  or reload.
+- **Setting it.** `project_set_board_coordinate_limit document=<project>
+  coordinate_limit=<mm>` sets the limit, one step of the project's General
+  history; without `coordinate_limit` it clears it, so the default is in use. A limit at or
+  below zero, or past 5000 mm, is refused. A limit below items already
+  past it is not refused: Messages names them, as on open, and the answer
+  lists them per board in `outside`, each item as `{ id, label }`: its full
+  id, to address it in a command (`null` for the board outline and the
+  board origin), and its label, as a refusal names it. Two zones on one net
+  share a label; the id tells them apart. A stored value this
+  version cannot use (not a number, not above zero, or past 5000 mm) opens
+  with the default, is named once in Messages and is saved back as it is
+  until the limit is set.
+
 ## Component {#component}
 
 `place_board_component` (#2505; no key in the shipped profiles) is Place ▸
@@ -853,7 +908,12 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
 - less every solid copper zone (Fill, Solid Region) of another net on the
   layer, grown by the clearance;
 - less every keepout zone on the layer and every board-sketch keepout that
-  forbids copper or pours on it, with no clearance;
+  forbids copper or pours on it, grown by the clearance (#4419, Caner's
+  decision of 2026-12-30: pours keep their clearance from keepouts; a hole
+  in a keepout is filled, the same clearance short of its edge). A
+  board-sketch keepout that forbids neither copper nor pours keeps nothing
+  out; one drawn crossing itself keeps out all it encloses, both lobes of a
+  figure-eight;
 - less the fills of the other nets' pours on the layer that filled before it,
   grown by its clearance (pour-to-pour clearance);
 - less every pocket (a cutout that is not through the board, the board
@@ -868,6 +928,19 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   the stack does not list is cut too. A pocket no output cuts (no depth, or
   one not inside the board) takes no copper. Via stitching keeps out of every
   cutout and pocket, since a via passes through the pocket floor;
+- less the drill of every unplated hole, grown by the clearance, on every
+  copper layer and for every net, the pour's own included (#4416): every
+  unplated pad, whatever copper layers it lists, and every unplated
+  mounting hole of the board sketch (a circle with Mounting hole ticked).
+  A pad's drill, or its slot, is cut as the drill file cuts it, so a drill
+  wider than its pad is cleared by the drill. The copper an unplated pad
+  lists is cleared on those layers as other copper is, as before; a plated
+  sketch hole is unchanged;
+- less the drill of a plated pad, grown by the clearance, on each layer
+  where the pad has no land, for every net, the pour's own included
+  (#4518): a pad of no size there, or one whose ring Remove Unused Pad
+  Shapes took off there. The pour neither joins nor relieves the pad on
+  that layer; where the pad has a land nothing changes;
 - inside the board outline less its through cutouts, when the board has an
   outline. With a board outline clearance for the pour's net (the `on edge
   require clearance` rule, #4299), the fill keeps that gap inside the
@@ -984,8 +1057,8 @@ layer clear by an air gap and bridges the gap with spokes
 (`pcb_geom` `zone_fill::relief`):
 
 - the air gap is the pad's copper on that layer grown by the gap; a
-  through-hole pad gets one on every layer the pour is on, a non-plated hole
-  none;
+  through-hole pad gets one on every layer the pour is on where it has a
+  land (#4518), a non-plated hole none;
 - each spoke runs from the pad's centre across the gap and one spoke width
   into the fill, along the pad's own axes (the footprint's and the pad's turn
   composed): four spokes at 0°, 90°, 180° and 270°, two at 0° and 180°, one
@@ -1157,7 +1230,8 @@ joins pads through the piece they touch, so pads on two pieces of one pour get
 a ratsnest line.
 
 The fill is not saved: the file keeps the outline and the settings, and the
-fill is recomputed from them. The app recomputes a board's fills with its
+fill is recomputed from them (an imported pour's source fill is the one
+exception, see "Fill from the source file" below). The app recomputes a board's fills with its
 ratsnest, once per board revision (`PcbRatsnest::refresh`), and the canvas
 draws each piece as copper and strokes the outline, on the GPU and the CPU
 paths alike. A pour shown before its fill is computed (a preview on the
@@ -1200,6 +1274,46 @@ unchanged items in another order. Otherwise `zones_affected_by` takes:
 
 A pour the geometry cannot place is always taken. Unchanged items keep
 their board order, so a kept pour's inputs are the same, in the same order.
+
+#### Fill from the source file
+
+A board imported from another tool can keep each pour's fill as the
+source file stored it (#4540; maintainer decisions 2027-01-01). The
+importer writes the stored copper into the pour's `source_fill` key
+(`Zone::source_fill`, `zone_source_fill::SourceFillPiece`: pieces, each an
+outline and its holes, board mm, in the pour's `[[zones]]` table, written
+only while set; a board with one writes `snxpcb/1.29`). Signex only reads
+and keeps it:
+
+- While a pour holds it (`Zone::has_source_fill`) and fills (neither
+  shelved nor unfilled), `pcb_geom::zone_fills` takes the stored copper as
+  the pour's fill as it is: not cut by other copper, no island dropped, no
+  hatch or corners applied. A piece with fewer than three corners holds
+  nothing; a self-crossing ring reads as all it encloses; each ring is
+  wound as a computed fill is. The canvas, Gerber, IPC-2581, ODB++, PDF,
+  3D and the copper checks all read those fills, and the stored copper
+  clears the pours filled after it as any fill does. A stored point the
+  geometry cannot hold fails the fill (`Unfilled::Outline`).
+  `ZoneFills::source_fills` lists the pours filled this way.
+- Nothing pours them at open. The open or reload says in Messages how
+  many pours hold their source file's fill and that Repour replaces it;
+  Run DRC names each one as a caution (`DrcReport::source_fills`, the run
+  stays clean), and Fabrication Outputs notes how many pours it wrote with
+  the stored fill, after the zones not filled.
+- Repour (Selected or All) drops the stored copper of the pours it acts
+  on, with `unfilled`, as one undo step (`pour_edit::refill_pours`), a
+  locked pour too; a shelved pour keeps it.
+- An edit that reaches a marked pour drops its stored copper in the
+  edit's own undo step (`BoardEngine::execute_batch`, then
+  `pcb_geom::source_fills_touched`), so the pour fills as usual. Reaches:
+  copper that changed near the pour or a pad of its net (rules (a) to (c)
+  above), a change to the pour itself or to a zone whose outline meets
+  it, and any change the fill reads across the board (the outline, a
+  rule, the stack, the sketch, the board options), which reaches every
+  marked pour. A lock, the stored copper itself, the Net Blanket link and
+  keys this build does not know reach nothing. Every other marked pour
+  keeps its stored copper. One Undo puts the edit and the stored copper
+  back together.
 
 ## String
 
@@ -1264,18 +1378,40 @@ that name; a project whose copy fails the check, or whose copy it never
 read, draws its strings in the stroke font. Of the family's faces, one of
 the string's slant is picked (else an upright one), with the OS/2 weight
 nearest 400, or 700 for bold; between two as near, the lighter for plain
-and the heavier for bold; between faces of one weight, the first by file
-and index. A face with TrueType outlines comes before any without. The
+and the heavier for bold; between faces of one weight, a TrueType one
+before a CFF one, then the first by file and index. So a family of
+TrueType and CFF faces draws as before CFF outlines were drawn unless a
+CFF face is nearer in slant or weight: a bold string then takes
+`Bold.otf` over `Regular.ttf`. A face with outlines board strings are drawn from (TrueType
+or CFF ones, as in an `.otf` file, #4497) comes before any without. A
+variable font is drawn in its default instance; its other weights and
+slants are not used. The characters of a line are laid out left to right
+in the order they are stored, one glyph per character: there is no
+right-to-left ordering and no joined or shaped letters, so a script that
+needs them does not print as it reads (#4408). The
 glyphs are filled outlines worked out in `pcb_geom` from the
-font bytes when the board opens, a font file is read again, or the
+font bytes (a character is found through the face's Unicode character
+map; a symbol font, which has none, keeps a character below U+0100 at
+U+F000 plus its code in its Windows symbol map, and is read there,
+#4535) when the board opens, a font file is read again, or the
 string's text, family, weight, slant or size changes; they are derived
 and never saved. They record the face file they came from and are
 checked again on each pass, so a font that leaves the project, a
 replaced file or a pasted string in a project without the font draws in
 the stroke font. A change of the project's font list, an undo or redo of
 one included, and a rename of the project folder keep the board strings
-in step with the list. Glyphs moving a board's revision is no change to
-it: an agent's `if_revision` and `expect_revisions` still hold. The
+in step with the list, a restored recovery copy of the project with
+another font list included. From a change of the list until the read of
+the new list lands, the project's board strings read as "fonts still
+being read", not as missing, so a check in that moment is not complete
+(#4408). Each open project's list is measured against its own last
+read, so a second project open in the same folder does not hold the
+first one's strings; while either project's read of a changed list is
+out, the folder's strings wait, since its projects share its faces.
+Glyphs moving a board's revision is no change to
+it: an agent's `if_revision` and `expect_revisions` still hold, and so
+does the revision `apply_board_schematic_differences` is given in
+`expect_revision` (#4408). The
 canvas, the 3D legend, the Gerber files (dark filled regions cut into
 hole-free pieces: a hole is clear polarity and would erase ink drawn under
 the text), the PDF (filled paths, no embedded font), the assembly
@@ -1289,7 +1425,13 @@ app already holds for its project; no font file is read again. A DRC
 run over a copper, silkscreen or solder mask string whose glyphs are not
 worked out (the project's fonts are not read yet, or the outlines are
 not drawn yet) says so and is not complete. Compare with board compares
-nothing while a string of the board is in that state.
+nothing while a string of the board is in that state. A board in no open
+project has no project fonts, so Compare with board refuses one with a
+string in a TrueType font, in the bar and in Messages, and asks for its
+project to be opened (#4408); a loose board whose strings are all in the
+stroke font compares as before. A string on a solder mask layer is not
+read by the mask checks, so a DRC run names it as not checked (#4408,
+[DRC_RULES.md](DRC_RULES.md)).
 
 A string whose family is not in the project's fonts is drawn and written
 in the stroke font, as before. Messages says so once per family ("Board
@@ -1297,8 +1439,13 @@ strings in <family> are drawn in the stroke font ... Add it to the
 project's fonts"), and the fab outputs note each such string with its
 cause: not in the project's fonts, could not be read (with the reason),
 too complex to draw, the characters the font lacks, or the fonts still
-being read. A font whose glyphs cannot be drawn (not a font, no TrueType
-outlines, or past the bounds below) is said in Messages for the string,
+being read. A bold or italic string whose family has no such face is
+drawn in the nearest face it has, as the pick above gives; Messages says
+so once per board, family and style ("Bold board strings in <family> are
+drawn in its nearest face ..."), and the fab outputs give no note for it,
+since the string is drawn (#4408). A font whose glyphs cannot be drawn
+(not a font, no TrueType or CFF outlines, CFF2 outlines, which are not
+drawn yet, or past the bounds below) is said in Messages for the string,
 which is drawn in the stroke font. A string with a character its face
 has no glyph for is drawn whole in the stroke font, never with the font's
 missing-glyph box or a gap; Messages and the note name up to 8 such
@@ -1310,6 +1457,88 @@ characters and 50 000 outline points, a glyph at most 64 parts, and a
 board at most 400 000 points per pass; each glyph is charged its parts
 and declared points before it is drawn.
 
+A CFF glyph has no parts or declared points: it is a program whose
+subroutines may call others, ten levels deep, with no bound on how many
+calls each makes, so one glyph of a few bytes could take the reader
+billions of steps. Before the reader walks a CFF glyph, for its outline
+or its box, `pcb_geom` (`cff_cost.rs`, over the tables `cff_tables.rs`
+finds) walks it once without drawing and counts each operator and
+operand, subroutine bodies each time they are called. A glyph over
+20 000 is too complex to draw, and the count is what the glyph is
+charged against the string's and the board's budgets. The count reads
+the same bytes the reader does (the last table record of a tag wins)
+and follows the stack rules of the reader's version, ttf-parser 0.25.1
+(`tables/cff/cff1.rs`):
+
+- numbers: 28 (two bytes), 32 to 246 (one), 247 to 254 (two), 255
+  (four, a 16.16 fixed value); at most 48 on the stack, and a 49th ends
+  the walk;
+- stem hints (1, 3, 18, 23) and masks (19, 20): an odd operand count
+  means a leading width; each pair is a stem, and a mask skips one byte
+  per eight stems;
+- moves (4, 21, 22) read a width when they have one operand more than
+  they take; lines and curves (5 to 8, 24 to 27, 30, 31) and the flex
+  operators (12 34 to 12 37) clear the stack; any other two-byte
+  operator, a reserved operator (0, 2, 9, 13, 15 to 17) or a cut-off
+  number ends the walk, as it does the reader's;
+- calls (10 local, 29 global) take the last operand plus the bias for
+  the subroutine count (107 below 1240, 1131 below 33 900, else 32 768);
+  a call past ten levels, with an empty stack or to a subroutine that is
+  not there ends the walk; a CID-keyed font's local subroutines are
+  those of the glyph's font dictionary;
+- 11 returns to the caller, and 14 ends the glyph; a 14 with four
+  operands, or five before a width, builds the glyph from two others
+  (`seac`, an accented letter), and such a glyph is refused, not drawn,
+  with its own reason: "the font builds an accented glyph from two
+  others, which is not drawn yet".
+
+Where the reader stops with an error, the count stops there too or goes
+on, so it never counts less than the reader walks. The string is then
+refused ("a glyph's outline in the font does not read to its end"), so
+the part of an outline drawn before the error never reaches copper; an
+empty glyph, such as a space, is no error. A face whose CFF table the
+count cannot read is refused as having no outlines. ttf-parser is pinned
+to 0.25.1 in the workspace `Cargo.toml`; bumping it means checking these
+rules against its new version. A face with CFF2 outlines (variable
+`.otf` fonts) is refused, with its own reason, until the same count
+covers them.
+
+The reader parses a face's tables each time the face is read: once when
+the project's font read keeps it, and once per glyph pass for all the
+strings that pass draws in it (#4545), never once per string. A board
+read from disk is given its glyphs in up to 64 passes, which share one
+parse of each face. For a CFF face that parse also scans its charset, at
+most one range per glyph and so at most 65 534 ranges (a face has at
+most 65 535 glyphs); it is not charged to a string, as it is paid once
+per face and pass, or once per face for a board read from disk.
+
+The reader also reads a CFF table's dictionaries (DICTs), outside any
+glyph: the Top DICT and a name-keyed face's Private DICT each time the
+face is read (once per face and pass, or once per face for a board read
+from disk), and, for a CID-keyed face, the glyph's
+FDSelect entry and its Font and Private DICT each time a glyph calls its
+first local subroutine. So these are bounded, and what is read per glyph
+is charged:
+
+- a Top, Font or Private DICT is at most 1024 bytes (real ones are a few
+  hundred), and a format 3 FDSelect at most 4096 ranges; a face past
+  either is refused, "the font's CFF tables are larger than board text
+  reads";
+- where each Font DICT's local subroutines are (at most 256 Font DICTs,
+  the ones FDSelect can name) is read once, when the face is read, with
+  every DICT; the count reads no DICT for a string or a glyph;
+- a CID-keyed glyph's count adds, at its first local call, the FDSelect
+  entries the reader reads for it (1 for format 0, the ranges read for
+  format 3) and the bytes of its Font and Private DICT, so the string's
+  and the board's budgets pay for the reader's look-up.
+
+The cap height of a face that states none is the top of its "H", worked
+out once when the face is read, with the "H" walked only when the count
+says it may be; a string then walks only its own glyphs, so a string
+refused before its glyphs are walked (a character the font lacks) has
+cost nothing to charge. A face refused when it is read is not read again
+for its strings.
+
 A blank string draws nothing, inverted or not, in every output and on
 copper. A string whose shape cannot be worked out (an inverted margin out
 of bounds, read from a file, or a line that reaches past the coordinate
@@ -1320,7 +1549,11 @@ margin around the anchor, so a string that close to the edge is refused
 even where its ink would just fit.
 
 An inverted string is a filled box around the text with the text cut
-out of it, the stroke text's own strokes or the glyph outlines. The box
+out of it, the stroke text's own strokes or the glyph outlines. For a
+TrueType string the box is the ink's own bounds, widened along the line
+over a leading space to the pen's start and over a trailing space to its
+end, then grown by the margin; its height is the ink's alone, so it does
+not reach the rest of the line's advance (#4541). For stroke text the box
 covers the line and the ink, grown by the margin. On a copper layer the
 whole box is copper of no net, so the design rule check measures the
 box, not only the text (Behaviour changes, #4383). On a silkscreen layer

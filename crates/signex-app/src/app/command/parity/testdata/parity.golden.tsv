@@ -1594,6 +1594,9 @@ project_set_annotate_numbering	headless_missing_operand	needs `document`	core	no
 project_set_annotate_undo	operand_handler	run_operands: named document	core	origin	handler
 project_set_annotate_undo	refusal_needs_operands	needs_operands_reason	gui	none	routing
 project_set_annotate_undo	headless_missing_operand	needs `document`	core	none	routing
+project_set_board_coordinate_limit	operand_handler	run_operands: named document	core	origin	handler
+project_set_board_coordinate_limit	refusal_needs_operands	needs_operands_reason	gui	none	routing
+project_set_board_coordinate_limit	headless_missing_operand	needs `document`	core	none	routing
 project_set_checklist_item	operand_handler	run_operands: named document	core	origin	handler
 project_set_checklist_item	refusal_needs_operands	needs_operands_reason	gui	none	routing
 project_set_checklist_item	headless_missing_operand	needs `document`	core	none	routing
@@ -2014,6 +2017,9 @@ set_job_gerber_format	headless_missing_operand	needs `name`	core	none	routing
 set_job_gerber_layers	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
 set_job_gerber_layers	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_job_gerber_layers	headless_missing_operand	needs `name`	core	none	routing
+set_job_gerber_legend_clip	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+set_job_gerber_legend_clip	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_job_gerber_legend_clip	headless_missing_operand	needs `name`	core	none	routing
 set_job_gerber_units	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
 set_job_gerber_units	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_job_gerber_units	headless_missing_operand	needs `name`	core	none	routing

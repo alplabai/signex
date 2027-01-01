@@ -68,6 +68,7 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         | "set_job_gerber_zeros"
         | "set_job_gerber_layers"
         | "set_job_gerber_apertures"
+        | "set_job_gerber_legend_clip"
         | "stop_output_job"
         | "view_output_job_run" => Some(
             "this command needs the operand `path` and the job's settings — \
@@ -472,6 +473,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         "place_board_reuse_block" => Some(
             "`place_board_reuse_block` needs the operands `document`, `name` and `ids` or `designator` — \
              right-click a component on the board and pick the block",
+        ),
+        // #4227: no Project tab row sets it yet.
+        "project_set_board_coordinate_limit" => Some(
+            "`project_set_board_coordinate_limit` needs the operand `document`, the project, and \
+             `coordinate_limit` to set one: run it from a script or the command line",
         ),
         "project_move_sheet"
         | "project_add_variant"

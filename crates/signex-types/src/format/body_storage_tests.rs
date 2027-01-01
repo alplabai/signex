@@ -299,6 +299,9 @@ fn a_project_sheet_with_a_blanket_board_pour_writes_1_8_with_refs_only() {
         include_edge_nets: false,
         board_pour: Some(BlanketBoardPour::of_net("GND")),
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     });
     let table = table_of(&sheet);
     let text = SnxSchematic::new(sheet.clone())

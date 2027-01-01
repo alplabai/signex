@@ -117,6 +117,7 @@ define_ids! {
     PCB_BOARD_ANGLE_STEP_HINT = "pcb-board-angle-step-hint";
     PCB_BOARD_GRID_NO_SETUP = "pcb-board-grid-no-setup";
     PCB_BOARD_GRID_INVALID = "pcb-board-grid-invalid";
+    PCB_BOARD_MASK_EXPANSION_INVALID = "pcb-board-mask-expansion-invalid";
     PCB_BOARD_GRID_STEP_INVALID = "pcb-board-grid-step-invalid";
     PCB_BOARD_GRID_REFUSED = "pcb-board-grid-refused";
     PCB_BOARD_GRID_UNDO = "pcb-board-grid-undo";
@@ -190,5 +191,6 @@ define_ids! {
     PCB_BOARD_LAYOUT_PLAN_REFUSED = "pcb-board-layout-plan-refused";
     PCB_BOARD_TEXT_FONT_MISSING = "pcb-board-text-font-missing";
     PCB_BOARD_TEXT_FONT_FAILED = "pcb-board-text-font-failed";
+    PCB_BOARD_TEXT_FONT_NEAREST = "pcb-board-text-font-nearest";
     PCB_BOARD_TEXT_INK_REFUSED = "pcb-board-text-ink-refused";
 }

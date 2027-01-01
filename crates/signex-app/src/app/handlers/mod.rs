@@ -9,6 +9,8 @@ pub mod autosave_pcb;
 pub mod autosave_primitives;
 pub mod autosave_project;
 #[cfg(test)]
+mod autosave_project_font_tests;
+#[cfg(test)]
 mod autosave_project_tests;
 pub mod autosave_recovery;
 #[cfg(test)]
@@ -18,6 +20,8 @@ pub(crate) mod board_3d;
 #[cfg(test)]
 pub(crate) mod board_3d_model_tests;
 mod board_3d_screenshot;
+#[cfg(test)]
+mod board_font_wait_tests;
 mod board_glyphs;
 pub(crate) mod board_net_classes;
 mod board_sketch;
@@ -121,12 +125,17 @@ pub(crate) mod pcb_drc_run;
 #[cfg(test)]
 mod pcb_drc_run_tests;
 #[cfg(test)]
+mod pcb_drc_status_edit_tests;
+#[cfg(test)]
+pub(crate) mod pcb_drc_status_tests;
+#[cfg(test)]
 mod pcb_drc_waiver_command_tests;
 pub(crate) mod pcb_dxf_import;
 pub(crate) mod pcb_dxf_sketch;
 pub(crate) use pcb_drc_check::DRC_CHECK;
 pub(crate) use pcb_drc_check::DrcRunOutput;
 pub(crate) use pcb_drc_check::LOOSE_BOARD_WARNING;
+pub(crate) use pcb_drc_check::last_drc_status;
 #[cfg(test)]
 mod held_rotate_window_tests;
 mod home_view;

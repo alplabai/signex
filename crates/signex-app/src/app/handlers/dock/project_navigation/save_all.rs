@@ -377,6 +377,17 @@ fn stay_after_save_all(
     if let SaveAllNext::CloseLibrary { library_path } = &next {
         app.drop_library_removal(library_path);
     }
+    // The close or quit did not go through: what a Close anyway in it owes
+    // is dropped, so no later close sends it (#4206).
+    use crate::extension::close_check::CloseTarget;
+    let abandoned = match &next {
+        SaveAllNext::CloseProject { project_id, .. } => Some(CloseTarget::Project(*project_id)),
+        SaveAllNext::Quit => Some(CloseTarget::App),
+        _ => None,
+    };
+    if let Some(target) = abandoned {
+        crate::extension::close_anyway::forget_notices(app, target);
+    }
     // The switch waiting on this Save All goes with it.
     if let SaveAllNext::SwitchBranch(ticket) = next {
         app.ui_state.project_git.take_saving(ticket);

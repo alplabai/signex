@@ -28,12 +28,34 @@ impl DocumentState {
         self.next_pcb_revision = self.next_pcb_revision.max(revision);
     }
 
-    /// A PCB's save revision is keyed by path (#1040): when its file moves
-    /// the revision goes along, or every later save would compare against a
-    /// missing key.
-    pub(super) fn rekey_pcb_revision(&mut self, from: &Path, to: &Path) {
-        if let Some(revision) = self.pcb_revisions.remove(from) {
-            self.pcb_revisions.insert(to.to_path_buf(), revision);
+    /// A PCB's save revision is keyed by path (#1040): when its file moves,
+    /// `to` takes a fresh revision, and so does the engine now held there,
+    /// as a step that changes no content (#4485). Carrying `from`'s revision
+    /// along could lower `to`'s, so that a check owed at that value on a
+    /// board once at `to` would read as current. Call it after the engine
+    /// moved. `from`'s revision before the move and the fresh one, when
+    /// `from` had one: a check owed at the first follows its board.
+    pub(super) fn rekey_pcb_revision(&mut self, from: &Path, to: &Path) -> Option<(u64, u64)> {
+        let before = self.pcb_revisions.remove(from);
+        if before.is_none() && !self.pcb_revisions.contains_key(to) {
+            return None;
+        }
+        // Above the engine's own revision too: a glyph refresh moves it
+        // without noting it here.
+        let held = self.moved_engine(to).map(|engine| engine.revision());
+        self.next_pcb_revision = self.next_pcb_revision.max(held.unwrap_or(0));
+        let fresh = self.stamp_pcb_revision(to);
+        if let Some(engine) = self.moved_engine(to) {
+            engine.raise_revision_to(fresh);
+        }
+        before.map(|before| (before, fresh))
+    }
+
+    /// The engine held at `path`, open or parked.
+    fn moved_engine(&mut self, path: &Path) -> Option<&mut BoardEngine> {
+        match self.boards.get_mut(path) {
+            Some(engine) => Some(engine),
+            None => self.parked_pcb_boards.get_mut(path),
         }
     }
 

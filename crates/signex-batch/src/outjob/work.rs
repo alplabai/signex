@@ -8,15 +8,18 @@
 //! and the board's files (`board_work`) are made after Validate has let the
 //! run go on.
 
+use std::sync::Arc;
+
 use signex_output::bom::board_left_out;
 use signex_output::job::{NetlistGaps, bom_file, netlist_file, pdf_file, png_files};
 use signex_output::{BomOptions, ExportContext, NetlistFormat, PdfOptions, PreviewOptions};
-use signex_types::output_job::{OutputKind, PlannedOutput};
+use signex_types::output_job::{DrcStatus, OutputKind, PlannedOutput};
 use signex_types::pcb::PcbBoard;
 
 use super::board_work::{self, BoardWork};
 use super::plan::Job;
 use crate::board::LoadedBoard;
+use crate::export_fonts::{ExportFonts, read_export_fonts};
 use crate::files::ProjectFiles;
 use crate::gaps::{BomGaps, page_gaps};
 use crate::library_columns::{LibraryColumns, read_library_columns};
@@ -41,6 +44,9 @@ pub(super) enum Work {
         options: Box<PdfOptions>,
         /// The placed images left out, said with the drawing's warnings.
         left_out: Vec<String>,
+        /// The run's read of the project's fonts, which words the families
+        /// the drawing could not draw.
+        fonts: Arc<ExportFonts>,
     },
     /// The pages as PNG files, one a page, drawn after Validate.
     Png {
@@ -49,6 +55,7 @@ pub(super) enum Work {
         ctx: Box<ExportContext>,
         options: Box<PreviewOptions>,
         left_out: Vec<String>,
+        fonts: Arc<ExportFonts>,
     },
     /// The files of a board output, made after Validate.
     Board(Box<BoardWork>),
@@ -136,10 +143,23 @@ pub(super) fn build(
     if let Some(libraries) = &libraries {
         notes.extend(libraries.notes.iter().cloned());
     }
+    // The project's fonts are read once, for every page output of the run,
+    // and what they refuse is said once (#4480).
+    let has_pages = (outputs.iter()).any(|output| {
+        matches!(
+            output.kind,
+            OutputKind::SchematicPdf | OutputKind::SchematicPng
+        )
+    });
+    let fonts = Arc::new(match has_pages {
+        true => read_export_fonts(files, &scope.project),
+        false => ExportFonts::default(),
+    });
+    notes.extend(fonts.notes.iter().cloned());
     for output in outputs {
         let made = match output.kind {
-            OutputKind::SchematicPdf => pages(files, scope, job, output, false),
-            OutputKind::SchematicPng => pages(files, scope, job, output, true),
+            OutputKind::SchematicPdf => pages(files, scope, job, output, &fonts, false),
+            OutputKind::SchematicPng => pages(files, scope, job, output, &fonts, true),
             OutputKind::Bom => bom(scope, job, output, board, libraries.as_ref(), &mut built),
             OutputKind::Netlist => netlist(scope, output),
             // `plan::refuse_unsupported` took the STEP model and the assembly
@@ -172,17 +192,18 @@ pub(super) fn build(
 }
 
 /// The PDF or PNG pages of the scope in the run's variant, with the placed
-/// images read through the port and the port cross references, as in the
-/// app's job (#3650).
+/// images read through the port, the port cross references and the
+/// project's faces of `fonts`, as in the app's job (#3650, #4480).
 fn pages(
     files: &dyn ProjectFiles,
     scope: &Scope,
     job: &Job,
     output: &PlannedOutput,
+    fonts: &Arc<ExportFonts>,
     png: bool,
 ) -> Result<(Work, Vec<String>), String> {
     let mut ctx = scope.ctx.clone();
-    let (options, left_out) = job_print_options(
+    let (mut options, left_out) = job_print_options(
         files,
         &mut ctx,
         &scope.project,
@@ -190,6 +211,8 @@ fn pages(
         &scope.frames,
         job.variant.clone(),
     )?;
+    options.project_faces = fonts.faces(ctx.sheets.iter().map(|sheet| &sheet.schematic));
+    let fonts = Arc::clone(fonts);
     let work = match png {
         true => Work::Png {
             output: output.name.clone(),
@@ -200,6 +223,7 @@ fn pages(
                 dpi: f64::from(output.dpi),
             }),
             left_out,
+            fonts,
         },
         false => Work::Pdf {
             output: output.name.clone(),
@@ -207,6 +231,7 @@ fn pages(
             ctx: Box::new(ctx),
             options: Box::new(options),
             left_out,
+            fonts,
         },
     };
     Ok((work, Vec::new()))
@@ -282,8 +307,9 @@ fn netlist(scope: &Scope, output: &PlannedOutput) -> Result<(Work, Vec<String>),
 
 /// Draw the pages of `work`, after Validate. The files in the order of the
 /// plan, and the warnings of the drawing; `Err` is the reason an output could
-/// not be made.
-pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String> {
+/// not be made. The board files state the design rule check status `drc`,
+/// Validate's (#4259).
+pub(super) fn render(work: Vec<Work>, drc: &DrcStatus) -> Result<(Vec<Made>, Vec<String>), String> {
     let mut made = Vec::new();
     let mut warnings = Vec::new();
     for item in work {
@@ -303,10 +329,11 @@ pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String
                 ctx,
                 options,
                 left_out,
+                fonts,
             } => {
                 let pdf = pdf_file(&output, &file, &ctx, &options)?;
                 // In the app's order: the images left out, then what the
-                // drawing could not do.
+                // drawing could not do, then the families it could not draw.
                 let said = drawing_notes(
                     &pdf.uncovered_chars,
                     pdf.unfinished_notes,
@@ -317,6 +344,7 @@ pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String
                     left_out
                         .into_iter()
                         .chain(said)
+                        .chain(fonts.warnings(&pdf.undrawn_fonts))
                         .map(|line| format!("{output}: {line}")),
                 );
                 made.push(Made {
@@ -331,11 +359,13 @@ pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String
                 ctx,
                 options,
                 left_out,
+                fonts,
             } => {
                 let png = png_files(&output, &file, &ctx, &options)?;
                 warnings.extend(
                     left_out
                         .into_iter()
+                        .chain(fonts.warnings(&png.undrawn_fonts))
                         .map(|line| format!("{output}: {line}"))
                         .chain(png.warnings),
                 );
@@ -346,7 +376,7 @@ pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String
                 }));
             }
             Work::Board(work) => {
-                let (files, said) = board_work::make(*work)?;
+                let (files, said) = board_work::make(*work, drc)?;
                 made.extend(files);
                 warnings.extend(said);
             }

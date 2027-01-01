@@ -5,6 +5,8 @@
 use std::path::PathBuf;
 
 use signex_output::fab::FabNote;
+use signex_types::output_job::{CheckedDrc, CheckedRules, DrcCounts, DrcStatus, RulesSource};
+use signex_types::project::DrcRuleSet;
 
 use super::{
     BoardNote, FabGroup, FabOutput, FabOutputKinds, FabOutputsMsg, FabOutputsState, FabWritten,
@@ -54,7 +56,16 @@ pub(super) fn written(stale: &[&str]) -> FabWritten {
         notes: vec![FabNote::ZonesNotFilled { count: 1 }],
         board_notes: Vec::new(),
         stale: stale.iter().map(|s| s.to_string()).collect(),
+        drc: passed_drc(),
     }
+}
+
+/// A design rule check of the board that passed (#4259): no note of its own.
+pub(crate) fn passed_drc() -> DrcStatus {
+    DrcStatus::Checked(CheckedDrc {
+        counts: DrcCounts::default(),
+        rules: CheckedRules::of(RulesSource::Project, &DrcRuleSet::default()),
+    })
 }
 
 #[test]

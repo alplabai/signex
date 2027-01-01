@@ -81,6 +81,7 @@ define_ids! {
     FAB_OUTPUTS_STEP_REFUSED = "fab-outputs-step-refused";
     FAB_OUTPUTS_NOT_ONE_STATE = "fab-outputs-not-one-state";
     FAB_OUTPUTS_NOTE_ZONES = "fab-outputs-note-zones";
+    FAB_OUTPUTS_NOTE_SOURCE_FILLS = "fab-outputs-note-source-fills";
     FAB_OUTPUTS_NOTE_SKIPPED = "fab-outputs-note-skipped";
     FAB_OUTPUTS_NOTE_DRAWN_COPPER = "fab-outputs-note-drawn-copper";
     FAB_OUTPUTS_NOTE_FOOTPRINT_COPPER = "fab-outputs-note-footprint-copper";
@@ -95,6 +96,9 @@ define_ids! {
     FAB_OUTPUTS_NOTE_MODEL_UNREAD = "fab-outputs-note-model-unread";
     FAB_OUTPUTS_NOTE_CHARS = "fab-outputs-note-chars";
     FAB_OUTPUTS_STALE = "fab-outputs-stale";
+    FAB_OUTPUTS_DRC_CLEAN = "fab-outputs-drc-clean";
+    FAB_OUTPUTS_DRC_FAILING = "fab-outputs-drc-failing";
+    FAB_OUTPUTS_DRC_NOT_CHECKED = "fab-outputs-drc-not-checked";
     FAB_OUTPUTS_COMMAND_NO_PATH = "fab-outputs-command-no-path";
     FAB_OUTPUTS_COMMAND_BAD_KIND = "fab-outputs-command-bad-kind";
     FAB_OUTPUTS_COMMAND_NO_KIND = "fab-outputs-command-no-kind";

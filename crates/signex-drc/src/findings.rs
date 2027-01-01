@@ -177,8 +177,18 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
     );
     out.extend(pending_strings_warning(report).into_iter().map(incomplete));
     out.extend(
+        (report.mask_strings.iter())
+            .map(crate::mask_string_warning)
+            .map(incomplete),
+    );
+    out.extend(
         (report.stale_stock_lands.iter())
             .map(stale_stock_land_caution)
+            .map(|note| (NoteLevel::Caution, note)),
+    );
+    out.extend(
+        (report.source_fills.iter())
+            .map(source_fill_caution)
             .map(|note| (NoteLevel::Caution, note)),
     );
     out
@@ -205,6 +215,12 @@ pub fn run_is_complete(report: &DrcReport) -> bool {
 /// (#4244); shared with Run DRC's Messages.
 pub fn stale_stock_land_caution(stale: &StaleStockLand) -> Translatable {
     notes::stale_stock_land(&stale.designator, stale.land)
+}
+
+/// A pour that still holds the fill its source file stored (#4540); shared
+/// with Run DRC's Messages.
+pub fn source_fill_caution(pour: &uuid::Uuid) -> Translatable {
+    notes::source_fill(&pour.to_string())
 }
 
 /// A pad whose shape cannot be built (#4288); shared with Run DRC's

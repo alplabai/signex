@@ -605,6 +605,12 @@ pub struct Zone {
     /// when off.
     #[serde(default, skip_serializing_if = "crate::zone_pour::is_off")]
     pub unfilled: bool,
+    /// The copper the pour's source file stored, for a pour imported with
+    /// its fill (#4540): used as it is until a Repour or an edit that
+    /// reaches the pour fills it here, which sets it to `None`
+    /// (`crate::zone_source_fill`). Not written when `None` (`snxpcb/1.30`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_fill: Option<Vec<crate::zone_source_fill::SourceFillPiece>>,
     /// How a pour's fill shapes the convex corners of its outline (#2578).
     /// Not written when Sharp.
     #[serde(

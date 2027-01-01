@@ -18,6 +18,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 use signex_types::check::CheckReport;
+use signex_types::output_job::{CheckedDrc, DrcCounts, DrcStatus};
 use signex_types::pcb::PcbBoard;
 use signex_types::project::ProjectRules;
 
@@ -174,11 +175,13 @@ fn drc_check_run_job_with(
 }
 
 /// What a check of a board in `project` (`None`: a loose board) says
-/// before the run's notes: the board is in no open project, and the
+/// before the run's notes: the board is in no open project, the project
+/// stores rules this build cannot read, so this machine's rules ran
+/// instead (the note the ERC gives, as `signex-batch` warns), and the
 /// machine's rule profile could not be read when the project stores no
 /// rules (`insert_rule_source`, which names every rule source in
-/// `rule_set`). Each makes the check incomplete; `check_drc` and
-/// `fix_drc` both read this (#4313).
+/// `rule_set`). Each makes the check incomplete; `check_drc`, `fix_drc`
+/// and the fabrication files' status all read this (#4313, #4259).
 pub(super) fn drc_leading_warnings(
     app: &Signex,
     project: Option<&LoadedProject>,
@@ -190,8 +193,46 @@ pub(super) fn drc_leading_warnings(
         .then(|| LOOSE_BOARD_WARNING.to_string())
         .into_iter()
         .collect();
+    let unreadable = stored.is_none() && project.is_some_and(|p| p.data.has_unreadable_rules());
+    warnings.extend(unreadable.then(|| app.unreadable_rules_note()));
     warnings.extend(app.insert_rule_source(stored.is_some(), rule_set));
     warnings
+}
+
+/// The design rule check status the fabrication files of the open board at
+/// `path` state (#4259): its last check when that is of the board as it is
+/// now ([`DocumentState::is_drc_stale`]), counted from the report
+/// `check_drc` would give for it; else not checked. Generate runs no check
+/// of its own.
+///
+/// [`DocumentState::is_drc_stale`]: crate::app::state::DocumentState::is_drc_stale
+pub(crate) fn last_drc_status(app: &Signex, path: &Path) -> DrcStatus {
+    let docs = &app.document_state;
+    let (Some(done), Some(board)) = (docs.pcb_drc.done_for(path), docs.pcb_board(path)) else {
+        return DrcStatus::NotChecked;
+    };
+    if docs.is_drc_stale(done) {
+        return DrcStatus::NotChecked;
+    }
+    let project = docs.board_project(path, None);
+    let stored = project.and_then(|p| p.data.rules.as_ref());
+    let mut rule_set = drc_rule_set(app, project, stored);
+    let warnings = drc_leading_warnings(app, project, &mut rule_set);
+    let name = path.display().to_string();
+    let en_us = signex_i18n::I18n::en_us();
+    let report = signex_drc::findings::check_report(
+        &done.report,
+        board,
+        &done.net_names,
+        &name,
+        warnings,
+        rule_set,
+        &*en_us,
+    );
+    DrcStatus::Checked(CheckedDrc {
+        counts: DrcCounts::of(&report),
+        rules: docs.checked_drc_rules_of(project),
+    })
 }
 
 fn drc_rule_set(

@@ -175,6 +175,18 @@ pub enum SchDirective {
         /// How its class label is drawn (#3397).
         #[serde(default, skip_serializing_if = "DirectiveDisplay::is_box")]
         display: DirectiveDisplay,
+        /// Its outline's own colour (#4423); `None` is the theme's directive
+        /// colour. Needs `snxsch/1.21`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<crate::theme::Color>,
+        /// A see-through fill of its region (#4423); `None` fills nothing.
+        /// Needs `snxsch/1.21`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fill: Option<crate::theme::Color>,
+        /// Its outline's own line style (#4423); `None` is dashed. Needs
+        /// `snxsch/1.21`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line_style: Option<crate::net_class::NetLineStyle>,
     },
     /// A region whose contents ERC and the netlist skip.
     CompileMask {

@@ -517,6 +517,10 @@ fn execute_close_project(
     let folder =
         (app.document_state.project_by_id(target_id)).map(|project| project.dir().to_path_buf());
     app.document_state.projects.retain(|p| p.id != target_id);
+    // The extensions a Close anyway passed over are told it went (#4206).
+    tasks.push(crate::extension::close_anyway::tell_project_closed(
+        app, target_id,
+    ));
     // Its store root goes with it: no later job reaches the folder.
     tasks.push(app.release_closed_project(target_id, folder));
     app.handle_installed_fonts_scanned();

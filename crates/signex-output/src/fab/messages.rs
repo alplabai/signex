@@ -174,6 +174,9 @@ pub fn note_message(note: &FabNote) -> FabMessage {
         FabNote::ZonesNotFilled { .. } => {
             FabMessage::new(ids::FAB_OUTPUTS_NOTE_ZONES).arg("count", count)
         }
+        FabNote::SourceFills { .. } => {
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_SOURCE_FILLS).arg("count", count)
+        }
         FabNote::PartsWithoutDesignator { .. } => {
             FabMessage::new(ids::FAB_OUTPUTS_NOTE_UNNAMED_PARTS).arg("count", count)
         }

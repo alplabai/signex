@@ -46,6 +46,8 @@ mod pad_shape_check;
 mod pad_size_tests;
 #[cfg(test)]
 mod pad_thermal_tests;
+#[cfg(test)]
+mod pin_one_pad_tests;
 mod pitch;
 #[cfg(test)]
 mod pour_corner_format_tests;
@@ -70,8 +72,8 @@ mod wire;
 pub use format_token::FOOTPRINT_FILE_VERSION;
 use format_token::SNXFPT_FORMAT_V1_1;
 pub use generated::{
-    DEFAULT_COURTYARD_LINE_WIDTH_MM, DEFAULT_PAD_CLEARANCE_MM, DEFAULT_SILK_LINE_WIDTH_MM,
-    GeneratedFeatures,
+    DEFAULT_COURTYARD_LINE_WIDTH_MM, DEFAULT_PAD_CLEARANCE_MM, DEFAULT_PIN_ONE_PAD,
+    DEFAULT_SILK_LINE_WIDTH_MM, GeneratedFeatures,
 };
 pub use grid::{FpGrid, FpGridDisplay};
 pub use layer_graphic::{FpLayerGraphic, layer_graphics_extent_mm};

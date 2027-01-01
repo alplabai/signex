@@ -313,7 +313,8 @@ fn an_old_mirrored_stock_land_is_noted_and_the_files_are_still_written() {
          A routed board needs rerouting after the replacement, then a new DRC run."
     );
     // The Messages line of the run keeps the note whole, past the 160-byte
-    // cap, under the code a plain warning line has.
+    // cap, under the code a plain warning line has; the board's design rule
+    // check status follows it (#4259).
     let folder = out.display().to_string();
     let logged = diagnostics::entries_since(before).entries;
     let line = logged
@@ -323,7 +324,9 @@ fn an_old_mirrored_stock_land_is_noted_and_the_files_are_still_written() {
     assert_eq!(line.level, diagnostics::DiagnosticLevel::Warning);
     let shown = line.message.replace(['\u{2068}', '\u{2069}'], "");
     assert!(shown.len() > 160, "{shown}");
-    assert!(shown.ends_with(&said), "{shown}");
+    let not_checked = "The board was not checked as it is now, so the job file says \
+                       not checked. Run DRC before you send the files.";
+    assert!(shown.ends_with(&format!("{said} {not_checked}")), "{shown}");
     let probe = "fab_outputs: a plain warning line for its code";
     let since = diagnostics::newest_entry_id();
     diagnostics::log_warning(probe);
@@ -372,6 +375,7 @@ fn top_pour(net: u32, net_name: &str, outline: &[(f64, f64)]) -> Zone {
         hatch_gap: 0.0,
         blanket: None,
         keepout_forbids: None,
+        source_fill: None,
         unknown: Default::default(),
         locked: false,
     }

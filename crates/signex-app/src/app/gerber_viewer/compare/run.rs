@@ -87,6 +87,10 @@ pub enum CompareFailure {
     /// The board has TrueType strings and its project's fonts are not read
     /// yet (#4383): what those strings print as is not known.
     FontsNotRead { path: PathBuf },
+    /// The board has TrueType strings and is in no open project (#4408): it
+    /// has no project fonts, so those strings would be compared as stroke
+    /// text.
+    NotInProject { path: PathBuf },
     /// The board has pours whose fill could not be computed (#4012): its
     /// copper cannot be drawn, so nothing is compared.
     PourFillsFailed {
@@ -119,6 +123,12 @@ pub enum CompareFailure {
 /// The sentence for [`CompareFailure::FontsNotRead`].
 pub(super) fn fonts_failure(path: &Path) -> Translatable {
     Translatable::new(ids::GERBER_COMPARE_FAILED_FONTS).arg("board", super::state::file_name(path))
+}
+
+/// The sentence for [`CompareFailure::NotInProject`].
+pub(super) fn no_project_failure(path: &Path) -> Translatable {
+    Translatable::new(ids::GERBER_COMPARE_FAILED_NO_PROJECT)
+        .arg("board", super::state::file_name(path))
 }
 
 /// The sentence for [`CompareFailure::PourFillsFailed`]: the board, then
@@ -191,6 +201,13 @@ pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
     if read {
         fill_read_board(&mut board, &job.faces);
     }
+    if is_loose(&board.path, &job.faces)
+        && (board.board.texts.iter()).any(|text| text.face.family().is_some())
+    {
+        return Err(CompareFailure::NotInProject {
+            path: board.path.clone(),
+        });
+    }
     if board.board.texts.iter().any(|text| text.glyphs_pending()) {
         return Err(CompareFailure::FontsNotRead {
             path: board.path.clone(),
@@ -244,6 +261,12 @@ fn fill_read_board(board: &mut Arc<LoadedBoard>, faces: &[(PathBuf, DiskBoardFac
         .map(|(_, faces)| faces.clone())
         .unwrap_or_default();
     faces.fill(&mut loaded.board);
+}
+
+/// Whether the board at `path` is in no open project, by the faces the job
+/// was given for it.
+fn is_loose(path: &Path, faces: &[(PathBuf, DiskBoardFaces)]) -> bool {
+    (faces.iter()).any(|(file, faces)| file == path && matches!(faces, DiskBoardFaces::Loose))
 }
 
 fn read_first(candidates: &[PathBuf]) -> Result<LoadedBoard, CompareFailure> {

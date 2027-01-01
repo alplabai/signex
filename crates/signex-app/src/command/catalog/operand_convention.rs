@@ -38,6 +38,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("fields", OperandKind::Text),
     ("offset", OperandKind::Text),
     ("limit", OperandKind::Text),
+    // #4227: the board coordinate limit, a length (`limit` is a count).
+    ("coordinate_limit", OperandKind::Length),
     ("expect_revision", OperandKind::Text),
     ("expect_revisions", OperandKind::Text),
     ("edits", OperandKind::Text),
@@ -80,6 +82,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("outline", OperandKind::Bool),
     ("drill_marks", OperandKind::Bool),
     ("title_block", OperandKind::Bool),
+    // #4426: the Gerber legend cut at solder mask openings.
+    ("clip", OperandKind::Bool),
     // #2486: the assembly drawings by side.
     ("side", OperandKind::Text),
     ("sides", OperandKind::Text),

@@ -41,6 +41,7 @@ fn emit(lib: &LibSymbol, sym: &Symbol) -> Vec<SvgElement> {
         &xform,
         &SchematicPalette::classic(),
         &signex_types::schematic::SchematicDefaults::BUILT_IN,
+        &Default::default(),
     );
     out
 }
@@ -189,6 +190,7 @@ fn a_power_port_without_a_library_entry_is_drawn_from_its_built_in_body() {
         &xform,
         &SchematicPalette::classic(),
         &signex_types::schematic::SchematicDefaults::BUILT_IN,
+        &Default::default(),
     );
     assert!(!out.is_empty());
     let mut plain = Vec::new();
@@ -203,6 +205,7 @@ fn a_power_port_without_a_library_entry_is_drawn_from_its_built_in_body() {
         &xform,
         &SchematicPalette::classic(),
         &signex_types::schematic::SchematicDefaults::BUILT_IN,
+        &Default::default(),
     );
     assert!(plain.is_empty());
 }
@@ -233,6 +236,7 @@ fn power_port_library_entry_draws_its_pin_like_the_built_in_body() {
             },
             &SchematicPalette::classic(),
             &signex_types::schematic::SchematicDefaults::BUILT_IN,
+            &Default::default(),
         );
         let mut built_in: Vec<String> = xform_out.iter().map(|e| format!("{e:?}")).collect();
         with_entry.sort();

@@ -406,11 +406,15 @@ fn undo_still_works_on_a_board_in_a_renamed_library_folder() {
     f.rename();
 
     let moved = f.moved(&board);
-    assert_eq!(
-        f.app.document_state.pcb_revisions.get(&moved),
-        Some(&revision),
-        "the save revision follows"
+    // #4485: the moved board takes a fresh revision at its new path, one
+    // its engine holds too.
+    let now = f.app.document_state.pcb_revisions.get(&moved).copied();
+    assert!(
+        now.is_some_and(|now| now > revision),
+        "a fresh save revision follows: {now:?} after {revision}"
     );
+    let engine = (f.app.document_state.board_engine(&moved)).map(|e| e.revision());
+    assert_eq!(engine, now, "the map and the engine agree");
     f.assert_nothing_left_at_the_old_path();
     assert!(f.app.step_board_history(&moved, true), "undone");
     let grids = &f

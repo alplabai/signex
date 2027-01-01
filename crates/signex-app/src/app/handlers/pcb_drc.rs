@@ -333,13 +333,7 @@ fn log_lapsed_drc_waivers(app: &Signex) {
     let Some(board) = app.document_state.pcb_board(&done.path) else {
         return;
     };
-    let revision = app
-        .document_state
-        .pcb_revisions
-        .get(&done.path)
-        .copied()
-        .unwrap_or(0);
-    if done.is_stale(revision, app.board_net_classes(&done.path)) {
+    if app.document_state.is_drc_stale(done) {
         // Edited during the run: the report is not of the geometry now.
         return;
     }
@@ -661,6 +655,9 @@ fn log_report(
             findings::stale_stock_land_caution(stale).render_en_us(),
         );
     }
+    for pour in &report.source_fills {
+        crate::diagnostics::log_worded_info(findings::source_fill_caution(pour).render_en_us());
+    }
     // Rules not applied, and what else the rules ask that was not checked
     // (#4303), make the summary a warning, as Validate fails such a run.
     let unapplied = findings::rule_gaps(&report.rules) > 0;
@@ -703,6 +700,9 @@ fn log_report(
     }
     if let Some(note) = findings::pending_strings_warning(report) {
         crate::diagnostics::log_warning(note.render_en_us());
+    }
+    for string in &report.mask_strings {
+        crate::diagnostics::log_warning(signex_drc::mask_string_warning(string).render_en_us());
     }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));

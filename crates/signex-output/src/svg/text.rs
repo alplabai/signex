@@ -27,7 +27,105 @@ pub(super) struct TextStyle<'a> {
     pub font_alias: &'a str,
 }
 
-pub(super) fn draw_text_outline(pixmap: &mut Pixmap, style: &TextStyle, text: &str) {
+/// The outline points a raster page may still walk from project faces, and
+/// how many texts it drew in the bundled default once they ran out (#4480).
+/// Unbounded, as a PNG export draws, unless made [`Self::within`] a budget.
+#[derive(Debug, Default)]
+pub(super) struct PagePoints {
+    /// What is left; `None`: no budget.
+    left: Option<usize>,
+    /// Whether the budget ran out: every later project text falls back.
+    spent: bool,
+    /// The texts drawn in the bundled default for it.
+    pub(super) fell_back: usize,
+}
+
+impl PagePoints {
+    /// At most `points` outline points from project faces.
+    pub(super) fn within(points: usize) -> Self {
+        Self {
+            left: Some(points),
+            ..Self::default()
+        }
+    }
+
+    /// Whether `shown` is drawn from the project face `face`, its glyphs
+    /// charged if so. The first text past what is left spends the budget:
+    /// it and every later project text fall back, costed no more. Costing
+    /// stops at the first glyph past what is left, so a page costs at most
+    /// as many glyphs as it has points.
+    fn admits(&mut self, face: &Face<'_>, shown: &ShownText) -> bool {
+        let Some(left) = self.left.as_mut() else {
+            return true;
+        };
+        if !self.spent {
+            let mut cost = 0usize;
+            let mut costs = glyph_costs(face, shown);
+            if costs.all(|glyph| {
+                cost = cost.saturating_add(glyph);
+                cost <= *left
+            }) {
+                *left -= cost;
+                return true;
+            }
+        }
+        self.spent = true;
+        self.fell_back += 1;
+        false
+    }
+}
+
+/// What each character of `shown` costs in the project face `face`: its
+/// glyph's cost as `pcb_geom::glyph_cost_within_bounds` counts it, and at
+/// least one point, so a text of empty or missing glyphs still uses up the
+/// budget. A glyph past the per-glyph bounds is not drawn, but costing it
+/// was work: it is charged the whole per-glyph bound.
+fn glyph_costs<'a>(face: &'a Face<'a>, shown: &'a ShownText) -> impl Iterator<Item = usize> + 'a {
+    (shown.runs.iter())
+        .flat_map(|run| shown.run_text(run).chars())
+        .filter(|ch| *ch != '\n' && *ch != '\r')
+        .map(|ch| match face.glyph_index(ch) {
+            Some(id) => pcb_geom::glyph_cost_within_bounds(face, id)
+                .unwrap_or(pcb_geom::MAX_GLYPH_POINTS)
+                .max(1),
+            None => 1,
+        })
+}
+
+/// The bundled default's cut of the weight and slant of `face`: what a
+/// project text past the page's budget is drawn in.
+fn fallback_alias(face: &Face<'_>) -> &'static str {
+    let style = signex_types::font::FaceStyle {
+        bold: face.is_bold(),
+        italic: face.is_italic(),
+    };
+    super::family::styled_alias(super::family::IOSEVKA_REGULAR, style)
+}
+
+/// Outline `text` into `pixmap` in the face `style` names: a bundled one,
+/// or the project face `faces` draws under that alias (#4410), charged to
+/// the page's `points`; past them, in [`fallback_alias`] (#4480).
+pub(super) fn draw_text_outline(
+    pixmap: &mut Pixmap,
+    style: &TextStyle,
+    text: &str,
+    faces: &crate::ProjectFaces,
+    points: &mut PagePoints,
+) {
+    let shown = lower_markup(&normalize_standard_text(text));
+    // A project file is untrusted: each of its glyphs is outlined only
+    // within the bounds board strings keep to, and a page's texts only
+    // within its points.
+    let project = faces.parsed(style.font_alias);
+    if let Some(face) = &project
+        && !points.admits(face, &shown)
+    {
+        let fallback = TextStyle {
+            font_alias: fallback_alias(face),
+            ..*style
+        };
+        return draw_text_outline(pixmap, &fallback, text, faces, points);
+    }
     let TextStyle {
         x,
         y,
@@ -38,15 +136,14 @@ pub(super) fn draw_text_outline(pixmap: &mut Pixmap, style: &TextStyle, text: &s
         fill_rgb,
         font_alias,
     } = *style;
-
-    let Some(face) = face_for_alias(font_alias) else {
+    let bounded = project.is_some();
+    let Some(face) = project.or_else(|| face_for_alias(font_alias)) else {
         return;
     };
     let units_per_em = face.units_per_em() as f32;
     if units_per_em <= 0.0 {
         return;
     }
-    let shown = lower_markup(&normalize_standard_text(text));
     let base_size = size_pt.max(1.0);
     let advance = measure_text_advance_runs(&face, &shown, base_size, units_per_em);
 
@@ -83,9 +180,11 @@ pub(super) fn draw_text_outline(pixmap: &mut Pixmap, style: &TextStyle, text: &s
             if let Some(gid) = face.glyph_index(ch) {
                 let mut builder =
                     TinyPathOutlineBuilder::new(pen_x, run_baseline, run_scale, x, y, rotation_deg);
-                if face.outline_glyph(gid, &mut builder).is_some()
-                    && let Some(path) = builder.finish()
-                {
+                let outlined = match bounded {
+                    true => pcb_geom::outline_glyph_within_bounds(&face, gid, &mut builder),
+                    false => face.outline_glyph(gid, &mut builder).is_some(),
+                };
+                if outlined && let Some(path) = builder.finish() {
                     pixmap.fill_path(&path, &paint, FillRule::Winding, Default::default(), None);
                 }
                 pen_x += glyph_advance(&face, gid, run_scale);
@@ -169,6 +268,25 @@ pub(super) fn em_for_glyph_height(alias: &str, glyph_height: f32) -> f32 {
 /// [`em_for_glyph_height`] for a glyph height in millimetres.
 pub(super) fn glyph_em_pt(alias: &str, glyph_height_mm: f64, mm_to_unit: f64) -> f32 {
     em_for_glyph_height(alias, (glyph_height_mm * mm_to_unit) as f32)
+}
+
+/// [`em_for_glyph_height`] for an alias that may name a project face
+/// (#4410), sized by that face's own cap height.
+pub(super) fn face_em(faces: &crate::ProjectFaces, alias: &str, glyph_height: f32) -> f32 {
+    match faces.mm_per_em(alias) {
+        Some(ratio) => glyph_height / ratio,
+        None => em_for_glyph_height(alias, glyph_height),
+    }
+}
+
+/// [`face_em`] for a glyph height in millimetres.
+pub(super) fn face_em_pt(
+    faces: &crate::ProjectFaces,
+    alias: &str,
+    glyph_height_mm: f64,
+    mm_to_unit: f64,
+) -> f32 {
+    face_em(faces, alias, (glyph_height_mm * mm_to_unit) as f32)
 }
 
 fn face_for_alias(alias: &str) -> Option<Face<'static>> {
@@ -301,7 +419,13 @@ mod overbar_tests {
             fill_rgb: (0.0, 0.0, 0.0),
             font_alias: "F3",
         };
-        draw_text_outline(&mut pixmap, &style, text);
+        draw_text_outline(
+            &mut pixmap,
+            &style,
+            text,
+            &Default::default(),
+            &mut Default::default(),
+        );
         let width = pixmap.width();
         let inked: Vec<(u32, u32)> = pixmap
             .pixels()

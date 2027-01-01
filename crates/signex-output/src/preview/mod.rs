@@ -56,7 +56,18 @@ pub struct PreviewPage {
     /// Rich notes the page prints as their source because their compile
     /// was stopped or found no free slot, for the caller to warn (#3275).
     pub unfinished_notes: usize,
+    /// Texts in project fonts the page drew in the bundled default, past
+    /// [`MAX_PREVIEW_PAGE_POINTS`], for the caller to warn (#4480); none
+    /// but from [`PreviewRasterizer::rasterize_preview_pages`].
+    pub texts_past_budget: usize,
 }
+
+/// The most outline points one print preview page walks from project
+/// faces (#4480): the budget of one board glyph pass, so a preview page and
+/// a board pass bound the outline work of a project font alike. Past it a
+/// page's later texts in project fonts draw in the bundled default. The
+/// PDF, and a PNG export, draw every text.
+pub const MAX_PREVIEW_PAGE_POINTS: usize = pcb_geom::MAX_BOARD_GLYPH_POINTS;
 
 /// What a previewed page is, known without rasterising it: enough to lay out
 /// the thumbnail rail and the page caption before any pixel is drawn.
@@ -105,26 +116,20 @@ impl PreviewRasterizer {
         opts: &PreviewOptions,
         positions: &[usize],
     ) -> Vec<(usize, PreviewPage)> {
-        let (page_w_mm, page_h_mm) = opts.pdf.page_size.dimensions_mm(opts.pdf.orientation);
-        let sheet_indices =
-            preview_page_indices(&opts.pdf.page_range, &ctx.sheets, ctx.current_sheet_index());
-        let wanted: Vec<(usize, &crate::SheetSnapshot)> = positions
-            .iter()
-            .filter_map(|&pos| Some((pos, ctx.sheets.get(*sheet_indices.get(pos)?)?)))
-            .collect();
-        if wanted.is_empty() {
-            return Vec::new();
-        }
-        let expr_tables = build_expression_tables(&ctx.sheets, ctx.netlist.as_ref())
-            .with_placed_fits(ctx, opts.pdf.variant.as_deref(), opts.pdf.draw_not_fitted)
-            .with_drawn_values(ctx, opts.pdf.variant.as_deref());
-        wanted
-            .into_iter()
-            .filter_map(|(pos, sheet)| {
-                rasterize::rasterize_page(sheet, page_w_mm, page_h_mm, opts, ctx, &expr_tables)
-                    .map(|page| (pos, page))
-            })
-            .collect()
+        pages_within(ctx, opts, positions, None)
+    }
+
+    /// [`Self::rasterize_pages`] for the print preview: each page walks at
+    /// most [`MAX_PREVIEW_PAGE_POINTS`] from project faces, and says in
+    /// [`PreviewPage::texts_past_budget`] how many texts it drew in the
+    /// bundled default past them (#4480).
+    pub fn rasterize_preview_pages(
+        &self,
+        ctx: &ExportContext,
+        opts: &PreviewOptions,
+        positions: &[usize],
+    ) -> Vec<(usize, PreviewPage)> {
+        pages_within(ctx, opts, positions, Some(MAX_PREVIEW_PAGE_POINTS))
     }
 
     /// Rasterise all sheets in the export context to RGBA bitmaps.
@@ -138,6 +143,43 @@ impl PreviewRasterizer {
             .map(|(_, page)| page)
             .collect()
     }
+}
+
+/// The pages at `positions`, each walking at most `points` outline points
+/// from project faces when given.
+fn pages_within(
+    ctx: &ExportContext,
+    opts: &PreviewOptions,
+    positions: &[usize],
+    points: Option<usize>,
+) -> Vec<(usize, PreviewPage)> {
+    let (page_w_mm, page_h_mm) = opts.pdf.page_size.dimensions_mm(opts.pdf.orientation);
+    let sheet_indices =
+        preview_page_indices(&opts.pdf.page_range, &ctx.sheets, ctx.current_sheet_index());
+    let wanted: Vec<(usize, &crate::SheetSnapshot)> = positions
+        .iter()
+        .filter_map(|&pos| Some((pos, ctx.sheets.get(*sheet_indices.get(pos)?)?)))
+        .collect();
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    let expr_tables = build_expression_tables(&ctx.sheets, ctx.netlist.as_ref())
+        .with_placed_fits(ctx, opts.pdf.variant.as_deref(), opts.pdf.draw_not_fitted)
+        .with_drawn_values(ctx, opts.pdf.variant.as_deref());
+    let page = |sheet| {
+        rasterize::rasterize_page(
+            sheet,
+            (page_w_mm, page_h_mm),
+            opts,
+            ctx,
+            &expr_tables,
+            points,
+        )
+    };
+    wanted
+        .into_iter()
+        .filter_map(|(pos, sheet)| page(sheet).map(|page| (pos, page)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -154,6 +196,7 @@ mod tests {
             height_px: 200,
             rgba: vec![255; 100 * 200 * 4], // White page
             unfinished_notes: 0,
+            texts_past_budget: 0,
         };
 
         assert_eq!(page.page_number, 1);

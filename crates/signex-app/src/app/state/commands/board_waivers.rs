@@ -96,10 +96,8 @@ impl DocumentState {
         key: &str,
         waiver: Option<DrcWaiverText>,
     ) -> Result<DrcWaiverEdit, String> {
-        let revision = self.pcb_revisions.get(board).copied().unwrap_or(0);
         let run = self.pcb_drc.done_for(board);
-        let is_stale =
-            run.is_some_and(|done| done.is_stale(revision, self.net_classes_of_board(board)));
+        let is_stale = run.is_some_and(|done| self.is_drc_stale(done));
         if waiver.is_some() && is_stale {
             return Err(
                 "the board changed since the last DRC run; run DRC again before waiving".into(),

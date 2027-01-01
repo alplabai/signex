@@ -208,6 +208,9 @@ fn blanket(n: u128, class: &str) -> SchDirective {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 

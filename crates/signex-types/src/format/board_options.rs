@@ -3,7 +3,8 @@
 //! designator display, the board origin (#2384), the panel (#2410,
 //! `board_panel`), the layer colours (2026-11-18), the length-matching
 //! groups (#2797, `length_groups`), the teardrop rule (`board_teardrops`),
-//! the layout plan (#2942, `board_layout_plan`) and the angle step (#3672).
+//! the layout plan (#2942, `board_layout_plan`), the angle step (#3672) and
+//! the legend clip (#4426, `board_legend_clip`).
 //!
 //! Written only when the options differ from the default, so a board
 //! without any re-saves byte-identical and a file from before the section
@@ -76,6 +77,10 @@ pub(in crate::format) struct BoardOptionsRaw {
     /// `snxpcb/1.17`), `format::board_mask_expansion`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mask_expansion: Option<super::board_mask_expansion::MaskExpansionRaw>,
+    /// The legend clip at the mask openings (#4426, only in
+    /// `snxpcb/1.29`), `format::board_legend_clip`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    legend_clip: Option<super::board_legend_clip::LegendClipRaw>,
 }
 
 /// The layer colours of `raw`, in token order; a token this build does not
@@ -216,6 +221,7 @@ pub(in crate::format) fn read(
         angle_step: angle_step(raw.angle_step, from_newer_minor)?,
         // Stored in `[extras.board]` (`format::mechanical_pairs`).
         mechanical_pairs: Default::default(),
+        legend_clip: super::board_legend_clip::read(raw.legend_clip)?,
     })
 }
 
@@ -352,6 +358,7 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
             teardrops: super::board_teardrops::write(&options.teardrops)?,
             layout_plan: super::board_layout_plan::write(&options.layout_plan)?,
             mask_expansion: super::board_mask_expansion::write(&options.mask_expansion)?,
+            legend_clip: super::board_legend_clip::write(&options.legend_clip)?,
         },
     };
     out.push('\n');

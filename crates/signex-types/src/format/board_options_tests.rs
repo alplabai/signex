@@ -63,6 +63,7 @@ fn options() -> BoardOptions {
         mask_expansion: Default::default(),
         angle_step: Default::default(),
         mechanical_pairs: Default::default(),
+        legend_clip: Default::default(),
     }
 }
 

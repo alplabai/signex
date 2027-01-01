@@ -158,8 +158,8 @@ fn a_1_7_build_refuses_a_suppressed_constraint_by_name() {
     assert!(message.contains(SNXFPT_FORMAT_V1_8), "{message}");
     assert!(message.contains("newer Signex"), "{message}");
     // 1.11 is pocket depth (#2595; Caner, 2026-11-29), 1.12 the
-    // counter-clockwise sweep.
-    assert_eq!(FOOTPRINT_FILE_VERSION.current, "snxfpt/1.12");
+    // counter-clockwise sweep, 1.13 the Pin 1 pad (#4219).
+    assert_eq!(FOOTPRINT_FILE_VERSION.current, "snxfpt/1.13");
     assert_eq!(
         FOOTPRINT_FILE_VERSION
             .read(Some(SNXFPT_FORMAT_V1_8))

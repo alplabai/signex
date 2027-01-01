@@ -1,5 +1,6 @@
 //! Other (#2353, #2374): the units the panel and canvas show lengths in,
-//! the designator display, the pour names and the sheet rows (#2386). All
+//! the designator display, the pour names, the board's solder mask and
+//! paste expansion (#3716) and the sheet rows (#2386). All
 //! but the units are board options, each edit one undo step. Last, the link
 //! to the Layer Stack, where the board materials live (#2523).
 
@@ -7,14 +8,17 @@ use iced::widget::{Space, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{MessageId, ids, t};
 use signex_types::coord::Unit;
+use signex_types::measure::length_field_text;
 use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_options::{DesignatorDisplay, PolygonNaming};
+use signex_types::pcb_pad_mask::MaskValue;
 
 use super::super::PROPERTY_LABEL_COLUMN;
 use super::chrome::{Form, Segment, Shown};
 use super::fields::{self, Choice};
 use super::info::shown_unit;
 use super::{BoardField, PanelMsg, PcbBoardMsg, PcbBoardSummary, SP, cards};
+use crate::panels::pcb_primitive_properties::format_number;
 
 fn msg(m: PcbBoardMsg) -> Option<PanelMsg> {
     Some(PanelMsg::PcbBoard(m))
@@ -81,6 +85,7 @@ pub(super) fn section<'a>(
     );
     rows.push(form.row(&[&naming], form.field(&naming, pick)));
 
+    rows.extend(mask_rows(form, board));
     rows.extend(sheet_rows(form, board));
     rows.push(materials(form));
     form.section("pcb_board_other", ids::PCB_BOARD_SECTION_OTHER, rows)
@@ -111,6 +116,38 @@ fn example_name(form: &Form<'_>, naming: PolygonNaming) -> String {
 
 /// The net the pour-name examples use.
 const EXAMPLE_NET: &str = "GND";
+
+/// The board's solder mask and paste expansion (#3716): the value every pad
+/// that sets none of its own takes. A length shows in the panel's unit, a
+/// percentage with `%`; a read-only board shows the value.
+fn mask_rows<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Vec<Shown<'a>> {
+    let rule = board.options.mask_expansion;
+    let unit = shown_unit(form);
+    [
+        (ids::PCB_PRIM_SOLDER_MASK, BoardField::SolderMaskExpansion),
+        (ids::PCB_PRIM_PASTE_MASK, BoardField::PasteMaskExpansion),
+    ]
+    .into_iter()
+    .filter_map(|(label, field)| Some((label, field, field.mask_kind()?)))
+    .map(|(label, field, kind)| {
+        let caption = form.t(label);
+        let (shown, suffix) = match super::shown_mask_value(&rule, kind) {
+            MaskValue::Length { mm } => (
+                length_field_text(mm, unit),
+                t!(form.i18n, ids::PCB_BOARD_MEASURE, "value" => unit.to_string()),
+            ),
+            MaskValue::Percent { pct } => (format_number(pct), form.t(ids::PCB_PRIM_PERCENT)),
+        };
+        let input = if board.read_only {
+            form.value(t!(form.i18n, ids::PCB_BOARD_MEASURE, "value" => shown))
+        } else {
+            fields::text(form, board, field, caption.clone(), shown)
+        };
+        let line = cards::line(vec![input, cards::muted(form, suffix)]);
+        form.row(&[&caption], form.field(&caption, line))
+    })
+    .collect()
+}
 
 /// The Sheet rows (#2386, mockup row 93): Sheet Settings holds Width and
 /// Height with the unit on one row, Size From Board sits on its own row

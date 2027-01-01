@@ -76,6 +76,12 @@ fn carry_font(app: &mut Signex, family: &str) {
     (app.document_state).keep_board_faces(&dir, &faces, listing.into_iter().collect());
 }
 
+/// `message` without the isolation marks Messages puts round a placeable
+/// such as the family, so a line reads as it is shown.
+fn plain(message: &str) -> String {
+    message.replace(['\u{2068}', '\u{2069}'], "")
+}
+
 fn glyphs_drawn(app: &Signex, path: &Path) -> bool {
     let board = app.document_state.pcb_board(path).expect("the board");
     board.texts[0].glyphs().is_some()
@@ -362,4 +368,83 @@ fn a_save_taken_before_the_glyph_pass_lands_clean() {
     assert!(glyphs_drawn(&app, &path));
 
     assert!(app.document_state.board_save_landed(&path, taken));
+}
+
+/// #4408: a bold italic string in a family with only a regular face is
+/// drawn in that face, and Messages says so once per style for the board;
+/// the fab notes stay as they are (no note for a drawn string).
+#[test]
+fn a_bold_italic_string_drawn_in_the_nearest_face_is_said_once_per_style() {
+    let caught = OwnLines::begin();
+    let mut app = app_at_work();
+    let dir = app.document_state.projects[0].dir().to_path_buf();
+    let path = dir.join("nearest.snxpcb");
+    app.document_state.projects[0].data.pcb_file = Some("nearest.snxpcb".into());
+    let mut board = board("Roboto");
+    board.texts[0].face.bold = true;
+    board.texts[0].face.italic = true;
+    app.open_pcb_tab(path.clone(), "board".into(), board);
+    carry_font(&mut app, "Roboto");
+
+    let _task = app.update(Message::noop());
+    let _task = app.update(Message::noop());
+
+    assert!(glyphs_drawn(&app, &path), "drawn in the regular face");
+    let said = |style: &str| {
+        (caught.lines().iter())
+            .filter(|entry| {
+                let line = plain(&entry.message);
+                line.contains(&format!("{style} board strings in Roboto")) && line.contains("no ")
+            })
+            .count()
+    };
+    assert_eq!(said("Bold"), 1);
+    assert_eq!(said("Italic"), 1);
+    let board = app.document_state.pcb_board(&path).expect("the board");
+    assert!(signex_output::fab::stroke_font_text_notes(board).is_empty());
+}
+
+/// #4408 review: a wait for the project's fonts (a list change, an undo)
+/// does not forget the nearest-face note, so the face coming back says
+/// nothing again.
+#[test]
+fn a_wait_for_the_fonts_does_not_say_the_nearest_face_again() {
+    use crate::app::core::board_faces::ListedFonts;
+    let caught = OwnLines::begin();
+    let mut app = app_at_work();
+    let dir = app.document_state.projects[0].dir().to_path_buf();
+    let path = dir.join("nearest-wait.snxpcb");
+    app.document_state.projects[0].data.pcb_file = Some("nearest-wait.snxpcb".into());
+    // The family Roboto's file registers, in a spelling no other test
+    // says, so their lines are not counted.
+    let mut board = board("ROBOTO");
+    board.texts[0].face.bold = true;
+    app.open_pcb_tab(path.clone(), "board".into(), board);
+    carry_font(&mut app, "ROBOTO");
+    let listed: ListedFonts = [(pcb_geom::listed_family("ROBOTO"), font_file())].into();
+    let id = app.document_state.projects[0].id;
+    app.document_state
+        .board_faces
+        .note_read_for(&dir, id, listed.clone());
+    let _task = app.update(Message::noop());
+    let _task = app.update(Message::noop());
+    let said = || {
+        (caught.lines().iter())
+            .filter(|entry| plain(&entry.message).contains("Bold board strings in ROBOTO"))
+            .count()
+    };
+    assert!(
+        glyphs_drawn(&app, &path),
+        "control: drawn in the regular face"
+    );
+    assert_eq!(said(), 1, "control");
+
+    let faces = &mut app.document_state.board_faces;
+    faces.note_listed(&dir, id, [("other".to_string(), "x".to_string())].into());
+    let _task = app.update(Message::noop());
+    assert!(!glyphs_drawn(&app, &path), "control: the string waits");
+    app.document_state.board_faces.note_listed(&dir, id, listed);
+    let _task = app.update(Message::noop());
+    assert!(glyphs_drawn(&app, &path), "control: drawn again");
+    assert_eq!(said(), 1);
 }

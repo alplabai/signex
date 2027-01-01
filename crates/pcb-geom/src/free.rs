@@ -116,6 +116,10 @@ pub fn text_shape(text: &BoardText) -> Result<Shape, GeomError> {
     if !text.rotation.is_finite() {
         return Err(GeomError::Unrepresentable("text.rotation"));
     }
+    // An inverted TrueType string is picked on its knockout's own box.
+    if let Some(knockout) = crate::board_text_shape::inverted_glyph_rect(text)? {
+        return Ok(knockout);
+    }
     let height = signex_types::pcb_text_face::board_text_size_mm(text.font_size);
     let chars = text.text.chars().count().max(1) as f64;
     // A string in its TrueType face is as wide as its glyphs; an inverted

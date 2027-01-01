@@ -7,6 +7,7 @@
 use super::*;
 use crate::app::ProjectCloseChoice;
 use crate::app::state::sheet_refs::CloseScan;
+use crate::extension::close_anyway::{self, CloseAnywayAnswers};
 use crate::extension::close_check::{self, CloseTarget, UnreviewedWorkAnswers};
 
 impl Signex {
@@ -31,6 +32,30 @@ impl Signex {
     ) -> Task<Message> {
         unreviewed_work_answered(self, answers)
     }
+
+    /// The replies to the quit's Close anyway notices came, or their
+    /// deadline passed (#4206): the quit goes on as after its other waits,
+    /// asking again when unsaved work changed meanwhile, else the window
+    /// closes.
+    pub(crate) fn handle_close_anyway_answered(
+        &mut self,
+        answers: CloseAnywayAnswers,
+    ) -> Task<Message> {
+        close_anyway_answered(self, answers)
+    }
+}
+
+fn close_anyway_answered(app: &mut Signex, answers: CloseAnywayAnswers) -> Task<Message> {
+    if !close_anyway::answers_arrived(app, answers) {
+        return Task::none();
+    }
+    // With the window open, an extension or a person may have edited in
+    // the wait: the quit resumes as the other waits do, and asks again.
+    if app.ui_state.main_window_opened {
+        return app.resume_quit_after_wait();
+    }
+    // No window to ask in: the quit's last round exits now.
+    app.close_main_window_now()
 }
 
 fn unreviewed_work_answered(app: &mut Signex, answers: UnreviewedWorkAnswers) -> Task<Message> {
@@ -100,6 +125,7 @@ pub(super) fn answer_close_prompt(
             close_check::review(app, target)
         }
         ProjectCloseChoice::CloseAnyway => {
+            // The listed extensions are told once the project goes (#4206).
             close_check::waive(app, target);
             match app.ui_state.project_close_confirm.take() {
                 // The gate runs again on the same references: what is
@@ -137,6 +163,7 @@ pub(super) fn answer_quit_prompt(
             Task::batch([Signex::decline_quit(), review])
         }
         ProjectCloseChoice::CloseAnyway => {
+            // The listed extensions are told at the quit's last step (#4206).
             close_check::waive(app, CloseTarget::App);
             end_quit_prompt(app);
             // The quit gate runs again: what is unsaved is asked about

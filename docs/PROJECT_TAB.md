@@ -447,6 +447,33 @@ not read again until the project is reopened. Only names the file really
 contains are registered for a project: a family the project lists for a file
 that does not hold that name is left out, with a Messages line.
 
+The verdict on one file (named by its hash, names within the bounds, no
+reserved name, a listed family in a face, a collection cut within the
+budget) is `signex_output::project_font_check::judge_font_file`, which reads
+nothing; the fonts tab and `signex-batch` both take it (#4480), and both
+ask the caps in one order, `project_font_check::cap_step`: the file cap,
+then the byte cap, then the size of one file. A headless schematic PDF or
+PNG (`signex-batch pdf`, and the pages of `signex-batch outjob`) reads the
+listed files through its file port in the list's order, judges each file
+so, and draws from the accepted ones as the app's export does
+(`signex-batch`'s `export_fonts.rs`). A file the app would refuse, and a
+file gone from the folder (the fonts tab marks it missing), is said once
+per run on standard error, in the app's Messages words after
+`signex-batch: `. Three things differ:
+
+- What is reserved: a headless run has no installed fonts and no other
+  open project, so only the bundled families
+  (`signex_types::font::BUNDLED_FAMILIES`) are.
+- A file reached through a link that leaves the project folder is not
+  read, as for board strings, and that is said; the app follows the link.
+- Of a file over 32 MiB the port gives no size: it reads one byte past
+  32 MiB to find out, and the batch charges that read, one file and
+  32 MiB, toward the caps, so a project cannot make a run read without
+  bound. It names the 64 MiB cap when even 32 MiB more would pass it, and
+  otherwise says the file is too large; so a second such file reaches the
+  cap, where the app, which knows the size unread, charges nothing and
+  says each is too large.
+
 What was handed to the font system is remembered for the run
 (`fonts::project_fonts`), keyed by that hash name: closing and reopening a
 project, or another project listing the same file, does not load or read it
@@ -515,9 +542,41 @@ of a sheet's texts, `signex_engine::font_uses`, feeds the report, the marks
 and the actions. Decisions: DECISIONS 2026-12-02 (Caner, Q1, Q3, Q6 to Q9,
 Q11 to Q14).
 
-Not built yet: exporting text in a project font to PDF and SVG (not
-checked here), silkscreen outlines, and board strings placed and drawn in
-the board text font.
+A schematic PDF export (File ▸ Export PDF, and its print preview) and an
+Export Job's PDF and PNG outputs draw a text in a project family from the
+file this section accepted for it; a PDF embeds the subset of the face it
+uses (#4410). An export prints such text
+in the bundled default, and says why in the export's warnings, for a file
+without TrueType outlines, one whose embedding bits forbid a subset of its
+outlines, a damaged one, past 16 faces or 64 MB of font data in one
+export, and when the project's font read has not landed yet, or a read of
+its changed font list is still out (#4480; the export says the fonts were
+not read yet, as the board strings wait for the same read). A file this
+section refused is never drawn. An export draws a variable font at its
+default weight only, so text the canvas draws at another weight (bold, or
+plain text in a file whose default is thin) prints in the bundled cut of
+its style, said. Bold text in a family whose files hold no bold face
+prints in the face nearest bold, as the canvas draws it, said. Text is
+sized by the face's cap height, else the top of its `H`, the rule the
+canvas sizes it by (`signex_types::font::cap_height_per_em`).
+
+The print preview bounds the outline work of each page as well as of each
+glyph (#4480). A page walks at most 400 000 outline points from project
+faces (`signex_output::MAX_PREVIEW_PAGE_POINTS`), the budget one board
+glyph pass keeps to (`pcb_geom::MAX_BOARD_GLYPH_POINTS`), so both bound a
+project font's work by one number. Each text is charged the cost of its
+glyphs, as `pcb_geom::glyph_cost_within_bounds` counts them (parts plus
+points), before any glyph is walked. The first text past what is left,
+and every later text in a project face on that page, draws in the bundled
+cut of its weight and slant. Messages says so once per layout, with the
+count the drawn pages hold; the PDF, and a PNG export, still draw every
+text in its font. Text in a bundled face is not charged, so a page without
+project text draws as before.
+
+Not built yet: installed fonts in a schematic export (the command line PDF
+draws the project's fonts, #4480), variable font instances other than the default in an export, SVG
+export in a project font (not checked here), silkscreen outlines, and
+board strings placed and drawn in the board text font.
 
 ## Preferences and the project
 
@@ -674,6 +733,7 @@ list):
 | `project_set_annotate_undo` | `value` `project` / `per_sheet`, optional; none follows Preferences |
 | `project_set_annotate_numbering` | `value` `continuous` / `page_hundreds` / `page_thousands` / `sheet_prefix`, optional; none is continuous (#1292, #3458). The per-sheet prefixes are set in the Annotate dialog only (no command yet) |
 | `project_set_version_control` | `on`; on is refused without a repository |
+| `project_set_board_coordinate_limit` | `coordinate_limit` in mm, optional, at most 5000; none clears it, so the default 1000 mm is in use (#4227). No row of the tab sets it yet. Its answer lists the open boards with items past it (`docs/PCB_TOOLS.md`, "Board coordinate limit") |
 | `project_add_requirement` | `kind`, `id` optional (the kind's name, made unique) |
 | `project_set_requirement` | `requirement` (its id), `field` (as the file names it), `value` as typed, never blank, so the command does not clear a field: an optional field is cleared by emptying its box in the tab, and a waiver, which has no box yet, by editing the file. `field=waiver` sets the waiver's reason on any kind (#3066) |
 | `project_remove_requirement` | `requirement` |

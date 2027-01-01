@@ -3,7 +3,8 @@
 //! chosen per directive. A pick is one undo step. A Differential Pair gets
 //! its own Display section; the other two carry the row in a section they
 //! already have. A Net Parameters directive and a Differential Pair also
-//! carry their flag look there (#4358). Design note:
+//! carry their flag look there (#4358), a Net Blanket its Color, Fill and
+//! Line style (#4423). Design note:
 //! `docs/SCHEMATIC_DIRECTIVES.md`, "Drawing" and "Flag look".
 
 use super::super::*;
@@ -98,6 +99,80 @@ pub(super) fn look_rows<'a>(
         }
     }
     col.boxed()
+}
+
+/// A Net Blanket's look rows (#4423): its outline Color (Theme draws the
+/// directive colour), its see-through Fill (None draws no fill) and the
+/// outline's Line style. Each pick is one undo step.
+pub(super) fn blanket_look_rows<'a>(
+    ctx: &'a PanelContext,
+    panel: &'a DirectivePanel,
+    st: PanelStyle,
+) -> Element<'a, PanelMsg> {
+    Column::new()
+        .push(color_row(ctx, panel, st))
+        .push(fill_row(ctx, panel, st))
+        .push(line_style_row(ctx, panel, st.muted))
+        .boxed()
+}
+
+fn fill_row<'a>(
+    ctx: &'a PanelContext,
+    panel: &'a DirectivePanel,
+    st: PanelStyle,
+) -> Element<'a, PanelMsg> {
+    let i18n = &ctx.i18n;
+    let id = panel.directive.uuid();
+    let current = (panel.directive.region_fill()).map(|c| [c.r, c.g, c.b, c.a]);
+    let on_pick: std::rc::Rc<dyn Fn([u8; 4]) -> PanelMsg + 'static> =
+        std::rc::Rc::new(move |rgba| msg(DirectivePanelMsg::FillPicked(id, Some(rgba))));
+    color_field(
+        ColorFieldProps {
+            label: t!(i18n, ids::PANELS_BLANKET_FILL).into(),
+            current,
+            none_label: t!(i18n, ids::PANELS_BLANKET_FILL_NONE).into(),
+            show_palette: panel.fill_picker.is_some(),
+            show_advanced: panel.fill_picker == Some(true),
+            muted: st.muted,
+            border_c: st.border_c,
+            on_toggle: msg(DirectivePanelMsg::FillPaletteToggled),
+            on_advanced: msg(DirectivePanelMsg::FillAdvancedOpened),
+            on_cancel: msg(DirectivePanelMsg::ColorPickerCancelled),
+            on_pick,
+            on_clear: current
+                .is_some()
+                .then(|| msg(DirectivePanelMsg::FillPicked(id, None))),
+        },
+        i18n,
+    )
+}
+
+fn line_style_row<'a>(
+    ctx: &'a PanelContext,
+    panel: &'a DirectivePanel,
+    muted: Color,
+) -> Element<'a, PanelMsg> {
+    use crate::kit::segmented::{Segment, segmented};
+    use signex_types::net_class::NetLineStyle;
+    let i18n = &ctx.i18n;
+    let id = panel.directive.uuid();
+    let segments = (NetLineStyle::ALL.iter())
+        .map(|&line| {
+            let label = match line {
+                NetLineStyle::Solid => ids::PANELS_NET_CLASSES_LINE_SOLID,
+                NetLineStyle::Dashed => ids::PANELS_NET_CLASSES_LINE_DASHED,
+                NetLineStyle::Dotted => ids::PANELS_NET_CLASSES_LINE_DOTTED,
+            };
+            Segment::new(line, t!(i18n, label))
+        })
+        .collect();
+    let control = segmented(
+        &ctx.tokens,
+        segments,
+        panel.directive.region_line_style(),
+        move |line| msg(DirectivePanelMsg::LineStylePicked(id, line)),
+    );
+    control_row(t!(i18n, ids::PANELS_BLANKET_LINE_STYLE), control, muted)
 }
 
 fn color_row<'a>(

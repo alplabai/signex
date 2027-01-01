@@ -104,8 +104,11 @@ impl PreviewRasterJob {
                     }
                     let outline = PreviewRasterizer.outline(&self.ctx, &self.options);
                     let focus = focus.min(outline.len().saturating_sub(1));
-                    let pages =
-                        PreviewRasterizer.rasterize_pages(&self.ctx, &self.options, &[focus]);
+                    let pages = PreviewRasterizer.rasterize_preview_pages(
+                        &self.ctx,
+                        &self.options,
+                        &[focus],
+                    );
                     (outline, pages)
                 };
                 PrintPreviewMsg::Rasterized {
@@ -120,7 +123,7 @@ impl PreviewRasterJob {
                 let pages = if superseded {
                     Vec::new()
                 } else {
-                    PreviewRasterizer.rasterize_pages(&self.ctx, &self.options, &[position])
+                    PreviewRasterizer.rasterize_preview_pages(&self.ctx, &self.options, &[position])
                 };
                 PrintPreviewMsg::PagesRasterized {
                     generation,
@@ -151,30 +154,62 @@ impl PreviewRasterJob {
     }
 }
 
-/// The rich notes `pages` print as their source (#3275).
-fn unfinished_notes_on(pages: &[(usize, signex_output::PreviewPage)]) -> usize {
-    pages.iter().map(|(_, page)| page.unfinished_notes).sum()
+/// What the drawn pages say once per layout: rich notes printed as their
+/// source (#3275), and texts in project fonts past a page's outline points
+/// shown in the bundled default (#4480).
+#[derive(Debug, Clone, Copy)]
+struct PageNotes {
+    unfinished: usize,
+    past_budget: usize,
 }
 
-/// Say in Messages that `count` rich notes on the pages of layout
-/// `generation` just drawn show as their source: once per layout, so pages
-/// drawn later for it say nothing more, and a new layout says it again
-/// (#3275). The count is what the drawn pages hold so far.
-fn warn_unfinished_notes(
-    preview: &mut crate::app::state::PreviewState,
-    i18n: &signex_i18n::I18n,
-    generation: u64,
-    count: usize,
-) {
-    if count == 0 || preview.unfinished_notes_said == Some(generation) {
-        return;
+impl PageNotes {
+    fn on(pages: &[(usize, signex_output::PreviewPage)]) -> Self {
+        let sum = |count: fn(&signex_output::PreviewPage) -> usize| {
+            pages.iter().map(|(_, page)| count(page)).sum()
+        };
+        Self {
+            unfinished: sum(|page| page.unfinished_notes),
+            past_budget: sum(|page| page.texts_past_budget),
+        }
     }
-    preview.unfinished_notes_said = Some(generation);
-    let warning = i18n.message_plain(
-        signex_i18n::ids::OVERLAY_RICH_NOTE_PREVIEW_UNFINISHED,
-        &[("count", signex_i18n::Arg::from(count))],
-    );
-    crate::diagnostics::log_warning(warning);
+
+    /// Say each note the pages of layout `generation` just drawn hold: once
+    /// per layout, so pages drawn later for it say nothing more, and a new
+    /// layout says it again. A count is what the drawn pages hold so far.
+    fn warn(
+        self,
+        preview: &mut crate::app::state::PreviewState,
+        i18n: &signex_i18n::I18n,
+        generation: u64,
+    ) {
+        use signex_i18n::ids;
+        let said = &mut preview.unfinished_notes_said;
+        if let Some(count) = first_in_layout(said, generation, self.unfinished) {
+            warn_count(i18n, ids::OVERLAY_RICH_NOTE_PREVIEW_UNFINISHED, count);
+        }
+        let said = &mut preview.fonts_past_budget_said;
+        if let Some(count) = first_in_layout(said, generation, self.past_budget) {
+            warn_count(i18n, ids::PROJECT_FONTS_PREVIEW_PAST_BUDGET, count);
+        }
+    }
+}
+
+/// `count`, when it is the first one above zero layout `generation` says;
+/// marks the layout as said.
+fn first_in_layout(said: &mut Option<u64>, generation: u64, count: usize) -> Option<usize> {
+    if count == 0 || *said == Some(generation) {
+        return None;
+    }
+    *said = Some(generation);
+    Some(count)
+}
+
+/// A catalog line kept whole in Messages: the project font line runs past
+/// the 160 bytes a plain log record keeps (#3401).
+fn warn_count(i18n: &signex_i18n::I18n, id: signex_i18n::MessageId, count: usize) {
+    let args = [("count", signex_i18n::Arg::from(count))];
+    crate::diagnostics::log_worded_warning(i18n.message_plain(id, &args));
 }
 
 fn worker_failure(generation: u64, error: tokio::task::JoinError) -> PrintPreviewMsg {
@@ -283,7 +318,7 @@ fn handle_print_preview_rasterized(
         source.options.pdf.images = Arc::unwrap_or_clone(images);
     }
     let pages = Arc::try_unwrap(pages).unwrap_or_else(|shared| (*shared).clone());
-    let unfinished = unfinished_notes_on(&pages);
+    let notes = PageNotes::on(&pages);
     let outcome = preview.apply_raster(generation, outline, pages);
     if outcome == crate::app::state::RasterOutcome::Applied {
         log::info!(
@@ -294,7 +329,7 @@ fn handle_print_preview_rasterized(
         for warning in image_warnings {
             crate::diagnostics::log_warning(warning);
         }
-        warn_unfinished_notes(preview, &app.ui_state.i18n, generation, unfinished);
+        notes.warn(preview, &app.ui_state.i18n, generation);
     }
     if outcome == crate::app::state::RasterOutcome::Empty {
         // Only a real empty range reaches here; a crashed render is
@@ -316,9 +351,9 @@ fn handle_print_preview_pages_rasterized(
         return;
     };
     let pages = Arc::try_unwrap(pages).unwrap_or_else(|shared| (*shared).clone());
-    let unfinished = unfinished_notes_on(&pages);
+    let notes = PageNotes::on(&pages);
     if preview.apply_pages(generation, pages) {
-        warn_unfinished_notes(preview, &app.ui_state.i18n, generation, unfinished);
+        notes.warn(preview, &app.ui_state.i18n, generation);
     } else {
         log::debug!("Print preview: dropped a superseded page render");
     }
@@ -464,6 +499,7 @@ mod tests {
             height_px: 1,
             rgba: vec![0, 0, 0, 255],
             unfinished_notes: unfinished,
+            texts_past_budget: 0,
         };
         let before = crate::diagnostics::said_on_this_thread();
         let _task =
@@ -532,6 +568,16 @@ mod tests {
             height_px: 1,
             rgba: vec![0, 0, 0, 255],
             unfinished_notes: unfinished,
+            texts_past_budget: 0,
+        }
+    }
+
+    /// A drawn page showing `past` texts in project fonts in the bundled
+    /// default, past its outline points (#4480).
+    fn page_past_budget(past: usize) -> signex_output::PreviewPage {
+        signex_output::PreviewPage {
+            texts_past_budget: past,
+            ..drawn_page(0)
         }
     }
 
@@ -624,5 +670,90 @@ mod tests {
             said,
             "said once per layout"
         );
+    }
+
+    /// Lay out two pages for `generation`, the first and the second
+    /// showing `first` and `second` texts past their outline points; the
+    /// lines this thread said.
+    fn lines_said_by_two_pages_past_budget(
+        app: &mut crate::app::Signex,
+        generation: u64,
+        first: usize,
+        second: usize,
+    ) -> u64 {
+        begin_layout(app, generation);
+        let outline = [one_page_info(), one_page_info()];
+        let before = crate::diagnostics::said_on_this_thread();
+        let first_page = Arc::new(vec![(0, page_past_budget(first))]);
+        let _task =
+            app.handle_print_preview_rasterized(generation, &outline, first_page, None, &[]);
+        let second_page = Arc::new(vec![(1, page_past_budget(second))]);
+        app.handle_print_preview_pages_rasterized(generation, second_page);
+        crate::diagnostics::said_on_this_thread() - before
+    }
+
+    /// #4480: texts past a page's outline points are said once per layout,
+    /// in the project fonts' own words, however many pages hold them; the
+    /// page drawn later says it when the first did not, and a new layout
+    /// says it again.
+    #[test]
+    fn texts_past_the_page_points_are_said_once_per_layout() {
+        let mut app = app_with_preview_at(1);
+        let line = |count: usize| {
+            app.ui_state.i18n.message_plain(
+                signex_i18n::ids::PROJECT_FONTS_PREVIEW_PAST_BUDGET,
+                &[("count", signex_i18n::Arg::from(count))],
+            )
+        };
+        let (one, four) = (line(1), line(4));
+        assert!(
+            one.starts_with(
+                "Print Preview: a text in the project's fonts is shown in the bundled default font"
+            ),
+            "the en-US wording: {one}"
+        );
+        // The pages are applied on this thread.
+        let caught = OwnLines::begin();
+        let quiet = lines_said_by_two_pages_past_budget(&mut app, 1, 0, 0);
+        assert_eq!(
+            lines_said_by_two_pages_past_budget(&mut app, 2, 4, 2),
+            quiet + 1,
+            "one line for both pages"
+        );
+        assert_eq!(
+            lines_saying(&caught, &four),
+            1,
+            "the count of the first page"
+        );
+        assert_eq!(
+            lines_said_by_two_pages_past_budget(&mut app, 3, 0, 1),
+            quiet + 1,
+            "the page drawn later says it in a new layout"
+        );
+        assert_eq!(lines_saying(&caught, &one), 1, "in its own words");
+    }
+
+    /// #4480: a page with both notes says each once; neither keeps the
+    /// other from being said.
+    #[test]
+    fn a_page_with_both_notes_says_each() {
+        let both = signex_output::PreviewPage {
+            texts_past_budget: 1,
+            ..drawn_page(1)
+        };
+        let mut app = app_with_preview_at(1);
+        let notes = preview_line(&app, 1);
+        let fonts = app.ui_state.i18n.message_plain(
+            signex_i18n::ids::PROJECT_FONTS_PREVIEW_PAST_BUDGET,
+            &[("count", signex_i18n::Arg::from(1_usize))],
+        );
+        // The page is applied on this thread.
+        let caught = OwnLines::begin();
+        begin_layout(&mut app, 2);
+        let outline = [one_page_info()];
+        let _task =
+            app.handle_print_preview_rasterized(2, &outline, Arc::new(vec![(0, both)]), None, &[]);
+        assert_eq!(lines_saying(&caught, &notes), 1, "the rich note line");
+        assert_eq!(lines_saying(&caught, &fonts), 1, "the project font line");
     }
 }

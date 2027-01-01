@@ -21,6 +21,7 @@ mod pad_thermal;
 mod pad_trapezoid;
 mod pattern_kind;
 mod pattern_mask;
+mod pin_one_rename;
 mod properties_view;
 mod props;
 mod role;

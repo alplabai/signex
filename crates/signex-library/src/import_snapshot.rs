@@ -171,10 +171,13 @@ pub fn read_snapshot_state(root: &Path) -> Result<SnapshotState, LibraryError> {
 /// ones included and Signex's write-lock files left out.
 pub(crate) fn uncommitted_paths(repo: &git2::Repository) -> Result<Vec<String>, LibraryError> {
     let mut options = git2::StatusOptions::new();
+    // A read: leave `.git/index` and its lock alone (libgit2 2.0 refreshes
+    // stale entries by default).
     options
         .include_untracked(true)
         .recurse_untracked_dirs(true)
-        .include_ignored(false);
+        .include_ignored(false)
+        .update_index(false);
     let statuses = repo
         .statuses(Some(&mut options))
         .map_err(|e| backend("git status", e))?;
@@ -254,7 +257,8 @@ fn remove_untracked(repo: &git2::Repository, root: &Path) -> Result<(), LibraryE
     options
         .include_untracked(true)
         .recurse_untracked_dirs(true)
-        .include_ignored(false);
+        .include_ignored(false)
+        .update_index(false);
     let statuses = repo
         .statuses(Some(&mut options))
         .map_err(|e| backend("git status", e))?;

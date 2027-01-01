@@ -41,6 +41,7 @@ fn message_of(setting: UnreadSetting) -> MessageId {
         UnreadSetting::FabOutputs => ids::PROJECT_FAB_OUTPUTS_UNREAD_ON_OPEN,
         UnreadSetting::RouterToolDiameter => ids::PROJECT_ROUTER_TOOL_UNREAD_ON_OPEN,
         UnreadSetting::MinSlot => ids::PROJECT_MIN_SLOT_UNREAD_ON_OPEN,
+        UnreadSetting::BoardCoordinateLimit => ids::PROJECT_BOARD_LIMIT_UNREAD_ON_OPEN,
     }
 }
 

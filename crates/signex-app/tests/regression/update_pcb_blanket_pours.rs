@@ -29,6 +29,9 @@ fn blanket() -> SchDirective {
             priority: 1,
         }),
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 

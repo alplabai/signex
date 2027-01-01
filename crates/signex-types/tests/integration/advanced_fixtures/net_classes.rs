@@ -69,6 +69,9 @@ fn main(ids: &mut Ids) -> SchematicSheet {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     });
     s.directives.push(SchDirective::NetParameters {
         uuid: ids.next(),

@@ -116,6 +116,9 @@ fn board_job_work(
         gerber: output.gerber.clone(),
         edge_gaps,
         stop: None,
+        // The board's last check; a run that validates states its own
+        // (`with_validated_drc`).
+        drc: crate::app::handlers::last_drc_status(app, &path),
     };
     Ok(JobWork::Board {
         output: output.name.clone(),

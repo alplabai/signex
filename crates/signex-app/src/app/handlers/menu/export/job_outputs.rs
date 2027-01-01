@@ -13,7 +13,7 @@ use signex_output::{BomOptions, ExportContext, NetlistFormat, PdfOptions, Previe
 use signex_types::output_job::{OutputKind, PlannedOutput};
 use signex_types::project::is_base_variant;
 
-use super::ExportIssues;
+use super::{ExportFontNotes, ExportIssues};
 use crate::app::Signex;
 use crate::app::images::export::ExportImageReads;
 
@@ -33,6 +33,8 @@ pub(crate) enum JobWork {
         options: Box<PdfOptions>,
         /// The placed images' files, read with the pages (#3650).
         images: ExportImageReads,
+        /// What the output says of the project's fonts (#4410).
+        fonts: ExportFontNotes,
     },
     /// The pages as PNG files, one a page, drawn off the UI thread.
     Png {
@@ -41,6 +43,7 @@ pub(crate) enum JobWork {
         ctx: Box<ExportContext>,
         options: Box<PreviewOptions>,
         images: ExportImageReads,
+        fonts: ExportFontNotes,
     },
     /// A board output's files, made off the UI thread from a copy of the
     /// board (`app::output_job::board_work`).
@@ -92,6 +95,7 @@ impl JobWork {
                 ctx,
                 options,
                 images,
+                fonts,
             } => {
                 // A file that cannot be read is left out and said, as the
                 // Export dialog says it.
@@ -107,6 +111,7 @@ impl JobWork {
                     .chain(crate::app::timing::export::broken_timing_warning(
                         &pdf.broken_timing_diagrams,
                     ))
+                    .chain(fonts.warnings(&pdf.undrawn_fonts))
                     .map(|warning| format!("{output}: {warning}"))
                     .collect();
                 Ok((
@@ -124,6 +129,7 @@ impl JobWork {
                 ctx,
                 options,
                 images,
+                fonts,
             } => {
                 let PreviewOptions { pdf, dpi } = *options;
                 let (pdf, left_out) = images.into_options(pdf);
@@ -131,6 +137,7 @@ impl JobWork {
                 let png = signex_output::job::png_files(&output, &file, &ctx, &options)?;
                 let left_out: Vec<String> = left_out
                     .into_iter()
+                    .chain(fonts.warnings(&png.undrawn_fonts))
                     .map(|warning| format!("{output}: {warning}"))
                     .collect();
                 let files = png
@@ -185,7 +192,7 @@ impl Signex {
         ctx: &ExportContext,
         issues: &ExportIssues,
         variant: &str,
-    ) -> Result<(ExportContext, PdfOptions, ExportImageReads), String> {
+    ) -> Result<JobPages, String> {
         job_pages(self, source, ctx, issues, variant)
     }
 
@@ -226,27 +233,19 @@ fn output_job_work(
         let work = match output.kind {
             kind if kind.is_board() => app.board_job_work(source, output, variant)?,
             OutputKind::SchematicPdf => {
-                let (ctx, options, images) = app.job_pages(source, &ctx, &issues, variant)?;
+                let pages = app.job_pages(source, &ctx, &issues, variant)?;
                 JobWork::Pdf {
                     output: output.name.clone(),
                     file: output.file.clone(),
-                    ctx: Box::new(ctx),
-                    options: Box::new(options),
-                    images,
+                    ctx: Box::new(pages.ctx),
+                    options: Box::new(pages.options),
+                    images: pages.images,
+                    fonts: pages.fonts,
                 }
             }
             OutputKind::SchematicPng => {
-                let (ctx, pdf, images) = app.job_pages(source, &ctx, &issues, variant)?;
-                JobWork::Png {
-                    output: output.name.clone(),
-                    file: output.file.clone(),
-                    ctx: Box::new(ctx),
-                    options: Box::new(PreviewOptions {
-                        pdf,
-                        dpi: f64::from(output.dpi),
-                    }),
-                    images,
-                }
+                let pages = app.job_pages(source, &ctx, &issues, variant)?;
+                png_work(output.name.clone(), output.file.clone(), pages, output.dpi)
             }
             OutputKind::Bom => app.job_bom(source, &ctx, variant, output, &mut build)?,
             OutputKind::Netlist => job_netlist(&ctx, &issues, output)?,
@@ -278,18 +277,34 @@ fn sheet_png_work(
             project.data.active_variant_name()
         })
         .to_string();
-    let (ctx, pdf, images) = app.job_pages(source, &ctx, &issues, &variant)?;
-    let work = JobWork::Png {
-        output: "PNG".to_string(),
-        file: file.to_string(),
-        ctx: Box::new(ctx),
+    let pages = app.job_pages(source, &ctx, &issues, &variant)?;
+    let work = png_work("PNG".to_string(), file.to_string(), pages, dpi);
+    Ok((work, variant))
+}
+
+/// The PNG output named `output` of `pages`, its files named from `file`.
+fn png_work(output: String, file: String, pages: JobPages, dpi: u32) -> JobWork {
+    JobWork::Png {
+        output,
+        file,
+        ctx: Box::new(pages.ctx),
         options: Box::new(PreviewOptions {
-            pdf,
+            pdf: pages.options,
             dpi: f64::from(dpi),
         }),
-        images,
-    };
-    Ok((work, variant))
+        images: pages.images,
+        fonts: pages.fonts,
+    }
+}
+
+/// The pages of a run's PDF or PNG output, ready to be drawn off the UI
+/// thread ([`Signex::job_pages`]).
+struct JobPages {
+    ctx: ExportContext,
+    options: PdfOptions,
+    images: ExportImageReads,
+    /// What the output says of the project's fonts (#4410).
+    fonts: ExportFontNotes,
 }
 
 fn job_pages(
@@ -298,7 +313,7 @@ fn job_pages(
     ctx: &ExportContext,
     issues: &ExportIssues,
     variant: &str,
-) -> Result<(ExportContext, PdfOptions, ExportImageReads), String> {
+) -> Result<JobPages, String> {
     let inputs = JobPageInputs {
         port_cross_refs: issues
             .sheet_numbering
@@ -316,8 +331,17 @@ fn job_pages(
     };
     let (ctx, mut options) = job_pdf_options(ctx, inputs, variant)?;
     options.timing_last_good = app.ui_state.timing.renders.last_good();
+    // The project's faces, from where File ▸ Export PDF takes them.
+    let exported = || ctx.sheets.iter().map(|sheet| &sheet.schematic);
+    options.project_faces = (app.document_state).export_project_faces(source, exported());
+    let fonts = ExportFontNotes::of(&app.document_state, source, exported());
     let images = app.export_image_reads(&ctx, &options);
-    Ok((ctx, options, images))
+    Ok(JobPages {
+        ctx,
+        options,
+        images,
+        fonts,
+    })
 }
 
 fn job_bom(

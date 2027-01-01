@@ -383,8 +383,39 @@ fn needs_1_27(board: &PcbBoard) -> bool {
     board.texts.iter().any(|text| !text.face.is_default())
 }
 
+/// Written while the board sets a legend clip or its clearance
+/// (`[board_options.legend_clip]`, #4426). A build that knows only an older
+/// token would drop the table on save and write the legend whole, so it
+/// opens the board read-only. A board without one keeps its token, byte for
+/// byte. 1.29, the next free number after #4414 took 1.28; code and tests
+/// name the token only through this constant.
+pub const SNXPCB_FORMAT_LEGEND_CLIP: &str = "snxpcb/1.29";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_LEGEND_CLIP`]
+/// carries: a legend clip that is not off with no clearance.
+fn needs_legend_clip(board: &PcbBoard) -> bool {
+    !board.options.legend_clip.is_default()
+}
+
+/// Written while a pour holds the fill its source file stored
+/// (`Zone::source_fill`, #4540). A build that knows only an older token
+/// would keep the key on save but pour the copper itself, so it opens the
+/// board read-only. A board without one keeps its token, byte for byte.
+/// 1.30, the next free number after the legend clip took 1.29; code and
+/// tests name the token only through this constant.
+pub const SNXPCB_FORMAT_SOURCE_FILLS: &str = "snxpcb/1.30";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_SOURCE_FILLS`]
+/// carries: a zone with a source fill, whatever its kind, as the key is
+/// saved.
+fn needs_source_fills(board: &PcbBoard) -> bool {
+    board.zones.iter().any(|zone| zone.source_fill.is_some())
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a keepout with a set of its own or a footprint's keepout needs
+/// first: a pour's source fill needs [`SNXPCB_FORMAT_SOURCE_FILLS`]; a
+/// legend clip needs [`SNXPCB_FORMAT_LEGEND_CLIP`]; a keepout with a set
+/// of its own or a footprint's keepout needs
 /// [`SNXPCB_FORMAT_KEEPOUT_KINDS`]; a string's face key needs
 /// [`SNXPCB_FORMAT_V1_27`]; a zone's own edge clearance needs
 /// [`SNXPCB_FORMAT_V1_26`]; a pour neck width needs
@@ -425,7 +456,11 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if needs_keepout_kinds(board) {
+    if needs_source_fills(board) {
+        SNXPCB_FORMAT_SOURCE_FILLS
+    } else if needs_legend_clip(board) {
+        SNXPCB_FORMAT_LEGEND_CLIP
+    } else if needs_keepout_kinds(board) {
         SNXPCB_FORMAT_KEEPOUT_KINDS
     } else if needs_1_27(board) {
         SNXPCB_FORMAT_V1_27
@@ -485,7 +520,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_KEEPOUT_KINDS,
+    current: SNXPCB_FORMAT_SOURCE_FILLS,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -516,6 +551,8 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_V1_26,
         SNXPCB_FORMAT_V1_27,
         SNXPCB_FORMAT_KEEPOUT_KINDS,
+        SNXPCB_FORMAT_LEGEND_CLIP,
+        SNXPCB_FORMAT_SOURCE_FILLS,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -558,8 +595,14 @@ mod item_lock_token_tests;
 #[path = "keepout_kinds_tests.rs"]
 mod keepout_kinds_tests;
 #[cfg(test)]
+#[path = "legend_clip_token_tests.rs"]
+mod legend_clip_token_tests;
+#[cfg(test)]
 #[path = "pour_neck_token_tests.rs"]
 mod pour_neck_token_tests;
+#[cfg(test)]
+#[path = "source_fill_token_tests.rs"]
+mod source_fill_token_tests;
 #[cfg(test)]
 #[path = "track_tenting_tests.rs"]
 mod track_tenting_tests;

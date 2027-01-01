@@ -795,6 +795,11 @@ pub struct LibraryState {
     /// `.snxfpt` path (Renumber Pads reads the row's symbol pins, #3286).
     /// Session only, never saved; an entry goes when its tab closes.
     pub footprint_origins: HashMap<PathBuf, EditorAddress>,
+    /// The editor edit refusal this app logged last, with the newest
+    /// Messages entry id right after it, so a drag refused on every tick
+    /// says it once (#4479). Said again once any line was logged since, or
+    /// after an editor edit went ahead (which clears it).
+    pub last_refusal: Option<(String, Option<u64>)>,
 }
 
 /// Three mount sources surfaced as collapsible sections inside the

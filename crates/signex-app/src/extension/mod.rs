@@ -79,6 +79,9 @@ pub use reveal::{ObjectsRevealed, RevealRefused, reveal_objects};
 // The close and quit hook (#3897).
 pub(crate) mod close_check;
 pub use close_check::{CloseReviewRequested, Closing, UnreviewedWork, UnreviewedWorkReply};
+// What Close anyway tells an extension, and the quit's wait for it (#4206).
+pub(crate) mod close_anyway;
+pub use close_anyway::{CloseAnywayChosen, CloseAnywayReply, ClosedAnyway};
 // The one extension id rule, the catalog row types a command or a query is
 // added with, what its handler is given, and its refusal.
 pub use crate::app::command::{CommandArgs, OperandValue};
@@ -191,6 +194,8 @@ pub trait Extension: Send + 'static {
     }
 }
 
+#[cfg(test)]
+mod close_anyway_tests;
 #[cfg(test)]
 pub(crate) mod close_check_tests;
 #[cfg(test)]

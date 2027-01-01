@@ -6,7 +6,8 @@
 //! (`handle_export_pdf_finished`): the first sheet's paper, the net-class
 //! styles, the project's schematic defaults, the off-sheet cross references,
 //! each sheet's frame template, the printed variant
-//! (`apply_printed_variant`) and the placed images.
+//! (`apply_printed_variant`), the placed images and the project's font
+//! faces (`export_fonts`, #4480).
 //!
 //! What the GUI takes from its own state is fixed here, so a run does not
 //! depend on a machine:
@@ -17,7 +18,9 @@
 //!   the templates of open libraries are not read;
 //! - a timing diagram that does not read prints its empty frame (no last
 //!   good drawing exists), and rich notes compile in the shared compiler;
-//! - the date and time are the port's clock (`SOURCE_DATE_EPOCH`), in UTC.
+//! - the date and time are the port's clock (`SOURCE_DATE_EPOCH`), in UTC;
+//! - a project font may take any name but a bundled family's: the fonts
+//!   installed on the machine are not asked.
 //!
 //! The PDF is binary, so `--out` is required: a batch run never writes a PDF
 //! to standard output.
@@ -38,6 +41,7 @@ use crate::args::PdfArgs;
 use crate::clock::document_facts;
 use crate::erc::deliver;
 use crate::exit::ExitStatus;
+use crate::export_fonts::read_export_fonts;
 use crate::files::ProjectFiles;
 use crate::gaps::{has_unread_sheet, page_gaps, status_with_gaps, unread_sheet_names};
 use crate::images::{read_job_images, read_placed_images};
@@ -111,12 +115,23 @@ pub(crate) fn run_pdf(args: &PdfArgs, files: &dyn ProjectFiles, read: ProjectRea
     let (mut options, image_notes) =
         print_options(files, &mut ctx, &project, &issues, &frames, variant);
     options.page_range = range;
+    let fonts = read_export_fonts(files, &project);
+    options.project_faces = fonts.faces(ctx.sheets.iter().map(|sheet| &sheet.schematic));
+    // The app says a font file it does not load when it reads the
+    // project's fonts, before any export.
+    notes.extend(fonts.notes.iter().cloned());
     notes.extend(image_notes);
     let output = match PdfExporter.export(&ctx, &options) {
         Ok(output) => output,
         Err(error) => return refused(notes, format!("PDF export failed: {error}")),
     };
     notes.extend(output_notes(&output));
+    let undrawn = fonts.warnings(&output.undrawn_fonts);
+    notes.extend(
+        undrawn
+            .into_iter()
+            .map(|line| format!("PDF export: {line}")),
+    );
     let status = status_with_gaps(ExitStatus::Clean, &gaps, "PDF", &mut notes);
     deliver(Some(out), output.bytes, status, notes, files)
 }

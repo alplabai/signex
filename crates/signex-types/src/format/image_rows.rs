@@ -41,9 +41,17 @@ pub(in crate::format) fn rows_of(sheet: &SchematicSheet) -> Vec<ImageRow> {
         .collect()
 }
 
-/// The images of `rows` as drawings, painted after the other drawings.
+/// The images of `rows` as drawings, painted after the other drawings. A
+/// border width that is not a width an image takes reads as unset (#4423),
+/// as a note's bad length does.
 pub(in crate::format) fn drawings(rows: Vec<ImageRow>) -> impl Iterator<Item = SchDrawing> {
-    rows.into_iter().map(|row| SchDrawing::Image(row.image))
+    rows.into_iter().map(|row| {
+        let mut image = row.image;
+        image.border_width_mm = image
+            .border_width_mm
+            .filter(|mm| crate::schematic::border_width_holds(*mm));
+        SchDrawing::Image(image)
+    })
 }
 
 /// `placements` with the images of `rows` that paint above the circuit.

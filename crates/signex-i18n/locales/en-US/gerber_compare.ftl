@@ -31,6 +31,9 @@ gerber-compare-failed-parse = Gerber Viewer: { $board } is not a board { -brand-
 # fonts are still being read, or the outlines are not worked out), so its
 # copper and legend cannot be compared.
 gerber-compare-failed-fonts = Gerber Viewer: { $board } has strings in a TrueType font whose outlines are not drawn yet, so nothing was compared.
+# #4408: a board in no open project has no project fonts, so its TrueType
+# strings would be compared as stroke text.
+gerber-compare-failed-no-project = Gerber Viewer: { $board } is in no open project, so its strings in a TrueType font cannot be drawn and nothing was compared. Open its project, then compare again.
 # #4012: the board's copper cannot be drawn; $pours is the list of
 # fab-outputs-pour-not-filled items.
 gerber-compare-failed-pours = Gerber Viewer: the copper of { $count } pour(s) of { $board } could not be computed, so nothing was compared: { $pours }. Fix each pour, then compare again.

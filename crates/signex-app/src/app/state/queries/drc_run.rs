@@ -1,7 +1,7 @@
 //! The one read of a board's last DRC run (#3032). The layout plan,
 //! `board_status`, the DRC panel and the status bar's DRC popover all ask
 //! [`DocumentState::drc_run_for`], so they agree on what the run is and
-//! whether the board or its project's net classes changed since.
+//! whether the board, its project's net classes or its rules changed since.
 
 use std::path::Path;
 
@@ -12,7 +12,8 @@ use crate::app::state::DrcDone;
 /// board as it is now.
 pub(crate) struct DrcRun<'a> {
     pub(crate) done: &'a DrcDone,
-    /// The board's revision or its project's net classes changed since.
+    /// The board's revision, its project's net classes or the rules a check
+    /// applies changed since (#4259).
     pub(crate) stale: bool,
     /// The board's edits since the run (see [`DrcDone::edits_since`]).
     pub(crate) edits_since: u64,
@@ -26,7 +27,7 @@ impl DocumentState {
         let revision = self.pcb_revisions.get(path).copied().unwrap_or(0);
         Some(DrcRun {
             done,
-            stale: done.is_stale(revision, self.net_classes_of_board(path)),
+            stale: self.is_drc_stale(done),
             edits_since: done.edits_since(revision),
         })
     }

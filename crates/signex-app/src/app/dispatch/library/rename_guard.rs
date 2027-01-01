@@ -77,18 +77,18 @@ impl Signex {
     }
 
     /// `editor_edit_refusal` for a mutation site outside the message stream:
-    /// logs the refusal (once per run of identical lines) and says whether
+    /// logs the refusal (once while this app repeats it) and says whether
     /// the edit may go ahead.
-    pub(crate) fn editor_edit_allowed(&self, path: &std::path::Path) -> bool {
+    pub(crate) fn editor_edit_allowed(&mut self, path: &std::path::Path) -> bool {
         editor_edit_allowed(self, path)
     }
 
     /// [`Self::editor_edit_allowed`] for an undo (`undo`) or a redo.
-    pub(crate) fn editor_step_allowed(&self, path: &std::path::Path, undo: bool) -> bool {
+    pub(crate) fn editor_step_allowed(&mut self, path: &std::path::Path, undo: bool) -> bool {
         editor_step_allowed(self, path, undo)
     }
 
-    fn editor_allowed_for(&self, path: &std::path::Path, kind: EditKind) -> bool {
+    fn editor_allowed_for(&mut self, path: &std::path::Path, kind: EditKind) -> bool {
         editor_allowed_for(self, path, kind)
     }
 
@@ -121,14 +121,26 @@ fn library_write_refusal(app: &Signex, msg: &LibraryMessage) -> Option<signex_i1
     Some(signex_i18n::ids::NOTICE_LIBRARY_WRITE_WHILE_RENAMING.into())
 }
 
-fn primitive_edit_refusal(app: &Signex, msg: &LibraryMessage) -> Option<String> {
+/// What a symbol or footprint editor message is checked for before it runs.
+enum PrimitiveCheck {
+    /// A save: refused only while its library is deleted.
+    Save,
+    /// An edit, an undo or a redo.
+    Step(EditKind),
+}
+
+/// The editor path `msg` is checked on and how, or `None` for a message no
+/// check applies to: a view-only event or a completion of earlier work.
+fn primitive_check(msg: &LibraryMessage) -> Option<(&std::path::Path, PrimitiveCheck)> {
     let (path, msg) = match msg {
         LibraryMessage::PrimitiveEditorEvent { path, msg } => (path, msg),
-        LibraryMessage::SketchDragTicked { path, .. } => return app.editor_edit_refusal(path),
+        LibraryMessage::SketchDragTicked { path, .. } => {
+            return Some((path, PrimitiveCheck::Step(EditKind::Edit)));
+        }
         _ => return None,
     };
     let kind = match msg {
-        PrimitiveEdit::Save => return app.deleting_library_refusal(path),
+        PrimitiveEdit::Save => return Some((path, PrimitiveCheck::Save)),
         PrimitiveEdit::Footprint(m) if footprint_msg_is_completion(m) => return None,
         PrimitiveEdit::Symbol(SymbolEditorMsg::Undo) => EditKind::Undo,
         PrimitiveEdit::Symbol(SymbolEditorMsg::Redo) => EditKind::Redo,
@@ -136,7 +148,20 @@ fn primitive_edit_refusal(app: &Signex, msg: &LibraryMessage) -> Option<String> 
         PrimitiveEdit::Footprint(m) if footprint_msg_is_view_only(m) => return None,
         PrimitiveEdit::Symbol(_) | PrimitiveEdit::Footprint(_) => EditKind::Edit,
     };
-    app.editor_step_refusal(path, kind)
+    Some((path, PrimitiveCheck::Step(kind)))
+}
+
+/// Whether `msg` is a symbol or footprint editor message that is checked
+/// before it runs, so one that passes the check went ahead.
+pub(super) fn primitive_edit_is_checked(msg: &LibraryMessage) -> bool {
+    primitive_check(msg).is_some()
+}
+
+fn primitive_edit_refusal(app: &Signex, msg: &LibraryMessage) -> Option<String> {
+    match primitive_check(msg)? {
+        (path, PrimitiveCheck::Save) => app.deleting_library_refusal(path),
+        (path, PrimitiveCheck::Step(kind)) => app.editor_step_refusal(path, kind),
+    }
 }
 
 fn editor_edit_refusal(app: &Signex, path: &std::path::Path) -> Option<String> {
@@ -184,21 +209,24 @@ fn preview_edit_refusal(app: &Signex, address: &EditorAddress, msg: &EditorMsg) 
     app.editor_edit_refusal(&address.library_path)
 }
 
-fn editor_edit_allowed(app: &Signex, path: &std::path::Path) -> bool {
+fn editor_edit_allowed(app: &mut Signex, path: &std::path::Path) -> bool {
     app.editor_allowed_for(path, EditKind::Edit)
 }
 
-fn editor_step_allowed(app: &Signex, path: &std::path::Path, undo: bool) -> bool {
+fn editor_step_allowed(app: &mut Signex, path: &std::path::Path, undo: bool) -> bool {
     app.editor_allowed_for(path, crate::app::document_lease::step_kind(undo))
 }
 
-fn editor_allowed_for(app: &Signex, path: &std::path::Path, kind: EditKind) -> bool {
+fn editor_allowed_for(app: &mut Signex, path: &std::path::Path, kind: EditKind) -> bool {
     match app.editor_step_refusal(path, kind) {
         Some(refusal) => {
-            log_refusal_once(&refusal);
+            log_refusal_once(&mut app.library.last_refusal, &refusal);
             false
         }
-        None => true,
+        None => {
+            note_edit_went_ahead(&mut app.library.last_refusal);
+            true
+        }
     }
 }
 
@@ -248,21 +276,31 @@ fn symbol_msg_is_view_only(msg: &SymbolEditorMsg) -> bool {
     )
 }
 
-/// Log `refusal` unless it is already the newest Messages line: a drag
-/// refuses on every tick.
-pub(crate) fn log_refusal_once(refusal: &str) {
-    let repeated = crate::diagnostics::recent_entries()
-        .last()
-        .is_some_and(|e| e.message == refusal);
+/// Log `refusal` unless `last` holds it, as this app logged it, and nothing
+/// was logged since: a drag refuses on every tick (#4479). Another app's
+/// same line does not count; any other line in between says it again.
+/// Kept whole: a line naming a long path would lose "was not applied" at
+/// the 160-byte cut of a plain warning.
+pub(crate) fn log_refusal_once(last: &mut Option<(String, Option<u64>)>, refusal: &str) {
+    let repeated = (last.as_ref()).is_some_and(|(text, newest)| {
+        text == refusal && *newest == crate::diagnostics::newest_entry_id()
+    });
     if !repeated {
-        crate::diagnostics::log_warning(refusal);
+        crate::diagnostics::log_worded_warning(refusal);
+        *last = Some((refusal.to_string(), crate::diagnostics::newest_entry_id()));
     }
+}
+
+/// An editor edit went ahead: the next refusal is said even when it is the
+/// one this app said last.
+pub(super) fn note_edit_went_ahead(last: &mut Option<(String, Option<u64>)>) {
+    *last = None;
 }
 
 /// Component Preview events that change neither the row copy nor the library:
 /// navigation, edit buffers, reload prompts and answers to earlier async work.
 /// Anything not listed counts as an edit, so a new variant is refused by default.
-fn editor_msg_is_view_only(msg: &EditorMsg) -> bool {
+pub(super) fn editor_msg_is_view_only(msg: &EditorMsg) -> bool {
     use EditorMsg as E;
     match msg {
         E::SelectTab(_)

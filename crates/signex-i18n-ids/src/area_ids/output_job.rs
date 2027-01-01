@@ -100,6 +100,7 @@ define_ids! {
     OUTPUT_JOB_FORM_GERBER_APERTURES = "output-job-form-gerber-apertures";
     OUTPUT_JOB_FORM_GERBER_APERTURES_STANDARD = "output-job-form-gerber-apertures-standard";
     OUTPUT_JOB_FORM_GERBER_APERTURES_MACROS = "output-job-form-gerber-apertures-macros";
+    OUTPUT_JOB_FORM_GERBER_LEGEND_CLIP = "output-job-form-gerber-legend-clip";
     OUTPUT_JOB_FORM_DRILL_FIXED = "output-job-form-drill-fixed";
     OUTPUT_JOB_FORM_BOM_FORMAT = "output-job-form-bom-format";
     OUTPUT_JOB_FORM_PAGES_FIXED = "output-job-form-pages-fixed";

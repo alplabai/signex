@@ -148,6 +148,9 @@ false ticks; the default outputs are in use), `router_tool_diameter`
 (not a positive number; no router tool diameter is in use, so inside corners
 are not checked) and `rules.min_slot` (not a positive number; no min slot is
 in use, so slots are not checked). A `null` is no value and reads as absent.
+`board_coordinate_limit_mm` (#4227) is read the same way: a value that is
+not a number above zero and at most 5000 opens with the default limit of
+1000 mm (`docs/PCB_TOOLS.md`, "Board coordinate limit").
 
 - The project still opens, with the default in use.
 - Messages says so once per open, naming the project file, the setting, the

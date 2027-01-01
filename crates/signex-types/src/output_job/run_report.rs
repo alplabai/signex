@@ -5,6 +5,7 @@
 
 use serde::Serialize;
 
+use super::drc_status::{CheckedDrc, CheckedRules, DrcCounts, DrcStatus};
 use crate::check::{CheckReport, Severity};
 
 /// The most finding lines the Validate node's log keeps.
@@ -26,6 +27,10 @@ pub struct ValidateOutcome {
     pub lines: Vec<String>,
     /// Which checks found an error: `erc`, `drc`, `bom`.
     pub failing: Vec<&'static str>,
+    /// The design rule check's own counts and rules (#4259), kept apart
+    /// from the totals: the fabrication files state them. `None` when no
+    /// DRC ran, or it could not run.
+    pub drc: Option<CheckedDrc>,
     /// How many of `lines` are check warnings, against [`MAX_WARNING_LINES`].
     /// Private: only [`ValidateOutcome::add`] moves it, so the budget holds.
     warning_lines: usize,
@@ -89,6 +94,21 @@ impl ValidateOutcome {
             self.failing.push(id);
         }
         self.errors += errors;
+    }
+
+    /// Add the design rule check's report, a check of the rules `rules`:
+    /// as [`Self::add`] adds it, its own counts kept in [`Self::drc`].
+    pub fn add_drc(&mut self, report: CheckReport, rules: CheckedRules) {
+        let counts = DrcCounts::of(&report);
+        self.add("drc", "DRC", report);
+        self.drc = Some(CheckedDrc { counts, rules });
+    }
+
+    /// The status the files of this run state: its DRC's, else not checked.
+    pub fn drc_status(&self) -> DrcStatus {
+        self.drc
+            .clone()
+            .map_or(DrcStatus::NotChecked, DrcStatus::Checked)
     }
 
     /// The DRC check could not run: one error, said by its line.

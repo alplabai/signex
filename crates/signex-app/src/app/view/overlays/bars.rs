@@ -646,6 +646,7 @@ mod tests {
             source_path: None,
             export_status: None,
             unfinished_notes_said: None,
+            fonts_past_budget_said: None,
         }
     }
 

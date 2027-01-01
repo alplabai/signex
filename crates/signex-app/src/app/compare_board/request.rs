@@ -124,10 +124,12 @@ fn compare_read_stale(
     report: &CompareReport,
     read: &CompareRead,
 ) -> bool {
+    // Glyphs worked out since (#4383) move the revision, not the content
+    // the report read (#4408).
     let board_moved = app
         .document_state
         .board_engine(board)
-        .is_none_or(|engine| engine.revision() != report.revision());
+        .is_none_or(|engine| !engine.is_content_at(report.revision()));
     let edited = |revisions: &[(PathBuf, Option<u64>)]| {
         revisions.iter().any(|(path, then)| {
             let now = app.document_state.engines.get(path).map(|e| e.revision());

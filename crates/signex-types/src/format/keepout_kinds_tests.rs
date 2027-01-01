@@ -56,6 +56,7 @@ fn keepout_zone(forbids: Option<KeepoutKinds>) -> Zone {
         hatch_gap: 0.0,
         blanket: None,
         keepout_forbids: forbids,
+        source_fill: None,
         locked: false,
         unknown: Default::default(),
     }
@@ -213,14 +214,16 @@ fn a_keepout_token_board_opens_read_only_in_a_1_27_reader() {
     let text = save(&board);
     let older = FormatVersion {
         current: SNXPCB_FORMAT_V1_27,
-        readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 1],
+        // The legend clip (#4426) came after it, so 1.27 is two from the end.
+        readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 2],
         ..SNXPCB_VERSION
     };
     let token = token_of(&text);
     assert!(older.read(Some(token)).is_ok());
     assert!(older.is_newer_minor(token));
     assert!(older.refuse_save(SNXPCB_FORMAT_KEEPOUT_KINDS).is_err());
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_KEEPOUT_KINDS);
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_SOURCE_FILLS);
+    assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_KEEPOUT_KINDS));
     assert_eq!(token_of(&save(&empty_board())), SNXPCB_FORMAT_V1);
 }
 
@@ -245,4 +248,19 @@ fn the_keepout_token_outranks_a_pours_edge_clearance() {
     assert_eq!(read.zones[pour].edge_clearance, Some(1.0));
     read.zones[keepout].keepout_forbids = None;
     assert_eq!(token_of(&save(&read)), SNXPCB_FORMAT_V1_26);
+}
+
+/// The legend clip (#4426) outranks the keepout token: a board with both
+/// writes the legend clip token, and turning only the clip off gives back
+/// the keepout token.
+#[test]
+fn the_legend_clip_outranks_the_keepout_token() {
+    let mut board = empty_board();
+    board.zones.push(keepout_zone(Some(vias_only())));
+    board.options.legend_clip.clip = true;
+    let text = save(&board);
+    assert_eq!(token_of(&text), SNXPCB_FORMAT_LEGEND_CLIP, "{text}");
+    let mut read = load(&text);
+    read.options.legend_clip.clip = false;
+    assert_eq!(token_of(&save(&read)), SNXPCB_FORMAT_KEEPOUT_KINDS);
 }

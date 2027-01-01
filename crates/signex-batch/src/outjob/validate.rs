@@ -21,9 +21,9 @@ use signex_drc_dsl::hermetic::{
 use signex_i18n::{I18n, RenderTranslatable, Translatable};
 use signex_library::footprint_model::{board_model_sources, body_models};
 use signex_types::check::CheckReport;
-use signex_types::output_job::ValidateOutcome;
+use signex_types::output_job::{CheckedRules, RulesSource, ValidateOutcome};
 use signex_types::pcb::PcbBoard;
-use signex_types::project::DrcRuleSet;
+use signex_types::project::{DrcRuleSet, ProjectRules};
 
 use crate::board::LoadedBoard;
 use signex_output::context::erc_unchecked_lines;
@@ -151,9 +151,18 @@ fn drc(
                 rule_set.rule_set,
                 &*I18n::en_us(),
             );
-            outcome.add("drc", "DRC", check);
+            outcome.add_drc(check, checked_rules(stored));
         }
         Err(why) => outcome.add_drc_failure(&why),
+    }
+}
+
+/// The rules [`drc_rules`] applies, as the files state them (#4259): the
+/// project's stored rules, else the built-in defaults.
+pub(super) fn checked_rules(stored: Option<&ProjectRules>) -> CheckedRules {
+    match stored {
+        Some(stored) => CheckedRules::of(RulesSource::Project, &stored.drc),
+        None => CheckedRules::of(RulesSource::BuiltIn, &DrcRuleSet::default()),
     }
 }
 

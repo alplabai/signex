@@ -595,6 +595,7 @@ fn a_late_result_from_a_closed_preview_cannot_land_on_the_reopened_one() {
             height_px: 1,
             rgba: vec![0, 0, 0, 255],
             unfinished_notes: 0,
+            texts_past_budget: 0,
         },
     )];
     let first_generation = preview(&app).raster_generation;

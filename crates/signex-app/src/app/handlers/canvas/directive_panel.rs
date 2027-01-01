@@ -153,6 +153,7 @@ fn refresh_directive_panel(app: &mut Signex) {
         panel.hover = old.hover;
         panel.hovered_net = old.hovered_net;
         panel.color_picker = old.color_picker;
+        panel.fill_picker = old.fill_picker;
         panel.draft = old
             .draft
             .filter(|draft| draft_still_true(&panel.directive, panel.page, draft));
@@ -211,13 +212,38 @@ fn directive_panel_event(app: &mut Signex, event: &DirectivePanelMsg) {
             app.edit_directive_direction(*id, *way);
             app.refresh_directive_panel();
         }
+        DirectivePanelMsg::FillPicked(id, rgba) => {
+            set_fill_picker(app, |_| None);
+            let fill = rgba.map(|[r, g, b, a]| signex_types::theme::Color::new(r, g, b, a));
+            app.edit_blanket_fill(*id, fill);
+            app.refresh_directive_panel();
+        }
+        DirectivePanelMsg::FillPaletteToggled => {
+            set_fill_picker(app, |open| open.is_none().then_some(false));
+        }
+        DirectivePanelMsg::FillAdvancedOpened => set_fill_picker(app, |_| Some(true)),
+        DirectivePanelMsg::LineStylePicked(id, style) => {
+            app.edit_blanket_line_style(*id, *style);
+            app.refresh_directive_panel();
+        }
     }
 }
 
-/// Open, switch or close the directive panel's colour picker.
+/// Open, switch or close the directive panel's colour picker; the fill
+/// picker closes, so one popover is up at a time.
 fn set_color_picker(app: &mut Signex, to: impl FnOnce(Option<bool>) -> Option<bool>) {
     if let Some(panel) = app.document_view.panel_ctx.directive_panel.as_mut() {
         panel.color_picker = to(panel.color_picker);
+        panel.fill_picker = None;
+    }
+}
+
+/// Open, switch or close a Net Blanket's fill picker (#4423); the colour
+/// picker closes.
+fn set_fill_picker(app: &mut Signex, to: impl FnOnce(Option<bool>) -> Option<bool>) {
+    if let Some(panel) = app.document_view.panel_ctx.directive_panel.as_mut() {
+        panel.fill_picker = to(panel.fill_picker);
+        panel.color_picker = None;
     }
 }
 
@@ -263,6 +289,9 @@ mod tests {
             include_edge_nets: false,
             board_pour: None,
             display: Default::default(),
+            color: None,
+            fill: None,
+            line_style: None,
         }
     }
 

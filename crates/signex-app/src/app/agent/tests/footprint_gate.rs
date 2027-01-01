@@ -24,6 +24,7 @@ use crate::app::{FootprintContent, FootprintDocument, Message, Signex};
 use crate::keymap::permission::AgentPermissionMode;
 use crate::library::server_gate_tests::mount_local_library;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// The library `lib/lib.snxlib` in `dir`, as project `P` lists it.
 pub(super) fn library_entry(dir: &Path, kind: LibraryEntryKind) -> LibraryEntry {
@@ -142,7 +143,7 @@ fn a_socket_agent_moves_pads_on_a_footprint_of_a_project_local_library() {
 fn a_footprint_of_a_shared_library_is_refused_with_its_reason() {
     let mut f = fixture();
     let path = library_footprint(&mut f, LibraryEntryKind::Shared);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let reply = move_pad_one(&mut f, &path);
 
@@ -153,9 +154,12 @@ fn a_footprint_of_a_shared_library_is_refused_with_its_reason() {
     assert!(reason.contains(&library.display().to_string()), "{reply}");
     assert_eq!(pad_one(&f.app, &path), (0.0, 0.0));
     assert!(
-        messages_hold(mark, &["footprint_move_pads", "shared or global library"]),
+        messages_hold(
+            &caught,
+            &["footprint_move_pads", "shared or global library"]
+        ),
         "{:?}",
-        crate::diagnostics::entries_since(mark).entries
+        caught.lines()
     );
 }
 
@@ -166,7 +170,7 @@ fn a_footprint_of_a_library_two_open_projects_list_is_refused_with_its_reason() 
     let dir = f.dir.path().to_path_buf();
     let local = library_entry(&dir, LibraryEntryKind::ProjectLocal);
     other_project(&mut f, &dir, vec![local]);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let reply = move_pad_one(&mut f, &path);
 
@@ -175,7 +179,7 @@ fn a_footprint_of_a_library_two_open_projects_list_is_refused_with_its_reason() 
     assert!(reason.contains("more than one open project"), "{reply}");
     assert_eq!(pad_one(&f.app, &path), (0.0, 0.0));
     let said = ["footprint_move_pads", "more than one open project"];
-    assert!(messages_hold(mark, &said));
+    assert!(messages_hold(&caught, &said));
 }
 
 /// Review of #3831: Messages keeps a line's first 160 bytes, so the reason
@@ -190,7 +194,7 @@ fn a_long_footprint_name_keeps_the_reason_in_messages() {
     other_project(&mut f, &dir, vec![local]);
     let name = "TerminalBlock_Phoenix_MKDS-1,5-12-5.08_1x12_P5.08mm_Horizontal";
     let path = pads_footprint_at(&mut f, dir.join(format!("lib/footprints/{name}.snxfpt")));
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let reply = move_pad_one(&mut f, &path);
 
@@ -198,11 +202,7 @@ fn a_long_footprint_name_keeps_the_reason_in_messages() {
     assert!(reason.contains("more than one open project"), "{reply}");
     assert!(reason.contains(name), "{reply}");
     let said = ["footprint_move_pads", "more than one open project"];
-    assert!(
-        messages_hold(mark, &said),
-        "{:?}",
-        crate::diagnostics::entries_since(mark).entries
-    );
+    assert!(messages_hold(&caught, &said), "{:?}", caught.lines());
 }
 
 /// Review of #3831: a library one open project lists as project-local and
@@ -397,7 +397,7 @@ fn a_socket_agents_footprint_edit_is_taken_back_when_the_ceiling_drops() {
     let mut f = fixture();
     let (path, point, task, mut answer) = socket_sketch_move(&mut f, 4331);
     f.app.document_state.admission.forget_membership();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     TaskDriver::new()
         .settle(&mut f.app, task)
@@ -412,9 +412,9 @@ fn a_socket_agents_footprint_edit_is_taken_back_when_the_ceiling_drops() {
         "taken back"
     );
     assert!(
-        messages_hold(mark, &["footprint_sketch_move", "no-ceiling"]),
+        messages_hold(&caught, &["footprint_sketch_move", "no-ceiling"]),
         "{:?}",
-        crate::diagnostics::entries_since(mark).entries
+        caught.lines()
     );
     restore_ceiling(&mut f.app);
     save(&mut f.app);
@@ -431,7 +431,7 @@ fn a_socket_agents_footprint_edit_is_taken_back_when_the_ceiling_drops_to_manual
     restore_ceiling(&mut f.app);
     let (path, point, task, mut answer) = socket_sketch_move(&mut f, 4332);
     ceiling_trusts_at_most(&mut f.app, AgentPermissionMode::Manual);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     TaskDriver::new()
         .settle(&mut f.app, task)
@@ -443,9 +443,9 @@ fn a_socket_agents_footprint_edit_is_taken_back_when_the_ceiling_drops_to_manual
     let back = point_at(editor(&f.app, &path), point);
     assert_eq!(back, (0.0, 0.0), "taken back");
     assert!(
-        messages_hold(mark, &["footprint_sketch_move", "owed-work"]),
+        messages_hold(&caught, &["footprint_sketch_move", "owed-work"]),
         "{:?}",
-        crate::diagnostics::entries_since(mark).entries
+        caught.lines()
     );
     let denied = decision("footprint_sketch_move", "deny", "owed-work");
     assert!(f.decisions().contains(&denied), "{:?}", f.decisions());

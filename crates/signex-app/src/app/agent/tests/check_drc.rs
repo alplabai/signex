@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::{AgentCall, AgentMsg, AgentReply, Input, app_in, line, snapshot};
 use crate::app::Message;
 use crate::app::agent::journal::Journal;
+use crate::test_scope::OwnLines;
 
 /// [`app_in`] with the project listing `board.snxpcb`, written and closed.
 fn app_with_board(dir: &std::path::Path) -> crate::app::Signex {
@@ -193,7 +194,7 @@ fn a_check_drc_says_nothing_in_messages_about_a_page_it_does_not_read() {
             labels_count: 0,
             unknown: Default::default(),
         });
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let doc = dir.path().join("board.snxpcb").display().to_string();
     let text = line(&app, "check_drc", json!({"document": doc}));
     let (reply, mut answer) = AgentReply::channel();
@@ -209,10 +210,9 @@ fn a_check_drc_says_nothing_in_messages_about_a_page_it_does_not_read() {
     let reply: Value = serde_json::from_str(&answer.try_recv().unwrap().unwrap()).unwrap();
     std::fs::remove_file(&outside).ok();
     assert_eq!(reply["status"], "answered", "{reply}");
-    let said: Vec<String> = crate::diagnostics::entries_since(mark)
-        .entries
+    let said: Vec<String> = caught
+        .messages()
         .into_iter()
-        .map(|e| e.message)
         .filter(|m| m.contains(&name))
         .collect();
     assert_eq!(said, Vec::<String>::new());

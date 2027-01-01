@@ -8,12 +8,13 @@
 //! which draws the rest. Rules: `docs/PCB_TOOLS.md`, "Fonts and inverted
 //! strings".
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use pcb_geom::{FaceLookup, GlyphFault, glyph_work};
+use pcb_geom::{FaceLookup, FaceWanted, GlyphFault, glyph_work};
 use signex_i18n::{ids, t};
-use signex_types::pcb_text_face::named_characters;
+use signex_types::pcb_text_face::{GlyphSource, named_characters};
 
 use crate::app::state::board_faces::board_font_dir;
 use crate::app::{Message, Signex};
@@ -32,6 +33,8 @@ fn sync_board_glyphs(app: &mut Signex) -> Task<Message> {
     let mut tasks: Vec<Task<Message>> = (owed_reads.into_iter())
         .map(|id| app.load_project_fonts_task(id))
         .collect();
+    // A font list that moved since its last read waits for the next (#4408).
+    app.document_state.note_board_font_lists();
     let paths: Vec<PathBuf> = app.document_state.boards.keys().cloned().collect();
     let mut owed = false;
     for path in paths {
@@ -94,7 +97,73 @@ fn sync_board(app: &mut Signex, path: &Path) -> bool {
         say_failed(app, path, &id, &family, &fault);
     }
     say_refused_ink(app, path);
+    say_nearest_faces(app, path);
     work.deferred
+}
+
+/// A drawn string asking for bold or italic where its family has no such
+/// face is drawn in the nearest face it has (#4408): said once per board,
+/// family and style. The fab notes do not say it (maintainer decision).
+fn say_nearest_faces(app: &mut Signex, path: &Path) {
+    let docs = &app.document_state;
+    let Some(engine) = docs.board_engine(path) else {
+        return;
+    };
+    let project_dir = docs.board_project(path, None).and_then(board_font_dir);
+    // Per family (as listed) and style a string asks for: the family in the
+    // string's spelling, whether a drawn string lacks the style, and
+    // whether one is drawn in a face that has it.
+    let mut asked: BTreeMap<(String, &'static str), (String, bool, bool)> = BTreeMap::new();
+    for text in &engine.board().texts {
+        let Some(source) = GlyphSource::of(text) else {
+            continue;
+        };
+        let wanted = FaceWanted::of(&source);
+        let face = match docs.board_faces.lookup(project_dir.as_deref(), &wanted) {
+            FaceLookup::Ready(face) if text.glyphs().is_some() => Some(face),
+            _ => None,
+        };
+        let styles = [
+            (
+                "bold",
+                wanted.bold,
+                face.is_some_and(|face| !face.is_bold()),
+            ),
+            (
+                "italic",
+                wanted.italic,
+                face.is_some_and(|face| !face.is_italic()),
+            ),
+        ];
+        for (style, _, lacks) in styles.into_iter().filter(|(_, wants, _)| *wants) {
+            let entry = (asked.entry((wanted.family.clone(), style)))
+                .or_insert_with(|| (source.family.clone(), false, false));
+            entry.1 |= lacks;
+            entry.2 |= face.is_some() && !lacks;
+        }
+    }
+    for ((family, style), (spelled, lacks, has_style)) in asked {
+        let key = format!("style:{family}:{style}");
+        // Said again once a face with the style went and one without came
+        // back; a wait for the fonts forgets nothing.
+        if !lacks {
+            if has_style {
+                app.document_state.forget_board_font_note(path, &key);
+            }
+            continue;
+        }
+        if !app.document_state.first_board_font_note(path, &key) {
+            continue;
+        }
+        let i18n = &app.ui_state.i18n;
+        let line = t!(
+            i18n,
+            ids::PCB_BOARD_TEXT_FONT_NEAREST,
+            "family" => spelled,
+            "style" => style.to_string()
+        );
+        crate::diagnostics::log_warning(line.into_string());
+    }
 }
 
 /// Strings whose ink the geometry refuses draw nothing anywhere: each is

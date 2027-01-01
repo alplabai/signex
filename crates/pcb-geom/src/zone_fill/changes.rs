@@ -8,12 +8,14 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use signex_types::pcb::{BoardText, Footprint, PcbBoard};
+use signex_types::pcb::{BoardText, Footprint, Pad, PcbBoard};
 use signex_types::pcb_free::{FreePrimitives, free_pad_frame};
 use uuid::Uuid;
 
+use crate::bare_hole::{is_unplated, landless_layers};
 use crate::copper::{layer_mask, pad_pieces, via_pieces};
 use crate::drawn_copper::{board_graphic_copper, board_text_copper};
+use crate::drill_slot::pad_hole_shape;
 use crate::footprint_copper::footprint_copper_drawings;
 use crate::free::arc_shapes;
 use crate::index::track_shape;
@@ -60,6 +62,24 @@ impl Changes {
         }
     }
 
+    /// A pad's copper, and for an unplated hole its drill on every layer
+    /// too (#4416), and for a plated pad its drill on the layers where it
+    /// has no land (#4518), which every pour clears.
+    fn pad(&mut self, footprint: &Footprint, pad: &Pad) {
+        self.pad_nets.insert(pad.net_number());
+        self.pieces(pad_pieces(footprint, pad).unwrap_or_default());
+        let hole_layers = if is_unplated(pad) {
+            u32::MAX
+        } else {
+            landless_layers(footprint, pad)
+        };
+        if hole_layers != 0
+            && let Ok(Some(hole)) = pad_hole_shape(footprint, pad)
+        {
+            self.shape(hole_layers, &hole);
+        }
+    }
+
     /// A footprint's pads and copper drawings; `None` for one with a cutout
     /// or pocket, which the board area and every pour's pockets read, or
     /// with a keepout of its own, which every pour on its layers reads
@@ -69,8 +89,7 @@ impl Changes {
             return None;
         }
         for pad in &footprint.pads {
-            self.pad_nets.insert(pad.net_number());
-            self.pieces(pad_pieces(footprint, pad).unwrap_or_default());
+            self.pad(footprint, pad);
         }
         for drawing in footprint_copper_drawings(footprint) {
             for shape in &drawing.shapes {
@@ -85,6 +104,15 @@ impl Changes {
 /// something else differs, or when the boards cannot be compared item by
 /// item (a repeated id, or unchanged items in another order).
 pub(super) fn changes(before: &PcbBoard, after: &PcbBoard) -> Option<Changes> {
+    if before.zones != after.zones {
+        return None;
+    }
+    copper_changes(before, after)
+}
+
+/// [`changes`] whatever the zones do: the copper that differs, `None` when
+/// something else but the zones differs (#4540, `source`).
+pub(super) fn copper_changes(before: &PcbBoard, after: &PcbBoard) -> Option<Changes> {
     if !same_frame(before, after) {
         return None;
     }
@@ -94,8 +122,7 @@ pub(super) fn changes(before: &PcbBoard, after: &PcbBoard) -> Option<Changes> {
     }
     let frame = free_pad_frame();
     for pad in changed(&before.free.pads, &after.free.pads, |p| p.uuid)? {
-        out.pad_nets.insert(pad.net_number());
-        out.pieces(pad_pieces(&frame, pad).unwrap_or_default());
+        out.pad(&frame, pad);
     }
     for segment in changed(&before.segments, &after.segments, |s| s.uuid)? {
         let shapes: Vec<Shape> = track_shape(segment).into_iter().collect();
@@ -122,9 +149,9 @@ pub(super) fn changes(before: &PcbBoard, after: &PcbBoard) -> Option<Changes> {
     Some(out)
 }
 
-/// Whether everything of the two boards but their copper items is the
-/// same. Every field is named, so a new one is a compile error until it is
-/// sorted into the frame or the items.
+/// Whether everything of the two boards but their copper items and zones
+/// is the same. Every field is named, so a new one is a compile error until
+/// it is sorted into the frame or the items.
 fn same_frame(a: &PcbBoard, b: &PcbBoard) -> bool {
     let PcbBoard {
         uuid,
@@ -138,7 +165,7 @@ fn same_frame(a: &PcbBoard, b: &PcbBoard) -> bool {
         footprints: _,
         segments: _,
         vias: _,
-        zones,
+        zones: _,
         graphics: _,
         texts: _,
         free,
@@ -161,7 +188,6 @@ fn same_frame(a: &PcbBoard, b: &PcbBoard) -> bool {
         && *layers == b.layers
         && *setup == b.setup
         && *nets == b.nets
-        && *zones == b.zones
         && *dimensions == b.free.dimensions
         && *sketch == b.sketch
         && *options == b.options
@@ -183,7 +209,7 @@ fn changed<'a, T: PartialEq>(
 }
 
 /// [`changed`], with `same` telling a kept item from a changed one.
-fn changed_by<'a, T>(
+pub(super) fn changed_by<'a, T>(
     before: &'a [T],
     after: &'a [T],
     id: impl Fn(&T) -> Uuid,

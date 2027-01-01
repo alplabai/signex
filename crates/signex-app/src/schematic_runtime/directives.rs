@@ -1,5 +1,6 @@
 //! How the sheet's directives are drawn and hit (#2420, #1281, #1489, #3397):
-//! a Net Blanket is a dashed outline, a Compile Mask a dotted one; a Net
+//! a Net Blanket is a dashed outline unless it has its own line style,
+//! colour or see-through fill (#4423), a Compile Mask a dotted one; a Net
 //! Parameters directive, a Differential Pair and a Net Blanket's class label
 //! draw in their own Display style (Box, Tag or Glyph only), lowered once in
 //! `signex_types::schematic::directive_drawing` so the exports draw the same
@@ -31,6 +32,9 @@ pub type DirectiveNets = std::collections::HashMap<uuid::Uuid, String>;
 pub(super) struct DirectiveOut<'a> {
     pub(super) wires: &'a mut Vec<WireInput>,
     pub(super) line_styles: &'a mut HashMap<u64, NetLineStyle>,
+    /// Drawn under the symbols and wires: a Net Blanket's see-through fill
+    /// (#4423).
+    pub(super) polygons: &'a mut Vec<PolygonInput>,
     /// Drawn after the wires (`Scene::top_polygons`), so a plate covers
     /// the wire it sits on.
     pub(super) top_polygons: &'a mut Vec<PolygonInput>,
@@ -95,10 +99,23 @@ pub(super) fn push(
         if !plated {
             segments.extend(marks.strokes.iter().copied());
         }
-        let style = match directive {
-            SchDirective::CompileMask { .. } => NetLineStyle::Dotted,
-            _ => NetLineStyle::Dashed,
-        };
+        let style = directive.region_line_style();
+        if let (Some(fill), Some(r)) = (directive.region_fill_shown(), directive.region()) {
+            let fill = to_rgba(focus_color(to_iced(&fill), focus_set, directive.uuid()));
+            out.polygons.push(PolygonInput {
+                vertices: [
+                    [r.min_x, r.min_y],
+                    [r.max_x, r.min_y],
+                    [r.max_x, r.max_y],
+                    [r.min_x, r.max_y],
+                ]
+                .map(|[x, y]| [x as f32, y as f32])
+                .to_vec(),
+                fill_color: fill,
+                stroke_color: None,
+                stroke_width_mm: 0.0,
+            });
+        }
         for (i, (p0, p1)) in segments.into_iter().enumerate() {
             let s0 = transform.world_to_screen((p0.x, p0.y));
             let s1 = transform.world_to_screen((p1.x, p1.y));

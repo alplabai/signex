@@ -6,6 +6,7 @@
 //! `snxout/1`; keys this build does not know are kept. See
 //! `docs/OUTPUT_JOBS.md`.
 
+mod drc_status;
 mod gerber;
 mod history;
 mod kind;
@@ -14,6 +15,7 @@ mod profile;
 mod run_policy;
 mod run_report;
 
+pub use drc_status::{CheckedDrc, CheckedRules, DrcCounts, DrcStatus, RulesSource, rules_digest};
 pub use placement::{
     DocumentFolder, MAX_SAME_DAY, PROJECT_OWNED, PlaceRefusal, PlacedName, document_folder,
     free_release_name, is_design_file, is_kept, is_owned_folder, place_name, plain_relative,
@@ -49,6 +51,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::format::UnknownFields;
 use crate::format_version::{FormatVersion, FormatVersionError, MissingToken, NewerMinor};
+use crate::pcb_legend_clip::is_legend_clearance_nm;
 
 /// The extension of an Export Job file.
 pub const OUTPUT_JOB_EXTENSION: &str = "snxout";
@@ -56,11 +59,16 @@ pub const OUTPUT_JOB_EXTENSION: &str = "snxout";
 /// The Export Job format token.
 pub const SNXOUT_FORMAT_V1: &str = "snxout/1";
 
+/// The token of a job with an output that sets the legend clip or its
+/// clearance (#4426): a build that reads only `snxout/1` refuses it rather
+/// than write the legend unclipped. Every other job keeps `snxout/1`.
+pub const SNXOUT_FORMAT_LEGEND_CLIP: &str = "snxout/1.1";
+
 /// `.snxout` version policy: a newer token is refused, so a job this build
 /// cannot represent is never run or rewritten.
 pub const SNXOUT_VERSION: FormatVersion = FormatVersion {
-    current: SNXOUT_FORMAT_V1,
-    readable: &[SNXOUT_FORMAT_V1],
+    current: SNXOUT_FORMAT_LEGEND_CLIP,
+    readable: &[SNXOUT_FORMAT_V1, SNXOUT_FORMAT_LEGEND_CLIP],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
 };
@@ -131,6 +139,14 @@ pub struct JobOutput {
     pub gerber_layers: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gerber_apertures: Option<GerberApertures>,
+    /// The legend cut at the mask openings (#4426), on or off; the board's
+    /// own setting when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gerber_clip_legend: Option<bool>,
+    /// How far past each opening the cut reaches, in whole nm, 0 to 10 mm;
+    /// the board's own clearance when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gerber_legend_clearance: Option<i64>,
     #[serde(default, flatten, skip_serializing_if = "UnknownFields::is_empty")]
     pub unknown: UnknownFields,
 }
@@ -150,6 +166,8 @@ impl JobOutput {
             gerber_zeros: None,
             gerber_layers: None,
             gerber_apertures: None,
+            gerber_clip_legend: None,
+            gerber_legend_clearance: None,
             unknown: UnknownFields::default(),
         }
     }
@@ -168,6 +186,8 @@ impl JobOutput {
             zeros: self.gerber_zeros.unwrap_or_default(),
             layers: self.gerber_layers.clone(),
             apertures: self.gerber_apertures.unwrap_or_default(),
+            clip_legend: self.gerber_clip_legend,
+            legend_clearance_nm: self.gerber_legend_clearance,
         }
     }
 }
@@ -225,6 +245,8 @@ pub enum OutputJobFault {
     BadDpi { name: String, dpi: u32 },
     #[error("output {name:?}: {layers:?} is not a list of Gerber layer ids")]
     BadGerberLayers { name: String, layers: String },
+    #[error("output {name:?}: a legend clearance of {nm} nm is outside 0 to 10 mm")]
+    BadLegendClearance { name: String, nm: i64 },
     #[error("a profile needs a name")]
     NoProfileName,
     #[error("two profiles are named {0:?}")]
@@ -380,6 +402,14 @@ impl OutputJob {
                     layers: layers.join(","),
                 });
             }
+            if let Some(nm) = output.gerber_legend_clearance
+                && !is_legend_clearance_nm(nm)
+            {
+                return Some(OutputJobFault::BadLegendClearance {
+                    name: name.to_string(),
+                    nm,
+                });
+            }
         }
         self.profile_fault()
     }
@@ -523,10 +553,23 @@ pub fn encode_output_job(job: &OutputJob) -> Result<String, OutputJobError> {
         return Err(fault.into());
     }
     let file = JobFileOut {
-        format: SNXOUT_FORMAT_V1,
+        format: snxout_token(job),
         job,
     };
     toml::to_string(&file).map_err(|e| OutputJobError::Parse(e.to_string()))
+}
+
+/// The token `job` is written under: `snxout/1.1` while an output sets the
+/// legend clip or its clearance (#4426), else `snxout/1`, byte for byte.
+pub fn snxout_token(job: &OutputJob) -> &'static str {
+    let sets_clip = (job.outputs.iter()).any(|output| {
+        output.gerber_clip_legend.is_some() || output.gerber_legend_clearance.is_some()
+    });
+    if sets_clip {
+        SNXOUT_FORMAT_LEGEND_CLIP
+    } else {
+        SNXOUT_FORMAT_V1
+    }
 }
 
 /// Read a job file's text. Refused for a missing, newer or garbled token and

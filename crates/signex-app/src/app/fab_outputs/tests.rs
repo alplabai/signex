@@ -211,6 +211,7 @@ fn a_set_with_notes_or_stale_files_is_a_warning_in_messages() {
         notes: Vec::new(),
         board_notes: Vec::new(),
         stale: Vec::new(),
+        drc: super::tests_dialog::passed_drc(),
     };
     let (line, is_warning) = super::written_message(&clean, &i18n);
     assert!(!is_warning, "{line}");
@@ -238,6 +239,146 @@ fn a_set_with_notes_or_stale_files_is_a_warning_in_messages() {
     let (line, is_warning) = super::written_message(&stale, &i18n);
     assert!(is_warning);
     assert!(line.contains("b-npth.drl"), "{line}");
+}
+
+/// #4259: the board's own design rule check is said with every set: in
+/// the banner when it passed, as a warning note and a warning Messages line
+/// when it failed or did not run.
+#[test]
+fn the_design_rule_check_status_is_said_and_warns_unless_it_passed() {
+    use signex_types::output_job::{CheckedDrc, DrcCounts, DrcStatus};
+    let i18n = signex_i18n::I18n::en_us();
+    let plain = |s: String| s.replace(['\u{2068}', '\u{2069}'], "");
+    let passed = super::FabWritten {
+        files: vec!["b-job.gbrjob".into()],
+        folder: PathBuf::from("out"),
+        notes: Vec::new(),
+        board_notes: Vec::new(),
+        stale: Vec::new(),
+        drc: super::tests_dialog::passed_drc(),
+    };
+    let (line, is_warning) = super::written_message(&passed, &i18n);
+    assert!(!is_warning, "{line}");
+    assert!(plain(line).contains("design rule check passed"));
+    assert!(super::outcome_notes(&passed, &i18n).is_empty(), "no note");
+
+    let DrcStatus::Checked(CheckedDrc { rules, .. }) = super::tests_dialog::passed_drc() else {
+        unreachable!("a check")
+    };
+    let counts = DrcCounts {
+        errors: 3,
+        warnings: 1,
+        not_checked: 2,
+        waived: 4,
+    };
+    let failing = super::FabWritten {
+        drc: DrcStatus::Checked(CheckedDrc {
+            counts,
+            rules: rules.clone(),
+        }),
+        ..passed.clone()
+    };
+    let (line, is_warning) = super::written_message(&failing, &i18n);
+    assert!(is_warning, "{line}");
+    let line = plain(line);
+    for said in [
+        "failed",
+        "3 error",
+        "1 warning",
+        "2 item",
+        "4 finding(s) waived",
+    ] {
+        assert!(line.contains(said), "{said}: {line}");
+    }
+    let notes = super::outcome_notes(&failing, &i18n);
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].0, super::NoteSeverity::Warning);
+
+    // #4536 review points 1 and 3: every error waived still passes, and the
+    // dialog and Messages say the waived count and what passed means.
+    let waived = DrcCounts {
+        waived: 2,
+        ..DrcCounts::default()
+    };
+    let all_waived = super::FabWritten {
+        drc: DrcStatus::Checked(CheckedDrc {
+            counts: waived,
+            rules,
+        }),
+        ..passed.clone()
+    };
+    let (line, is_warning) = super::written_message(&all_waived, &i18n);
+    assert!(!is_warning, "{line}");
+    let line = plain(line);
+    for said in [
+        "design rule check passed",
+        "no errors in the rules this version evaluated",
+        "2 finding(s) waived",
+    ] {
+        assert!(line.contains(said), "{said}: {line}");
+    }
+    let banner = super::drc_text(&all_waived, &i18n).expect("a job file");
+    assert!(
+        plain(banner.into_string()).contains("2 finding(s) waived"),
+        "the dialog says it"
+    );
+
+    let unchecked = super::FabWritten {
+        drc: DrcStatus::NotChecked,
+        ..passed
+    };
+    let (line, is_warning) = super::written_message(&unchecked, &i18n);
+    assert!(is_warning, "{line}");
+    assert!(plain(line).contains("not checked"));
+    assert_eq!(super::outcome_notes(&unchecked, &i18n).len(), 1);
+}
+
+/// #4259: Generate's job states the board's last check as
+/// `last_drc_status` gives it: the check while the board is as it saw it.
+#[test]
+fn generate_states_the_board_last_check() {
+    use crate::app::handlers::last_drc_status;
+    use crate::app::handlers::pcb_drc_status_tests::{app_with_board, checked, clearance};
+    use signex_types::output_job::DrcStatus;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path(), "board.snxpcb", true);
+    let state = super::FabOutputsState::new(path.clone(), "board".into());
+    let board = app
+        .document_state
+        .pcb_board(&path)
+        .expect("the board")
+        .clone();
+    let job = app.generate_job(&state, state.kinds, (board.clone(), Default::default()));
+    assert_eq!(job.drc, DrcStatus::NotChecked, "never checked");
+
+    checked(&mut app, &path, vec![clearance(1)]);
+    let job = app.generate_job(&state, state.kinds, (board, Default::default()));
+
+    assert!(matches!(job.drc, DrcStatus::Checked(_)), "{:?}", job.drc);
+    assert_eq!(job.drc, last_drc_status(&app, &path));
+}
+
+/// #4259: a set of assembly documents only writes no job file, so it says
+/// nothing of the design rule check and is no warning for it.
+#[test]
+fn a_set_with_no_job_file_says_nothing_of_the_check() {
+    use signex_types::output_job::DrcStatus;
+    let i18n = signex_i18n::I18n::en_us();
+    let documents = super::FabWritten {
+        files: vec!["b-assembly.pdf".into(), "b.step".into()],
+        folder: PathBuf::from("out"),
+        notes: Vec::new(),
+        board_notes: Vec::new(),
+        stale: Vec::new(),
+        drc: DrcStatus::NotChecked,
+    };
+    let (line, is_warning) = super::written_message(&documents, &i18n);
+    assert!(!is_warning, "{line}");
+    assert!(!line.contains("design rule check"), "{line}");
+    assert!(!line.contains("not checked"), "{line}");
+    assert!(super::outcome_notes(&documents, &i18n).is_empty());
+    assert!(super::drc_text(&documents, &i18n).is_none());
+    assert!(documents.stated_drc().is_none());
 }
 
 #[test]

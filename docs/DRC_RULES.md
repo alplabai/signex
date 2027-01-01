@@ -157,7 +157,10 @@ expansion, or a filled drawing on a solder mask layer, over its area
 side at its size on that side's copper (#4308), as the mask image and the 3D
 view draw it, its opening and its copper alike; its opening only on the
 sides the mask image opens it (#4335: the mask layers it lists, or its
-type's default), so a paste-only pad has none. A courtyard is the turned
+type's default), so a paste-only pad has none. A board string on a solder
+mask layer (a converted board may have one; Signex places none) is not
+read by the mask checks: the run names each such string as an item not
+checked and is not complete (#4408). A courtyard is the turned
 box of the part's courtyard drawings; a part without any is not checked. The
 board outline is the saved outline; cutouts inside the board are not edges
 yet, and copper wholly outside the outline is not reported.

@@ -195,6 +195,8 @@ above = true          # only when above the circuit
 locked = true         # only when locked
 opacity = 60          # percent, only when not 100
 border = true         # only when on
+border_width_mm = 0.5 # only when set (#4423)
+border_color = "#ff0000ff" # only when set (#4423)
 keep_aspect = false   # only when off
 
 [extras.sheet.images.position]
@@ -207,6 +209,14 @@ need no new format token: a build that predates them keeps the key as an
 unknown key and writes it back. A key a newer build adds to a row is kept
 too. A sheet without images writes nothing new and re-saves byte-identical.
 
+The border's own look (#4423) is the exception: `border_width_mm` (above
+0 mm, at most 10 mm; any other value reads as unset) and `border_color`
+(`#rrggbbaa` on write, `#RRGGBB` or `#RRGGBBAA` on read, as a bus colour
+is) draw the border line in that width and colour instead of the sheet's
+line width and the theme's drawing colour. An older build draws the default
+line, so a sheet with either writes `snxsch/1.21`, which such a build opens
+read-only (`docs/FORMAT_VERSIONS.md`).
+
 ## Editing an image
 
 Properties ▸ Image (mockup row 204) shows, for the selected image:
@@ -217,8 +227,9 @@ Properties ▸ Image (mockup row 204) shows, for the selected image:
   folder for Relink…, and adds a banner with Relink… and Remove image.
 - **Size:** Keep aspect ratio, Scale (percent of the file's own size at
   96 dpi), W and H in mm, Reset to file size (Scale 100 %).
-- **Appearance:** Opacity (percent), Placement (Behind / Above circuit) and
-  Border (None / Line).
+- **Appearance:** Opacity (percent), Placement (Behind / Above circuit),
+  Border (None / Line), Border width (mm; empty is the sheet's line width)
+  and Border color (Default is the theme's drawing colour; #4423).
 
 A typed box applies on Enter. Each row is one edit and one undo step, the
 same edit `set_image` makes:
@@ -232,13 +243,17 @@ set_image id=<image> field=<field> value=<value> [document=..]
 | `width`, `height` | mm, 0.1 to 1000; while the aspect is kept the other side follows the box |
 | `scale` | percent of the file's own size; `file` is 100 |
 | `keep_aspect`, `border` | `true` or `false` |
+| `border_width` | the border line's width in mm, above 0 to 10; `default` (or empty) for the sheet's |
+| `border_color` | `#rrggbb` or `#rrggbbaa`; `default` (or empty) for the theme's |
 | `opacity` | 0 to 100 |
 | `placement` | `behind` or `above` |
 | `bounds` | `x,y,width,height` in mm, the box's top-left corner and size |
 
 It answers with the image: `{"id", "file", "hash", "position", "size",
-"scale", "source_px", "keep_aspect", "opacity", "border", "placement",
-"locked"}`. A locked image refuses every edit with the lock's reason.
+"scale", "source_px", "keep_aspect", "opacity", "border",
+"border_width_mm", "border_color", "placement", "locked"}`, the last two
+border keys `null` when unset. A locked image refuses every edit with the
+lock's reason.
 
 ### Resize handles
 

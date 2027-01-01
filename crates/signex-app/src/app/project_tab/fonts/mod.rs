@@ -22,6 +22,8 @@ mod view;
 #[cfg(test)]
 mod collection_tests;
 #[cfg(test)]
+mod export_check_tests;
+#[cfg(test)]
 mod face_names_tests;
 #[cfg(test)]
 mod late_work_tests;
@@ -129,6 +131,24 @@ pub enum ProjectFontsMsg {
 /// `msg` for the Fonts section of `project_id`.
 pub(super) fn message(project_id: ProjectId, msg: ProjectFontsMsg) -> Message {
     Message::Project(ProjectMsg::Tab(ProjectTabMsg::Fonts { project_id, msg }))
+}
+
+/// What the font read of `fonts` from the folder `dir` on disk lands as for
+/// the project `project_id`: the app's own read, reserving the bundled
+/// families only (a machine with no fonts installed), for tests that land
+/// it through `update` (#4480).
+#[cfg(test)]
+pub(crate) fn fonts_read_from(
+    project_id: ProjectId,
+    dir: &Path,
+    fonts: &[signex_types::project::ProjectFontFamily],
+) -> Message {
+    let rejected = HashSet::new();
+    let plan = load::ReadPlan::new(fonts, &rejected, &|_| None);
+    let read = load::read_font_files(dir, &plan, &signex_types::font::is_bundled_family);
+    let read_for = crate::app::core::board_faces::listed_fonts(fonts);
+    let read = ProjectFontRead { read_for, ..read };
+    message(project_id, ProjectFontsMsg::FontsRead(Arc::new(read)))
 }
 
 /// The draft key of a family: names compare without case.

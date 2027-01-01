@@ -69,7 +69,7 @@ pub fn inspect_font_file(bytes: &[u8]) -> Result<FontFileInfo, FontFileProblem> 
 /// The permission of one face. A face without an `OS/2` table states no
 /// restriction; a permission value the specification does not allow is read
 /// as restricted, so an unclear font is never copied.
-fn face_embedding(face: &Face) -> FontEmbedding {
+pub(crate) fn face_embedding(face: &Face) -> FontEmbedding {
     if face.tables().os2.is_none() {
         return FontEmbedding::Installable;
     }

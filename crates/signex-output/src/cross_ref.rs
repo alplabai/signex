@@ -165,7 +165,19 @@ pub type FlagOf<'a> = &'a dyn Fn(&Label, Option<&str>) -> PortFlag;
 /// label of the sheet that has a target, past the printed flag. A label no
 /// longer on the sheet is skipped.
 pub fn lower_cross_refs(sheet: &SchematicSheet, page: &PageCrossRefs) -> Vec<CrossRefMark> {
-    lower_cross_refs_with(sheet, page, &crate::svg::printed_port_flag)
+    lower_cross_refs_in(sheet, page, &crate::ProjectFaces::default())
+}
+
+/// [`lower_cross_refs`] for an export that draws labels in the project
+/// `faces` too (#4410).
+pub fn lower_cross_refs_in(
+    sheet: &SchematicSheet,
+    page: &PageCrossRefs,
+    faces: &crate::ProjectFaces,
+) -> Vec<CrossRefMark> {
+    let flag_of =
+        |label: &Label, family: Option<&str>| crate::svg::printed_port_flag(label, family, faces);
+    lower_cross_refs_with(sheet, page, &flag_of)
 }
 
 /// [`lower_cross_refs`] with each mark past the flag `flag_of` gives.

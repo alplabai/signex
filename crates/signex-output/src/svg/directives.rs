@@ -1,6 +1,7 @@
 //! Schematic directives on paper (#2656, #3397), drawn as on the canvas in
 //! their own colour or else the directive colour (`no_connect`, #4358): a
-//! Net Blanket as a dashed outline, a
+//! Net Blanket as a dashed outline or in its own line style, over its own
+//! fill at the back (#4423), a
 //! Compile Mask as a dotted one, and a Net Parameters directive, a
 //! Differential Pair and a Net Blanket's class label in their own Display
 //! style (Box, Tag or Glyph only), each kind behind its own export option.
@@ -17,7 +18,7 @@ use signex_types::schematic::{
 
 use signex_types::font::FaceStyle;
 
-use super::family::{alias_for_family, styled_alias};
+use super::family::project_alias_for_family;
 use super::labels::label_size_pt;
 use super::wire_style::{line_marks, rgb};
 use super::{SvgElement, SvgPathCommand, SvgStyle, SvgTextAlign, SvgTextVAlign, pt};
@@ -55,12 +56,7 @@ pub(super) fn push_directives(
         fill_rgb: Some(palette.paper),
         ..style
     };
-    let face = alias_for_family(
-        None,
-        sheet.font_family.as_deref(),
-        "F3",
-        signex_types::font::FaceStyle::REGULAR,
-    );
+    let document_family = sheet.font_family.as_deref();
     let drawn: Vec<&SchDirective> = (sheet.directives.iter())
         .filter(|d| is_drawn(d, opts))
         .collect();
@@ -91,10 +87,7 @@ pub(super) fn push_directives(
         };
         let mut commands = Vec::new();
         if let Some(r) = directive.region() {
-            let line = match directive {
-                SchDirective::CompileMask { .. } => NetLineStyle::Dotted,
-                _ => NetLineStyle::Dashed,
-            };
+            let line = directive.region_line_style();
             for (a, b) in edges(&r) {
                 push_marks(&mut commands, xform, a, b, line, style.stroke_width);
             }
@@ -126,8 +119,10 @@ pub(super) fn push_directives(
         }
         for line in &marks.texts {
             // A Box's first line is bold, as on the canvas.
-            let font_alias = styled_alias(
-                face,
+            let font_alias = project_alias_for_family(
+                &opts.project_faces,
+                (None, document_family),
+                "F3",
                 FaceStyle {
                     bold: line.bold,
                     italic: false,
@@ -137,12 +132,7 @@ pub(super) fn push_directives(
                 x: xform.x(line.origin.x),
                 y: xform.px_y(line.origin.y),
                 font_alias,
-                size_pt: label_size_pt(
-                    DIRECTIVE_FLAG_TEXT_MM,
-                    xform.mm_to_unit,
-                    &opts.scale,
-                    font_alias,
-                ),
+                size_pt: label_size_pt(DIRECTIVE_FLAG_TEXT_MM, xform.mm_to_unit, opts, font_alias),
                 align: SvgTextAlign::Left,
                 v_align: SvgTextVAlign::Top,
                 rotation_deg: 0.0,
@@ -150,6 +140,39 @@ pub(super) fn push_directives(
                 text: line.text.clone(),
             });
         }
+    }
+}
+
+/// Append the see-through fill of every Net Blanket the options draw that
+/// has one (#4423), mixed into the paper since the page has no alpha. They
+/// go at the back, under the circuit and under what is placed behind it, so
+/// what a blanket covers still prints; a black-and-white page prints none.
+pub(super) fn push_blanket_fills(
+    elements: &mut Vec<SvgElement>,
+    sheet: &SchematicSheet,
+    xform: &PageTransform,
+    palette: &SchematicPalette,
+    opts: &PdfOptions,
+) {
+    if opts.colour_mode == crate::pdf::ColourMode::BlackAndWhite {
+        return;
+    }
+    for directive in sheet.directives.iter().filter(|d| is_drawn(d, opts)) {
+        let (Some(fill), Some(r)) = (directive.region_fill_shown(), directive.region()) else {
+            continue;
+        };
+        let alpha = f32::from(fill.a) / 255.0;
+        let fill_rgb = super::note_style::rgb_over_paper(rgb(fill), alpha, palette.paper);
+        let [a, b, c, d] = edges(&r).map(|(from, _)| from);
+        elements.push(SvgElement::Path {
+            commands: closed(xform, &[a, b, c, d]),
+            style: SvgStyle {
+                stroke_alpha: 1.0,
+                stroke_rgb: None,
+                fill_rgb: Some(fill_rgb),
+                stroke_width: 0.0,
+            },
+        });
     }
 }
 

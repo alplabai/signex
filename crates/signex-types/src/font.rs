@@ -13,6 +13,18 @@ use std::sync::OnceLock;
 /// deterministic.
 pub const BUNDLED_DEFAULT_FAMILY: &str = "Iosevka";
 
+/// Families compiled into the app and registered at startup: the default,
+/// the chrome's two and its monospace one. Always installed, on every
+/// machine, so a project font may never take one of their names; the
+/// headless export reserves these alone (#4480).
+pub const BUNDLED_FAMILIES: [&str; 4] =
+    [BUNDLED_DEFAULT_FAMILY, "Roboto", "Inter", "JetBrains Mono"];
+
+/// Is `family` one of [`BUNDLED_FAMILIES`], whatever its case?
+pub fn is_bundled_family(family: &str) -> bool {
+    (BUNDLED_FAMILIES.iter()).any(|bundled| bundled.eq_ignore_ascii_case(family.trim()))
+}
+
 /// Millimetres of glyph height per em for a face we know nothing about
 /// (a system family, or a bundled face with no cap height).
 ///
@@ -175,14 +187,68 @@ pub fn mm_per_em(family: Option<&str>) -> f32 {
     CAP_HEIGHT_RESOLVER
         .get()
         .and_then(|resolve| resolve(name))
-        .filter(|ratio| ratio.is_finite() && *ratio > 0.0)
-        .map_or(FALLBACK_MM_PER_EM, |ratio| ratio.max(MIN_MM_PER_EM))
+        .and_then(usable_mm_per_em)
+        .unwrap_or(FALLBACK_MM_PER_EM)
+}
+
+/// A face's cap height over em ([`cap_height_per_em`]) as a text is sized
+/// by it: at least [`MIN_MM_PER_EM`]; `None` when it is not a positive
+/// number. The canvas and the export both take it (#4410).
+pub fn usable_mm_per_em(ratio: f32) -> Option<f32> {
+    (ratio.is_finite() && ratio > 0.0).then(|| ratio.max(MIN_MM_PER_EM))
 }
 
 /// Floor on [`mm_per_em`]: no face is read as having a cap height under a
 /// quarter of its em, so the em in mm, and every size derived from it, is
 /// bounded for any size a sheet may hold.
 pub const MIN_MM_PER_EM: f32 = 0.25;
+
+/// Cap height over em of a face whose em is `units_per_em` font units: the
+/// cap height it states when above zero, else the top of its `H` (`h_top`,
+/// read only then) when above zero. The one rule the canvas and the export
+/// size a face's text by (#4410); `None` leaves the caller's fallback.
+pub fn cap_height_per_em(
+    units_per_em: u16,
+    stated: Option<i16>,
+    h_top: impl FnOnce() -> Option<i16>,
+) -> Option<f32> {
+    let cap = (stated.filter(|&cap| cap > 0)).or_else(|| h_top().filter(|&top| top > 0))?;
+    (units_per_em > 0).then(|| f32::from(cap) / f32::from(units_per_em))
+}
+
+/// The weight a bold text asks its family for.
+pub const BOLD_WEIGHT: u16 = 700;
+
+/// The weight a plain text asks its family for.
+pub const REGULAR_WEIGHT: u16 = 400;
+
+/// The lightest weight that still reads as bold: a semibold face passes.
+/// Bold text drawn lighter is said (#4403 review).
+pub const BOLD_ENOUGH_WEIGHT: u16 = 600;
+
+/// The weights a variable face's `wght` axis from `min_value` to
+/// `max_value` draws, each end rounded into 1 to 1000; `None` when the ends
+/// are reversed, so the face counts as its one stated weight.
+pub fn wght_axis_span(min_value: f32, max_value: f32) -> Option<(u16, u16)> {
+    let (lightest, heaviest) = (axis_weight(min_value), axis_weight(max_value));
+    (lightest <= heaviest).then_some((lightest, heaviest))
+}
+
+/// The weight a text asking `asked` draws at in a family whose faces draw
+/// the weights `spans` (a static face `(w, w)`, a variable one its
+/// [`wght_axis_span`]): the nearest, a tie going to the heavier. The rule
+/// the canvas holds a weight by (#4403) and the export checks against
+/// (#4410). `None` for no face.
+pub fn nearest_held_weight(spans: impl IntoIterator<Item = (u16, u16)>, asked: u16) -> Option<u16> {
+    (spans.into_iter())
+        .map(|(lightest, heaviest)| asked.clamp(lightest, heaviest.max(lightest)))
+        .min_by_key(|weight| (weight.abs_diff(asked), u16::MAX - weight))
+}
+
+/// A `wght` axis value as a weight: rounded into 1 to 1000.
+pub fn axis_weight(value: f32) -> u16 {
+    value.round().clamp(1.0, 1000.0) as u16
+}
 
 /// Width in mm of `text` at cap height `size_mm` in `family`: the shaped
 /// advance, or a monospace advance before the shaper is ready. `family` is the
@@ -318,6 +384,53 @@ pub fn requested_family<'a>(item: Option<&'a str>, document: Option<&'a str>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #4410: a missing, zero or negative stated cap height falls back to
+    /// the top of `H`, the rule the canvas and the export share; the `H` is
+    /// read only then.
+    #[test]
+    fn a_cap_height_not_stated_above_zero_is_the_top_of_h() {
+        let h_top = || Some(1493);
+        let stated = cap_height_per_em(2048, Some(1456), || panic!("H not read"));
+        assert_eq!(stated, Some(1456.0 / 2048.0));
+        for missing in [None, Some(0), Some(-1)] {
+            assert_eq!(
+                cap_height_per_em(2048, missing, h_top),
+                Some(1493.0 / 2048.0),
+                "{missing:?}"
+            );
+        }
+        assert_eq!(cap_height_per_em(2048, None, || Some(0)), None);
+        assert_eq!(cap_height_per_em(2048, Some(-1), || None), None);
+        assert_eq!(cap_height_per_em(0, Some(700), h_top), None);
+        assert_eq!(usable_mm_per_em(0.1), Some(MIN_MM_PER_EM));
+        assert_eq!(usable_mm_per_em(f32::NAN), None);
+    }
+
+    #[test]
+    fn a_wght_axis_spans_its_rounded_ends() {
+        assert_eq!(wght_axis_span(100.0, 900.0), Some((100, 900)));
+        assert_eq!(wght_axis_span(99.6, 2000.0), Some((100, 1000)));
+        assert_eq!(wght_axis_span(700.0, 400.0), None);
+    }
+
+    /// The nearest weight the faces hold, a variable face holding its
+    /// whole axis; a tie goes to the heavier.
+    #[test]
+    fn the_nearest_held_weight_counts_each_variable_axis() {
+        let variable_and_semibold = [(100, 900), (600, 600)];
+        assert_eq!(nearest_held_weight(variable_and_semibold, 700), Some(700));
+        assert_eq!(
+            nearest_held_weight([(400, 400), (600, 600)], 700),
+            Some(600)
+        );
+        assert_eq!(
+            nearest_held_weight([(300, 300), (500, 500)], 400),
+            Some(500)
+        );
+        assert_eq!(nearest_held_weight([(100, 500)], 700), Some(500));
+        assert_eq!(nearest_held_weight(std::iter::empty(), 700), None);
+    }
 
     #[test]
     fn the_width_estimate_scales_with_size_and_length() {

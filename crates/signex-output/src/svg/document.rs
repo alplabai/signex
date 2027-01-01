@@ -9,10 +9,10 @@
 //! motion, zero behaviour change.
 
 use super::drawings::push_placed_drawings;
-use super::family::{alias_for_family, export_face};
+use super::family::{project_alias_for_family, project_export_face};
 use super::geometry::{circle_path, path_to_tiny_skia, rect_path};
 use super::labels::{
-    alias_flag_width, halign_to_svg, label_colour, label_size_pt, label_text_place,
+    family_flag_width, halign_to_svg, label_colour, label_size_pt, label_text_place,
     port_flag_element, valign_to_svg,
 };
 use super::markers::{push_no_connect_x, push_no_erc_diamond};
@@ -21,8 +21,8 @@ use super::symbol_pictures::marks_follow_pictures;
 use super::symbols::{
     push_symbol_body_fills, push_symbol_lib_graphics, push_symbol_pins, symbol_layer,
 };
-use super::text::glyph_em_pt;
-use super::text::{TextStyle, draw_text_outline};
+use super::text::face_em_pt;
+use super::text::{PagePoints, TextStyle, draw_text_outline};
 use super::*;
 use crate::SheetSnapshot;
 use crate::markup_escape::escape_markup;
@@ -117,6 +117,15 @@ impl SvgRenderContext {
             },
         ));
 
+        // A blanket's fill is opaque, so it goes under everything placed
+        // behind the circuit, which still prints over it.
+        super::directives::push_blanket_fills(
+            &mut elements,
+            &sheet.schematic,
+            &xform,
+            palette,
+            opts,
+        );
         push_placed_drawings(
             &mut elements,
             &sheet.schematic,
@@ -256,10 +265,11 @@ impl SvgRenderContext {
         // export, so a junction dot at a port's anchor is printed after it
         // and stays whole, as it does on the canvas (#4060).
         let document_family = sheet.schematic.font_family.as_deref();
+        let faces = &opts.project_faces;
         for label in &sheet.schematic.labels {
-            let (alias, measure_family) = export_face(
-                label.font_family.as_deref(),
-                document_family,
+            let (_, measure_family, cut) = project_export_face(
+                faces,
+                (label.font_family.as_deref(), document_family),
                 "F3",
                 label.style.face(),
             );
@@ -267,7 +277,7 @@ impl SvgRenderContext {
             elements.extend(port_flag_element(
                 label,
                 measure_family,
-                &alias_flag_width(measure_family, alias),
+                &family_flag_width(measure_family, cut),
                 &xform,
                 palette,
             ));
@@ -322,14 +332,14 @@ impl SvgRenderContext {
         }
 
         for label in &sheet.schematic.labels {
-            let (font_alias, measure_family) = export_face(
-                label.font_family.as_deref(),
-                document_family,
+            let (font_alias, measure_family, cut) = project_export_face(
+                faces,
+                (label.font_family.as_deref(), document_family),
                 "F3",
                 label.style.face(),
             );
-            let size_pt = label_size_pt(label.font_size, xform.mm_to_unit, &opts.scale, font_alias);
-            let flag_width = alias_flag_width(measure_family, font_alias);
+            let size_pt = label_size_pt(label.font_size, xform.mm_to_unit, opts, font_alias);
+            let flag_width = family_flag_width(measure_family, cut);
             let ((anchor_x, anchor_y), align, v_align, rot) =
                 label_text_place(label, measure_family, &flag_width);
             let label_layer = if label.label_type == LabelType::Power {
@@ -372,7 +382,7 @@ impl SvgRenderContext {
                     (font_alias, text)
                 }
             };
-            let size_pt = label_size_pt(note.font_size, xform.mm_to_unit, &opts.scale, font_alias);
+            let size_pt = label_size_pt(note.font_size, xform.mm_to_unit, opts, font_alias);
             elements.push(SvgElement::Text {
                 x: xform.x(note.position.x),
                 y: xform.px_y(note.position.y),
@@ -407,7 +417,7 @@ impl SvgRenderContext {
                     stroke_width: outline,
                 },
             ));
-            let name_alias = sheet_text_alias(&child.name_font, document_family, "F1");
+            let name_alias = sheet_text_alias(&child.name_font, document_family, "F1", opts);
             let name_size = sheet_text_size(&child.name_font, 8.5, name_alias, &xform, opts);
             if !child.name.is_empty() {
                 elements.push(SvgElement::Text {
@@ -423,7 +433,8 @@ impl SvgRenderContext {
                 });
             }
             if !child.filename.is_empty() {
-                let file_alias = sheet_text_alias(&child.filename_font, document_family, "F1");
+                let file_alias =
+                    sheet_text_alias(&child.filename_font, document_family, "F1", opts);
                 let file_size =
                     sheet_text_size(&child.filename_font, 7.5, file_alias, &xform, opts);
                 elements.push(SvgElement::Text {
@@ -493,6 +504,7 @@ impl SvgRenderContext {
                     &xform,
                     palette,
                     &opts.schematic_defaults,
+                    faces,
                 );
                 push_symbol_pins(
                     &mut elements,
@@ -555,9 +567,9 @@ impl SvgRenderContext {
                 && !ref_text.hidden
             {
                 let ref_style = field_effective_style(ref_text, sym);
-                let ref_alias = alias_for_family(
-                    ref_text.font_family.as_deref(),
-                    document_family,
+                let ref_alias = project_alias_for_family(
+                    faces,
+                    (ref_text.font_family.as_deref(), document_family),
                     "F3",
                     ref_text.style.face(),
                 );
@@ -565,7 +577,8 @@ impl SvgRenderContext {
                     x: xform.x(ref_text.position.x),
                     y: xform.px_y(ref_text.position.y),
                     font_alias: ref_alias,
-                    size_pt: glyph_em_pt(
+                    size_pt: face_em_pt(
+                        faces,
                         ref_alias,
                         signex_types::schematic::SCHEMATIC_TEXT_MM,
                         xform.mm_to_unit,
@@ -586,9 +599,9 @@ impl SvgRenderContext {
                 && !val_text.hidden
             {
                 let val_style = field_effective_style(&val_text, sym);
-                let val_alias = alias_for_family(
-                    val_text.font_family.as_deref(),
-                    document_family,
+                let val_alias = project_alias_for_family(
+                    faces,
+                    (val_text.font_family.as_deref(), document_family),
                     "F1",
                     val_text.style.face(),
                 );
@@ -596,7 +609,8 @@ impl SvgRenderContext {
                     x: xform.x(val_text.position.x),
                     y: xform.px_y(val_text.position.y),
                     font_alias: val_alias,
-                    size_pt: glyph_em_pt(
+                    size_pt: face_em_pt(
+                        faces,
                         val_alias,
                         signex_types::schematic::SCHEMATIC_TEXT_MM,
                         xform.mm_to_unit,
@@ -613,7 +627,7 @@ impl SvgRenderContext {
                 });
             }
             if look.is_none_or(|look| look.draws_body()) {
-                let page = (&xform, palette.value, document_family);
+                let page = (&xform, palette.value, document_family, faces);
                 // The variant's own parameter values, as its value (#4070).
                 let drawn = crate::drawn_field_symbol(sym, drawn_values);
                 super::field_texts::push_field_texts(&mut elements, &value_scope, &drawn, page);
@@ -657,6 +671,7 @@ impl SvgRenderContext {
                 paper: palette.paper,
                 unfinished_notes,
                 broken_timing,
+                project_faces: opts.project_faces.clone(),
             },
             layers,
         )
@@ -678,6 +693,21 @@ impl SvgRenderContext {
         height: u32,
         colour_mode: ColourMode,
     ) -> Option<Vec<u8>> {
+        let (rgba, _) = self.rasterize_within(width, height, colour_mode, None)?;
+        Some(rgba)
+    }
+
+    /// [`Self::rasterize_rgba_with_colour_mode`], its texts in project faces
+    /// walking at most `points` outline points when given (#4480): the
+    /// pixels, and how many texts were drawn in the bundled default past them.
+    pub(crate) fn rasterize_within(
+        &self,
+        width: u32,
+        height: u32,
+        colour_mode: ColourMode,
+        points: Option<usize>,
+    ) -> Option<(Vec<u8>, usize)> {
+        let mut points = points.map_or_else(PagePoints::default, PagePoints::within);
         let mut pixmap = Pixmap::new(width, height)?;
         pixmap.fill(Color::WHITE);
 
@@ -733,7 +763,8 @@ impl SvgRenderContext {
                         fill_rgb: mapped_fill,
                         font_alias,
                     };
-                    draw_text_outline(&mut pixmap, &style, text);
+                    let faces = &self.project_faces;
+                    draw_text_outline(&mut pixmap, &style, text, faces, &mut points);
                 }
                 SvgElement::Image {
                     x,
@@ -753,7 +784,7 @@ impl SvgRenderContext {
             }
         }
 
-        Some(pixmap.data().to_vec())
+        Some((pixmap.data().to_vec(), points.fell_back))
     }
 }
 

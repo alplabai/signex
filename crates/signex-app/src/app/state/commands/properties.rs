@@ -67,8 +67,8 @@ impl DocumentState {
         })
     }
 
-    /// `set_text_note_frame id=.. frame=none|border|filled [border=mm|auto]
-    /// [padding=mm] [document=..]`.
+    /// `set_text_note_frame id=.. frame=none|border|filled|sticky
+    /// [border=mm|auto] [padding=mm] [document=..]`.
     pub(super) fn plan_set_text_note_frame(
         &self,
         call: &CommandCall,
@@ -76,8 +76,9 @@ impl DocumentState {
     ) -> Result<CommandPlan, PlanRefusal> {
         self.plan_object_edit(call, operands, |sheet, item| {
             let word = text(operands, "frame")?;
-            let frame = NoteFrame::from_word(word.trim())
-                .ok_or_else(|| format!("`frame` is `none`, `border` or `filled`, got `{word}`"))?;
+            let frame = NoteFrame::from_word(word.trim()).ok_or_else(|| {
+                format!("`frame` is `none`, `border`, `filled` or `sticky`, got `{word}`")
+            })?;
             let mut layout = note_layout(sheet, item)?;
             layout.frame = frame;
             if let Some(border) = optional(operands, "border") {

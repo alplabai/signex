@@ -28,6 +28,7 @@ mod ipc2581;
 mod ipc356;
 mod job;
 mod layers;
+mod legend_clip;
 mod marks;
 mod messages;
 mod naming;
@@ -48,7 +49,7 @@ pub(crate) mod tests;
 
 use pcb_geom::{FailedFill, PointNm};
 pub use signex_drc::{UnbuildableOpening, UnbuildablePad};
-use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
+use signex_types::output_job::{DrcStatus, GERBER_ALL_COPPER, GerberSettings, GerberZeros};
 use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::zone_keepout::KEEPOUT_FILL;
@@ -68,7 +69,7 @@ pub use notes::{DrawnCopperItem, FabNote, stale_stock_land_notes, stroke_font_te
 pub use pcb_geom::DrawnCopperFault;
 pub use unknown_layers::{UnknownLayerItem, UnknownLayerKind, unknown_layer_items};
 
-use layers::{CopperStack, FabLayer, file_function, file_polarity, file_suffix, layer_id};
+use layers::{CopperStack, FabLayer, Face, file_function, file_polarity, file_suffix, layer_id};
 use notes::Tally;
 
 /// Which files to generate, and the name every file starts with.
@@ -92,6 +93,10 @@ pub struct FabOptions {
     /// How the Gerber images are written (#1299): the writer's own
     /// units, format, zeros, layers and apertures by default.
     pub gerber_settings: GerberSettings,
+    /// The design rule check status the job file states (#4259): the
+    /// board's last check while the board is as it saw it, else not
+    /// checked. Generate runs no check of its own.
+    pub drc: DrcStatus,
 }
 
 /// How the ODB++ job is written.
@@ -118,6 +123,7 @@ impl FabOptions {
             odb: Some(OdbForm::Archive),
             designator_standard: None,
             gerber_settings: GerberSettings::default(),
+            drc: DrcStatus::NotChecked,
         }
     }
 
@@ -441,6 +447,7 @@ pub fn generate(
         extent: outline_extent(board),
         copper_layers: stack.count(),
         thickness_mm: board.effective_thickness_mm(),
+        drc: options.drc.clone(),
     };
     let job = job::write_job(&facts, &files);
     files.push(FabFile {
@@ -471,7 +478,15 @@ pub fn generate(
         (true, false) => unfilled_pours,
         (false, _) => 0,
     };
-    let mut notes = tally.notes(zones_not_filled);
+    // A pour holding its source file's fill (#4540) is written with it.
+    let source_fills = match (pours, extras.zone_fills.is_empty()) {
+        (true, false) => (board.zones.iter())
+            .filter(|z| z.fills_from_source())
+            .filter(on_copper)
+            .count(),
+        _ => 0,
+    };
+    let mut notes = tally.notes((zones_not_filled, source_fills));
     notes.extend(unknown_layers::notes(&unknown));
     Ok(FabSet { files, notes })
 }
@@ -538,6 +553,19 @@ fn gerber_files(
     for copper in stack.layers() {
         images.entry(FabLayer::Copper(*copper)).or_default();
     }
+    // Each side's legend, mask and paste image is written even when it
+    // holds nothing, so a board house always gets the full set (#4420).
+    for face in [Face::Top, Face::Bottom] {
+        for layer in [
+            FabLayer::Legend(face),
+            FabLayer::Mask(face),
+            FabLayer::Paste(face),
+        ] {
+            images.entry(layer).or_default();
+        }
+    }
+    // The output's legend clip, each part it leaves unset the board's.
+    let legend_cut = settings.legend_cut_nm(&board.options.legend_clip);
     for (layer, marks) in &images {
         // An Export Job may write only some layers (#1299).
         if !settings.writes_layer(&layer_id(*layer), layer.is_copper()) {
@@ -550,13 +578,16 @@ fn gerber_files(
             }
             continue;
         }
+        let cuts = legend_cut.map_or_else(Vec::new, |clearance| {
+            legend_clip::cuts(&images, *layer, clearance)
+        });
         files.push(FabFile {
             name: format!("{name}-{}.gbr", file_suffix(*layer, stack)),
             kind: FabFileKind::Gerber {
                 function: file_function(*layer, stack),
                 polarity: file_polarity(*layer),
             },
-            contents: gerber::write_image(*layer, marks, stack, settings)?,
+            contents: gerber::write_image(*layer, marks, &cuts, stack, settings)?,
         });
     }
     Ok(())

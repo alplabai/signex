@@ -108,12 +108,26 @@ pub fn strings_not_checked(count: usize) -> Translatable {
     Translatable::new(ids::DRC_NOTE_STRINGS_NOT_CHECKED).arg("count", count.to_string())
 }
 
+/// The board string `id` on the solder mask layer `layer` (#4408): the
+/// mask checks do not read strings, so it was not checked.
+pub fn mask_string_not_checked(id: &str, layer: &str) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_MASK_STRING_NOT_CHECKED)
+        .arg("id", id)
+        .arg("layer", layer)
+}
+
 /// The footprint `designator` still has the stock land `land` as it was
 /// drawn, mirrored, before 0.0.2 (#4244).
 pub fn stale_stock_land(designator: &str, land: &str) -> Translatable {
     Translatable::new(ids::DRC_NOTE_STALE_STOCK_LAND)
         .arg("designator", designator)
         .arg("land", land)
+}
+
+/// The pour `pour` still holds the fill its source file stored, not
+/// poured here (#4540).
+pub fn source_fill(pour: &str) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_SOURCE_FILL).arg("pour", pour)
 }
 
 /// A footprint's copper drawing (#2912) left out of the check: its place

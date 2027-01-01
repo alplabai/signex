@@ -110,10 +110,21 @@ token rule. Placing the footprint strokes the board courtyard at that width,
 whichever way the courtyard was drawn. The field sits under the generated
 courtyard switch and is greyed while that switch is off.
 
-The pin 1 dot sits on pad 1's outer side, or on the first other side clear of
-every pad by the clearance; with no clear side there is no dot. While the
-silkscreen outline and the marker are on and no dot is placed, for that reason
-or because no pad is numbered 1, the section shows a note saying so.
+The pin 1 dot sits on its pad's outer side, or on the first other side clear
+of every pad by the clearance; with no clear side there is no dot. Its pad is
+pad 1 unless the marker names another, chosen beside the Pin 1 marker switch
+(#4219): a grid array numbered `A1`, `A2`, ... names `A1`. A named pad is
+stored as `generated.pin_one_pad` (`snxfpt/1.13`); pad 1 is not written. The
+dot goes beside the first pad with that number and never falls back to
+another pad. Renaming the named pad moves the setting with it (see
+DECISIONS, 2026-12-31). The Designator field sends every keystroke, and a
+typed value can pass through another pad's number (`P10` typed over `S1`
+passes through `P1` beside a pad `P1`), so the keystrokes of one typing run,
+the one undo step they share, are followed from the pad as the run began:
+the setting stays with the pad typed in and ends on its last number. While
+the silkscreen outline and the marker are on
+and no dot is placed, for either reason or because no pad has the number, the
+section shows a note saying so.
 
 `signex_bake::bake_generated` rebuilds the strokes after a setting edit, a
 pad write-back (saves included), a 3D body mint and a sketch bake. They are

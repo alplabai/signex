@@ -76,6 +76,43 @@ pub enum FullCheck {
     Board,
 }
 
+/// Why a check gave no report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunError {
+    /// The workers lost a part of the fills, so the board is not checked.
+    MissingFills(MissingFills),
+    /// The workers said stop (`Workers::stopped`, #4300) before the check
+    /// ended: what it found so far is not a report.
+    Stopped,
+}
+
+impl std::fmt::Display for RunError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MissingFills(missing) => missing.fmt(f),
+            Self::Stopped => f.write_str("the check was stopped before it ended"),
+        }
+    }
+}
+
+impl std::error::Error for RunError {}
+
+impl From<MissingFills> for RunError {
+    fn from(missing: MissingFills) -> Self {
+        Self::MissingFills(missing)
+    }
+}
+
+/// `Err(Stopped)` once `workers` say stop: the check gives up between its
+/// steps (#4300).
+fn go_on(workers: &dyn Workers) -> Result<(), RunError> {
+    if workers.stopped() {
+        Err(RunError::Stopped)
+    } else {
+        Ok(())
+    }
+}
+
 /// A report, and what the next check can start from.
 #[derive(Debug, Clone)]
 pub struct Checked {
@@ -104,7 +141,10 @@ pub fn run_with_bodies(
         fills: zone_fills_keeping_edges(board, &rules.pour_edge_gaps(board)),
         pairs: copper_pairs::all(&copper, rules, &net_tie_footprints(board)),
     };
-    check_parts(board, rules, models, copper, &parts, None, &OneWorker)
+    let Ok(report) = check_parts(board, rules, models, copper, &parts, None, &OneWorker) else {
+        unreachable!("one worker is never stopped");
+    };
+    report
 }
 
 /// [`run_with_bodies`], its independent parts run on `workers` (#4138): the
@@ -112,14 +152,16 @@ pub fn run_with_bodies(
 ///
 /// # Errors
 ///
-/// [`MissingFills`] when `workers` lost a part of the fills, so the board is
-/// not checked. A lost part of a later stage is run here instead.
+/// [`RunError::MissingFills`] when `workers` lost a part of the fills, so the
+/// board is not checked; a lost part of a later stage is run here instead.
+/// [`RunError::Stopped`] when `workers` said stop before the check ended
+/// (#4300).
 pub fn run_on(
     board: &PcbBoard,
     rules: &DrcRules,
     models: &crate::BodyModels,
     workers: &dyn Workers,
-) -> Result<DrcReport, MissingFills> {
+) -> Result<DrcReport, RunError> {
     run_after(None, board, rules, models, workers).map(|checked| checked.report)
 }
 
@@ -136,7 +178,7 @@ pub fn run_after(
     rules: &DrcRules,
     models: &crate::BodyModels,
     workers: &dyn Workers,
-) -> Result<Checked, MissingFills> {
+) -> Result<Checked, RunError> {
     let known = Known {
         earlier,
         drawn: None,
@@ -156,7 +198,7 @@ pub fn run_known(
     rules: &DrcRules,
     models: &crate::BodyModels,
     workers: &dyn Workers,
-) -> Result<Checked, MissingFills> {
+) -> Result<Checked, RunError> {
     let copper = checked_copper(board);
     let ties = net_tie_footprints(board);
     let from = (known.earlier.ok_or(FullCheck::NoEarlier))
@@ -184,6 +226,7 @@ pub fn run_known(
         (None, Ok(earlier)) => refilled(earlier).unwrap_or_else(whole)?,
         (None, Err(_)) => whole()?,
     };
+    go_on(workers)?;
     let (pairs, scope) = match from {
         Ok(earlier) => {
             let (before, found) = (checked_copper(earlier.board), &earlier.parts.pairs);
@@ -195,10 +238,11 @@ pub fn run_known(
             (pairs, CheckScope::Full(why))
         }
     };
+    go_on(workers)?;
     let parts = CheckParts { fills, pairs };
     let lines = drawn.map(|drawn| drawn.lines);
     Ok(Checked {
-        report: check_parts(board, rules, models, copper, &parts, lines, workers),
+        report: check_parts(board, rules, models, copper, &parts, lines, workers)?,
         parts,
         scope,
     })
@@ -225,7 +269,8 @@ fn comparable<'a>(
 }
 
 /// The check of `board` with its copper and its parts made already, and its
-/// ratsnest `lines` when they are too; the rest of it on `workers`.
+/// ratsnest `lines` when they are too; the rest of it on `workers`, which
+/// may say stop between its rule groups (#4300).
 fn check_parts(
     board: &PcbBoard,
     rules: &DrcRules,
@@ -234,7 +279,7 @@ fn check_parts(
     parts: &CheckParts,
     lines: Option<&[RatLine]>,
     workers: &dyn Workers,
-) -> DrcReport {
+) -> Result<DrcReport, RunError> {
     // A pad or via is one item per piece of its copper: its size on each
     // layer (#2401), and the bare barrel where its ring was removed (#3499).
     let CheckedCopper {
@@ -263,11 +308,13 @@ fn check_parts(
         || super::keepout::check(board),
     );
     violations.extend(of_copper);
+    go_on(workers)?;
     // Solid zones (#4155), in full also after an edit: nothing is built on a
     // board without one.
     let solids =
         super::solid_zones::violations(board, rules, fills.iter(), &items, &no_net, workers);
     violations.extend(solids.violations);
+    go_on(workers)?;
     violations.extend(keepouts.violations);
     violations.extend(super::limits::violations(board, rules));
     let (hole_findings, unread_holes) = super::holes::violations(board, rules);
@@ -284,6 +331,7 @@ fn check_parts(
         }
         Err(error) => Some(error),
     };
+    go_on(workers)?;
     // The pads' grown mask and paste openings, swept once for the mask
     // checks and both opening lists below (#4335).
     let grown = super::grown::GrownOpenings::of(board);
@@ -295,6 +343,7 @@ fn check_parts(
     violations.extend(outside_rooms);
     let (outside_board, off_unmeasured) = super::outside_board::violations(board);
     violations.extend(outside_board);
+    go_on(workers)?;
     let bodies = super::bodies::violations(board, rules, models);
     violations.extend(bodies.violations);
     violations.extend(super::length_groups::violations(board, rules));
@@ -324,7 +373,7 @@ fn check_parts(
         !names_unbuildable_pad(rejected, &unbuildable_pads)
             && !names_unbuildable_opening(rejected, &unbuildable_openings)
     });
-    DrcReport {
+    Ok(DrcReport {
         rules: rules.clone(),
         violations,
         skipped,
@@ -336,9 +385,11 @@ fn check_parts(
         unbuildable_openings,
         unmeasured_lengths: super::length_groups::unmeasured_members(board),
         pending_strings: super::pending_strings::count(board),
+        mask_strings: super::mask_strings::unchecked(board),
         stale_stock_lands: super::stale_stock_lands(board),
+        source_fills: fills.source_fills().to_vec(),
         unknown_layers: super::unknown_layer_items(board),
-    }
+    })
 }
 
 /// Whether `rejected` is a pad whose solder mask opening `openings` lists

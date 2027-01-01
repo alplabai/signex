@@ -339,6 +339,7 @@ define_ids! {
         CMD_PROJECT_SET_ANNOTATE_UNDO = "cmd-project-set-annotate-undo";
         CMD_PROJECT_SET_ANNOTATE_NUMBERING = "cmd-project-set-annotate-numbering";
         CMD_PROJECT_SET_VERSION_CONTROL = "cmd-project-set-version-control";
+        CMD_PROJECT_SET_BOARD_COORDINATE_LIMIT = "cmd-project-set-board-coordinate-limit";
         CMD_PROJECT_ADD_REQUIREMENT = "cmd-project-add-requirement";
         CMD_PROJECT_SET_REQUIREMENT = "cmd-project-set-requirement";
         CMD_PROJECT_REMOVE_REQUIREMENT = "cmd-project-remove-requirement";
@@ -831,6 +832,7 @@ define_ids! {
         CMD_SET_JOB_GERBER_ZEROS = "cmd-set-job-gerber-zeros";
         CMD_SET_JOB_GERBER_LAYERS = "cmd-set-job-gerber-layers";
         CMD_SET_JOB_GERBER_APERTURES = "cmd-set-job-gerber-apertures";
+        CMD_SET_JOB_GERBER_LEGEND_CLIP = "cmd-set-job-gerber-legend-clip";
         CMD_EXPORT_BLOCK_DIAGRAM = "cmd-export-block-diagram";
         CMD_SELECT_BOARD_NET = "cmd-select-board-net";
         CMD_MENU_SELECT_BOARD_NET = "cmd-menu-select-board-net";

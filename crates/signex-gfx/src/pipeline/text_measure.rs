@@ -106,16 +106,13 @@ impl TextMeasurer {
 /// A wrap width no text reaches: sheet text is never wrapped.
 pub(crate) const NO_WRAP_PX: f32 = 1.0e7;
 
-/// `sCapHeight / unitsPerEm`, falling back to the bounding box of `H`.
+/// `sCapHeight / unitsPerEm`, falling back to the bounding box of `H`: the
+/// rule the export shares (`signex_types::font::cap_height_per_em`).
 fn cap_height_ratio(face: &ttf_parser::Face<'_>) -> Option<f32> {
-    let upm = f32::from(face.units_per_em());
-    let cap = face.capital_height().filter(|&cap| cap > 0).or_else(|| {
+    signex_types::font::cap_height_per_em(face.units_per_em(), face.capital_height(), || {
         let h = face.glyph_index('H')?;
-        face.glyph_bounding_box(h)
-            .map(|b| b.y_max)
-            .filter(|&y| y > 0)
-    })?;
-    (upm > 0.0).then(|| f32::from(cap) / upm)
+        face.glyph_bounding_box(h).map(|b| b.y_max)
+    })
 }
 
 #[cfg(test)]

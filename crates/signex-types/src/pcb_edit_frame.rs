@@ -16,115 +16,118 @@ use crate::pcb_sketch::BoardSketch;
 /// A copy of `board` with every board point in the edit frame, but what
 /// the module notes leave as stored.
 pub fn board_in_edit_frame(board: &PcbBoard) -> PcbBoard {
-    // Every field by name, with no `..`: a new field does not compile until
-    // its points are moved below or it is listed with those that have none.
+    let origin = board.options.origin;
+    let to = |p: &mut Point| *p = origin.to_user(*p);
+    let mut out = board.clone();
+    // The clone by every field, with no `..`: a new field does not compile
+    // until it is converted here or named with the fields left as stored.
     let PcbBoard {
-        // Moved to the edit frame below.
-        outline: _,
-        footprints: _,
-        segments: _,
-        vias: _,
-        zones: _,
-        graphics: _,
-        texts: _,
-        free: _,
-        sketch: _,
-        rooms: _,
-        // No board points, or left as stored (`options`, see the module notes).
+        outline,
+        footprints,
+        segments,
+        vias,
+        zones,
+        graphics,
+        texts,
+        free,
+        sketch,
+        rooms,
         uuid: _,
         version: _,
         generator: _,
         thickness: _,
         layers: _,
-        setup: _,
         nets: _,
+        // Design rules and default sizes: lengths, not board points.
+        setup: _,
+        // Its origin, guides and grids stay as stored (module notes).
         options: _,
         stackup: _,
+        // Foreign keys carried for the save; this build reads no point there.
         unknown: _,
-    } = board;
-    let origin = board.options.origin;
-    let to = |p: &mut Point| *p = origin.to_user(*p);
-    let mut out = board.clone();
-    out.outline.iter_mut().for_each(to);
-    for fp in &mut out.footprints {
+    } = &mut out;
+    outline.iter_mut().for_each(to);
+    for fp in footprints {
+        // Only the placement: pads and drawings are footprint-local.
         to(&mut fp.position);
     }
-    for track in &mut out.segments {
+    for track in segments {
         to(&mut track.start);
         to(&mut track.end);
     }
-    for via in &mut out.vias {
+    for via in vias {
         to(&mut via.position);
     }
-    for zone in &mut out.zones {
+    for zone in zones {
         zone.outline.iter_mut().for_each(to);
         zone.holes.iter_mut().flatten().for_each(to);
+        zone.source_fill_points_mut().for_each(to);
     }
-    for graphic in &mut out.graphics {
+    for graphic in graphics {
         for p in [&mut graphic.start, &mut graphic.end, &mut graphic.center] {
             p.iter_mut().for_each(to);
         }
         graphic.points.iter_mut().for_each(to);
     }
-    for text in &mut out.texts {
+    for text in texts {
         to(&mut text.position);
     }
-    free_in_edit_frame(&mut out, origin);
-    sketch_in_edit_frame(&mut out, origin);
-    for room in &mut out.rooms {
+    free_in_edit_frame(free, origin);
+    if let Some(sketch) = sketch {
+        sketch_in_edit_frame(sketch, origin);
+    }
+    for room in rooms {
         room.outline = room_outline_in_edit_frame(&room.outline, origin);
     }
     out
 }
 
-/// The free arcs, pads and dimensions of `board` moved to the edit frame.
-fn free_in_edit_frame(board: &mut PcbBoard, origin: BoardOrigin) {
+/// The free arcs, pads and dimensions moved to the edit frame.
+fn free_in_edit_frame(free: &mut FreePrimitives, origin: BoardOrigin) {
     // Every field by name, as in `board_in_edit_frame`.
     let FreePrimitives {
-        arcs: _,
-        pads: _,
-        dimensions: _,
-    } = &board.free;
+        arcs,
+        pads,
+        dimensions,
+    } = free;
     let to = |p: &mut Point| *p = origin.to_user(*p);
-    for arc in &mut board.free.arcs {
+    for arc in arcs {
         to(&mut arc.start);
         to(&mut arc.mid);
         to(&mut arc.end);
     }
-    for pad in &mut board.free.pads {
+    for pad in pads {
         to(&mut pad.position);
     }
-    for dimension in &mut board.free.dimensions {
+    for dimension in dimensions {
+        // Its points; the offset side and `text_at` stay (module notes).
         dimension.map_points(|p| origin.to_user(p));
     }
 }
 
 /// What the board sketch baked (keepouts, cutouts, holes, V-scores) moved
 /// to the edit frame; the sketch itself is left as stored.
-fn sketch_in_edit_frame(board: &mut PcbBoard, origin: BoardOrigin) {
-    let Some(sketch) = board.sketch.as_mut() else {
-        return;
-    };
-    // Every field by name, as in `board_in_edit_frame`; `sketch` (the
-    // parametric sketch) stays as stored.
+fn sketch_in_edit_frame(sketch: &mut BoardSketch, origin: BoardOrigin) {
+    // Every field by name, as in `board_in_edit_frame`.
     let BoardSketch {
+        // The parametric sketch stays as stored (module notes).
         sketch: _,
-        keepouts: _,
-        cutouts: _,
-        holes: _,
-        v_scores: _,
-    } = &*sketch;
+        keepouts,
+        cutouts,
+        holes,
+        v_scores,
+    } = sketch;
     let to = |p: &mut Point| *p = origin.to_user(*p);
-    for keepout in &mut sketch.keepouts {
+    for keepout in keepouts {
         keepout.boundary.iter_mut().for_each(to);
     }
-    for cutout in &mut sketch.cutouts {
+    for cutout in cutouts {
         cutout.boundary.iter_mut().for_each(to);
     }
-    for hole in &mut sketch.holes {
+    for hole in holes {
         to(&mut hole.position);
     }
-    for score in &mut sketch.v_scores {
+    for score in v_scores {
         to(&mut score.from);
         to(&mut score.to);
     }

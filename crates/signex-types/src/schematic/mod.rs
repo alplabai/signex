@@ -932,7 +932,7 @@ pub use sheet::*;
 mod sheet_entry_shape;
 pub use sheet_entry_shape::*;
 mod font_uses;
-pub use font_uses::FontUses;
+pub use font_uses::{FontUses, TextAsk, drawn_text_asks, text_asks};
 #[cfg(test)]
 mod font_uses_tests;
 mod sheet_frame;
@@ -1035,7 +1035,9 @@ pub use sch_table::{
 #[cfg(test)]
 mod drawing_kinds_tests;
 mod sch_image;
-pub use sch_image::{SchImage, first_size_mm, free_area_mm};
+pub use sch_image::{
+    IMAGE_MAX_BORDER_MM, SchImage, border_width_holds, first_size_mm, free_area_mm,
+};
 mod symbol_image;
 pub use symbol_image::{PlacedSymbolImage, picture_frame, symbol_images};
 mod sch_timing;

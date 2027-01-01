@@ -1,7 +1,8 @@
 //! Properties of a selected Net Blanket (#1281): a line-art illustration of
 //! the outline over the wires around it (caught nets in accent, Width and
 //! Height linked to the Outline rows), the Outline (X / Y, Width / Height),
-//! the Directive (net class, track width, how pours treat the nets) and the
+//! the Directive (net class, track width, how pours treat the nets, the
+//! Display and the outline's Color, Fill and Line style, #4423) and the
 //! nets under the blanket; hovering a net row lights that net on the sheet.
 //! The Board pour follows (`blanket_pour.rs`, #2664), then the ERC
 //! exclusions in `directive.rs`. Design note:
@@ -165,6 +166,7 @@ pub(super) fn push_sections<'a>(
                         muted,
                     ))
                     .push(super::directive_display::display_row(ctx, panel, muted))
+                    .push(super::directive_display::blanket_look_rows(ctx, panel, st))
             },
         )
         .boxed(),

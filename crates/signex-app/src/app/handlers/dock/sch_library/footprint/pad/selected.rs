@@ -462,7 +462,20 @@ where
 }
 
 fn fp_editor_set_selected_pad_designator(app: &mut Signex, idx: usize, value: String) -> bool {
+    use super::super::pin_one_rename;
+    // The Pin 1 marker follows the pad being typed in, from the run's
+    // start (#4219).
+    let start = app
+        .active_footprint_editor_mut()
+        .map(|editor| pin_one_rename::run_start(editor, idx));
     app.with_selected_pad_field(idx, Some("pad_number"), |pad| pad.number = value);
+    let editor = app.active_footprint_editor_mut();
+    let followed = start
+        .zip(editor)
+        .is_some_and(|(start, editor)| pin_one_rename::follow_from(editor, start));
+    if followed {
+        app.refresh_panel_ctx();
+    }
     true
 }
 

@@ -1,9 +1,12 @@
 //! What a pour's fill keeps clear of (#2216): other nets' copper on its
 //! layer grown by the clearance (drawings and strings on copper, of no net,
 //! included: #2883; footprints' copper drawings, of their pad's net:
-//! #2912), keepouts and pour cutouts (#2871), and the fills of
-//! other nets' pours filled before it, and the pockets that cut into its
-//! layer (#3206).
+//! #2912), keepouts grown by the clearance too (#4419), pour cutouts as
+//! drawn (#2871), the fills of other nets' pours filled before it, the
+//! pockets that cut into its layer (#3206), and the drill of every unplated
+//! hole, pads and the board sketch's mounting holes alike, on every layer
+//! and for every net (#4416), and of every plated pad on the layers where
+//! it has no land (#4518).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -16,8 +19,10 @@ use signex_types::pcb_layer::PcbLayer;
 
 use super::splice::rings;
 use super::{ZoneFill, ring_nm, zone_area, zone_area_pieces};
+use crate::bare_hole::{is_unplated, landless_layers};
 use crate::copper::{layer_mask, pad_pieces, pieces_on, via_pieces};
 use crate::drawn_copper::drawn_copper;
+use crate::drill_slot::pad_hole_shape;
 use crate::footprint_copper::footprint_drawn_copper;
 use crate::free::arc_shapes;
 use crate::index::track_shape;
@@ -25,7 +30,7 @@ use crate::pocket_copper::pocket_copper;
 use crate::rect::RectNm;
 use crate::region::{Polygon, chord_sag, offset, twice_signed_area};
 use crate::shape::Shape;
-use crate::units::PointNm;
+use crate::units::{PointNm, mm_to_nm};
 
 /// Points per quarter turn of a round obstacle's clearance ring.
 const OBSTACLE_ARC_STEPS: usize = 8;
@@ -232,6 +237,16 @@ impl Obstacles<'_> {
             .flat_map(|fp| fp.pads.iter().map(move |pad| (fp, pad)))
             .chain(self.board.free.pads.iter().map(|pad| (&frame, pad)));
         for (footprint, pad) in pads {
+            // #4416: the pour clears an unplated pad's hole (as the drill
+            // file cuts it) on every layer and for every net, its own too,
+            // whatever copper the pad lists; its copper is handled below as
+            // any pad's. #4518: so is a plated pad's hole on a layer of the
+            // pour where the pad has no land (no size, or its ring removed):
+            // the pour does not join it there.
+            if is_unplated(pad) || landless_layers(footprint, pad) & self.layers != 0 {
+                let hole = pad_hole_shape(footprint, pad).ok().flatten();
+                out.extend(hole.and_then(|s| self.grown(s)));
+            }
             if self.clears(pad.net_number()) {
                 let pieces = pad_pieces(footprint, pad).unwrap_or_default();
                 out.extend(pieces_on(pieces, self.layers).filter_map(|s| self.grown(s)));
@@ -267,8 +282,29 @@ impl Obstacles<'_> {
         self.zones(&mut out);
         self.earlier_fills(&mut out);
         self.sketch_keepouts(&mut out);
+        self.mounting_holes(&mut out);
         self.pockets(&mut out);
         out
+    }
+
+    /// The board sketch's unplated mounting holes (#4416), their drill
+    /// grown by the clearance on every layer, as the drill file cuts them.
+    fn mounting_holes(&self, out: &mut Vec<Polygon>) {
+        let Some(sketch) = &self.board.sketch else {
+            return;
+        };
+        for hole in sketch.holes.iter().filter(|h| !h.plated) {
+            let Ok(center) = PointNm::from_mm(hole.position, "hole.position") else {
+                continue;
+            };
+            let Ok(diameter) = mm_to_nm(hole.drill, "hole.drill") else {
+                continue;
+            };
+            if diameter != 0 {
+                let radius = diameter.abs() / 2;
+                out.extend(self.grown(Shape::Disc { center, radius }));
+            }
+        }
     }
 
     /// The pockets (#3206) that cut into the pour's layer, grown by the
@@ -287,8 +323,9 @@ impl Obstacles<'_> {
         self.grown_areas(&areas, out);
     }
 
-    /// Keepout zones and pour cutouts (#2871) on the pour's layer, as they
-    /// are, and solid copper zones of other nets grown by the clearance.
+    /// Keepout zones on the pour's layer grown by the clearance (#4419),
+    /// pour cutouts (#2871) as they are, and solid copper zones of other
+    /// nets grown by the clearance.
     /// Other pours are cleared through their fills ([`Self::earlier_fills`]).
     fn zones(&self, out: &mut Vec<Polygon>) {
         for other in &self.board.zones {
@@ -305,13 +342,15 @@ impl Obstacles<'_> {
             if let Some(keepout) = other.as_keepout() {
                 // #4345: the area the keepout holds, its holes open, so the
                 // pour fills a keepout's hole (Caner, "a hole is a hole").
+                // #4419: grown by the clearance, as other copper is, so the
+                // copper keeps that gap from the keepout, its holes too.
                 // Only a keepout that forbids pours or copper cuts the pour
                 // (#4355); one that forbids only vias or tracks does not.
                 if keepout.forbids.forbids_pour()
                     && self.keeps_out(&keepout.layers)
                     && let Some(pieces) = zone_area_pieces(other)
                 {
-                    out.extend(pieces);
+                    self.grown_areas(&pieces, out);
                 }
                 continue;
             }
@@ -346,7 +385,8 @@ impl Obstacles<'_> {
     }
 
     /// Board-sketch keepouts and the placed parts' own keepouts (#4355)
-    /// that forbid copper or pours on the layer.
+    /// that forbid copper or pours on the layer, grown by the clearance
+    /// (#4419). One that forbids neither keeps nothing out.
     fn sketch_keepouts(&self, out: &mut Vec<Polygon>) {
         use std::borrow::Cow;
         // The sketch's are read as stored; only a part's, placed, is built.
@@ -361,7 +401,9 @@ impl Obstacles<'_> {
                 && self.keeps_out(&keepout.layers)
                 && let Some(area) = ring_nm(&keepout.boundary).filter(|r| r.len() >= 3)
             {
-                out.push(Polygon::new(area, Vec::new()));
+                // As for a solid zone (#4266): a figure-eight keeps both lobes.
+                let pieces = crate::region::drawn_or_normalised(Polygon::new(area, Vec::new()));
+                self.grown_areas(&pieces, out);
             }
         }
     }
@@ -378,3 +420,11 @@ impl Obstacles<'_> {
 #[cfg(test)]
 #[path = "clearance_tests.rs"]
 mod clearance_tests;
+
+#[cfg(test)]
+#[path = "bare_hole_tests.rs"]
+mod bare_hole_tests;
+
+#[cfg(test)]
+#[path = "landless_tests.rs"]
+mod landless_tests;

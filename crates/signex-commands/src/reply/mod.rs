@@ -10,11 +10,13 @@ use serde_json::Value;
 use signex_types::check::CheckReport;
 
 mod added_objects;
+mod board_limit;
 mod board_objects;
 mod board_string;
 mod describe;
 mod documents;
 mod input_schema;
+mod job_gerber;
 mod length_tuning;
 mod mechanical_pairs;
 mod rule_sets;
@@ -22,12 +24,14 @@ mod rule_sets;
 mod tests;
 
 pub use added_objects::SheetObjectsReply;
+pub use board_limit::{BoardCoordinateLimitReply, BoardLimitItem, BoardLimitOutside};
 pub use board_objects::{
     BoardDimensionReply, BoardObjectReply, BoardOriginReply, BoardPourSliceReply,
 };
 pub use board_string::{BoardStringFace, BoardStringReply};
 pub use describe::{DescribeReply, describe};
 pub use documents::{DocumentList, DocumentProject, DocumentRow};
+pub use job_gerber::{JobEditReply, JobGerberReply, JobGerberSettings};
 pub use length_tuning::{LengthTuningReply, TunedNet, UntunedNet};
 pub use mechanical_pairs::{MechanicalPairPart, MechanicalPairRow, MechanicalPairsReply};
 pub use rule_sets::{RuleSetReply, RuleSetRow, RuleSetUseRow};
@@ -35,6 +39,10 @@ pub use rule_sets::{RuleSetReply, RuleSetRow, RuleSetUseRow};
 /// The answer of the commands [`Self::COMMANDS`] names.
 pub trait CommandReply: Serialize + JsonSchema {
     const COMMANDS: &'static [&'static str];
+}
+
+impl CommandReply for BoardCoordinateLimitReply {
+    const COMMANDS: &'static [&'static str] = &["project_set_board_coordinate_limit"];
 }
 
 impl CommandReply for BoardDimensionReply {
@@ -82,6 +90,10 @@ impl CommandReply for MechanicalPairsReply {
     const COMMANDS: &'static [&'static str] = &["set_mechanical_pair"];
 }
 
+impl CommandReply for JobGerberReply {
+    const COMMANDS: &'static [&'static str] = &["set_job_gerber_legend_clip"];
+}
+
 impl CommandReply for SheetObjectsReply {
     const COMMANDS: &'static [&'static str] = &[
         "add_bus_entry",
@@ -102,6 +114,7 @@ const fn typed<T: CommandReply>() -> TypedReply {
 }
 
 const TYPED: &[TypedReply] = &[
+    typed::<BoardCoordinateLimitReply>(),
     typed::<BoardDimensionReply>(),
     typed::<BoardObjectReply>(),
     typed::<BoardOriginReply>(),
@@ -113,6 +126,7 @@ const TYPED: &[TypedReply] = &[
     typed::<LengthTuningReply>(),
     typed::<RuleSetReply>(),
     typed::<MechanicalPairsReply>(),
+    typed::<JobGerberReply>(),
     typed::<SheetObjectsReply>(),
 ];
 

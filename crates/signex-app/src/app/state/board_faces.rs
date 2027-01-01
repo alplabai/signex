@@ -32,6 +32,35 @@ impl super::DocumentState {
         self.board_faces.keep_read(project_dir, faces, listing);
     }
 
+    /// The read of the project `id` at `project_dir` that just landed was
+    /// for the font list `listed` (#4408).
+    pub(crate) fn note_board_fonts_read_for(
+        &mut self,
+        project_dir: &Path,
+        id: super::ProjectId,
+        listed: crate::app::core::board_faces::ListedFonts,
+    ) {
+        self.board_faces.note_read_for(project_dir, id, listed);
+    }
+
+    /// Each open project's font list as this update leaves it (#4408): a
+    /// list that moved past the last read makes its boards' strings wait
+    /// for the read of the new list, not miss their family. A stored list
+    /// the last update left as it is is not read again.
+    pub(crate) fn note_board_font_lists(&mut self) {
+        for project in &self.projects {
+            let (dir, id) = (project.dir(), project.id);
+            let raw = project.data.project_fonts_raw();
+            if self.board_faces.is_list_unchanged(dir, id, raw) {
+                continue;
+            }
+            let fonts = project.data.project_fonts().unwrap_or_default();
+            let listed = crate::app::core::board_faces::listed_fonts(&fonts);
+            self.board_faces.note_listed(dir, id, listed);
+            self.board_faces.note_listed_raw(dir, id, raw.cloned());
+        }
+    }
+
     /// The listed files the project at `project_dir` already found good for
     /// its board strings: its next font read does not read them again.
     pub(crate) fn board_verified_files(&self, project_dir: &Path) -> BTreeSet<String> {
@@ -40,14 +69,95 @@ impl super::DocumentState {
 
     /// The faces a board of `project` read from disk is drawn from.
     pub(crate) fn disk_board_faces(&self, project: Option<&LoadedProject>) -> DiskBoardFaces {
-        self.board_faces
-            .capture(project.and_then(board_font_dir).as_deref())
+        let Some(project) = project else {
+            return DiskBoardFaces::Loose;
+        };
+        self.board_faces.capture(board_font_dir(project).as_deref())
     }
 
-    /// Whether `project` lists fonts whose read has not landed yet: its
-    /// faces are not in the font systems, so what they hold is not known.
+    /// The project faces a schematic export of `sheet` draws text in
+    /// (#4410): its project's files the fonts tab accepted, the faces the
+    /// texts of `exported` are in first. None before that project's font
+    /// read lands: the export draws as before rather than wait. Nothing is
+    /// parsed: each face's check came with the read.
+    pub(crate) fn export_project_faces<'a>(
+        &self,
+        sheet: &Path,
+        exported: impl IntoIterator<Item = &'a signex_types::schematic::SchematicSheet>,
+    ) -> signex_output::ProjectFaces {
+        let Some(dir) = self.document_project(sheet).and_then(board_font_dir) else {
+            return signex_output::ProjectFaces::default();
+        };
+        let mut uses = signex_types::schematic::FontUses::default();
+        for exported in exported {
+            uses.add_sheet(exported);
+        }
+        let accepted = crate::fonts::project_fonts::accepted_files(&dir);
+        (self.board_faces).export_faces(&dir, &accepted, |family| uses.texts_in(family) > 0)
+    }
+
+    /// Whether a schematic export of `sheet` comes before its project's
+    /// font read landed, or while a read of its changed font list is still
+    /// out (#4480), while a text of `exported` is in a family the project
+    /// gives a file for (#4410): those texts print in the bundled default,
+    /// and the export says so once.
+    pub(crate) fn export_fonts_unread<'a>(
+        &self,
+        sheet: &Path,
+        exported: impl IntoIterator<Item = &'a signex_types::schematic::SchematicSheet>,
+    ) -> bool {
+        let Some(project) = self.document_project(sheet) else {
+            return false;
+        };
+        // Also while a read of a changed list is still out (#4480).
+        let pending = board_font_dir(project)
+            .is_some_and(|dir| self.board_faces.is_export_read_pending(&dir));
+        if !pending {
+            return false;
+        }
+        let mut uses = signex_types::schematic::FontUses::default();
+        for exported in exported {
+            uses.add_sheet(exported);
+        }
+        let listed = project.data.project_fonts().unwrap_or_default();
+        (listed.iter()).any(|family| !family.files.is_empty() && uses.texts_in(&family.family) > 0)
+    }
+
+    /// The export checks a font read made of the faces it read (#4410).
+    pub(crate) fn keep_export_checks(
+        &mut self,
+        checks: &[(
+            signex_types::pcb_text_face::FaceRef,
+            signex_output::FaceCheck,
+        )],
+    ) {
+        self.board_faces.keep_export_checks(checks);
+    }
+
+    /// Whether `project` lists fonts whose read has not landed yet, the
+    /// first or one of its changed list (#4546): its faces are not in the
+    /// font systems, so what they hold is not known.
     pub(crate) fn project_fonts_pending(&self, project: &LoadedProject) -> bool {
-        board_font_dir(project).is_some_and(|dir| !self.board_faces.fonts_read(&dir))
+        let Some(dir) = board_font_dir(project) else {
+            return false;
+        };
+        let fonts = project.data.project_fonts().unwrap_or_default();
+        let listed = crate::app::core::board_faces::listed_fonts(&fonts);
+        (self.board_faces).is_face_read_pending(&dir, project.id, &listed)
+    }
+
+    /// Whether the fonts `project` lists now are read (#4408): true for a
+    /// project that lists none, false while the read of a changed list is
+    /// still out. What a step that needs the board strings as drawn (an
+    /// export) waits on.
+    #[cfg(test)]
+    pub(crate) fn project_fonts_read_for_current_list(&self, project: &LoadedProject) -> bool {
+        let Some(dir) = board_font_dir(project) else {
+            return true;
+        };
+        let fonts = project.data.project_fonts().unwrap_or_default();
+        let listed = crate::app::core::board_faces::listed_fonts(&fonts);
+        (self.board_faces).is_read_for_current_list(&dir, project.id, &listed)
     }
 
     /// The project at `project_dir` closed: its boards draw from no face.

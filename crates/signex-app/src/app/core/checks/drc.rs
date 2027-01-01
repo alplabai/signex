@@ -11,6 +11,7 @@ use std::time::SystemTime;
 
 use signex_drc::DrcReport;
 use signex_types::net_class::NetClass;
+use signex_types::output_job::CheckedRules;
 
 /// What a run was started on: the board, its revision and the net classes
 /// of its project, which live outside the board.
@@ -19,6 +20,9 @@ pub struct DrcInput {
     pub path: PathBuf,
     pub revision: u64,
     pub net_classes: Vec<NetClass>,
+    /// The rules the run applies (#4259), which live outside the board too.
+    /// `None` when not known: then a rules edit does not make it stale.
+    pub rules: Option<CheckedRules>,
 }
 
 /// A finished run: the report and what it was run on.
@@ -30,6 +34,10 @@ pub struct DrcDone {
     /// The project's net classes the run read (#2399): an edit of them
     /// leaves the board's revision alone but makes the report stale.
     pub net_classes: Vec<NetClass>,
+    /// The rules the run applied (#4259): an edit of the project's rules or
+    /// of this machine's profile leaves the board alone but makes the
+    /// report stale.
+    pub rules: Option<CheckedRules>,
     pub report: DrcReport,
     /// Net names of that board, by number, for the rows.
     pub net_names: BTreeMap<u32, String>,
@@ -39,9 +47,17 @@ pub struct DrcDone {
 }
 
 impl DrcDone {
+    /// Whether the board (now at `revision`), its project's net classes or
+    /// the rules a check of it applies (now `rules`) changed since the run.
+    pub fn is_stale(&self, revision: u64, net_classes: &[NetClass], rules: &CheckedRules) -> bool {
+        self.is_board_stale(revision, net_classes)
+            || self.rules.as_ref().is_some_and(|ran| ran != rules)
+    }
+
     /// Whether the board (now at `revision`) or its project's net classes
-    /// changed since the run.
-    pub fn is_stale(&self, revision: u64, net_classes: &[NetClass]) -> bool {
+    /// changed since the run, leaving the rules out: for a reader that
+    /// judges a rules edit rule by rule, as the Rules tab does.
+    pub fn is_board_stale(&self, revision: u64, net_classes: &[NetClass]) -> bool {
         self.revision != revision || self.net_classes.as_slice() != net_classes
     }
 
@@ -105,6 +121,7 @@ impl PcbDrc {
             path: input.path,
             revision: input.revision,
             net_classes: input.net_classes,
+            rules: input.rules,
             report,
             net_names,
             finished_at,
@@ -165,6 +182,7 @@ impl PcbDrc {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use signex_types::output_job::RulesSource;
 
     fn report() -> DrcReport {
         DrcReport {
@@ -179,7 +197,9 @@ mod tests {
             unbuildable_openings: Vec::new(),
             unmeasured_lengths: Vec::new(),
             pending_strings: 0,
+            mask_strings: Vec::new(),
             stale_stock_lands: Vec::new(),
+            source_fills: Vec::new(),
             unknown_layers: Vec::new(),
         }
     }
@@ -189,7 +209,17 @@ mod tests {
             path: PathBuf::from(path),
             revision,
             net_classes: Vec::new(),
+            rules: Some(rules(RulesSource::Project, None)),
         }
+    }
+
+    /// The rules from `source`, with the rule text `dsl`.
+    fn rules(source: RulesSource, dsl: Option<&str>) -> CheckedRules {
+        let set = signex_types::project::DrcRuleSet {
+            dsl: dsl.map(str::to_string),
+            ..Default::default()
+        };
+        CheckedRules::of(source, &set)
     }
 
     /// #2399: the report goes stale when the board moves on or when the
@@ -199,9 +229,31 @@ mod tests {
         let mut drc = PcbDrc::default();
         assert!(run(&mut drc, "a.snxpcb"));
         let done = drc.done_for(Path::new("a.snxpcb")).unwrap();
-        assert!(!done.is_stale(1, &[]));
-        assert!(done.is_stale(2, &[]));
-        assert!(done.is_stale(1, &[NetClass::named("Power".to_string())]));
+        let same = rules(RulesSource::Project, None);
+        assert!(!done.is_stale(1, &[], &same));
+        assert!(done.is_stale(2, &[], &same));
+        assert!(done.is_stale(1, &[NetClass::named("Power".to_string())], &same));
+    }
+
+    /// #4259: an edit of the rules, or rules from elsewhere, make the
+    /// report stale though the board and its net classes are unchanged; a
+    /// run whose rules are not known is judged without them.
+    #[test]
+    fn a_rules_edit_makes_the_report_stale() {
+        let mut drc = PcbDrc::default();
+        assert!(run(&mut drc, "a.snxpcb"));
+        let done = drc.done_for(Path::new("a.snxpcb")).unwrap();
+        let edited = rules(RulesSource::Project, Some("rule gap { clearance 0.3mm }"));
+        assert!(done.is_stale(1, &[], &edited));
+        let profile = rules(RulesSource::MachineProfile, None);
+        assert!(done.is_stale(1, &[], &profile));
+        let generation = drc.begin(DrcInput {
+            rules: None,
+            ..input("a.snxpcb", 1)
+        });
+        assert!(drc.finish(generation, report(), BTreeMap::new(), LANDED));
+        let unknown = drc.done_for(Path::new("a.snxpcb")).unwrap();
+        assert!(!unknown.is_stale(1, &[], &edited));
     }
 
     /// When the test runs land.

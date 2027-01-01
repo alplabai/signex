@@ -412,6 +412,9 @@ pub(crate) fn net_blanket(
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 

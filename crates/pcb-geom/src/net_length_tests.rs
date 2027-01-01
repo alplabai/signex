@@ -149,6 +149,7 @@ fn area(n: u128, fill: &str, net: u32) -> signex_types::pcb::Zone {
         hatch_gap: 0.0,
         blanket: None,
         keepout_forbids: None,
+        source_fill: None,
         unknown: Default::default(),
         locked: false,
     }

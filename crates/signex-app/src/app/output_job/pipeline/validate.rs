@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use signex_types::check::CheckReport;
-use signex_types::output_job::ValidateOutcome;
+use signex_types::output_job::{CheckedRules, ValidateOutcome};
 
 use crate::app::Signex;
 
@@ -17,7 +17,8 @@ type DrcJob = Box<dyn FnOnce() -> Result<CheckReport, String> + Send>;
 /// The checks of one Validate, captured from memory.
 pub(crate) struct ChecksJob {
     erc: Option<ErcJob>,
-    drc: Option<DrcJob>,
+    /// The DRC and the rules it applies, which the files state (#4259).
+    drc: Option<(DrcJob, CheckedRules)>,
     bom_errors: usize,
     bom_warnings: usize,
 }
@@ -29,9 +30,9 @@ impl ChecksJob {
         if let Some(erc) = self.erc {
             outcome.add("erc", "ERC", erc());
         }
-        if let Some(drc) = self.drc {
+        if let Some((drc, rules)) = self.drc {
             match drc() {
-                Ok(report) => outcome.add("drc", "DRC", report),
+                Ok(report) => outcome.add_drc(report, rules),
                 Err(why) => outcome.add_drc_failure(&why),
             }
         }
@@ -66,7 +67,7 @@ fn validate_job(
     let drc = board.map(|board| {
         let project = app.document_state.board_project(board, None);
         let job: DrcJob = Box::new(app.drc_check_job(board, project));
-        job
+        (job, app.document_state.checked_drc_rules_of(project))
     });
     ChecksJob {
         erc: Some(erc),

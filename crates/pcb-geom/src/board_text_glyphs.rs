@@ -9,8 +9,10 @@ use std::sync::Arc;
 
 use signex_types::pcb::{BoardText, PcbBoard};
 use signex_types::pcb_text_face::{DrawnGlyphs, FaceRef, GlyphMiss, GlyphSource};
+use ttf_parser::Face;
 use uuid::Uuid;
 
+use crate::glyph_parts::FaceOutlines;
 use crate::truetype_glyphs::{
     GlyphFault, MAX_BOARD_GLYPH_POINTS, MAX_GLYPH_POINTS, draw_glyphs_within,
 };
@@ -45,8 +47,10 @@ pub struct FaceBytes {
     italic: bool,
     /// The OS/2 weight class (400 regular, 700 bold).
     weight: u16,
-    /// Whether it has TrueType outlines, the only ones drawn from.
-    truetype: bool,
+    /// Its outlines, read once with the face (#4497), or why it is not
+    /// drawn from: no outlines that are (TrueType or CFF ones), or CFF
+    /// tables past the bounds.
+    outlines: Result<FaceOutlines, GlyphFault>,
 }
 
 impl FaceBytes {
@@ -54,18 +58,19 @@ impl FaceBytes {
     /// one this build draws from. The bytes are shared, not copied.
     pub fn checked(file: &str, bytes: Arc<Vec<u8>>, index: u32) -> Result<Self, GlyphFault> {
         let face = Self::read(file, bytes, index)?;
-        if !face.truetype {
-            return Err(GlyphFault::NotTrueType);
+        if let Err(fault) = &face.outlines {
+            return Err(fault.clone());
         }
         Ok(face)
     }
 
-    /// The face at `index` of `bytes`, with TrueType outlines or not: a
-    /// project's list keeps one without, so that a string asking for it is
-    /// told why ([`GlyphFault::NotTrueType`]) and not that it is missing.
+    /// The face at `index` of `bytes`, with outlines it is drawn from or
+    /// not: a project's list keeps one without, so that a string asking for
+    /// it is told why ([`GlyphFault::NoOutlines`], [`GlyphFault::Cff2Outlines`])
+    /// and not that it is missing.
     pub(crate) fn read(file: &str, bytes: Arc<Vec<u8>>, index: u32) -> Result<Self, GlyphFault> {
         let face = crate::font_face::parse_face(&bytes, index).ok_or(GlyphFault::NotAFont)?;
-        let truetype = crate::glyph_parts::Glyphs::of(&face).is_some();
+        let outlines = FaceOutlines::read(&face);
         let (bold, italic) = (face.is_bold(), face.is_italic() || face.is_oblique());
         let weight = face.weight().to_number();
         let id = FaceRef {
@@ -78,7 +83,7 @@ impl FaceBytes {
             bold,
             italic,
             weight,
-            truetype,
+            outlines,
         })
     }
 
@@ -95,6 +100,18 @@ impl FaceBytes {
     /// Whether the face says it is italic or oblique.
     pub fn is_italic(&self) -> bool {
         self.italic
+    }
+
+    /// Whether it has TrueType outlines, the only ones a schematic export
+    /// embeds (#4410); board strings also draw from CFF ones (#4497).
+    pub fn is_truetype(&self) -> bool {
+        self.outlines.as_ref().is_ok_and(FaceOutlines::is_truetype)
+    }
+
+    /// The bytes of the whole font file, shared; the face is at
+    /// `self.id().index` of them.
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
     }
 }
 
@@ -134,6 +151,47 @@ pub struct GlyphWork {
 /// glyphs came from the face found now is left alone, so running this
 /// again on an unchanged board finds nothing to do.
 pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup<'a>) -> GlyphWork {
+    glyph_work_parsing(board, face, &mut ParsedFaces::default())
+}
+
+/// The faces a pass of [`glyph_work`], or all the passes of
+/// [`fill_glyphs`], have parsed (#4545), each once for all its strings.
+/// Parsing a face reads its tables, and a CFF face's charset is scanned
+/// then (one range per glyph at most), so a parse per string paid that
+/// scan again for each.
+#[derive(Default)]
+struct ParsedFaces<'a> {
+    /// Each face by its bytes and index, and its parse (`None`: the bytes
+    /// did not parse, though they did when the face was read).
+    faces: Vec<(*const u8, u32, Option<Face<'a>>)>,
+}
+
+impl<'a> ParsedFaces<'a> {
+    /// `face` parsed, parsed now if it was not yet.
+    fn of(&mut self, face: &'a FaceBytes) -> Option<&Face<'a>> {
+        let (bytes, index) = (face.bytes.as_ptr(), face.id.index);
+        let known = (self.faces.iter()).position(|(b, i, _)| *b == bytes && *i == index);
+        let at = known.unwrap_or_else(|| {
+            let parsed = crate::font_face::parse_face(&face.bytes, index);
+            self.faces.push((bytes, index, parsed));
+            self.faces.len() - 1
+        });
+        self.faces[at].2.as_ref()
+    }
+
+    /// How many faces were parsed.
+    #[cfg(test)]
+    fn parsed(&self) -> usize {
+        self.faces.len()
+    }
+}
+
+/// [`glyph_work`] with the faces `parsed` already holds.
+fn glyph_work_parsing<'a>(
+    board: &PcbBoard,
+    face: impl Fn(&FaceWanted) -> FaceLookup<'a>,
+    parsed: &mut ParsedFaces<'a>,
+) -> GlyphWork {
     let mut work = GlyphWork::default();
     // One pass's glyph work is bounded for the whole board, not per string.
     let mut points_left = MAX_BOARD_GLYPH_POINTS;
@@ -157,7 +215,7 @@ pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup
             }
             FaceLookup::Ready(bytes) if is_current(text, bytes) => continue,
             FaceLookup::Ready(bytes) => {
-                match draw_within(bytes, source.clone(), &mut points_left) {
+                match draw_within(bytes, parsed, source.clone(), &mut points_left) {
                     Drawn::Glyphs(glyphs) => Some(glyphs),
                     Drawn::Owed => {
                         work.deferred = true;
@@ -210,15 +268,29 @@ enum Drawn {
 }
 
 /// Draw `source` from `face` within the pass's `points_left`, charging
-/// what it took.
-fn draw_within(face: &FaceBytes, source: GlyphSource, points_left: &mut usize) -> Drawn {
+/// what it took; the face is parsed once per pass, in `parsed`.
+fn draw_within<'a>(
+    face: &'a FaceBytes,
+    parsed: &mut ParsedFaces<'a>,
+    source: GlyphSource,
+    points_left: &mut usize,
+) -> Drawn {
+    // A face refused when it was read is not read again for each string.
+    let outlines = match &face.outlines {
+        Ok(outlines) => outlines,
+        Err(fault) => return Drawn::Refused(fault.clone()),
+    };
     if *points_left == 0 {
         return Drawn::Owed;
     }
     // Less left than one string may take: a string too complex for what
     // is left may still fit a whole budget, so it is owed, not refused.
     let short = *points_left < MAX_GLYPH_POINTS;
-    match draw_glyphs_within(&face.bytes, face.id.index, source, *points_left) {
+    let drawn = match parsed.of(face) {
+        Some(parsed) => draw_glyphs_within(parsed, outlines, source, *points_left),
+        None => Err(GlyphFault::NotAFont),
+    };
+    match drawn {
         Ok((mut glyphs, points)) => {
             *points_left = points_left.saturating_sub(points);
             glyphs.drawn_from = Some(face.id.clone());
@@ -228,10 +300,14 @@ fn draw_within(face: &FaceBytes, source: GlyphSource, points_left: &mut usize) -
             *points_left = 0;
             Drawn::Owed
         }
-        // Refused before any glyph was walked: nothing to charge.
-        Err(fault @ (GlyphFault::MissingCharacters(_) | GlyphFault::NotTrueType)) => {
-            Drawn::Refused(fault)
-        }
+        // Refused before any glyph was walked (the cap height's "H" is
+        // walked once, when the face is read): nothing to charge.
+        Err(
+            fault @ (GlyphFault::MissingCharacters(_)
+            | GlyphFault::NoOutlines
+            | GlyphFault::Cff2Outlines
+            | GlyphFault::CffTooLarge),
+        ) => Drawn::Refused(fault),
         // A refused string may have walked up to its bound: it is charged
         // the whole of it.
         Err(fault) => {
@@ -242,10 +318,12 @@ fn draw_within(face: &FaceBytes, source: GlyphSource, points_left: &mut usize) -
 }
 
 /// The face of `faces` (one family's) a `wanted` string is drawn in. One
-/// with TrueType outlines comes first; then one of its slant, else an
+/// with outlines it is drawn from (TrueType or CFF) comes first; then one
+/// of its slant, else an
 /// upright one; then the weight nearest 400, or 700 for bold. Between two
 /// as near, the lighter for plain and the heavier for bold; between faces
-/// of one weight, the first of `faces`.
+/// of one weight, a TrueType one before a CFF one, as before CFF outlines
+/// were drawn (#4497 review), then the first of `faces`.
 pub fn pick_face<'a>(faces: &[&'a FaceBytes], wanted: &FaceWanted) -> Option<&'a FaceBytes> {
     let target: u16 = if wanted.bold { 700 } else { 400 };
     (faces.iter().copied()).min_by_key(|face| {
@@ -259,7 +337,13 @@ pub fn pick_face<'a>(faces: &[&'a FaceBytes], wanted: &FaceWanted) -> Option<&'a
         } else {
             face.weight
         };
-        (!face.truetype, slant, face.weight.abs_diff(target), side)
+        (
+            face.outlines.is_err(),
+            slant,
+            face.weight.abs_diff(target),
+            side,
+            !face.is_truetype(),
+        )
     })
 }
 
@@ -277,8 +361,10 @@ pub fn fill_glyphs<'a>(
     mut each_pass: impl FnMut(&PcbBoard, &GlyphWork),
 ) -> bool {
     let mut owed = false;
+    // The faces outlive the passes: each is parsed once for all of them.
+    let mut parsed = ParsedFaces::default();
     for _ in 0..MAX_GLYPH_PASSES {
-        let work = glyph_work(board, &face);
+        let work = glyph_work_parsing(board, &face, &mut parsed);
         each_pass(board, &work);
         owed = work.deferred;
         put_glyphs(board, work.updates);

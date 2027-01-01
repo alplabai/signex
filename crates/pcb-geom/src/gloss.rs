@@ -18,12 +18,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use signex_types::corner::CornerMode;
-use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Point, Segment};
+use signex_types::pcb::{Footprint, Pad, PcbBoard, Point, Segment};
 use signex_types::pcb_free::free_pad_frame;
 use uuid::Uuid;
 
+use crate::bare_hole::is_bare_hole;
 use crate::copper::{layer_mask, pad_layers, via_layers};
-use crate::drill_slot::pad_drill_slot;
+use crate::drill_slot::pad_hole_shape;
 use crate::index::{ItemRef, track_shape, via_shape};
 use crate::obstacle::{
     Copper, KeepoutArea, NewCopper, Obstacle, clashes, copper_obstacles, keepout_areas,
@@ -211,9 +212,7 @@ fn unplated_holes(board: &PcbBoard) -> Vec<Obstacle> {
 /// unplated hole listing no copper layer: its pad shape and its drill, so
 /// a pad smaller than its drill blocks as the hole the DRC measures.
 fn bare_hole(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Vec<Obstacle> {
-    let bare =
-        pad.pad_type == PadType::NpThru && layer_mask(pad.layers.iter().map(String::as_str)) == 0;
-    if !bare {
+    if !is_bare_hole(pad) {
         return Vec::new();
     }
     [pad_shape(footprint, pad).ok(), drill_cut(footprint, pad)]
@@ -228,13 +227,14 @@ fn bare_hole(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Vec<Obstacle> {
         .collect()
 }
 
-/// The hole `pad`'s drill cuts: its exact slot, else (no slot, or a faulty
-/// or unreadable one) a disc of the drill at the pad's centre; `None`
-/// without a drill.
+/// The hole `pad`'s drill cuts, as the drill file, the pour fill and the
+/// DRC read it ([`pad_hole_shape`]: an older oval drill with no exact slot
+/// runs along the pad); a faulty or unreadable slot, a disc of the drill at
+/// the pad's centre; `None` without a drill.
 fn drill_cut(footprint: &Footprint, pad: &Pad) -> Option<Shape> {
     let drill = pad.drill.as_ref().filter(|d| d.diameter > 0.0)?;
-    if let Ok(Some(slot)) = pad_drill_slot(footprint, pad) {
-        return Some(slot);
+    if let Ok(hole) = pad_hole_shape(footprint, pad) {
+        return hole;
     }
     Some(Shape::Disc {
         center: pad_world_center(footprint, pad).ok()?,

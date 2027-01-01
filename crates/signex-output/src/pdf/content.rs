@@ -1,8 +1,10 @@
 //! Per-page PDF content-stream builder + markup/text helpers.
 
+use super::font::{face_advance_pt, face_coverage, font_for_alias};
 use super::links::{LinkTarget, PageLink, linkable_uri};
 use super::surface::PageContent;
 use super::*;
+use crate::ProjectFaces;
 use signex_types::markup::runs::{OVERBAR_RISE_EM, OVERBAR_STROKE_EM, lower_markup};
 
 /// Build a content stream for a single page. `page_index` is the page's
@@ -208,8 +210,9 @@ fn draw_element(
             surface.set_fill_color(sr, sg, sb);
 
             let runs = pdf_markup_runs(text);
-            let chosen_alias = runs_face(font_alias, &runs);
-            let text_w = runs_width_pt(chosen_alias, &runs, *size_pt);
+            let faces = surface.project_faces();
+            let chosen_alias = runs_face(&faces, font_alias, &runs);
+            let text_w = runs_width_pt(&faces, chosen_alias, &runs, *size_pt);
             let asc = size_pt * 0.8;
             let desc = -size_pt * 0.2;
             // Alignment and run advances are offsets in the text's own
@@ -237,7 +240,7 @@ fn draw_element(
                 let run_size = *size_pt * run.scale;
                 let run_text = normalize_pdf_text(&run.text);
                 let run_v = baseline_v + *size_pt * run.baseline_offset;
-                let run_advance = text_advance_pt(chosen_alias, &run_text, run_size);
+                let run_advance = advance_in(&faces, chosen_alias, &run_text, run_size);
                 let (gx, gy) = place(cursor_u, run_v);
 
                 if rotated {
@@ -320,17 +323,55 @@ impl PdfTextRun {
     }
 }
 
-/// The bundled face a text's `runs` are drawn in: `font_alias`, unless
-/// another bundled face covers more of their glyphs.
-fn runs_face(font_alias: &str, runs: &[PdfTextRun]) -> &'static str {
+/// The face a text's `runs` are drawn in: `font_alias`, unless another
+/// bundled face covers more of their glyphs. A project face (#4410) gives
+/// way only to a bundled cut of its weight and slant that covers more.
+fn runs_face(faces: &ProjectFaces, font_alias: &str, runs: &[PdfTextRun]) -> &'static str {
     let plain_text: String = runs.iter().map(|r| r.text.as_str()).collect();
-    best_alias_for_text(font_alias, &normalize_pdf_text(&plain_text))
+    let plain_text = normalize_pdf_text(&plain_text);
+    let (Some(own_alias), Some(own)) = (
+        ProjectFaces::project_alias(font_alias),
+        faces.parsed(font_alias),
+    ) else {
+        return best_alias_for_text(font_alias, &plain_text);
+    };
+    let covered = face_coverage(&own, &plain_text);
+    if covered >= 1.0 {
+        return own_alias;
+    }
+    // Iosevka's cuts, as `pcb_geom::FaceBytes` reads a face's slant.
+    let cut = match (own.is_bold(), own.is_italic() || own.is_oblique()) {
+        (false, false) => "F3",
+        (true, false) => "F4",
+        (false, true) => "F5",
+        (true, true) => "F6",
+    };
+    let bundled = best_alias_for_text(cut, &plain_text);
+    match font_for_alias(bundled).face() {
+        Some(face) if face_coverage(face, &plain_text) > covered => bundled,
+        _ => own_alias,
+    }
+}
+
+/// Advance of `text` in `alias`, a bundled face or one of `faces`.
+fn advance_in(faces: &ProjectFaces, alias: &str, text: &str, size_pt: f32) -> f32 {
+    match faces.parsed(alias) {
+        Some(face) => face_advance_pt(&face, text, size_pt),
+        None => text_advance_pt(alias, text, size_pt),
+    }
 }
 
 /// Advance of `runs` in `alias` at `size_pt`, each run at its own scale.
-fn runs_width_pt(alias: &str, runs: &[PdfTextRun], size_pt: f32) -> f32 {
+fn runs_width_pt(faces: &ProjectFaces, alias: &str, runs: &[PdfTextRun], size_pt: f32) -> f32 {
     runs.iter()
-        .map(|run| text_advance_pt(alias, &normalize_pdf_text(&run.text), size_pt * run.scale))
+        .map(|run| {
+            advance_in(
+                faces,
+                alias,
+                &normalize_pdf_text(&run.text),
+                size_pt * run.scale,
+            )
+        })
         .sum()
 }
 
@@ -338,8 +379,18 @@ fn runs_width_pt(alias: &str, runs: &[PdfTextRun], size_pt: f32) -> f32 {
 /// `size_pt`: its markup runs, in the face it falls back to. ERC's text
 /// boxes (`crate::erc_layout`) measure with it.
 pub(crate) fn drawn_text_width_pt(font_alias: &str, text: &str, size_pt: f32) -> f32 {
+    drawn_text_width_in(&ProjectFaces::default(), font_alias, text, size_pt)
+}
+
+/// [`drawn_text_width_pt`] for a page that draws text in `faces` too.
+pub(crate) fn drawn_text_width_in(
+    faces: &ProjectFaces,
+    font_alias: &str,
+    text: &str,
+    size_pt: f32,
+) -> f32 {
     let runs = pdf_markup_runs(text);
-    runs_width_pt(runs_face(font_alias, &runs), &runs, size_pt)
+    runs_width_pt(faces, runs_face(faces, font_alias, &runs), &runs, size_pt)
 }
 
 fn pdf_markup_runs(input: &str) -> Vec<PdfTextRun> {

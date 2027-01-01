@@ -99,6 +99,8 @@ mod recovery;
 #[cfg(test)]
 mod recovery_read_only_tests;
 mod refresh;
+#[cfg(test)]
+mod refusal_repeat_tests;
 mod registration;
 mod rename_guard;
 pub(crate) mod row_command;
@@ -178,9 +180,12 @@ fn dispatch_library_message(app: &mut Signex, msg: LibraryMessage) -> Task<Messa
         return app.finish_update();
     }
     if let Some(refusal) = app.primitive_edit_refusal(&msg) {
-        rename_guard::log_refusal_once(&refusal);
+        rename_guard::log_refusal_once(&mut app.library.last_refusal, &refusal);
         app.sync_diagnostics_panel_ctx();
         return Task::none();
+    }
+    if rename_guard::primitive_edit_is_checked(&msg) {
+        rename_guard::note_edit_went_ahead(&mut app.library.last_refusal);
     }
     let per_event = matches!(
         &msg,
