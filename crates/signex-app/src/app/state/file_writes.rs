@@ -3,9 +3,11 @@
 //! app side, which begins and performs the writes, is
 //! `handlers/document_files/file_store_save.rs`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::DocumentState;
+use super::scope::{CaseFold, path_key_with};
+use crate::app::core::block_diagram_editor::BlockDiagramEditor;
 use crate::persist::{ContentHash, DocumentSaveJob, QueuedAfter, SeenVersion};
 
 /// What the store's answer to a file's write means for the save records.
@@ -61,6 +63,17 @@ impl DocumentState {
             saves.finish(path);
         }
         after
+    }
+
+    /// The open block diagram whose file `path` names under the case rule
+    /// `fold`.
+    pub(crate) fn open_diagram_at(
+        &self,
+        path: &Path,
+        fold: CaseFold,
+    ) -> Option<(&PathBuf, &BlockDiagramEditor)> {
+        let key = path_key_with(path, fold);
+        (self.block_diagrams.editors.iter()).find(|(open, _)| path_key_with(open, fold) == key)
     }
 
     /// The save of the block diagram at `path` runs: another is refused

@@ -62,6 +62,10 @@ pub(crate) struct SyncJob {
     /// A regenerate marks unlinked a block whose sheet left the project
     /// (`unlink=apply`); with `false` it is listed as skipped instead.
     pub(crate) unlink: bool,
+    /// The version a generate with `overwrite` may replace: the one its file
+    /// held when the run started, `None` when nothing was there. The run's
+    /// worker reads it first.
+    pub(crate) at_start: Option<ContentHash>,
 }
 
 impl SyncJob {
@@ -166,8 +170,9 @@ impl SyncJob {
             .map_err(|e| not_run(e.to_string()))?;
         let text = encode_block_diagram(&diagram).map_err(|e| self.not_written(e.to_string()))?;
         let expect = match overwrite {
-            // The caller asked for the file there, as it is now, to go.
-            true => SaveExpect::Found,
+            // The caller asked for the file there, as the run found it, to
+            // go (#4508): no later version, and none that came since.
+            true => SaveExpect::Seen(self.at_start),
             false => SaveExpect::Seen(None),
         };
         let answer = json!({
@@ -222,12 +227,14 @@ impl SyncJob {
     fn write_of(&self, text: String, expect: SaveExpect) -> SyncWrite {
         SyncWrite {
             target: self.target.clone(),
+            fold: self.fold,
             bytes: text.into_bytes(),
             expect,
+            overwrites: self.mode == (SyncMode::Generate { overwrite: true }),
         }
     }
 
-    fn not_written(&self, reason: String) -> Translatable {
+    pub(super) fn not_written(&self, reason: String) -> Translatable {
         self.about(ids::PROJECT_BLOCK_DIAGRAM_NOT_WRITTEN)
             .arg("reason", reason)
     }
@@ -244,16 +251,30 @@ pub(crate) struct SyncRun {
 #[derive(Debug, Clone)]
 pub(crate) struct SyncWrite {
     pub(crate) target: PathBuf,
+    /// The case rule `target` is compared with an open diagram's path under.
+    pub(crate) fold: CaseFold,
     pub(crate) bytes: Vec<u8>,
     pub(crate) expect: SaveExpect,
+    /// A generate with `overwrite=true`.
+    pub(crate) overwrites: bool,
 }
 
 impl SyncWrite {
     /// Why the diagram was not written, from how its write ended.
-    pub(crate) fn refusal(target: &Path, expect: SaveExpect, end: &FileWriteEnd) -> Translatable {
+    pub(crate) fn refusal(
+        target: &Path,
+        expect: SaveExpect,
+        overwrites: bool,
+        end: &FileWriteEnd,
+    ) -> Translatable {
         let about = |id| Translatable::new(id).arg("path", target.display().to_string());
         let is_new = expect == SaveExpect::Seen(None);
         match (&end.result, end.landed()) {
+            (Ok(SaveOutcome::DiskChanged(DiskDrift::Changed | DiskDrift::Missing)), _)
+                if overwrites =>
+            {
+                about(ids::PROJECT_BLOCK_DIAGRAM_CHANGED_SINCE)
+            }
             (Ok(SaveOutcome::DiskChanged(DiskDrift::Changed)), _) if is_new => {
                 about(ids::PROJECT_BLOCK_DIAGRAM_EXISTS)
             }

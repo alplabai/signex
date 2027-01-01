@@ -760,6 +760,7 @@ project-block-diagram-sheet-unreadable = the sheet { $path } could not be read: 
 project-block-diagram-exists = { $path } exists; regenerate it to keep its layout, or pass overwrite=true to replace it
 project-block-diagram-unreadable = { $path } could not be read: { $reason }
 project-block-diagram-not-written = { $path } was not written: { $reason }
+project-block-diagram-changed-since = { $path } was changed, made or removed after the run started, and overwrite=true holds only for the file as it was then; nothing was written. Look at the file, then run the command again
 project-block-diagram-read-only = { $path } was written by a newer version ({ $format }) and is read-only here
 project-block-diagram-not-run = nothing was written: { $reason }
 # The block diagram tab's Re-sync, which merges into the open diagram as an
