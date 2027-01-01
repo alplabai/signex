@@ -93,6 +93,8 @@ pub(crate) struct GrantedFolder {
 pub(crate) struct FolderGrant {
     pub(super) stamp: ExportStamp,
     pub(super) key: StoreKey,
+    /// `CommandArgs::agreed_before_switch` of its command.
+    pub(super) agreed_before_switch: bool,
 }
 
 impl Signex {
@@ -301,7 +303,11 @@ fn grant_picked_folder(app: &Signex, folder: &Path) -> Result<Box<FolderGrant>, 
         .admit_picked_folder(&app.window_subject(), key.clone())
         .map_err(|refused| refused.to_string())?;
     let stamp = ExportStamp::new(app, ports, admitted);
-    Ok(Box::new(FolderGrant { stamp, key }))
+    Ok(Box::new(FolderGrant {
+        stamp,
+        key,
+        agreed_before_switch: false,
+    }))
 }
 
 impl FolderTarget {
@@ -341,7 +347,7 @@ impl GrantedFolder {
     /// says it is no library's (#4306).
     async fn checked_store(self, files: &[FolderFile]) -> Result<FolderStore<'_>, FolderRefusal> {
         let Self { path, grant, check } = self;
-        let FolderGrant { stamp, key } =
+        let FolderGrant { stamp, key, .. } =
             *grant.map_err(|why| FolderRefusal::nothing_landed(&path, why))?;
         let store = FolderStore {
             stamp,

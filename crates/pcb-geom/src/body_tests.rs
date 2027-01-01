@@ -40,6 +40,7 @@ fn footprint(pads: Vec<Pad>, graphics: Vec<FpGraphic>, rotation: f64, layer: &st
         layer: layer.into(),
         locked: false,
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

@@ -209,6 +209,7 @@ fn a_non_finite_symbol_text_in_extras_fails_the_save_naming_the_path() {
                 rotation: 0.0,
                 font_size: bad,
                 font_family: None,
+                style: Default::default(),
                 justify_h: HAlign::default(),
                 justify_v: VAlign::default(),
                 hidden: false,
@@ -284,6 +285,7 @@ fn a_non_finite_manifest_stackup_or_zone_number_fails_the_save() {
         hatch_width: 0.0,
         hatch_gap: 0.0,
         blanket: None,
+        keepout_forbids: None,
         unknown: Default::default(),
         locked: false,
     };
@@ -328,6 +330,7 @@ fn finite_extras_still_save() {
             rotation: 90.0,
             font_size: 1.27,
             font_family: None,
+            style: Default::default(),
             justify_h: HAlign::default(),
             justify_v: VAlign::default(),
             hidden: false,

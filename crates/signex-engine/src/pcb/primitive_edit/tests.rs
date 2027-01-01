@@ -158,8 +158,14 @@ fn via_tenting_and_masks_are_stored_and_a_nan_mask_is_refused() {
     use signex_types::pcb::MaskExpansion;
     let mut b = board();
     let via = [id(VIA_1)];
-    let tent = via_edit_command(&b, &via, ViaEdit::TentedBottom(true)).unwrap();
-    run(&mut b, tent);
+    // A via with no mask settings is covered (#4469): tenting it changes
+    // nothing, opening the top is stored.
+    assert_eq!(
+        via_edit_command(&b, &via, ViaEdit::TentedBottom(true)),
+        Ok(None)
+    );
+    let open = via_edit_command(&b, &via, ViaEdit::TentedTop(false)).unwrap();
+    run(&mut b, open);
     let top = MaskExpansion::Manual { mm: 0.1 };
     let mask = via_edit_command(&b, &via, ViaEdit::SolderMaskTop(top)).unwrap();
     run(&mut b, mask);

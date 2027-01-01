@@ -12,11 +12,13 @@
 
 use super::*;
 use crate::app::FileMsg;
+use crate::app::agreed_discards::still_asked;
 use crate::app::contracts::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 use crate::app::state::document_kinds::{document_kind_at, not_saved_automatically};
 use crate::app::state::project_case::CaseProbeOutcome;
 use crate::app::state::volume_case::probe_directory_case;
 use crate::app::state::{SaveAllEnd, WRITE_STOPPED_REASON};
+use crate::extension::close_check::CloseTarget;
 use signex_commands::admission::Subject;
 use signex_i18n::RenderTranslatable;
 use std::collections::HashMap;
@@ -487,6 +489,8 @@ fn close_project_after_save_all(
     sheet_refs: crate::app::state::sheet_refs::SheetRefs,
     kept_paths: &[std::path::PathBuf],
 ) -> Task<Message> {
+    // Settings discarded at an earlier prompt of this close hold nothing.
+    let target = CloseTarget::Project(project_id);
     // One reach walk serves the staleness check and the scan.
     let reach = app.document_state.reach_sets(&sheet_refs);
     let unchanged = app
@@ -500,7 +504,7 @@ fn close_project_after_save_all(
             .position(|p| p.id == project_id)
             .is_some_and(|idx| {
                 let scan = app.current_close_scan_with(idx, &sheet_refs, &reach);
-                scan.mine.is_empty()
+                still_asked(app, target, scan.mine).is_empty()
                     && scan.mine_rows.is_empty()
                     && same_paths(&scan.kept, kept_paths)
             });
@@ -512,7 +516,9 @@ fn close_project_after_save_all(
         .document_state
         .project_by_id(project_id)
         .is_some_and(|p| {
-            p.data.is_from_newer_minor() && app.document_state.is_document_dirty(&p.path)
+            p.data.is_from_newer_minor()
+                && app.document_state.is_document_dirty(&p.path)
+                && !still_asked(app, target, vec![p.path.clone()]).is_empty()
         });
     crate::diagnostics::log_warning(if read_only_left {
         "Close Project: the read-only project's settings are still unsaved; review the list and confirm again"

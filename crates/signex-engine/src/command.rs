@@ -50,6 +50,24 @@ pub enum TextTarget {
     TextNote(Uuid),
     SymbolReference(Uuid),
     SymbolValue(Uuid),
+    /// A sheet symbol's name, by the symbol's uuid (#4400).
+    SheetName(Uuid),
+    /// A sheet symbol's file name, by the symbol's uuid.
+    SheetFileName(Uuid),
+    /// A sheet entry's name, by the entry's uuid.
+    SheetEntry(Uuid),
+}
+
+impl TextTarget {
+    /// Whether the text is a sheet symbol's or a sheet entry's: it takes a
+    /// font, but its words are set by the sheet symbol's own commands.
+    #[must_use]
+    pub fn is_sheet_text(self) -> bool {
+        matches!(
+            self,
+            Self::SheetName(_) | Self::SheetFileName(_) | Self::SheetEntry(_)
+        )
+    }
 }
 
 /// A boolean symbol flag with a dedicated edit (`dnp` and `locked` have their
@@ -137,6 +155,8 @@ pub enum CommandKind {
     SetTitleBlockField,
     SetSheetVariable,
     SetTextFontFamily,
+    SetTextStyle,
+    SetSheetTextSize,
     SetSymbolDesignatorIn,
     SetDocumentFontFamily,
     SetNetColors,
@@ -696,6 +716,19 @@ pub enum Command {
         target: TextTarget,
         font_family: Option<String>,
     },
+    /// Set the bold and italic of one text item (#4394); plain is
+    /// `TextStyle::default()`. Unchanged when the item already has it.
+    SetTextStyle {
+        target: TextTarget,
+        style: signex_types::schematic::TextStyle,
+    },
+    /// Set (`Some`, in mm) or clear (`None`) the text height of a sheet
+    /// symbol's name, file name or entry (#4400). Refused for another
+    /// target and for a size that is not a positive number.
+    SetSheetTextSize {
+        target: TextTarget,
+        size: Option<f64>,
+    },
     /// Set or clear the sheet-wide default font family (Document Options).
     SetDocumentFontFamily {
         font_family: Option<String>,
@@ -991,6 +1024,8 @@ impl Command {
             Command::SetTitleBlockField { .. } => CommandKind::SetTitleBlockField,
             Command::SetSheetVariable { .. } => CommandKind::SetSheetVariable,
             Command::SetTextFontFamily { .. } => CommandKind::SetTextFontFamily,
+            Command::SetTextStyle { .. } => CommandKind::SetTextStyle,
+            Command::SetSheetTextSize { .. } => CommandKind::SetSheetTextSize,
             Command::SetSymbolDesignatorIn { .. } => CommandKind::SetSymbolDesignatorIn,
             Command::SetDocumentFontFamily { .. } => CommandKind::SetDocumentFontFamily,
             Command::SetNetColors { .. } => CommandKind::SetNetColors,

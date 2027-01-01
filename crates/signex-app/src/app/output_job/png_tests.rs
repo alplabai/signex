@@ -214,6 +214,7 @@ fn lite_project(dir: &Path) -> Signex {
         rotation: 0.0,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: Default::default(),
         justify_v: Default::default(),
         hidden: false,

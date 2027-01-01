@@ -43,6 +43,27 @@ dialog-remove-dangling =
         [one] Deleting it leaves { $count } sheet symbol pointing at a missing file: { $symbols }. ERC and netlist export report it until it is removed.
        *[other] Deleting it leaves { $count } sheet symbols pointing at a missing file: { $symbols }. ERC and netlist export report them until they are removed.
     }
+# In the Delete card, before anything is deleted. $count is how many documents
+# have unsaved edits, $names the first three, $more how many are not in $names
+# (both whole numbers).
+dialog-remove-delete-unsaved =
+    { $count ->
+        [one] { $names } has unsaved edits. Delete does not save them, so they are lost.
+       *[other] { $count } documents have unsaved edits: { $names }{ $more ->
+            [0] {""}
+           *[other] {" "}and { $more } more
+        }. Delete does not save them, so they are lost.
+    }
+# The same for a library, whose delete is refused while it has unsaved edits.
+# $names are its component rows and the files in its folders.
+dialog-remove-library-unsaved =
+    { $count ->
+        [one] { $names } has unsaved edits, so the library cannot be deleted yet. Save or close it first.
+       *[other] { $count } items of this library have unsaved edits: { $names }{ $more ->
+            [0] {""}
+           *[other] {" "}and { $more } more
+        }, so the library cannot be deleted yet. Save or close them first.
+    }
 # $symbols names the sheet symbols that place the file.
 dialog-remove-still-placed = Excluding it does not take it out of the design: a sheet symbol still places it ({ $symbols }).
 dialog-remove-not-a-page = It is not a page of this project, so there is nothing to exclude.

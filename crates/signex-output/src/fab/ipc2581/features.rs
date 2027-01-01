@@ -226,7 +226,7 @@ fn pad_usage(function: Function) -> Option<&'static str> {
         Function::SmdPad | Function::ComponentPad | Function::ConnectorPad => Some("TERMINATION"),
         Function::ViaPad => Some("VIA"),
         Function::NonPlatedPad => Some("NONE"),
-        Function::PadOpening => Some("MASK"),
+        Function::PadOpening | Function::ViaOpening => Some("MASK"),
         Function::Conductor
         | Function::NonConductor
         | Function::Profile

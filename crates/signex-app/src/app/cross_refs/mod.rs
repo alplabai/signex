@@ -10,9 +10,12 @@
 
 use std::path::Path;
 
+use signex_output::cross_ref::{CrossRefMark, PageCrossRefs};
 use signex_output::template::FramePrimitive;
+use signex_types::schematic::{Label, SchematicSheet};
 
 use crate::app::Signex;
+use crate::schematic_runtime::label::canvas_flag;
 // The cross references of every page of a project, and the frame zone of a
 // point, shared with the export scope builder; a `TemplateSet` is the
 // templates they read the frames on (#3510).
@@ -40,11 +43,19 @@ impl Signex {
         let Some(page) = data.cross_refs.for_page(path, placement) else {
             return Vec::new();
         };
-        signex_output::cross_ref::lower_cross_refs(engine.document(), page)
+        canvas_marks(engine.document(), page)
             .iter()
-            .map(signex_output::cross_ref::CrossRefMark::frame_text)
+            .map(CrossRefMark::frame_text)
             .collect()
     }
+}
+
+/// The marks of `page` on `sheet` as the canvas draws them: past the flag the
+/// canvas draws, measured in the label's installed family (#4403 review); an
+/// export places its marks past the printed flag instead.
+fn canvas_marks(sheet: &SchematicSheet, page: &PageCrossRefs) -> Vec<CrossRefMark> {
+    let flag_of = |label: &Label, _: Option<&str>| canvas_flag(sheet, label);
+    signex_output::cross_ref::lower_cross_refs_with(sheet, page, &flag_of)
 }
 
 #[cfg(test)]

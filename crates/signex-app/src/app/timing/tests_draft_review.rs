@@ -75,7 +75,8 @@ fn cancel_on_a_branch_switch_keeps_everything() {
     assert!(holds_typed(&app, &path), "the draft is kept");
 }
 
-fn exclude(app: &mut Signex, path: &Path) {
+/// The Remove dialog of the first project's sheet `path`.
+fn open_remove_dialog(app: &mut Signex, path: &Path) {
     app.ui_state.remove_dialog = Some(RemoveDialogState {
         target_path: path.to_path_buf(),
         tree_path: vec![0, 0],
@@ -86,8 +87,32 @@ fn exclude(app: &mut Signex, path: &Path) {
         is_directory_package: false,
         choice: None,
     });
+}
+
+fn exclude(app: &mut Signex, path: &Path) {
+    open_remove_dialog(app, path);
     let confirm = RemoveMsg::Confirm(RemoveChoice::ExcludeFromProject);
     let _ = app.update(Message::Remove(confirm));
+}
+
+/// A typed source lands on the sheet when Delete is confirmed, so the Delete
+/// card counts it before that.
+#[test]
+fn the_delete_card_names_a_sheet_whose_only_edit_is_a_typed_timing_source() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = project_with_diagram(dir.path());
+    type_source(&mut app, TYPED);
+    assert!(!app.document_state.is_document_dirty(&path), "still typed");
+    // The sheets are read, so Delete is offered.
+    crate::app::runtime::sheet_tree_tests::settle(&mut app, true);
+    open_remove_dialog(&mut app, &path);
+    let dialog = app.ui_state.remove_dialog.as_ref().expect("open");
+    let said = (app.remove_content(dialog, signex_i18n::I18n::en_us_ref())).delete_warnings();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].starts_with("main.snxsch has unsaved edits."),
+        "{said:?}"
+    );
 }
 
 /// S1: Exclude lands a pending draft first, so its unsaved prompt sees it.

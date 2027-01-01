@@ -55,6 +55,8 @@ pub(super) fn place_from_payload<T>(
         })
     })?;
     warn_of_placed_versions(app, &placed);
+    // A text of the placed part may name a font this machine lacks (#4435).
+    app.report_missing_fonts_for_active_document();
     Ok((placed, kept))
 }
 

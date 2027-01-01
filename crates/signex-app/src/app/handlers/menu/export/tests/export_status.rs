@@ -193,6 +193,7 @@ fn a_finished_pdf_through_the_real_message_is_written_confirmed_and_logged() {
         options: preview.pdf_options.clone(),
         files: preview.selected_files.clone(),
         descended_placement: None,
+        listed: None,
     });
 
     let task = app.update(Message::Export(ExportMsg::PdfFinished {

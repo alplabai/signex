@@ -3,12 +3,18 @@
 //! that sets none has no such header and re-saves byte-identical, and an
 //! older build keeps the cells it cannot read.
 //!
-//! The mask settings of tracks and vias (#2378): `tented_top`,
-//! `tented_bottom` and `mask_from_hole_edge` are `true` or empty; a mask
-//! column is empty for the rule or an integer expansion in nm for a manual
-//! one. A track's `end_cap` (#2575) is `square` or `flat`, absent for Round.
-//! A track takes `tented_top` / `tented_bottom` too (#2581, `snxpcb/1.17`),
-//! as a via does. The pad cells and the track and via `locked` cell (#2407) are in
+//! The mask settings of tracks and vias (#2378): `mask_from_hole_edge` is
+//! `true` or empty; a mask column is empty for the rule or an integer
+//! expansion in nm for a manual one. A track's `end_cap` (#2575) is
+//! `square` or `flat`, absent for Round. A track's `tented_top` /
+//! `tented_bottom` (#2581, `snxpcb/1.17`) are `true` or empty, empty open.
+//! A via's are the other way round (#4469): a via is covered unless a side
+//! is marked open, so `false` opens that side and an empty cell covers it.
+//! A `true` cell (what files before #4469 wrote) covers it too and is kept
+//! as a foreign cell, so the file re-saves byte for byte. A build before
+//! #4469 keeps a `false` cell as a foreign one and reads that side open, as
+//! it should.
+//! The pad cells and the track and via `locked` cell (#2407) are in
 //! `pcb_cells`.
 //!
 //! A via's hole protection (IPC-4761, #2576; `snxpcb/1.15`): `via_fill` is
@@ -38,6 +44,8 @@ const CAPPED_COLUMN: &str = "capped";
 const END_CAP_COLUMN: &str = "end_cap";
 
 const TRUE_CELL: &str = "true";
+/// A via side marked open in its tenting column (#4469).
+const OPEN_VIA_CELL: &str = "false";
 
 /// `columns` with the cells of a track's non-default settings.
 pub(in crate::format) fn with_track_cells(
@@ -102,8 +110,8 @@ pub(in crate::format) fn with_via_cells(
         SOLDER_MASK_BOTTOM_COLUMN,
         attributes.bottom.expansion,
     )?;
-    set_flag(&mut columns, TENTED_TOP_COLUMN, attributes.top.tented);
-    set_flag(&mut columns, TENTED_BOTTOM_COLUMN, attributes.bottom.tented);
+    set_via_open(&mut columns, TENTED_TOP_COLUMN, attributes.top);
+    set_via_open(&mut columns, TENTED_BOTTOM_COLUMN, attributes.bottom);
     set_flag(
         &mut columns,
         FROM_HOLE_EDGE_COLUMN,
@@ -149,17 +157,45 @@ pub(in crate::format) fn take_via_cells(
     Ok(ViaAttributes {
         top: ViaMaskSide {
             expansion: take_mask(columns, SOLDER_MASK_TOP_COLUMN, block, row),
-            tented: take_flag(columns, TENTED_TOP_COLUMN),
+            tented: !take_via_open(columns, TENTED_TOP_COLUMN),
         },
         bottom: ViaMaskSide {
             expansion: take_mask(columns, SOLDER_MASK_BOTTOM_COLUMN, block, row),
-            tented: take_flag(columns, TENTED_BOTTOM_COLUMN),
+            tented: !take_via_open(columns, TENTED_BOTTOM_COLUMN),
         },
         from_hole_edge: take_flag(columns, FROM_HOLE_EDGE_COLUMN),
         fill: take_word(columns, VIA_FILL_COLUMN, ViaFill::from_token),
         plug_from: take_word(columns, PLUG_FROM_COLUMN, PlugSide::from_token),
         capped: take_flag(columns, CAPPED_COLUMN),
     })
+}
+
+/// A via side's tenting cell (#4469): `false` for an open side, written over
+/// any cell the row kept; none for a covered one, the default, which leaves
+/// a kept `true` cell as it was read.
+fn set_via_open(columns: &mut UnknownColumns, column: &str, side: ViaMaskSide) {
+    if side.is_open() {
+        columns.set(column, OPEN_VIA_CELL.to_string());
+    }
+}
+
+/// Whether a via side's tenting cell marks it open (#4469): `false` does;
+/// an empty cell covers it, as does an absent one. Any other value, `true`
+/// among them, stays a foreign cell and the side reads as covered: a file
+/// from before #4469 keeps its `true` cell, so it re-saves byte for byte
+/// and a build before #4469 still reads that side covered.
+fn take_via_open(columns: &mut UnknownColumns, column: &str) -> bool {
+    match columns.get(column) {
+        Some(OPEN_VIA_CELL) => {
+            columns.take(column);
+            true
+        }
+        Some("") => {
+            columns.take(column);
+            false
+        }
+        _ => false,
+    }
 }
 
 fn set_flag(columns: &mut UnknownColumns, column: &str, on: bool) {
@@ -304,9 +340,58 @@ mod tests {
             ..ViaAttributes::default()
         };
         let mut cells = with_via_cells(UnknownColumns::default(), &attributes).unwrap();
+        assert_eq!(cells.get(TENTED_TOP_COLUMN), Some(OPEN_VIA_CELL));
+        assert_eq!(
+            cells.get(TENTED_BOTTOM_COLUMN),
+            None,
+            "covered writes no cell"
+        );
         let back = take_via_cells(&mut cells, "vias", 0).unwrap();
         assert_eq!(back, attributes);
         assert!(cells.is_empty());
+    }
+
+    /// #4469: a via side is covered unless marked open. An old file's empty
+    /// cell and its `true` both read as covered; `false` reads as open.
+    #[test]
+    fn a_via_side_reads_covered_unless_its_cell_marks_it_open() {
+        for (cell, open) in [("", false), (OPEN_VIA_CELL, true)] {
+            let mut cells = UnknownColumns::default();
+            cells.set(TENTED_TOP_COLUMN, cell.to_string());
+            let read = take_via_cells(&mut cells, "vias", 0).unwrap();
+            assert_eq!(read.top.is_open(), open, "cell {cell:?}");
+            assert!(read.bottom.tented, "no cell covers the bottom");
+            assert!(cells.is_empty(), "cell {cell:?} was taken");
+        }
+    }
+
+    /// #4469: an old file's `true` cell reads as covered and stays a
+    /// foreign cell, written back as read while the side stays covered;
+    /// opening the side writes `false` over it.
+    #[test]
+    fn an_old_true_via_cell_is_kept_until_the_side_is_opened() {
+        let mut cells = UnknownColumns::default();
+        cells.set(TENTED_TOP_COLUMN, TRUE_CELL.to_string());
+        let mut read = take_via_cells(&mut cells, "vias", 0).unwrap();
+        assert!(read.top.tented, "true covers the side");
+        assert_eq!(cells.get(TENTED_TOP_COLUMN), Some(TRUE_CELL), "kept");
+        let written = with_via_cells(cells.clone(), &read).expect("finite");
+        assert_eq!(written.get(TENTED_TOP_COLUMN), Some(TRUE_CELL));
+        read.top.tented = false;
+        let written = with_via_cells(cells, &read).expect("finite");
+        assert_eq!(written.get(TENTED_TOP_COLUMN), Some(OPEN_VIA_CELL));
+    }
+
+    /// The track cells keep their own meaning (#2581): `false` is not a
+    /// track word, so it stays foreign and the track side reads open.
+    #[test]
+    fn a_track_side_is_open_unless_tented() {
+        let mut cells = UnknownColumns::default();
+        cells.set(TENTED_TOP_COLUMN, OPEN_VIA_CELL.to_string());
+        cells.set(TENTED_BOTTOM_COLUMN, String::new());
+        let read = take_track_cells(&mut cells, "tracks", 0).unwrap();
+        assert!(!read.tented_top && !read.tented_bottom);
+        assert_eq!(cells.get(TENTED_TOP_COLUMN), Some(OPEN_VIA_CELL));
     }
 
     #[test]
@@ -349,8 +434,10 @@ mod tests {
         let mut cells = UnknownColumns::default();
         cells.set(TENTED_TOP_COLUMN, "maybe".to_string());
         let read = take_via_cells(&mut cells, "vias", 3).unwrap();
-        assert!(!read.top.tented);
+        assert!(read.top.tented, "a via side reads as covered (#4469)");
         assert_eq!(cells.get(TENTED_TOP_COLUMN), Some("maybe"));
+        let written = with_via_cells(cells, &read).expect("finite");
+        assert_eq!(written.get(TENTED_TOP_COLUMN), Some("maybe"));
         let mut cells = UnknownColumns::default();
         cells.set(SOLDER_MASK_COLUMN, "wide".to_string());
         let read = take_track_cells(&mut cells, "tracks", 3).expect("the row still loads");
