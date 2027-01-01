@@ -205,9 +205,11 @@ fn first_in_layout(said: &mut Option<u64>, generation: u64, count: usize) -> Opt
     Some(count)
 }
 
+/// A catalog line kept whole in Messages: the project font line runs past
+/// the 160 bytes a plain log record keeps (#3401).
 fn warn_count(i18n: &signex_i18n::I18n, id: signex_i18n::MessageId, count: usize) {
     let args = [("count", signex_i18n::Arg::from(count))];
-    crate::diagnostics::log_warning(i18n.message_plain(id, &args));
+    crate::diagnostics::log_worded_warning(i18n.message_plain(id, &args));
 }
 
 fn worker_failure(generation: u64, error: tokio::task::JoinError) -> PrintPreviewMsg {
