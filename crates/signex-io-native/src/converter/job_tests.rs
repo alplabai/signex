@@ -25,6 +25,15 @@ use crate::tests::key_in;
 /// apart from a cancel that did not work.
 const STARTED_WITHIN: Duration = Duration::from_secs(240);
 
+/// The silence limit of the contract test's `cmd.exe` runs, which start no
+/// child (90 s, as before #4156).
+const CONTRACT_SILENCE: Duration = Duration::from_secs(90);
+
+/// `path` as a single-quoted PowerShell string: a `'` in it is doubled.
+fn quoted(path: &Path) -> String {
+    format!("'{}'", path.display().to_string().replace('\'', "''"))
+}
+
 /// The file the fake converter notes its steps in, next to `pid_file`.
 fn steps_file(pid_file: &Path) -> PathBuf {
     pid_file.with_file_name("steps.txt")
@@ -40,19 +49,23 @@ fn steps(pid_file: &Path) -> String {
 
 /// A run whose child `ping` runs for 30 s; its id goes to `pid_file`. Any
 /// error stops the script at once, so a script that fails before the id is
-/// written ends the run with its exit status and stderr.
+/// written ends the run with its exit status and stderr. The id is written
+/// to a file beside `pid_file` and moved into place, so the test never
+/// reads it half written.
 fn converter_with_child(dir: &Path, pid_file: &Path) -> ConverterRun {
     let script = dir.join("fake-converter.ps1");
     let body = format!(
         "$ErrorActionPreference = 'Stop'\n\
-         Add-Content -LiteralPath '{steps}' -Value 'script running'\n\
+         Add-Content -LiteralPath {steps} -Value 'script running'\n\
          $child = Start-Process -FilePath ping.exe -ArgumentList '-n','30','127.0.0.1' \
          -WindowStyle Hidden -PassThru\n\
-         Add-Content -LiteralPath '{steps}' -Value \"child $($child.Id) started\"\n\
-         Set-Content -LiteralPath '{pid}' -Value $child.Id -Encoding Ascii\n\
+         Add-Content -LiteralPath {steps} -Value \"child $($child.Id) started\"\n\
+         Set-Content -LiteralPath {written} -Value $child.Id -Encoding Ascii\n\
+         Move-Item -LiteralPath {written} -Destination {pid} -Force\n\
          Start-Sleep -Seconds 30\n",
-        steps = steps_file(pid_file).display(),
-        pid = pid_file.display()
+        steps = quoted(&steps_file(pid_file)),
+        written = quoted(&pid_file.with_extension("tmp")),
+        pid = quoted(pid_file)
     );
     std::fs::write(&script, body).unwrap();
     ConverterRun {
@@ -133,7 +146,7 @@ fn the_native_converter_keeps_the_contract() {
             program: "cmd.exe".into(),
             args: vec!["/C".into(), "echo {}".into()],
             folder: dir.path().into(),
-            silence: STARTED_WITHIN,
+            silence: CONTRACT_SILENCE,
             stdout_cap: 1 << 16,
             cancel,
             lines,
