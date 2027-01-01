@@ -16,9 +16,11 @@ use signex_commands::admission::Subject;
 use signex_io::Failure;
 
 use super::save_port::{
-    PortSaveMsg, SaveRoute, StoreSave, file_write_stamp, run_queued, written_by_the_store,
+    PortSaveMsg, SaveRoute, StoreSave, UnboundSave, admit_save, file_write_stamp, no_store,
+    run_queued, written_by_the_store,
 };
 use super::store_write::{SaveExpect, StoreWrite};
+use crate::app::core::ports::admission::EffectTarget;
 use crate::app::core::ports::effect::{Effect, EffectResult, NotPerformed, Performer};
 use crate::app::images::reencode::ReencodedWrite;
 use crate::app::path_ops::PathOpId;
@@ -212,11 +214,26 @@ fn begin_file_write(app: &mut Signex, write: FileWrite) -> Task<Message> {
 }
 
 fn admit_file_read(app: &Signex, path: &Path, asked_by: &Subject) -> anyhow::Result<FileRead> {
-    file_write_stamp(app, path, asked_by)?
-        .map(FileRead)
-        .ok_or_else(|| {
-            anyhow::anyhow!("the opening of its project has not finished; run the command again")
-        })
+    let ports = app.effect_ports.clone().ok_or_else(no_store)?;
+    let place = app.document_state.save_place(path, None);
+    let is_binding =
+        (place.project).is_some_and(|project| app.agent.journal_binds_running.contains(&project));
+    // The admission answers first: its own refusal stands, bind or no bind.
+    let admitted = admit_save(
+        app,
+        ports,
+        path,
+        &place,
+        asked_by.clone(),
+        EffectTarget::Exact,
+    );
+    match admitted {
+        Err(refused) if !is_binding || UnboundSave::find(&refused).is_none() => Err(refused),
+        _ if is_binding => Err(anyhow::anyhow!(
+            "the opening of its project has not finished; run the command again"
+        )),
+        admitted => admitted.map(FileRead),
+    }
 }
 
 /// The stamp of a write of `path` now; `None` while it must wait.

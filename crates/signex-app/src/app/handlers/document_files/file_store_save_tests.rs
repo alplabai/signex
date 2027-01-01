@@ -206,6 +206,29 @@ fn an_extension_message_told_at_a_writes_end_is_stamped() {
     assert_eq!(out.requester(), read);
 }
 
+/// The read a run starts with is admitted first: a refusal of the admission
+/// reads the same whatever the project's folder is doing.
+#[test]
+fn a_runs_first_read_is_admitted_before_its_folder_is_looked_at() {
+    let refusal = |s: &Scene| {
+        let subject = s.app.window_subject();
+        let read = (s.app).admit_file_read(&s.dir.path().join("notes.txt"), &subject);
+        read.err().map(|why| why.to_string())
+    };
+    let mut s = scene();
+    assert_eq!(refusal(&s), None);
+    s.app.agent.journal_binds_running.insert(s.project);
+    let binding = refusal(&s).expect("the bind runs");
+    assert!(binding.contains("run the command again"), "{binding}");
+
+    s.app.document_state.admission.forget_membership();
+    let while_binding = refusal(&s).expect("not admitted");
+    s.app.agent.journal_binds_running.clear();
+    let bound = refusal(&s).expect("not admitted");
+    assert!(bound.contains("not admitted"), "{bound}");
+    assert_eq!(while_binding, bound);
+}
+
 /// An edit asked while the project's folder is being bound waits for it; in
 /// a project that is not bound it is refused and says so.
 #[test]
