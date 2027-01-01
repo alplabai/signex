@@ -9,6 +9,7 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{
     ContextMenuMsg, LibraryRowRef, Message, ProjectTreeAction, RemoveChoice, RemoveMsg, Signex,
 };
+use crate::test_scope::OwnLines;
 use signex_types::project::{LibraryEntry, LibraryEntryKind};
 
 fn power(dir: &str) -> PathBuf {
@@ -60,7 +61,7 @@ fn remove_follows_the_library_when_a_row_before_it_is_removed() {
 
 #[test]
 fn remove_refuses_a_library_that_left_the_project() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (mut app, _first, second) = app_with_two_power_libraries();
 
     app.document_state.projects[0].data.libraries.remove(1);
@@ -72,7 +73,8 @@ fn remove_refuses_a_library_that_left_the_project() {
         "must not fall onto the library now at that index"
     );
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains("library no longer in the project")),
         "the refusal must reach the Messages panel"

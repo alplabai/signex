@@ -2,6 +2,7 @@
 //! (plus the unticked picker rows, outside it) into the project's file.
 
 use super::*;
+use crate::test_scope::OwnLines;
 use signex_types::managed_block::{BEGIN_MARKER, END_MARKER};
 
 fn dialog_with_unticked_row(project_dir: &std::path::Path) -> Signex {
@@ -82,7 +83,7 @@ fn with_a_gitignore_the_user_lines_survive_and_the_rows_stay_outside_the_block()
 
 #[test]
 fn unbalanced_markers_keep_the_file_and_the_failure_reaches_the_log() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let tmp = project_dir();
     let broken = format!("mine\n{BEGIN_MARKER}\nno end\n");
     std::fs::write(tmp.path().join(".gitignore"), &broken).unwrap();
@@ -103,7 +104,8 @@ fn unbalanced_markers_keep_the_file_and_the_failure_reaches_the_log() {
         "the dialog stays open with the reason"
     );
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains(&marker)
                 && e.message.contains("enable version control failed")),
@@ -141,7 +143,7 @@ fn library_scope_writes_the_managed_ignore_block() {
 #[cfg(unix)]
 #[test]
 fn a_symlinked_gitignore_is_refused_with_a_logged_reason_and_its_target_untouched() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     signex_library::git_identity::test_identity::install();
     let tmp = project_dir();
     let outside = tempfile::TempDir::new().unwrap();
@@ -162,7 +164,8 @@ fn a_symlinked_gitignore_is_refused_with_a_logged_reason_and_its_target_untouche
             .is_some_and(|s| s.error.is_some())
     );
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains(&marker)
                 && e.message.contains("enable version control failed")),

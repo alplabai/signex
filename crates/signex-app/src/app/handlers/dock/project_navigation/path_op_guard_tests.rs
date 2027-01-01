@@ -9,6 +9,7 @@ use crate::app::state::scope::CaseFold;
 use crate::app::{
     FileMsg, Message, RemoveChoice, RemoveDialogState, RemoveMsg, RenameDialogState, RenameMsg,
 };
+use crate::test_scope::OwnLines;
 use signex_i18n::RenderTranslatable;
 
 /// A fixture whose project folder rename has started but not finished: the
@@ -450,7 +451,7 @@ fn close_project_is_held_while_a_delete_under_it_is_pending() {
 /// the library meanwhile would strand it, so the delete waits and says why.
 #[test]
 fn a_library_delete_waits_for_a_library_copy_in_flight() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let root = tempfile::tempdir().expect("tempdir");
     let mut fx = fixture(root.path(), "Foo", false);
     let library = fx.folder.join("parts.snxlib");
@@ -465,8 +466,6 @@ fn a_library_delete_waits_for_a_library_copy_in_flight() {
         display_name: "parts.snxlib".to_string(),
         ..remove_dialog_for(&fx)
     });
-    let since = crate::diagnostics::newest_entry_id();
-
     drop(fx.app.update(Message::Remove(RemoveMsg::Confirm(
         RemoveChoice::DeleteFile,
     ))));
@@ -482,9 +481,5 @@ fn a_library_delete_waits_for_a_library_copy_in_flight() {
     );
     assert!(fx.app.document_state.pending_path_ops.is_empty());
     assert!(library.exists(), "nothing was deleted");
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| Some(e.id) > since && e.message.contains("[delete] refused"))
-    );
+    assert!(caught.said("[delete] refused"));
 }

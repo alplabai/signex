@@ -103,7 +103,7 @@ fn a_save_while_typing_writes_the_typed_zone_count() {
 /// stays clean, the text stays in the field, marked, and Messages says so.
 #[test]
 fn a_zone_count_that_is_not_a_number_is_not_written_and_stays() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (_dir, mut app, a, _b) = two_sheets();
     let before = zones(&app, &a);
     type_zone(&mut app, "3x");
@@ -114,7 +114,8 @@ fn a_zone_count_that_is_not_a_number_is_not_written_and_stays() {
     let shown = Some(a.as_path());
     assert_eq!(ui.zone_text(shown, ZoneAxis::Horizontal, before), "3x");
     assert!(ui.zone_invalid(shown, ZoneAxis::Horizontal));
-    let said = crate::diagnostics::recent_entries()
+    let said = caught
+        .lines()
         .iter()
         .any(|e| e.message.contains("is not a whole number") && e.message.contains("3x"));
     assert!(said, "Messages names the text that was not written");
@@ -378,13 +379,14 @@ fn a_window_closed_by_its_handler_writes_its_typed_zone_count() {
 /// Messages says so.
 #[test]
 fn a_save_of_a_count_over_the_limit_writes_the_limit_and_says_so() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (_dir, mut app, a, _b) = two_sheets();
     let max = signex_types::schematic::MAX_ZONES;
     type_zone(&mut app, "300");
     app.commit_title_block_drafts_where(|sheet| sheet == a.as_path());
     assert_eq!(zones(&app, &a), max);
-    let said = crate::diagnostics::recent_entries()
+    let said = caught
+        .lines()
         .iter()
         .any(|e| e.message.contains("out of range") && e.message.contains(&max.to_string()));
     assert!(said, "Messages says the count was clamped");

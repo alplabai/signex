@@ -16,6 +16,7 @@ use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{Message, Signex};
 use crate::dock::DockMessage;
 use crate::panels::{PanelKind, PanelMsg, PlacedEditMsg};
+use crate::test_scope::OwnLines;
 
 const LABEL: Uuid = Uuid::from_u128(0x4394_0001);
 const NOTE: Uuid = Uuid::from_u128(0x4394_0002);
@@ -255,13 +256,13 @@ fn a_ticked_box_turns_its_flag_off() {
 fn a_designator_with_no_stored_text_is_refused_in_messages() {
     let (mut app, _dir) = app();
     let before = value(doc(&app));
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let item = SelectedItem::new(BARE, SelectedKind::SymbolRefField);
     send(&mut app, picked(item, BOLD));
 
     assert_eq!(value(doc(&app)), before);
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         said.iter().any(|e| e.message.contains("bold or italic")),
         "{said:?}"
@@ -373,7 +374,7 @@ fn a_power_ports_style_row_sets_its_names_bold_then_italic() {
 fn a_power_port_with_no_stored_name_text_is_refused_in_messages() {
     let (mut app, _dir) = app_of(ports());
     let before = value(doc(&app));
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let target = TextTarget::SymbolValue(BARE_PORT);
     send(
@@ -385,7 +386,7 @@ fn a_power_port_with_no_stored_name_text_is_refused_in_messages() {
     );
 
     assert_eq!(value(doc(&app)), before);
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         said.iter().any(|e| e.message.contains("bold or italic")),
         "{said:?}"
@@ -406,9 +407,9 @@ fn ticking_bold_in_a_family_with_no_bold_face_is_said_once_at_once() {
     let mut sheet = sheet();
     sheet.labels[0].font_family = Some("JetBrains Mono".into());
     let (mut app, _dir) = app_of(sheet);
-    let mark = crate::diagnostics::newest_entry_id();
-    let no_bold = |mark| {
-        (crate::diagnostics::entries_since(mark).entries.into_iter())
+    let caught = OwnLines::begin();
+    let no_bold = || {
+        (caught.lines().into_iter())
             .filter(|e| e.message.contains("JetBrains Mono") && e.message.contains("no bold face"))
             .count()
     };
@@ -422,9 +423,9 @@ fn ticking_bold_in_a_family_with_no_bold_face_is_said_once_at_once() {
         },
     );
     assert_eq!(doc(&app).labels[0].style, BOLD);
-    assert_eq!(no_bold(mark), 1);
+    assert_eq!(no_bold(), 1);
 
     let style = BOLD_ITALIC;
     send(&mut app, PlacedEditMsg::TextStylePicked { target, style });
-    assert_eq!(no_bold(mark), 1);
+    assert_eq!(no_bold(), 1);
 }

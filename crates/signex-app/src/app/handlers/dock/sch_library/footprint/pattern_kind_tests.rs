@@ -17,6 +17,7 @@ use signex_sketch::sketch::SketchData;
 use crate::app::{FootprintDocument, Message, Signex, TabInfo, TabKind};
 use crate::library::editor::footprint::ToolPending;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
+use crate::test_scope::OwnLines;
 
 /// An app on a footprint whose sketch repeats pad 1 four times along X,
 /// with instance 2 skipped.
@@ -427,6 +428,7 @@ fn deleting_the_pattern_drops_a_waiting_repick() {
 /// the click, mints nothing, and writes one Messages line saying so.
 #[test]
 fn a_stale_repick_says_it_dropped_the_click() {
+    let caught = OwnLines::begin();
     let path = PathBuf::from("kind-repick-stale.snxfpt");
     let (mut app, array_id) = app_on_a_linear(&path);
     let doc = app.document_state.footprint_editors.get_mut(&path).unwrap();
@@ -448,13 +450,14 @@ fn a_stale_repick_says_it_dropped_the_click() {
         said + 1,
         "one Messages line"
     );
-    assert!(crate::diagnostics::logged_count("Centre not re-picked") > 0);
+    assert!(caught.count("Centre not re-picked") > 0);
 }
 
 /// #3246 item 9: the click answering a switch to Polar whose pattern is
 /// gone writes its Messages line (#3232), not only the right string.
 #[test]
 fn a_refused_centre_pick_writes_its_messages_line() {
+    let caught = OwnLines::begin();
     let path = PathBuf::from("kind-pick-refused-line.snxfpt");
     let (mut app, array_id) = app_on_a_linear(&path);
     app.fp_editor_pattern_kind_picked(array_id, PatternKind::Polar);
@@ -470,8 +473,6 @@ fn a_refused_centre_pick_writes_its_messages_line() {
         "one Messages line"
     );
     assert!(
-        crate::diagnostics::logged_count(
-            "Pattern not switched to Polar: the pattern is no longer in the sketch"
-        ) > 0
+        caught.count("Pattern not switched to Polar: the pattern is no longer in the sketch") > 0
     );
 }

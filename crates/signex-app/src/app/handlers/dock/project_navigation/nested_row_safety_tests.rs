@@ -276,6 +276,7 @@ fn long_tempdir() -> tempfile::TempDir {
 
 #[test]
 fn a_delete_of_a_sheet_still_opening_says_why_after_a_long_path() {
+    let caught = crate::test_scope::OwnLines::begin();
     let tmp = long_tempdir();
     let (mut app, sheet) = remove_dialog_in_a_long_folder(&tmp);
     assert!(app.document_state.pending_opens.insert(sheet.clone()));
@@ -284,7 +285,7 @@ fn a_delete_of_a_sheet_still_opening_says_why_after_a_long_path() {
 
     assert_eq!(confirmed.units(), 0);
     assert!(sheet.exists(), "nothing is deleted");
-    assert!(crate::diagnostics::said_whole(
+    assert!(caught.said_whole(
         &sheet,
         "was not deleted. Delete it again once it has opened."
     ));
@@ -292,6 +293,7 @@ fn a_delete_of_a_sheet_still_opening_says_why_after_a_long_path() {
 
 #[test]
 fn a_delete_of_a_sheet_being_restored_says_why_after_a_long_path() {
+    let caught = crate::test_scope::OwnLines::begin();
     let tmp = long_tempdir();
     let (mut app, sheet) = remove_dialog_in_a_long_folder(&tmp);
     let _generation = app.document_state.pending_restores.begin(sheet.clone());
@@ -300,7 +302,7 @@ fn a_delete_of_a_sheet_being_restored_says_why_after_a_long_path() {
 
     assert_eq!(confirmed.units(), 0);
     assert!(sheet.exists(), "nothing is deleted");
-    assert!(crate::diagnostics::said_whole(
+    assert!(caught.said_whole(
         &sheet,
         "was not deleted. Delete it again once the restore has finished."
     ));

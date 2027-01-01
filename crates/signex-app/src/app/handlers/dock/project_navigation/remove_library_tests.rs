@@ -415,15 +415,15 @@ fn a_library_the_bin_refuses_stays_on_disk() {
     assert!(f.app.document_view.error_notice.is_some());
 }
 
-fn left_on_disk_was_logged(left: &std::path::Path) -> bool {
+fn left_on_disk_was_logged(caught: &OwnLines, left: &std::path::Path) -> bool {
     let left = format!("left on disk: {}", left.display());
-    let entries = crate::diagnostics::recent_entries();
+    let entries = caught.lines();
     entries.iter().any(|entry| entry.message.contains(&left))
 }
 
 #[test]
 fn a_library_delete_drops_the_saved_entry_and_reports_leftovers() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = fixture();
     let project = &f.app.document_state.projects[0];
     let project_file = project.path.clone();
@@ -435,14 +435,17 @@ fn a_library_delete_drops_the_saved_entry_and_reports_leftovers() {
     assert!(!f.dir.join("symbols").exists() && !f.dir.join("assets").exists());
     let saved = signex_types::project::parse_project(&project_file).unwrap();
     assert!(saved.libraries.is_empty());
-    assert!(left_on_disk_was_logged(&f.dir.join("my-notes.txt")));
+    assert!(left_on_disk_was_logged(
+        &caught,
+        &f.dir.join("my-notes.txt")
+    ));
 }
 
 /// The library's own folder is not known to be one Signex made, so it stays
 /// when nothing is left in it, and Messages says so (write-ledger.md, E2).
 #[test]
 fn an_emptied_library_folder_stays_and_is_reported() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut f = fixture();
     fs::remove_file(f.dir.join("my-notes.txt")).unwrap();
     let symbol = f.dir.join("symbols/a.snxsym");
@@ -451,7 +454,7 @@ fn an_emptied_library_folder_stays_and_is_reported() {
     remove(&mut f, RemoveChoice::DeleteFile);
 
     assert_eq!(fs::read_dir(&f.dir).unwrap().count(), 0);
-    assert!(left_on_disk_was_logged(&f.dir));
+    assert!(left_on_disk_was_logged(&caught, &f.dir));
     let tabs = &f.app.document_state.tabs;
     assert!(tabs.iter().all(|tab| tab.path != symbol), "its tab closed");
 }
@@ -699,7 +702,7 @@ fn a_delete_that_found_nothing_on_disk_still_says_the_editor_was_dropped() {
     );
     let library = f.manifest.display().to_string();
     assert!(
-        crate::diagnostics::recent_entries().iter().any(|e| {
+        caught.lines().iter().any(|e| {
             e.message.contains(&library) && e.message.contains("already gone from disk")
         }),
         "the line says the file was already gone, not that it was deleted"

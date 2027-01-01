@@ -2,6 +2,7 @@
 //! lands in the Messages panel instead of only being logged.
 
 use super::*;
+use crate::test_scope::OwnLines;
 use signex_i18n::RenderTranslatable;
 
 fn open_dialog_on(project_dir: &std::path::Path) -> Signex {
@@ -91,7 +92,7 @@ fn dialog(app: &Signex) -> &crate::app::EnableVersionControlState {
 /// a record naming the project directory.
 #[test]
 fn a_refused_init_keeps_the_dialog_open_with_the_error_and_logs_it() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let tmp = tempfile::TempDir::new().unwrap();
     std::fs::create_dir(tmp.path().join(".git")).unwrap();
     let mut app = open_dialog_on(tmp.path());
@@ -107,7 +108,7 @@ fn a_refused_init_keeps_the_dialog_open_with_the_error_and_logs_it() {
     assert!(state.error.is_some(), "the failure reason is shown");
     assert!(!state.working, "the dialog can be confirmed again");
     assert!(
-        crate::diagnostics::recent_entries().iter().any(|entry| {
+        caught.lines().iter().any(|entry| {
             entry.message.contains("enable version control failed")
                 && entry.message.contains(&marker)
         }),
@@ -119,7 +120,7 @@ fn a_refused_init_keeps_the_dialog_open_with_the_error_and_logs_it() {
 /// error card shows, auto-commit stays off and no success line is logged.
 #[test]
 fn an_adapter_failure_raises_the_card_and_skips_the_success_log() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let tmp = tempfile::TempDir::new().unwrap();
     std::fs::write(tmp.path().join("demo.snxprj"), "x").unwrap();
     std::fs::create_dir(tmp.path().join(".gitattributes")).unwrap();
@@ -149,9 +150,7 @@ fn an_adapter_failure_raises_the_card_and_skips_the_success_log() {
         "enable_git must stay off"
     );
     assert!(
-        !crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| e.message.contains(&marker)),
+        !caught.lines().iter().any(|e| e.message.contains(&marker)),
         "no success log after an adapter failure"
     );
 }
@@ -161,7 +160,7 @@ fn an_adapter_failure_raises_the_card_and_skips_the_success_log() {
 /// result closes the dialog and logs the new repository.
 #[test]
 fn confirm_runs_off_the_ui_thread_and_the_result_closes_the_dialog() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     signex_library::git_identity::test_identity::install();
     let tmp = tempfile::TempDir::new().unwrap();
     std::fs::write(tmp.path().join("demo.snxprj"), "x").unwrap();
@@ -198,9 +197,7 @@ fn confirm_runs_off_the_ui_thread_and_the_result_closes_the_dialog() {
     );
     let marker = format!("initialised repository at {}", tmp.path().display());
     assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| e.message.contains(&marker)),
+        caught.lines().iter().any(|e| e.message.contains(&marker)),
         "the new repository is logged"
     );
 }
@@ -316,7 +313,7 @@ fn a_run_finishing_after_its_project_closed_raises_the_notice() {
 /// `git init`, with the reason on the dialog and in the Messages panel.
 #[test]
 fn a_folder_that_holds_other_projects_is_refused_before_git_init() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let tmp = tempfile::TempDir::new().unwrap();
     let nested = tmp.path().join("A");
     std::fs::create_dir(&nested).unwrap();
@@ -331,7 +328,7 @@ fn a_folder_that_holds_other_projects_is_refused_before_git_init() {
     let error = state.error.as_deref().expect("the reason is shown");
     assert!(error.contains("another project"), "{error}");
     assert!(
-        crate::diagnostics::recent_entries().iter().any(|entry| {
+        caught.lines().iter().any(|entry| {
             entry.message.contains("enable version control failed")
                 && entry.message.contains(&tmp.path().display().to_string())
         }),

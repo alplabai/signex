@@ -5,6 +5,7 @@
 use crate::app::{EditMsg, Message, Signex, TabInfo, TabKind};
 use crate::dock::DockMessage;
 use crate::panels::{PanelMsg, PlacedEditMsg};
+use crate::test_scope::OwnLines;
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, Symbol};
 use std::path::PathBuf;
 
@@ -142,6 +143,7 @@ fn a_save_commit_lands_the_typed_name() {
 /// after a long sheet path.
 #[test]
 fn a_name_for_a_gone_port_is_quoted_after_a_long_path() {
+    let caught = OwnLines::begin();
     let long = crate::diagnostics::long_test_dir().join("port-name.snxsch");
     let (mut app, path) = app_at(long);
     typing(&mut app, "+5V_ZQ3489");
@@ -152,7 +154,7 @@ fn a_name_for_a_gone_port_is_quoted_after_a_long_path() {
 
     app.commit_note_drafts_where(&|sheet| sheet == path);
 
-    assert!(crate::diagnostics::said_whole(
+    assert!(caught.said_whole(
         &path,
         "was not applied, the port is no longer there. The name was: +5V_ZQ3489"
     ));

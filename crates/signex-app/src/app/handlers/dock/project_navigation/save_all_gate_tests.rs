@@ -264,6 +264,7 @@ fn closing_a_project_drops_its_general_history() {
 mod read_only_sheet {
     use super::*;
     use crate::app::contracts::SaveAllNext;
+    use crate::test_scope::OwnLines;
 
     fn lock(path: &Path) {
         let mut perms = std::fs::metadata(path).unwrap().permissions();
@@ -320,13 +321,13 @@ mod read_only_sheet {
     fn plain_save_keeps_the_read_only_sheet_dirty_and_logs_the_refusal() {
         let tmp = tempfile::tempdir().unwrap();
         let (mut app, locked, _free) = app_with_locked_and_free(tmp.path());
-        let before = crate::diagnostics::logged_count("X.snxsch is read-only");
+        let caught = OwnLines::begin();
 
         let task = app.begin_schematic_save(locked.clone(), None).unwrap();
         settle(&mut app, task);
 
         assert_eq!(std::fs::read(&locked).unwrap(), b"locked");
         assert_refused(&app, &[&locked]);
-        assert!(crate::diagnostics::logged_count("X.snxsch is read-only") > before);
+        assert!(caught.count("X.snxsch is read-only") > 0);
     }
 }

@@ -15,6 +15,7 @@ use crate::app::{
 };
 use crate::io_ports::{BinRefusal, FakeBin};
 use crate::persist::ContentHash;
+use crate::test_scope::OwnLines;
 
 /// A project listing `Power.snxsch`, present on disk, deleting through `bin`.
 fn app_with_sheet(bin: FakeBin) -> (Signex, tempfile::TempDir, PathBuf) {
@@ -60,15 +61,9 @@ fn bin_name() -> String {
     en.message_plain(crate::io_ports::bin_name(), &[])
 }
 
-fn logged(fragment: &str) -> bool {
-    crate::diagnostics::recent_entries()
-        .iter()
-        .any(|e| e.message.contains(fragment))
-}
-
 #[test]
 fn a_deleted_sheet_lands_in_the_bin_and_messages_say_where() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let store = tempfile::tempdir().expect("bin");
     let fake = FakeBin::storing(store.path());
     let (mut app, _tmp, sheet) = app_with_sheet(fake.clone());
@@ -82,7 +77,7 @@ fn a_deleted_sheet_lands_in_the_bin_and_messages_say_where() {
     assert_eq!(std::fs::read(landed).expect("read"), b"power");
     assert!(app.document_state.projects[0].data.sheets.is_empty());
     let line = format!("Moved {} to the {}.", sheet.display(), bin_name());
-    assert!(logged(&line), "Messages: {line}");
+    assert!(caught.said(&line), "Messages: {line}");
 }
 
 /// Deleting a listed file writes the saved project: the next project save
@@ -335,7 +330,7 @@ fn a_delete_stopped_by_an_outside_change_keeps_the_unsaved_edits() {
 /// A delete that goes through says that it took unsaved edits along.
 #[test]
 fn a_deleted_boards_unsaved_edits_are_named_in_messages() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (mut app, tmp, sheet) = app_with_sheet(FakeBin::default());
     make_readable(&sheet);
     let board = tmp.path().join("Main.snxpcb");
@@ -350,7 +345,7 @@ fn a_deleted_boards_unsaved_edits_are_named_in_messages() {
         "Deleted {}: discarded 1 unsaved document(s)",
         board.display()
     );
-    assert!(logged(&line), "Messages: {line}");
+    assert!(caught.said(&line), "Messages: {line}");
 }
 
 /// The store compares the file with the version the delete was planned for,

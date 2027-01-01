@@ -9,6 +9,7 @@ use super::project_rename_tests::{Fixture, fixture, run_task, submit_rename};
 use crate::app::Message;
 use crate::autosave::{AutosaveMsg, sidecar};
 use crate::persist::run_task::outputs;
+use crate::test_scope::OwnLines;
 
 /// A project whose folder is not named after it, so only the file moves.
 fn file_only(root: &Path) -> (Fixture, PathBuf) {
@@ -190,13 +191,12 @@ fn the_paths_are_held_until_the_move_is_reported() {
 
 #[test]
 fn a_move_that_fails_leaves_the_project_and_says_why() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let root = tempfile::tempdir().expect("tempdir");
     let (mut fx, old_file) = file_only(root.path());
     let task = submit_rename(&mut fx.app, &old_file, "Bar");
     // The file vanishes before the worker moves it.
     std::fs::remove_file(&old_file).expect("remove");
-    let since = crate::diagnostics::newest_entry_id();
 
     run_task(&mut fx.app, task);
 
@@ -212,33 +212,24 @@ fn a_move_that_fails_leaves_the_project_and_says_why() {
     );
     assert_eq!(fx.app.document_state.projects[0].path, old_file);
     assert!(fx.app.document_state.pending_path_ops.is_empty());
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| { Some(e.id) > since && e.message.contains("was not renamed") })
-    );
+    assert!(caught.said("was not renamed"));
 }
 
 #[test]
 fn a_project_closed_while_the_file_moves_is_reported_not_rekeyed() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let root = tempfile::tempdir().expect("tempdir");
     let (mut fx, old_file) = file_only(root.path());
     let new_file = old_file.with_file_name("Bar.snxprj");
     let task = submit_rename(&mut fx.app, &old_file, "Bar");
     fx.app.document_state.projects.clear();
-    let since = crate::diagnostics::newest_entry_id();
 
     run_task(&mut fx.app, task);
 
     assert!(new_file.exists(), "the move itself happened");
     assert!(fx.app.ui_state.rename_dialog.is_none());
     assert!(fx.app.document_state.pending_path_ops.is_empty());
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| { Some(e.id) > since && e.message.contains("closed or moved meanwhile") })
-    );
+    assert!(caught.said("closed or moved meanwhile"));
 }
 
 /// Cancel the project rename, then open Rename on a sheet (another file).

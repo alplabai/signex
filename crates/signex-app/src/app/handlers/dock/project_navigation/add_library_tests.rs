@@ -12,11 +12,12 @@ mod support;
 use super::add_tests::{add_existing, run_task, two_projects};
 use crate::app::state::scope::CaseFold;
 use crate::app::{Message, ProjectMsg};
+use crate::test_scope::OwnLines;
 use signex_types::project::LibraryEntryKind;
 
 #[test]
 fn a_library_that_fails_to_mount_reaches_the_messages_panel() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (mut app, d1, _d2) = two_projects();
     let broken = d1.path().join("libs").join("Broken.snxlib");
     std::fs::create_dir_all(broken.parent().expect("parent")).expect("mkdir");
@@ -31,7 +32,8 @@ fn a_library_that_fails_to_mount_reaches_the_messages_panel() {
     );
     assert!(app.library.library_at(&broken).is_none());
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains("Failed to mount library")
                 && e.message.contains(&broken.display().to_string())),

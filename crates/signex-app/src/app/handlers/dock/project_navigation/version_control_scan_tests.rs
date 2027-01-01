@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{EnableVersionControlState, Signex, TrackItem, VersionControlScope};
+use crate::test_scope::OwnLines;
 
 fn scanning_dialog(dir: &str) -> Signex {
     let mut app = app_workspace("/w/a", &["top.snxsch"]);
@@ -71,9 +72,8 @@ fn rows_for_another_directory_or_a_closed_dialog_are_dropped() {
 
 #[test]
 fn a_failed_listing_is_reported_in_the_dialog_and_the_messages_panel() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut app = scanning_dialog("/lib");
-    let since = crate::diagnostics::newest_entry_id();
     app.handle_enable_version_control_items_scanned(
         std::path::Path::new("/lib"),
         Err("the background task failed".into()),
@@ -81,11 +81,7 @@ fn a_failed_listing_is_reported_in_the_dialog_and_the_messages_panel() {
     let state = app.ui_state.enable_version_control.expect("dialog");
     assert!(!state.scanning);
     assert!(state.error.is_some_and(|e| e.contains("Could not read")));
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| Some(e.id) > since && e.message.contains("Could not read the library folder"))
-    );
+    assert!(caught.said("Could not read the library folder"));
 }
 
 #[test]

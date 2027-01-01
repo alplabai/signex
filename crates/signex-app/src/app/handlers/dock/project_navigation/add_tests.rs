@@ -7,6 +7,7 @@ use crate::app::handlers::menu::export::tests::{add_project, app_workspace};
 use crate::app::state::scope::CaseFold;
 use crate::app::{Message, ProjectMsg, Signex};
 use crate::library::LibraryMessage;
+use crate::test_scope::OwnLines;
 
 /// Two projects on disk; returns the app plus each project's directory.
 pub(super) fn two_projects() -> (Signex, tempfile::TempDir, tempfile::TempDir) {
@@ -19,7 +20,7 @@ pub(super) fn two_projects() -> (Signex, tempfile::TempDir, tempfile::TempDir) {
 
 #[test]
 fn a_project_closed_before_add_existing_completes_does_not_touch_the_wrong_project() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (mut app, d1, d2) = two_projects();
     let picked = d1.path().join("x.snxsch");
     std::fs::write(&picked, b"x").expect("write picked file");
@@ -42,7 +43,8 @@ fn a_project_closed_before_add_existing_completes_does_not_touch_the_wrong_proje
         "nothing may be copied into the surviving project's directory"
     );
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains("Add Existing") && e.message.contains(&target.to_string())),
         "the abort must reach the Messages panel"
@@ -97,7 +99,7 @@ fn add_existing_copies_off_thread_and_registers_on_the_original_project() {
 
 #[test]
 fn add_existing_failures_reach_the_messages_panel() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (mut app, d1, _d2) = two_projects();
     let target = app.document_state.projects[0].id;
     let taken = d1.path().join("Taken.snxsch");
@@ -123,7 +125,8 @@ fn add_existing_failures_reach_the_messages_panel() {
         results: Ok(vec![outcome]),
     }));
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains("Add Existing")
                 && e.message.contains("destination already exists")),
@@ -176,7 +179,7 @@ fn a_project_reordered_before_add_new_completes_still_gets_its_own_sheet() {
 
 #[test]
 fn a_failed_blank_schematic_write_reaches_the_messages_panel() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (mut app, d1, _d2) = two_projects();
     let target = app.document_state.projects[0].id;
     let existing = d1.path().join("Here.snxsch");
@@ -194,7 +197,8 @@ fn a_failed_blank_schematic_write_reaches_the_messages_panel() {
 
     assert!(app.document_state.projects[0].data.sheets.is_empty());
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|e| e.message.contains("Add New Schematic")
                 && e.message.contains("destination already exists")),
