@@ -11,6 +11,8 @@
 //! glyph `i`). `keep` may list one original glyph under several CIDs; each
 //! gets its own copy so the identity mapping stays exact.
 
+use std::collections::{HashMap, HashSet};
+
 use ttf_parser::{RawFace, Tag};
 
 const HEAD: Tag = Tag::from_bytes(b"head");
@@ -160,18 +162,54 @@ fn checksum(data: &[u8]) -> u32 {
 /// Build a subset font. `keep[i]` is the original glyph for new glyph `i`
 /// (`keep[0]` must be `.notdef`). Component glyphs of composites are appended
 /// to `keep`, so on success `keep.len()` is the subset's glyph count.
+#[cfg(test)]
 pub(super) fn subset_truetype(data: &[u8], keep: &mut Vec<u16>) -> Result<Vec<u8>, String> {
-    let raw = RawFace::parse(data, 0).map_err(|e| format!("unparseable font: {e}"))?;
+    subset_truetype_at(data, 0, keep)
+}
+
+/// [`subset_truetype`] of the face at `index` of a collection (#4410); 0
+/// for a file of one face.
+pub(crate) fn subset_truetype_at(
+    data: &[u8],
+    index: u32,
+    keep: &mut Vec<u16>,
+) -> Result<Vec<u8>, String> {
+    let raw = RawFace::parse(data, index).map_err(|e| format!("unparseable font: {e}"))?;
     let src = Source::parse(&raw)?;
     let truncated = || "truncated composite glyph".to_string();
 
+    // Table records may overlap, so each table read here could span the
+    // whole file. The tables of a sound font besides its glyph data fit in
+    // the file once; a font whose tables do not is refused (#4410), so the copied
+    // tables are never larger than the file.
+    let others = [src.head, src.hhea, src.maxp, src.hmtx, src.loca].map(<[u8]>::len);
+    let optional = (OPTIONAL_TABLES.into_iter().chain([POST]))
+        .filter_map(|tag| raw.table(tag))
+        .map(<[u8]>::len);
+    let others = (others.into_iter().chain(optional)).fold(0usize, usize::saturating_add);
+    if others > data.len() {
+        return Err("font tables larger than the font file".into());
+    }
+
+    // The glyphs of a sound font do not share bytes, so a subset that reads
+    // or writes past twice the font's own glyph data (a project file is
+    // untrusted, #4410) is refused, not built.
+    let max_read = src.glyf.len().saturating_mul(2);
+    let too_large = || "glyph data larger than the font's own".to_string();
+
     // Pass 1: close over composite components, appending as found.
+    let mut kept: HashSet<u16> = keep.iter().copied().collect();
+    let mut read = 0usize;
     let mut i = 0;
     while i < keep.len() {
         let glyph = src.glyph(keep[i])?;
+        read = read.saturating_add(glyph.len());
+        if read > max_read {
+            return Err(too_large());
+        }
         for at in component_offsets(glyph)? {
             let component = be16(glyph, at).ok_or_else(truncated)?;
-            if !keep.contains(&component) {
+            if kept.insert(component) {
                 keep.push(component);
             }
         }
@@ -181,14 +219,18 @@ pub(super) fn subset_truetype(data: &[u8], keep: &mut Vec<u16>) -> Result<Vec<u8
         return Err("subset exceeds 65535 glyphs".into());
     }
 
-    // Pass 2: emit renumbered glyf/loca/hmtx.
+    // Pass 2: emit renumbered glyf/loca/hmtx, the glyphs pass 1 read.
+    let mut first_new: HashMap<u16, u16> = HashMap::new();
+    for (new, &orig) in keep.iter().enumerate() {
+        first_new.entry(orig).or_insert(new as u16);
+    }
     let (mut glyf, mut loca, mut hmtx) = (Vec::new(), Vec::new(), Vec::new());
     for &orig in keep.iter() {
         loca.extend_from_slice(&(glyf.len() as u32).to_be_bytes());
         let mut glyph = src.glyph(orig)?.to_vec();
         for at in component_offsets(&glyph)? {
             let component = be16(&glyph, at).ok_or_else(truncated)?;
-            let renumbered = keep.iter().position(|&g| g == component).unwrap_or(0) as u16;
+            let renumbered = first_new.get(&component).copied().unwrap_or(0);
             glyph[at..at + 2].copy_from_slice(&renumbered.to_be_bytes());
         }
         glyf.extend_from_slice(&glyph);
@@ -252,8 +294,9 @@ fn fix_checksum_adjustment(font: &mut [u8]) {
     }
 }
 
-/// Lay out an sfnt container: directory followed by 4-byte-aligned tables.
-fn assemble(tables: &[(Tag, Vec<u8>)]) -> Vec<u8> {
+/// Lay out an sfnt container: directory followed by 4-byte-aligned tables,
+/// in the order given (a reader looks tags up sorted).
+pub(crate) fn assemble(tables: &[(Tag, Vec<u8>)]) -> Vec<u8> {
     let n = tables.len() as u16;
     let entry_selector = n.ilog2() as u16;
     let search_range = (1u16 << entry_selector) * 16;
@@ -278,3 +321,7 @@ fn assemble(tables: &[(Tag, Vec<u8>)]) -> Vec<u8> {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "subset_tests.rs"]
+mod tests;

@@ -6,10 +6,8 @@
 
 use std::collections::BTreeSet;
 
-use signex_types::schematic::{SchematicSheet, TextStyle};
-
-/// The lightest weight that still reads as bold: a semibold face passes.
-const BOLD_ENOUGH: u16 = 600;
+use signex_types::font::BOLD_ENOUGH_WEIGHT;
+use signex_types::schematic::{SchematicSheet, text_asks};
 
 /// A family a bold text of a sheet is drawn in that has no bold face, and
 /// the weight it draws in.
@@ -28,42 +26,13 @@ pub struct UnheldBold {
 pub type BoldAsk = (Option<String>, Option<String>, bool);
 
 /// What every bold text of `sheet` asks for: labels, notes, part texts,
-/// sheet symbols and the body texts its parts draw (#4435).
+/// sheet symbols and the body texts its parts draw (#4435), as
+/// [`text_asks`] walks them.
 pub fn bold_asks(sheet: &SchematicSheet) -> BTreeSet<BoldAsk> {
-    let document = sheet.font_family.clone();
-    let mut out = BTreeSet::new();
-    let mut add = |own: Option<&str>, style: TextStyle| {
-        if style.bold {
-            out.insert((own.map(str::to_string), document.clone(), style.italic));
-        }
-    };
-    for label in &sheet.labels {
-        add(label.font_family.as_deref(), label.style);
-    }
-    for note in &sheet.text_notes {
-        add(note.font_family.as_deref(), note.style);
-    }
-    for symbol in &sheet.symbols {
-        let props = (symbol.ref_text.iter())
-            .chain(symbol.val_text.iter())
-            .chain(symbol.field_texts.iter().map(|field| &field.text));
-        for prop in props {
-            add(prop.font_family.as_deref(), prop.style);
-        }
-        for (own, style) in sheet.body_text_styles(symbol) {
-            add(own, style);
-        }
-    }
-    // A sheet symbol's name, file name and entries (#4400).
-    for child in &sheet.child_sheets {
-        let fonts = [&child.name_font, &child.filename_font]
-            .into_iter()
-            .chain(child.pins.iter().map(|pin| &pin.font));
-        for font in fonts {
-            add(font.family.as_deref(), font.style);
-        }
-    }
-    out
+    (text_asks(sheet).into_iter())
+        .filter(|ask| ask.bold)
+        .map(|ask| (ask.own, ask.document, ask.italic))
+        .collect()
 }
 
 /// Every (family, italic) pair `asks` are drawn in, the family resolved as
@@ -97,7 +66,7 @@ pub fn unheld_bold_of(
         let Some(weight) = held(&family, italic) else {
             continue;
         };
-        if weight >= BOLD_ENOUGH || out.iter().any(|seen| seen.family == family) {
+        if weight >= BOLD_ENOUGH_WEIGHT || out.iter().any(|seen| seen.family == family) {
             continue;
         }
         out.push(UnheldBold {

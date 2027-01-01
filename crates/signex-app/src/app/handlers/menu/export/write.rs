@@ -139,6 +139,8 @@ pub(super) struct PdfJob {
     pub(super) ctx: signex_output::ExportContext,
     pub(super) options: signex_output::PdfOptions,
     pub(super) source: PathBuf,
+    /// What the write says of the project's fonts (#4410).
+    pub(super) fonts: super::ExportFontNotes,
 }
 
 /// The failure text of an export write.
@@ -163,6 +165,7 @@ fn export_pdf_task(
         ctx,
         options,
         source,
+        fonts,
     } = job;
     let path = file.path().to_path_buf();
     Task::perform(
@@ -171,7 +174,7 @@ fn export_pdf_task(
                 // The placed images' files are read here, off the UI thread
                 // (#1116); a file left out is said, not hidden (#3249).
                 let (options, image_warnings) = images.into_options(options);
-                build_pdf(&ctx, &options).map(|made| MadePdf {
+                build_pdf(&ctx, &options, &fonts).map(|made| MadePdf {
                     warnings: made.warnings.into_iter().chain(image_warnings).collect(),
                     ..made
                 })
@@ -209,6 +212,7 @@ struct MadePdf {
 fn build_pdf(
     ctx: &signex_output::ExportContext,
     options: &signex_output::PdfOptions,
+    fonts: &super::ExportFontNotes,
 ) -> Result<MadePdf, String> {
     use signex_output::Exporter;
     let output = signex_output::PdfExporter
@@ -229,6 +233,9 @@ fn build_pdf(
             .chain(crate::app::timing::export::broken_timing_warning(
                 &output.broken_timing_diagrams,
             ))
+            .chain(
+                (fonts.warnings(&output.undrawn_fonts)).map(|line| format!("PDF export: {line}")),
+            )
             .collect(),
         bytes: output.bytes,
     })

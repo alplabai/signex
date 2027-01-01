@@ -1128,6 +1128,7 @@ mod lazy_preview;
 mod not_fitted;
 mod pages_field;
 mod pdf_command;
+mod project_fonts;
 mod sheet_numbering;
 mod stitch_once;
 mod tree_nesting_pins;

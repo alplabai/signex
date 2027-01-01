@@ -3,28 +3,81 @@
 //! While content streams are generated, [`FontUsage`] hands out a compact CID
 //! per distinct (glyph, character) pair per font (CID 0 is `.notdef`), so a
 //! glyph shared by several characters (Roboto's OHM SIGN and GREEK CAPITAL
-//! OMEGA) still maps back to the exact character through `/ToUnicode`. After every page is built, [`write_fonts`] emits for each
-//! used font a Type0 dict (`Identity-H`), a `CIDFontType2` descendant with a
-//! `/W` array, a `/FontDescriptor`, a subset `/FontFile2` stream holding only
-//! the used glyphs, and a `/ToUnicode` CMap so text stays searchable.
+//! OMEGA) still maps back to the exact character through `/ToUnicode`. A
+//! project face's subset (#4410) holds each glyph once, and a
+//! `/CIDToGIDMap` takes its CIDs to them; a bundled face's CIDs address its
+//! subset's glyphs directly (`/Identity`). After every page is built,
+//! [`write_fonts`] emits for each used font a Type0 dict (`Identity-H`), a
+//! `CIDFontType2` descendant with a `/W` array, a `/FontDescriptor`, a
+//! subset `/FontFile2` stream holding only the used glyphs, and a
+//! `/ToUnicode` CMap so text stays searchable.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use pdf_writer::types::{CidFontType, FontFlags, SystemInfo, UnicodeCmap};
 use pdf_writer::{Finish, Name, Pdf, Rect, Ref, Str};
 use ttf_parser::{Face, GlyphId};
 
+use pcb_geom::FaceBytes;
+
 use super::PdfError;
-use super::font::{PdfFont, RESERVED_FACES};
-use super::subset::subset_truetype;
+use super::font::{PdfFont, RESERVED_FACES, font_for_alias};
+use super::subset::subset_truetype_at;
+use crate::ProjectFaces;
 
 /// PDF objects written per embedded font: Type0, CIDFont, descriptor,
 /// FontFile2 stream, ToUnicode CMap.
 pub(super) const REFS_PER_FONT: i32 = 5;
 
+/// Where a font's glyphs come from: a bundled face, or a project face under
+/// its alias (#4410). Cheap to clone: a project face's bytes are shared.
+#[derive(Clone)]
+enum FaceSource {
+    Bundled(PdfFont),
+    Project {
+        alias: &'static str,
+        face: FaceBytes,
+    },
+}
+
+impl FaceSource {
+    fn face(&self) -> Option<Face<'_>> {
+        match self {
+            Self::Bundled(font) => font.face().cloned(),
+            Self::Project { face, .. } => crate::project_faces::parse(face),
+        }
+    }
+
+    fn alias(&self) -> &'static str {
+        match self {
+            Self::Bundled(font) => font.alias(),
+            Self::Project { alias, .. } => alias,
+        }
+    }
+
+    /// The font file's bytes and the face's index in them.
+    fn bytes(&self) -> (&[u8], u32) {
+        match self {
+            Self::Bundled(font) => (font.font_bytes(), 0),
+            Self::Project { face, .. } => (face.bytes(), face.id().index),
+        }
+    }
+
+    /// The PostScript name the PDF names the font by.
+    fn base_name(&self, face: &Face<'_>) -> String {
+        match self {
+            Self::Bundled(font) => font.base_name().to_string(),
+            Self::Project { alias, .. } => {
+                let fallback = crate::project_faces::fallback_postscript_name(alias);
+                crate::project_faces::postscript_name(face, &fallback)
+            }
+        }
+    }
+}
+
 /// Glyphs handed out so far for one font.
 struct FaceUsage {
-    face: Option<Face<'static>>,
+    source: FaceSource,
     /// (Original glyph id, character) -> CID.
     cid_by_glyph_char: HashMap<(u16, char), u16>,
     /// `orig_gids[cid]` is the original glyph id; index 0 is `.notdef`.
@@ -40,9 +93,9 @@ struct FaceUsage {
 }
 
 impl FaceUsage {
-    fn new(font: PdfFont) -> Self {
+    fn new(source: FaceSource) -> Self {
         Self {
-            face: font.face().cloned(),
+            source,
             cid_by_glyph_char: HashMap::new(),
             orig_gids: vec![0],
             chars: vec!['\0'],
@@ -51,12 +104,12 @@ impl FaceUsage {
         }
     }
 
-    fn cid_for(&mut self, ch: char) -> u16 {
-        let gid = self
-            .face
-            .as_ref()
-            .and_then(|face| face.glyph_index(ch))
-            .map_or(0, |g| g.0);
+    /// The CID of `ch`, whose glyph `face` (this font's, read once per text)
+    /// has or lacks.
+    fn cid_for(&mut self, face: Option<&Face<'_>>, ch: char) -> u16 {
+        let gid = face
+            .and_then(|face| self.drawn_glyph(face, ch))
+            .unwrap_or(0);
         if gid == 0 {
             if !ch.is_control() {
                 self.uncovered.insert(ch);
@@ -75,6 +128,31 @@ impl FaceUsage {
         self.orig_gids.push(gid);
         self.chars.push(ch);
         cid
+    }
+
+    /// The glyph `face` draws `ch` with: none for a character it lacks or
+    /// maps past its glyph count, nor, in a project face, for a glyph past
+    /// the bounds the preview outlines within (#4410), so the PDF and its
+    /// preview leave out the same glyphs.
+    fn drawn_glyph(&self, face: &Face<'_>, ch: char) -> Option<u16> {
+        let gid = face.glyph_index(ch)?;
+        if gid.0 >= face.number_of_glyphs() {
+            return None;
+        }
+        if self.is_project() && !pcb_geom::glyph_within_bounds(face, gid) {
+            return None;
+        }
+        Some(gid.0)
+    }
+
+    fn is_project(&self) -> bool {
+        matches!(self.source, FaceSource::Project { .. })
+    }
+
+    /// The PDF objects the font takes: a project face's `/CIDToGIDMap`
+    /// stream besides the [`REFS_PER_FONT`] every font has.
+    fn ref_count(&self) -> i32 {
+        REFS_PER_FONT + i32::from(self.is_project())
     }
 
     fn is_used(&self) -> bool {
@@ -105,43 +183,77 @@ impl FaceUsage {
     }
 }
 
-/// Per-document record of which glyphs each bundled font must embed.
+/// Per-document record of which glyphs each embedded font must carry: the
+/// bundled faces, then the project's (#4410).
 pub(crate) struct FontUsage {
     faces: [FaceUsage; PdfFont::ALL.len()],
+    /// One per face `project_faces` draws, in alias order.
+    project: Vec<FaceUsage>,
+    project_faces: ProjectFaces,
 }
 
 impl FontUsage {
     pub(super) fn new() -> Self {
+        Self::with_project(ProjectFaces::default())
+    }
+
+    /// A record for a document that may draw text in `project_faces` too.
+    pub(super) fn with_project(project_faces: ProjectFaces) -> Self {
+        let project = (project_faces.drawn())
+            .map(|(alias, face)| {
+                FaceUsage::new(FaceSource::Project {
+                    alias,
+                    face: face.clone(),
+                })
+            })
+            .collect();
         Self {
-            faces: PdfFont::ALL.map(FaceUsage::new),
+            faces: PdfFont::ALL.map(|font| FaceUsage::new(FaceSource::Bundled(font))),
+            project,
+            project_faces,
         }
+    }
+
+    /// The project faces the document may draw text in.
+    pub(super) fn project(&self) -> &ProjectFaces {
+        &self.project_faces
     }
 
     fn slot(font: PdfFont) -> usize {
         PdfFont::ALL.iter().position(|&f| f == font).unwrap_or(0)
     }
 
-    /// Characters no bundled face covers, across all faces, sorted and
+    /// The font content streams name `alias`: a project face, else the
+    /// bundled one (`F1` for an alias no face has).
+    fn usage_mut(&mut self, alias: &str) -> &mut FaceUsage {
+        match (self.project.iter()).position(|usage| usage.source.alias() == alias) {
+            Some(index) => &mut self.project[index],
+            None => &mut self.faces[Self::slot(font_for_alias(alias))],
+        }
+    }
+
+    /// Characters no face covers, across all faces, sorted and
     /// de-duplicated. They were drawn as `.notdef`.
     pub(super) fn uncovered_chars(&self) -> Vec<char> {
-        let all: BTreeSet<char> = self
-            .faces
-            .iter()
+        let all: BTreeSet<char> = (self.faces.iter())
+            .chain(&self.project)
             .flat_map(|f| f.uncovered.iter().copied())
             .collect();
         all.into_iter().collect()
     }
 
-    /// Encode `text` as a PDF hex string of 2-byte CIDs (`<00010002>`),
-    /// registering every glyph for embedding. Glyphs the font lacks encode as
-    /// `.notdef` (CID 0).
-    pub(super) fn encode(&mut self, font: PdfFont, text: &str) -> String {
-        let face = &mut self.faces[Self::slot(font)];
-        face.referenced = true;
+    /// Encode `text`, drawn in the font content streams name `alias`, as a
+    /// PDF hex string of 2-byte CIDs (`<00010002>`), registering every glyph
+    /// for embedding. Glyphs the font lacks encode as `.notdef` (CID 0).
+    pub(super) fn encode(&mut self, alias: &str, text: &str) -> String {
+        let usage = self.usage_mut(alias);
+        usage.referenced = true;
+        let source = usage.source.clone();
+        let face = source.face();
         let mut out = String::with_capacity(text.len() * 4 + 2);
         out.push('<');
         for ch in text.chars() {
-            out.push_str(&format!("{:04X}", face.cid_for(ch)));
+            out.push_str(&format!("{:04X}", usage.cid_for(face.as_ref(), ch)));
         }
         out.push('>');
         out
@@ -150,18 +262,20 @@ impl FontUsage {
 
 /// Font that was written to the PDF, with the ref its resources entry needs.
 pub(super) struct EmbeddedFont {
-    pub font: PdfFont,
+    /// The name content streams give it (`F1`, `P1`).
+    pub alias: &'static str,
     pub type0: Ref,
 }
 
 impl FontUsage {
-    /// Refs the used faces past [`RESERVED_FACES`] take.
+    /// Refs the used faces past [`RESERVED_FACES`] take, project faces
+    /// included.
     pub(super) fn extra_ref_count(&self) -> i32 {
-        let used = self.faces[RESERVED_FACES..]
-            .iter()
+        (self.faces[RESERVED_FACES..].iter())
+            .chain(&self.project)
             .filter(|f| f.is_used())
-            .count();
-        used as i32 * REFS_PER_FONT
+            .map(FaceUsage::ref_count)
+            .sum()
     }
 }
 
@@ -191,16 +305,17 @@ pub(super) fn write_fonts(
 ) -> Result<Vec<EmbeddedFont>, PdfError> {
     let mut written = Vec::new();
     let mut next_extra = extra_base;
-    for (slot, &font) in PdfFont::ALL.iter().enumerate() {
-        let face_usage = &usage.faces[slot];
+    // The project faces (#4410) follow the bundled ones, slot by slot.
+    let all = (usage.faces.iter()).chain(&usage.project).enumerate();
+    for (slot, face_usage) in all {
         if !face_usage.is_used() {
             continue;
         }
         let first = if slot < RESERVED_FACES {
             base + slot as i32 * REFS_PER_FONT
         } else {
-            next_extra += REFS_PER_FONT;
-            next_extra - REFS_PER_FONT
+            next_extra += face_usage.ref_count();
+            next_extra - face_usage.ref_count()
         };
         let refs = FontRefs {
             type0: Ref::new(first),
@@ -208,10 +323,11 @@ pub(super) fn write_fonts(
             descriptor: Ref::new(first + 2),
             file: Ref::new(first + 3),
             to_unicode: Ref::new(first + 4),
+            cid_to_gid: face_usage.is_project().then(|| Ref::new(first + 5)),
         };
-        write_font(pdf, font, slot, face_usage, &refs)?;
+        write_font(pdf, slot, face_usage, &refs)?;
         written.push(EmbeddedFont {
-            font,
+            alias: face_usage.source.alias(),
             type0: refs.type0,
         });
     }
@@ -224,23 +340,58 @@ struct FontRefs {
     descriptor: Ref,
     file: Ref,
     to_unicode: Ref,
+    /// A project face's `/CIDToGIDMap` stream; a bundled face maps CIDs to
+    /// glyphs as `/Identity`.
+    cid_to_gid: Option<Ref>,
+}
+
+/// `gids` with each glyph once, in the order first seen.
+fn each_once(gids: &[u16]) -> Vec<u16> {
+    let mut seen = HashSet::new();
+    gids.iter()
+        .copied()
+        .filter(|gid| seen.insert(*gid))
+        .collect()
+}
+
+/// The `/CIDToGIDMap` stream of a font whose CID `i` draws original glyph
+/// `orig_gids[i]` and whose subset's glyph `j` is original glyph `keep[j]`:
+/// two bytes per CID, the subset glyph it draws.
+fn cid_to_gid_map(orig_gids: &[u16], keep: &[u16]) -> Vec<u8> {
+    let mut new_gid: HashMap<u16, u16> = HashMap::new();
+    for (new, &orig) in keep.iter().enumerate() {
+        new_gid.entry(orig).or_insert(new as u16);
+    }
+    (orig_gids.iter())
+        .flat_map(|orig| new_gid.get(orig).copied().unwrap_or(0).to_be_bytes())
+        .collect()
 }
 
 fn write_font(
     pdf: &mut Pdf,
-    font: PdfFont,
     slot: usize,
     usage: &FaceUsage,
     refs: &FontRefs,
 ) -> Result<(), PdfError> {
-    let face = usage.face.as_ref().ok_or_else(|| {
-        PdfError::Font(format!("bundled font {} does not parse", font.base_name()))
+    let face = (usage.source.face()).ok_or_else(|| {
+        let alias = usage.source.alias();
+        PdfError::Font(format!("font {alias} does not parse"))
     })?;
-    let mut keep = usage.orig_gids.clone();
-    let subset = subset_truetype(font.font_bytes(), &mut keep)
-        .map_err(|e| PdfError::Font(format!("{}: {e}", font.base_name())))?;
+    let face = &face;
+    let font_name = usage.source.base_name(face);
+    // A project face (#4410) carries each glyph once, so its subset is one
+    // the whole-face check bounds (`ProjectFaces`); its CIDs, one per
+    // glyph and character as in a bundled face, reach the glyphs through
+    // a `/CIDToGIDMap`. A bundled face's subset has a glyph per CID.
+    let mut keep = match refs.cid_to_gid {
+        Some(_) => each_once(&usage.orig_gids),
+        None => usage.orig_gids.clone(),
+    };
+    let (bytes, index) = usage.source.bytes();
+    let subset = subset_truetype_at(bytes, index, &mut keep)
+        .map_err(|e| PdfError::Font(format!("{font_name}: {e}")))?;
 
-    let base_name = format!("{}+{}", usage.subset_tag(slot), font.base_name());
+    let base_name = format!("{}+{font_name}", usage.subset_tag(slot));
     let base = Name(base_name.as_bytes());
     let info = SystemInfo {
         registry: Str(b"Adobe"),
@@ -256,17 +407,28 @@ fn write_font(
 
     let upm = f32::from(face.units_per_em()).max(1.0);
     let to_1000 = |v: f32| v * 1000.0 / upm;
-    let widths = keep
-        .iter()
-        .map(|&gid| to_1000(face.glyph_hor_advance(GlyphId(gid)).map_or(0.0, f32::from)));
+    let width = |&gid: &u16| to_1000(face.glyph_hor_advance(GlyphId(gid)).map_or(0.0, f32::from));
     let mut cid = pdf.cid_font(refs.cid);
     cid.subtype(CidFontType::Type2)
         .base_font(base)
         .system_info(info)
-        .font_descriptor(refs.descriptor)
-        .cid_to_gid_map_predefined(Name(b"Identity"));
-    cid.widths().consecutive(0, widths);
+        .font_descriptor(refs.descriptor);
+    match refs.cid_to_gid {
+        // One width per CID, from the glyph the CID draws.
+        Some(map) => {
+            cid.cid_to_gid_map_stream(map);
+            cid.widths()
+                .consecutive(0, usage.orig_gids.iter().map(width));
+        }
+        None => {
+            cid.cid_to_gid_map_predefined(Name(b"Identity"));
+            cid.widths().consecutive(0, keep.iter().map(width));
+        }
+    }
     cid.finish();
+    if let Some(map) = refs.cid_to_gid {
+        pdf.stream(map, &cid_to_gid_map(&usage.orig_gids, &keep));
+    }
 
     let bbox = face.global_bounding_box();
     let mut flags = FontFlags::NON_SYMBOLIC;

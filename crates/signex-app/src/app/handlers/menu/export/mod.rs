@@ -19,6 +19,10 @@ mod current_page_tests;
 mod erc_report;
 #[cfg(test)]
 mod filter_names_tests;
+mod font_notes;
+pub(crate) use font_notes::ExportFontNotes;
+#[cfg(test)]
+pub(crate) use font_notes::undrawn_fonts_warnings;
 pub(crate) mod folder_files;
 pub(crate) mod job_outputs;
 mod loose_bom;

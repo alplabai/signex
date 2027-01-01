@@ -75,6 +75,61 @@ impl super::DocumentState {
         self.board_faces.capture(board_font_dir(project).as_deref())
     }
 
+    /// The project faces a schematic export of `sheet` draws text in
+    /// (#4410): its project's files the fonts tab accepted, the faces the
+    /// texts of `exported` are in first. None before that project's font
+    /// read lands: the export draws as before rather than wait. Nothing is
+    /// parsed: each face's check came with the read.
+    pub(crate) fn export_project_faces<'a>(
+        &self,
+        sheet: &Path,
+        exported: impl IntoIterator<Item = &'a signex_types::schematic::SchematicSheet>,
+    ) -> signex_output::ProjectFaces {
+        let Some(dir) = self.document_project(sheet).and_then(board_font_dir) else {
+            return signex_output::ProjectFaces::default();
+        };
+        let mut uses = signex_types::schematic::FontUses::default();
+        for exported in exported {
+            uses.add_sheet(exported);
+        }
+        let accepted = crate::fonts::project_fonts::accepted_files(&dir);
+        (self.board_faces).export_faces(&dir, &accepted, |family| uses.texts_in(family) > 0)
+    }
+
+    /// Whether a schematic export of `sheet` comes before its project's
+    /// font read landed while a text of `exported` is in a family the
+    /// project gives a file for (#4410): those texts print in the bundled
+    /// default, and the export says so once.
+    pub(crate) fn export_fonts_unread<'a>(
+        &self,
+        sheet: &Path,
+        exported: impl IntoIterator<Item = &'a signex_types::schematic::SchematicSheet>,
+    ) -> bool {
+        let Some(project) = self.document_project(sheet) else {
+            return false;
+        };
+        if !self.project_fonts_pending(project) {
+            return false;
+        }
+        let mut uses = signex_types::schematic::FontUses::default();
+        for exported in exported {
+            uses.add_sheet(exported);
+        }
+        let listed = project.data.project_fonts().unwrap_or_default();
+        (listed.iter()).any(|family| !family.files.is_empty() && uses.texts_in(&family.family) > 0)
+    }
+
+    /// The export checks a font read made of the faces it read (#4410).
+    pub(crate) fn keep_export_checks(
+        &mut self,
+        checks: &[(
+            signex_types::pcb_text_face::FaceRef,
+            signex_output::FaceCheck,
+        )],
+    ) {
+        self.board_faces.keep_export_checks(checks);
+    }
+
     /// Whether `project` lists fonts whose read has not landed yet: its
     /// faces are not in the font systems, so what they hold is not known.
     pub(crate) fn project_fonts_pending(&self, project: &LoadedProject) -> bool {

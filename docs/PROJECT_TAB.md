@@ -515,9 +515,27 @@ of a sheet's texts, `signex_engine::font_uses`, feeds the report, the marks
 and the actions. Decisions: DECISIONS 2026-12-02 (Caner, Q1, Q3, Q6 to Q9,
 Q11 to Q14).
 
-Not built yet: exporting text in a project font to PDF and SVG (not
-checked here), silkscreen outlines, and board strings placed and drawn in
-the board text font.
+A schematic PDF export (File ▸ Export PDF, and its print preview) and an
+Export Job's PDF and PNG outputs draw a text in a project family from the
+file this section accepted for it; a PDF embeds the subset of the face it
+uses (#4410). An export prints such text
+in the bundled default, and says why in the export's warnings, for a file
+without TrueType outlines, one whose embedding bits forbid a subset of its
+outlines, a damaged one, past 16 faces or 64 MB of font data in one
+export, and when the project's font read has not landed yet. A file this
+section refused is never drawn. An export draws a variable font at its
+default weight only, so text the canvas draws at another weight (bold, or
+plain text in a file whose default is thin) prints in the bundled cut of
+its style, said. Bold text in a family whose files hold no bold face
+prints in the face nearest bold, as the canvas draws it, said. Text is
+sized by the face's cap height, else the top of its `H`, the rule the
+canvas sizes it by (`signex_types::font::cap_height_per_em`).
+
+Not built yet: installed fonts and the command line PDF in a schematic
+export, variable font instances other than the default in an export, an
+export started while the project's fonts are read again (#4480), SVG
+export in a project font (not checked here), silkscreen outlines, and
+board strings placed and drawn in the board text font.
 
 ## Preferences and the project
 

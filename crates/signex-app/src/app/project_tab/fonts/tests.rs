@@ -25,7 +25,7 @@ const ROBOTO: &[u8] = include_bytes!("../../../../assets/fonts/Roboto-Regular.tt
 /// folder lives as long as the returned guard, and is bound as a project
 /// open binds it. The logger is installed, so the lines the tests read reach
 /// Messages in a process of their own.
-fn app() -> (Signex, ProjectId, tempfile::TempDir) {
+pub(super) fn app() -> (Signex, ProjectId, tempfile::TempDir) {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("a folder");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
@@ -54,13 +54,13 @@ fn with_fs_type(font: &[u8], fs_type: u16) -> Vec<u8> {
 }
 
 /// `bytes` as `name` in a folder outside the project.
-fn source(outside: &Path, name: &str, bytes: &[u8]) -> PathBuf {
+pub(super) fn source(outside: &Path, name: &str, bytes: &[u8]) -> PathBuf {
     let path = outside.join(name);
     std::fs::write(&path, bytes).expect("a font file");
     path
 }
 
-fn project_dir(app: &Signex) -> PathBuf {
+pub(super) fn project_dir(app: &Signex) -> PathBuf {
     app.document_state.projects[0].dir().to_path_buf()
 }
 
@@ -101,7 +101,7 @@ fn send(app: &mut Signex, id: ProjectId, msg: ProjectFontsMsg) {
 }
 
 /// The file the picker answered with, as Add font file... sends it.
-fn pick(app: &mut Signex, id: ProjectId, path: &Path) {
+pub(super) fn pick(app: &mut Signex, id: ProjectId, path: &Path) {
     send(
         app,
         id,

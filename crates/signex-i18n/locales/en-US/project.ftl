@@ -913,3 +913,25 @@ project-fonts-picker-filter = Filter fonts
 project-fonts-picker-scanning = Reading this computer's fonts…
 project-fonts-picker-empty = No installed font can be added.
 project-fonts-scan-failed = The installed fonts could not be listed: { $why }
+
+## A family whose project font file a schematic PDF or PNG export could not
+## draw from (#4410): its texts printed in the bundled default font. One line
+## per family and reason per export. $max is the most project faces one
+## export embeds, $megabytes the most project font data, in MB. The caller
+## puts what made the file in front: "PDF export: " in the Export PDF
+## dialog, the output's name in an Export Job.
+project-fonts-export-not-truetype = Text in { $family } was printed in the bundled default font; its project font file has no TrueType outlines.
+project-fonts-export-unreadable = Text in { $family } was printed in the bundled default font; its project font file could not be read.
+project-fonts-export-damaged = Text in { $family } was printed in the bundled default font; its project font file is damaged.
+project-fonts-export-not-embeddable = Text in { $family } was printed in the bundled default font; its project font file does not allow embedding.
+project-fonts-export-no-subsetting = Text in { $family } was printed in the bundled default font; its project font file may only be embedded whole, and an export embeds only the characters it uses.
+project-fonts-export-bitmap-only = Text in { $family } was printed in the bundled default font; its project font file allows embedding only bitmaps, not outlines.
+project-fonts-export-too-many = Text in { $family } was printed in the bundled default font; the export already embeds { $max } project font faces.
+project-fonts-export-too-large = Text in { $family } was printed in the bundled default font; the export already embeds { $megabytes } MB of project font data.
+## $weight is the weight the canvas draws the text at, $default the weight
+## of the variable font's default instance, the only one an export draws.
+project-fonts-export-variable-weight = Text in { $family } that the canvas draws at weight { $weight } was printed in the bundled default font; its project font file is a variable font, and an export draws it only at its default weight, { $default }.
+## $weight is the weight of the face bold text was drawn in.
+project-fonts-export-no-bold = Bold text in { $family } was printed in its weight { $weight } face, as on the canvas; the project's font files hold no bold face.
+## An export before the project's font files were read: one line.
+project-fonts-export-not-read = The project's font files were not read yet, so text in its fonts was printed in the bundled default font. Export again once they are read.

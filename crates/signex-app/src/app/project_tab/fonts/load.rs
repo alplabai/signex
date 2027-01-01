@@ -29,6 +29,7 @@ use std::sync::Arc;
 
 use signex_i18n::{Translatable, ids};
 use signex_types::font::BUNDLED_DEFAULT_FAMILY;
+use signex_types::pcb_text_face::FaceRef;
 use signex_types::project::{
     MAX_PROJECT_FONT_BYTES, MAX_PROJECT_FONT_FILES, MAX_PROJECT_FONT_TOTAL_BYTES,
     ProjectFontFamily, is_project_font_asset_path,
@@ -106,6 +107,9 @@ pub struct ProjectFontRead {
     /// reserved or held name too, since a board string draws from the
     /// project's own file (maintainer decision of 2026-12-28).
     pub(crate) board_faces: Vec<(String, Vec<pcb_geom::ProjectFace>)>,
+    /// What a schematic export may embed of each face of `board_faces`
+    /// (#4410), checked here, off the UI thread, by file and face.
+    pub(crate) export_checks: Vec<(FaceRef, signex_output::FaceCheck)>,
     /// Files read now that give board strings no face (not named by their
     /// hash, or no font this build draws from): left out of the project's
     /// board listing, so it never borrows the faces another project's file
@@ -383,6 +387,11 @@ pub(super) fn read_font_files(
             if board.is_empty() {
                 read.board_faceless.push(path.clone());
             } else {
+                let check = |face: &pcb_geom::ProjectFace| {
+                    let id = face.face.id().clone();
+                    (id, signex_output::check_export_face(&face.face))
+                };
+                read.export_checks.extend(board.iter().map(check));
                 read.board_faces.push((path.clone(), board));
             }
             let names: Vec<Vec<String>> = faces.iter().map(|(_, names)| names.clone()).collect();

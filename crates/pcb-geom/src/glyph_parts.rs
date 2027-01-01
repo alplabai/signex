@@ -126,6 +126,37 @@ impl<'a> Glyphs<'a> {
     }
 }
 
+/// Outline glyph `id` of `face` into `builder` within the bounds board
+/// strings keep to (TrueType outlines, at most [`MAX_GLYPH_PARTS`] parts
+/// and `MAX_GLYPH_POINTS` points), through the plain glyph table that is
+/// costed; false, with nothing outlined, past them. Anything else that
+/// outlines a project font file's glyphs (the schematic export, #4410)
+/// goes through here.
+pub fn outline_glyph_within_bounds(
+    face: &Face<'_>,
+    id: GlyphId,
+    builder: &mut dyn ttf_parser::OutlineBuilder,
+) -> bool {
+    let Some(glyphs) = bounded_glyphs(face, id) else {
+        return false;
+    };
+    glyphs.outline(id, builder);
+    true
+}
+
+/// Whether [`outline_glyph_within_bounds`] outlines glyph `id` of `face`.
+/// A PDF export hands a project face's glyph out only when it is, so the
+/// PDF and its preview leave out the same glyphs (#4410).
+pub fn glyph_within_bounds(face: &Face<'_>, id: GlyphId) -> bool {
+    bounded_glyphs(face, id).is_some()
+}
+
+/// The face's glyph data, when glyph `id` of it is within the bounds.
+fn bounded_glyphs<'a>(face: &Face<'a>, id: GlyphId) -> Option<Glyphs<'a>> {
+    let max = crate::truetype_glyphs::MAX_GLYPH_POINTS;
+    Glyphs::of(face).filter(|glyphs| glyphs.cost(id, max).is_some())
+}
+
 /// The points a simple glyph of `contours` contours declares: its last
 /// contour's end point plus one.
 fn declared_points(data: &[u8], contours: usize) -> Option<usize> {

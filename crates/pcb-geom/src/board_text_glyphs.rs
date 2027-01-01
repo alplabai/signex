@@ -96,6 +96,17 @@ impl FaceBytes {
     pub fn is_italic(&self) -> bool {
         self.italic
     }
+
+    /// Whether it has TrueType outlines, the only ones drawn from.
+    pub fn is_truetype(&self) -> bool {
+        self.truetype
+    }
+
+    /// The bytes of the whole font file, shared; the face is at
+    /// `self.id().index` of them.
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
 }
 
 /// What the caller knows of a face.

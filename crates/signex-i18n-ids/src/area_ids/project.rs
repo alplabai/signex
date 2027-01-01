@@ -596,4 +596,16 @@ define_ids! {
     PROJECT_FONTS_PICKER_SCANNING = "project-fonts-picker-scanning";
     PROJECT_FONTS_PICKER_EMPTY = "project-fonts-picker-empty";
     PROJECT_FONTS_SCAN_FAILED = "project-fonts-scan-failed";
+    // A family a schematic export could not draw from its project file (#4410)
+    PROJECT_FONTS_EXPORT_NOT_TRUETYPE = "project-fonts-export-not-truetype";
+    PROJECT_FONTS_EXPORT_UNREADABLE = "project-fonts-export-unreadable";
+    PROJECT_FONTS_EXPORT_DAMAGED = "project-fonts-export-damaged";
+    PROJECT_FONTS_EXPORT_NOT_EMBEDDABLE = "project-fonts-export-not-embeddable";
+    PROJECT_FONTS_EXPORT_NO_SUBSETTING = "project-fonts-export-no-subsetting";
+    PROJECT_FONTS_EXPORT_BITMAP_ONLY = "project-fonts-export-bitmap-only";
+    PROJECT_FONTS_EXPORT_TOO_MANY = "project-fonts-export-too-many";
+    PROJECT_FONTS_EXPORT_TOO_LARGE = "project-fonts-export-too-large";
+    PROJECT_FONTS_EXPORT_VARIABLE_WEIGHT = "project-fonts-export-variable-weight";
+    PROJECT_FONTS_EXPORT_NO_BOLD = "project-fonts-export-no-bold";
+    PROJECT_FONTS_EXPORT_NOT_READ = "project-fonts-export-not-read";
 }

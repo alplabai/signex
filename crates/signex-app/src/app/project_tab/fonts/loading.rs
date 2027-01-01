@@ -153,6 +153,8 @@ fn finish_project_fonts_read(
             app.document_state.owe_font_read(project_id);
         }
     }
+    // What a schematic export may embed of each face, checked by the read.
+    (app.document_state).keep_export_checks(&read.export_checks);
     let tab = app.fonts_tab(project_id);
     tab.missing_files = read.missing.clone();
     tab.rejected_files = read.refused.iter().cloned().collect();

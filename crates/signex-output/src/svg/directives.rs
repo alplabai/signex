@@ -17,7 +17,7 @@ use signex_types::schematic::{
 
 use signex_types::font::FaceStyle;
 
-use super::family::{alias_for_family, styled_alias};
+use super::family::project_alias_for_family;
 use super::labels::label_size_pt;
 use super::wire_style::{line_marks, rgb};
 use super::{SvgElement, SvgPathCommand, SvgStyle, SvgTextAlign, SvgTextVAlign, pt};
@@ -55,12 +55,7 @@ pub(super) fn push_directives(
         fill_rgb: Some(palette.paper),
         ..style
     };
-    let face = alias_for_family(
-        None,
-        sheet.font_family.as_deref(),
-        "F3",
-        signex_types::font::FaceStyle::REGULAR,
-    );
+    let document_family = sheet.font_family.as_deref();
     let drawn: Vec<&SchDirective> = (sheet.directives.iter())
         .filter(|d| is_drawn(d, opts))
         .collect();
@@ -126,8 +121,10 @@ pub(super) fn push_directives(
         }
         for line in &marks.texts {
             // A Box's first line is bold, as on the canvas.
-            let font_alias = styled_alias(
-                face,
+            let font_alias = project_alias_for_family(
+                &opts.project_faces,
+                (None, document_family),
+                "F3",
                 FaceStyle {
                     bold: line.bold,
                     italic: false,
@@ -137,12 +134,7 @@ pub(super) fn push_directives(
                 x: xform.x(line.origin.x),
                 y: xform.px_y(line.origin.y),
                 font_alias,
-                size_pt: label_size_pt(
-                    DIRECTIVE_FLAG_TEXT_MM,
-                    xform.mm_to_unit,
-                    &opts.scale,
-                    font_alias,
-                ),
+                size_pt: label_size_pt(DIRECTIVE_FLAG_TEXT_MM, xform.mm_to_unit, opts, font_alias),
                 align: SvgTextAlign::Left,
                 v_align: SvgTextVAlign::Top,
                 rotation_deg: 0.0,

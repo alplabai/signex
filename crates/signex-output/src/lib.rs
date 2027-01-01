@@ -30,10 +30,13 @@ pub mod parameter_csv;
 pub mod pdf;
 pub mod pin_assign;
 pub mod preview;
+pub mod project_faces;
 mod reference_display;
 pub mod substitution;
 pub mod svg;
 pub mod template;
+#[cfg(test)]
+mod test_font;
 pub mod timing;
 pub mod variant_fit;
 pub mod view_raster;
@@ -82,6 +85,10 @@ pub use pdf::{
 pub use preview::{
     MAX_PREVIEW_EDGE_PX, PreviewOptions, PreviewPage, PreviewPageInfo, PreviewRasterizer, SheetPng,
     encode_png, png_resolution_capped, preview_raster_size,
+};
+pub use project_faces::{
+    FaceCheck, FaceChecks, MAX_EXPORT_FACES, MAX_EXPORT_FONT_BYTES, ProjectFaces, UndrawnFont,
+    check_export_face,
 };
 pub use reference_display::show_board_references;
 pub use substitution::{SubstitutionContext, resolve, resolve_text};

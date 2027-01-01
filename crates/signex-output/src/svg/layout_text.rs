@@ -77,14 +77,37 @@ fn drawn_box(
     )
 }
 
-/// Box of the plain note `note`, which prints `text` in `alias`: as many
-/// lines as the text has, as wide as its widest (#4368).
-pub(super) fn note_box(text: &str, alias: &str, note: &signex_types::schematic::TextNote) -> Aabb {
+/// Width in mm of `text` drawn in `alias` at cap height `size_mm`: from the
+/// project face `faces` draws under it (#4410), else as
+/// [`bundled_width_mm`].
+fn face_width_mm(faces: &crate::ProjectFaces, text: &str, alias: &str, size_mm: f64) -> f64 {
+    let Some(ratio) = faces.mm_per_em(alias) else {
+        return bundled_width_mm(text, alias, size_mm);
+    };
+    let em_mm = size_mm / f64::from(ratio);
+    let per_em = crate::pdf::drawn_text_width_in(faces, alias, text, PROBE_PT) / PROBE_PT;
+    f64::from(per_em) * em_mm
+}
+
+/// Box of the plain note `note`, which prints `text` in `alias`, a bundled
+/// face or one of `faces`: as many lines as the text has, as wide as its
+/// widest (#4368).
+pub(super) fn note_box(
+    text: &str,
+    alias: &str,
+    note: &signex_types::schematic::TextNote,
+    faces: &crate::ProjectFaces,
+) -> Aabb {
     let size_mm = text_height_mm(note.font_size);
     let width = text
         .lines()
-        .map(|line| bundled_width_mm(line, alias, size_mm))
+        .map(|line| face_width_mm(faces, line, alias, size_mm))
         .fold(0.0, f64::max);
+    // A project face's lines are as high as the canvas has its family's.
+    let family = match crate::ProjectFaces::is_project_alias(alias) {
+        true => note.font_family.as_deref(),
+        false => Some(alias_family(alias)),
+    };
     text_aabb_lines(
         width,
         text.lines().count(),
@@ -93,7 +116,7 @@ pub(super) fn note_box(text: &str, alias: &str, note: &signex_types::schematic::
         note.rotation,
         note.justify_h,
         note.justify_v,
-        Some(alias_family(alias)),
+        family,
     )
 }
 

@@ -27,7 +27,14 @@ pub(super) struct TextStyle<'a> {
     pub font_alias: &'a str,
 }
 
-pub(super) fn draw_text_outline(pixmap: &mut Pixmap, style: &TextStyle, text: &str) {
+/// Outline `text` into `pixmap` in the face `style` names: a bundled one,
+/// or the project face `faces` draws under that alias (#4410).
+pub(super) fn draw_text_outline(
+    pixmap: &mut Pixmap,
+    style: &TextStyle,
+    text: &str,
+    faces: &crate::ProjectFaces,
+) {
     let TextStyle {
         x,
         y,
@@ -39,7 +46,11 @@ pub(super) fn draw_text_outline(pixmap: &mut Pixmap, style: &TextStyle, text: &s
         font_alias,
     } = *style;
 
-    let Some(face) = face_for_alias(font_alias) else {
+    // A project file is untrusted: each of its glyphs is outlined only
+    // within the bounds board strings keep to.
+    let project = faces.parsed(font_alias);
+    let bounded = project.is_some();
+    let Some(face) = project.or_else(|| face_for_alias(font_alias)) else {
         return;
     };
     let units_per_em = face.units_per_em() as f32;
@@ -83,9 +94,11 @@ pub(super) fn draw_text_outline(pixmap: &mut Pixmap, style: &TextStyle, text: &s
             if let Some(gid) = face.glyph_index(ch) {
                 let mut builder =
                     TinyPathOutlineBuilder::new(pen_x, run_baseline, run_scale, x, y, rotation_deg);
-                if face.outline_glyph(gid, &mut builder).is_some()
-                    && let Some(path) = builder.finish()
-                {
+                let outlined = match bounded {
+                    true => pcb_geom::outline_glyph_within_bounds(&face, gid, &mut builder),
+                    false => face.outline_glyph(gid, &mut builder).is_some(),
+                };
+                if outlined && let Some(path) = builder.finish() {
                     pixmap.fill_path(&path, &paint, FillRule::Winding, Default::default(), None);
                 }
                 pen_x += glyph_advance(&face, gid, run_scale);
@@ -169,6 +182,25 @@ pub(super) fn em_for_glyph_height(alias: &str, glyph_height: f32) -> f32 {
 /// [`em_for_glyph_height`] for a glyph height in millimetres.
 pub(super) fn glyph_em_pt(alias: &str, glyph_height_mm: f64, mm_to_unit: f64) -> f32 {
     em_for_glyph_height(alias, (glyph_height_mm * mm_to_unit) as f32)
+}
+
+/// [`em_for_glyph_height`] for an alias that may name a project face
+/// (#4410), sized by that face's own cap height.
+pub(super) fn face_em(faces: &crate::ProjectFaces, alias: &str, glyph_height: f32) -> f32 {
+    match faces.mm_per_em(alias) {
+        Some(ratio) => glyph_height / ratio,
+        None => em_for_glyph_height(alias, glyph_height),
+    }
+}
+
+/// [`face_em`] for a glyph height in millimetres.
+pub(super) fn face_em_pt(
+    faces: &crate::ProjectFaces,
+    alias: &str,
+    glyph_height_mm: f64,
+    mm_to_unit: f64,
+) -> f32 {
+    face_em(faces, alias, (glyph_height_mm * mm_to_unit) as f32)
 }
 
 fn face_for_alias(alias: &str) -> Option<Face<'static>> {
@@ -301,7 +333,7 @@ mod overbar_tests {
             fill_rgb: (0.0, 0.0, 0.0),
             font_alias: "F3",
         };
-        draw_text_outline(&mut pixmap, &style, text);
+        draw_text_outline(&mut pixmap, &style, text, &Default::default());
         let width = pixmap.width();
         let inked: Vec<(u32, u32)> = pixmap
             .pixels()

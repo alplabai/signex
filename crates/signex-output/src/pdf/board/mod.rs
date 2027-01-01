@@ -444,7 +444,7 @@ pub(crate) fn assemble(
         let mut resources = page.resources();
         let mut font_dict = resources.fonts();
         for f in &embedded {
-            font_dict.pair(Name(f.font.alias().as_bytes()), f.type0);
+            font_dict.pair(Name(f.alias.as_bytes()), f.type0);
         }
         font_dict.finish();
         resources.finish();
