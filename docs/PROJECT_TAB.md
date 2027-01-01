@@ -447,6 +447,25 @@ not read again until the project is reopened. Only names the file really
 contains are registered for a project: a family the project lists for a file
 that does not hold that name is left out, with a Messages line.
 
+The verdict on one file (named by its hash, names within the bounds, no
+reserved name, a listed family in a face, a collection cut within the
+budget) is `signex_output::project_font_check::judge_font_file`, which reads
+nothing; the fonts tab and `signex-batch` both take it (#4480). A headless
+schematic PDF or PNG (`signex-batch pdf`, and the pages of `signex-batch
+outjob`) reads the listed files through its file port in the list's order,
+within the same 64-file and 64 MiB caps, judges each file so, and draws
+from the accepted ones as the app's export does (`signex-batch`'s
+`export_fonts.rs`). What differs is what is reserved: a headless run has no
+installed fonts and no other open project, so only the bundled families
+(`signex_types::font::BUNDLED_FAMILIES`) are. A file the app would refuse
+is said once per run on standard error, in the app's Messages words after
+`signex-batch: `; a file gone from the folder is said by neither, as the
+fonts tab marks it. A file reached through a link that leaves the project
+folder is not read, as for board strings. Of a file over 32 MiB the port
+gives no size: the batch names the 64 MiB cap when even 32 MiB more would
+pass it, and otherwise says the file is too large, where the app, which
+knows the size, may name the cap.
+
 What was handed to the font system is remembered for the run
 (`fonts::project_fonts`), keyed by that hash name: closing and reopening a
 project, or another project listing the same file, does not load or read it

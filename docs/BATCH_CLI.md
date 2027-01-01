@@ -348,6 +348,16 @@ greyed, and a glyph no bundled font covers prints as an empty box; both are
 said on standard error. A PDF short of a sheet is written and exits 1 (see
 "Incomplete results").
 
+A text in a project font prints in the face of the file the project lists
+for it, as in the app, when the app's fonts tab would accept that file
+(#4480; [PROJECT_TAB.md](PROJECT_TAB.md), "Fonts"). The one difference is
+what a project font may not be named: a run asks no installed fonts, so only
+the bundled families are taken. A listed file that is refused, or past the
+64-file or 64 MiB cap, is said once on standard error in the app's Messages
+words, and a family the PDF could not draw from its file is warned of as the
+app warns of it; neither changes the exit code. The pages of an Export Job
+(`outjob`) read the fonts the same way, once per run.
+
 ## `netlist`
 
 Writes the project netlist as the app's netlist export does. `net` (the
@@ -623,6 +633,13 @@ is given the command line's inputs, so the comparison covers the shared code:
   board, so no part is left out by one.
 - **PDF.** The default theme's palette, "Cross out not-fitted parts" on, and
   Medium quality (300 dpi), as the Export button sets it.
+- **Project fonts.** The app's font read runs on a worker against the disk,
+  so the app side is given its landed result: the font file the flat
+  fixture's project lists for a note in that family, accepted by the fonts
+  tab, with its faces read and checked. The command line reads the same file
+  through its port and judges it itself; the PDFs are equal, and a file the
+  fonts tab refuses is drawn from by neither (#4480,
+  `batch_parity/project_font.rs`).
 - **Netlist listing.** The app writes `.net` only, so the listing is compared
   on the export handler's own scope.
 - **xlsx.** The workbook writer stamps the wall clock into
