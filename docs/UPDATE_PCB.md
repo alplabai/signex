@@ -184,8 +184,10 @@ below with the values shown, and Cancel or Esc makes nothing. A headless run
 makes the board directly, from `profile=` or else the project's own setup.
 
 - refused when the project's board is already open (before the dialog
-  opens), or when a file of the new board's name (`<project name>.snxpcb`,
-  next to the `.snxprj`) exists (checked on a worker after Create);
+  opens), also under another letter case on a volume that ignores case and
+  when its tab was closed with unsaved edits (#1149), or when a file of the
+  new board's name (`<project name>.snxpcb`, next to the `.snxprj`) exists
+  (checked on a worker after Create);
 - the board starts from the dialog's values (copper layers, thickness, board
   setup rules); headless, from the named profile or the project defaults,
   else from the Standard profile;

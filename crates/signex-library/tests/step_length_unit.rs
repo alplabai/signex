@@ -187,6 +187,7 @@ fn placed_part(
         pads: Vec::new(),
         graphics: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         properties: Vec::new(),
         schematic_link: None,
         library_ref: Some(source),
