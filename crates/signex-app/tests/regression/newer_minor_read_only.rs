@@ -327,7 +327,10 @@ fn exit_save_all_saves_the_sheet_and_never_writes_a_newer_minor_project() {
     assert_eq!(again.dirty_paths, [f.prj.clone()]);
 
     let _ = f.app.update(choose(ProjectCloseChoice::DiscardReadOnly));
-    assert!(!f.app.document_state.is_document_dirty(&f.prj));
+    assert!(
+        f.app.document_state.is_document_dirty(&f.prj),
+        "unsaved until Signex exits"
+    );
     assert!(f.app.ui_state.app_quit_confirm.is_none(), "nothing is left");
     assert_eq!(
         std::fs::read(&f.prj).unwrap(),
