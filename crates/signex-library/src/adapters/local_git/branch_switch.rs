@@ -33,6 +33,16 @@ fn shown(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
+/// Whether the checkout can take `rel` as a path: git2 refuses one with a
+/// NUL byte, and on Windows one that is not valid Unicode. Checked without
+/// git2, so planning makes no git call for it.
+fn checkout_can_name(rel: &Path) -> bool {
+    let Some(text) = rel.to_str() else {
+        return cfg!(not(windows)) && !rel.as_os_str().as_encoded_bytes().contains(&0);
+    };
+    !text.contains('\0')
+}
+
 /// What an LFS-handled path holds after the switch.
 enum Incoming {
     Absent,
@@ -190,9 +200,12 @@ fn plan_switch(
             // A path the checkout cannot name refuses here, before any write;
             // a refusal from the checkout itself would roll back as if files
             // were written.
-            git2::build::CheckoutBuilder::new()
-                .path(rel)
-                .map_err(|e| failed("git checkout path", e))?;
+            if !checkout_can_name(rel) {
+                return Err(SwitchRefusal::Failed(format!(
+                    "git checkout path: {} cannot be named for checkout",
+                    shown(rel)
+                )));
+            }
             plan.plain.push(rel.to_path_buf());
         } else if !is_safe_to_write(workdir, rel) {
             return Err(SwitchRefusal::UnsafePath(shown(rel)));
