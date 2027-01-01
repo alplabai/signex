@@ -18,6 +18,7 @@ use crate::app::{EditMsg, Message, MissingFontMsg, ProjectMsg, Signex};
 use crate::diagnostics::{DiagnosticEntry, MessageLink};
 use crate::dock::DockMessage;
 use crate::panels::{MissingFontAction, PanelMsg};
+use crate::test_scope::OwnLines;
 
 fn read_sheet(path: &Path) -> SchematicSheet {
     let text = std::fs::read_to_string(path).expect("read sheet");
@@ -70,8 +71,9 @@ fn replace(app: &mut Signex, top: &Path, family: &str, with: &str) {
 }
 
 /// The notices about `family`, their text without isolation marks.
-fn notices(family: &str) -> Vec<(DiagnosticEntry, String)> {
-    crate::diagnostics::recent_entries()
+fn notices(caught: &OwnLines, family: &str) -> Vec<(DiagnosticEntry, String)> {
+    caught
+        .lines()
         .into_iter()
         .filter(|entry| {
             matches!(&entry.link, Some(MessageLink::MissingFont { family: f, .. }) if f == family)
@@ -163,16 +165,18 @@ fn the_notice_counts_texts_and_sheets_across_the_project_once_per_family() {
     let on_child = texts_asking_for(&read_sheet(&child), GHOST).len();
     assert!(on_top > 0 && on_child > 0, "{on_top} {on_child}");
 
+    // The notice is logged by `update` and direct calls, on this thread.
+    let caught = OwnLines::begin();
     app.report_missing_fonts(&top);
     assert!(
-        notices(GHOST).is_empty(),
+        notices(&caught, GHOST).is_empty(),
         "a project notice waits for its count"
     );
     let mut driver = crate::task_driver::TaskDriver::new();
     let count = app.start_missing_font_counts();
     driver.settle(&mut app, count).expect("the count settled");
 
-    let said = notices(GHOST);
+    let said = notices(&caught, GHOST);
     let [(entry, text)] = said.as_slice() else {
         panic!("one notice for the family: {said:?}");
     };
@@ -199,7 +203,8 @@ fn the_notice_counts_texts_and_sheets_across_the_project_once_per_family() {
     assert!(app.open_or_focus_sheet_path(child.clone()));
     let count = app.start_missing_font_counts();
     driver.settle(&mut app, count).expect("nothing to count");
-    assert_eq!(notices(GHOST).len(), 1, "once per family in the project");
+    let said = notices(&caught, GHOST);
+    assert_eq!(said.len(), 1, "once per family in the project");
 }
 
 /// Whether Messages holds a refusal of replacing `family` with Roboto that
@@ -360,12 +365,14 @@ fn a_failed_count_says_the_raising_sheets_own_count() {
     let (mut app, top, _child) = ghost_project(&dir, GHOST);
     let on_top = texts_asking_for(app.document_state.engines[&top].document(), GHOST).len();
 
+    // Both calls are direct, so the notice is logged on this thread.
+    let caught = OwnLines::begin();
     app.report_missing_fonts(&top);
     let mut pending = app.document_view.missing_fonts.take_pending();
     let request = pending.pop().expect("the queued count");
     app.missing_font_counted(&request, Err("the worker died".to_string()));
 
-    let said = notices(GHOST);
+    let said = notices(&caught, GHOST);
     let [(_, text)] = said.as_slice() else {
         panic!("one notice: {said:?}");
     };
@@ -435,6 +442,9 @@ fn a_sheet_shared_with_another_open_project_refuses_the_whole_replace() {
 fn an_unlisted_family_of_a_partly_listed_collection_is_missing_and_noticed() {
     const FOO: &str = "Robotk";
     const BAR: &str = "Robotl";
+    // The notice is logged on this thread, once per family, and may come
+    // as soon as the project opens, so collect from before it opens.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top, _child) = ghost_project(&dir, BAR);
     let project_dir = app.document_state.projects[0].dir().to_path_buf();
@@ -479,7 +489,7 @@ fn an_unlisted_family_of_a_partly_listed_collection_is_missing_and_noticed() {
         .settle(&mut app, count)
         .expect("the count settled");
 
-    let said = notices(BAR);
+    let said = notices(&caught, BAR);
     let [(_, text)] = said.as_slice() else {
         panic!("one notice naming the unlisted family: {said:?}");
     };
@@ -487,7 +497,8 @@ fn an_unlisted_family_of_a_partly_listed_collection_is_missing_and_noticed() {
         text.starts_with(&format!("Font “{BAR}” is missing")) && text.contains("Iosevka"),
         "{text}"
     );
-    assert!(notices(FOO).is_empty(), "the listed family is not missing");
+    let listed = notices(&caught, FOO);
+    assert!(listed.is_empty(), "the listed family is not missing");
     crate::fonts::project_fonts::forget(&project_dir);
 }
 

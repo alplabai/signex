@@ -116,10 +116,12 @@ fn save_as_in_an_undocked_footprint_window_re_keys_the_window() {
 fn save_acts_after_save_as(kind: Primitive) {
     let mut f = fixture(kind);
     let (from, to) = (f.from.clone(), f.to.clone());
+    // A landed save is marked with the app, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let write = f.app.handle_save_primitive_as(&from, &to).expect("starts");
     crate::app::path_ops::settle_task(&mut f.app, write);
     let needle = format!("[save] Wrote {}", to.display());
-    let before = crate::diagnostics::logged_count(&needle);
+    let before = caught.count(&needle);
     assert_eq!(before, 0, "{kind:?}: Save As logs as [save-as]");
     f.app.document_state.mark_document_dirty(&to);
     let window = f.window;
@@ -128,7 +130,7 @@ fn save_acts_after_save_as(kind: Primitive) {
         .dispatch_command(&command("save_document"), CommandArgs::none(), Some(window));
     crate::app::path_ops::settle_task(&mut f.app, task);
     assert_eq!(
-        crate::diagnostics::logged_count(&needle),
+        caught.count(&needle),
         1,
         "{kind:?}: Save in the window wrote its document"
     );

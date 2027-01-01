@@ -26,6 +26,7 @@ use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 struct Fixture {
     _dir: tempfile::TempDir,
@@ -542,12 +543,12 @@ fn an_mpn_edit_moves_the_approved_list_as_a_step_of_its_own() {
     let mut f = fixture();
     let line = f.line_of("10k");
     f.list(&line.id, &[10, 11]);
-    let said = |needle: &str| crate::diagnostics::logged_count(needle);
-    let before = said("NEW-MV");
+    // The typed MPN is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     f.type_mpn(&line.id, "NEW-MV");
     assert!(f.approved("mpn:OLD").is_empty());
     assert_eq!(f.approved("mpn:NEW-MV"), vec![row(10), row(11)]);
-    assert_eq!(said("NEW-MV"), before + 1, "Messages says so");
+    assert_eq!(caught.count("NEW-MV"), 1, "Messages says so");
     // Two undo steps: the project's, then the sheets'.
     assert!(f.app.step_project_tab_history(f.id, true));
     assert_eq!(f.approved("mpn:OLD"), vec![row(10), row(11)]);
@@ -567,14 +568,11 @@ fn undoing_only_the_sheet_strands_the_list_and_the_tab_says_so() {
     assert!(f.stranded().is_empty());
     let a = f.a.clone();
     assert!(ctrl_z_on_sheet(&mut f.app, &a));
-    let said = crate::diagnostics::logged_count("NEW-S");
+    // `rebuild` hands the build to `update`, on this thread.
+    let caught = OwnLines::begin();
     f.rebuild();
     assert_eq!(f.stranded(), vec!["mpn:NEW-S".to_string()]);
-    assert_eq!(
-        crate::diagnostics::logged_count("NEW-S"),
-        said + 1,
-        "one Messages line per build"
-    );
+    assert_eq!(caught.count("NEW-S"), 1, "one Messages line per build");
     let _ = f.app.view_bom_studio_tab(f.id);
 }
 
@@ -629,7 +627,8 @@ fn a_held_project_keeps_the_add_card_and_the_move_and_says_why_once() {
     let project = f._dir.path().join("HeldBomEdit.snxprj");
     f.app.document_state.projects[0].path = project.clone();
     let held = format!("Not changed: HeldBomEdit.snxprj cannot be edited now. {HELD_REASON}");
-    let before = crate::diagnostics::logged_count(&held);
+    // Both edits are handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     hold(&book, &project);
 
     f.edit(EditEvent::AddConfirmed);
@@ -642,8 +641,7 @@ fn a_held_project_keeps_the_add_card_and_the_move_and_says_why_once() {
     assert!(card.ticked.contains(&row(11)), "what was ticked stays");
     assert!(edit.moving.is_some(), "the move stays open");
     // A line that wraps the hold's own would count too.
-    let said = crate::diagnostics::logged_count(&held);
-    assert_eq!(said, before + 1, "the hold is said once");
+    assert_eq!(caught.count(&held), 1, "the hold is said once");
 
     release(&book);
     f.edit(EditEvent::AddConfirmed);
@@ -661,13 +659,14 @@ fn an_mpn_edit_of_a_line_named_by_its_library_row_is_refused_and_changes_nothing
         "named by its row: {}",
         line.id
     );
-    let before = crate::diagnostics::logged_count("comes from the library part");
+    // The typed MPN is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     f.type_mpn(&line.id, "NEW-LIB");
     assert_eq!(f.mpn_on(&f.a, 1), "OLD");
     assert_eq!(f.mpn_on(&f.b, 2), "OLD");
     assert_eq!(
-        crate::diagnostics::logged_count("comes from the library part"),
-        before + 1,
+        caught.count("comes from the library part"),
+        1,
         "Messages says why"
     );
     assert!(
@@ -862,12 +861,13 @@ fn a_failed_search_logs_why_and_keeps_what_is_shown() {
     let _running = f.answers_of(&mut driver, EditEvent::AddQueryEdited("ALPHA".into()));
     let generation = tab(&f.app, f.id).edit.search.add.expect("a search awaited");
     let why = "bom-3908-add-search-failed";
-    let before = crate::diagnostics::logged_count(why);
+    // The answer is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     f.edit(EditEvent::AddAnswered {
         generation,
         card: Err(why.to_string()),
     });
-    assert_eq!(crate::diagnostics::logged_count(why), before + 1, "logged");
+    assert_eq!(caught.count(why), 1, "logged");
     assert_eq!(tab(&f.app, f.id).edit.search.add, None, "no longer awaited");
     let card = tab(&f.app, f.id).edit.add.clone().expect("the card stays");
     assert_eq!(card.found, shown.expect("the card opened").found);
@@ -880,12 +880,13 @@ fn a_failed_search_logs_why_and_keeps_what_is_shown() {
         .review
         .expect("a search awaited");
     let why = "bom-3908-review-search-failed";
-    let before = crate::diagnostics::logged_count(why);
+    // The answer is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     f.edit(EditEvent::ReviewAnswered {
         generation,
         review: Err(why.to_string()),
     });
-    assert_eq!(crate::diagnostics::logged_count(why), before + 1, "logged");
+    assert_eq!(caught.count(why), 1, "logged");
     assert_eq!(tab(&f.app, f.id).edit.search.review, None);
     assert_eq!(f.review_lines(), None, "no review opens on a failure");
 }

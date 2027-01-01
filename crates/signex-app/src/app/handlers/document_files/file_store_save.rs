@@ -13,14 +13,19 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use iced::futures::SinkExt as _;
 use signex_commands::admission::Subject;
+use signex_io::Failure;
 
 use super::save_port::{
-    PortSaveMsg, SaveRoute, StoreSave, file_write_stamp, run_queued, written_by_the_store,
+    PortSaveMsg, SaveRoute, StoreSave, UnboundSave, admit_save, file_write_stamp, no_store,
+    run_queued, written_by_the_store,
 };
 use super::store_write::{SaveExpect, StoreWrite};
+use crate::app::core::ports::admission::EffectTarget;
+use crate::app::core::ports::effect::{Effect, EffectResult, NotPerformed, Performer};
 use crate::app::images::reencode::ReencodedWrite;
 use crate::app::path_ops::PathOpId;
-use crate::app::state::FileWriteLanding;
+use crate::app::state::{CaseFold, FileWriteLanding};
+use crate::app::store_failure::{OVERDUE, failure_text};
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
 use crate::persist::{ContentHash, DocumentSaveJob, SaveOutcome};
@@ -35,6 +40,14 @@ pub(crate) type FileWriteDone = Box<dyn FnOnce(FileWriteEnd) -> Message + Send>;
 pub(crate) enum FileContent {
     /// These bytes, over what `expect` says.
     Bytes { bytes: Vec<u8>, expect: SaveExpect },
+    /// [`Self::Bytes`] of a block diagram made from the sheets: never written
+    /// under a diagram open there, which is looked for each time the write
+    /// would begin (#4508). `fold` is the case rule of its path.
+    Derived {
+        bytes: Vec<u8>,
+        expect: SaveExpect,
+        fold: CaseFold,
+    },
     /// The file as it is at the write, changed.
     Edit(FileEdit),
 }
@@ -47,6 +60,40 @@ pub(crate) struct FileWrite {
     pub(crate) done: FileWriteDone,
 }
 
+/// A read of a file a run will write, under the stamp its write would get:
+/// which version of it the run may replace.
+pub(crate) struct FileRead(StoreSave);
+
+impl FileRead {
+    /// The version the file holds, `None` when nothing is there; `Err` when
+    /// that is not known. Blocking: on the run's worker.
+    pub(crate) fn version(self) -> Result<Option<ContentHash>, String> {
+        let Self(StoreSave {
+            ports,
+            admitted,
+            key,
+            ..
+        }) = self;
+        let unread = |why: &str| format!("the file there could not be read first: {why}");
+        let read = Performer::within(&ports, admitted, |performer| {
+            performer.perform(Effect::ReadDocument(key))
+        });
+        match read {
+            Ok(EffectResult::ReadDocument(Ok(bytes))) => Ok(Some(ContentHash::of(&bytes))),
+            Ok(EffectResult::ReadDocument(Err(Failure::NotFound))) => Ok(None),
+            Ok(EffectResult::ReadDocument(Err(failure))) => Err(unread(&failure_text(
+                &failure,
+                "the project folder",
+                "the store could not read it",
+            ))),
+            Ok(_) => Err(unread("the store answered something else")),
+            Err(NotPerformed::Refused(refused)) => Err(unread(&refused.to_string())),
+            Err(NotPerformed::Lost) => Err(unread("the store lost the read")),
+            Err(NotPerformed::Overdue) => Err(unread(OVERDUE)),
+        }
+    }
+}
+
 /// Writes that wait for another write of their file, or for their project's
 /// folder to be bound; in the order they were asked.
 pub(crate) type WaitingFileWrites = Vec<FileWrite>;
@@ -57,6 +104,8 @@ pub(crate) struct FileWriteEnd {
     pub(crate) result: Result<SaveOutcome, String>,
     /// What an edit read and what it wrote.
     pub(crate) versions: Option<(ContentHash, ContentHash)>,
+    /// Not begun: the diagram is open in a tab ([`FileContent::Derived`]).
+    pub(crate) is_open_in_tab: bool,
 }
 
 impl FileWriteEnd {
@@ -64,6 +113,14 @@ impl FileWriteEnd {
         Self {
             result: Err(why),
             versions: None,
+            is_open_in_tab: false,
+        }
+    }
+
+    fn open_in_tab() -> Self {
+        Self {
+            is_open_in_tab: true,
+            ..Self::refused("it is open in a tab".into())
         }
     }
 
@@ -119,6 +176,17 @@ impl Signex {
         begin_file_write(self, write)
     }
 
+    /// Admit the read of `path` at the start of a run that will write it as
+    /// `asked_by`. `Err` when that write would be refused, and while the
+    /// opening of its project has not finished.
+    pub(crate) fn admit_file_read(
+        &self,
+        path: &Path,
+        asked_by: &Subject,
+    ) -> anyhow::Result<FileRead> {
+        admit_file_read(self, path, asked_by)
+    }
+
     /// Why the open document at `path` may not be saved now: its folder or
     /// its repository is being changed, or its own path is.
     pub(crate) fn refuse_save_while_files_move(
@@ -153,6 +221,11 @@ fn begin_file_save(app: &mut Signex, write: FileWrite) -> anyhow::Result<FileSav
 }
 
 fn begin_file_write(app: &mut Signex, write: FileWrite) -> Task<Message> {
+    if let FileContent::Derived { fold, .. } = &write.content
+        && (app.document_state.open_diagram_at(&write.path, *fold)).is_some()
+    {
+        return Task::done((write.done)(FileWriteEnd::open_in_tab()));
+    }
     match write_stamp(app, &write.path, &write.asked_by) {
         Ok(Some(save)) => run_file_write(app, save, write, false),
         Ok(None) => {
@@ -160,6 +233,29 @@ fn begin_file_write(app: &mut Signex, write: FileWrite) -> Task<Message> {
             Task::none()
         }
         Err(why) => Task::done((write.done)(FileWriteEnd::refused(format!("{why:#}")))),
+    }
+}
+
+fn admit_file_read(app: &Signex, path: &Path, asked_by: &Subject) -> anyhow::Result<FileRead> {
+    let ports = app.effect_ports.clone().ok_or_else(no_store)?;
+    let place = app.document_state.save_place(path, None);
+    let is_binding =
+        (place.project).is_some_and(|project| app.agent.journal_binds_running.contains(&project));
+    // The admission answers first: its own refusal stands, bind or no bind.
+    let admitted = admit_save(
+        app,
+        ports,
+        path,
+        &place,
+        asked_by.clone(),
+        EffectTarget::Exact,
+    );
+    match admitted {
+        Err(refused) if !is_binding || UnboundSave::find(&refused).is_none() => Err(refused),
+        _ if is_binding => Err(anyhow::anyhow!(
+            "the opening of its project has not finished; run the command again"
+        )),
+        admitted => admitted.map(FileRead),
     }
 }
 
@@ -204,7 +300,7 @@ fn run_file_write(
     } = write;
     let is_edit = matches!(content, FileContent::Edit(_));
     let expect = match &content {
-        FileContent::Bytes { expect, .. } => *expect,
+        FileContent::Bytes { expect, .. } | FileContent::Derived { expect, .. } => *expect,
         // Chosen by the edit itself, from what it reads.
         FileContent::Edit(_) => SaveExpect::Found,
     };
@@ -244,11 +340,12 @@ type ContentEnd = (
 /// The blocking half.
 fn write_content(store: StoreWrite, job: DocumentSaveJob, content: FileContent) -> ContentEnd {
     match content {
-        FileContent::Bytes { bytes, .. } => {
+        FileContent::Bytes { bytes, .. } | FileContent::Derived { bytes, .. } => {
             let end = store.run(ReencodedWrite::new(job.with_bytes(bytes), None));
             let told = FileWriteEnd {
                 result: end.result,
                 versions: None,
+                is_open_in_tab: false,
             };
             (told, end.lost, end.seen)
         }
@@ -281,6 +378,7 @@ fn edit_file(
     Ok(FileWriteEnd {
         result: end.result,
         versions: Some((before, after)),
+        is_open_in_tab: false,
     })
 }
 

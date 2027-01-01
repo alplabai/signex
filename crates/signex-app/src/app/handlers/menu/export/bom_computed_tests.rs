@@ -84,9 +84,10 @@ fn ticking_a_computed_column_evaluates_it() {
 #[test]
 fn a_cell_that_fails_is_one_messages_line_naming_its_line() {
     let needle = "BOM line 1 (RB61, RB62): column Power for RB61: unknown parameter 'VCC'";
-    let before = crate::diagnostics::logged_count(needle);
+    // The dialog and the tick are handled on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let mut app = app_with_dialog(None);
     let _ = app.update(Message::BomPreview(BomPreviewMsg::ToggleColumn(power())));
     assert!(matches!(power_cell(&app), Some(ComputedCell::Error { .. })));
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
 }

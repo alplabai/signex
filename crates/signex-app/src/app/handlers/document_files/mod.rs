@@ -28,7 +28,7 @@ mod file_store_save_tests;
 pub(crate) use dir_case::FoldAnswer;
 pub(crate) use external_change::ReloadedFile;
 pub(crate) use file_store_save::{
-    FileContent, FileSave, FileWrite, FileWriteEnd, WaitingFileWrites,
+    FileContent, FileRead, FileSave, FileWrite, FileWriteEnd, WaitingFileWrites,
 };
 #[cfg(test)]
 mod dir_case_tests;

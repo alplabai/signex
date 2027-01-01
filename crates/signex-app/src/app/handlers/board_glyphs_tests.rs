@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use crate::app::agent::tests::app_at_work;
 use crate::app::{Message, Signex};
+use crate::test_scope::OwnLines;
 
 const ROBOTO: &[u8] = include_bytes!("../../../assets/fonts/Roboto-Regular.ttf");
 const TEXT: u128 = 0x40;
@@ -92,17 +93,10 @@ fn revision(app: &Signex, path: &Path) -> u64 {
         .revision()
 }
 
-fn lines_naming(mark: Option<u64>, family: &str) -> usize {
-    (crate::diagnostics::entries_since(mark).entries.iter())
-        .filter(|entry| entry.message.contains(family) && entry.message.contains("stroke font"))
+fn lines_naming(caught: &OwnLines, family: &str) -> usize {
+    (caught.messages().iter())
+        .filter(|line| line.contains(family) && line.contains("stroke font"))
         .count()
-}
-
-fn mark() -> Option<u64> {
-    crate::diagnostics::entries_since(None)
-        .entries
-        .last()
-        .map(|e| e.id)
 }
 
 #[test]
@@ -197,7 +191,8 @@ fn an_update_that_changed_nothing_draws_nothing_again() {
 /// Messages says why, once.
 #[test]
 fn a_string_whose_ink_is_refused_is_said_once_in_messages() {
-    let mark = mark();
+    // Glyphs are worked out at the end of `update`, on this thread.
+    let caught = OwnLines::begin();
     let mut app = app_at_work();
     let dir = app.document_state.projects[0].dir().to_path_buf();
     let path = dir.join("refused.snxpcb");
@@ -214,11 +209,9 @@ fn a_string_whose_ink_is_refused_is_said_once_in_messages() {
     let _task = app.update(Message::noop());
 
     let id = Uuid::from_u128(TEXT).to_string();
-    let lines = (crate::diagnostics::entries_since(mark).entries.iter())
-        .filter(|entry| {
-            entry.message.contains(&id)
-                && entry.message.contains("is not drawn")
-                && entry.message.contains("inverted margin")
+    let lines = (caught.messages().iter())
+        .filter(|line| {
+            line.contains(&id) && line.contains("is not drawn") && line.contains("inverted margin")
         })
         .count();
     assert_eq!(lines, 1);
@@ -228,7 +221,8 @@ fn a_string_whose_ink_is_refused_is_said_once_in_messages() {
 /// the coordinate range is said in Messages, not left to draw nothing.
 #[test]
 fn a_string_reaching_past_the_range_is_said_in_messages() {
-    let mark = mark();
+    // Glyphs are worked out at the end of `update`, on this thread.
+    let caught = OwnLines::begin();
     let mut app = app_at_work();
     let dir = app.document_state.projects[0].dir().to_path_buf();
     let path = dir.join("far.snxpcb");
@@ -244,15 +238,16 @@ fn a_string_reaching_past_the_range_is_said_in_messages() {
     let _task = app.update(Message::noop());
 
     let id = Uuid::from_u128(TEXT).to_string();
-    let lines = (crate::diagnostics::entries_since(mark).entries.iter())
-        .filter(|entry| entry.message.contains(&id) && entry.message.contains("coordinate range"))
+    let lines = (caught.messages().iter())
+        .filter(|line| line.contains(&id) && line.contains("coordinate range"))
         .count();
     assert_eq!(lines, 1);
 }
 
 #[test]
 fn a_family_the_project_does_not_carry_draws_in_the_stroke_font_said_once() {
-    let mark = mark();
+    // Glyphs are worked out at the end of `update`, on this thread.
+    let caught = OwnLines::begin();
     let (mut app, path) = app_with_text("GlyphAbsentSans", "absent");
 
     let _task = app.update(Message::noop());
@@ -261,7 +256,7 @@ fn a_family_the_project_does_not_carry_draws_in_the_stroke_font_said_once() {
 
     assert!(!glyphs_drawn(&app, &path));
     assert_eq!(miss(&app, &path), Some(GlyphMiss::NotInProject));
-    assert_eq!(lines_naming(mark, "GlyphAbsentSans"), 1);
+    assert_eq!(lines_naming(&caught, "GlyphAbsentSans"), 1);
 }
 
 /// A character the font lacks: the string is stroke text, and Messages
@@ -270,7 +265,8 @@ fn a_family_the_project_does_not_carry_draws_in_the_stroke_font_said_once() {
 fn a_character_the_font_lacks_is_named_in_messages_and_the_fab_note() {
     use signex_i18n::RenderTranslatable;
 
-    let mark = mark();
+    // Glyphs are worked out at the end of `update`, on this thread.
+    let caught = OwnLines::begin();
     let mut app = app_at_work();
     let dir = app.document_state.projects[0].dir().to_path_buf();
     let path = dir.join("lacks.snxpcb");
@@ -284,8 +280,8 @@ fn a_character_the_font_lacks_is_named_in_messages_and_the_fab_note() {
     let _task = app.update(Message::noop());
 
     assert!(!glyphs_drawn(&app, &path));
-    let lines = (crate::diagnostics::entries_since(mark).entries.iter())
-        .filter(|entry| entry.message.contains("U+4E2D") && entry.message.contains("lacks"))
+    let lines = (caught.messages().iter())
+        .filter(|line| line.contains("U+4E2D") && line.contains("lacks"))
         .count();
     assert_eq!(lines, 1);
     let board = app.document_state.pcb_board(&path).expect("the board");
@@ -299,7 +295,8 @@ fn a_character_the_font_lacks_is_named_in_messages_and_the_fab_note() {
 
 #[test]
 fn a_project_font_read_not_landed_yet_is_waited_for_quietly() {
-    let mark = mark();
+    // Glyphs are worked out at the end of `update`, on this thread.
+    let caught = OwnLines::begin();
     let (mut app, path) = app_with_text("Roboto", "late");
     let list = json!([{
         "family": "Roboto",
@@ -312,7 +309,7 @@ fn a_project_font_read_not_landed_yet_is_waited_for_quietly() {
     assert!(!glyphs_drawn(&app, &path));
     assert_eq!(miss(&app, &path), Some(GlyphMiss::FontsLoading));
     assert_eq!(
-        lines_naming(mark, "Board strings in Roboto"),
+        lines_naming(&caught, "Board strings in Roboto"),
         0,
         "not missing: owed"
     );

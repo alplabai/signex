@@ -8,6 +8,7 @@ use signex_types::format::SnxSchematic;
 use signex_types::schematic::{Label, LabelType, NetParameter, Point, SchematicSheet, Wire};
 
 use crate::app::Signex;
+use crate::test_scope::OwnLines;
 
 fn voltage() -> Vec<NetParameter> {
     vec![NetParameter {
@@ -37,14 +38,14 @@ fn saved_sheet() -> SchematicSheet {
 
 #[test]
 fn an_opened_sheet_keeps_a_row_under_an_auto_name_and_says_so_once() {
-    let _ = crate::diagnostics::init_logging();
     let file = format!("unnamed-{}.snxsch", uuid::Uuid::now_v7());
     let needle = format!("{file}: parameter Voltage is kept under net N$2");
-    let before = crate::diagnostics::logged_count(&needle);
+    // The open reports the sheet directly, on this thread.
+    let caught = OwnLines::begin();
     let (mut app, _task) = Signex::new();
     app.open_schematic_tab(PathBuf::from(&file), "unnamed".into(), saved_sheet());
 
-    assert_eq!(crate::diagnostics::logged_count(&needle), before + 1);
+    assert_eq!(caught.count(&needle), 1);
     let engine = app
         .document_state
         .active_engine()

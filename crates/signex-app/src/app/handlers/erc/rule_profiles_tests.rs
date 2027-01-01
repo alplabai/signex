@@ -9,6 +9,7 @@ use signex_output::{ErcReportExporter, ErcReportFormat, Exporter};
 use signex_types::project::{RuleProfile, RuleProfileRef};
 
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::test_scope::OwnLines;
 
 fn workspace(tag: &str) -> crate::app::Signex {
     let dir = std::env::temp_dir().join(format!("signex-prof-{tag}-{}", uuid::Uuid::now_v7()));
@@ -154,10 +155,10 @@ fn drift_is_noted_once_and_never_overwrites() {
     let dirty_before = is_dirty(&app);
 
     let needle = local.name.clone();
-    let logged = crate::diagnostics::logged_count(&needle);
+    let caught = OwnLines::begin();
     let _ = app.handle_profile_drift_checked(id, &found(local.clone()));
     let _ = app.handle_profile_drift_checked(id, &found(local));
-    assert_eq!(crate::diagnostics::logged_count(&needle), logged + 1);
+    assert_eq!(caught.count(&needle), 1);
     assert!(app.document_state.profile_drift_noted.contains(&id));
     assert_eq!(
         rules(&app),
@@ -181,9 +182,9 @@ fn no_drift_note_when_the_hash_still_matches() {
         .as_mut()
         .unwrap()
         .profile = Some(profile_ref(&local, "user"));
-    let logged = crate::diagnostics::logged_count(&local.name);
+    let caught = OwnLines::begin();
     let _ = app.handle_profile_drift_checked(id, &found(local.clone()));
-    assert_eq!(crate::diagnostics::logged_count(&local.name), logged);
+    assert_eq!(caught.count(&local.name), 0);
     assert!(app.document_state.profile_drift_noted.is_empty());
 }
 
@@ -299,12 +300,9 @@ fn saving_a_profile_records_it_then_drift_and_update_work() {
         Some(lib.path()),
         &recorded,
     ));
-    let logged = crate::diagnostics::logged_count("The rule profile \"Mine\" has changed");
+    let caught = OwnLines::begin();
     let _ = app.handle_profile_drift_checked(id, &resolved);
-    assert_eq!(
-        crate::diagnostics::logged_count("The rule profile \"Mine\" has changed"),
-        logged + 1
-    );
+    assert_eq!(caught.count("The rule profile \"Mine\" has changed"), 1);
     let _ = app.handle_profile_loaded_for_update(id, &resolved);
     assert!(app.ui_state.pending_profile_update.is_some());
     let _ = app.handle_profile_update_confirmed();
@@ -343,9 +341,9 @@ fn confirming_for_another_project_logs_instead_of_dropping_silently() {
         .unwrap()
         .project = crate::app::state::ProjectId::test_id(u32::MAX);
     let before = rules(&app);
-    let logged = crate::diagnostics::logged_count(&profile.name);
+    let caught = OwnLines::begin();
     let _ = app.handle_profile_update_confirmed();
-    assert_eq!(crate::diagnostics::logged_count(&profile.name), logged + 1);
+    assert_eq!(caught.count(&profile.name), 1);
     assert_eq!(rules(&app), before);
 }
 
@@ -445,9 +443,9 @@ fn a_drift_check_that_failed_is_logged() {
     let _ = app.handle_store_erc_rules_in_project();
     let id = app.document_state.projects[0].id;
     let why = format!("newer-schema-{}", uuid::Uuid::now_v7());
-    let logged = crate::diagnostics::logged_count(&why);
+    let caught = OwnLines::begin();
     let _ = app.handle_profile_drift_checked(id, &Arc::new(Err(why.clone())));
-    assert_eq!(crate::diagnostics::logged_count(&why), logged + 1);
+    assert_eq!(caught.count(&why), 1);
 }
 
 #[test]

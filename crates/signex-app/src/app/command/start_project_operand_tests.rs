@@ -225,7 +225,8 @@ fn locating_a_file_that_is_not_a_project_changes_nothing() {
     let not_a_project = dir.path().join("notes-zq2696.txt");
     std::fs::write(&not_a_project, b"hello").expect("file");
     let needle = "notes-zq2696.txt";
-    let before = crate::diagnostics::logged_count(needle);
+    // The located file is refused with the app, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let mut driver = TaskDriver::new();
     let located = Some(not_a_project.as_path());
     let outcome = run(&mut app, &mut driver, "locate_project", &gone, located);
@@ -235,7 +236,7 @@ fn locating_a_file_that_is_not_a_project_changes_nothing() {
         std::slice::from_ref(&gone)
     );
     assert!(app.ui_state.pinned_projects.is_missing(&gone));
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
 }
 
 /// Without operands each command says what it needs and where a person

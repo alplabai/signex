@@ -147,13 +147,17 @@ fn the_walk_stores_prices_of_a_library_inside_an_open_project() {
 
 #[test]
 fn a_second_refresh_while_one_runs_is_refused_with_a_message() {
+    // The refusal is said in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let (mut app, row) = app_with_open_library("PxBusy");
     pick(&mut app, &row);
     let first = Arc::clone(&app.library.pricing_refresh.as_ref().unwrap().cancel);
 
     pick(&mut app, &row);
 
-    let refused = lines_containing("Refresh All Pricing refused for PxBusy");
+    let refused: Vec<String> = (caught.messages().into_iter())
+        .filter(|m| m.contains("Refresh All Pricing refused for PxBusy"))
+        .collect();
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(refused[0].contains("still running"));
     let still = app

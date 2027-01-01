@@ -328,6 +328,9 @@ fn a_host_dialog_takes_esc_before_a_shown_panel() {
 
 #[test]
 fn a_host_panel_menu_takes_esc_before_a_shown_extension_panel() {
+    // #4135: boots with no other test's saved dock, so History is where the
+    // default layout puts it.
+    let _scope = crate::test_scope::TestScope::begin();
     let (mut app, log) = app(true);
     open_panel(&mut app);
     let history = crate::panels::PanelKind::History;

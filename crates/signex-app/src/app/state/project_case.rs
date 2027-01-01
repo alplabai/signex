@@ -245,18 +245,15 @@ mod tests {
         (app.document_state, id)
     }
 
-    fn warnings_naming(marker: &str) -> usize {
-        let _ = crate::diagnostics::init_logging();
-        crate::diagnostics::recent_entries()
-            .iter()
-            .filter(|e| e.message.contains(marker))
-            .count()
+    fn warnings_naming(caught: &crate::test_scope::OwnLines, marker: &str) -> usize {
+        caught.count(marker)
     }
 
     #[test]
     fn an_undecidable_probe_falls_back_to_the_host_default_and_warns_once() {
         let dir = "/w/undecidable-694-fallback";
-        let _ = crate::diagnostics::init_logging();
+        // The probe answer is applied by direct calls, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let (mut ds, id) = state_with_project(dir, "Top.snxsch");
         ds.projects[0].case_fold = CaseFold::from_probe(!CaseFold::host_default().fold_case);
 
@@ -271,7 +268,7 @@ mod tests {
         assert!(!again);
         assert_eq!(ds.fold_for_project(id), CaseFold::host_default());
         assert_eq!(
-            warnings_naming(dir),
+            warnings_naming(&caught, dir),
             1,
             "exactly one warning for the project"
         );
@@ -319,7 +316,8 @@ mod tests {
     #[test]
     fn a_decided_probe_is_stored_once_without_a_warning() {
         let dir = "/w/decided-694-no-warning";
-        let _ = crate::diagnostics::init_logging();
+        // The probe answer is applied by direct calls, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let (mut ds, id) = state_with_project(dir, "Top.snxsch");
 
         ds.apply_case_probe(id, CaseProbeOutcome::Decided(true));
@@ -327,7 +325,7 @@ mod tests {
 
         assert!(!second, "the first answer wins");
         assert!(ds.fold_for_project(id).fold_case);
-        assert_eq!(warnings_naming(dir), 0);
+        assert_eq!(warnings_naming(&caught, dir), 0);
     }
 
     #[test]

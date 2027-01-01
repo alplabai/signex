@@ -257,9 +257,10 @@ mod dropped_write_tests {
     #[test]
     fn a_pref_write_dropped_before_it_ran_is_reported() {
         let needle = "The zq-dropped-write preference may not have been saved";
-        let before = crate::diagnostics::logged_count(needle);
+        // The unrun task is dropped here, so the report is on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         drop(background_pref_write("zq-dropped-write", || {}));
-        assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+        assert_eq!(caught.count(needle), 1);
     }
 
     /// Dropping the task while its write already runs loses nothing: the
@@ -293,12 +294,13 @@ mod dropped_write_tests {
     #[test]
     fn a_pref_write_that_ran_reports_nothing() {
         let needle = "The zq-finished-write preference may not have been saved";
-        let before = crate::diagnostics::logged_count(needle);
+        // The driver drops the task's slot, which reports, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let write = background_pref_write("zq-finished-write", || {});
         crate::task_driver::TaskDriver::new()
             .outputs(write)
             .expect("ran");
-        assert_eq!(crate::diagnostics::logged_count(needle), before);
+        assert_eq!(caught.count(needle), 0);
     }
 }
 

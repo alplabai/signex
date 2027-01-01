@@ -13,6 +13,7 @@ use signex_io::{ProjectHold, ProjectHolder};
 use super::holders::{self, entry_file, hold, hold_among, lock_without_entry, prepare};
 use crate::app::{Message, Signex};
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 struct Fixture {
     _root: tempfile::TempDir,
@@ -286,8 +287,10 @@ fn tick(app: &mut Signex) {
         .expect("the tick ran");
 }
 
-fn locked_warnings(name: &str) -> usize {
-    crate::diagnostics::logged_count(&format!("{name} could not be locked"))
+/// The lock lines `caught` holds; the registry logs them in `update`, on
+/// this thread.
+fn locked_warnings(caught: &OwnLines, name: &str) -> usize {
+    caught.count(&format!("{name} could not be locked"))
 }
 
 /// A lock that cannot be made (here the runtime folder sits under a file) is
@@ -305,18 +308,18 @@ fn a_lock_that_cannot_be_made_is_said_once_and_retried_on_the_tick() {
     let project = root.path().join(name);
     std::fs::write(&project, b"").unwrap();
     let mut app = window_on(&dir);
-    crate::diagnostics::logged_count("");
+    let caught = OwnLines::begin();
 
     let _task = app.handle_document_file_opened(Some(project.clone()));
     assert!(opened_in(&app, &project), "the project opens anyway");
     for _ in 0..5 {
         settle(&mut app);
     }
-    assert_eq!(locked_warnings(name), 1, "said at every update");
+    assert_eq!(locked_warnings(&caught, name), 1, "said at every update");
     assert!(app.agent.project_locks.is_empty());
     // A tick that fails again does not say it again.
     tick(&mut app);
-    assert_eq!(locked_warnings(name), 1, "said again at the tick");
+    assert_eq!(locked_warnings(&caught, name), 1, "said again at the tick");
 
     // The folder is usable now; nothing is tried before the tick.
     std::fs::remove_file(&blocker).unwrap();
@@ -334,7 +337,7 @@ fn a_lock_that_cannot_be_made_is_said_once_and_retried_on_the_tick() {
         app.agent.project_locks.contains_key(&project),
         "the tick did not retry the lock"
     );
-    assert_eq!(locked_warnings(name), 1);
+    assert_eq!(locked_warnings(&caught, name), 1);
 }
 
 /// A run took the project after the window's claim had failed: not dropped
@@ -348,7 +351,7 @@ fn a_run_that_took_an_unlocked_open_project_is_said_once() {
     fx.open();
     assert!(fx.opened());
     fx.app.agent.lists_projects = true;
-    crate::diagnostics::logged_count("");
+    let caught = OwnLines::begin();
 
     for _ in 0..4 {
         settle(&mut fx.app);
@@ -358,11 +361,7 @@ fn a_run_that_took_an_unlocked_open_project_is_said_once() {
         "a signex-cli run (pid {pid}) now holds {}",
         fx.project.display()
     );
-    assert_eq!(
-        crate::diagnostics::logged_count(&said),
-        1,
-        "not said exactly once"
-    );
+    assert_eq!(caught.count(&said), 1, "not said exactly once");
     assert!(fx.app.agent.project_locks.is_empty());
 }
 
@@ -377,12 +376,12 @@ fn a_run_without_an_entry_yet_is_not_called_pid_0() {
 
     let _lock = lock_without_entry(&fx.dir, &fx.project);
     fx.app.agent.lists_projects = true;
-    crate::diagnostics::logged_count("");
+    let caught = OwnLines::begin();
 
     settle(&mut fx.app);
     let said = format!("another signex-cli run now holds {}", fx.project.display());
-    assert_eq!(crate::diagnostics::logged_count(&said), 1);
-    assert_eq!(crate::diagnostics::logged_count("(pid 0)"), 0);
+    assert_eq!(caught.count(&said), 1);
+    assert_eq!(caught.count("(pid 0)"), 0);
 }
 
 /// Another runtime folder of the same user (an app or a run started with

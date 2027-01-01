@@ -82,6 +82,7 @@ pub(super) fn job(dir: &Path, mode: SyncMode) -> SyncJob {
         fold: Default::default(),
         naming: Default::default(),
         unlink: true,
+        at_start: None,
     }
 }
 

@@ -162,6 +162,8 @@ fn captured_pixels(app: &mut Signex) -> Vec<u8> {
 /// the one with nothing selected.
 #[test]
 fn the_main_window_capture_reaches_the_selected_hole_patterns_form() {
+    // #4135: boots with no other test's saved scale, text size or dock.
+    let _scope = crate::test_scope::TestScope::begin();
     let (mut app, _tmp) = pattern_selected();
     let (texts, inputs) = captured_words(&mut app);
     for shown in [
