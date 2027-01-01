@@ -1,0 +1,11 @@
+# Length-factor rules (epic #4001, step A5), run by
+# scripts/check_length_factors.sh. Kept out of the root sgconfig.yml on
+# purpose: `ast-grep scan --error` there fails on any hit, and these rules are
+# a per-site ratchet (two) and a report (one), not a zero gate.
+# Rules, counts and blind spots: docs/architecture/length-factors.md.
+ruleDirs:
+  - rules
+utilDirs:
+  - utils
+testConfigs:
+  - testDir: rule-tests

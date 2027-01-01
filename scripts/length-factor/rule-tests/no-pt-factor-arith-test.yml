@@ -1,0 +1,33 @@
+id: no-pt-factor-arith
+valid:
+  # A bare 72.0 on a value not named for points or pixels.
+  - 'fn f(ts: Ts) -> f64 { ts.body * 72.0 }'
+  - 'fn f(opt: f64) -> f64 { opt * 72.0 }'
+  # A 25.4 as a value, and an inch factor without a 72.
+  - 'const HEADING_AT: Point = Point::new(25.4, 25.4);'
+  - 'const DEFAULT_NOTE_HEIGHT_MM: f64 = 25.4;'
+  - 'fn f(mm: f64) -> f64 { mm / 25.4 }'
+  - 'fn f(n: f64) -> f64 { n * 2.54 }'
+  # Test code.
+  - |
+    #[cfg(test)]
+    mod tests {
+        const PT: f64 = 72.0 / 25.4;
+    }
+invalid:
+  # The real shapes on trunk.
+  - 'const MM_TO_PT: f64 = 72.0 / 25.4;'
+  - 'fn f() { let mm_to_pt = 72.0 / 25.4; }'
+  - 'fn f() -> f64 { IMAGE_FILE_DPI / 72.0 }'
+  # Both factors in a longer expression, or a point/pixel-named value by 72.
+  - 'fn f(mm: f64) -> f64 { mm * 72.0 / 25.4 }'
+  - 'fn f(size_pt: f64) -> f64 { size_pt / 72.0 }'
+  - 'fn f(px: f64) -> f64 { px * 72 }'
+  - 'fn f(s: S) -> f64 { s.dpi / 72.0_f64 }'
+  # A product chain inside a larger expression, other spellings.
+  - 'fn f(mm: f64) -> f64 { 10.0 + mm * 72.0 / 25.4 }'
+  - 'fn f(mm: f64, w: f64) -> bool { w < mm * 72.0 / 25.4 }'
+  - 'fn f(mm: f64) -> f64 { (mm * 72.0) / (25.40) }'
+  - |
+    #[cfg(any(test, feature = "foo"))]
+    fn a() -> f64 { 72.0 / 25.4 }

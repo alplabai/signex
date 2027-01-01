@@ -1,0 +1,60 @@
+# REPORT-ONLY: never fails CI (scripts/check_length_factors.sh --report).
+# A length turned into an integer key by hand: `(mm * 1e6).round() as i64`,
+# `(self.x * 1000.0).round() as i64`. The file's nm comes from
+# signex_types::format::mm_as_stored_nm; a "same point" key from
+# signex_net::pt_key. Narrowed to a multiplied operand named like a length
+# (mm, um, nm, x, y, coord, len), so a per-mille share or an angle in
+# micro-degrees stays out. Counts and gaps: docs/architecture/length-factors.md.
+id: no-hand-rolled-nm-key
+language: rust
+severity: warning
+message: Length turned into an integer key by hand; use format::mm_as_stored_nm or signex_net::pt_key.
+utils:
+  scale:
+    kind: float_literal
+    regex: '^(1(\.0*)?e\+?[36]|1_?000\.0*|1_?000_?000\.0*)(_?f(32|64))?$'
+  length-named:
+    regex: '(?i)(^|[^a-z])(mm|um|nm|x|y|coords?|len|length)([^a-z]|$)'
+  length-product:
+    kind: binary_expression
+    has: {field: operator, regex: '^\*$'}
+    any:
+      - all:
+          - has: {field: left, matches: scale}
+          - has: {field: right, matches: length-named}
+      - all:
+          - has: {field: right, matches: scale}
+          - has: {field: left, matches: length-named}
+rule:
+  kind: type_cast_expression
+  all:
+    - has: {field: type, regex: '^[iu](8|16|32|64|128|size)$'}
+    - has:
+        field: value
+        has:
+          # Search the cast's own expression only, not a closure or block in it.
+          stopBy:
+            any:
+              - kind: closure_expression
+              - kind: block
+          matches: length-product
+  not:
+    matches: in-test-code
+ignores:
+  # Same set as no-length-factor-arith.yml; the reasons are there.
+  - crates/signex-types/src/measure.rs
+  - crates/signex-types/src/measure/**
+  - crates/signex-types/src/coord.rs
+  - crates/signex-types/src/format/units.rs
+  - crates/pcb-geom/src/units.rs
+  - '**/tests.rs'
+  - '**/tests_*.rs'
+  - '**/*_tests.rs'
+  - '**/tests/**'
+  - '**/*_tests/**'
+  - crates/signex-erc/src/waivers/violation/identity_guard.rs
+  - crates/signex-batch/src/testing.rs
+  - crates/signex-app/src/test_adapter/**
+  - crates/signex-app/src/test_gui/**
+  - crates/signex-app/src/app/images/tests_copy.rs
+  - crates/pcb-geom/src/route/test_board.rs
