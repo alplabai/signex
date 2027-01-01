@@ -11,7 +11,6 @@ use signex_types::block_diagram::BlockDiagram;
 
 use super::job::{SyncJob, SyncMode, not_run};
 use super::{BlockDiagramSyncMsg, SyncDerived, SyncLanded, TabMerge};
-use crate::app::block_diagram::BlockDiagramEditor;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::document_files::FileRead;
@@ -19,7 +18,7 @@ use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::runtime::net_class_styles::plan_projects;
 use crate::app::state::LoadedProject;
 use crate::app::state::project_case::fold_of;
-use crate::app::state::scope::{CaseFold, path_key_with};
+use crate::app::state::scope::CaseFold;
 use crate::app::{Message, ProjectMsg, Signex};
 use crate::keymap::AppCommandId;
 
@@ -181,8 +180,8 @@ impl Signex {
         // A run that writes never writes under a diagram open in a tab: the
         // tab's next save would put back what the run wrote over. The tab's
         // own Re-sync merges into the open diagram instead, as an undo step.
-        // Asked again when the run lands (`write_derived`).
-        let (target, base) = match open_diagram_at(self, &target, fold) {
+        // Asked again when its write begins (`FileContent::Derived`).
+        let (target, base) = match self.document_state.open_diagram_at(&target, fold) {
             Some((open, editor)) if mode.writes() => {
                 let resync = args.context.from_view
                     && mode == (SyncMode::Regenerate { apply: true })
@@ -271,17 +270,6 @@ impl Signex {
             unlink: true,
         })
     }
-}
-
-/// The open diagram whose file `target` names under the case rule `fold`.
-pub(super) fn open_diagram_at<'a>(
-    app: &'a Signex,
-    target: &Path,
-    fold: CaseFold,
-) -> Option<(&'a PathBuf, &'a BlockDiagramEditor)> {
-    let target_key = path_key_with(target, fold);
-    (app.document_state.block_diagrams.editors.iter())
-        .find(|(open, _)| path_key_with(open, fold) == target_key)
 }
 
 /// The refusal of a run that would write under the open diagram at `target`.

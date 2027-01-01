@@ -24,7 +24,7 @@ use crate::app::core::ports::admission::EffectTarget;
 use crate::app::core::ports::effect::{Effect, EffectResult, NotPerformed, Performer};
 use crate::app::images::reencode::ReencodedWrite;
 use crate::app::path_ops::PathOpId;
-use crate::app::state::FileWriteLanding;
+use crate::app::state::{CaseFold, FileWriteLanding};
 use crate::app::store_failure::{OVERDUE, failure_text};
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
@@ -40,6 +40,14 @@ pub(crate) type FileWriteDone = Box<dyn FnOnce(FileWriteEnd) -> Message + Send>;
 pub(crate) enum FileContent {
     /// These bytes, over what `expect` says.
     Bytes { bytes: Vec<u8>, expect: SaveExpect },
+    /// [`Self::Bytes`] of a block diagram made from the sheets: never written
+    /// under a diagram open there, which is looked for each time the write
+    /// would begin (#4508). `fold` is the case rule of its path.
+    Derived {
+        bytes: Vec<u8>,
+        expect: SaveExpect,
+        fold: CaseFold,
+    },
     /// The file as it is at the write, changed.
     Edit(FileEdit),
 }
@@ -96,6 +104,8 @@ pub(crate) struct FileWriteEnd {
     pub(crate) result: Result<SaveOutcome, String>,
     /// What an edit read and what it wrote.
     pub(crate) versions: Option<(ContentHash, ContentHash)>,
+    /// Not begun: the diagram is open in a tab ([`FileContent::Derived`]).
+    pub(crate) is_open_in_tab: bool,
 }
 
 impl FileWriteEnd {
@@ -103,6 +113,14 @@ impl FileWriteEnd {
         Self {
             result: Err(why),
             versions: None,
+            is_open_in_tab: false,
+        }
+    }
+
+    fn open_in_tab() -> Self {
+        Self {
+            is_open_in_tab: true,
+            ..Self::refused("it is open in a tab".into())
         }
     }
 
@@ -203,6 +221,11 @@ fn begin_file_save(app: &mut Signex, write: FileWrite) -> anyhow::Result<FileSav
 }
 
 fn begin_file_write(app: &mut Signex, write: FileWrite) -> Task<Message> {
+    if let FileContent::Derived { fold, .. } = &write.content
+        && (app.document_state.open_diagram_at(&write.path, *fold)).is_some()
+    {
+        return Task::done((write.done)(FileWriteEnd::open_in_tab()));
+    }
     match write_stamp(app, &write.path, &write.asked_by) {
         Ok(Some(save)) => run_file_write(app, save, write, false),
         Ok(None) => {
@@ -277,7 +300,7 @@ fn run_file_write(
     } = write;
     let is_edit = matches!(content, FileContent::Edit(_));
     let expect = match &content {
-        FileContent::Bytes { expect, .. } => *expect,
+        FileContent::Bytes { expect, .. } | FileContent::Derived { expect, .. } => *expect,
         // Chosen by the edit itself, from what it reads.
         FileContent::Edit(_) => SaveExpect::Found,
     };
@@ -317,11 +340,12 @@ type ContentEnd = (
 /// The blocking half.
 fn write_content(store: StoreWrite, job: DocumentSaveJob, content: FileContent) -> ContentEnd {
     match content {
-        FileContent::Bytes { bytes, .. } => {
+        FileContent::Bytes { bytes, .. } | FileContent::Derived { bytes, .. } => {
             let end = store.run(ReencodedWrite::new(job.with_bytes(bytes), None));
             let told = FileWriteEnd {
                 result: end.result,
                 versions: None,
+                is_open_in_tab: false,
             };
             (told, end.lost, end.seen)
         }
@@ -354,6 +378,7 @@ fn edit_file(
     Ok(FileWriteEnd {
         result: end.result,
         versions: Some((before, after)),
+        is_open_in_tab: false,
     })
 }
 

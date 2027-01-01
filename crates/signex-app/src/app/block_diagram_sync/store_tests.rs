@@ -75,6 +75,10 @@ struct Running {
 
 impl Running {
     fn overwrite(dir: &Path, has_file: bool) -> Self {
+        Self::start(dir, has_file, ("generate_block_diagram", "overwrite=true"))
+    }
+
+    fn start(dir: &Path, has_file: bool, (id, operand): (&str, &str)) -> Self {
         write_hierarchy(dir, &[("Alpha", "a.snxsch")]);
         let mut app = app_on(dir);
         let project = project_operand(dir);
@@ -85,8 +89,8 @@ impl Running {
         }
         let before = std::fs::read(&file).unwrap_or_default();
         write_hierarchy(dir, &[("Alpha", "a.snxsch"), ("Beta", "b.snxsch")]);
-        let command = AppCommandId::new("generate_block_diagram").expect("catalog id");
-        let operands = [project.as_str(), "overwrite=true"];
+        let command = AppCommandId::new(id).expect("catalog id");
+        let operands = [project.as_str(), operand];
         let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
         let (outcome, run) = app.run_operands(&command, &args);
         let CommandOutcome::Deferred { ticket } = outcome else {
@@ -130,12 +134,127 @@ impl Running {
     }
 
     fn land_refused(&mut self) -> String {
-        let outcome = self.land();
-        let CommandOutcome::Disabled { reason } = outcome else {
-            panic!("{outcome:?}");
-        };
-        reason.render_en_us()
+        refusal(self.land())
     }
+
+    /// The run lands while its project's folder is being bound, `meanwhile`
+    /// happens, and the bind ends: the one answer its caller gets.
+    fn wait_for_the_bind(&mut self, meanwhile: impl FnOnce(&mut Signex, &Path)) -> CommandOutcome {
+        let project = self.app.document_state.projects[0].id;
+        self.app.agent.journal_binds_running.insert(project);
+        for message in std::mem::take(&mut self.derived) {
+            let task = self.app.update(message);
+            settle(&mut self.app, task);
+        }
+        assert_eq!(self.app.ui_state.waiting_file_writes.len(), 1, "it waits");
+        assert!(self.app.take_finished_edit(self.ticket).is_none());
+        meanwhile(&mut self.app, &self.file);
+
+        self.app.agent.journal_binds_running.clear();
+        let ends = outputs(self.app.saves_after_bind());
+        assert_eq!(ends.len(), 1, "one end: {ends:?}");
+        for message in ends {
+            let task = self.app.update(message);
+            settle(&mut self.app, task);
+        }
+        assert!(self.app.ui_state.waiting_file_writes.is_empty());
+        assert!(self.app.document_state.project_writes.is_empty());
+        let outcome = self.app.take_finished_edit(self.ticket);
+        assert!(self.app.take_finished_edit(self.ticket).is_none());
+        outcome.expect("the caller is answered")
+    }
+}
+
+fn refusal(outcome: CommandOutcome) -> String {
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("{outcome:?}");
+    };
+    reason.render_en_us()
+}
+
+const OVERWRITE: (&str, &str) = ("generate_block_diagram", "overwrite=true");
+const GENERATE: (&str, &str) = ("generate_block_diagram", "overwrite=false");
+const REGENERATE: (&str, &str) = ("regenerate_block_diagram", "apply=true");
+
+/// A write that waited takes the file it expects, and no other: one changed,
+/// removed or made meanwhile stays as it is (#4508).
+#[test]
+fn a_write_that_waited_leaves_a_file_that_changed_meanwhile() {
+    let change = |_: &mut Signex, file: &Path| std::fs::write(file, "theirs").expect("theirs");
+    let remove = |_: &mut Signex, file: &Path| std::fs::remove_file(file).expect("removed");
+    let run = |run, has_file, meanwhile: fn(&mut Signex, &Path)| {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut run = Running::start(dir.path(), has_file, run);
+        let why = refusal(run.wait_for_the_bind(meanwhile));
+        (why, std::fs::read(&run.file).ok())
+    };
+    let theirs = Some(b"theirs".to_vec());
+    for (command, has_file, why) in [
+        (REGENERATE, true, "was not written"),
+        (OVERWRITE, true, "after the run started"),
+        (OVERWRITE, false, "after the run started"),
+        (GENERATE, false, "exists"),
+    ] {
+        let (said, file) = run(command, has_file, change);
+        assert!(said.contains(why), "{command:?}: {said}");
+        assert_eq!(file, theirs, "{command:?}");
+    }
+    for (command, why) in [
+        (REGENERATE, "was not written"),
+        (OVERWRITE, "after the run started"),
+    ] {
+        let (said, file) = run(command, true, remove);
+        assert!(said.contains(why), "{command:?}: {said}");
+        assert_eq!(file, None, "{command:?}: it stays removed");
+    }
+}
+
+/// The open tab is looked for again when the write that waited begins.
+#[test]
+fn a_write_that_waited_never_writes_under_a_diagram_opened_meanwhile() {
+    for command in [REGENERATE, OVERWRITE] {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut run = Running::start(dir.path(), true, command);
+        let outcome = run.wait_for_the_bind(|app, file| {
+            let task = app.open_block_diagram_file(file.to_path_buf());
+            settle(app, task);
+            assert!(app.block_diagram_tab(file).is_some(), "the tab is open");
+        });
+        let why = refusal(outcome);
+        assert!(why.contains("open in a tab"), "{command:?}: {why}");
+        assert_eq!(std::fs::read(&run.file).expect("kept"), run.before);
+    }
+}
+
+/// With nothing changed the write that waited is made.
+#[test]
+fn a_write_that_waited_is_made_when_nothing_changed() {
+    for (command, has_file) in [(REGENERATE, true), (OVERWRITE, true), (GENERATE, false)] {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut run = Running::start(dir.path(), has_file, command);
+        let outcome = run.wait_for_the_bind(|_, _| {});
+        assert!(
+            matches!(outcome, CommandOutcome::Answered(_)),
+            "{command:?}: {outcome:?}"
+        );
+        let written = read_block_diagram(&run.file).expect("written").diagram;
+        assert_eq!(written.blocks.len(), 2);
+    }
+}
+
+/// The version is read before the sheets: with both unreadable the target is
+/// named.
+#[test]
+fn an_overwrite_reads_its_target_before_the_sheets() {
+    let dir = tempfile::tempdir().expect("dir");
+    write_hierarchy(dir.path(), &[("Alpha", "a.snxsch")]);
+    let mut app = app_on(dir.path());
+    std::fs::create_dir(dir.path().join("ProjectA.snxblk")).expect("no file there");
+    std::fs::write(dir.path().join("a.snxsch"), "no sheet").expect("the sheet");
+    let project = project_operand(dir.path());
+    let operands = [project.as_str(), "overwrite=true"];
+    let why = refusal(headless(&mut app, "generate_block_diagram", &operands));
+    assert!(why.contains("could not be read first"), "{why}");
 }
 
 /// A diagram opened, edited and saved while the run worked is not written

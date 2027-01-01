@@ -42,7 +42,7 @@ use signex_commands::admission::Subject;
 use signex_i18n::{Translatable, ids, t};
 
 use self::job::SyncWrite;
-use self::operands::{open_diagram_at, open_in_tab};
+use self::operands::open_in_tab;
 use crate::app::agent::WaitingCommand;
 use crate::app::command::translator;
 use crate::app::command::{CommandOutcome, OperandValue};
@@ -102,16 +102,18 @@ fn write_derived(app: &mut Signex, derived: SyncDerived) -> Task<Message> {
         expect,
         overwrites,
     } = write;
-    if open_diagram_at(app, &target, fold).is_some() {
-        landed.result = Err(open_in_tab(&target));
-        return app.land_block_diagram_sync(*landed);
-    }
     app.begin_file_write(FileWrite {
         path: target.clone(),
         asked_by,
-        content: FileContent::Bytes { bytes, expect },
+        content: FileContent::Derived {
+            bytes,
+            expect,
+            fold,
+        },
         done: Box::new(move |end| {
-            if end.landed().is_err() {
+            if end.is_open_in_tab {
+                landed.result = Err(open_in_tab(&target));
+            } else if end.landed().is_err() {
                 landed.result = Err(SyncWrite::refusal(&target, expect, overwrites, &end));
             }
             Message::Project(ProjectMsg::BlockDiagramSync(BlockDiagramSyncMsg::Synced(
