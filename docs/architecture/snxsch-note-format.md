@@ -99,6 +99,9 @@ and the PDF print it already mixed into the paper. That mix is opaque, so on
 a note whose own fill is not solid (alpha below 255, clear included) the page
 prints the shadow at the back, under the circuit, with the body's
 see-through box, and what the note lies over still shows, as on the canvas.
+The fold takes the body's alpha, as on the canvas: on a see-through note the
+page prints the fold's fill at the back too and only its line over the text,
+and a clear note's fold has no fill.
 
 A sheet with a sticky note writes `snxsch/1.21` (`docs/FORMAT_VERSIONS.md`).
 

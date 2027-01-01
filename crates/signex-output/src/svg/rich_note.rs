@@ -29,7 +29,8 @@ pub(super) enum NotDrawn {
 pub(super) struct RichPrint {
     /// What prints at the back, under the circuit, so the circuit shows
     /// through: a see-through fill's box (#4368, alpha 1 to 254), and the
-    /// sticky shadow of a note whose fill is not solid (#4423 review).
+    /// sticky shadow of a note whose fill is not solid (#4423 review), and
+    /// the fill of a see-through sticky note's fold (#4432 review).
     pub(super) back: Vec<SvgElement>,
     /// Its frame, then its shapes, above the circuit.
     pub(super) front: Vec<SvgElement>,
@@ -183,12 +184,40 @@ pub(super) fn drawing_elements(
     }
     if let Some(tints) = tints {
         // The fold goes over the text, as a turned-up corner does.
-        out.push(sticky_piece(
-            closed(&placed.sticky_fold(), point),
-            tints.fold_fill,
-            tints.fold_stroke,
-            width,
-        ));
+        let fold = closed(&placed.sticky_fold(), point);
+        if see_through || fill.is_none() {
+            // The fold takes the body's alpha, as the canvas draws it: a
+            // see-through body's fold fill goes to the back with the
+            // body's, a clear body's fold has none; its edge stays in
+            // front.
+            let [r, g, b] = tints.fold_fill;
+            back.extend(fill.map(|_| SvgElement::Path {
+                commands: fold.clone(),
+                style: SvgStyle {
+                    stroke_alpha: 1.0,
+                    stroke_rgb: None,
+                    fill_rgb: Some((r, g, b)),
+                    stroke_width: 0.0,
+                },
+            }));
+            let [r, g, b] = tints.fold_stroke;
+            out.push(SvgElement::Path {
+                commands: fold,
+                style: SvgStyle {
+                    stroke_alpha: 1.0,
+                    stroke_rgb: Some((r, g, b)),
+                    fill_rgb: None,
+                    stroke_width: width,
+                },
+            });
+        } else {
+            out.push(sticky_piece(
+                fold,
+                tints.fold_fill,
+                tints.fold_stroke,
+                width,
+            ));
+        }
     }
     RichPrint { back, front: out }
 }
@@ -486,6 +515,61 @@ mod tests {
             see_through > 0 && clear > 0,
             "wire pixels: filled {filled}, sticky alpha 64 {see_through}, alpha 0 {clear}"
         );
+    }
+
+    /// #4432 review: the fold takes the body's alpha, as on the canvas. A
+    /// see-through sticky note prints the fold's fill at the back with the
+    /// body's and only its edge over the text; a clear one prints no fold
+    /// fill; a solid one keeps the filled fold in front.
+    #[test]
+    fn a_see_through_sticky_notes_fold_is_see_through_too() {
+        use signex_types::theme::Color;
+
+        let print = |alpha| {
+            let mut note = rich_note("Notes", NoteFrame::Sticky);
+            note.fill = Some(Color::new(255, 255, 0, alpha));
+            rich_note_print(
+                &note,
+                &NoteCompiler::shared(),
+                &unit(),
+                INK,
+                PAPER,
+                &SchematicDefaults::BUILT_IN,
+                ColourMode::Colour,
+            )
+            .expect("it compiles")
+        };
+        let style = |e: &SvgElement| match e {
+            SvgElement::Path { commands, style } => (commands.len(), *style),
+            _ => panic!("the frame is paths"),
+        };
+        // The fold is the only closed triangle: three corners and a close.
+        let folds = |elements: &[SvgElement]| -> Vec<SvgStyle> {
+            (elements.iter().map(style))
+                .filter(|(len, _)| *len == 4)
+                .map(|(_, s)| s)
+                .collect()
+        };
+
+        let see_through = print(64);
+        let back = folds(&see_through.back);
+        assert_eq!(back.len(), 1, "the fold's fill is at the back");
+        assert!(back[0].fill_rgb.is_some() && back[0].stroke_rgb.is_none());
+        let (len, front) = style(see_through.front.last().unwrap());
+        assert_eq!(len, 4, "the fold's edge is drawn last");
+        assert!(front.fill_rgb.is_none() && front.stroke_rgb.is_some());
+
+        let clear = print(0);
+        assert!(folds(&clear.back).is_empty(), "no fold fill at the back");
+        let (len, front) = style(clear.front.last().unwrap());
+        assert_eq!(len, 4);
+        assert!(front.fill_rgb.is_none() && front.stroke_rgb.is_some());
+
+        let solid = print(255);
+        assert!(folds(&solid.back).is_empty());
+        let (len, front) = style(solid.front.last().unwrap());
+        assert_eq!(len, 4);
+        assert!(front.fill_rgb.is_some() && front.stroke_rgb.is_some());
     }
 
     #[test]
