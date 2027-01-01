@@ -279,12 +279,14 @@ fn symbol_msg_is_view_only(msg: &SymbolEditorMsg) -> bool {
 /// Log `refusal` unless `last` holds it, as this app logged it, and nothing
 /// was logged since: a drag refuses on every tick (#4479). Another app's
 /// same line does not count; any other line in between says it again.
+/// Kept whole: a line naming a long path would lose "was not applied" at
+/// the 160-byte cut of a plain warning.
 pub(crate) fn log_refusal_once(last: &mut Option<(String, Option<u64>)>, refusal: &str) {
     let repeated = (last.as_ref()).is_some_and(|(text, newest)| {
         text == refusal && *newest == crate::diagnostics::newest_entry_id()
     });
     if !repeated {
-        crate::diagnostics::log_warning(refusal);
+        crate::diagnostics::log_worded_warning(refusal);
         *last = Some((refusal.to_string(), crate::diagnostics::newest_entry_id()));
     }
 }

@@ -107,6 +107,36 @@ fn a_drag_refused_on_three_ticks_says_it_once() {
     assert_eq!(refusals(&scope, since, &name), 1, "one line for the drag");
 }
 
+/// A refusal naming a long path (a Windows profile's temp folder is one)
+/// still says the edit was not applied: the line is not cut at 160 bytes.
+#[test]
+fn a_refusal_naming_a_long_path_keeps_its_reason() {
+    let scope = TestScope::begin();
+    let (mut app, _task) = Signex::new();
+    let name = format!("long-4479-{}", uuid::Uuid::now_v7().simple());
+    let deep = std::env::temp_dir().join("a".repeat(120));
+    let library = deep.join(format!("{name}.snxlib"));
+    let path = library.join("footprints").join("r.snxfpt");
+    app.document_state.pending_path_ops.begin(
+        PathOpKind::Delete,
+        vec![library],
+        CaseFold::PRESERVE,
+    );
+    let since = crate::diagnostics::newest_entry_id();
+
+    let tick = FootprintEditorMsg::SketchMovePoint {
+        id: signex_sketch::id::SketchEntityId::new(),
+        dx: 0.5,
+        dy: 0.0,
+    };
+    let _task = app.update(Message::Library(LibraryMessage::SketchDragTicked {
+        path,
+        tick,
+    }));
+
+    assert_eq!(refusals(&scope, since, &name), 1, "the reason survives");
+}
+
 #[test]
 fn a_view_only_event_between_refusals_does_not_say_it_again() {
     let scope = TestScope::begin();
