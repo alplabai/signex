@@ -1066,6 +1066,21 @@ The counters of slice 6 count ids, wrapper calls and writes. An edit that has no
 | E92 | Footprint editor: the first entry into sketch mode, which turns the pads into sketch pads and marks the file | `library/editor/footprint/updates/view.rs:85` `set_mode` | library | `footprint_mode_sketch` is in the window-only table as a change of mode and runs this same function; *proposed:* `footprint_sketch_from_pads` | write (same line) | A; a change of mode alone is no edit and stays in the view |
 | E93 | Footprint editor: leave sketch mode and discard what was done in it | `library/editor/footprint/sketch_mode/exit.rs:363` `restore_entry` | library | *proposed:* `footprint_sketch_discard` | write (same line) | A; the footprint as sketch mode found it is core state, as the session of E86 |
 | E94 | Footprint editor: import a DXF file into the sketch | `handlers/pcb_dxf_sketch.rs:403` `confirm_footprint_sketch_dxf`, landing in `library/editor/footprint/sketch_import.rs:16` `land_sketch_import` | library | `import_dxf` imports onto a board; *proposed:* `footprint_import_dxf` | write (`handlers/dock/sch_library/footprint/pad/mod.rs:266`) | A, with F5 and F7 |
+| E95 | Layer Stack: name of the stack | `handlers/pcb_layer_stack.rs:381` `submit_stackup_name` | layers | `set_layer_stack` takes the layers and the finish, the name has a step of its own; *proposed:* `set_layer_stack_name`, or an operand | none | A |
+| E96 | Layer Stack: via types (store, remove, protection) | `handlers/pcb_layer_stack/via_type_table.rs:26` `handle_stack_via_types`, `:41` `via_type_commands` | layers | *proposed:* `set_via_type`, `remove_via_type` | none | A |
+| E97 | Board Properties: fields of a track (place, ends, width, layer, net, masks, tenting, end cap) | `handlers/pcb_primitive/mod.rs:542` `apply_primitive_edit`, built by `:750` `track_edit`; the net also by a click, `handlers/pcb_primitive/links.rs:65` `pcb_net_pick_clicked`, for E98 to E101 too | properties | *proposed:* `set_board_track` (a field and its value, as `set_board_graphic`) | none | A, with F43; the width of a pair is T52 |
+| E98 | Board Properties: fields of a via (type, place, sizes, hole, net, masks, tenting, protection, fill, plug, cap) | `handlers/pcb_primitive/mod.rs:785` `via_edit`; `handlers/pcb_primitive/via_type.rs:41` `handle_via_msg` | properties | *proposed:* `set_board_via`; `set_via_span` and `set_layer_sizes` cover the span and the sizes per layer | none | A, with F43 |
+| E99 | Board Properties: fields of a pad of a footprint (place, rotation, hole, designator, net, masks) | `handlers/pcb_primitive/mod.rs:806` `pad_edit` | properties | *proposed:* `set_board_pad`; `set_pad_shape` and `set_layer_sizes` cover the shape and the sizes | none | A, with F43 |
+| E100 | Board Properties: fields of a free pad, an arc and a dimension, and the text, place, height, rotation and layer of a string | `handlers/pcb_primitive/free.rs:285` `free_command`, `:335` `arc_edit`, `:353` `text_edit`, `:372` `dimension_edit` | properties | *proposed:* `set_board_pad`, `set_board_arc`, `set_board_dimension`; `set_board_string` covers the face only | none | A, with F43 |
+| E101 | Areas on the board: layer, net, clearance, minimum thickness, kinds of a keepout, shelve and unshelve (one or all) | `handlers/pcb_primitive/zone.rs:297` `zone_command`, `:82` `shelve_pours`, `:116` `shelve_board_pours`; `handlers/polygon_manager/mod.rs:174` `edit_pours`, `:190` `shelve_one`, `:200` `shelve_every_pour` | board | *proposed:* `set_board_area`, `shelve_board_pours`; the pour ids of T49 cover the other fields | none | A, with F43 |
+| E102 | Board Properties: fields of a component (comment, parameters, type, height and the other settings, which texts show) | `handlers/pcb_component/mod.rs:117` `handle_pcb_component`, `:252` `apply_component_field`; `handlers/pcb_component/edits.rs:47` `add_component_parameter` | properties | *proposed:* `set_board_component`, `set_board_component_parameter` | none | A |
+| E103 | Board Properties: the words of a footprint's designator and value | `handlers/pcb_footprint_text.rs:136` `apply_footprint_text` | properties | `edit_footprint_field` only opens the field, `set_footprint_text` takes the place of the text; *proposed:* `set_board_component` (designator, value) | none | A; the warning about a shared designator comes back with the answer |
+| E104 | Find and Replace on a board | `handlers/pcb_query/find.rs:102` `replace_on_board` | search | `find_and_replace` only opens the dialog; *proposed:* an operand form of it, as section 2 says for sheets | none | A; the matches come with the call |
+| E105 | Board canvas: drag vias, tracks, areas, texts, drawings, rooms and a mixed selection | `handlers/pcb_item_move.rs:398` `drop_dragged`; `handlers/pcb_via_move.rs:102` `drop_via_carry` | transform | `move_object` and `move_selection` only start a move; *proposed:* `move_board_items` (items, distance, whether tracks follow) | none | A; the drag stays in the canvas, its end is one command |
+| E106 | Board canvas: place a library part or a footprint | `handlers/pcb_part_place.rs:270` `pcb_place_clicked` | placement | `place_board_component` only starts the tool; *proposed:* an operand form of it (part or footprint, place, rotation, side) | none | A, with F50 |
+| E107 | Board grid step | `handlers/pcb_board_panel.rs:376` `set_pcb_grid_step`, `:319` `set_pcb_grid_in_effect` | board | *proposed:* `set_board_grid` | none | A, with F47 |
+| E108 | Board Properties: name, layer, sheet, "keep parts inside" and margin of a room | `rooms/update.rs:130` `edit_room`, `:147` `submit_room_field` | board | `set_board_room` covers the outline and the lock; *proposed:* more operands of it | none | A, with F43 |
+| E109 | Board Properties: fit a room to its parts, and pull its parts into it | `rooms/update.rs:92` `handle_room` (`FitRequested`), `:188` `pull_room` | board | `arrange_in_room` is near; *proposed:* `fit_board_room`, `pull_parts_into_room` | none | A |
 
 E51 is struck: both of its ids exist, so it is row T41 now.
 
@@ -1119,6 +1134,30 @@ The id works for the command client. The page does the same edit through its own
 | T39 | Modules panel: modules and their members | `schematic_layout/modules.rs:239` `edit_modules_said`; through `project_tab/layout/ui_edits.rs:76` `edit_modules_from_ui` | schematic_layout | `create_module`, `rename_module`, `delete_module`, `add_module_members`, `remove_module_members`, `set_module_core` | id list (`create_module`, `add_module_members`) | B |
 | T40 | Board properties: settings of the panel of boards | `board_panel/mod.rs:150` `submit_board_panel_setting` | board | `set_board_panel` | none | B, with F37 |
 | T41 | Notebook: mark an attached file as valid, from the open tab | `notebook_tab/lane.rs:329` `mark_attachment_valid_in_tab` | notebook | `mark_notebook_attachment_valid` (`notebook_measurements/operands.rs`) | id list | B, with F25; the tab only marks, a file is attached by `attach_notebook_file` alone |
+| T42 | Layer Stack: rows, kinds, thickness, materials, finish and plating | `handlers/pcb_layer_stack.rs:398` `edit_layer_stack`, `:418` `apply_layer_stack`; `handlers/pcb_layer_stack/materials.rs:121` `use_picked_material`, `:264` `set_board_finish` | layers | `set_layer_stack` | none | B, with F40 |
+| T43 | Colours of board layers, and their reset | `handlers/pcb_view.rs:188` `set_board_layer_colours` | layers | `set_layer_color`, `reset_layer_colors` | none | B |
+| T44 | Board Properties: shape of a pad, sizes per layer of a pad or via | `handlers/pcb_primitive/mod.rs:542` `apply_primitive_edit` | layers | `set_pad_shape`, `set_layer_sizes` | none | B, with F43 |
+| T45 | Board Properties: layers a via spans | `handlers/pcb_primitive/mod.rs:542` `apply_primitive_edit` | wiring | `set_via_span` | none | B |
+| T46 | Board canvas: Via and Track tools, and the Line tool on copper | `handlers/pcb_tool/mod.rs:555` `board_tool_click`; `handlers/pcb_tool/route.rs:149` `route_clicked`; `handlers/pcb_tool/graphic_copper.rs:129` `copper_line_clicked` | board | `place_board_via`, `place_board_track` | none | B; a pad of another net is refused on both sides today, each by its own function (`handlers/pcb_tool/route_end.rs:88` `track_end_refusal`) |
+| T47 | Board canvas: Fill, Solid Region, Keepout and Polygon Pour | `handlers/pcb_tool/area.rs:182` `add_area` | board | `place_board_fill`, `place_board_region`, `place_board_keepout`, `place_board_polygon_pour` | none | B, with F42 |
+| T48 | Board canvas: cutout of a pour | `handlers/pcb_tool/pour_cut.rs:82` `place_pour_cutout` | board | `place_board_pour_cutout` | none | B, with F42 |
+| T49 | Pours: corners, fill, thermal relief, priority, islands, neck, dead copper, edge clearance | `handlers/pcb_primitive/zone.rs:297` `zone_command`, `:101` `pick_pour_fill`; `handlers/polygon_manager/mod.rs:174` `edit_pours` | board | `set_pour_corners`, `set_pour_fill`, `set_pour_thermal_relief`, `set_pour_properties` | none | B, with F43; a fill picked on the page also unshelves the pour |
+| T50 | Rooms: shape, size, place, corners, lock | `rooms/update.rs:130` `edit_room`, `:147` `submit_room_field`; `rooms/corners.rs:179` `run_corner_edit` | board | `set_board_room` | none | B, with F43 |
+| T51 | Board canvas: routes (Interactive, Quick, pair, several nets) | `handlers/pcb_tool/router.rs:464` `land_route` | wiring | `place_board_route`, `place_board_quick_route`, `place_board_diff_pair`, `place_board_multi_route` | none | B, with F41; the route in hand stays in the canvas, its end is one command |
+| T52 | Board Properties: width of a differential pair | `handlers/pcb_primitive/pair.rs:107` `widen_pair_tracks`, `:142` `set_pair_width` | wiring | `set_diff_pair_width`; it ends in the same function | id list | B |
+| T53 | Board Properties: Tune Length of one track | `handlers/pcb_primitive/tune.rs:24` `tune_track_length` | wiring | `tune_net_length` | none | B, with F43 |
+| T54 | Length Matching: groups (add, name, target, tolerance, skew, members, remove) | `handlers/length_matching/mod.rs:285` `edit_length_group`, `:310` `submit_length_field`, `:365` `add_length_group`, `:449` `land_length_groups` | wiring | `set_length_group`, `remove_length_group` | none | B, with F43 |
+| T55 | Board tools: Via Stitching, and add or remove teardrops | `board_tools/mod.rs:192` `handle_board_tools` | wiring | `stitch_vias`, `add_teardrops`, `remove_teardrops` | none | B; the other rows of that menu run their ids already |
+| T56 | Pad shapes dialog: remove unused, restore | `board_pad_shapes/update.rs:109` `execute_pad_shapes` | wiring | `remove_unused_pad_shapes`, `restore_pad_shapes` | none | B, with F46 |
+| T57 | Board canvas: drawing tools (line, rectangle, circle, arc, text frame and so on) | `handlers/pcb_tool/graphic.rs:174` `graphic_clicked` | drawing | `add_board_graphic` | none | B, with F42 |
+| T58 | Board Properties: fields of a drawing, and the face of a string | `handlers/pcb_primitive/graphic.rs:114` `graphic_command`; `handlers/pcb_primitive/free.rs:353` `text_edit` | drawing | `set_board_graphic`, `set_board_string` | none | B, with F43 |
+| T59 | Board canvas: drag the designator or value of a footprint | `handlers/pcb_text_move.rs:85` `edit_footprint_text` | drawing | `set_footprint_text` | none | B |
+| T60 | Board Properties: X, Y, rotation and side of components | `handlers/pcb_component/mod.rs:252` `apply_component_field`, `:117` `handle_pcb_component` (`SidePicked`) | transform | `set_footprint_position`, `set_footprint_rotation`, `set_footprint_side` | none | B |
+| T61 | Board canvas: drag or Move of footprints | `handlers/pcb_placement.rs:693` `drop_pcb_carry` | transform | `set_footprint_position` | none | B; whether tracks follow, and with which corner, comes with the call |
+| T62 | Lock and unlock of board items | `handlers/pcb_item_edits.rs:91` `set_items_locked`; `handlers/pcb_component/mod.rs:117` `handle_pcb_component` (`LockToggled`); `handlers/pcb_primitive/mod.rs:542` `apply_primitive_edit` | properties | `lock_board_items`, `unlock_board_items` | none | B |
+| T63 | Re-annotate dialog of a board | `board_reannotate/update.rs:98` `execute_board_reannotate` | annotate | `reannotate_board` | none | B, with F45 |
+| T64 | Origin of a board: Reset | `handlers/pcb_origin.rs:129` `reset_pcb_origin_at` | view | `reset_board_origin` | none | B |
+| T65 | DRC results of a board: waive a violation, and take the waiver back | `handlers/pcb_drc_results.rs:389` `set_drc_waiver` | drc | `waive_drc_violation`, `unwaive_drc_violation` | none | B; the edit is built by the core already, the panel runs it |
 
 T33 is struck: sheet colour, grid and unit of the symbol editor are view state.
 
@@ -1126,6 +1165,10 @@ Checked and not listed:
 
 - **The rails of a project.** `project_set_rail` is the only caller of `apply_project_rail`; no page writes a rail itself.
 - **Sheet colour, grid and unit of the symbol editor** (`dispatch/library/editor.rs:417` `handle_symbol_primitive_edit`, `handlers/dock/sch_library/symbol.rs:271` `sym_editor_mutate_display`). They change `OpenLibrary.display` in memory and mark nothing as changed.
+- **Board tools whose click and id are a pair already** (question 6, status of 2026-12-30): pad, string, arc, Slice Pour and the dimension kinds. Both sides build with the same function, and `handlers/pcb_tool/click_command_tests.rs` compares them.
+- **Board rows that run their id** through `command/translator.rs`: align, turn, flip, delete, arrange, auto place, tune from the menu, gloss, board shape and keepout from a selection, reuse blocks, change a footprint, swap of pins and gates, place and create rooms, move the origin.
+- **Board ids on the id list whose page shares their function:** cut, copy, paste and duplicate, DXF import onto a board, repour and unfill, DRC fixes, Update PCB. The id cannot leave the list without that function. Their refusals are rows of 6.3 where they have one of their own.
+- **Board views and settings of this computer:** layer sets, visibility and the active layer, options of a tool before it places, the person's material library.
 
 ### 6.3 Refusals beside those edits
 
@@ -1135,7 +1178,7 @@ A refusal is a rule about what a document may hold or when it may change. No cou
 |---|---|---|---|---|---|---|
 | F1 | Board sketch: no edit while the Import DXF card is open (the answer of a running solve still lands) | `handlers/board_sketch.rs:613` `apply_board_sketch_edit` | board | nothing | none | C; the open import is core state or comes with the call |
 | F2 | Board sketch: no field edit while the card is open | `handlers/board_sketch.rs:368` `board_sketch_editor_mut`; `handlers/dock/sch_library/footprint/pad/mod.rs:251` `footprint_editor_at_mut` | board | nothing | none | with F1 |
-| F3 | Rules page: no set and no preset while typed text is not applied | `rules_tab/update.rs:121` `apply_rules_tab_message` (line 207) | drc | on the page | none | C; the command client is not refused today, so the maintainers decide first whether unapplied text holds its edits too |
+| F3 | Rules page: no set and no preset while typed text is not applied | `rules_tab/update.rs:121` `apply_rules_tab_message` (line 207) | drc | on the page | none | open: see the question below the table |
 | F4 | Rules page: the text view may not be left, and undo may not step, while typed text is not applied | `rules_tab/update.rs:121` `apply_rules_tab_message` (line 173); `rules_tab/source.rs:210` `step_rules_history` | drc | on the page | none | with F3; leaving the view stays a matter of the page |
 | F5 | Footprint properties: no edit while the library is being deleted or the Import DXF card holds the sketch | `handlers/dock/sch_library/footprint/pad/mod.rs:213` `active_footprint_editor_mut`, `:251` `footprint_editor_at_mut` | library | nothing for the card | none | C, as F1 |
 | F6 | PCB Library panel: no delete while the Import DXF card holds the sketch | `handlers/dock/sch_library/footprint/library.rs:110` `handle_fp_library_delete_internal` | library | in Messages | none | with F5 |
@@ -1172,6 +1215,21 @@ A refusal is a rule about what a document may hold or when it may change. No cou
 | F37 | Board properties: a length or count that cannot be read, and the board's own refusal | `handlers/pcb_board_options.rs:178` `typed_length`, `:173` `say_pcb_options_refused`; `board_panel/mod.rs:150` `submit_board_panel_setting` | board | in Messages | none | C, with E88 and T40 |
 | F38 | Project: no edit while a lease holds the file, or after the project was closed | `project_tab/update.rs:33` `apply_project_section`, `:88` `apply_project_general`; the same question again in `fab_outputs/update.rs:179` `store_fab_kinds`, `diff_pair_classes/update.rs:173` `apply_diff_pair_classes`, `project_tab/extension_sections.rs:40` `store_extension_data`, `handlers/erc/rules_edit.rs:107` `replace_rule_state_of` and `handlers/dock/net_classes.rs:212` `handle_net_class_message_on` | documents | in Messages | none | C: asked once, by the core, before every edit of a project |
 | F39 | Project: no edit of a schematic section this version cannot read | `project_tab/update.rs:537` `refuse_schematic_design_edit`, asked by `compiled_design/naming.rs:114` `write_channel_naming`, `handlers/dock/harness_panel.rs:462` `edit_harness_definitions` and `diff_pair_classes/update.rs:173` `apply_diff_pair_classes` | documents | in Messages | none | C, with E23 to E26; the edit itself asks, not each page |
+| F40 | Layer Stack: text that is no number, and a stack the edit refuses | `handlers/pcb_layer_stack.rs:349` `submit_stack_text`, `:456` `refuse_stack_edit`; `handlers/pcb_layer_stack/materials.rs:187` `handle_stack_finish` | layers | in Messages | none | C, with T42; reading the typed text may stay in the page |
+| F41 | Routing: a route drawn on a board that changed meanwhile lands only if it still fits; refused once it stays in hand, refused again it is dropped | `handlers/pcb_tool/router.rs:518` `recheck_route`, `:420` `finish_board_route` | wiring | in Messages | none | C for the fit, with T51; what happens to the route in hand stays in the canvas |
+| F42 | Board canvas: the tool needs another layer, the shape has no area, no pour is met | `handlers/pcb_tool/mod.rs:464` `tool_copper_layer`; `handlers/pcb_tool/area.rs:182` `add_area`; `handlers/pcb_tool/pour_cut.rs:82` `place_pour_cutout`, `:130` `run_pour_edit`; `handlers/pcb_tool/graphic.rs:174` `graphic_clicked` | board | in Messages, some also in the status bar | none | C, with T47, T48 and T57 |
+| F43 | Board Properties, Polygon Manager, rooms and Length Matching: text that is no number | `handlers/pcb_primitive/mod.rs:437` `submit_primitive_text`; `handlers/polygon_manager/mod.rs:161` `apply_typed`; `rooms/update.rs:147` `submit_room_field`; `handlers/length_matching/mod.rs:310` `submit_length_field`, `:365` `add_length_group` | properties | in Messages | none | C: one answer for a value that cannot be read, with E97 to E101, E108 and the T rows that name F43 |
+| F44 | Board: no cut while the board sketch is open; a pour that may follow a net blanket stays on the board | `handlers/pcb_clipboard.rs:134` `cut_pcb_selection` | clipboard | in Messages | none | C; `cut` shares the function and is on the id list; the open sketch is core state, as in F1 |
+| F45 | Re-annotate: a plan made for an older state of the board is not run | `board_reannotate/update.rs:98` `execute_board_reannotate` | annotate | in the dialog | none | C, with T63; the revision the plan was made for comes with the call |
+| F46 | Pad shapes: a preview made for an older state of the board is not run | `board_pad_shapes/update.rs:109` `execute_pad_shapes` | wiring | in the dialog | none | C, with T56, as F45 |
+| F47 | Board grid: no step finer than 0.025 mm | `handlers/pcb_board_panel.rs:360` `board_grid_step`, `:372` `say_pcb_grid_too_fine` | board | in Messages | none | C, with E107 |
+| F48 | Update PCB: no run on a list older than the board or a sheet, or on a board that is not open | `update_pcb/execute.rs:239` `update_pcb_execute_block_in`, `:207` `update_pcb_stale_in`, `:252` `board_block_in` | pcb_sync | in the dialog and Messages | none | C; `update_pcb_from_schematic` shares the function and is on the id list |
+| F49 | Compare Board: no apply on a comparison older than the board or a sheet, or when a closed sheet changed on disk | `compare_board/apply.rs:175` `compare_board_apply_block`, `:267` `compare_disk_checked` | pcb_sync | in the dialog and Messages | none | C; the plan carries the state of the files it read |
+| F50 | Place a footprint from its editor: saved, the first of its file, part of a library, and exactly one board open and not in sketch mode | `handlers/pcb_footprint_place.rs:61` `footprint_place_source`, `:102` `footprint_place_board` | placement | in Messages | none | C for the footprint, with E106; which board is meant comes with the call |
+
+**Open question for the maintainers (F3).** While the text view of the Rules page holds typed text that is not applied, the page refuses to redefine, apply or take back a rule set, and to apply a preset. A command client that asks for the same edits (`rules_set_edit`, `rules_set_apply`, `rules_set_unapply`, `rules_preset_apply`) is not refused; when the typed text is applied later, it replaces what the client changed. Which of the two is wanted is not decided: that unapplied text holds these edits for everybody, or that it holds nobody. F3, F4 and T24 wait for the answer.
+
+Two refusals of the board are not rows, because the core gives them to every caller already (`state/pcb_edit.rs:162` `editable_board`): a board of a newer minor version, and a board that is not open. Several pages ask the same question once more before the edit, in words of their own. That a locked item does not move, and the limits of a field, come from the engine.
 
 ### 6.4 Do the turn and mirror ids reach the symbol editor?
 
@@ -1192,23 +1250,34 @@ So one id means the sheet or board edit when a command client runs it, and the s
 | `documents` | 21 | 14 | 8 | 43 |
 | `library` | 41 | 10 | 13 | 64 |
 | `nets` | 5 | 2 | 3 | 10 |
-| `wiring` | 2 | 0 | 1 | 3 |
+| `wiring` | 2 | 7 | 3 | 12 |
 | `erc` | 6 | 0 | 2 | 8 |
 | `bom` | 6 | 1 | 1 | 8 |
-| `drc` | 2 | 4 | 4 | 10 |
+| `drc` | 2 | 5 | 4 | 11 |
 | `notebook` | 6 | 2 | 2 | 10 |
-| `board` | 3 | 1 | 3 | 7 |
+| `board` | 7 | 6 | 5 | 18 |
+| `layers` | 2 | 3 | 1 | 6 |
+| `properties` | 6 | 1 | 1 | 8 |
+| `drawing` | 0 | 3 | 0 | 3 |
+| `transform` | 1 | 2 | 0 | 3 |
+| `placement` | 1 | 0 | 1 | 2 |
+| `pcb_sync` | 0 | 0 | 2 | 2 |
+| `search` | 1 | 0 | 0 | 1 |
+| `view` | 0 | 1 | 0 | 1 |
+| `clipboard` | 0 | 0 | 1 | 1 |
 | `schematic_layout` | 0 | 3 | 0 | 3 |
 | `block_diagram` | 0 | 1 | 1 | 2 |
 | `hierarchy` | 0 | 1 | 0 | 1 |
 | `checklist` | 0 | 1 | 0 | 1 |
-| `annotate` | 1 | 0 | 1 | 2 |
-| **Total** | **93** | **40** | **39** | **172** |
+| `annotate` | 1 | 1 | 2 | 4 |
+| **Total** | **108** | **64** | **50** | **222** |
 
 ### 6.6 Limits of this section
 
 - **Rows are families, not single messages.** The project page is listed field by field; the component row, the symbol editor and the footprint editor are listed by the function that takes the fields. The number of ids an area needs is not the number of its rows.
-- **The sheet and the board are covered elsewhere or not at all.** Edits of a sheet that end in an edit-tail wrapper are in section 1. Of the board, this section holds only what was found beside the rows above (E44, E86 to E88 and T40); the layer stack, the routing tools and the other board dialogs were not searched.
+- **The sheet is covered in section 1.** Edits of a sheet that end in an edit-tail wrapper are rows there and are not repeated here.
+- **What the board rows rest on.** Every board edit goes through the core's `execute_board_commands` (`state/pcb_edit.rs`), so every production caller of it and of the functions that lead to it (`run_board_step`, `run_guarded_board_step`, `run_room_commands`, `run_board_tool`, `run_component_edit`, `run_placement`, `run_pour_edit`, `edit_pcb_board_options`, `execute_eco_list`) was read: the layer stack, the routing and drawing tools, Properties, rooms, and the board dialogs. Each is a row, is named under "Checked and not listed", or is the way of a command client, of an extension or of a replay. The counters see almost none of these rows, because the core makes the write.
+- **What reading cannot settle for the board.** The refusals of 6.3 were found while reading those callers; no one call marks a refusal, so a list of them cannot be shown to be complete. Nor does reading show that a page and an id give the same result; the parity test of condition B does.
 - **Undo, redo, save and the other steps of a document's life** are not here. They belong to the `DocumentKind` contract, not to a command area.
 - **"Near" is a reading of names and operands.** Whether an existing id makes the same edit is for catalog review, as in section 1.6.
 - **What a page shows or asks before an edit** (a draft, a question, a greyed button) is listed only where it decides whether the edit happens.
