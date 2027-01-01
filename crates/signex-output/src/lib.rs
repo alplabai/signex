@@ -84,8 +84,8 @@ pub use pdf::{
     parse_page_range, parse_percent, pdf_table_links, printed_sheet_numbers, printed_sheet_paths,
 };
 pub use preview::{
-    MAX_PREVIEW_EDGE_PX, PreviewOptions, PreviewPage, PreviewPageInfo, PreviewRasterizer, SheetPng,
-    encode_png, png_resolution_capped, preview_raster_size,
+    MAX_PREVIEW_EDGE_PX, MAX_PREVIEW_PAGE_POINTS, PreviewOptions, PreviewPage, PreviewPageInfo,
+    PreviewRasterizer, SheetPng, encode_png, png_resolution_capped, preview_raster_size,
 };
 pub use project_faces::{
     FaceCheck, FaceChecks, MAX_EXPORT_FACES, MAX_EXPORT_FONT_BYTES, ProjectFaces, UndrawnFont,

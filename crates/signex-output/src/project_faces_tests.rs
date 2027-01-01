@@ -805,3 +805,127 @@ fn a_face_with_no_cap_height_and_no_h_takes_the_canvas_fallback() {
         Some(signex_types::font::FALLBACK_MM_PER_EM)
     );
 }
+
+/// The outline points `text` costs in DejaVu Sans Mono, glyph by glyph as
+/// the preview charges a page (#4480).
+fn dejavu_cost(text: &str) -> usize {
+    let face = ttf_parser::Face::parse(DEJAVU, 0).expect("DejaVu parses");
+    (text.chars())
+        .filter_map(|ch| face.glyph_index(ch))
+        .filter_map(|id| pcb_geom::glyph_cost_within_bounds(&face, id))
+        .sum()
+}
+
+/// The page of `schematic` drawn with its texts in project faces walking
+/// at most `points` outline points when given: its pixels, and how many
+/// texts it drew in the bundled default past them.
+fn raster_within(
+    schematic: &SchematicSheet,
+    faces: &ProjectFaces,
+    points: Option<usize>,
+) -> (Vec<u8>, usize) {
+    let page = page(schematic, faces, 8.0);
+    let (w, h) = (page.width.ceil() as u32, page.height.ceil() as u32);
+    let colour = crate::pdf::ColourMode::Colour;
+    page.rasterize_within(w, h, colour, points)
+        .expect("rasterized")
+}
+
+fn three_notes(texts: [&str; 3]) -> SchematicSheet {
+    let notes = (texts.iter().zip([30.0, 60.0, 90.0]))
+        .map(|(text, y)| note(text, FAMILY, y))
+        .collect();
+    sheet(notes)
+}
+
+/// #4480: texts in project faces that fit the page's points are all drawn
+/// from their file, as with no budget.
+#[test]
+fn texts_within_the_page_points_are_all_drawn_from_their_file() {
+    let page = three_notes(["HEH", "HEH", "HEH"]);
+    let faces = accepted(DEJAVU);
+    let cost = dejavu_cost("HEH");
+    assert!(cost > 0, "the glyphs cost points");
+
+    let (unbounded, none) = raster_within(&page, &faces, None);
+    let (within, past) = raster_within(&page, &faces, Some(3 * cost));
+
+    assert_eq!((none, past), (0, 0));
+    assert!(within == unbounded, "the same pixels as with no budget");
+}
+
+/// #4480: the first text past the page's points and every later one draw
+/// in the bundled default, and are counted. A text is charged before its
+/// glyphs are walked, so one point short draws as if the text were not
+/// there to charge.
+#[test]
+fn texts_past_the_page_points_fall_back_and_are_counted() {
+    let page = three_notes(["HEH", "HEH", "HEH"]);
+    let faces = accepted(DEJAVU);
+    let cost = dejavu_cost("HEH");
+
+    let (unbounded, _) = raster_within(&page, &faces, None);
+    let (two, past_two) = raster_within(&page, &faces, Some(2 * cost));
+    let (one, past_one) = raster_within(&page, &faces, Some(cost));
+    let (short, past_short) = raster_within(&page, &faces, Some(2 * cost - 1));
+
+    assert_eq!((past_two, past_one, past_short), (1, 2, 2));
+    assert!(two != unbounded, "the third text is drawn in another face");
+    assert!(one != two, "the second text falls back too");
+    assert!(
+        short == one,
+        "a text one point short is not drawn from its file"
+    );
+}
+
+/// #4480: once a text is past the points, a later text that would fit what
+/// is left still falls back: the page's texts keep their order.
+#[test]
+fn a_later_text_that_would_fit_still_falls_back() {
+    let page = three_notes(["HEH", "HEHHEH", "H"]);
+    let faces = accepted(DEJAVU);
+    let points = dejavu_cost("HEH") + dejavu_cost("H");
+
+    let (_, past) = raster_within(&page, &faces, Some(points));
+
+    assert_eq!(past, 2, "the second and the third text fall back");
+}
+
+/// #4480: a page with no text in a project face is charged nothing: its
+/// pixels are the same under any budget, none at all included.
+#[test]
+fn a_page_without_project_text_is_the_same_under_any_budget() {
+    let page = three_notes(["HEH", "HEH", "HEH"]);
+    let bundled = ProjectFaces::default();
+    let (unbounded, _) = raster_within(&page, &bundled, None);
+    let (spent, past) = raster_within(&page, &bundled, Some(0));
+    assert_eq!(past, 0);
+    assert!(spent == unbounded, "a bundled page is not changed");
+
+    let other = sheet(vec![note("HEH", "Not Listed", 30.0)]);
+    let faces = accepted(DEJAVU);
+    let (unbounded, _) = raster_within(&other, &faces, None);
+    let (spent, past) = raster_within(&other, &faces, Some(0));
+    assert_eq!(past, 0);
+    assert!(
+        spent == unbounded,
+        "text in no project family is not charged"
+    );
+}
+
+/// #4480: the print preview of a page without project text is the page
+/// the raster draws, and says nothing past the budget.
+#[test]
+fn the_print_preview_of_a_normal_page_is_as_before() {
+    let ctx = crate::pdf::tests::sample_ctx(1);
+    let opts = crate::PreviewOptions {
+        dpi: 20.0,
+        ..Default::default()
+    };
+    let plain = crate::PreviewRasterizer.rasterize_pages(&ctx, &opts, &[0]);
+    let preview = crate::PreviewRasterizer.rasterize_preview_pages(&ctx, &opts, &[0]);
+    assert_eq!(plain.len(), 1);
+    assert_eq!(preview.len(), 1);
+    assert_eq!(preview[0].1.texts_past_budget, 0);
+    assert!(preview[0].1.rgba == plain[0].1.rgba, "the same pixels");
+}

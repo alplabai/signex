@@ -13,7 +13,7 @@ use crate::ProjectFaces;
 /// Alias of Roboto Regular in `text::face_for_alias`.
 const ROBOTO_REGULAR: &str = "F1";
 /// Alias of Iosevka Regular in `text::face_for_alias`.
-const IOSEVKA_REGULAR: &str = "F3";
+pub(super) const IOSEVKA_REGULAR: &str = "F3";
 
 /// The bundled family an export face outlines, as `family_width_mm` takes it
 /// (`None` is the bundled default, Iosevka).

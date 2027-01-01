@@ -263,6 +263,7 @@ fn handle_print_preview_requested(app: &mut Signex) -> iced::Task<Message> {
         source_path: app.document_state.active_path.clone(),
         export_status: None,
         unfinished_notes_said: None,
+        fonts_past_budget_said: None,
     };
     // The first render runs in the background like every later one; the
     // modal opens at once with an empty page area.

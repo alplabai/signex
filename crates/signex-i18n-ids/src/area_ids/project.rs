@@ -628,4 +628,6 @@ define_ids! {
     PROJECT_FONTS_EXPORT_VARIABLE_WEIGHT = "project-fonts-export-variable-weight";
     PROJECT_FONTS_EXPORT_NO_BOLD = "project-fonts-export-no-bold";
     PROJECT_FONTS_EXPORT_NOT_READ = "project-fonts-export-not-read";
+    // Print Preview texts past a page's outline points (#4480)
+    PROJECT_FONTS_PREVIEW_PAST_BUDGET = "project-fonts-preview-past-budget";
 }

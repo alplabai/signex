@@ -967,3 +967,11 @@ project-fonts-export-variable-weight = Text in { $family } that the canvas draws
 project-fonts-export-no-bold = Bold text in { $family } was printed in its weight { $weight } face, as on the canvas; the project's font files hold no bold face.
 ## An export before the project's font files were read: one line.
 project-fonts-export-not-read = The project's font files were not read yet, so text in its fonts was printed in the bundled default font. Export again once they are read.
+## A Messages line, once per Print Preview layout (#4480): a page of the
+## preview draws at most so many outline points from the project's fonts,
+## and the texts past them are shown in the bundled default font. $count is
+## how many such texts the pages drawn so far hold.
+project-fonts-preview-past-budget = { $count ->
+    [one] Print Preview: a text in the project's fonts is shown in the bundled default font, because its page holds more font outline than the preview draws; the PDF prints it in its font.
+   *[other] Print Preview: { $count } texts in the project's fonts are shown in the bundled default font, because their pages hold more font outline than the preview draws; the PDF prints them in their fonts.
+}

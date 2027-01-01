@@ -124,6 +124,7 @@ mod tests {
             height_px: 4,
             rgba: vec![255; 4 * 4 * 4 - 1],
             unfinished_notes: 0,
+            texts_past_budget: 0,
         };
         assert_eq!(encode_png(&page), None);
     }

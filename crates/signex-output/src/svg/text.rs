@@ -27,14 +27,91 @@ pub(super) struct TextStyle<'a> {
     pub font_alias: &'a str,
 }
 
+/// The outline points a raster page may still walk from project faces, and
+/// how many texts it drew in the bundled default once they ran out (#4480).
+/// Unbounded, as a PNG export draws, unless made [`Self::within`] a budget.
+#[derive(Debug, Default)]
+pub(super) struct PagePoints {
+    /// What is left; `None`: no budget.
+    left: Option<usize>,
+    /// Whether the budget ran out: every later project text falls back.
+    spent: bool,
+    /// The texts drawn in the bundled default for it.
+    pub(super) fell_back: usize,
+}
+
+impl PagePoints {
+    /// At most `points` outline points from project faces.
+    pub(super) fn within(points: usize) -> Self {
+        Self {
+            left: Some(points),
+            ..Self::default()
+        }
+    }
+
+    /// Whether a text whose glyphs cost `cost` is drawn from its project
+    /// face, charged if so. The first text past what is left spends the
+    /// budget: it and every later project text fall back.
+    fn charge(&mut self, cost: usize) -> bool {
+        let Some(left) = self.left.as_mut() else {
+            return true;
+        };
+        if !self.spent && cost <= *left {
+            *left -= cost;
+            return true;
+        }
+        self.spent = true;
+        self.fell_back += 1;
+        false
+    }
+}
+
+/// What the glyphs of `shown` cost in the project face `face`, each as
+/// `pcb_geom::glyph_cost_within_bounds` charges it; a glyph past the
+/// per-glyph bounds is not walked and costs nothing.
+fn text_cost(face: &Face<'_>, shown: &ShownText) -> usize {
+    (shown.runs.iter())
+        .flat_map(|run| shown.run_text(run).chars())
+        .filter(|ch| *ch != '\n' && *ch != '\r')
+        .filter_map(|ch| face.glyph_index(ch))
+        .filter_map(|gid| pcb_geom::glyph_cost_within_bounds(face, gid))
+        .fold(0, usize::saturating_add)
+}
+
+/// The bundled default's cut of the weight and slant of `face`: what a
+/// project text past the page's budget is drawn in.
+fn fallback_alias(face: &Face<'_>) -> &'static str {
+    let style = signex_types::font::FaceStyle {
+        bold: face.is_bold(),
+        italic: face.is_italic(),
+    };
+    super::family::styled_alias(super::family::IOSEVKA_REGULAR, style)
+}
+
 /// Outline `text` into `pixmap` in the face `style` names: a bundled one,
-/// or the project face `faces` draws under that alias (#4410).
+/// or the project face `faces` draws under that alias (#4410), charged to
+/// the page's `points`; past them, in [`fallback_alias`] (#4480).
 pub(super) fn draw_text_outline(
     pixmap: &mut Pixmap,
     style: &TextStyle,
     text: &str,
     faces: &crate::ProjectFaces,
+    points: &mut PagePoints,
 ) {
+    let shown = lower_markup(&normalize_standard_text(text));
+    // A project file is untrusted: each of its glyphs is outlined only
+    // within the bounds board strings keep to, and a page's texts only
+    // within its points.
+    let project = faces.parsed(style.font_alias);
+    if let Some(face) = &project
+        && !points.charge(text_cost(face, &shown))
+    {
+        let fallback = TextStyle {
+            font_alias: fallback_alias(face),
+            ..*style
+        };
+        return draw_text_outline(pixmap, &fallback, text, faces, points);
+    }
     let TextStyle {
         x,
         y,
@@ -45,10 +122,6 @@ pub(super) fn draw_text_outline(
         fill_rgb,
         font_alias,
     } = *style;
-
-    // A project file is untrusted: each of its glyphs is outlined only
-    // within the bounds board strings keep to.
-    let project = faces.parsed(font_alias);
     let bounded = project.is_some();
     let Some(face) = project.or_else(|| face_for_alias(font_alias)) else {
         return;
@@ -57,7 +130,6 @@ pub(super) fn draw_text_outline(
     if units_per_em <= 0.0 {
         return;
     }
-    let shown = lower_markup(&normalize_standard_text(text));
     let base_size = size_pt.max(1.0);
     let advance = measure_text_advance_runs(&face, &shown, base_size, units_per_em);
 
@@ -333,7 +405,13 @@ mod overbar_tests {
             fill_rgb: (0.0, 0.0, 0.0),
             font_alias: "F3",
         };
-        draw_text_outline(&mut pixmap, &style, text, &Default::default());
+        draw_text_outline(
+            &mut pixmap,
+            &style,
+            text,
+            &Default::default(),
+            &mut Default::default(),
+        );
         let width = pixmap.width();
         let inked: Vec<(u32, u32)> = pixmap
             .pixels()
