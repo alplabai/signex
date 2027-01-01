@@ -265,12 +265,12 @@ fn run_sheet(
     } = plan;
     let has_commands = !commands.is_empty();
     let step = own_step.map(|(transport, label)| {
-        OwnStep::Request(CallStep {
+        OwnStep::Request(Box::new(CallStep {
             call: app.call_context(sheet.clone()),
             transport,
             label,
             notices: std::mem::take(&mut notices),
-        })
+        }))
     });
     let work = work(commands, step);
     let landed = match asked {
