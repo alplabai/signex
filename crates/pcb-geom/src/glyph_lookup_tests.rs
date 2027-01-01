@@ -2,12 +2,12 @@
 //! one, is looked up at U+F000 plus a character's code; a face with a
 //! Unicode map is read through it as before.
 
-use signex_types::pcb_text_face::GlyphSource;
+use signex_types::pcb_text_face::{GlyphMiss, GlyphSource};
 use ttf_parser::{Face, GlyphId};
 
 use super::glyph_of;
 use crate::glyph_parts_tests::{base_tables, empty_simple, font_of, glyf_loca};
-use crate::truetype_glyphs::{GlyphFault, draw_glyphs};
+use crate::truetype_glyphs::draw_glyphs;
 
 /// The Unicode and symbol encodings of the Windows platform.
 const UNICODE: u16 = 1;
@@ -87,8 +87,10 @@ fn a_symbol_font_still_lacks_a_character_it_does_not_map() {
     let face = Face::parse(&bytes, 0).expect("the built face parses");
     assert_eq!(glyph_of(&face, 'A'), None);
     assert_eq!(glyph_of(&face, '\u{3a9}'), None, "past U+00FF");
-    let drawn = draw_glyphs(&bytes, 0, source("A"));
-    assert_eq!(drawn.err(), Some(GlyphFault::MissingCharacters(vec!['A'])));
+    // A missing character is a miss the string keeps, not a fault.
+    let drawn = draw_glyphs(&bytes, 0, source("A")).expect("a miss, not a fault");
+    assert_eq!(drawn.miss, Some(GlyphMiss::MissingCharacters(vec!['A'])));
+    assert!(drawn.regions.is_empty());
 }
 
 /// A face with a Unicode map and a symbol map reads the Unicode one: "!"
