@@ -120,7 +120,7 @@ fn named_late(name: &str) -> usize {
 #[test]
 fn an_answer_in_time_closes_the_window_after_it() {
     let _root = IsolatedConfigRoot::new();
-    let name = "teller-4206-in-time";
+    let name = "teller_4206_in_time";
     let after = Duration::from_millis(50);
     let budget = Duration::from_secs(30);
     let (mut driver, mut app, seen) = at_exit_prompt(name, Keeps::FinishesAfter(after), budget);
@@ -143,7 +143,7 @@ fn an_answer_in_time_closes_the_window_after_it() {
 #[test]
 fn no_answer_quits_at_the_deadline_and_names_the_extension() {
     let _root = IsolatedConfigRoot::new();
-    let name = "teller-4206-silent";
+    let name = "teller_4206_silent";
     let (mut driver, mut app, seen) = at_exit_prompt(name, Keeps::Never, Duration::from_secs(30));
     // A fixed clock ends the deadline at once: no real wait.
     app.configure_clock(Clock::Fixed(chrono::Local::now()));
@@ -165,7 +165,7 @@ fn no_answer_quits_at_the_deadline_and_names_the_extension() {
 #[test]
 fn a_second_quit_during_the_wait_opens_no_prompt() {
     let _root = IsolatedConfigRoot::new();
-    let name = "teller-4206-second-quit";
+    let name = "teller_4206_second_quit";
     let (mut driver, mut app, seen) = at_exit_prompt(name, Keeps::Never, Duration::from_secs(30));
     let choice = Message::Project(ProjectMsg::AppQuitConfirm(ProjectCloseChoice::CloseAnyway));
     let waiting = app.update(choice);
@@ -201,7 +201,7 @@ fn a_second_quit_during_the_wait_opens_no_prompt() {
 #[test]
 fn a_dropped_reply_goes_on_at_once() {
     let _root = IsolatedConfigRoot::new();
-    let name = "teller-4206-drops";
+    let name = "teller_4206_drops";
     let budget = Duration::from_secs(30);
     let (mut driver, mut app, seen) = at_exit_prompt(name, Keeps::Drops, budget);
     let late = named_late(name);
