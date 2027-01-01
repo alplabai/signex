@@ -766,6 +766,13 @@ fn handle_dock_sch_library_message(
                 }
             })
         }
+        PanelMsg::SymEditorSetGraphicFont(idx, family) => {
+            app.sym_editor_mutate_graphic(*idx, None, |g| {
+                if let signex_library::SymbolGraphicKind::Text { font_family, .. } = &mut g.kind {
+                    font_family.clone_from(family);
+                }
+            })
+        }
         PanelMsg::SymEditorToggleGraphicFillPicker { idx } => {
             app.sym_editor_toggle_graphic_fill_picker(*idx)
         }

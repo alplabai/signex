@@ -1,8 +1,10 @@
 //! Generate design notebook's events: the options dialog, the start of a
 //! run (shared by the dialog and the command's operands) and its answer.
 
+use std::path::Path;
+
 use iced::Task;
-use signex_i18n::{Translatable, ids, t};
+use signex_i18n::{RenderTranslatable as _, Translatable, ids, t};
 use signex_notebook::generate::{
     GenerateOptions, generated_path, revision_of, variant_of, variants_of,
 };
@@ -12,12 +14,16 @@ use signex_types::project::BASE_VARIANT;
 use super::request::request_from_args;
 use super::{
     GenerateDialog, GenerateFinished, GenerateOutcome, GenerateRequest, NotebookGenerateMsg, job,
+    settled,
 };
 use crate::app::agent::WaitingCommand;
+use crate::app::command::queries::{ReadHold, Writes, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::document_files::{
     PageExpect, PageFile, PageLanded, PageRefused, begin_command_writes,
 };
+use crate::app::notebook_project::target_exists;
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::persist::DiskDrift;
@@ -30,6 +36,11 @@ type Ran = (CommandOutcome, Task<Message>);
 /// agent, a script): answered with the summary once the run lands
 /// ([`CommandOutcome::Deferred`]), or refused at once with the reason.
 pub(crate) fn generate_design_notebook(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reads = (ProjectReads::SheetsAndBoards, Writes::Later);
+    export_settled(app, ID, args, reads, start_from_args)
+}
+
+fn start_from_args(app: &mut Signex, args: &CommandArgs) -> Ran {
     let refused = |reason: String| (refusal(reason), Task::none());
     let command = match AppCommandId::new(ID) {
         Ok(command) => command,
@@ -41,7 +52,7 @@ pub(crate) fn generate_design_notebook(app: &mut Signex, args: &CommandArgs) -> 
     };
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    match app.start_notebook_generate(request, Some(waiting)) {
+    match app.start_notebook_generate(request, Some(waiting), None) {
         Ok(task) => (CommandOutcome::Deferred { ticket }, task),
         Err(reason) => refused(reason),
     }
@@ -65,7 +76,24 @@ pub(super) fn refusal(why: String) -> CommandOutcome {
     }
 }
 
+/// Why nothing is generated for the project file `project`.
+pub(super) fn not_open(project: &Path) -> String {
+    format!("`{ID}`: {} is not open", project.display())
+}
+
+/// The run `request` of the window made nothing for `why`.
+pub(super) fn not_generated(
+    app: &mut Signex,
+    request: GenerateRequest,
+    why: String,
+) -> Task<Message> {
+    app.show_generated(request, Err(why), String::new())
+}
+
 fn finish_notebook_generate(app: &mut Signex, finished: GenerateFinished) -> Task<Message> {
+    if let Some(again) = settled::made_again(app, &finished) {
+        return again;
+    }
     keep_generate_checks(app, &finished);
     let to_write = (finished.outcome.as_ref().ok())
         .filter(|done| finished.request.save && !done.notebook.summary.written)
@@ -150,11 +178,22 @@ pub(crate) fn generated_report_written(
             }
         }
         Err(refused) if !finished.request.update && is_kept(&refused) => {
-            finished.outcome = Err(job::already_there());
+            finished.outcome = Err(already_there(&finished));
         }
         Err(refused) => finished.outcome = Err(refused.why),
     }
     answer_notebook_generate(app, finished)
+}
+
+/// Why the report there stays: `update` was not asked for, or before a branch
+/// switch.
+fn already_there(finished: &GenerateFinished) -> String {
+    let args = finished.waiting.as_ref().map(|waiting| &waiting.args);
+    if args.is_some_and(CommandArgs::agreed_before_switch) {
+        let report = finished.request.project.with_file_name(generated_path());
+        return target_exists(true, &report).render_en_us();
+    }
+    job::already_there()
 }
 
 /// Answer the command call of a run, or show its result in the dialog.
@@ -261,44 +300,35 @@ impl Signex {
     }
 
     fn generate_from_dialog(&mut self) -> Task<Message> {
-        let Some(dialog) = self.ui_state.notebook_generate.dialog.as_ref() else {
+        let Some(dialog) = self.ui_state.notebook_generate.dialog.as_mut() else {
             return Task::none();
         };
         if !dialog.can_generate() {
             return Task::none();
         }
         let request = dialog.request();
-        let started = self.start_notebook_generate(request, None);
-        let Some(dialog) = self.ui_state.notebook_generate.dialog.as_mut() else {
-            return Task::none();
-        };
-        match started {
-            Ok(task) => {
-                dialog.running = true;
-                dialog.problem = None;
-                task
-            }
-            Err(why) => {
-                dialog.problem = Some(why);
-                Task::none()
-            }
-        }
+        dialog.running = true;
+        dialog.problem = None;
+        settled::start(self, request)
     }
 
     /// Start a run of `request` off the UI thread; refused at once when its
-    /// project is not open. `waiting` is the command call it answers.
+    /// project is not open. `waiting` is the command call it answers, `hold`
+    /// what a run of the window may read.
     pub(crate) fn start_notebook_generate(
         &mut self,
         request: GenerateRequest,
         waiting: Option<WaitingCommand>,
+        hold: Option<ReadHold>,
     ) -> Result<Task<Message>, String> {
         let project = self
             .document_state
             .projects
             .iter()
             .find(|project| project.path == request.project)
-            .ok_or_else(|| format!("`{ID}`: {} is not open", request.project.display()))?;
+            .ok_or_else(|| not_open(&request.project))?;
         let job = self.notebook_generate_job(request.clone(), project);
+        let clock = self.ui_state.io.clock;
         Ok(Task::perform(
             async move {
                 match crate::io_ports::worker::run_job(move || job::run(job)).await {
@@ -310,9 +340,10 @@ impl Signex {
                 let finished = GenerateFinished {
                     request: request.clone(),
                     waiting: waiting.clone(),
+                    hold: hold.clone(),
                     ran,
                     outcome,
-                    finished_at: chrono::Local::now().format("%H:%M").to_string(),
+                    finished_at: clock.now().format("%H:%M").to_string(),
                 };
                 Message::from(NotebookGenerateMsg::Generated(Box::new(finished)))
             },

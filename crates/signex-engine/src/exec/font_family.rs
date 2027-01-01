@@ -1,5 +1,6 @@
 //! `Command::SetTextFontFamily` — one text item's font family.
 
+use super::sheet_text::sheet_font_mut;
 use crate::*;
 use signex_types::font::normalize_family;
 
@@ -59,6 +60,12 @@ impl Engine {
                     None => None,
                 };
                 (slot, DocumentPatch::SYMBOLS)
+            }
+            TextTarget::SheetName(_) | TextTarget::SheetFileName(_) | TextTarget::SheetEntry(_) => {
+                (
+                    sheet_font_mut(&mut self.document, target).map(|font| &mut font.family),
+                    DocumentPatch::CHILD_SHEETS,
+                )
             }
         };
 

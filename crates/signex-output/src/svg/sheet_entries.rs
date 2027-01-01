@@ -6,6 +6,7 @@
 use signex_types::schematic::{ChildSheet, SCHEMATIC_TEXT_MM, SchematicSheet, sheet_entry_shape};
 
 use super::labels::{halign_to_svg, label_size_pt};
+use super::sheet_text::{sheet_text_alias, sheet_text_size};
 use super::{SvgElement, SvgPathCommand, SvgStyle, SvgTextVAlign, pt};
 use crate::pdf::PdfOptions;
 use crate::pdf::layout::PageTransform;
@@ -30,7 +31,7 @@ pub(super) fn push_sheet_entries(
         stroke_width: (signex_types::schematic::SCHEMATIC_LABEL_MARKER_STROKE_MM * xform.mm_to_unit)
             as f32,
     };
-    let size_pt = label_size_pt(SCHEMATIC_TEXT_MM, xform.mm_to_unit, &opts.scale, FONT);
+    let document_family = sheet.font_family.as_deref();
     for pin in &child.pins {
         if sheet.harness.entry_type(pin.uuid).is_some() {
             continue;
@@ -54,11 +55,14 @@ pub(super) fn push_sheet_entries(
         if pin.name.is_empty() {
             continue;
         }
+        let font_alias = sheet_text_alias(&pin.font, document_family, FONT);
+        let default_pt =
+            label_size_pt(SCHEMATIC_TEXT_MM, xform.mm_to_unit, &opts.scale, font_alias);
         elements.push(SvgElement::Text {
             x: xform.x(shape.name_at.x),
             y: xform.px_y(shape.name_at.y),
-            font_alias: FONT,
-            size_pt,
+            font_alias,
+            size_pt: sheet_text_size(&pin.font, default_pt, font_alias, xform, opts),
             align: halign_to_svg(shape.name_h_align),
             v_align: SvgTextVAlign::Center,
             rotation_deg: shape.name_rotation_deg as f32,

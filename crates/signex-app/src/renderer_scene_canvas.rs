@@ -841,6 +841,7 @@ mod canvas_font_tests {
 
         let label = |text: &str, family: Option<&str>| Label {
             font_family: family.map(str::to_string),
+            style: Default::default(),
             justify: Default::default(),
             justify_v: Default::default(),
             ..Label::new(text, SchPoint { x: 10.0, y: 10.0 }, LabelType::Net)

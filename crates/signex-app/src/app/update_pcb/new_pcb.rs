@@ -110,7 +110,6 @@ impl Signex {
             ));
             return false;
         }
-        let taken = self.document_state.holds_pcb(&path) || self.is_board_opening(&path);
         match exists {
             Err(why) => {
                 self.refuse_new_pcb(
@@ -124,11 +123,11 @@ impl Signex {
                 self.refuse_new_pcb_taken(&path, named.is_some());
                 return false;
             }
-            Ok(false) if taken => {
-                self.refuse_new_pcb_taken(&path, named.is_some());
-                return false;
-            }
             Ok(false) => {}
+        }
+        if let Some(held) = board_holding(self, &path) {
+            self.refuse_new_pcb_taken(&held, named.is_some());
+            return false;
         }
         // Naming the board or seeding its fab tier changes the project
         // file: a held one refuses the whole New PCB (#3076).
@@ -262,8 +261,8 @@ fn request_new_pcb_checked(
         .clone()
         .or(asked)
         .unwrap_or_else(|| new_board_path(&loaded.path));
-    if app.document_state.holds_pcb(&path) || app.is_board_opening(&path) {
-        app.refuse_new_pcb_taken(&path, named.is_some());
+    if let Some(held) = board_holding(app, &path) {
+        app.refuse_new_pcb_taken(&held, named.is_some());
         return Task::none();
     }
     let checked = path.clone();
@@ -344,6 +343,14 @@ fn refuse_new_pcb_taken(app: &mut Signex, path: &Path, named: bool) {
 fn refuse_new_pcb(app: &mut Signex, why: Translatable) {
     crate::diagnostics::log_warning(why.render_en_us());
     app.document_view.error_notice = Some(ErrorNotice::new(ids::NEW_PCB_TITLE, why));
+}
+
+/// The path the file `path` names is held under by an open board, one parked
+/// with unsaved edits or one still opening, in whatever spelling that has
+/// (#1149). A new board has no file yet, so the disk cannot say it is there.
+pub(crate) fn board_holding(app: &Signex, path: &Path) -> Option<PathBuf> {
+    app.held_spelling(path)
+        .or_else(|| app.is_board_opening(path).then(|| path.to_path_buf()))
 }
 
 /// `<project folder>/<project name>.snxpcb`.

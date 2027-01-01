@@ -10,8 +10,8 @@ use signex_library::{FootprintFile, SymbolFile};
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, RecoveryCopies, SettleFor,
-    StepHistory, not_stepped_by_command,
+    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, PathTest, RecoveryCopies,
+    SettleFor, StepHistory, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
@@ -170,6 +170,10 @@ impl OpenDocumentKind for SymbolKind {
         app.keep_owed_cascade(path);
         app.document_state.symbol_editors.remove(path);
         close_draft_tab(app, path, |tab| matches!(tab, TabKind::SymbolEditor(_)))
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.symbol_editors.retain(|path, _| !is_gone(path));
     }
 
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
@@ -474,6 +478,10 @@ impl OpenDocumentKind for FootprintKind {
         app.keep_owed_cascade(path);
         app.document_state.footprint_editors.remove(path);
         close_draft_tab(app, path, |tab| matches!(tab, TabKind::FootprintEditor(_)))
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.footprint_editors.retain(|path, _| !is_gone(path));
     }
 
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {

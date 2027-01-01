@@ -445,8 +445,13 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("justify_v", OperandKind::Text),
     // A text's height in mm; `size` stays the w,h of a sheet symbol or block.
     ("font_size", OperandKind::Length),
+    // A schematic text's weight and slant (#4394).
+    ("bold", OperandKind::Bool),
+    ("italic", OperandKind::Bool),
     // #4331: the mechanical layer `set_mechanical_pair` pairs `layer` with.
     ("partner", OperandKind::Text),
+    // #4355: what a board keepout keeps out, kind names separated by commas.
+    ("forbids", OperandKind::Text),
     // #4418: a free pad's hole, a track arc's end cap, and whether a circle
     // dimension measures the hole of the pad it names.
     ("hole", OperandKind::Length),

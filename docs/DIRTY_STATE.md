@@ -31,8 +31,18 @@ editor's own edits.
 
 - `mark_document_dirty(path)`: an edit. A draft open at `path` takes the
   flag; any other document goes into the set.
-- `mark_document_clean(path)`: a save landed or the edits were discarded.
-  Clears the set entry and the draft flag together.
+- `mark_document_clean(path)`: a save landed. Clears the set entry and the
+  draft flag together and records the save point.
+- `clear_document_dirty(path)`: clears the mark without a save, and records
+  no save point. It may run only when memory no longer differs from the file
+  at `path`: the edits were rolled back or typed back, the document moved to
+  another path, or the edits were discarded. A discard may clear the mark
+  only when the engine or draft that holds the edits goes, or their project
+  closes. Discard '<project>' in the Exit and Close Project prompts asks
+  again for the rest, so its answer is only noted (`app/agreed_discards.rs`).
+  The settings of a read-only project and their mark stay until the project
+  closes or Signex exits. A Cancel leaves them unsaved, a new Exit or Close
+  Project asks again, and a setting changed after the answer is asked about.
 - `mark_documents_clean_where(pred)`: the same for every dirty document a
   predicate matches (one file under several case spellings, a deleted
   folder).

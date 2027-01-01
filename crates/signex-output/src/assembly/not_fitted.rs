@@ -24,7 +24,7 @@ pub(crate) type CrossStroke = [Point; 2];
 
 /// The side `footprint` sits on; a footprint on no side's layer is a top
 /// one, as the assembly drawing's designators read it.
-pub(crate) fn footprint_side(footprint: &Footprint) -> BoardSide {
+pub fn footprint_side(footprint: &Footprint) -> BoardSide {
     parse_pcb_layer(&footprint.layer)
         .and_then(PcbLayer::side)
         .unwrap_or(BoardSide::Top)

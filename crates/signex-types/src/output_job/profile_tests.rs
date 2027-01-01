@@ -211,6 +211,33 @@ fn a_trigger_watches_the_files_it_names() {
 }
 
 #[test]
+fn a_run_goes_on_only_with_the_trigger_that_began_it() {
+    let saved = Some("a.snxsch");
+    let on_save = JobTriggers {
+        on_save: true,
+        sources: vec!["a.snxsch".into()],
+        ..JobTriggers::default()
+    };
+    assert!(on_save.still_start(RunTrigger::OnSave, saved));
+    assert!(!on_save.still_start(RunTrigger::OnSave, Some("b.snxsch")));
+    assert!(!on_save.still_start(RunTrigger::KeepUpToDate, saved));
+    let ask = JobTriggers {
+        before_close: BeforeClose::Ask,
+        ..JobTriggers::default()
+    };
+    assert!(!ask.still_start(RunTrigger::BeforeClose, None));
+    let none = JobTriggers::default();
+    assert!(!none.still_start(RunTrigger::OnSave, saved));
+    for asked in [
+        RunTrigger::Manual,
+        RunTrigger::Selected,
+        RunTrigger::Command,
+    ] {
+        assert!(none.still_start(asked, None), "{asked:?} needs no trigger");
+    }
+}
+
+#[test]
 fn the_revision_is_the_revision_or_rev_parameter_trimmed() {
     let mut parameters = std::collections::BTreeMap::new();
     assert_eq!(project_revision(&parameters), "");

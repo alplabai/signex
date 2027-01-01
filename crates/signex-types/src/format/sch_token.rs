@@ -137,10 +137,38 @@ pub const SNXSCH_FORMAT_SYMBOL_IMAGES: &str = "snxsch/1.16";
 /// token, byte for byte.
 pub const SNXSCH_FORMAT_NOTE_STYLE: &str = "snxsch/1.17";
 
+/// Written while a designator, value, parameter text, net label or text note
+/// is bold or italic (`ref_style` / `val_style` in `[extras.symbols.<uuid>]`,
+/// `note_styles` in `[extras.sheet]`, the label `text_style` column, #4394),
+/// refs-only or embedding, whatever else the sheet holds (1.18 is 1.17 plus
+/// text styles). A build that reads up to 1.17 keeps the keys and the column
+/// as unknown but would draw the texts plain, so it opens 1.18 read-only. A
+/// sheet whose texts are all plain keeps its token, byte for byte. The final
+/// number is set when the change lands.
+pub const SNXSCH_FORMAT_TEXT_STYLE: &str = "snxsch/1.18";
+
+/// Written while a sheet symbol's name, its file name or a sheet entry has a
+/// font set (`sheet_name_fonts`, `sheet_file_fonts`, `sheet_entry_fonts` in
+/// `[extras.sheet]`, #4400), refs-only or embedding, whatever else the sheet
+/// holds (1.19 is 1.18 plus those fonts). A build that reads up to 1.18 keeps
+/// the tables as unknown but would draw the texts without them, so it opens
+/// 1.19 read-only. A sheet with none keeps its token, byte for byte. The
+/// final number is set at merge.
+pub const SNXSCH_FORMAT_SHEET_FONTS: &str = "snxsch/1.19";
+
+/// Written while a symbol body the sheet draws with has a text with its own
+/// font family (`font_family` of a `lib_symbols` text graphic, #4401), by an
+/// embedding save, whatever else the sheet holds (1.20 is 1.19 plus
+/// that family). A build that reads up to 1.19 keeps no unknown key in a
+/// body and would drop the family on save, so it opens 1.20 read-only. A
+/// sheet with none keeps its token, byte for byte. The final number is set
+/// at merge.
+pub const SNXSCH_FORMAT_BODY_TEXT_FAMILY: &str = "snxsch/1.20";
+
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_NOTE_STYLE,
+    current: SNXSCH_FORMAT_BODY_TEXT_FAMILY,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
@@ -160,6 +188,9 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_DIRECTIVE_LOOK,
         SNXSCH_FORMAT_SYMBOL_IMAGES,
         SNXSCH_FORMAT_NOTE_STYLE,
+        SNXSCH_FORMAT_TEXT_STYLE,
+        SNXSCH_FORMAT_SHEET_FONTS,
+        SNXSCH_FORMAT_BODY_TEXT_FAMILY,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -237,9 +268,46 @@ fn has_note_style(sheet: &SchematicSheet) -> bool {
         .any(crate::schematic::TextNote::has_own_style)
 }
 
-/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_NOTE_STYLE`] while a
-/// text note has a colour or an author; else an embedding save holding a
-/// symbol picture writes [`SNXSCH_FORMAT_SYMBOL_IMAGES`]; else
+/// Whether a text of `sheet` is bold or italic (#4394): a part's
+/// designator, value or parameter text, a net label or a text note.
+fn has_text_style(sheet: &SchematicSheet) -> bool {
+    let part = |s: &crate::schematic::Symbol| {
+        (s.ref_text.iter())
+            .chain(s.val_text.iter())
+            .chain(s.field_texts.iter().map(|field| &field.text))
+            .any(|text| !text.style.is_plain())
+    };
+    sheet.symbols.iter().any(part)
+        || sheet.labels.iter().any(|label| !label.style.is_plain())
+        || sheet.text_notes.iter().any(|note| !note.style.is_plain())
+}
+
+/// Whether a sheet symbol text of `sheet` has a font set (#4400).
+fn has_sheet_fonts(sheet: &SchematicSheet) -> bool {
+    sheet.child_sheets.iter().any(|child| {
+        !child.name_font.is_default()
+            || !child.filename_font.is_default()
+            || child.pins.iter().any(|pin| !pin.font.is_default())
+    })
+}
+
+/// Whether a symbol body of `sheet` has a text with its own font family
+/// (#4401).
+fn has_body_text_family(sheet: &SchematicSheet) -> bool {
+    sheet
+        .lib_symbols
+        .values()
+        .any(crate::schematic::LibSymbol::has_text_family)
+}
+
+/// The token a save of `sheet` writes: an embedding save holding a symbol
+/// body text with a family writes [`SNXSCH_FORMAT_BODY_TEXT_FAMILY`] (a
+/// refs-only save carries no body: its table's `snxprj` token covers it),
+/// else [`SNXSCH_FORMAT_SHEET_FONTS`] while a
+/// sheet symbol text has a font, else [`SNXSCH_FORMAT_TEXT_STYLE`] while a
+/// text is bold or italic, else [`SNXSCH_FORMAT_NOTE_STYLE`] while a text
+/// note has a colour or an author; else an embedding save holding a symbol
+/// picture writes [`SNXSCH_FORMAT_SYMBOL_IMAGES`]; else
 /// [`SNXSCH_FORMAT_DIRECTIVE_LOOK`] while a directive has a flag look of its
 /// own, else [`SNXSCH_FORMAT_FIELD_TEXTS`] while a part carries a parameter
 /// text, else [`SNXSCH_FORMAT_DEVICE_SHEETS`] while a sheet symbol links a
@@ -252,7 +320,13 @@ fn has_note_style(sheet: &SchematicSheet) -> bool {
 /// a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an embedding save
 /// writes [`snxsch_token`].
 pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
-    if has_note_style(sheet) {
+    if !refs_only && has_body_text_family(sheet) {
+        SNXSCH_FORMAT_BODY_TEXT_FAMILY
+    } else if has_sheet_fonts(sheet) {
+        SNXSCH_FORMAT_SHEET_FONTS
+    } else if has_text_style(sheet) {
+        SNXSCH_FORMAT_TEXT_STYLE
+    } else if has_note_style(sheet) {
         SNXSCH_FORMAT_NOTE_STYLE
     } else if !refs_only && has_symbol_images(sheet) {
         SNXSCH_FORMAT_SYMBOL_IMAGES
@@ -278,6 +352,9 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 }
 
 /// The token an embedding save of `sheet` writes:
+/// [`SNXSCH_FORMAT_BODY_TEXT_FAMILY`] when a symbol body text has a family,
+/// else [`SNXSCH_FORMAT_SHEET_FONTS`] when a sheet symbol text has a font, else
+/// [`SNXSCH_FORMAT_TEXT_STYLE`] when a text is bold or italic, else
 /// [`SNXSCH_FORMAT_NOTE_STYLE`] when a text note has a colour or an author,
 /// else [`SNXSCH_FORMAT_SYMBOL_IMAGES`] when an embedded body holds a picture,
 /// else [`SNXSCH_FORMAT_DIRECTIVE_LOOK`] when a directive has a flag look of
@@ -301,7 +378,13 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 /// a sheet whose last such object is removed goes back to the lower token. A
 /// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if has_note_style(sheet) {
+    if has_body_text_family(sheet) {
+        SNXSCH_FORMAT_BODY_TEXT_FAMILY
+    } else if has_sheet_fonts(sheet) {
+        SNXSCH_FORMAT_SHEET_FONTS
+    } else if has_text_style(sheet) {
+        SNXSCH_FORMAT_TEXT_STYLE
+    } else if has_note_style(sheet) {
         SNXSCH_FORMAT_NOTE_STYLE
     } else if has_symbol_images(sheet) {
         SNXSCH_FORMAT_SYMBOL_IMAGES

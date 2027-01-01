@@ -1,6 +1,7 @@
 //! Properties of a selected power port (mockup row 45), in the order every placed
 //! object keeps: the illustration, Location, Properties (Name, the Style
-//! tiles, the library rows, Font, Font Size with B / I / U / T), Net (the
+//! tiles, the library rows, Font, the name's Bold and Italic row, Font Size
+//! with B / I / U / T), Net (the
 //! Name above is the net's name, so Net has no second name field), Net
 //! Parameters and State ▸ Locked. High Speed and Differential Pair are
 //! greyed and take no input while Power Net is on (decision A-m45): a power
@@ -188,6 +189,20 @@ pub(super) fn push_power_port_sections<'a>(
                         )
                     },
                     i18n,
+                ));
+                // Bold and Italic of the port's name (#4394, maintainer's OK
+                // of 2026-12-29 for the rows as built), as a value's row,
+                // under "Text Style": the port's "Style" is its shape.
+                c = c.push(super::font_row::text_style_row_labelled(
+                    t!(i18n, ids::PROPERTIES_TEXT_STYLE),
+                    i18n,
+                    super::font_row::info_text_style(&ctx.selection_info),
+                    move |style| {
+                        PanelMsg::PlacedEdit(PlacedEditMsg::TextStylePicked {
+                            target: signex_engine::TextTarget::SymbolValue(id),
+                            style,
+                        })
+                    },
                 ));
                 c.push(super::font_row::font_size_row(
                     i18n,

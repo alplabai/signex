@@ -15,7 +15,9 @@ use signex_types::schematic::{
     SchematicSheet, directive_drawing,
 };
 
-use super::family::alias_for_family;
+use signex_types::font::FaceStyle;
+
+use super::family::{alias_for_family, styled_alias};
 use super::labels::label_size_pt;
 use super::wire_style::{line_marks, rgb};
 use super::{SvgElement, SvgPathCommand, SvgStyle, SvgTextAlign, SvgTextVAlign, pt};
@@ -53,7 +55,12 @@ pub(super) fn push_directives(
         fill_rgb: Some(palette.paper),
         ..style
     };
-    let face = alias_for_family(None, sheet.font_family.as_deref(), "F3");
+    let face = alias_for_family(
+        None,
+        sheet.font_family.as_deref(),
+        "F3",
+        signex_types::font::FaceStyle::REGULAR,
+    );
     let drawn: Vec<&SchDirective> = (sheet.directives.iter())
         .filter(|d| is_drawn(d, opts))
         .collect();
@@ -119,11 +126,13 @@ pub(super) fn push_directives(
         }
         for line in &marks.texts {
             // A Box's first line is bold, as on the canvas.
-            let font_alias = match (line.bold, face) {
-                (true, "F1") => "F2",
-                (true, _) => "F4",
-                _ => face,
-            };
+            let font_alias = styled_alias(
+                face,
+                FaceStyle {
+                    bold: line.bold,
+                    italic: false,
+                },
+            );
             elements.push(SvgElement::Text {
                 x: xform.x(line.origin.x),
                 y: xform.px_y(line.origin.y),

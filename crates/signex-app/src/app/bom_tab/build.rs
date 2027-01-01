@@ -16,10 +16,12 @@ use signex_output::bom::studio::{RowFactsBook, Sourcing, StudioModel, StudioSett
 use signex_output::bom::{BomGrouping, BomOptions, PriceBook, rollup_with_validation};
 use signex_types::project::BomLineAlternates;
 
+use super::export::{refuse_owed, write_owed};
 use super::msg::BomStudioMsg;
 use super::state::{PartPlace, PriceCache, StudioBuilt};
 use crate::app::handlers::menu::export::build_bom_export_scope_for_source;
 use crate::app::state::ProjectId;
+use crate::app::state::reads::{ProjectReads, WholeRead};
 use crate::app::{Message, Signex};
 
 impl Signex {
@@ -47,13 +49,14 @@ impl Signex {
         sync_bom_studio(self)
     }
 
-    /// A build finished: kept when it answers the latest request.
+    /// A build finished: kept when it answers the latest request, and the
+    /// files that waited for it are written.
     pub(crate) fn bom_studio_built(
         &mut self,
         id: ProjectId,
         generation: u64,
         result: Result<StudioBuilt, String>,
-    ) {
+    ) -> Task<Message> {
         bom_studio_built(self, id, generation, result)
     }
 }
@@ -77,6 +80,10 @@ fn request_bom_studio_build(app: &mut Signex, id: ProjectId) -> Task<Message> {
     let gathered = app.gather_bom_inputs(id, variant, boards);
     let alternates = app.project_bom_alternates(id);
     let facts = app.approved_row_facts(id);
+    let docs = &app.document_state;
+    let read = (docs.project_by_id(id))
+        .map(|project| WholeRead::of_project(project, ProjectReads::SheetsAndBoards));
+    let taken = read.map(|read| docs.project_taken(read));
     let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) else {
         return Task::none();
     };
@@ -88,13 +95,12 @@ fn request_bom_studio_build(app: &mut Signex, id: ProjectId) -> Task<Message> {
         Ok(inputs) => inputs,
         Err(why) => {
             // Nothing to build: the tab says why.
-            tab.build.pending = false;
-            tab.build.error = Some(why);
-            tab.built = None;
+            not_built(app, id, why);
             return Task::none();
         }
     };
     tab.build.pending = true;
+    tab.build.requested = taken;
     let settings = StudioSettings {
         build_quantity: boards,
         overage,
@@ -200,25 +206,41 @@ fn bom_studio_built(
     id: ProjectId,
     generation: u64,
     result: Result<StudioBuilt, String>,
-) {
+) -> Task<Message> {
     let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) else {
-        return;
+        return Task::none();
     };
     if tab.build.generation != generation {
-        return;
+        return Task::none();
     }
     tab.build.pending = false;
     match result {
         Ok(built) => {
             tab.build.error = None;
+            tab.build.taken = tab.build.requested.take();
             tab.apply_built(built);
             app.bom_note_stranded(id);
+            write_owed(app, id)
         }
         Err(why) => {
-            tab.build.error = Some(why);
-            tab.built = None;
+            not_built(app, id, why);
+            Task::none()
         }
     }
+}
+
+/// `id`'s tab has no model for `why`, and the files that waited for one are
+/// not written.
+fn not_built(app: &mut Signex, id: ProjectId, why: String) {
+    let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) else {
+        return;
+    };
+    tab.build.pending = false;
+    tab.build.taken = None;
+    tab.built = None;
+    let owed = std::mem::take(&mut tab.owed_files);
+    tab.build.error = Some(why.clone());
+    refuse_owed(app, &owed, &why);
 }
 
 /// The newest time any open library fetched a price.

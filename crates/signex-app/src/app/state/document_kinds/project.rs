@@ -7,7 +7,7 @@ use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, CopiedDocument, FileReader, InstalledCopy, OpenDocumentKind, ReadRefusal,
+    AgentSteps, CopiedDocument, FileReader, InstalledCopy, OpenDocumentKind, PathTest, ReadRefusal,
     RecoveryCopies, SettleFor, StepHistory,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
@@ -185,6 +185,9 @@ impl OpenDocumentKind for ProjectKind {
     fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
         Task::none()
     }
+
+    /// Nothing: the Projects tree removes no project file.
+    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
 
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&ProjectKind)

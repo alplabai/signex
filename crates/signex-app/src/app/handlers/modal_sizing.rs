@@ -355,7 +355,7 @@ fn remove_dialog_growth(app: &Signex, dialog: &crate::app::RemoveDialogState, wi
     }
     for card in &content.cards {
         growth += body_growth(card_column, &card.description.to_string());
-        if let Some(warning) = &card.warning {
+        for warning in &card.warnings {
             growth +=
                 CALLOUT_HEIGHT + body_growth(card_column - CALLOUT_INSET, &warning.to_string());
         }

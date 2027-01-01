@@ -75,6 +75,9 @@ pub enum SheetLoadRepair {
         old: f64,
         new: f64,
     },
+    /// A sheet symbol or sheet entry text's own size was not a positive
+    /// number, so it was dropped: the text draws at its default size.
+    TextSizeCleared { object: RepairedObject, old: f64 },
     /// A wire's `color` cell is not a colour this build reads. The cell is
     /// kept as it was and written back; the wire draws uncoloured.
     WireColorUnreadable {
@@ -193,6 +196,10 @@ impl SheetLoadRepair {
             }
             Self::TextSizeClamped { object, old, new } => format!(
                 "{} had text size {old} mm; clamped to {new} mm",
+                object.label()
+            ),
+            Self::TextSizeCleared { object, old } => format!(
+                "{} had text size {old} mm; dropped, so it draws at its default size",
                 object.label()
             ),
             Self::WireColorUnreadable { object, value } => format!(

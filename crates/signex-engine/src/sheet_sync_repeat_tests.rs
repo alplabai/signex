@@ -23,6 +23,7 @@ fn pin(name: &str, direction: &str, y: f64, auto_generated: bool) -> SheetPin {
         rotation: if direction == "output" { 180.0 } else { 0.0 },
         auto_generated,
         user_moved: false,
+        font: Default::default(),
     }
 }
 

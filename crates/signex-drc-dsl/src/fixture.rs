@@ -259,6 +259,9 @@ impl BaseRule {
             BaseRule::Mask => {
                 let mut b = blank();
                 let mut v = via(1, (25.0, 25.0), 1);
+                // Marked open: a via is covered unless it is (#4469).
+                v.attributes.top.tented = false;
+                v.attributes.bottom.tented = false;
                 v.attributes.top.expansion = MaskExpansion::Manual { mm: 0.2 };
                 v.attributes.bottom.expansion = MaskExpansion::Manual { mm: 0.2 };
                 b.vias = vec![v];
@@ -363,6 +366,7 @@ fn footprint(n: u128, at: (f64, f64), pads: Vec<Pad>, graphics: Vec<FpGraphic>) 
         layer: "TopCopper".into(),
         locked: false,
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

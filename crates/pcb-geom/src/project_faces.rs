@@ -50,44 +50,22 @@ pub fn project_faces(path: &str, bytes: Arc<Vec<u8>>) -> Vec<ProjectFace> {
         .collect()
 }
 
-/// The family names the face at `index` of `bytes` registers: its family
-/// and typographic family names, in every language the file carries.
+/// The family names the face at `index` of `bytes` registers: the names
+/// the fonts tab lists for it ([`font_system_families`], #4473), trimmed
+/// and lower case. None for a face the tab lists no name for, or refuses
+/// because its names go past the bounds.
+///
+/// [`font_system_families`]: crate::font_face::font_system_families
 fn registered_families(bytes: &[u8], index: u32) -> Vec<String> {
-    let Some(face) = crate::font_face::parse_face(bytes, index) else {
+    let Ok(Some(names)) = crate::font_face::font_system_families(bytes, index) else {
         return Vec::new();
     };
-    let family_ids = [
-        ttf_parser::name_id::FAMILY,
-        ttf_parser::name_id::TYPOGRAPHIC_FAMILY,
-    ];
-    // Bounded for a hostile file: only short records are decoded, and a
-    // face keeps a handful of distinct names.
-    let mut names = std::collections::BTreeSet::new();
-    let records = (face.names().into_iter())
-        .filter(|name| family_ids.contains(&name.name_id))
-        .filter(|name| name.name.len() <= MAX_NAME_RECORD_BYTES)
-        .take(MAX_NAME_RECORDS);
-    for record in records {
-        let Some(name) = record.to_string() else {
-            continue;
-        };
-        let name = name.trim().to_lowercase();
-        if !name.is_empty() {
-            names.insert(name);
-        }
-        if names.len() >= MAX_FAMILY_NAMES {
-            break;
-        }
-    }
+    let names: std::collections::BTreeSet<String> = (names.iter())
+        .map(|name| name.trim().to_lowercase())
+        .filter(|name| !name.is_empty())
+        .collect();
     names.into_iter().collect()
 }
-
-/// The longest family name record read, bytes (UTF-16: 128 characters).
-const MAX_NAME_RECORD_BYTES: usize = 256;
-/// The family name records read per face.
-const MAX_NAME_RECORDS: usize = 256;
-/// The distinct family names kept per face.
-const MAX_FAMILY_NAMES: usize = 32;
 
 /// One font file of a project's list as board strings read it.
 #[derive(Debug, Clone, Copy)]

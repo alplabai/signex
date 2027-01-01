@@ -357,6 +357,8 @@ fn closing_a_project_keeps_a_same_directory_projects_dirty_child_sheet() {
             pins: Vec::new(),
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
     let root = signex_engine::Engine::new(root_sheet).expect("engine");
     app.document_state.engines.insert(b_root, root);
@@ -391,6 +393,8 @@ fn write_sheet_with_child(parent: &Path, child_filename: &str) {
             pins: Vec::new(),
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
     let text = signex_types::format::SnxSchematic::new(sheet)
         .write_string()
@@ -876,6 +880,8 @@ fn an_engine_opened_through_a_raw_dotdot_path_still_marks_its_children_as_the_si
             pins: Vec::new(),
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
     let mut engine = signex_engine::Engine::new(sheet).expect("engine");
     engine.set_path(Some(raw_b.clone()));
@@ -1070,6 +1076,8 @@ fn engine_referencing(path: &Path, child: &str) -> signex_engine::Engine {
             pins: Vec::new(),
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
     let mut engine = signex_engine::Engine::new(sheet).expect("engine");
     engine.set_path(Some(path.to_path_buf()));

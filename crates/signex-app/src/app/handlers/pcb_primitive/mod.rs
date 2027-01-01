@@ -25,6 +25,8 @@ mod zone;
 #[cfg(test)]
 mod dimension_style_tests;
 #[cfg(test)]
+mod keepout_kinds_tests;
+#[cfg(test)]
 mod layer_names_tests;
 #[cfg(test)]
 mod search_tests;
@@ -173,6 +175,8 @@ pub(crate) enum PrimitiveEdit {
     EndCap(EndCap),
     /// Whether a drawing is filled (#4324).
     Filled(bool),
+    /// One kind a keepout keeps out, by name, on or off (#4355, #4357).
+    KeepoutKind(&'static str, bool),
     /// A string's inverted margin, mm (#4383); `None` is the default share
     /// of its height.
     InvertedMargin(Option<f64>),
@@ -289,6 +293,13 @@ fn handle_pcb_primitive(app: &mut Signex, msg: &PcbPrimitiveMsg) {
                 target,
                 PrimitiveEdit::DeadIslands(*on),
                 ids::PCB_PRIM_REMOVE_DEAD_ISLANDS,
+            );
+        }
+        M::KeepoutKindToggled { target, name, on } => {
+            app.apply_primitive_edit(
+                target,
+                PrimitiveEdit::KeepoutKind(name, *on),
+                ids::PCB_PRIM_KEEPOUT_KINDS,
             );
         }
         M::PourCornersPicked { target, corners } => {

@@ -231,6 +231,7 @@ fn hit_test_graphic_body(sym: &Symbol, idx: usize, x: f64, y: f64) -> bool {
             position,
             content,
             size,
+            ..
         } => {
             // Padded by the stroke tolerance so empty or tiny text is
             // still grabbable.
