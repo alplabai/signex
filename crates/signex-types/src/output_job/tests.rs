@@ -340,6 +340,54 @@ fn the_legend_clip_is_the_boards_unless_set_and_written_only_while_set() {
     }
 }
 
+/// #4426 review: a job whose output sets the legend clip or its clearance
+/// is written as `snxout/1.1`, which a build reading only `snxout/1`
+/// refuses; every other job keeps `snxout/1`.
+#[test]
+fn a_job_that_sets_the_legend_clip_takes_the_newer_minor() {
+    let mut job = sample();
+    job.outputs
+        .push(JobOutput::new("Gerber", OutputKind::Gerber));
+    let unset = encode_output_job(&job).unwrap();
+    assert!(unset.starts_with("format = \"snxout/1\"\n"), "{unset}");
+    assert_eq!(snxout_token(&job), SNXOUT_FORMAT_V1);
+
+    let at = job.outputs.len() - 1;
+    for (clip, clearance) in [(Some(false), None), (None, Some(0)), (Some(true), Some(1))] {
+        job.outputs[at].gerber_clip_legend = clip;
+        job.outputs[at].gerber_legend_clearance = clearance;
+        let set = encode_output_job(&job).unwrap();
+        assert!(set.starts_with("format = \"snxout/1.1\"\n"), "{set}");
+        assert_eq!(
+            parse_output_job(&set).unwrap(),
+            job,
+            "{clip:?} {clearance:?}"
+        );
+    }
+
+    // Taking both keys off writes the lower token again, byte for byte.
+    job.outputs[at].gerber_clip_legend = None;
+    job.outputs[at].gerber_legend_clearance = None;
+    assert_eq!(encode_output_job(&job).unwrap(), unset);
+}
+
+/// #4426 review: a `snxout/1.1` file keeps both keys; a newer minor is
+/// still refused.
+#[test]
+fn a_newer_minor_job_file_keeps_its_legend_clip() {
+    let text = "format = \"snxout/1.1\"\nfolder = \"out\"\n\n\
+                [[outputs]]\nname = \"Gerber\"\nkind = \"gerber\"\nenabled = true\n\
+                gerber_clip_legend = false\ngerber_legend_clearance = 50000\n";
+    let job = parse_output_job(text).unwrap();
+    assert_eq!(job.outputs[0].gerber_clip_legend, Some(false));
+    assert_eq!(job.outputs[0].gerber_legend_clearance, Some(50_000));
+    let newer = text.replacen("snxout/1.1", "snxout/1.2", 1);
+    assert!(matches!(
+        parse_output_job(&newer),
+        Err(OutputJobError::Version(_))
+    ));
+}
+
 /// #4426: a job's own legend clearance outside 0 to 10 mm is a fault.
 #[test]
 fn a_legend_clearance_out_of_range_is_a_fault() {

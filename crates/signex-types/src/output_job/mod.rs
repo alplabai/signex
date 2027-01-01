@@ -57,11 +57,16 @@ pub const OUTPUT_JOB_EXTENSION: &str = "snxout";
 /// The Export Job format token.
 pub const SNXOUT_FORMAT_V1: &str = "snxout/1";
 
+/// The token of a job with an output that sets the legend clip or its
+/// clearance (#4426): a build that reads only `snxout/1` refuses it rather
+/// than write the legend unclipped. Every other job keeps `snxout/1`.
+pub const SNXOUT_FORMAT_LEGEND_CLIP: &str = "snxout/1.1";
+
 /// `.snxout` version policy: a newer token is refused, so a job this build
 /// cannot represent is never run or rewritten.
 pub const SNXOUT_VERSION: FormatVersion = FormatVersion {
-    current: SNXOUT_FORMAT_V1,
-    readable: &[SNXOUT_FORMAT_V1],
+    current: SNXOUT_FORMAT_LEGEND_CLIP,
+    readable: &[SNXOUT_FORMAT_V1, SNXOUT_FORMAT_LEGEND_CLIP],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
 };
@@ -546,10 +551,23 @@ pub fn encode_output_job(job: &OutputJob) -> Result<String, OutputJobError> {
         return Err(fault.into());
     }
     let file = JobFileOut {
-        format: SNXOUT_FORMAT_V1,
+        format: snxout_token(job),
         job,
     };
     toml::to_string(&file).map_err(|e| OutputJobError::Parse(e.to_string()))
+}
+
+/// The token `job` is written under: `snxout/1.1` while an output sets the
+/// legend clip or its clearance (#4426), else `snxout/1`, byte for byte.
+pub fn snxout_token(job: &OutputJob) -> &'static str {
+    let sets_clip = (job.outputs.iter()).any(|output| {
+        output.gerber_clip_legend.is_some() || output.gerber_legend_clearance.is_some()
+    });
+    if sets_clip {
+        SNXOUT_FORMAT_LEGEND_CLIP
+    } else {
+        SNXOUT_FORMAT_V1
+    }
 }
 
 /// Read a job file's text. Refused for a missing, newer or garbled token and

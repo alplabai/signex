@@ -12,7 +12,9 @@ file's history. The UI calls the document "Export Job" (DECISIONS
 
 ## The file
 
-TOML under the format token `snxout/1` (`docs/FORMAT_VERSIONS.md`). Keys this
+TOML under the format token `snxout/1`, or `snxout/1.1` while a Gerber
+output sets `gerber_clip_legend` or `gerber_legend_clearance`
+(`docs/FORMAT_VERSIONS.md`). Keys this
 build does not know are kept when the file is read and written again: at the
 top level, in each output, profile, profile's triggers and history row.
 
