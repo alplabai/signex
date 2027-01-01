@@ -13,7 +13,6 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::app::parent_reference_disk::{ParentDisk, ParentDiskOutcomes};
 use crate::app::project_sheets::{assemble_project_sheets, project_root_sheet_path};
-use crate::app::state::document_kinds::is_sheet_file;
 use crate::app::state::library_entry::with_new_leaf;
 use crate::app::state::scope::path_key_with;
 use signex_commands::admission::Subject;
@@ -142,14 +141,17 @@ impl Signex {
     /// plan rewrites plus every page of the owning project, since a symbol
     /// deleted in memory but not yet saved still names the file on disk. A
     /// parent another move or delete holds, or whose open is in flight, is left
-    /// out; its reference follows in memory (dirty) instead.
+    /// out; its reference follows in memory (dirty) instead. `is_sheet` says
+    /// which files count as sheets: a rename takes every file the sheet kind
+    /// claims, a Save As `.snxsch` alone, as before (#2326).
     pub(crate) fn disk_parent_candidates(
         &self,
         owner: Option<crate::app::state::ProjectId>,
         plan: &ReferencePlan,
         from: &Path,
+        is_sheet: fn(&Path) -> bool,
     ) -> Vec<PathBuf> {
-        disk_parent_candidates(self, owner, plan, from)
+        disk_parent_candidates(self, owner, plan, from, is_sheet)
     }
 
     /// Commit every parent the disk job rewrote to the project's git history,
@@ -386,9 +388,10 @@ fn disk_parent_candidates(
     owner: Option<crate::app::state::ProjectId>,
     plan: &ReferencePlan,
     from: &Path,
+    is_sheet: fn(&Path) -> bool,
 ) -> Vec<PathBuf> {
     // Only a renamed sheet can be placed by a sheet symbol.
-    if !is_sheet_file(from) {
+    if !is_sheet(from) {
         return Vec::new();
     }
     let mut candidates: Vec<PathBuf> = plan
@@ -404,7 +407,7 @@ fn disk_parent_candidates(
                 .sheets
                 .iter()
                 .map(|s| project.dir().join(&s.filename))
-                .filter(|page| is_sheet_file(page))
+                .filter(|page| is_sheet(page))
                 .filter(|page| path_key_with(page, fold) != path_key_with(from, fold)),
         );
     }
