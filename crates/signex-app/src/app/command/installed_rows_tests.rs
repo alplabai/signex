@@ -13,6 +13,8 @@ use super::queries::tests::{SHEET, app_with};
 use super::{CommandArgs, CommandOutcome, built_in_commands};
 use crate::app::Signex;
 use crate::app::command::AppCommands;
+use crate::app::command_export::action_of;
+use crate::app::core::ports::admission::Action;
 use crate::app::state::command_registry::CommandRegistryBuilder;
 use crate::command::catalog::{
     CatalogTextExt, CommandFlags, CommandMetadata, InstalledCatalog, all_metadata,
@@ -52,6 +54,24 @@ fn dispatch_knows_a_command_by_its_installed_row() {
     assert_eq!(dispatched(&mut app), CommandOutcome::UnknownId);
     app.commands = with_the_row();
     assert_eq!(dispatched(&mut app), CommandOutcome::NoBridgeArm);
+}
+
+#[test]
+fn command_metadata_finds_a_row_installed_at_construction() {
+    let mut app = app_with(&[("a.snxsch", SHEET)]);
+    assert_eq!(app.command_metadata(&outside()), None);
+    app.commands = with_the_row();
+    assert_eq!(app.command_metadata(&outside()), Some(&ROW));
+}
+
+/// What an export or a folder listing of a waiting command is admitted as.
+#[test]
+fn a_waiting_command_is_admitted_as_its_installed_row_says() {
+    let mut app = app_with(&[("a.snxsch", SHEET)]);
+    let waiting = app.wait_for_command(&outside(), &CommandArgs::none());
+    assert_eq!(action_of(&app, &waiting), Action::NoRow);
+    app.commands = with_the_row();
+    assert_eq!(action_of(&app, &waiting), Action::of(Some(&ROW)));
 }
 
 #[test]

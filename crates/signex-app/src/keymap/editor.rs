@@ -1,11 +1,11 @@
 use crate::command::catalog::{
-    CatalogTextExt, CommandGroup, all_command_ids, fallback_label, metadata_for,
+    CatalogTextExt, CommandGroup, CommandMetadata, fallback_label, metadata_for,
 };
-use crate::keymap::ExtensionCommandNames;
+use crate::keymap::shown_commands::ShownCommands;
 use crate::keymap::{
-    AppCommandId, BindingConflict, CompiledKeymap, Platform, ProfileLoadError, ShortcutBinding,
-    ShortcutBindingAction, ShortcutContext, ShortcutProfile, ShortcutProfileKind,
-    ShortcutProfileSet, ShortcutTrigger,
+    AppCommandId, BindingConflict, CompiledKeymap, ExtensionCommandNames, Platform,
+    ProfileLoadError, ShortcutBinding, ShortcutBindingAction, ShortcutContext, ShortcutProfile,
+    ShortcutProfileKind, ShortcutProfileSet, ShortcutTrigger,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -86,11 +86,32 @@ impl KeymapEditorModel {
     /// [`Self::rows_in`] with the installed extensions' commands named by
     /// `extensions` ("<extension>: <label>", in their own category). A
     /// binding to an extension command none of them adds stays a row,
-    /// labelled unavailable (`docs/DECISIONS.md`, 2026-11-25).
+    /// labelled unavailable (`docs/DECISIONS.md`, 2026-11-25). Every other
+    /// command is described by its built-in row; the Preferences page, which
+    /// has the app's own rows, asks [`Self::shown_rows`].
     pub fn rows_in_with(
         &self,
         i18n: &signex_i18n::I18n,
         extensions: &ExtensionCommandNames,
+    ) -> Vec<KeymapEditorRow> {
+        self.rows_by(i18n, extensions, &metadata_for)
+    }
+
+    /// [`Self::rows_in_with`] by the installed rows of `commands`.
+    pub(crate) fn shown_rows(
+        &self,
+        i18n: &signex_i18n::I18n,
+        commands: ShownCommands<'_>,
+    ) -> Vec<KeymapEditorRow> {
+        self.rows_by(i18n, commands.extensions, &|command| commands.row(command))
+    }
+
+    /// The rows, each command described by the row `row_of` gives it.
+    fn rows_by(
+        &self,
+        i18n: &signex_i18n::I18n,
+        extensions: &ExtensionCommandNames,
+        row_of: &dyn Fn(&AppCommandId) -> Option<&'static CommandMetadata>,
     ) -> Vec<KeymapEditorRow> {
         let active = self.profiles.active_profile();
         let source = match active.kind {
@@ -114,7 +135,7 @@ impl KeymapEditorModel {
                     })
                     .map(move |(trigger_index, trigger)| {
                         let command = binding.action.command().cloned();
-                        let metadata = command.as_ref().and_then(metadata_for);
+                        let metadata = command.as_ref().and_then(row_of);
                         let slot = BindingSlot {
                             binding: binding_index,
                             trigger: trigger_index,
@@ -213,11 +234,35 @@ impl KeymapEditorModel {
     /// OS, so any command can be given one (mockup row 145): the catalog
     /// commands `offers` accepts and every installed extension command.
     /// Each row is Unbound, in the command's own context, and carries the
-    /// slot a new binding takes; [`Self::assign_active_trigger`] adds it.
+    /// slot a new binding takes; [`Self::assign_active_trigger`] adds it. The
+    /// catalog is the built-in one; see [`Self::shown_unassigned_rows`].
     pub fn unassigned_rows_in_with(
         &self,
         i18n: &signex_i18n::I18n,
         extensions: &ExtensionCommandNames,
+        offers: impl Fn(&AppCommandId) -> bool,
+    ) -> Vec<KeymapEditorRow> {
+        let built_in = signex_commands::catalog::all_metadata();
+        self.unassigned_rows_by(i18n, extensions, built_in, offers)
+    }
+
+    /// [`Self::unassigned_rows_in_with`] by the installed rows of `commands`.
+    pub(crate) fn shown_unassigned_rows(
+        &self,
+        i18n: &signex_i18n::I18n,
+        commands: ShownCommands<'_>,
+        offers: impl Fn(&AppCommandId) -> bool,
+    ) -> Vec<KeymapEditorRow> {
+        self.unassigned_rows_by(i18n, commands.extensions, commands.rows(), offers)
+    }
+
+    /// One row for each command of `catalog` that `offers` accepts and of
+    /// `extensions` that has no key.
+    fn unassigned_rows_by(
+        &self,
+        i18n: &signex_i18n::I18n,
+        extensions: &ExtensionCommandNames,
+        catalog: impl Iterator<Item = &'static CommandMetadata>,
         offers: impl Fn(&AppCommandId) -> bool,
     ) -> Vec<KeymapEditorRow> {
         let active = self.profiles.active_profile();
@@ -238,14 +283,12 @@ impl KeymapEditorModel {
             binding: active.bindings.len(),
             trigger: 0,
         };
-        let catalog = all_command_ids()
-            .filter_map(|id| AppCommandId::new(id).ok())
-            .filter(|command| offers(command));
         catalog
-            .chain(extensions.ids().cloned())
-            .filter(|command| !bound.contains(command))
-            .map(|command| {
-                let metadata = metadata_for(&command);
+            .filter_map(|row| Some((AppCommandId::new(row.id).ok()?, Some(row))))
+            .filter(|(command, _)| offers(command))
+            .chain(extensions.ids().map(|id| (id.clone(), None)))
+            .filter(|(command, _)| !bound.contains(command))
+            .map(|(command, metadata)| {
                 let extension = extensions.get(&command);
                 KeymapEditorRow {
                     slot: next,
@@ -259,7 +302,7 @@ impl KeymapEditorModel {
                         .map(|metadata| metadata.label_in(i18n))
                         .or_else(|| extensions.label_in(i18n, &command))
                         .unwrap_or_else(|| fallback_label(&command)),
-                    context: default_context(&command),
+                    context: default_context(metadata),
                     trigger: String::new(),
                     trigger_english: String::new(),
                     trigger_config: String::new(),
@@ -640,10 +683,10 @@ impl From<ShortcutProfile> for KeymapEditorModel {
     }
 }
 
-/// Where a new key for `command` applies: the one editor it acts in, else
-/// everywhere.
-pub fn default_context(command: &AppCommandId) -> ShortcutContext {
-    match signex_commands::catalog::required_contexts(command) {
+/// Where a new key for the command of `row` applies: the one editor it acts
+/// in, else everywhere, as for a command with no row.
+pub fn default_context(row: Option<&CommandMetadata>) -> ShortcutContext {
+    match row.and_then(signex_commands::catalog::required_contexts) {
         Some([only]) => *only,
         _ => ShortcutContext::Global,
     }

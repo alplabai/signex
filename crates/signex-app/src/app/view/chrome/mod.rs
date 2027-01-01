@@ -396,6 +396,7 @@ fn preferences_view_inputs(app: &Signex) -> crate::preferences::PrefsView<'_> {
         keymap_recorder: ui.preferences_keymap_recorder.as_ref(),
         extensions: &app.extensions,
         extension_commands: &ui.extension_commands,
+        installed: app.commands.catalog(),
     }
 }
 

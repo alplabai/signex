@@ -22,7 +22,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, raw, text};
 
 use super::{PrefMsg, PrefsView, setting_row};
-use crate::keymap::Platform;
+use crate::keymap::{Platform, ShownCommands};
 use crate::kit::{inset, prefs_faces};
 use crate::styles::{self, Radii, ti, tokens};
 
@@ -107,10 +107,14 @@ pub(super) fn content_keyboard_shortcuts<'a>(v: PrefsView<'a>) -> Element<'a, Pr
     let platform = Platform::current();
     let conflicts = editor.active_conflicts();
     let filter = v.keymap_view.context_filter;
+    let commands = ShownCommands {
+        installed: v.installed,
+        extensions: v.extension_commands,
+    };
     let rows = filters::page_rows(
         editor,
         i18n,
-        v.extension_commands,
+        commands,
         v.keymap_search,
         filter,
         &conflicts,
@@ -141,7 +145,7 @@ pub(super) fn content_keyboard_shortcuts<'a>(v: PrefsView<'a>) -> Element<'a, Pr
     items.extend(profile_row::backup_row(i18n, v.keymap_backup, tokens));
     items.push(profile_row::profile_row(i18n, editor, tokens));
     items.extend(profile_row::conflict_banner(
-        i18n, &conflicts, platform, tokens,
+        i18n, commands, &conflicts, platform, tokens,
     ));
     // The banner already says what the status line would.
     let in_banner = v
@@ -312,12 +316,4 @@ fn stroke_labels(
         .iter()
         .map(|stroke| stroke.display_in(platform, i18n))
         .collect()
-}
-
-/// The command's name in the message language, as the table shows it.
-fn command_label(i18n: &I18n, command: &crate::keymap::AppCommandId) -> String {
-    use crate::command::catalog::CatalogTextExt as _;
-    crate::command::catalog::metadata_for(command)
-        .map(|metadata| metadata.label_in(i18n))
-        .unwrap_or_else(|| crate::command::catalog::fallback_label(command))
 }

@@ -1,6 +1,7 @@
 use uuid::Uuid;
 
 use super::*;
+use crate::command::catalog::{InstalledCatalog, built_in_rows};
 
 /// The button that runs `command` on a click.
 pub(super) fn button_for<'a>(
@@ -332,8 +333,17 @@ fn a_right_click_opens_and_closes_the_dropdown() {
 /// The entries of `menu` as the bar builds them for `app`.
 pub(super) fn entries(app: &Signex, menu: PcbBarMenu) -> Vec<DropdownEntry<Message>> {
     let ctx = app.command_context(None);
+    entries_by(app, CommandGate::of(app, &ctx), menu)
+}
+
+/// [`entries`] with the rows greyed by `gate`.
+fn entries_by(
+    app: &Signex,
+    gate: CommandGate<'_>,
+    menu: PcbBarMenu,
+) -> Vec<DropdownEntry<Message>> {
     let sources = MenuSources {
-        ctx: &ctx,
+        gate,
         filter: &app.ui_state.pcb_pick_filter,
         presets: &app.ui_state.pcb_filter_presets,
         editing: app.ui_state.pcb_filter_preset_editing,
@@ -414,6 +424,34 @@ fn the_move_dropdown_follows_the_menu_rows_and_their_gate() {
     assert_eq!(live, ["move_object"], "nothing is selected");
     pick(&mut app, PcbBarMenu::Move, "move_object");
     assert!(app.interaction_state.pcb_carry.is_some(), "Move is armed");
+}
+
+/// The bar's rows are greyed by the installed catalog. A full-window surface
+/// hides the board, so Move is off by its built-in row, which edits it, and
+/// live by a catalog with no such row.
+#[test]
+fn the_move_dropdown_is_greyed_by_the_installed_rows() {
+    let app = board_app();
+    let mut ctx = app.command_context(None);
+    ctx.documents_hidden = true;
+    let move_disabled = |installed: &InstalledCatalog| {
+        let gate = CommandGate {
+            installed,
+            ctx: &ctx,
+        };
+        entries_by(&app, gate, PcbBarMenu::Move)
+            .into_iter()
+            .find_map(|entry| match entry {
+                DropdownEntry::Item(row) if row.command_id == Some("move_object") => {
+                    Some(row.disabled)
+                }
+                _ => None,
+            })
+            .expect("a Move row")
+    };
+    let empty = InstalledCatalog::new([]).expect("no id twice");
+    assert!(move_disabled(built_in_rows()));
+    assert!(!move_disabled(&empty));
 }
 
 /// #2352: the View rows' Reset is greyed while the view is not turned, as

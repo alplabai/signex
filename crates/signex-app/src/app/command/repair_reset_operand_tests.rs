@@ -184,7 +184,8 @@ fn the_board_resets_need_their_board() {
     let (mut app, _path) = open(dir.path(), board());
     for id in ["reset_board_origin", "reset_layer_colors"] {
         let command = AppCommandId::new(id).expect("id");
-        let missing = crate::app::command::missing_headless_operand(&command);
+        let missing =
+            crate::app::command::missing_headless_operand(app.commands.catalog(), &command);
         assert!(missing.is_some(), "{id} names its board headless");
     }
     let nope = format!("document={}", dir.path().join("nope.snxpcb").display());

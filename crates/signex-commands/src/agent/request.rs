@@ -79,7 +79,7 @@ impl From<WireRequestV1> for WireRequest {
 pub struct Request {
     pub token: String,
     pub id: String,
-    /// `name`, `text` pairs, the text being what `CommandArgs::parse_operands`
+    /// `name`, `text` pairs, the text being what `Signex::parse_operands`
     /// reads: the same forms `signex-cli` sends.
     pub operands: Vec<(String, String)>,
     pub client: Option<String>,
