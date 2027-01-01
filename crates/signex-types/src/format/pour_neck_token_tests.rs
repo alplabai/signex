@@ -108,8 +108,8 @@ fn an_older_build_opens_a_pour_necks_board_read_only() {
     assert!(older.is_newer_minor(token));
     assert!(older.refuse_save(SNXPCB_FORMAT_POUR_NECKS).is_err());
     assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_POUR_NECKS));
-    // 1.26 (#4380) and 1.27 (#4383) came after it: this build reads 1.25
-    // as its own.
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_27);
+    // 1.26 (#4380), 1.27 (#4383) and the keepout token (#4355) came after
+    // it: this build reads 1.25 as its own.
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_KEEPOUT_KINDS);
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_POUR_NECKS));
 }

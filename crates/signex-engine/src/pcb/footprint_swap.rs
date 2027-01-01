@@ -17,7 +17,7 @@ use uuid::Uuid;
 use super::command::BoardCommand;
 use super::component::ComponentRefusal;
 use super::eco::remint_pads_and_cutouts;
-use super::footprint_content::{carry_would_lose, unmatched_pads};
+use super::footprint_content::{carry_owned_keepouts, carry_would_lose, unmatched_pads};
 use super::placement;
 
 /// An old pad the new footprint has no pad of its number for.
@@ -65,6 +65,9 @@ pub fn swap_commands(
     };
     for old in footprints {
         let mut with = template.clone();
+        // The part keeps its own keepouts while the new footprint holds
+        // none (#4355), as an update from the library does.
+        carry_owned_keepouts(&mut with, old, &board.options.mechanical_pairs);
         remint_pads_and_cutouts(&mut with, old.uuid, &source);
         if let Some(lost) = carry_would_lose(old, &with) {
             return Err(lost.into());
