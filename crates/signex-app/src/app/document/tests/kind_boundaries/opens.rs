@@ -49,41 +49,73 @@ fn open_refuses_any_other_file_by_the_extension_as_typed() {
     }
 }
 
-/// A double click in the project tree opens fewer files than Open does: the
-/// row's name decides as it is written, but for a block diagram's.
+/// Why the project tree does not open its row `name`; `None` when it does.
+fn row_refusal(name: &str) -> Option<String> {
+    let mut world = World::new();
+    let opened = world.app.open_project_tree_document(&[0], name.to_string());
+    opened.err().map(|error| error.to_string())
+}
+
+/// A double click in the project tree opens fewer kinds than Open does, each
+/// by the names Open takes it by.
 #[test]
 fn a_project_tree_row_opens_five_kinds_by_its_name() {
-    const TAKEN: [&str; 7] = [
+    const TAKEN: [&str; 11] = [
         "new.snxsch",
         "new.snxpcb",
         "new.snxsym",
         "new.snxfpt",
         "new.snxblk",
-        "NEW.SNXBLK",
-        "new.snxsch  (missing)",
-    ];
-    const REFUSED: [&str; 9] = [
         "NEW.SNXSCH",
         "NEW.SNXPCB",
         "NEW.SNXSYM",
+        "NEW.SNXFPT",
+        "NEW.SNXBLK",
+        "NEW.SNXSCH  (missing)",
+    ];
+    const REFUSED: [&str; 10] = [
         "new.standard_sch",
+        "NEW.STANDARD_SCH",
         "new.standard_pcb",
+        "NEW.STANDARD_PCB",
         "new.snxprj",
+        "new.standard_pro",
         "new.snxout",
         "new.snxnbk",
         "new.txt",
+        "snxsch",
     ];
-    let refusal = |name: &str| {
-        let mut world = World::new();
-        let opened = world.app.open_project_tree_document(&[0], name.to_string());
-        opened.err().map(|error| error.to_string())
-    };
     for name in TAKEN {
-        assert_eq!(refusal(name), None, "{name}");
+        assert_eq!(row_refusal(name), None, "{name}");
     }
     for name in REFUSED {
         let want = format!("unsupported project tree document: {name}");
-        assert_eq!(refusal(name), Some(want));
+        assert_eq!(row_refusal(name), Some(want));
+    }
+}
+
+/// A name of a sheet, a board, a symbol, a footprint or a diagram that Open
+/// takes, the tree takes too, and the other way round.
+#[test]
+fn a_project_tree_row_opens_exactly_the_documents_open_takes() {
+    for extension in [
+        "snxsch",
+        "standard_sch",
+        "snxpcb",
+        "standard_pcb",
+        "snxsym",
+        "standard_sym",
+        "snxfpt",
+        "standard_mod",
+        "snxblk",
+    ] {
+        for name in [
+            format!("new.{extension}"),
+            format!("New.{}", extension.to_uppercase()),
+        ] {
+            let by_open = refused_as_unsupported(&name).is_none();
+            assert_eq!(row_refusal(&name).is_none(), by_open, "{name}");
+        }
     }
 }
 
@@ -119,5 +151,6 @@ fn open_takes_the_same_files_with_the_kinds_in_reverse_order() {
     in_reverse_order(open_takes_eight_extensions_in_any_letter_case);
     in_reverse_order(open_refuses_any_other_file_by_the_extension_as_typed);
     in_reverse_order(a_project_tree_row_opens_five_kinds_by_its_name);
+    in_reverse_order(a_project_tree_row_opens_exactly_the_documents_open_takes);
     in_reverse_order(an_open_behind_shows_a_parked_sheet_or_board_and_keeps_the_front_tab);
 }

@@ -6,7 +6,13 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use crate::app::document_read::ReadJob;
-use crate::app::state::document_kinds::document_kinds;
+use crate::app::file_extension::has_extension;
+use crate::app::state::document_kinds::kinds_claiming;
+
+/// Does `name` name a component library, in any letter case?
+fn is_library_name(name: &str) -> bool {
+    has_extension(std::path::Path::new(name), "snxlib")
+}
 
 /// The registered library whose resolved `.snxlib` path is `key` (a library
 /// row's tree key). Never falls back to the file name: two libraries may
@@ -71,7 +77,7 @@ fn tree_path_to_file_path(app: &Signex, tree_path: &[usize]) -> Option<std::path
     // that suffix here so filename-matching against
     // `entry.path.file_name()` still works on orphan rows.
     let raw_label = canonical_tree_label(&node.label);
-    if raw_label.ends_with(".snxlib") {
+    if is_library_name(raw_label) {
         return library_path_for_key(&project.data, &node.key);
     }
     let dir = project.path.parent()?;
@@ -140,7 +146,7 @@ fn open_project_tree_document(
     // #4217). Other extensions still use the filename-relative
     // path because schematics / pcbs / primitives have always
     // lived inside the project directory.
-    let file_path: std::path::PathBuf = if filename.ends_with(".snxlib") {
+    let file_path: std::path::PathBuf = if is_library_name(&filename) {
         // By the row's key (the library's resolved path), so two
         // libraries sharing a file name stay distinct (#742).
         let key = signex_widgets::tree_view::get_node(
@@ -191,8 +197,11 @@ fn open_project_tree_document(
         return Ok(Task::none());
     }
 
-    let opened = (document_kinds().into_iter()).find_map(|kind| kind.opens_tree_row(&filename));
-    if let Some(open) = opened {
+    // By the name's extension in any letter case, as File > Open does. The
+    // read says so when the file is not there.
+    let claimed = std::path::Path::new(&filename);
+    let opens = kinds_claiming(claimed).find_map(|kind| kind.opens_tree_row());
+    if let Some(open) = opens {
         let asked_by = app.command_subject();
         return open(app, file_path, &asked_by);
     }
@@ -201,7 +210,7 @@ fn open_project_tree_document(
     // as a Library Browser tab in the main canvas area — the
     // browser is the primary surface for working with library rows
     // (table grid + symbol/footprint preview).
-    if filename.ends_with(".snxlib") {
+    if is_library_name(&filename) {
         return Ok(app.handle_open_library_browser(file_path));
     }
 

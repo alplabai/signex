@@ -249,10 +249,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// not take. Of the kinds that claim one extension, at most one has it.
     fn opens(&self) -> Option<OpenFile>;
 
-    /// How a double click opens the project tree's row `name`, the file name
-    /// as it is written there; `None` for a row this kind does not open. The
-    /// tree opens fewer names than Open takes. At most one kind opens a row.
-    fn opens_tree_row(&self, name: &str) -> Option<OpenFile>;
+    /// How a row of the project tree opens a file this kind claims; `None`
+    /// for a kind the tree does not open, a project among them. Of the kinds
+    /// that claim one extension, at most one has it.
+    fn opens_tree_row(&self) -> Option<OpenFile>;
 
     /// How a document the project tree, a library or a link just read goes
     /// into its first tab; `None` for a kind that is not read on that route.

@@ -170,7 +170,7 @@ impl OpenDocumentKind for OutputJobKind {
         None
     }
 
-    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+    fn opens_tree_row(&self) -> Option<OpenFile> {
         None
     }
 
