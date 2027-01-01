@@ -10,9 +10,11 @@
 //! Each ring's bounding box is computed once and checked before any edge
 //! test, so holes far apart (the common case: a grid of via clearances) cost
 //! a box comparison, not an edge-by-edge scan. The kept holes are binned in
-//! a uniform grid over the holes' boxes, so a hole is compared only with the
-//! kept holes whose boxes share a cell with its own, not with every kept
-//! hole (#4506); the result is the same as comparing it with all of them.
+//! a uniform grid over the holes' boxes, so a hole is usually compared only
+//! with the kept holes whose boxes share a cell with its own (#4506). A hole
+//! whose box covers many cells, or whose cells hold every kept hole, is
+//! compared with all of them, so no hole is compared with more kept holes
+//! than before; the result is the same as comparing it with all of them.
 
 use crate::pcb::{Point, Zone};
 
@@ -124,6 +126,12 @@ struct KeptHoles<'r, 'a> {
     wide: Vec<usize>,
     /// Every kept hole: its index in `Zone::holes` and its ring.
     kept: Vec<(usize, &'r Ring<'a>)>,
+    /// Per kept hole, the last lookup that collected it, so a lookup takes
+    /// each one once however many cells they share.
+    seen: Vec<usize>,
+    lookup: usize,
+    /// The kept holes the current lookup collected.
+    near: Vec<usize>,
 }
 
 impl<'r, 'a> KeptHoles<'r, 'a> {
@@ -133,12 +141,16 @@ impl<'r, 'a> KeptHoles<'r, 'a> {
             grid,
             wide: Vec::new(),
             kept: Vec::new(),
+            seen: Vec::new(),
+            lookup: 0,
+            near: Vec::new(),
         }
     }
 
     fn insert(&mut self, index: usize, ring: &'r Ring<'a>) {
         let position = self.kept.len();
         self.kept.push((index, ring));
+        self.seen.push(0);
         let span = self.grid.span(ring);
         if span.cells() > MAX_BINNED_CELLS {
             self.wide.push(position);
@@ -153,19 +165,39 @@ impl<'r, 'a> KeptHoles<'r, 'a> {
     /// from. A kept hole whose box does not meet `ring`'s is disjoint from
     /// it, and two boxes that meet share a point, so a cell: comparing only
     /// the kept holes in `ring`'s cells, in file order, finds the same one.
-    fn first_met_by(&self, ring: &Ring<'_>) -> Option<usize> {
-        let meets = |&position: &usize| !ring.disjoint_from(self.kept[position].1);
+    /// A wide `ring`, or one whose cells hold every kept hole, is compared
+    /// with all of them, so no lookup compares more holes than that.
+    fn first_met_by(&mut self, ring: &Ring<'_>) -> Option<usize> {
         let span = self.grid.span(ring);
-        let first = if span.cells() > MAX_BINNED_CELLS {
-            (0..self.kept.len()).find(meets)
+        let binned = span.cells() <= MAX_BINNED_CELLS && self.collect_near(&span);
+        let kept = &self.kept;
+        let meets = |&position: &usize| !ring.disjoint_from(kept[position].1);
+        let first = if binned {
+            self.near.sort_unstable();
+            self.near.iter().copied().find(meets)
         } else {
-            let binned = span.indices(self.grid.side).flat_map(|c| &self.cells[c]);
-            let mut near: Vec<usize> = binned.chain(&self.wide).copied().collect();
-            near.sort_unstable();
-            near.dedup();
-            near.into_iter().find(meets)
+            (0..kept.len()).find(meets)
         };
-        first.map(|position| self.kept[position].0)
+        first.map(|position| kept[position].0)
+    }
+
+    /// Collect into `near`, each once, the kept holes in `span`'s cells and
+    /// the wide ones; false, and stopped, once they are every kept hole.
+    fn collect_near(&mut self, span: &Span) -> bool {
+        self.lookup += 1;
+        self.near.clear();
+        let binned = span.indices(self.grid.side).flat_map(|c| &self.cells[c]);
+        for &position in binned.chain(&self.wide) {
+            if self.seen[position] == self.lookup {
+                continue;
+            }
+            self.seen[position] = self.lookup;
+            self.near.push(position);
+            if self.near.len() >= self.kept.len() {
+                return false;
+            }
+        }
+        true
     }
 }
 
@@ -494,11 +526,11 @@ mod tests {
         assert_eq!(z.usable_holes().len(), 1024);
     }
 
-    /// 65,535 small holes, one of them a copy of the first, are checked in
-    /// about linear time (#4506): comparing every hole with every kept one
-    /// is about two billion box tests here.
+    /// Of 65,535 small holes, all are kept but the last, a copy of the first
+    /// (#4506). Comparing every hole with every kept one would take about two
+    /// billion box tests here; the grid takes a few per hole.
     #[test]
-    fn sixty_five_thousand_holes_are_checked_quickly() {
+    fn sixty_five_thousand_holes_keep_all_but_the_copy_of_the_first() {
         let mut holes = Vec::new();
         for i in 0..256 {
             for j in 0..256 {
@@ -574,9 +606,65 @@ mod tests {
         }
     }
 
+    /// How often each way of looking up the kept holes ran.
+    #[derive(Debug, Default)]
+    struct Branches {
+        /// A wide hole was kept.
+        wide_kept: usize,
+        /// A binned hole met a kept one that only the wide list held.
+        via_wide: usize,
+        /// A wide hole was compared with every kept hole.
+        wide_scan: usize,
+        /// A binned hole's cells held every kept hole.
+        every_kept_near: usize,
+        /// The grid had a cell size of zero along an axis.
+        zero_cell: usize,
+    }
+
+    /// `classify_holes`, counting which branch each lookup takes. The
+    /// counting mirrors the branch decisions; the lookups are the real ones.
+    fn classify_counting(z: &Zone, branches: &mut Branches) -> Vec<usize> {
+        let outline = Ring::new(&z.outline);
+        let alone: Vec<_> = (z.holes.iter())
+            .map(|hole| check_alone(hole, &outline))
+            .collect();
+        let grid = Grid::over(alone.iter().filter_map(|r| r.as_ref().ok()));
+        let passing = alone.iter().filter(|r| r.is_ok()).count();
+        if passing > 1 && !(grid.size.x > 0.0 && grid.size.y > 0.0) {
+            branches.zero_cell += 1;
+        }
+        let mut kept = KeptHoles::new(grid);
+        let mut usable = Vec::new();
+        for (index, ring) in alone.iter().enumerate() {
+            let Ok(ring) = ring else { continue };
+            let span = kept.grid.span(ring);
+            let wide = span.cells() > MAX_BINNED_CELLS;
+            if wide {
+                branches.wide_scan += 1;
+            } else if !kept.collect_near(&span) {
+                branches.every_kept_near += 1;
+            }
+            match kept.first_met_by(ring) {
+                Some(other) => {
+                    let position = kept.kept.iter().position(|(i, _)| *i == other);
+                    if !wide && kept.wide.contains(&position.expect("a kept hole")) {
+                        branches.via_wide += 1;
+                    }
+                }
+                None => {
+                    branches.wide_kept += usize::from(wide);
+                    kept.insert(index, ring);
+                    usable.push(index);
+                }
+            }
+        }
+        usable
+    }
+
     /// The grid gives what comparing with every kept hole gives, over
     /// seeded random sets of touching, crossing, nested, equal-boxed and
-    /// duplicate holes, in a square and in a concave outline.
+    /// duplicate holes, in a square and in a concave outline, and over holes
+    /// of zero width in one column; every branch of the lookup runs.
     #[test]
     fn the_grid_keeps_the_same_holes_as_a_full_scan() {
         let p = |x, y| Point { x, y };
@@ -588,7 +676,7 @@ mod tests {
             p(20.0, 40.0),
             p(0.0, 40.0),
         ];
-        let (mut usable, mut overlaps) = (0, 0);
+        let mut zones = Vec::new();
         for seed in 0..300u64 {
             let mut rng = Lcg(seed);
             let count = 1 + rng.below(400) as usize;
@@ -602,14 +690,34 @@ mod tests {
                 0 => rect(0.0, 0.0, 40.0, 40.0),
                 _ => concave.clone(),
             };
+            zones.push(z);
+        }
+        // No seed gives a grid of zero cell size: holes of zero width (three
+        // points on a line pass the checks), all in one column.
+        let column = |y: f64| vec![p(5.0, y), p(5.0, y + 1.0), p(5.0, y + 2.0)];
+        zones.push(zone(vec![column(1.0), column(4.0), column(1.0)]));
+        let (mut usable, mut overlaps) = (0, 0);
+        let mut branches = Branches::default();
+        for (case, z) in zones.iter().enumerate() {
             let got = z.classify_holes();
-            assert_eq!(got, classify_by_scan(&z), "seed {seed}");
+            assert_eq!(got, classify_by_scan(z), "case {case}");
+            assert_eq!(classify_counting(z, &mut branches), got.0, "case {case}");
             usable += got.0.len();
             overlaps += (got.1.iter())
                 .filter(|(_, problem)| matches!(problem, HoleProblem::OverlapsHole(_)))
                 .count();
         }
-        // Not vacuous: holes are kept and holes are dropped for overlaps.
+        // Not vacuous: holes are kept and holes are dropped for overlaps,
+        // and every branch ran.
         assert!(usable > 1000 && overlaps > 1000, "{usable} {overlaps}");
+        let b = &branches;
+        let counts = [
+            b.wide_kept,
+            b.via_wide,
+            b.wide_scan,
+            b.every_kept_near,
+            b.zero_cell,
+        ];
+        assert!(counts.iter().all(|&n| n > 0), "{branches:?}");
     }
 }
