@@ -3,9 +3,8 @@
 //! carries the mark of the admission that gave it. Only
 //! [`Admission::admit_run`] makes one, and only on an Allow.
 //!
-//! The mark proves who decided, not what the decision was told: the subject
-//! and the catalog row are the caller's, and other code of this crate can
-//! pass wrong ones.
+//! The mark proves who decided, not what the decision was told: the caller
+//! answers for the subject and the row it passes.
 
 use std::sync::Arc;
 

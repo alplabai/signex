@@ -1,7 +1,7 @@
 //! A run on a copy of one sheet, for an edit preview (`preview_edits`): a
 //! [`CopyRun`] exists only while the copy stands in the sheet's place among
-//! the engines, and holds the real one until the run ends. See
-//! `docs/AGENT_EDITS.md`, "Previews".
+//! the engines, and holds the real one until `finish_copy_run` puts it back;
+//! a run that panics does not. See `docs/AGENT_EDITS.md`, "Previews".
 
 use std::path::{Path, PathBuf};
 

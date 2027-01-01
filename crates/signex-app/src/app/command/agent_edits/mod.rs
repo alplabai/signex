@@ -27,6 +27,8 @@ mod wire;
 #[cfg(test)]
 mod group_run_tests;
 #[cfg(test)]
+mod old_handlers_tests;
+#[cfg(test)]
 mod order_tests;
 #[cfg(test)]
 mod registered_edit_tests;
