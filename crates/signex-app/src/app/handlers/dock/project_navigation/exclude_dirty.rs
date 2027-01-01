@@ -7,6 +7,7 @@
 //! project still uses the target, because engines and editors are keyed by
 //! path alone and a discard would wipe that project's edits too.
 
+use super::unsaved_names::UnsavedNames;
 use super::*;
 use crate::app::RemoveDialogState;
 use crate::app::state::document_kinds::{PathTest, document_kinds};
@@ -51,9 +52,6 @@ impl DiscardBlock {
         }
     }
 }
-
-/// How many document names the prompt lists before saying "and N more".
-const PROMPT_NAMES_SHOWN: usize = 3;
 
 impl Signex {
     /// Dirty documents at or under `target`, sorted.
@@ -309,29 +307,16 @@ fn exclude_dirty_prompt(app: &Signex, state: &RemoveDialogState) -> (String, boo
     let state = &state;
     let docs = app.unsaved_documents(&state.target_path, app.dialog_fold(state));
     let name = &state.display_name;
-    let mut body = if docs.len() <= 1 {
-        format!("\"{name}\" has unsaved edits.")
-    } else {
-        let names: Vec<String> = docs
-            .iter()
-            .take(PROMPT_NAMES_SHOWN)
-            .map(|p| {
-                p.file_name()
-                    .map(|f| f.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| p.display().to_string())
-            })
-            .collect();
-        let more = docs.len().saturating_sub(PROMPT_NAMES_SHOWN);
-        let tail = if more > 0 {
-            format!(" and {more} more")
-        } else {
-            String::new()
-        };
-        format!(
-            "\"{name}\" holds {} documents with unsaved edits: {}{tail}.",
-            docs.len(),
-            names.join(", ")
-        )
+    let mut body = match UnsavedNames::of_documents(&docs).filter(|docs| docs.count > 1) {
+        None => format!("\"{name}\" has unsaved edits."),
+        Some(UnsavedNames { count, shown, more }) => {
+            let tail = if more > 0 {
+                format!(" and {more} more")
+            } else {
+                String::new()
+            };
+            format!("\"{name}\" holds {count} documents with unsaved edits: {shown}{tail}.")
+        }
     };
     let block = app.discard_block(state);
     match block {

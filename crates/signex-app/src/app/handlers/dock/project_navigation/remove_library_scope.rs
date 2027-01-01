@@ -104,6 +104,26 @@ fn library_delete_refusal(
     ))
 }
 
+/// The names of the unsaved edits [`library_delete_refusal`] refuses over:
+/// the component rows of the library `target`, then the documents in its
+/// folders. Empty for any other target.
+pub(super) fn unsaved_in_library(
+    app: &Signex,
+    target: &std::path::Path,
+    fold: CaseFold,
+) -> Vec<String> {
+    if !crate::app::file_extension::has_extension(target, "snxlib") {
+        return Vec::new();
+    }
+    let rows = &app.document_state.row_drafts;
+    let editors = (app.dirty_editors_under(target, fold).into_iter())
+        .map(|editor| crate::library::state::editor_label(rows, &editor));
+    let documents = (Signex::library_folder_roots(target).into_iter())
+        .flat_map(|root| app.unsaved_documents(&root, fold))
+        .map(|path| crate::app::state::sheet_refs::file_label(&path));
+    editors.chain(documents).collect()
+}
+
 fn dirty_editors_under(
     app: &Signex,
     target: &std::path::Path,
