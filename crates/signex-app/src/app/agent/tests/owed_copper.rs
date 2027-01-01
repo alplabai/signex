@@ -269,6 +269,9 @@ fn an_edit_after_a_save_as_is_answered_with_its_check() {
     let (mut app, path) = app_with_board(dir.path());
     let saved_as = dir.path().join("saved_as.snxpcb");
     app.rekey_document(&path, &saved_as);
+    // The project names the copy as its board, so the channel's document
+    // gate (#1924) admits an edit of it.
+    app.document_state.projects[0].data.pcb_file = Some("saved_as.snxpcb".into());
     let in_flight = app.document_state.agent_edits.in_flight;
 
     let pending = call_pending(&mut app, "place_board_quick_route", route(&saved_as));
