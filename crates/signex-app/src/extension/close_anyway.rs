@@ -222,6 +222,12 @@ pub(crate) fn tell_before_exit(app: &mut Signex) -> Option<Task<Message>> {
         return None;
     }
     app.extensions.close_check.anyway.telling = Some(now);
+    // The window stays usable during the wait, as in the other quit waits:
+    // the unsaved work is marked, so an edit made meanwhile asks again
+    // (`Signex::resume_quit_after_wait`).
+    if app.ui_state.main_window_opened {
+        app.ui_state.quit_wait_unsaved = Some(app.unsaved_with_revisions());
+    }
     let wait = Task::perform(finished_within(now, replies, clock, budget), |answers| {
         Message::Project(ProjectMsg::CloseAnywayAnswered(answers))
     });

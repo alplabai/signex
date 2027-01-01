@@ -34,7 +34,9 @@ impl Signex {
     }
 
     /// The replies to the quit's Close anyway notices came, or their
-    /// deadline passed (#4206): the window closes.
+    /// deadline passed (#4206): the quit goes on as after its other waits,
+    /// asking again when unsaved work changed meanwhile, else the window
+    /// closes.
     pub(crate) fn handle_close_anyway_answered(
         &mut self,
         answers: CloseAnywayAnswers,
@@ -47,7 +49,12 @@ fn close_anyway_answered(app: &mut Signex, answers: CloseAnywayAnswers) -> Task<
     if !close_anyway::answers_arrived(app, answers) {
         return Task::none();
     }
-    // Every other quit wait already ended; it closes the window now.
+    // With the window open, an extension or a person may have edited in
+    // the wait: the quit resumes as the other waits do, and asks again.
+    if app.ui_state.main_window_opened {
+        return app.resume_quit_after_wait();
+    }
+    // No window to ask in: the quit's last round exits now.
     app.close_main_window_now()
 }
 

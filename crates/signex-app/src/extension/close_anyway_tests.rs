@@ -196,6 +196,71 @@ fn a_second_quit_during_the_wait_opens_no_prompt() {
     assert_eq!(seen.lock().expect("seen").told, 1, "told once");
 }
 
+/// [`at_exit_prompt`] with the main window open, as a person quits: the
+/// quit waits for the reply, and the window stays usable meanwhile.
+fn at_exit_prompt_with_a_window(
+    name: &'static str,
+) -> (TaskDriver, Signex, Arc<Mutex<Seen>>, Task<Message>) {
+    let (driver, mut app, seen) = at_exit_prompt(name, Keeps::Never, Duration::from_secs(30));
+    app.ui_state.main_window_opened = true;
+    app.ui_state.main_window_id = Some(iced::window::Id::unique());
+    let choice = Message::Project(ProjectMsg::AppQuitConfirm(ProjectCloseChoice::CloseAnyway));
+    let waiting = app.update(choice);
+    assert!(!driver.has_exited(), "fixture: the quit waits");
+    assert_eq!(seen.lock().expect("seen").told, 1, "fixture: told");
+    (driver, app, seen, waiting)
+}
+
+fn answer(seen: &Arc<Mutex<Seen>>) {
+    let reply = seen.lock().expect("seen").kept.take();
+    reply.expect("it kept the reply").finished();
+}
+
+/// #4536 review point 5: a board edited while the quit waits for the
+/// reply is asked about before the window closes, as after the other quit
+/// waits; the extension is not told again.
+#[test]
+fn an_edit_during_the_wait_is_asked_about_before_the_window_closes() {
+    let _root = IsolatedConfigRoot::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let name = "teller_4206_edit_in_wait";
+    let (mut driver, mut app, seen, waiting) = at_exit_prompt_with_a_window(name);
+
+    let edited = dir.path().join("edited-4206.snxpcb");
+    let board = signex_types::project::SetupProfile::Standard
+        .pcb(2)
+        .new_board();
+    app.open_pcb_tab(edited.clone(), "edited".into(), board);
+    app.document_state.mark_document_dirty(&edited);
+    answer(&seen);
+    driver.settle(&mut app, waiting).expect("the wait settled");
+
+    assert!(!driver.has_exited(), "the quit exited and lost the edit");
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("the Exit confirm opened again");
+    assert!(
+        confirm.dirty_paths.contains(&edited),
+        "{:?}",
+        confirm.dirty_paths
+    );
+    assert_eq!(seen.lock().expect("seen").told, 1, "told once");
+}
+
+/// The control of the test above: with the window open and nothing edited
+/// in the wait, the answer closes the window.
+#[test]
+fn with_a_window_and_no_edit_the_answer_closes_the_window() {
+    let _root = IsolatedConfigRoot::new();
+    let name = "teller_4206_window_no_edit";
+    let (mut driver, mut app, seen, waiting) = at_exit_prompt_with_a_window(name);
+
+    answer(&seen);
+    driver.settle(&mut app, waiting).expect("the wait settled");
+
+    assert!(driver.has_exited(), "the window closed");
+    assert!(app.ui_state.app_quit_confirm.is_none());
+}
+
 /// A reply dropped unanswered ends the wait at once: a 30 s budget is not
 /// waited out, and nobody is named.
 #[test]
