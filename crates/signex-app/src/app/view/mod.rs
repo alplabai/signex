@@ -244,10 +244,11 @@ fn view_main_for(app: &Signex, window_id: iced::window::Id) -> Element<'_, Messa
     let document_view = &app.document_view;
     let interaction = &app.interaction_state;
     // Context-aware menu: rows keyed on a command id grey through
-    // `command::is_enabled`, from this window's `CommandContext` —
+    // `command::CommandGate`, from this window's `CommandContext` —
     // the same predicate the keyboard path dispatches by (#368).
     let menu_ctx = crate::menu_bar::MenuContext {
         commands: app.command_context(Some(window_id)),
+        installed: Some(app.commands.catalog()),
         has_project: document.active_project.is_some(),
         active_keymap: Some(std::sync::Arc::clone(&ui.active_keymap)),
         recent_projects: ui.recent_projects.entries(),

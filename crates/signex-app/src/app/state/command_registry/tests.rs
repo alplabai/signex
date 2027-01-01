@@ -74,6 +74,16 @@ fn the_app_s_registry_has_the_built_in_rows() {
     }
 }
 
+/// Admission decides by the row, so nothing the app runs is without one.
+#[test]
+fn every_route_of_the_app_has_a_catalog_row() {
+    let commands = built_in_commands().expect("no built-in id is registered twice");
+    let rowless: Vec<_> = (commands.routes.keys())
+        .filter(|id| commands.row(id).is_none())
+        .collect();
+    assert!(rowless.is_empty(), "{rowless:?}");
+}
+
 #[test]
 fn a_command_registered_twice_fails_the_construction() {
     let twice_in_a_table = builder()

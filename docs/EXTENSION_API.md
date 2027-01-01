@@ -1806,8 +1806,9 @@ from `update`, which takes the same path a menu click does; `Message`,
 Each surface keeps its own checks in front of the function and its own runner
 behind it. What the function adds for all of them is the subject step of
 admission, the revision check and one reading of the outcome.
-`headless::outcome_verdict` is that reading as the `status`, `reason` and
-`data` of a reply line.
+`Signex::request_outcome` gives that reading of a `CommandOutcome`, and
+`Signex::outcome_verdict` gives it as the `status`, `reason` and `data` of a
+reply line. Both name close ids from the catalog the app was built with.
 
 **Admission** (ADR-0008 D3, D6, D7, D13; #3720). The surface's adapter
 stamps the request's subject and passes it in: the window stamps the app's
@@ -2136,7 +2137,9 @@ impl Extension for Sample {
   row of either kind.
 - **Not on the agent socket.** The agent socket refuses every `ext.` id,
   installed or not, with "extension commands are not open to the agent
-  socket in version 1".
+  socket in version 1". `describe` and an edit list answer a client of the
+  socket about an installed `ext.` id as about an unknown one, and "did you
+  mean" offers it built-in ids only (`docs/DECISIONS.md`, 2026-12-31).
 - **The palette and the keyboard shortcuts.** An installed extension's
   command is listed in the command palette and in the keyboard shortcuts
   (the Preferences page and the Help sheet) as "<extension>: <label>", under

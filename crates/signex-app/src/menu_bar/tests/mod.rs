@@ -165,6 +165,7 @@ fn push_tab(app: &mut Signex, path: &std::path::Path, kind: TabKind) {
 pub(super) fn menu_context_in(app: &Signex, window: Option<iced::window::Id>) -> MenuContext<'_> {
     MenuContext {
         commands: app.command_context(window),
+        installed: Some(app.commands.catalog()),
         has_project: app.document_state.active_project.is_some(),
         active_keymap: Some(std::sync::Arc::clone(&app.ui_state.active_keymap)),
         recent_projects: app.ui_state.recent_projects.entries(),

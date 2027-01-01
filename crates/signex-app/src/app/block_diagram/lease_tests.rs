@@ -23,6 +23,7 @@ use crate::app::{Message, Signex};
 use crate::extension::EditKind;
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// The diagrams' names: each test its own, so the Messages lines one test
 /// counts are its own.
@@ -80,11 +81,12 @@ pub(super) fn forget_asked(book: &Arc<Mutex<LeaseBook>>) {
 }
 
 /// The Messages lines that name the diagram `name`'s file and the hold.
-fn held_lines(name: &str) -> usize {
+fn held_lines(caught: &OwnLines, name: &str) -> usize {
     let file = format!("{name}.snxblk");
-    crate::diagnostics::recent_entries()
+    caught
+        .messages()
         .iter()
-        .filter(|entry| entry.message.contains(&file) && entry.message.contains(HELD_REASON))
+        .filter(|message| message.contains(&file) && message.contains(HELD_REASON))
         .count()
 }
 
@@ -111,7 +113,8 @@ pub(super) fn diagram_setup(dir: &Path, name: &str) -> (Signex, PathBuf, Arc<Mut
 
 #[test]
 fn a_held_diagram_refuses_every_tab_edit_undo_and_redo_with_one_line() {
-    let _ = crate::diagnostics::init_logging();
+    // Every tab event is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("dir");
     let (mut app, path, book) = diagram_setup(dir.path(), TAB_NAME);
     let block = diagram(&app, &path).blocks[0].id;
@@ -148,7 +151,7 @@ fn a_held_diagram_refuses_every_tab_edit_undo_and_redo_with_one_line() {
         "every edit, the undo and the redo were asked; a pick was not"
     );
     assert_eq!(
-        held_lines(TAB_NAME),
+        held_lines(&caught, TAB_NAME),
         1,
         "one Messages line for the document"
     );

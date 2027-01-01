@@ -1,6 +1,6 @@
 //! Block A test 12 (b): the Messages text every edit tail writes. The ring is
-//! shared and capped, so each line is read through `logged_count` with a
-//! needle holding a file name or designator unique to the test.
+//! shared and capped, so each line is read from a capture of this thread's
+//! lines with a needle holding a file name or designator unique to the test.
 
 use std::path::{Path, PathBuf};
 
@@ -14,7 +14,7 @@ use super::paper;
 use crate::app::command::queries::tests::sheet;
 use crate::app::handlers::editing_commands::net_color_driver as colours;
 use crate::app::{Signex, UndoGroupKind, UndoGroupSheets};
-use crate::diagnostics::logged_count;
+use crate::test_scope::OwnLines;
 
 /// A short name no other test uses: Messages keeps 160 bytes of a line, so
 /// the unique part must sit early in it.
@@ -36,9 +36,10 @@ fn as_kept(line: &str) -> String {
 /// Run `act` and assert it logged `line` exactly once.
 fn says_once(line: &str, act: impl FnOnce()) {
     let needle = as_kept(line);
-    let before = logged_count(&needle);
+    // `act` runs the edit tail, which logs on this thread.
+    let caught = OwnLines::begin();
     act();
-    assert_eq!(logged_count(&needle), before + 1, "expected once: {line}");
+    assert_eq!(caught.count(&needle), 1, "expected once: {line}");
 }
 
 pub(in crate::app) fn sheet_path(name: &str) -> PathBuf {
@@ -601,16 +602,13 @@ fn an_engine_warning_and_notice_reach_messages_through_every_tail() {
         colours::add_sheet_with(&mut app, &path, doc);
         let warning =
             format!("could not keep {reference} pin 1 connected without crossing another net");
-        let (warned, named) = (logged_count(&warning), logged_count(&reference));
+        // Each tail applies the edit and logs on this thread.
+        let caught = OwnLines::begin();
         run(&mut app, &path, kept_move(part));
+        assert_eq!(caught.count(&warning), 1, "{tail}: the legacy warning");
         assert_eq!(
-            logged_count(&warning),
-            warned + 1,
-            "{tail}: the legacy warning"
-        );
-        assert_eq!(
-            logged_count(&reference),
-            named + 2,
+            caught.count(&reference),
+            2,
             "{tail}: the warning and the typed notice both name the pin"
         );
     }

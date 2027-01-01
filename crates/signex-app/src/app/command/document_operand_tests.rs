@@ -11,7 +11,7 @@ use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::agent::tests::{end_the_wire, start_the_wire};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
-use crate::command::catalog::{OperandKind, all_command_ids, metadata_for_str};
+use crate::command::catalog::{OperandKind, all_command_ids, built_in_rows, metadata_for_str};
 use crate::keymap::AppCommandId;
 
 /// The sheet ids of the two open sheets: `a` first, `b` the active tab.
@@ -968,7 +968,7 @@ fn a_headless_run_that_names_no_document_is_asked_for_one() {
         "clear_all_net_colors",
         "assign_net_class",
     ] {
-        let missing = super::missing_headless_operand(&id(name));
+        let missing = super::missing_headless_operand(built_in_rows(), &id(name));
         assert_eq!(missing, Some("document"), "{name}");
     }
 }

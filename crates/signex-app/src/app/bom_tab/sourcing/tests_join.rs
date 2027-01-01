@@ -22,6 +22,7 @@ use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::layout_probe::{LaidOutText, lay_out_texts, messages_on_click};
 use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+use crate::test_scope::OwnLines;
 
 const WINDOW: Size = Size::new(2000.0, 1000.0);
 
@@ -361,16 +362,13 @@ impl Swap {
     }
 }
 
-fn said(needle: &str) -> usize {
-    crate::diagnostics::logged_count(needle)
-}
-
 #[test]
 fn the_radio_makes_an_alternate_the_preferred_part_and_the_old_one_takes_its_place() {
     let mut f = swap_fixture("OLD-SWAP", "NEW-SWAP");
     assert_eq!(f.approved("mpn:OLD-SWAP"), vec![f.new_row.clone()]);
     // The two lines name the new MPN, only the second names the old one.
-    let (names_new, names_old) = (said("NEW-SWAP"), said("OLD-SWAP"));
+    // The pick is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     f.prefer("mpn:OLD-SWAP", 1);
     // Every part of the line, on both sheets.
     assert_eq!(f.mpn_on(&f.a, 1), "NEW-SWAP");
@@ -378,8 +376,8 @@ fn the_radio_makes_an_alternate_the_preferred_part_and_the_old_one_takes_its_pla
     // The list followed the MPN and the old part sits where the new one was.
     assert!(f.approved("mpn:OLD-SWAP").is_empty());
     assert_eq!(f.approved("mpn:NEW-SWAP"), vec![f.old_row.clone()]);
-    assert_eq!(said("NEW-SWAP"), names_new + 2, "Messages says so");
-    assert_eq!(said("OLD-SWAP"), names_old + 1);
+    assert_eq!(caught.count("NEW-SWAP"), 2, "Messages says so");
+    assert_eq!(caught.count("OLD-SWAP"), 1);
     // The tab follows the new line.
     assert_eq!(tab(&f.app, f.id).selected.as_deref(), Some("mpn:NEW-SWAP"));
     // Two undo steps, as for any MPN edit that moves a list: the project's,
@@ -430,11 +428,12 @@ fn an_old_part_no_library_row_names_refuses_the_swap_and_changes_nothing() {
         .get_mut("Parts")
         .expect("the table")
         .retain(|row| row.row_id != Uuid::from_u128(1));
-    let before = said("OLD-LOST");
+    // The pick is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     f.prefer("mpn:OLD-LOST", 1);
     assert_eq!(f.mpn_on(&f.a, 1), "OLD-LOST");
     assert_eq!(f.approved("mpn:OLD-LOST"), vec![f.new_row.clone()]);
-    assert_eq!(said("OLD-LOST"), before + 1, "Messages says why");
+    assert_eq!(caught.count("OLD-LOST"), 1, "Messages says why");
 }
 
 #[cfg(unix)]
@@ -467,7 +466,8 @@ fn a_variant_view_refuses_the_swap_and_changes_nothing() {
         .get_mut(&f.id)
         .expect("the tab")
         .variant = Some("Lite".to_string());
-    let before = said("Switch to Base");
+    // The pick is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     f.prefer("mpn:OLD-VAR", 1);
     assert_eq!(f.mpn_on(&f.a, 1), "OLD-VAR");
     assert_eq!(f.mpn_on(&f.b, 2), "OLD-VAR");
@@ -475,5 +475,5 @@ fn a_variant_view_refuses_the_swap_and_changes_nothing() {
     assert!(f.approved("mpn:NEW-VAR").is_empty());
     let data = &f.app.document_state.projects[0].data;
     assert!(!data.holds_bom_picks(), "no override was written");
-    assert_eq!(said("Switch to Base"), before + 1, "Messages says why");
+    assert_eq!(caught.count("Switch to Base"), 1, "Messages says why");
 }

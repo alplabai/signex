@@ -122,9 +122,10 @@ fn only_locked_parts_are_named_by_an_alignment_and_refuse_a_turn() {
         (mirror_left_right, "are locked and cannot be mirrored"),
     ];
     for (run, line) in runs {
-        let mark = newest_entry_id();
+        // The gesture is handled on this thread.
+        let caught = OwnLines::begin();
         run(&mut app);
-        let said = said_since(mark);
+        let said = said_by(&caught);
         assert_eq!(said.len(), 1, "{line}: {said:?}");
         assert!(said[0].contains(line), "{line}: {said:?}");
         assert_eq!(document(&app), before, "{line}");
@@ -154,9 +155,10 @@ fn mirror_left_right(app: &mut Signex) {
 fn an_alignment_of_locked_parts_names_what_bars_the_sheet() {
     let mut app = app_barred(bars(false, true, false));
     select_parts(&mut app, &[LOCKED, PART]);
-    let mark = newest_entry_id();
+    // The alignment is handled on this thread.
+    let caught = OwnLines::begin();
     bar(&mut app, A::AlignLeft);
-    let said = said_since(mark);
+    let said = said_by(&caught);
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].contains(HELD_REASON), "{said:?}");
 }
@@ -186,9 +188,10 @@ fn a_locked_part_sets_the_line_the_others_go_to() {
 fn a_turn_passes_over_a_locked_part_and_names_it() {
     let mut app = free();
     select_parts(&mut app, &[PART, LOCKED]);
-    let mark = newest_entry_id();
+    // The turn is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     turn_clockwise(&mut app);
-    let said = said_since(mark);
+    let said = said_by(&caught);
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].contains("Skipped 1 locked object(s)"), "{said:?}");
     assert_ne!(part(&app, PART).rotation, 0.0);

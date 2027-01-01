@@ -12,18 +12,46 @@ use signex_commands::agent::{MessageLine, Status};
 
 use crate::app::Signex;
 use crate::app::command::{CommandOutcome, RequestOutcome};
+use crate::command::catalog::InstalledCatalog;
 
 /// What a dispatch outcome means for the result line. A `Ran` that left an
 /// error notice failed; nothing unknown is ever reported as ran. This is the
-/// one reading, [`RequestOutcome`], as a reply's status, reason and data.
-pub fn outcome_verdict(
+/// one reading, [`RequestOutcome`], as a reply's status, reason and data;
+/// `catalog` is the rows the app was built with. A caller outside this crate
+/// asks [`Signex::outcome_verdict`], which has them.
+pub(crate) fn outcome_verdict(
+    catalog: &InstalledCatalog,
     id: &str,
     outcome: CommandOutcome,
     notice: Option<String>,
 ) -> (Status, Option<String>, Option<Value>) {
-    RequestOutcome::of(id, outcome)
+    RequestOutcome::of(catalog, id, outcome)
         .after_notice(notice)
         .into_verdict()
+}
+
+impl Signex {
+    /// What the outcome of the command `id` means for a result line: its
+    /// status, reason and data. A `Ran` that left the error `notice` failed.
+    /// An unknown id is answered with the close ids of this app's catalog.
+    #[must_use]
+    pub fn outcome_verdict(
+        &self,
+        id: &str,
+        outcome: CommandOutcome,
+        notice: Option<String>,
+    ) -> (Status, Option<String>, Option<Value>) {
+        app_outcome_verdict(self, id, outcome, notice)
+    }
+}
+
+fn app_outcome_verdict(
+    app: &Signex,
+    id: &str,
+    outcome: CommandOutcome,
+    notice: Option<String>,
+) -> (Status, Option<String>, Option<Value>) {
+    outcome_verdict(app.commands.catalog(), id, outcome, notice)
 }
 
 /// The state a command can change, per document: engine revision and unsaved
@@ -131,6 +159,7 @@ fn change_snapshot(app: &Signex) -> ChangeSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::command::catalog::built_in_rows;
 
     fn snap(entries: &[(&str, u64, bool)]) -> ChangeSnapshot {
         entries
@@ -159,9 +188,10 @@ mod tests {
 
     #[test]
     fn an_error_notice_makes_a_ran_command_failed_and_unknown_outcomes_never_ran() {
-        let ran = outcome_verdict("x", CommandOutcome::Ran, None);
+        let ran = outcome_verdict(built_in_rows(), "x", CommandOutcome::Ran, None);
         assert_eq!(ran.0, Status::Ran);
         let failed = outcome_verdict(
+            built_in_rows(),
             "x",
             CommandOutcome::Ran,
             Some("Open failed: no file".into()),
@@ -170,11 +200,11 @@ mod tests {
             (failed.0, failed.1.as_deref()),
             (Status::Failed, Some("Open failed: no file"))
         );
-        let unknown = outcome_verdict("x", CommandOutcome::UnknownId, None);
+        let unknown = outcome_verdict(built_in_rows(), "x", CommandOutcome::UnknownId, None);
         assert_eq!(unknown.0, Status::Refused);
-        let arm = outcome_verdict("x", CommandOutcome::NoBridgeArm, None);
+        let arm = outcome_verdict(built_in_rows(), "x", CommandOutcome::NoBridgeArm, None);
         assert!(arm.1.unwrap().contains("no dispatch arm"));
-        let disabled = outcome_verdict("x", CommandOutcome::disabled("why"), None);
+        let disabled = outcome_verdict(built_in_rows(), "x", CommandOutcome::disabled("why"), None);
         assert_eq!(
             (disabled.0, disabled.1.as_deref()),
             (Status::Refused, Some("why"))
@@ -182,6 +212,7 @@ mod tests {
         // A refusal the app explained in an error notice (an open of a file
         // that is not there) is a failure with that notice.
         let noticed = outcome_verdict(
+            built_in_rows(),
             "x",
             CommandOutcome::disabled("made no document"),
             Some("Open failed: no file".into()),
@@ -192,9 +223,14 @@ mod tests {
         );
         // A query's answer is the result: `answered` with `data`.
         let answer = serde_json::json!({"count": 1});
-        let answered = outcome_verdict("x", CommandOutcome::Answered(answer.clone()), None);
+        let answered = outcome_verdict(
+            built_in_rows(),
+            "x",
+            CommandOutcome::Answered(answer.clone()),
+            None,
+        );
         assert_eq!(answered, (Status::Answered, None, Some(answer)));
-        let not_headless = outcome_verdict("x", CommandOutcome::NotHeadless, None);
+        let not_headless = outcome_verdict(built_in_rows(), "x", CommandOutcome::NotHeadless, None);
         assert_eq!(not_headless.0, Status::Failed);
     }
 
@@ -202,14 +238,24 @@ mod tests {
     /// ids; one with none close keeps the old text.
     #[test]
     fn an_unknown_command_says_which_ids_are_close() {
-        let (status, why, _) = outcome_verdict("plce_wire", CommandOutcome::UnknownId, None);
+        let (status, why, _) = outcome_verdict(
+            built_in_rows(),
+            "plce_wire",
+            CommandOutcome::UnknownId,
+            None,
+        );
         assert_eq!(status, Status::Refused);
         let why = why.expect("a reason");
         assert!(
             why.starts_with("unknown command `plce_wire`; did you mean `place_wire`"),
             "{why}"
         );
-        let far = outcome_verdict("zzzzzzzzzzzzzzzz", CommandOutcome::UnknownId, None);
+        let far = outcome_verdict(
+            built_in_rows(),
+            "zzzzzzzzzzzzzzzz",
+            CommandOutcome::UnknownId,
+            None,
+        );
         assert_eq!(far.1.as_deref(), Some("unknown command `zzzzzzzzzzzzzzzz`"));
     }
 }

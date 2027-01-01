@@ -127,7 +127,7 @@ pub(super) fn refusal(commands: &AppCommands, command: &AppCommandId) -> Option<
     let Some(meta) = commands.row(id) else {
         return Some(format!(
             "unknown command `{id}`{}",
-            signex_commands::catalog::did_you_mean(id)
+            commands.catalog().did_you_mean_built_in(id)
         ));
     };
     if PERSON_ONLY.contains(&id) {
@@ -360,6 +360,11 @@ mod tests {
             .expect("no route");
         let why = super::refusal(&commands, &keeps).expect("the person's own");
         assert!(why.contains("writes the person's own config"), "{why}");
+        // Its id is offered for a typo as well.
+        assert_eq!(
+            super::refusal(&commands, &id("keep_my_colour")).as_deref(),
+            Some("unknown command `keep_my_colour`; did you mean `keep_my_colours`?")
+        );
     }
 
     fn allowed() -> Vec<&'static str> {

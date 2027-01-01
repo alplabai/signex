@@ -781,23 +781,16 @@ mod via_tenting_note_tests;
 #[cfg(test)]
 mod sheet_size_report_tests {
     use crate::app::handlers::menu::export::tests::app_workspace;
-
-    fn mentions(marker: &str) -> usize {
-        let _ = crate::diagnostics::init_logging();
-        crate::diagnostics::recent_entries()
-            .iter()
-            .filter(|entry| entry.message.contains(marker))
-            .count()
-    }
+    use crate::test_scope::OwnLines;
 
     /// Opens a sheet named `<name>_<uuid>` and counts only the diagnostics
     /// that mention that unique name, so entries logged by tests running in
     /// parallel cannot change the count.
     fn open(paper_size: &str, name: &str) -> usize {
-        // Install the logger before the sheet opens: the warning is emitted
-        // during `open_schematic_tab`, and without a logger it is dropped,
-        // which would make this test depend on which test ran first.
-        let _ = crate::diagnostics::init_logging();
+        // The warning is logged during `open_schematic_tab`, on this thread.
+        // Beginning the capture installs the logger first: without one the
+        // warning is dropped.
+        let caught = OwnLines::begin();
         let name = format!("{name}_{}", uuid::Uuid::now_v7().simple());
         let mut app = app_workspace("/w/proj", &[]);
         let path = std::path::PathBuf::from(format!("/w/proj/{name}.snxsch"));
@@ -807,7 +800,7 @@ mod sheet_size_report_tests {
             ..Default::default()
         };
         app.open_schematic_tab(path, name.clone(), sheet);
-        mentions(&name)
+        caught.count(&name)
     }
 
     /// #1082 — an unknown size is told to the Messages panel once per load
@@ -836,7 +829,8 @@ mod tests {
     fn a_failed_engine_keeps_the_open_one_and_is_logged() {
         let path = PathBuf::from("keep-1470.snxsch");
         let needle = "keep-1470.snxsch could not be loaded";
-        let before = crate::diagnostics::logged_count(needle);
+        // The install is a direct call, so it says so on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let (mut app, _boot) = Signex::new();
         let engine =
             signex_engine::Engine::new_with_path(SchematicSheet::default(), Some(path.clone()))
@@ -849,7 +843,7 @@ mod tests {
 
         assert!(app.document_state.engines.contains_key(&path));
         assert_eq!(app.document_state.active_path, Some(path));
-        assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+        assert_eq!(caught.count(needle), 1);
     }
 
     /// #1854 — a failed install must not mark the older, edited engine saved.

@@ -555,6 +555,7 @@ fn sheet_actions_open_child_sheet_needs_a_sheet_symbol() {
                 child_sheet_selected,
                 ..selected()
             },
+            crate::command::catalog::built_in_rows(),
             &hint,
         )
     };
@@ -591,6 +592,7 @@ fn sheet_actions_open_is_greyed_with_the_reason_when_the_file_is_missing() {
             child_sheet_file_missing: true,
             ..selected()
         },
+        crate::command::catalog::built_in_rows(),
         &hint,
     );
     let open = rows
@@ -1263,9 +1265,18 @@ fn part_actions_are_live_for_a_placed_part_only() {
         placed_part_selected: true,
         ..selected()
     };
-    let with = super::submenu::part_actions_entries(signex_i18n::I18n::en_us_ref(), part, &hint);
-    let without =
-        super::submenu::part_actions_entries(signex_i18n::I18n::en_us_ref(), selected(), &hint);
+    let with = super::submenu::part_actions_entries(
+        signex_i18n::I18n::en_us_ref(),
+        part,
+        crate::command::catalog::built_in_rows(),
+        &hint,
+    );
+    let without = super::submenu::part_actions_entries(
+        signex_i18n::I18n::en_us_ref(),
+        selected(),
+        crate::command::catalog::built_in_rows(),
+        &hint,
+    );
 
     for (label, command) in [
         ("Open Datasheet", "open_datasheet"),

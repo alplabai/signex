@@ -11,7 +11,7 @@ use super::key_tests::{app_with_selected_symbol, symbol_count};
 use super::tests::{FOCUS, surface};
 use crate::app::command::enablement;
 use crate::app::command::{
-    CommandArgs, CommandContext, CommandOutcome, disabled_reason, is_enabled,
+    CommandArgs, CommandContext, CommandGate, CommandOutcome, Ran, disabled_reason, is_enabled,
     steps_the_erc_rule_history,
 };
 use crate::app::command_palette::{CommandAction, build_catalog};
@@ -49,6 +49,14 @@ fn leave(app: &mut Signex) {
 /// Every live-kind row of the main window's bar: its message and whether it
 /// is enabled.
 fn menu_rows(app: &Signex) -> Vec<(MenuMessage, bool)> {
+    rows_of(&MenuContext {
+        commands: app.command_context(app.ui_state.main_window_id),
+        installed: Some(app.commands.catalog()),
+        ..MenuContext::default()
+    })
+}
+
+fn rows_of(ctx: &MenuContext<'_>) -> Vec<(MenuMessage, bool)> {
     fn walk(menu: &Menu, out: &mut Vec<(MenuMessage, bool)>) {
         for entry in &menu.entries {
             match entry {
@@ -62,12 +70,8 @@ fn menu_rows(app: &Signex) -> Vec<(MenuMessage, bool)> {
             }
         }
     }
-    let ctx = MenuContext {
-        commands: app.command_context(app.ui_state.main_window_id),
-        ..MenuContext::default()
-    };
     let mut out = Vec::new();
-    for menu in &menu_bar_model(&ctx).menus {
+    for menu in &menu_bar_model(ctx).menus {
         walk(menu, &mut out);
     }
     out
@@ -275,8 +279,109 @@ fn an_edit_installed_only_at_construction_is_refused_under_a_surface() {
             reason: ids::COMMAND_NEEDS_DOCUMENTS_SHOWN.into(),
         })
     );
+    // The agent's window-layout runner asks the same gate.
+    let (layout, _task) = app.run_agent_window_layout(&edit, &CommandArgs::none());
+    assert_eq!(refusal_text(&layout).as_deref(), Some(HIDDEN));
     let gate = disabled_reason(app.commands.catalog(), &edit, &app.command_context(None));
     assert_eq!(gate, Some(ids::COMMAND_NEEDS_DOCUMENTS_SHOWN));
+}
+
+/// What greys a row reads that registry too (ADR-0006, "The registry is open
+/// at construction").
+#[test]
+fn an_edit_installed_only_at_construction_is_greyed_under_a_surface() {
+    static ROW: CommandMetadata = CommandMetadata {
+        id: "edit_from_outside",
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
+    };
+    let mut app = app_with_selected_symbol();
+    let catalog = InstalledCatalog::new([&ROW]).expect("one row");
+    app.commands = CommandRegistryBuilder::new(catalog)
+        .build()
+        .expect("no route");
+    let edit = id(ROW.id);
+    let live = |app: &Signex| CommandGate::of(app, &app.command_context(None)).allows(&edit);
+    assert!(live(&app), "no surface hides the sheet");
+    enter(&mut app);
+    assert!(!live(&app));
+    assert!(
+        is_enabled(&edit, &app.command_context(None)),
+        "the built-in table does not know the edit"
+    );
+    leave(&mut app);
+    assert!(live(&app));
+}
+
+/// The menus and the palette take the rows from the app: with an installed row
+/// that does not call Undo an edit it is offered, and with the app's own one it
+/// is not.
+#[test]
+fn the_menus_and_the_palette_judge_a_row_by_the_installed_catalog() {
+    static NO_EDIT: CommandMetadata = CommandMetadata {
+        id: "undo",
+        ..CommandMetadata::DEFAULT
+    };
+    let mut app = app_with_selected_symbol();
+    let _ = app.dispatch_command(&id("delete_selection"), CommandArgs::none(), None);
+    enter(&mut app);
+    assert!(!command_row_live(&menu_rows(&app), "undo"));
+    assert!(!palette_offers(&app, "undo"));
+
+    let catalog = InstalledCatalog::new([&NO_EDIT]).expect("one row");
+    app.commands = CommandRegistryBuilder::new(catalog)
+        .build()
+        .expect("no route");
+    assert!(command_row_live(&menu_rows(&app), "undo"));
+    assert!(palette_offers(&app, "undo"));
+}
+
+/// A menu context made with no app has no rows to ask, so under a surface it
+/// offers nothing rather than an edit of the hidden document.
+#[test]
+fn a_menu_context_without_a_catalog_offers_no_command_of_a_hidden_document() {
+    let ctx = |documents_hidden| MenuContext {
+        commands: CommandContext {
+            has_schematic: true,
+            has_selection: true,
+            documents_hidden,
+            ..CommandContext::default()
+        },
+        ..MenuContext::default()
+    };
+    assert!(command_row_live(&rows_of(&ctx(false)), "delete_selection"));
+    let hidden = rows_of(&ctx(true));
+    assert!(!command_row_live(&hidden, "delete_selection"));
+    assert!(!command_row_live(&hidden, "copy"));
+}
+
+/// The operand route asks the same gate by the installed row: under a surface
+/// the handler of such an edit is not reached.
+#[test]
+fn an_installed_edit_run_by_its_operands_is_refused_under_a_surface() {
+    static ROW: CommandMetadata = CommandMetadata {
+        id: "edit_from_outside",
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
+    };
+    fn runs(_: &mut Signex, _: &CommandArgs) -> Ran {
+        (CommandOutcome::Ran, iced::Task::none())
+    }
+    let mut app = app_with_selected_symbol();
+    let catalog = InstalledCatalog::new([&ROW]).expect("one row");
+    app.commands = CommandRegistryBuilder::new(catalog)
+        .handlers([(ROW.id, runs as fn(&mut Signex, &CommandArgs) -> Ran)])
+        .build()
+        .expect("one id");
+    let run = |app: &mut Signex| app.run_operands(&id(ROW.id), &CommandArgs::none()).0;
+    assert_eq!(run(&mut app), CommandOutcome::Ran);
+    enter(&mut app);
+    assert_eq!(
+        run(&mut app),
+        CommandOutcome::Disabled {
+            reason: ids::COMMAND_NEEDS_DOCUMENTS_SHOWN.into(),
+        }
+    );
 }
 
 /// Over the whole catalog: hiding the documents turns off exactly the

@@ -191,8 +191,9 @@ mod tests {
     #[test]
     fn a_refused_infinity_stays_shown_and_logs_nothing() {
         let text = "-iNfInItY".to_string();
-        let before = crate::diagnostics::logged_count(&text);
+        // `live_text` is a direct call, so it would log on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         assert_eq!(live_text(Some(&text), 1.0, |v| v > 0.0), Some(&text));
-        assert_eq!(crate::diagnostics::logged_count(&text), before);
+        assert_eq!(caught.count(&text), 0);
     }
 }

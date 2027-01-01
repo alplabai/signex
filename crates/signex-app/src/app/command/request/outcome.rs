@@ -1,14 +1,16 @@
 //! What one command request came to, read the same way on every surface
 //! (#2495): [`RequestOutcome`] is the typed reading of a [`CommandOutcome`].
-//! The agent reply prints it through [`crate::headless::outcome_verdict`],
+//! The agent reply prints it through `agent::reply::outcome_verdict`,
 //! and `signex-cli` through [`RequestOutcome::after_notice`] then
 //! [`RequestOutcome::into_verdict`]; nothing unknown is ever read as ran.
 
 use serde_json::Value;
 use signex_i18n::RenderTranslatable;
 
+use crate::app::Signex;
 use crate::app::agent::Status;
 use crate::app::command::CommandOutcome;
+use crate::command::catalog::InstalledCatalog;
 
 /// Why a request was refused. Nothing ran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,17 +57,29 @@ pub enum RequestOutcome {
     Waiting { ticket: u64 },
 }
 
+impl Signex {
+    /// The typed reading of what the command `id` returned. An unknown id is
+    /// answered with the close ids of this app's catalog.
+    #[must_use]
+    pub fn request_outcome(&self, id: &str, outcome: CommandOutcome) -> RequestOutcome {
+        request_outcome(self, id, outcome)
+    }
+}
+
+fn request_outcome(app: &Signex, id: &str, outcome: CommandOutcome) -> RequestOutcome {
+    RequestOutcome::of(app.commands.catalog(), id, outcome)
+}
+
 impl RequestOutcome {
-    /// The reading of what the command `id` returned.
-    pub fn of(id: &str, outcome: CommandOutcome) -> Self {
+    /// The reading of what the command `id` returned. For an unknown id it
+    /// names the close ones of `catalog`, the rows the app was built with.
+    /// A caller outside this crate asks [`Signex::request_outcome`].
+    pub(crate) fn of(catalog: &InstalledCatalog, id: &str, outcome: CommandOutcome) -> Self {
         match outcome {
             CommandOutcome::Ran => Self::ran(),
             CommandOutcome::Answered(data) => Self::answered(data),
             CommandOutcome::UnknownId => Self::Refused {
-                reason: format!(
-                    "unknown command `{id}`{}",
-                    signex_commands::catalog::did_you_mean(id)
-                ),
+                reason: format!("unknown command `{id}`{}", catalog.did_you_mean(id)),
                 cause: RefusalCause::NoSuchCommand,
             },
             CommandOutcome::NoBridgeArm => Self::Refused {

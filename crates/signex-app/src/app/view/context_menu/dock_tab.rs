@@ -170,8 +170,9 @@ fn title_menu_facts(
         ),
         _ => return TitleMenuFacts::default(),
     };
-    let allowed = crate::keymap::AppCommandId::new(command)
-        .is_ok_and(|id| crate::app::command::is_enabled(&id, &app.command_context(window)));
+    let context = app.command_context(window);
+    let gate = crate::app::command::CommandGate::of(app, &context);
+    let allowed = crate::keymap::AppCommandId::new(command).is_ok_and(|id| gate.allows(&id));
     TitleMenuFacts {
         command_live: applies && allowed,
         can_fold,

@@ -258,6 +258,8 @@ fn the_board_counts_its_objects_by_pick_kind() {
 
 #[test]
 fn save_current_keeps_the_kinds_that_are_on_up_to_the_limit() {
+    // #4135: boots with no presets another test saved.
+    let _scope = crate::test_scope::TestScope::begin();
     let mut app = app_on_sheet();
     send(&mut app, SchFilterMsg::NonePicked);
     send(&mut app, SchFilterMsg::KindToggled(SelectionFilter::Wires));

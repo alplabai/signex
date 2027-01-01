@@ -12,6 +12,7 @@ use signex_types::project::{ProjectData, UnreadSetting, encode_project, parse_pr
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::path_ops::settle;
 use crate::app::{FileMsg, Message, Signex};
+use crate::test_scope::OwnLines;
 
 /// `data` as it reads back once `set` has changed its file: the way a
 /// stored value this build cannot read gets into a project in a test.
@@ -56,14 +57,15 @@ fn opens_names_and_keeps(
     });
     let on_disk = std::fs::read(&path).expect("read");
     let expected = line(&format!("{stem}.snxprj"));
-    let before = crate::diagnostics::logged_count(&expected);
+    // The open is handled in `update`, run by `settle` on this thread.
+    let caught = OwnLines::begin();
 
     let (mut app, _task) = Signex::new();
     let open = || Message::File(FileMsg::Opened(Some(path.clone())));
     settle(&mut app, open());
     assert_eq!(
-        crate::diagnostics::logged_count(&expected),
-        before + 1,
+        caught.count(&expected),
+        1,
         "Messages names the file, the setting, the value and the default: {expected}"
     );
     let data = (app.document_state.projects.iter())
@@ -79,7 +81,7 @@ fn opens_names_and_keeps(
     // Opening it again only shows the project already open: no second line.
     settle(&mut app, open());
     assert_eq!(app.document_state.projects.len(), 1);
-    assert_eq!(crate::diagnostics::logged_count(&expected), before + 1);
+    assert_eq!(caught.count(&expected), 1);
     data
 }
 

@@ -512,7 +512,11 @@ pub(in crate::app::command) fn list_refusal(
 /// yet.
 pub(super) fn step_refusal(commands: &AppCommands, command: &AppCommandId) -> Option<String> {
     let id = command.as_str();
-    let Some(meta) = commands.row(id) else {
+    // The row of an extension's command declares no edit and no operands, and
+    // the list may be a socket client's, which is not told whether the
+    // extension is installed.
+    let row = commands.row(id).filter(|_| !command.is_extension());
+    let Some(meta) = row else {
         return Some(format!("`{id}` is not a command"));
     };
     if id == "apply_edits" {

@@ -299,8 +299,12 @@ fn the_unions_row_opens_a_live_submenu() {
     );
     let (selection, _) = app.canvas_menu_inputs(app.ui_state.main_window_id.expect("main"));
     let hint = |_: &str| String::new();
-    let flyout =
-        super::super::menus::unions_entries(signex_i18n::I18n::en_us_ref(), selection, &hint);
+    let flyout = super::super::menus::unions_entries(
+        signex_i18n::I18n::en_us_ref(),
+        selection,
+        app.commands.catalog(),
+        &hint,
+    );
     let labels: Vec<&str> = flyout
         .iter()
         .filter_map(|e| match e {

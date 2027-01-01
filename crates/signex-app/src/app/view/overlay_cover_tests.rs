@@ -263,6 +263,8 @@ fn board_app() -> (Signex, iced::window::Id) {
 /// it, the menu bar and the docked panels answer as without it.
 #[test]
 fn the_app_works_beside_a_floating_panel() {
+    // #4135: boots with no other test's saved dock layout.
+    let _scope = crate::test_scope::TestScope::begin();
     for make in [app as fn() -> (Signex, iced::window::Id), board_app] {
         let (mut app, main) = make();
         let canvas = app.canvas_bounds();
@@ -342,6 +344,8 @@ fn the_app_works_beside_a_floating_panel() {
 /// is moved by its title, and its button docks it again.
 #[test]
 fn a_floating_panel_moves_and_docks_again() {
+    // #4135: boots with no other test's saved dock layout.
+    let _scope = crate::test_scope::TestScope::begin();
     let (mut app, main) = app();
     float_a_panel(&mut app, main, Point::new(700.0, 300.0));
     float_a_panel(&mut app, main, Point::new(740.0, 300.0));

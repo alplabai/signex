@@ -9,6 +9,7 @@ use crate::app::Signex;
 use crate::app::agent::{Status, outcome_verdict};
 use crate::app::command::queries::tests::{app_with, path};
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::command::catalog::built_in_rows;
 use crate::keymap::AppCommandId;
 
 const GUI: RequestSurface = RequestSurface::Gui { window: None };
@@ -49,31 +50,35 @@ fn cause(outcome: &RequestOutcome) -> Option<RefusalCause> {
 #[test]
 fn every_dispatch_outcome_has_one_typed_reading() {
     assert_eq!(
-        RequestOutcome::of("x", CommandOutcome::Ran),
+        RequestOutcome::of(built_in_rows(), "x", CommandOutcome::Ran),
         RequestOutcome::ran()
     );
     let value = json!({"count": 1});
     assert_eq!(
-        RequestOutcome::of("x", CommandOutcome::Answered(value.clone())),
+        RequestOutcome::of(
+            built_in_rows(),
+            "x",
+            CommandOutcome::Answered(value.clone())
+        ),
         RequestOutcome::answered(value)
     );
-    let unknown = RequestOutcome::of("x", CommandOutcome::UnknownId);
+    let unknown = RequestOutcome::of(built_in_rows(), "x", CommandOutcome::UnknownId);
     assert_eq!(cause(&unknown), Some(RefusalCause::NoSuchCommand));
-    let arm = RequestOutcome::of("x", CommandOutcome::NoBridgeArm);
+    let arm = RequestOutcome::of(built_in_rows(), "x", CommandOutcome::NoBridgeArm);
     assert_eq!(cause(&arm), Some(RefusalCause::NoSuchCommand));
     assert_eq!(
-        RequestOutcome::of("x", CommandOutcome::disabled("why")),
+        RequestOutcome::of(built_in_rows(), "x", CommandOutcome::disabled("why")),
         RequestOutcome::Refused {
             reason: "why".into(),
             cause: RefusalCause::NotAvailable
         }
     );
     assert_eq!(
-        RequestOutcome::of("x", CommandOutcome::Deferred { ticket: 7 }),
+        RequestOutcome::of(built_in_rows(), "x", CommandOutcome::Deferred { ticket: 7 }),
         RequestOutcome::Waiting { ticket: 7 }
     );
     assert!(matches!(
-        RequestOutcome::of("x", CommandOutcome::NotHeadless),
+        RequestOutcome::of(built_in_rows(), "x", CommandOutcome::NotHeadless),
         RequestOutcome::Failed(_)
     ));
 }
@@ -83,9 +88,13 @@ fn an_error_notice_fails_a_ran_or_an_explained_refusal_and_nothing_else() {
     let notice = || Some("Open failed: no file".to_string());
     let failed = RequestOutcome::Failed("Open failed: no file".into());
     assert_eq!(RequestOutcome::ran().after_notice(notice()), failed);
-    let disabled = RequestOutcome::of("x", CommandOutcome::disabled("made no document"));
+    let disabled = RequestOutcome::of(
+        built_in_rows(),
+        "x",
+        CommandOutcome::disabled("made no document"),
+    );
     assert_eq!(disabled.after_notice(notice()), failed);
-    let unknown = RequestOutcome::of("x", CommandOutcome::UnknownId);
+    let unknown = RequestOutcome::of(built_in_rows(), "x", CommandOutcome::UnknownId);
     assert_eq!(unknown.clone().after_notice(notice()), unknown);
     let moved = RequestOutcome::refused("moved", RefusalCause::Revision);
     assert_eq!(moved.clone().after_notice(notice()), moved);
@@ -112,12 +121,12 @@ fn the_verdict_is_the_typed_outcome_as_a_reply() {
     ];
     for outcome in cases {
         for notice in [None, Some("a notice".to_string())] {
-            let typed = RequestOutcome::of("plce_wire", outcome.clone())
+            let typed = RequestOutcome::of(built_in_rows(), "plce_wire", outcome.clone())
                 .after_notice(notice.clone())
                 .into_verdict();
             assert_eq!(
                 typed,
-                outcome_verdict("plce_wire", outcome.clone(), notice),
+                outcome_verdict(built_in_rows(), "plce_wire", outcome.clone(), notice),
                 "{outcome:?}"
             );
         }
