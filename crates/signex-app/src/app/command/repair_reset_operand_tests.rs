@@ -14,7 +14,6 @@ use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::pin_junction_repair::tests::sheet_with_bare_tap;
-use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::keymap::AppCommandId;
 use crate::test_scope::OwnLines;
 
@@ -79,15 +78,13 @@ fn a_requests_result_is_said_before_its_undo_group() {
     add_sheet_with(&mut app, &bare, sheet_with_bare_tap());
     app.document_state.mark_document_clean(&bare);
     app.agent.serving = true;
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
     let document = format!("document={}", bare.display());
 
     let answer = answered(run(&mut app, "repair_pin_junctions", &[&document]));
 
     assert_eq!(answer["added"], 1);
-    let lines: Vec<String> = (entries_since(mark).entries.into_iter())
-        .map(|entry| entry.message)
-        .collect();
+    let lines = caught.messages();
     let place = |part: &str| lines.iter().position(|line| line.contains(part));
     let (said, step) = (
         place("Added 1 pin junction(s)"),
@@ -159,11 +156,11 @@ fn a_refused_origin_reset_answers_a_refusal() {
     hold(&book, &path);
     let document = format!("document={}", path.display());
 
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
 
     let outcome = run(&mut app, "reset_board_origin", &[&document]);
 
-    let said = entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         (said.iter()).any(|line| line.message.starts_with("Board option not changed:")),
         "{said:?}"

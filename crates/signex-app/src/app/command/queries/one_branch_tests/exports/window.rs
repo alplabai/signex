@@ -16,6 +16,7 @@ use crate::app::notebook_pdf::NotebookPdfMsg;
 use crate::app::output_job::OutputJobMsg;
 use crate::app::state::PdfExportRequest;
 use crate::io_ports::{FolderPick, SavePick};
+use crate::test_scope::OwnLines;
 
 /// Where the exports to a file or a folder write, in the project's folder.
 const PDF: &str = "sheets.pdf";
@@ -136,20 +137,23 @@ impl Scene {
 
     /// Whether the person was told every one of `words`, in Messages or on
     /// the notice.
-    fn is_told(&self, words: &[&str]) -> bool {
+    fn is_told(&self, caught: &OwnLines, words: &[&str]) -> bool {
         let notice = self.app.document_view.error_notice.as_ref();
         let detail = notice.map(|notice| notice.detail_text(&self.app.ui_state.i18n));
         let on_notice = |text: String| words.iter().all(|word| text.contains(word));
-        detail.is_some_and(on_notice) || said(words)
+        detail.is_some_and(on_notice) || said(caught, words)
     }
 
     /// The person was told that nothing was written because of the open
     /// sheet, and nothing was.
-    fn assert_told_of_the_open_sheet(&self, export: &WindowExport) {
+    fn assert_told_of_the_open_sheet(&self, caught: &OwnLines, export: &WindowExport) {
         let sheet = self.folder.join(OPEN).display().to_string();
         let name = export.name;
         assert!(!(export.is_made)(self), "`{name}` made its output");
-        assert!(self.is_told(&["Nothing was written", &sheet]), "{name}");
+        assert!(
+            self.is_told(caught, &["Nothing was written", &sheet]),
+            "{name}"
+        );
     }
 }
 
@@ -186,6 +190,7 @@ fn every_window_export_waits_for_the_reload_and_then_writes() {
 #[test]
 fn a_sheet_left_behind_refuses_every_window_export_by_its_name() {
     for export in window_exports() {
+        let caught = OwnLines::begin();
         let mut scene = scene_with(&export);
         let reloads = scene.switch();
         scene.leave_the_open_sheet_behind(reloads);
@@ -193,13 +198,14 @@ fn a_sheet_left_behind_refuses_every_window_export_by_its_name() {
         let task = (export.press)(&mut scene);
         scene.settle(task);
 
-        scene.assert_told_of_the_open_sheet(&export);
+        scene.assert_told_of_the_open_sheet(&caught, &export);
     }
 }
 
 #[test]
 fn every_window_export_with_no_time_left_is_refused_by_the_name_of_the_document() {
     for export in window_exports() {
+        let caught = OwnLines::begin();
         let mut scene = scene_with(&export);
         scene.app.agent.read_wait = Duration::ZERO;
         let _reloads = scene.switch();
@@ -207,7 +213,7 @@ fn every_window_export_with_no_time_left_is_refused_by_the_name_of_the_document(
         let task = (export.press)(&mut scene);
         scene.settle(task);
 
-        scene.assert_told_of_the_open_sheet(&export);
+        scene.assert_told_of_the_open_sheet(&caught, &export);
     }
 }
 
@@ -250,6 +256,7 @@ fn a_window_export_whose_project_changed_before_its_first_file_reads_again() {
 #[test]
 fn a_window_export_whose_project_changed_with_no_time_left_makes_nothing() {
     for export in LATER {
+        let caught = OwnLines::begin();
         let mut scene = scene_with(&export);
         scene.app.agent.read_wait = Duration::ZERO;
         let work = (export.press)(&mut scene);
@@ -259,7 +266,7 @@ fn a_window_export_whose_project_changed_with_no_time_left_makes_nothing() {
         let left = scene.report(made);
         scene.settle(left);
 
-        scene.assert_told_of_the_open_sheet(&export);
+        scene.assert_told_of_the_open_sheet(&caught, &export);
     }
 }
 
@@ -267,6 +274,7 @@ fn a_window_export_whose_project_changed_with_no_time_left_makes_nothing() {
 #[test]
 fn a_pdf_whose_pages_changed_since_they_were_listed_is_refused() {
     let [pdf, ..] = AT_ONCE;
+    let caught = OwnLines::begin();
     let mut scene = Scene::exporting();
     std::fs::remove_file(scene.folder.join(CLOSED)).expect("remove the sheet");
     open_pdf_dialog(&mut scene);
@@ -283,7 +291,10 @@ fn a_pdf_whose_pages_changed_since_they_were_listed_is_refused() {
 
     assert!(!(pdf.is_made)(&scene), "a page was left out in silence");
     let sheet = scene.folder.join(OPEN).display().to_string();
-    assert!(scene.is_told(&["Nothing was written", "its pages changed", &sheet]));
+    assert!(scene.is_told(
+        &caught,
+        &["Nothing was written", "its pages changed", &sheet]
+    ));
     assert_eq!(listed(&scene), 2, "the dialog lists the pages as they are");
     let task = (pdf.press)(&mut scene);
     scene.settle(task);

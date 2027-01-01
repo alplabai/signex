@@ -16,6 +16,7 @@ use crate::library::messages::LibraryMessage;
 use crate::library::stock_copy::{StockCopyMsg, StockPrimitiveKind};
 use crate::panels::SheetColor;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 fn settle(app: &mut Signex, task: iced::Task<Message>) {
     TaskDriver::new().settle(app, task).expect("settles");
@@ -512,14 +513,10 @@ fn rev4369_the_new_copy_line_and_answer() {
         .expect("parses");
     aged.footprints[0].version = "0.0.0".into();
     std::fs::write(&old, aged.to_toml_string().expect("encodes")).expect("written");
-    let since = crate::diagnostics::newest_entry_id().unwrap_or(0);
+    let caught = OwnLines::begin();
     let second = answer(headless(&mut app, "copy_stock_to_library", &ops));
     assert_ne!(second["copy"], first["copy"], "a new copy was made");
-    let said: Vec<String> = crate::diagnostics::recent_entries()
-        .iter()
-        .filter(|e| e.id > since)
-        .map(|e| e.message.clone())
-        .collect();
+    let said = caught.messages();
     println!("answer {second}\nsaid {said:#?}");
     let line = said.iter().any(|m| m.contains("the old copy is left"));
     // The field, not the answer's JSON text, which doubles a Windows `\`.

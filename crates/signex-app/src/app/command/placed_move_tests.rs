@@ -17,6 +17,7 @@ use crate::app::Signex;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::canvas::CanvasEvent;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 type Key = (i64, i64);
 
@@ -493,12 +494,9 @@ fn a_zero_distance_move_leaves_history_and_dirty_as_the_position_row_does() {
     assert_eq!(answer["moved_wires"], serde_json::json!([]), "{answer}");
 }
 
-/// The Messages lines logged since `mark` that hold `needle`.
-fn logged_since(mark: Option<u64>, needle: &str) -> Vec<String> {
-    crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
+/// The Messages lines `caught` holds that hold `needle`.
+fn logged_in(caught: &OwnLines, needle: &str) -> Vec<String> {
+    (caught.messages().into_iter())
         .filter(|m| m.contains(needle))
         .collect()
 }
@@ -510,17 +508,14 @@ fn logged_since(mark: Option<u64>, needle: &str) -> Vec<String> {
 /// refused for a non-lock reason today, so a bad wire width stands in.
 #[test]
 fn an_operand_move_refusal_keeps_trunks_messages_line() {
-    use crate::ignore::IgnoreResult;
-    crate::diagnostics::init_logging()
-        .ignore("another test in this binary already installed the same logger");
     let (sheet, _r1) = resistor_with(vec![wire((30.0, 50.0), (45.0, 50.0))]);
     let wire_id = sheet.wires[0].uuid;
-    // Widths no other test sends: the log is shared with the tests beside this one.
+    // A width of its own names each route's line.
     let refused = |width_mm| signex_engine::Command::SetWireWidth { wire_id, width_mm };
     let expected = |width_mm| signex_engine::EngineError::InvalidWireWidth(width_mm).to_string();
 
     let (mut app, _d) = app_with(sheet.clone());
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let ran = super::run_on_target(&mut app, super::RunShown::COMMAND, |_| {
         Ok(super::Planned {
             commands: vec![refused(-2552.25)],
@@ -530,7 +525,7 @@ fn an_operand_move_refusal_keeps_trunks_messages_line() {
     });
     let refusal = ran.map(|_| ()).expect_err("the engine refuses it");
     assert_eq!(refusal, expected(-2552.25), "the answer's refusal text");
-    let said = logged_since(mark, "-2552.25");
+    let said = logged_in(&caught, "-2552.25");
     assert!(
         said.iter()
             .any(|m| m.starts_with("Engine command execution failed: ")),
@@ -538,10 +533,10 @@ fn an_operand_move_refusal_keeps_trunks_messages_line() {
     );
 
     let (mut gui, _g) = app_with(sheet);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let (_, reason) = gui.apply_engine_command_reporting(refused(-2552.75), true, true);
     assert_eq!(reason, Some(expected(-2552.75)));
-    let said = logged_since(mark, "-2552.75");
+    let said = logged_in(&caught, "-2552.75");
     assert!(
         said.iter()
             .any(|m| m.starts_with("Engine command failed: ")),

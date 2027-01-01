@@ -9,6 +9,7 @@ use super::queries::tests::{app_with_grid, path};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 const FILE: &str = "a.snxsch";
 
@@ -57,6 +58,7 @@ fn apply(app: &mut Signex, edits: Value) -> CommandOutcome {
 
 #[test]
 fn a_junction_on_an_existing_junction_runs_and_changes_nothing() {
+    let caught = OwnLines::begin();
     let mut app = app();
     let id = the_junction(&app);
     let before = state(&app);
@@ -66,7 +68,8 @@ fn a_junction_on_an_existing_junction_runs_and_changes_nothing() {
     assert_eq!(the_junction(&app), id, "still the one junction");
     let id_text = id.to_string();
     assert!(
-        crate::diagnostics::recent_entries()
+        caught
+            .lines()
             .iter()
             .any(|entry| entry.message.contains(&id_text)
                 && entry.message.contains("nothing was added")),

@@ -364,7 +364,7 @@ fn sync_sheet_pins_adds_removes_and_keeps_entries_by_the_child_file() {
 /// undo step.
 #[test]
 fn sync_sheet_pins_of_matching_entries_says_so_and_is_no_undo_step() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     write_child(dir.path(), "matching_b7.snxsch", &["SDA"]);
     let mut app = app_in(dir.path(), SchematicSheet::default());
@@ -374,11 +374,7 @@ fn sync_sheet_pins_of_matching_entries_says_so_and_is_no_undo_step() {
     assert_eq!(again["added"], json!([]));
     assert_eq!(again["kept"], json!(["SDA"]));
     let line = "Sync Sheet Pins: pins for 'matching_b7.snxsch' already match its labels";
-    assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|entry| entry.message == line)
-    );
+    assert!(caught.lines().iter().any(|entry| entry.message == line));
     let undo = AppCommandId::new("undo").expect("id");
     let _ = app.dispatch_command_reporting(&undo, CommandArgs::none(), None);
     assert!(doc(&app).child_sheets[0].pins.is_empty(), "the first sync");

@@ -14,6 +14,7 @@ use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 fn save(dir: &Path, name: &str, sheet: SchematicSheet) {
     signex_engine::Engine::new_with_path(sheet, Some(dir.join(name)))
@@ -399,7 +400,7 @@ fn a_reader_that_panicked_is_said_in_messages_and_refused_without_a_retry() {
         serving: false,
         reads: std::sync::Arc::new(super::edit_reads::landed(joined)),
     };
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let revision = app.document_state.engines[&top].revision();
     let (outcome, _) = app.run_with_reads(loaded);
     let CommandOutcome::Disabled { reason } = outcome else {
@@ -409,7 +410,7 @@ fn a_reader_that_panicked_is_said_in_messages_and_refused_without_a_retry() {
     assert!(reason.contains("failed"), "{reason}");
     assert!(!reason.contains("retry"), "{reason}");
     assert_eq!(app.document_state.engines[&top].revision(), revision);
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     assert!(
         said.iter()
             .any(|e| e.message.contains("place_junction") && e.message.contains("failed")),
