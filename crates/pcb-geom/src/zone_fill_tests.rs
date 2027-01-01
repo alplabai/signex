@@ -3,6 +3,9 @@ use crate::rect::RectNm;
 use crate::transform::pad_shape;
 use signex_types::pcb::{Footprint, Pad, PadNet, PadShape, PadType, Point, Segment};
 use signex_types::pcb_arc::TrackArc;
+use signex_types::pcb_layer::{CopperLayer, InnerCopper, PcbLayer};
+use signex_types::pcb_sketch::{BoardSketch, PcbKeepout};
+use signex_types::sketch::attr::KeepoutKinds;
 use signex_types::zone_cutout::POUR_CUTOUT_FILL;
 use signex_types::zone_keepout::KEEPOUT_FILL;
 use signex_types::zone_pour::POUR_FILL;
@@ -228,16 +231,40 @@ fn a_keepout_on_the_layer_and_the_pours_own_holes_are_left_empty() {
         2,
         "the hole and the top keepout, not the bottom one"
     );
-    assert_eq!(
-        twice_area(&fill),
-        FULL - 2 * 2 * (4 * MM as i128) * (MM as i128)
+    // The pour's own 2 mm hole as drawn; the keepout's 2 mm square grown
+    // by the 0.5 mm clearance (#4419).
+    assert_near(twice_area(&fill), FULL - square(2.0) - grown_square(2.0));
+}
+
+/// Twice the area of a `side` mm square, in nm squared.
+fn square(side: f64) -> i128 {
+    let side = (side * MM as f64) as i128;
+    2 * side * side
+}
+
+/// Twice the area of a `side` mm square grown by the pours' 0.5 mm
+/// clearance (#4419): its sides pushed out, its corners rounded.
+fn grown_square(side: f64) -> i128 {
+    let grown = side * side + 4.0 * side * 0.5 + std::f64::consts::PI * 0.25;
+    (2.0 * grown * (MM * MM) as f64) as i128
+}
+
+/// `actual` within 0.05 mm squared of `expected` (both twice areas): the
+/// offset's chords, and the chord sag it adds back.
+fn assert_near(actual: i128, expected: i128) {
+    let tolerance = (2.0 * 0.05 * (MM * MM) as f64) as i128;
+    assert!(
+        (actual - expected).abs() < tolerance,
+        "{actual} is not near {expected}"
     );
 }
 
 /// #4345, "a hole is a hole" (Caner, 2026-12-27): a keepout's hole keeps
 /// nothing out, so the pour fills it. The keepout (2..8 mm square) with a
-/// hole (4..6) leaves a 2 mm island of copper in its middle; before, the
-/// hole was dropped and the whole square stayed empty.
+/// hole (4..6) leaves an island of copper in its middle; before, the hole
+/// was dropped and the whole square stayed empty. Since #4419 the copper
+/// keeps the 0.5 mm clearance from the keepout, so the island is the 1 mm
+/// square 4.5..5.5.
 #[test]
 fn a_pour_fills_a_keepouts_hole() {
     let mut b = board(Vec::new());
@@ -255,11 +282,11 @@ fn a_pour_fills_a_keepouts_hole() {
         2,
         "the pour and the island in the hole: {fill:?}"
     );
-    let square = |side: i64| 2 * (side * MM) as i128 * (side * MM) as i128;
-    assert_eq!(twice_area(&fill), FULL - square(6) + square(2));
+    assert_near(twice_area(&fill), FULL - grown_square(6.0) + square(1.0));
 }
 
-/// A keepout with no hole keeps all of its square clear, as before.
+/// A keepout with no hole keeps all of its square clear, as before, and
+/// the clearance round it (#4419).
 #[test]
 fn a_keepout_without_a_hole_keeps_its_area_clear() {
     let mut b = board(Vec::new());
@@ -268,10 +295,112 @@ fn a_keepout_without_a_hole_keeps_its_area_clear() {
     let fill = pieces(&b);
     assert_eq!(fill.len(), 1);
     assert_eq!(fill[0].holes.len(), 1);
-    assert_eq!(
-        twice_area(&fill),
-        FULL - 2 * (6 * MM as i128) * (6 * MM as i128)
-    );
+    assert_near(twice_area(&fill), FULL - grown_square(6.0));
+}
+
+/// #4419 (Caner, 2026-12-30: pours keep their clearance from keepouts):
+/// the copper stops the pour's clearance short of a keepout, and no
+/// further; before, it ran up to the keepout's edge.
+#[test]
+fn a_pour_keeps_its_clearance_from_a_keepout() {
+    let mut b = board(Vec::new());
+    b.zones
+        .push(zone(2, 0, KEEPOUT_FILL, "TopCopper", (2.0, 2.0, 8.0, 8.0)));
+    let fill = pieces(&b);
+    let at = |x: f64| PointNm::new((x * MM as f64) as i64, 5 * MM);
+    let copper = |x: f64| fill.iter().any(|p| p.contains_point(at(x)));
+    assert!(!copper(8.4), "inside the clearance");
+    assert!(copper(8.6), "past the clearance");
+}
+
+/// A board-sketch keepout that forbids pours is grown the same way; one
+/// that forbids neither copper nor pours keeps nothing out, as before.
+#[test]
+fn a_sketch_keepout_keeps_the_clearance_only_when_it_forbids_pours() {
+    let keepout = |no_pours: bool| PcbKeepout {
+        uuid: Uuid::from_u128(9),
+        boundary: vec![
+            Point::new(2.0, 2.0),
+            Point::new(8.0, 2.0),
+            Point::new(8.0, 8.0),
+            Point::new(2.0, 8.0),
+        ],
+        layers: vec![PcbLayer::Copper(CopperLayer::Top)],
+        forbids: KeepoutKinds {
+            no_pours,
+            ..KeepoutKinds::default()
+        },
+    };
+    let with = |no_pours: bool| {
+        let mut b = board(Vec::new());
+        b.sketch = Some(BoardSketch {
+            keepouts: vec![keepout(no_pours)],
+            ..Default::default()
+        });
+        twice_area(&pieces(&b))
+    };
+    assert_near(with(true), FULL - grown_square(6.0));
+    assert_eq!(with(false), FULL);
+}
+
+/// A sketch keepout drawn as a figure-eight, crossing itself at the
+/// origin: a big lobe to the left and a small one, wound the other way, to
+/// the right. Both keep the pour out. Grown from the raw ring, the offset's
+/// positive rule dropped the small lobe and the pour filled it.
+#[test]
+fn a_figure_eight_sketch_keepout_keeps_both_lobes_clear() {
+    let mut b = board(Vec::new());
+    b.sketch = Some(BoardSketch {
+        keepouts: vec![PcbKeepout {
+            uuid: Uuid::from_u128(9),
+            boundary: vec![
+                Point::new(-6.0, 3.0),
+                Point::new(-6.0, -3.0),
+                Point::new(3.0, 1.5),
+                Point::new(3.0, -1.5),
+            ],
+            layers: vec![PcbLayer::Copper(CopperLayer::Top)],
+            forbids: KeepoutKinds {
+                no_pours: true,
+                ..KeepoutKinds::default()
+            },
+        }],
+        ..Default::default()
+    });
+    let fill = pieces(&b);
+    let at = |x: f64| PointNm::new((x * MM as f64) as i64, 0);
+    let copper = |x: f64| fill.iter().any(|p| p.contains_point(at(x)));
+    assert!(!copper(-4.0), "in the big lobe");
+    assert!(!copper(2.0), "in the small lobe");
+    assert!(!copper(3.3), "in the small lobe's clearance");
+    assert!(copper(4.0), "past the small lobe");
+}
+
+/// A sketch keepout on two layers keeps the clearance on the second one
+/// too: an Inner1 pour under a Top + Inner1 keepout stops short of it.
+#[test]
+fn a_keepout_on_two_layers_keeps_the_clearance_on_its_second_layer() {
+    let inner1 = CopperLayer::Inner(InnerCopper::new(1).expect("an inner layer"));
+    let mut b = board(Vec::new());
+    b.zones[0] = zone(1, 1, POUR_FILL, "Inner1Copper", (-10.0, -10.0, 10.0, 10.0));
+    b.sketch = Some(BoardSketch {
+        keepouts: vec![PcbKeepout {
+            uuid: Uuid::from_u128(9),
+            boundary: vec![
+                Point::new(2.0, 2.0),
+                Point::new(8.0, 2.0),
+                Point::new(8.0, 8.0),
+                Point::new(2.0, 8.0),
+            ],
+            layers: vec![PcbLayer::Copper(CopperLayer::Top), PcbLayer::Copper(inner1)],
+            forbids: KeepoutKinds {
+                no_pours: true,
+                ..KeepoutKinds::default()
+            },
+        }],
+        ..Default::default()
+    });
+    assert_near(twice_area(&pieces(&b)), FULL - grown_square(6.0));
 }
 
 /// #4355: a keepout zone that forbids only vias does not cut the pour; one
@@ -297,10 +426,8 @@ fn a_pours_keepout_zone_cuts_the_pour() {
         ..Default::default()
     });
     b.zones.push(pours);
-    assert_eq!(
-        twice_area(&pieces(&b)),
-        FULL - 2 * (6 * MM as i128) * (6 * MM as i128)
-    );
+    // #4419: the pour keeps its clearance from a keepout that forbids pours.
+    assert_near(twice_area(&pieces(&b)), FULL - grown_square(6.0));
 }
 
 /// #4355: a part's own keepout that forbids pours keeps its placed square
@@ -326,10 +453,8 @@ fn a_parts_own_pours_keepout_cuts_the_pour_where_the_part_stands() {
         },
     }];
     b.footprints = vec![part];
-    assert_eq!(
-        twice_area(&pieces(&b)),
-        FULL - 2 * (6 * MM as i128) * (6 * MM as i128)
-    );
+    // #4419: the placed square plus the clearance.
+    assert_near(twice_area(&pieces(&b)), FULL - grown_square(6.0));
 }
 
 /// #2871: a pour cutout on the pour's layer is left empty as drawn, with no

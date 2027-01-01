@@ -231,6 +231,88 @@ fn a_refill_grows_only_the_rings_the_edit_changed() {
     assert_eq!(shared, 2, "all but the hole round the moved part");
 }
 
+/// #4416: a bare unplated hole is no copper on the far side, but the pour
+/// there clears its drill, so moving it onto the pour fills it again.
+#[test]
+fn rule_a_a_bare_hole_moved_onto_a_far_side_pour_fills_it_again() {
+    let mut board = empty_board();
+    board.zones.push(Zone {
+        layer: "BottomCopper".into(),
+        ..pour(1, 1, 0, (0.0, 0.0, 10.0, 10.0))
+    });
+    let mut part = pad_part(10, (30.0, 30.0), 1.0, 0);
+    let hole = &mut part.pads[0];
+    hole.pad_type = signex_types::pcb::PadType::NpThru;
+    hole.layers.clear();
+    hole.drill = Some(signex_types::pcb::DrillDef {
+        diameter: 1.0,
+        shape: String::new(),
+        slot: None,
+    });
+    board.footprints.push(part);
+    let on = moved(&board, 10, (5.0, 5.0));
+    assert_ne!(
+        zone_fills(&on),
+        zone_fills(&board),
+        "the drill cuts the fill"
+    );
+    assert_eq!(refilled(&board, &on), BTreeSet::from([0]), "onto");
+    assert_eq!(refilled(&on, &board), BTreeSet::from([0]), "off");
+}
+
+/// A net-1 pour over (0,0)..(10,10) on `layer`, and at (30,30) an unplated
+/// pad of no net listing both outer layers: a 1 mm pad, a `drill` mm drill.
+fn unplated_outer(layer: &str, drill: f64) -> PcbBoard {
+    let mut board = empty_board();
+    board.zones.push(Zone {
+        layer: layer.into(),
+        ..pour(1, 1, 0, (0.0, 0.0, 10.0, 10.0))
+    });
+    let mut part = pad_part(10, (30.0, 30.0), 1.0, 0);
+    let hole = &mut part.pads[0];
+    hole.pad_type = signex_types::pcb::PadType::NpThru;
+    hole.layers = vec!["TopCopper".into(), "BottomCopper".into()];
+    hole.drill = Some(signex_types::pcb::DrillDef {
+        diameter: drill,
+        shape: String::new(),
+        slot: None,
+    });
+    board.footprints.push(part);
+    board
+}
+
+/// #4416: an unplated pad listing the outer layers has no copper on an
+/// inner layer, but the inner pour clears its drill, so moving it onto the
+/// pour fills it again.
+#[test]
+fn rule_a_an_unplated_pad_moved_onto_an_inner_pour_fills_it_again() {
+    let board = unplated_outer("Inner1Copper", 1.0);
+    let on = moved(&board, 10, (5.0, 5.0));
+    assert_ne!(
+        zone_fills(&on),
+        zone_fills(&board),
+        "the drill cuts the fill"
+    );
+    assert_eq!(refilled(&board, &on), BTreeSet::from([0]), "onto");
+    assert_eq!(refilled(&on, &board), BTreeSet::from([0]), "off");
+}
+
+/// #4416: a 2.2 mm drill in a 1 mm pad 1.2 mm right of the pour: the pad's
+/// box (0.7 mm off) is beyond the pour's reach, the drill's (0.1 mm off)
+/// within it, and the drill and its clearance cut the fill.
+#[test]
+fn rule_a_a_drill_wider_than_its_pad_moved_next_to_a_pour_fills_it_again() {
+    let board = unplated_outer("TopCopper", 2.2);
+    let next = moved(&board, 10, (11.2, 5.0));
+    assert_ne!(
+        zone_fills(&next),
+        zone_fills(&board),
+        "the drill cuts the fill"
+    );
+    assert_eq!(refilled(&board, &next), BTreeSet::from([0]), "onto");
+    assert_eq!(refilled(&next, &board), BTreeSet::from([0]), "off");
+}
+
 #[test]
 fn fills_of_another_board_are_not_kept() {
     let board = one_pour();

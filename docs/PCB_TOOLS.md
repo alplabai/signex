@@ -853,7 +853,12 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
 - less every solid copper zone (Fill, Solid Region) of another net on the
   layer, grown by the clearance;
 - less every keepout zone on the layer and every board-sketch keepout that
-  forbids copper or pours on it, with no clearance;
+  forbids copper or pours on it, grown by the clearance (#4419, Caner's
+  decision of 2026-12-30: pours keep their clearance from keepouts; a hole
+  in a keepout is filled, the same clearance short of its edge). A
+  board-sketch keepout that forbids neither copper nor pours keeps nothing
+  out; one drawn crossing itself keeps out all it encloses, both lobes of a
+  figure-eight;
 - less the fills of the other nets' pours on the layer that filled before it,
   grown by its clearance (pour-to-pour clearance);
 - less every pocket (a cutout that is not through the board, the board
@@ -868,6 +873,14 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   the stack does not list is cut too. A pocket no output cuts (no depth, or
   one not inside the board) takes no copper. Via stitching keeps out of every
   cutout and pocket, since a via passes through the pocket floor;
+- less the drill of every unplated hole, grown by the clearance, on every
+  copper layer and for every net, the pour's own included (#4416): every
+  unplated pad, whatever copper layers it lists, and every unplated
+  mounting hole of the board sketch (a circle with Mounting hole ticked).
+  A pad's drill, or its slot, is cut as the drill file cuts it, so a drill
+  wider than its pad is cleared by the drill. The copper an unplated pad
+  lists is cleared on those layers as other copper is, as before; a plated
+  sketch hole is unchanged;
 - inside the board outline less its through cutouts, when the board has an
   outline. With a board outline clearance for the pour's net (the `on edge
   require clearance` rule, #4299), the fill keeps that gap inside the

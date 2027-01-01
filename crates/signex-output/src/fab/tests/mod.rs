@@ -3,6 +3,7 @@
 //! snapshot to refresh: read it first. Regenerate with
 //! `UPDATE_GOLDEN=1 cargo test -p signex-output fab`.
 
+mod bare_holes;
 mod board_text_faces;
 mod copper_drawings;
 mod custom_pad_openings;
@@ -15,6 +16,7 @@ mod footprint_copper;
 mod footprint_pockets;
 mod gerber_settings;
 mod ipc2581;
+mod keepout_clearance;
 mod layer_sizes;
 mod mask_cover;
 mod odb;
@@ -101,9 +103,12 @@ fn every_written_file_is_named_once_and_listed_in_the_job() {
         [
             "fab-copper-l1-top.gbr",
             "fab-copper-l2-bottom.gbr",
+            "fab-legend-top.gbr",
+            "fab-legend-bottom.gbr",
             "fab-soldermask-top.gbr",
             "fab-soldermask-bottom.gbr",
             "fab-paste-top.gbr",
+            "fab-paste-bottom.gbr",
             "fab-profile.gbr",
             "fab-pth.drl",
             "fab-drill-table.csv",

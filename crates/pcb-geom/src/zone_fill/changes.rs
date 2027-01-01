@@ -8,12 +8,14 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use signex_types::pcb::{BoardText, Footprint, PcbBoard};
+use signex_types::pcb::{BoardText, Footprint, Pad, PcbBoard};
 use signex_types::pcb_free::{FreePrimitives, free_pad_frame};
 use uuid::Uuid;
 
+use crate::bare_hole::is_unplated;
 use crate::copper::{layer_mask, pad_pieces, via_pieces};
 use crate::drawn_copper::{board_graphic_copper, board_text_copper};
+use crate::drill_slot::pad_hole_shape;
 use crate::footprint_copper::footprint_copper_drawings;
 use crate::free::arc_shapes;
 use crate::index::track_shape;
@@ -60,6 +62,18 @@ impl Changes {
         }
     }
 
+    /// A pad's copper, and for an unplated hole its drill on every layer
+    /// too (#4416), which every pour clears.
+    fn pad(&mut self, footprint: &Footprint, pad: &Pad) {
+        self.pad_nets.insert(pad.net_number());
+        self.pieces(pad_pieces(footprint, pad).unwrap_or_default());
+        if is_unplated(pad)
+            && let Ok(Some(hole)) = pad_hole_shape(footprint, pad)
+        {
+            self.shape(u32::MAX, &hole);
+        }
+    }
+
     /// A footprint's pads and copper drawings; `None` for one with a cutout
     /// or pocket, which the board area and every pour's pockets read, or
     /// with a keepout of its own, which every pour on its layers reads
@@ -69,8 +83,7 @@ impl Changes {
             return None;
         }
         for pad in &footprint.pads {
-            self.pad_nets.insert(pad.net_number());
-            self.pieces(pad_pieces(footprint, pad).unwrap_or_default());
+            self.pad(footprint, pad);
         }
         for drawing in footprint_copper_drawings(footprint) {
             for shape in &drawing.shapes {
@@ -94,8 +107,7 @@ pub(super) fn changes(before: &PcbBoard, after: &PcbBoard) -> Option<Changes> {
     }
     let frame = free_pad_frame();
     for pad in changed(&before.free.pads, &after.free.pads, |p| p.uuid)? {
-        out.pad_nets.insert(pad.net_number());
-        out.pieces(pad_pieces(&frame, pad).unwrap_or_default());
+        out.pad(&frame, pad);
     }
     for segment in changed(&before.segments, &after.segments, |s| s.uuid)? {
         let shapes: Vec<Shape> = track_shape(segment).into_iter().collect();

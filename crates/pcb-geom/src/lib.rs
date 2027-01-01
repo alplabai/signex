@@ -13,6 +13,7 @@
 
 mod area_touch;
 mod arrange;
+mod bare_hole;
 mod board_text_glyphs;
 mod board_text_shape;
 mod body;

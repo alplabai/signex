@@ -219,6 +219,8 @@ fn the_default_order_puts_overlays_on_top_then_the_stack_from_the_top() {
             Some(copper(3, CopperSide::Inner)),
             Some(copper(4, CopperSide::Bottom)),
             Some(FileFunction::Soldermask(Side::Bottom)),
+            // Written empty: every side image is written (#4420).
+            Some(FileFunction::Paste(Side::Bottom)),
             Some(FileFunction::Legend(Side::Bottom)),
         ]
     );
@@ -260,10 +262,10 @@ fn far_side_layers_pair_and_copper_pairs_by_position() {
         pair(FileFunction::Legend(Side::Bottom)),
         Some(at(FileFunction::Legend(Side::Top)))
     );
+    // The bottom paste image is written empty (#4420), so the pastes pair.
     assert_eq!(
         pair(FileFunction::Paste(Side::Top)),
-        None,
-        "no bottom paste"
+        Some(at(FileFunction::Paste(Side::Bottom)))
     );
     assert_eq!(pair(FileFunction::Profile { plated: false }), None);
 }
