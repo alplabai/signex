@@ -11,6 +11,7 @@ use crate::app::state::ProjectId;
 use crate::app::{FileMsg, Message, ProjectCloseChoice, ProjectMsg, Signex};
 use crate::library::commands::PendingLibrarySpec;
 use crate::persist::run_task::outputs;
+use crate::test_scope::OwnLines;
 
 struct Fx {
     app: Signex,
@@ -166,7 +167,7 @@ fn a_library_that_cannot_be_created_stays_pending_and_is_reported() {
     let mut fx = fixture(tmp.path());
     std::fs::create_dir_all(&fx.lib).unwrap();
     let needle = dir_needle(tmp.path());
-    let before = crate::diagnostics::logged_count(&needle);
+    let caught = OwnLines::begin();
     let task = fx.app.begin_project_save(fx.id).expect("planned");
 
     drop(deliver(&mut fx.app, run(task)));
@@ -177,7 +178,7 @@ fn a_library_that_cannot_be_created_stays_pending_and_is_reported() {
     assert!(is_dirty(&fx), "never clean while a library is pending");
     assert!(fx.app.document_view.error_notice.is_some());
     assert!(
-        crate::diagnostics::logged_count(&needle) > before,
+        caught.count(&needle) > 0,
         "the failure reaches the Messages panel"
     );
 }
@@ -204,7 +205,7 @@ fn close_project_discarding(fx: &mut Fx) {
 
 #[test]
 fn a_completion_for_a_closed_project_changes_nothing() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let tmp = tempfile::tempdir().unwrap();
     let mut fx = fixture(tmp.path());
     let needle = dir_needle(tmp.path());
@@ -217,8 +218,7 @@ fn a_completion_for_a_closed_project_changes_nothing() {
 
     assert!(fx.app.document_state.projects.is_empty());
     assert!(!fx.app.document_state.document_saves.is_saving(&fx.prj));
-    let reported = crate::diagnostics::recent_entries()
-        .iter()
+    let reported = (caught.lines().iter())
         .any(|e| e.message.contains("was created, but project") && e.message.contains(&needle));
     assert!(reported, "the orphaned library is reported");
 }
@@ -583,14 +583,13 @@ fn a_left_behind_library_with_an_unborn_repo_gets_its_initial_commit() {
 
 #[test]
 fn a_library_whose_version_control_cannot_be_completed_is_refused_loudly() {
-    let _ = crate::diagnostics::init_logging();
     let tmp = tempfile::tempdir().unwrap();
     let mut fx = fixture(tmp.path());
     partly_created(&mut fx, false);
     // A `.git` that is not a repository: neither opened nor initialised.
     std::fs::write(tmp.path().join(".git"), b"not a repository").unwrap();
     let needle = dir_needle(tmp.path());
-    let before = crate::diagnostics::logged_count(&needle);
+    let caught = OwnLines::begin();
 
     retry(&mut fx);
 
@@ -608,7 +607,7 @@ fn a_library_whose_version_control_cannot_be_completed_is_refused_loudly() {
             .is_some_and(|system| system.as_str().contains("partly created library")),
         "{notice:?}"
     );
-    assert!(crate::diagnostics::logged_count(&needle) > before);
+    assert!(caught.count(&needle) > 0);
 }
 
 /// #2172: a runner checks what saving a document writes besides it. A project

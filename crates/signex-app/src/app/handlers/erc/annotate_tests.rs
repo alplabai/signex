@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with, sheet_with_net};
+use crate::test_scope::OwnLines;
 
 pub(super) fn unit(reference: &str, unit: u32, y: f64) -> Symbol {
     Symbol {
@@ -458,13 +459,6 @@ pub(super) fn child_path(dir: &std::path::Path) -> PathBuf {
     dir.join("z_child.snxsch")
 }
 
-/// Whether a Messages line containing `needle` was logged after `since`.
-pub(super) fn logged_since(since: Option<u64>, needle: &str) -> bool {
-    crate::diagnostics::recent_entries()
-        .iter()
-        .any(|e| Some(e.id) > since && e.message.contains(needle))
-}
-
 #[test]
 fn a_read_landing_on_a_dirty_parked_engine_keeps_its_edits() {
     use crate::app::document_read::{LoadedDocument, ReadRequest};
@@ -520,10 +514,9 @@ fn assert_unopened_sheet_untouched_while(
     reason: &str,
     expected: &str,
 ) {
-    let _ = crate::diagnostics::init_logging();
     let (mut app, dir) = project(vec![unit("U1", 1, 0.0)], vec![unit(expected, 1, 0.0)]);
     claim(&mut app, child_path(&dir));
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     run(&mut app);
     let refs = child_refs(&dir);
     std::fs::remove_dir_all(&dir).ok();
@@ -535,7 +528,7 @@ fn assert_unopened_sheet_untouched_while(
     } else {
         format!("{pass} was not run: it could not reach z_child.snxsch ({reason})")
     };
-    assert!(logged_since(since, &said), "the skip is reported");
+    assert!(caught.said(&said), "the skip is reported");
 }
 
 fn claim_restore(app: &mut Signex, path: PathBuf) {
@@ -603,10 +596,9 @@ fn claim_rename(app: &mut Signex, path: PathBuf) {
 /// A rename holding one sheet refuses the whole project-wide pass up front:
 /// no sheet is renumbered, the held one included, and a notice says why.
 fn assert_pass_refused_while_a_rename_holds_a_sheet(run: impl Fn(&mut Signex), pass: &str) {
-    let _ = crate::diagnostics::init_logging();
     let (mut app, dir) = project(vec![unit("U7", 1, 0.0)], vec![unit("U5", 1, 0.0)]);
     claim_rename(&mut app, child_path(&dir));
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     run(&mut app);
     let (root, child) = (root_refs(&app, &dir), child_refs(&dir));
     let notice = notice_detail(&app);
@@ -614,7 +606,7 @@ fn assert_pass_refused_while_a_rename_holds_a_sheet(run: impl Fn(&mut Signex), p
     assert_eq!(root, ["U7"], "the open sheet was not renumbered");
     assert_eq!(child, ["U5"], "the held sheet was not rewritten");
     assert!(notice.contains(&format!("{pass} was not run")), "{notice}");
-    assert!(logged_since(since, &format!("{pass} was not run")));
+    assert!(caught.said(&format!("{pass} was not run")));
 }
 
 #[test]
@@ -631,7 +623,6 @@ fn reset_duplicates_is_refused_whole_while_a_rename_holds_a_sheet() {
 /// the parsed sheets nor the unreadable list; the declared pages and the
 /// project folder still see the rename, so the pass is refused.
 fn assert_annotate_refused_while(page: &str, claimed: &str) {
-    let _ = crate::diagnostics::init_logging();
     let (mut app, dir) = project(vec![unit("U7", 1, 0.0)], vec![unit("U5", 1, 0.0)]);
     let pages = &mut app.document_state.projects[0].data.sheets;
     let mut moved = pages[0].clone();
@@ -642,7 +633,7 @@ fn assert_annotate_refused_while(page: &str, claimed: &str) {
 }
 
 fn run_annotate_expecting_refusal(app: &mut Signex, dir: &std::path::Path) {
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     annotate(app);
     let (root, child) = (root_refs(app, dir), child_refs(dir));
     let notice = notice_detail(app);
@@ -650,7 +641,7 @@ fn run_annotate_expecting_refusal(app: &mut Signex, dir: &std::path::Path) {
     assert_eq!(root, ["U7"], "the open sheet was not renumbered");
     assert_eq!(child, ["U5"], "the unopened sheet was not rewritten");
     assert!(notice.contains("Annotate was not run"), "{notice}");
-    assert!(logged_since(since, "Annotate was not run"));
+    assert!(caught.said("Annotate was not run"));
 }
 
 #[test]

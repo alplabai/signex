@@ -173,7 +173,6 @@ fn save_as_of_a_child_sheet_re_points_an_unopened_parent_on_disk() {
 #[test]
 fn save_as_of_a_child_leaves_a_held_parents_reference_as_it_is() {
     use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
-    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().unwrap();
     let fx = fixture(dir.path());
     let (host, book) = holder_host();
@@ -184,7 +183,7 @@ fn save_as_of_a_child_leaves_a_held_parents_reference_as_it_is() {
     let top_bytes = std::fs::read(&fx.top).unwrap();
     hold(&book, &fx.top);
     let to = dir.path().join("kid.snxsch");
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = crate::test_scope::OwnLines::begin();
 
     save_as(&mut app, &fx.child.clone(), to.clone());
 
@@ -192,9 +191,7 @@ fn save_as_of_a_child_leaves_a_held_parents_reference_as_it_is() {
     assert!(!app.document_state.engines.contains_key(&fx.top));
     assert!(to.exists(), "the copy is written");
     assert_eq!(listed(&reopened(&fx.project)), ["top.snxsch", "kid.snxsch"]);
-    let named = crate::diagnostics::recent_entries()
-        .iter()
-        .any(|e| Some(e.id) > since && e.message.contains(HELD_REASON));
+    let named = caught.said(HELD_REASON);
     assert!(named, "the lease line is in Messages");
 }
 

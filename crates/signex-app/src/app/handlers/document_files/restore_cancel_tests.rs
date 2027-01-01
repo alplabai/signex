@@ -1,20 +1,20 @@
 //! #859 — a cancelled History restore keeps its claim until its worker
 //! reports, so saves of the file stay refused while the worker can still
 //! write it. These tests cancel while the worker is still pending: the task
-//! is held unrun until after the "meanwhile" actions. Every fixture has its
-//! own file stem, so the lines asserted in the (global) log are its own.
+//! is held unrun until after the "meanwhile" actions. Each test reads only
+//! the lines its own thread logs.
 
 use std::path::{Path, PathBuf};
 
 use super::open_read_tests::open_from_tree;
 use super::restore_commit_tests::{
     collect_messages, commit_revision, edit_description, editor_name, file_name, finish_restore,
-    footprint_fixture, logged, marker_editor, named_footprint_fixture, open_tab, restore_ended,
-    run_task,
+    footprint_fixture, marker_editor, named_footprint_fixture, open_tab, restore_ended, run_task,
 };
 use crate::app::handlers::editing_commands::net_color_driver::paint;
 use crate::app::{FileMsg, Message, Signex, TabInfo, TabKind};
 use crate::persist::{DocumentSaveDone, SaveOutcome};
+use crate::test_scope::OwnLines;
 
 fn refused(path: &Path) -> String {
     format!(
@@ -65,7 +65,7 @@ fn close_all(app: &mut Signex) {
 
 #[test]
 fn closing_the_tab_mid_restore_keeps_saves_refused_and_a_clean_reopen_gets_the_restore() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (_dir, path, sha, mut app) = footprint_fixture();
     let task = app.click_restore_on_listed_history(&sha);
     let before = std::fs::read_to_string(&path).expect("read");
@@ -86,7 +86,7 @@ fn closing_the_tab_mid_restore_keeps_saves_refused_and_a_clean_reopen_gets_the_r
         "clean tab follows the file"
     );
     assert_eq!(app.document_state.version_queue.queued().len(), 1);
-    assert!(logged(&format!(
+    assert!(caught.said(&format!(
         "A cancelled restore of {} to {sha} finished after writing; saves are allowed again",
         file_name(&path)
     )));
@@ -95,7 +95,7 @@ fn closing_the_tab_mid_restore_keeps_saves_refused_and_a_clean_reopen_gets_the_r
 
 #[test]
 fn a_reopened_tab_with_edits_keeps_them_and_the_message_says_what_a_save_does() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (_dir, path, sha, mut app) = footprint_fixture();
     let task = app.click_restore_on_listed_history(&sha);
     let _ = app.close_tab_now(0);
@@ -110,8 +110,8 @@ fn a_reopened_tab_with_edits_keeps_them_and_the_message_says_what_a_save_does() 
         "{} has unsaved edits but its file is now at {sha}; saving overwrites that restore",
         file_name(&path)
     );
-    assert!(logged(&line));
-    assert!(!logged(&format!(
+    assert!(caught.said(&line));
+    assert!(!caught.said(&format!(
         "{} was restored to {sha} on disk, but its tab or project was closed",
         path.display()
     )));
@@ -138,20 +138,17 @@ fn close_all_mid_restore_keeps_saves_refused_until_the_worker_reports() {
 
 #[test]
 fn a_cancelled_restore_that_wrote_nothing_says_so() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (_dir, path, _sha, mut app) = footprint_fixture();
     let bad = "0000000000000000000000000000000000000000";
     let task = app.click_restore_on_listed_history(bad);
     let _ = app.close_tab_now(0);
     finish_restore(&mut app, collect_messages(task));
-    assert!(logged(&format!(
+    assert!(caught.said(&format!(
         "A cancelled restore of {} to {bad} finished without writing",
         file_name(&path)
     )));
-    assert!(!logged(&format!(
-        "{} was restored to {bad}",
-        path.display()
-    )));
+    assert!(!caught.said(&format!("{} was restored to {bad}", path.display())));
     assert!(!app.document_state.pending_restores.contains(&path));
 }
 
@@ -190,7 +187,7 @@ fn a_restore_finishing_with_nothing_holding_the_document_moves_its_revision() {
 
 #[test]
 fn a_second_restore_while_a_cancelled_one_runs_says_why_it_did_nothing() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (_dir, path, sha, mut app) = footprint_fixture();
     let task = app.click_restore_on_listed_history(&sha);
     let _ = app.close_tab_now(0);
@@ -200,7 +197,7 @@ fn a_second_restore_while_a_cancelled_one_runs_says_why_it_did_nothing() {
         0,
         "no second worker next to the cancelled one"
     );
-    assert!(logged(&format!(
+    assert!(caught.said(&format!(
         "A History restore of {} is still running",
         file_name(&path)
     )));
@@ -227,7 +224,7 @@ fn schematic_in(app: &mut Signex, path: &Path) {
 
 #[test]
 fn save_as_onto_a_file_whose_restore_is_cancelled_but_running_is_refused() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (dir, path, sha, mut app) = footprint_fixture();
     let task = app.click_restore_on_listed_history(&sha);
     let before = std::fs::read_to_string(&path).expect("read");
@@ -242,7 +239,7 @@ fn save_as_onto_a_file_whose_restore_is_cancelled_but_running_is_refused() {
         to_path: path.clone(),
     }));
     run_task(&mut app, next);
-    assert!(logged(&refused(&path)));
+    assert!(caught.said(&refused(&path)));
     assert_eq!(std::fs::read_to_string(&path).expect("read"), before);
     assert!(
         app.document_state.engines.contains_key(&other),
@@ -299,7 +296,7 @@ fn engine_uuid(app: &Signex, path: &Path) -> uuid::Uuid {
 
 #[test]
 fn a_restore_clicked_while_the_file_is_saving_is_refused_with_a_reason() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     // A realistically long file name: the line must fit the Messages panel
     // with its "[git] restore: " prefix.
     let (_dir, path, sha, mut app) = named_footprint_fixture(&"long-part-name-".repeat(4));
@@ -317,7 +314,8 @@ fn a_restore_clicked_while_the_file_is_saving_is_refused_with_a_reason() {
         "[git] restore: {} is still saving, so the restore was refused",
         file_name(&path)
     );
-    let entry = crate::diagnostics::recent_entries()
+    let entry = caught
+        .lines()
         .into_iter()
         .find(|e| e.message.contains(&needle))
         .expect("the refusal is logged");
@@ -365,7 +363,7 @@ fn head_subject(dir: &Path) -> String {
 /// bytes.
 #[test]
 fn a_restore_clicked_mid_save_is_refused_and_the_save_commit_holds_the_saved_bytes() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (dir, path, sha, restored, mut app) = schematic_fixture("stamp-route");
     let saved = format!("{}\n", std::fs::read_to_string(&path).expect("read"));
     app.document_state.mark_document_dirty(&path);
@@ -387,7 +385,7 @@ fn a_restore_clicked_mid_save_is_refused_and_the_save_commit_holds_the_saved_byt
         "no restore claim while the save is writing"
     );
     assert_eq!(refused_task.units(), 0, "no restore job was started");
-    assert!(logged(&format!(
+    assert!(caught.said(&format!(
         "{} is still saving, so the restore was refused",
         file_name(&path)
     )));
@@ -447,7 +445,7 @@ fn a_restore_clicked_mid_save_is_refused_and_the_save_commit_holds_the_saved_byt
 
 #[test]
 fn a_restore_over_edits_marks_the_tab_and_the_dirty_set_together() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (_dir, path, sha, _restored, mut app) = schematic_fixture("over-edits");
     assert!(
         !app.document_state
@@ -464,7 +462,7 @@ fn a_restore_over_edits_marks_the_tab_and_the_dirty_set_together() {
 
     finish_restore(&mut app, collect_messages(task));
 
-    assert!(logged("was edited while its restore"));
+    assert!(caught.said("was edited while its restore"));
     assert!(app.document_state.is_document_dirty(&path));
     assert!(
         app.document_state

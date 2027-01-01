@@ -75,7 +75,7 @@ fn a_failed_erc_run_clears_running_and_keeps_old_results() {
 /// read failure is reported only when the run's completion lands.
 #[test]
 fn the_erc_dsl_is_read_by_the_worker_not_in_update() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = crate::test_scope::OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     // A directory named like the rules file: it exists, but cannot be read.
     std::fs::create_dir(dir.path().join("erc.dsl")).expect("dsl dir");
@@ -87,11 +87,7 @@ fn the_erc_dsl_is_read_by_the_worker_not_in_update() {
     app.document_state.active_path = Some(sheet);
 
     let task = app.handle_run_erc();
-    let reported = || {
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| e.message.contains("ERC DSL: failed to read"))
-    };
+    let reported = || caught.said("ERC DSL: failed to read");
     assert!(app.document_state.erc.running);
     assert!(!reported(), "update() did not read the rules file");
 

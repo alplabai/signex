@@ -5,11 +5,12 @@ use std::path::Path;
 
 use signex_engine::AnnotateMode::{self, Incremental, ResetAndRenumber, ResetOnly};
 
-use super::annotate_tests::{child_path, child_refs, logged_since, notice_detail, project};
+use super::annotate_tests::{child_path, child_refs, notice_detail, project};
 use super::annotate_tests::{root_refs, unit};
 use crate::annotate_undo::AnnotateUndo;
 use crate::app::path_ops::settle_task;
 use crate::app::{AnnotateMsg, EditMsg, Message, Signex, TabInfo, TabKind};
+use crate::test_scope::OwnLines;
 
 fn run(app: &mut Signex, mode: AnnotateMode) {
     let task = app.update(Message::Annotate(AnnotateMsg::Run(mode)));
@@ -160,7 +161,6 @@ fn a_per_sheet_reset_parks_the_unopened_sheet_with_its_own_undo() {
 
 #[test]
 fn a_sheet_that_fails_while_resetting_rolls_the_whole_run_back() {
-    let _ = crate::diagnostics::init_logging();
     for undo in [AnnotateUndo::Project, AnnotateUndo::PerSheet] {
         // The locked R4294967295 seeds the counter, so numbering the child's
         // R7 overflows after the root's C5 has already changed.
@@ -171,7 +171,7 @@ fn a_sheet_that_fails_while_resetting_rolls_the_whole_run_back() {
         app.ui_state.annotate_locked.insert(locked_id);
         let child = child_path(&dir);
         let on_disk = std::fs::read(&child).expect("child");
-        let since = crate::diagnostics::newest_entry_id();
+        let caught = OwnLines::begin();
 
         run(&mut app, ResetAndRenumber);
 
@@ -180,7 +180,7 @@ fn a_sheet_that_fails_while_resetting_rolls_the_whole_run_back() {
         let no_history = !engine.can_undo() && !engine.can_redo();
         let parked = parked_refs(&app, &child);
         let unchanged = std::fs::read(&child).expect("child") == on_disk;
-        let said = logged_since(since, "the whole run was undone");
+        let said = caught.said("the whole run was undone");
         std::fs::remove_dir_all(&dir).ok();
         assert_eq!(root, ["C5", "R4294967295"], "{undo:?}");
         assert!(no_history, "{undo:?}: no half run left to redo");

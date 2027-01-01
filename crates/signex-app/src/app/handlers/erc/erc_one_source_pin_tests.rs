@@ -1905,12 +1905,10 @@ fn closing_a_project_none_of_whose_sheets_a_run_filed_keeps_the_selected_erc_row
 
 #[test]
 fn a_dropped_run_says_so_in_messages_and_stops_running() {
-    // Messages reads the logger's ring; each test process installs its own.
-    let _ = crate::diagnostics::init_logging();
     let mut rig = rig();
     let run = rig.app.update(Message::Erc(ErcMsg::Run));
     assert!(rig.app.document_view.panel_ctx.erc_running);
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = crate::test_scope::OwnLines::begin();
 
     rig.close_the_project();
     for message in collect_messages(run) {
@@ -1920,7 +1918,7 @@ fn a_dropped_run_says_so_in_messages_and_stops_running() {
     assert!(!rig.app.document_state.erc.running);
     let panel = &rig.app.document_view.panel_ctx;
     assert!(!panel.erc_running, "Running… cleared");
-    let said = crate::diagnostics::entries_since(mark).entries;
+    let said = caught.lines();
     let note = super::erc_run::ERC_RUN_DROPPED_NOTE;
     assert!(
         said.iter().any(|e| e.message == note),

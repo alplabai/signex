@@ -9,6 +9,7 @@ use super::git_tests::start_first_commit;
 use super::save_port::PortSaveMsg;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{FileMsg, Message, Signex, TabInfo, TabKind};
+use crate::test_scope::OwnLines;
 
 /// Commits `text` as `path` in the project repo and returns the sha.
 pub(super) fn commit_revision(dir: &Path, path: &Path, text: &str) -> String {
@@ -606,12 +607,6 @@ pub(super) fn file_name(path: &Path) -> String {
         .into_owned()
 }
 
-pub(super) fn logged(needle: &str) -> bool {
-    crate::diagnostics::recent_entries()
-        .iter()
-        .any(|e| e.message.contains(needle))
-}
-
 pub(super) fn marker_editor(app: &mut Signex, path: &Path, name: &str) {
     let file =
         signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty(name));
@@ -630,7 +625,7 @@ pub(super) fn editor_name(app: &Signex, path: &Path) -> String {
 
 #[test]
 fn saving_while_a_restore_runs_is_refused_and_the_restored_bytes_are_what_gets_committed() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (_dir, path, sha, mut app) = footprint_fixture();
     marker_editor(&mut app, &path, "mine");
     let messages = click_restore(&mut app, &sha);
@@ -638,7 +633,7 @@ fn saving_while_a_restore_runs_is_refused_and_the_restored_bytes_are_what_gets_c
 
     let save = app.update(Message::File(FileMsg::Save));
     run_task(&mut app, save);
-    assert!(logged(&format!(
+    assert!(caught.said(&format!(
         "A History restore of {} is still running, so the save was refused",
         file_name(&path)
     )));
@@ -771,7 +766,7 @@ fn a_net_colour_change_on_a_dirty_schematic_during_a_restore_is_kept() {
 
 #[test]
 fn closing_a_dirty_tab_during_a_restore_parks_the_draft_and_warns() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (_dir, path, sha, mut app) = footprint_fixture();
     marker_editor(&mut app, &path, "mine");
     edit_description(&mut app, "draft");
@@ -786,11 +781,11 @@ fn closing_a_dirty_tab_during_a_restore_parks_the_draft_and_warns() {
         "draft parked, not replaced"
     );
     assert!(app.document_state.footprint_editors[&path].is_dirty());
-    assert!(logged(&format!(
+    assert!(caught.said(&format!(
         "{} has unsaved edits but its file is now at {sha}; saving overwrites that restore",
         file_name(&path)
     )));
-    assert!(!logged(&format!(
+    assert!(!caught.said(&format!(
         "{} was restored to {sha} on disk, but its tab or project was closed",
         path.display()
     )));
@@ -798,7 +793,7 @@ fn closing_a_dirty_tab_during_a_restore_parks_the_draft_and_warns() {
 
 #[test]
 fn a_restore_does_not_land_in_a_tab_reopened_while_it_ran() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (_dir, path, sha, mut app) = footprint_fixture();
     let messages = click_restore(&mut app, &sha);
     let _ = app.close_tab_now(0);
@@ -815,7 +810,7 @@ fn a_restore_does_not_land_in_a_tab_reopened_while_it_ran() {
     finish_restore(&mut app, messages);
     assert_eq!(editor_name(&app, &path), "reopened");
     assert!(app.document_state.version_queue.queued().is_empty());
-    assert!(logged(&format!(
+    assert!(caught.said(&format!(
         "{} has unsaved edits but its file is now at {sha}",
         file_name(&path)
     )));
@@ -823,7 +818,7 @@ fn a_restore_does_not_land_in_a_tab_reopened_while_it_ran() {
 
 #[test]
 fn a_cancelled_restore_that_rewrote_the_file_says_so() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let (_dir, path, sha, mut app) = footprint_fixture();
     let messages = click_restore(&mut app, &sha);
     app.document_state.tabs.clear();
@@ -834,10 +829,7 @@ fn a_cancelled_restore_that_rewrote_the_file_says_so() {
             .expect("read")
             .contains("name = \"old\"")
     );
-    assert!(logged(&format!(
-        "{} was restored to {sha} on disk",
-        path.display()
-    )));
+    assert!(caught.said(&format!("{} was restored to {sha} on disk", path.display())));
 }
 
 #[test]

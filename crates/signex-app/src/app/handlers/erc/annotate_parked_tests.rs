@@ -7,9 +7,7 @@ use std::path::{Path, PathBuf};
 
 use signex_engine::AnnotateMode::ResetAndRenumber;
 
-use super::annotate_tests::{
-    child_path, child_refs, logged_since, notice_detail, project, root_refs, unit,
-};
+use super::annotate_tests::{child_path, child_refs, notice_detail, project, root_refs, unit};
 use crate::annotate_undo::AnnotateUndo;
 use crate::app::path_ops::settle_task;
 use crate::app::state::NoticeAction;
@@ -17,6 +15,7 @@ use crate::app::{AnnotateMsg, EditMsg, FileMsg, Message, Signex, TabInfo, TabKin
 use crate::autosave::AutosaveMsg;
 use crate::menu_bar::MenuMessage;
 use crate::persist::ContentHash;
+use crate::test_scope::OwnLines;
 
 /// An open root (R5) and an unopened child (R7), one-step undo.
 fn fixture() -> (Signex, PathBuf, PathBuf) {
@@ -94,17 +93,16 @@ fn reset_duplicates_parks_with_the_same_baseline() {
 
 #[test]
 fn save_all_does_not_overwrite_a_parked_sheet_changed_on_disk() {
-    let _ = crate::diagnostics::init_logging();
     let (mut app, dir, child) = fixture();
     annotate(&mut app);
     std::fs::write(&child, b"written by another program").expect("outside change");
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     save_all(&mut app);
 
     let on_disk = std::fs::read(&child).expect("child");
     let dirty = app.document_state.is_document_dirty(&child);
-    let said = logged_since(since, "changed on disk");
+    let said = caught.said("changed on disk");
     std::fs::remove_dir_all(&dir).ok();
     assert_eq!(on_disk, b"written by another program");
     assert!(dirty, "the numbering is still unsaved");
@@ -178,7 +176,6 @@ fn annotate_undo_before_saving_restores_every_sheet() {
 
 #[test]
 fn annotate_save_all_then_undo_is_refused_whole_and_names_the_sheet() {
-    let _ = crate::diagnostics::init_logging();
     let (mut app, dir, child) = fixture();
     let root_path = dir.join("a_root.snxsch");
     annotate(&mut app);
@@ -188,7 +185,7 @@ fn annotate_save_all_then_undo_is_refused_whole_and_names_the_sheet() {
         std::fs::read(&root_path).expect("root"),
         std::fs::read(&child).expect("child"),
     );
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     undo(&mut app);
 
@@ -200,10 +197,8 @@ fn annotate_save_all_then_undo_is_refused_whole_and_names_the_sheet() {
         std::fs::read(&child).expect("child"),
     );
     let refs = child_refs(&dir);
-    let named = logged_since(
-        since,
-        "Cannot undo the project-wide annotate: z_child.snxsch was saved and closed",
-    );
+    let named =
+        caught.said("Cannot undo the project-wide annotate: z_child.snxsch was saved and closed");
     std::fs::remove_dir_all(&dir).ok();
     assert!(released, "a clean save releases the tabless engine");
     assert_eq!(root, ["R1"], "the open sheet did not move");
@@ -247,19 +242,18 @@ fn annotate_save_only_the_open_sheet_then_undo_restores_both() {
 /// Reopening gives a fresh history, so the run cannot reach that sheet.
 #[test]
 fn a_sheet_reopened_after_the_save_refuses_the_undo_whole() {
-    let _ = crate::diagnostics::init_logging();
     let (mut app, dir, child) = fixture();
     let root_path = dir.join("a_root.snxsch");
     annotate(&mut app);
     save_all(&mut app);
     assert!(app.open_or_focus_sheet_path(child.clone()));
     assert!(app.activate_tab_for_path(&root_path));
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     undo(&mut app);
 
     let (root, reopened) = (root_refs(&app, &dir), held_refs(&app, &child));
-    let named = logged_since(since, "z_child.snxsch was saved and closed");
+    let named = caught.said("z_child.snxsch was saved and closed");
     std::fs::remove_dir_all(&dir).ok();
     assert_eq!(root, ["R1"]);
     assert_eq!(reopened, ["R2"]);
@@ -359,7 +353,6 @@ fn reset_duplicates_with_a_blocked_sheet_changes_nothing() {
 /// sheet it wrote, or Ctrl+Z reverts the root alone.
 #[test]
 fn excluding_a_parked_sheet_with_save_refuses_the_undo_whole() {
-    let _ = crate::diagnostics::init_logging();
     let (mut app, dir, child) = fixture();
     let pages = &mut app.document_state.projects[0].data.sheets;
     let mut page = pages[0].clone();
@@ -384,13 +377,13 @@ fn excluding_a_parked_sheet_with_save_refuses_the_undo_whole() {
     );
     let released = !app.document_state.engines.contains_key(&child);
     let saved = child_refs(&dir);
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     undo(&mut app);
 
     let root = root_refs(&app, &dir);
     let after = child_refs(&dir);
-    let named = logged_since(since, "z_child.snxsch was saved and closed");
+    let named = caught.said("z_child.snxsch was saved and closed");
     std::fs::remove_dir_all(&dir).ok();
     assert!(released, "the blocking save releases the tabless engine");
     assert_eq!(saved, ["R2"]);

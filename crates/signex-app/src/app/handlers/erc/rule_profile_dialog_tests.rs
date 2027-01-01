@@ -601,7 +601,6 @@ fn a_profile_the_run_named_is_reported_by_its_name() {
 /// was read, `User Default` or the one a run named with `--rules`.
 #[test]
 fn the_newer_entries_line_names_the_profile_read() {
-    let _ = crate::diagnostics::init_logging();
     let mut app = no_project();
     let mut profile = signex_types::project::RuleProfile::new(
         "Quiet",
@@ -612,16 +611,13 @@ fn the_newer_entries_line_names_the_profile_read() {
         .erc
         .severity
         .insert("rule_from_a_newer_build".into(), "off".into());
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = crate::test_scope::OwnLines::begin();
 
     let _ = app.handle_user_default_loaded(&Ok(Some(profile)));
 
-    let said: Vec<String> = crate::diagnostics::recent_entries()
-        .iter()
-        .filter(|e| Some(e.id) > since && e.message.contains("entries from a newer Signex"))
-        .map(|e| e.message.clone())
+    let said: Vec<String> = (caught.messages().into_iter())
+        .filter(|message| message.contains("entries from a newer Signex"))
         .collect();
-    // Concurrent tests may log their own profile's line; this one's is there.
     assert!(
         said.iter()
             .any(|line| line.starts_with("The Quiet rule profile holds 1 ")),

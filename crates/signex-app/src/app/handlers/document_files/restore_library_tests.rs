@@ -11,6 +11,7 @@ use crate::app::restore_job::RestoreJobDocument;
 use crate::app::{Signex, TabInfo, TabKind};
 use crate::library::component_preview::test_row;
 use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+use crate::test_scope::OwnLines;
 
 const TABLE: &str = "R";
 
@@ -123,18 +124,12 @@ fn a_restored_library_tab_reloads_its_tables_once_the_task_has_run() {
 fn a_restored_library_tab_that_cannot_be_reopened_keeps_its_caches() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, file, _id) = app_with_library_tab(dir.path());
-    {
-        use crate::ignore::IgnoreResult;
-        crate::diagnostics::init_logging()
-            .ignore("another test in this binary already installed the same logger");
-    }
+    let caught = OwnLines::begin();
     app.library
         .library_at_mut(&file)
         .expect("open")
         .tables
         .insert(TABLE.to_string(), vec![test_row()]);
-    // The temp dir is unique per test, so its path picks out this test's
-    // entries in the shared diagnostics ring.
     let marker = file.display().to_string();
     // The files are gone, as if the restore had broken the library.
     std::fs::remove_dir_all(file.parent().expect("dir")).expect("remove");
@@ -145,13 +140,11 @@ fn a_restored_library_tab_that_cannot_be_reopened_keeps_its_caches() {
 
     assert!(app.library.library_at(&file).is_some(), "still mounted");
     assert_eq!(cached_pns(&app, &file), ["U1"], "the previous caches stand");
-    let reported = crate::diagnostics::recent_entries()
-        .into_iter()
-        .any(|entry| {
-            entry.message.contains(&marker)
-                && entry.message.contains("LocalGitAdapter::open")
-                && entry.level == crate::diagnostics::DiagnosticLevel::Warning
-        });
+    let reported = caught.lines().into_iter().any(|entry| {
+        entry.message.contains(&marker)
+            && entry.message.contains("LocalGitAdapter::open")
+            && entry.level == crate::diagnostics::DiagnosticLevel::Warning
+    });
     assert!(reported, "the failed reload reaches the Messages panel");
 }
 

@@ -707,7 +707,7 @@ mod tests {
 
     #[test]
     fn a_failed_gitignore_is_logged_and_the_project_is_still_created() {
-        let _ = crate::diagnostics::init_logging();
+        let caught = crate::test_scope::OwnLines::begin();
         let tmp = tempfile::tempdir().unwrap();
         let chosen = tmp.path().join("GI.snxprj");
         let target =
@@ -734,7 +734,8 @@ mod tests {
         assert!(target.folder.join("GI.snxprj").is_file());
         assert!(target.folder.join("GI.snxsch").is_file());
         assert!(
-            crate::diagnostics::recent_entries()
+            caught
+                .lines()
                 .iter()
                 .any(|e| e.message.starts_with("[git] .gitignore not updated")),
             "the failure must reach the Messages panel"
@@ -818,7 +819,7 @@ mod tests {
 
     #[test]
     fn a_chosen_profile_that_is_gone_does_not_stop_the_project_being_created() {
-        let _ = crate::diagnostics::init_logging();
+        let caught = crate::test_scope::OwnLines::begin();
         let tmp = tempfile::tempdir().unwrap();
         let lib = tempfile::tempdir().unwrap();
         let seed = RuleSeed {
@@ -835,7 +836,7 @@ mod tests {
             .unwrap();
         assert_eq!(rules.profile.unwrap().name, "Signex Default");
         assert!(
-            crate::diagnostics::recent_entries().iter().any(
+            caught.lines().iter().any(
                 |e| e.message.contains("\"Missing\"") && e.message.starts_with("[new project]")
             ),
             "the fallback must reach the Messages panel"

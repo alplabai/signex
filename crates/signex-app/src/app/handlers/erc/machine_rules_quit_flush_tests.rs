@@ -9,6 +9,7 @@ use crate::app::state::Collected;
 use crate::app::state::rule_profile_ui::{EndedWrite, EndedWrites, FailedWrite};
 use crate::persist::run_task::outputs;
 use crate::rule_profiles::RuleEdit;
+use crate::test_scope::OwnLines;
 
 fn app() -> Signex {
     let (mut app, _) = Signex::new();
@@ -66,7 +67,7 @@ fn flushed_by_a_dead_worker(ran: Vec<Dispatch>) -> Message {
 
 #[test]
 fn a_dead_quit_worker_reports_every_waiting_write_by_name_as_not_saved() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let mut app = app();
     let names = ["alpha", "beta", "gamma"].map(missing_profile);
     let ran = four_waiting_writes(&mut app, &names);
@@ -104,10 +105,7 @@ fn a_dead_quit_worker_reports_every_waiting_write_by_name_as_not_saved() {
     let manager = &app.ui_state.profile_manager;
     assert_eq!(manager.status, Some((true, why.clone())));
     assert_eq!(manager.failed_write, Some(names[2].to_lowercase()));
-    let lines: Vec<String> = crate::diagnostics::recent_entries()
-        .into_iter()
-        .map(|entry| entry.message)
-        .collect();
+    let lines: Vec<String> = caught.messages();
     // Every waiting write, the machine's rules included.
     for name in names
         .iter()

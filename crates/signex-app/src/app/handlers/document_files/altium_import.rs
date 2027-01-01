@@ -122,14 +122,6 @@ mod tests {
         }
     }
 
-    fn logged(needle: &str) -> usize {
-        let _ = crate::diagnostics::init_logging();
-        crate::diagnostics::recent_entries()
-            .iter()
-            .filter(|e| e.message.contains(needle))
-            .count()
-    }
-
     #[test]
     fn a_failed_import_shows_the_card_and_reaches_messages() {
         let reason = "altium-1097-failure-unique";
@@ -177,13 +169,13 @@ mod tests {
         let (mut app, _boot) = Signex::new();
         let running = run_of("/d/altium-1097-running-unique.PrjPcb");
         app.document_state.altium_import_running = Some(running.clone());
-        let before = logged("altium-1097-running-unique");
+        let caught = crate::test_scope::OwnLines::begin();
 
         let _ = app.update(Message::File(FileMsg::AltiumImportPicked(Some(
             PathBuf::from("/d/Other.PrjPcb"),
         ))));
 
-        assert_eq!(logged("altium-1097-running-unique"), before + 1);
+        assert_eq!(caught.count("altium-1097-running-unique"), 1);
         assert_eq!(app.document_state.altium_import_running, Some(running));
     }
 
@@ -193,12 +185,13 @@ mod tests {
         let (mut app, _boot) = Signex::new();
         let input = crate::diagnostics::long_test_dir().join("Running.PrjPcb");
         app.document_state.altium_import_running = Some(run_of(&input.to_string_lossy()));
+        let caught = crate::test_scope::OwnLines::begin();
 
         let _ = app.update(Message::File(FileMsg::AltiumImportPicked(Some(
             PathBuf::from("/d/Other.PrjPcb"),
         ))));
 
-        assert!(crate::diagnostics::said_whole(
+        assert!(caught.said_whole(
             &input,
             "is still running; wait for it to finish or cancel it from the status bar."
         ));

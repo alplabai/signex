@@ -11,12 +11,13 @@ use signex_types::format::SnxSchematic;
 use signex_types::schematic::Symbol;
 
 use super::annotate_tests::{
-    child_path, held_child_refs, logged_since, notice_detail, project, root_refs, sheet_of, unit,
+    child_path, held_child_refs, notice_detail, project, root_refs, sheet_of, unit,
 };
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::path_ops::settle_task;
 use crate::app::{AnnotateMsg, Message, Signex};
 use crate::persist::run_task::outputs;
+use crate::test_scope::OwnLines;
 
 /// The one message a worker's task delivers: the step's completion.
 fn completion(task: Task<Message>) -> Message {
@@ -124,7 +125,6 @@ fn reset_duplicates_writes_nothing_either() {
 
 #[test]
 fn an_unopened_sheet_opened_while_the_sheets_are_read_is_not_overwritten() {
-    let _ = crate::diagnostics::init_logging();
     let (mut app, dir) = project(vec![unit("R?", 1, 0.0)], vec![unit("R?", 1, 0.0)]);
     let read = app.handle_annotate(ResetAndRenumber);
     let message = completion(read);
@@ -135,7 +135,7 @@ fn an_unopened_sheet_opened_while_the_sheets_are_read_is_not_overwritten() {
     let engine = signex_engine::Engine::new_with_path(edited, Some(child.clone())).expect("engine");
     app.document_state.insert_engine(child.clone(), engine);
     let on_disk = std::fs::read(&child).expect("child");
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let task = app.update(message);
     settle_task(&mut app, task);
@@ -156,7 +156,7 @@ fn an_unopened_sheet_opened_while_the_sheets_are_read_is_not_overwritten() {
     assert_eq!(open_refs, ["R42"], "the user's edit was overwritten");
     assert_eq!(root, ["R?"], "all or nothing: the open sheet was numbered");
     assert!(notice.contains("Nothing was changed"), "{notice}");
-    assert!(logged_since(since, "Annotate was not run"));
+    assert!(caught.said("Annotate was not run"));
     assert!(idle);
 }
 
@@ -289,11 +289,10 @@ fn run_requests_from_the_dialog_are_refused_in_messages_while_a_run_is_going() {
     assert!(app.ui_state.annotate_runs.is_running());
     app.document_view.error_notice = None;
 
-    let _ = crate::diagnostics::init_logging();
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     let ignored = app.dispatch_annotate_message(AnnotateMsg::Run(ResetAndRenumber));
     let notice = notice_detail(&app);
-    let logged = logged_since(since, "Annotate was not run");
+    let logged = caught.said("Annotate was not run");
 
     settle_task(&mut app, ignored);
     settle_task(&mut app, read);
@@ -410,14 +409,13 @@ fn a_read_worker_that_died_is_reported_and_releases_every_sheet() {
 
 #[test]
 fn an_unopened_sheet_with_a_save_running_is_left_alone() {
-    let _ = crate::diagnostics::init_logging();
     let (mut app, dir) = project(vec![unit("R?", 1, 0.0)], vec![unit("R5", 1, 0.0)]);
     let child = child_path(&dir);
     let _save = app
         .document_state
         .document_saves
         .begin(child.clone(), b"unused".to_vec());
-    let since = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     let task = app.handle_annotate(ResetAndRenumber);
     settle_task(&mut app, task);
@@ -431,8 +429,7 @@ fn an_unopened_sheet_with_a_save_running_is_left_alone() {
         ["R?"],
         "the run was refused whole, not numbered around the sheet"
     );
-    assert!(logged_since(
-        since,
+    assert!(caught.said(
         "Annotate was not run: it would skip z_child.snxsch (a save of it is still running)"
     ));
 }
@@ -522,10 +519,11 @@ fn a_run_in_a_moving_project_says_why_after_a_long_path() {
     let project = app.document_state.projects[0].id;
     app.document_state.project_folder_renames.insert(project);
     let sheet = dir.join("a_root.snxsch");
+    let caught = OwnLines::begin();
 
     assert!(app.refuse_annotate_while_project_moves([sheet.as_path()], "Annotate"));
 
-    assert!(crate::diagnostics::said_whole(
+    assert!(caught.said_whole(
         &sheet,
         "is in a project whose folder is being renamed. Try again once the rename has finished."
     ));

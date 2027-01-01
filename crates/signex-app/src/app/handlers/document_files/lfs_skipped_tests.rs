@@ -5,11 +5,11 @@
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::library::commands::PendingLibrarySpec;
 use crate::persist::{LibraryCreated, ProjectSaveDone, SaveOutcome};
+use crate::test_scope::OwnLines;
 
 /// Deliver a project write whose one library was created, its LFS rules
 /// skipped or not, and return the Messages lines that name the library.
 fn lines_after_created(stem: &str, lfs_rules_skipped: bool) -> Vec<String> {
-    let _ = crate::diagnostics::init_logging();
     let tmp = tempfile::tempdir().unwrap();
     let mut app = app_workspace(tmp.path().to_str().expect("utf8"), &[]);
     let project_id = app.document_state.projects[0].id;
@@ -23,7 +23,7 @@ fn lines_after_created(stem: &str, lfs_rules_skipped: bool) -> Vec<String> {
     };
     let pending = &mut app.document_state.projects[0].pending_libraries;
     pending.insert(library_id, spec.clone());
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
 
     drop(app.handle_project_file_saved(
         ProjectSaveDone {
@@ -42,8 +42,7 @@ fn lines_after_created(stem: &str, lfs_rules_skipped: bool) -> Vec<String> {
         None,
     ));
 
-    let said = crate::diagnostics::entries_since(mark).entries;
-    (said.into_iter().map(|entry| entry.message))
+    (caught.messages().into_iter())
         .filter(|message| message.contains(stem))
         .collect()
 }

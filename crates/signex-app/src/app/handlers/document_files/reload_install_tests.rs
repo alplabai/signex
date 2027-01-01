@@ -460,16 +460,12 @@ fn a_board_read_back_with_an_item_past_the_coordinate_limit_names_it() {
     read.outline = vec![corner(0.0, 0.0), corner(1500.0, 0.0), corner(1500.0, 9.0)];
     let report = "in_board.snxpcb: 1 item lies outside the board coordinate limit of 1000 mm \
                   from the board file's zero point: the board outline. The board opens as it is";
-    let before = crate::diagnostics::logged_count(report);
+    let caught = crate::test_scope::OwnLines::begin();
     for round in 1..=2 {
         let document = RestoreJobDocument::Pcb(Box::new(read.clone()));
         let (installed, _) = open.land(Ok(document), reload());
         assert!(installed, "read {round}");
-        assert_eq!(
-            crate::diagnostics::logged_count(report),
-            before + round,
-            "read {round}"
-        );
+        assert_eq!(caught.count(report), round, "read {round}");
     }
     let shown = open
         .app

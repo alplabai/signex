@@ -728,14 +728,11 @@ fn a_failed_profile_edit_is_reported_at_quit_after_a_later_edit_landed(worker_fi
         why: reason.clone(),
     };
     assert_eq!(flushed, [Err(FailedWrites(vec![edit_1]))]);
-    let before = crate::diagnostics::logged_count(&reason);
+    let caught = OwnLines::begin();
     for message in messages {
         let _ = app.update(message);
     }
-    assert!(
-        crate::diagnostics::logged_count(&reason) > before,
-        "logged at quit"
-    );
+    assert!(caught.count(&reason) > 0, "logged at quit");
     let manager = &app.ui_state.profile_manager;
     assert_eq!(manager.failed_write.as_deref(), Some("company"));
     assert_eq!(manager.status, Some((true, reason.clone())));

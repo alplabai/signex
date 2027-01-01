@@ -190,7 +190,7 @@ fn a_git_failure_is_not_reported_as_paused() {
 /// and why.
 #[test]
 fn a_commit_that_cannot_take_the_repository_lock_is_reported_not_committed() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     signex_library::git_identity::test_identity::install();
     let dir = tempfile::tempdir().expect("tempdir");
     git2::Repository::init(dir.path()).expect("init");
@@ -214,7 +214,7 @@ fn a_commit_that_cannot_take_the_repository_lock_is_reported_not_committed() {
     drop(held);
 
     assert_eq!(std::fs::read(&file).unwrap(), b"saved", "the save stands");
-    let reported = crate::diagnostics::recent_entries().iter().any(|e| {
+    let reported = caught.lines().iter().any(|e| {
         e.message.contains("commit_path(a.snxsch) failed")
             && e.message.contains("another Signex process is committing")
     });

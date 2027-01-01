@@ -468,6 +468,7 @@ mod closed_sheet {
         let mut s = scene();
         std::fs::remove_file(&s.a).expect("remove");
         std::fs::write(&s.b, "not a schematic").expect("write");
+        let caught = crate::test_scope::OwnLines::begin();
 
         for (row, path, why) in [(0, &s.a, "read"), (1, &s.b, "parsed")] {
             let clicked = s.app.update(Message::Dock(crate::dock::DockMessage::Panel(
@@ -475,7 +476,7 @@ mod closed_sheet {
             )));
             settle_task(&mut s.app, clicked);
 
-            assert!(crate::diagnostics::said_whole(
+            assert!(caught.said_whole(
                 path,
                 &format!("Sheet could not be {why}, ERC navigation skipped: "),
             ));
@@ -485,10 +486,7 @@ mod closed_sheet {
         let gone = s.dir.path().join("a.snxsch");
         let refused = s.press(PanelMsg::ErcQuickFix(0));
         settle_task(&mut s.app, refused);
-        assert!(crate::diagnostics::said_whole(
-            &gone,
-            "ERC quick fix not applied: sheet did not open (",
-        ));
+        assert!(caught.said_whole(&gone, "ERC quick fix not applied: sheet did not open (",));
     }
 }
 
@@ -596,7 +594,7 @@ mod net_level {
 /// bodies opens it read-only and says why after its long path.
 #[test]
 fn a_sheet_without_its_bodies_says_why_after_a_long_path() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = crate::test_scope::OwnLines::begin();
     let dir = tempfile::Builder::new()
         .prefix(&"erc-bodies-3491-".repeat(7))
         .tempdir()
@@ -631,7 +629,7 @@ fn a_sheet_without_its_bodies_says_why_after_a_long_path() {
 
     assert!(app.ensure_sheet_open_and_active(&path));
 
-    assert!(crate::diagnostics::said_whole(
+    assert!(caught.said_whole(
         &path,
         "opens read-only: its project does not hold every library symbol body the sheet draws with."
     ));
