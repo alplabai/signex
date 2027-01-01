@@ -18,7 +18,6 @@ use uuid::Uuid;
 
 use super::{compare_rows, distinct_pins, hidden_rows, placed_now};
 use crate::app::{EditMsg, Message, Signex, TabInfo, TabKind};
-use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::library::PickerState;
 use crate::library::messages::{
     LibraryMessage, PlacedPartMsg, PlacedPartTarget, ResolvedPlacement,
@@ -542,16 +541,13 @@ fn change_skips_a_part_of_a_locked_union_and_names_the_union() {
     let steps = engine.undo_position();
     let before = serde_json::to_value(engine.document()).expect("a sheet serialises");
     read_new_part(&mut app, &target);
-    let mark = newest_entry_id();
+    // The confirm is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     send(&mut app, PlacedPartMsg::ChangeConfirmed);
 
-    let said: Vec<String> = entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .filter(|line| line.contains("Divider 2326"))
-        .collect();
+    let mut said = caught.messages();
+    said.retain(|line| line.contains("Divider 2326"));
     let skipped = "Skipped 1 locked object(s): union Divider 2326; \
                    unlock in Properties to change them";
     assert_eq!(said.len(), 1, "{said:?}");
@@ -653,7 +649,8 @@ fn pin_counts_of_another_change_are_dropped() {
 fn a_panicked_pin_count_read_says_so_in_messages() {
     let (mut app, target) = app_changing_r5();
     let needle = "pin count read 7f3c panicked";
-    let before = crate::diagnostics::logged_count(needle);
+    // The read's outcome is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     send(
         &mut app,
         PlacedPartMsg::ChangePinCountsRead {
@@ -661,7 +658,7 @@ fn a_panicked_pin_count_read_says_so_in_messages() {
             counts: Err(needle.into()),
         },
     );
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
     let PickerMode::ChangeComponent(session) = &app.library.picker.as_ref().unwrap().mode else {
         panic!("the list is open");
     };
@@ -889,9 +886,10 @@ fn a_mapping_the_sheet_cannot_follow_is_refused_and_the_dialog_stays() {
     assert_eq!(change.preview.unmatched_connected, vec!["1".to_string()]);
 
     let needle = "Change the pin mapping of R5";
-    let before = crate::diagnostics::logged_count(needle);
+    // The confirm is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     send(&mut app, PlacedPartMsg::ChangeConfirmed);
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
     assert!(matches!(
         app.library.picker.as_ref().map(|p| &p.mode),
         Some(PickerMode::ChangePreview(_))

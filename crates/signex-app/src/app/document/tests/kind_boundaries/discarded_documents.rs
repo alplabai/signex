@@ -42,8 +42,8 @@ const REMOVABLE: [Doc; 8] = [
     Doc::Job,
 ];
 
-/// Take `target` out of the first project by `route`, as the dialog does.
-fn remove(app: &mut Signex, target: &Path, route: Route) {
+/// Show the Remove dialog for `target` of the first project.
+fn open_dialog(app: &mut Signex, target: &Path) {
     let name = target.file_name().expect("a file name").to_string_lossy();
     app.ui_state.remove_dialog = Some(RemoveDialogState {
         target_path: target.to_path_buf(),
@@ -55,6 +55,18 @@ fn remove(app: &mut Signex, target: &Path, route: Route) {
         is_directory_package: target.is_dir(),
         choice: None,
     });
+}
+
+/// What the Delete card of the open dialog warns of.
+fn delete_warnings(app: &Signex) -> Vec<String> {
+    let dialog = app.ui_state.remove_dialog.as_ref().expect("open");
+    let content = app.remove_content(dialog, signex_i18n::I18n::en_us_ref());
+    content.delete_warnings()
+}
+
+/// Take `target` out of the first project by `route`, as the dialog does.
+fn remove(app: &mut Signex, target: &Path, route: Route) {
+    open_dialog(app, target);
     let confirm = |choice| Message::Remove(RemoveMsg::Confirm(choice));
     match route {
         Route::ExcludeAndDiscard => {
@@ -396,4 +408,79 @@ fn a_delete_that_fails_keeps_the_unsaved_documents() {
     assert!(docs.is_document_dirty(&diagram) && docs.is_document_dirty(&job));
     let views = &library.app.document_view.block_diagrams;
     assert!(views.contains_key(&diagram), "its view stays too");
+}
+
+const LOST: &str = "has unsaved edits. Delete does not save them, so they are lost.";
+
+/// The Delete card names the unsaved document before the click, for every
+/// kind a file backs.
+#[test]
+fn the_delete_card_names_an_unsaved_document_of_every_kind() {
+    let mut world = World::new();
+    for doc in REMOVABLE {
+        let path = world.path(doc);
+        open_dialog(&mut world.app, &path);
+        let name = path.file_name().unwrap().to_string_lossy();
+        assert_eq!(
+            delete_warnings(&world.app),
+            [format!("{name} {LOST}")],
+            "{doc:?}"
+        );
+    }
+}
+
+/// A folder counts what is inside it, held without a tab too, and the card
+/// follows documents that become unsaved while the dialog is open.
+#[test]
+fn the_delete_card_of_a_folder_counts_what_is_unsaved_in_it_right_now() {
+    let mut library = Library::with_parked_diagram();
+    let root = library.root();
+    open_dialog(&mut library.app, &root);
+    let said = delete_warnings(&library.app);
+    assert_eq!(said, [format!("power.snxblk {LOST}")]);
+
+    library.open_job();
+    library.add_output();
+    let said = delete_warnings(&library.app);
+    let two = "2 documents have unsaved edits: fab.snxout, power.snxblk. \
+               Delete does not save them, so they are lost.";
+    assert_eq!(said, [two]);
+
+    // The sheet beside the folder is not in it.
+    let beside = library.dir.path().join("beside.snxsch");
+    for path in [root.join("s1.snxsym"), root.join("s2.snxsym"), beside] {
+        library.app.document_state.mark_document_dirty(&path);
+    }
+    let said = delete_warnings(&library.app);
+    let four = "4 documents have unsaved edits: fab.snxout, power.snxblk, s1.snxsym \
+                and 1 more. Delete does not save them, so they are lost.";
+    assert_eq!(said, [four]);
+}
+
+/// Nothing unsaved: no warning, and one press of Delete is enough, as before.
+#[test]
+fn a_delete_with_nothing_unsaved_warns_of_nothing() {
+    let mut library = Library::new();
+    library.open_diagram();
+    let root = library.root();
+    open_dialog(&mut library.app, &root);
+    assert!(delete_warnings(&library.app).is_empty());
+    library.remove(Route::Delete);
+    assert!(!root.exists(), "deleted");
+}
+
+/// Cancel after the warning leaves the files and the edits as they were.
+#[test]
+fn cancel_after_the_warning_keeps_the_files_and_the_edits() {
+    let mut library = Library::with_parked_diagram();
+    let root = library.root();
+    open_dialog(&mut library.app, &root);
+    let pick = RemoveMsg::ChoicePicked(RemoveChoice::DeleteFile);
+    settle(&mut library.app, Message::Remove(pick));
+    settle(&mut library.app, Message::Remove(RemoveMsg::Close));
+    assert!(library.app.ui_state.remove_dialog.is_none());
+    assert!(library.diagram().exists() && library.job().exists());
+    assert_eq!(library.blocks_shown(), 1);
+    let docs = &library.app.document_state;
+    assert!(docs.is_document_dirty(&library.diagram()));
 }

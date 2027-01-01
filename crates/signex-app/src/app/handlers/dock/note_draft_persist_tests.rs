@@ -361,17 +361,15 @@ fn discard_on_the_exclude_prompt_drops_the_typed_note() {
     }
 
     let gone = "the note is no longer there";
-    let (said, gone_before) = (
-        crate::diagnostics::said_on_this_thread(),
-        crate::diagnostics::logged_count(gone),
-    );
+    let said = crate::diagnostics::said_on_this_thread();
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = app.update(Message::Ui(crate::app::UiMsg::Noop));
     assert_eq!(
         crate::diagnostics::said_on_this_thread(),
         said,
         "the next update logs nothing"
     );
-    assert_eq!(crate::diagnostics::logged_count(gone), gone_before);
+    assert_eq!(caught.count(gone), 0);
 }
 
 /// A renamed sheet keeps the note text typed on it: a Save of the renamed

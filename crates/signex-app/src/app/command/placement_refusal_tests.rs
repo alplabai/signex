@@ -12,8 +12,8 @@ use crate::app::Signex;
 use crate::app::command::queries::tests::{app_with, path, sheet};
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::editing_commands::net_color_driver as colours;
-use crate::diagnostics::logged_count;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 fn run(app: &mut Signex, name: &str, operands: &[String]) -> CommandOutcome {
     let command = AppCommandId::new(name).expect("a valid id");
@@ -130,17 +130,18 @@ fn the_read_only_line_is_logged_once_per_opened_sheet_on_either_route() {
     let mut app = app_with(&[(file, 100)]);
     make_read_only(&mut app, file, 100);
     let line = format!("Not changed: {file} is read-only");
-    let logged = logged_count(&line);
+    // The commands run with the app, on this thread.
+    let caught = OwnLines::begin();
 
     let on_active = vec!["at=50.8,50.8".to_string()];
     let first = refusal(run(&mut app, "place_junction", &on_active));
     assert!(first.contains("read-only"), "{first}");
-    assert_eq!(logged_count(&line), logged + 1, "the first refusal logs");
+    assert_eq!(caught.count(&line), 1, "the first refusal logs");
     assert_eq!(app.document_state.read_only_refusal_noted.len(), 1);
 
     let second = refusal(run(&mut app, "place_junction", &junction_at(file)));
     assert_eq!(second, first, "the reason is given every time");
-    assert_eq!(logged_count(&line), logged + 1, "the second does not log");
+    assert_eq!(caught.count(&line), 1, "the second does not log");
     assert_eq!(app.document_state.read_only_refusal_noted.len(), 1);
 }
 
@@ -183,7 +184,8 @@ fn a_held_sheets_refusal_line_is_logged_once_through_the_placement_run() {
     colours::activate(&mut app, &path("lease23-a.snxsch"));
     hold(&book, &path("lease23-b.snxsch"));
     let needle = "lease23-b.snxsch";
-    let logged = logged_count(needle);
+    // The commands run with the app, on this thread.
+    let caught = OwnLines::begin();
 
     let first = refusal(run(
         &mut app,
@@ -191,7 +193,7 @@ fn a_held_sheets_refusal_line_is_logged_once_through_the_placement_run() {
         &junction_at("lease23-b.snxsch"),
     ));
     assert!(first.contains(HELD_REASON), "{first}");
-    assert_eq!(logged_count(needle), logged + 1, "the first refusal logs");
+    assert_eq!(caught.count(needle), 1, "the first refusal logs");
 
     let second = refusal(run(
         &mut app,
@@ -199,5 +201,5 @@ fn a_held_sheets_refusal_line_is_logged_once_through_the_placement_run() {
         &junction_at("lease23-b.snxsch"),
     ));
     assert_eq!(second, first);
-    assert_eq!(logged_count(needle), logged + 1, "the second does not log");
+    assert_eq!(caught.count(needle), 1, "the second does not log");
 }

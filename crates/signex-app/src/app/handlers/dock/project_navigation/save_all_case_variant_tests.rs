@@ -178,7 +178,8 @@ fn an_undecided_directory_is_reported_by_the_shared_builder_from_update() {
     assert!(line.len() <= 157, "{} bytes: {line}", line.len());
     assert!(line.ends_with(&format!("{}", dir.display())), "{line}");
 
-    let before = crate::diagnostics::logged_count(&line);
+    // Save All's plan is begun here, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let (mut app, _task) = Signex::new();
     let _ = app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
@@ -189,16 +190,17 @@ fn an_undecided_directory_is_reported_by_the_shared_builder_from_update() {
         probes: Default::default(),
         undecided: vec![(dir.to_path_buf(), outcome)],
     });
-    assert_eq!(crate::diagnostics::logged_count(&line), before + 1);
+    assert_eq!(caught.count(&line), 1);
 }
 
 #[test]
 fn probing_logs_nothing_and_returns_the_undecided_directory() {
     let dir = tempfile::tempdir().expect("tempdir");
     let missing = dir.path().join("gone-1423");
-    let before = crate::diagnostics::logged_count("gone-1423");
+    // The probe runs here, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let (decided, undecided) = super::save_all::probe_dirs(vec![missing.clone()]);
-    assert_eq!(crate::diagnostics::logged_count("gone-1423"), before);
+    assert_eq!(caught.count("gone-1423"), 0);
     assert!(!decided.contains_key(&missing) || undecided.is_empty());
 }
 
@@ -212,7 +214,7 @@ fn a_failed_file_without_a_name_is_listed_by_its_path() {
     let (mut app, _task) = Signex::new();
     app.document_state.mark_document_dirty(&nameless);
     let needle = "/ \u{2014} it changed while it was being saved";
-    let before = crate::diagnostics::logged_count(needle);
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = app.handle_save_all_settled(SaveAllSettle {
         next: SaveAllNext::Nothing,
         items: 1,
@@ -223,7 +225,7 @@ fn a_failed_file_without_a_name_is_listed_by_its_path() {
         case_variants: Vec::new(),
         stopped: Vec::new(),
     });
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
 }
 
 /// M-join: a probe worker that panicked leaves each directory undecided, so

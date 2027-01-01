@@ -198,7 +198,7 @@ impl Session {
         if let Err(reason) = self.pin_library_write(&mut approved) {
             return (Status::Refused, Some(reason), None);
         }
-        let args = match operands_for(&approved) {
+        let args = match operands_for(&self.app, &approved) {
             Ok(args) => args,
             Err(reason) => return (Status::Refused, Some(reason), None),
         };
@@ -403,17 +403,19 @@ impl Session {
     }
 }
 
-/// The operands of an approved command, read against its catalog descriptor.
-/// Every command that declares operands runs them through its operand handler
-/// (open and new included), so none is turned into a dialog answer.
-fn operands_for(approved: &Approved) -> Result<CommandArgs, String> {
+/// The operands of an approved command, read against the descriptor in its
+/// catalog row of `app`. Every command that declares operands runs them
+/// through its operand handler (open and new included), so none is turned into
+/// a dialog answer.
+fn operands_for(app: &Signex, approved: &Approved) -> Result<CommandArgs, String> {
     let texts: Vec<String> = approved
         .operands
         .iter()
         .map(|(name, text)| format!("{name}={text}"))
         .collect();
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-    CommandArgs::parse_operands(&approved.command, &refs).map_err(|e| e.render_en_us())
+    app.parse_operands(&approved.command, &refs)
+        .map_err(|e| e.render_en_us())
 }
 
 /// Why a command failed when the task driver did: its error, then the detail

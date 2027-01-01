@@ -90,7 +90,7 @@ fn grant_command(
         .admission
         .admit_command_folder_listing(
             &app.subject_of(&waiting.origin),
-            &action_of(waiting),
+            &action_of(app, waiting),
             key.clone(),
             within,
         )

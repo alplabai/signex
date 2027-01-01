@@ -8,11 +8,14 @@ use signex_widgets::active_bar_dropdown::DropdownEntry;
 
 use super::{TID, board_ctx, disabled_of, row_message, shortcuts};
 use crate::app::ReuseBlockMsg;
+use crate::app::command::{CommandContext, CommandGate};
 use crate::app::handlers::pcb_placement::PcbTargets;
+use crate::app::view::context_menu::board_menu::board_canvas_menu;
 use crate::app::view::context_menu::menus::pcb_canvas_menu_entries;
 use crate::app::view::context_menu::menus::pcb_canvas_menu_with_blocks;
 use crate::app::view::context_menu::submenu::board_place_entries;
 use crate::app::{ContextAction, ContextMenuMsg, ContextSubmenu, Message};
+use crate::command::catalog::{InstalledCatalog, built_in_rows};
 
 /// #2410: Swap Pins and Swap Gates run their commands with two pads of one
 /// unlocked component selected, Save as Reuse Block with board objects
@@ -436,6 +439,30 @@ fn a_read_only_board_greys_every_editing_row() {
     }
 }
 
+/// The menu's rows are greyed by the installed catalog. A full-window surface
+/// hides the board, so Delete is off by its built-in row, which edits it, and
+/// live by a catalog with no such row.
+#[test]
+fn the_board_menu_is_greyed_by_the_installed_rows() {
+    let sc = shortcuts();
+    let ctx = CommandContext {
+        documents_hidden: true,
+        ..board_ctx(footprint_picked())
+    };
+    let delete_disabled = |installed: &InstalledCatalog| {
+        let gate = CommandGate {
+            installed,
+            ctx: &ctx,
+        };
+        let i18n = signex_i18n::I18n::en_us_ref();
+        let rows = board_canvas_menu(i18n, TID, gate, None, &sc, &[], false);
+        disabled_of(&rows, "Delete")
+    };
+    let empty = InstalledCatalog::new([]).expect("no id twice");
+    assert!(delete_disabled(built_in_rows()));
+    assert!(!delete_disabled(&empty));
+}
+
 /// #2405: the Place flyout lists the board's tools; each live tool runs its
 /// command, and on a read-only board every tool and Board Sketch is greyed.
 #[test]
@@ -446,7 +473,7 @@ fn the_board_place_flyout_runs_the_tools_and_greys_them_when_read_only() {
         shown: true,
         ..PcbTargets::default()
     });
-    let place = board_place_entries(i18n, &live, &hint);
+    let place = board_place_entries(i18n, CommandGate::built_in(&live), &hint);
     assert!(runs(row_message(&place, "Via"), "place_board_via"));
     assert!(runs(row_message(&place, "Keepout"), "place_board_keepout"));
     assert!(runs(row_message(&place, "Board Sketch"), "board_sketch"));
@@ -462,7 +489,7 @@ fn the_board_place_flyout_runs_the_tools_and_greys_them_when_read_only() {
         read_only: true,
         ..PcbTargets::default()
     });
-    let place = board_place_entries(i18n, &read_only, &hint);
+    let place = board_place_entries(i18n, CommandGate::built_in(&read_only), &hint);
     for label in ["Component…", "Via", "Track", "Keepout", "Board Sketch"] {
         assert!(disabled_of(&place, label), "{label}");
     }

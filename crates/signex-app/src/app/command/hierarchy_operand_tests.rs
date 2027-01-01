@@ -15,8 +15,8 @@ use crate::app::Signex;
 use crate::app::handlers::canvas::placement_tests::grid;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::sheet_hierarchy::{SheetHierarchy, SheetNode, SheetNodeKind};
-use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 /// A grid-snapping app with `sheet` active as `main.snxsch` in `dir`.
 fn app_in(dir: &Path, sheet: SchematicSheet) -> Signex {
@@ -454,12 +454,13 @@ fn a_sync_of_a_file_outside_the_folder_is_said_only_on_a_sheet_that_takes_edits(
         sheet.unknown.newer_minor_source = newer;
         let engine = signex_engine::Engine::new(sheet).expect("engine");
         app.document_state.engines.insert(main.clone(), engine);
-        let mark = newest_entry_id();
+        // The command is planned and refused with the app, on this thread.
+        let caught = OwnLines::begin();
 
         let refused = refusal(sync(&mut app));
 
         assert!(refused.contains(reason), "{refused}");
-        let said = entries_since(mark).entries;
+        let said = caught.lines();
         let named = (said.iter()).filter(|line| line.message.contains("outside.snxsch"));
         assert_eq!(named.count(), lines, "{said:?}");
     }

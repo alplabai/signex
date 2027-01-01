@@ -70,28 +70,18 @@ pub(crate) fn report_read_failure<T>(
 mod tests {
     use super::*;
     use crate::diagnostics::{DiagnosticEntry, DiagnosticLevel};
+    use crate::test_scope::OwnLines;
     use uuid::Uuid;
 
     fn any_ref() -> PrimitiveRef {
         PrimitiveRef::new(Uuid::now_v7(), Uuid::now_v7())
     }
 
-    /// Make sure the real in-app logger is installed, so
-    /// `recent_entries()` shows what the Messages panel would show.
-    /// Other tests in this binary install it too; whoever gets there
-    /// first installs the same `SignexLogger` feeding the same sink,
-    /// so a rejected second call changes nothing.
-    fn messages_panel_capture() {
-        use crate::ignore::IgnoreResult;
-        crate::diagnostics::init_logging()
-            .ignore("another test in this binary already installed the same logger");
-    }
-
-    /// Entries the Messages panel would be holding that mention
-    /// `needle`. Tests key on a per-test UUID so they stay independent
-    /// under libtest's default parallelism.
-    fn entries_mentioning(needle: &str) -> Vec<DiagnosticEntry> {
-        crate::diagnostics::recent_entries()
+    /// The lines in `caught`, as the Messages panel would hold them, that
+    /// mention `needle`.
+    fn entries_mentioning(caught: &OwnLines, needle: &str) -> Vec<DiagnosticEntry> {
+        caught
+            .lines()
             .into_iter()
             .filter(|e| e.message.contains(needle))
             .collect()
@@ -110,7 +100,8 @@ mod tests {
 
     #[test]
     fn an_absent_primitive_stays_none_and_is_not_reported_as_a_failure() {
-        messages_panel_capture();
+        // The report is a direct call, so it would log on this thread.
+        let caught = OwnLines::begin();
         let reference = any_ref();
         let got = report_read_failure::<u32>(
             Ok(None),
@@ -120,14 +111,15 @@ mod tests {
         );
         assert_eq!(got, None);
         assert!(
-            entries_mentioning(&reference.uuid.to_string()).is_empty(),
+            entries_mentioning(&caught, &reference.uuid.to_string()).is_empty(),
             "an absent UUID is a normal outcome and must not raise an error"
         );
     }
 
     #[test]
     fn a_read_failure_reaches_the_messages_panel_before_collapsing_to_none() {
-        messages_panel_capture();
+        // The report is a direct call, so it logs on this thread.
+        let caught = OwnLines::begin();
         let reference = any_ref();
         let got = report_read_failure::<u32>(
             Err(LibraryError::Backend("library server returned 500".into())),
@@ -137,7 +129,7 @@ mod tests {
         );
         assert_eq!(got, None, "the UI slot has nowhere to put an error");
 
-        let reported = entries_mentioning(&reference.uuid.to_string());
+        let reported = entries_mentioning(&caught, &reference.uuid.to_string());
         assert_eq!(
             reported.len(),
             1,

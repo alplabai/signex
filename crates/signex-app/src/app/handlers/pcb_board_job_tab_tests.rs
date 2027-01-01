@@ -14,6 +14,7 @@ use crate::diagnostics::logged_count;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::tab_bar::TabMessage;
+use crate::test_scope::OwnLines;
 
 pub(super) fn tab_of(app: &Signex, path: &Path) -> usize {
     let tabs = &app.document_state.tabs;
@@ -99,6 +100,8 @@ fn closing_the_polygon_manager_keeps_the_report_owed_for_the_board() {
     let said = repour_line(&app, &path);
     let words = said.replace(['\u{2068}', '\u{2069}'], "");
     assert!(words.contains("11 polygon pours"), "{said}");
+    // The report is said when the job lands through `update`, on this thread.
+    let caught = OwnLines::begin();
     app.repour_board_in_view(false);
     let _held = app.update(Message::Ui(UiMsg::Noop));
 
@@ -115,7 +118,7 @@ fn closing_the_polygon_manager_keeps_the_report_owed_for_the_board() {
 
     land_jobs(&mut app);
     assert!(!app.interaction_state.pcb_ratsnest.owes_report(&path));
-    assert_eq!(logged_count(&said), 1, "said when the job landed");
+    assert_eq!(caught.count(&said), 1, "said when the job landed");
 }
 
 /// Closing the board tab drops the report owed for it, though its Polygon
@@ -157,8 +160,8 @@ fn closing_the_board_with_its_polygon_manager_open_drops_the_report() {
 /// its board in view, neither lost to the other.
 #[test]
 fn repours_of_two_boards_each_say_their_own_report() {
-    // B's report is said before the first `logged_count`; log from the start.
-    let _ = crate::diagnostics::init_logging();
+    // Both reports are said as jobs land through `update`, on this thread.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, main) = app(dir.path());
     let (a, b) = (dir.path().join("a.snxpcb"), dir.path().join("b.snxpcb"));
@@ -181,7 +184,7 @@ fn repours_of_two_boards_each_say_their_own_report() {
     assert!(ratsnest.owes_report(&b));
 
     land_jobs_of(&mut app, &b);
-    assert_eq!(logged_count(&said_b), 1, "B's report, its job landed");
+    assert_eq!(caught.count(&said_b), 1, "B's report, its job landed");
     assert!(!app.interaction_state.pcb_ratsnest.owes_report(&b));
     assert!(app.interaction_state.pcb_ratsnest.owes_report(&a));
     assert_eq!(logged_count(&said_a), 0, "A's waits for A's job");
@@ -191,7 +194,7 @@ fn repours_of_two_boards_each_say_their_own_report() {
         msg: TabMessage::Select(tab_of(&app, &a)),
     });
     land_jobs_of(&mut app, &a);
-    assert_eq!(logged_count(&said_a), 1, "A's report, its job landed");
+    assert_eq!(caught.count(&said_a), 1, "A's report, its job landed");
     assert!(!app.interaction_state.pcb_ratsnest.owes_report(&a));
-    assert_eq!(logged_count(&said_b), 1);
+    assert_eq!(caught.count(&said_b), 1);
 }

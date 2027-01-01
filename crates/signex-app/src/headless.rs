@@ -27,7 +27,7 @@ use crate::command::catalog::CatalogTextExt;
 
 pub use crate::app::agent::{
     ChangeSnapshot, changed_between, is_agent_window_command, journal as agent_journal,
-    messages_since, names_document_on_channel, outcome_verdict,
+    messages_since, names_document_on_channel,
 };
 use crate::app::command::{AppCommands, built_in_commands};
 pub use crate::app::command::{
@@ -625,7 +625,9 @@ impl Signex {
         // Operands run only through the command's own operand handler; one
         // without a handler is refused, never run as if it had none (#2155).
         let missing = (!args.has_operands())
-            .then(|| crate::app::command::missing_headless_operand(command))
+            .then(|| {
+                crate::app::command::missing_headless_operand(self.commands.catalog(), command)
+            })
             .flatten();
         let opening = crate::app::command::answers_with_the_new_document(command)
             .then(|| self.open_snapshot(&args));

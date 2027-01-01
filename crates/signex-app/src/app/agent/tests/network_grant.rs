@@ -6,10 +6,17 @@
 
 use serde_json::json;
 
-use super::{app_at_work, path};
+use super::{app_at_work, call, path};
 use crate::app::agent::AgentState;
 use crate::app::agent::handler::agent_network_refusal;
-use crate::command::catalog::{CommandFlags, CommandMetadata, NETWORK_READ_GRANT};
+use crate::app::core::call_context::CallContext;
+use crate::app::core::operand_value::OperandValues;
+use crate::app::state::DocumentState;
+use crate::app::state::command_registry::CommandRegistryBuilder;
+use crate::app::state::queries::{CoreQuery, QueryAnswer};
+use crate::command::catalog::{
+    CommandFlags, CommandMetadata, InstalledCatalog, NETWORK_READ_GRANT, all_metadata,
+};
 
 fn network_query() -> CommandMetadata {
     CommandMetadata {
@@ -44,6 +51,33 @@ fn the_persons_network_read_grant_is_read_from_the_prefs() {
             .permission
             .grants_network_read(&project)
     );
+}
+
+fn answers(_: &DocumentState, _: &CallContext<()>, _: &OperandValues) -> QueryAnswer {
+    Ok(json!({}).into())
+}
+
+/// A request for a query only the app's own registry holds meets the check by
+/// what its installed row says of the network.
+#[test]
+fn a_request_for_an_installed_network_query_needs_the_persons_grant() {
+    static ROW: CommandMetadata = CommandMetadata {
+        id: "network_query",
+        category: "library",
+        flags: CommandFlags::RUNS_HEADLESS,
+        needs_network: true,
+        ..CommandMetadata::DEFAULT
+    };
+    let mut app = app_at_work();
+    let catalog = InstalledCatalog::new(all_metadata().chain([&ROW])).expect("each id once");
+    app.commands = CommandRegistryBuilder::new(catalog)
+        .queries([(ROW.id, CoreQuery::new(answers))])
+        .build()
+        .expect("one id");
+    let reply = call(&mut app, ROW.id, json!({}));
+    assert_eq!(reply["status"], "refused", "{reply}");
+    let why = reply["reason"].as_str().expect("a reason");
+    assert!(why.contains("the person has not granted"), "{why}");
 }
 
 /// The handler's check reads the grant of the project the request names:

@@ -7,6 +7,7 @@ use signex_types::schematic::{SelectedItem, SelectedKind, Symbol};
 
 use super::*;
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::test_scope::OwnLines;
 
 const DIR: &str = "/w/proj";
 
@@ -80,18 +81,14 @@ fn edit_of(uuid: uuid::Uuid) -> TextEditState {
 
 /// The Messages row holding `needle` reads as `full` does in the panel:
 /// whole when it fits, else its first 157 bytes and "...". Exactly one such
-/// row was added since `before`.
-fn assert_listed_once(needle: &str, before: usize, full: &str) {
-    assert_eq!(
-        crate::diagnostics::logged_count(needle),
-        before + 1,
-        "{full}"
-    );
-    let row = crate::diagnostics::recent_entries()
+/// row was added since `caught` began.
+fn assert_listed_once(caught: &OwnLines, needle: &str, full: &str) {
+    assert_eq!(caught.count(needle), 1, "{full}");
+    let row = caught
+        .messages()
         .into_iter()
-        .find(|entry| entry.message.contains(needle))
-        .expect("the row is listed")
-        .message;
+        .find(|message| message.contains(needle))
+        .expect("the row is listed");
     let shown = if full.len() <= 160 {
         full.to_string()
     } else {
@@ -182,7 +179,8 @@ fn a_refused_reload_keeps_the_sheet_the_typed_text_and_the_selection() {
         slots.canvases.get_mut(&window).unwrap().selected = selection(picked);
         slots.active_canvas_mut().selected = selection(picked);
         slots.editing_text = Some(edit_of(picked));
-        let before = crate::diagnostics::logged_count(&name);
+        // `land_sheet` is a direct call, so it says so on this thread.
+        let caught = OwnLines::begin();
 
         assert!(!app.land_sheet(&path, sheet("A3"), read), "refused");
 
@@ -203,7 +201,7 @@ fn a_refused_reload_keeps_the_sheet_the_typed_text_and_the_selection() {
             "{name} was edited while it was read, so the open sheet was kept. \
              The file on disk may hold another version."
         );
-        assert_listed_once(&name, before, &full);
+        assert_listed_once(&caught, &name, &full);
     }
 }
 
@@ -261,13 +259,14 @@ fn opening_a_read_only_sheet_lists_its_notice() {
     let name = unique("t8ro");
     let mut ro = sheet("A4");
     ro.unknown.newer_minor_source = Some("snxsch/1.99".into());
-    let before = crate::diagnostics::logged_count(&name);
+    // The open reports the sheet directly, on this thread.
+    let caught = OwnLines::begin();
     let (_app, path) = opened(&name, ro);
     let full = format!(
         "{} was written by a newer Signex (snxsch/1.99); it is read-only in this build -- saving is refused",
         path.display()
     );
-    assert_listed_once(&name, before, &full);
+    assert_listed_once(&caught, &name, &full);
 }
 
 /// T8: the bare pin tap report of an open, as listed.
@@ -277,12 +276,13 @@ fn opening_a_sheet_with_a_bare_pin_tap_lists_the_report() {
     let mut tapped = crate::app::pin_junction_repair::tests::sheet_with_bare_tap();
     // A known size, so the size report does not name the file too.
     tapped.paper_size = "A4".into();
-    let before = crate::diagnostics::logged_count(&name);
+    // The open reports the sheet directly, on this thread.
+    let caught = OwnLines::begin();
     let (_app, _path) = opened(&name, tapped);
     let full = format!(
         "{name}: 1 pin touches a wire without a junction; Repair Pin Junctions adds the dots"
     );
-    assert_listed_once(&name, before, &full);
+    assert_listed_once(&caught, &name, &full);
 }
 
 /// T8: the repair report of an open, as listed.
@@ -291,10 +291,11 @@ fn opening_a_repaired_sheet_lists_the_repair() {
     let name = unique("t8rep");
     let repaired = crate::app::sheet_repairs::tests::repaired_sheet(false);
     let described = repaired.unknown.load_repairs[0].describe();
-    let before = crate::diagnostics::logged_count(&name);
+    // The open reports the sheet directly, on this thread.
+    let caught = OwnLines::begin();
     let (_app, _path) = opened(&name, repaired);
     let full = format!("{name} repaired on load: {described}");
-    assert_listed_once(&name, before, &full);
+    assert_listed_once(&caught, &name, &full);
 }
 
 /// T8: the unusable zone hole report of a board open, as listed.
@@ -314,7 +315,8 @@ fn opening_a_board_with_a_malformed_zone_hole_lists_the_report() {
         }))
         .expect("a zone"),
     ];
-    let before = crate::diagnostics::logged_count(&name);
+    // The open reports the board directly, on this thread.
+    let caught = OwnLines::begin();
     let mut app = app_workspace(DIR, &[]);
     app.open_pcb_tab(path.clone(), name.clone(), board);
     let full = format!(
@@ -322,7 +324,7 @@ fn opening_a_board_with_a_malformed_zone_hole_lists_the_report() {
          (a hole must be a simple ring strictly inside its outline, apart from the other holes)",
         path.display()
     );
-    assert_listed_once(&name, before, &full);
+    assert_listed_once(&caught, &name, &full);
 }
 
 /// T8: the failed active install notice, as listed.
@@ -330,7 +332,8 @@ fn opening_a_board_with_a_malformed_zone_hole_lists_the_report() {
 fn a_failed_active_install_lists_its_notice() {
     let name = unique("t8fail");
     let (mut app, path) = opened(&name, sheet("A4"));
-    let before = crate::diagnostics::logged_count(&name);
+    // The install is a direct call, so it says so on this thread.
+    let caught = OwnLines::begin();
     let failed = Err(signex_engine::EngineError::MissingPath);
     assert!(!app.install_active_engine(path.clone(), failed));
     let full = format!(
@@ -338,7 +341,7 @@ fn a_failed_active_install_lists_its_notice() {
          the sheet already open was kept",
         path.display()
     );
-    assert_listed_once(&name, before, &full);
+    assert_listed_once(&caught, &name, &full);
 }
 
 /// T8, #2723: a sheet not in view whose engine fails to start lists its
@@ -351,7 +354,8 @@ fn a_failed_install_behind_a_tab_lists_its_notice_once() {
     let b = sheet_path(&name);
     let stale = signex_engine::Engine::new_with_path(sheet("A4"), Some(b.clone())).unwrap();
     app.document_state.engines.insert(b.clone(), stale);
-    let before = crate::diagnostics::logged_count(&name);
+    // Both calls below are direct, so the notice is logged on this thread.
+    let caught = OwnLines::begin();
 
     let failed = Err(signex_engine::EngineError::MissingPath);
     let install = app.document_state.replace_engine_at(&b, failed);
@@ -363,7 +367,7 @@ fn a_failed_install_behind_a_tab_lists_its_notice_once() {
          engine document path is not set",
         b.display()
     );
-    assert_listed_once(&name, before, &full);
+    assert_listed_once(&caught, &name, &full);
 }
 
 /// T8: the placeholder notice for a symbol whose library entry is missing.
@@ -376,12 +380,13 @@ fn opening_a_sheet_with_a_missing_library_entry_lists_the_placeholder_notice() {
         lib_id: lib_id.clone(),
         ..Symbol::default()
     });
-    let before = crate::diagnostics::logged_count(&lib_id);
+    // The open reports the sheet directly, on this thread.
+    let caught = OwnLines::begin();
     let (_app, _path) = opened("t8lib.snxsch", missing);
     let full = format!(
         "Library entry for symbol '{lib_id}' is missing on this sheet; it is drawn as a crossed-out placeholder box"
     );
-    assert_listed_once(&lib_id, before, &full);
+    assert_listed_once(&caught, &lib_id, &full);
 }
 
 /// T9 (in-crate half): the Save As re-key clears the old path's dirty mark

@@ -23,6 +23,7 @@ use super::super::state::MAX_TOUCHED;
 use super::holders::{self, FORMAT};
 use super::{app_at_work, line, path, revision, snapshot};
 use crate::app::{Message, Signex};
+use crate::test_scope::OwnLines;
 
 pub(super) fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_multi_thread()
@@ -353,11 +354,13 @@ fn a_wrong_token_over_the_socket_is_refused_and_logged() {
             "Agent request (pid {}): (no command) -> refused: the session token is missing or wrong",
             std::process::id()
         );
-        let logged = crate::diagnostics::logged_count(&needle);
+        // The request's line is logged in `update`, which this block runs on
+        // this thread.
+        let caught = OwnLines::begin();
         let wrong = json!({"token": "00", "id": "list_documents"}).to_string();
         let reply = ask(&mut app, &mut messages, &mut client, &wrong).await;
         assert_eq!(reply["status"], "refused");
-        assert_eq!(crate::diagnostics::logged_count(&needle), logged + 1);
+        assert_eq!(caught.count(&needle), 1);
         server.abort();
     });
 }
@@ -724,13 +727,13 @@ fn a_failed_listener_is_restarted_with_new_ids_a_few_times_and_then_stays_off() 
 
     // The next failure is the last: it says how to try again.
     let said = "it failed 5 times, so it stays off";
-    let logged = crate::diagnostics::logged_count(said);
+    let caught = OwnLines::begin();
     let task = app.update(Message::Agent(AgentMsg::ListenerFailed {
         boot_id: seen.last().unwrap().clone(),
         reason: "no socket".into(),
     }));
     assert_eq!(task.units(), 0, "no more restarts");
-    assert_eq!(crate::diagnostics::logged_count(said), logged + 1);
+    assert_eq!(caught.count(said), 1);
 
     // A start alone does not reset the count; a connection served does.
     app.agent.restarts = 3;
@@ -888,12 +891,12 @@ fn a_late_registry_failure_of_a_gone_listener_does_not_hide_the_next_ones() {
         endpoint: "/live.sock".into(),
     }));
     let said = "first failure of the new one";
-    let logged = crate::diagnostics::logged_count(said);
+    let caught = OwnLines::begin();
     let _t = app.update(Message::Agent(AgentMsg::RegistrySynced {
         boot_id,
         result: Err(said.into()),
     }));
-    assert_eq!(crate::diagnostics::logged_count(said), logged + 1);
+    assert_eq!(caught.count(said), 1);
 
     // A start also clears what the last listener left.
     app.agent.registry_retry = true;

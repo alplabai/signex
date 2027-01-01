@@ -373,12 +373,37 @@ fn en() -> std::sync::Arc<signex_i18n::I18n> {
     signex_i18n::I18n::en_us()
 }
 
+fn installed() -> std::sync::Arc<crate::command::catalog::InstalledCatalog> {
+    std::sync::Arc::new(crate::command::catalog::built_in_catalog())
+}
+
+/// The system menu bar greys a row by the catalog the app installed.
+#[test]
+fn the_native_menu_is_built_from_the_installed_catalog() {
+    use crate::app::command::CommandContext;
+    use crate::command::catalog::InstalledCatalog;
+    let hidden = CommandContext {
+        has_schematic: true,
+        has_selection: true,
+        documents_hidden: true,
+        ..CommandContext::default()
+    };
+    let menu = |rows| {
+        let inputs = MenuInputs::new(hidden, rows, &[], false, Vec::new(), en());
+        format!("{:?}", super::build_for(&inputs))
+    };
+    let none = std::sync::Arc::new(InstalledCatalog::new([]).expect("no row"));
+    assert_eq!(menu(installed()), menu(installed()));
+    assert_ne!(menu(installed()), menu(none));
+}
+
 #[test]
 fn inputs_compare_by_what_the_menu_reads() {
     use crate::app::command::CommandContext;
     let recent = recent_paths();
+    let (rows, other_rows) = (installed(), installed());
     let new = |ctx, recent: &[PathBuf], locked, panels| {
-        MenuInputs::new(ctx, recent, locked, panels, en())
+        MenuInputs::new(ctx, rows.clone(), recent, locked, panels, en())
     };
     let a = new(CommandContext::default(), &recent, false, Vec::new());
     assert_eq!(
@@ -397,6 +422,9 @@ fn inputs_compare_by_what_the_menu_reads() {
     assert_ne!(a, new(dirty, &recent, false, Vec::new()));
     let panels = vec![crate::panels::PanelKind::Properties];
     assert_ne!(a, new(CommandContext::default(), &recent, false, panels));
+    let ctx = CommandContext::default();
+    let replaced = MenuInputs::new(ctx, other_rows, &recent, false, Vec::new(), en());
+    assert_ne!(a, replaced, "another catalog");
 }
 
 #[test]
@@ -409,9 +437,11 @@ fn the_menu_inputs_follow_the_active_keymap() {
         )
     };
     let (first, again) = (compile(), compile());
+    let rows = installed();
     let base = || {
         MenuInputs::new(
             crate::app::command::CommandContext::default(),
+            rows.clone(),
             &[],
             false,
             Vec::new(),

@@ -32,6 +32,7 @@ fn rows(update_blocked: Option<MessageId>) -> Vec<DropdownEntry<Message>> {
         I18n::en_us_ref(),
         ThemeId::GraphiteDark,
         selection,
+        crate::command::catalog::built_in_rows(),
         &hint,
     )
 }

@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use crate::app::Message;
 use crate::app::command::CommandContext;
+use crate::command::catalog::InstalledCatalog;
 use crate::diagnostics::log_warning;
 use crate::keymap::CompiledKeymap;
 use crate::panels::PanelKind;
@@ -20,11 +21,14 @@ use crate::panels::PanelKind;
 /// Everything the menu is built from: the enablement facts of the focused
 /// window, the recent projects, whether a confirm dialog locks the model
 /// rows, the open panels, the keymap the shortcut text comes from, and the
-/// locale the titles render in. The keymap and the locale are replaced,
-/// never edited, so pointer identity says whether they changed.
+/// locale the titles render in. The installed catalog, the keymap and the
+/// locale are replaced, never edited, so pointer identity says whether they
+/// changed.
 #[derive(Debug, Clone)]
 pub(crate) struct MenuInputs {
     commands: CommandContext,
+    /// The catalog rows the app installed, which grey the command rows.
+    installed: Arc<InstalledCatalog>,
     recent: Vec<PathBuf>,
     locked: bool,
     open_panels: Vec<PanelKind>,
@@ -51,6 +55,7 @@ pub(crate) struct MenuInputs {
 impl PartialEq for MenuInputs {
     fn eq(&self, other: &Self) -> bool {
         self.commands == other.commands
+            && Arc::ptr_eq(&self.installed, &other.installed)
             && self.recent == other.recent
             && self.locked == other.locked
             && self.open_panels == other.open_panels
@@ -75,6 +80,7 @@ impl Eq for MenuInputs {}
 impl MenuInputs {
     pub(crate) fn new(
         commands: CommandContext,
+        installed: Arc<InstalledCatalog>,
         recent: &[PathBuf],
         locked: bool,
         open_panels: Vec<PanelKind>,
@@ -82,6 +88,7 @@ impl MenuInputs {
     ) -> Self {
         Self {
             commands,
+            installed,
             recent: recent.to_vec(),
             locked,
             open_panels,
@@ -188,6 +195,10 @@ impl MenuInputs {
 
     pub(super) fn commands(&self) -> CommandContext {
         self.commands
+    }
+
+    pub(super) fn installed(&self) -> &InstalledCatalog {
+        &self.installed
     }
 
     pub(super) fn open_panels(&self) -> &[PanelKind] {

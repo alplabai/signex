@@ -11,12 +11,13 @@ use signex_types::format::mm_as_stored_nm;
 use signex_types::typed_point::{PointRefused, is_bracketed_point, split_typed_point};
 use uuid::Uuid;
 
+use crate::app::Signex;
 use crate::app::core::operand_value::OperandValues;
 use crate::app::core::sheet_target::sheet_targets;
 use crate::app::document_ids::DocumentTarget;
 use crate::command::catalog::{
-    Operand, OperandKind, ids_take_designators, ids_take_item_refs, ids_take_part_texts,
-    metadata_for, names_its_objects_or_none,
+    InstalledCatalog, Operand, OperandKind, ids_take_designators, ids_take_item_refs,
+    ids_take_part_texts, names_its_objects_or_none,
 };
 use crate::keymap::AppCommandId;
 
@@ -227,12 +228,48 @@ impl std::fmt::Display for OperandError {
 
 impl std::error::Error for OperandError {}
 
-impl CommandArgs {
+impl Signex {
     /// The operands of `command` from `key=value` arguments, checked against
-    /// the catalog's descriptor: an unknown name, a missing required one, a
-    /// repeated one or a value of the wrong form is an error naming it.
+    /// the descriptor in its row of the catalog this app was built with.
+    ///
+    /// # Errors
+    ///
+    /// The operand that does not fit the command's row, by name.
+    pub fn parse_operands(
+        &self,
+        command: &AppCommandId,
+        args: &[&str],
+    ) -> Result<CommandArgs, OperandError> {
+        parse_operands(self, command, args)
+    }
+}
+
+fn parse_operands(
+    app: &Signex,
+    command: &AppCommandId,
+    args: &[&str],
+) -> Result<CommandArgs, OperandError> {
+    CommandArgs::parse_operands_in(app.commands.catalog(), command, args)
+}
+
+impl CommandArgs {
+    /// [`Signex::parse_operands`] by the built-in rows, for the tests that name
+    /// a built-in id.
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn parse_operands(command: &AppCommandId, args: &[&str]) -> Result<Self, OperandError> {
-        let schema = metadata_for(command).map_or(&[][..], |meta| meta.operands);
+        Self::parse_operands_in(crate::command::catalog::built_in_rows(), command, args)
+    }
+
+    /// The operands of `command` from `key=value` arguments, checked against
+    /// the descriptor in its row of `catalog`: an unknown name, a missing
+    /// required one, a repeated one or a value of the wrong form is an error
+    /// naming it.
+    pub(crate) fn parse_operands_in(
+        catalog: &InstalledCatalog,
+        command: &AppCommandId,
+        args: &[&str],
+    ) -> Result<Self, OperandError> {
+        let schema = (catalog.row(command.as_str())).map_or(&[][..], |meta| meta.operands);
         let mut values = BTreeMap::new();
         let mut texts = BTreeMap::new();
         for arg in args {
@@ -323,11 +360,15 @@ pub(crate) fn operand_str<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a s
 /// headless run gives through its answers, so it is not asked for here. A
 /// command that fills its operands from the session's selection asks for
 /// none (`translator::runs_on_the_session_selection`).
-pub(crate) fn missing_headless_operand(command: &AppCommandId) -> Option<&'static str> {
+pub(crate) fn missing_headless_operand(
+    catalog: &InstalledCatalog,
+    command: &AppCommandId,
+) -> Option<&'static str> {
     if super::translator::runs_on_the_session_selection(command.as_str()) {
         return None;
     }
-    metadata_for(command)?
+    catalog
+        .row(command.as_str())?
         .operands
         .iter()
         .find(|op| op.required && op.kind != OperandKind::Path)

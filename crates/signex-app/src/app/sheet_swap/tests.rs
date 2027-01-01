@@ -21,6 +21,7 @@ use crate::app::handlers::pcb_component::part_swap_tests::{
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
+use crate::test_scope::OwnLines;
 
 fn headless(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     let command = AppCommandId::new(id).unwrap();
@@ -465,9 +466,10 @@ fn each_thing_the_person_is_busy_with_refuses_a_swap_from_operands() {
     }
 }
 
-/// The warnings that say a swap did nothing because of `why`.
-fn warned(why: &str) -> usize {
-    crate::diagnostics::recent_entries()
+/// The `caught` warnings that say a swap did nothing because of `why`.
+fn warned(caught: &OwnLines, why: &str) -> usize {
+    caught
+        .lines()
         .iter()
         .filter(|e| e.level == crate::diagnostics::DiagnosticLevel::Warning)
         .filter(|e| e.message.contains("did nothing") && e.message.contains(why))
@@ -478,7 +480,8 @@ fn warned(why: &str) -> usize {
 /// when a view did: that one says it itself.
 #[test]
 fn a_refused_swap_warns_once_from_operands_and_not_for_a_view() {
-    let _ = crate::diagnostics::init_logging();
+    // Both swaps run by direct calls, on this thread.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = sheet_app(dir.path());
     let document = format!("document={}", path.display());
@@ -489,7 +492,7 @@ fn a_refused_swap_warns_once_from_operands_and_not_for_a_view() {
         &[&document, "designator=UOPERANDS", "pins=1,2"],
     ));
     assert!(why.contains("did nothing"), "{why}");
-    assert_eq!(warned("no part UOPERANDS on this sheet"), 1);
+    assert_eq!(warned(&caught, "no part UOPERANDS on this sheet"), 1);
 
     let operands = vec![
         ("designator", OperandValue::Text("UVIEW".into())),
@@ -497,7 +500,7 @@ fn a_refused_swap_warns_once_from_operands_and_not_for_a_view() {
     ];
     let (outcome, _) = translator::run(&mut app, "swap_schematic_pins", &path, operands);
     assert!(refusal(outcome).contains("no part UVIEW on this sheet"));
-    assert_eq!(warned("no part UVIEW on this sheet"), 0);
+    assert_eq!(warned(&caught, "no part UVIEW on this sheet"), 0);
 }
 
 /// The canvas menu's rows are live by what the clicked pin and the
