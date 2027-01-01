@@ -1,21 +1,25 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
 //! "Stage C", slice 6). Open, from the menu, the project tree or behind the
 //! tab in front, status, settle, save, a save that waited, a write that
-//! landed, two spellings of one file, Save As, close, a quit that waits,
-//! discard, recovery copies, re-key, a rename of a library's or a project's
-//! folder, a delete, an exclusion, undo, the undo of a group, `revert`, the
+//! landed, the dirty marks, two spellings of one file, Save As, close, a quit
+//! that waits, discard, recovery copies, re-key, a rename of a library's or a
+//! project's folder, a delete, an exclusion, undo, the undo of a group,
+//! `revert`, `restore_revisions`, the stamp of a step and of an edit, the
 //! revision tracker, the extensions and the format token a kind claims, which
 //! tabs a reload, the folder probe, the bind of a loose folder, the History
-//! panel and a restore act on, the parser of a file read back and its install,
-//! the parser of a recovery copy and its install, the route a restore writes
-//! by, Overwrite of a file changed on disk, the disk poll and a branch switch
-//! ask [`document_kinds`]; for these a new kind is one line in [`KINDS`] and
-//! one [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey`
-//! arms, a `RestoreKind` and a `RestoreJobDocument` variant when it is read
-//! back (`restore_job.rs`), a `RestoredDocument` variant when it has recovery
-//! copies, its icon in `tree_row_opens`, a list in `UndoGroupSheets` when its
-//! steps carry a group, and an arm at each boundary not moved yet (the install
-//! of a first load, the stamp of an undo step and others).
+//! panel and a restore act on, the install of a first load, the parser of a
+//! file read back and its install, the parser of a recovery copy and its
+//! install, the route a restore writes by, Overwrite of a file changed on
+//! disk, the disk poll and a branch switch ask [`document_kinds`]; for these a
+//! new kind is one line in [`KINDS`] and one [`OpenDocumentKind`]. It still
+//! needs its `TabKind` and `DocumentKey` arms and what matches on them (the
+//! refusals of `restore_revisions`, the document list, the step list), a
+//! `DocumentRef` arm and a public `document_ids::DocumentKind`, a `ReadJob`
+//! and a `LoadedDocument` variant for its first load, a `RestoreKind` and a
+//! `RestoreJobDocument` variant when it is read back (`restore_job.rs`), a
+//! `RestoredDocument` variant when it has recovery copies, its icon in
+//! `tree_row_opens`, and its extension in `state/dirty.rs` when an edit of it
+//! can change an ERC finding.
 //! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
@@ -35,6 +39,7 @@ use signex_types::schematic::SchematicSheet;
 
 use super::{DocumentState, QuitWaitUnsaved};
 use crate::app::document::UnsavedDocuments;
+use crate::app::document_read::LoadedDocument;
 use crate::app::file_extension::has_extension;
 use crate::app::restore_job::RestoreKind;
 use crate::app::{Message, Signex, TabKind};
@@ -42,8 +47,10 @@ use crate::autosave::RestoredDocument;
 
 mod block_diagram;
 mod board;
+mod draft_marks;
 mod file_reader;
 mod group_steps;
+mod kept_revisions;
 mod library_drafts;
 mod output_job;
 mod primitives;
@@ -51,6 +58,7 @@ mod project;
 mod project_pages;
 mod row;
 mod save_as;
+mod saved_marks;
 mod saves;
 mod settle;
 mod sheet;
@@ -65,8 +73,10 @@ pub(crate) use file_reader::{
 pub(crate) use group_steps::{
     GroupMove, GroupSteps, MemberPlace, SteppedMembers, group_steppers, recorded_members,
 };
+pub(crate) use kept_revisions::{KeptRevisions, kept_revisions};
 pub(crate) use library_drafts::{LibraryDrafts, draft_kinds};
 pub(crate) use save_as::{LandedSaveAs, SaveAs, claimed_save_as, save_as_of};
+pub(crate) use saved_marks::{SavedMarks, saved_marks};
 pub(crate) use saves::{SaveLanded, WaitingSave, save_landed_of, waiting_save_of};
 pub(crate) use settle::{
     SettleFor, SettleScope, settle_open_documents, settle_open_modes, settle_typed_drafts,
@@ -80,6 +90,11 @@ pub(crate) use tracked::{HeldState, TrackedStates, tracked_kinds};
 
 /// Open the document in the file at a path, for who asked.
 pub(crate) type OpenFile = fn(&mut Signex, PathBuf, &Subject) -> anyhow::Result<Task<Message>>;
+
+/// Put a document just read into a tab. `Err` gives back a document of another
+/// kind, untouched.
+pub(crate) type InstallLoaded =
+    fn(&mut Signex, &Path, Box<LoadedDocument>) -> Result<Task<Message>, Box<LoadedDocument>>;
 
 /// Which files a path operation reaches.
 pub(crate) type PathTest<'a> = &'a dyn Fn(&Path) -> bool;
@@ -239,10 +254,20 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// tree opens fewer names than Open takes. At most one kind opens a row.
     fn opens_tree_row(&self, name: &str) -> Option<OpenFile>;
 
+    /// How a document the project tree, a library or a link just read goes
+    /// into its first tab; `None` for a kind that is not read on that route.
+    /// A document is taken by one kind.
+    fn installs_loaded(&self) -> Option<InstallLoaded>;
+
     /// An open that meets the document parked at `path` with unsaved edits:
     /// show it in a tab named `title`, brought to the `front` or added behind
     /// the tab there, reading nothing. `false` when this kind parks none.
     fn show_parked(&self, app: &mut Signex, path: &Path, title: &str, front: bool) -> bool;
+
+    /// A read of the file ended as `read` and met the document open or parked
+    /// at its path, which stays: the title of the tab to bring to the front.
+    /// `None` leaves the tabs as they are. At most one kind takes a read.
+    fn superseded_title<'a>(&self, read: &'a LoadedDocument) -> Option<&'a str>;
 
     /// The undo and redo of a group on this kind's members; `None` for a
     /// kind whose steps carry none.
@@ -251,6 +276,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// How `revert` takes a step back on the document held at `path`;
     /// `None` for a kind it does not act on, or a document not loaded.
     fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps>;
+
+    /// How `restore_revisions` puts a document of this kind back by its own
+    /// history; `None` for a kind it refuses, or puts back another way.
+    fn kept_revisions(&self) -> Option<&'static dyn KeptRevisions>;
 
     /// The held paths another spelling of which is the same file on a volume
     /// that ignores case, so that one save never overwrites the other's edits.
@@ -263,6 +292,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// The library drafts of this kind, whose editors keep the unsaved flag
     /// themselves beside the stored dirty marks; `None` for a kind without.
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts>;
+
+    /// What this kind keeps, beside the stored dirty marks, of the state its
+    /// file holds; `None` for a kind that keeps nothing there.
+    fn saved_marks(&self) -> Option<&'static dyn SavedMarks>;
 
     /// The states the revision tracker compares after every update, for a
     /// kind that does not report its changes itself; `None` for one that does.
@@ -394,6 +427,18 @@ pub(crate) trait RecoveryCopies: Sync {
 
     /// Is the tab of a document brought forward before its copy goes in?
     fn shows_restored_copy(&self) -> bool;
+
+    /// Is the document at `path` open as this kind, and `copy` one of it? At
+    /// most one kind answers yes.
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool;
+
+    /// Does a save in flight of the document held at `path` keep a copy out,
+    /// as unsaved edits do? If the save fails, they are unsaved again.
+    fn waits_for_its_save(&self, docs: &DocumentState, path: &Path) -> bool;
+
+    /// Give `copy`, when it is of this kind, the id the open document at
+    /// `path` holds.
+    fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument);
 
     /// Put `copy` in the place of the open document at `path`, as unsaved
     /// edits. `Err` gives back a copy of another kind, untouched.

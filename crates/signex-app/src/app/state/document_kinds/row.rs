@@ -1,27 +1,32 @@
 //! A Component row: a draft of its library's table, addressed by library,
 //! table and row, and never a file of its own.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_engine::{RevisionDropped, StepMark, StepProvenance};
 use signex_types::format_version::FormatVersion;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
-    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, ReadRefusal, RecoveryCopies,
-    SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates,
-    WaitingSave, not_saved_automatically, not_saved_by_path, not_stepped_by_command,
+    AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstallLoaded,
+    InstalledCopy, KeptRevisions, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest,
+    ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
+    SpellingTwins, StepHistory, TrackedStates, WaitingSave, not_saved_automatically,
+    not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
+use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::restore_job::RestoreKind;
 use crate::app::state::{DocumentState, QuitWaitUnsaved, RowWork};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
-use crate::library::state::EditorAddress;
+use crate::library::state::{EditorAddress, RowEditorView, row_editor_mut};
 
 pub(super) struct RowKind;
 
@@ -168,8 +173,16 @@ impl OpenDocumentKind for RowKind {
         None
     }
 
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        None
+    }
+
     fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
         false
+    }
+
+    fn superseded_title<'a>(&self, _read: &'a LoadedDocument) -> Option<&'a str> {
+        None
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
@@ -179,6 +192,10 @@ impl OpenDocumentKind for RowKind {
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
         None
+    }
+
+    fn kept_revisions(&self) -> Option<&'static dyn KeptRevisions> {
+        Some(&RowKind)
     }
 
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
@@ -191,6 +208,11 @@ impl OpenDocumentKind for RowKind {
 
     /// No file is a row; see [`Self::unsaved_elsewhere`].
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    /// None by path: the row's own save clears its flag.
+    fn saved_marks(&self) -> Option<&'static dyn SavedMarks> {
         None
     }
 
@@ -292,6 +314,32 @@ impl OpenDocumentKind for RowKind {
     fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
+impl KeptRevisions for RowKind {
+    /// When its history was opened, restarted or rebased.
+    fn changed_at(&self, docs: &DocumentState, key: &DocumentKey) -> Option<u64> {
+        let DocumentKey::Row(address) = key else {
+            return None;
+        };
+        (docs.row_drafts.get(address)).map(|draft| draft.history.changed_at())
+    }
+
+    fn restore(
+        &self,
+        docs: &mut DocumentState,
+        views: &mut HashMap<EditorAddress, RowEditorView>,
+        key: &DocumentKey,
+        revision: u64,
+    ) -> Option<Result<bool, RevisionDropped>> {
+        let DocumentKey::Row(address) = key else {
+            return None;
+        };
+        let mut editor = row_editor_mut(&mut docs.row_drafts, views, address)?;
+        Some(editor.restore_revision(revision))
+    }
+
+    fn restored(&self, _app: &mut Signex, _key: &DocumentKey) {}
+}
+
 impl StepHistory for RowKind {
     fn availability(&self, app: &Signex, key: &DocumentKey) -> Option<(bool, bool)> {
         let DocumentKey::Row(address) = key else {
@@ -317,6 +365,26 @@ impl StepHistory for RowKind {
     ) -> Option<Ran> {
         let refusal = refuse_no_step(self.availability(app, key)?, undo);
         Some(refusal.unwrap_or_else(|| not_stepped_by_command(key, name)))
+    }
+
+    fn stamp_steps_after(
+        &self,
+        docs: &mut DocumentState,
+        mark: StepMark,
+        provenance: &Arc<StepProvenance>,
+    ) {
+        for draft in docs.row_drafts.values_mut() {
+            draft.history.stamp_steps_after(mark, provenance);
+        }
+    }
+
+    fn end_typing_runs(&self, _docs: &mut DocumentState) {}
+
+    fn has_undone_step(&self, app: &Signex, key: &DocumentKey) -> bool {
+        let DocumentKey::Row(address) = key else {
+            return false;
+        };
+        (app.row_editor(address)).is_some_and(|editor| editor.draft.history.can_redo())
     }
 }
 
@@ -385,6 +453,17 @@ impl RecoveryCopies for RowKind {
     fn shows_restored_copy(&self) -> bool {
         true
     }
+
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::Row(_)) && docs.row_draft_at(path).is_some()
+    }
+
+    fn waits_for_its_save(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
+    }
+
+    /// A row's id is its place in the library.
+    fn keep_live_id(&self, _docs: &DocumentState, _path: &Path, _copy: &mut RestoredDocument) {}
 
     fn install_copy(
         &self,

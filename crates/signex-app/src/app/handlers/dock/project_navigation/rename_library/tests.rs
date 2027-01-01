@@ -5,6 +5,7 @@
 
 use super::super::project_rename_tests::run_task;
 use super::*;
+use crate::app::core::undo_groups::{BOARDS_TURN, OtherMembers};
 use crate::app::handlers::document_files::save_async_tests::{empty_board, press_save};
 
 /// The rename of `old` to `new` in the app's one project, under way.
@@ -535,7 +536,7 @@ fn documents_held_without_a_tab_are_named() {
         parked: one("parked"),
         clean_before: one("clean"),
         dropped: one("dropped"),
-        boards: one("boards"),
+        others: OtherMembers::of(BOARDS_TURN, one("boards")),
     };
     let id = signex_engine::UndoGroupId::new(9_000);
     app.document_state.undo_groups.insert(id, group);
@@ -567,8 +568,9 @@ fn documents_held_without_a_tab_are_named() {
     }
     app.document_state.rekey_undo_sheets(&old, &new);
     let group = &app.document_state.undo_groups[&id];
-    let lists = [&group.live, &group.undone, &group.parked];
-    let more = [&group.clean_before, &group.dropped, &group.boards];
+    let lists = [&group.live[..], &group.undone, &group.parked];
+    let boards = group.others.at(BOARDS_TURN);
+    let more = [&group.clean_before[..], &group.dropped, boards];
     for list in lists.into_iter().chain(more) {
         assert_eq!(list, std::slice::from_ref(&new));
     }

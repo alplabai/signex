@@ -10,11 +10,13 @@ use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT, notebook_path};
 use signex_types::format_version::FormatVersion;
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, LibraryDrafts, NewPath, OpenDocumentKind,
-    OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope,
-    SpellingTwins, StepHistory, TrackedStates, WaitingSave, not_saved_by_path,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, InstallLoaded, KeptRevisions,
+    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs,
+    SaveLanded, SaveStatus, SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory,
+    TrackedStates, WaitingSave, not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
+use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and_project};
 use crate::app::notebook_generate::ReportTabMsg;
 use crate::app::path_ops::PathOpId;
@@ -192,8 +194,16 @@ impl OpenDocumentKind for NotebookKind {
         None
     }
 
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        None
+    }
+
     fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
         false
+    }
+
+    fn superseded_title<'a>(&self, _read: &'a LoadedDocument) -> Option<&'a str> {
+        None
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
@@ -202,6 +212,10 @@ impl OpenDocumentKind for NotebookKind {
 
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+        None
+    }
+
+    fn kept_revisions(&self) -> Option<&'static dyn KeptRevisions> {
         None
     }
 
@@ -215,6 +229,10 @@ impl OpenDocumentKind for NotebookKind {
     }
 
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn saved_marks(&self) -> Option<&'static dyn SavedMarks> {
         None
     }
 
@@ -469,8 +487,16 @@ impl OpenDocumentKind for DesignReportKind {
         None
     }
 
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        None
+    }
+
     fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
         false
+    }
+
+    fn superseded_title<'a>(&self, _read: &'a LoadedDocument) -> Option<&'a str> {
+        None
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
@@ -479,6 +505,10 @@ impl OpenDocumentKind for DesignReportKind {
 
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+        None
+    }
+
+    fn kept_revisions(&self) -> Option<&'static dyn KeptRevisions> {
         None
     }
 
@@ -492,6 +522,10 @@ impl OpenDocumentKind for DesignReportKind {
     }
 
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn saved_marks(&self) -> Option<&'static dyn SavedMarks> {
         None
     }
 

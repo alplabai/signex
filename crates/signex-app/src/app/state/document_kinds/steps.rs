@@ -2,14 +2,16 @@
 //! command client's step (`revert`). Each is a side of a kind that has it.
 
 use std::path::Path;
+use std::sync::Arc;
 
-use signex_engine::UndoGroupId;
+use signex_engine::{StepMark, StepProvenance, UndoGroupId};
 
 use super::{document_kind_at, document_kinds};
 use crate::app::Signex;
 use crate::app::command::{Ran, TakenBack, refused};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentKind;
+use crate::app::state::DocumentState;
 
 /// The Undo and Redo of a kind whose documents have a [`DocumentKey`]. Each
 /// method answers `None` for a key of another kind, so one kind answers.
@@ -30,6 +32,24 @@ pub(crate) trait StepHistory: Sync {
         name: &str,
         undo: bool,
     ) -> Option<Ran>;
+
+    /// Give `provenance` to the steps recorded after `mark` in every history
+    /// of this kind, of parked documents too (#3067).
+    fn stamp_steps_after(
+        &self,
+        docs: &mut DocumentState,
+        mark: StepMark,
+        provenance: &Arc<StepProvenance>,
+    );
+
+    /// Close every open typing run of this kind, so the next edit is a step
+    /// of its own.
+    fn end_typing_runs(&self, docs: &mut DocumentState);
+
+    /// Does the document hold a step the person undid and can redo, whether
+    /// or not its window offers it now ([`Self::availability`])? A new step
+    /// would drop it. `false` for a key of another kind.
+    fn has_undone_step(&self, app: &Signex, key: &DocumentKey) -> bool;
 }
 
 /// `revert` on a kind that takes a command client's step back.

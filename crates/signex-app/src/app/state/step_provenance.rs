@@ -8,57 +8,24 @@ use std::sync::Arc;
 use signex_engine::{StepMark, StepProvenance, UndoGroupId};
 
 use super::DocumentState;
-use super::document_kinds::{group_steppers, recorded_members};
+use super::document_kinds::{group_steppers, recorded_members, step_histories};
 use crate::app::core::undo_groups::{UndoGroupKind, UndoGroupSheets};
 
 impl DocumentState {
     /// Give `provenance` to the steps recorded after `mark` in every undo
-    /// history held here: sheets, boards, symbol and footprint editors,
-    /// block diagrams, component rows, and each project's General, rule and
-    /// net-class histories.
+    /// history held here, of every kind that keeps one (`document_kinds/steps.rs`).
     pub(crate) fn stamp_steps_after(&mut self, mark: StepMark, provenance: &Arc<StepProvenance>) {
-        for engine in self.engines.values_mut() {
-            engine.stamp_steps_after(mark, provenance);
-        }
-        for engine in self.board_engines_mut() {
-            engine.stamp_steps_after(mark, provenance);
-        }
-        for editor in self.symbol_editors.values_mut() {
-            editor.stamp_steps_after(mark, provenance);
-        }
-        for editor in self.footprint_editors.values_mut() {
-            editor.stamp_steps_after(mark, provenance);
-        }
-        for editor in self.block_diagrams.editors.values_mut() {
-            editor.stamp_steps_after(mark, provenance);
-        }
-        for history in self.general_history.values_mut() {
-            history.stamp_steps_after(mark, provenance);
-        }
-        for history in self.rules_history.values_mut() {
-            history.stamp_steps_after(mark, provenance);
-        }
-        for history in self.net_class_history.values_mut() {
-            history.stamp_steps_after(mark, provenance);
-        }
-        for draft in self.row_drafts.values_mut() {
-            draft.history.stamp_steps_after(mark, provenance);
+        for history in step_histories() {
+            history.stamp_steps_after(self, mark, provenance);
         }
     }
 
     /// Close every open typing run held here, so the next edit is a step of
     /// its own.
     pub(crate) fn end_typing_runs(&mut self) {
-        for engine in self.engines.values_mut() {
-            engine.end_field_edit_run();
+        for history in step_histories() {
+            history.end_typing_runs(self);
         }
-        for editor in self.symbol_editors.values_mut() {
-            editor.draft.last_edit_key = None;
-        }
-        for editor in self.footprint_editors.values_mut() {
-            editor.clear_edit_coalescing();
-        }
-        self.end_project_typing_runs();
     }
 
     /// Close the open typing run of every project's General history, as a tab

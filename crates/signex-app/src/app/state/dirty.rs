@@ -32,6 +32,9 @@
 //! `note_project_clean_state` and `sync_project_history_dirty`). The set
 //! lives in `app/core/dirty_documents.rs`; its fields are visible only inside
 //! `app`, and only this module and `dirty/project_history.rs` touch them.
+//! What a kind keeps beside the set (an engine's save point, a draft's flag,
+//! a project's cursor, a parked board) it says itself, in
+//! `document_kinds/saved_marks.rs`.
 //! Rationale and the failures the old three-way mirror caused:
 //! docs/DIRTY_STATE.md.
 
@@ -39,7 +42,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::DocumentState;
-use super::document_kinds::draft_kinds;
+use super::document_kinds::{draft_kinds, saved_marks};
 
 mod project_history;
 
@@ -116,16 +119,13 @@ impl DocumentState {
 
     fn mark_dirty_inner(&mut self, path: &Path, affects_erc: bool) {
         self.note_document_changed(path);
-        if let Some(editor) = self.symbol_editors.get_mut(path) {
-            editor.mark_dirty();
-        } else if let Some(editor) = self.footprint_editors.get_mut(path) {
-            editor.mark_dirty();
-        } else {
-            self.dirty_docs.paths.insert(path.to_path_buf());
-            self.dirty_docs.external.insert(path.to_path_buf());
-            if affects_erc {
-                self.note_sheet_edit();
-            }
+        if draft_kinds().any(|drafts| drafts.mark_edited(self, path)) {
+            return;
+        }
+        self.dirty_docs.paths.insert(path.to_path_buf());
+        self.dirty_docs.external.insert(path.to_path_buf());
+        if affects_erc {
+            self.note_sheet_edit();
         }
     }
 
@@ -135,14 +135,7 @@ impl DocumentState {
     /// last save is clean again; redoing it is dirty again.
     pub fn sync_history_dirty(&mut self, path: &Path) {
         // A sheet's engine or a board's: the same rule for both.
-        let Some(at_save_point) = self
-            .engines
-            .get(path)
-            .map(|engine| engine.is_at_save_point())
-            .or_else(|| {
-                self.board_engine(path)
-                    .map(|engine| engine.is_at_save_point())
-            })
+        let Some(at_save_point) = saved_marks().find_map(|kind| kind.is_at_save_point(self, path))
         else {
             return;
         };
@@ -197,7 +190,7 @@ impl DocumentState {
     /// rejected edit that gives the flag back as clean then makes the draft
     /// clean. A path no draft backs keeps its entry.
     pub fn release_save_hold(&mut self, path: &Path) {
-        if self.symbol_editors.contains_key(path) || self.footprint_editors.contains_key(path) {
+        if draft_kinds().any(|drafts| drafts.held(self).iter().any(|held| held == path)) {
             self.dirty_docs.paths.remove(path);
         }
     }
@@ -231,17 +224,11 @@ impl DocumentState {
     /// whose editor may have moved on since, uses
     /// [`Self::mark_landed_draft_clean`].
     pub fn mark_document_clean(&mut self, path: &Path) {
+        // Every mark goes first: a project's cursor is recorded after the old
+        // one is forgotten.
         self.clear_saved_document_dirty(path);
-        if let Some(engine) = self.engines.get_mut(path) {
-            engine.mark_saved();
-        }
-        self.mark_board_saved(path);
-        self.record_project_saved_state(path);
-        if let Some(editor) = self.symbol_editors.get_mut(path) {
-            editor.mark_saved();
-        }
-        if let Some(editor) = self.footprint_editors.get_mut(path) {
-            editor.mark_saved();
+        for kind in saved_marks() {
+            kind.mark_saved(self, path);
         }
     }
 
@@ -267,15 +254,10 @@ impl DocumentState {
     /// [`Self::clear_document_dirty`] for a save that landed: the document
     /// now matches its file and nothing of it changed, so its revision stays.
     pub(crate) fn clear_saved_document_dirty(&mut self, path: &Path) {
-        self.parked_pcb_boards.remove(path);
         self.dirty_docs.paths.remove(path);
         self.dirty_docs.external.remove(path);
-        self.dirty_docs.project_saved.remove(path);
-        if let Some(editor) = self.symbol_editors.get_mut(path) {
-            editor.set_dirty(false);
-        }
-        if let Some(editor) = self.footprint_editors.get_mut(path) {
-            editor.set_dirty(false);
+        for kind in saved_marks() {
+            kind.clear_marks(self, path);
         }
     }
 

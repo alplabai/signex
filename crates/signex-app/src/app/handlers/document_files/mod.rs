@@ -23,6 +23,8 @@ mod external_change;
 #[cfg(test)]
 mod external_change_tests;
 mod file_store_save;
+mod first_open;
+pub(crate) use first_open::pcb_open_finished;
 #[cfg(test)]
 mod file_store_save_tests;
 pub(crate) use dir_case::FoldAnswer;
@@ -45,6 +47,10 @@ mod git_tests;
 mod history;
 #[cfg(test)]
 pub(crate) use history::restore_kind_of;
+mod install_loaded;
+pub(crate) use install_loaded::{
+    install_loaded_board, install_loaded_footprint, install_loaded_sheet, install_loaded_symbol,
+};
 mod instance_note;
 #[cfg(test)]
 mod lfs_skipped_tests;

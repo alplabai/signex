@@ -9,11 +9,13 @@ use signex_types::format_version::FormatVersion;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, LibraryDrafts, NewPath, OpenDocumentKind,
-    OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope,
-    SpellingTwins, StepHistory, TrackedStates, WaitingSave,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, InstallLoaded, KeptRevisions,
+    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs,
+    SaveLanded, SaveStatus, SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory,
+    TrackedStates, WaitingSave,
 };
 use crate::app::document::UnsavedDocuments;
+use crate::app::document_read::LoadedDocument;
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
 use crate::app::state::{DocumentState, QuitWaitUnsaved};
@@ -172,8 +174,16 @@ impl OpenDocumentKind for OutputJobKind {
         None
     }
 
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        None
+    }
+
     fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
         false
+    }
+
+    fn superseded_title<'a>(&self, _read: &'a LoadedDocument) -> Option<&'a str> {
+        None
     }
 
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
@@ -182,6 +192,10 @@ impl OpenDocumentKind for OutputJobKind {
 
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+        None
+    }
+
+    fn kept_revisions(&self) -> Option<&'static dyn KeptRevisions> {
         None
     }
 
@@ -195,6 +209,10 @@ impl OpenDocumentKind for OutputJobKind {
     }
 
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn saved_marks(&self) -> Option<&'static dyn SavedMarks> {
         None
     }
 

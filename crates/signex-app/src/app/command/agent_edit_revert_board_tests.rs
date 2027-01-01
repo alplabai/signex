@@ -16,6 +16,7 @@ use super::project_name_tests::project_app;
 use super::{AgentGatePassed, CommandArgs, CommandRequest, RequestOutcome, RequestSurface};
 use crate::app::Signex;
 use crate::app::agent::{Origin, Status};
+use crate::app::core::undo_groups::{BOARDS_TURN, OtherMembers};
 use crate::keymap::AppCommandId;
 
 const TRACK: Uuid = Uuid::from_u128(2);
@@ -198,7 +199,7 @@ fn a_persons_step_from_the_window_is_never_a_clients() {
         .expect("the person's grouped step runs");
     let record = crate::app::UndoGroupSheets {
         kind: crate::app::UndoGroupKind::CompareBoard,
-        boards: vec![board.clone()],
+        others: OtherMembers::of(BOARDS_TURN, vec![board.clone()]),
         ..Default::default()
     };
     app.document_state.record_undo_group(group, record);
@@ -394,7 +395,7 @@ fn a_board_and_sheet_step_goes_back_on_every_document_named() {
     let record = crate::app::UndoGroupSheets {
         kind: crate::app::UndoGroupKind::Command,
         live: vec![top.clone()],
-        boards: vec![board.clone()],
+        others: OtherMembers::of(BOARDS_TURN, vec![board.clone()]),
         ..Default::default()
     };
     app.document_state.record_undo_group(group, record);

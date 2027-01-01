@@ -1,10 +1,12 @@
 //! A PCB: held by its tab's board engine, or parked once a dirty tab closed.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_engine::{StepMark, UndoGroupId};
+use signex_engine::pcb::BoardEngine;
+use signex_engine::{StepMark, StepProvenance, UndoGroupId};
 use signex_i18n::ids;
 use signex_types::format::SNXPCB_VERSION;
 use signex_types::format_version::FormatVersion;
@@ -13,24 +15,26 @@ use signex_types::pcb::PcbBoard;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy,
-    LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies,
-    SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins, StepHistory, SteppedMembers,
-    TrackedStates, WaitingSave, not_saved_by_path,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstallLoaded,
+    InstalledCopy, KeptRevisions, LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile,
+    PathTest, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
+    SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
 };
-use crate::app::core::undo_groups::UndoGroupSheets;
+use crate::app::core::undo_groups::{BOARDS_TURN, UndoGroupSheets};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
+use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::dock::project_navigation::open_board_row;
 use crate::app::handlers::document_files::{
-    apply_board_saved_as, begin_board_save_as, drop_unread_board, install_board, open_pcb_file,
-    overwrite_board_at, save_sheet_and_project,
+    apply_board_saved_as, begin_board_save_as, drop_unread_board, install_board,
+    install_loaded_board, open_pcb_file, overwrite_board_at, save_sheet_and_project,
 };
 use crate::app::path_ops::PathOpId;
-use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
+use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::sheet_repairs::take_and_log_board;
+use crate::app::state::sheet_stamp::stamp_of;
 use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::undo_groups::step_group_boards;
 use crate::app::{Message, Signex, TabKind};
@@ -211,6 +215,10 @@ impl OpenDocumentKind for BoardKind {
             .then_some(open_board_row as OpenFile)
     }
 
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        Some(install_loaded_board)
+    }
+
     fn show_parked(&self, app: &mut Signex, path: &Path, title: &str, front: bool) -> bool {
         let (path, title) = (path.to_path_buf(), title.to_string());
         if front {
@@ -220,12 +228,23 @@ impl OpenDocumentKind for BoardKind {
         }
     }
 
+    fn superseded_title<'a>(&self, read: &'a LoadedDocument) -> Option<&'a str> {
+        match read {
+            LoadedDocument::Pcb { title, .. } => Some(title),
+            _ => None,
+        }
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         Some(&BoardKind)
     }
 
     fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps> {
         (app.document_state.board_engine(path)).map(|_| &BoardKind as &dyn AgentSteps)
+    }
+
+    fn kept_revisions(&self) -> Option<&'static dyn KeptRevisions> {
+        None
     }
 
     /// Not guarded: two spellings of one board are two documents today.
@@ -239,6 +258,10 @@ impl OpenDocumentKind for BoardKind {
 
     fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
         None
+    }
+
+    fn saved_marks(&self) -> Option<&'static dyn SavedMarks> {
+        Some(&BoardKind)
     }
 
     fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
@@ -363,6 +386,21 @@ impl OpenDocumentKind for BoardKind {
     fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
+impl SavedMarks for BoardKind {
+    fn is_at_save_point(&self, docs: &DocumentState, path: &Path) -> Option<bool> {
+        (docs.board_engine(path)).map(|engine| engine.is_at_save_point())
+    }
+
+    fn mark_saved(&self, docs: &mut DocumentState, path: &Path) {
+        docs.mark_board_saved(path);
+    }
+
+    /// A board without its tab is kept for its unsaved edits alone.
+    fn clear_marks(&self, docs: &mut DocumentState, path: &Path) {
+        docs.parked_pcb_boards.remove(path);
+    }
+}
+
 impl FileReader for BoardKind {
     fn reads(&self) -> RestoreKind {
         RestoreKind::Pcb
@@ -397,6 +435,15 @@ impl FileReader for BoardKind {
     ) -> Task<Message> {
         drop_unread_board(app, tab, path, card);
         Task::none()
+    }
+
+    /// The board of its tab: a read has nowhere to put a parked one's. Its
+    /// steps are left out, the whole board is compared.
+    fn edit_stamp(&self, docs: &DocumentState, path: &Path) -> Option<EditStamp> {
+        if !docs.has_pcb_tab(path) {
+            return None;
+        }
+        Some(stamp_of(docs.board_engine(path)?.board(), 0))
     }
 }
 
@@ -442,19 +489,40 @@ impl StepHistory for BoardKind {
             nothing_to_step(undo)
         })
     }
+
+    fn stamp_steps_after(
+        &self,
+        docs: &mut DocumentState,
+        mark: StepMark,
+        provenance: &Arc<StepProvenance>,
+    ) {
+        for engine in docs.board_engines_mut() {
+            engine.stamp_steps_after(mark, provenance);
+        }
+    }
+
+    fn end_typing_runs(&self, _docs: &mut DocumentState) {}
+
+    /// Of a parked board too, though its window offers no step.
+    fn has_undone_step(&self, app: &Signex, key: &DocumentKey) -> bool {
+        let DocumentKey::Pcb(path) = key else {
+            return false;
+        };
+        (app.document_state.board_engine(path)).is_some_and(BoardEngine::can_redo)
+    }
 }
 
 impl GroupSteps for BoardKind {
     fn turn(&self) -> u8 {
-        1
+        BOARDS_TURN
     }
 
     fn members<'a>(&self, recorded: &'a UndoGroupSheets) -> &'a [PathBuf] {
-        &recorded.boards
+        recorded.others.at(self.turn())
     }
 
     fn members_mut<'a>(&self, recorded: &'a mut UndoGroupSheets) -> &'a mut Vec<PathBuf> {
-        &mut recorded.boards
+        recorded.others.at_mut(self.turn())
     }
 
     fn group_after(
@@ -565,6 +633,22 @@ impl RecoveryCopies for BoardKind {
 
     fn shows_restored_copy(&self) -> bool {
         true
+    }
+
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::Pcb(_)) && docs.holds_pcb(path)
+    }
+
+    fn waits_for_its_save(&self, docs: &DocumentState, path: &Path) -> bool {
+        docs.holds_pcb(path)
+    }
+
+    fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {
+        if let RestoredDocument::Pcb(board) = copy
+            && let Some(live) = docs.pcb_board(path)
+        {
+            board.uuid = live.uuid;
+        }
     }
 
     fn install_copy(
