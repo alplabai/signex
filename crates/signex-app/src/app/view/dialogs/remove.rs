@@ -171,7 +171,8 @@ fn note_callout<'a>(note: RemoveNote, tokens: &ThemeTokens) -> Element<'a, Messa
 }
 
 /// One radio card: the radio, the title (Delete in the error ink), what the
-/// choice does, and what it leaves behind as a warning. A click selects it.
+/// choice does, and what it leaves behind or loses as warnings. A click
+/// selects it.
 fn option_card<'a>(
     i18n: &I18n,
     card: RemoveCard,
@@ -194,7 +195,7 @@ fn option_card<'a>(
     ]
     .spacing(TITLE_GAP)
     .width(Length::Fill);
-    if let Some(warning) = card.warning {
+    for warning in card.warnings {
         lines = lines.push(
             container(dialog_callout(
                 CalloutTone::Warn,
