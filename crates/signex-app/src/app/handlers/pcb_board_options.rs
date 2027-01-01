@@ -302,8 +302,8 @@ fn submit_mask_expansion(app: &mut Signex, kind: MaskKind, text: &str) {
     // A zero in either kind is no expansion: stored as the default, so a
     // board that sets none still writes no table.
     let value = match value {
-        MaskValue::Length { mm } if mm == 0.0 => MaskValue::ZERO,
-        MaskValue::Percent { pct } if pct == 0.0 => MaskValue::ZERO,
+        // A float pattern compares with ==, so -0.0 is a zero too.
+        MaskValue::Length { mm: 0.0 } | MaskValue::Percent { pct: 0.0 } => MaskValue::ZERO,
         other => other,
     };
     app.edit_pcb_board_options(|o| match kind {

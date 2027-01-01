@@ -334,6 +334,8 @@ fn the_sheet_and_naming_options_are_board_data_that_survive_a_save() {
 #[test]
 fn the_mask_and_paste_expansion_edit_as_undo_steps_and_survive_a_save() {
     use signex_types::pcb_pad_mask::MaskValue;
+    // Installs the logger and collects this thread's lines from the start.
+    let scope = crate::test_scope::TestScope::begin();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());
     app.ui_state.unit = signex_types::coord::Unit::Mil;
@@ -399,9 +401,7 @@ fn the_mask_and_paste_expansion_edit_as_undo_steps_and_survive_a_save() {
     assert_eq!(options(&app, &path), before, "past 100 % is refused");
     assert_eq!(app.document_state.dirty_document_count(), dirty);
     assert!(
-        crate::diagnostics::recent_entries()
-            .iter()
-            .any(|e| e.message.contains("Type a length, or a percentage")),
+        scope.said("Type a length, or a percentage"),
         "the refusal is said in Messages"
     );
 
