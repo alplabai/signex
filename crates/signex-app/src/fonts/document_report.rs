@@ -7,8 +7,8 @@
 //! sheet of the project does not repeat it; the notice counts the family's
 //! texts and sheets across the project (Caner, 2026-12-02, #3401 Q6).
 
-use std::collections::{BTreeMap, HashSet};
-use std::path::PathBuf;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
 
 use signex_engine::font_uses::{TextUse, text_uses, texts_asking_for};
 use signex_types::font::BUNDLED_DEFAULT_FAMILY;
@@ -129,6 +129,10 @@ pub struct MissingFontReporter {
     pending: Vec<FontCountRequest>,
     /// `(scope, family)` pairs whose missing bold face was said (#4403).
     bold_reported: HashSet<(String, String)>,
+    /// Projects whose every sheet was asked for its bold texts (#4435).
+    bold_scanned: HashSet<String>,
+    /// A sheet of each project waiting for that scan, oldest first.
+    pending_bold: Vec<PathBuf>,
 }
 
 impl MissingFontReporter {
@@ -167,7 +171,18 @@ impl MissingFontReporter {
         sheet: &SchematicSheet,
         held: impl Fn(&str, bool) -> Option<u16>,
     ) -> Vec<super::unheld_bold::UnheldBold> {
-        super::unheld_bold::unheld_bold(sheet, held)
+        self.claim_unheld_bold_of(scope, &super::unheld_bold::bold_asks(sheet), held)
+    }
+
+    /// [`Self::claim_unheld_bold`] for what bold texts ask, gathered from
+    /// every sheet of a project (#4435).
+    pub fn claim_unheld_bold_of(
+        &mut self,
+        scope: &str,
+        asks: &BTreeSet<super::unheld_bold::BoldAsk>,
+        held: impl Fn(&str, bool) -> Option<u16>,
+    ) -> Vec<super::unheld_bold::UnheldBold> {
+        super::unheld_bold::unheld_bold_of(asks, held)
             .into_iter()
             .filter(|unheld| {
                 self.bold_reported
@@ -176,10 +191,31 @@ impl MissingFontReporter {
             .collect()
     }
 
+    /// Queue the scan of every sheet of the project `scope` for bold texts,
+    /// from its sheet at `sheet`; once per project (#4435).
+    pub fn queue_bold_scan(&mut self, scope: &str, sheet: &Path) {
+        if self.bold_scanned.insert(scope.to_string()) {
+            self.pending_bold.push(sheet.to_path_buf());
+        }
+    }
+
+    /// Let the project `scope` be scanned for bold texts again: its fonts
+    /// changed, or its last scan did not read every sheet (#4475 review).
+    /// What was said stays said.
+    pub fn rescan_bold(&mut self, scope: &str) {
+        self.bold_scanned.remove(scope);
+    }
+
+    /// The sheets whose projects wait for their bold scan, oldest first.
+    pub fn take_pending_bold(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.pending_bold)
+    }
+
     /// Forget `scope`, so it reports its families again.
     pub fn forget(&mut self, scope: &str) {
         self.reported.retain(|(reported, _)| reported != scope);
         self.bold_reported.retain(|(reported, _)| reported != scope);
+        self.bold_scanned.remove(scope);
     }
 }
 

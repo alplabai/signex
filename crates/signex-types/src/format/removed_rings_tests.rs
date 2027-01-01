@@ -66,6 +66,7 @@ fn pad(pad_type: PadType, removed: &[&str]) -> Pad {
 fn footprint(pads: Vec<Pad>) -> Footprint {
     Footprint {
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

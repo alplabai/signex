@@ -8,7 +8,7 @@ use signex_engine::UndoGroupId;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{AgentSteps, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
 };
@@ -158,6 +158,11 @@ impl OpenDocumentKind for SheetKind {
     fn discard(&self, app: &mut Signex, _path: &Path) -> Task<Message> {
         app.drop_drafts_of_closed_sheets();
         Task::none()
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.engines.retain(|path, _| !is_gone(path));
+        docs.forget_previews_where(is_gone);
     }
 
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
