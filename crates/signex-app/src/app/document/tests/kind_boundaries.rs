@@ -125,7 +125,12 @@ impl World {
     }
 
     fn add_board(&mut self, name: &str) {
-        let path = self.dir.path().join(name);
+        self.add_board_at(self.dir.path().join(name));
+    }
+
+    /// A second board, dirty, open at `path` as it is spelled: a path the
+    /// code computes keeps its own separators on Windows.
+    fn add_board_at(&mut self, path: PathBuf) {
         let engine = signex_engine::pcb::BoardEngine::new(super::save_routing::board(), 1);
         let docs = &mut self.app.document_state;
         docs.push_pcb_tab("b".into(), path.clone(), None, engine)

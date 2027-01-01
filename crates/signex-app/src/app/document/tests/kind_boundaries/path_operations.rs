@@ -150,7 +150,11 @@ fn only_a_board_stays_behind_when_another_is_open_at_its_new_path() {
     let path = world.path(Doc::Board);
     let page = tab(&path, TabKind::LayerStack);
     world.app.document_state.tabs.push(page);
-    world.add_board("/moved/b.snxpcb");
+    // At the path the rename computes for the board, so the clash holds on
+    // Windows too: there "/moved/b.snxpcb" joined to the test folder keeps
+    // its drive, and the rename's "\moved\b.snxpcb" does not.
+    let to = moved(&world, &path);
+    world.add_board_at(to);
 
     rename_library(&mut world);
 
