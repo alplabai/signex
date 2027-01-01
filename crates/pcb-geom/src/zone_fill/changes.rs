@@ -12,7 +12,7 @@ use signex_types::pcb::{BoardText, Footprint, Pad, PcbBoard};
 use signex_types::pcb_free::{FreePrimitives, free_pad_frame};
 use uuid::Uuid;
 
-use crate::bare_hole::is_unplated;
+use crate::bare_hole::{is_unplated, landless_layers};
 use crate::copper::{layer_mask, pad_pieces, via_pieces};
 use crate::drawn_copper::{board_graphic_copper, board_text_copper};
 use crate::drill_slot::pad_hole_shape;
@@ -63,14 +63,20 @@ impl Changes {
     }
 
     /// A pad's copper, and for an unplated hole its drill on every layer
-    /// too (#4416), which every pour clears.
+    /// too (#4416), and for a plated pad its drill on the layers where it
+    /// has no land (#4518), which every pour clears.
     fn pad(&mut self, footprint: &Footprint, pad: &Pad) {
         self.pad_nets.insert(pad.net_number());
         self.pieces(pad_pieces(footprint, pad).unwrap_or_default());
-        if is_unplated(pad)
+        let hole_layers = if is_unplated(pad) {
+            u32::MAX
+        } else {
+            landless_layers(footprint, pad)
+        };
+        if hole_layers != 0
             && let Ok(Some(hole)) = pad_hole_shape(footprint, pad)
         {
-            self.shape(u32::MAX, &hole);
+            self.shape(hole_layers, &hole);
         }
     }
 
