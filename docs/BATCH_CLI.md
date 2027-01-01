@@ -350,13 +350,23 @@ said on standard error. A PDF short of a sheet is written and exits 1 (see
 
 A text in a project font prints in the face of the file the project lists
 for it, as in the app, when the app's fonts tab would accept that file
-(#4480; [PROJECT_TAB.md](PROJECT_TAB.md), "Fonts"). The one difference is
-what a project font may not be named: a run asks no installed fonts, so only
-the bundled families are taken. A listed file that is refused, or past the
-64-file or 64 MiB cap, is said once on standard error in the app's Messages
-words, and a family the PDF could not draw from its file is warned of as the
-app warns of it; neither changes the exit code. The pages of an Export Job
-(`outjob`) read the fonts the same way, once per run.
+(#4480; [PROJECT_TAB.md](PROJECT_TAB.md), "Fonts"). Three things differ
+from the app:
+
+- A run asks no installed fonts, so a project font may take any name but a
+  bundled family's; the app refuses an installed family's name too.
+- A listed file reached through a link that leaves the project folder is not
+  read, and that is said; the app follows the link.
+- A file over 32 MiB is read up to one byte past 32 MiB to learn so, and that
+  read counts as one file and 32 MiB toward the 64-file and 64 MiB caps, so a
+  second such file reaches the byte cap; the app knows the size unread and
+  counts neither.
+
+A listed file that is refused, missing (the fonts tab marks it so), or past
+the 64-file or 64 MiB cap, is said once on standard error in the app's
+Messages words, and a family the PDF could not draw from its file is warned
+of as the app warns of it; neither changes the exit code. The pages of an
+Export Job (`outjob`) read the fonts the same way, once per run.
 
 ## `netlist`
 
