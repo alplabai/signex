@@ -7,6 +7,7 @@
 //! the reason under it.
 
 use super::super::*;
+use super::font_row::sheet_font_rows;
 use super::illustrations::sheet_symbol::{
     EntryDirection, SHEET_BORDER, SHEET_ENTRIES, SHEET_FILE, SHEET_FILL, SHEET_LINE_WIDTH,
     SHEET_NAME, entry_direction, sheet_symbol_illustration,
@@ -19,8 +20,9 @@ use crate::panels::multi_selection::{
 };
 use crate::styles::{Spacing, TypeScale};
 use iced::Widget;
+use signex_engine::TextTarget;
 use signex_i18n::{MessageId, UserText, ids, t};
-use signex_types::schematic::ChildSheet;
+use signex_types::schematic::{ChildSheet, SCHEMATIC_PT_TO_MM, SheetTextFont};
 
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -220,6 +222,7 @@ fn properties_section<'a>(
     let id = sheet.uuid;
     let name = buffered_or(&ctx.child_sheet_name_buf, id, &sheet.name);
     let filename = buffered_or(&ctx.child_sheet_file_buf, id, &sheet.filename);
+    let (name_font, file_font) = (sheet.name_font.clone(), sheet.filename_font.clone());
     let i18n: &'a signex_i18n::I18n = &ctx.i18n;
     let error = crate::styles::ti(ctx.tokens.error);
     ctx.collapsible(
@@ -267,10 +270,27 @@ fn properties_section<'a>(
             let rows = Column::new()
                 .width(Length::Fill)
                 .push(name_row)
+                .push(font_rows(
+                    i18n,
+                    muted,
+                    TextTarget::SheetName(id),
+                    &name_font,
+                ))
                 .push(hover_linked(
                     ctx,
                     SHEET_FILE,
                     control_row(file_label, file, muted),
+                ))
+                .push(font_rows(
+                    i18n,
+                    muted,
+                    TextTarget::SheetFileName(id),
+                    &file_font,
+                ))
+                // The canvas draws no file name (#4436).
+                .push(inset_caption(
+                    t!(i18n, ids::PROPERTIES_FONT_EXPORT_ONLY),
+                    muted,
                 ))
                 .push(control_row(
                     signex_i18n::UserText::new(String::new()),
@@ -288,6 +308,23 @@ fn properties_section<'a>(
         },
     )
     .boxed()
+}
+
+/// The font rows under the Name or the File row (#4400).
+fn font_rows<'a>(
+    i18n: &signex_i18n::I18n,
+    muted: Color,
+    target: TextTarget,
+    font: &SheetTextFont,
+) -> Element<'a, PanelMsg> {
+    let size_pt = (font.size).map(|mm| (mm / SCHEMATIC_PT_TO_MM).round() as u32);
+    sheet_font_rows(
+        i18n,
+        muted,
+        target,
+        (font.family.as_deref(), size_pt),
+        font.style,
+    )
 }
 
 /// A form text box; `error` draws its outline in the error colour.
@@ -680,6 +717,7 @@ pub(super) mod tests {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         };
         let symbol = ChildSheet {
             uuid: uuid::Uuid::now_v7(),
@@ -695,6 +733,8 @@ pub(super) mod tests {
             pins: vec![pin("VIN", "input", 20.0), pin("PG", "output", 60.0)],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         };
         let id = symbol.uuid;
         let sheet = signex_types::schematic::SchematicSheet {

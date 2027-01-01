@@ -604,7 +604,7 @@ fn bom_edit_waits_for_save(app: &Signex, msg: &BomPreviewMsg) -> bool {
         )
 }
 
-fn end_bom_export(app: &mut Signex, source: &std::path::Path) {
+pub(super) fn end_bom_export(app: &mut Signex, source: &std::path::Path) {
     if let Some(preview) = app.document_view.bom_preview.as_mut()
         && preview.source == source
     {
@@ -694,18 +694,34 @@ fn rerollup_bom_preview(app: &mut Signex) {
 fn handle_export_bom_finished(
     app: &mut Signex,
     source: PathBuf,
-    mut opts: BomOptions,
+    options: BomOptions,
     result: Result<crate::io_ports::SavePick, String>,
 ) -> Task<Message> {
-    let save_path = match result {
-        Ok(p) => p,
+    match result {
+        Ok(pick) => {
+            let file = super::settled::BomFile {
+                source,
+                options,
+                pick,
+            };
+            file.start_settled(app)
+        }
         Err(e) => {
             log::info!("BOM export not written: {e}");
             app.end_bom_export(&source);
-            return Task::none();
+            Task::none()
         }
-    };
+    }
+}
 
+/// Roll the BOM of the sheets `source` belongs to up and write it to
+/// `save_path`. Their project is of one state now (`settled::BomFile`).
+pub(super) fn write_bom(
+    app: &mut Signex,
+    source: PathBuf,
+    mut opts: BomOptions,
+    save_path: crate::io_ports::SavePick,
+) -> Task<Message> {
     // The BOM prints the date of this export (`read_clock`).
     app.read_clock();
     let (ctx, issues) = match super::build_bom_export_scope_for_source(&app.document_state, &source)

@@ -354,6 +354,7 @@ pub fn sheet_symbol_from_sheet(
                 rotation,
                 auto_generated: true,
                 user_moved: false,
+                font: Default::default(),
             }
         })
         .collect();
@@ -371,6 +372,8 @@ pub fn sheet_symbol_from_sheet(
         pins,
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 

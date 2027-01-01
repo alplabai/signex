@@ -71,6 +71,7 @@ fn pin(name: &str, direction: &str, auto: bool, moved: bool, at: (f64, f64)) -> 
         rotation: 0.0,
         auto_generated: auto,
         user_moved: moved,
+        font: Default::default(),
     }
 }
 
@@ -89,6 +90,8 @@ fn symbol_for(filename: &str, pins: Vec<SheetPin>) -> ChildSheet {
         pins,
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 

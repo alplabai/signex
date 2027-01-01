@@ -305,6 +305,7 @@ fn linked() -> Linked {
         locked: false,
         pads: vec![pad],
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         graphics: Vec::new(),
         properties: Vec::new(),
         schematic_link: Some(SymbolLink::new(InstancePath::root(), [R5])),

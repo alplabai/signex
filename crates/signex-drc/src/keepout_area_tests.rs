@@ -115,7 +115,7 @@ fn a_keepout_with_no_area_keeps_nothing_out_and_is_noted() {
         report.skipped_keepouts,
         vec![SkippedKeepout {
             keepout: id(KEEPOUT),
-            error: pcb_geom::GeomError::NoArea,
+            reason: crate::KeepoutGap::Geometry(pcb_geom::GeomError::NoArea),
         }]
     );
     let notes: Vec<String> = (super::findings::run_notes(&report).iter())

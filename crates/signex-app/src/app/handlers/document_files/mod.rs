@@ -10,6 +10,8 @@ mod block_diagram_restore_tests;
 mod board_save_as;
 pub(crate) use board_save_as::apply_board_saved_as;
 #[cfg(test)]
+mod board_spelling_tests;
+#[cfg(test)]
 mod commit_bind_tests;
 #[cfg(test)]
 mod commit_bytes_tests;

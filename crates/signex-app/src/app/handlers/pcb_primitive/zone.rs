@@ -18,7 +18,7 @@ use signex_i18n::{I18n, ids};
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{PcbBoard, Zone};
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
-use signex_types::zone_keepout::KEEPOUT_FILL;
+use signex_types::zone_keepout::{KEEPOUT_FILL, SharedKeepoutKinds};
 use signex_types::zone_pour_shape::PourFillMode;
 use uuid::Uuid;
 
@@ -240,6 +240,9 @@ pub(super) fn zone_facts(
             [zone] => Some((zone.outline.len(), outline_area_mm2(zone))),
             _ => None,
         },
+        keepout_kinds: all_keepouts
+            .then(|| SharedKeepoutKinds::of(zones.iter().map(|z| z.keepout_kinds())))
+            .flatten(),
         common,
     }
 }
@@ -285,6 +288,7 @@ pub(crate) fn zone_edit(edit: &PrimitiveEdit) -> Option<ZoneEdit> {
         PrimitiveEdit::ThermalRelief(on) => ZoneEdit::ThermalRelief(on),
         PrimitiveEdit::Number(F::ThermalSpokeWidth, v) => ZoneEdit::ThermalSpokeWidth(v),
         PrimitiveEdit::Number(F::ThermalAirGap, v) => ZoneEdit::ThermalAirGap(v),
+        PrimitiveEdit::KeepoutKind(name, on) => ZoneEdit::KeepoutKind { name, on },
         _ => return None,
     })
 }

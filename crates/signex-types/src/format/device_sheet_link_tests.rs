@@ -66,6 +66,8 @@ fn sheet_symbol(n: u128, name: &str, library_sheet: Option<LibrarySheetLink>) ->
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 

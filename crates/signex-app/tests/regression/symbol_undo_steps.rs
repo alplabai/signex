@@ -60,6 +60,38 @@ fn summary(app: &Signex, path: &Path) -> Vec<(String, usize)> {
         .collect()
 }
 
+/// #4401: the Font row sets the body text's family in one undo step, and
+/// Default clears it.
+#[test]
+fn a_body_text_font_pick_is_one_undo_step() {
+    let (mut app, path) = symbol_app();
+    canvas(&mut app, &path, SymbolEditorMsg::AddText { x: 0.0, y: 0.0 });
+    let idx = editor(&app, &path).draft.file.symbols[0].graphics.len() - 1;
+    let family = |app: &Signex| match &editor(app, &path).draft.file.symbols[0].graphics[idx].kind {
+        signex_library::SymbolGraphicKind::Text { font_family, .. } => font_family.clone(),
+        other => panic!("expected text, got {other:?}"),
+    };
+    let pick = |app: &mut Signex, family: Option<&str>| {
+        let family = family.map(str::to_owned);
+        panel(app, PanelMsg::SymEditorSetGraphicFont(idx, family));
+    };
+
+    pick(&mut app, Some("Roboto"));
+    assert_eq!(family(&app).as_deref(), Some("Roboto"));
+    pick(&mut app, None);
+    assert_eq!(family(&app), None);
+
+    undo(&mut app);
+    assert_eq!(family(&app).as_deref(), Some("Roboto"));
+    undo(&mut app);
+    assert_eq!(family(&app), None, "the second undo takes back the pick");
+    assert_eq!(
+        editor(&app, &path).draft.file.symbols[0].graphics.len(),
+        idx + 1,
+        "and keeps the text"
+    );
+}
+
 #[test]
 fn add_symbol_is_its_own_undo_step() {
     let (mut app, path) = symbol_app();

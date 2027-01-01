@@ -9,6 +9,7 @@ const TEXT: &str = "SYSTEM_RESET_REQUEST_N";
 fn label(label_type: LabelType, family: Option<&str>) -> Label {
     Label {
         font_family: family.map(str::to_string),
+        style: Default::default(),
         ..Label::new(TEXT, Point::new(20.0, 30.0), label_type)
     }
 }
@@ -119,7 +120,7 @@ fn default_face_text_box_is_the_shared_types_box() {
     let got = drawn_text_aabb(
         None,
         "R101",
-        None,
+        (None, FaceStyle::REGULAR),
         1.27,
         (3.0, 4.0),
         90.0,
@@ -190,6 +191,7 @@ fn note(font_family: Option<&str>) -> TextNote {
         rotation: 0.0,
         font_size: signex_types::schematic::SCHEMATIC_TEXT_MM,
         font_family: font_family.map(str::to_string),
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Top,
         locked: false,
@@ -321,6 +323,7 @@ fn text_box_perf() {
             rotation: 0.0,
             font_size: 1.27,
             font_family: None,
+            style: Default::default(),
             justify_h: HAlign::Left,
             justify_v: VAlign::Top,
             locked: false,

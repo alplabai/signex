@@ -341,7 +341,9 @@ impl OpenDocumentKind for BlockDiagramKind {
         docs.block_diagrams.editors.keys().cloned().collect()
     }
 
-    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        (docs.block_diagrams.editors).retain(|path, _| !is_gone(path));
+    }
 
     fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
         false

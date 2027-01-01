@@ -367,6 +367,7 @@ impl OpenDocumentKind for BoardKind {
         docs.pcb_revisions.keys().cloned().collect()
     }
 
+    /// Nothing: a parked board goes with its dirty mark.
     fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
 
     /// Moved before its board, the tab would read as another board already at

@@ -293,7 +293,9 @@ impl OpenDocumentKind for OutputJobKind {
         Vec::new()
     }
 
-    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.output_jobs.retain(|path, _| !is_gone(path));
+    }
 
     fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
         false

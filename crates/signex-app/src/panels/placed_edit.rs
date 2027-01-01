@@ -92,6 +92,12 @@ pub enum NoteLength {
 /// What a placed object's Properties rows send.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlacedEditMsg {
+    /// A pick in the Font Size row of a sheet symbol text or a sheet entry
+    /// (#4400), in points; `None` is Default.
+    SheetTextSizePicked {
+        target: signex_engine::TextTarget,
+        size_pt: Option<u32>,
+    },
     /// A keystroke in a box: kept as the draft until Enter.
     Typed {
         item: SelectedItem,
@@ -145,6 +151,17 @@ pub enum PlacedEditMsg {
     ParameterFontPicked {
         text_id: uuid::Uuid,
         family: Option<String>,
+    },
+    /// A box of the Style row of a label, a text note, a designator or a
+    /// value (#4394): the text's bold and italic, one flag turned.
+    TextStylePicked {
+        target: signex_engine::TextTarget,
+        style: signex_types::schematic::TextStyle,
+    },
+    /// A box of the Style row of a parameter text selected on its own.
+    ParameterStylePicked {
+        text_id: uuid::Uuid,
+        style: signex_types::schematic::TextStyle,
     },
 }
 

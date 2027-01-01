@@ -28,6 +28,8 @@ fn symbol(name: &str, file: &str, x: f64) -> ChildSheet {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 

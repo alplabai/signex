@@ -162,6 +162,7 @@ fn an_expression_on_an_unlisted_open_sheet_refuses_the_rename_whole() {
                 rotation: 0.0,
                 font_size: 1.27,
                 font_family: None,
+                style: Default::default(),
                 justify_h: Default::default(),
                 justify_v: Default::default(),
                 locked: false,

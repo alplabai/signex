@@ -159,6 +159,7 @@ define_ids! {
     BOM_STUDIO_SNAPSHOT_OPEN = "bom-studio-snapshot-open";
     BOM_STUDIO_SNAPSHOT_PAGE = "bom-studio-snapshot-page";
     BOM_STUDIO_EXPORT_NOT_MADE = "bom-studio-export-not-made";
+    BOM_STUDIO_EXPORT_TAB_CLOSED = "bom-studio-export-tab-closed";
     BOM_STUDIO_SNAPSHOT_NOT_SAVED = "bom-studio-snapshot-not-saved";
     BOM_STUDIO_SNAPSHOT_NOT_OPENED = "bom-studio-snapshot-not-opened";
     BOM_STUDIO_EXPORT_UNRESOLVED = "bom-studio-export-unresolved";

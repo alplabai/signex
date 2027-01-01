@@ -12,7 +12,7 @@ use signex_notebook::export::{ExportOptions, ExportSummary, StaleRule};
 
 use super::{
     BuildRequest, BuiltPdf, CellsNote, ExportDone, NotebookPdfDialog, NotebookPdfMsg, PageChoice,
-    Stage, jobs,
+    Stage, jobs, settled,
 };
 use crate::app::command::CommandOutcome;
 use crate::app::contracts::{ExportMsg, ExportWriteOutcome};
@@ -175,14 +175,13 @@ impl Signex {
         let Some(dialog) = self.ui_state.notebook_pdf.dialog.as_ref() else {
             return Task::none();
         };
-        let design = self.notebook_design_inputs(dialog.project);
-        let record = export_result_record(self, &request);
+        let project = dialog.project;
         self.edit_notebook_pdf(|dialog| {
             if let Stage::Ready(inspection) = std::mem::replace(&mut dialog.stage, Stage::Reading) {
                 dialog.stage = Stage::Exporting(inspection);
             }
         });
-        jobs::build_task(request, design, record)
+        settled::start(self, request, project)
     }
 
     /// What Export would make; `Err(None)` when the dialog is not ready,
@@ -229,6 +228,7 @@ impl Signex {
             options,
             generation: Some(dialog.generation),
             waiting: None,
+            hold: None,
             timings: self.notebook_timing_cache(dialog.project),
             clock: self.ui_state.io.clock,
         })
@@ -240,6 +240,9 @@ impl Signex {
         request: BuildRequest,
         result: Arc<Result<BuiltPdf, String>>,
     ) -> Task<Message> {
+        if let Some(goes_on) = settled::made_again(self, &request) {
+            return goes_on;
+        }
         let built = match Arc::try_unwrap(result).unwrap_or_else(|shared| (*shared).clone()) {
             Ok(built) => built,
             Err(why) => return self.notebook_pdf_failed(request, why, true),
@@ -256,6 +259,12 @@ impl Signex {
             && let Err(why) = self.refuse_closed_project(&request.project_dir, &path)
         {
             return self.notebook_pdf_failed(request, why, true);
+        }
+        // The mode may have changed while the PDF was made (#3703).
+        if let Some(waiting) = &request.waiting
+            && let Some(turned_away) = self.turn_away_owed_change(waiting, &path)
+        {
+            return turned_away;
         }
         let log = format!(
             "Wrote {} ({} page(s), {} bytes)",
@@ -350,7 +359,7 @@ impl Signex {
 
     /// The export failed with `why`: the command is refused, or the dialog
     /// is ready again and, when `report`, the notice says why.
-    fn notebook_pdf_failed(
+    pub(super) fn notebook_pdf_failed(
         &mut self,
         request: BuildRequest,
         why: String,
