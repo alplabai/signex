@@ -124,21 +124,14 @@ fn mask_rows<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Vec<Shown<'a>> {
     let rule = board.options.mask_expansion;
     let unit = shown_unit(form);
     [
-        (
-            ids::PCB_PRIM_SOLDER_MASK,
-            BoardField::SolderMaskExpansion,
-            rule.solder,
-        ),
-        (
-            ids::PCB_PRIM_PASTE_MASK,
-            BoardField::PasteMaskExpansion,
-            rule.paste,
-        ),
+        (ids::PCB_PRIM_SOLDER_MASK, BoardField::SolderMaskExpansion),
+        (ids::PCB_PRIM_PASTE_MASK, BoardField::PasteMaskExpansion),
     ]
     .into_iter()
-    .map(|(label, field, value)| {
+    .filter_map(|(label, field)| Some((label, field, field.mask_kind()?)))
+    .map(|(label, field, kind)| {
         let caption = form.t(label);
-        let (shown, suffix) = match value {
+        let (shown, suffix) = match super::shown_mask_value(&rule, kind) {
             MaskValue::Length { mm } => (
                 length_field_text(mm, unit),
                 t!(form.i18n, ids::PCB_BOARD_MEASURE, "value" => unit.to_string()),

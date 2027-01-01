@@ -8,7 +8,7 @@ use signex_engine::pcb::BoardCommand;
 use signex_engine::pcb::placement::grid_step_mm;
 use signex_i18n::{ids, t};
 use signex_types::coord::Unit;
-use signex_types::measure::parse_length_field_mm;
+use signex_types::measure::{parse_engineering_number, parse_length_field_mm};
 use signex_types::pcb::Point;
 use signex_types::pcb_options::{
     BoardGrid, BoardGuide, BoardOptions, GridUse, GuideKind, MARK_COLORS, next_mark_color,
@@ -17,7 +17,7 @@ use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
 use uuid::Uuid;
 
 use crate::app::Signex;
-use crate::app::core::typed_mm::parse_number;
+use crate::app::core::typed_mm::length_with_unit_mm;
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::panels::{BoardField, GridCard, pcb_board_properties};
 
@@ -280,13 +280,14 @@ fn submit_pcb_board_field(app: &mut Signex, field: BoardField) {
 }
 
 /// The board's solder mask or paste expansion typed as `text` (#3716):
-/// `-40%` a percentage; a bare number a percentage while the value is one,
-/// else a length in the panel's unit; a length with its own unit. Set as
-/// one undo step; text that is no value the file can store is refused.
+/// a length with its own unit (`0.05mm`, `2mil`) a length; `-40%` a
+/// percentage; a bare number a percentage while the field shows one, else a
+/// length in the panel's unit. Set as one undo step; text that is no value
+/// the file can store is refused.
 fn submit_mask_expansion(app: &mut Signex, kind: MaskKind, text: &str) {
-    let current = app
-        .active_pcb()
-        .map_or(MaskValue::ZERO, |b| b.options.mask_expansion.get(kind));
+    let current = app.active_pcb().map_or(MaskValue::ZERO, |b| {
+        pcb_board_properties::shown_mask_value(&b.options.mask_expansion, kind)
+    });
     let value = typed_mask_expansion(
         text,
         current,
@@ -308,15 +309,22 @@ fn submit_mask_expansion(app: &mut Signex, kind: MaskKind, text: &str) {
 /// value, lengths without a unit in `unit`.
 fn typed_mask_expansion(text: &str, current: MaskValue, unit: Unit) -> Option<MaskValue> {
     let text = text.trim();
+    if let Some(mm) = length_with_unit_mm(text) {
+        return Some(MaskValue::Length { mm });
+    }
+    let percent = |text: &str| {
+        let pct = parse_engineering_number(text).ok()?;
+        Some(MaskValue::Percent { pct })
+    };
     if let Some(pct) = text.strip_suffix('%') {
-        return parse_number(pct).map(|pct| MaskValue::Percent { pct });
+        return percent(pct);
     }
-    if matches!(current, MaskValue::Percent { .. })
-        && let Some(pct) = parse_number(text)
-    {
-        return Some(MaskValue::Percent { pct });
+    match current {
+        MaskValue::Percent { .. } => percent(text),
+        MaskValue::Length { .. } => {
+            parse_length_field_mm(text, unit).map(|mm| MaskValue::Length { mm })
+        }
     }
-    parse_length_field_mm(text, unit).map(|mm| MaskValue::Length { mm })
 }
 
 fn add_pcb_guide(app: &mut Signex, kind: GuideKind) {

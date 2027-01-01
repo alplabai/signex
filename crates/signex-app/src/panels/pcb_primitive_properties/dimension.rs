@@ -26,6 +26,7 @@ use super::mask::subhead;
 use super::rows::{Look, Section, any_layer_row, mm_field, stack};
 use super::stack_rows::caption;
 use super::{DimensionFacts, PcbPrimitiveMsg, PrimitiveField as F, SP, TS, parse_number};
+use crate::app::core::typed_mm::length_with_unit_mm;
 use crate::panels::pcb_board_properties::shown_unit;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::tokens::resolve;
@@ -43,19 +44,11 @@ pub(crate) fn is_dimension_length(field: F) -> bool {
 
 /// The millimetres a length typed into a dimension field stands for while
 /// the board shows `unit`: a bare number is in `unit`, a number ending in
-/// "mm" or "mil" is in that unit. `None` when it is not a finite number.
+/// a unit ("mm", "mil", "in", "um") is in that unit. `None` when it is not
+/// a finite number.
 pub(crate) fn typed_length_mm(text: &str, unit: Unit) -> Option<f64> {
-    let trimmed = text.trim();
-    if let Some(mils) = trimmed
-        .strip_suffix("mils")
-        .or_else(|| trimmed.strip_suffix("mil"))
-    {
-        return parse_number(mils).map(|v| v * mm_per(Unit::Mil));
-    }
-    if trimmed.ends_with("mm") {
-        return parse_number(trimmed);
-    }
-    parse_number(trimmed).map(|v| v * mm_per(shown_unit(unit)))
+    length_with_unit_mm(text)
+        .or_else(|| parse_number(text.trim()).map(|v| v * mm_per(shown_unit(unit))))
 }
 
 /// The unit the panel shows lengths in, and its label.

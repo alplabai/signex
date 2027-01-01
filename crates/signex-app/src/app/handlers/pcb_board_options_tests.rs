@@ -326,10 +326,11 @@ fn the_sheet_and_naming_options_are_board_data_that_survive_a_save() {
 }
 
 /// #3716: the board's solder mask and paste expansion edit from the board
-/// options, a length in the panel's unit or a percentage, each edit one undo
-/// step that marks the board changed; a value the file cannot store is
-/// refused; the values survive a save, and a board that sets none writes no
-/// table.
+/// options, a length in the panel's unit or with its own unit, or a
+/// percentage (a bare number on a default paste), each edit one undo step
+/// that marks the board changed; a value the file cannot store is refused
+/// in Messages; the values survive a save, and a board that sets none
+/// writes no table.
 #[test]
 fn the_mask_and_paste_expansion_edit_as_undo_steps_and_survive_a_save() {
     use signex_types::pcb_pad_mask::MaskValue;
@@ -345,25 +346,55 @@ fn the_mask_and_paste_expansion_edit_as_undo_steps_and_survive_a_save() {
         "a board that sets none writes no table"
     );
     assert_eq!(app.document_state.dirty_document_count(), 0);
-
-    type_in(&mut app, BoardField::SolderMaskExpansion, "2");
-    let MaskValue::Length { mm } = options(&app, &path).mask_expansion.solder else {
-        panic!("a bare number is a length in the panel's unit");
+    let solder = |app: &Signex| options(app, &path).mask_expansion.solder;
+    let paste = |app: &Signex| options(app, &path).mask_expansion.paste;
+    let near_mil = |value: MaskValue, mils: f64| match value {
+        MaskValue::Length { mm } => (mm - mils * 0.0254).abs() < 1e-9,
+        MaskValue::Percent { .. } => false,
     };
-    assert!((mm - 0.0508).abs() < 1e-9, "2 mil, got {mm} mm");
+
+    type_in(&mut app, BoardField::PasteMaskExpansion, "-10");
+    assert_eq!(
+        paste(&app),
+        MaskValue::Percent { pct: -10.0 },
+        "a bare number on a default paste is a percentage, as in the Pad panel"
+    );
     assert_eq!(app.document_state.dirty_document_count(), 1);
 
-    type_in(&mut app, BoardField::PasteMaskExpansion, "-10%");
+    type_in(&mut app, BoardField::SolderMaskExpansion, "2");
+    assert!(
+        near_mil(solder(&app), 2.0),
+        "a bare number is a length in mil"
+    );
+    type_in(&mut app, BoardField::SolderMaskExpansion, "0.05mm");
+    assert_eq!(solder(&app), MaskValue::Length { mm: 0.05 });
     type_in(&mut app, BoardField::PasteMaskExpansion, "-20");
-    let paste = options(&app, &path).mask_expansion.paste;
     assert_eq!(
-        paste,
+        paste(&app),
         MaskValue::Percent { pct: -20.0 },
         "a bare number keeps the percentage"
     );
+    type_in(&mut app, BoardField::SolderMaskExpansion, "-5%");
+    type_in(&mut app, BoardField::SolderMaskExpansion, "2mil");
+    assert!(
+        near_mil(solder(&app), 2.0),
+        "a unit turns a percentage into a length"
+    );
+    type_in(&mut app, BoardField::PasteMaskExpansion, "0.05mm");
+    assert_eq!(paste(&app), MaskValue::Length { mm: 0.05 });
+    type_in(&mut app, BoardField::PasteMaskExpansion, "-20%");
+
     let before = options(&app, &path);
+    let dirty = app.document_state.dirty_document_count();
     type_in(&mut app, BoardField::SolderMaskExpansion, "150%");
     assert_eq!(options(&app, &path), before, "past 100 % is refused");
+    assert_eq!(app.document_state.dirty_document_count(), dirty);
+    assert!(
+        crate::diagnostics::recent_entries()
+            .iter()
+            .any(|e| e.message.contains("Type a length, or a percentage")),
+        "the refusal is said in Messages"
+    );
 
     let text = saved_text(&app);
     assert!(
@@ -376,20 +407,17 @@ fn the_mask_and_paste_expansion_edit_as_undo_steps_and_survive_a_save() {
         .options
         .mask_expansion;
     assert_eq!(back.paste, MaskValue::Percent { pct: -20.0 });
-    let MaskValue::Length { mm: saved } = back.solder else {
-        panic!("the solder mask stays a length");
-    };
-    assert!((saved - mm).abs() < 1e-9, "saved {saved} mm, set {mm} mm");
+    assert!(near_mil(back.solder, 2.0), "saved {:?}", back.solder);
 
     undo(&mut app);
-    let rule = options(&app, &path).mask_expansion;
     assert_eq!(
-        rule.paste,
-        MaskValue::Percent { pct: -10.0 },
+        paste(&app),
+        MaskValue::Length { mm: 0.05 },
         "one undo step each"
     );
-    undo(&mut app);
-    undo(&mut app);
+    for _ in 0..7 {
+        undo(&mut app);
+    }
     assert!(options(&app, &path).mask_expansion.is_default());
 }
 

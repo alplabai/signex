@@ -146,6 +146,22 @@ impl BoardField {
     }
 }
 
+/// The board expansion `kind` as its field shows and reads it: a paste
+/// expansion still at its default is a percentage, as in the Pad panel,
+/// so a bare number typed there is one.
+pub fn shown_mask_value(
+    rule: &signex_types::pcb_pad_mask::MaskExpansionRule,
+    kind: signex_types::pcb_pad_mask::MaskKind,
+) -> signex_types::pcb_pad_mask::MaskValue {
+    use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
+    match (kind, rule.get(kind)) {
+        (MaskKind::Paste, value) if value == MaskValue::default() => {
+            MaskValue::Percent { pct: 0.0 }
+        }
+        (_, value) => value,
+    }
+}
+
 /// Which of the board's components a Board Information count selects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComponentSide {
