@@ -2,6 +2,8 @@ pub mod active_bar;
 pub(crate) mod annotations;
 pub mod autosave;
 #[cfg(test)]
+mod autosave_install_tests;
+#[cfg(test)]
 mod autosave_lease_tests;
 pub mod autosave_pcb;
 pub mod autosave_primitives;

@@ -5,12 +5,13 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_library::{FootprintFile, SymbolFile};
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory,
-    not_stepped_by_command,
+    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, PathTest, RecoveryCopies,
+    SettleFor, StepHistory, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
@@ -22,6 +23,7 @@ use crate::app::handlers::document_files::{
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 
 pub(super) struct SymbolKind;
 
@@ -49,6 +51,22 @@ impl OpenDocumentKind for SymbolKind {
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::SymbolEditor(_))
+    }
+
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    fn held_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.symbol_editors.keys().cloned().collect()
+    }
+
+    fn leased_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
@@ -197,11 +215,11 @@ impl FileReader for SymbolKind {
     }
 
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
-        let file = signex_library::SymbolFile::from_bytes(bytes).map_err(ReadRefusal::malformed)?;
+        let file = parse_symbol_file(bytes)?;
         if file.symbols.is_empty() {
             return Err(ReadRefusal::Empty("symbols"));
         }
-        Ok(RestoreJobDocument::Symbol(Box::new(file)))
+        Ok(RestoreJobDocument::Symbol(file))
     }
 
     fn install(
@@ -238,12 +256,11 @@ impl FileReader for FootprintKind {
     }
 
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
-        let file = signex_library::FootprintFile::from_toml_str(text_of(bytes)?)
-            .map_err(ReadRefusal::malformed)?;
+        let file = parse_footprint_file(bytes)?;
         if file.footprints.is_empty() {
             return Err(ReadRefusal::Empty("footprints"));
         }
-        Ok(RestoreJobDocument::Footprint(Box::new(file)))
+        Ok(RestoreJobDocument::Footprint(file))
     }
 
     fn install(
@@ -290,6 +307,45 @@ impl RecoveryCopies for SymbolKind {
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         app.autosave_primitive_snapshot_task(path)
     }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        super::claims(self, path)
+    }
+
+    fn copy_name(&self) -> &'static str {
+        "symbol"
+    }
+
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        _document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        parse_symbol_file(bytes).map(RestoredDocument::Symbol)
+    }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Symbol(file) => {
+                app.restore_symbol_copy(path, *file);
+                Ok(InstalledCopy::Done)
+            }
+            other => Err(other),
+        }
+    }
 }
 
 impl OpenDocumentKind for FootprintKind {
@@ -312,6 +368,22 @@ impl OpenDocumentKind for FootprintKind {
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         self.shows(tab)
+    }
+
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    fn held_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.footprint_editors.keys().cloned().collect()
+    }
+
+    fn leased_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
@@ -491,6 +563,59 @@ impl RecoveryCopies for FootprintKind {
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         app.autosave_primitive_snapshot_task(path)
     }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        super::claims(self, path)
+    }
+
+    fn copy_name(&self) -> &'static str {
+        "footprint"
+    }
+
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        _document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        parse_footprint_file(bytes).map(RestoredDocument::Footprint)
+    }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Footprint(file) => {
+                app.restore_footprint_copy(path, *file);
+                Ok(InstalledCopy::Done)
+            }
+            other => Err(other),
+        }
+    }
+}
+
+/// The symbols in `bytes`, a file's or a recovery copy's.
+fn parse_symbol_file(bytes: &[u8]) -> Result<Box<SymbolFile>, ReadRefusal> {
+    SymbolFile::from_bytes(bytes)
+        .map(Box::new)
+        .map_err(ReadRefusal::malformed)
+}
+
+/// The footprints in `bytes`, a file's or a recovery copy's.
+fn parse_footprint_file(bytes: &[u8]) -> Result<Box<FootprintFile>, ReadRefusal> {
+    FootprintFile::from_toml_str(text_of(bytes)?)
+        .map(Box::new)
+        .map_err(ReadRefusal::malformed)
 }
 
 impl StepHistory for SymbolKind {

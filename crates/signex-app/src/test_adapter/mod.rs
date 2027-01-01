@@ -17,6 +17,8 @@ mod disk;
 mod gestures;
 #[cfg(test)]
 mod hostile_tests;
+#[cfg(test)]
+mod installed_rows_tests;
 pub(crate) mod library;
 pub use library::as_person;
 #[cfg(test)]
@@ -155,7 +157,7 @@ impl TestAdapter {
     /// Run `id` with `args` (`name=value`) as `origin` calls it. Background
     /// work it starts waits in the returned handle.
     pub fn execute(&mut self, id: &str, args: &[&str], origin: Origin) -> (Outcome, Pending) {
-        let (command, args) = match parse(id, args) {
+        let (command, args) = match parse(&self.app, id, args) {
             Ok(parsed) => parsed,
             Err(refusal) => return (refusal, self.hold(Task::none())),
         };
@@ -169,7 +171,7 @@ impl TestAdapter {
     /// The answer of the query `id`, asked by a person. A check is answered
     /// once its run lands.
     pub fn query(&mut self, id: &str, args: &[&str]) -> Result<serde_json::Value, Outcome> {
-        let (command, args) = parse(id, args)?;
+        let (command, args) = parse(&self.app, id, args)?;
         let asked = self
             .app
             .with_origin(crate::app::agent::Origin::Person, |app| {
@@ -240,18 +242,19 @@ impl Default for TestAdapter {
     }
 }
 
-/// The command and its parsed operands, or why they did not parse.
-fn parse(id: &str, args: &[&str]) -> Result<(AppCommandId, CommandArgs), Outcome> {
+/// The command and its operands parsed by the rows of `app`, or why they did
+/// not parse.
+fn parse(app: &Signex, id: &str, args: &[&str]) -> Result<(AppCommandId, CommandArgs), Outcome> {
     let command = AppCommandId::new(id)
         .ok()
-        .filter(|command| crate::command::catalog::metadata_for(command).is_some())
+        .filter(|command| app.command_metadata(command).is_some())
         .ok_or_else(|| outcome_of(CommandOutcome::UnknownId))?;
     // No operands is the surface that gives none (a key, a menu row), not a
     // call missing the required ones; the route decides what that means.
     if args.is_empty() {
         return Ok((command, CommandArgs::none()));
     }
-    let parsed = CommandArgs::parse_operands(&command, args).map_err(|error| Outcome::Refused {
+    let parsed = (app.parse_operands(&command, args)).map_err(|error| Outcome::Refused {
         kind: RefusalKind::Operands,
         reason_en: error.render_en_us(),
     })?;

@@ -613,6 +613,13 @@ impl Signex {
         take_refusal_code(self)
     }
 
+    /// Is `command` a query of this app, a built-in one or one it was built
+    /// with: does it answer with data and change nothing?
+    #[must_use]
+    pub fn is_query_command(&self, command: &AppCommandId) -> bool {
+        is_query_command(self, command)
+    }
+
     /// Run the command `command` with `args` as every GUI surface runs it,
     /// and say what happened. On an app that was not booted headless (no
     /// config root override, native dialogs, launches not refused, a version
@@ -736,4 +743,8 @@ fn scope_libraries_to_run(app: &mut Signex, project: PathBuf) {
 
 fn take_refusal_code(app: &mut Signex) -> Option<&'static str> {
     app.document_state.take_refusal_code()
+}
+
+fn is_query_command(app: &Signex, command: &AppCommandId) -> bool {
+    app.commands.is_query(command.as_str())
 }

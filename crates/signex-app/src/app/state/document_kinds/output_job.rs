@@ -39,6 +39,22 @@ impl OpenDocumentKind for OutputJobKind {
         false
     }
 
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    fn held_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn leased_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     /// Not when it is shown: only a person's save of it asks for the folder.
     fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
         false

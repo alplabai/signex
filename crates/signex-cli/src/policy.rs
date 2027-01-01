@@ -78,7 +78,19 @@ impl Policy {
         base: &Path,
         roots: &[PathBuf],
     ) -> Result<Approved, String> {
-        self.authorize_in(request, base, roots, false)
+        self.authorize_by(request, metadata_for, base, roots)
+    }
+
+    /// [`Self::authorize`] by the rows of the app that will run the request:
+    /// `row_of` finds the row of an id there.
+    pub(crate) fn authorize_by(
+        &self,
+        request: &Request,
+        row_of: impl Fn(&AppCommandId) -> Option<&'static CommandMetadata>,
+        base: &Path,
+        roots: &[PathBuf],
+    ) -> Result<Approved, String> {
+        self.authorize_in(request, row_of, base, roots, false)
     }
 
     /// [`Self::authorize`] for a run attached to a window: the window-layout
@@ -90,19 +102,20 @@ impl Policy {
         base: &Path,
         roots: &[PathBuf],
     ) -> Result<Approved, String> {
-        self.authorize_in(request, base, roots, true)
+        self.authorize_in(request, metadata_for, base, roots, true)
     }
 
     fn authorize_in(
         &self,
         request: &Request,
+        row_of: impl Fn(&AppCommandId) -> Option<&'static CommandMetadata>,
         base: &Path,
         roots: &[PathBuf],
         attached: bool,
     ) -> Result<Approved, String> {
         let command = AppCommandId::new(request.id.as_str())?;
-        let meta = metadata_for(&command)
-            .ok_or_else(|| format!("unknown command `{}`", command.as_str()))?;
+        let meta =
+            row_of(&command).ok_or_else(|| format!("unknown command `{}`", command.as_str()))?;
         let window_command =
             attached && (is_agent_window_command(command.as_str()) || meta.is_shown_in_a_window());
         if let Some(reason) = meta.window_only_refusal()
@@ -635,6 +648,56 @@ mod tests {
         assert_eq!(ext, "unknown command `ext.sample.say_hello`");
         let bad = authorize(&all, &fx, &request("ext.sample", &[])).unwrap_err();
         assert!(bad.contains("ext.<name>.<command>"), "{bad}");
+    }
+
+    /// A row only the app holds is judged like a built-in one: window only
+    /// first, then its capability. A built-in id keeps its answer, and
+    /// [`Policy::authorize`] knows the built-in rows alone.
+    #[test]
+    fn a_row_of_the_app_is_judged_by_its_own_flags() {
+        use signex_commands::catalog::CommandFlags;
+        static ASK: CommandMetadata = CommandMetadata {
+            id: "ext.sample.ask",
+            category: "query",
+            flags: CommandFlags::RUNS_HEADLESS,
+            ..CommandMetadata::DEFAULT
+        };
+        static LOOK: CommandMetadata = CommandMetadata {
+            id: "ext.sample.look",
+            category: "view",
+            flags: CommandFlags::GUI_ONLY,
+            ..CommandMetadata::DEFAULT
+        };
+        let fx = fixture();
+        let roots = std::slice::from_ref(&fx.root);
+        let row_of = |id: &AppCommandId| {
+            let outside = [&ASK, &LOOK].into_iter().find(|row| row.id == id.as_str());
+            outside.or_else(|| metadata_for(id))
+        };
+        let by_the_app = |policy: &Policy, id: &str| {
+            let judged = policy.authorize_by(&request(id, &[]), row_of, &fx.root, roots);
+            judged.map(|approved| approved.meta.id)
+        };
+        let read = policy(&[Capability::Read]);
+        assert_eq!(by_the_app(&read, ASK.id), Ok(ASK.id));
+        let refused = |why: &str| Err(why.to_string());
+        assert_eq!(
+            by_the_app(&policy(&[]), ASK.id),
+            refused("`ext.sample.ask` needs the `read` capability; pass --allow read")
+        );
+        assert_eq!(
+            by_the_app(&read, LOOK.id),
+            refused("`ext.sample.look` only works in a window")
+        );
+        assert_eq!(
+            by_the_app(&read, "ext.sample.other"),
+            refused("unknown command `ext.sample.other`")
+        );
+        assert_eq!(by_the_app(&read, "document_info"), Ok("document_info"));
+        assert_eq!(
+            authorize(&read, &fx, &request(ASK.id, &[])).unwrap_err(),
+            "unknown command `ext.sample.ask`"
+        );
     }
 
     #[test]

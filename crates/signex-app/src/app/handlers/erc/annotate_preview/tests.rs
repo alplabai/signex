@@ -605,6 +605,31 @@ fn a_sheet_prefix_scheme_previews_and_assigns_each_sheets_prefix() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// Two open projects: the preview and the run number by the scheme and the
+/// prefixes of the one whose sheet is in view, not of the active one.
+#[test]
+fn the_project_of_the_sheet_in_view_gives_the_scheme() {
+    let (mut app, dir) = fixture();
+    let mut other = app.document_state.projects[0].clone();
+    other.id = app.document_state.mint_project_id();
+    other.path = dir.join("other").join("Other.snxprj");
+    other.data.dir = dir.join("other").to_string_lossy().into_owned();
+    other
+        .data
+        .set_annotate_numbering(signex_types::designator::NumberingScheme::PageHundreds);
+    app.document_state.active_project = Some(other.id);
+    app.document_state.projects.push(other);
+    assert_eq!(proposed_for(&app, "a_root").as_deref(), Some("R1"));
+
+    number_by_sheet_prefix(&mut app);
+    assert_eq!(proposed_for(&app, "a_root").as_deref(), Some("TOP_R1"));
+    let task = app.handle_annotate(signex_engine::AnnotateMode::Incremental);
+    crate::app::path_ops::settle_task(&mut app, task);
+    let root = &app.document_state.engines[&dir.join("a_root.snxsch")];
+    assert_eq!(root.document().symbols[0].reference, "TOP_R1");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// #3457, #3458: each sheet row carries the page it prints, under any
 /// scheme, and its prefix under the sheet prefix scheme only; a prefix set
 /// reloads the preview (the fingerprint follows it).
