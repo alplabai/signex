@@ -849,6 +849,36 @@ project-fonts-missing-notice = Font “{ $family }” is missing: it is not inst
    *[other] are
 } drawn with { $standin } until it is found; the files keep the name, and PDF and SVG export use { $standin } too.
 
+## Bold text in a family that has no bold face draws in the family's weight
+## nearest bold, $weight (100 to 900), so it keeps its typeface (#4403).
+## $italic is "yes" when the text is bold italic and the family lacks the bold
+## italic face (its upright bold may be there), else "no". $project is "yes"
+## when the face can be added to the project's fonts, "bundled" for a family
+## built into Signex (a project font may not take its name, #4435), else "no"
+## (install it on the machine). The face name is written out in
+## each $italic variant, not selected mid-sentence: a selected word would be
+## wrapped in direction-isolation marks and split the phrase.
+project-fonts-no-bold-face =
+    { $italic ->
+        [yes] Font “{ $family }” has no bold italic face: its bold italic text is drawn in the family's weight { $weight }, so it looks lighter than bold. { $project ->
+            [yes] Add that face of { $family } to the project's fonts to draw it bold.
+            [bundled] { $family } is built in without that face: pick a family that has one to draw it bold.
+           *[no] Install that face of { $family } to draw it bold.
+        }
+       *[no] Font “{ $family }” has no bold face: its bold text is drawn in the family's weight { $weight }, so it looks lighter than bold. { $project ->
+            [yes] Add that face of { $family } to the project's fonts to draw it bold.
+            [bundled] { $family } is built in without that face: pick a family that has one to draw it bold.
+           *[no] Install that face of { $family } to draw it bold.
+        }
+    }
+
+# Replace leaves symbol body texts as they are: they are changed in the
+# library symbol (#4401). $count is how many of them still use $family.
+project-fonts-body-texts-kept = { $count ->
+    [one] 1 symbol body text still uses { $family }: Replace does not change body texts, so change it in its library symbol.
+   *[other] { $count } symbol body texts still use { $family }: Replace does not change body texts, so change them in their library symbols.
+}
+
 ## A Replace that changed nothing, and why. $why is one of the lines below;
 ## $path is a sheet, or the system's reason when the sheets could not be read.
 project-fonts-no-texts-in-project = No text in the project uses { $family } now

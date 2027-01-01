@@ -28,6 +28,7 @@ fn part(at: Point) -> Symbol {
             rotation: 0.0,
             font_size: 1.27,
             font_family: None,
+            style: Default::default(),
             justify_h: Default::default(),
             justify_v: Default::default(),
             hidden: false,
@@ -69,6 +70,8 @@ fn a_design_block_carries_parts_wires_drawings_and_bodies() {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     let block = DesignBlock::from_sheet(&sheet, 1.27, &mut SequentialIds::default())
         .unwrap()

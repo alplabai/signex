@@ -28,6 +28,7 @@ fn sheet() -> SchematicSheet {
             rotation: 0.0,
             font_size: 1.27,
             font_family: None,
+            style: Default::default(),
             justify_h: HAlign::Left,
             justify_v: VAlign::Top,
             locked: false,
@@ -231,6 +232,45 @@ fn copy_attributes_copies_a_notes_colours_but_not_its_author() {
         "the colours are copied"
     );
     assert_eq!(copy.author, None, "the author is not");
+}
+
+/// #4403 review: Copy Attributes on a bold italic note places the copy bold
+/// and italic too, as its ghost shows it.
+#[test]
+fn copy_attributes_keeps_a_notes_bold_and_italic() {
+    use signex_types::schematic::TextStyle;
+    let both = TextStyle {
+        bold: true,
+        italic: true,
+    };
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut styled = sheet();
+    styled.text_notes[0].style = both;
+    let (mut app, _task) = Signex::new();
+    add_sheet_with(&mut app, &dir.path().join("main.snxsch"), styled);
+    app.interaction_state.active_canvas_mut().selected = vec![item()];
+    app.update_selection_info();
+    let _ = app.update(crate::app::Message::Edit(crate::app::EditMsg::Extras(
+        crate::app::PlacementExtrasMsg::CopyAttributesRequested {
+            at: Some((151.0, 10.5)),
+        },
+    )));
+    let ghost = app.interaction_state.active_canvas().ghost_text.as_ref();
+    assert_eq!(ghost.map(|note| note.style), Some(both), "the ghost");
+    let _ = app.update(crate::app::Message::CanvasEvent(
+        crate::canvas::CanvasEvent::Clicked {
+            world_x: 100.0,
+            world_y: 100.0,
+        },
+    ));
+    let notes = &app
+        .document_state
+        .active_engine()
+        .expect("engine")
+        .document()
+        .text_notes;
+    assert_eq!(notes.len(), 2, "the copy is placed");
+    assert_eq!(notes[1].style, both, "the placed note");
 }
 
 /// A note's colour popover belongs to that note: a click that selects

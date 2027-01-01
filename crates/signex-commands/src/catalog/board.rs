@@ -64,7 +64,7 @@ pub(super) const BOARD: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
-        operands: operands::BOARD_NETLESS_AREA,
+        operands: operands::BOARD_KEEPOUT_AREA,
         ..CommandMetadata::DEFAULT
     },
     // #2234: enter the board sketch of the board in view, or leave it

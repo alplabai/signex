@@ -134,6 +134,7 @@ fn a_snapshot_is_written_whole_and_reads_back() {
         &mut app,
         export(ExportEvent::FilePicked {
             file,
+            made_from: None,
             path: Some(crate::io_ports::SavePick::for_test(path.clone())),
         }),
     );
@@ -162,6 +163,7 @@ fn a_file_without_an_extension_is_given_the_snapshots() {
         &mut app,
         export(ExportEvent::FilePicked {
             file,
+            made_from: None,
             path: Some(crate::io_ports::SavePick::for_test(
                 dir.path().join("power"),
             )),
@@ -179,7 +181,11 @@ fn a_cancelled_save_writes_nothing() {
     let dir = tempfile::tempdir().expect("a folder");
     settle(
         &mut app,
-        export(ExportEvent::FilePicked { file, path: None }),
+        export(ExportEvent::FilePicked {
+            file,
+            made_from: None,
+            path: None,
+        }),
     );
     assert_eq!(
         std::fs::read_dir(dir.path()).expect("the folder").count(),
@@ -214,6 +220,7 @@ fn a_csv_is_written_with_its_bom_and_an_xlsx_as_a_workbook() {
             &mut app,
             export(ExportEvent::FilePicked {
                 file,
+                made_from: None,
                 path: Some(crate::io_ports::SavePick::for_test(dir.path().join(name))),
             }),
         );

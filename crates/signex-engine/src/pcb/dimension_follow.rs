@@ -64,10 +64,11 @@ pub fn object_anchor(board: &PcbBoard, uuid: Uuid) -> Option<Point> {
 
 /// The object a leader whose tip is at `at` points at: the first the
 /// selection finds within `reach` mm that [`object_anchor`] can follow. A
-/// pad, a part's designator or its comment names the part.
+/// pad, a part's designator or its comment names the part; a point inside
+/// a part's own keepout, off its body, does not (#4357).
 pub fn object_under(board: &PcbBoard, at: Point, reach: f64) -> Option<Uuid> {
     let index = BoardIndex::build_selectable(board);
-    let hits = index.hit_point_mm(at, reach).ok()?;
+    let hits = index.hit_point_bodies_mm(at, reach).ok()?;
     hits.into_iter()
         .filter_map(|hit| match hit {
             ItemRef::Pad { footprint, .. }

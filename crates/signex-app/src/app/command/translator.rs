@@ -186,6 +186,7 @@ pub(crate) fn run(
                     values,
                     texts: BTreeMap::new(),
                 },
+                ..CommandArgs::none()
             };
             app.run_operands(&command, &args)
         }

@@ -78,11 +78,19 @@ pub const SNXPRJ_FORMAT_BOM_PICKS: &str = "snxprj/1.8";
 /// project without one keeps its lower token, byte for byte.
 pub const SNXPRJ_FORMAT_SYMBOL_IMAGES: &str = "snxprj/1.9";
 
+/// Written when a body of the project's table has a text with its own font
+/// family (#4401), whatever else the project holds (1.10 is 1.9 plus that
+/// family). A library graphic keeps no unknown keys, so a build that reads
+/// up to 1.9 would drop the family on save; it opens 1.10 read-only
+/// instead. A table without one keeps its token, byte for byte. The number
+/// is set at merge.
+pub const SNXPRJ_FORMAT_BODY_TEXT_FAMILY: &str = "snxprj/1.10";
+
 /// `.snxprj` version policy: a newer minor opens read-only, a newer major
 /// is refused, a missing token reads as `snxprj/1`. A save writes the
 /// lowest token its content needs ([`snxprj_token`]).
 pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
-    current: SNXPRJ_FORMAT_SYMBOL_IMAGES,
+    current: SNXPRJ_FORMAT_BODY_TEXT_FAMILY,
     readable: &[
         SNXPRJ_FORMAT_V1,
         SNXPRJ_FORMAT_V1_1,
@@ -94,13 +102,16 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
         SNXPRJ_FORMAT_TASKS,
         SNXPRJ_FORMAT_BOM_PICKS,
         SNXPRJ_FORMAT_SYMBOL_IMAGES,
+        SNXPRJ_FORMAT_BODY_TEXT_FAMILY,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::ReadAs(SNXPRJ_FORMAT_V1),
 };
 
-/// The token a save of `data` writes: [`SNXPRJ_FORMAT_SYMBOL_IMAGES`] when a
-/// table body holds a picture, else [`SNXPRJ_FORMAT_BOM_PICKS`] when a
+/// The token a save of `data` writes: [`SNXPRJ_FORMAT_BODY_TEXT_FAMILY`]
+/// when a table body has a text with a family, else
+/// [`SNXPRJ_FORMAT_SYMBOL_IMAGES`] when a table body holds a picture, else
+/// [`SNXPRJ_FORMAT_BOM_PICKS`] when a
 /// BOM line keeps a pick rule, a fixed cell or an overage, or the project
 /// keeps a BOM overage or Build quantity, else [`SNXPRJ_FORMAT_TASKS`]
 /// when the project holds a To-Do list, else [`SNXPRJ_FORMAT_SHEET_PREFIXES`] when
@@ -116,7 +127,9 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
 /// unknown-key bag), else [`SNXPRJ_FORMAT_V1`]. From content, so a project
 /// whose table is emptied goes back to the lower token.
 pub fn snxprj_token(data: &ProjectData) -> &'static str {
-    if data.lib_symbols.has_symbol_images() {
+    if data.lib_symbols.has_text_family() {
+        SNXPRJ_FORMAT_BODY_TEXT_FAMILY
+    } else if data.lib_symbols.has_symbol_images() {
         SNXPRJ_FORMAT_SYMBOL_IMAGES
     } else if data.holds_bom_picks() || data.holds_bom_settings() {
         SNXPRJ_FORMAT_BOM_PICKS

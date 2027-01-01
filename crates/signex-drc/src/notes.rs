@@ -42,6 +42,12 @@ pub fn keepout_not_checked(keepout: &str, error: &str) -> Translatable {
         .arg("error", error)
 }
 
+/// A keepout that forbids no kind, as a file can hold it: nothing was
+/// checked against it (#4355).
+pub fn keepout_keeps_nothing(keepout: &str) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_KEEPOUT_KEEPS_NOTHING).arg("keepout", keepout)
+}
+
 /// An item (`track <id>`, `pad <footprint>/<pad>`, ...) that did not
 /// convert, and why.
 pub fn item_not_checked(item: &str, error: &str) -> Translatable {

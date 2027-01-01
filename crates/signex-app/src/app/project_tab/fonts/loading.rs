@@ -156,6 +156,9 @@ fn finish_project_fonts_read(
     let tab = app.fonts_tab(project_id);
     tab.missing_files = read.missing.clone();
     tab.rejected_files = read.refused.iter().cloned().collect();
+    // A face that landed may leave a bold text on a closed sheet without
+    // its weight: the project is scanned again (#4475 review).
+    (app.document_view.missing_fonts).rescan_bold(&project_id.to_string());
     // Text that names a project family draws in it from the next frame;
     // the same redraw re-checks every open document for missing fonts.
     app.handle_installed_fonts_scanned();

@@ -273,6 +273,12 @@ impl BoardFaces {
         }
     }
 
+    /// Whether the fonts of the project at `project_dir` were read since it
+    /// opened.
+    pub(crate) fn fonts_read(&self, project_dir: &Path) -> bool {
+        self.present.contains_key(project_dir)
+    }
+
     /// The project `id` owes a font read.
     pub(crate) fn owe_read(&mut self, id: ProjectId) {
         if !self.reads_owed.contains(&id) {

@@ -786,12 +786,35 @@ active layer when it is a copper layer or a keep-out layer (Top or Bottom
 Keep-Out Layer); on any other layer the tool says so and draws nothing.
 
 It is stored as a zone with `fill_type = "keepout"` and no net, on the layer
-it was drawn on, and drawn as a rule area. It keeps all copper (tracks, vias,
-pads, pours) off one copper layer: the layer itself for a copper layer, the
-side's outer copper for a keep-out layer (`zone_keepout::keepout_copper`).
-The design rule check reads it through `Zone::as_keepout` exactly as it reads
-a board-sketch keepout forbidding all copper, so a violation names the
-keepout zone's id.
+it was drawn on, and drawn as a rule area. It keeps copper off one copper
+layer: the layer itself for a copper layer, the side's outer copper for a
+keep-out layer (`zone_keepout::keepout_copper`). By default it keeps all
+copper out (tracks, vias, pads, pours). Its Keeps Out boxes in Properties,
+or `forbids` on `place_board_keepout`, narrow it to some kinds (#4355):
+tracks (`routing`), vias, all copper (`copper`), pours, SMD pads, through-hole
+pads, drilling and component bodies; a keepout must keep at least one kind
+out. The set is stored as `keepout_forbids` only when it is not all copper,
+and needs `snxpcb/1.28` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)). The
+design rule check reads it through `Zone::as_keepout` as it reads a
+board-sketch keepout with the same set, so a violation names the keepout
+zone's id; the router and stitching honour the same set, and the zone cuts a
+pour only when it forbids pours or copper.
+
+A placed footprint may own keepouts (#4355, from an import; a library
+footprint holds none yet). They move, turn and flip with the part, keep out
+what their set names, including the part's own pads, and stay with the part
+through an update from the library. The canvas draws them as board keepouts
+are drawn, where the part puts them (the View Options Keepouts row hides
+them too); a click inside one picks its part, while a box select still takes
+the part by its body; and the part's Properties lists each one, read only,
+with its layers and what it keeps out (#4357). A layer stack edit renames
+their copper with the part's pads, and refuses to remove a copper layer one
+of them is on, naming the part ([PCB_LAYER_STACK.md](PCB_LAYER_STACK.md)).
+
+With several keepouts selected, each Keeps Out box shows its own kind:
+ticked when every one keeps it out, cleared when none or only some do (a
+click then sets it on all). While every one keeps all copper out, the
+tracks, vias, pours and both pad boxes show ticked and take no click.
 
 ## Room
 
@@ -2526,7 +2549,8 @@ leave pads or vias out. It is
 a zone with `fill_type = "teardrop"` on the track's net and layer, solid
 copper like a Solid Region. A track as wide as the pad gets none. A teardrop
 that would come closer than the clearance to another net's copper, or meet a
-keepout that forbids routing, is left out and counted in Messages. Adding
+keepout that forbids routing, or pours or copper (as the design rule check
+reads a solid copper zone, #4357), is left out and counted in Messages. Adding
 removes the old teardrops of the same nets first, so running it twice leaves
 the same board. `remove_teardrops` removes them. From the menu both act on
 the nets of the selection, or every net with nothing selected; with operands

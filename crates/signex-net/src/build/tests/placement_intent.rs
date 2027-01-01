@@ -166,9 +166,12 @@ fn with_sheet_pin(sheet: &mut SchematicSheet, at: (f64, f64)) {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
 }
 

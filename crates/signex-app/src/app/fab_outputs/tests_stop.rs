@@ -170,7 +170,7 @@ fn watched(
 ) -> (super::GenerateJob, mpsc::Receiver<Message>) {
     let (app, _) = app_with_dialog(dir, folder);
     let state = shown(&app);
-    let job = app.generate_job(state, step_only(), plain_board());
+    let job = app.generate_job(state, step_only(), (plain_board(), Default::default()));
     // Room for every percent from 0 to 100: none is dropped.
     let (sender, receiver) = mpsc::channel(128);
     (watched_job(job, 7, stop.clone(), sender), receiver)

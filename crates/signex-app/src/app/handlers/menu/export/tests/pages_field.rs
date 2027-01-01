@@ -29,6 +29,7 @@ fn export(app: &mut Signex, dir: &std::path::Path) -> String {
         options: preview.output_options(),
         files: preview.selected_files.clone(),
         descended_placement: None,
+        listed: None,
     });
     let out = dir.join("pages.pdf");
     let task = app.update(Message::Export(ExportMsg::PdfFinished {

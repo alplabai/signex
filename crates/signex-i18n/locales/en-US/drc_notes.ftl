@@ -14,6 +14,9 @@ drc-note-default-clearance-written = DRC: No clearance rule set on this board; {
 # An object the run could not check, and why; $item is its kind and id
 # (`track <id>`).
 drc-note-keepout-not-checked = DRC: keepout { $keepout } could not be checked: { $error }
+# A keepout the file saves with no kind forbidden (#4355): it keeps nothing
+# out, so nothing was checked against it.
+drc-note-keepout-keeps-nothing = DRC: keepout { $keepout } keeps nothing out and was not checked
 drc-note-item-not-checked = DRC: { $item } could not be checked: { $error }
 # A board outline point that did not convert, so the edge check was skipped.
 drc-note-edge-not-checked = DRC: board-edge clearance was not checked, a board outline point could not be read: { $error }

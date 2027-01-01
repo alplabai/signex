@@ -196,9 +196,12 @@ fn a_sheet_entry_takes_and_drops_a_harness_type() {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     let mut engine = Engine::new(sheet).unwrap();
     engine

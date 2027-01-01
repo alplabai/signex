@@ -103,6 +103,7 @@ fn dragging_the_reference_field_moves_drawn_text_and_hit_box() {
         justify_v: VAlign::Center,
         hidden: false,
         font_family: None,
+        style: Default::default(),
     };
     let path = PathBuf::from("field-drag.snxsch");
     let engine = signex_engine::Engine::new(sheet_with(vec![symbol(uuid, prop)])).expect("engine");
@@ -165,6 +166,7 @@ fn moved_tall_symbol_is_hit_on_its_library_body() {
         justify_v: VAlign::Center,
         hidden: true,
         font_family: None,
+        style: Default::default(),
     };
     let mut sheet = sheet_with(vec![symbol(uuid, prop)]);
     let lib: signex_types::schematic::LibSymbol = serde_json::from_value(serde_json::json!({
