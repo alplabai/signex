@@ -4,23 +4,21 @@
 //! extension that panics or answers too late is ignored and the project
 //! closes.
 
-use std::time::Duration;
-
 use iced::Task;
 
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, ProjectCloseChoice, ProjectId, Signex};
 use crate::extension::close_check::CloseTarget;
-use crate::extension::close_check_tests::{Answer, HOLDER, REASON, Shared, holder};
+use crate::extension::close_check_tests::{Answer, HOLDER, REASON, Shared, budget_for, holder};
 use crate::task_driver::TaskDriver;
 
 /// A workspace with one project and one holder answering `answer`; a slow
-/// answer is over a 1 ms budget.
+/// answer is over the budget, any other within it ([`budget_for`]).
 fn project_app(dir: &std::path::Path, answer: Answer) -> (Signex, ProjectId, Shared) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     let (host, log) = holder(answer);
     app.install_extensions(host);
-    app.extensions.close_check.budget = Duration::from_millis(1);
+    app.extensions.close_check.budget = budget_for(answer);
     let id = app.document_state.projects[0].id;
     (app, id, log)
 }

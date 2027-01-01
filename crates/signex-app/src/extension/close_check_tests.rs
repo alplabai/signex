@@ -100,13 +100,25 @@ pub(crate) fn holder(answer: Answer) -> (ExtensionHost, Shared) {
     (host, log)
 }
 
+/// The budget a test of a [`Holder`] answering `answer` runs with. The
+/// hook is timed on the system clock, so a budget one busy machine can
+/// outrun drops an answer at random (#4538). A slow answer sleeps 30 ms,
+/// so 1 ms is always past; any other answers at once, and a minute is
+/// never past, however long the test thread is held up.
+pub(crate) fn budget_for(answer: Answer) -> Duration {
+    match answer {
+        Answer::Slow => Duration::from_millis(1),
+        _ => Duration::from_secs(60),
+    }
+}
+
 /// A booted app with its main window open and one [`Holder`]; a slow
-/// answer is over a 1 ms budget.
+/// answer is over the budget, any other within it ([`budget_for`]).
 fn booted(answer: Answer) -> (TaskDriver, Signex, Shared) {
     let (host, log) = holder(answer);
     let (app, boot) = Signex::new();
     let mut app = app.with_extensions(host);
-    app.extensions.close_check.budget = Duration::from_millis(1);
+    app.extensions.close_check.budget = budget_for(answer);
     let mut driver = TaskDriver::new();
     driver.settle(&mut app, boot).expect("boot settled");
     (driver, app, log)
@@ -326,7 +338,8 @@ fn an_answer_past_the_budget_is_ignored_and_the_quit_exits() {
 /// ignored it above, not the answer.
 #[test]
 fn a_slow_answer_within_the_budget_objects() {
-    let (host, _log) = holder(Answer::Slow);
+    let (mut host, _log) = holder(Answer::Slow);
+    host.close_check.budget = budget_for(Answer::Nothing);
     let clock = crate::io_ports::Clock::System;
     assert_eq!(host.unreviewed_work(&Closing::App, clock).len(), 1);
 }
