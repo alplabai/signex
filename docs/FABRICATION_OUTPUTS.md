@@ -202,9 +202,14 @@ a pad's flash on a mask or paste image is `Other,PadOpening`.
   outline is written as the outline of all it encloses, the copper the
   design rule check sees, a region that encloses nothing is not written,
   and a plain region is written as drawn, unless it has repeated or
-  collinear corners. Each region's own area is taken first, its outline
-  and each hole alone, so a lobe of a self-crossing outline wound against
-  the rest neither fills a hole nor cancels another region. Generate builds
+  collinear corners. A lone region whose rings are plain, cross or touch
+  nowhere and hold every hole directly in the outer ring is known to be
+  its own copper and is written as drawn without its area being worked
+  out (#4267), which keeps a large hatched pour quick to write; the bytes
+  are the same either way. Each region's own area is taken first, its
+  outline and each hole alone, so a lobe of a self-crossing outline wound
+  against the rest neither fills a hole nor cancels another region.
+  Generate builds
   it with `FabExtras::of_board`: each pour's fill as `pcb_geom::zone_fills`
   computes it (#2216), the fill the canvas, the board PDF and the ratsnest
   read, and every other copper zone (Fill, Solid Region) solid. A zone's

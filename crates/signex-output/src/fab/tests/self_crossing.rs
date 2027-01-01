@@ -210,3 +210,51 @@ fn a_gnd_fill_over_the_smaller_lobe_of_a_figure_eight_region_is_copper_where_the
     assert!(covers(&top, (0.5, 2.0)), "the overlap: {top}");
     assert!(covers(&top, (-2.0, 2.0)), "the Fill: {top}");
 }
+
+/// The rings of `region` as the file writes them: nm, y up, each from its
+/// first corner.
+fn written_rings(region: &super::FilledRegion) -> Vec<Vec<PointNm>> {
+    let nm = |mm: f64| (mm * 1_000_000.0).round() as i64;
+    std::iter::once(&region.outline)
+        .chain(&region.holes)
+        .map(|ring| {
+            ring.iter()
+                .map(|q| PointNm::new(nm(q.x), nm(-q.y)))
+                .collect()
+        })
+        .collect()
+}
+
+/// #4267: a hatched pour fills as one region with a hole per gap, and the
+/// file writes it ring for ring, vertex for vertex, as filled: the outer
+/// ring drawn dark and every hole cleared.
+#[test]
+fn a_hatched_pour_is_written_ring_for_ring_as_filled() {
+    let square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+    let mut pour = region(0x81, (1, "GND"), &square, &[]);
+    pour.fill_type = signex_types::zone_pour::POUR_FILL.into();
+    pour.fill_mode = signex_types::zone_pour_shape::PourFillMode::Hatched;
+    (pour.hatch_width, pour.hatch_gap) = (0.25, 0.25);
+    let board = board_with(vec![pour]);
+    let extras = FabExtras::of_board(&board);
+    let [filled] = extras.zone_fills.as_slice() else {
+        panic!("one filled region: {:?}", extras.zone_fills.len());
+    };
+    assert!(filled.holes.len() > 100, "{} gaps", filled.holes.len());
+    let set = generate(&board, &extras, &FabOptions::all("fab")).expect("generates");
+    let top = file(&set, "fab-copper-l1-top.gbr").expect("top copper");
+    let mut written: Vec<(bool, Vec<PointNm>)> = (contours(top).into_iter())
+        .map(|(dark, mut ring)| {
+            // The file closes each contour back at its first corner.
+            ring.outer.pop();
+            (dark, ring.outer)
+        })
+        .collect();
+    let rings = written_rings(filled);
+    let mut expected: Vec<(bool, Vec<PointNm>)> = (rings.into_iter().enumerate())
+        .map(|(i, ring)| (i == 0, ring))
+        .collect();
+    written.sort();
+    expected.sort();
+    assert_eq!(written, expected);
+}
