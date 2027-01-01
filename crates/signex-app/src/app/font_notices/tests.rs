@@ -442,6 +442,9 @@ fn a_sheet_shared_with_another_open_project_refuses_the_whole_replace() {
 fn an_unlisted_family_of_a_partly_listed_collection_is_missing_and_noticed() {
     const FOO: &str = "Robotk";
     const BAR: &str = "Robotl";
+    // The notice is logged on this thread, once per family, and may come
+    // as soon as the project opens, so collect from before it opens.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, top, _child) = ghost_project(&dir, BAR);
     let project_dir = app.document_state.projects[0].dir().to_path_buf();
@@ -480,8 +483,6 @@ fn an_unlisted_family_of_a_partly_listed_collection_is_missing_and_noticed() {
         "the unlisted sibling draws with the fallback"
     );
 
-    // The notice is logged by `update` and direct calls, on this thread.
-    let caught = OwnLines::begin();
     app.report_missing_fonts(&top);
     let count = app.start_missing_font_counts();
     crate::task_driver::TaskDriver::new()
