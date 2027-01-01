@@ -24,6 +24,8 @@ use crate::transform::pad_shape;
 use crate::units::{GeomError, MAX_ABS_NM, PointNm, mm_to_nm};
 use crate::zone_fill::zone_area;
 
+mod owned_keepouts;
+
 /// A model item the index holds, by identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ItemRef {
@@ -173,6 +175,10 @@ pub struct BoardIndex {
     /// How many entries each arc and dimension has: a box takes one only
     /// when it holds them all.
     parts: BTreeMap<ItemRef, usize>,
+    /// Each placed part's own keepouts (#4357), as their part: a click
+    /// inside one picks the part. Kept out of the tree, so a box select and
+    /// an item's box still read the part's body only.
+    owned_keepouts: Vec<IndexedItem>,
 }
 
 /// A drawn area's or board drawing's outline: its edges, a zone's hole
@@ -249,6 +255,11 @@ impl BoardIndex {
             tree: RTree::bulk_load(items),
             rejected,
             areas,
+            owned_keepouts: if bodies {
+                owned_keepouts::entries(board)
+            } else {
+                Vec::new()
+            },
         }
     }
 }
@@ -378,6 +389,7 @@ impl BoardIndex {
             tree: RTree::bulk_load(items),
             rejected: Vec::new(),
             areas: Vec::new(),
+            owned_keepouts: Vec::new(),
         }
     }
 
@@ -395,6 +407,9 @@ impl BoardIndex {
             tree: RTree::bulk_load(items),
             rejected: self.rejected,
             areas: self.areas.into_iter().filter(|a| !drop(a.item)).collect(),
+            owned_keepouts: (self.owned_keepouts.into_iter())
+                .filter(|k| !drop(k.item))
+                .collect(),
         }
     }
 
@@ -427,6 +442,12 @@ impl BoardIndex {
     /// The indexed items [`hit_point`](Self::hit_point) finds, with their
     /// copper, in no fixed order.
     pub fn items_at(&self, p: PointNm, tolerance: i64) -> Vec<&IndexedItem> {
+        self.items_with(p, tolerance, true)
+    }
+
+    /// The items under `p`, with the parts' own keepouts (#4357,
+    /// `owned_keepouts`) when `keepouts`.
+    fn items_with(&self, p: PointNm, tolerance: i64, keepouts: bool) -> Vec<&IndexedItem> {
         let tolerance = tolerance.min(MAX_ABS_NM);
         let far = 4 * MAX_ABS_NM;
         let p = PointNm::new(p.x.clamp(-far, far), p.y.clamp(-far, far));
@@ -452,6 +473,9 @@ impl BoardIndex {
             if let Some(edge) = edges.find(|e| e.item == area.item) {
                 hits.push(edge);
             }
+        }
+        if keepouts {
+            self.push_owned_keepouts(&mut hits, p, tolerance);
         }
         hits
     }

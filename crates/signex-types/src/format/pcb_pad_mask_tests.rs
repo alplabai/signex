@@ -35,6 +35,7 @@ fn board_with(mask: PadMask) -> crate::pcb::PcbBoard {
     };
     board.footprints.push(Footprint {
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
