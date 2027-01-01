@@ -340,6 +340,29 @@ impl BoardFaces {
         !self.fonts_read(project_dir) || self.is_read_behind(project_dir)
     }
 
+    /// Whether the faces the project `id` at `project_dir`, listing `listed`
+    /// now, holds are not known yet (#4546): as for an export, or its own
+    /// list moved past its last landed read earlier in this update, before
+    /// the update's end notes the list. A bold text waits for that read.
+    /// An empty list whose folder draws from no file starts no read, so it
+    /// is never behind (as `ProjectLists::is_read_behind` has it).
+    pub(crate) fn is_face_read_pending(
+        &self,
+        project_dir: &Path,
+        id: ProjectId,
+        listed: &ListedFonts,
+    ) -> bool {
+        if self.is_export_read_pending(project_dir) {
+            return true;
+        }
+        if listed.is_empty() && !self.draws_from_files(project_dir) {
+            return false;
+        }
+        let own =
+            (self.lists.get(project_dir)).and_then(|folder| folder.get(&id)?.read_for.as_ref());
+        own.is_some_and(|read| read != listed)
+    }
+
     /// The project `id` owes a font read.
     pub(crate) fn owe_read(&mut self, id: ProjectId) {
         if !self.reads_owed.contains(&id) {

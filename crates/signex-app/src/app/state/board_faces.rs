@@ -134,10 +134,16 @@ impl super::DocumentState {
         self.board_faces.keep_export_checks(checks);
     }
 
-    /// Whether `project` lists fonts whose read has not landed yet: its
-    /// faces are not in the font systems, so what they hold is not known.
+    /// Whether `project` lists fonts whose read has not landed yet, the
+    /// first or one of its changed list (#4546): its faces are not in the
+    /// font systems, so what they hold is not known.
     pub(crate) fn project_fonts_pending(&self, project: &LoadedProject) -> bool {
-        board_font_dir(project).is_some_and(|dir| !self.board_faces.fonts_read(&dir))
+        let Some(dir) = board_font_dir(project) else {
+            return false;
+        };
+        let fonts = project.data.project_fonts().unwrap_or_default();
+        let listed = crate::app::core::board_faces::listed_fonts(&fonts);
+        (self.board_faces).is_face_read_pending(&dir, project.id, &listed)
     }
 
     /// Whether the fonts `project` lists now are read (#4408): true for a
