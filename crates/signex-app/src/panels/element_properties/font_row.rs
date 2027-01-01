@@ -122,8 +122,7 @@ fn add_installed_option(
     project: &ProjectFamilies,
 ) -> Option<FontOption> {
     let installed = catalog?.canonical(current?)?;
-    let bundled = (crate::fonts::catalog::BUNDLED_FAMILIES.iter())
-        .any(|name| name.eq_ignore_ascii_case(installed));
+    let bundled = crate::fonts::catalog::is_bundled(installed);
     (!bundled && !project.has(installed)).then(|| FontOption::AddInstalled(installed.to_string()))
 }
 
@@ -164,7 +163,10 @@ fn family_from_option(option: &FontOption) -> Option<Option<String>> {
 
 /// What picking `option` sends: an action runs, a family is picked through
 /// `on_pick`, a header sends nothing.
-fn option_message(option: &FontOption, on_pick: impl Fn(Option<String>) -> PanelMsg) -> PanelMsg {
+pub(in crate::panels) fn option_message(
+    option: &FontOption,
+    on_pick: impl Fn(Option<String>) -> PanelMsg,
+) -> PanelMsg {
     match (option, family_from_option(option)) {
         (FontOption::Action(action), _) => action.message(),
         (FontOption::AddInstalled(family), _) => PanelMsg::ProjectFontAddInstalledRequested {
@@ -225,28 +227,46 @@ pub(in crate::panels) fn font_family_row<'a>(
     on_pick: impl Fn(Option<String>) -> PanelMsg + 'a,
     i18n: &signex_i18n::I18n,
 ) -> Element<'a, PanelMsg> {
+    let (choices, selected) = font_family_list(current, i18n);
+    let line = font_stand_in(current, i18n, muted);
+    let row = form_choice_row(
+        label,
+        choices,
+        selected,
+        move |option: FontOption| option_message(&option, &on_pick),
+        muted,
+    );
+    match line {
+        Some(line) => iced::widget::column![row, line].boxed(),
+        None => row,
+    }
+}
+
+/// The entries of the Font list and the one `current` selects, for a row of
+/// any style; [`option_message`] turns a pick into its message.
+pub(in crate::panels) fn font_family_list(
+    current: Option<&str>,
+    i18n: &signex_i18n::I18n,
+) -> (
+    Vec<crate::choice::Choice<FontOption>>,
+    crate::choice::Choice<FontOption>,
+) {
     let shown = current.map(shown_spelling);
     let choices = font_family_options(shown.as_deref())
         .into_iter()
         .map(|option| family_choice(i18n, option))
         .collect();
-    let selected = shown
-        .clone()
-        .map_or(FontOption::Default, FontOption::Family);
-    let row = form_choice_row(
-        label,
-        choices,
-        family_choice(i18n, selected),
-        move |option: FontOption| option_message(&option, &on_pick),
-        muted,
-    );
-    match shown
-        .as_deref()
-        .and_then(|name| stand_in_line(name, i18n, muted))
-    {
-        Some(line) => iced::widget::column![row, line].boxed(),
-        None => row,
-    }
+    let selected = shown.map_or(FontOption::Default, FontOption::Family);
+    (choices, family_choice(i18n, selected))
+}
+
+/// [`stand_in_line`] for the family a row shows.
+pub(in crate::panels) fn font_stand_in<'a>(
+    current: Option<&str>,
+    i18n: &signex_i18n::I18n,
+    muted: Color,
+) -> Option<Element<'a, PanelMsg>> {
+    stand_in_line(&shown_spelling(current?), i18n, muted)
 }
 
 /// The line under the row when `family` is neither installed nor a project
@@ -365,6 +385,102 @@ pub(in crate::panels) fn text_style_buttons<'a>(i18n: &signex_i18n::I18n) -> Ele
     )
 }
 
+/// The Style row of a text that stores its bold and italic (#4394): a Bold
+/// and an Italic box, in the row style of a board string's (#4383). A box
+/// sends `on_pick` with the stored `style` and its own flag turned.
+pub(in crate::panels) fn text_style_row<'a>(
+    i18n: &signex_i18n::I18n,
+    style: signex_types::schematic::TextStyle,
+    on_pick: impl Fn(signex_types::schematic::TextStyle) -> PanelMsg,
+) -> Element<'a, PanelMsg> {
+    use signex_i18n::{ids, t};
+    let label = t!(i18n, ids::PROPERTIES_STYLE);
+    text_style_row_labelled(label, i18n, style, on_pick)
+}
+
+/// [`text_style_row`] under `label`: a power port's row reads "Text Style",
+/// its "Style" row being the power symbol's shape (#4394).
+pub(in crate::panels) fn text_style_row_labelled<'a>(
+    label: signex_i18n::Localized,
+    i18n: &signex_i18n::I18n,
+    style: signex_types::schematic::TextStyle,
+    on_pick: impl Fn(signex_types::schematic::TextStyle) -> PanelMsg,
+) -> Element<'a, PanelMsg> {
+    use signex_i18n::{ids, t};
+    let bold = signex_types::schematic::TextStyle {
+        bold: !style.bold,
+        ..style
+    };
+    let italic = signex_types::schematic::TextStyle {
+        italic: !style.italic,
+        ..style
+    };
+    super::rows::labelled_row(
+        label,
+        super::rows::pair_controls(
+            super::rows::check_item(
+                t!(i18n, ids::PROPERTIES_STYLE_BOLD),
+                style.bold,
+                on_pick(bold),
+            ),
+            super::rows::check_item(
+                t!(i18n, ids::PROPERTIES_STYLE_ITALIC),
+                style.italic,
+                on_pick(italic),
+            ),
+        ),
+    )
+}
+
+/// The stored bold and italic a text's selection rows name; plain when they
+/// name none.
+pub(in crate::panels) fn info_text_style(
+    info: &[(String, String)],
+) -> signex_types::schematic::TextStyle {
+    let cell = super::rows::info_row(info, signex_engine::info_keys::TEXT_STYLE);
+    signex_types::schematic::TextStyle::from_cell(&cell).unwrap_or_default()
+}
+
+/// The Font, Font Size and Style rows of a sheet symbol's name or file name
+/// or of a sheet entry (#4400). "Default" is the unset family or size.
+pub(in crate::panels) fn sheet_font_rows<'a>(
+    i18n: &signex_i18n::I18n,
+    muted: Color,
+    target: signex_engine::TextTarget,
+    (family, size_pt): (Option<&str>, Option<u32>),
+    style: signex_types::schematic::TextStyle,
+) -> Element<'a, PanelMsg> {
+    use signex_i18n::{ids, t};
+    let default = crate::choice::Choice {
+        value: None,
+        label: i18n.message_plain(ids::PROPERTIES_FONT_DEFAULT, &[]),
+    };
+    let sized = |pt: u32| crate::choice::Choice {
+        value: Some(pt),
+        label: size_choice(i18n, pt).label,
+    };
+    let mut choices = vec![default.clone()];
+    choices.extend(FONT_SIZES_PT.into_iter().map(sized));
+    let size = size_list(size_pt.map_or(default, sized), choices, move |size_pt| {
+        PanelMsg::PlacedEdit(crate::panels::PlacedEditMsg::SheetTextSizePicked { target, size_pt })
+    });
+    iced::widget::column![
+        font_family_row(
+            t!(i18n, ids::PROPERTIES_FONT),
+            family,
+            muted,
+            move |family| PanelMsg::EditTextFontFamily(target, family),
+            i18n,
+        ),
+        super::rows::labelled_row(t!(i18n, ids::PROPERTIES_FONT_SIZE), size),
+        text_style_row(i18n, style, move |style| {
+            PanelMsg::PlacedEdit(crate::panels::PlacedEditMsg::TextStylePicked { target, style })
+        }),
+    ]
+    .width(Length::Fill)
+    .boxed()
+}
+
 /// The "Font Size  [10 pt ▾] [B I U T]" row: the size list and the text
 /// style buttons on one row. `on_pick` builds the message for a size.
 pub(in crate::panels) fn font_size_row<'a>(
@@ -389,17 +505,25 @@ pub(in crate::panels) fn font_size_controls<'a>(
         .into_iter()
         .map(|size| size_choice(i18n, size))
         .collect();
+    let size = size_list(size_choice(i18n, size_pt), choices, on_pick);
+    super::rows::pair_controls(size, text_style_buttons(i18n))
+}
+
+/// The drop-down of a Font Size row.
+fn size_list<'a, T: Copy + PartialEq + 'a>(
+    selected: crate::choice::Choice<T>,
+    choices: Vec<crate::choice::Choice<T>>,
+    on_pick: impl Fn(T) -> PanelMsg + 'a,
+) -> Element<'a, PanelMsg> {
     let sp = crate::styles::Spacing::DEFAULT;
-    let size = iced::widget::pick_list(
-        Some(size_choice(i18n, size_pt)),
-        choices,
-        |c: &crate::choice::Choice<u32>| c.label.clone(),
-    )
+    iced::widget::pick_list(Some(selected), choices, |c: &crate::choice::Choice<T>| {
+        c.label.clone()
+    })
     .graphite()
-    .on_select(move |c: crate::choice::Choice<u32>| on_pick(c.value))
+    .on_select(move |c: crate::choice::Choice<T>| on_pick(c.value))
     .padding([sp.xs, sp.s + sp.xs])
-    .width(Length::Fill);
-    super::rows::pair_controls(size.boxed(), text_style_buttons(i18n))
+    .width(Length::Fill)
+    .boxed()
 }
 
 #[cfg(test)]

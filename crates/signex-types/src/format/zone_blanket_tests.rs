@@ -44,6 +44,7 @@ fn pour(n: u128, blanket: Option<BlanketPourLink>) -> Zone {
         hatch_width: 0.0,
         hatch_gap: 0.0,
         blanket,
+        keepout_forbids: None,
         locked: false,
         unknown: Default::default(),
     }

@@ -98,6 +98,7 @@ fn field(at: Point) -> TextProp {
         justify_v: Default::default(),
         hidden: false,
         font_family: None,
+        style: Default::default(),
     }
 }
 

@@ -31,6 +31,7 @@ fn footprint(n: u128, library_ref: Option<FootprintSourceRef>) -> Footprint {
         graphics: Vec::new(),
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref,
         component: Default::default(),

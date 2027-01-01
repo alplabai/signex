@@ -27,8 +27,8 @@ Copper is named by place: the first copper row is `TopCopper`, the last
 copper row names the board layer it was (`layer`), or none for a new one.
 `BoardCommand::SetLayerStack` (`signex_engine::pcb::stack`) gives each row
 its token by place and renames the copper of every item (tracks, vias, their
-per-layer sizes, zones, texts, graphics, footprints and pads) whose layer
-moved place, as one undo step. A per-layer size on a removed copper layer is
+per-layer sizes, zones, texts, graphics, footprints, pads and the keepouts a
+part owns) whose layer moved place, as one undo step. A per-layer size on a removed copper layer is
 dropped (a list left with no entry becomes the item's one size). It also
 writes the copper entries of the layer list (the layer tabs read it), each
 in the place of a copper entry in turn, so other entries keep their place and
@@ -36,8 +36,10 @@ an edit that keeps the copper leaves the list as it was; it sets the board
 thickness to the stack's total. It is refused for a number that is negative or not finite,
 fewer than 2 or more than 32 copper rows, a copper row naming a layer the
 board does not have or one named twice, an outer copper row moved inward,
-and a copper layer left out while items or a board-sketch keepout are on
-it. Its inverse, `RestoreLayerStack`, puts back the stack, layer list,
+a copper layer left out while items or a keepout are on it, and an inner
+copper layer moved while a board-sketch keepout is on it. A keepout is the
+board sketch's or a part's own (#4355); the refusal says which, naming the
+part by its designator. Its inverse, `RestoreLayerStack`, puts back the stack, layer list,
 thickness, copper names and dropped sizes exactly.
 
 The manager (Design ▸ Layer Stack Manager..., `board_layer_stack`) is a page
@@ -245,6 +247,16 @@ stores. Fill, Plug From (shown while the fill is a plug), Cap and Tented Top
 and Bottom are each one undo step; a fill other than a plug puts the plug
 side back to the top. As a via's type includes its protection, a via edited
 here reads as a type of its own until a stored type matches it.
+
+A via with no mask settings is covered on both sides (#4469), and a stored
+type reads the same way: a `[[stackup.via_types]]` entry with no
+`protection` table, or a table with no `tented_top` or `tented_bottom` key,
+is covered on that side. So a type stored before #4469 still matches the
+vias with no settings it was made from, and picking it opens no side. A
+type read from a file writes its table back as read, byte for byte, while
+its protection is what the table held. A type made or changed in this
+build writes no table when covered on both sides with no fill, plug or
+cap; any other writes both tenting keys, `false` for an open side.
 
 The fabrication outputs carry a via's protection when it is a numbered
 IPC-4761 type: see [FABRICATION_OUTPUTS.md](FABRICATION_OUTPUTS.md), "Via

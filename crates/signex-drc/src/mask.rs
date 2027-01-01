@@ -1,9 +1,10 @@
 //! Solder mask and paste checks (#2435): a strip of mask between two
 //! openings narrower than a rule's minimum (a sliver), and manual mask and
 //! paste expansions outside a rule's range. The openings are the exposed
-//! pads grown by their resolved expansion (#3228), the vias not tented on
-//! that side and the tracks with a manual mask expansion not tented on
-//! their own side (#2581), each grown by its manual expansion, and the
+//! pads grown by their resolved expansion (#3228), the vias marked open on
+//! that side as the mask image cuts them (`pcb_geom::via_mask_opening`,
+//! #4469), the tracks with a manual mask expansion not tented on their own
+//! side (#2581), grown by that expansion, and the
 //! filled drawings on a mask layer, over their area (#4326). An item that
 //! follows the rule has no expansion of its own to check. Board-wide rules
 //! only.
@@ -19,7 +20,7 @@ use signex_types::pcb_route_attrs::ViaMaskSide;
 use pcb_geom::{
     ItemRef, PointNm, Shape, board_graphic_placement, footprint_graphic_placement, layer_bit,
     layer_mask, mm_to_nm, pad_layers, pad_world_center, solid_area, track_shape, via_layers,
-    via_removed_layers, via_shape,
+    via_mask_opening,
 };
 
 use crate::grown::GrownOpenings;
@@ -99,31 +100,21 @@ fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> 
 pub(crate) fn openings(board: &PcbBoard, grown: &GrownOpenings) -> Vec<Piece> {
     let mut out = mask_openings_in(grown);
     for via in &board.vias {
-        let Ok(Shape::Disc { center, radius }) = via_shape(via) else {
+        let Ok(center) = PointNm::from_mm(via.position, "via.position") else {
             continue;
         };
-        let removed = via_removed_layers(via);
+        // The opening the mask image cuts (#4469): only a side marked open
+        // and reached, its size the shared rule's.
         let sides = [
-            (via.attributes.top, BoardSide::Top, CopperLayer::Top),
-            (
-                via.attributes.bottom,
-                BoardSide::Bottom,
-                CopperLayer::Bottom,
-            ),
+            (BoardSide::Top, CopperLayer::Top),
+            (BoardSide::Bottom, CopperLayer::Bottom),
         ];
-        for (mask, side, copper) in sides {
-            if mask.tented {
+        for (side, copper) in sides {
+            let Some(opening) = via_mask_opening(board, via, copper) else {
                 continue;
-            }
-            let grow = manual_nm(mask.expansion.manual_mm()).unwrap_or(0);
-            let drill = mm_to_nm(via.drill, "via drill").unwrap_or(0) / 2;
-            // A side whose ring was removed (#3499) opens round the bare
-            // barrel: from the hole's edge.
-            let bare = removed & (1 << layer_bit(copper)) != 0;
-            let base = if via.attributes.from_hole_edge || bare {
-                drill
-            } else {
-                radius
+            };
+            let Ok(diameter) = mm_to_nm(opening.diameter_mm, "via mask opening") else {
+                continue;
             };
             out.push(Piece {
                 owner: ItemRef::Via(via.uuid),
@@ -131,7 +122,7 @@ pub(crate) fn openings(board: &PcbBoard, grown: &GrownOpenings) -> Vec<Piece> {
                 side,
                 shape: Shape::Disc {
                     center,
-                    radius: (base + grow).max(0),
+                    radius: (diameter / 2).abs(),
                 },
             });
         }
@@ -380,7 +371,7 @@ fn limit_edges_mm(footprint: &Footprint, pad: &Pad, value: MaskValue) -> Vec<f64
 }
 
 fn untented_manual(side: ViaMaskSide) -> Option<i64> {
-    if side.tented {
+    if !side.is_open() {
         return None;
     }
     manual_nm(side.expansion.manual_mm())

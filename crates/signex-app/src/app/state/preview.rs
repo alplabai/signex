@@ -124,6 +124,8 @@ pub struct PreviewState {
     /// Generation of the newest background rasterisation request; results
     /// tagged with an older one are stale and discarded.
     pub raster_generation: u64,
+    /// The project as it was when `sheet_files` was listed last.
+    pub(crate) listed_from: Option<super::reads::ProjectTaken>,
     /// The document the preview was opened for, recorded at open. The
     /// remembered page setup is filed under this, not whichever tab is
     /// active when the preview closes.
@@ -141,4 +143,16 @@ impl PreviewState {
     pub const ZOOM_MIN: f32 = 0.25;
     pub const ZOOM_MAX: f32 = 6.0;
     pub const ZOOM_STEP: f32 = 1.10;
+
+    /// The pages listed for the picks, for an export of them.
+    pub(crate) fn listed_pages(&self) -> Option<super::ListedPages> {
+        Some(super::ListedPages {
+            pages: self
+                .sheet_files
+                .iter()
+                .map(|(page, _)| page.clone())
+                .collect(),
+            taken: self.listed_from.clone()?,
+        })
+    }
 }

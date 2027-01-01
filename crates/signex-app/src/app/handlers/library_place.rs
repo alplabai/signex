@@ -444,6 +444,7 @@ fn placed_symbol(
         justify_v: VAlign::default(),
         hidden: false,
         font_family: None,
+        style: Default::default(),
     };
     signex_types::schematic::Symbol {
         uuid: uuid::Uuid::now_v7(),

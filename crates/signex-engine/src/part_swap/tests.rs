@@ -146,6 +146,7 @@ fn a_child_sheet_pin_on_a_pin_tip_is_refused() {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     });
     before.child_sheets.push(child);
     assert_eq!(

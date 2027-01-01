@@ -275,6 +275,7 @@ impl Builder {
             graphics,
             properties: Vec::new(),
             cutouts: Vec::new(),
+            keepouts: Vec::new(),
             schematic_link: None,
             library_ref: None,
             component: Default::default(),
@@ -437,6 +438,7 @@ impl Builder {
             hatch_width: 0.0,
             hatch_gap: 0.0,
             blanket: None,
+            keepout_forbids: None,
             unknown: Default::default(),
             locked: false,
         });

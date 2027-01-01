@@ -31,6 +31,8 @@ fn child(name: &str, filename: &str, uuid: u128) -> ChildSheet {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 

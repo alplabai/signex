@@ -98,4 +98,5 @@ define_ids! {
     BOARD_GLB_SHEET_UNREADABLE = "board-glb-sheet-unreadable";
     BOARD_GLB_SHEET_MISSING = "board-glb-sheet-missing";
     BOARD_GLB_SHEET_REFUSED = "board-glb-sheet-refused";
+    BOARD_MARKS_UNREAD = "board-marks-unread";
 }
