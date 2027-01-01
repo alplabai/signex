@@ -309,7 +309,9 @@ pub fn glyph_within_bounds(face: &Face<'_>, id: GlyphId) -> bool {
 /// What [`outline_glyph_within_bounds`] walks for glyph `id` of `face`: its
 /// parts plus the points its simple parts declare, the charge a board
 /// string pays for it; `None` past the bounds, where nothing is walked. A
-/// print preview page charges its budget with it, before the walk (#4480).
+/// print preview page charges its budget from it before the walk, and
+/// charges a glyph past the bounds more than a board string does: the whole
+/// per-glyph bound (#4480).
 pub fn glyph_cost_within_bounds(face: &Face<'_>, id: GlyphId) -> Option<usize> {
     let max = crate::truetype_glyphs::MAX_GLYPH_POINTS;
     TrueType::of(face)?.cost(id, max)

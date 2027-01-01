@@ -564,11 +564,15 @@ The print preview bounds the outline work of each page as well as of each
 glyph (#4480). A page walks at most 400 000 outline points from project
 faces (`signex_output::MAX_PREVIEW_PAGE_POINTS`), the budget one board
 glyph pass keeps to (`pcb_geom::MAX_BOARD_GLYPH_POINTS`), so both bound a
-project font's work by one number. Each text is charged the cost of its
-glyphs, as `pcb_geom::glyph_cost_within_bounds` counts them (parts plus
-points), before any glyph is walked. The first text past what is left,
-and every later text in a project face on that page, draws in the bundled
-cut of its weight and slant. Messages says so once per layout, with the
+project font's work by one number. Each text is charged for its
+characters before any glyph is walked. A character costs its glyph's parts
+plus points, as `pcb_geom::glyph_cost_within_bounds` counts them, and at
+least 1 point, so empty or missing glyphs still count. A glyph past the
+per-glyph bounds is not drawn, but costing it was work, so it costs
+`pcb_geom::MAX_GLYPH_POINTS` (50 000): 8 of them use up a page. Costing a
+text stops at the first glyph past what is left. That text, and every
+later text in a project face on that page, draws in the bundled cut of its
+weight and slant. Messages says so once per layout, with the
 count the drawn pages hold; the PDF, and a PNG export, still draw every
 text in its font. Text in a bundled face is not charged, so a page without
 project text draws as before.
