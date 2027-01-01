@@ -223,7 +223,7 @@ fn one_kind_says_how_each_document_stands() {
         let mut said = kinds.filter_map(|kind| kind.status(docs, &path));
         let status = said.next();
         assert!(said.next().is_none(), "{doc:?} is answered twice");
-        let want = (doc != Doc::Row).then(|| DocumentStatus {
+        let want = (doc != Doc::Row).then_some(DocumentStatus {
             is_unsaved: true,
             save: SaveStatus {
                 is_running: false,
