@@ -114,7 +114,7 @@ pub(crate) struct Planned<T> {
 pub(crate) enum OwnStep {
     /// A request's. Only the router of the core's commands says so
     /// (`core_route.rs`).
-    Request(CallStep),
+    Request(Box<CallStep>),
     /// A batch's, also when the list holds one command: a locked object is
     /// skipped and named, not refused, and a typed value joins no typing run.
     Batch,
@@ -242,9 +242,9 @@ pub(crate) fn run_on_target<T>(
     let asked_nothing = commands.is_empty();
     let failure = shown.failure;
     let (run, end) = match &step {
-        Some(OwnStep::Request(CallStep {
-            call, transport, ..
-        })) => (app.document_state).run_call_commands(call, *transport, commands, failure),
+        Some(OwnStep::Request(step)) => {
+            (app.document_state).run_call_commands(&step.call, step.transport, commands, failure)
+        }
         shell_step => {
             let one = match shell_step {
                 Some(OwnStep::Batch) => OneCommand::Batch,
