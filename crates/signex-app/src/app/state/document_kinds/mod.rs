@@ -1,17 +1,18 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
-//! "Stage C", slice 6). Settle, save, close, discard, Delete and Exclude
-//! with Discard, recovery copies, re-key, undo, `revert`, the extensions a
-//! kind claims, which tabs a reload,
-//! the folder probe, the bind of a loose folder, the History panel and a
-//! restore act on, the parser of a file read back and its install, the parser
-//! of a recovery copy and its install, the route a restore writes by,
+//! "Stage C", slice 6). Open, status, settle, save, a save that waited, a
+//! write that landed, two spellings of one file, Save As, close, a quit that
+//! waits, discard, Delete and Exclude with Discard, recovery copies, re-key,
+//! undo, the undo of a group, `revert`, the extensions and the format token a
+//! kind claims, which tabs a reload, the folder probe, the bind of a loose folder, the History panel and
+//! a restore act on, the parser of a file read back and its install, the
+//! parser of a recovery copy and its install, the route a restore writes by,
 //! Overwrite of a file changed on disk, the disk poll and a branch switch ask
 //! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
 //! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
 //! a `RestoreKind` and a `RestoreJobDocument` variant when it is read back
 //! (`restore_job.rs`), a `RestoredDocument` variant when it has recovery
-//! copies, and an arm at each boundary not moved yet (status, saved, open and
-//! others).
+//! copies, and an arm at each boundary not moved yet (an open from the project
+//! tree and others).
 //! Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
@@ -26,9 +27,10 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_types::format_version::FormatVersion;
 use signex_types::schematic::SchematicSheet;
 
-use super::DocumentState;
+use super::{DocumentState, QuitWaitUnsaved};
 use crate::app::document::UnsavedDocuments;
 use crate::app::file_extension::has_extension;
 use crate::app::restore_job::RestoreKind;
@@ -38,22 +40,37 @@ use crate::autosave::RestoredDocument;
 mod block_diagram;
 mod board;
 mod file_reader;
+mod group_steps;
 mod output_job;
 mod primitives;
 mod project;
 mod project_pages;
 mod row;
+mod save_as;
+mod saves;
 mod settle;
 mod sheet;
+mod spellings;
+mod status;
 mod steps;
 
 pub(crate) use file_reader::{
     FileReader, LandedRead, ReadAs, ReadRefusal, ReadTarget, install_read,
 };
-pub(crate) use settle::{SettleFor, SettleScope, settle_open_documents, settle_open_sketch};
+pub(crate) use group_steps::{GroupMove, GroupSteps, MemberPlace, SteppedMembers, group_steppers};
+pub(crate) use save_as::{LandedSaveAs, SaveAs, claimed_save_as, save_as_of};
+pub(crate) use saves::{SaveLanded, WaitingSave, save_landed_of, waiting_save_of};
+pub(crate) use settle::{
+    SettleFor, SettleScope, settle_open_documents, settle_open_modes, settle_typed_drafts,
+};
+pub(crate) use spellings::{SpellingTwins, spelling_revision, spellings_agree};
+pub(crate) use status::{DocumentStatus, SaveStatus, document_status};
 pub(crate) use steps::{
     AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
 };
+
+/// Open the document in the file at a path, for who asked.
+pub(crate) type OpenFile = fn(&mut Signex, PathBuf, &Subject) -> anyhow::Result<Task<Message>>;
 
 /// Which files a path operation reaches.
 pub(crate) type PathTest<'a> = &'a dyn Fn(&Path) -> bool;
@@ -64,6 +81,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// one kind answers yes, so the order of the kinds does not matter.
     fn holds(&self, app: &Signex, path: &Path) -> bool;
 
+    /// How the document at `path` stands against its file; `None` when this
+    /// kind holds none there. At most one kind answers.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus>;
+
     /// Does a tab of `tab`'s kind show a document of this kind, itself or as
     /// one of its pages?
     fn shows(&self, tab: &TabKind) -> bool;
@@ -72,6 +93,18 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// Of the kinds that claim one, at most one has a [`Self::file_reader`].
     /// Empty for a kind with no file of its own.
     fn file_extensions(&self) -> &'static [&'static str];
+
+    /// The version policy of this kind's files, with the format token it
+    /// claims. `None` for a kind with no file of its own. The parsers check
+    /// a file's token themselves.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "part of the contract (ADR-0006); only a test asks it today"
+        )
+    )]
+    fn format(&self) -> Option<&'static FormatVersion>;
 
     /// Does a Reload read back from disk land in `tab`, one this kind shows?
     /// This and the other questions about where a tab leads take the tab: a
@@ -127,6 +160,14 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// window has been told.
     fn settle(&self, app: &mut Signex, path: &Path, why: SettleFor) -> Result<(), String>;
 
+    /// Before a quit, a project close, Save All or a branch switch reads what
+    /// is unsaved: land the typed drafts of the open documents in `scope`.
+    fn settle_drafts(&self, app: &mut Signex, scope: SettleScope);
+
+    /// Then put what a mode holds apart into its document. `false`: refused
+    /// and kept, the window has been told, and the caller holds.
+    fn settle_mode(&self, app: &mut Signex, scope: SettleScope) -> bool;
+
     /// Save All, and every save before a close or quit: start the write of
     /// the document held at `path`. `None` when there is nothing to start.
     fn begin_save(
@@ -154,6 +195,21 @@ pub(crate) trait OpenDocumentKind: Sync {
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>>;
 
+    /// How a save of this kind's file goes on after it waited; `None` for a
+    /// kind whose saves never wait in that queue.
+    fn waiting_save(&self) -> Option<WaitingSave>;
+
+    /// What a finished write leaves behind, for a kind saved the way a sheet
+    /// is; `None` for one whose own slice takes the answer of its write.
+    fn save_landed(&self) -> Option<SaveLanded>;
+
+    /// The Save As of a kind saved the way a sheet is; `None` for any other.
+    fn save_as(&self) -> Option<&'static SaveAs>;
+
+    /// File ▸ Save As on `tab`, one this kind shows, at `path`: ask where the
+    /// document goes. `None` for a kind the menu has no Save As for.
+    fn ask_save_as(&self, app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>>;
+
     /// Overwrite on the File Changed on Disk card: save the document over
     /// the file at `path`, and say why when the save cannot begin. `None`
     /// for a file this kind does not take. At most one kind takes a path.
@@ -162,17 +218,25 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// The Undo and Redo of this kind; `None` for a kind no Undo steps.
     fn step_history(&self) -> Option<&'static dyn StepHistory>;
 
+    /// How Open opens a file this kind claims; `None` for a kind Open does
+    /// not take. Of the kinds that claim one extension, at most one has it.
+    fn opens(&self) -> Option<OpenFile>;
+
+    /// The undo and redo of a group on this kind's members; `None` for a
+    /// kind whose steps carry none.
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps>;
+
     /// How `revert` takes a step back on the document held at `path`;
     /// `None` for a kind it does not act on, or a document not loaded.
     fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps>;
 
-    /// The save error the document at `path` keeps itself, which Save All
-    /// names when the save records hold none.
-    fn save_error(&self, app: &Signex, path: &Path) -> Option<String>;
-
     /// The held paths another spelling of which is the same file on a volume
     /// that ignores case, so that one save never overwrites the other's edits.
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf>;
+
+    /// How one write can stand for two of those spellings; `None` for a kind
+    /// that is refused then, for its contents are not compared.
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins>;
 
     /// The unsaved library drafts of this kind, whose editors keep the flag
     /// themselves beside the stored dirty marks. A marked file of any kind
@@ -182,6 +246,11 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// Unsaved work neither a mark nor a draft names. Every prompt asks
     /// about it.
     fn unsaved_elsewhere(&self, app: &Signex) -> UnsavedDocuments;
+
+    /// Add to `mark`, what a waiting quit remembers of the `unsaved` work, all
+    /// that a file's revision does not tell: the quit asks again only for
+    /// work that changed since (#3991).
+    fn mark_unsaved(&self, app: &Signex, unsaved: &UnsavedDocuments, mark: &mut QuitWaitUnsaved);
 
     /// Close the tab at `idx` whole, for a kind whose slice does it, or for a
     /// page of the document, which stays as it is; `None` takes the close
@@ -198,6 +267,14 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// In the shared close, just before the tab at `idx` goes: release what
     /// the kind holds for it, or park it.
     fn release_closing_tab(&self, app: &mut Signex, idx: usize, tab: &TabKind, park_dirty: bool);
+
+    /// Earlier in the same close: release, or park, what is held by `path`
+    /// alone. Every kind is asked, whatever kind of tab closes there.
+    fn release_closed(&self, docs: &mut DocumentState, path: &Path);
+
+    /// With the last tab at `path` gone: is a document of this kind still
+    /// held there whose next save compares the file with what was read?
+    fn keeps_disk_records(&self, docs: &DocumentState, path: &Path) -> bool;
 
     /// Discard All dropped the save records, the engine and the dirty mark
     /// of `path`: drop what this kind still holds there.

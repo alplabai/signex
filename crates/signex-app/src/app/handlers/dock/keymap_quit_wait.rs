@@ -9,7 +9,8 @@ use std::time::Duration;
 use iced::Task;
 use signex_i18n::{RenderTranslatable, Translatable, shortcut_ids as sids};
 
-use crate::app::state::{QuitWaitUnsaved, RowWork, WriteEnded, WriteWaited};
+use crate::app::state::document_kinds::document_kinds;
+use crate::app::state::{QuitWaitUnsaved, WriteEnded, WriteWaited};
 use crate::app::{Message, PreferencesMsg, Signex};
 use crate::keymap::LOCK_DEADLINE;
 
@@ -137,37 +138,18 @@ fn edited_during_quit_wait(app: &mut Signex) -> bool {
 fn unsaved_with_revisions(app: &mut Signex) -> QuitWaitUnsaved {
     app.document_state.track_document_revisions();
     let unsaved = app.unsaved_set();
-    let docs = &app.document_state;
-    let files = (unsaved.files.into_iter())
-        .map(|path| {
-            let revision = docs.document_revision(&path);
-            (path, revision)
-        })
+    let files = (unsaved.files.iter())
+        .map(|path| (path.clone(), app.document_state.document_revision(path)))
         .collect();
-    let rows = (unsaved.rows.into_iter())
-        .filter_map(|at| {
-            let draft = docs.row_drafts.get(&at)?;
-            let typed = (app.library.editors.get(&at))
-                .map(|view| view.params_edit_buf.clone())
-                .unwrap_or_default();
-            let work = RowWork {
-                edit_epoch: draft.edit_epoch,
-                row: draft.row.clone(),
-                sim: draft.sim.clone(),
-                typed,
-            };
-            Some((at, work))
-        })
-        .collect();
-    let owed_sketch = (app.interaction_state.board_sketch.as_ref())
-        .filter(|session| session.has_changes())
-        .map(|session| session.working_sketch());
-    QuitWaitUnsaved {
+    let mut mark = QuitWaitUnsaved {
         files,
-        rows,
-        owed_sketch,
         keymap_draft: app.has_kept_keymap_draft(),
+        ..Default::default()
+    };
+    for kind in document_kinds() {
+        kind.mark_unsaved(app, &unsaved, &mut mark);
     }
+    mark
 }
 
 /// [`Signex::wait_for_keymap_write_then`] for the write `ended` belongs to,

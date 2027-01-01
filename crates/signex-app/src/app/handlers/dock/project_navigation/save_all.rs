@@ -296,8 +296,7 @@ fn continue_save_all(app: &mut Signex, settle: SaveAllSettle) -> Task<Message> {
     let row_failures = (settle.rows.iter())
         .filter_map(|address| failures.remove(&(settle.batch, address.clone())))
         .collect();
-    let own_error = |path: &std::path::Path| document_kind_at(app, path)?.save_error(app, path);
-    match (app.document_state).end_save_all(settle, row_failures, own_error) {
+    match (app.document_state).end_save_all(settle, row_failures) {
         SaveAllEnd::Saved { next, items, rows } => go_on_after_save_all(app, next, items, &rows),
         SaveAllEnd::Kept { next, failed } => stay_after_save_all(app, next, &failed),
     }

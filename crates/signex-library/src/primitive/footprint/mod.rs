@@ -69,8 +69,7 @@ mod textconv;
 mod textconv_tests;
 mod wire;
 
-#[cfg(test)]
-use format_token::FOOTPRINT_FILE_VERSION;
+pub use format_token::FOOTPRINT_FILE_VERSION;
 use format_token::SNXFPT_FORMAT_V1_1;
 pub use generated::{
     DEFAULT_COURTYARD_LINE_WIDTH_MM, DEFAULT_PAD_CLEARANCE_MM, DEFAULT_PIN_ONE_PAD,

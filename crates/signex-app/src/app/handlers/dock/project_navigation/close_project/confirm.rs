@@ -74,7 +74,7 @@ fn handle_project_close_confirm(
     // Discard All must not: a refused one leaves the prompt up, and the
     // field would already be an engine edit by then.
     if choice == ProjectCloseChoice::SaveAll {
-        app.commit_drafts_of_project(state.project_id);
+        settle_typed_drafts(app, SettleScope::Project(state.project_id));
     }
     // A project opened since the references were read has disk-only
     // children nobody resolved; read again and re-prompt rather than act

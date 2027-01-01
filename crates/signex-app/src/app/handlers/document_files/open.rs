@@ -8,6 +8,7 @@ use signex_commands::admission::Subject;
 
 use super::super::super::*;
 use crate::app::document_read::{Loaded, load_board, load_sheet};
+use crate::app::state::document_kinds::kinds_claiming;
 use crate::io_ports::is_nothing_at;
 
 use super::new_project::{
@@ -121,10 +122,6 @@ impl Signex {
         open_document_path(self, path)
     }
 
-    fn open_project_file(&mut self, path: PathBuf) -> Result<iced::Task<Message>> {
-        open_project_file(self, path)
-    }
-
     /// Append a `LoadedProject` for `project_path` to the workspace if
     /// it isn't already loaded, then make it active. De-dupes by path
     /// so re-opening the same project just switches activity. Used by
@@ -207,24 +204,12 @@ impl Signex {
         activate_tab_for_path(self, path)
     }
 
-    fn open_schematic_file(
-        &mut self,
-        path: PathBuf,
-        asked_by: &Subject,
-    ) -> Result<iced::Task<Message>> {
-        open_schematic_file(self, path, asked_by)
-    }
-
     fn open_schematic_resolved(
         &mut self,
         path: PathBuf,
         asked_by: &Subject,
     ) -> Result<iced::Task<Message>> {
         open_schematic_resolved(self, path, asked_by)
-    }
-
-    fn open_pcb_file(&mut self, path: PathBuf, asked_by: &Subject) -> Result<iced::Task<Message>> {
-        open_pcb_file(self, path, asked_by)
     }
 
     fn open_pcb_resolved(
@@ -574,35 +559,22 @@ pub(super) fn open_document_as(
     asked_by: &Subject,
 ) -> Result<iced::Task<Message>> {
     app.refuse_while_project_moves(&path, "open")?;
+    // `PUSHPULL.SNXSCH` is a sheet: extensions match in any case (#1832).
+    let opens = kinds_claiming(&path).find_map(|kind| kind.opens());
+    if let Some(open) = opens {
+        return open(app, path, asked_by);
+    }
     let ext = path
         .extension()
         .and_then(|extension| extension.to_str())
         .unwrap_or("");
-    // `PUSHPULL.SNXSCH` is a sheet: extensions match in any case (#1832).
     let task = match ext.to_ascii_lowercase().as_str() {
-        // Returns the project's cold `.snxlib` mount preparations
-        // (#99 part 2c) — must be propagated, not dropped. Dropping
-        // it leaves every library recorded as pending and never
-        // spawned, so the project opens with no libraries mounted and
-        // nothing logs a failure.
-        "snxprj" => app.open_project_file(path)?,
-        "snxsch" => app.open_schematic_file(path, asked_by)?,
-        "snxpcb" => app.open_pcb_file(path, asked_by)?,
-        "snxsym" | "snxfpt" => match app.gate_open(path, asked_by) {
-            OpenGate::Proceed { path, probe } => {
-                let open = app.handle_open_primitive_from(path, false, asked_by);
-                iced::Task::batch([probe, open])
-            }
-            OpenGate::Deferred(probe) => probe,
-        },
         // `.snxlib/` is a directory package — open it as a Library
         // Browser tab in the main canvas area. The handler mounts
         // the library if not already mounted and pushes the tab
         // (or activates it if a tab for the same library is
         // already open).
         "snxlib" => app.handle_open_library_browser(path),
-        // A block diagram opens in its own tab (mockup row 171).
-        "snxblk" => app.open_block_diagram_file(path),
         // A BOM Studio snapshot opens read-only (#2793, mockup row 113).
         "snxbom" => app.open_bom_snapshot_file(path),
         _ => anyhow::bail!(
@@ -614,7 +586,26 @@ pub(super) fn open_document_as(
     Ok(task)
 }
 
-fn open_project_file(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Message>> {
+/// Open the symbol or footprint file at `path`.
+pub(crate) fn open_primitive_file(
+    app: &mut Signex,
+    path: PathBuf,
+    asked_by: &Subject,
+) -> Result<iced::Task<Message>> {
+    Ok(match app.gate_open(path, asked_by) {
+        OpenGate::Proceed { path, probe } => {
+            let open = app.handle_open_primitive_from(path, false, asked_by);
+            iced::Task::batch([probe, open])
+        }
+        OpenGate::Deferred(probe) => probe,
+    })
+}
+
+/// Open the project at `path`. The task holds the project's cold `.snxlib`
+/// mount preparations (#99 part 2c) and must be propagated: dropped, every
+/// library stays recorded as pending and is never spawned, so the project
+/// opens with no libraries mounted and nothing logs a failure.
+pub(crate) fn open_project_file(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Message>> {
     app.refuse_start_while_path_op(&path, "opened")?;
     let (_, mount_task) = app.load_or_activate_project(&path)?;
     // Success path only: `?` above returns before a project that
@@ -847,7 +838,8 @@ fn activate_tab_for_path(app: &mut Signex, path: &std::path::Path) -> bool {
     true
 }
 
-fn open_schematic_file(
+/// Open the sheet at `path`.
+pub(crate) fn open_schematic_file(
     app: &mut Signex,
     path: PathBuf,
     asked_by: &Subject,
@@ -937,7 +929,8 @@ fn open_schematic_resolved(
     ]))
 }
 
-fn open_pcb_file(
+/// Open the board at `path`.
+pub(crate) fn open_pcb_file(
     app: &mut Signex,
     path: PathBuf,
     asked_by: &Subject,

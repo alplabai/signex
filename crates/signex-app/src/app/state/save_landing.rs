@@ -11,6 +11,7 @@ use std::time::SystemTime;
 use signex_types::path_key::CaseFold;
 use uuid::Uuid;
 
+use super::document_kinds::save_landed_of;
 use super::{CommitBytes, DocumentState, ProjectId};
 use crate::library::commands::PendingLibrarySpec;
 use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
@@ -100,6 +101,12 @@ impl DocumentState {
         // The write just landed: the file's modified time is now, well
         // within the day `${ModifiedDate}` shows.
         self.times.set_modified(path, now);
+    }
+
+    /// The document at `path` landed as it was at `revision`: whether that
+    /// may leave it clean, as its kind says.
+    pub(crate) fn save_landed(&mut self, path: &Path, revision: u64) -> bool {
+        save_landed_of(path)(self, path, revision)
     }
 
     /// The sheet at `path` landed as it was at `revision`. True when the

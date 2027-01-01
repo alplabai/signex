@@ -44,6 +44,9 @@ pub(crate) trait AgentSteps: Sync {
     /// step? If not, only the newest step goes back.
     fn takes_back_as_new_step(&self) -> bool;
 
+    /// What a refusal calls a document of this kind.
+    fn noun(&self) -> &'static str;
+
     /// Take back every step of `group` on top of the document at `path`:
     /// what went back, and why it stopped, if it did.
     fn take_back(

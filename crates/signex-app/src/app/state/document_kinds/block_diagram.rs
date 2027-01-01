@@ -5,25 +5,65 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_types::block_diagram::BLOCK_DIAGRAM_EXTENSION;
+use signex_types::block_diagram::{BLOCK_DIAGRAM_EXTENSION, SNXBLK_VERSION};
+use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
-use super::{AgentSteps, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory};
+use super::{
+    AgentSteps, DocumentStatus, GroupSteps, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies,
+    SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins, StepHistory,
+    WaitingSave,
+};
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
     drop_unread_block_diagram, log_overwriting, refuse_tab_save,
 };
+use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
 
 pub(super) struct BlockDiagramKind;
+
+fn begin_waiting_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    queued_before: Option<PathOpId>,
+) -> anyhow::Result<Task<Message>> {
+    app.begin_block_diagram_save_asked(path, asked_by, queued_before)
+        .map_err(|refusal| refusal.into_save_error())
+}
+
+/// In a tab of its own (mockup row 171).
+fn open_diagram(
+    app: &mut Signex,
+    path: PathBuf,
+    _asked_by: &Subject,
+) -> anyhow::Result<Task<Message>> {
+    Ok(app.open_block_diagram_file(path))
+}
 
 impl OpenDocumentKind for BlockDiagramKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         let key = app.document_state.document_key_for_path(path);
         matches!(key, Some(DocumentKey::BlockDiagram(_)))
+    }
+
+    /// Its slice keeps the paths being written apart from the save records.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        let diagrams = &docs.block_diagrams;
+        let editor = diagrams.editors.get(path)?;
+        let save = SaveStatus {
+            is_running: diagrams.saving.contains(path),
+            ..SaveStatus::recorded(docs, path)
+        };
+        Some(DocumentStatus {
+            is_unsaved: editor.is_dirty(),
+            save,
+            is_read_only: editor.is_read_only(),
+        })
     }
 
     fn shows(&self, tab: &TabKind) -> bool {
@@ -32,6 +72,10 @@ impl OpenDocumentKind for BlockDiagramKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &[BLOCK_DIAGRAM_EXTENSION]
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&SNXBLK_VERSION)
     }
 
     fn reloads(&self, tab: &TabKind) -> bool {
@@ -84,6 +128,12 @@ impl OpenDocumentKind for BlockDiagramKind {
         Ok(())
     }
 
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -99,8 +149,7 @@ impl OpenDocumentKind for BlockDiagramKind {
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        app.begin_block_diagram_save_asked(path, asked_by, None)
-            .map_err(|refusal| refusal.into_save_error())
+        begin_waiting_save(app, path, asked_by, None)
     }
 
     fn begin_tab_save(
@@ -119,6 +168,22 @@ impl OpenDocumentKind for BlockDiagramKind {
         self.begin_path_save(app, diagram, asked_by)
     }
 
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         if !self.holds(app, path) {
             return None;
@@ -131,12 +196,16 @@ impl OpenDocumentKind for BlockDiagramKind {
         Some(&BlockDiagramKind)
     }
 
-    /// None: `revert` acts on a sheet or a board.
-    fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+    fn opens(&self) -> Option<OpenFile> {
+        Some(open_diagram)
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         None
     }
 
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
+    /// None: `revert` acts on a sheet or a board.
+    fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
         None
     }
 
@@ -145,12 +214,24 @@ impl OpenDocumentKind for BlockDiagramKind {
         Vec::new()
     }
 
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
+    }
+
     fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
         UnsavedDocuments::default()
+    }
+
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
     }
 
     /// Keeps a dirty diagram however the tab is closed.
@@ -171,6 +252,12 @@ impl OpenDocumentKind for BlockDiagramKind {
         _tab: &TabKind,
         _park_dirty: bool,
     ) {
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     /// Nothing today: only the dirty mark goes, the editor stays held.

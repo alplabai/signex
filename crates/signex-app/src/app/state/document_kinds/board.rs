@@ -5,33 +5,65 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
+use signex_i18n::ids;
+use signex_types::format::SNXPCB_VERSION;
+use signex_types::format_version::FormatVersion;
 use signex_types::pcb::PcbBoard;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, PathTest, RecoveryCopies,
-    SettleFor, StepHistory, not_saved_by_path,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy, MemberPlace,
+    OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
+    SettleScope, SpellingTwins, StepHistory, SteppedMembers, WaitingSave, not_saved_by_path,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
 };
+use crate::app::core::undo_groups::UndoGroupSheets;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
-    drop_unread_board, install_board, overwrite_board_at, save_sheet_and_project,
+    apply_board_saved_as, begin_board_save_as, drop_unread_board, install_board, open_pcb_file,
+    overwrite_board_at, save_sheet_and_project,
 };
+use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::sheet_repairs::take_and_log_board;
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, QuitWaitUnsaved};
+use crate::app::undo_groups::step_group_boards;
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
 pub(super) struct BoardKind;
 
+/// Reached only from the card of a save its folder refused (#4025).
+static BOARD_SAVE_AS: SaveAs = SaveAs {
+    noun: "PCB",
+    extension: "snxpcb",
+    dialog_title: ids::FILE_DIALOG_SAVE_PCB_AS,
+    dialog_filter: ids::FILE_FILTER_PCB,
+    key: DocumentKey::Pcb,
+    sets_active_path: false,
+    begin: begin_board_save_as,
+    landed: apply_board_saved_as,
+};
+
 impl OpenDocumentKind for BoardKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         let key = app.document_state.document_key_for_path(path);
         matches!(key, Some(DocumentKey::Pcb(_)))
+    }
+
+    /// A tab whose board a failed History restore dropped has no board to
+    /// read, and is not read-only.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        if !docs.holds_pcb(path) {
+            return None;
+        }
+        let key = DocumentKey::Pcb(path.to_path_buf());
+        let board = docs.pcb_board(path);
+        let is_read_only = board.is_some_and(|board| board.unknown.newer_minor_source.is_some());
+        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
     }
 
     /// The Layer Stack, Polygon Manager and Length Matching tabs are pages
@@ -45,6 +77,10 @@ impl OpenDocumentKind for BoardKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxpcb"]
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&SNXPCB_VERSION)
     }
 
     /// The board's own tab; a page follows its board.
@@ -100,6 +136,16 @@ impl OpenDocumentKind for BoardKind {
         }
     }
 
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    /// Its sketch; a refused bake keeps the sketch and holds (#2234).
+    fn settle_mode(&self, app: &mut Signex, scope: SettleScope) -> bool {
+        let Some(board) = app.board_sketch_owed() else {
+            return true;
+        };
+        !scope.covers(&app.document_state, &board) || app.settle_board_sketch_of(Some(&board))
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -129,6 +175,23 @@ impl OpenDocumentKind for BoardKind {
         save_sheet_and_project(app, path, Some(path.to_path_buf()), asked_by)
     }
 
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        Some(DocumentState::board_save_landed)
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        Some(&BOARD_SAVE_AS)
+    }
+
+    /// None: File ▸ Save As has nothing for a board.
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         super::claims(self, path).then(|| overwrite_board_at(app, path))
     }
@@ -137,17 +200,25 @@ impl OpenDocumentKind for BoardKind {
         Some(&BoardKind)
     }
 
-    fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps> {
-        (app.document_state.board_engine(path)).map(|_| &BoardKind as &dyn AgentSteps)
+    fn opens(&self) -> Option<OpenFile> {
+        Some(open_pcb_file)
     }
 
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
-        None
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        Some(&BoardKind)
+    }
+
+    fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps> {
+        (app.document_state.board_engine(path)).map(|_| &BoardKind as &dyn AgentSteps)
     }
 
     /// Not guarded: two spellings of one board are two documents today.
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
@@ -161,6 +232,13 @@ impl OpenDocumentKind for BoardKind {
             files: app.board_sketch_owed().into_iter().collect(),
             rows: Vec::new(),
         }
+    }
+
+    /// The sketch a board has not taken yet.
+    fn mark_unsaved(&self, app: &Signex, _unsaved: &UnsavedDocuments, mark: &mut QuitWaitUnsaved) {
+        mark.owed_sketch = (app.interaction_state.board_sketch.as_ref())
+            .filter(|session| session.has_changes())
+            .map(|session| session.working_sketch());
     }
 
     /// A page closes by itself and leaves its board as it is.
@@ -184,6 +262,13 @@ impl OpenDocumentKind for BoardKind {
         };
         app.drop_board_pages_of(&board);
         app.park_or_drop_closing_pcb(idx, park_dirty);
+    }
+
+    /// Nothing by path: its tab parked or dropped it.
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, docs: &DocumentState, path: &Path) -> bool {
+        docs.holds_pcb(path)
     }
 
     /// Nothing: a parked board went with its dirty mark, and an open one
@@ -301,6 +386,28 @@ impl StepHistory for BoardKind {
     }
 }
 
+impl GroupSteps for BoardKind {
+    fn turn(&self) -> u8 {
+        1
+    }
+
+    fn members<'a>(&self, recorded: &'a UndoGroupSheets) -> &'a [PathBuf] {
+        &recorded.boards
+    }
+
+    fn steps_alone(&self) -> bool {
+        false
+    }
+
+    fn place(&self, docs: &DocumentState, path: &Path, step: GroupMove, owed: bool) -> MemberPlace {
+        docs.board_place(path, step, owed)
+    }
+
+    fn step(&self, app: &mut Signex, members: &[PathBuf], step: GroupMove) -> SteppedMembers {
+        step_group_boards(app, members, step)
+    }
+}
+
 /// Boards are documents of a client's step too (#4075).
 impl AgentSteps for BoardKind {
     fn refusal(&self, app: &Signex, path: &Path, group: UndoGroupId) -> Option<String> {
@@ -315,6 +422,10 @@ impl AgentSteps for BoardKind {
 
     fn takes_back_as_new_step(&self) -> bool {
         false
+    }
+
+    fn noun(&self) -> &'static str {
+        "board"
     }
 
     fn take_back(
@@ -383,6 +494,23 @@ impl RecoveryCopies for BoardKind {
             other => Err(other),
         }
     }
+}
+
+fn begin_waiting_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    queued_before: Option<PathOpId>,
+) -> anyhow::Result<Task<Message>> {
+    let target = path.to_path_buf();
+    let begun = match queued_before {
+        // Closed, and saved by the write it waited for.
+        Some(_) if !app.document_state.holds_pcb(path) => None,
+        Some(before) => app.begin_pcb_save_queued(target, asked_by, before)?,
+        None => app.begin_pcb_save_asked(target, asked_by)?,
+    };
+    // Nothing to write any more: the board is saved.
+    Ok(begun.unwrap_or_else(Task::none))
 }
 
 /// The board in `bytes`, a file's or a recovery copy's.

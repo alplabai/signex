@@ -101,7 +101,7 @@ pub(super) const SNXFPT_FORMAT_V1_13: &str = "snxfpt/1.13";
 /// name: an older build cannot tell which of its shapes it would misread.
 /// `snxfpt/1.6` (retired) is not in the list, so a file carrying it is
 /// refused by name too.
-pub(super) const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
+pub const FOOTPRINT_FILE_VERSION: FormatVersion = FormatVersion {
     current: SNXFPT_FORMAT_V1_13,
     readable: &[
         "snxfpt/1",

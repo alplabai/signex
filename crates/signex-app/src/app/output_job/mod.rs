@@ -107,11 +107,6 @@ pub fn opens_by_name(file_name: &str) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case(OUTPUT_JOB_EXTENSION))
 }
 
-/// Whether `path` names an Export Job file.
-pub(crate) fn is_output_job_path(path: &std::path::Path) -> bool {
-    crate::app::file_extension::has_extension(path, OUTPUT_JOB_EXTENSION)
-}
-
 /// What happened to an Export Job, its tab, a run or a PNG export,
 /// namespaced under `ExportMsg::OutputJob` and routed to
 /// `dispatch_output_job_message`.
