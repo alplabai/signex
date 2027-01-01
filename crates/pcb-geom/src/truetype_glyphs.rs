@@ -39,8 +39,9 @@ const MAX_GLYPH_CHARS: usize = 512;
 pub(crate) const MAX_GLYPH_POINTS: usize = 50_000;
 
 /// The most outline points all of one board's strings may give in one
-/// pass: past it, the strings left draw in the stroke font.
-pub(crate) const MAX_BOARD_GLYPH_POINTS: usize = 400_000;
+/// pass: past it, the strings left draw in the stroke font. A print preview
+/// page walks at most as many from project faces (#4480).
+pub const MAX_BOARD_GLYPH_POINTS: usize = 400_000;
 
 /// Why a face drew no glyphs.
 #[derive(Debug, Clone, PartialEq)]

@@ -131,7 +131,7 @@ pub use free::{
     free_pad_shape, text_shape,
 };
 pub use gloss::{GlossDirections, GlossRules, Glossed, StrictGloss, gloss, gloss_with};
-pub use glyph_parts::{glyph_within_bounds, outline_glyph_within_bounds};
+pub use glyph_parts::{glyph_cost_within_bounds, glyph_within_bounds, outline_glyph_within_bounds};
 pub use graphic::{
     GraphicShape, PlacedGraphic, board_graphic_placement, board_text_placement, circle_radius,
     footprint_graphic_placement, is_polygon_token, solid_area,
@@ -205,7 +205,7 @@ pub use track_follow::{
     arcs_on_vias, stretch_rule, tracks_on_pads, tracks_on_tracks, tracks_on_vias,
 };
 pub use transform::{Placement, Side, pad_shape, pad_world_center, pad_world_rotation_deg};
-pub use truetype_glyphs::{GLYPH_TOLERANCE_MM, GlyphFault, draw_glyphs};
+pub use truetype_glyphs::{GLYPH_TOLERANCE_MM, GlyphFault, MAX_BOARD_GLYPH_POINTS, draw_glyphs};
 pub use turned_marquee::{turned_marquee_corners, turned_marquee_mode, turned_marquee_select};
 pub use union_find::UnionFind;
 pub use units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
