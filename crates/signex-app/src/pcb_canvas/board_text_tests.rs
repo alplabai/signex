@@ -347,16 +347,18 @@ fn flood_warnings(app: &mut crate::app::Signex, renderer: &iced::Renderer) -> [u
         texts,
         ..PcbSnapshot::default()
     }));
-    let before = crate::diagnostics::logged_count(SAID);
+    // `board_texts` is a direct call, so it warns on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = canvas.board_texts(renderer, VIEW.size(), 1.0);
-    let first = crate::diagnostics::logged_count(SAID) - before;
+    let first = caught.count(SAID);
     let _ = canvas
         .camera
         .borrow_mut()
         .zoom_by_factor(Point::ORIGIN, 1.05);
-    let before = crate::diagnostics::logged_count(SAID);
+    // The second paint runs on this thread too.
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = canvas.board_texts(renderer, VIEW.size(), 1.0);
-    [first, crate::diagnostics::logged_count(SAID) - before]
+    [first, caught.count(SAID)]
 }
 
 /// #2728: the oversize warning goes out once, not on every paint, and

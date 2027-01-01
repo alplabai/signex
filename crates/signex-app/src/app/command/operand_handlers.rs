@@ -1,5 +1,5 @@
 //! The commands that run their operands (#1934, #2155): a command acts on the
-//! operands a caller parsed ([`CommandArgs::parse_operands`]) only if it has
+//! operands a caller parsed ([`Signex::parse_operands`]) only if it has
 //! a handler here or in the shell's own table (`shell_commands.rs`), or a
 //! handler or a query in the core (`state/commands/`, `state/queries/`). One
 //! that declares operands and has none is refused
@@ -54,6 +54,7 @@ use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS};
 use crate::app::state::reads::READING_QUERIES;
 use crate::app::{Message, Signex};
 use crate::command::catalog::{InstalledCatalog, names_its_objects_or_none};
+use crate::extension::{ExtensionCommand, ExtensionQuery};
 use crate::keymap::AppCommandId;
 
 pub(crate) use super::operand_reasons::needs_operands_reason;
@@ -64,11 +65,18 @@ use super::Ran;
 /// Runs one command from its parsed operands.
 pub(crate) type OperandHandler = fn(&mut Signex, &CommandArgs) -> Ran;
 
-/// The registry the app holds, with the handlers of this shell.
-pub(crate) type AppCommands = CommandRegistry<OperandHandler, ShellQueryHandler>;
+/// The registry the app holds, with the handlers of this shell and what the
+/// installed extensions added.
+pub(crate) type AppCommands =
+    CommandRegistry<OperandHandler, ShellQueryHandler, ExtensionCommand, ExtensionQuery>;
+
+/// [`AppCommands`] being filled.
+pub(crate) type AppCommandsBuilder =
+    CommandRegistryBuilder<OperandHandler, ShellQueryHandler, ExtensionCommand, ExtensionQuery>;
 
 /// How a command registered in [`AppCommands`] runs.
-pub(crate) type AppRoute = CommandRoute<OperandHandler, ShellQueryHandler>;
+pub(crate) type AppRoute =
+    CommandRoute<OperandHandler, ShellQueryHandler, ExtensionCommand, ExtensionQuery>;
 
 /// The commands that run their operands and have not moved to the core or to
 /// the shell's own table, by id. Each needs a click-equivalence
@@ -504,19 +512,29 @@ fn board_net_request(
 }
 
 /// How `command`, registered in `commands`, runs its operands, if it does. A
-/// query does not: it is asked through `run_query`.
+/// query does not: it is asked through `run_query`. Nor does an extension's
+/// command, which takes none.
 pub(super) fn operand_route(commands: &AppCommands, command: &AppCommandId) -> Option<AppRoute> {
     match commands.route(command.as_str())? {
-        CommandRoute::GuiOnly | CommandRoute::Shell(None) | CommandRoute::Query(_) => None,
-        route => Some(*route),
+        CommandRoute::GuiOnly
+        | CommandRoute::Shell(None)
+        | CommandRoute::Query(_)
+        | CommandRoute::Outside(_) => None,
+        route => Some(route.clone()),
     }
 }
 
 /// The built-in commands as the app registers them, over the built-in catalog
-/// rows: the window's own, the shell's, the core's commands, queries and
-/// reports, the shell's queries, then every handler of the table above.
+/// rows.
 pub(crate) fn built_in_commands() -> Result<AppCommands, DuplicateCommand> {
-    CommandRegistryBuilder::new(InstalledCatalog::built_in()?)
+    with_built_in_routes(InstalledCatalog::built_in()?).build()
+}
+
+/// A builder over the rows of `catalog` with every built-in route: the
+/// window's own commands, the shell's, the core's commands, queries and
+/// reports, the shell's queries, then every handler of the table above.
+pub(crate) fn with_built_in_routes(catalog: InstalledCatalog) -> AppCommandsBuilder {
+    CommandRegistryBuilder::new(catalog)
         .gui_only(GUI_ONLY.iter().copied().flatten().copied())
         .shell(SHELL_COMMANDS.iter().copied())
         .core(CORE_COMMANDS.iter().copied())
@@ -525,7 +543,6 @@ pub(crate) fn built_in_commands() -> Result<AppCommands, DuplicateCommand> {
         .reports(CORE_REPORTS.iter().copied())
         .shell_queries(SHELL_QUERIES.iter().copied())
         .handlers(HANDLERS.iter().copied())
-        .build()
 }
 
 /// Commands a headless run hands to their handler even with no operands:

@@ -44,7 +44,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let id = image_id(operands)?;
             let field = text(operands, "field")?;
             let value = text(operands, "value")?;

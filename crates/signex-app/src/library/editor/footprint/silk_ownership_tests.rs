@@ -161,13 +161,14 @@ fn an_unsolvable_legacy_sketch_marks_nothing_deletes_nothing_and_warns_once() {
     let loaded = FootprintFile::from_toml_str(&text).unwrap().footprints[0]
         .silk_f
         .clone();
-    let warned_before = crate::diagnostics::logged_count(stem);
+    // The open classifies the silk by direct calls, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let editor = reopen(&text, stem);
 
     assert_eq!(editor.primitive().silk_f, loaded);
     assert!(editor.primitive().silk_f.iter().all(|g| !g.is_baked()));
-    assert_eq!(crate::diagnostics::logged_count(stem), warned_before + 1);
+    assert_eq!(caught.count(stem), 1);
     assert!(!editor.is_dirty());
 }
 
@@ -271,11 +272,12 @@ fn a_file_this_build_saved_is_not_classified_again_on_open() {
     make_unsolvable(&mut file.footprints[0]);
     let text = file.to_toml_string().unwrap();
     let saved = file.footprints[0].silk_f.clone();
-    let warned_before = crate::diagnostics::logged_count(stem);
+    // The open is a direct call, so a warning would be on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let editor = reopen(&text, stem);
 
-    assert_eq!(crate::diagnostics::logged_count(stem), warned_before);
+    assert_eq!(caught.count(stem), 0);
     assert_eq!(editor.primitive().silk_f, saved);
 }
 
@@ -289,12 +291,13 @@ fn silk_left_unmatched_beside_an_unused_bake_output_is_reported() {
             from[0] = -1.6;
         }
     });
-    let warned_before = crate::diagnostics::logged_count(stem);
+    // The open classifies the silk by direct calls, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let editor = reopen(&text, stem);
 
     assert!(editor.primitive().silk_f.iter().all(|g| !g.is_baked()));
-    assert_eq!(crate::diagnostics::logged_count(stem), warned_before + 1);
+    assert_eq!(caught.count(stem), 1);
 }
 
 #[test]
@@ -344,11 +347,12 @@ fn a_construction_only_silk_tag_does_not_classify_a_file_this_build_saved() {
         }
         make_unsolvable(fp);
     });
-    let warned_before = crate::diagnostics::logged_count(stem);
+    // The open is a direct call, so a warning would be on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let editor = reopen(&text, stem);
 
-    assert_eq!(crate::diagnostics::logged_count(stem), warned_before);
+    assert_eq!(caught.count(stem), 0);
     assert_eq!(editor.primitive().silk_f, vec![hand_text(), hand_line()]);
 }
 

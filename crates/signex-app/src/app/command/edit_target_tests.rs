@@ -6,19 +6,37 @@
 //! `on_edit_target` is not called. The sheet is never inferred from the tab
 //! that is shown on the route that names one.
 
+use serde_json::json;
 use signex_engine::DocumentPatch;
+use signex_i18n::RenderTranslatable;
 
 use super::{CommandArgs, CommandOutcome};
-use crate::app::Signex;
 use crate::app::command::queries::tests::{app_with, path};
 use crate::app::handlers::editing_commands::net_color_driver as colours;
+use crate::app::{Signex, TabInfo, TabKind};
 use crate::keymap::AppCommandId;
 
 fn run(app: &mut Signex, operands: &[String]) -> CommandOutcome {
-    let command = AppCommandId::new("place_junction").expect("a valid id");
+    run_id(app, "place_junction", operands)
+}
+
+fn run_id(app: &mut Signex, id: &str, operands: &[String]) -> CommandOutcome {
+    let command = AppCommandId::new(id).expect("a valid id");
     let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&command, &refs).expect("operands parse");
     app.run_operands_settled(&command, &args).0
+}
+
+/// An edit list on `file` that places one junction.
+fn run_list(app: &mut Signex, file: &str) -> CommandOutcome {
+    let revision = app.document_state.engines[&path(file)].revision();
+    let edits = json!([{"id": "place_junction", "args": {"at": [50.8, 50.8]}}]);
+    let operands = [
+        format!("document={}", path(file).display()),
+        format!("expect_revision={revision}"),
+        format!("edits={edits}"),
+    ];
+    run_id(app, "apply_edits", &operands)
 }
 
 /// Two clean sheets, a the one shown.
@@ -88,4 +106,58 @@ fn a_placement_without_a_document_lands_on_the_edit_target() {
     assert!(!dirty(&app, "b.snxsch"));
     assert!(app.document_state.agent_edits.target.is_none());
     assert_eq!(app.document_state.agent_edits.owed, DocumentPatch::NONE);
+}
+
+/// An edit list runs on the sheet it names, and one after the person turned
+/// to that sheet runs on its own again. The view stays where it is.
+#[test]
+fn an_edit_list_runs_on_its_own_sheet_before_and_after_the_view_changed() {
+    let mut app = a_shown_b_open();
+    for (in_view, listed) in [("a.snxsch", "b.snxsch"), ("b.snxsch", "a.snxsch")] {
+        colours::activate(&mut app, &path(in_view));
+        let before = (junctions(&app, listed), junctions(&app, in_view));
+
+        let outcome = run_list(&mut app, listed);
+
+        assert!(
+            matches!(&outcome, CommandOutcome::Answered(answer) if answer["changed"] == true),
+            "{listed}: {outcome:?}"
+        );
+        assert_eq!(junctions(&app, listed), before.0 + 1, "{listed}");
+        assert_eq!(junctions(&app, in_view), before.1, "{in_view} in view");
+        let docs = &app.document_state;
+        assert_eq!(docs.active_path, Some(path(in_view)), "no switch");
+        assert!(docs.agent_edits.target.is_none(), "target put back");
+    }
+}
+
+/// With a board in view there is no sheet an edit without a `document` could
+/// go to: it is refused, and no sheet open behind the board changes.
+#[test]
+fn an_edit_without_a_document_and_without_a_sheet_in_view_changes_nothing() {
+    let mut app = a_shown_b_open();
+    let docs = &mut app.document_state;
+    docs.tabs.push(TabInfo {
+        title: "board".to_string(),
+        path: path("board.snxpcb"),
+        project_id: None,
+        kind: TabKind::Pcb,
+    });
+    docs.active_tab = docs.tabs.len() - 1;
+    docs.active_path = None;
+    let state = |app: &Signex| {
+        ["a.snxsch", "b.snxsch"].map(|file| {
+            let revision = app.document_state.engines[&path(file)].revision();
+            (revision, undoable(app, file), dirty(app, file))
+        })
+    };
+    let before = state(&app);
+
+    let outcome = run(&mut app, &["at=50.8,50.8".to_string()]);
+
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("not refused: {outcome:?}");
+    };
+    assert_eq!(reason.render_en_us(), "No schematic is open");
+    assert_eq!(state(&app), before);
 }

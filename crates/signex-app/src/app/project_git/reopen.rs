@@ -11,11 +11,11 @@ use signex_i18n::{RenderTranslatable, Translatable, ids};
 use super::{ProjectGitMsg, SwitchDone};
 use crate::app::ProjectSection;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
-use crate::app::state::document_kinds::{SettleScope, settle_open_documents};
+use crate::app::state::document_kinds::{SettleScope, follows_disk, settle_open_documents};
 use crate::app::state::sheet_refs::SheetRefs;
 use crate::app::state::volume_case::directory_ignores_case;
 use crate::app::state::{ErrorNotice, ProjectId};
-use crate::app::{Message, Signex, TabKind};
+use crate::app::{Message, Signex};
 
 /// What a reopened project shows again.
 struct ReopenedView {
@@ -250,7 +250,7 @@ fn reopened_view(app: &Signex, project_id: ProjectId, scan_kept: &[PathBuf]) -> 
         .iter()
         .filter(|tab| {
             tab.project_id == Some(project_id)
-                && matches!(tab.kind, TabKind::Schematic | TabKind::Pcb)
+                && follows_disk(&tab.kind)
                 && !kept.contains(&tab.path)
         })
         .map(|tab| tab.path.clone())
@@ -346,4 +346,57 @@ fn restore_reopened_view(app: &mut Signex, path: &Path, view: ReopenedView) -> V
         app.open_rules_tab(new_id);
     }
     tasks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::TabKind;
+    use crate::app::handlers::menu::export::tests::app_workspace;
+    use crate::app::state::document_kinds::in_reverse_order;
+    use crate::test_adapter::boardless_tab;
+
+    /// The sheets and boards of the project open again, the one in view
+    /// last. A page follows its board, a symbol draft does not come back, and
+    /// a kept document or another project's is not this reopen's to open.
+    #[test]
+    fn a_reopen_opens_the_projects_sheet_and_board_tabs_and_no_other() {
+        let dir = Path::new("/w/reopen-view");
+        let mut app = app_workspace("/w/reopen-view", &[]);
+        let id = app.document_state.projects[0].id;
+        let symbol = dir.join("s.snxsym");
+        let of_project = [
+            ("b.snxpcb", TabKind::Pcb),
+            ("a.snxsch", TabKind::Schematic),
+            ("kept.snxsch", TabKind::Schematic),
+            ("b.snxpcb", TabKind::LayerStack),
+            ("b.snxpcb", TabKind::PolygonManager),
+            ("s.snxsym", TabKind::SymbolEditor(symbol)),
+            ("j.snxout", TabKind::OutputJob),
+        ];
+        app.document_state.tabs = (of_project.into_iter())
+            .map(|(name, kind)| {
+                let mut tab = boardless_tab("t", dir.join(name), kind);
+                tab.project_id = Some(id);
+                tab
+            })
+            .collect();
+        let loose = boardless_tab("t", dir.join("loose.snxsch"), TabKind::Schematic);
+        app.document_state.tabs.push(loose);
+        app.document_state.active_tab = 0;
+
+        let kept = [dir.join("kept.snxsch")];
+        let view = app.reopened_view(id, &kept);
+
+        let want = [dir.join("a.snxsch"), dir.join("b.snxpcb")];
+        assert_eq!(view.documents, want);
+        assert_eq!(view.layer_stacks, [(dir.join("b.snxpcb"), false)]);
+        assert_eq!(view.kept, kept);
+    }
+
+    /// ADR-0006: "a test permutes the order of the kinds".
+    #[test]
+    fn a_reopen_opens_the_same_with_the_kinds_in_reverse_order() {
+        in_reverse_order(a_reopen_opens_the_projects_sheet_and_board_tabs_and_no_other);
+    }
 }

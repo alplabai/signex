@@ -151,7 +151,8 @@ pub(super) fn open_by_resolved_path(
             }
         })
         .collect();
-    CommandArgs::parse_operands(command, &texts).map_err(|error| error.render_en_us())
+    app.parse_operands(command, &texts)
+        .map_err(|error| error.render_en_us())
 }
 
 /// The file an open on the channel opens (#4147): the client's `text`

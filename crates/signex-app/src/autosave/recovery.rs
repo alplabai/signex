@@ -15,13 +15,11 @@
 //! the sweep for stale copies; the startup sweep removes the temp files that
 //! cannot be reached that way.
 
-use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use signex_io::DifferingCopy;
 
-use super::RestoredDocument;
 #[cfg(test)]
 use super::sidecar;
 #[cfg(any(test, feature = "__internal_tests"))]
@@ -119,62 +117,6 @@ impl LoadError {
     }
 }
 
-/// Parse the copy of `document` for a Restore; `copy` is where it was read,
-/// for the reason. The document's extension says what the copy holds.
-pub(crate) fn parse_copy(
-    document: &Path,
-    bytes: Vec<u8>,
-    copy: &Path,
-) -> Result<RestoredDocument, LoadError> {
-    let unreadable = |kind: &str, e: &dyn std::fmt::Display| {
-        LoadError::Invalid(format!(
-            "{e}: recovery copy is not a readable {kind}, so autosave resumes: {}",
-            copy.display()
-        ))
-    };
-    if crate::library::state::EditorAddress::is_synthetic_tab_path(document) {
-        return serde_json::from_slice::<signex_library::ComponentRow>(&bytes)
-            .map(|row| RestoredDocument::Row(Box::new(row)))
-            .map_err(|e| unreadable("component row", &e));
-    }
-    let extension = document
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase);
-    match extension.as_deref() {
-        Some("snxsym") => signex_library::SymbolFile::from_bytes(&bytes)
-            .map(|file| RestoredDocument::Symbol(Box::new(file)))
-            .map_err(|e| unreadable("symbol", &e)),
-        Some("snxfpt") => {
-            let text = String::from_utf8(bytes).map_err(|e| unreadable("footprint", &e))?;
-            signex_library::FootprintFile::from_toml_str(&text)
-                .map(|file| RestoredDocument::Footprint(Box::new(file)))
-                .map_err(|e| unreadable("footprint", &e))
-        }
-        Some("snxprj") => signex_types::project::parse_project_bytes(
-            document,
-            &bytes,
-            signex_types::project::files_on_disk(document),
-        )
-        .map(|data| RestoredDocument::Project(Box::new(data)))
-        .map_err(|e| unreadable("project", &e)),
-        Some("snxpcb" | "standard_pcb") => {
-            let text = String::from_utf8(bytes).map_err(|e| unreadable("PCB", &e))?;
-            signex_types::format::SnxPcb::parse(&text)
-                .map(|pcb| RestoredDocument::Pcb(Box::new(pcb.board)))
-                .map_err(|e| unreadable("PCB", &format!("{e:#}")))
-        }
-        _ => {
-            let text = String::from_utf8(bytes).map_err(|e| unreadable("schematic", &e))?;
-            // A copy of a 1.6 sheet takes its bodies from the project file
-            // its document names (#2212).
-            crate::app::project_bodies::parse_sheet(&text, document)
-                .map(|schematic| RestoredDocument::Schematic(Box::new(schematic.sheet)))
-                .map_err(|e| unreadable("schematic", &format!("{e:#}")))
-        }
-    }
-}
-
 /// What the startup sweep did.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct SweepReport {
@@ -191,8 +133,11 @@ pub struct SweepReport {
 /// store over a test's own folder.
 #[cfg(any(test, feature = "__internal_tests"))]
 mod support {
+    use std::path::Path;
+
     use super::*;
     use crate::app::recovery_copies::RecoveryJob;
+    use crate::autosave::RestoredDocument;
 
     /// Decide what the sidecar of `document` means, as the check at open does.
     pub fn reconcile(
@@ -245,6 +190,8 @@ mod support {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     struct Fixture {

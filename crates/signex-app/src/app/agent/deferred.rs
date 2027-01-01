@@ -836,9 +836,10 @@ fn answer_waiting(
                 other
             });
             let verdict = match outcome {
-                Waited::Ran(outcome) => outcome_verdict(id, outcome, None),
+                Waited::Ran(outcome) => outcome_verdict(app.commands.catalog(), id, outcome, None),
                 Waited::RanAfterSessionEnded(outcome, why) => {
-                    let (status, reason, data) = outcome_verdict(id, outcome, None);
+                    let (status, reason, data) =
+                        outcome_verdict(app.commands.catalog(), id, outcome, None);
                     let note = format!("the agent session ended while this ran: {why}");
                     let reason = match reason {
                         Some(reason) => format!("{reason}; {note}"),

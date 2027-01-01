@@ -151,7 +151,7 @@ fn rows() -> Vec<Row> {
 /// command/agent_edits/group_run.rs), and an edit may be any command
 /// `edit_refusal` lets into a list. So its row reads what those handlers' rows
 /// read. No member reads the render cache: the wire snap reads the edited
-/// sheet's engine (`snap_wire_on_edit_sheet`, #2542).
+/// sheet's engine (`snap_wire_on_sheet`, #2542).
 ///
 /// Every input is kept, the active document included: the active-tab gate is
 /// skipped, but kept here as a superset rather than argued away.

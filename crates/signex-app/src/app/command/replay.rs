@@ -43,7 +43,7 @@ fn replay_operands(
     texts: &[String],
 ) -> Result<Task<Message>, OperandError> {
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-    let args = CommandArgs::parse_operands(command, &refs)?;
+    let args = app.parse_operands(command, &refs)?;
     let (_, task) = app.logged_command(command, operands, None, |app| {
         app.with_origin(Origin::Person, |app| app.run_operands(command, &args))
     });

@@ -443,9 +443,10 @@ fn a_board_read_back_with_an_unusable_zone_hole_lists_the_report() {
     });
     read.zones = vec![serde_json::from_value(zone).expect("a zone")];
     let report = format!("{}: zone GND on TopCopper", open.path.display());
-    let before = crate::diagnostics::logged_count(&report);
+    // The board is installed with the app, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     open.land(Ok(RestoreJobDocument::Pcb(Box::new(read))), restore());
-    assert_eq!(crate::diagnostics::logged_count(&report), before + 1);
+    assert_eq!(caught.count(&report), 1);
 }
 
 /// The editor made for the file read back follows the app's snap switch.

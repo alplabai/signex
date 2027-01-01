@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use signex_i18n_ids::{Translatable, ids};
 
+use super::document_kinds::recovery_kinds;
 use super::sheet_refs::file_label;
 use super::{DocumentState, untranslated};
 use crate::autosave::recovery::LoadError;
@@ -237,25 +238,14 @@ impl DocumentState {
 
     /// Is the document at `path` held as the kind `copy` restores?
     fn holds_document_of(&self, path: &Path, copy: &RestoredDocument) -> bool {
-        match copy {
-            RestoredDocument::Schematic(_) => self.engines.contains_key(path),
-            RestoredDocument::Symbol(_) => self.symbol_editors.contains_key(path),
-            RestoredDocument::Footprint(_) => self.footprint_editors.contains_key(path),
-            RestoredDocument::Pcb(_) => self.holds_pcb(path),
-            RestoredDocument::Project(_) => self.is_project_loaded(path),
-            RestoredDocument::Row(_) => self.row_draft_at(path).is_some(),
-        }
+        recovery_kinds().any(|kind| kind.holds_as(self, path, copy))
     }
 
     /// Does the document at `path` hold edits its file or library does not?
-    /// An editor or a board whose save is in flight counts: if the save
-    /// fails, the edits are unsaved again.
     fn has_edits_a_copy_would_drop(&self, path: &Path) -> bool {
-        let is_editor_or_board = self.symbol_editors.contains_key(path)
-            || self.footprint_editors.contains_key(path)
-            || self.holds_pcb(path);
         self.is_document_dirty(path)
-            || (is_editor_or_board && self.document_saves.is_saving(path))
+            || (self.document_saves.is_saving(path)
+                && recovery_kinds().any(|kind| kind.waits_for_its_save(self, path)))
             || self.is_row_unsaved(path)
     }
 

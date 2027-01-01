@@ -308,8 +308,12 @@ impl MenuMessage {
 #[derive(Debug, Clone)]
 pub struct MenuContext<'a> {
     /// The enablement facts for this window; rows keyed on a command id
-    /// grey themselves through [`crate::app::command::is_enabled`] (#368).
+    /// grey themselves through [`crate::app::command::CommandGate`] (#368).
     pub(crate) commands: crate::app::command::CommandContext,
+    /// The catalog rows the app installed, which say what a command edits.
+    /// `None` only in a default context, made with no app: there every
+    /// command counts as an edit of a hidden document.
+    pub(crate) installed: Option<&'a crate::command::catalog::InstalledCatalog>,
     /// Reserved for guarding project-wide items (e.g. multi-sheet
     /// navigator, BOM across project) when those land. Currently no
     /// menu entry reads this but the field stays so callers don't
@@ -353,6 +357,7 @@ impl Default for MenuContext<'_> {
     fn default() -> Self {
         Self {
             commands: Default::default(),
+            installed: None,
             has_project: false,
             active_keymap: None,
             recent_projects: &[],
@@ -523,8 +528,19 @@ pub(crate) fn erc_menu_path() -> signex_i18n::Translatable {
 /// Whether the row for `command_id` is enabled: the same predicate the
 /// keyboard path dispatches by.
 fn enabled(ctx: &MenuContext<'_>, command_id: &str) -> bool {
-    crate::keymap::AppCommandId::new(command_id)
-        .is_ok_and(|id| crate::app::command::is_enabled(&id, &ctx.commands))
+    use crate::app::command::{CommandGate, needs_met};
+    let Ok(id) = crate::keymap::AppCommandId::new(command_id) else {
+        return false;
+    };
+    let commands = &ctx.commands;
+    match ctx.installed {
+        Some(installed) => CommandGate {
+            installed,
+            ctx: commands,
+        }
+        .allows(&id),
+        None => !commands.documents_hidden && needs_met(&id, commands),
+    }
 }
 
 /// Shortcut text for a menu row. The hardcoded `fallback` stands in only

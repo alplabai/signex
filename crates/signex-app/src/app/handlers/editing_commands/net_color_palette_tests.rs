@@ -342,6 +342,29 @@ fn a_chooser_clear_names_the_net_and_its_undo_brings_it_back() {
     assert_eq!(colour_of(&app, wires[0]), Some(color(10)));
 }
 
+/// Two open sheets have a net of the same name: a chooser's Clear takes the
+/// colour off the sheet in view, and its toast names that sheet.
+#[test]
+fn a_chooser_clear_acts_on_the_sheet_in_view() {
+    let (mut app, first) = app_with_nets(&["A"]);
+    let first_wire = wires_of(&app, &first)[0];
+    paint(&mut app, &[first_wire], color(10));
+    let second = PathBuf::from("second.snxsch");
+    add_sheet_with(&mut app, &second, sheet_with_nets(&["A"]));
+    activate(&mut app, &second);
+    let second_wire = wires_of(&app, &second)[0];
+    paint(&mut app, &[second_wire], color(20));
+
+    clear_net(&mut app, "A");
+    assert_eq!(colour_of(&app, second_wire), None);
+    let toast = app.ui_state.net_color_palette.toast.clone();
+    assert_eq!(toast.map(|t| t.sheet), Some(second));
+
+    activate(&mut app, &first);
+    assert_eq!(colour_of(&app, first_wire), Some(color(10)));
+    assert!(!app.net_color_toast_can_undo(), "the toast's sheet is away");
+}
+
 #[test]
 fn clear_all_of_unlabelled_nets_says_the_sheet_was_cleared() {
     let (mut app, _task) = Signex::new();

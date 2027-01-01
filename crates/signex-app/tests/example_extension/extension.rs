@@ -7,9 +7,10 @@ use std::sync::{Arc, Mutex};
 use iced::{Element, Task, Widget as _};
 use signex_app::extension::points::{MenuRoot, PcbBarGroup, StartScreenSlot};
 use signex_app::extension::{
-    AppCommandId, CommandFlags, CommandMetadata, Extension, ExtensionHost, ExtensionId,
-    ExtensionMsg, ExtensionPoints, ExtensionView, MenuMessage, Message, MessageId, PanelPosition,
-    PreferenceSaved, PreferenceValues, ViewContext,
+    AppCommandId, CommandArgs, CommandFlags, CommandMetadata, Extension, ExtensionHost,
+    ExtensionId, ExtensionMsg, ExtensionPoints, ExtensionView, MenuMessage, Message, MessageId,
+    Operand, OperandKind, OperandValue, PanelPosition, PreferenceSaved, PreferenceValues,
+    QueryInput, Translatable, ViewContext,
 };
 use signex_i18n::t;
 use signex_widgets::{button, text};
@@ -20,6 +21,8 @@ pub const NAME: &str = "example";
 pub const NOTES: &str = "ext.example.notes";
 /// The catalog command the menu row runs.
 pub const SAY_HELLO: &str = "ext.example.say_hello";
+/// The catalog query a headless run asks.
+pub const GREET: &str = "ext.example.greet";
 /// The extension's own messages, in its own `.ftl` file. Each id starts with
 /// `ext-example-`, so it cannot shadow a built-in message.
 const MESSAGES: &str = include_str!("en-US.ftl");
@@ -55,6 +58,29 @@ static SAY_HELLO_ROW: CommandMetadata = CommandMetadata {
     flags: CommandFlags::RUNS_HEADLESS,
     ..CommandMetadata::DEFAULT
 };
+
+/// The query's catalog row: the operand it takes is its declared input.
+static GREET_ROW: CommandMetadata = CommandMetadata {
+    id: GREET,
+    category: "example",
+    label: own("ext-example-greet"),
+    flags: CommandFlags::RUNS_HEADLESS,
+    operands: &[Operand {
+        name: "name",
+        kind: OperandKind::Text,
+        required: true,
+    }],
+    ..CommandMetadata::DEFAULT
+};
+
+/// The answer to [`GREET`]: data, made from the operands alone.
+fn greet(args: &CommandArgs) -> Result<serde_json::Value, Translatable> {
+    let name = match args.operand("name") {
+        Some(OperandValue::Text(name)) => name.as_str(),
+        _ => "",
+    };
+    Ok(serde_json::json!({ "hello": name }))
+}
 
 /// The extension's own message: the command ran. A past-tense event.
 #[derive(Debug, Clone, PartialEq)]
@@ -164,6 +190,10 @@ impl Extension for Example {
             .commands
             .add(&SAY_HELLO_ROW, |_args| Ok(HelloSaid))
             .expect("the command registers");
+        points
+            .commands
+            .add_query(&GREET_ROW, QueryInput::RowOperands, greet)
+            .expect("the query registers");
         points
             .menu_rows
             .add_menu_row(MenuRoot::Tools, LABEL, SAY_HELLO)

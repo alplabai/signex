@@ -43,7 +43,8 @@ The model is `panels::command_log::model` (UI-free); the app records rows in
   click), other panel interactions, and the panel's own actions.
 
 Each row keeps the time with milliseconds, the source, the catalog id and its
-label in the UI language, the operands as given (name to value), the outcome,
+label in the UI language ("<extension>: <label>" for an extension's command,
+as in the palette; the id stays the command's own), the operands as given (name to value), the outcome,
 how long the synchronous part of the dispatch took, the document it acted on
 (its `document` operand, else the window's document) and that document's
 project file. A GUI command has no operands; one that acts on the selection
@@ -116,8 +117,8 @@ so the row marked is the newest logged undoable command of that document.
   it is on it always shows and offers its document, even after that
   document's rows aged out, so it can be turned off; Clear turns it off.
 - **View commands** (catalog category `view` or `select` that do not change a
-  document) are recorded but hidden until More ▸ Show view commands is on;
-  the counts leave them out while they are hidden.
+  document), an extension's too, are recorded but hidden until More ▸ Show
+  view commands is on; the counts leave them out while they are hidden.
 - **Follow newest** keeps the newest row in view.
 
 With nothing logged yet every count reads 0, the filters are greyed and the
@@ -242,7 +243,7 @@ bar (mockup row 161); More opens its strip under the filter row.
   - **Operands:** runs through the command's operand handler by one
     sanctioned entry in `app/command` (`replay_operands`, as the person's
     command, #2731), as the CLI does. `scripts/check_command_entry.sh` fails
-    on a `run_operands(` or `CommandArgs::parse_operands(` in production app
+    on a `run_operands(` or `parse_operands(` in production app
     code outside `app/command` and `app/agent`. A row that edited a board
     keeps the targets it wrote, and is refused with nothing run once one has
     changed.

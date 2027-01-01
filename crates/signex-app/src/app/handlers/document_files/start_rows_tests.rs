@@ -62,9 +62,11 @@ fn a_failed_show_in_folder_is_said_in_messages() {
     let path = PathBuf::from("/work/zq2696-folder/shown.snxprj");
     let mut app = app_with(std::slice::from_ref(&path), &[]);
     let needle = "zq2696-folder";
-    let before = crate::diagnostics::logged_count(needle);
+    // The launch runs on a worker; its failure is said when the answer
+    // comes back through `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     settle(&mut app, StartScreenMsg::ShowInFolderClicked(path));
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
 }
 
 /// Remove from Recent leaves a pinned project pinned and the others

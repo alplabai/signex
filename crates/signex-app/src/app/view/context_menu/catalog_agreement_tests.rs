@@ -377,13 +377,19 @@ fn command_rows_read_label_and_shortcut_from_the_catalog() {
             let hint = |id: &str| app.keymap_shortcut_label(id);
             let not_fitted_key = hint(super::variant_fit::FIT_TOGGLE_COMMAND);
             let flyouts = [
-                ("part actions", part_actions_entries(i18n, selection, &hint)),
+                (
+                    "part actions",
+                    part_actions_entries(i18n, selection, app.commands.catalog(), &hint),
+                ),
                 (
                     "sheet actions",
-                    sheet_actions_entries(i18n, TID, selection, &hint),
+                    sheet_actions_entries(i18n, TID, selection, app.commands.catalog(), &hint),
                 ),
                 // Mockup row 158: the Unions flyout.
-                ("unions", unions_entries(i18n, selection, &hint)),
+                (
+                    "unions",
+                    unions_entries(i18n, selection, app.commands.catalog(), &hint),
+                ),
                 // Mockup row 62: the In variant flyout.
                 (
                     "in variant",

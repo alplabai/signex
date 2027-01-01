@@ -12,7 +12,9 @@ use crate::app::command::built_in_commands;
 use crate::app::state::commands::CORE_COMMANDS;
 use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS};
 use crate::app::state::reads::READING_QUERIES;
-use crate::command::catalog::{all_command_ids, all_metadata, built_in_catalog, metadata_for_str};
+use crate::command::catalog::{
+    CommandMetadata, all_command_ids, all_metadata, built_in_catalog, metadata_for_str,
+};
 use signex_commands::catalog::window_only::SHOWN_IN_A_WINDOW;
 
 const NOT_MOVED: &str = include_str!("testdata/not_moved.golden.txt");
@@ -72,6 +74,61 @@ fn the_app_s_registry_has_the_built_in_rows() {
     for id in all_command_ids().chain(["not_a_command"]) {
         assert_eq!(commands.row(id), metadata_for_str(id), "{id}");
     }
+}
+
+/// Admission decides by the row, so nothing the app runs is without one.
+#[test]
+fn every_route_of_the_app_has_a_catalog_row() {
+    let commands = built_in_commands().expect("no built-in id is registered twice");
+    let rowless: Vec<_> = (commands.routes.keys())
+        .filter(|id| commands.row(id).is_none())
+        .collect();
+    assert!(rowless.is_empty(), "{rowless:?}");
+}
+
+/// What comes from outside brings its row, which follows the built-in ones; a
+/// row the catalog has already, or that comes twice, fails the construction.
+#[test]
+fn a_command_from_outside_is_registered_with_its_row() {
+    static OUTSIDE: CommandMetadata = CommandMetadata {
+        id: "ext.sample.say_hello",
+        ..CommandMetadata::DEFAULT
+    };
+    static ASKED: CommandMetadata = CommandMetadata {
+        id: "ext.sample.ask",
+        ..CommandMetadata::DEFAULT
+    };
+    static UNDO: CommandMetadata = CommandMetadata {
+        id: "undo",
+        ..CommandMetadata::DEFAULT
+    };
+    type WithOutside = CommandRegistryBuilder<i32, i32, i32, i32>;
+    let empty = || WithOutside::new(built_in_catalog());
+
+    let commands = (empty().outside_command(&OUTSIDE, 1))
+        .outside_query(&ASKED, 2)
+        .build()
+        .expect("each id once");
+    let expected = all_metadata().chain([&OUTSIDE, &ASKED]);
+    assert!(commands.catalog().rows().eq(expected));
+    assert_eq!(commands.routes.len(), 2);
+    assert!(commands.routes.keys().all(|id| commands.row(id).is_some()));
+    assert_eq!(commands.outside_command(OUTSIDE.id), Some(&1));
+    assert!(!commands.is_query(OUTSIDE.id));
+    assert!(matches!(
+        commands.query(ASKED.id),
+        Some(QueryRoute::Outside(2))
+    ));
+    assert!(!commands.is_check(ASKED.id));
+    assert_eq!(commands.outside_command(ASKED.id), None);
+
+    let built_in = empty().outside_command(&UNDO, 1).build();
+    assert_eq!(built_in.err(), Some(DuplicateCommand("undo")));
+    let command_and_query = (empty().outside_command(&ASKED, 1)).outside_query(&ASKED, 2);
+    assert_eq!(
+        command_and_query.build().err(),
+        Some(DuplicateCommand(ASKED.id))
+    );
 }
 
 #[test]

@@ -5,11 +5,11 @@
 use std::path::{Path, PathBuf};
 
 use crate::app::{Message, Signex, TabInfo, TabKind};
-use crate::diagnostics::logged_count;
 use crate::library::messages::LibraryMessage;
 use crate::library::recovery::{GitMissingChoice, RecoveryDialog};
 use crate::library::server_gate_tests::{mount_local_library, mount_server_library, unique_name};
 use crate::library::stock_copy::{StockCopyMsg, StockCopyState, StockPrimitiveKind};
+use crate::test_scope::OwnLines;
 
 /// An app with a mounted library-server library and a mounted local one,
 /// each under a name no other test's Messages lines carry.
@@ -19,6 +19,9 @@ struct Fixture {
     server_name: String,
     local: PathBuf,
     local_name: String,
+    /// The fixture's own lines: each refusal is said by a handler that
+    /// holds the app, on the test's thread.
+    caught: OwnLines,
     _dir: tempfile::TempDir,
 }
 
@@ -30,14 +33,13 @@ impl Fixture {
         let local_name = unique_name("Loc");
         let server = mount_server_library(&mut app.library, dir.path(), &server_name);
         let local = mount_local_library(&mut app.library, dir.path(), &local_name);
-        // The shared Messages ring needs its logger before the first count.
-        logged_count("");
         Self {
             app,
             server,
             server_name,
             local,
             local_name,
+            caught: OwnLines::begin(),
             _dir: dir,
         }
     }
@@ -63,14 +65,14 @@ fn refusal(feature: &str, name: &str) -> String {
 fn commit_now_is_refused_on_a_server_library_and_untouched_on_a_local_one() {
     let mut fx = Fixture::new();
     let line = refusal("Commit now", &fx.server_name);
-    assert_eq!(logged_count(&line), 0);
+    assert_eq!(fx.caught.count(&line), 0);
     let _ = fx
         .app
         .update(Message::Library(LibraryMessage::BrowserCommitPending {
             library_path: fx.server.clone(),
         }));
     assert_eq!(
-        logged_count(&line),
+        fx.caught.count(&line),
         1,
         "the refusal names feature and library"
     );
@@ -82,7 +84,7 @@ fn commit_now_is_refused_on_a_server_library_and_untouched_on_a_local_one() {
             library_path: fx.local.clone(),
         }));
     assert_eq!(
-        logged_count(&local_line),
+        fx.caught.count(&local_line),
         0,
         "a local library is not refused"
     );
@@ -99,7 +101,7 @@ fn history_is_hidden_and_a_restore_refused_on_a_server_library() {
     );
     let line = refusal("Restoring from history", &fx.server_name);
     let _ = fx.app.handle_history_restore_clicked("0123abc");
-    assert_eq!(logged_count(&line), 1);
+    assert_eq!(fx.caught.count(&line), 1);
 
     // A local library tab still tracks its history, and its restore is not
     // refused for being a server library.
@@ -107,7 +109,7 @@ fn history_is_hidden_and_a_restore_refused_on_a_server_library() {
     assert_eq!(fx.app.history_target_path(), Some(fx.local.clone()));
     let local_line = refusal("Restoring from history", &fx.local_name);
     let _ = fx.app.handle_history_restore_clicked("0123abc");
-    assert_eq!(logged_count(&local_line), 0);
+    assert_eq!(fx.caught.count(&local_line), 0);
 }
 
 #[test]
@@ -118,7 +120,7 @@ fn enable_version_control_is_refused_on_a_server_library_and_opens_on_a_local_on
     let _ = fx
         .app
         .open_library_vcs_dialog_at(fx.server.clone(), server_dir);
-    assert_eq!(logged_count(&line), 1);
+    assert_eq!(fx.caught.count(&line), 1);
     assert!(fx.app.ui_state.enable_version_control.is_none());
 
     let local_dir = fx.local.parent().unwrap().to_path_buf();
@@ -165,13 +167,13 @@ fn a_git_repair_is_refused_on_a_server_library_and_goes_on_for_a_local_one() {
     let line = refusal("Repairing a git repository", &fx.server_name);
     let reinit = || Message::Library(LibraryMessage::RecoveryGitMissing(GitMissingChoice::ReInit));
     let _ = fx.app.update(reinit());
-    assert_eq!(logged_count(&line), 1);
+    assert_eq!(fx.caught.count(&line), 1);
     assert!(fx.app.library.recovery.is_none(), "the dialog closes");
 
     fx.app.library.recovery = Some(dialog(&fx.local));
     let _ = fx.app.update(reinit());
     let local_line = refusal("Repairing a git repository", &fx.local_name);
-    assert_eq!(logged_count(&local_line), 0);
+    assert_eq!(fx.caught.count(&local_line), 0);
     assert!(
         fx.app.library.recovery.is_some(),
         "the local re-init runs and keeps its dialog until it finishes"

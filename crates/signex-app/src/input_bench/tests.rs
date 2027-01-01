@@ -760,11 +760,12 @@ fn a_table_a_recording_could_not_write_is_told() {
     let (mut app, _task) = crate::app::Signex::new();
     assert!(app.benches.input.is_none(), "a recording that ended");
     let why = "the bench test's disk is full";
-    let before = crate::diagnostics::logged_count(why);
+    // The result is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = app.update(crate::app::Message::InputBench(
         super::InputBenchMsg::Written(Err(why.into())),
     ));
-    assert_eq!(crate::diagnostics::logged_count(why), before + 1);
+    assert_eq!(caught.count(why), 1);
 }
 
 /// What only a script reads is refused without one, and a second document

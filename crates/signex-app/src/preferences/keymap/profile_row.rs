@@ -11,8 +11,10 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::text;
 
-use super::{ButtonLook, KeymapViewMsg, SP, TS, command_label, page_button, stroke_labels};
-use crate::keymap::{BindingConflict, KeymapEditorModel, Platform, ShortcutProfileKind};
+use super::{ButtonLook, KeymapViewMsg, SP, TS, page_button, stroke_labels};
+use crate::keymap::{
+    BindingConflict, KeymapEditorModel, Platform, ShortcutProfileKind, ShownCommands,
+};
 use crate::kit::{surface, svg_glyph};
 use crate::preferences::{PrefMsg, keycaps};
 use crate::styles::{ti, tokens};
@@ -202,11 +204,12 @@ pub(super) fn conflict_banner_gap(ts: &crate::styles::TypeScale) -> f32 {
 /// the active profile has no conflict.
 pub(super) fn conflict_banner<'a>(
     i18n: &I18n,
+    commands: ShownCommands<'_>,
     conflicts: &[BindingConflict],
     platform: Platform,
     t: &ThemeTokens,
 ) -> Option<Element<'a, PrefMsg>> {
-    let notice = conflict_notice(i18n, conflicts, platform, t)?;
+    let notice = conflict_notice(i18n, commands, conflicts, platform, t)?;
     Some(
         container(notice)
             .padding(Padding {
@@ -223,6 +226,7 @@ pub(super) fn conflict_banner<'a>(
 /// Conflicts chip on. Nothing when the active profile has no conflict.
 pub(super) fn conflict_notice<'a>(
     i18n: &I18n,
+    commands: ShownCommands<'_>,
     conflicts: &[BindingConflict],
     platform: Platform,
     t: &ThemeTokens,
@@ -236,7 +240,7 @@ pub(super) fn conflict_notice<'a>(
     ))
     .size(TS.body)
     .color(ink);
-    let first_label = command_label(i18n, &first.first_command);
+    let first_label = commands.label_in(i18n, &first.first_command);
     let tail = if first.system_reserved {
         t!(
             i18n,
@@ -248,7 +252,7 @@ pub(super) fn conflict_notice<'a>(
             i18n,
             ids::PREFERENCES_KEYMAP_CONFLICT_PAIR,
             "first" => first_label,
-            "second" => command_label(i18n, &first.second_command)
+            "second" => commands.label_in(i18n, &first.second_command)
         )
     };
     let then = t!(i18n, ids::PREFERENCES_KEYMAP_THEN);

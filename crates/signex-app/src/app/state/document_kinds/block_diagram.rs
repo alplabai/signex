@@ -1,29 +1,76 @@
 //! A block diagram: held by its slice (`app/block_diagram`), which keeps the
 //! editor of a tab closed dirty.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_types::block_diagram::BLOCK_DIAGRAM_EXTENSION;
+use signex_engine::{RevisionDropped, StepMark, StepProvenance};
+use signex_types::block_diagram::{BLOCK_DIAGRAM_EXTENSION, SNXBLK_VERSION};
+use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
-use super::{AgentSteps, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory};
+use super::{
+    AgentSteps, DocumentStatus, GroupSteps, InstallLoaded, KeptRevisions, LibraryDrafts, NewPath,
+    OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SaveStatus,
+    SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory, TrackedStates, WaitingSave,
+};
+use crate::app::block_diagram::{is_block_diagram_path, view_of};
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
+use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::document_files::{
     drop_unread_block_diagram, log_overwriting, refuse_tab_save,
 };
-use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
-use crate::app::state::DocumentState;
+use crate::app::path_ops::PathOpId;
+use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
+use crate::app::state::sheet_stamp::stamp_of;
+use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
+use crate::library::state::{EditorAddress, RowEditorView};
 
 pub(super) struct BlockDiagramKind;
+
+fn begin_waiting_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    queued_before: Option<PathOpId>,
+) -> anyhow::Result<Task<Message>> {
+    app.begin_block_diagram_save_asked(path, asked_by, queued_before)
+        .map_err(|refusal| refusal.into_save_error())
+}
+
+/// In a tab of its own (mockup row 171).
+fn open_diagram(
+    app: &mut Signex,
+    path: PathBuf,
+    _asked_by: &Subject,
+) -> anyhow::Result<Task<Message>> {
+    Ok(app.open_block_diagram_file(path))
+}
 
 impl OpenDocumentKind for BlockDiagramKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         let key = app.document_state.document_key_for_path(path);
         matches!(key, Some(DocumentKey::BlockDiagram(_)))
+    }
+
+    /// Its slice keeps the paths being written apart from the save records.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        let diagrams = &docs.block_diagrams;
+        let editor = diagrams.editors.get(path)?;
+        let save = SaveStatus {
+            is_running: diagrams.saving.contains(path),
+            ..SaveStatus::recorded(docs, path)
+        };
+        Some(DocumentStatus {
+            is_unsaved: editor.is_dirty(),
+            save,
+            is_read_only: editor.is_read_only(),
+        })
     }
 
     fn shows(&self, tab: &TabKind) -> bool {
@@ -34,6 +81,10 @@ impl OpenDocumentKind for BlockDiagramKind {
         &[BLOCK_DIAGRAM_EXTENSION]
     }
 
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&SNXBLK_VERSION)
+    }
+
     fn reloads(&self, tab: &TabKind) -> bool {
         self.shows(tab)
     }
@@ -41,6 +92,22 @@ impl OpenDocumentKind for BlockDiagramKind {
     /// Not probed ahead today, unlike a sheet's folder.
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    fn held_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.block_diagrams.editors.keys().cloned().collect()
+    }
+
+    fn leased_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        self.held_over_switch(docs)
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     /// Not when it is shown: only a person's save of it asks for the folder.
@@ -68,6 +135,12 @@ impl OpenDocumentKind for BlockDiagramKind {
         Ok(())
     }
 
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -83,8 +156,7 @@ impl OpenDocumentKind for BlockDiagramKind {
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        app.begin_block_diagram_save_asked(path, asked_by, None)
-            .map_err(|refusal| refusal.into_save_error())
+        begin_waiting_save(app, path, asked_by, None)
     }
 
     fn begin_tab_save(
@@ -103,6 +175,22 @@ impl OpenDocumentKind for BlockDiagramKind {
         self.begin_path_save(app, diagram, asked_by)
     }
 
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         if !self.holds(app, path) {
             return None;
@@ -115,13 +203,38 @@ impl OpenDocumentKind for BlockDiagramKind {
         Some(&BlockDiagramKind)
     }
 
+    fn opens(&self) -> Option<OpenFile> {
+        Some(open_diagram)
+    }
+
+    /// In any letter case, unlike the other rows.
+    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
+        is_block_diagram_path(Path::new(name)).then_some(open_diagram as OpenFile)
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        None
+    }
+
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
+        false
+    }
+
+    fn superseded_title<'a>(&self, _read: &'a LoadedDocument) -> Option<&'a str> {
+        None
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        None
+    }
+
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
         None
     }
 
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
-        None
+    fn kept_revisions(&self) -> Option<&'static dyn KeptRevisions> {
+        Some(&BlockDiagramKind)
     }
 
     /// Not guarded: two spellings of one diagram are two documents today.
@@ -129,12 +242,33 @@ impl OpenDocumentKind for BlockDiagramKind {
         Vec::new()
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
+    }
+
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    /// None: its slice compares the diagram with what was written.
+    fn saved_marks(&self) -> Option<&'static dyn SavedMarks> {
+        None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
+        None
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
         UnsavedDocuments::default()
+    }
+
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
     }
 
     /// Keeps a dirty diagram however the tab is closed.
@@ -157,13 +291,15 @@ impl OpenDocumentKind for BlockDiagramKind {
     ) {
     }
 
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
+    }
+
     /// Nothing today: only the dirty mark goes, the editor stays held.
     fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
         Task::none()
-    }
-
-    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
-        (docs.block_diagrams.editors).retain(|path, _| !is_gone(path));
     }
 
     /// None: nothing writes or reads a copy of a diagram.
@@ -191,6 +327,68 @@ impl OpenDocumentKind for BlockDiagramKind {
                 *path = new.to_path_buf();
             }
         }
+    }
+
+    fn keyed_paths(&self, _app: &Signex) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.block_diagrams.editors.keys().cloned().collect()
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        (docs.block_diagrams.editors).retain(|path, _| !is_gone(path));
+    }
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
+}
+
+impl KeptRevisions for BlockDiagramKind {
+    /// When it was opened: every later change is a step.
+    fn changed_at(&self, docs: &DocumentState, key: &DocumentKey) -> Option<u64> {
+        let DocumentKey::BlockDiagram(path) = key else {
+            return None;
+        };
+        (docs.block_diagrams.editors.get(path)).map(|editor| editor.opened_at)
+    }
+
+    fn restore(
+        &self,
+        docs: &mut DocumentState,
+        _views: &mut HashMap<EditorAddress, RowEditorView>,
+        key: &DocumentKey,
+        revision: u64,
+    ) -> Option<Result<bool, RevisionDropped>> {
+        let DocumentKey::BlockDiagram(path) = key else {
+            return None;
+        };
+        let depth = docs.settings.undo_depth;
+        let editor = docs.block_diagrams.editors.get_mut(path)?;
+        Some(editor.restore_revision(revision, depth))
+    }
+
+    /// The view lets go of what the restore took away.
+    fn restored(&self, app: &mut Signex, key: &DocumentKey) {
+        let DocumentKey::BlockDiagram(path) = key else {
+            return;
+        };
+        if let Some(editor) = app.document_state.block_diagrams.editors.get(path) {
+            view_of(&mut app.document_view.block_diagrams, path).prune(&editor.diagram);
+        }
+        app.document_state.sync_block_diagram_dirty(path);
     }
 }
 
@@ -234,6 +432,11 @@ impl FileReader for BlockDiagramKind {
     ) -> Task<Message> {
         drop_unread_block_diagram(app, tab, path, card)
     }
+
+    fn edit_stamp(&self, docs: &DocumentState, path: &Path) -> Option<EditStamp> {
+        let editor = docs.block_diagrams.editors.get(path)?;
+        Some(stamp_of(&editor.diagram, editor.undo.len()))
+    }
 }
 
 impl StepHistory for BlockDiagramKind {
@@ -275,5 +478,27 @@ impl StepHistory for BlockDiagramKind {
             return None;
         };
         Some(crate::app::block_diagram::step_by_command(app, path, undo))
+    }
+
+    fn stamp_steps_after(
+        &self,
+        docs: &mut DocumentState,
+        mark: StepMark,
+        provenance: &Arc<StepProvenance>,
+    ) {
+        for editor in docs.block_diagrams.editors.values_mut() {
+            editor.stamp_steps_after(mark, provenance);
+        }
+    }
+
+    fn end_typing_runs(&self, _docs: &mut DocumentState) {}
+
+    /// Of a read-only diagram too, though its window offers no step.
+    fn has_undone_step(&self, app: &Signex, key: &DocumentKey) -> bool {
+        let DocumentKey::BlockDiagram(path) = key else {
+            return false;
+        };
+        (app.document_state.block_diagrams.editors.get(path))
+            .is_some_and(|editor| editor.can_step(false))
     }
 }

@@ -3,6 +3,8 @@
 //! child-sheet Name edit, one undo step per write, so typing the designator
 //! and using the rows give one result.
 
+use std::path::Path;
+
 use signex_types::schematic::{ChannelRepeat, ChildSheet};
 use uuid::Uuid;
 
@@ -25,10 +27,11 @@ impl Signex {
         edited_sheet_symbol(self, id)
     }
 
-    /// Write `designator` to sheet symbol `id` through the Name edit. `true`
-    /// when the symbol holds it afterwards, `false` when the edit was refused.
-    fn write_designator(&mut self, id: Uuid, designator: String) -> bool {
-        write_designator(self, id, designator)
+    /// Write `designator` to sheet symbol `id` of `sheet`, the one being
+    /// edited, through the Name edit. `true` when the symbol holds it
+    /// afterwards, `false` when the edit was refused.
+    fn write_designator(&mut self, sheet: &Path, id: Uuid, designator: String) -> bool {
+        write_designator(self, sheet, id, designator)
     }
 
     /// The Repeat switch: on writes `Repeat(CH, 1, 4)`, off restores the
@@ -43,8 +46,8 @@ impl Signex {
     /// another sheet symbol holds it, in any case, on this sheet or another
     /// open one of the project (#2790, #2963), as a symbol made from a sheet
     /// is named; a file with no stem takes the channel name.
-    fn plain_designator_for(&self, id: Uuid) -> String {
-        plain_designator_for(self, id)
+    fn plain_designator_for(&self, sheet: &Path, id: Uuid) -> String {
+        plain_designator_for(self, sheet, id)
     }
 
     pub(super) fn type_repeat_field(&mut self, id: Uuid, field: RepeatField, text: String) {
@@ -62,21 +65,18 @@ impl Signex {
 }
 
 fn edited_sheet_symbol(app: &Signex, id: Uuid) -> Option<&ChildSheet> {
-    let path = app.document_state.edit_path()?;
-    app.document_state
-        .engines
-        .get(path)?
-        .document()
-        .child_sheets
-        .iter()
-        .find(|cs| cs.uuid == id)
+    sheet_symbol_on(app, app.document_state.edit_path()?, id)
 }
 
-fn write_designator(app: &mut Signex, id: Uuid, designator: String) -> bool {
-    let holds_it = |app: &Signex| {
-        app.edited_sheet_symbol(id)
-            .is_some_and(|cs| cs.name == designator)
-    };
+/// The sheet symbol `id` on the open sheet at `sheet`.
+fn sheet_symbol_on<'a>(app: &'a Signex, sheet: &Path, id: Uuid) -> Option<&'a ChildSheet> {
+    let document = app.document_state.engines.get(sheet)?.document();
+    document.child_sheets.iter().find(|cs| cs.uuid == id)
+}
+
+fn write_designator(app: &mut Signex, sheet: &Path, id: Uuid, designator: String) -> bool {
+    let holds_it =
+        |app: &Signex| sheet_symbol_on(app, sheet, id).is_some_and(|cs| cs.name == designator);
     if holds_it(&*app) {
         return true;
     }
@@ -86,29 +86,31 @@ fn write_designator(app: &mut Signex, id: Uuid, designator: String) -> bool {
 }
 
 fn toggle_repeat(app: &mut Signex, id: Uuid, on: bool) {
-    let Some(is_repeated) = app
-        .edited_sheet_symbol(id)
-        .map(|cs| ChannelRepeat::parse(&cs.name).is_some())
+    let Some(sheet) = app.document_state.edit_path().map(Path::to_path_buf) else {
+        return;
+    };
+    let Some(is_repeated) =
+        sheet_symbol_on(app, &sheet, id).map(|cs| ChannelRepeat::parse(&cs.name).is_some())
     else {
         return;
     };
     app.ui_state.compiled_design.repeat_draft = None;
     if on && !is_repeated {
-        app.write_designator(id, default_repeat().to_designator());
+        app.write_designator(&sheet, id, default_repeat().to_designator());
     } else if !on && is_repeated {
-        let plain = app.plain_designator_for(id);
-        app.write_designator(id, plain);
+        let plain = app.plain_designator_for(&sheet, id);
+        app.write_designator(&sheet, id, plain);
     }
 }
 
-fn plain_designator_for(app: &Signex, id: Uuid) -> String {
-    let Some(engine) = app.document_state.edit_engine() else {
+fn plain_designator_for(app: &Signex, sheet: &Path, id: Uuid) -> String {
+    let Some(engine) = app.document_state.engines.get(sheet) else {
         return String::new();
     };
     if let Some(name) = engine.earlier_plain_sheet_name(id) {
         return name.to_string();
     }
-    let Some(cs) = app.edited_sheet_symbol(id) else {
+    let Some(cs) = sheet_symbol_on(app, sheet, id) else {
         return String::new();
     };
     let stem = std::path::Path::new(&cs.filename)
@@ -120,7 +122,8 @@ fn plain_designator_for(app: &Signex, id: Uuid) -> String {
     // Free by the Name edit's own rule (any case, every open sheet of
     // the project), or the edit would refuse it.
     signex_engine::free_sheet_symbol_name(&stem, |name| {
-        app.name_used_by_another_open_sheet(id, name).is_some()
+        app.name_used_by_another_open_sheet(sheet, id, name)
+            .is_some()
     })
 }
 
@@ -141,9 +144,11 @@ fn type_repeat_field(app: &mut Signex, id: Uuid, field: RepeatField, text: Strin
 }
 
 fn submit_repeat_fields(app: &mut Signex, id: Uuid) {
-    let Some(current) = app
-        .edited_sheet_symbol(id)
-        .and_then(|cs| ChannelRepeat::parse(&cs.name))
+    let Some(sheet) = app.document_state.edit_path().map(Path::to_path_buf) else {
+        return;
+    };
+    let Some(current) =
+        sheet_symbol_on(app, &sheet, id).and_then(|cs| ChannelRepeat::parse(&cs.name))
     else {
         return;
     };
@@ -164,7 +169,7 @@ fn submit_repeat_fields(app: &mut Signex, id: Uuid) {
         field(RepeatField::To, current.to.to_string()),
     );
     let is_written = ChannelRepeat::parse(&text)
-        .is_some_and(|repeat| app.write_designator(id, repeat.to_designator()));
+        .is_some_and(|repeat| app.write_designator(&sheet, id, repeat.to_designator()));
     let store = &mut app.ui_state.compiled_design;
     if is_written {
         store.repeat_draft = None;

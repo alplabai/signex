@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use signex_commands::agent::operand_text;
 
 /// A command to run: its id and its operands as `name`, `text` pairs, the
-/// text being what `CommandArgs::parse_operands` reads (`1.5,2` for a point).
+/// text being what `Signex::parse_operands` reads (`1.5,2` for a point).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
     pub id: String,

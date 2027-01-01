@@ -9,7 +9,7 @@ use super::super::super::*;
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::DocumentKey;
 use crate::app::state::document_kinds::{
-    SettleFor, document_kind_at, document_kind_shown, not_saved_by_path,
+    SettleFor, document_kind_at, document_kind_shown, not_saved_by_path, save_as_of,
 };
 
 /// Messages trims an entry to this many bytes.
@@ -590,12 +590,8 @@ fn save_sheet_as(
 ) -> Result<iced::Task<Message>> {
     app.refuse_save_while_restoring(from_path)?;
     let from = from_path.to_path_buf();
-    // A board comes here from its refused save's card (#4025).
-    let (from_key, kind, extension) = if super::is_pcb_path(from_path) {
-        (DocumentKey::Pcb(from.clone()), "PCB", "snxpcb")
-    } else {
-        (DocumentKey::Schematic(from.clone()), "schematic", "snxsch")
-    };
+    let kind = save_as_of(from_path);
+    let (from_key, extension) = ((kind.key)(from.clone()), kind.extension);
     // A name typed without an extension gets its kind's, like the
     // symbol / footprint Save As; if that file exists the user was never
     // asked about overwriting it, so nothing is written.
@@ -615,16 +611,16 @@ fn save_sheet_as(
     match app.document_state.tabs.get(app.document_state.active_tab) {
         Some(tab) if DocumentKey::of(tab).as_ref() == Some(&from_key) => {}
         _ => anyhow::bail!(
-            "save as {}: the active tab is no longer the {kind} {} (it was \
+            "save as {}: the active tab is no longer the {} {} (it was \
                  switched or closed while the dialog was open) — nothing was written",
             path.display(),
+            kind.noun,
             from_path.display()
         ),
     }
-    // A board's tab holds its own path, which `active_path` names only for
-    // a sheet.
-    let is_own_board = kind == "PCB" && app.is_save_as_onto_own_file(from_path, &path);
-    if !is_own_board && app.save_as_target_is_other_open_document(&path) {
+    // The document's own tab holds its path, which `active_path` may not name.
+    let is_own_tab = !kind.sets_active_path && app.is_save_as_onto_own_file(from_path, &path);
+    if !is_own_tab && app.save_as_target_is_other_open_document(&path) {
         // Reason first and the bare file name: the Messages panel keeps
         // ~157 bytes, which a full path alone can use up.
         anyhow::bail!(

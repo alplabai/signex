@@ -67,11 +67,12 @@ pub(super) fn revert_several(
     }
     // #4075: several groups are taken back as one new step on sheets only.
     // Every document is named by now, so naming the board tells nothing new.
-    if let Some((board, _)) = (plan.iter()).find(|(member, _)| gives_back_newest_only(app, member))
-    {
+    let mut newest_only = (plan.iter())
+        .filter_map(|(member, _)| Some((member, gives_back_newest_only(app, member)?)));
+    if let Some((member, noun)) = newest_only.next() {
         return refused(format!(
-            "a list of groups takes back steps on sheets only, and {} is a board: revert each board step while it is the newest; nothing was changed",
-            super::apply::file_name(board)
+            "a list of groups takes back steps on sheets only, and {} is a {noun}: revert each {noun} step while it is the newest; nothing was changed",
+            super::apply::file_name(member)
         ));
     }
     let label = super::step_label::revert_of(&labels.join("; "));

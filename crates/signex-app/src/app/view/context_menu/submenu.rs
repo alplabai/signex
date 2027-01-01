@@ -18,7 +18,9 @@ use super::items::{
 use super::menus::CanvasSelection;
 use super::project_tree::kind_inks::{KindInks, kind_tinted};
 use crate::active_bar::ActiveBarAction as A;
+use crate::app::command::CommandGate;
 use crate::app::command::active_bar::id_for_action;
+use crate::command::catalog::InstalledCatalog;
 use crate::icons as ic;
 use signex_i18n::{I18n, MessageId, menu_ids};
 use signex_types::theme::ThemeId;
@@ -261,18 +263,17 @@ pub(super) fn planned_entries(i18n: &I18n, tid: ThemeId) -> Vec<DropdownEntry<Me
 
 /// Place on a board (#2405): the board placement tools in the order of the
 /// menu bar's Place, each running its command and live when the command is
-/// enabled in `ctx` (greyed on a read-only board), the dimension kinds under
+/// enabled by `gate` (greyed on a read-only board), the dimension kinds under
 /// a Dimension heading after String (#2507, the rows of the menu bar's
 /// Place ▸ Dimension); then Board Sketch.
 pub(super) fn board_place_entries(
     i18n: &I18n,
-    ctx: &crate::app::command::CommandContext,
+    gate: CommandGate<'_>,
     hint: &dyn Fn(&str) -> String,
 ) -> Vec<DropdownEntry<Message>> {
     use crate::app::pcb_tools::BoardPlaceTool;
     let command = |id: &'static str| {
-        let live = crate::keymap::AppCommandId::new(id)
-            .is_ok_and(|command| crate::app::command::is_enabled(&command, ctx));
+        let live = crate::keymap::AppCommandId::new(id).is_ok_and(|command| gate.allows(&command));
         if live {
             dd_command(i18n, None, id, &hint(id), None)
         } else {
@@ -378,11 +379,12 @@ pub(super) fn arrange_entries(
 pub(super) fn part_actions_entries(
     i18n: &I18n,
     selection: CanvasSelection,
+    installed: &InstalledCatalog,
     hint: &dyn Fn(&str) -> String,
 ) -> Vec<DropdownEntry<Message>> {
-    let ruled = |id: &'static str, applies: bool| {
-        dd_ruled(i18n, None, id, &hint(id), &selection.commands, applies)
-    };
+    let gate = selection.gate(installed);
+    let ruled =
+        |id: &'static str, applies: bool| dd_ruled(i18n, None, id, &hint(id), gate, applies);
     let row = |id: &'static str| ruled(id, selection.placed_part_selected);
     vec![
         row("open_datasheet"),
@@ -468,10 +470,12 @@ pub(super) fn sheet_actions_entries(
     i18n: &I18n,
     tid: ThemeId,
     selection: CanvasSelection,
+    installed: &InstalledCatalog,
     hint: &dyn Fn(&str) -> String,
 ) -> Vec<DropdownEntry<Message>> {
+    let gate = selection.gate(installed);
     let row = |icon: Option<iced::widget::svg::Handle>, id: &'static str, applies: bool| {
-        dd_ruled(i18n, icon, id, &hint(id), &selection.commands, applies)
+        dd_ruled(i18n, icon, id, &hint(id), gate, applies)
     };
     let child = selection.child_sheet_selected;
     let file_missing = child && selection.child_sheet_file_missing;
@@ -669,13 +673,16 @@ fn view_context_submenu(
         }
         ContextSubmenu::Arrange => arrange_entries(i18n, &hint),
         ContextSubmenu::PartActions => {
-            part_actions_entries(i18n, app.canvas_menu_inputs(window_id).0, &hint)
+            let selection = app.canvas_menu_inputs(window_id).0;
+            part_actions_entries(i18n, selection, app.commands.catalog(), &hint)
         }
         ContextSubmenu::SheetActions => {
-            sheet_actions_entries(i18n, tid, app.canvas_menu_inputs(window_id).0, &hint)
+            let selection = app.canvas_menu_inputs(window_id).0;
+            sheet_actions_entries(i18n, tid, selection, app.commands.catalog(), &hint)
         }
         ContextSubmenu::Unions => {
-            super::menus::unions_entries(i18n, app.canvas_menu_inputs(window_id).0, &hint)
+            let selection = app.canvas_menu_inputs(window_id).0;
+            super::menus::unions_entries(i18n, selection, app.commands.catalog(), &hint)
         }
         // #3666: the schematic layout flyouts.
         ContextSubmenu::DrawingPolicy => app
@@ -749,7 +756,7 @@ fn view_board_context_submenu(
             };
             align_entries(i18n, tid, footprints, &hint)
         }
-        _ => board_place_entries(i18n, &context, &hint),
+        _ => board_place_entries(i18n, CommandGate::of(app, &context), &hint),
     };
     let panel_ctx = &app.document_view.panel_ctx;
     super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name).element

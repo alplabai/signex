@@ -136,18 +136,19 @@ fn a_built_in_id_draws_the_built_in() {
 #[test]
 fn a_missing_id_draws_the_standard_frame_and_is_said_once() {
     let (mut app, path) = app_with("missing-frame.snxsch", Some("gone_3510"), Vec::new());
-    let said = || crate::diagnostics::logged_count("gone_3510");
-    let before = said();
+    // Drawing and `update` both run on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
+    let said = || caught.count("gone_3510");
 
     let frame = app.sheet_frame_for_path(&path, W, H);
     assert_eq!(frame, lowered(&app, &path, &Template::standard()));
-    assert_eq!(said(), before, "drawing says nothing");
+    assert_eq!(said(), 0, "drawing says nothing");
 
     let _ = app.update(Message::Ui(UiMsg::Noop));
-    assert_eq!(said(), before + 1, "the first update says it");
+    assert_eq!(said(), 1, "the first update says it");
     let _ = app.update(Message::Ui(UiMsg::Noop));
     let _ = app.sheet_frame_for_path(&path, W, H);
-    assert_eq!(said(), before + 1, "said once");
+    assert_eq!(said(), 1, "said once");
 
     let sheet = app.document_state.engines[&path].document();
     assert_eq!(sheet.page_template.as_deref(), Some("gone_3510"));

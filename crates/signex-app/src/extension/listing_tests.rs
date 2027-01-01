@@ -303,6 +303,55 @@ fn an_extension_command_binds_to_a_key_and_the_binding_is_saved_under_its_id() {
     assert!(saved.contains("ext.sample.say_hello"), "{saved}");
 }
 
+/// From the key event to the extension: the press runs the bound command.
+#[test]
+fn a_pressed_key_runs_the_extension_command_it_is_bound_to() {
+    use iced::keyboard::{self, key};
+    let (host, seen) = sample_host();
+    let (app, _boot) = Signex::new();
+    let mut app = app.with_extensions(host);
+    app.ui_state.first_run_tour_open = false;
+    app.ui_state.active_keymap = bound_profiles().compile_active().into();
+    let h = keyboard::Key::Character("h".into());
+    let press = keyboard::Event::KeyPressed {
+        key: h.clone(),
+        modified_key: h,
+        physical_key: key::Physical::Code(key::Code::KeyH),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::CTRL | keyboard::Modifiers::ALT,
+        text: None,
+        repeat: false,
+    };
+
+    let main = app.ui_state.main_window_id.expect("main window");
+    let routed = app.route_key_for_test(main, &press).expect("a message");
+    let _task = app.update(routed);
+
+    assert_eq!(seen.lock().expect("seen").hellos, 1);
+}
+
+/// From the query typed in the palette to the extension: picking the row it
+/// lists runs the command.
+#[test]
+fn a_picked_palette_row_runs_the_extension_command() {
+    use crate::app::CommandPaletteMsg;
+    use crate::app::command_palette::CommandAction;
+    let (host, seen) = sample_host();
+    let (app, _boot) = Signex::new();
+    let mut app = app.with_extensions(host);
+
+    let typed = CommandPaletteMsg::QueryChanged("sample".into());
+    let _index = app.update(Message::CommandPalette(typed));
+    let row = (app.ui_state.command_palette.results.iter())
+        .position(
+            |entry| matches!(&entry.action, CommandAction::Command(id) if id.as_str() == SAY_HELLO),
+        )
+        .expect("the sample's command row");
+    let _task = app.update(Message::CommandPalette(CommandPaletteMsg::Select(row)));
+
+    assert_eq!(seen.lock().expect("seen").hellos, 1);
+}
+
 #[test]
 fn a_binding_shows_its_extension_or_is_kept_and_shown_unavailable() {
     let set = bound_profiles();

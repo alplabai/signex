@@ -5,21 +5,45 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_types::output_job::OUTPUT_JOB_EXTENSION;
+use signex_types::format_version::FormatVersion;
+use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{
-    AgentSteps, FileReader, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, InstallLoaded, KeptRevisions,
+    LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs,
+    SaveLanded, SaveStatus, SavedMarks, SettleFor, SettleScope, SpellingTwins, StepHistory,
+    TrackedStates, WaitingSave,
 };
 use crate::app::document::UnsavedDocuments;
+use crate::app::document_read::LoadedDocument;
+use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
 
 pub(super) struct OutputJobKind;
 
+fn begin_waiting_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    queued_before: Option<PathOpId>,
+) -> anyhow::Result<Task<Message>> {
+    app.begin_output_job_save(path, asked_by, queued_before)
+}
+
 impl OpenDocumentKind for OutputJobKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         app.document_state.output_jobs.contains_key(path)
+    }
+
+    /// Never read-only: the reader refuses a job from a newer Signex.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        docs.output_jobs.contains_key(path).then(|| DocumentStatus {
+            is_unsaved: docs.is_document_dirty(path),
+            save: SaveStatus::recorded(docs, path),
+            is_read_only: false,
+        })
     }
 
     fn shows(&self, tab: &TabKind) -> bool {
@@ -30,6 +54,10 @@ impl OpenDocumentKind for OutputJobKind {
         &[OUTPUT_JOB_EXTENSION]
     }
 
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&SNXOUT_VERSION)
+    }
+
     /// Not here: a job reads its file back itself (`reload_output_job_at`).
     fn reloads(&self, _tab: &TabKind) -> bool {
         false
@@ -37,6 +65,22 @@ impl OpenDocumentKind for OutputJobKind {
 
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    fn held_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn leased_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     /// Not when it is shown: only a person's save of it asks for the folder.
@@ -60,6 +104,12 @@ impl OpenDocumentKind for OutputJobKind {
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
+    }
+
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
     }
 
     fn begin_save(
@@ -91,6 +141,22 @@ impl OpenDocumentKind for OutputJobKind {
         app.begin_output_job_save(path, asked_by, None)
     }
 
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         app.overwrite_output_job_at(path)
     }
@@ -100,12 +166,36 @@ impl OpenDocumentKind for OutputJobKind {
         None
     }
 
+    fn opens(&self) -> Option<OpenFile> {
+        None
+    }
+
+    fn opens_tree_row(&self, _name: &str) -> Option<OpenFile> {
+        None
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        None
+    }
+
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
+        false
+    }
+
+    fn superseded_title<'a>(&self, _read: &'a LoadedDocument) -> Option<&'a str> {
+        None
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        None
+    }
+
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
         None
     }
 
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
+    fn kept_revisions(&self) -> Option<&'static dyn KeptRevisions> {
         None
     }
 
@@ -114,12 +204,32 @@ impl OpenDocumentKind for OutputJobKind {
         Vec::new()
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
+    }
+
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn saved_marks(&self) -> Option<&'static dyn SavedMarks> {
+        None
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
+        None
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
         UnsavedDocuments::default()
+    }
+
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
     }
 
     fn close_tab(
@@ -141,14 +251,16 @@ impl OpenDocumentKind for OutputJobKind {
     ) {
     }
 
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
+    }
+
     /// Only a parked draft goes: one with a tab stays with it.
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
         app.discard_parked_output_job(path);
         Task::none()
-    }
-
-    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
-        docs.output_jobs.retain(|path, _| !is_gone(path));
     }
 
     /// None today: a crash loses the unsaved draft.
@@ -168,4 +280,30 @@ impl OpenDocumentKind for OutputJobKind {
     fn rekey(&self, app: &mut Signex, old: &Path, new: &Path) {
         app.rekey_output_job(old, new);
     }
+
+    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        app.document_state.output_jobs.keys().cloned().collect()
+    }
+
+    fn folder_rename_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.output_jobs.retain(|path, _| !is_gone(path));
+    }
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }

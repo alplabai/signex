@@ -23,9 +23,10 @@ use crate::app::core::ports::effect::{
 use crate::app::core::project::paths::path_key_with;
 use crate::app::core::recovery_names::{document_key, folder_key, recovery_names};
 use crate::app::root_binding::perform_here;
+use crate::app::state::document_kinds::{CopiedDocument, ReadRefusal, RecoveryCopies, copy_kind};
 use crate::app::{CaseFold, Signex};
 use crate::autosave::RestoredDocument;
-use crate::autosave::recovery::{self, LoadError, Recoverable, SweepReport};
+use crate::autosave::recovery::{LoadError, Recoverable, SweepReport};
 use crate::autosave::wording::{self, Step, document_path};
 use crate::diagnostics::log_warning;
 
@@ -238,7 +239,7 @@ impl RecoveryJob {
                 _ => LoadError::Unreadable(reason),
             }
         })?;
-        recovery::parse_copy(document, copy.bytes, &self.dir.join(copy.name))
+        parse_copy(document, &copy.bytes, &self.dir.join(copy.name))
     }
 
     /// Remove the temp files a stopped write left, those at least `min_age`
@@ -398,6 +399,41 @@ impl RecoveryJob {
         self.settled(step, noted)
             .map_err(|refusal| wording::refusal(&self.dir, step, &refusal))
     }
+}
+
+/// Parse the copy of `document` for a Restore; `copy` is where it was read,
+/// for the reason. The kind of `document` reads it. Blocking.
+fn parse_copy(document: &Path, bytes: &[u8], copy: &Path) -> Result<RestoredDocument, LoadError> {
+    let kind = copy_kind(document);
+    let read = read_copy(
+        kind,
+        bytes,
+        document,
+        signex_types::project::files_on_disk(document),
+    );
+    let mut restored = read.map_err(|why| {
+        LoadError::Invalid(format!(
+            "{why}: recovery copy is not a readable {}, so autosave resumes: {}",
+            kind.copy_name(),
+            copy.display()
+        ))
+    })?;
+    // A copy of a 1.6 sheet takes its bodies from the project file its
+    // document names (#2212).
+    if let RestoredDocument::Schematic(sheet) = &mut restored {
+        crate::app::project_bodies::hydrate_from_disk(sheet, document);
+    }
+    Ok(restored)
+}
+
+fn read_copy(
+    kind: &dyn RecoveryCopies,
+    bytes: &[u8],
+    path: &Path,
+    file_exists: impl Fn(&str) -> bool,
+) -> Result<RestoredDocument, ReadRefusal> {
+    let file_exists = &file_exists;
+    kind.read_copy(bytes, CopiedDocument { path, file_exists })
 }
 
 fn unexpected() -> String {

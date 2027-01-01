@@ -1,10 +1,11 @@
 //! Close-Project + app-quit lifecycle for the project-navigation dock.
 
 use super::*;
+use crate::app::agreed_discards;
 #[cfg(test)]
 use crate::app::handlers::document_files::FoldAnswer;
 use crate::app::state::ProjectId;
-use crate::app::state::document_kinds::{SettleScope, settle_open_sketch};
+use crate::app::state::document_kinds::{SettleScope, settle_open_modes, settle_typed_drafts};
 #[cfg(test)]
 use crate::app::state::scope::path_key_with;
 use crate::app::state::scope::{CaseFold, ReachSets};
@@ -134,7 +135,8 @@ impl Signex {
     /// project entry. Called either directly (clean project) or via
     /// the project-close confirm modal once the user picks Save All
     /// or Discard All. Trusts that the dirty marks for this project are
-    /// already empty apart from `kept` (callers ensure this).
+    /// already empty apart from `kept` and the discards agreed on for this
+    /// close (`agreed_discards`), which it makes itself (callers ensure this).
     ///
     /// `kept` are dirty documents another open project claims: their tabs
     /// stay open (re-homed to no project) and their engines are never swept.
@@ -164,7 +166,7 @@ fn commit_drafts_of_project(app: &mut Signex, project_id: ProjectId) {
 fn close_active_project(app: &mut Signex) -> Task<Message> {
     let active = app.document_state.active_project;
     if let Some(id) = active {
-        app.commit_drafts_of_project(id);
+        settle_typed_drafts(app, SettleScope::Project(id));
     }
     let index = app
         .document_state
@@ -205,6 +207,7 @@ fn close_project_at(app: &mut Signex, tree_path: &[usize], run_auto: bool) -> Ta
     // A new close asks the extensions afresh (#3897).
     if run_auto {
         close_check::forget(app, CloseTarget::Project(project_id));
+        agreed_discards::forget(app, CloseTarget::Project(project_id));
     }
     if let Err(refusal) = app.refuse_project_while_delete_pending(project_id, "closed") {
         crate::diagnostics::log_warning(refusal.to_string());
@@ -219,7 +222,7 @@ fn close_project_at(app: &mut Signex, tree_path: &[usize], run_auto: bool) -> Ta
     }
     // A board of this project in sketch mode takes its sketch before the
     // close reads what is unsaved; a refused bake holds the close.
-    if !settle_open_sketch(app, SettleScope::Project(project_id)) {
+    if !settle_open_modes(app, SettleScope::Project(project_id)) {
         return Task::none();
     }
     // Export Job profiles that run before close (mockup row 114), once.
@@ -256,7 +259,7 @@ fn handle_close_refs_resolved(
     }
     // The gate below reads the dirty marks: a draft typed while the read
     // ran is an edit of its sheet like any other.
-    app.commit_drafts_of_project(project_id);
+    settle_typed_drafts(app, SettleScope::Project(project_id));
     // A timing source refused while the read ran asks again (#3579);
     // its Export Jobs already ran.
     if app.ask_before_closing_project(project_id, true) {
@@ -309,7 +312,10 @@ fn handle_close_refs_resolved(
     // up too. Component Preview rows are keyed by row, not file, so they
     // are not among the dirty paths; the scan places them too (#666): a
     // row is the project's only when its library is the project's own.
-    let scan = app.current_close_scan_with(project_idx, &sheet_refs, &reach);
+    let mut scan = app.current_close_scan_with(project_idx, &sheet_refs, &reach);
+    // What was discarded at an earlier prompt of this close is not asked again.
+    let target = CloseTarget::Project(project_id);
+    scan.mine = agreed_discards::still_asked(app, target, scan.mine);
     if let Some(line) = scan.warning(&project_name) {
         crate::diagnostics::log_warning(line);
         app.refresh_panel_ctx();
@@ -389,6 +395,8 @@ fn execute_close_project(
         app.refresh_panel_ctx();
         return Task::none();
     }
+    // Nothing holds the close any more: the discards agreed on happen now.
+    let discarded = agreed_discards::discard_with_project(app, project_id);
 
     // Reads and restores still running for this project's files must not
     // open or rewrite anything once it is gone (#859).
@@ -436,31 +444,23 @@ fn execute_close_project(
         .filter_map(|(i, t)| (t.project_id == Some(target_id)).then_some(i))
         .collect();
     indices.sort_unstable_by(|a, b| b.cmp(a));
-    let mut tasks: Vec<Task<Message>> = Vec::with_capacity(indices.len());
+    let mut tasks: Vec<Task<Message>> = Vec::with_capacity(indices.len() + 1);
+    tasks.push(discarded);
     for idx in indices {
         tasks.push(app.close_tab_now(idx));
     }
 
-    // Drop the project's parked engines too — without this, an
-    // engine that was kept alive by its dirty mark would leak
-    // through project close. Save All / Discard All have already
-    // pruned the dirty marks for the project, so this loop just
-    // sweeps the engine map for paths directly in this project's
-    // directory or reached through its sheet hierarchy.
+    // Drop what the project's files still hold with no tab too: a sheet
+    // kept alive by its dirty mark would leak through project close. Save
+    // All / Discard All have already pruned the dirty marks for the
+    // project, so each kind just sweeps the paths directly in this
+    // project's directory or reached through its sheet hierarchy.
     if let Some(project) = app.document_state.projects.get(project_idx) {
         let dir = project.dir().to_path_buf();
         let reach = app.document_state.reach_sets(sheet_refs);
-        let sweep: Vec<std::path::PathBuf> = app
-            .document_state
-            .engines
-            .keys()
-            .filter(|p| closes_with_project(&reach, project_idx, &dir, kept, p))
-            .cloned()
-            .collect();
-        for path in sweep {
-            app.document_state.remove_engine(&path);
-            app.document_state.document_saves.forget_disk_records(&path);
-        }
+        let closes =
+            |path: &std::path::Path| closes_with_project(&reach, project_idx, &dir, kept, path);
+        app.document_state.sweep_with_project(&closes);
         app.cancel_placement_session_if_sheet_gone();
     }
     // A parked engine swept above takes its typed drafts and waiting rail

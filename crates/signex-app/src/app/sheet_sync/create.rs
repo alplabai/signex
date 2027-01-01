@@ -163,7 +163,7 @@ impl Signex {
         let file = path.to_string_lossy().into_owned();
         let placed = self.on_edit_target(&target, |app| {
             app.with_gui_reads(&target, &revisions, reads, |app| {
-                app.place_symbol_from_sheet_file(&file, at, false)
+                app.place_symbol_from_sheet_file(&target, &file, at, false)
             })
         });
         match placed {

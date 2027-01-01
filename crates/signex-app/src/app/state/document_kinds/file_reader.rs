@@ -8,6 +8,7 @@ use iced::Task;
 
 use super::document_kinds;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
+use crate::app::state::DocumentState;
 use crate::app::{Message, Signex};
 use crate::persist::ContentHash;
 
@@ -39,6 +40,12 @@ pub(crate) trait FileReader: Sync {
     /// it, and raise the error card, which says `card`.
     fn drop_unread(&self, app: &mut Signex, tab: usize, path: &Path, card: String)
     -> Task<Message>;
+
+    /// The hash of everything an edit to the open document at `path` can
+    /// change, for a read to compare before it replaces it (#859); dirty
+    /// marks are left out, a save is no edit. `None` when this kind holds
+    /// nothing there a read could replace: no edit is lost then.
+    fn edit_stamp(&self, docs: &DocumentState, path: &Path) -> Option<EditStamp>;
 }
 
 /// Where a document read back goes.
@@ -108,13 +115,24 @@ impl ReadRefusal {
     }
 }
 
+/// The reason alone; a reload and a restore put their own words around it.
+impl std::fmt::Display for ReadRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotText(error) => write!(f, "{error}"),
+            Self::Malformed(error) => write!(f, "{error}"),
+            Self::Empty(what) => write!(f, "contains zero {what}"),
+        }
+    }
+}
+
 /// `bytes` as text.
 pub(super) fn text_of(bytes: &[u8]) -> Result<&str, ReadRefusal> {
     std::str::from_utf8(bytes).map_err(ReadRefusal::NotText)
 }
 
-/// How a file is read back. Picked where the job is made and carried to its
-/// worker, which cannot reach the registry of kinds.
+/// How a file is read back. Picked where the job is made, by the tab, and
+/// carried to its worker.
 #[derive(Clone, Copy)]
 pub(crate) enum ReadAs {
     /// A library, which has no reader: its tab reloads it.

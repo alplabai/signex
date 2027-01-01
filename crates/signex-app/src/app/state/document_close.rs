@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use super::DocumentState;
+use super::document_kinds::{PathTest, document_kinds};
 
 /// What is left of a document once its tab went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,27 +18,43 @@ pub(crate) struct AfterTabClose {
 }
 
 impl DocumentState {
-    /// The tab at `path` is closing: park its sheet's engine when unsaved,
-    /// drop it when clean.
+    /// The tab at `path` is closing: each kind releases what it holds there
+    /// by path.
     pub(crate) fn release_closing_document(&mut self, path: &Path) {
         // A History restore still running for this document must not land in
         // a tab reopened later, but its worker may still write the file, so
         // the claim stays (and saves stay refused) until it reports (#859).
         self.pending_restores.cancel_retaining(path);
         self.note_documents_changed();
+        for kind in document_kinds() {
+            kind.release_closed(self, path);
+        }
+        if self.active_path.as_deref() == Some(path) {
+            self.active_path = None;
+        }
+    }
+
+    /// Park the engine of the sheet at `path` when unsaved, drop it when
+    /// clean.
+    pub(super) fn release_closed_sheet(&mut self, path: &Path) {
         if self.is_document_dirty(path) {
             self.mark_closed_sheet_parked(path);
         } else {
             self.remove_engine(path);
-        }
-        if self.active_path.as_deref() == Some(path) {
-            self.active_path = None;
         }
         // A loose sheet's designator note is keyed by its own path; forget it
         // so reopening the sheet says it again (a project's is forgotten on
         // project close).
         if self.document_project(path).is_none() {
             self.instance_note_scopes.remove(path);
+        }
+    }
+
+    /// A project closes: each kind drops what it holds with no tab for the
+    /// files `closes` names.
+    pub(crate) fn sweep_with_project(&mut self, closes: PathTest<'_>) {
+        for kind in document_kinds() {
+            kind.sweep_with_project(self, closes);
         }
     }
 
@@ -53,7 +70,7 @@ impl DocumentState {
         }
         // A parked draft keeps its baseline; nothing left means a later engine
         // for the file must start without one (#1865).
-        if !self.engines.contains_key(path) && !self.holds_pcb(path) {
+        if !(document_kinds().into_iter()).any(|kind| kind.keeps_disk_records(self, path)) {
             self.document_saves.forget_disk_records(path);
         }
         // Nothing of the document is left: its save failure or queued save

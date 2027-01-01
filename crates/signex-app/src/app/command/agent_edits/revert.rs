@@ -24,7 +24,7 @@ use crate::app::command::document_operands::named;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentTarget;
 use crate::app::projector::log_notices;
-use crate::app::state::document_kinds::agent_steps_at;
+use crate::app::state::document_kinds::{agent_steps_at, recorded_members};
 
 use super::super::{CommandArgs, CommandOutcome, OperandValue};
 
@@ -79,24 +79,19 @@ fn named_document(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
     document_path(named(app, args)?)
 }
 
-/// Does the loaded document at `path` give back only its newest step, as a
-/// board does (#4075)?
-pub(super) fn gives_back_newest_only(app: &Signex, path: &Path) -> bool {
-    agent_steps_at(app, path).is_some_and(|steps| !steps.takes_back_as_new_step())
+/// What the loaded document at `path` is called, when it gives back only its
+/// newest step, as a board does (#4075); `None` when it gives back others.
+pub(super) fn gives_back_newest_only(app: &Signex, path: &Path) -> Option<&'static str> {
+    let steps = agent_steps_at(app, path)?;
+    (!steps.takes_back_as_new_step()).then(|| steps.noun())
 }
 
-/// The documents of `group`: the sheets and boards its record holds, else
-/// `path` alone.
+/// The documents of `group`: the members its record holds, else `path` alone.
 pub(super) fn members_of(app: &Signex, group: UndoGroupId, path: &Path) -> Vec<PathBuf> {
-    match app.document_state.undo_groups.get(&group) {
-        Some(record) if !(record.live.is_empty() && record.boards.is_empty()) => {
-            (record.live.iter())
-                .chain(&record.boards)
-                .cloned()
-                .collect()
-        }
-        _ => vec![path.to_path_buf()],
-    }
+    (app.document_state.undo_groups.get(&group))
+        .map(recorded_members)
+        .filter(|members| !members.is_empty())
+        .unwrap_or_else(|| vec![path.to_path_buf()])
 }
 
 /// Why `group` cannot be taken back on the document at `path` right now, or
@@ -250,8 +245,8 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
     };
     // #4132: chosen edits of one call, taken back as a new step.
     if let Some(OperandValue::Text(list)) = args.operand("edits") {
-        if gives_back_newest_only(app, &path) {
-            return refused(sheets_only("`edits`", &path));
+        if let Some(noun) = gives_back_newest_only(app, &path) {
+            return refused(sheets_only("`edits`", &path, noun));
         }
         return match groups {
             Ok(groups) => super::revert_edits::revert_edits(app, args, &path, &groups, list),
@@ -279,8 +274,10 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
     // step is taken back only while it is the newest (#4075).
     let allow_older = matches!(args.operand("allow_older"), Some(OperandValue::Bool(true)));
     if allow_older && members.iter().any(|member| is_older(app, member, group)) {
-        if let Some(board) = (members.iter()).find(|member| gives_back_newest_only(app, member)) {
-            return refused(sheets_only("`allow_older=true`", board));
+        let mut newest_only = (members.iter())
+            .filter_map(|member| Some((member, gives_back_newest_only(app, member)?)));
+        if let Some((member, noun)) = newest_only.next() {
+            return refused(sheets_only("`allow_older=true`", member, noun));
         }
         return super::revert_older::revert_older(app, &path, group, &members, &label);
     }
@@ -337,12 +334,12 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
     answer(&label, group, &path, &members, &taken)
 }
 
-/// Why `what` is refused on the board at `board`: it takes back sheet
-/// steps only (#4075).
-fn sheets_only(what: &str, board: &Path) -> String {
+/// Why `what` is refused on the document at `path`, called a `noun`: it
+/// takes back sheet steps only (#4075).
+fn sheets_only(what: &str, path: &Path, noun: &str) -> String {
     format!(
-        "{what} takes back steps on sheets only, and {} is a board: revert the board's step while it is the newest; nothing was changed",
-        file_name(board)
+        "{what} takes back steps on sheets only, and {} is a {noun}: revert the {noun}'s step while it is the newest; nothing was changed",
+        file_name(path)
     )
 }
 

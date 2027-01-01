@@ -85,7 +85,7 @@ fn annotate_by_operands(app: &mut Signex, args: &CommandArgs, id: &str, mode: An
         Ok(anchor) => anchor,
         Err(why) => return refused(why),
     };
-    if anchor.is_none() && app.document_state.active_path.is_none() {
+    if anchor.is_none() && app.sheet_in_view().is_none() {
         return refused(format!(
             "`{id}` needs the operand `document` or a sheet in view"
         ));

@@ -12,8 +12,10 @@ use signex_types::schematic::{SelectedItem, SelectedKind};
 use super::{AgentGatePassed, CommandArgs, CommandRequest, RequestOutcome, RequestSurface};
 use crate::app::agent::tests::{app_at_work, end_the_wire};
 use crate::app::command::queries::tests::{WIRE_A, app_with, path, uid};
+use crate::app::core::undo_groups::{BOARDS_TURN, OtherMembers};
 use crate::app::edit_tail_seam_tests::messages::short_unique;
 use crate::app::handlers::editing_commands::net_color_driver as colours;
+use crate::app::state::document_kinds::in_reverse_order;
 use crate::app::{Signex, UndoGroupKind, UndoGroupSheets};
 use crate::keymap::AppCommandId;
 
@@ -247,7 +249,8 @@ fn a_board_step_beside_a_minted_sheet_group_joins_it() {
     assert_eq!(outcome.undo_group(), Some(group));
     let record = &app.document_state.undo_groups[&group];
     assert_eq!(record.live, vec![a.clone()]);
-    assert_eq!(record.boards, vec![board_path.clone()]);
+    let boards = record.others.at(BOARDS_TURN);
+    assert_eq!(boards, std::slice::from_ref(&board_path));
     assert!(app.step_board_undo_group(group, true));
     assert_eq!(board(&app).unwrap(), before, "the board step went back");
     assert_eq!(
@@ -335,6 +338,32 @@ fn a_command_group_record_goes_once_no_history_holds_it() {
     );
 }
 
+/// A board whose tab closed unsaved still holds the step, so the record of its
+/// command group stays with it.
+#[test]
+fn a_command_group_record_stays_while_a_parked_board_holds_it() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let board_path = dir.path().join("board.snxpcb");
+    let (mut app, _task) = Signex::new();
+    open_empty_board(&mut app, &board_path);
+    let watch = app.watch_run();
+    app.execute_board_commands(&board_path, vec![outline(10.0)], None)
+        .expect("the board takes the edit");
+    let outcome = app.with_landed_group(RequestOutcome::ran(), watch, RequestSurface::Headless);
+    let group = outcome.undo_group().expect("a board edit lands in a group");
+
+    let docs = &mut app.document_state;
+    let engine = docs.take_tab_board_engine(docs.active_tab);
+    docs.park_pcb_board(board_path, engine.expect("its engine"));
+    let now = signex_engine::step_mark();
+    assert_eq!(docs.group_steps_after(now), None);
+    assert!(docs.undo_groups.contains_key(&group), "parked");
+
+    docs.parked_pcb_boards = Default::default();
+    assert_eq!(docs.group_steps_after(now), None);
+    assert!(!docs.undo_groups.contains_key(&group), "the board is gone");
+}
+
 #[test]
 fn a_project_wide_edit_reports_the_group_it_minted() {
     let mut app = app_with(&[("a.snxsch", 100), ("b.snxsch", 101)]);
@@ -408,7 +437,7 @@ fn mixed_group(names: [&str; 2], board: &str) -> MixedGroup {
     let record = UndoGroupSheets {
         kind: UndoGroupKind::FootprintSwap,
         live: sheets.to_vec(),
-        boards: vec![board.clone()],
+        others: OtherMembers::of(BOARDS_TURN, vec![board.clone()]),
         ..Default::default()
     };
     app.document_state.record_undo_group(group, record);
@@ -447,9 +476,11 @@ impl MixedGroup {
     /// The step is refused with `line` in Messages, and nothing moved.
     fn assert_refused(&mut self, undo: bool, line: &str) {
         let before = (self.revisions(), self.unsaved());
+        // The step is refused with the app, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         assert!(!self.app.step_board_undo_group(self.group, undo));
         assert_eq!((self.revisions(), self.unsaved()), before, "nothing moved");
-        assert_eq!(crate::diagnostics::logged_count(line), 1, "{line}");
+        assert_eq!(caught.count(line), 1, "{line}");
     }
 }
 
@@ -494,13 +525,96 @@ fn a_later_step_on_one_sheet_alone_refuses_the_mixed_step_whole() {
     mixed.assert_refused(false, &line("redo"));
 }
 
+/// Files with a later step are named together, the sheets before the boards,
+/// and before anything is said of a member out of reach.
+#[test]
+fn a_refused_mixed_undo_names_its_sheets_before_its_boards() {
+    let sheet = format!("{}.snxsch", short_unique("sheet"));
+    let board = format!("{}.snxpcb", short_unique("board"));
+    let mut mixed = mixed_group(["a.snxsch", &sheet], &board);
+    let docs = &mut mixed.app.document_state;
+    let engine = docs.engines.get_mut(&mixed.sheets[1]).unwrap();
+    engine.execute(colour_wire_a(9)).unwrap();
+    let record = docs.undo_groups.get_mut(&mixed.group).unwrap();
+    record.live.insert(0, PathBuf::from("closed.snxsch"));
+    let later = vec![outline(20.0)];
+    (mixed.app.execute_board_commands(&mixed.board, later, None))
+        .expect("the board takes the later edit");
+    let line = format!("Cannot undo the footprint change: {sheet}, {board} has a later step.");
+    mixed.assert_refused(true, &line);
+}
+
+#[test]
+fn a_mixed_undo_names_every_member_out_of_reach_sheets_first() {
+    let sheet = format!("{}.snxsch", short_unique("sheet"));
+    let board = format!("{}.snxpcb", short_unique("board"));
+    let mut mixed = mixed_group(["a.snxsch", "b.snxsch"], "board.snxpcb");
+    let record = mixed.app.document_state.undo_groups.get_mut(&mixed.group);
+    let record = record.unwrap();
+    record.live.push(PathBuf::from(&sheet));
+    record
+        .others
+        .at_mut(BOARDS_TURN)
+        .insert(0, PathBuf::from(&board));
+    let line = format!(
+        "Cannot undo the project-wide footprint change: {sheet}, {board} was saved and closed"
+    );
+    mixed.assert_refused(true, &line);
+}
+
+/// A record of no sheet and no board is not kept.
+#[test]
+fn a_group_is_recorded_while_it_names_a_sheet_or_a_board() {
+    let mut mixed = mixed_group(["a.snxsch", "b.snxsch"], "board.snxpcb");
+    let docs = &mut mixed.app.document_state;
+    let one = |live: &[PathBuf], boards: &[PathBuf]| UndoGroupSheets {
+        live: live.to_vec(),
+        others: OtherMembers::of(BOARDS_TURN, boards.to_vec()),
+        ..Default::default()
+    };
+    docs.record_undo_group(mixed.group, one(&[], std::slice::from_ref(&mixed.board)));
+    assert!(docs.undo_groups.contains_key(&mixed.group));
+    assert!(mixed.app.undo_group_has_boards(mixed.group));
+
+    let docs = &mut mixed.app.document_state;
+    docs.record_undo_group(mixed.group, one(&mixed.sheets, &[]));
+    assert!(docs.undo_groups.contains_key(&mixed.group));
+    assert!(!mixed.app.undo_group_has_boards(mixed.group));
+
+    let docs = &mut mixed.app.document_state;
+    docs.record_undo_group(mixed.group, one(&[], &[]));
+    assert!(!docs.undo_groups.contains_key(&mixed.group));
+}
+
+#[test]
+fn a_mixed_group_steps_the_same_with_the_kinds_in_reverse_order() {
+    let checks: [fn(); 9] = [
+        a_board_edit_reports_its_group_and_undo_takes_the_run_back_in_one_step,
+        a_board_step_beside_a_minted_sheet_group_joins_it,
+        a_command_group_record_goes_once_no_history_holds_it,
+        a_command_group_record_stays_while_a_parked_board_holds_it,
+        a_refused_mixed_undo_names_its_sheets_before_its_boards,
+        a_mixed_undo_names_every_member_out_of_reach_sheets_first,
+        a_group_is_recorded_while_it_names_a_sheet_or_a_board,
+        a_mixed_undo_and_redo_leave_the_unsaved_marks_with_the_history,
+        a_closed_unsaved_board_stays_while_the_sheets_of_its_group_move,
+    ];
+    for check in checks {
+        in_reverse_order(check);
+    }
+}
+
 /// A board that no longer holds the step is found before any sheet moves.
 #[test]
 fn a_board_out_of_reach_refuses_the_mixed_undo_whole() {
     let name = format!("{}.snxpcb", short_unique("gone"));
     let mut mixed = mixed_group(["a.snxsch", "b.snxsch"], "board.snxpcb");
     let record = mixed.app.document_state.undo_groups.get_mut(&mixed.group);
-    record.unwrap().boards.push(PathBuf::from(&name));
+    record
+        .unwrap()
+        .others
+        .at_mut(BOARDS_TURN)
+        .push(PathBuf::from(&name));
     mixed.assert_refused(
         true,
         &format!("Cannot undo the project-wide footprint change: {name} was saved and closed"),
@@ -571,7 +685,8 @@ fn a_dead_class_pick_blocks_a_mixed_group_and_not_a_sheet_group() {
     docs.undo_groups
         .get_mut(&mixed.group)
         .unwrap()
-        .boards
+        .others
+        .at_mut(BOARDS_TURN)
         .clear();
     let in_view = docs.active_path.clone().expect("a sheet in view");
     let step = docs.step_undo_group(&in_view, mixed.group, true, &HashSet::new());
@@ -604,7 +719,8 @@ fn a_parked_sheet_back_at_its_file_is_kept_by_a_mixed_group_and_not_by_a_sheet_g
     docs.undo_groups
         .get_mut(&mixed.group)
         .unwrap()
-        .boards
+        .others
+        .at_mut(BOARDS_TURN)
         .clear();
     let in_view = docs.active_path.clone().expect("a sheet in view");
     let step = docs.step_undo_group(&in_view, mixed.group, true, &HashSet::new());

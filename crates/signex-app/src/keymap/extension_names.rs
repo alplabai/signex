@@ -56,17 +56,23 @@ impl ExtensionCommandNames {
             return None;
         }
         Some(match self.get(command) {
-            Some(name) => i18n.message_plain(
-                shortcut_ids::EXTENSION_COMMAND_LABEL,
-                &[
-                    ("extension", name.extension.as_str().into()),
-                    ("command", i18n.message_plain(name.label, &[]).into()),
-                ],
-            ),
+            Some(name) => installed_label(i18n, &name.extension, name.label),
             None => i18n.message_plain(
                 shortcut_ids::EXTENSION_COMMAND_UNAVAILABLE,
                 &[("command", command.as_str().into())],
             ),
         })
     }
+}
+
+/// What every surface calls a command or query of the installed extension
+/// `extension` whose label is `label`: "<extension>: <label>".
+pub(crate) fn installed_label(i18n: &I18n, extension: &str, label: MessageId) -> String {
+    i18n.message_plain(
+        shortcut_ids::EXTENSION_COMMAND_LABEL,
+        &[
+            ("extension", extension.into()),
+            ("command", i18n.message_plain(label, &[]).into()),
+        ],
+    )
 }

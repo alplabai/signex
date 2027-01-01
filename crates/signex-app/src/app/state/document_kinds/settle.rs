@@ -4,8 +4,11 @@
 //! ([`OpenDocumentKind::settle`](super::OpenDocumentKind::settle)); every
 //! open one, or a project's, through [`settle_open_documents`].
 
+use std::path::Path;
+
+use super::document_kinds;
 use crate::app::Signex;
-use crate::app::state::ProjectId;
+use crate::app::state::{DocumentState, ProjectId};
 
 /// Why one document is settled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,26 +27,34 @@ pub(crate) enum SettleScope {
     Project(ProjectId),
 }
 
-/// Land the typed drafts in `scope`, then the board sketch. `false`: the bake
-/// refused, the sketch is kept, the notice says why and the caller holds.
-pub(crate) fn settle_open_documents(app: &mut Signex, scope: SettleScope) -> bool {
-    match scope {
-        SettleScope::All => app.commit_pending_title_block_drafts(),
-        SettleScope::Project(id) => app.commit_drafts_of_project(id),
+impl SettleScope {
+    /// Is the document at `path` one of them?
+    pub(super) fn covers(self, docs: &DocumentState, path: &Path) -> bool {
+        match self {
+            Self::All => true,
+            Self::Project(id) => {
+                (docs.document_project(path)).is_some_and(|project| project.id == id)
+            }
+        }
     }
-    settle_open_sketch(app, scope)
+}
+
+/// Land the typed drafts in `scope`, then what a mode holds. `false`: a mode
+/// refused and keeps it, the notice says why and the caller holds.
+pub(crate) fn settle_open_documents(app: &mut Signex, scope: SettleScope) -> bool {
+    settle_typed_drafts(app, scope);
+    settle_open_modes(app, scope)
+}
+
+/// [`settle_open_documents`] for a caller that leaves a mode be: only the
+/// typed drafts.
+pub(crate) fn settle_typed_drafts(app: &mut Signex, scope: SettleScope) {
+    for kind in document_kinds() {
+        kind.settle_drafts(app, scope);
+    }
 }
 
 /// [`settle_open_documents`] for a caller that leaves the typed drafts be.
-pub(crate) fn settle_open_sketch(app: &mut Signex, scope: SettleScope) -> bool {
-    let Some(board) = app.board_sketch_owed() else {
-        return true;
-    };
-    let in_scope = match scope {
-        SettleScope::All => true,
-        SettleScope::Project(id) => (app.document_state)
-            .document_project(&board)
-            .is_some_and(|project| project.id == id),
-    };
-    !in_scope || app.settle_board_sketch_of(Some(&board))
+pub(crate) fn settle_open_modes(app: &mut Signex, scope: SettleScope) -> bool {
+    (document_kinds().into_iter()).all(|kind| kind.settle_mode(app, scope))
 }

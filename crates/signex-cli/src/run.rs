@@ -19,26 +19,29 @@ use crate::policy::Policy;
 use crate::protocol::{Request, ResultLine, parse_request, request_from_args};
 use crate::route::{Placement, place};
 use crate::session::Session;
+use signex_commands::AppCommandId;
 use signex_commands::capability::Capability;
+use signex_commands::catalog::{CommandMetadata, metadata_for};
 
 /// `--dry-run`: `request` with `dry_run=true`, or why it cannot be one: only a
 /// command with a `dry_run` operand can promise to change nothing. A read-only
 /// query and `open_document` (it opens a sheet, changes none) run as given.
+/// `runner` says what the command is.
 fn with_dry_run(
     mut request: Request,
     dry_run: bool,
-    commands: &InstalledCommands,
+    runner: &impl Runner,
 ) -> Result<Request, String> {
     if !dry_run {
         return Ok(request);
     }
-    let harmless = request.id == "open_document"
-        || signex_commands::AppCommandId::new(request.id.as_str())
-            .is_ok_and(|id| commands.is_query(&id));
-    if harmless {
+    let command = AppCommandId::new(request.id.as_str()).ok();
+    let is_query = command.as_ref().is_some_and(|id| runner.is_query(id));
+    if request.id == "open_document" || is_query {
         return Ok(request);
     }
-    let takes_it = signex_commands::catalog::metadata_for_str(&request.id)
+    let takes_it = command
+        .and_then(|id| runner.row(&id))
         .is_some_and(|meta| meta.operands.iter().any(|op| op.name == "dry_run"));
     if !takes_it {
         return Err(format!(
@@ -84,13 +87,22 @@ impl RunReport {
     }
 }
 
-/// Where the commands of a run go.
+/// Where the commands of a run go, and what it knows of each.
 trait Runner {
+    /// The catalog row of `command`, when this runner has one.
+    fn row(&self, command: &AppCommandId) -> Option<&'static CommandMetadata>;
+    fn is_query(&self, command: &AppCommandId) -> bool;
     fn execute(&mut self, seq: u64, request: &Request, raw: &str) -> ResultLine;
     fn reject(&self, seq: u64, raw: &str, reason: String) -> ResultLine;
 }
 
 impl Runner for Session {
+    fn row(&self, command: &AppCommandId) -> Option<&'static CommandMetadata> {
+        Session::row(self, command)
+    }
+    fn is_query(&self, command: &AppCommandId) -> bool {
+        Session::is_query(self, command)
+    }
     fn execute(&mut self, seq: u64, request: &Request, raw: &str) -> ResultLine {
         Session::execute(self, seq, request, raw)
     }
@@ -99,12 +111,25 @@ impl Runner for Session {
     }
 }
 
-impl Runner for Attached {
+/// An attached run with the built-in commands, all it knows: the window's app
+/// is not here to ask.
+struct AttachedRun {
+    run: Attached,
+    built_in: InstalledCommands,
+}
+
+impl Runner for AttachedRun {
+    fn row(&self, command: &AppCommandId) -> Option<&'static CommandMetadata> {
+        metadata_for(command)
+    }
+    fn is_query(&self, command: &AppCommandId) -> bool {
+        self.built_in.is_query(command)
+    }
     fn execute(&mut self, seq: u64, request: &Request, _raw: &str) -> ResultLine {
-        Attached::execute(self, seq, request)
+        self.run.execute(seq, request)
     }
     fn reject(&self, seq: u64, _raw: &str, reason: String) -> ResultLine {
-        Attached::reject(self, seq, reason)
+        self.run.reject(seq, reason)
     }
 }
 
@@ -166,9 +191,11 @@ pub fn run(
             // this program, its rights and the policy's mode to it so they
             // are recorded there.
             let connection = Connection::to(&*lease, &app)?;
-            let mut attached = Attached::new(connection, "signex-cli", policy, run_id, &project)?;
-            let commands = InstalledCommands::built_in()?;
-            drive(&mut attached, &commands, &options, input, out)
+            let mut attached = AttachedRun {
+                run: Attached::new(connection, "signex-cli", policy, run_id, &project)?,
+                built_in: InstalledCommands::built_in()?,
+            };
+            drive(&mut attached, &options, input, out)
         }
         Placement::Headless(_hold) => run_headless(project, policy, run_id, &options, input, out),
     }
@@ -182,7 +209,6 @@ fn run_headless(
     input: &mut impl BufRead,
     out: &mut impl Write,
 ) -> Result<RunReport, String> {
-    let commands = InstalledCommands::built_in()?;
     if let Err(error) = diagnostics::init_logging() {
         eprintln!("[signex-cli] logging was already set up: {error:#}");
     }
@@ -221,7 +247,7 @@ fn run_headless(
     // The session ends whether or not the drive did: its journals get their
     // end entry and the unsaved documents are named, then the drive's error
     // is the run's error.
-    let driven = drive(&mut session, &commands, options, input, out);
+    let driven = drive(&mut session, options, input, out);
     let finished = session.finish();
     let mut report = match driven {
         Ok(report) => report,
@@ -286,7 +312,6 @@ fn unwritten_lines_to_print(label: &str, lines: Vec<String>) -> Vec<String> {
 /// line for each, stopping at the first that is not ok unless `--keep-going`.
 fn drive(
     runner: &mut impl Runner,
-    commands: &InstalledCommands,
     options: &RunOptions,
     input: &mut impl BufRead,
     out: &mut impl Write,
@@ -309,7 +334,7 @@ fn drive(
 
     if let Some((id, args)) = &options.single {
         let line = match request_from_args(id, args)
-            .and_then(|request| with_dry_run(request, options.dry_run, commands))
+            .and_then(|request| with_dry_run(request, options.dry_run, &*runner))
         {
             Ok(request) => runner.execute(1, &request, id),
             Err(reason) => runner.reject(1, id, reason),
@@ -346,7 +371,7 @@ fn drive(
             } else {
                 match text
                     .and_then(|text| parse_request(&text))
-                    .and_then(|request| with_dry_run(request, options.dry_run, commands))
+                    .and_then(|request| with_dry_run(request, options.dry_run, &*runner))
                 {
                     Ok(request) => runner.execute(seq, &request, &raw),
                     Err(reason) => runner.reject(seq, &raw, reason),
@@ -364,6 +389,7 @@ fn drive(
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use signex_commands::catalog::{all_command_ids, metadata_for_str};
 
     use super::*;
     use crate::cli::{Invocation, parse};
@@ -402,8 +428,29 @@ mod tests {
         }
     }
 
-    /// A runner that answers every command with `data`.
-    struct Answers(serde_json::Value);
+    /// A query and a command that only [`Answers`] has a row of.
+    static ASK: CommandMetadata = CommandMetadata {
+        id: "ext.sample.ask",
+        ..CommandMetadata::DEFAULT
+    };
+    static SAY: CommandMetadata = CommandMetadata {
+        id: "ext.sample.say",
+        ..CommandMetadata::DEFAULT
+    };
+
+    /// A runner that answers every command with `data`; it knows the built-in
+    /// commands, [`ASK`] and [`SAY`].
+    struct Answers {
+        data: serde_json::Value,
+        built_in: InstalledCommands,
+    }
+
+    fn answers(data: serde_json::Value) -> Answers {
+        Answers {
+            data,
+            built_in: built_in(),
+        }
+    }
 
     impl Answers {
         fn line(&self, seq: u64) -> ResultLine {
@@ -415,7 +462,7 @@ mod tests {
                 status: Status::Answered,
                 reason: None,
                 code: None,
-                data: Some(self.0.clone()),
+                data: Some(self.data.clone()),
                 messages: Vec::new(),
                 changed: Vec::new(),
                 events: Vec::new(),
@@ -424,6 +471,14 @@ mod tests {
     }
 
     impl Runner for Answers {
+        fn row(&self, command: &AppCommandId) -> Option<&'static CommandMetadata> {
+            let own = [&ASK, &SAY].into_iter();
+            own.chain(metadata_for(command))
+                .find(|row| row.id == command.as_str())
+        }
+        fn is_query(&self, command: &AppCommandId) -> bool {
+            command.as_str() == ASK.id || self.built_in.is_query(command)
+        }
         fn execute(&mut self, seq: u64, _request: &Request, _raw: &str) -> ResultLine {
             self.line(seq)
         }
@@ -436,10 +491,9 @@ mod tests {
         let Ok(Invocation::Run(options)) = parse(line.iter().map(|arg| arg.to_string())) else {
             panic!("{line:?} is a run");
         };
-        let mut runner = Answers(json!({ "status": status }));
-        let commands = built_in();
+        let mut runner = answers(json!({ "status": status }));
         let (mut input, mut out) = (&b""[..], Vec::new());
-        let report = drive(&mut runner, &commands, &options, &mut input, &mut out);
+        let report = drive(&mut runner, &options, &mut input, &mut out);
         report.expect("runs").not_ok
     }
 
@@ -447,20 +501,62 @@ mod tests {
         InstalledCommands::built_in().expect("no built-in id is registered twice")
     }
 
+    /// What `--dry-run` makes of `id` given with no operand to `runner`.
+    fn dry_run_of(runner: &Answers, id: &str) -> Result<Request, String> {
+        let request = request_from_args(id, &[]).expect("a request");
+        with_dry_run(request, true, runner)
+    }
+
     /// `--dry-run` passes a query on as given and refuses a command that has
     /// no `dry_run` operand.
     #[test]
     fn a_dry_run_lets_a_query_through_as_it_is() {
-        let ask = |id: &str| {
-            let request = request_from_args(id, &[]).expect("a request");
-            with_dry_run(request, true, &built_in())
-        };
+        let runner = answers(json!({}));
         for id in ["document_info", "notebook_timeline", "rules_list"] {
-            let request = ask(id).expect("a query changes nothing");
+            let request = dry_run_of(&runner, id).expect("a query changes nothing");
             assert!(request.operands.is_empty(), "{id}");
         }
-        let why = ask("delete_selection").expect_err("it changes the document");
+        let why = dry_run_of(&runner, "delete_selection").expect_err("it changes the document");
         assert!(why.contains("--dry-run needs a command"), "{why}");
+    }
+
+    /// Every built-in row, by its kind: a query and `open_document` as given,
+    /// a command with a `dry_run` operand with it set, any other refused, as
+    /// an id no row has is.
+    #[test]
+    fn a_dry_run_answers_every_built_in_row_by_its_kind() {
+        let runner = answers(json!({}));
+        let refusal = |id: &str| {
+            format!(
+                "--dry-run needs a command with a `dry_run` operand; `{id}` has none, so it would change the document"
+            )
+        };
+        let set = vec![("dry_run".to_string(), "true".to_string())];
+        for row in all_command_ids().filter_map(metadata_for_str) {
+            let command = AppCommandId::new(row.id).expect("a catalog id");
+            let expected = if row.id == "open_document" || runner.built_in.is_query(&command) {
+                Ok(Vec::new())
+            } else if row.operands.iter().any(|operand| operand.name == "dry_run") {
+                Ok(set.clone())
+            } else {
+                Err(refusal(row.id))
+            };
+            let operands = dry_run_of(&runner, row.id).map(|request| request.operands);
+            assert_eq!(operands, expected);
+        }
+        for id in ["no_such_command", "ext.sample.other"] {
+            let why = dry_run_of(&runner, id).expect_err("no row");
+            assert_eq!(why, refusal(id));
+        }
+    }
+
+    /// A query and a command only the runner knows are told apart by it.
+    #[test]
+    fn a_dry_run_reads_the_rows_of_its_runner() {
+        let runner = answers(json!({}));
+        assert!(dry_run_of(&runner, ASK.id).is_ok());
+        let why = dry_run_of(&runner, SAY.id).expect_err("it has no `dry_run` operand");
+        assert!(why.contains(SAY.id), "{why}");
     }
 
     /// Mockup row 201: `notebook generate` exits 1 when the summary's

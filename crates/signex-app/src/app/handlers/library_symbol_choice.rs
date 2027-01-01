@@ -158,12 +158,13 @@ fn symbol_choices_for(
 }
 
 fn handle_switch_symbol_choice(app: &mut Signex, symbol_id: Uuid, lib_id: &str) -> Task<Message> {
-    let Some(target_sheet) = app.document_state.active_path.clone() else {
+    let Some(target_sheet) = app.sheet_in_view().map(std::path::Path::to_path_buf) else {
         return Task::none();
     };
     let Some(symbol) = app
         .document_state
-        .active_engine()
+        .engines
+        .get(&target_sheet)
         .and_then(|e| e.document().symbols.iter().find(|s| s.uuid == symbol_id))
         .cloned()
     else {
@@ -192,7 +193,8 @@ fn handle_switch_symbol_choice(app: &mut Signex, symbol_id: Uuid, lib_id: &str) 
         .unwrap_or_default();
     let engine_instance = app
         .document_state
-        .active_engine()
+        .engines
+        .get(&target_sheet)
         .map_or(0, |e| e.instance_id());
     let request = app.library.symbol_choice_requests.begin(symbol_id);
     let open_libraries: Vec<(Uuid, PathBuf)> = app
@@ -259,10 +261,11 @@ fn handle_symbol_choice_resolved(
         );
         return Task::none();
     }
-    let same_sheet = app.document_state.active_path.as_deref() == Some(target_sheet.as_path())
+    let same_sheet = app.sheet_in_view() == Some(target_sheet.as_path())
         && app
             .document_state
-            .active_engine()
+            .engines
+            .get(&target_sheet)
             .is_some_and(|e| e.instance_id() == engine_instance);
     if !same_sheet {
         app.report_symbol_choice_failure(
@@ -273,7 +276,12 @@ fn handle_symbol_choice_resolved(
         );
         return Task::none();
     }
-    let Some(doc) = app.document_state.active_engine().map(|e| e.document()) else {
+    let Some(doc) = app
+        .document_state
+        .engines
+        .get(&target_sheet)
+        .map(|e| e.document())
+    else {
         return Task::none();
     };
     if !doc.symbols.iter().any(|s| s.uuid == symbol_id) {

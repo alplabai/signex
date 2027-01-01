@@ -21,7 +21,9 @@ mod command_log_script;
 mod consent;
 mod consent_project;
 mod deferred;
+mod edit_routes;
 mod events;
+mod extension_discovery;
 mod extension_read;
 mod footprint_gate;
 mod footprint_project;
@@ -30,6 +32,7 @@ mod hello;
 mod hold;
 #[cfg(unix)]
 mod holders;
+mod installed_row_admission;
 mod journal;
 mod layout_plan;
 mod lease;

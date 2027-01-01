@@ -9,6 +9,7 @@ use signex_commands::admission::Subject;
 
 use super::super::super::*;
 use super::open::open_document_as;
+use crate::app::state::document_kinds::show_parked_document;
 
 impl Signex {
     /// Open the sheet or board at `path` behind the person's tab: a run from
@@ -72,12 +73,7 @@ pub(super) fn open_behind_as(
     let title = path
         .file_stem()
         .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-    if app.attach_parked_pcb_tab_behind(path.clone(), title.clone()) {
-        return Ok(iced::Task::none());
-    }
-    if app.document_state.engines.contains_key(&path) && app.document_state.is_document_dirty(&path)
-    {
-        app.attach_parked_schematic_tab_behind(path, title);
+    if show_parked_document(app, &path, &title, false) {
         return Ok(iced::Task::none());
     }
     let active_project = app.document_state.active_project;

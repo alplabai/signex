@@ -22,6 +22,7 @@ use super::annotate_placements::{
 use super::annotate_sheet_prefix::{StoredSheetPrefixes, hash_sheet_prefixes};
 
 use crate::app::project_sheets::{self, OpenSheets};
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::{AnnotateMsg, Message, Signex};
 
 /// One row of the project-wide proposed change list.
@@ -457,14 +458,15 @@ fn preview_blocks<'a>(
 /// moves its revision, and revisions are unique across engines, so no symbol
 /// is read on the updates the dialog stays open for (#3734).
 fn fingerprint(state: &crate::app::state::DocumentState) -> u64 {
+    let project = state.active_document_project();
     let mut h = std::collections::hash_map::DefaultHasher::new();
     state.active_path.hash(&mut h);
     // A scheme picked, or undone, reloads the pages it numbers by (#1292).
-    numbering_scheme(state).hash(&mut h);
+    numbering_scheme(project).hash(&mut h);
     // So does a sheet prefix set, or undone (#3458).
-    hash_sheet_prefixes(state, &mut h);
+    hash_sheet_prefixes(project, &mut h);
     // The declared pages decide which sheets the load covers.
-    crate::app::project_sheets::declared_pages(state).hash(&mut h);
+    project_sheets::project_pages(project).hash(&mut h);
     for tab in &state.tabs {
         (&tab.path, &tab.title).hash(&mut h);
     }
@@ -582,30 +584,28 @@ fn annotate_preview_is_loading(app: &Signex) -> bool {
 
 fn preview_inputs(app: &Signex) -> AnnotatePreviewInputs {
     let ds = &app.document_state;
+    let project = project_of_sheet_in_view(app);
+    let sheet = app.sheet_in_view();
     AnnotatePreviewInputs {
         open: project_sheets::open_sheets_snapshot(ds),
-        pages: project_sheets::declared_pages(ds),
-        root: ds
-            .active_path
-            .clone()
-            .map(|active| project_sheets::resolve_netlist_root(ds).unwrap_or(active)),
-        fold: crate::app::state::project_case::fold_of(ds.active_document_project()),
-        project_dir: ds
-            .active_document_project()
-            .map(|project| project.dir().to_path_buf()),
-        active_path: ds.active_path.clone(),
-        active_doc: ds.active_engine().map(|e| e.document().clone()),
+        pages: project_sheets::project_pages(project),
+        root: sheet.map(|sheet| project_sheets::resolve_netlist_root_for(ds, sheet)),
+        fold: crate::app::state::project_case::fold_of(project),
+        project_dir: project.map(|project| project.dir().to_path_buf()),
+        active_path: sheet.map(Path::to_path_buf),
+        active_doc: sheet
+            .and_then(|sheet| ds.engines.get(sheet))
+            .map(|engine| engine.document().clone()),
         tab_titles: ds
             .tabs
             .iter()
             .map(|t| (t.path.clone(), t.title.clone()))
             .collect(),
-        scheme: numbering_scheme(ds),
-        project_name: ds
-            .active_document_project()
+        scheme: numbering_scheme(project),
+        project_name: project
             .map(|project| project.data.name.clone())
             .unwrap_or_default(),
-        sheet_prefixes: StoredSheetPrefixes::of(ds),
+        sheet_prefixes: StoredSheetPrefixes::of(project),
     }
 }
 

@@ -145,12 +145,6 @@ fn apply_custom(app: &mut Signex, name: &str, pads_only: bool) {
     let _ = app.update(Message::SelectionFilter(SelectionFilterMsg::ApplyCustom));
 }
 
-/// Messages lines holding `needle`; installs the logger first, since each
-/// test may run in its own process.
-fn logged(needle: &str) -> usize {
-    crate::diagnostics::logged_count(needle)
-}
-
 #[test]
 fn applying_the_same_filter_again_adds_no_preset() {
     let mut app = app_with_active_footprint_tab();
@@ -180,15 +174,16 @@ fn a_typed_name_at_the_preset_limit_is_said_in_messages() {
             kinds: Vec::new(),
         })
         .collect();
-    let before = logged("Dropped at the limit");
+    // The Apply runs through `update` on this thread, which logs the line.
+    let caught = crate::test_scope::OwnLines::begin();
     apply_custom(&mut app, "Dropped at the limit", true);
     assert_eq!(
         app.interaction_state.footprint_filter_presets.len(),
         crate::active_bar::CUSTOM_FILTER_PRESET_LIMIT
     );
     assert_eq!(
-        logged("Dropped at the limit"),
-        before + 1,
+        caught.count("Dropped at the limit"),
+        1,
         "the dropped name is named"
     );
 }

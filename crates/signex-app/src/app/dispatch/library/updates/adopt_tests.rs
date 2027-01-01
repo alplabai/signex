@@ -16,8 +16,9 @@ use crate::app::Signex;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::edit_tail_seam_tests::messages::short_unique;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
-use crate::diagnostics::{logged_count, recent_entries};
+use crate::diagnostics::recent_entries;
 use crate::library::part_sync::{PartChange, PartIdentity, PartSync};
+use crate::test_scope::OwnLines;
 
 const LIB_ID: &str = "LibAdopt:Two";
 
@@ -199,7 +200,7 @@ fn a_body_the_engine_refuses_changes_nothing_and_says_why() {
         let reference = short_unique("U");
         sheet.symbols[0].reference.clone_from(&reference);
         let (path, _) = in_view(&mut app, sheet);
-        let before = logged_count(&reference);
+        let caught = OwnLines::begin();
 
         assert!(!adopt(
             &mut app,
@@ -209,7 +210,7 @@ fn a_body_the_engine_refuses_changes_nothing_and_says_why() {
         ));
 
         assert_untouched(&mut app, &path);
-        assert_eq!(logged_count(&reference), before + 1, "the reason, once");
+        assert_eq!(caught.count(&reference), 1, "the reason, once");
         assert!(said(&reference, line), "{line}");
     }
 }
@@ -220,13 +221,13 @@ fn an_update_of_a_read_only_sheet_is_refused_and_said_once() {
     let mut sheet = sheet_with_part();
     sheet.unknown.newer_minor_source = Some("snxsch/1.99".into());
     let (path, name) = in_view(&mut app, sheet);
-    let before = logged_count(&name);
+    let caught = OwnLines::begin();
 
     assert!(!adopt(&mut app, &path, body("new"), false));
     assert!(!adopt(&mut app, &path, body("new"), true));
 
     assert_untouched(&mut app, &path);
-    assert_eq!(logged_count(&name), before + 1, "once for the open sheet");
+    assert_eq!(caught.count(&name), 1, "once for the open sheet");
 }
 
 /// The lease is named before the read-only sheet, so the line is the holder's.
@@ -239,13 +240,13 @@ fn an_update_of_a_held_sheet_is_refused_with_the_holders_reason() {
     sheet.unknown.newer_minor_source = Some("snxsch/1.99".into());
     let (path, name) = in_view(&mut app, sheet);
     hold(&book, &path);
-    let before = logged_count(&name);
+    let caught = OwnLines::begin();
 
     assert!(!adopt(&mut app, &path, body("new"), true));
 
     assert_eq!(held(&app, &path), values("old", "1.0.0", ""));
     assert!(app.library.drift.is_drifted(&path, LIB_ID), "still offered");
-    assert_eq!(logged_count(&name), before + 1);
+    assert_eq!(caught.count(&name), 1);
     assert!(said(&name, HELD_REASON), "the holder's reason");
 }
 
@@ -307,17 +308,13 @@ fn an_update_at_open_the_engine_refuses_changes_nothing_and_says_why() {
             put_behind(&mut app);
         }
 
-        let before = logged_count(&reference);
+        let caught = OwnLines::begin();
 
         let gone = body_without_units("new");
         assert!(!adopt_at_open(&mut app, &path, gone), "{line}");
 
         assert_untouched(&mut app, &path);
-        assert_eq!(
-            logged_count(&reference),
-            before + 1,
-            "{line}: the reason, once"
-        );
+        assert_eq!(caught.count(&reference), 1, "{line}: the reason, once");
         assert!(said(&reference, line), "{line}");
     }
 }
@@ -350,14 +347,14 @@ fn an_update_at_open_of_a_held_sheet_is_refused_with_the_holders_reason() {
             put_behind(&mut app);
         }
         hold(&book, &path);
-        let before = logged_count(&name);
+        let caught = OwnLines::begin();
 
         assert!(!adopt_at_open(&mut app, &path, body("new")), "{behind}");
 
         assert_eq!(held(&app, &path), values("old", "1.0.0", ""));
         assert!(!app.document_state.is_document_dirty(&path), "{behind}");
         assert!(app.library.drift.is_drifted(&path, LIB_ID), "{behind}");
-        assert_eq!(logged_count(&name), before + 1, "{behind}: once");
+        assert_eq!(caught.count(&name), 1, "{behind}: once");
         assert!(said(&name, HELD_REASON), "{behind}: the holder's reason");
     }
 }
@@ -370,11 +367,11 @@ fn an_update_at_open_of_a_read_only_sheet_in_view_is_refused_and_said_once() {
     let mut sheet = sheet_with_part();
     sheet.unknown.newer_minor_source = Some("snxsch/1.99".into());
     let (path, name) = in_view(&mut app, sheet);
-    let before = logged_count(&name);
+    let caught = OwnLines::begin();
 
     assert!(!adopt_at_open(&mut app, &path, body("new")));
     assert!(!adopt_at_open(&mut app, &path, body("new")));
 
     assert_untouched(&mut app, &path);
-    assert_eq!(logged_count(&name), before + 1, "once for the open sheet");
+    assert_eq!(caught.count(&name), 1, "once for the open sheet");
 }

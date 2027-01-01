@@ -6,9 +6,9 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use super::document_kinds::follows_disk;
 use super::reads::lies_under;
 use super::{DocumentState, LoadedProject, ProjectId};
-use crate::app::TabKind;
 use crate::app::core::project::paths::project_pages;
 
 impl DocumentState {
@@ -29,7 +29,7 @@ impl DocumentState {
             .map(|rel| self.document_path_key(&root.join(rel)))
             .collect();
         let behind: Vec<PathBuf> = (self.tabs.iter())
-            .filter(|tab| matches!(tab.kind, TabKind::Schematic | TabKind::Pcb))
+            .filter(|tab| follows_disk(&tab.kind))
             .map(|tab| &tab.path)
             .chain(self.engines.keys())
             .filter(|path| changed.contains(&self.document_path_key(path)))

@@ -14,7 +14,7 @@ use crate::app::state::rule_profile_ui::{FailedWrite, FailedWrites, QueuedWrite,
 use crate::app::{ErcMsg, FileMsg, Message, Signex};
 use crate::persist::run_task::outputs;
 use crate::rule_profiles::RuleEdit;
-use crate::test_scope::TestScope;
+use crate::test_scope::{OwnLines, TestScope};
 
 fn app() -> Signex {
     let (mut app, _) = Signex::new();
@@ -191,10 +191,8 @@ fn submit_completion_and_every_drain_return_a_task_and_run_no_write_inside_updat
         missing_profile("second"),
         missing_profile("third"),
     ];
-    let logged: Vec<usize> = names
-        .iter()
-        .map(|n| crate::diagnostics::logged_count(n))
-        .collect();
+    // A write run inside `update` would be logged on this thread.
+    let caught = OwnLines::begin();
 
     let submitted = app.submit_profile_write(&names[0], cell_edit(&names[0]));
     assert_eq!(submitted.units(), 1, "submit returns the worker as a Task");
@@ -237,10 +235,10 @@ fn submit_completion_and_every_drain_return_a_task_and_run_no_write_inside_updat
             "the write of {name} already ran inside update"
         );
     }
-    for (name, before) in names.iter().zip(logged) {
+    for name in &names {
         assert_eq!(
-            crate::diagnostics::logged_count(name),
-            before,
+            caught.count(name),
+            0,
             "nothing about {name} was logged before a Task ran"
         );
     }
@@ -888,7 +886,8 @@ fn worker_failed_a_company_write() -> (Signex, Result<WriteOutcome, String>, Str
 fn a_failure_the_worker_and_the_quit_both_meet_is_logged_once() {
     let _scope = TestScope::begin();
     let (mut app, worker, reason) = worker_failed_a_company_write();
-    let before = reports_of(&reason);
+    // Each report is logged in `update`, on this thread.
+    let caught = OwnLines::begin();
 
     let (flushed, messages) = quit_drain(&mut app);
     assert!(
@@ -896,12 +895,12 @@ fn a_failure_the_worker_and_the_quit_both_meet_is_logged_once() {
         "setup: the quit met the failure: {flushed:?}"
     );
     let _ = app.handle_profile_write_finished(&worker);
-    assert_eq!(reports_of(&reason), before + 1, "the worker logged it");
+    assert_eq!(caught.count(&reason), 1, "the worker logged it");
     for message in messages {
         let _ = app.update(message);
     }
 
-    assert_eq!(reports_of(&reason), before + 1, "logged once");
+    assert_eq!(caught.count(&reason), 1, "logged once");
     assert_eq!(
         app.ui_state.profile_manager.failed_write.as_deref(),
         Some("company")
@@ -920,7 +919,8 @@ fn a_failure_the_quit_meets_first_is_logged_once_at_quit_naming_the_profile() {
     let running = app.running_profile_write().unwrap();
     let reason = format!("disk full {}", uuid::Uuid::now_v7());
     app.profile_write_gate.fail_write(running.seq, &reason);
-    let before = reports_of(&reason);
+    // Each report is logged in `update`, on this thread.
+    let caught = OwnLines::begin();
 
     let (flushed, messages) = quit_drain(&mut app);
     assert!(
@@ -934,12 +934,10 @@ fn a_failure_the_quit_meets_first_is_logged_once_at_quit_naming_the_profile() {
     assert_eq!(worker, Err(reason.clone()), "setup: the worker met it");
     let _ = app.handle_profile_write_finished(&worker);
 
-    let lines: Vec<String> = crate::diagnostics::recent_entries()
-        .into_iter()
-        .map(|entry| entry.message)
+    let lines: Vec<String> = (caught.messages().into_iter())
         .filter(|message| message.contains(&reason))
         .collect();
-    assert_eq!(lines.len(), before + 1, "one line: {lines:?}");
+    assert_eq!(lines.len(), 1, "one line: {lines:?}");
     let line = lines.last().unwrap();
     assert!(line.contains("at quit"), "{line}");
     assert!(line.contains("\"company\""), "names the profile: {line}");
@@ -1188,14 +1186,11 @@ fn a_quit_snapshot_taken_before_the_worker_failed_gets_that_failure_after_the_qu
     let (mut app, lib, reason) = write_1_will_fail(false);
     let seq = queued_seqs(&app)[0];
     let quit = app.wait_for_profile_writes_then(Task::none());
-    let before = reports_of(&reason);
+    // Each report is logged in `update`, on this thread.
+    let caught = OwnLines::begin();
 
     worker_fails_write_1_and_it_ends(&mut app, &lib, &reason);
-    assert_eq!(
-        reports_of(&reason),
-        before + 1,
-        "setup: the worker logged it"
-    );
+    assert_eq!(caught.count(&reason), 1, "setup: the worker logged it");
     app.ui_state.profile_manager.clear_transient();
 
     let messages = outputs(quit);
@@ -1208,7 +1203,7 @@ fn a_quit_snapshot_taken_before_the_worker_failed_gets_that_failure_after_the_qu
         company_matrix_with(false),
         "not run again"
     );
-    assert_eq!(reports_of(&reason), before + 1, "one Messages line");
+    assert_eq!(caught.count(&reason), 1, "one Messages line");
     let manager = &app.ui_state.profile_manager;
     assert_eq!(manager.failed_write.as_deref(), Some("company"));
     assert_eq!(manager.status, None, "the late report shows nothing again");
@@ -1259,7 +1254,8 @@ fn a_late_quit_drain_reports_a_failed_profile_edit_although_a_newer_edit_landed_
     let (mut app, lib, reason) = write_1_will_fail(false);
     let seq = queued_seqs(&app)[0];
     let quit = app.wait_for_profile_writes_then(Task::none());
-    let before = reports_of(&reason);
+    // Each report is logged in `update`, on this thread.
+    let caught = OwnLines::begin();
     worker_fails_write_1_and_it_ends(&mut app, &lib, &reason);
     newer_write_lands(&mut app, &lib, false);
     assert_eq!(app.ui_state.profile_manager.failed_write, None, "setup");
@@ -1275,7 +1271,7 @@ fn a_late_quit_drain_reports_a_failed_profile_edit_although_a_newer_edit_landed_
         company_matrix_with(true),
         "write 1 not run again"
     );
-    assert_eq!(reports_of(&reason), before + 1, "one Messages line");
+    assert_eq!(caught.count(&reason), 1, "one Messages line");
     let manager = &app.ui_state.profile_manager;
     assert_eq!(
         manager.failed_write, None,
@@ -1336,7 +1332,8 @@ fn a_late_quit_drain_meets_a_replaced_machine_rules_failure_and_reports_none() {
     let (mut app, lib, reason) = write_1_will_fail(true);
     let quit = app.wait_for_profile_writes_then(Task::none());
     let snapshot = app.pending_profile_writes();
-    let before = reports_of(&reason);
+    // Each report is logged in `update`, on this thread.
+    let caught = OwnLines::begin();
     worker_fails_write_1_and_it_ends(&mut app, &lib, &reason);
     newer_write_lands(&mut app, &lib, true);
     assert_eq!(app.ui_state.machine_rules_problem, None, "setup");
@@ -1354,7 +1351,7 @@ fn a_late_quit_drain_meets_a_replaced_machine_rules_failure_and_reports_none() {
         "a runner joined with the snapshot sees the original failure"
     );
     assert_eq!(stored_unused_pin(&lib), stored, "write 1 not run again");
-    assert_eq!(reports_of(&reason), before + 1, "one Messages line");
+    assert_eq!(caught.count(&reason), 1, "one Messages line");
     // The quit's `Ok` report ends nothing; the New Project twin below is the
     // check that a late end changes nothing on screen (`ended`).
     assert_eq!(app.ui_state.machine_rules_problem, None);

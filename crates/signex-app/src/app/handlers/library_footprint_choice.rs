@@ -7,7 +7,10 @@
 //! footprint's name comes from the library's cached listing, so `update`
 //! reads no file.
 
+use std::path::Path;
+
 use iced::Task;
+use signex_types::schematic::SchematicSheet;
 use uuid::Uuid;
 
 use super::super::contracts::Message;
@@ -99,10 +102,16 @@ impl Signex {
         footprint_label(self, reference)
     }
 
-    /// The Messages line names the active sheet, and the part while it is
-    /// still there for Show to select (mockup row 86).
-    fn report_footprint_choice_failure(&self, symbol_id: Uuid, reference: &str, detail: &str) {
-        report_footprint_choice_failure(self, symbol_id, reference, detail)
+    /// The Messages line names `sheet`, and the part while it is still there
+    /// for Show to select (mockup row 86).
+    fn report_footprint_choice_failure(
+        &self,
+        sheet: &Path,
+        symbol_id: Uuid,
+        reference: &str,
+        detail: &str,
+    ) {
+        report_footprint_choice_failure(self, sheet, symbol_id, reference, detail)
     }
 }
 
@@ -171,7 +180,7 @@ fn handle_switch_footprint_choice(
     symbol_id: Uuid,
     binding: &str,
 ) -> Task<Message> {
-    let Some(doc) = app.document_state.active_engine().map(|e| e.document()) else {
+    let Some((sheet, doc)) = schematic_in_view(app) else {
         return Task::none();
     };
     // The "(edited)" entry has no binding of its own: picking it is a no-op.
@@ -184,7 +193,7 @@ fn handle_switch_footprint_choice(
             row_batch(app, RunShown::COMMAND, commands);
         }
         Err(FootprintChoiceRefusal { reference, why }) => {
-            app.report_footprint_choice_failure(symbol_id, &reference, why);
+            app.report_footprint_choice_failure(sheet, symbol_id, &reference, why);
         }
     }
     Task::none()
@@ -239,7 +248,7 @@ fn common_footprint_choices(
     app: &Signex,
     items: &[signex_types::schematic::SelectedItem],
 ) -> Vec<FootprintChoiceItem> {
-    let Some(doc) = app.document_state.active_engine().map(|e| e.document()) else {
+    let Some((_, doc)) = schematic_in_view(app) else {
         return Vec::new();
     };
     let parts = signex_engine::selected_symbols(doc, items);
@@ -272,7 +281,7 @@ fn common_footprint_choices(
 
 fn apply_common_footprint(app: &mut Signex, binding: &str) {
     let items = app.interaction_state.active_canvas().selected.clone();
-    let Some(doc) = app.document_state.active_engine().map(|e| e.document()) else {
+    let Some((sheet, doc)) = schematic_in_view(app) else {
         return;
     };
     let mut covered = std::collections::HashSet::new();
@@ -285,7 +294,7 @@ fn apply_common_footprint(app: &mut Signex, binding: &str) {
         match app.footprint_binding_commands(doc, part.uuid, binding) {
             Ok(part_commands) => commands.extend(part_commands),
             Err(FootprintChoiceRefusal { reference, why }) => {
-                app.report_footprint_choice_failure(part.uuid, &reference, why);
+                app.report_footprint_choice_failure(sheet, part.uuid, &reference, why);
                 return;
             }
         }
@@ -300,15 +309,23 @@ fn footprint_label(app: &Signex, reference: &PrimitiveRef) -> String {
     })
 }
 
-fn report_footprint_choice_failure(app: &Signex, symbol_id: Uuid, reference: &str, detail: &str) {
+fn report_footprint_choice_failure(
+    app: &Signex,
+    sheet: &Path,
+    symbol_id: Uuid,
+    reference: &str,
+    detail: &str,
+) {
     let line = format!("Could not switch {reference} to another footprint: {detail}.");
-    match app.document_state.active_path.clone() {
-        Some(sheet) => {
-            let object = app.placed_part_item(&sheet, symbol_id);
-            crate::diagnostics::log_warning_at(line, sheet, object);
-        }
-        None => crate::diagnostics::log_warning(line),
-    }
+    let object = app.placed_part_item(sheet, symbol_id);
+    crate::diagnostics::log_warning_at(line, sheet.to_path_buf(), object);
+}
+
+/// The sheet in view and its document.
+fn schematic_in_view(app: &Signex) -> Option<(&Path, &SchematicSheet)> {
+    let sheet = app.sheet_in_view()?;
+    let engine = app.document_state.engines.get(sheet)?;
+    Some((sheet, engine.document()))
 }
 
 /// Why a footprint choice was refused, and for which part.
@@ -327,7 +344,6 @@ mod tests {
     /// part, so its Messages row shows the sheet and offers Show.
     #[test]
     fn a_refused_switch_names_its_sheet_and_part() {
-        let _ = crate::diagnostics::init_logging();
         let reference = format!("FP{}", Uuid::now_v7().simple());
         let part = Symbol {
             uuid: Uuid::now_v7(),
@@ -346,9 +362,10 @@ mod tests {
         );
         app.document_state.active_path = Some(path.clone());
         let binding = format!("{}:{}", Uuid::now_v7(), Uuid::now_v7());
+        // The switch is called directly, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let _ = app.handle_switch_footprint_choice(part.uuid, &binding);
-        let found: Vec<_> = crate::diagnostics::recent_entries()
-            .into_iter()
+        let found: Vec<_> = (caught.lines().into_iter())
             .filter(|e| {
                 e.message
                     .starts_with(&format!("Could not switch {reference} "))

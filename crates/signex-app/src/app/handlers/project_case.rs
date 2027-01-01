@@ -141,23 +141,17 @@ mod tests {
 
     #[test]
     fn erc_results_on_screen_are_flagged_as_predating_the_volume_check() {
-        let _ = crate::diagnostics::init_logging();
         let mut app = app_with_two_spellings(CaseFold::from_probe(false));
         let id = app.document_state.projects[0].id;
         app.document_state
             .erc
             .violations_by_path
             .insert(PathBuf::from("/w/pc-694/Top.snxsch"), Vec::new());
-        let count = || {
-            crate::diagnostics::recent_entries()
-                .iter()
-                .filter(|e| e.message.contains("ERC results predate"))
-                .count()
-        };
-        let before = count();
+        // The probe result is handled in `update`, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
 
         deliver(&mut app, id, CaseProbeOutcome::Decided(true));
 
-        assert_eq!(count(), before + 1);
+        assert_eq!(caught.count("ERC results predate"), 1);
     }
 }

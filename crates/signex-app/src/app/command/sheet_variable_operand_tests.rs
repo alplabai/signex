@@ -126,10 +126,11 @@ fn a_new_variable_named_pi_is_refused_and_the_table_is_unchanged() {
     assert!(variables(&app).is_empty());
 
     let said = "Sheet variable 'pi' was not added: `pi` is a constant in expressions";
-    let before = crate::diagnostics::logged_count(said);
+    // The panel's edits are handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     panel(&mut app, SheetVariableMsg::NewNameTyped("pi".into()));
     panel(&mut app, SheetVariableMsg::Added);
-    assert_eq!(crate::diagnostics::logged_count(said), before + 1);
+    assert_eq!(caught.count(said), 1);
     assert!(variables(&app).is_empty());
     let sheet = app.document_state.active_path.clone().expect("a sheet");
     let typed = app.document_view.drafts.sheet_variable_text(&sheet, None);
@@ -162,6 +163,27 @@ fn a_pi_variable_the_sheet_already_has_stays_editable() {
         CommandOutcome::Answered(_)
     ));
     assert!(variables(&app).is_empty());
+}
+
+/// Another sheet in view: the variable, and the line about an expression
+/// that does not evaluate, are those of the named sheet.
+#[test]
+fn a_variable_set_on_a_named_sheet_is_reported_for_that_sheet() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (named, front) = (dir.path().join("main.snxsch"), dir.path().join("f.snxsch"));
+    let mut app = app_in(dir.path());
+    add_sheet_with(&mut app, &front, SchematicSheet::default());
+    let said = |sheet: &Path| crate::diagnostics::logged_count(&format!("{}: ", sheet.display()));
+    let before = (said(&named), said(&front));
+
+    let document = format!("document={}", named.display());
+    let outcome = run(&mut app, &["name=GAIN", "value== NOWHERE * 2", &document]);
+
+    assert!(matches!(outcome, CommandOutcome::Answered(_)));
+    let set = &app.document_state.engines[&named].document().variables;
+    assert_eq!(set.get("GAIN").map(String::as_str), Some("= NOWHERE * 2"));
+    assert!(variables(&app).is_empty(), "the sheet in view");
+    assert_eq!((said(&named), said(&front)), (before.0 + 1, before.1));
 }
 
 fn pair(name: &str, value: &str) -> (String, String) {

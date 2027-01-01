@@ -2,6 +2,7 @@
 //! other modules' tests.
 
 use super::*;
+use crate::test_scope::OwnLines;
 use signex_types::schematic::{
     LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Point, Symbol, Wire,
 };
@@ -72,9 +73,10 @@ fn an_opened_sheet_is_reported_once_and_left_as_it_is() {
     let sheet = sheet_with_bare_tap();
     let path = Path::new("reported_once.snxsch");
     let line = bare_taps_line("reported_once.snxsch", 1);
-    let before = crate::diagnostics::logged_count(&line);
+    // The report is a direct call, on this thread.
+    let caught = OwnLines::begin();
     assert_eq!(report_bare_pin_taps(path, &sheet), 1);
-    assert_eq!(crate::diagnostics::logged_count(&line), before + 1);
+    assert_eq!(caught.count(&line), 1);
     assert!(sheet.junctions.is_empty(), "the report changes nothing");
 }
 
@@ -82,13 +84,14 @@ fn an_opened_sheet_is_reported_once_and_left_as_it_is() {
 #[test]
 fn the_report_row_links_to_the_repair() {
     let line = bare_taps_line("linked_report.snxsch", 1);
-    let before = crate::diagnostics::logged_count(&line); // installs the logger
+    // The report is a direct call, on this thread.
+    let caught = OwnLines::begin();
     report_bare_pin_taps(Path::new("linked_report.snxsch"), &sheet_with_bare_tap());
-    let entry = (crate::diagnostics::recent_entries().into_iter())
+    let entry = (caught.lines().into_iter())
         .rev()
         .find(|entry| entry.message == line)
         .expect("the report is logged");
-    assert_eq!(crate::diagnostics::logged_count(&line), before + 1);
+    assert_eq!(caught.count(&line), 1);
     let actions = crate::panels::messages_row::row_actions(&entry);
     let [
         crate::panels::messages_row::RowAction::Button(
@@ -142,9 +145,10 @@ fn the_link_repairs_the_sheet_its_row_names() {
 
     let gone = std::path::PathBuf::from("closed.snxsch");
     let notice = "closed.snxsch is not open; open it to repair its pin junctions";
-    let before = crate::diagnostics::logged_count(notice);
+    // The repair is a direct call, so it refuses on this thread.
+    let caught = OwnLines::begin();
     app.repair_pin_junctions_at(&gone);
-    assert_eq!(crate::diagnostics::logged_count(notice), before + 1);
+    assert_eq!(caught.count(notice), 1);
     assert_eq!(dots(&app, &other), 0, "nothing else is repaired");
 }
 

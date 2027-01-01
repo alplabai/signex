@@ -18,8 +18,8 @@ use crate::app::state::{ErrorNotice, NoticeAction};
 use crate::app::{
     FootprintDocument, Message, OverlayMsg, Signex, SymbolDocument, TabInfo, TabKind,
 };
-use crate::diagnostics::logged_count;
 use crate::persist::{ContentHash, DiskDrift};
+use crate::test_scope::OwnLines;
 
 const DCDC: &str =
     include_str!("../../../../../signex-types/tests/corpus/block_diagram/dcdc-buck.snxblk");
@@ -48,8 +48,8 @@ const LOUD_SHEET: Case = Case {
     ..SHEET
 };
 /// Claimed by no kind, and saved as the sheet it was opened as.
-const STANDARD_SHEET: Case = Case {
-    open: |s| sheet(s, "ow_sheet_3.standard_sch"),
+const UNCLAIMED_SHEET: Case = Case {
+    open: |s| sheet(s, "ow_sheet_3.txt"),
     ..SHEET
 };
 const BOARD: Case = Case {
@@ -60,10 +60,6 @@ const BOARD: Case = Case {
 };
 const LOUD_BOARD: Case = Case {
     open: |s| board(s, "OW_BOARD_2.SNXPCB"),
-    ..BOARD
-};
-const STANDARD_BOARD: Case = Case {
-    open: |s| board(s, "ow_board_3.standard_pcb"),
     ..BOARD
 };
 const PROJECT: Case = Case {
@@ -99,13 +95,12 @@ const NOTEBOOK_PAGE: Case = Case {
 };
 
 /// The kinds whose file the store writes and whose save has a baseline.
-const STORED: [Case; 9] = [
+const STORED: [Case; 8] = [
     SHEET,
     LOUD_SHEET,
-    STANDARD_SHEET,
+    UNCLAIMED_SHEET,
     BOARD,
     LOUD_BOARD,
-    STANDARD_BOARD,
     PROJECT,
     DIAGRAM,
     JOB,
@@ -308,10 +303,8 @@ fn overwrite_of_a_file_nothing_holds_is_refused_by_its_extension() {
     let sheet = "no open schematic at";
     for (name, why) in [
         ("gone.snxsch", sheet),
-        ("gone.standard_sch", sheet),
         ("gone.snxpcb", "no open PCB at"),
         ("GONE_2.SNXPCB", "no open PCB at"),
-        ("gone.standard_pcb", "no open PCB at"),
         ("gone.snxprj", "no loaded project at"),
         ("GONE_2.SNXPRJ", "no loaded project at"),
         ("gone.snxblk", sheet),
@@ -351,12 +344,14 @@ fn messages_says_once_that_the_file_is_overwritten() {
             "snxout" => format!("Export Job {file}: overwriting the file as the user chose"),
             _ => general.clone(),
         };
-        let before = (logged_count(&own), logged_count(&general));
+        // Each overwrite is said by a handler that holds the app, on this
+        // thread.
+        let caught = OwnLines::begin();
         overwrite(&mut s.app);
 
-        assert!(logged_count(&own) > before.0, "{file}: said");
+        assert!(caught.count(&own) > 0, "{file}: said");
         if own != general {
-            assert_eq!(logged_count(&general), before.1, "{file}: said once");
+            assert_eq!(caught.count(&general), 0, "{file}: said once");
         }
     }
 }

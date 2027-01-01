@@ -16,6 +16,7 @@ use super::project_name_tests::project_app;
 use super::{AgentGatePassed, CommandArgs, CommandRequest, RequestOutcome, RequestSurface};
 use crate::app::Signex;
 use crate::app::agent::{Origin, Status};
+use crate::app::core::undo_groups::{BOARDS_TURN, OtherMembers};
 use crate::keymap::AppCommandId;
 
 const TRACK: Uuid = Uuid::from_u128(2);
@@ -148,7 +149,7 @@ fn a_step_not_made_by_a_client_is_refused() {
     let CommandRequest { command, args, .. } = request("lock_board_items", &operands);
     let watch = app.watch_run();
     let (ran, _) = app.run_headless_command_in_test(&command, args);
-    let outcome = RequestOutcome::of(command.as_str(), ran);
+    let outcome = RequestOutcome::of(app.commands.catalog(), command.as_str(), ran);
     let outcome = app.with_landed_group(outcome, watch, RequestSurface::Headless);
     let group = outcome
         .undo_group()
@@ -198,7 +199,7 @@ fn a_persons_step_from_the_window_is_never_a_clients() {
         .expect("the person's grouped step runs");
     let record = crate::app::UndoGroupSheets {
         kind: crate::app::UndoGroupKind::CompareBoard,
-        boards: vec![board.clone()],
+        others: OtherMembers::of(BOARDS_TURN, vec![board.clone()]),
         ..Default::default()
     };
     app.document_state.record_undo_group(group, record);
@@ -312,6 +313,55 @@ fn a_board_step_under_a_later_step_or_with_a_redo_is_refused() {
     assert!(why.contains("sheets only"), "{why}");
 }
 
+/// The three forms of `revert` a board does not take, each word for word.
+#[test]
+fn a_form_only_sheets_take_is_refused_on_a_board_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(&dir);
+    let group = lock_track(&mut app, &board).undo_group().expect("a group");
+    let other = app.mint_undo_group();
+    let label = "Agent: test".to_string();
+    app.record_client_step(other, label, &Origin::agent(Some(42)));
+    app.execute_board_commands(&board, vec![outline(10.0)], None)
+        .expect("a later edit");
+
+    let one = group.get().to_string();
+    let both = format!("[{one},{}]", other.get());
+    let older = "allow_older=true";
+    let newest = "is a board: revert the board's step while it is the newest";
+    for (group, form, want) in [
+        (
+            &one,
+            older,
+            format!(
+                "`allow_older=true` takes back steps on sheets only, and board.snxpcb {newest}"
+            ),
+        ),
+        (
+            &one,
+            "edits=[0]",
+            format!("`edits` takes back steps on sheets only, and board.snxpcb {newest}"),
+        ),
+        (
+            &both,
+            older,
+            "a list of groups takes back steps on sheets only, and board.snxpcb is a board: \
+             revert each board step while it is the newest"
+                .to_string(),
+        ),
+    ] {
+        let operands = [
+            format!("document={}", board.display()),
+            format!("group={group}"),
+            form.to_string(),
+        ];
+        let why = refusal(as_client(&mut app, "revert", &operands));
+        let want = format!("{want}; nothing was changed");
+        assert!(why.contains(&want), "{form}: {why}");
+    }
+    assert!(track_locked(&app, &board), "nothing changed");
+}
+
 /// A step on a board and a sheet together: the call names both or the
 /// revert is refused, counting what it left out; named, both go back.
 #[test]
@@ -345,7 +395,7 @@ fn a_board_and_sheet_step_goes_back_on_every_document_named() {
     let record = crate::app::UndoGroupSheets {
         kind: crate::app::UndoGroupKind::Command,
         live: vec![top.clone()],
-        boards: vec![board.clone()],
+        others: OtherMembers::of(BOARDS_TURN, vec![board.clone()]),
         ..Default::default()
     };
     app.document_state.record_undo_group(group, record);
@@ -379,7 +429,8 @@ fn a_board_and_sheet_step_goes_back_on_every_document_named() {
 /// ADR-0006: "a test permutes the order of the kinds".
 #[test]
 fn a_revert_answers_the_same_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 4] = [
+    let checks: [fn(); 5] = [
+        a_form_only_sheets_take_is_refused_on_a_board_by_name,
         a_board_command_names_its_group_and_revert_takes_it_back,
         a_sheet_command_outside_an_edit_list_names_its_group_and_reverts,
         a_board_step_under_a_later_step_or_with_a_redo_is_refused,

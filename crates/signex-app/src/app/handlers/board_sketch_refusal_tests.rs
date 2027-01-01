@@ -10,6 +10,10 @@ use iced::Size;
 use super::tests::{send, sketch_edit, sketching};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::project_git::{SwitchRequest, SwitchSurface};
+use crate::app::state::document_kinds::{
+    SettleFor, SettleScope, document_kind_at, document_kinds, in_reverse_order,
+    settle_open_documents, settle_open_modes,
+};
 use crate::app::state::{ProjectId, RefusedGap};
 use crate::app::{
     AppQuitConfirmState, BoardSketchMsg, Message, PcbMsg, ProjectCloseChoice, Signex,
@@ -18,7 +22,7 @@ use crate::layout_probe;
 use crate::library::editor::footprint::SketchTool;
 use crate::library::messages::FootprintEditorMsg;
 use crate::menu_bar::MenuMessage;
-use crate::panels::{BoardSketchAttrMsg, PanelMsg};
+use crate::panels::{BoardSketchAttrMsg, PanelMsg, TitleBlockField};
 use signex_i18n::RenderTranslatable as _;
 use signex_sketch::id::SketchEntityId;
 use signex_types::pcb::Point;
@@ -307,6 +311,155 @@ fn assert_held(held: &Held, request: &str) {
         "{request}: nothing was saved"
     );
     assert!(app.document_view.error_notice.is_some(), "{request}: why");
+}
+
+/// A sheet behind the board, with a Drawn By typed and not entered.
+fn type_on_a_sheet_behind(held: &mut Held) -> PathBuf {
+    let sheet = held.tmp.path().join("typed.snxsch");
+    let engine = signex_engine::Engine::new(Default::default()).expect("engine");
+    let docs = &mut held.app.document_state;
+    let board_tab = docs.active_tab;
+    docs.insert_engine(sheet.clone(), engine);
+    docs.tabs.push(crate::app::TabInfo {
+        title: "typed".into(),
+        path: sheet.clone(),
+        project_id: None,
+        kind: crate::app::TabKind::Schematic,
+    });
+    docs.active_tab = docs.tabs.len() - 1;
+    docs.active_path = Some(sheet.clone());
+    let typing = PanelMsg::TitleBlockTyping(TitleBlockField::DrawnBy, "X".into());
+    send(
+        &mut held.app,
+        Message::Dock(crate::dock::DockMessage::Panel(typing)),
+    );
+    let docs = &mut held.app.document_state;
+    docs.active_tab = board_tab;
+    docs.active_path = None;
+    sheet
+}
+
+fn drawn_by(app: &Signex, sheet: &Path) -> Option<String> {
+    let engine = app.document_state.engines.get(sheet)?;
+    engine.document().title_block.get("drawn_by").cloned()
+}
+
+/// Every open document settles, and a refused sketch does not keep a typed
+/// draft from landing.
+#[test]
+fn settling_all_lands_a_typed_draft_and_holds_on_a_refused_sketch() {
+    let mut held = held_board();
+    let sheet = type_on_a_sheet_behind(&mut held);
+    assert!(!settle_open_documents(&mut held.app, SettleScope::All));
+    assert_eq!(drawn_by(&held.app, &sheet).as_deref(), Some("X"));
+    assert_held(&held, "settling all");
+}
+
+#[test]
+fn settling_a_project_leaves_the_documents_outside_it_alone() {
+    let mut held = held_board();
+    let sheet = type_on_a_sheet_behind(&mut held);
+    let elsewhere = tempfile::tempdir().expect("temp dir");
+    let other = add_project(&mut held.app, elsewhere.path());
+    assert!(settle_open_documents(
+        &mut held.app,
+        SettleScope::Project(other)
+    ));
+    assert_eq!(drawn_by(&held.app, &sheet), None);
+    assert_held_quietly(&held);
+}
+
+#[test]
+fn settling_the_open_sketch_leaves_a_typed_draft_pending() {
+    let mut held = held_board();
+    let sheet = type_on_a_sheet_behind(&mut held);
+    assert!(!settle_open_modes(&mut held.app, SettleScope::All));
+    assert_eq!(drawn_by(&held.app, &sheet), None);
+    assert_held(&held, "settling the sketch");
+}
+
+/// Each of the ten kinds asked by itself: only a sheet lands typed drafts,
+/// only a board holds a mode, and every other one touches nothing.
+#[test]
+fn one_kind_settles_drafts_and_one_a_mode() {
+    let mut settled = Vec::new();
+    for kind in document_kinds() {
+        let mut held = held_board();
+        let sheet = type_on_a_sheet_behind(&mut held);
+        kind.settle_drafts(&mut held.app, SettleScope::All);
+        let lands = drawn_by(&held.app, &sheet).is_some();
+        assert_held_quietly(&held);
+        let goes_on = kind.settle_mode(&mut held.app, SettleScope::All);
+        let is_told = held.app.document_view.error_notice.is_some();
+        assert_eq!(is_told, !goes_on, "{:?}", kind.file_extensions());
+        assert_eq!(held.app.board_sketch_owed().as_ref(), Some(&held.board));
+        let claimed = kind.file_extensions().first().copied();
+        settled.push((claimed.unwrap_or("a row"), lands, goes_on));
+    }
+    settled.sort_unstable();
+    let want = [
+        ("a row", false, true),
+        ("snxblk", false, true),
+        ("snxfpt", false, true),
+        ("snxnbk", false, true),
+        ("snxnbk", false, true),
+        ("snxout", false, true),
+        ("snxpcb", false, false),
+        ("snxprj", false, true),
+        ("snxsch", true, true),
+        ("snxsym", false, true),
+    ];
+    assert_eq!(settled, want);
+}
+
+/// Settle the document at `path` alone, through the kind that holds it.
+fn settle_one(held: &mut Held, path: &Path, why: SettleFor) -> Result<(), String> {
+    let kind = document_kind_at(&held.app, path).expect("the document is held");
+    kind.settle(&mut held.app, path, why)
+}
+
+/// A person who closes the tab enters what they typed. A save, and a close
+/// nobody at the window asked for, leave it pending.
+#[test]
+fn one_sheet_settles_its_typed_draft_only_when_the_person_closes_it() {
+    for (why, lands) in [
+        (SettleFor::Save, None),
+        (SettleFor::Close { keep_session: true }, None),
+        (
+            SettleFor::Close {
+                keep_session: false,
+            },
+            Some("X"),
+        ),
+    ] {
+        let mut held = held_board();
+        let sheet = type_on_a_sheet_behind(&mut held);
+        assert_eq!(settle_one(&mut held, &sheet, why), Ok(()), "{why:?}");
+        assert_eq!(drawn_by(&held.app, &sheet).as_deref(), lands, "{why:?}");
+        assert_held_quietly(&held);
+    }
+}
+
+#[test]
+fn one_board_with_a_refused_sketch_neither_saves_nor_closes() {
+    for why in [SettleFor::Save, SettleFor::Close { keep_session: true }] {
+        let mut held = held_board();
+        let board = held.board.clone();
+        let refused = settle_one(&mut held, &board, why);
+        let reason = held.app.board_sketch_held_reason(&board);
+        assert_eq!(refused, Err(reason), "{why:?}");
+        assert_held(&held, "settling the board");
+    }
+}
+
+#[test]
+fn every_open_document_settles_the_same_with_the_kinds_in_reverse_order() {
+    in_reverse_order(settling_all_lands_a_typed_draft_and_holds_on_a_refused_sketch);
+    in_reverse_order(settling_a_project_leaves_the_documents_outside_it_alone);
+    in_reverse_order(settling_the_open_sketch_leaves_a_typed_draft_pending);
+    in_reverse_order(one_kind_settles_drafts_and_one_a_mode);
+    in_reverse_order(one_sheet_settles_its_typed_draft_only_when_the_person_closes_it);
+    in_reverse_order(one_board_with_a_refused_sketch_neither_saves_nor_closes);
 }
 
 #[test]

@@ -20,7 +20,9 @@ use super::items::{
     dd_cmd_disabled, dd_command, dd_disabled, dd_msg, submenu_launcher, tag_command, text,
 };
 use super::menus::CanvasShortcuts;
+#[cfg(test)]
 use crate::app::command::CommandContext;
+use crate::app::command::CommandGate;
 use crate::icons as ic;
 use crate::keymap::AppCommandId;
 use iced::widget::svg::Handle;
@@ -39,7 +41,8 @@ pub(in crate::app::view::context_menu) fn pcb_canvas_menu_with_blocks(
     sc: &CanvasShortcuts,
     blocks: &[String],
 ) -> Vec<DropdownEntry<Message>> {
-    board_canvas_menu(i18n, tid, ctx, active_submenu, sc, blocks, false)
+    let gate = CommandGate::built_in(ctx);
+    board_canvas_menu(i18n, tid, gate, active_submenu, sc, blocks, false)
 }
 
 /// The board canvas menu for the facts of the menu's window `ctx`, on a
@@ -51,23 +54,23 @@ pub(in crate::app::view::context_menu) fn pcb_pour_menu(
     ctx: &CommandContext,
     sc: &CanvasShortcuts,
 ) -> Vec<DropdownEntry<Message>> {
-    board_canvas_menu(i18n, tid, ctx, None, sc, &[], true)
+    board_canvas_menu(i18n, tid, CommandGate::built_in(ctx), None, sc, &[], true)
 }
 
-/// The board canvas menu; `on_pour` when the right-click is on a polygon
-/// pour, which adds Polygon Manager.
+/// The board canvas menu, its rows greyed by `gate`; `on_pour` when the
+/// right-click is on a polygon pour, which adds Polygon Manager.
 pub(in crate::app::view::context_menu) fn board_canvas_menu(
     i18n: &I18n,
     tid: ThemeId,
-    ctx: &CommandContext,
+    gate: CommandGate<'_>,
     active_submenu: Option<ContextSubmenu>,
     sc: &CanvasShortcuts,
     blocks: &[String],
     on_pour: bool,
 ) -> Vec<DropdownEntry<Message>> {
-    let board = ctx.pcb;
+    let board = gate.ctx.pcb;
     let row = |icon: Option<Handle>, command_id: &'static str| {
-        let live = AppCommandId::new(command_id).is_ok_and(|id| is_enabled(&id, ctx));
+        let live = AppCommandId::new(command_id).is_ok_and(|id| gate.allows(&id));
         if live {
             dd_command(i18n, icon, command_id, sc.of(command_id), None)
         } else {
@@ -134,7 +137,7 @@ pub(in crate::app::view::context_menu) fn board_canvas_menu(
     v.push(row(Some(ic::icon_dd_select_all(tid)), "select_all"));
     if selected {
         v.push(DropdownEntry::Separator);
-        v.extend(selection_rows(i18n, tid, ctx, sc));
+        v.extend(selection_rows(i18n, tid, gate, sc));
     }
     v.push(DropdownEntry::Separator);
     // Enter or leave the board's sketch mode (#2234), and place a reuse
@@ -179,7 +182,7 @@ pub(in crate::app::view::context_menu) fn board_canvas_menu(
             v.push(row(None, "polygon_manager"));
         }
         // Compare with Schematic (#2462); the empty-area menu stays short.
-        v.push(compare_with_schematic_row(i18n, ctx));
+        v.push(compare_with_schematic_row(i18n, gate));
     }
     v.extend([
         DropdownEntry::Separator,
@@ -192,10 +195,10 @@ pub(in crate::app::view::context_menu) fn board_canvas_menu(
 /// The board menu's Compare with Schematic row (#2462): runs
 /// `compare_board_with_schematic` under a shorter name than its menu text,
 /// live exactly when the command is.
-fn compare_with_schematic_row(i18n: &I18n, ctx: &CommandContext) -> DropdownEntry<Message> {
+fn compare_with_schematic_row(i18n: &I18n, gate: CommandGate<'_>) -> DropdownEntry<Message> {
     const ID: &str = "compare_board_with_schematic";
     let label = text(i18n, menu_ids::CTX_COMPARE_WITH_SCHEMATIC);
-    let live = AppCommandId::new(ID).ok().filter(|id| is_enabled(id, ctx));
+    let live = AppCommandId::new(ID).ok().filter(|id| gate.allows(id));
     let entry = match live {
         Some(id) => dd_msg(
             None,
@@ -217,12 +220,12 @@ fn compare_with_schematic_row(i18n: &I18n, ctx: &CommandContext) -> DropdownEntr
 fn selection_rows(
     i18n: &I18n,
     tid: ThemeId,
-    ctx: &CommandContext,
+    gate: CommandGate<'_>,
     sc: &CanvasShortcuts,
 ) -> Vec<DropdownEntry<Message>> {
-    let board = ctx.pcb;
+    let board = gate.ctx.pcb;
     let row = |icon: Option<Handle>, command_id: &'static str| {
-        let live = AppCommandId::new(command_id).is_ok_and(|id| is_enabled(&id, ctx));
+        let live = AppCommandId::new(command_id).is_ok_and(|id| gate.allows(&id));
         if live {
             dd_command(i18n, icon, command_id, sc.of(command_id), None)
         } else {
@@ -262,9 +265,4 @@ fn selection_rows(
         row(Some(ic::icon_dd_delete(tid)), "delete_selection"),
     ]);
     v
-}
-
-/// Whether `id` is enabled in `ctx`.
-fn is_enabled(id: &AppCommandId, ctx: &CommandContext) -> bool {
-    crate::app::command::is_enabled(id, ctx)
 }

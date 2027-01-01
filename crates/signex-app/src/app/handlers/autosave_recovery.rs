@@ -13,14 +13,13 @@ use iced::Task;
 use signex_i18n::{Translatable, ids};
 
 use crate::app::recovery_copies::RecoveryJob;
-use crate::app::state::document_kinds::recovery_kinds;
+use crate::app::state::document_kinds::{InstalledCopy, copy_kind, recovery_kinds};
 use crate::app::state::sheet_refs::file_label;
 use crate::app::state::{CopyRead, ErrorNotice, RecoveryAnswer};
 use crate::app::{Message, Signex};
 use crate::autosave::recovery::{LoadError, Recoverable};
 use crate::autosave::{
-    AutosaveMsg, InFlight, RecoveryChecked, RecoveryChoice, RecoveryOffer, RestoreLoaded,
-    RestoredDocument, recovery,
+    AutosaveMsg, InFlight, RecoveryChecked, RecoveryChoice, RecoveryOffer, RestoreLoaded, recovery,
 };
 use crate::io_ports::Clock;
 use crate::library::state::EditorAddress;
@@ -127,17 +126,12 @@ impl Signex {
                 return Task::none();
             }
         };
-        // A held document takes no copy (#3076); the prompt comes back. A
-        // row lives in its library, so a lease on the library holds it.
-        let leased = match &restored {
-            RestoredDocument::Row(_) => self.row_library_at(&path),
-            _ => Some(path.clone()),
-        };
-        let held = leased
+        let kind = copy_kind(&path);
+        // A held document takes no copy (#3076); the prompt comes back.
+        let held = (kind.leased_path(self, &path))
             .and_then(|leased| self.refuse_if_leased(&leased, crate::extension::EditKind::Edit));
-        let needs_tab = !matches!(restored, RestoredDocument::Project(_));
         // A held document is refused before its tab is brought forward.
-        if held.is_some() || (needs_tab && !self.activate_tab_for_path(&path)) {
+        if held.is_some() || (kind.shows_restored_copy() && !self.activate_tab_for_path(&path)) {
             self.document_state.offer_copy_again(offer);
             match held {
                 Some(line) => {
@@ -154,9 +148,9 @@ impl Signex {
         // Reads the open document, so before the copy is installed.
         self.document_state
             .keep_live_document_id(&path, &mut restored);
-        match restored {
-            RestoredDocument::Schematic(mut sheet) => {
-                crate::app::sheet_repairs::log_sheet_repairs(&path, &sheet.take_load_repairs());
+        match kind.install_copy(self, &path, restored) {
+            Ok(InstalledCopy::Done) => {}
+            Ok(InstalledCopy::SheetInView(sheet)) => {
                 // The selection, a move pick and inline text point into the
                 // replaced engine, as on a History restore (#2667).
                 self.discard_state_of_replaced_engine();
@@ -170,21 +164,19 @@ impl Signex {
                 );
                 self.mark_active_document_dirty();
             }
-            RestoredDocument::Symbol(file) => {
-                self.restore_symbol_copy(&path, *file);
-            }
-            RestoredDocument::Footprint(file) => {
-                self.restore_footprint_copy(&path, *file);
-            }
-            RestoredDocument::Pcb(mut board) => {
-                crate::app::sheet_repairs::take_and_log_board(&path, &mut board);
-                self.restore_pcb_copy(&path, *board);
-            }
-            RestoredDocument::Project(data) => {
-                self.restore_project_copy(&path, *data);
-            }
-            RestoredDocument::Row(row) => {
-                self.restore_row_copy(&path, *row);
+            // The kind that read the copy takes it. If it does not, the copy
+            // stays on offer: it may be all that is left of the edits.
+            Err(_) => {
+                self.document_state.offer_copy_again(offer);
+                let reason = format!(
+                    "the recovery copy of {} holds no {}",
+                    path.display(),
+                    kind.copy_name()
+                );
+                self.report_recovery_failure(
+                    Translatable::new(ids::NOTICE_RECOVERY_COPY_UNREADABLE).arg("reason", reason),
+                );
+                return Task::none();
             }
         }
         self.document_state.recovery_copy_restored(&path);
@@ -385,13 +377,15 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::autosave::RestoredDocument;
 
     /// #1208 — a Restore that fails reaches the Messages panel as well as
     /// the dialog.
     #[test]
     fn a_failed_restore_is_logged_to_messages_and_shown_in_the_dialog() {
         let needle = "restore-failure-needle-1208";
-        let before = crate::diagnostics::logged_count(needle);
+        // The load result is handled directly, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let (mut app, _boot) = Signex::new();
 
         let _task = app.restore_loaded(RestoreLoaded {
@@ -409,13 +403,14 @@ mod tests {
         });
 
         assert!(app.document_view.error_notice.is_some());
-        assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+        assert_eq!(caught.count(needle), 1);
     }
 
     /// A refused Restore into a tab that cannot be activated says so too.
     #[test]
     fn a_restore_into_a_missing_tab_is_logged_to_messages() {
-        let before = crate::diagnostics::logged_count("closed, so its recovery copy");
+        // The answer is handled directly, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let (mut app, _boot) = Signex::new();
         let path = PathBuf::from("gone-1208.snxsch");
         let autosave = &mut app.document_state.autosave;
@@ -431,10 +426,7 @@ mod tests {
         let _task = app.recovery_answered(RecoveryChoice::Restore);
 
         assert!(app.document_view.error_notice.is_some());
-        assert_eq!(
-            crate::diagnostics::logged_count("closed, so its recovery copy"),
-            before + 1
-        );
+        assert_eq!(caught.count("closed, so its recovery copy"), 1);
     }
 
     /// #1886 — a recovery copy of a board with a repeated id is repaired in
@@ -483,7 +475,8 @@ mod tests {
             b.unknown.load_repairs.clear();
             b
         });
-        let before = crate::diagnostics::logged_count(needle);
+        // The load result is handled directly, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let _task = app.restore_loaded(RestoreLoaded {
             path: path.clone(),
             offer: RecoveryOffer {
@@ -495,7 +488,7 @@ mod tests {
             },
             result: Ok(RestoredDocument::Pcb(Box::new(board))),
         });
-        assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+        assert_eq!(caught.count(needle), 1);
         let docs = &app.document_state;
         let last = docs.tabs.len().checked_sub(1);
         let Some(restored) = last.and_then(|idx| docs.tab_board_engine(idx)) else {

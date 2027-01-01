@@ -34,6 +34,7 @@ mod nested_row_spelling_tests;
 #[cfg(test)]
 mod nested_row_tests;
 mod open_document;
+pub(crate) use open_document::{open_board_row, open_primitive_row, open_sheet_row};
 #[cfg(test)]
 mod path_op_guard_tests;
 mod project_actions;

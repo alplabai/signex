@@ -320,7 +320,7 @@ fn capture_sheet_read_at(
 ) -> Option<(ReadStage, project_sheets::ProjectSheetPlan)> {
     let sheet = anchor
         .clone()
-        .or_else(|| app.document_state.active_path.clone())?;
+        .or_else(|| app.sheet_in_view().map(std::path::Path::to_path_buf))?;
     let plan = project_sheets::plan_project_sheets_for(&app.document_state, &sheet);
     let stage = ReadStage {
         epoch: app.document_state.documents_epoch,
@@ -502,7 +502,7 @@ fn check_unchanged(app: &Signex, read: &ReadStage) -> Result<(), Refused> {
     }
     // A run a `document` operand named (#2470) follows that sheet, not
     // the active tab.
-    let active = match (read.anchor.as_deref(), ds.active_path.as_deref()) {
+    let active = match (read.anchor.as_deref(), app.sheet_in_view()) {
         (Some(anchor), _) if ds.engines.contains_key(anchor) => anchor,
         (Some(_), _) => return stale("the sheet the run was named for is no longer open"),
         (None, Some(active)) => active,

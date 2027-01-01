@@ -447,6 +447,7 @@ fn every_command_runs_its_operands_as_it_is_registered() {
         CommandRoute::Shell(Some(handler)) => Some(("shell", handler as usize)),
         CommandRoute::Core(handler) => Some(("core", handler as usize)),
         CommandRoute::Report(report) => Some(("report", report.answer as usize)),
+        CommandRoute::Outside(outside) => panic!("{outside:?} is not built in"),
         CommandRoute::GuiOnly | CommandRoute::Shell(None) | CommandRoute::Query(_) => None,
     };
     for name in all_command_ids() {
@@ -459,7 +460,7 @@ fn every_command_runs_its_operands_as_it_is_registered() {
             );
             continue;
         }
-        let registered = commands.route(name).copied().and_then(runs);
+        let registered = commands.route(name).cloned().and_then(runs);
         let listed = operand_route(&commands, &id(name)).and_then(runs);
         assert_eq!(registered, listed, "{name}");
     }

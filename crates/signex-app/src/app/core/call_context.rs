@@ -4,7 +4,9 @@
 use std::cell::RefCell;
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use signex_commands::catalog::InstalledCatalog;
 use signex_types::object_id::IdSource;
 use uuid::Uuid;
 
@@ -17,6 +19,12 @@ use uuid::Uuid;
 pub(crate) struct CallContext<Target = PathBuf> {
     /// The document the edit acts on.
     pub(crate) target: Target,
+    /// The sheet a schematic edit acts on when the call names no `document`:
+    /// the sheet in view, or the one an edit list runs on. The router fills it
+    /// in for every command without a `document`, whatever the command edits;
+    /// only the schematic edits read it. `None` for a command that names a
+    /// document, with no schematic in view, and for a query.
+    pub(crate) implied_sheet: Option<PathBuf>,
     /// Only the documents of an open project are listed (an agent's request,
     /// #1924).
     pub(crate) project_documents_only: bool,
@@ -27,6 +35,17 @@ pub(crate) struct CallContext<Target = PathBuf> {
     pub(crate) person_busy: Option<String>,
     /// Where a command that creates objects takes their ids from.
     pub(crate) ids: CallIds,
+    /// The catalog rows the app was built with, for a query that answers
+    /// about a command (`describe`).
+    pub(crate) catalog: Arc<InstalledCatalog>,
+}
+
+impl<Target> CallContext<Target> {
+    /// Does a client of the agent socket ask? Its answer names no installed
+    /// extension's command. A window and a headless run are not such clients.
+    pub(crate) const fn is_from_a_client(&self) -> bool {
+        self.project_documents_only
+    }
 }
 
 /// The id source the shell hands over with a call. A handler holds the call

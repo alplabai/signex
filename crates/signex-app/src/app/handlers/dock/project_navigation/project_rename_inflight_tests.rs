@@ -8,6 +8,8 @@ use super::project_rename_tests::{
 };
 use signex_i18n::RenderTranslatable;
 
+use crate::test_scope::OwnLines;
+
 fn rename_foo_to_bar(fx: &mut Fixture) -> iced::Task<crate::app::Message> {
     let file = fx.folder.join("Foo.snxprj");
     submit_rename(&mut fx.app, &file, "Bar")
@@ -231,10 +233,10 @@ fn the_recovery_copy_of_a_dirty_sheet_follows_the_folder() {
     );
 }
 
-/// How often the Messages panel logged a line naming `path` (the ring is
-/// shared between tests, so compare counts with a test-unique path).
-fn warnings_about(path: &std::path::Path) -> usize {
-    crate::diagnostics::logged_count(&path.display().to_string())
+/// How many lines `caught` holds naming `path`. The refusals are logged in
+/// the handlers, on this thread.
+fn warnings_about(caught: &OwnLines, path: &std::path::Path) -> usize {
+    caught.count(&path.display().to_string())
 }
 
 #[test]
@@ -286,13 +288,13 @@ fn the_erc_report_write_holds_the_folder_rename_until_it_lands() {
     let id = fx.app.document_state.projects[0].id;
     fx.app.document_state.project_folder_renames.insert(id);
     let refused = fx.folder.join("erc-2.csv");
-    let before = warnings_about(&refused);
+    let caught = OwnLines::begin();
     let task = fx
         .app
         .handle_erc_report_path_chosen(Ok(crate::io_ports::SavePick::for_test(refused.clone())));
     assert!(iced_runtime::task::into_stream(task).is_none(), "no write");
     assert!(fx.app.document_view.error_notice.is_some());
-    assert_eq!(warnings_about(&refused), before + 1, "logged");
+    assert_eq!(warnings_about(&caught, &refused), 1, "logged");
 }
 
 #[test]
@@ -303,14 +305,14 @@ fn a_new_library_file_is_counted_by_its_path_and_refused_during_a_move() {
     let lib = fx.folder.join("New.snxsym");
 
     fx.app.document_state.project_folder_renames.insert(id);
-    let before = warnings_about(&lib);
+    let caught = OwnLines::begin();
     let task = fx
         .app
         .handle_add_library_symbol_file_picked(id, lib.clone());
     assert!(iced_runtime::task::into_stream(task).is_none(), "no write");
     assert!(fx.app.document_state.project_writes.is_empty());
     assert!(fx.app.document_view.error_notice.take().is_some());
-    assert_eq!(warnings_about(&lib), before + 1, "logged");
+    assert_eq!(warnings_about(&caught, &lib), 1, "logged");
     fx.app.document_state.project_folder_renames.clear();
 
     let task = fx
@@ -570,6 +572,9 @@ fn a_git_commit_asked_for_during_the_move_runs_after_it() {
 #[test]
 fn a_git_commit_asked_for_during_the_move_keeps_its_asker() {
     use crate::app::handlers::document_files::CommitRequest;
+    // The refused commit is said by the handler that holds the app, on this
+    // thread.
+    let caught = OwnLines::begin();
     let root = tempfile::tempdir().expect("tempdir");
     let mut fx = git_fixture(root.path(), "Foo");
     let task = rename_foo_to_bar(&mut fx);
@@ -584,7 +589,7 @@ fn a_git_commit_asked_for_during_the_move_keeps_its_asker() {
         "[git] main.snxsch in {} was not committed: ",
         root.path().join("Bar").display()
     );
-    assert_eq!(crate::diagnostics::logged_count(&refused), 1);
+    assert_eq!(caught.count(&refused), 1);
 }
 
 /// The project is closed, or the app quits, while the folder moves: the
@@ -592,6 +597,8 @@ fn a_git_commit_asked_for_during_the_move_keeps_its_asker() {
 #[test]
 fn a_close_and_a_quit_during_the_move_say_that_the_rename_is_not_committed() {
     for quits in [false, true] {
+        // Each line is said by a handler that holds the app, on this thread.
+        let caught = OwnLines::begin();
         let root = tempfile::tempdir().expect("tempdir");
         let mut fx = git_fixture(root.path(), "Foo");
         let project = fx.app.document_state.projects[0].id;
@@ -613,7 +620,7 @@ fn a_close_and_a_quit_during_the_move_say_that_the_rename_is_not_committed() {
             format!("[git] The rename of Foo.snxprj in {folder} was not committed: "),
             format!("[git] main.snxsch in {folder} was not committed: "),
         ] {
-            assert_eq!(crate::diagnostics::logged_count(&said), 1, "{said}");
+            assert_eq!(caught.count(&said), 1, "{said}");
         }
         run_task(&mut fx.app, moving);
         assert!(root.path().join("Bar").is_dir(), "the move is not held");

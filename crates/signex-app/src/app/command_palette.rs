@@ -21,7 +21,7 @@ use std::sync::LazyLock;
 use iced::widget::Id;
 use signex_i18n::I18n;
 
-use crate::command::catalog::{CatalogTextExt, metadata_for};
+use crate::command::catalog::CatalogTextExt;
 use crate::keymap::AppCommandId;
 use crate::panels::{ALL_PANELS, PanelKind};
 
@@ -256,8 +256,11 @@ pub fn build_catalog(app: &super::Signex) -> Vec<CommandEntry> {
     let window = app.ui_state.command_palette.window;
     let contexts = app.shortcut_contexts(window);
     let command_ctx = app.command_context(window);
-    for id in crate::command::catalog::all_command_ids() {
-        let Ok(command) = AppCommandId::new(id) else {
+    let gate = crate::app::command::CommandGate::of(app, &command_ctx);
+    // The rows are those the app installed. An extension's command has no
+    // arm in the bridge; it is listed below, under its extension's name.
+    for metadata in app.commands.catalog().rows() {
+        let Ok(command) = AppCommandId::new(metadata.id) else {
             continue;
         };
         // Through `bridge::` rather than the `command::core_to_message`
@@ -271,17 +274,14 @@ pub fn build_catalog(app: &super::Signex) -> Vec<CommandEntry> {
         if !crate::app::command::bridge::is_dispatchable(&command) {
             continue;
         }
-        let Some(metadata) = metadata_for(&command) else {
-            continue;
-        };
         // #1070 — only commands that can act where the user is: the
         // editor context named by the command's catalog metadata must be
         // live, and the same predicate
         // that greys the menu row must say yes. Global commands carry no
         // editor context and stay. An edit the ERC dialog would send to a
         // sheet a full-window surface hides is left out too (#3175).
-        if !crate::command::catalog::offered_in(&command, &contexts)
-            || !crate::app::command::is_enabled(&command, &command_ctx)
+        if !crate::command::catalog::offered_in(metadata, &contexts)
+            || !gate.allows(&command)
             || app.surface_refusal(&command, window).is_some()
         {
             continue;

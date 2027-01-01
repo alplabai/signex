@@ -44,7 +44,7 @@ impl Signex {
     /// Restore a symbol copy into the open editor as unsaved edits. The
     /// baseline stays the file on disk, so a save still writes exactly the
     /// symbols the copy changed.
-    pub(super) fn restore_symbol_copy(
+    pub(in crate::app) fn restore_symbol_copy(
         &mut self,
         path: &Path,
         file: signex_library::SymbolFile,
@@ -53,7 +53,7 @@ impl Signex {
     }
 
     /// Footprint counterpart of [`Self::restore_symbol_copy`].
-    pub(super) fn restore_footprint_copy(
+    pub(in crate::app) fn restore_footprint_copy(
         &mut self,
         path: &Path,
         file: signex_library::FootprintFile,

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use super::DocumentState;
-use crate::app::TabKind;
+use super::document_kinds::follows_disk;
 use crate::persist::{ContentHash, DiskDrift};
 
 /// What one read of a document's file found: its fingerprint, or why there is none.
@@ -153,7 +153,7 @@ impl DocumentState {
         let mut paths: Vec<PathBuf> = self
             .tabs
             .iter()
-            .filter(|tab| matches!(tab.kind, TabKind::Schematic | TabKind::Pcb))
+            .filter(|tab| follows_disk(&tab.kind))
             .map(|tab| &tab.path)
             .chain(self.engines.keys())
             .filter(|path| self.document_saves.baseline(path).is_some())

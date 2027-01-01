@@ -55,27 +55,30 @@ fn place_and_answer(
 }
 
 impl Signex {
-    /// The child file `file` names from the sheet's folder, checked without a
-    /// read: the project folder, the file's path and its reference. Refused
+    /// The child file `file` names from the folder of `sheet`, checked without
+    /// a read: the project folder, the file's path and its reference. Refused
     /// unless it is a `.snxsch` inside the project folder.
     pub(super) fn child_file_target(
         &self,
+        sheet: &Path,
         file: &str,
     ) -> Result<(PathBuf, PathBuf, String), String> {
-        child_file_target(self, file)
+        child_file_target(self, sheet, file)
     }
 
-    /// The child file reference `file`: [`Self::child_file_target`], then the
-    /// file rules of `signex_engine::check_sheet_file` (no link out of the
-    /// project folder, not this sheet, one above it nor one that places it;
-    /// unless `allow_merge`, no unreadable subtree and not placed already).
-    /// Nothing is created or opened.
+    /// The child file reference `file` on `sheet`:
+    /// [`Self::child_file_target`], then the file rules of
+    /// `signex_engine::check_sheet_file` (no link out of the project folder,
+    /// not this sheet, one above it nor one that places it; unless
+    /// `allow_merge`, no unreadable subtree and not placed already). Nothing
+    /// is created or opened.
     pub(super) fn child_file_reference(
         &self,
+        sheet: &Path,
         file: &str,
         allow_merge: bool,
     ) -> Result<String, String> {
-        child_file_reference(self, file, allow_merge)
+        child_file_reference(self, sheet, file, allow_merge)
     }
 
     /// The keys of the sheets above `sheet`: in its project's hierarchy built
@@ -98,19 +101,23 @@ impl Signex {
     }
 
     /// The sheet symbol the operands describe, checked: corners, name and
-    /// file, none taken on this sheet.
+    /// file, none taken on `sheet`.
     fn new_sheet_symbol(
         &self,
+        sheet: &Path,
         args: &CommandArgs,
         allow_merge: bool,
     ) -> Result<ChildSheet, String> {
-        new_sheet_symbol(self, args, allow_merge)
+        new_sheet_symbol(self, sheet, args, allow_merge)
     }
 }
 
-fn child_file_target(app: &Signex, file: &str) -> Result<(PathBuf, PathBuf, String), String> {
+fn child_file_target(
+    app: &Signex,
+    sheet: &Path,
+    file: &str,
+) -> Result<(PathBuf, PathBuf, String), String> {
     let docs = &app.document_state;
-    let sheet = docs.edit_path().ok_or("no schematic is open")?;
     let parent_dir = sheet.parent().unwrap_or_else(|| Path::new(""));
     let project = docs.document_project(sheet);
     let project_dir: PathBuf =
@@ -122,9 +129,14 @@ fn child_file_target(app: &Signex, file: &str) -> Result<(PathBuf, PathBuf, Stri
     Ok((project_dir, path, reference))
 }
 
-fn child_file_reference(app: &Signex, file: &str, allow_merge: bool) -> Result<String, String> {
-    let (_, path, reference) = app.child_file_target(file)?;
-    app.check_sheet_symbol_file(&path, allow_merge)?;
+fn child_file_reference(
+    app: &Signex,
+    sheet: &Path,
+    file: &str,
+    allow_merge: bool,
+) -> Result<String, String> {
+    let (_, path, reference) = app.child_file_target(sheet, file)?;
+    app.check_sheet_symbol_file(sheet, &path, allow_merge)?;
     Ok(reference)
 }
 
@@ -159,24 +171,26 @@ fn sheets_above_known(app: &Signex, sheet: &Path, fold: CaseFold) -> HashSet<Str
 
 fn new_sheet_symbol(
     app: &Signex,
+    sheet: &Path,
     args: &CommandArgs,
     allow_merge: bool,
 ) -> Result<ChildSheet, String> {
     refuse_pin_ref(&args.operands.values, "start")?;
     refuse_pin_ref(&args.operands.values, "end")?;
-    let (start, end) = (app.grid_point(args, "start")?, app.grid_point(args, "end")?);
+    let (start, end) = (
+        app.grid_point(sheet, args, "start")?,
+        app.grid_point(sheet, args, "end")?,
+    );
     let name = text(args, "name")?.trim().to_string();
-    let filename = app.child_file_reference(&text(args, "file")?, allow_merge)?;
-    let sheet = app
-        .document_state
-        .edit_engine()
+    let filename = app.child_file_reference(sheet, &text(args, "file")?, allow_merge)?;
+    let document = (app.document_state.engines.get(sheet))
         .ok_or("no schematic is open")?
         .document();
-    if sheet.child_sheets.iter().any(|c| c.name == name) {
+    if document.child_sheets.iter().any(|c| c.name == name) {
         return Err(format!("a sheet symbol `{name}` is already on this sheet"));
     }
     if let Some(other) = signex_engine::other_sheet_symbol_using_file(
-        &sheet.child_sheets,
+        &document.child_sheets,
         uuid::Uuid::nil(),
         &filename,
     ) {
@@ -202,15 +216,16 @@ fn new_sheet_symbol(
 /// The new sheet symbol's command, checked, and what the command answers.
 fn planned_sheet_symbol(app: &Signex, args: &CommandArgs) -> Result<(Command, Value), String> {
     let allow_merge = matches!(args.operand("allow_merge"), Some(OperandValue::Bool(true)));
-    let child_sheet = app.new_sheet_symbol(args, allow_merge)?;
+    let docs = &app.document_state;
+    let sheet = docs.edit_path().ok_or("no schematic is open")?;
+    let child_sheet = app.new_sheet_symbol(sheet, args, allow_merge)?;
     let (id, at, size) = (child_sheet.uuid, child_sheet.position, child_sheet.size);
     let (name, filename) = (child_sheet.name.clone(), child_sheet.filename.clone());
     let command = Command::PlaceChildSheet { child_sheet };
-    app.document_state
-        .refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
+    docs.refuse_contacts(sheet, std::slice::from_ref(&command), "sheet symbol")?;
     if !allow_merge {
-        let (_, path, _) = app.child_file_target(&text(args, "file")?)?;
-        app.refuse_child_names(&command, &path, at)?;
+        let (_, path, _) = app.child_file_target(sheet, &text(args, "file")?)?;
+        app.refuse_child_names(sheet, &command, &path, at)?;
     }
     let answer = json!({
         "id": id.to_string(),

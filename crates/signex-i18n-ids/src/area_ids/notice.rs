@@ -73,6 +73,7 @@ define_ids! {
     NOTICE_CHILD_SHEET_NO_FOLDER = "notice-child-sheet-no-folder";
     NOTICE_PASTE_READ_ONLY = "notice-paste-read-only";
     NOTICE_EDIT_LEASE_REFUSED = "notice-edit-lease-refused";
+    NOTICE_EXTENSIONS_CAME_LATE = "notice-extensions-came-late";
     NOTICE_EXCLUDE_NOT_A_PAGE = "notice-exclude-not-a-page";
     NOTICE_DELETE_PLACED_ELSEWHERE = "notice-delete-placed-elsewhere";
     NOTICE_DELETE_PLACEMENT_UNKNOWN = "notice-delete-placement-unknown";
