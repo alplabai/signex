@@ -84,7 +84,7 @@ pub(crate) use checklist::{
 pub(crate) use commands::project_move_library;
 pub use fonts::{FontsTabState, ProjectFontsMsg};
 #[cfg(test)]
-pub(super) use fonts::{ProjectFontRead, font_collection, spare_font};
+pub(super) use fonts::{ProjectFontRead, font_collection, fonts_read_from, spare_font};
 pub(crate) use fonts::{
     problem_words as font_problem_words, project_add_font, project_remove_font,
 };

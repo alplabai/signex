@@ -724,6 +724,8 @@ project-fonts-not-loaded-too-many-faces = a font collection loads at most { $max
 project-fonts-not-loaded-too-big = a project loads at most { $mib } MiB of fonts
 project-fonts-not-loaded-not-hashed = its name is not the SHA-256 of its content, which Add font file… gives every project font
 project-fonts-not-loaded-family-absent = the font inside does not contain the family { $family } the project lists for it, so that name is not registered
+# Said only by signex-batch (#4480): the app follows such a link.
+project-fonts-not-loaded-link-out = it is reached through a link that leaves the project folder, which a command line run does not follow
 # $names, $records and $bytes are the bounds a family name table is read within (#4393).
 project-fonts-not-loaded-names-cut = its family names go past what a project font may hold (at most { $names } names per face, { $records } name records of at most { $bytes } bytes each), so not every name it would register can be checked
 # Block diagram from the sheet hierarchy (#2968), said in Messages. $path is

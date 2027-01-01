@@ -2,8 +2,6 @@
 //! the files the list names, the families it gives each, the families that
 //! can draw, and the listing board strings draw from (#4383).
 
-use std::collections::HashSet;
-
 use signex_types::font::BUNDLED_DEFAULT_FAMILY;
 use signex_types::project::ProjectFontFamily;
 
@@ -43,16 +41,10 @@ pub(in crate::app::project_tab::fonts) fn board_listing(
         .collect()
 }
 
-/// Every file the list names, each once, in list order.
-pub(in crate::app::project_tab::fonts) fn listed_paths(fonts: &[ProjectFontFamily]) -> Vec<String> {
-    let mut seen = HashSet::new();
-    fonts
-        .iter()
-        .flat_map(|family| family.files.iter())
-        .filter(|file| seen.insert(file.path.clone()))
-        .map(|file| file.path.clone())
-        .collect()
-}
+// Every file the list names, each once, in list order, and the families the
+// list gives a file: shared with `signex-batch` (#4480).
+pub(super) use signex_output::project_font_check::families_listing;
+pub(in crate::app::project_tab::fonts) use signex_output::project_font_check::listed_paths;
 
 /// Whether a project font may not take `family`: it is the bundled default or
 /// a family the machine has.
@@ -61,15 +53,6 @@ pub(in crate::app::project_tab::fonts) fn is_reserved_family(
     family: &str,
 ) -> bool {
     family.trim().eq_ignore_ascii_case(BUNDLED_DEFAULT_FAMILY) || catalog.has(family)
-}
-
-/// The families the list gives `path`.
-pub(super) fn families_listing<'a>(fonts: &'a [ProjectFontFamily], path: &str) -> Vec<&'a str> {
-    fonts
-        .iter()
-        .filter(|family| family.files.iter().any(|file| file.path == path))
-        .map(|family| family.family.as_str())
-        .collect()
 }
 
 /// The listed families with at least one accepted file on disk that really

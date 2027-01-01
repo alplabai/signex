@@ -4,7 +4,7 @@
 //! `Signex::update`, from opening the dialog to the written file. The font
 //! is one the repository already holds; no font is added for the tests.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::json;
@@ -18,12 +18,12 @@ use crate::app::{ExportMsg, Message, PrintPreviewMsg, Signex};
 use crate::fonts::project_fonts::{self, ProjectFamilies};
 
 const DIR: &str = "/w/export_project_font";
-const DEJAVU: &[u8] =
+pub(super) const DEJAVU: &[u8] =
     include_bytes!("../../../../../../../signex-notebook/fonts/DejaVuSansMono.ttf");
 const FAMILY: &str = "DejaVu Sans Mono";
 
 /// DejaVu's file as Add font file names it.
-fn font_file() -> String {
+pub(super) fn font_file() -> String {
     format!(
         "assets/fonts/{}.ttf",
         signex_types::image_asset::content_hash(DEJAVU)
@@ -48,11 +48,18 @@ fn project() -> (Signex, Registered) {
 fn project_at(dir: &str) -> (Signex, Registered) {
     let (mut app, registered) = unread_project_at(dir);
     let dir = registered.0.clone();
+    land_font_read(&mut app, &dir);
+    (app, registered)
+}
+
+/// The font read of the project in `dir` landed: DejaVu's faces kept for
+/// [`FAMILY`], with the export checks the read makes of each face off the
+/// UI thread.
+pub(super) fn land_font_read(app: &mut Signex, dir: &Path) {
     let faces = vec![(
         font_file(),
         pcb_geom::project_faces(&font_file(), Arc::new(DEJAVU.to_vec())),
     )];
-    // The export checks the read makes, off the UI thread, of each face.
     let checks: Vec<_> = (faces.iter())
         .flat_map(|(_, of_file)| of_file.iter())
         .map(|face| {
@@ -64,18 +71,13 @@ fn project_at(dir: &str) -> (Signex, Registered) {
         .collect();
     let read = crate::app::core::board_faces::ListedRead::Verified;
     let listing = [(font_file(), (vec![pcb_geom::listed_family(FAMILY)], read))];
-    (app.document_state).keep_board_faces(&dir, &faces, listing.into_iter().collect());
+    (app.document_state).keep_board_faces(dir, &faces, listing.into_iter().collect());
     (app.document_state).keep_export_checks(&checks);
-    (app, registered)
 }
 
-/// [`project_at`] before its font read landed: the note and the font
-/// list, no faces kept yet.
-fn unread_project_at(dir: &str) -> (Signex, Registered) {
-    let mut app = placed_app(dir, &["top.snxsch"], &[], Vec::new());
-    let top = top_at(dir);
-    let mut sheet = app.document_state.engines[&top].document().clone();
-    sheet.text_notes.push(TextNote {
+/// A note in [`FAMILY`]: what the export prints in the project face.
+pub(super) fn note_in_family() -> TextNote {
+    TextNote {
         uuid: uuid::Uuid::from_u128(0x4410),
         text: "HEH".to_string(),
         position: Point::new(20.0, 20.0),
@@ -92,23 +94,44 @@ fn unread_project_at(dir: &str) -> (Signex, Registered) {
         border_color: None,
         text_color: None,
         author: None,
-    });
-    open_with(&mut app.document_state, &top, sheet);
+    }
+}
 
-    let list = json!([{
+/// The project font list naming `file` for [`FAMILY`].
+pub(super) fn font_list(file: &str) -> serde_json::Value {
+    json!([{
         "family": FAMILY,
-        "files": [{"path": font_file(), "embedding": "installable"}]
-    }]);
+        "files": [{"path": file, "embedding": "installable"}]
+    }])
+}
+
+/// [`project_at`] before its font read landed: the note and the font
+/// list, no faces kept yet.
+fn unread_project_at(dir: &str) -> (Signex, Registered) {
+    let mut app = placed_app(dir, &["top.snxsch"], &[], Vec::new());
+    let top = top_at(dir);
+    let mut sheet = app.document_state.engines[&top].document().clone();
+    sheet.text_notes.push(note_in_family());
+    open_with(&mut app.document_state, &top, sheet);
+    let registered = list_font(&mut app);
+    (app, registered)
+}
+
+/// The first project lists DejaVu's file for [`FAMILY`], and the fonts tab
+/// accepted it.
+pub(super) fn list_font(app: &mut Signex) -> Registered {
     let project = &mut app.document_state.projects[0];
-    project.data.restore_project_fonts_raw(Some(list));
+    project
+        .data
+        .restore_project_fonts_raw(Some(font_list(&font_file())));
     let dir = project.dir().to_path_buf();
     project_fonts::register_sourced(&dir, vec![(FAMILY.to_string(), vec![font_file()])]);
-    (app, Registered(dir))
+    Registered(dir)
 }
 
 /// The project's families stay registered while this lives: dropped, even
 /// by a failing assert, the process-wide registry forgets them.
-struct Registered(PathBuf);
+pub(super) struct Registered(PathBuf);
 
 impl Drop for Registered {
     fn drop(&mut self) {

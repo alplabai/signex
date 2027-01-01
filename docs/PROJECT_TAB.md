@@ -447,6 +447,33 @@ not read again until the project is reopened. Only names the file really
 contains are registered for a project: a family the project lists for a file
 that does not hold that name is left out, with a Messages line.
 
+The verdict on one file (named by its hash, names within the bounds, no
+reserved name, a listed family in a face, a collection cut within the
+budget) is `signex_output::project_font_check::judge_font_file`, which reads
+nothing; the fonts tab and `signex-batch` both take it (#4480), and both
+ask the caps in one order, `project_font_check::cap_step`: the file cap,
+then the byte cap, then the size of one file. A headless schematic PDF or
+PNG (`signex-batch pdf`, and the pages of `signex-batch outjob`) reads the
+listed files through its file port in the list's order, judges each file
+so, and draws from the accepted ones as the app's export does
+(`signex-batch`'s `export_fonts.rs`). A file the app would refuse, and a
+file gone from the folder (the fonts tab marks it missing), is said once
+per run on standard error, in the app's Messages words after
+`signex-batch: `. Three things differ:
+
+- What is reserved: a headless run has no installed fonts and no other
+  open project, so only the bundled families
+  (`signex_types::font::BUNDLED_FAMILIES`) are.
+- A file reached through a link that leaves the project folder is not
+  read, as for board strings, and that is said; the app follows the link.
+- Of a file over 32 MiB the port gives no size: it reads one byte past
+  32 MiB to find out, and the batch charges that read, one file and
+  32 MiB, toward the caps, so a project cannot make a run read without
+  bound. It names the 64 MiB cap when even 32 MiB more would pass it, and
+  otherwise says the file is too large; so a second such file reaches the
+  cap, where the app, which knows the size unread, charges nothing and
+  says each is too large.
+
 What was handed to the font system is remembered for the run
 (`fonts::project_fonts`), keyed by that hash name: closing and reopening a
 project, or another project listing the same file, does not load or read it
@@ -533,8 +560,8 @@ prints in the face nearest bold, as the canvas draws it, said. Text is
 sized by the face's cap height, else the top of its `H`, the rule the
 canvas sizes it by (`signex_types::font::cap_height_per_em`).
 
-Not built yet: installed fonts and the command line PDF in a schematic
-export, variable font instances other than the default in an export, SVG
+Not built yet: installed fonts in a schematic export (the command line PDF
+draws the project's fonts, #4480), variable font instances other than the default in an export, SVG
 export in a project font (not checked here), silkscreen outlines, and
 board strings placed and drawn in the board text font.
 
