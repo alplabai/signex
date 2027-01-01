@@ -97,16 +97,18 @@ fn assert_relieved(board: &PcbBoard, what: &str) {
     assert!(!copper_at(board, 5.78, 5.78), "{what}: in the air gap");
 }
 
-/// A plated pad with a land on the layer is relieved as before, and so is
-/// one whose land has a size on that layer only through its per-layer
-/// sizes; one of no size on the inner layers only is cleared there.
+/// A plated pad with a land on the layer is relieved as before. With
+/// per-layer sizes of 1.6 mm outside and none inside, the outer land is
+/// relieved and the inner drill cleared, whether the pad's own size is a
+/// land (1.6 mm) or none (0): a land through its per-layer size alone
+/// counts as a land.
 #[test]
 fn a_pad_with_a_land_is_relieved_as_before() {
     for layer in ["TopCopper", "Inner1Copper"] {
         assert_relieved(&board(layer, true, 1.6, 1), layer);
     }
-    let sized = |layer: &str| {
-        let mut board = board(layer, true, 1.6, 1);
+    let sized = |layer: &str, own: f64| {
+        let mut board = board(layer, true, own, 1);
         board.footprints[0].pads[0].layer_sizes = Some(LayerSizes::TopMiddleBottom {
             top: Point::new(1.6, 1.6),
             middle: Point::new(0.0, 0.0),
@@ -114,6 +116,31 @@ fn a_pad_with_a_land_is_relieved_as_before() {
         });
         board
     };
-    assert_relieved(&sized("TopCopper"), "a land on top");
-    assert_drill_cleared(&sized("Inner1Copper"), "no land inside");
+    for own in [1.6, 0.0] {
+        assert_relieved(
+            &sized("TopCopper", own),
+            &format!("own {own}: a land on top"),
+        );
+        assert_drill_cleared(
+            &sized("Inner1Copper", own),
+            &format!("own {own}: no land inside"),
+        );
+    }
+}
+
+/// A round pad of no size draws no copper even when it still carries a
+/// custom outline from an earlier shape: only a custom pad draws its
+/// outline (`pad_shape`). Its drill is cleared as for any pad of no size.
+#[test]
+fn a_round_pad_of_no_size_with_a_stale_outline_has_its_drill_cleared() {
+    for layer in ["TopCopper", "Inner1Copper"] {
+        let mut board = board(layer, true, 0.0, 1);
+        board.footprints[0].pads[0].custom_outline = vec![
+            Point::new(-0.8, -0.8),
+            Point::new(0.8, -0.8),
+            Point::new(0.8, 0.8),
+            Point::new(-0.8, 0.8),
+        ];
+        assert_drill_cleared(&board, layer);
+    }
 }
