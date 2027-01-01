@@ -375,6 +375,8 @@ fn handle_placement_click(app: &mut Signex, x: f64, y: f64) -> Task<Message> {
         app.note_placement_committed(designator, [x, y]);
     }
     app.after_placement_commit(reference.as_deref());
+    // A body text of the part may name a font this machine lacks (#4435).
+    app.report_missing_fonts(&target);
     Task::none()
 }
 
