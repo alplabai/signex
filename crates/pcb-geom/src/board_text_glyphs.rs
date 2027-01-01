@@ -45,8 +45,9 @@ pub struct FaceBytes {
     italic: bool,
     /// The OS/2 weight class (400 regular, 700 bold).
     weight: u16,
-    /// Whether it has TrueType outlines, the only ones drawn from.
-    truetype: bool,
+    /// Why it is not drawn from, when it has no outlines that are (TrueType
+    /// or CFF ones, #4497).
+    refused: Option<GlyphFault>,
 }
 
 impl FaceBytes {
@@ -54,18 +55,19 @@ impl FaceBytes {
     /// one this build draws from. The bytes are shared, not copied.
     pub fn checked(file: &str, bytes: Arc<Vec<u8>>, index: u32) -> Result<Self, GlyphFault> {
         let face = Self::read(file, bytes, index)?;
-        if !face.truetype {
-            return Err(GlyphFault::NotTrueType);
+        match face.refused {
+            Some(fault) => Err(fault),
+            None => Ok(face),
         }
-        Ok(face)
     }
 
-    /// The face at `index` of `bytes`, with TrueType outlines or not: a
-    /// project's list keeps one without, so that a string asking for it is
-    /// told why ([`GlyphFault::NotTrueType`]) and not that it is missing.
+    /// The face at `index` of `bytes`, with outlines it is drawn from or
+    /// not: a project's list keeps one without, so that a string asking for
+    /// it is told why ([`GlyphFault::NoOutlines`], [`GlyphFault::Cff2Outlines`])
+    /// and not that it is missing.
     pub(crate) fn read(file: &str, bytes: Arc<Vec<u8>>, index: u32) -> Result<Self, GlyphFault> {
         let face = crate::font_face::parse_face(&bytes, index).ok_or(GlyphFault::NotAFont)?;
-        let truetype = crate::glyph_parts::Glyphs::of(&face).is_some();
+        let refused = crate::glyph_parts::Glyphs::read(&face).err();
         let (bold, italic) = (face.is_bold(), face.is_italic() || face.is_oblique());
         let weight = face.weight().to_number();
         let id = FaceRef {
@@ -78,7 +80,7 @@ impl FaceBytes {
             bold,
             italic,
             weight,
-            truetype,
+            refused,
         })
     }
 
@@ -229,9 +231,11 @@ fn draw_within(face: &FaceBytes, source: GlyphSource, points_left: &mut usize) -
             Drawn::Owed
         }
         // Refused before any glyph was walked: nothing to charge.
-        Err(fault @ (GlyphFault::MissingCharacters(_) | GlyphFault::NotTrueType)) => {
-            Drawn::Refused(fault)
-        }
+        Err(
+            fault @ (GlyphFault::MissingCharacters(_)
+            | GlyphFault::NoOutlines
+            | GlyphFault::Cff2Outlines),
+        ) => Drawn::Refused(fault),
         // A refused string may have walked up to its bound: it is charged
         // the whole of it.
         Err(fault) => {
@@ -242,7 +246,8 @@ fn draw_within(face: &FaceBytes, source: GlyphSource, points_left: &mut usize) -
 }
 
 /// The face of `faces` (one family's) a `wanted` string is drawn in. One
-/// with TrueType outlines comes first; then one of its slant, else an
+/// with outlines it is drawn from (TrueType or CFF) comes first; then one
+/// of its slant, else an
 /// upright one; then the weight nearest 400, or 700 for bold. Between two
 /// as near, the lighter for plain and the heavier for bold; between faces
 /// of one weight, the first of `faces`.
@@ -259,7 +264,12 @@ pub fn pick_face<'a>(faces: &[&'a FaceBytes], wanted: &FaceWanted) -> Option<&'a
         } else {
             face.weight
         };
-        (!face.truetype, slant, face.weight.abs_diff(target), side)
+        (
+            face.refused.is_some(),
+            slant,
+            face.weight.abs_diff(target),
+            side,
+        )
     })
 }
 

@@ -16,6 +16,8 @@ mod arrange;
 mod board_text_glyphs;
 mod board_text_shape;
 mod body;
+mod cff_cost;
+mod cff_tables;
 mod closed_path;
 mod connections;
 mod copper;

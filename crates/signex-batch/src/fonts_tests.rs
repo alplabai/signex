@@ -59,7 +59,7 @@ fn project(with_file: bool) -> (MemoryFiles, Project) {
 }
 
 #[test]
-fn probe_a_listed_otf_says_it_has_no_truetype_outlines() {
+fn probe_a_listed_otf_is_drawn_from_its_cff_outlines() {
     let otf: &[u8] = include_bytes!("../../signex-notebook/fonts/LibertinusSerif-Regular.otf");
     let file = format!(
         "assets/fonts/{}.otf",
@@ -76,10 +76,8 @@ fn probe_a_listed_otf_says_it_has_no_truetype_outlines() {
 
     fill_board_glyphs(&files, &project, &mut board, &mut notes);
 
-    assert!(
-        notes.iter().any(|n| n.contains("TrueType outlines")),
-        "{notes:?}"
-    );
+    assert!(board.texts[0].glyphs().is_some());
+    assert!(notes.is_empty(), "{notes:?}");
 }
 
 #[test]

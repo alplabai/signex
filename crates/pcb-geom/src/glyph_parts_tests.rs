@@ -55,7 +55,7 @@ fn glyf_loca(glyphs: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>) {
 }
 
 /// head, hhea and maxp for `count` glyphs and a long loca.
-fn base_tables(count: usize) -> Vec<([u8; 4], Vec<u8>)> {
+pub(crate) fn base_tables(count: usize) -> Vec<([u8; 4], Vec<u8>)> {
     let mut head = vec![0u8; 54];
     head[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
     head[18..20].copy_from_slice(&1000u16.to_be_bytes());
@@ -68,7 +68,7 @@ fn base_tables(count: usize) -> Vec<([u8; 4], Vec<u8>)> {
 }
 
 /// A font file of `tables`, its records in the order given.
-fn font_of(tables: &[([u8; 4], Vec<u8>)]) -> Vec<u8> {
+pub(crate) fn font_of(tables: &[([u8; 4], Vec<u8>)]) -> Vec<u8> {
     let mut font = 0x0001_0000u32.to_be_bytes().to_vec();
     font.extend_from_slice(&(tables.len() as u16).to_be_bytes());
     font.extend_from_slice(&[0; 6]);
@@ -106,6 +106,12 @@ fn face_bytes(glyphs: &[Vec<u8>]) -> Vec<u8> {
 /// A cmap table mapping only 'A', to glyph `id`: one Windows Unicode BMP
 /// subtable of format 4.
 fn cmap_of_a(id: u16) -> ([u8; 4], Vec<u8>) {
+    cmap_of(0x41, id)
+}
+
+/// A cmap table mapping only character `code`, to glyph `id`: one Windows
+/// Unicode BMP subtable of format 4.
+pub(crate) fn cmap_of(code: u16, id: u16) -> ([u8; 4], Vec<u8>) {
     // Version, one record: platform 3, encoding 1, subtable at byte 12.
     let header: [u16; 6] = [0, 1, 3, 1, 0, 12];
     // Format, length, language, segCountX2, searchRange, entrySelector,
@@ -113,8 +119,8 @@ fn cmap_of_a(id: u16) -> ([u8; 4], Vec<u8>) {
     let format4: [u16; 7] = [4, 32, 0, 4, 4, 1, 0];
     // End codes, the pad, start codes, id deltas, id range offsets; the
     // last segment is the 0xFFFF terminator.
-    let delta = id.wrapping_sub(0x41);
-    let segments: [u16; 9] = [0x41, 0xFFFF, 0, 0x41, 0xFFFF, delta, 1, 0, 0];
+    let delta = id.wrapping_sub(code);
+    let segments: [u16; 9] = [code, 0xFFFF, 0, code, 0xFFFF, delta, 1, 0, 0];
     let words = header.iter().chain(&format4).chain(&segments);
     (
         *b"cmap",
@@ -203,12 +209,12 @@ fn a_glyph_is_charged_its_declared_points_before_it_is_walked() {
     assert_eq!(drawn.err(), Some(GlyphFault::TooComplex));
 }
 
-/// A face with no TrueType outlines is not drawn from, nor costed.
+/// A face with no TrueType or CFF outlines is not drawn from, nor costed.
 #[test]
 fn a_face_without_truetype_outlines_is_refused() {
     let bytes = font_of(&base_tables(1));
     let face = Face::parse(&bytes, 0).expect("the built face parses");
     assert!(Glyphs::of(&face).is_none());
     let drawn = draw_glyphs(&bytes, 0, source("A"));
-    assert_eq!(drawn.err(), Some(GlyphFault::NotTrueType));
+    assert_eq!(drawn.err(), Some(GlyphFault::NoOutlines));
 }

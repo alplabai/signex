@@ -1242,7 +1242,8 @@ read, draws its strings in the stroke font. Of the family's faces, one of
 the string's slant is picked (else an upright one), with the OS/2 weight
 nearest 400, or 700 for bold; between two as near, the lighter for plain
 and the heavier for bold; between faces of one weight, the first by file
-and index. A face with TrueType outlines comes before any without. The
+and index. A face with outlines board strings are drawn from (TrueType
+or CFF ones, as in an `.otf` file, #4497) comes before any without. The
 glyphs are filled outlines worked out in `pcb_geom` from the
 font bytes when the board opens, a font file is read again, or the
 string's text, family, weight, slant or size changes; they are derived
@@ -1275,7 +1276,8 @@ project's fonts"), and the fab outputs note each such string with its
 cause: not in the project's fonts, could not be read (with the reason),
 too complex to draw, the characters the font lacks, or the fonts still
 being read. A font whose glyphs cannot be drawn (not a font, no TrueType
-outlines, or past the bounds below) is said in Messages for the string,
+or CFF outlines, CFF2 outlines, which are not drawn yet, or past the
+bounds below) is said in Messages for the string,
 which is drawn in the stroke font. A string with a character its face
 has no glyph for is drawn whole in the stroke font, never with the font's
 missing-glyph box or a gap; Messages and the note name up to 8 such
@@ -1286,6 +1288,46 @@ note. The work is bounded: a string draws at most 512
 characters and 50 000 outline points, a glyph at most 64 parts, and a
 board at most 400 000 points per pass; each glyph is charged its parts
 and declared points before it is drawn.
+
+A CFF glyph has no parts or declared points: it is a program whose
+subroutines may call others, ten levels deep, with no bound on how many
+calls each makes, so one glyph of a few bytes could take the reader
+billions of steps. Before the reader walks a CFF glyph, for its outline
+or its box, `pcb_geom` (`cff_cost.rs`, over the tables `cff_tables.rs`
+finds) walks it once without drawing and counts each operator and
+operand, subroutine bodies each time they are called. A glyph over
+20 000 is too complex to draw, and the count is what the glyph is
+charged against the string's and the board's budgets. The count reads
+the same bytes the reader does (the last table record of a tag wins)
+and follows the stack rules of the reader's version, ttf-parser 0.25.1
+(`tables/cff/cff1.rs`):
+
+- numbers: 28 (two bytes), 32 to 246 (one), 247 to 254 (two), 255
+  (four, a 16.16 fixed value); at most 48 on the stack, and a 49th ends
+  the walk;
+- stem hints (1, 3, 18, 23) and masks (19, 20): an odd operand count
+  means a leading width; each pair is a stem, and a mask skips one byte
+  per eight stems;
+- moves (4, 21, 22) read a width when they have one operand more than
+  they take; lines and curves (5 to 8, 24 to 27, 30, 31) and the flex
+  operators (12 34 to 12 37) clear the stack; any other two-byte
+  operator, a reserved operator (0, 2, 9, 13, 15 to 17) or a cut-off
+  number ends the walk, as it does the reader's;
+- calls (10 local, 29 global) take the last operand plus the bias for
+  the subroutine count (107 below 1240, 1131 below 33 900, else 32 768);
+  a call past ten levels, with an empty stack or to a subroutine that is
+  not there ends the walk; a CID-keyed font's local subroutines are
+  those of the glyph's font dictionary;
+- 11 returns to the caller, and 14 ends the glyph; a 14 with four
+  operands, or five before a width, builds the glyph from two others
+  (`seac`), and such a glyph is refused, not drawn.
+
+Where the reader stops with an error, the count stops there too or goes
+on, so it never counts less than the reader walks. A face whose CFF
+table the count cannot read is refused as having no outlines. Bumping
+ttf-parser means checking these rules against its new version. A face
+with CFF2 outlines (variable `.otf` fonts) is refused, with its own
+reason, until the same count covers them.
 
 A blank string draws nothing, inverted or not, in every output and on
 copper. A string whose shape cannot be worked out (an inverted margin out

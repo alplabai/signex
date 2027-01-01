@@ -5,12 +5,15 @@
 //! more than its file size. The parts are counted here first, from the
 //! same table bytes the reader uses and read the way it reads them; a
 //! glyph past the bound, or one that cannot be read the same way, is not
-//! walked. Only faces with TrueType outlines are drawn: other outline
-//! kinds are refused, not costed. Layout: the TrueType "glyf" table,
-//! composite glyph description.
+//! walked. A face with CFF outlines is costed by [`crate::cff_cost`]
+//! (#4497); one with CFF2 outlines, or none, is refused, not costed.
+//! Layout: the TrueType "glyf" table, composite glyph description.
 
 use ttf_parser::loca;
-use ttf_parser::{Face, GlyphId, Tag};
+use ttf_parser::{Face, GlyphId, OutlineBuilder, Tag};
+
+use crate::cff_tables::Cff;
+use crate::truetype_glyphs::GlyphFault;
 
 /// The most parts (a glyph and the components it names) one glyph may
 /// have.
@@ -27,25 +30,42 @@ const MORE_COMPONENTS: u16 = 0x0020;
 const HAS_X_Y_SCALE: u16 = 0x0040;
 const HAS_TWO_BY_TWO: u16 = 0x0080;
 
-/// The face's glyph data, when its outlines are TrueType ones this build
-/// draws; `None` for any other face, which board strings do not draw from.
-/// Glyphs are walked through the plain glyph table (never a variation of
-/// it), the path that is counted here.
-pub(crate) struct Glyphs<'a> {
-    glyf: &'a [u8],
-    loca: loca::Table<'a>,
-    table: ttf_parser::glyf::Table<'a>,
+/// The face's glyph data, when its outlines are ones this build draws:
+/// TrueType ones, walked through the plain glyph table (never a variation
+/// of it), or CFF ones, walked through the CFF table. These are the paths
+/// counted before a glyph is walked.
+pub(crate) enum Glyphs<'a> {
+    TrueType(TrueType<'a>),
+    Cff(Box<CffGlyphs<'a>>),
+}
+
+/// A face's CFF outlines: the reader's table and the parts its walk reads.
+pub(crate) struct CffGlyphs<'a> {
+    table: ttf_parser::cff::Table<'a>,
+    parts: Cff<'a>,
 }
 
 impl<'a> Glyphs<'a> {
     pub(crate) fn of(face: &Face<'a>) -> Option<Self> {
-        // The reader's own glyph table must be there: no other outlines.
-        let table = face.tables().glyf?;
-        let glyf = reader_table(face, b"glyf")?;
-        let format = face.tables().head.index_to_location_format;
-        let count = std::num::NonZeroU16::new(face.number_of_glyphs())?;
-        let loca = loca::Table::parse(count, format, reader_table(face, b"loca")?)?;
-        Some(Glyphs { glyf, loca, table })
+        Self::read(face).ok()
+    }
+
+    /// The face's glyph data, or why board strings are not drawn from it.
+    pub(crate) fn read(face: &Face<'a>) -> Result<Self, GlyphFault> {
+        if let Some(glyphs) = TrueType::of(face) {
+            return Ok(Glyphs::TrueType(glyphs));
+        }
+        if let Some(table) = face.tables().cff {
+            // The same bytes the reader parsed, else no outlines are drawn.
+            let parts = reader_table(face, b"CFF ").and_then(Cff::parse);
+            return parts
+                .map(|parts| Glyphs::Cff(Box::new(CffGlyphs { table, parts })))
+                .ok_or(GlyphFault::NoOutlines);
+        }
+        if reader_table(face, b"CFF2").is_some() {
+            return Err(GlyphFault::Cff2Outlines);
+        }
+        Err(GlyphFault::NoOutlines)
     }
 
     /// Whether `id` may be walked within the per-glyph bounds.
@@ -53,30 +73,90 @@ impl<'a> Glyphs<'a> {
         self.cost(id, usize::MAX).is_some()
     }
 
+    /// What walking `id` costs, or `None` when that is over `budget` or
+    /// the glyph's own bounds ([`TrueType::cost`], [`crate::cff_cost`]).
+    pub(crate) fn cost(&self, id: GlyphId, budget: usize) -> Option<usize> {
+        match self {
+            Glyphs::TrueType(glyphs) => glyphs.cost(id, budget),
+            Glyphs::Cff(cff) => crate::cff_cost::cost(&cff.parts, id, budget),
+        }
+    }
+
+    /// `id`'s outline into `builder`. An empty glyph draws nothing, and the
+    /// reader then gives no box: that is not a fault.
+    pub(crate) fn outline(&self, id: GlyphId, builder: &mut dyn OutlineBuilder) {
+        match self {
+            Glyphs::TrueType(glyphs) => {
+                glyphs.table.outline(id, builder);
+            }
+            Glyphs::Cff(cff) => {
+                let _drawn = cff.table.outline(id, builder);
+            }
+        }
+    }
+
+    /// The top of `id`'s box: as a TrueType description states it, read
+    /// without walking the glyph; a CFF glyph is walked for it, so only
+    /// one [`Glyphs::walkable`] says may be.
+    pub(crate) fn stated_top(&self, id: GlyphId) -> Option<i16> {
+        match self {
+            Glyphs::TrueType(glyphs) => Some(glyphs.table.bbox(id)?.y_max),
+            Glyphs::Cff(cff) => Some(cff.table.outline(id, &mut NoOutline).ok()?.y_max),
+        }
+    }
+
+    /// The glyph's parts, or `None` when [`TrueType::cost`] says so; a CFF
+    /// glyph has none.
+    #[cfg(test)]
+    pub(crate) fn parts(&self, id: GlyphId, bound: usize) -> Option<usize> {
+        match self {
+            Glyphs::TrueType(glyphs) => glyphs.parts(id, bound),
+            Glyphs::Cff(_) => None,
+        }
+    }
+}
+
+/// An outline drawn nowhere, for a glyph's box.
+struct NoOutline;
+
+impl OutlineBuilder for NoOutline {
+    fn move_to(&mut self, _: f32, _: f32) {}
+    fn line_to(&mut self, _: f32, _: f32) {}
+    fn quad_to(&mut self, _: f32, _: f32, _: f32, _: f32) {}
+    fn curve_to(&mut self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) {}
+    fn close(&mut self) {}
+}
+
+/// A face's TrueType glyph data, read from the tables the reader uses.
+pub(crate) struct TrueType<'a> {
+    glyf: &'a [u8],
+    loca: loca::Table<'a>,
+    table: ttf_parser::glyf::Table<'a>,
+}
+
+impl<'a> TrueType<'a> {
+    fn of(face: &Face<'a>) -> Option<Self> {
+        // The reader's own glyph table must be there.
+        let table = face.tables().glyf?;
+        let glyf = reader_table(face, b"glyf")?;
+        let format = face.tables().head.index_to_location_format;
+        let count = std::num::NonZeroU16::new(face.number_of_glyphs())?;
+        let loca = loca::Table::parse(count, format, reader_table(face, b"loca")?)?;
+        Some(TrueType { glyf, loca, table })
+    }
+
     /// What walking `id` costs: its parts plus the points its simple parts
     /// declare, or `None` when that is over `budget`, its parts are more
     /// than [`MAX_GLYPH_PARTS`], it is deeper than the reader follows, or
     /// a composite record does not read whole.
-    pub(crate) fn cost(&self, id: GlyphId, budget: usize) -> Option<usize> {
+    fn cost(&self, id: GlyphId, budget: usize) -> Option<usize> {
         let (parts, points) = self.parts_and_points(id)?;
         let cost = parts.checked_add(points)?;
         (cost <= budget).then_some(cost)
     }
 
-    /// `id`'s outline into `builder`, through the plain glyph table.
-    pub(crate) fn outline(&self, id: GlyphId, builder: &mut dyn ttf_parser::OutlineBuilder) {
-        self.table.outline(id, builder);
-    }
-
-    /// The top of `id`'s box as its description states it, read without
-    /// walking the glyph.
-    pub(crate) fn stated_top(&self, id: GlyphId) -> Option<i16> {
-        Some(self.table.bbox(id)?.y_max)
-    }
-
-    /// The glyph's parts, or `None` when [`Glyphs::cost`] says so.
     #[cfg(test)]
-    pub(crate) fn parts(&self, id: GlyphId, bound: usize) -> Option<usize> {
+    fn parts(&self, id: GlyphId, bound: usize) -> Option<usize> {
         let (parts, _) = self.parts_and_points(id)?;
         (parts <= bound).then_some(parts)
     }
@@ -155,7 +235,7 @@ fn component_tail(flags: u16) -> usize {
 
 /// A table's bytes as the face reader takes them: the last record with the
 /// tag wins.
-fn reader_table<'a>(face: &Face<'a>, tag: &[u8; 4]) -> Option<&'a [u8]> {
+pub(crate) fn reader_table<'a>(face: &Face<'a>, tag: &[u8; 4]) -> Option<&'a [u8]> {
     let raw = face.raw_face();
     let tag = Tag::from_bytes(tag);
     let record = (raw.table_records.into_iter())

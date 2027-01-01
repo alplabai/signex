@@ -1,4 +1,5 @@
-//! A board string's TrueType glyphs (#4383): its content laid out in the
+//! A board string's TrueType glyphs (#4383), from a face's TrueType or CFF
+//! outlines (#4497): its content laid out in the
 //! face its family names, each glyph's contours flattened to rings within
 //! [`GLYPH_TOLERANCE_MM`] and filled under the non-zero rule, so a counter
 //! is a hole. Rules: `docs/PCB_TOOLS.md`, "Fonts and inverted strings".
@@ -48,9 +49,12 @@ pub(crate) const MAX_BOARD_GLYPH_POINTS: usize = 400_000;
 pub enum GlyphFault {
     /// The bytes are no font the reader knows.
     NotAFont,
-    /// The font's outlines are not TrueType ones, which is all board
-    /// strings are drawn from.
-    NotTrueType,
+    /// The font has no outlines board strings are drawn from: neither
+    /// TrueType nor CFF ones (#4497).
+    NoOutlines,
+    /// The font's outlines are CFF2 ones, which board strings are not
+    /// drawn from yet.
+    Cff2Outlines,
     /// The text, at its size, does not fit the board's geometry.
     Unrepresentable(GeomError),
     /// The string is longer, or its glyphs have more outline points, than
@@ -67,7 +71,8 @@ impl fmt::Display for GlyphFault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             GlyphFault::NotAFont => f.write_str("the file is not a font this build reads"),
-            GlyphFault::NotTrueType => f.write_str("the font has no TrueType outlines"),
+            GlyphFault::NoOutlines => f.write_str("the font has no TrueType or CFF outlines"),
+            GlyphFault::Cff2Outlines => f.write_str("CFF2 outlines are not drawn yet"),
             GlyphFault::Unrepresentable(e) => write!(f, "{e}"),
             GlyphFault::TooComplex => f.write_str("the string or its glyphs are too large to draw"),
             GlyphFault::MissingCharacters(chars) => {
@@ -115,7 +120,7 @@ pub(crate) fn draw_glyphs_within(
     let max_points = max_points.min(MAX_GLYPH_POINTS);
     let face = crate::font_face::parse_face(font, face_index).ok_or(GlyphFault::NotAFont)?;
     // Every glyph walked is checked first, the cap height's "H" too.
-    let glyphs = Glyphs::of(&face).ok_or(GlyphFault::NotTrueType)?;
+    let glyphs = Glyphs::read(&face)?;
     let scale = source.size_mm / cap_height_units(&face, &glyphs);
     if !(scale.is_finite() && scale > 0.0) {
         return Err(GeomError::Unrepresentable("text.size").into());
