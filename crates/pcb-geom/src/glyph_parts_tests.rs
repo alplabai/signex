@@ -211,7 +211,7 @@ fn a_glyph_is_charged_its_declared_points_before_it_is_walked() {
 
 /// A face with no TrueType or CFF outlines is not drawn from, nor costed.
 #[test]
-fn a_face_without_truetype_outlines_is_refused() {
+fn a_face_without_truetype_or_cff_outlines_is_refused() {
     let bytes = font_of(&base_tables(1));
     let face = Face::parse(&bytes, 0).expect("the built face parses");
     assert!(Glyphs::of(&face).is_none());
