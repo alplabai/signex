@@ -287,6 +287,11 @@ fn properties_section<'a>(
                     TextTarget::SheetFileName(id),
                     &file_font,
                 ))
+                // The canvas draws no file name (#4436).
+                .push(inset_caption(
+                    t!(i18n, ids::PROPERTIES_FONT_EXPORT_ONLY),
+                    muted,
+                ))
                 .push(control_row(
                     signex_i18n::UserText::new(String::new()),
                     open.boxed(),

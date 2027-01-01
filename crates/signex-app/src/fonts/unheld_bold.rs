@@ -22,17 +22,19 @@ pub struct UnheldBold {
     pub italic: bool,
 }
 
-/// Every (family, italic) pair a bold text of `sheet` is drawn in, the
-/// family resolved as the canvas resolves it.
-fn bold_families(sheet: &SchematicSheet) -> BTreeSet<(String, bool)> {
-    let document = sheet.font_family.as_deref();
+/// What a bold text asks for, unresolved: its own family, its sheet's
+/// default family and whether it is italic. Plain data, so a worker can
+/// gather it from sheets that are not open (#4435).
+pub type BoldAsk = (Option<String>, Option<String>, bool);
+
+/// What every bold text of `sheet` asks for: labels, notes, part texts,
+/// sheet symbols and the body texts its parts draw (#4435).
+pub fn bold_asks(sheet: &SchematicSheet) -> BTreeSet<BoldAsk> {
+    let document = sheet.font_family.clone();
     let mut out = BTreeSet::new();
     let mut add = |own: Option<&str>, style: TextStyle| {
-        if !style.bold {
-            return;
-        }
-        if let Some(family) = super::resolve::resolve_installed(own, document) {
-            out.insert((family.to_string(), style.italic));
+        if style.bold {
+            out.insert((own.map(str::to_string), document.clone(), style.italic));
         }
     };
     for label in &sheet.labels {
@@ -48,6 +50,9 @@ fn bold_families(sheet: &SchematicSheet) -> BTreeSet<(String, bool)> {
         for prop in props {
             add(prop.font_family.as_deref(), prop.style);
         }
+        for (own, style) in sheet.body_text_styles(symbol) {
+            add(own, style);
+        }
     }
     // A sheet symbol's name, file name and entries (#4400).
     for child in &sheet.child_sheets {
@@ -61,6 +66,17 @@ fn bold_families(sheet: &SchematicSheet) -> BTreeSet<(String, bool)> {
     out
 }
 
+/// Every (family, italic) pair `asks` are drawn in, the family resolved as
+/// the canvas resolves it.
+fn bold_families(asks: &BTreeSet<BoldAsk>) -> BTreeSet<(String, bool)> {
+    (asks.iter())
+        .filter_map(|(own, document, italic)| {
+            super::resolve::resolve_installed(own.as_deref(), document.as_deref())
+                .map(|family| (family.to_string(), *italic))
+        })
+        .collect()
+}
+
 /// The families of `sheet`'s bold texts whose nearest held weight is not
 /// bold, by `held` (family, italic) -> weight. A family `held` knows no
 /// face of is left out: the missing-font notice covers it.
@@ -68,8 +84,16 @@ pub fn unheld_bold(
     sheet: &SchematicSheet,
     held: impl Fn(&str, bool) -> Option<u16>,
 ) -> Vec<UnheldBold> {
+    unheld_bold_of(&bold_asks(sheet), held)
+}
+
+/// [`unheld_bold`] of what bold texts ask for, from any sheets.
+pub fn unheld_bold_of(
+    asks: &BTreeSet<BoldAsk>,
+    held: impl Fn(&str, bool) -> Option<u16>,
+) -> Vec<UnheldBold> {
     let mut out: Vec<UnheldBold> = Vec::new();
-    for (family, italic) in bold_families(sheet) {
+    for (family, italic) in bold_families(asks) {
         let Some(weight) = held(&family, italic) else {
             continue;
         };

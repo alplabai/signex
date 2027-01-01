@@ -111,6 +111,13 @@ impl TextWidths {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 
+    /// Forget every width, so each text is measured again: a face file
+    /// added to a family changes what the same inputs measure, e.g. the
+    /// bold of a family that had none (#4435).
+    pub fn clear(&self) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
