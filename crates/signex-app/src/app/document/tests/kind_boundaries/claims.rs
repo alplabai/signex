@@ -10,10 +10,9 @@ use crate::app::state::document_kinds::{
 
 /// Every claimed extension, how many kinds claim it, and what its file is
 /// read back as. A project's notebook and design report share theirs.
-const CLAIMS: [(&str, usize, Option<RestoreKind>); 9] = [
+const CLAIMS: [(&str, usize, Option<RestoreKind>); 8] = [
     ("snxsch", 1, Some(RestoreKind::Schematic)),
     ("snxpcb", 1, Some(RestoreKind::Pcb)),
-    ("standard_pcb", 1, Some(RestoreKind::Pcb)),
     ("snxsym", 1, Some(RestoreKind::Symbol)),
     ("snxfpt", 1, Some(RestoreKind::Footprint)),
     ("snxblk", 1, Some(RestoreKind::BlockDiagram)),
@@ -35,7 +34,15 @@ fn a_file_is_read_by_the_kind_that_claims_its_extension() {
             assert_eq!(reader, read_as, "{name}");
         }
     }
-    for name in ["a.snxlib", "a.standard_sch", "a.txt", "snxsch", ""] {
+    for name in [
+        "a.snxlib",
+        "a.standard_sch",
+        "a.standard_pcb",
+        "a.standard_pro",
+        "a.txt",
+        "snxsch",
+        "",
+    ] {
         assert_eq!(kinds_claiming(Path::new(name)).count(), 0, "{name}");
     }
 }

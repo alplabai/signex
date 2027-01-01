@@ -391,7 +391,7 @@ pub(crate) fn recovery_kinds() -> impl Iterator<Item = &'static dyn RecoveryCopi
 }
 
 /// The kind that reads the recovery copy of the document at `path`. A name no
-/// kind claims is a sheet's: Open takes `.standard_sch` as one.
+/// kind claims is a sheet's.
 pub(crate) fn copy_kind(path: &Path) -> &'static dyn RecoveryCopies {
     recovery_kinds()
         .find(|kind| kind.reads_copy_of(path))
