@@ -12,6 +12,7 @@ use signex_erc::live::edit_scope;
 use super::super::erc_job::ErcRunInputs;
 use super::job::{self, LiveErcInputs, LiveErcOutcome};
 use super::{EditedIn, LiveErcMsg};
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::state::{DocumentState, ProjectId};
 use crate::app::{ErcMsg, Message, Signex};
 
@@ -101,7 +102,7 @@ fn sync_live_erc(app: &mut Signex) {
     );
     if edited {
         // Each changed sheet's own project, not the one in view (#4370): an
-        // undocked window's edit has left `active_path` by now.
+        // undocked window's edit is no longer in view by now.
         for sheet in &changed {
             live.note_edited_in(EditedIn {
                 project: ds.document_project(sheet).map(|p| p.id),
@@ -110,12 +111,14 @@ fn sync_live_erc(app: &mut Signex) {
         }
         if changed.is_empty() {
             // A project edit, no sheet changed: the document in view's.
-            live.note_edited_in(EditedIn {
-                project: ds.active_document_project().map(|p| p.id),
-                sheet: ds.active_path.clone(),
-            });
+            let at = EditedIn {
+                project: project_of_sheet_in_view(app).map(|p| p.id),
+                sheet: app.sheet_in_view().map(Path::to_path_buf),
+            };
+            app.ui_state.live_erc.note_edited_in(at);
         }
     }
+    let live = &mut app.ui_state.live_erc;
     let engines = &app.document_state.engines;
     live.baselines.retain(|path, _| engines.contains_key(path));
     for (path, engine) in engines {
@@ -278,8 +281,8 @@ fn owed_live_erc_inputs(app: &Signex) -> Vec<ErcRunInputs> {
     // view and every open sheet, each by its own project, as before #4370.
     if app.ui_state.live_erc.edited_in().is_empty() {
         add(CheckOf {
-            project: ds.active_document_project().map(|p| p.id),
-            source: ds.active_path.clone(),
+            project: project_of_sheet_in_view(app).map(|p| p.id),
+            source: app.sheet_in_view().map(Path::to_path_buf),
         });
         let mut open: Vec<&PathBuf> = ds.engines.keys().collect();
         open.sort();

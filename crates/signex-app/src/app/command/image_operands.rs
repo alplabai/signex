@@ -58,10 +58,11 @@ fn image_id(args: &CommandArgs) -> Result<Uuid, String> {
     Uuid::parse_str(id.trim()).map_err(|_| format!("`id` must be an image id (a uuid), got `{id}`"))
 }
 
-/// The ids of the images on the sheet the edit acts on.
-fn image_ids(app: &Signex) -> HashSet<Uuid> {
+/// The ids of the images on `sheet`.
+fn image_ids(app: &Signex, sheet: &Path) -> HashSet<Uuid> {
     app.document_state
-        .edit_engine()
+        .engines
+        .get(sheet)
         .map(|engine| {
             engine
                 .document()
@@ -84,22 +85,19 @@ fn read_image(app: &Signex, path: &Path) -> Result<Arc<PickedImage>, String> {
 /// `place_graphic path=<image> at=x,y [width=<mm>] [document=..]`.
 pub(super) fn place_graphic(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_on_document(app, args, |app| {
-        let (_, (picked, before)) = place_from_payload(app, |app| {
+        let (_, (sheet, picked, before)) = place_from_payload(app, |app, sheet| {
             let path = path_operand(args)?;
-            let at = app.grid_point(args, "at")?;
+            let at = app.grid_point(sheet, args, "at")?;
             let width = width_operand(args)?;
             let picked = read_image(app, &path)?;
-            let target = app
-                .document_state
-                .edit_path()
-                .map(std::path::Path::to_path_buf)
-                .ok_or_else(|| "no schematic is open".to_string())?;
+            let target = sheet.to_path_buf();
             let copied = app.image_fragment(&picked, width, &target)?;
-            let before = image_ids(app);
-            Ok((app.fragment_commands(&copied, at)?, (picked, before)))
+            let before = image_ids(app, sheet);
+            let commands = app.fragment_commands(&copied, sheet, at)?;
+            Ok((commands, (target, picked, before)))
         })?;
         app.note_image_copy(&picked);
-        let placed = app.document_state.edit_engine().and_then(|engine| {
+        let placed = app.document_state.engines.get(&sheet).and_then(|engine| {
             engine.document().drawings.iter().find_map(|d| match d {
                 SchDrawing::Image(image) if !before.contains(&image.uuid) => Some(image.clone()),
                 _ => None,

@@ -602,7 +602,12 @@ nothing applied, the project is read, and the edit runs again on it.
   (`AgentMsg::EditReadsLoaded`) carries the reads and the original request
   (command, operands, origin, whether the socket served it); the edit then runs
   through `run_operands` as it would have, with the reads in memory
-  (`AgentEdits::reads`), and nothing is read while it runs. A list still runs
+  (`AgentEdits::reads`), and nothing is read while it runs. An edit that names
+  no `document` stays on the sheet it was made on: when another sheet is in
+  view by then, it runs again with that sheet as its `document`, and it is
+  refused with nothing applied when that sheet is not loaded any more
+  (`args_on_target`). `place_snippet` and `save_snippet`, which wait for the
+  snippet folders to be listed, follow the same rule. A list still runs
   as one step, one group on every sheet it touches; a refusal rolls them all
   back.
 - The outcome is reported at completion: the socket keeps the request's reply

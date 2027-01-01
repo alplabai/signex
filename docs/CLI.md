@@ -342,7 +342,9 @@ or `gui_only`, with the `reason`) and `writes_user_config` (`true` for a row
 that writes the person's own config, which a run needs `save` for; #3686,
 "Capabilities" below). A board command's `ids` that takes footprint
 designators as well as uuids is listed with `"designators": true` ("Placing
-footprints on a board"). A relative `path` is read against the project folder.
+footprints on a board"). The list is what the binary's command registry holds,
+with its English labels; `signex-cli` takes no extension yet, so it holds the
+built-in commands. A relative `path` is read against the project folder.
 
 A command that acts on a document (`undo`, `redo`, `save_document`,
 `save_document_as`, `close_active_document`, `color_net`,
@@ -5193,7 +5195,10 @@ regenerate_block_diagram document=<project> [path=<file.snxblk>] [apply=true] [u
 - `generate_block_diagram` writes a new diagram: one block per sheet, linked
   to the sheet by its document id, its sheet entries as ports, and one
   connection per signal group that crosses sheets. An existing file is
-  refused without `overwrite=true`. The answer holds `path`, `written`,
+  refused without `overwrite=true`, which holds for the file as it was when
+  the run started: one that was changed, made or removed since is left as it
+  is and the run is refused; look at the file, then run the command again.
+  The answer holds `path`, `written`,
   `summary` (`blocks`, `connections`, `unlinked`) and the whole `diagram`.
 - `regenerate_block_diagram` reads the diagram and lists what the hierarchy
   changes in it as `changes`, each with its `change`: `block_added`,
@@ -5218,8 +5223,8 @@ given when it opened and is not saved. No block can link to it for good, so
 the run names it instead of leaving it out. Opening it is not enough: save
 each such sheet (Ctrl+S on its tab; Save All skips a sheet with no edits),
 then run again. A run that writes (generate, or
-regenerate with `apply=true`) is refused while the diagram is open in a tab;
-close the tab first. In a window, the palette's
+regenerate with `apply=true`) is refused while the diagram is open in a tab,
+also in one opened while the run worked; close the tab first. In a window, the palette's
 Generate Block Diagram runs on the project in view and Regenerate Block
 Diagram lists the changes in Messages without applying them. Grouping and
 layout rules: [architecture/snxblk-format.md](architecture/snxblk-format.md),

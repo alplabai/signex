@@ -18,6 +18,7 @@ pub(crate) mod template_read;
 #[cfg(test)]
 mod tests;
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -33,7 +34,7 @@ pub(crate) use store::{
 };
 
 use crate::app::agent::WaitingCommand;
-use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::command::{CommandArgs, CommandOutcome, args_on_target};
 use crate::app::{EditMsg, Message, PlacementExtrasMsg, Signex};
 use crate::keymap::AppCommandId;
 
@@ -88,10 +89,20 @@ impl ListAnswer {
 /// How the command that waits for a listing came, so a by-name command
 /// runs again as it came (#3756). A run from the person's own surfaces says
 /// so in its arguments (`InvocationContext::from_view`, #2717).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RerunAs {
     /// Over the agent socket.
     pub serving: bool,
+    /// The sheet edits went to when `place_snippet` or `save_snippet` was
+    /// asked for: it runs there also when another one is in view by now.
+    /// `None` for a command whose `document` is not a sheet.
+    pub sheet: Option<PathBuf>,
+}
+
+/// Whether `command` acts on one sheet, the one its `document` names or else
+/// the one edits go to.
+fn acts_on_a_sheet(command: &AppCommandId) -> bool {
+    matches!(command.as_str(), "place_snippet" | "save_snippet")
 }
 
 /// The user's library folder, `None` when the platform has no config folder.
@@ -196,8 +207,10 @@ impl Signex {
         let roots = self.reuse_roots_for(command, args);
         let waiting = self.wait_for_command(command, args);
         let ticket = waiting.ticket;
+        let sheet = self.document_state.edit_path();
         let rerun_as = RerunAs {
             serving: self.agent.serving,
+            sheet: (sheet.filter(|_| acts_on_a_sheet(command))).map(Path::to_path_buf),
         };
         let task = Task::perform(
             async move {
@@ -212,7 +225,7 @@ impl Signex {
                 Message::Edit(EditMsg::Extras(PlacementExtrasMsg::ReuseListed {
                     waiting: waiting.clone(),
                     answer,
-                    rerun_as,
+                    rerun_as: rerun_as.clone(),
                     listing: Arc::new(listing),
                 }))
             },
@@ -241,13 +254,24 @@ impl Signex {
     /// channel that sent it; its names are looked up in that listing
     /// ([`Self::reuse_file`]), so a file made outside the app since the last
     /// listing is found. The person's Save as Snippet runs again as the
-    /// person; nobody waits on its ticket.
+    /// person; nobody waits on its ticket. A snippet command stays on the
+    /// sheet it was asked for on ([`args_on_target`]).
     fn rerun_on_listing(
         &mut self,
-        waiting: WaitingCommand,
+        mut waiting: WaitingCommand,
         rerun_as: RerunAs,
         listing: Arc<ReuseListing>,
     ) -> Task<Message> {
+        if let Some(sheet) = &rerun_as.sheet {
+            let named = args_on_target(self, &waiting.args, sheet).map(Cow::into_owned);
+            match named {
+                Ok(args) => waiting.args = args,
+                Err(why) => {
+                    let refused = |_: &mut Self| CommandOutcome::Disabled { reason: why };
+                    return self.finish_waiting_command(waiting, sheet, refused);
+                }
+            }
+        }
         let WaitingCommand {
             ticket,
             command,

@@ -135,7 +135,7 @@ fn refresh_erc_after_edit(app: &mut Signex) {
     if app.document_state.erc.violations_by_path.is_empty() {
         return;
     }
-    if let Some(path) = app.document_state.active_path.clone() {
+    if let Some(path) = app.sheet_in_view().map(Path::to_path_buf) {
         app.refresh_active_erc_from_cache(Some(&path));
     }
 }

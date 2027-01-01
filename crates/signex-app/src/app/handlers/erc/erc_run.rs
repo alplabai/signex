@@ -3,6 +3,7 @@
 use iced::Task;
 
 use super::super::super::*;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 
 type RuleOverrides = std::collections::HashMap<signex_erc::RuleKind, signex_erc::Severity>;
 type PinMatrixOverrides = std::collections::HashMap<(u8, u8), signex_erc::Severity>;
@@ -19,25 +20,22 @@ pub(super) fn unrecognised_rule_note(entry: impl std::fmt::Display) -> String {
 }
 
 impl Signex {
-    /// The rule settings an ERC run uses (#1085): the active project's stored
+    /// The rule settings an ERC run of `project` uses (#1085): its stored
     /// rule set when it has one, never the machine's preferences, so the same
     /// project gives the same result everywhere. A project without a stored
     /// set falls back to this machine's preferences (the pre-#1085 behaviour)
     /// and says so once per project open in the Messages panel.
-    fn erc_rule_settings(&mut self) -> (RuleOverrides, PinMatrixOverrides) {
-        erc_rule_settings(self)
-    }
-
-    /// [`Self::erc_rule_settings`] saying nothing, for a live check (#1288):
-    /// the active document's project's, as `check_erc` reads them.
-    pub(super) fn active_erc_rule_settings(&self) -> (RuleOverrides, PinMatrixOverrides) {
-        active_erc_rule_settings(self)
+    fn erc_rule_settings(
+        &mut self,
+        project: Option<ProjectId>,
+    ) -> (RuleOverrides, PinMatrixOverrides) {
+        erc_rule_settings(self, project)
     }
 
     /// What [`Self::erc_rule_settings`] says in the Messages panel about the
     /// rule set it uses.
-    fn say_erc_rule_settings(&mut self) {
-        say_erc_rule_settings(self)
+    fn say_erc_rule_settings(&mut self, project: Option<ProjectId>) {
+        say_erc_rule_settings(self, project)
     }
 
     /// Record that `id` has been told about the preferences fallback; true
@@ -74,7 +72,11 @@ impl Signex {
         &self,
     ) -> std::collections::HashMap<std::path::PathBuf, signex_types::schematic::SchematicSheet>
     {
-        let inputs = self.erc_run_inputs(self.active_erc_rule_settings());
+        let project = project_of_sheet_in_view(self);
+        let sheet = self.sheet_in_view().map(std::path::Path::to_path_buf);
+        let open = crate::app::project_sheets::open_sheets_snapshot(&self.document_state);
+        let rules = rule_settings_of(self, project);
+        let inputs = self.erc_run_inputs_of(project, sheet, rules, open);
         super::erc_job::open_tab_sheets(&inputs)
     }
 
@@ -84,21 +86,13 @@ impl Signex {
         begin_erc_run(self)
     }
 
-    /// What an ERC run reads, from live state (memory only, no IO), with the
-    /// rule settings `rules`; Run ERC and a live check share it. Every sheet
-    /// comes from its engine, never from a canvas render snapshot (#2448).
-    pub(super) fn erc_run_inputs(
-        &self,
-        (overrides, pin_matrix_overrides): (RuleOverrides, PinMatrixOverrides),
-    ) -> super::erc_job::ErcRunInputs {
-        erc_run_inputs(self, (overrides, pin_matrix_overrides))
-    }
-
-    /// [`Self::erc_run_inputs`] for `project` (`None`: a loose sheet),
-    /// rooted from `source` instead of the document in view: the check owed
-    /// to an edit of a project no longer in view (#4363). `open` is the
-    /// snapshot of the open sheets it reads: a live check takes one for all
-    /// its per-project runs (#4370).
+    /// What an ERC run of `project` (`None`: a loose sheet) reads, from live
+    /// state (memory only, no IO), rooted from `source`, with the rule
+    /// settings `rules`; Run ERC and a live check share it, the check owed to
+    /// an edit of a project no longer in view too (#4363). Every sheet comes
+    /// from its engine, never from a canvas render snapshot (#2448). `open`
+    /// is the snapshot of the open sheets it reads: a live check takes one
+    /// for all its per-project runs (#4370).
     pub(super) fn erc_run_inputs_of(
         &self,
         project: Option<&crate::app::state::LoadedProject>,
@@ -221,19 +215,28 @@ impl Signex {
     }
 }
 
-fn erc_rule_settings(app: &mut Signex) -> (RuleOverrides, PinMatrixOverrides) {
-    app.say_erc_rule_settings();
-    app.active_erc_rule_settings()
+fn erc_rule_settings(
+    app: &mut Signex,
+    project: Option<ProjectId>,
+) -> (RuleOverrides, PinMatrixOverrides) {
+    app.say_erc_rule_settings(project);
+    rule_settings_of(
+        app,
+        project.and_then(|id| app.document_state.project_by_id(id)),
+    )
 }
 
-fn active_erc_rule_settings(app: &Signex) -> (RuleOverrides, PinMatrixOverrides) {
-    let project = app.document_state.active_document_project();
+/// The rule settings of `project`, without the notes about them.
+fn rule_settings_of(
+    app: &Signex,
+    project: Option<&crate::app::state::LoadedProject>,
+) -> (RuleOverrides, PinMatrixOverrides) {
     let (overrides, pin_matrix, _notes) = app.erc_rule_settings_quiet(project);
     (overrides, pin_matrix)
 }
 
-fn say_erc_rule_settings(app: &mut Signex) {
-    let project = app.document_state.active_document_project();
+fn say_erc_rule_settings(app: &mut Signex, project: Option<ProjectId>) {
+    let project = project.and_then(|id| app.document_state.project_by_id(id));
     let Some(rules) = project.and_then(|p| p.data.rules.as_ref()) else {
         let unreadable = project.is_some_and(|p| p.data.has_unreadable_rules());
         if let Some(id) = project.map(|p| p.id)
@@ -297,14 +300,18 @@ fn handle_run_erc(app: &mut Signex) -> Task<Message> {
 }
 
 fn begin_erc_run(app: &mut Signex) -> (u64, super::erc_job::ErcRunInputs) {
-    let rules = app.erc_rule_settings();
-    let inputs = app.erc_run_inputs(rules);
+    // Read once: the run is of this project and this sheet throughout.
+    let project = project_of_sheet_in_view(app).map(|p| p.id);
+    let sheet = app.sheet_in_view().map(std::path::Path::to_path_buf);
+    let rules = app.erc_rule_settings(project);
+    let owner = project.and_then(|id| app.document_state.project_by_id(id));
+    let open = crate::app::project_sheets::open_sheets_snapshot(&app.document_state);
+    let inputs = app.erc_run_inputs_of(owner, sheet, rules, open);
 
     // This run reads the sheets as they are now; an edit from here on
     // leaves its results stale. The cached results keep their own epoch
     // until this run's are applied.
-    let project = app.document_state.active_document_project().map(|p| p.id);
-    let main_view = main_window_project(app);
+    let main_view = main_window_project(app, project);
     let generation = app.document_state.begin_erc_run(project, main_view);
     // This run replaces every finding: a live check still out is dropped.
     app.ui_state.live_erc.supersede();
@@ -312,24 +319,13 @@ fn begin_erc_run(app: &mut Signex) -> (u64, super::erc_job::ErcRunInputs) {
     (generation, inputs)
 }
 
-/// The project the main window shows, also while an undocked window's
-/// action has its own sheet in `active_path`.
-fn main_window_project(app: &Signex) -> Option<ProjectId> {
+/// The project the main window shows: `in_view`, except while an undocked
+/// window acts, whose own sheet is the one in view then.
+fn main_window_project(app: &Signex, in_view: Option<ProjectId>) -> Option<ProjectId> {
     if app.interaction_state.acting_window.is_some() {
         return app.interaction_state.main_window_project;
     }
-    app.document_state.active_document_project().map(|p| p.id)
-}
-
-fn erc_run_inputs(
-    app: &Signex,
-    (overrides, pin_matrix_overrides): (RuleOverrides, PinMatrixOverrides),
-) -> super::erc_job::ErcRunInputs {
-    let ds = &app.document_state;
-    let project = ds.active_document_project();
-    let rules = (overrides, pin_matrix_overrides);
-    let open = crate::app::project_sheets::open_sheets_snapshot(ds);
-    app.erc_run_inputs_of(project, ds.active_path.clone(), rules, open)
+    in_view
 }
 
 fn erc_run_inputs_of(
@@ -412,7 +408,7 @@ fn apply_erc_run_result(
     // The run's project closed, or another came into view: what it found
     // belongs to sheets no longer in view, so nothing is kept.
     let docs = &app.document_state;
-    let in_view = docs.active_document_project().map(|p| p.id);
+    let in_view = project_of_sheet_in_view(app).map(|p| p.id);
     if !docs.erc_run_lands_here(in_view) {
         match result {
             Ok(_) => crate::diagnostics::log_info(ERC_RUN_DROPPED_NOTE),

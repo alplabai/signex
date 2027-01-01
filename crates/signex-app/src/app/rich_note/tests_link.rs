@@ -111,7 +111,9 @@ fn ctrl_click_on_a_symlinked_document_is_refused_in_its_task() {
         rich_note("See #link(\"docs/h.pdf\")[the datasheet]."),
     );
     app.configure_headless(Default::default());
-    let task = app.launch_note_link("docs/h.pdf").expect("the name passes");
+    let task = app
+        .launch_note_link(&dir.path().join("main.snxsch"), "docs/h.pdf")
+        .expect("the name passes");
     let landed = crate::task_driver::TaskDriver::new()
         .outputs(task)
         .expect("the task settles");

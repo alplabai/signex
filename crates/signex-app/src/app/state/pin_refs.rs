@@ -2,6 +2,8 @@
 //! and the pin ids are read as `query_pins` reads them
 //! (`state/queries/pins.rs`).
 
+use std::path::Path;
+
 use signex_types::schematic::{InstancePath, Point, SchematicSheet, Symbol, pin_tips};
 
 use super::DocumentState;
@@ -213,31 +215,31 @@ impl DocumentState {
             .is_some_and(|p| self.project_fs.hierarchy_current(p.id) == Some(false))
     }
 
-    /// The tip of `designator.pin` on the sheet an edit acts on (the agent's
-    /// target, else the active sheet), never on whichever tab is showing.
+    /// The tip of `designator.pin` on the sheet at `sheet`, never on whichever
+    /// tab is showing.
     pub(crate) fn pin_ref_tip<T>(
         &self,
         call: &CallContext<T>,
+        sheet: &Path,
         designator: &str,
         pin: &str,
     ) -> Result<Point, String> {
-        (self.pin_ref(call, designator, pin)).map(|resolved| resolved.tip)
+        (self.pin_ref(call, sheet, designator, pin)).map(|resolved| resolved.tip)
     }
 
     /// [`Self::pin_ref_tip`] with the pin as the netlist names it.
     pub(crate) fn pin_ref<T>(
         &self,
         call: &CallContext<T>,
+        sheet: &Path,
         designator: &str,
         pin: &str,
     ) -> Result<PinRefTip, String> {
-        let (Some(path), Some(engine)) = (self.edit_path(), self.edit_engine()) else {
-            return Err("no schematic is open".to_string());
-        };
+        let engine = (self.engines.get(sheet)).ok_or("no schematic is open")?;
         let entry = self
             .document_entries(call)
             .into_iter()
-            .find(|e| matches!(&e.key, Some(DocumentKey::Schematic(p)) if p == path))
+            .find(|e| matches!(&e.key, Some(DocumentKey::Schematic(p)) if p == sheet))
             .ok_or("the sheet is not one this session lists")?;
         // Only a reference that is about to edit waits for a hierarchy re-read.
         if self.hierarchy_being_read(&entry) {

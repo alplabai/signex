@@ -11,6 +11,7 @@ define_ids! {
     COMMAND_OPERAND_TOO_MANY = "command-operand-too-many";
     COMMAND_OPERAND_COMMA_DECIMAL = "command-operand-comma-decimal";
     COMMAND_OPERAND_NUMBER_COMMA_DECIMAL = "command-operand-number-comma-decimal";
+    COMMAND_OPERAND_SHEET_CLOSED = "command-operand-sheet-closed";
     COMMAND_OPERAND_FORM_POINT = "command-operand-form-point";
     COMMAND_OPERAND_FORM_POINT_OR_PIN_REF = "command-operand-form-point-or-pin-ref";
     COMMAND_OPERAND_FORM_POINT_IN_RANGE = "command-operand-form-point-in-range";

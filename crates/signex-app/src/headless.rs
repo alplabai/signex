@@ -19,8 +19,10 @@
 //!    fails (#3579).
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use iced::Task;
+use signex_i18n::{I18n, LanguagePref, t};
 use signex_types::project::RuleProfile;
 
 use crate::command::catalog::CatalogTextExt;
@@ -38,6 +40,7 @@ use crate::app::core::checks::machine_rules::MachineRulesOrigin;
 pub use crate::app::document_ids::DocumentTarget;
 use crate::app::{Message, Signex};
 pub use crate::command::catalog::{CommandMetadata, metadata_for_str};
+use crate::extension::{ExtensionHost, InstallError};
 use crate::io_ports::{HeadlessAnswers, Picker};
 use crate::keymap::AppCommandId;
 use crate::library::access::LibraryHandle;
@@ -48,7 +51,11 @@ pub use signex_notebook::cell::TrustAnswers as CellTrustAnswers;
 /// configurator makes this once and passes it to what classifies a command
 /// before an app is there to ask.
 #[derive(Debug)]
-pub struct InstalledCommands(AppCommands);
+pub struct InstalledCommands {
+    commands: AppCommands,
+    /// The en-US texts the rows of `commands` name.
+    en_us: Arc<I18n>,
+}
 
 impl InstalledCommands {
     /// The commands Signex itself brings.
@@ -57,21 +64,56 @@ impl InstalledCommands {
     ///
     /// The id registered twice.
     pub fn built_in() -> Result<Self, String> {
-        built_in_commands()
-            .map(Self)
-            .map_err(|twice| twice.to_string())
+        let commands = built_in_commands().map_err(|twice| twice.to_string())?;
+        Ok(Self {
+            commands,
+            en_us: I18n::en_us(),
+        })
+    }
+
+    /// The commands of a binary that installs `extensions`, without booting
+    /// its app: the registry that app would run by, and the extensions' own
+    /// en-US messages. A rebranded app's product name is not in these texts.
+    ///
+    /// # Errors
+    ///
+    /// The id registered twice.
+    pub fn of(extensions: ExtensionHost) -> Result<Self, InstallError> {
+        let en_us = extensions.i18n_for(&LanguagePref::Locale("en-US".to_owned()));
+        Ok(Self {
+            commands: extensions.into_commands()?,
+            en_us: Arc::new(en_us),
+        })
+    }
+
+    /// Every catalog row, the built-in ones first, then each extension's.
+    pub fn rows(&self) -> impl Iterator<Item = &'static CommandMetadata> + '_ {
+        self.commands.catalog().rows()
+    }
+
+    /// The label of `row` in en-US. A row whose message no installed file
+    /// has reads as a row without a label does, never as the message's key.
+    #[must_use]
+    pub fn label_en_us(&self, row: &CommandMetadata) -> String {
+        let is_known = self.en_us.has_message(row.label);
+        let label = if is_known {
+            row.label
+        } else {
+            CommandMetadata::DEFAULT.label
+        };
+        t!(self.en_us, label).to_string()
     }
 
     /// Is `command` a query: does it answer with data and change nothing?
     #[must_use]
     pub fn is_query(&self, command: &AppCommandId) -> bool {
-        self.0.is_query(command.as_str())
+        self.commands.is_query(command.as_str())
     }
 
     /// Is `command` a query that runs a check?
     #[must_use]
     pub fn is_check(&self, command: &AppCommandId) -> bool {
-        self.0.is_check(command.as_str())
+        self.commands.is_check(command.as_str())
     }
 }
 
@@ -571,6 +613,13 @@ impl Signex {
         take_refusal_code(self)
     }
 
+    /// Is `command` a query of this app, a built-in one or one it was built
+    /// with: does it answer with data and change nothing?
+    #[must_use]
+    pub fn is_query_command(&self, command: &AppCommandId) -> bool {
+        is_query_command(self, command)
+    }
+
     /// Run the command `command` with `args` as every GUI surface runs it,
     /// and say what happened. On an app that was not booted headless (no
     /// config root override, native dialogs, launches not refused, a version
@@ -610,6 +659,7 @@ impl Signex {
         command: &AppCommandId,
         args: CommandArgs,
     ) -> (CommandOutcome, Task<Message>) {
+        self.extensions.fix();
         // A command whose whole effect is window UI is refused, never `Ran`
         // (#2170), an installed extension's as well (#2495). The GUI dispatch
         // never reads this.
@@ -693,4 +743,8 @@ fn scope_libraries_to_run(app: &mut Signex, project: PathBuf) {
 
 fn take_refusal_code(app: &mut Signex) -> Option<&'static str> {
     app.document_state.take_refusal_code()
+}
+
+fn is_query_command(app: &Signex, command: &AppCommandId) -> bool {
+    app.commands.is_query(command.as_str())
 }

@@ -46,7 +46,7 @@ impl Signex {
 
     /// Restore a PCB copy into the open tab as unsaved edits. Nothing is
     /// written to the real file; the tab is dirty so a save writes the copy.
-    pub(super) fn restore_pcb_copy(&mut self, path: &Path, board: PcbBoard) -> bool {
+    pub(in crate::app) fn restore_pcb_copy(&mut self, path: &Path, board: PcbBoard) -> bool {
         restore_pcb_copy(self, path, board)
     }
 }

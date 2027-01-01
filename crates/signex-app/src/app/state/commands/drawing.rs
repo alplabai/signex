@@ -25,7 +25,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let id = text(operands, "id")?;
             let id = Uuid::parse_str(id.trim())
                 .map_err(|_| format!("`id`: `{id}` is not a directive id"))?;

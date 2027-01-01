@@ -129,19 +129,15 @@ impl Signex {
         self.refresh_paste_ghost();
     }
 
-    /// The commands that place `copied` with its anchor at `at` on the sheet
-    /// the edit acts on: the operand form of a click on the cursor content.
+    /// The commands that place `copied` with its anchor at `at` on `target`:
+    /// the operand form of a click on the cursor content.
     pub(crate) fn fragment_commands(
         &self,
         copied: &CopiedSelection,
+        target: &Path,
         at: Point,
     ) -> Result<Vec<Command>, String> {
-        let target = self
-            .document_state
-            .edit_path()
-            .map(Path::to_path_buf)
-            .ok_or_else(|| "no schematic is open".to_string())?;
-        let payload = self.paste_numbering(&target).apply(&copied.payload);
+        let payload = self.paste_numbering(target).apply(&copied.payload);
         payload_commands(&payload, at)
     }
 }

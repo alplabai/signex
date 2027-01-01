@@ -14,6 +14,7 @@ use super::annotate::read_only_sheets;
 use super::annotate_placements::{WalkDocs, multi_placed_files, project_base_dir};
 use crate::app::UndoGroupKind;
 use crate::app::project_sheets::ProjectSheetSet;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal};
 
 const LABEL: &str = "Reset Duplicate Designators";
@@ -134,7 +135,11 @@ fn apply_reset_duplicates(app: &mut Signex, set: ProjectSheetSet) -> Task<Messag
     // and a hierarchical child missing from `data.sheets` must count (#406).
     // A file placed twice counts once per placement, each under the
     // designators it resolves to there (#1835).
-    let placed = multi_placed_files(&set, project_base_dir(&app.document_state, &set).as_deref());
+    let project = project_of_sheet_in_view(app);
+    let placed = multi_placed_files(&set, project_base_dir(project, &set).as_deref());
+    // Under the sheet prefix scheme only (#3458): its stored prefixes.
+    let prefixes =
+        super::annotate_sheet_prefix::StoredSheetPrefixes::of(project).map(|stored| stored.known());
     let duplicates: HashSet<String> = {
         let mut paths: Vec<PathBuf> = set.sheets.keys().cloned().collect();
         paths.sort();
@@ -162,9 +167,6 @@ fn apply_reset_duplicates(app: &mut Signex, set: ProjectSheetSet) -> Task<Messag
         app.report_read_only_skipped(LABEL, &read_only);
         return Task::none();
     }
-    // Under the sheet prefix scheme only (#3458): its stored prefixes.
-    let prefixes = super::annotate_sheet_prefix::StoredSheetPrefixes::of(&app.document_state)
-        .map(|stored| stored.known());
     let prefixes = prefixes.as_ref();
     let edits = app.reset_targets(&set, &read_only, &duplicates, &placed, prefixes);
     let result = if edits.is_empty() {

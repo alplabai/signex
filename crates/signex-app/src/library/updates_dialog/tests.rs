@@ -32,7 +32,7 @@ fn default_checked_patches_and_minors_not_majors() {
 /// entry but the major bumps.
 #[test]
 fn new_sorts_by_ref_des_and_pre_checks_patches() {
-    let path = PathBuf::from("/tmp/x.standard_sch");
+    let path = PathBuf::from("/tmp/x.snxsch");
     let library_path = PathBuf::from("/tmp/x.snxlib");
     let mk = |refdes: &str, kind: BumpKind| LibraryUpdateEntry {
         symbol_uuid: Uuid::now_v7(),
@@ -81,7 +81,7 @@ fn new_sorts_by_ref_des_and_pre_checks_patches() {
 /// is a no-op for an unknown uuid.
 #[test]
 fn toggle_flips_only_matching_uuid() {
-    let path = PathBuf::from("/tmp/x.standard_sch");
+    let path = PathBuf::from("/tmp/x.snxsch");
     let library_path = PathBuf::from("/tmp/x.snxlib");
     let id = Uuid::now_v7();
     let other = Uuid::now_v7();
@@ -132,7 +132,7 @@ fn instances_of_one_lib_id_are_selected_together() {
         conflicts: Vec::new(),
     };
     let mut state = LibraryUpdatesState::new(
-        PathBuf::from("/tmp/x.standard_sch"),
+        PathBuf::from("/tmp/x.snxsch"),
         vec![
             mk("R1", "L:R", BumpKind::Patch),
             mk("R2", "L:R", BumpKind::Major),
@@ -172,7 +172,7 @@ fn answering_a_conflict_ticks_the_entry() {
         }],
     };
     let mut state = LibraryUpdatesState::new(
-        PathBuf::from("/tmp/x.standard_sch"),
+        PathBuf::from("/tmp/x.snxsch"),
         vec![mk("R1", BumpKind::Major), mk("R2", BumpKind::Major)],
     );
     assert_eq!(state.selected_count(), 0, "a major bump starts unticked");

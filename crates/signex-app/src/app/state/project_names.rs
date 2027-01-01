@@ -8,6 +8,8 @@
 //! stands. The check is read-only and silent: no Messages line. Rules:
 //! `docs/CLI.md`, "Why `allow_merge`".
 
+use std::path::Path;
+
 use signex_net::ProjectNetChange;
 use signex_types::schematic::{Point, SchematicSheet};
 
@@ -19,14 +21,17 @@ use crate::app::project_sheets::{
 
 impl DocumentState {
     /// Whether the project check judges the names of the edit that turned the
-    /// edit target into `after` at `points`: the sheet is in a project and a
-    /// net or bus run there reaches another sheet. Then its verdict is the
-    /// only name verdict; the per-sheet one, blind to the other sheets and to
-    /// names hidden behind a port, decides only otherwise (#2199).
-    pub(crate) fn project_judges_names(&self, after: &SchematicSheet, points: &[Point]) -> bool {
-        let in_project = self
-            .edit_path()
-            .is_some_and(|path| self.document_project(path).is_some());
+    /// sheet at `sheet` into `after` at `points`: the sheet is in a project
+    /// and a net or bus run there reaches another sheet. Then its verdict is
+    /// the only name verdict; the per-sheet one, blind to the other sheets and
+    /// to names hidden behind a port, decides only otherwise (#2199).
+    pub(crate) fn project_judges_names(
+        &self,
+        sheet: &Path,
+        after: &SchematicSheet,
+        points: &[Point],
+    ) -> bool {
+        let in_project = self.document_project(sheet).is_some();
         // Edits only add: a net or bus run that reaches no other sheet after
         // the edit reached none before, so no project name is in play.
         in_project
@@ -36,8 +41,8 @@ impl DocumentState {
             })
     }
 
-    /// The nets of the project that the edit, which turned the edit target into
-    /// `after` at `points`, merges or renames, with whether each needs
+    /// The nets of the project that the edit, which turned the sheet at `sheet`
+    /// into `after` at `points`, merges or renames, with whether each needs
     /// `allow_merge`; `None` when the project did not judge (a loose sheet, an
     /// edit whose nets reach no other sheet, or an incomplete project passed
     /// with `allow_merge`). When the project cannot be read completely and a
@@ -45,24 +50,26 @@ impl DocumentState {
     /// unless `allow_merge`.
     pub(crate) fn project_name_changes(
         &self,
+        sheet: &Path,
         after: &SchematicSheet,
         points: &[Point],
         allow_merge: bool,
     ) -> Result<Option<Vec<ProjectNetChange>>, String> {
-        if !self.project_judges_names(after, points) {
+        if !self.project_judges_names(sheet, after, points) {
             return Ok(None);
         }
-        self.project_name_changes_of(after, allow_merge)
+        self.project_name_changes_of(sheet, after, allow_merge)
     }
 
-    /// [`Self::project_name_changes`] for any edit of the target, wherever on
-    /// the sheet: a sheet symbol brings its file's nets in (#2199).
+    /// [`Self::project_name_changes`] for any edit of the sheet, wherever on
+    /// it: a sheet symbol brings its file's nets in (#2199).
     pub(crate) fn project_name_changes_of(
         &self,
+        sheet: &Path,
         after: &SchematicSheet,
         allow_merge: bool,
     ) -> Result<Option<Vec<ProjectNetChange>>, String> {
-        project_name_changes_of(self, after, allow_merge)
+        project_name_changes_of(self, sheet, after, allow_merge)
     }
 
     /// Whether the netlist of the project `sheet` belongs to, stitched from
@@ -92,23 +99,22 @@ impl DocumentState {
 
 fn project_name_changes_of(
     docs: &DocumentState,
+    sheet: &Path,
     after: &SchematicSheet,
     allow_merge: bool,
 ) -> Result<Option<Vec<ProjectNetChange>>, String> {
-    let Some(path) = docs.edit_path().map(std::path::Path::to_path_buf) else {
-        return Ok(None);
-    };
-    let Some(project) = docs.document_project(&path) else {
+    let Some(project) = docs.document_project(sheet) else {
         return Ok(None);
     };
     let fold = crate::app::state::project_case::fold_of(Some(project));
-    let root = resolve_netlist_root_for(docs, &path);
+    let root = resolve_netlist_root_for(docs, sheet);
     // The closed sheets were read off the UI thread before the edit ran.
-    let mut own = docs.edit_project_set(&path)?;
+    let mut own = docs.edit_project_set(sheet)?;
     let set = &mut own;
     // A list that edits several sheets changes the others while it runs:
     // each is current in its engine, not in the read (#2178).
-    for other in docs.agent_edits.touched.iter().filter(|p| **p != path) {
+    let touched = docs.agent_edits.touched.iter();
+    for other in touched.filter(|path| path.as_path() != sheet) {
         let Some(engine) = docs.engines.get(other) else {
             continue;
         };
@@ -136,12 +142,12 @@ fn project_name_changes_of(
             ))
         };
     }
-    let Some(current) = docs.edit_engine().map(|e| e.document().clone()) else {
+    let Some(current) = docs.engines.get(sheet).map(|e| e.document().clone()) else {
         return Ok(None);
     };
     // The walk keys a sheet by the spelling it first met (`Child.snxsch`
     // for a tab opened as `child.snxsch`): find it as the walk dedupes.
-    let wanted = path_key_with(&path, fold);
+    let wanted = path_key_with(sheet, fold);
     let Some(spelled) = set
         .sheets
         .keys()

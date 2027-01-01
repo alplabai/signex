@@ -4,8 +4,6 @@
 //! save's stamp. A file that changed meanwhile is found before any library
 //! is created, and again by the store's own expectation at the write.
 
-use std::path::Path;
-
 use iced::Task;
 use iced::futures::SinkExt as _;
 use signex_commands::admission::Subject;
@@ -127,9 +125,4 @@ pub(super) fn project_save_ended(
     let after = app.document_state.store_save_ended(&path, lost, seen);
     let completed = app.handle_project_file_saved(done, Some(asked_by));
     Task::batch([completed, run_queued(app, &path, after)])
-}
-
-/// Whether `path` names a project file.
-pub(super) fn is_project_path(path: &Path) -> bool {
-    crate::app::file_extension::has_extension(path, "snxprj")
 }

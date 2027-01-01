@@ -15,7 +15,9 @@ use iced::Task;
 use super::reload_sheet::{FinishedRead, ReadSource};
 use super::save::file_label;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind, read_document};
-use crate::app::state::document_kinds::{FileReader, ReadAs, ReadRefusal, claimed_reader};
+use crate::app::state::document_kinds::{
+    FileReader, ReadAs, ReadRefusal, claimed_reader, claimed_save_as,
+};
 use crate::app::state::{DiskReloadEnd, ErrorNotice, NoticeAction};
 use crate::app::{FileMsg, Message, Signex};
 use crate::persist::{ContentHash, DiskDrift};
@@ -394,11 +396,10 @@ fn save_as_from_card(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         ));
         return None;
     }
-    // Only a card offers a board this: File ▸ Save As has none for it.
-    let task = if super::is_pcb_path(path) {
-        crate::app::handlers::menu::save_as_dialog(app, path.to_path_buf())
-    } else {
-        app.save_as_dialog_for_active_tab()
+    // A card offers what File ▸ Save As may not: a board has none there.
+    let task = match claimed_save_as(path) {
+        Some(_) => crate::app::handlers::menu::save_as_dialog(app, path.to_path_buf()),
+        None => app.save_as_dialog_for_active_tab(),
     };
     if task.units() == 0 {
         return None;
@@ -612,7 +613,6 @@ mod reload_kind_tests {
         for (name, kind) in [
             ("a.snxsch", RestoreKind::Schematic),
             ("A.SNXPCB", RestoreKind::Pcb),
-            ("a.standard_pcb", RestoreKind::Pcb),
             ("a.snxsym", RestoreKind::Symbol),
             ("A.SnxFpt", RestoreKind::Footprint),
             ("a.SNXBLK", RestoreKind::BlockDiagram),
@@ -623,14 +623,7 @@ mod reload_kind_tests {
 
     #[test]
     fn a_reload_reads_a_file_with_no_reader_of_its_own_as_a_sheet() {
-        for name in [
-            "a.standard_sch",
-            "a.snxprj",
-            "a.snxout",
-            "a.snxnbk",
-            "a.txt",
-            "a",
-        ] {
+        for name in ["a.snxprj", "a.snxout", "a.snxnbk", "a.txt", "a"] {
             let kind = reload_kind(Path::new(name));
             assert_eq!(kind, RestoreKind::Schematic, "{name}");
         }

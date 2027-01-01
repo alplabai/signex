@@ -139,7 +139,7 @@ pub(crate) fn pre_placement_shape(
     doc: &super::super::state::DocumentState,
     view: &super::super::state::DocumentViewState,
 ) -> (f64, signex_types::schematic::FillType) {
-    let (default_mm, default_fill) = default_shape(doc);
+    let (default_mm, default_fill) = default_shape(&doc.active_schematic_defaults());
     view.panel_ctx
         .pre_placement
         .as_ref()

@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
 use signex_types::image_asset::{ImageReadError, ImageRefusal, content_hash};
 use signex_types::schematic::{Point, SchDrawing, SchImage, SchematicSheet};
@@ -153,6 +153,30 @@ fn headless_place_references_the_file_and_the_save_copies_it_into_the_project() 
 
     undo(&mut app);
     assert!(images(&app).is_empty(), "one undo step");
+}
+
+/// The sheet in view is in another folder and has an image of its own: the
+/// picture is referenced from the folder of the named sheet, and the answer
+/// is that sheet's new image.
+#[test]
+fn a_picture_on_a_named_sheet_is_referenced_and_answered_from_that_sheet() {
+    let (named_dir, front_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let picture = write(&named_dir.path().join("logo.png"), &png(10, 10));
+    let (mut app, named) = app_in(named_dir.path(), empty_sheet());
+    let front = front_dir.path().join("front.snxsch");
+    add_sheet_with(&mut app, &front, empty_sheet());
+    let in_view = answered(place(&mut app, &picture, &[]));
+    assert_eq!(in_view["copied_on_save"], true, "from outside its folder");
+
+    let document = format!("document={}", named.display());
+    let answer = answered(place(&mut app, &picture, &[&document]));
+
+    assert_eq!(answer["placed"], 1);
+    assert_eq!(answer["copied_on_save"], false, "in its own folder");
+    let drawings = &app.document_state.engines[&named].document().drawings;
+    assert_eq!(drawings.len(), 1);
+    assert_eq!(json!(drawings[0].uuid().to_string()), answer["id"]);
+    assert_eq!(images(&app).len(), 1, "the sheet in view");
 }
 
 #[test]

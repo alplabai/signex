@@ -7,6 +7,8 @@
 //! (`new_connector_type`, `seeded_entries`, `next_entry_name`). Model and
 //! rules: `docs/SIGNAL_HARNESSES.md`.
 
+use std::path::PathBuf;
+
 use signex_i18n::{ids, t};
 use signex_types::corner::CornerRule;
 use signex_types::schematic::{
@@ -211,21 +213,28 @@ fn rename_harness_entry(
     entry: uuid::Uuid,
     name: &str,
 ) -> bool {
-    let Some(mut next) = app
-        .document_state
-        .edit_engine()
-        .and_then(|e| e.document().harness.connector(connector).cloned())
-    else {
+    let Some((sheet, mut next)) = edited_connector(app, connector) else {
         return false;
     };
     let Some(slot) = next.entries.iter_mut().find(|e| e.uuid == entry) else {
         return false;
     };
     slot.name = name.to_string();
-    app.end_directive_edit_run();
+    app.document_state.end_typing_run_on(&sheet);
     let done = app.update_harness_connector(next);
-    app.end_directive_edit_run();
+    app.document_state.end_typing_run_on(&sheet);
     done
+}
+
+/// The harness connector `id` of the sheet being edited, with that sheet.
+pub(crate) fn edited_connector(
+    app: &Signex,
+    id: uuid::Uuid,
+) -> Option<(PathBuf, HarnessConnector)> {
+    let sheet = app.document_state.edit_path()?;
+    let engine = app.document_state.engines.get(sheet)?;
+    let connector = engine.document().harness.connector(id)?;
+    Some((sheet.to_path_buf(), connector.clone()))
 }
 
 #[cfg(test)]

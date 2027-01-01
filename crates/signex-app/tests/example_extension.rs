@@ -25,8 +25,8 @@ mod extension;
 use std::sync::Arc;
 
 use extension::{
-    GREETING, GreetingChosen, HelloAsked, NAME, NOTES, NotesPressed, SAY_HELLO, Shared, WELCOME,
-    WelcomePressed, example_host,
+    GREET, GREETING, GreetingChosen, HelloAsked, NAME, NOTES, NotesPressed, SAY_HELLO, Shared,
+    WELCOME, WelcomePressed, example_host,
 };
 use signex_app::app::{PcbBarMsg, PcbMsg, Signex};
 use signex_app::config_root::set_config_root_override;
@@ -237,6 +237,11 @@ fn the_command_runs_headless_and_through_the_request_path() {
 }
 
 #[test]
+fn extensions_that_come_after_a_headless_request_are_not_installed() {
+    run_probe("late");
+}
+
+#[test]
 fn a_saved_preference_reaches_the_extension_and_its_page() {
     run_probe("preferences");
 }
@@ -313,6 +318,7 @@ fn probe() {
     };
     match scenario.as_str() {
         "headless" => headless(),
+        "late" => late(),
         "preferences" => preferences(),
         other => panic!("unknown scenario {other}"),
     }
@@ -345,14 +351,47 @@ fn preferences() {
     assert_eq!(page.values.get(GREETING), Some(&serde_json::json!("hej")));
 }
 
-/// Boot headless as `signex-cli` does, install the example, and run its
-/// command by id: directly, then as a headless request.
-fn headless() {
-    let isolated = tempfile::tempdir().expect("override root");
-    set_config_root_override(isolated.path().to_path_buf()).expect("override");
+/// An app booted headless as `signex-cli` does, with its config root in
+/// `root` and its boot task not run yet.
+fn booted_in(root: &std::path::Path) -> (Box<Signex>, iced::Task<Message>) {
+    set_config_root_override(root.to_path_buf()).expect("override");
     install_before_boot(FontSet::BundledOnly).expect("fonts");
     let rules = RuleProfile::new("Headless", "1", ErcRules::default());
-    let (booted, boot) = Signex::boot_headless(Vec::new(), &rules).expect("boot");
+    Signex::boot_headless(Vec::new(), &rules).expect("boot")
+}
+
+/// Ask a headless app a query first, then hand it the example: the app keeps
+/// the empty set it answered by, and Messages says so once.
+fn late() {
+    let isolated = tempfile::tempdir().expect("override root");
+    let (mut app, boot) = booted_in(isolated.path());
+    let mut driver = TaskDriver::new();
+    driver.settle(&mut app, boot).expect("boot settled");
+    let query = AppCommandId::new("list_documents").expect("a built-in id");
+    let request = CommandRequest::new(query, CommandArgs::none());
+    let subject = app.agent_subject();
+    let (outcome, task) = app.run_command_request(RequestSurface::Headless, subject, request);
+    assert!(
+        matches!(outcome, RequestOutcome::Answered { .. }),
+        "{outcome:?}"
+    );
+    driver.settle(&mut app, task).expect("the query settled");
+
+    let before = signex_app::diagnostics::newest_entry_id();
+    app.install_extensions(example_host().0);
+    let said = signex_app::diagnostics::entries_since(before).entries;
+    let late = |text: &str| text.contains("not installed") && text.contains(NAME);
+    assert_eq!(said.iter().filter(|row| late(&row.message)).count(), 1);
+    assert!(app.extensions().is_empty());
+    let (outcome, _task) = app.dispatch_command_headless(&say_hello(), CommandArgs::none());
+    assert_eq!(outcome, CommandOutcome::UnknownId);
+}
+
+/// Boot headless as `signex-cli` does, install the example, and run its
+/// command by id: directly, then as a headless request. Then ask its query.
+fn headless() {
+    let isolated = tempfile::tempdir().expect("override root");
+    let (booted, boot) = booted_in(isolated.path());
     let (host, seen) = example_host();
     let mut app = Box::new((*booted).with_extensions(host));
     let mut driver = TaskDriver::new();
@@ -368,4 +407,13 @@ fn headless() {
     assert_eq!(outcome, RequestOutcome::ran());
     driver.settle(&mut app, task).expect("the request settled");
     assert_eq!(seen.lock().expect("seen").hellos, 2);
+
+    let greet = AppCommandId::new(GREET).expect("an extension query id");
+    let args = (app.parse_operands(&greet, &["name=Ada"])).expect("the declared operand");
+    let request = CommandRequest::new(greet, args);
+    let subject = app.agent_subject();
+    let (outcome, task) = app.run_command_request(RequestSurface::Headless, subject, request);
+    let answer = serde_json::json!({ "hello": "Ada" });
+    assert_eq!(outcome, RequestOutcome::answered(answer));
+    driver.settle(&mut app, task).expect("the query settled");
 }

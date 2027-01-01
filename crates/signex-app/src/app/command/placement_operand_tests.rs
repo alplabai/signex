@@ -48,7 +48,7 @@ fn defaults_form(app: &Signex, text: &str, rotation: f64, is_note: bool) -> PreP
     pre.rotation = rotation;
     pre.justify_v = if is_note {
         app.document_state
-            .text_note_from_defaults(uuid::Uuid::nil(), Point::new(0.0, 0.0), String::new())
+            .text_note_from_defaults(None, uuid::Uuid::nil(), Point::new(0.0, 0.0), String::new())
             .justify_v
     } else {
         signex_types::schematic::VAlign::Bottom

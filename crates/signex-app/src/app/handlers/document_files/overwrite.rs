@@ -11,8 +11,7 @@ use super::save::file_label;
 use crate::app::state::document_kinds::document_kinds;
 use crate::app::{Message, Signex};
 
-/// Overwrite the file at `path`. A file no kind takes, such as
-/// `.standard_sch`, is saved as a sheet.
+/// Overwrite the file at `path`. A file no kind takes is saved as a sheet.
 pub(super) fn overwrite_at(app: &mut Signex, path: &Path) -> Task<Message> {
     document_kinds()
         .into_iter()

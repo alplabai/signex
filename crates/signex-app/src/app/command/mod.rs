@@ -144,6 +144,8 @@ mod library_update_operands;
 #[cfg(test)]
 mod live_erc_operand_tests;
 mod live_erc_operands;
+#[cfg(test)]
+mod named_sheet_check_tests;
 mod need_context;
 mod needs;
 #[cfg(test)]
@@ -286,16 +288,15 @@ pub use copper_findings::CopperChecked;
 pub(crate) use copper_findings::{CheckFailure, CheckResult};
 pub(crate) use copper_findings::{CheckedAnswer, answer_landed_check, answer_stale_check};
 pub(crate) use drc_coverage::{answered_row_outcome, checked_row_outcome};
-pub(crate) use edit_reads::PartKey;
 pub use edit_reads::{EditReads, ReadsLoaded};
+pub(crate) use edit_reads::{PartKey, args_on_target};
 #[cfg(test)]
 pub(crate) use enablement::is_enabled;
 pub(crate) use enablement::{CommandContext, CommandGate, disabled_reason, needs_met};
 pub(crate) use opened::answers_with_the_new_document;
-#[cfg(test)]
-pub(crate) use operand_handlers::with_built_in_routes;
 pub(crate) use operand_handlers::{
-    AppCommands, built_in_commands, refused, runs_headless_without_operands,
+    AppCommands, AppCommandsBuilder, built_in_commands, refused, runs_headless_without_operands,
+    with_built_in_routes,
 };
 pub use operands::{OperandError, OperandValue};
 pub(crate) use operands::{missing_headless_operand, operand_str};

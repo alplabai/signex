@@ -37,7 +37,7 @@ impl Signex {
 
     /// Restore a project copy as unsaved edits. Nothing is written to the
     /// real file; the project is marked modified so a save writes the copy.
-    pub(super) fn restore_project_copy(&mut self, path: &Path, data: ProjectData) -> bool {
+    pub(in crate::app) fn restore_project_copy(&mut self, path: &Path, data: ProjectData) -> bool {
         let document = &mut self.document_state;
         let document_view = &mut self.document_view;
         let Some(project) = document.projects.iter_mut().find(|p| p.path == path) else {

@@ -18,7 +18,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let engine =
                 (self.engines.get(sheet)).ok_or_else(|| "no schematic is open".to_string())?;
             let commands = pin_junction_repairs(engine.document(), &mut &call.ids);

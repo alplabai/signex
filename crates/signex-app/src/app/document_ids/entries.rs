@@ -18,6 +18,7 @@ use signex_types::document_id::DocumentId;
 
 use crate::app::core::call_context::CallContext;
 use crate::app::document::DocumentKey;
+use crate::app::state::document_kinds::document_status;
 use crate::app::state::scope::path_key_with;
 use crate::app::state::{DocumentState, LoadedProject};
 use crate::app::{Signex, TabKind};
@@ -192,17 +193,16 @@ fn all_document_entries(app: &Signex) -> Vec<DocumentEntry> {
 impl DocumentState {
     /// The entry of the document held under `key`, listed with the id and
     /// kind the context reads (`held_document_id`, `DocumentKind::of_key`).
+    /// A row has no path, so no status by path: its draft says whether it is
+    /// unsaved.
     fn entry_of_held(
         &self,
         in_own_window: &[PathBuf],
         key: DocumentKey,
         path: Option<PathBuf>,
         name: String,
-        read_only: bool,
     ) -> DocumentEntry {
-        let saving = path
-            .as_deref()
-            .is_some_and(|p| self.document_saves.is_saving(p));
+        let status = path.as_deref().and_then(|p| document_status(self, p));
         let open_in_window = path
             .as_deref()
             .is_some_and(|p| in_own_window.iter().any(|shown| shown == p));
@@ -216,14 +216,14 @@ impl DocumentState {
         DocumentEntry {
             id: self.held_document_id(&key),
             kind: DocumentKind::of_key(&key),
-            dirty: self.is_held_dirty(&key),
+            dirty: (status.as_ref()).map_or_else(|| self.is_held_dirty(&key), |s| s.is_unsaved),
+            read_only: lists_read_only(&key) && status.as_ref().is_some_and(|s| s.is_read_only),
+            saving: status.is_some_and(|s| s.save.is_running),
             key: Some(key),
             path,
             name,
             project,
             loaded,
-            read_only,
-            saving,
             open_in_window,
         }
     }
@@ -244,39 +244,31 @@ impl DocumentState {
 
     /// [`Self::document_entries`] for every caller: the id repair reads all.
     pub(crate) fn all_document_entries(&self, in_own_window: &[PathBuf]) -> Vec<DocumentEntry> {
-        let held = |key, path, name, read_only| {
-            self.entry_of_held(in_own_window, key, path, name, read_only)
-        };
+        let held = |key, path, name| self.entry_of_held(in_own_window, key, path, name);
         let mut entries = Vec::new();
-        for (path, engine) in &self.engines {
-            let sheet = engine.document();
+        for path in self.engines.keys() {
             entries.push(held(
                 DocumentKey::Schematic(path.clone()),
                 Some(path.clone()),
                 file_stem(path),
-                sheet.is_read_only(),
             ));
         }
         for (idx, tab) in self.tabs.iter().enumerate() {
-            if let (TabKind::Pcb, Some(engine)) = (&tab.kind, self.tab_board_engine(idx)) {
-                let board = engine.board();
+            if matches!(tab.kind, TabKind::Pcb) && self.tab_board_engine(idx).is_some() {
                 entries.push(held(
                     DocumentKey::Pcb(tab.path.clone()),
                     Some(tab.path.clone()),
                     tab.title.clone(),
-                    board.unknown.newer_minor_source.is_some(),
                 ));
             }
         }
         // A board parked by its closed dirty tab is still a loaded, dirty
         // document: it holds the unsaved edits (#2149).
-        for (path, engine) in &self.parked_pcb_boards {
-            let board = engine.board();
+        for path in self.parked_pcb_boards.keys() {
             entries.push(held(
                 DocumentKey::Pcb(path.clone()),
                 Some(path.clone()),
                 file_stem(path),
-                board.unknown.newer_minor_source.is_some(),
             ));
         }
         for path in self.symbol_editors.keys() {
@@ -284,7 +276,6 @@ impl DocumentState {
                 DocumentKey::Symbol(path.clone()),
                 Some(path.clone()),
                 file_stem(path),
-                false,
             ));
         }
         for path in self.footprint_editors.keys() {
@@ -292,7 +283,6 @@ impl DocumentState {
                 DocumentKey::Footprint(path.clone()),
                 Some(path.clone()),
                 file_stem(path),
-                false,
             ));
         }
         for project in &self.projects {
@@ -300,7 +290,6 @@ impl DocumentState {
                 DocumentKey::Project(project.id),
                 Some(project.path.clone()),
                 project.data.name.clone(),
-                false,
             ));
         }
         for address in self.row_drafts.keys() {
@@ -312,7 +301,7 @@ impl DocumentState {
                         .is_some_and(|key| matches!(key, DocumentKey::Row(a) if a == *address))
                 })
                 .map_or_else(|| address.table.clone(), |tab| tab.title.clone());
-            entries.push(held(DocumentKey::Row(address.clone()), None, name, false));
+            entries.push(held(DocumentKey::Row(address.clone()), None, name));
         }
         self.push_block_diagrams(&mut entries);
         self.push_referenced_files(&mut entries);
@@ -330,8 +319,10 @@ impl DocumentState {
     /// project is the open project whose folder holds it, not the one that
     /// lists it: a diagram is not listed in `.snxprj`.
     fn push_block_diagrams(&self, entries: &mut Vec<DocumentEntry>) {
-        let diagrams = &self.block_diagrams;
-        for (path, editor) in &diagrams.editors {
+        for (path, editor) in &self.block_diagrams.editors {
+            let Some(status) = document_status(self, path) else {
+                continue;
+            };
             let project = self.project_of(path).map(project_ref);
             entries.push(DocumentEntry {
                 id: Some(editor.diagram.id),
@@ -340,9 +331,9 @@ impl DocumentState {
                 name: file_stem(path),
                 project,
                 loaded: true,
-                dirty: editor.is_dirty(),
-                read_only: editor.is_read_only(),
-                saving: diagrams.saving.contains(path),
+                dirty: status.is_unsaved,
+                read_only: status.is_read_only,
+                saving: status.save.is_running,
                 open_in_window: false,
                 path: Some(path.clone()),
             });
@@ -413,6 +404,18 @@ impl DocumentState {
                 });
             }
         }
+    }
+}
+
+/// Does the list say when the document under `key` is read-only? A symbol, a
+/// footprint and a project are always listed as if they could be edited.
+fn lists_read_only(key: &DocumentKey) -> bool {
+    match key {
+        DocumentKey::Schematic(_) | DocumentKey::Pcb(_) | DocumentKey::BlockDiagram(_) => true,
+        DocumentKey::Symbol(_)
+        | DocumentKey::Footprint(_)
+        | DocumentKey::Project(_)
+        | DocumentKey::Row(_) => false,
     }
 }
 

@@ -19,10 +19,16 @@ use crate::app::{Message, Signex, TabKind};
 use crate::autosave::{AutosaveMsg, sidecar};
 
 mod claims;
+mod closes;
+mod copy_reads;
 mod discarded_documents;
+mod disk_changes;
 mod installs;
 mod loose_folders;
+mod opens;
 mod pages;
+mod saves;
+mod status;
 mod steps;
 mod tab_files;
 
