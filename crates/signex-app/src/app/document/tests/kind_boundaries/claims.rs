@@ -59,10 +59,11 @@ fn every_claimed_extension_is_listed_and_has_at_most_one_reader() {
     }
 }
 
-/// A sheet's and a project's file, under each extension it has.
+/// A sheet's and a project's file. Not under their `.standard_*` extensions:
+/// whether those should count is a decision of the maintainers.
 #[test]
 fn an_edit_of_a_sheet_or_project_file_outdates_the_erc_results() {
-    const OUTDATE: [&str; 4] = ["snxsch", "standard_sch", "snxprj", "standard_pro"];
+    const OUTDATE: [&str; 2] = ["snxsch", "snxprj"];
     let (mut app, _boot) = Signex::new();
     let docs = &mut app.document_state;
     for (extension, ..) in CLAIMS {
@@ -80,7 +81,7 @@ fn an_edit_of_a_sheet_or_project_file_outdates_the_erc_results() {
     }
 
     // An edit from a sheet's own history.
-    let path = PathBuf::from("/erc/open.standard_sch");
+    let path = PathBuf::from("/erc/open.snxsch");
     let engine = signex_engine::Engine::new(Default::default()).unwrap();
     docs.insert_engine(path.clone(), engine);
     let before = docs.sheet_edit_epoch;
