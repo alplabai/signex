@@ -166,7 +166,8 @@ fn a_project_whose_own_list_changed_waits_for_its_own_read_beside_another() {
         "family": FAMILY,
         "files": [{"path": file, "embedding": "installable"}]
     }]);
-    restore(&mut app, copy_with(&app, Some(listed)));
+    let copy = copy_with(&app, Some(listed));
+    restore(&mut app, copy);
     assert!(drawn(&app, &board), "control: {:?}", miss(&app, &board));
     assert!(read_now(&app), "control: the first list is read");
 

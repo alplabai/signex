@@ -300,6 +300,7 @@ impl BoardFaces {
     /// `listed`, its font list as it is now, and the folder's strings wait
     /// for no other read: what its boards draw with is what it lists. A
     /// list just changed, with the read of it still out, is not read.
+    #[cfg(test)]
     pub(crate) fn is_read_for_current_list(
         &self,
         project_dir: &Path,

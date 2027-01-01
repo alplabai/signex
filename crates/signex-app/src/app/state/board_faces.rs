@@ -85,6 +85,7 @@ impl super::DocumentState {
     /// project that lists none, false while the read of a changed list is
     /// still out. What a step that needs the board strings as drawn (an
     /// export) waits on.
+    #[cfg(test)]
     pub(crate) fn project_fonts_read_for_current_list(&self, project: &LoadedProject) -> bool {
         let Some(dir) = board_font_dir(project) else {
             return true;
