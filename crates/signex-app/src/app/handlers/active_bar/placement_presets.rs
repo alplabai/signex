@@ -199,8 +199,7 @@ fn handle_active_bar_placement_preset(
         // Net-color palette — arms pending_net_color so the next
         // canvas click on a wire floods its whole net with the
         // selected colour. Colours stay in app state only; nothing
-        // is written back to the .standard_sch so Standard round-trips
-        // unchanged.
+        // is written back to the sheet file.
         ActiveBarAction::NetColorBlue
         | ActiveBarAction::NetColorLightGreen
         | ActiveBarAction::NetColorLightBlue

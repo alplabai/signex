@@ -40,8 +40,6 @@ impl OpenDocumentKind for SheetKind {
         matches!(tab, TabKind::Schematic)
     }
 
-    /// Not `standard_sch`, which Open takes as a sheet too: the recovery copy
-    /// of a closed one does not move with a renamed project today.
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxsch"]
     }

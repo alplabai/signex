@@ -151,11 +151,8 @@ impl TreeIcon {
         }
     }
 
-    /// Pick a `TreeIcon` for a filename. Both Signex `.snx***` and
-    /// Standard `.standard_*` extensions route to the same Signex-brand
-    /// glyph family so the project tree reads as one cohesive visual
-    /// family regardless of whether the underlying file is native or
-    /// Standard. Unknown extensions, and names with none, fall back to `File`.
+    /// Pick a `TreeIcon` for a filename by its extension. Unknown
+    /// extensions, and names with none, fall back to `File`.
     pub fn for_path(filename: &str) -> Self {
         // File-extension match, not UI text: ASCII lowercase in every language.
         // ast-grep-ignore: no-case-in-view
@@ -178,13 +175,9 @@ impl TreeIcon {
                 "snxmat" => Self::Material,
                 "snxcfg" => Self::Config,
                 "snxmod" => Self::Model,
-                // Standard handoff formats — map to the matching Signex
-                // glyph. `.standard_sym` is a symbol library (multiple
-                // symbols) so it pairs with the library glyph;
-                // `.standard_mod` is a single footprint.
-                "standard_pro" => Self::SnxProject,
-                "standard_sch" => Self::SnxSchematic,
-                "standard_pcb" => Self::SnxPcb,
+                // `.standard_sym` is a symbol library (multiple symbols)
+                // so it pairs with the library glyph; `.standard_mod` is
+                // a single footprint.
                 "standard_sym" => Self::SnxLibrary,
                 "standard_mod" => Self::SnxFootprint,
                 _ => Self::File,

@@ -14,7 +14,7 @@ pub(crate) fn sample_ctx(sheet_count: usize) -> ExportContext {
     ExportContext {
         sheets: (0..sheet_count)
             .map(|i| SheetSnapshot {
-                path: PathBuf::from(format!("sheet_{i}.standard_sch")),
+                path: PathBuf::from(format!("sheet_{i}.snxsch")),
                 schematic: empty_sheet(),
                 sheet_name: format!("Sheet{i}"),
                 sheet_number: i + 1,
@@ -174,14 +174,14 @@ fn page_range_range_inclusive() {
 #[test]
 fn page_range_current_follows_the_active_sheet() {
     let mut ctx = sample_ctx(4);
-    ctx.current_sheet = Some(PathBuf::from("sheet_2.standard_sch"));
+    ctx.current_sheet = Some(PathBuf::from("sheet_2.snxsch"));
     let index = ctx.current_sheet_index();
     assert_eq!(
         resolve_page_range(&PageRange::Current, &ctx.sheets, index).unwrap(),
         [2]
     );
 
-    ctx.current_sheet = Some(PathBuf::from("filtered_out.standard_sch"));
+    ctx.current_sheet = Some(PathBuf::from("filtered_out.snxsch"));
     let index = ctx.current_sheet_index();
     assert_eq!(
         resolve_page_range(&PageRange::Current, &ctx.sheets, index).unwrap(),

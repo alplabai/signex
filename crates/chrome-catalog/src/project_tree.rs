@@ -9,11 +9,11 @@ use crate::catalog::Message;
 /// draws them.
 fn sample_nodes() -> Vec<TreeNode> {
     [
-        ("clean.standard_sch", false, false, false),
-        ("open.standard_sch", true, false, false),
-        ("dirty.standard_sch", true, true, false),
-        ("active.standard_sch", true, false, true),
-        ("active+dirty.standard_sch", true, true, true),
+        ("clean.snxsch", false, false, false),
+        ("open.snxsch", true, false, false),
+        ("dirty.snxsch", true, true, false),
+        ("active.snxsch", true, false, true),
+        ("active+dirty.snxsch", true, true, true),
     ]
     .into_iter()
     .map(|(label, open, dirty, active)| {

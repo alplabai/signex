@@ -522,8 +522,9 @@ fn a_renamed_parked_board_follows_its_file() {
 }
 
 #[test]
-fn standard_pcb_files_count_as_pcb_paths() {
-    assert!(super::save_async::is_pcb_path(Path::new("x.standard_pcb")));
+fn only_snxpcb_files_count_as_pcb_paths() {
+    assert!(super::save_async::is_pcb_path(Path::new("x.snxpcb")));
+    assert!(!super::save_async::is_pcb_path(Path::new("x.standard_pcb")));
 }
 
 /// #1881 — open accepts `Board.SNXPCB` as a board, so its save must complete
