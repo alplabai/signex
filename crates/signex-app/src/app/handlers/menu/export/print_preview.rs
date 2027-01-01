@@ -6,6 +6,7 @@ use signex_output::{PageRange, PdfOptions, PreviewOptions};
 use super::page_list::parse_page_list;
 use super::raster_job::PreviewRasterJob;
 use crate::app::state::RasterSource;
+use crate::app::state::reads::ProjectReads;
 
 use super::super::super::super::*;
 
@@ -256,6 +257,7 @@ fn handle_print_preview_requested(app: &mut Signex) -> iced::Task<Message> {
         variants,
         quality: initial_quality,
         raster_generation: 0,
+        listed_from: None,
         // Filed under this document on close, wherever the active tab
         // has moved to by then.
         source_path: app.document_state.active_path.clone(),
@@ -366,7 +368,7 @@ fn handle_print_preview_export(app: &mut Signex) -> Option<Task<Message>> {
     // and drive the OS save-file dialog directly. The intermediate
     // settings-only dialog was removed when PDF Export started
     // opening Print Preview as the unified modal.
-    let (source, pdf_options, files) = match app.document_view.preview.as_ref() {
+    let (source, pdf_options, files, listed) = match app.document_view.preview.as_ref() {
         Some(preview) => {
             // The watermark and the PDF layers only while switched on.
             let mut options = preview.output_options();
@@ -391,6 +393,7 @@ fn handle_print_preview_export(app: &mut Signex) -> Option<Task<Message>> {
                 preview.source.clone(),
                 options,
                 preview.selected_files.clone(),
+                preview.listed_pages(),
             )
         }
         None => return Some(Task::none()),
@@ -407,6 +410,7 @@ fn handle_print_preview_export(app: &mut Signex) -> Option<Task<Message>> {
         descended_placement,
         options: pdf_options,
         files,
+        listed,
     });
 
     let target = app.save_target(Some(&request.source));
@@ -506,8 +510,11 @@ fn preview_raster_job(app: &mut Signex) -> Option<PreviewRasterJob> {
     // filter below empties it — a blank preview with no explanation. Keep
     // each surviving path's checked state and default genuinely-new sheets
     // to checked, matching the open-modal "export everything" default.
+    let docs = &app.document_state;
+    let listed_from = docs.project_taken(docs.whole_read_of(&source, ProjectReads::Sheets));
     let file_filter = {
         let preview = app.document_view.preview.as_mut()?;
+        preview.listed_from = Some(listed_from);
         let known: std::collections::HashSet<crate::app::state::PageKey> =
             preview.sheet_files.iter().map(|(p, _)| p.clone()).collect();
         let current: std::collections::HashSet<crate::app::state::PageKey> = ctx

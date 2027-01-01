@@ -202,6 +202,11 @@ fn write_board_glb(
     let Some(run) = in_flight.take_if(|run| run.path == path) else {
         return Task::none();
     };
+    // Its closed sheets were read off the update thread: a file of two states
+    // of the project is not written (#4445).
+    if let Some(goes_on) = app.read_again_if_changed(run.owed.waiting().ticket) {
+        return goes_on;
+    }
     let built = match built {
         Ok(built) => built,
         Err(failure) => {
@@ -213,6 +218,10 @@ fn write_board_glb(
     // The rename may have started while the file was made.
     if let Err(why) = app.refuse_while_project_moves(path, "export to") {
         return app.refuse_owed_export(run.owed, because(why.to_string()));
+    }
+    // So may the mode have changed (#3703).
+    if let Some(turned_away) = app.turn_away_owed_change(run.owed.waiting(), board) {
+        return turned_away;
     }
     let warnings = built.warnings.clone();
     let owed = (run.owed)
@@ -335,7 +344,7 @@ fn missing_copper_warning(i18n: &I18n, missing: &MissingCopper) -> String {
 fn glb_failure_text(app: &Signex, failure: GlbFailure) -> Translatable {
     match failure {
         GlbFailure::SheetsUnread(why) => {
-            let why = sheets_unread_text(app, &why);
+            let why = sheets_unread_text(&app.ui_state.i18n, &why);
             Translatable::new(ids::BOARD_GLB_SHEETS_UNREAD).arg("why", why)
         }
         GlbFailure::Build(why) => Translatable::new(ids::BOARD_GLB_FAILED).arg("why", why),
@@ -343,8 +352,7 @@ fn glb_failure_text(app: &Signex, failure: GlbFailure) -> Translatable {
 }
 
 /// The sentence of a sheets read that failed.
-fn sheets_unread_text(app: &Signex, why: &WholeReadError) -> String {
-    let i18n = &app.ui_state.i18n;
+pub(super) fn sheets_unread_text(i18n: &I18n, why: &WholeReadError) -> String {
     match why {
         WholeReadError::Parts(why) => read_failed(i18n, why).to_string(),
         WholeReadError::SheetUnreadable { path, why } => t!(
