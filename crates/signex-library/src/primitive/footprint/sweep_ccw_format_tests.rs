@@ -119,7 +119,7 @@ fn a_file_without_the_sweep_keeps_its_token_and_bytes() {
 }
 
 /// A build that knows up to 1.11 refuses a 1.12 file by name; this build
-/// reads it, and 1.13 is newer than this build.
+/// reads it.
 #[test]
 fn a_1_11_build_refuses_the_sweep_by_name() {
     const SNXFPT_1_11_ONLY: FormatVersion = FormatVersion {
@@ -149,7 +149,7 @@ fn a_1_11_build_refuses_the_sweep_by_name() {
     assert!(message.contains("snxfpt/1.12"), "{message}");
     assert!(message.contains("newer Signex"), "{message}");
 
-    assert_eq!(FOOTPRINT_FILE_VERSION.current, "snxfpt/1.12");
+    assert_eq!(FOOTPRINT_FILE_VERSION.current, "snxfpt/1.13");
     assert_eq!(
         FOOTPRINT_FILE_VERSION
             .read(Some(SNXFPT_FORMAT_V1_12))

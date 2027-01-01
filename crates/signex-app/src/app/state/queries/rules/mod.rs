@@ -112,14 +112,13 @@ fn rule_result_json(docs: &DocumentState, board: &Path, id: &str) -> Value {
     let Some(done) = docs.pcb_drc.done_for(board) else {
         return Value::Null;
     };
-    let revision = docs.pcb_revisions.get(board).copied().unwrap_or(0);
     let result = done.report.rule_results().remove(id).unwrap_or_default();
     json!({
         "violations": result.violations,
         "measured_mm": result.worst.map(|(m, _)| mm(m)),
         "required_mm": result.worst.map(|(_, r)| mm(r)),
         "margin_mm": result.margin_nm().map(mm),
-        "stale": done.is_stale(revision, docs.net_classes_of_board(board)),
+        "stale": docs.is_drc_stale(done),
     })
 }
 

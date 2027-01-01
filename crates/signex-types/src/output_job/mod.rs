@@ -6,6 +6,7 @@
 //! `snxout/1`; keys this build does not know are kept. See
 //! `docs/OUTPUT_JOBS.md`.
 
+mod drc_status;
 mod gerber;
 mod history;
 mod kind;
@@ -14,6 +15,7 @@ mod profile;
 mod run_policy;
 mod run_report;
 
+pub use drc_status::{CheckedDrc, CheckedRules, DrcCounts, DrcStatus, RulesSource, rules_digest};
 pub use placement::{
     DocumentFolder, MAX_SAME_DAY, PROJECT_OWNED, PlaceRefusal, PlacedName, document_folder,
     free_release_name, is_design_file, is_kept, is_owned_folder, place_name, plain_relative,

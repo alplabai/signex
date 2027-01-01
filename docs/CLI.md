@@ -2518,8 +2518,11 @@ The answer is a check report (above), `"check": "drc"`:
   `waive_drc_violation document=<board> id=<evidence.waiver_key>
   text=<note> [author=<name>]` after a `check_drc` or a Run DRC of the
   open board: pass the finding's `evidence.waiver_key`, not its `key`. It
-  is refused when the board changed since that run
-  (`docs/architecture/pcb-drc.md`, "Waivers").
+  is refused when the board, its project's net classes or the rules the
+  check applies (the project's stored DRC rules, else this machine's rule
+  profile) changed since that run: an edit of the rules makes every DRC
+  result of the boards it applies to stale, and a new waiver waits for a
+  new run (#4259; `docs/architecture/pcb-drc.md`, "Waivers").
 - The baseline is scoped to the board file: a run of another board, or an
   ERC run, is refused as a baseline. A comparison with an incomplete run
   (a pour whose fill failed, say) is qualified as for `check_erc` above
@@ -4357,9 +4360,10 @@ changes nothing. Capability `read`.
   the rows the DRC panel lists; `waived` how many of those are waived
   (#2986). A finding of a rule switched `off` counts in neither (#3044).
   `edits_since` is the board's edits since the run; `stale` is true when
-  the board or its project's net classes changed since, as the DRC panel
-  and `layout_plan_status` read it. `finished_at` is when the run landed
-  (RFC 3339, UTC), so a reader can tell which run it sees. Before any run
+  the board, its project's net classes or the rules the check applies
+  changed since (#4259), as the DRC panel and `layout_plan_status` read
+  it. `finished_at` is when the run landed (RFC 3339, UTC), so a reader
+  can tell which run it sees. Before any run
   `ran` is `false` and `finished_at` is `null`. `board_status` itself
   does not run DRC: run `check_drc` (or `run_drc`) for that.
 - `routed_length_mm` sums the routed length of every named net, as

@@ -1380,6 +1380,9 @@ AFFECTING_BOM=
 AFFECTING_BOM_CHANGED=0
 === fab-job.gbrjob
 {
+  "DesignRuleCheck": {
+    "Status": "NotChecked"
+  },
   "FilesAttributes": [
     {
       "FileFunction": "Copper,L1,Top",

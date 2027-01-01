@@ -262,6 +262,9 @@ impl Signex {
     fn install_pcb_tab(&mut self, path: PathBuf, title: String, mut board: PcbBoard, front: bool) {
         report_unusable_zone_holes(&path, &board);
         super::source_fill_notes::report_source_fills(&path, &board);
+        report_vias_covered_without_tenting(&self.ui_state.i18n, &path, &board);
+        let i18n = &self.ui_state.i18n;
+        super::board_limit_report::report(&self.document_state, &path, &board, i18n);
         let repaired = super::sheet_repairs::take_and_log_board(&path, &mut board);
         warn_if_read_only(
             &self.ui_state.branding.product_name,
@@ -674,6 +677,40 @@ pub(crate) fn report_unusable_zone_holes(path: &std::path::Path, board: &PcbBoar
     }
 }
 
+/// One Messages line when `board`, just opened or read again from disk, has
+/// vias whose side has its own mask expansion and no tenting cell (#4486):
+/// such a side was open before #4469 and reads as covered since, so the
+/// user can mark it open. The line is kept whole: what it means and how to
+/// fix it come past a plain warning's 160 bytes.
+pub(crate) fn report_vias_covered_without_tenting(
+    i18n: &signex_i18n::I18n,
+    path: &std::path::Path,
+    board: &PcbBoard,
+) {
+    let count = signex_types::format::vias_covered_without_tenting_cell(board, via_reaches_faces);
+    if count == 0 {
+        return;
+    }
+    let line =
+        signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_BOARD_VIAS_COVERED_WITHOUT_TENTING)
+            .arg("file", path.display().to_string())
+            .arg("count", count);
+    let notice = crate::app::core::event::Notice::new(
+        crate::app::core::event::NoticeLevel::WordedWarning,
+        line,
+    );
+    super::projector::log_notice(i18n, &notice);
+}
+
+/// Whether `via` reaches the top and the bottom copper, as its mask opening
+/// is drawn (`pcb_geom::via_mask_opening`).
+fn via_reaches_faces(via: &signex_types::pcb::Via) -> (bool, bool) {
+    use signex_types::pcb_layer::CopperLayer;
+    let layers = pcb_geom::via_layers(via);
+    let reaches = |face| layers & (1u32 << pcb_geom::layer_bit(face)) != 0;
+    (reaches(CopperLayer::Top), reaches(CopperLayer::Bottom))
+}
+
 /// Tell the user, once per sheet load, that the sheet's `paper_size` names no
 /// size this build knows. The token is kept as written, so a save does not
 /// rewrite it, but the page is drawn and printed as A4 landscape meanwhile.
@@ -741,6 +778,10 @@ mod load_seam_tests;
 #[cfg(test)]
 #[path = "board_first_fit_tests.rs"]
 mod board_first_fit_tests;
+
+#[cfg(test)]
+#[path = "via_tenting_note_tests.rs"]
+pub(crate) mod via_tenting_note_tests;
 
 #[cfg(test)]
 mod sheet_size_report_tests {

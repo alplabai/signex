@@ -13,6 +13,7 @@ use signex_types::pcb_text_face::DrawnGlyphs;
 
 use super::board_tools::restore_touched_rings;
 use super::command::{BoardCommand, BoardPatch};
+use super::coordinate_limit::{Outside, first_newly_outside, outside_limit, part_label};
 use super::error::BoardCommandError;
 use crate::UndoGroupId;
 
@@ -30,6 +31,10 @@ pub struct BoardEngine {
     /// (the strings' glyphs, #4383) moves `revision` but not this, so a
     /// save landing or an agent's revision check reads it.
     content_revision: u64,
+    /// The revisions [`Self::raise_revision_to`] jumped over since the last
+    /// content change, each `(below, above)` with both ends excluded: they
+    /// may be another board's, so they never read as this content.
+    skipped: Vec<(u64, u64)>,
     /// Undo labels by timeline position (`History::position`), for steps
     /// made with [`Self::execute_labelled`].
     labels: BTreeMap<usize, String>,
@@ -40,6 +45,10 @@ pub struct BoardEngine {
     /// Who made each step and what it touched, by timeline position (#3067,
     /// `pcb/provenance.rs`).
     pub(super) stamps: BTreeMap<usize, super::provenance::BoardStepStamp>,
+    /// How far from the file's zero point, in mm per axis, an edit may
+    /// leave a stored point (#4227); `None` checks nothing. The app sets
+    /// it from the board's project before each edit.
+    coordinate_limit_mm: Option<f64>,
 }
 
 impl BoardEngine {
@@ -62,10 +71,19 @@ impl BoardEngine {
             history,
             revision,
             content_revision: revision,
+            skipped: Vec::new(),
             labels: BTreeMap::new(),
             groups: BTreeMap::new(),
             stamps: BTreeMap::new(),
+            coordinate_limit_mm: None,
         }
+    }
+
+    /// Set the board coordinate limit later edits are held to (#4227).
+    /// Undo and redo are never refused by it, and nothing on the board is
+    /// checked or changed now.
+    pub fn set_coordinate_limit(&mut self, limit_mm: Option<f64>) {
+        self.coordinate_limit_mm = limit_mm;
     }
 
     pub fn board(&self) -> &PcbBoard {
@@ -97,12 +115,14 @@ impl BoardEngine {
     /// `revision`: it is the current one, or only derived data moved since.
     pub fn is_content_at(&self, revision: u64) -> bool {
         (self.content_revision..=self.revision).contains(&revision)
+            && !(self.skipped.iter()).any(|&(below, above)| below < revision && revision < above)
     }
 
     /// A change to what is saved: a new revision for both counters.
     fn bump_content(&mut self) {
         self.revision += 1;
         self.content_revision = self.revision;
+        self.skipped.clear();
     }
 
     /// Apply one command as one undo step. On error the board, the history
@@ -130,6 +150,12 @@ impl BoardEngine {
         // was; nothing follows it.
         // #4540: a pour the edit reaches drops its source file's fill.
         let whole = (commands.iter()).any(|c| matches!(c, BoardCommand::ReplaceBoard { .. }));
+        // #4227: what lies outside the limit before the step; a batch that is
+        // only a whole board put back is a state the history held, and is
+        // not held to it.
+        let put_back = matches!(commands.as_slice(), [BoardCommand::ReplaceBoard { .. }]);
+        let limit = self.coordinate_limit_mm.filter(|_| !put_back);
+        let outside_before = limit.map(|mm| outside_limit(&self.board, mm));
         let marks = super::dimension_follow::follow_marks(&self.board);
         let before = (!whole)
             .then(|| super::source_fill::board_before(&self.board))
@@ -152,6 +178,12 @@ impl BoardEngine {
                             patches,
                         )
                     })
+            })
+            .and_then(|(inverses, patches)| match (limit, &outside_before) {
+                (Some(limit_mm), Some(before)) => {
+                    within_limit(&mut self.board, limit_mm, before, inverses, patches)
+                }
+                _ => Ok((inverses, patches)),
             })
             .inspect_err(|error| self.note_failure(error))?;
         // A new edit cuts the redo branch, labels and all.
@@ -408,6 +440,18 @@ impl BoardEngine {
         changed
     }
 
+    /// The board moved to another path (#4485): take `revision`, when it is
+    /// above the current one, so nothing worked out for either path before
+    /// the move reads as current. Not an edit: no history step, and the
+    /// content revision stays, so a save taken before still lands clean.
+    /// The revisions jumped over never read as this content.
+    pub fn raise_revision_to(&mut self, revision: u64) {
+        if revision > self.revision.saturating_add(1) {
+            self.skipped.push((self.revision, revision));
+        }
+        self.revision = self.revision.max(revision);
+    }
+
     /// Drop the labels of steps the history no longer holds (evicted by the
     /// cap, or cut with the redo branch).
     fn prune_labels(&mut self) {
@@ -441,6 +485,29 @@ fn apply_all(
         }
     }
     Ok((inverses, patches))
+}
+
+/// The run's result, or its refusal when it gave a part a point outside
+/// `limit_mm` that the part did not have in `before` (#4227): the run is
+/// then put back.
+fn within_limit(
+    board: &mut PcbBoard,
+    limit_mm: f64,
+    before: &Outside,
+    inverses: Vec<BoardCommand>,
+    patches: Vec<BoardPatch>,
+) -> Result<(Vec<BoardCommand>, Vec<BoardPatch>), BoardCommandError> {
+    let Some(part) = first_newly_outside(before, board, limit_mm) else {
+        return Ok((inverses, patches));
+    };
+    // Named before the roll back, while a part the run added is there.
+    let label = part_label(board, part);
+    roll_back(board, inverses)?;
+    Err(BoardCommandError::OutsideCoordinateLimit {
+        part,
+        label,
+        limit_mm,
+    })
 }
 
 /// Put back what a refused run did: apply its `inverses`, last first. A

@@ -882,6 +882,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "project_set_active_variant",
     "project_set_annotate_numbering",
     "project_set_annotate_undo",
+    "project_set_board_coordinate_limit",
     "project_set_checklist_item",
     "project_set_checklist_state",
     "project_set_default_variant",

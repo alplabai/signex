@@ -181,6 +181,18 @@ pub enum BoardCommandError {
     /// board it would make every save fail.
     #[error("dimension {dimension} is of a kind this build does not know ({kind:?})")]
     UnknownDimensionKind { dimension: Uuid, kind: String },
+    /// An edit would leave a stored point past the board coordinate limit
+    /// (#4227); a board read from a file is never refused.
+    #[error(
+        "{label} would end outside the board coordinate limit of {limit_mm} mm from the board \
+         file's zero point on each axis"
+    )]
+    OutsideCoordinateLimit {
+        part: super::coordinate_limit::LimitedPart,
+        /// How the part is named, as `part_label` gives it.
+        label: super::coordinate_limit::PartLabel,
+        limit_mm: f64,
+    },
 }
 
 /// Whose keepout holds a copper layer a stack edit would take off.

@@ -237,6 +237,8 @@ mod version_tests;
 #[cfg(test)]
 mod via_plating_tests;
 #[cfg(test)]
+mod via_tenting_note_tests;
+#[cfg(test)]
 mod wire_color_tests;
 #[cfg(test)]
 mod zone_blanket_tests;
@@ -256,6 +258,7 @@ pub use error::{FormatError, RepeatedUuidSite};
 pub use header_id::document_id_in_header;
 pub use load_repair::{KeptPad, RepairedObject, SheetLoadRepair};
 pub use net_parameter_repair::drop_unusable_net_parameters;
+pub use pcb_row_columns::vias_covered_without_tenting_cell;
 pub use pcb_rows::{
     PcbFootprintRow, PcbPadRow, PcbTrackRow, PcbViaRow, parse_pcb_layer, pcb_layer_token,
 };

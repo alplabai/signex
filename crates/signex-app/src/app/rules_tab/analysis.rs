@@ -263,8 +263,10 @@ fn rules_checked(app: &Signex, id: ProjectId) -> Checked {
         .get(&path)
         .copied()
         .unwrap_or(0);
+    // A rules edit is judged rule by rule against `used` (`Frame::result`),
+    // so only the board and its net classes make the whole run stale here.
     Checked::Ran {
-        stale: done.is_stale(revision, app.board_net_classes(&path)),
+        stale: done.is_board_stale(revision, app.board_net_classes(&path)),
         results: done.report.rule_results(),
         used: done
             .report

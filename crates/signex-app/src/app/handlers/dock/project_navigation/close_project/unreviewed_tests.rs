@@ -6,10 +6,14 @@
 
 use iced::Task;
 
+use crate::app::contracts::{SaveAllNext, SaveAllSettle};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, ProjectCloseChoice, ProjectId, Signex};
+use crate::extension::ClosedAnyway;
 use crate::extension::close_check::CloseTarget;
-use crate::extension::close_check_tests::{Answer, HOLDER, REASON, Shared, budget_for, holder};
+use crate::extension::close_check_tests::{
+    Answer, HOLDER, REASON, Shared, budget_for, holder, holder_and_quiet,
+};
 use crate::task_driver::TaskDriver;
 
 /// A workspace with one project and one holder answering `answer`; a slow
@@ -106,6 +110,97 @@ fn close_anyway_closes_although_the_extension_still_holds_its_work() {
     assert!(log.lock().expect("log").reviewed.is_empty());
 }
 
+/// What a Close anyway notice for the workspace's one project says.
+fn told_of(app: &Signex) -> Vec<(String, ClosedAnyway)> {
+    let project = &app.document_state.projects[0];
+    let closing = ClosedAnyway::Project {
+        name: project.data.name.clone(),
+        folder: project.dir().to_path_buf(),
+    };
+    vec![(REASON.to_owned(), closing)]
+}
+
+/// #4206: Close anyway on Close Project tells the extension it listed,
+/// once, as the project is removed, naming the project and its folder.
+/// One that held nothing is told nothing.
+#[test]
+fn close_anyway_on_close_project_tells_each_listed_extension_once() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    let (host, log, quiet_log) = holder_and_quiet(Answer::Holds);
+    app.install_extensions(host);
+    app.extensions.close_check.budget = Duration::from_millis(1);
+    let id = app.document_state.projects[0].id;
+    let told = told_of(&app);
+    let _ = close(&mut app, id);
+    assert_eq!(
+        listed(&app, id),
+        vec![(HOLDER.to_owned(), REASON.to_owned())]
+    );
+
+    let _ = app.handle_project_close_confirm(ProjectCloseChoice::CloseAnyway);
+
+    assert!(!is_open(&app, id), "Close anyway always closes");
+    let log = log.lock().expect("log");
+    assert_eq!(log.closed_anyway, told);
+    assert!(log.reviewed.is_empty());
+    let quiet = quiet_log.lock().expect("log");
+    assert!(quiet.closed_anyway.is_empty() && quiet.reviewed.is_empty());
+}
+
+/// #4206: Review and Cancel on the Close Project prompt send no notice.
+#[test]
+fn review_and_cancel_on_close_project_send_no_close_anyway_notice() {
+    for choice in [ProjectCloseChoice::Review, ProjectCloseChoice::Cancel] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut app, id, log) = project_app(dir.path(), Answer::Holds);
+        let _ = close(&mut app, id);
+
+        let answer = app.handle_project_close_confirm(choice);
+        TaskDriver::new()
+            .settle(&mut app, answer)
+            .expect("the choice settled");
+
+        assert!(is_open(&app, id), "{choice:?} does not close");
+        assert!(
+            log.lock().expect("log").closed_anyway.is_empty(),
+            "{choice:?}"
+        );
+    }
+}
+
+/// #4206: the project was still open when Close anyway was pressed, so a
+/// Cancel on the unsaved stage after it tells nobody; Discard All there
+/// closes it, and the extension is told once.
+#[test]
+fn close_anyway_then_the_unsaved_stage_tells_only_when_the_project_goes() {
+    for (choice, closes) in [
+        (ProjectCloseChoice::Cancel, false),
+        (ProjectCloseChoice::DiscardAll, true),
+    ] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut app, id, log) = project_app(dir.path(), Answer::Holds);
+        let told = told_of(&app);
+        let settings = app.document_state.projects[0].path.clone();
+        app.document_state.mark_document_dirty(&settings);
+        let _ = close(&mut app, id);
+        let _ = app.handle_project_close_confirm(ProjectCloseChoice::CloseAnyway);
+        let confirm = app.ui_state.project_close_confirm.as_ref();
+        assert!(confirm.is_some(), "fixture: the unsaved prompt is up");
+        assert!(log.lock().expect("log").closed_anyway.is_empty(), "not yet");
+
+        let _ = app.handle_project_close_confirm(choice);
+
+        assert_eq!(is_open(&app, id), !closes, "{choice:?}");
+        let expected = if closes { told } else { Vec::new() };
+        assert_eq!(
+            log.lock().expect("log").closed_anyway,
+            expected,
+            "{choice:?}"
+        );
+    }
+}
+
 /// Close anyway waives the extensions, not the unsaved edits: those are
 /// asked about next, in the same prompt.
 #[test]
@@ -129,6 +224,48 @@ fn close_anyway_with_unsaved_settings_asks_about_them_next() {
         "the reasons are not asked again"
     );
     assert!(is_open(&app, id));
+}
+
+/// #4206: a Save All after Close anyway that fails keeps the project open
+/// and drops the notice it owed, so a later close of the project (a branch
+/// switch reopening it closes it directly) does not send it.
+#[test]
+fn a_failed_save_all_after_close_anyway_drops_the_notice() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, id, log) = project_app(dir.path(), Answer::Holds);
+    let settings = app.document_state.projects[0].path.clone();
+    app.document_state.mark_document_dirty(&settings);
+    let _ = close(&mut app, id);
+    let _ = app.handle_project_close_confirm(ProjectCloseChoice::CloseAnyway);
+    assert!(
+        app.ui_state.project_close_confirm.is_some(),
+        "fixture: unsaved"
+    );
+
+    let refs = app.resolve_sheet_refs_blocking().expect("refs");
+    let failed = SaveAllSettle {
+        next: SaveAllNext::CloseProject {
+            project_id: id,
+            sheet_refs: refs.clone(),
+            kept_paths: Vec::new(),
+        },
+        items: 1,
+        paths: Vec::new(),
+        failed: vec![(settings.display().to_string(), "disk full".to_owned())],
+        rows: Vec::new(),
+        batch: 0,
+        case_variants: Vec::new(),
+        stopped: Vec::new(),
+    };
+    let _ = app.handle_save_all_settled(failed);
+    assert!(
+        is_open(&app, id),
+        "a failed Save All keeps the project open"
+    );
+
+    let _ = app.execute_close_project(id, &refs, &[]);
+    assert!(!is_open(&app, id), "fixture: closed directly");
+    assert!(log.lock().expect("log").closed_anyway.is_empty());
 }
 
 /// The waiver names the extension, not its reason: a reason that changes

@@ -107,6 +107,36 @@ project-parameter-reserved-on-open = { $project }: the parameter { $name } keeps
 project-fab-outputs-unread-on-open = { $file }: this version cannot read the fabrication outputs { $setting } = { $value }, so the default outputs are in use. A save keeps the value as it is until you change the outputs.
 project-router-tool-unread-on-open = { $file }: this version cannot read the router tool diameter { $setting } = { $value }, so no router tool diameter is in use and inside corners are not checked. A save keeps the value as it is until a fab tier or profile sets the diameter.
 project-min-slot-unread-on-open = { $file }: this version cannot read the min slot { $setting } = { $value }, so no min slot is in use and slots are not checked. A save keeps the value as it is until a fab tier or profile sets the min slot.
+# A board that opens or reloads with stored points past its project's board
+# coordinate limit (#4227). $items names up to five of them; $more counts
+# the rest.
+project-board-limit-outside-on-open = { $file }: { $count ->
+    [one] 1 item lies
+   *[other] { $count } items lie
+} outside the board coordinate limit of { $limit } mm from the board file's zero point: { $items }{ $more ->
+    [0] {""}
+   *[other] {" "}and { $more } more
+}. The board opens as it is; an edit that leaves an item outside the limit is refused.
+project-board-limit-unread-on-open = { $file }: this version cannot use the board coordinate limit { $setting } = { $value }, so the default limit of 1000 mm from the board file's zero point is in use. A save keeps the value as it is until the limit is set.
+# How the board coordinate limit line names an item (#4227). $name is a
+# footprint's designator, a room's name, a zone's net, or else a short id.
+project-board-limit-part-footprint = footprint { $name }
+project-board-limit-part-track = track { $name }
+project-board-limit-part-via = via { $name }
+project-board-limit-part-zone = zone { $name }
+project-board-limit-part-text = string { $name }
+project-board-limit-part-arc = arc { $name }
+project-board-limit-part-free-pad = free pad { $name }
+project-board-limit-part-dimension = dimension { $name }
+project-board-limit-part-drawing = drawing { $name }
+project-board-limit-part-room = room { $name }
+project-board-limit-part-outline = the board outline
+project-board-limit-part-origin = the board origin
+project-board-limit-part-sketch-point = sketch point { $name }
+project-board-limit-part-keepout = keepout { $name }
+project-board-limit-part-cutout = cutout { $name }
+project-board-limit-part-hole = hole { $name }
+project-board-limit-part-v-score = V-score { $name }
 project-parameter-rename-references = Sheet text that uses { $name } as a special string, and sheet values named { $name }, keep the old name: they stop showing this value. Press Enter to rename anyway.
 # What a project variable's `=` expression evaluates to. $value is the
 # result, such as 1.65V.

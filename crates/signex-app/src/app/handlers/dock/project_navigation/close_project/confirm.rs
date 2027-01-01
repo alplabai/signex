@@ -49,6 +49,9 @@ fn handle_project_close_confirm(
         choice,
         ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs
     ) {
+        // The close ended: a Close anyway before it tells nobody (#4206).
+        let target = crate::extension::close_check::CloseTarget::Project(state.project_id);
+        crate::extension::close_anyway::forget_notices(app, target);
         return Task::none();
     }
     // Look the project up again by id: the list may have shifted while

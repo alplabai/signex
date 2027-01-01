@@ -217,7 +217,9 @@ are variant-free.
   whole design does not pass. Errors: `stop` stops the run; `ask` asks the
   person (Continue anyway or Stop). Warnings: `continue`, `ask` or `stop`.
   A run nobody is there to ask (a trigger, the CLI, an agent) stops where
-  it would ask.
+  it would ask. The board outputs' job file states this DRC's counts and
+  rules; a run without Validate states the board's last check, or not
+  checked (`docs/FABRICATION_OUTPUTS.md`, "Design rule check status").
 - **Generate**: each output is made off the UI thread in turn, so the flow
   lights node by node. Nothing is written yet. An output that cannot be made
   stops the run.

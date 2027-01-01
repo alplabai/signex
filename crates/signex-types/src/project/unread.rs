@@ -17,11 +17,18 @@ pub enum UnreadSetting {
     RouterToolDiameter,
     /// `rules.min_slot`: no min slot is in use.
     MinSlot,
+    /// `board_coordinate_limit_mm` (#4227): the default limit is in use.
+    BoardCoordinateLimit,
 }
 
 impl UnreadSetting {
     /// Every setting, in the order Messages names them.
-    pub const ALL: [Self; 3] = [Self::FabOutputs, Self::RouterToolDiameter, Self::MinSlot];
+    pub const ALL: [Self; 4] = [
+        Self::FabOutputs,
+        Self::RouterToolDiameter,
+        Self::MinSlot,
+        Self::BoardCoordinateLimit,
+    ];
 
     /// Its place in the `.snxprj`, as Messages names it.
     pub fn key_path(self) -> &'static str {
@@ -29,6 +36,7 @@ impl UnreadSetting {
             Self::FabOutputs => "fab_outputs",
             Self::RouterToolDiameter => "router_tool_diameter",
             Self::MinSlot => "rules.min_slot",
+            Self::BoardCoordinateLimit => super::BOARD_COORDINATE_LIMIT_KEY,
         }
     }
 
@@ -38,6 +46,7 @@ impl UnreadSetting {
             Self::FabOutputs => "fab_outputs",
             Self::RouterToolDiameter => "router_tool_diameter",
             Self::MinSlot => "min_slot",
+            Self::BoardCoordinateLimit => super::BOARD_COORDINATE_LIMIT_KEY,
         }
     }
 }
@@ -48,6 +57,11 @@ impl UnreadSetting {
 pub struct UnreadValue(Value);
 
 impl UnreadValue {
+    /// Keep `value` as it was read.
+    pub(super) fn of(value: Value) -> Self {
+        Self(value)
+    }
+
     /// The value as the file holds it.
     pub fn raw(&self) -> &Value {
         &self.0
@@ -90,6 +104,7 @@ pub(super) fn keep_unread(data: &mut ProjectData, stored: StoredValues) {
         data.unknown
             .set_unread(UnreadSetting::RouterToolDiameter, value);
     }
+    super::board_limit::keep_unusable_limit(data);
     if let Some(rules) = data.rules.as_mut().filter(|r| r.min_slot.is_none()) {
         let value = stored.min_slot.map(UnreadValue);
         rules.unknown.set_unread(UnreadSetting::MinSlot, value);
@@ -98,7 +113,12 @@ pub(super) fn keep_unread(data: &mut ProjectData, stored: StoredValues) {
 
 /// Write the project's unread values back beside the fields `stamped` holds.
 pub(super) fn stamp_project(stamped: &mut Map<String, Value>, data: &ProjectData) {
-    for setting in [UnreadSetting::FabOutputs, UnreadSetting::RouterToolDiameter] {
+    let top_level = [
+        UnreadSetting::FabOutputs,
+        UnreadSetting::RouterToolDiameter,
+        UnreadSetting::BoardCoordinateLimit,
+    ];
+    for setting in top_level {
         if let Some(value) = data.unknown.unread(setting) {
             stamped
                 .entry(setting.key())

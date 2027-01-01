@@ -333,13 +333,7 @@ fn log_lapsed_drc_waivers(app: &Signex) {
     let Some(board) = app.document_state.pcb_board(&done.path) else {
         return;
     };
-    let revision = app
-        .document_state
-        .pcb_revisions
-        .get(&done.path)
-        .copied()
-        .unwrap_or(0);
-    if done.is_stale(revision, app.board_net_classes(&done.path)) {
+    if app.document_state.is_drc_stale(done) {
         // Edited during the run: the report is not of the geometry now.
         return;
     }

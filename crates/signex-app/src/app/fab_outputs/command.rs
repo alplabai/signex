@@ -349,5 +349,8 @@ fn answer(app: &Signex, run: &FabCommandRun, written: &FabWritten, files: &[File
         "files": files,
         "notes": notes,
         "stale": written.stale,
+        // The job file's `DesignRuleCheck` object (#4259); null when no job
+        // file was written.
+        "design_rule_check": written.stated_drc().map(|drc| drc.job_json()),
     })
 }

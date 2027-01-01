@@ -34,6 +34,15 @@ impl DocumentState {
                 .any(|(path, kind)| *kind == DocumentKind::Pcb && key(path) == key(board))
         })
     }
+
+    /// The board coordinate limit (#4227) edits of `board` are held to, in
+    /// mm per axis: its project's, or the default for a loose board.
+    pub(crate) fn board_coordinate_limit(&self, board: &Path) -> f64 {
+        self.board_project(board, None).map_or(
+            signex_types::project::BOARD_COORDINATE_LIMIT_DEFAULT_MM,
+            |project| project.data.board_coordinate_limit_mm(),
+        )
+    }
 }
 
 /// `path` as `board_project` compares it: the Windows `\\?\` prefix dropped,

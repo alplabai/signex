@@ -62,6 +62,7 @@ pub(crate) mod bridge;
 #[cfg(test)]
 mod change_component_operand_tests;
 mod change_component_operands;
+mod check_stop;
 mod component_operand;
 mod copper_findings;
 mod core_route;
@@ -282,6 +283,7 @@ pub(crate) use agent_edits::{
 pub use args::CommandArgs;
 pub(crate) use args::InvocationContext;
 use bridge::core_to_message_in;
+pub(crate) use check_stop::CheckStop;
 pub(crate) use component_operand::component_by_uuid;
 pub use copper_findings::CopperChecked;
 #[cfg(test)]

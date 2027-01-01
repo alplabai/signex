@@ -301,6 +301,7 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
         path: path.clone(),
         revision,
         net_classes: Vec::new(),
+        rules: None,
     });
     assert!(drc.finish(generation, report, BTreeMap::new(), landed));
     app.ui_state.board_status.now = Some(landed + Duration::from_secs(20));
@@ -404,6 +405,7 @@ fn popover_laid_out_after(report: signex_drc::DrcReport) -> Vec<crate::layout_pr
         path,
         revision,
         net_classes: Vec::new(),
+        rules: None,
     });
     assert!(drc.finish(generation, report, BTreeMap::new(), SystemTime::now()));
     click(&mut app, main, BoardCounter::Drc);

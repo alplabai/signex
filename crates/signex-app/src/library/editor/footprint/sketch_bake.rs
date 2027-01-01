@@ -78,6 +78,10 @@ pub(super) fn bake_solution_with(
         warnings.settle();
         pads?;
         let pads_baked = !baked.is_empty();
+        // A rename of the pad the Pin 1 marker names moves it (#4219).
+        footprint
+            .generated
+            .follow_renamed_pad(&footprint.pads, &baked);
         footprint.pads = baked;
         // Recorded before the fallible field bake: the pads above are the
         // sketch's from here on, and a failed bake must not leave them

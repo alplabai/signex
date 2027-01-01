@@ -191,6 +191,30 @@ fn version_control_and_library_order_undo() {
     assert!(!data.enable_git);
 }
 
+/// #4227: the board coordinate limit is one General step, and an undo of
+/// it or of an unrelated step puts back the value as stored: `2500` stays
+/// the integer `2500`, a `null` stays `null`.
+#[test]
+fn a_board_limit_undo_keeps_the_stored_value() {
+    for stored in [serde_json::json!(2500), serde_json::Value::Null] {
+        let mut data = project();
+        data.restore_board_coordinate_limit_raw(Some(stored.clone()), None);
+        let mut history = ProjectGeneralHistory::default();
+        let on = ProjectSectionCommand::SetVersionControl { on: true };
+        assert_eq!(apply(&mut history, &mut data, on), Ok(true));
+        let set = ProjectSectionCommand::SetBoardCoordinateLimit {
+            limit_mm: Some(3000.0),
+        };
+        assert_eq!(apply(&mut history, &mut data, set), Ok(true));
+        assert_eq!(data.board_coordinate_limit_mm(), 3000.0);
+        assert!(history.undo(&mut data));
+        assert_eq!(data.board_coordinate_limit_raw(), Some(&stored), "{stored}");
+        assert!(history.undo(&mut data));
+        assert!(!data.enable_git);
+        assert_eq!(data.board_coordinate_limit_raw(), Some(&stored), "{stored}");
+    }
+}
+
 #[test]
 fn a_section_command_round_trips_as_json() {
     let command = ProjectSectionCommand::MoveSheet {

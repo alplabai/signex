@@ -112,6 +112,8 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "project_move_library",
     "project_set_annotate_undo",
     "project_set_annotate_numbering",
+    // #4227: the named project's board coordinate limit.
+    "project_set_board_coordinate_limit",
     "project_set_default_variant",
     // #3038: the Variant Manager's part edits and Duplicate.
     "project_set_variant_fit",

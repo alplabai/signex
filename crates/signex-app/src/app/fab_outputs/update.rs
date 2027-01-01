@@ -291,6 +291,8 @@ impl Signex {
             edge_gaps,
             // Generate sets it (`watched_job`); `fabrication_outputs` has none.
             stop: None,
+            // Generate runs no check: the board's last one, if still its own.
+            drc: crate::app::handlers::last_drc_status(self, &state.board),
         }
     }
 

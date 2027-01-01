@@ -125,12 +125,17 @@ pub(crate) mod pcb_drc_run;
 #[cfg(test)]
 mod pcb_drc_run_tests;
 #[cfg(test)]
+mod pcb_drc_status_edit_tests;
+#[cfg(test)]
+pub(crate) mod pcb_drc_status_tests;
+#[cfg(test)]
 mod pcb_drc_waiver_command_tests;
 pub(crate) mod pcb_dxf_import;
 pub(crate) mod pcb_dxf_sketch;
 pub(crate) use pcb_drc_check::DRC_CHECK;
 pub(crate) use pcb_drc_check::DrcRunOutput;
 pub(crate) use pcb_drc_check::LOOSE_BOARD_WARNING;
+pub(crate) use pcb_drc_check::last_drc_status;
 #[cfg(test)]
 mod held_rotate_window_tests;
 mod home_view;

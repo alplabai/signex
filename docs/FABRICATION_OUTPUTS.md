@@ -411,7 +411,46 @@ The Gerber job JSON shape: generation software, board size from the outline,
 copper layer count, thickness, and `FilesAttributes` (path, file function,
 polarity) for every image and drill file; the table, centroid and test
 netlist, the IPC-2581 file and the ODB++ archive or folder (listed once, by
-its name) under `OtherFiles`.
+its name) under `OtherFiles`. One top-level key says what the files were
+checked against:
+
+| Key | Holds |
+|---|---|
+| `DesignRuleCheck` | `Status` (`Clean`, `Failing` or `NotChecked`); for a check that ran, `Errors`, `Warnings`, `NotChecked` (items the check could not cover), `Waived` (findings of error or warning severity a waiver of the board hides, always written), `Rules` (`Project`, `MachineProfile` or `BuiltIn`) and `RulesDigest` (the first 12 hex digits of the SHA-256 of the rule set) |
+
+### Design rule check status (#4259)
+
+Generate runs no check of its own. The files state the board's last design
+rule check while the board, its net classes and the rules that check
+applied are as it saw them (the same test that marks the DRC panel stale);
+otherwise they state `NotChecked`. An Export Job that validates states the
+DRC of its own Validate instead, and `NotChecked` when that DRC could not
+run; `signex-cli outjob` does the same.
+
+`Clean` means no errors in the rules this version evaluated, and every item
+checked. It does not mean every constraint the project stores was checked:
+a constraint key this version does not know is kept and not reported
+(#2207, not decided yet). Warnings may remain, and their count is stated. A
+waived finding is not an error, so a board whose only errors are waived is
+`Clean`; `Waived` always states how many findings the board's waivers hide,
+so the two can be told apart (`docs/DECISIONS.md`, 2027-01-01).
+
+The rules are the project's stored rules, else this machine's rule profile
+(a board no project names, or a project that stores none), else, in a
+headless run, the built-in rules. A board checked outside a project has no
+net classes, which the check says and counts as an item not checked, as
+Validate does. A project that stores rules this build cannot read is
+checked with this machine's rules (the built-in ones in a headless run);
+the check says so and counts it as an item not checked, in the app and in
+`signex-batch` alike, so such a set is never `Clean`.
+
+The check is the board's own, also when the files are of its panel. After
+Generate the banner says a clean check under the file count; a failing or
+missing one is a warning note and makes the Messages line a warning. The
+`fabrication_outputs` answer carries the same object as
+`design_rule_check`. A set of assembly documents only writes no job file,
+so nothing is said of the check then and the answer's `design_rule_check`
+is null.
 
 ## Layer roles
 

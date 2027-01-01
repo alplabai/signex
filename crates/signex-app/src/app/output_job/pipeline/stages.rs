@@ -11,6 +11,7 @@ use signex_types::output_job::{
 };
 
 use super::{Built, NodeState, RunMsg, RunStage, Stopped, ValidateOutcome};
+use crate::app::handlers::menu::export::job_outputs::JobWork;
 use crate::app::{Message, Signex};
 
 impl Signex {
@@ -149,6 +150,16 @@ fn answer_job_run(app: &mut Signex, run: u64, go_on: bool) -> Task<Message> {
     app.stop_job_run(run, AT_VALIDATE, question_stop_reason(&summary))
 }
 
+/// `work`, its board files stating the design rule check of the run's own
+/// Validate (`checks`) when it validated, over the board's last check
+/// (#4259); a DRC that could not run states not checked.
+fn with_validated_drc(mut work: JobWork, checks: Option<&ValidateOutcome>) -> JobWork {
+    if let (JobWork::Board { job, .. }, Some(checks)) = (&mut work, checks) {
+        job.drc = checks.drc_status();
+    }
+    work
+}
+
 fn generate_next_output(app: &mut Signex, run: u64) -> Task<Message> {
     let Some(job) = app.output_jobs_mut().runs.get_mut(run) else {
         return Task::none();
@@ -161,6 +172,7 @@ fn generate_next_output(app: &mut Signex, run: u64) -> Task<Message> {
     let Some(work) = job.work[node].take() else {
         return Task::none();
     };
+    let work = with_validated_drc(work, job.checks.as_ref());
     if let Some(flow) = job.nodes.get_mut(node) {
         flow.state = NodeState::Running;
     }
@@ -250,3 +262,7 @@ fn stop_job_run_of(app: &mut Signex, job: &std::path::Path) -> Task<Message> {
     let id = run.id;
     app.stop_job_run(id, AT_STOP, STOPPED_BY_REQUEST.to_string())
 }
+
+#[cfg(test)]
+#[path = "validated_drc_tests.rs"]
+mod validated_drc_tests;

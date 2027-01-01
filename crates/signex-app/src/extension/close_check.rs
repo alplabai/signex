@@ -30,7 +30,7 @@ const REASON_MAX_CHARS: usize = 160;
 
 /// How long past the budget a wait may stay unanswered before it is taken
 /// as lost (its message never came) and the next close asks afresh.
-const WAIT_LOST_AFTER: Duration = Duration::from_secs(5);
+pub(super) const WAIT_LOST_AFTER: Duration = Duration::from_secs(5);
 
 /// What is about to close, as [`Extension::unreviewed_work_later`] is asked.
 ///
@@ -161,6 +161,8 @@ pub(crate) struct CloseCheck {
     answered: Vec<(CloseTarget, Vec<Objection>)>,
     /// How long one answer may take ([`ANSWER_BUDGET`]; a test lowers it).
     pub(crate) budget: Duration,
+    /// The Close anyway notices owed once a close goes through (#4206).
+    pub(super) anyway: super::close_anyway::Notices,
 }
 
 impl Default for CloseCheck {
@@ -172,6 +174,7 @@ impl Default for CloseCheck {
             waiting: Vec::new(),
             answered: Vec::new(),
             budget: ANSWER_BUDGET,
+            anyway: Default::default(),
         }
     }
 }
@@ -267,13 +270,14 @@ impl CloseCheck {
         self.take_answered(target);
         self.waived.retain(|(of, _)| *of != target);
         self.quiet.retain(|(of, _)| *of != target);
+        self.anyway.forget(target);
     }
 }
 
 /// Whether more than `age` passed from `since` to `now`. A `now` before
 /// `since` (a clock stepped back) counts as older, so a wait is never kept
 /// by a clock change.
-fn is_older(since: DateTime<Local>, now: DateTime<Local>, age: Duration) -> bool {
+pub(super) fn is_older(since: DateTime<Local>, now: DateTime<Local>, age: Duration) -> bool {
     match (now - since).to_std() {
         Ok(passed) => passed > age,
         Err(_) => true,
@@ -580,11 +584,13 @@ pub(crate) fn review(app: &mut Signex, target: CloseTarget) -> Task<Message> {
 }
 
 /// Close anyway: the prompt's reasons go, and their extensions are not
-/// asked about again until this close ends.
+/// asked about again until this close ends. Each is owed a
+/// `CloseAnywayChosen` once the close goes through (#4206,
+/// `close_anyway.rs`); a Cancel later in the same close drops it.
 pub(crate) fn waive(app: &mut Signex, target: CloseTarget) {
-    let check = &mut app.extensions.close_check;
-    let listed = check.take_shown(target);
-    check.waive(target, listed);
+    let listed = app.extensions.close_check.take_shown(target);
+    super::close_anyway::owe_notices(app, target, &listed);
+    app.extensions.close_check.waive(target, listed);
 }
 
 /// The close of `target` ended without closing (Cancel), or a new one

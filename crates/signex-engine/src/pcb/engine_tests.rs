@@ -142,6 +142,55 @@ fn the_revision_changes_on_every_execute_undo_and_redo_and_never_repeats() {
     assert_eq!(engine.revision(), last);
 }
 
+/// #4485: a board moved to another path takes a higher revision with no
+/// step and no content change; a lower one is ignored.
+#[test]
+fn a_raised_revision_is_no_edit_and_never_lowers() {
+    let mut engine = engine();
+    engine.execute(move_to(1.0)).unwrap();
+    let (revision, content) = (engine.revision(), engine.content_revision());
+
+    engine.raise_revision_to(revision + 5);
+    assert_eq!(engine.revision(), revision + 5);
+    assert_eq!(engine.content_revision(), content);
+    assert!(
+        engine.is_content_at(revision),
+        "a save taken before lands clean"
+    );
+    assert!(engine.can_undo(), "the history is kept");
+    engine.raise_revision_to(revision);
+    assert_eq!(engine.revision(), revision + 5, "never lowered");
+    engine.undo().unwrap();
+    assert!(engine.revision() > revision + 5);
+}
+
+/// #4485: the revisions a raise jumped over may be another board's: none
+/// reads as this content, while both ends and a later glyph-only move do.
+#[test]
+fn a_revision_a_raise_jumped_over_is_not_this_content() {
+    let mut engine = engine();
+    let revision = engine.revision();
+    engine.raise_revision_to(revision + 5);
+
+    for between in revision + 1..revision + 5 {
+        assert!(!engine.is_content_at(between), "{between} was jumped over");
+    }
+    assert!(engine.is_content_at(revision), "the revision before");
+    assert!(engine.is_content_at(revision + 5), "the raised one");
+    let refused = engine.execute_labelled(vec![move_to(1.0)], "stale", revision + 2);
+    assert!(
+        refused.is_err(),
+        "a step at a jumped-over revision is refused"
+    );
+    engine
+        .execute_labelled(vec![move_to(1.0)], "current", revision + 5)
+        .unwrap();
+    assert!(
+        !engine.is_content_at(revision),
+        "a content change ends the old range"
+    );
+}
+
 #[test]
 fn undo_back_to_the_save_point_reads_clean_and_redo_dirty_again() {
     let mut engine = engine();

@@ -106,6 +106,21 @@ fn the_schema_of_the_legend_clip_leaves_out_only_the_fault() {
     assert_eq!(clearance, &json!(["number", "null"]));
 }
 
+/// Each item past the board coordinate limit carries its full id beside
+/// its label, the id `null` for the outline and the origin (#4227).
+#[test]
+fn the_schema_of_the_board_limit_reply_gives_each_item_an_id_and_a_label() {
+    let schema = output_schema("project_set_board_coordinate_limit").expect("typed");
+    let outside = &schema["$defs"]["BoardLimitOutside"];
+    let items = outside["properties"]["items"]["items"]["$ref"].as_str();
+    assert_eq!(items, Some("#/$defs/BoardLimitItem"));
+    let item = &schema["$defs"]["BoardLimitItem"];
+    assert_eq!(names(&item["properties"]), BTreeSet::from(["id", "label"]));
+    assert_eq!(listed(&item["required"]), BTreeSet::from(["id", "label"]));
+    assert_eq!(item["properties"]["id"]["type"], json!(["string", "null"]));
+    assert_eq!(item["properties"]["label"]["type"], "string");
+}
+
 /// The serde attributes of the report hold in its schema: a field not in the
 /// JSON is not in it, and one that may be left out is not required.
 #[test]

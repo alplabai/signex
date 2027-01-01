@@ -240,6 +240,9 @@ pub enum ProjectMsg {
     /// The extensions' answers a Close Project or quit waited for arrived,
     /// or their 200 ms deadline passed (#4149); the close goes on.
     UnreviewedWorkAnswered(crate::extension::close_check::UnreviewedWorkAnswers),
+    /// The extensions told of a Close anyway answered, or their deadline
+    /// passed (#4206); the quit goes on.
+    CloseAnywayAnswered(crate::extension::close_anyway::CloseAnywayAnswers),
     /// The off-thread probe of a freshly loaded project's volume finished
     /// (#694): the volume ignores case, is case-sensitive, could not be
     /// decided, or the worker failed.

@@ -10,6 +10,7 @@ use serde_json::Value;
 use signex_types::check::CheckReport;
 
 mod added_objects;
+mod board_limit;
 mod board_objects;
 mod board_string;
 mod describe;
@@ -23,6 +24,7 @@ mod rule_sets;
 mod tests;
 
 pub use added_objects::SheetObjectsReply;
+pub use board_limit::{BoardCoordinateLimitReply, BoardLimitItem, BoardLimitOutside};
 pub use board_objects::{
     BoardDimensionReply, BoardObjectReply, BoardOriginReply, BoardPourSliceReply,
 };
@@ -37,6 +39,10 @@ pub use rule_sets::{RuleSetReply, RuleSetRow, RuleSetUseRow};
 /// The answer of the commands [`Self::COMMANDS`] names.
 pub trait CommandReply: Serialize + JsonSchema {
     const COMMANDS: &'static [&'static str];
+}
+
+impl CommandReply for BoardCoordinateLimitReply {
+    const COMMANDS: &'static [&'static str] = &["project_set_board_coordinate_limit"];
 }
 
 impl CommandReply for BoardDimensionReply {
@@ -108,6 +114,7 @@ const fn typed<T: CommandReply>() -> TypedReply {
 }
 
 const TYPED: &[TypedReply] = &[
+    typed::<BoardCoordinateLimitReply>(),
     typed::<BoardDimensionReply>(),
     typed::<BoardObjectReply>(),
     typed::<BoardOriginReply>(),

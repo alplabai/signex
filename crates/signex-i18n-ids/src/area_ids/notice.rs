@@ -184,4 +184,5 @@ define_ids! {
     NOTICE_PROJECT_READ_ONLY_ADD = "notice-project-read-only-add";
     NOTICE_PROJECT_READ_ONLY_ADD_EXISTING = "notice-project-read-only-add-existing";
     NOTICE_PROJECT_READ_ONLY_REMOVE = "notice-project-read-only-remove";
+    NOTICE_BOARD_VIAS_COVERED_WITHOUT_TENTING = "notice-board-vias-covered-without-tenting";
 }

@@ -299,3 +299,43 @@ fn an_empty_report_leaves_the_optional_fields_out() {
     }
     assert_eq!(JobReport::default().file_count(), 0);
 }
+
+/// #4259: the DRC's own counts are kept apart from the totals, which the
+/// ERC and the BOM checks add to; a DRC that could not run leaves none, so
+/// the files say not checked.
+#[test]
+fn the_drc_counts_are_kept_apart_from_the_totals() {
+    use crate::output_job::{CheckedDrc, CheckedRules, DrcCounts, DrcStatus, RulesSource};
+    let rules = CheckedRules::of(RulesSource::Project, &crate::project::DrcRuleSet::default());
+    let mut outcome = ValidateOutcome::default();
+    assert_eq!(outcome.drc_status(), DrcStatus::NotChecked);
+    outcome.add(
+        "erc",
+        "ERC",
+        report("erc", vec![finding(Severity::Error, "pin open", "a")]),
+    );
+    let drc = CheckReport::new(
+        "drc",
+        vec![finding(Severity::Warning, "near", "b")],
+        Vec::new(),
+        Vec::new(),
+        vec!["a keepout not checked".to_string()],
+    );
+    outcome.add_drc(drc, rules.clone());
+    outcome.add_bom(2, 0);
+    let counts = DrcCounts {
+        errors: 0,
+        warnings: 1,
+        not_checked: 1,
+        waived: 0,
+    };
+    assert_eq!(
+        outcome.drc_status(),
+        DrcStatus::Checked(CheckedDrc { counts, rules })
+    );
+    assert_eq!((outcome.errors, outcome.warnings), (4, 1), "the totals");
+    assert_eq!(outcome.failing, ["erc", "drc", "bom"]);
+    let mut failed = ValidateOutcome::default();
+    failed.add_drc_failure("no outline");
+    assert_eq!(failed.drc_status(), DrcStatus::NotChecked);
+}
