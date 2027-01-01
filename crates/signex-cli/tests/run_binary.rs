@@ -208,7 +208,8 @@ fn the_catalog_lists_every_command_with_its_operands_and_capability() {
     let out = run_cli(&["commands", "--json"], "");
     assert_eq!(out.code, Some(0));
     assert_eq!(out.lines.len(), 1);
-    assert_eq!(out.lines[0], signex_cli::catalog::catalog_json());
+    let catalog = signex_cli::catalog::catalog_json().expect("each id once");
+    assert_eq!(out.lines[0], catalog);
     let label = out.lines[0]["commands"]
         .as_array()
         .unwrap()

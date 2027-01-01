@@ -342,7 +342,9 @@ or `gui_only`, with the `reason`) and `writes_user_config` (`true` for a row
 that writes the person's own config, which a run needs `save` for; #3686,
 "Capabilities" below). A board command's `ids` that takes footprint
 designators as well as uuids is listed with `"designators": true` ("Placing
-footprints on a board"). A relative `path` is read against the project folder.
+footprints on a board"). The list is what the binary's command registry holds,
+with its English labels; `signex-cli` takes no extension yet, so it holds the
+built-in commands. A relative `path` is read against the project folder.
 
 A command that acts on a document (`undo`, `redo`, `save_document`,
 `save_document_as`, `close_active_document`, `color_net`,
