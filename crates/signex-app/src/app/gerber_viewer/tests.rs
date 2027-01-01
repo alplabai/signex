@@ -387,6 +387,8 @@ fn a_failed_read_keeps_the_empty_state() {
         result: Err(why.into()),
         waiting: None,
     };
+    // The failed read is said in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let check = app.update(Message::from(failed));
     assert!(check.units() > 0, "the recent packages are checked");
     let viewer = &app.document_view.gerber_viewer;
@@ -397,7 +399,8 @@ fn a_failed_read_keeps_the_empty_state() {
         return;
     }
     assert!(crate::diagnostics::said_on_this_thread() > said);
-    let rows: Vec<_> = crate::diagnostics::recent_entries()
+    let rows: Vec<_> = caught
+        .lines()
         .into_iter()
         .filter(|e| e.message.contains(why))
         .collect();

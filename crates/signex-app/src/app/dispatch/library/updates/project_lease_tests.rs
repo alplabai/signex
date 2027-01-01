@@ -141,17 +141,14 @@ fn refused_then_landed(project: &str, listed: &[&str]) {
     let (mut app, book) = rig(project, listed);
     let a = Path::new(DIR).join(listed[0]);
     let before = sheets(&app);
-    let _ = crate::diagnostics::init_logging();
-    let since = crate::diagnostics::newest_entry_id();
+    // The refusal is said in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let _ = app.update(whole_update(&app, &a));
     assert_eq!(sheets(&app), before, "no sheet is written");
     assert_eq!(current_refs(&app), [None, None], "the table is as it was");
     assert!(!project_dirty(&app), "the project stays clean");
-    let lines: Vec<String> = crate::diagnostics::entries_since(since)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
+    let lines: Vec<String> = (caught.messages().into_iter())
         .filter(|message| message.contains(project))
         .collect();
     assert_eq!(lines.len(), 1, "said once for the whole Update: {lines:?}");

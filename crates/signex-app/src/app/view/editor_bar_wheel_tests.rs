@@ -88,6 +88,8 @@ fn the_footprint_bar_stops_the_wheel_but_the_canvas_beside_it_takes_it() {
 
 #[test]
 fn the_symbol_bar_stops_the_wheel_but_the_canvas_beside_it_takes_it() {
+    // #4135: boots with no other test's saved dock widths.
+    let _scope = crate::test_scope::TestScope::begin();
     let (mut app, main, path) = app_showing(TabKind::SymbolEditor);
     let file = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("s"));
     app.document_state

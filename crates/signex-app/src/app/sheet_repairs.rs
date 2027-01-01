@@ -57,6 +57,7 @@ pub(crate) mod tests {
 
     use crate::app::handlers::menu::export::tests::app_workspace;
     use crate::app::restore_job::RestoreJobDocument;
+    use crate::test_scope::OwnLines;
 
     pub(crate) fn repaired_sheet(read_only: bool) -> SchematicSheet {
         let mut sheet = SchematicSheet {
@@ -154,12 +155,13 @@ pub(crate) mod tests {
     #[test]
     fn a_board_repaired_on_open_opens_modified_and_reports_once() {
         let needle = "board_repair_once.snxpcb repaired on load";
-        let before = crate::diagnostics::logged_count(needle);
+        // The open reports the repairs directly, on this thread.
+        let caught = OwnLines::begin();
         let mut app = app_workspace("/w/proj", &[]);
         let path = std::path::PathBuf::from("/w/proj/board_repair_once.snxpcb");
         app.open_pcb_tab(path.clone(), "board_repair".into(), repaired_board(false));
         assert!(app.document_state.is_document_dirty(&path));
-        assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+        assert_eq!(caught.count(needle), 1);
         let docs = &app.document_state;
         let last = docs.tabs.len().checked_sub(1);
         let Some(engine) = last.and_then(|idx| docs.tab_board_engine(idx)) else {
@@ -188,7 +190,6 @@ pub(crate) mod tests {
 
     #[test]
     fn a_pass_that_writes_a_closed_sheet_reports_its_repairs_and_a_scan_does_not() {
-        let _ = crate::diagnostics::init_logging();
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("ClosedBulk1830.snxsch");
         let wire = |end_x: f64| signex_types::schematic::Wire {
@@ -207,13 +208,13 @@ pub(crate) mod tests {
             .expect("serialise");
         std::fs::write(&path, text).expect("write");
         let app = app_workspace("/w/proj", &[]);
+        // The read and the report are direct calls, on this thread.
+        let caught = OwnLines::begin();
         let told = || {
-            crate::diagnostics::recent_entries()
+            caught
+                .messages()
                 .iter()
-                .filter(|e| {
-                    e.message
-                        .starts_with("ClosedBulk1830.snxsch repaired on load")
-                })
+                .filter(|m| m.starts_with("ClosedBulk1830.snxsch repaired on load"))
                 .count()
         };
         // A scan reads the sheet through the shared read: silent.
@@ -251,12 +252,13 @@ pub(crate) mod tests {
     #[test]
     fn repairs_are_taken_once_on_open() {
         let needle = "taken_once.snxsch repaired on load";
-        let before = crate::diagnostics::logged_count(needle);
+        // The open reports the repairs directly, on this thread.
+        let caught = OwnLines::begin();
         let mut app = app_workspace("/w/proj", &[]);
         let path = std::path::PathBuf::from("/w/proj/taken_once.snxsch");
         app.open_schematic_tab(path.clone(), "taken_once".into(), repaired_sheet(false));
         assert!(app.document_state.is_document_dirty(&path));
-        assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+        assert_eq!(caught.count(needle), 1);
         let engine = app.document_state.engines.get(&path).expect("engine");
         assert!(engine.document().unknown.load_repairs.is_empty());
     }

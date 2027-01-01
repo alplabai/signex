@@ -9,6 +9,7 @@ use crate::app::agent::journal::{EditEntry, JOURNAL_VERSION, Journal};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::CommitBytes;
 use crate::ignore::IgnoreResult as _;
+use crate::test_scope::OwnLines;
 
 /// Later than any commit a test makes, so the edit is "since the last commit".
 pub(super) const NEW: &str = "2099-01-01T00:00:00.000Z";
@@ -328,14 +329,12 @@ pub(super) fn said_since(before: Option<u64>, text: &str) -> bool {
         })
 }
 
-/// The reasons Messages gave, since `before`, for each commit of the project
-/// in `dir` that was not made. The ring is shared by every test, so the
-/// folder scopes them.
-pub(super) fn refusals_since(before: Option<u64>, dir: &Path) -> Vec<String> {
+/// The reasons `caught` holds for each commit of the project in `dir` that
+/// was not made. A refusal is said by a handler that holds the app, so on
+/// the test's own thread; the folder scopes them.
+pub(super) fn refusals_in(caught: &OwnLines, dir: &Path) -> Vec<String> {
     let marker = format!(" in {} was not committed: ", dir.display());
-    crate::diagnostics::entries_since(before)
-        .entries
-        .iter()
+    (caught.lines().iter())
         .filter_map(|entry| entry.message.split_once(&marker))
         .map(|(_, why)| why.to_string())
         .collect()

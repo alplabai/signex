@@ -638,9 +638,10 @@ fn select_lists_the_matches_on_other_sheets_in_messages() {
         generation,
         result: std::sync::Arc::new(Ok(found)),
     }));
+    // The press is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = app.update(find_similar_msg(FindSimilarMsg::ApplyPressed));
-    let rows: Vec<_> = crate::diagnostics::recent_entries()
-        .into_iter()
+    let rows: Vec<_> = (caught.lines().into_iter())
         .filter(|e| e.object == Some(item))
         .collect();
     assert_eq!(rows.len(), 1, "one row per match");
@@ -680,8 +681,10 @@ fn select_lists_at_most_the_cap_and_counts_the_rest() {
         generation,
         result: std::sync::Arc::new(Ok(found)),
     }));
+    // The press is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = app.update(find_similar_msg(FindSimilarMsg::ApplyPressed));
-    let entries = crate::diagnostics::recent_entries();
+    let entries = caught.lines();
     let rows = entries
         .iter()
         .filter(|e| e.object.is_some_and(|o| items.contains(&o)))

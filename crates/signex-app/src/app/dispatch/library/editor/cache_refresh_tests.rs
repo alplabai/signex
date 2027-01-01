@@ -86,7 +86,8 @@ fn a_post_save_refresh_that_fails_keeps_the_pickers_entries() {
 
 #[test]
 fn a_post_save_refresh_that_fails_reaches_the_messages_panel() {
-    let _ = crate::diagnostics::init_logging();
+    // The refresh's end is handled with the app, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let (mut app, saved) = app_with_cached_library();
     // Unique display name — the diagnostics ring is global and shared
     // with every other test in this binary.
@@ -100,8 +101,7 @@ fn a_post_save_refresh_that_fails_reaches_the_messages_panel() {
     let task = app.refresh_primitive_cache_for(&saved);
     crate::app::path_ops::settle_task(&mut app, task);
 
-    let records: Vec<_> = crate::diagnostics::recent_entries()
-        .into_iter()
+    let records: Vec<_> = (caught.lines().into_iter())
         .filter(|entry| entry.message.contains(&marker))
         .collect();
     assert_eq!(

@@ -165,18 +165,15 @@ fn a_failed_import_from_the_tab_is_said_in_messages() {
     let picked = dir.path().join("other.zz3250imp");
     std::fs::write(&picked, "{}").expect("the picked file");
     answers.replace_all([("path".to_string(), picked.display().to_string())]);
-    let before = crate::diagnostics::logged_count("zz3250imp");
+    // The read's failure is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let task = click(&mut app, id, "Import from another project…");
     settle(&mut app, task);
     assert!(
         super::tests::tab(&app, id).notice.is_some(),
         "the tab says it"
     );
-    assert_eq!(
-        crate::diagnostics::logged_count("zz3250imp"),
-        before + 1,
-        "Messages says it too"
-    );
+    assert_eq!(caught.count("zz3250imp"), 1, "Messages says it too");
 }
 
 /// A ticket for `project_save_checklist_template` on the project, as the
@@ -284,14 +281,11 @@ fn a_failed_template_save_or_library_read_from_the_tab_is_said_in_messages() {
             },
         ),
     ] {
-        let before = crate::diagnostics::logged_count(needle);
+        // The outcome is handled in `update`, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let task = app.update(super::message(id, msg));
         settle(&mut app, task);
         assert!(super::tests::tab(&app, id).notice.is_some(), "{needle}");
-        assert_eq!(
-            crate::diagnostics::logged_count(needle),
-            before + 1,
-            "{needle}: Messages says it"
-        );
+        assert_eq!(caught.count(needle), 1, "{needle}: Messages says it");
     }
 }

@@ -13,6 +13,7 @@ use super::pcb_board_job_tests::{active_key, app, land_jobs, move_u1, open, stat
 use crate::app::state::{JobTicket, poured_board};
 use crate::app::{Message, PcbMsg, Signex, UiMsg};
 use crate::diagnostics::{logged_count, long_test_dir, said_on_this_thread, said_whole};
+use crate::test_scope::OwnLines;
 
 /// Fail the job in flight for the board in view through `update`.
 pub(super) fn fail_job(app: &mut Signex, reason: &str) {
@@ -38,8 +39,10 @@ fn a_failed_job_says_so_once_and_leaves_the_fills_unavailable() {
     let reason = "worker panicked (#3971 failure test)";
     assert_eq!(logged_count(reason), 0);
 
+    // The failure and the report are handled on this thread.
+    let caught = OwnLines::begin();
     fail_job(&mut app, reason);
-    assert_eq!(logged_count(reason), 1, "said once");
+    assert_eq!(caught.count(reason), 1, "said once");
     let ratsnest = &app.interaction_state.pcb_ratsnest;
     assert!(
         ratsnest.fills_for(&key).is_none(),
@@ -56,7 +59,7 @@ fn a_failed_job_says_so_once_and_leaves_the_fills_unavailable() {
     // Later updates neither retry nor say it again.
     let _ = app.update(Message::Ui(UiMsg::Noop));
     assert!(!app.interaction_state.pcb_ratsnest.job_in_flight(&path));
-    assert_eq!(logged_count(reason), 1);
+    assert_eq!(caught.count(reason), 1);
 
     // The GUI report says the fills are unavailable and fills nothing.
     // The line names this test's own board path: no other test logs it.
@@ -65,7 +68,7 @@ fn a_failed_job_says_so_once_and_leaves_the_fills_unavailable() {
         t!(app.ui_state.i18n, ids::PCB_POUR_UNAVAILABLE, "board" => board).into_string();
     assert_eq!(logged_count(&unavailable), 0);
     app.report_pours(&path, None);
-    assert_eq!(logged_count(&unavailable), 1);
+    assert_eq!(caught.count(&unavailable), 1);
     assert!(app.interaction_state.pcb_ratsnest.fills_for(&key).is_none());
 
     // Repour tries again, as a job, and its result lands.
@@ -130,11 +133,13 @@ fn a_failed_job_says_its_reason_and_repour_after_a_long_path() {
         let _never_run = open(&mut app, path, poured_board());
         let reason = format!("worker panicked (#4160 long path {case})");
 
+        // The failure is handled in `update`, on this thread.
+        let caught = OwnLines::begin();
         fail_job(&mut app, &reason);
         let _ = app.update(Message::Ui(UiMsg::Noop));
 
         let point = format!("could not be updated: {reason}. Repour to try again.");
-        let said = (said_whole(path, &point), logged_count(&reason));
+        let said = (said_whole(path, &point), caught.count(&reason));
         if said != (true, 1) {
             wrong.push((case, said));
         }
@@ -156,12 +161,14 @@ fn unavailable_fills_say_repour_after_a_long_path() {
         let _never_run = open(&mut app, path, poured_board());
         fail_job(&mut app, "worker panicked (#4160 unavailable)");
 
+        // The report is called directly, on this thread.
+        let caught = OwnLines::begin();
         app.report_pours(path, None);
 
         let point = "are unavailable; Repour to try again";
         let board = path.display().to_string();
         let line = t!(app.ui_state.i18n, ids::PCB_POUR_UNAVAILABLE, "board" => board).into_string();
-        let said = (said_whole(path, point), logged_count(&line));
+        let said = (said_whole(path, point), caught.count(&line));
         if said != (true, 1) {
             wrong.push((case, said));
         }

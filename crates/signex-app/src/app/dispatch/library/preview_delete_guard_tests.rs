@@ -25,6 +25,14 @@ fn app_with_clean_preview() -> (Signex, EditorAddress) {
     (app, address)
 }
 
+/// Names the one open library `name`, which the refusal line says. A name
+/// no other test uses keeps another thread's line, the same text logged
+/// just before, from hiding this one: a refusal is not logged twice in a
+/// row.
+fn name_library(app: &mut Signex, name: &str) {
+    app.library.open_libraries[0].display_name = name.into();
+}
+
 fn begin_op(app: &mut Signex, address: &EditorAddress, kind: PathOpKind) {
     app.document_state.pending_path_ops.begin(
         kind,
@@ -37,6 +45,7 @@ fn begin_op(app: &mut Signex, address: &EditorAddress, kind: PathOpKind) {
 fn a_preview_edit_during_a_library_delete_is_refused_and_logged() {
     let _ = crate::diagnostics::init_logging();
     let (mut app, address) = app_with_clean_preview();
+    name_library(&mut app, "DeleteGuardMpnLib");
     begin_op(&mut app, &address, PathOpKind::Delete);
     let before = editor(&app, &address).draft.row.primary_mpn.mpn.clone();
     let since = crate::diagnostics::newest_entry_id();
@@ -51,7 +60,7 @@ fn a_preview_edit_during_a_library_delete_is_refused_and_logged() {
     assert!(
         crate::diagnostics::recent_entries().iter().any(|e| {
             Some(e.id) > since
-                && e.message.contains("StaleRowLib")
+                && e.message.contains("DeleteGuardMpnLib")
                 && e.message.contains("is being deleted")
                 && e.message.contains("edit was not applied")
         }),
@@ -80,31 +89,29 @@ fn a_preview_edit_during_a_library_rename_lands() {
     assert!(editor(&app, &address).draft.dirty);
 }
 
-fn warnings_since(since: Option<u64>) -> Vec<String> {
-    crate::diagnostics::recent_entries()
-        .iter()
-        .filter(|e| Some(e.id) > since)
-        .map(|e| e.message.clone())
-        .collect()
-}
-
 #[test]
 fn footprint_view_events_pass_a_delete_but_footprint_edits_are_refused() {
-    let _ = crate::diagnostics::init_logging();
+    // #4135: only this thread's lines, so another thread's refusal is not
+    // read as this one's.
+    let scope = crate::test_scope::TestScope::begin();
     let (mut app, address) = app_with_clean_preview();
+    name_library(&mut app, "DeleteGuardFootprintLib");
     begin_op(&mut app, &address, PathOpKind::Delete);
     let since = crate::diagnostics::newest_entry_id();
+    let refused =
+        |scope: &crate::test_scope::TestScope| scope.said_since(since, &["edit was not applied"]);
 
     let view = EditorMsg::Footprint(FootprintEditorMsg::CloseContextMenu);
     assert!(app.preview_edit_refusal(&address, &view).is_none());
     let _task = app.update(preview_event(&address, view));
-    assert!(
-        warnings_since(since)
-            .iter()
-            .all(|m| !m.contains("edit was not applied")),
-        "a view event logs no refusal"
-    );
+    assert!(!refused(&scope), "a view event logs no refusal");
 
     let edit = EditorMsg::Footprint(FootprintEditorMsg::DeleteSelected);
     assert!(app.preview_edit_refusal(&address, &edit).is_some());
+    // The scope sees the refusal a footprint edit logs on the same path.
+    let _task = app.update(preview_event(&address, edit));
+    assert!(
+        scope.said_since(since, &["DeleteGuardFootprintLib", "edit was not applied"]),
+        "a footprint edit logs its refusal"
+    );
 }

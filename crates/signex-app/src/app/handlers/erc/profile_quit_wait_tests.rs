@@ -21,6 +21,7 @@ use crate::config_root::scoped::TestConfigRoot;
 use crate::persist::run_task::outputs;
 use crate::rule_profiles::RuleEdit;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// A booted app with its main window open, in a config root of its own.
 /// Closing the window is `iced::exit()` here (no window id), so the driver's
@@ -435,7 +436,7 @@ fn the_flush_logs_a_failed_profile_write_and_goes_on() {
     app.ui_state.main_window_opened = false;
     let name = missing_profile("flush failed");
     let _worker = queue_failing_edit(&mut app, &name);
-    let before = crate::diagnostics::logged_count(&name);
+    let caught = OwnLines::begin();
 
     for message in outputs(app.flush_quit_writes_then(Task::done(quit_end()))) {
         if !is_quit_end(&message) {
@@ -443,7 +444,7 @@ fn the_flush_logs_a_failed_profile_write_and_goes_on() {
             continue;
         }
         assert!(
-            crate::diagnostics::logged_count(&name) > before,
+            caught.said(&name),
             "the failure was logged before the quit went on"
         );
         return;
@@ -468,7 +469,9 @@ fn the_flush_logs_a_profile_write_still_running_at_the_limit_and_goes_on() {
         line.contains(&name),
         "setup: the line names the profile: {line}"
     );
-    let before = crate::diagnostics::logged_count(&line);
+    // The timeout line is logged on this thread: the driver polls the
+    // flush's tasks on its caller.
+    let caught = OwnLines::begin();
 
     let messages = outputs(flush_then(
         dir,
@@ -480,7 +483,7 @@ fn the_flush_logs_a_profile_write_still_running_at_the_limit_and_goes_on() {
 
     assert!(messages.iter().any(is_quit_end), "the quit went on");
     assert!(
-        crate::diagnostics::logged_count(&line) > before,
+        caught.said(&line),
         "the timeout was logged with the profile's name"
     );
 }
@@ -506,10 +509,9 @@ fn the_flush_logs_a_write_that_failed_before_it_gave_up_on_another() {
     // still well short of the stall.
     let limit = STALL / 2;
     let line = timed_out_line(&listed(&writes[1]), limit);
-    let (failed_before, timed_out_before) = (
-        crate::diagnostics::logged_count(&reason),
-        crate::diagnostics::logged_count(&line),
-    );
+    // Both lines are logged on this thread: the driver polls the flush's
+    // tasks on its caller, and the failure comes through `update` below.
+    let caught = OwnLines::begin();
     let dir = crate::rule_profiles::profiles_dir().expect("setup: a config root");
 
     let messages = outputs(flush_then(dir, writes, limit, Task::done(quit_end())));
@@ -523,12 +525,6 @@ fn the_flush_logs_a_write_that_failed_before_it_gave_up_on_another() {
         let _ = app.update(message);
     }
 
-    assert!(
-        crate::diagnostics::logged_count(&reason) > failed_before,
-        "the failure was logged"
-    );
-    assert!(
-        crate::diagnostics::logged_count(&line) > timed_out_before,
-        "the timeout was logged"
-    );
+    assert!(caught.said(&reason), "the failure was logged");
+    assert!(caught.said(&line), "the timeout was logged");
 }

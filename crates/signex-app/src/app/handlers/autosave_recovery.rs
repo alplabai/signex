@@ -391,7 +391,8 @@ mod tests {
     #[test]
     fn a_failed_restore_is_logged_to_messages_and_shown_in_the_dialog() {
         let needle = "restore-failure-needle-1208";
-        let before = crate::diagnostics::logged_count(needle);
+        // The load result is handled directly, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let (mut app, _boot) = Signex::new();
 
         let _task = app.restore_loaded(RestoreLoaded {
@@ -409,13 +410,14 @@ mod tests {
         });
 
         assert!(app.document_view.error_notice.is_some());
-        assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+        assert_eq!(caught.count(needle), 1);
     }
 
     /// A refused Restore into a tab that cannot be activated says so too.
     #[test]
     fn a_restore_into_a_missing_tab_is_logged_to_messages() {
-        let before = crate::diagnostics::logged_count("closed, so its recovery copy");
+        // The answer is handled directly, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let (mut app, _boot) = Signex::new();
         let path = PathBuf::from("gone-1208.snxsch");
         let autosave = &mut app.document_state.autosave;
@@ -431,10 +433,7 @@ mod tests {
         let _task = app.recovery_answered(RecoveryChoice::Restore);
 
         assert!(app.document_view.error_notice.is_some());
-        assert_eq!(
-            crate::diagnostics::logged_count("closed, so its recovery copy"),
-            before + 1
-        );
+        assert_eq!(caught.count("closed, so its recovery copy"), 1);
     }
 
     /// #1886 — a recovery copy of a board with a repeated id is repaired in
@@ -483,7 +482,8 @@ mod tests {
             b.unknown.load_repairs.clear();
             b
         });
-        let before = crate::diagnostics::logged_count(needle);
+        // The load result is handled directly, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let _task = app.restore_loaded(RestoreLoaded {
             path: path.clone(),
             offer: RecoveryOffer {
@@ -495,7 +495,7 @@ mod tests {
             },
             result: Ok(RestoredDocument::Pcb(Box::new(board))),
         });
-        assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+        assert_eq!(caught.count(needle), 1);
         let docs = &app.document_state;
         let last = docs.tabs.len().checked_sub(1);
         let Some(restored) = last.and_then(|idx| docs.tab_board_engine(idx)) else {
