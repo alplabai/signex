@@ -477,6 +477,15 @@ impl Admitted {
         self.capability
     }
 
+    /// The folder a picked or command folder grant names; `None` for every
+    /// other grant.
+    pub(crate) fn granted_folder(&self) -> Option<&StoreKey> {
+        match &self.grant {
+            Grant::PickedFolder(folder) | Grant::CommandFolder(folder) => Some(folder),
+            _ => None,
+        }
+    }
+
     pub(crate) fn purpose(&self) -> Purpose {
         match self.grant {
             Grant::Command(_) => Purpose::Command,

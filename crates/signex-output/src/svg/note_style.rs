@@ -63,7 +63,12 @@ pub(super) fn plan_notes(
                     Err(NotDrawn::DoesNotCompile) => {}
                 }
             }
-            let font_alias = alias_for_family(note.font_family.as_deref(), document_family, "F1");
+            let font_alias = alias_for_family(
+                note.font_family.as_deref(),
+                document_family,
+                "F1",
+                note.style.face(),
+            );
             let text = normalize_standard_text(&match special {
                 Some(special) => crate::resolve_text(&note.text, special),
                 None => note.text.clone(),
@@ -226,6 +231,7 @@ mod tests {
             rotation: 0.0,
             font_size: 1.27,
             font_family: None,
+            style: Default::default(),
             justify_h: HAlign::Left,
             justify_v: VAlign::Bottom,
             locked: false,

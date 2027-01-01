@@ -100,7 +100,7 @@ a note whose own fill is not solid (alpha below 255, clear included) the page
 prints the shadow at the back, under the circuit, with the body's
 see-through box, and what the note lies over still shows, as on the canvas.
 
-A sheet with a sticky note writes `snxsch/1.18` (`docs/FORMAT_VERSIONS.md`).
+A sheet with a sticky note writes `snxsch/1.21` (`docs/FORMAT_VERSIONS.md`).
 
 ## Colours and author
 

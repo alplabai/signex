@@ -80,11 +80,11 @@ pub struct SchImage {
     pub border: bool,
     /// The border line's own width in mm (#4423); `None` draws the default
     /// shape stroke. A width that is not finite and above zero reads as
-    /// unset. Needs `snxsch/1.18`.
+    /// unset. Needs `snxsch/1.21`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub border_width_mm: Option<f64>,
     /// The border line's own colour (#4423); `None` draws the theme's.
-    /// Needs `snxsch/1.18`.
+    /// Needs `snxsch/1.21`.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

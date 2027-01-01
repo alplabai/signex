@@ -91,8 +91,9 @@ fn an_older_build_opens_a_1_23_board_read_only() {
     assert!(older.read(Some(token)).is_ok());
     assert!(older.is_newer_minor(token));
     assert!(older.refuse_save(SNXPCB_FORMAT_V1_23).is_err());
-    // 1.24 (#4365), 1.25 (#4371), 1.26 (#4380), 1.27 (#4383) and 1.28
-    // (#4426) came after it: this build reads 1.23 as its own.
+    // 1.24 (#4365), 1.25 (#4371), 1.26 (#4380), 1.27 (#4383), the keepout
+    // token (#4355) and the legend clip (#4426) came after it: this build
+    // reads 1.23 as its own.
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_V1_23));
     assert_eq!(SNXPCB_VERSION.current, super::SNXPCB_FORMAT_LEGEND_CLIP);
 }

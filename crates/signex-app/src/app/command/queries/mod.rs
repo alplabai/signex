@@ -75,12 +75,16 @@ pub use reading::ReadingLanded;
 mod reading_files;
 mod render_raster;
 mod render_view;
+mod settled_work;
+pub use settled_work::ReadHold;
+pub(crate) use settled_work::SettledWork;
 mod shell_queries;
 pub(super) use shell_queries::SHELL_QUERIES;
 pub(crate) use shell_queries::ShellQueryHandler;
 mod transient;
 mod unrouted;
 mod whole_read;
+pub(crate) use whole_read::{Writes, answer as answer_settled, export as export_settled};
 
 use iced::Task;
 use serde_json::Value;

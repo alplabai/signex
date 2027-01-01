@@ -269,6 +269,8 @@ fn an_escaping_child_reference_exits_one() {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     };
     let root = SchematicSheet {
         child_sheets: vec![escaping],

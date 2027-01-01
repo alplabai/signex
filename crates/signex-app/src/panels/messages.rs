@@ -957,15 +957,15 @@ pub enum PanelMsg {
         field: GraphicFieldId,
         value: f64,
     },
-    /// Properties panel — set the text content of a placed
-    /// `SymbolGraphicKind::Text` at `idx`. No-op for other kinds.
+    /// Properties: set the content of the `Text` at `idx`; else a no-op.
     SymEditorSetGraphicText {
         idx: usize,
         value: String,
     },
-    /// Properties panel — open / close the fill colour-picker for the
-    /// placed graphic at `idx` (swatch click). Opening one picker closes
-    /// any other. UI-only; no dirty.
+    /// Properties: the Font of the `Text` at `idx` (#4401); `None` is Default.
+    SymEditorSetGraphicFont(usize, Option<String>),
+    /// Properties: open or close the fill picker of the graphic at `idx`
+    /// (swatch click), closing any other. UI-only; no dirty.
     SymEditorToggleGraphicFillPicker {
         idx: usize,
     },

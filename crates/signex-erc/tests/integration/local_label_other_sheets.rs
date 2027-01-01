@@ -155,9 +155,12 @@ fn sheet_entry_findings(child_labels: &[(&str, LabelType)]) -> Vec<Violation> {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     let mut child = sheet(child_labels);
     child

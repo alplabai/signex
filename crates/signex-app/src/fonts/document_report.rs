@@ -127,6 +127,8 @@ pub struct FontCountRequest {
 pub struct MissingFontReporter {
     reported: HashSet<(String, String)>,
     pending: Vec<FontCountRequest>,
+    /// `(scope, family)` pairs whose missing bold face was said (#4403).
+    bold_reported: HashSet<(String, String)>,
 }
 
 impl MissingFontReporter {
@@ -157,9 +159,27 @@ impl MissingFontReporter {
         std::mem::take(&mut self.pending)
     }
 
+    /// The families of `sheet` with no bold face that a bold text asks for,
+    /// not yet said in `scope`; each is marked said (#4403 review).
+    pub fn claim_unheld_bold(
+        &mut self,
+        scope: &str,
+        sheet: &SchematicSheet,
+        held: impl Fn(&str, bool) -> Option<u16>,
+    ) -> Vec<super::unheld_bold::UnheldBold> {
+        super::unheld_bold::unheld_bold(sheet, held)
+            .into_iter()
+            .filter(|unheld| {
+                self.bold_reported
+                    .insert((scope.to_string(), unheld.family.to_lowercase()))
+            })
+            .collect()
+    }
+
     /// Forget `scope`, so it reports its families again.
     pub fn forget(&mut self, scope: &str) {
         self.reported.retain(|(reported, _)| reported != scope);
+        self.bold_reported.retain(|(reported, _)| reported != scope);
     }
 }
 
@@ -173,6 +193,7 @@ mod tests {
     fn label(family: Option<&str>) -> Label {
         Label {
             font_family: family.map(str::to_string),
+            style: Default::default(),
             ..Label::new("N", Point { x: 0.0, y: 0.0 }, LabelType::Net)
         }
     }
@@ -185,6 +206,7 @@ mod tests {
             rotation: 0.0,
             font_size: 1.27,
             font_family: family.map(str::to_string),
+            style: Default::default(),
             justify_h: HAlign::Left,
             justify_v: VAlign::Bottom,
             locked: false,

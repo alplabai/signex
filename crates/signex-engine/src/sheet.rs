@@ -266,6 +266,7 @@ pub(crate) fn reconcile_child_sheet_pins(
             rotation,
             auto_generated: true,
             user_moved: false,
+            font: Default::default(),
         });
     }
 

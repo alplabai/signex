@@ -347,6 +347,27 @@ fn needs_1_26(board: &PcbBoard) -> bool {
     board.zones.iter().any(|z| z.edge_clearance.is_some())
 }
 
+/// Written while a keepout says what it keeps out (#4355): a keepout zone
+/// with a set of its own, a keepout that forbids surface or drilled pads
+/// alone, or a keepout a footprint owns. A build that knows only 1.27 would
+/// read a partial keepout as all copper and would not see an owned one at
+/// all, so it opens the board read-only. A board without any keeps its
+/// token, byte for byte. Code and tests name the token only through this
+/// constant; the number is the lowest free one and is settled at merge.
+pub const SNXPCB_FORMAT_KEEPOUT_KINDS: &str = "snxpcb/1.28";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_KEEPOUT_KINDS`]
+/// carries.
+fn needs_keepout_kinds(board: &PcbBoard) -> bool {
+    let pad_kinds = |k: &crate::sketch::attr::KeepoutKinds| k.no_smd_pads || k.no_th_pads;
+    let sketch = (board.sketch.iter())
+        .flat_map(|stored| stored.keepouts.iter())
+        .any(|keepout| pad_kinds(&keepout.forbids));
+    board.zones.iter().any(|zone| zone.has_keepout_kinds())
+        || board.has_footprint_keepouts()
+        || sketch
+}
+
 /// Written while a board string sets a face key (`font`, `bold`, `italic`,
 /// `inverted`, `inverted_margin`, #4383). A build that knows only an older
 /// token would drop the keys on save and write the string back in the
@@ -366,9 +387,9 @@ fn needs_1_27(board: &PcbBoard) -> bool {
 /// (`[board_options.legend_clip]`, #4426). A build that knows only an older
 /// token would drop the table on save and write the legend whole, so it
 /// opens the board read-only. A board without one keeps its token, byte for
-/// byte. #4414 plans 1.28 too: whichever lands second takes the next
-/// number, and code and tests name the token only through this constant.
-pub const SNXPCB_FORMAT_LEGEND_CLIP: &str = "snxpcb/1.28";
+/// byte. 1.29, the next free number after #4414 took 1.28; code and tests
+/// name the token only through this constant.
+pub const SNXPCB_FORMAT_LEGEND_CLIP: &str = "snxpcb/1.29";
 
 /// Whether `board` holds content only [`SNXPCB_FORMAT_LEGEND_CLIP`]
 /// carries: a legend clip that is not off with no clearance.
@@ -377,9 +398,11 @@ fn needs_legend_clip(board: &PcbBoard) -> bool {
 }
 
 /// The token a save of `board` writes, from its content, highest need
-/// first: a legend clip needs [`SNXPCB_FORMAT_LEGEND_CLIP`]; a string's
-/// face key needs [`SNXPCB_FORMAT_V1_27`]; a zone's own
-/// edge clearance needs [`SNXPCB_FORMAT_V1_26`]; a pour neck width needs
+/// first: a legend clip needs [`SNXPCB_FORMAT_LEGEND_CLIP`]; a keepout
+/// with a set of its own or a footprint's keepout needs
+/// [`SNXPCB_FORMAT_KEEPOUT_KINDS`]; a string's face key needs
+/// [`SNXPCB_FORMAT_V1_27`]; a zone's own edge clearance needs
+/// [`SNXPCB_FORMAT_V1_26`]; a pour neck width needs
 /// [`SNXPCB_FORMAT_POUR_NECKS`]; a length group's skew needs
 /// [`SNXPCB_FORMAT_V1_24`]; a filled
 /// drawing needs [`SNXPCB_FORMAT_V1_23`]; a board angle
@@ -419,6 +442,8 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let options = &board.options;
     if needs_legend_clip(board) {
         SNXPCB_FORMAT_LEGEND_CLIP
+    } else if needs_keepout_kinds(board) {
+        SNXPCB_FORMAT_KEEPOUT_KINDS
     } else if needs_1_27(board) {
         SNXPCB_FORMAT_V1_27
     } else if needs_1_26(board) {
@@ -507,6 +532,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_POUR_NECKS,
         SNXPCB_FORMAT_V1_26,
         SNXPCB_FORMAT_V1_27,
+        SNXPCB_FORMAT_KEEPOUT_KINDS,
         SNXPCB_FORMAT_LEGEND_CLIP,
     ],
     newer_minor: NewerMinor::ReadOnly,
@@ -546,6 +572,9 @@ mod graphic_fill_tests;
 #[cfg(test)]
 #[path = "item_lock_token_tests.rs"]
 mod item_lock_token_tests;
+#[cfg(test)]
+#[path = "keepout_kinds_tests.rs"]
+mod keepout_kinds_tests;
 #[cfg(test)]
 #[path = "legend_clip_token_tests.rs"]
 mod legend_clip_token_tests;

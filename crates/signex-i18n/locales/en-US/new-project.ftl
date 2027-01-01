@@ -222,6 +222,22 @@ dialog-new-project-setup-unreadable = The project's setup defaults are not reada
 dialog-new-project-name-placeholder = Project name
 dialog-new-project-location-placeholder = Folder the project goes in
 
+# A Messages line (#4268): New Project saved the queued changes of the rule
+# profile the project copies, one of them failed, and the project was made
+# without it. Key words first, as a long line is cut. $project is the new
+# project's name, $profile the user profile it copied (never the shipped
+# one, also after a fallback to it), $why the write's reason.
+dialog-new-project-rules-lack-change = New project rules lack a change, check them: "{ $project }" copied "{ $profile }" without a change that was not saved: { $why }
+
+# A Messages line (#4464): the profile the new project copied already had a
+# change listed as not saved (Preferences, Rule Profiles), so the project was
+# made without it. One line per change, key words first. $project and
+# $profile as above; $change is the change in words, as the page lists it.
+dialog-new-project-rules-lack-listed-change = New project rules lack a change, check them: "{ $project }" copied "{ $profile }" without a change still listed on its Rule Profiles page: { $change }
+# The same line for a listed change a newer saved change of the same rules
+# came after: the project holds that newer one, as the page notes.
+dialog-new-project-rules-lack-listed-change-overtaken = New project rules lack a change, check them: "{ $project }" copied "{ $profile }" without a change still listed on its Rule Profiles page: { $change }. A newer change of the same rules was saved after it.
+
 # File ▸ Save Project As… (#2908), a copy of an open project in a new
 # folder: the dialog title.
 dialog-save-project-as-title = Save Project As

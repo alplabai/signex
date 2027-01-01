@@ -113,6 +113,7 @@ fab-outputs-unknown-layer-item = { $kind ->
     [arc] arc
     [via] via
     [pad] pad
+    [footprint] footprint
    *[zone] zone
 } { $id } on "{ $layer }"
 fab-outputs-unknown-layer-item-then = { $kind ->
@@ -120,6 +121,7 @@ fab-outputs-unknown-layer-item-then = { $kind ->
     [arc] arc
     [via] via
     [pad] pad
+    [footprint] footprint
    *[zone] zone
 } { $id } on "{ $layer }"; { $rest }
 # Pads whose copper shape cannot be built (#4288); $pads is the list of
@@ -172,6 +174,9 @@ fab-outputs-panel = Whole panel: { $columns } × { $rows } copies with rails, ma
 fab-outputs-panel-refused = The panel cannot be laid out: { $why }
 fab-outputs-assembly-refused = The assembly drawing cannot be drawn: { $why }
 fab-outputs-step-refused = The STEP model cannot be made: { $why }
+# The project changed under a branch switch. $why is a whole sentence that says
+# nothing was written.
+fab-outputs-not-one-state = Generate did not start. { $why }
 # What the files leave out, said under the result.
 fab-outputs-note-zones = { $count ->
     [one] One copper zone is not filled and is left out of the copper.
@@ -248,7 +253,8 @@ fab-outputs-note-text-stroke-font = Board string { $id } is written in the strok
 }
 # An item naming a layer this build does not know (#4216) whose copper is
 # written anyway, or which has none: nothing is written on that name (a
-# drawing or string is then in no file).
+# drawing or string is then in no file). A footprint on such a layer
+# (#4385) is placed on the top side.
 fab-outputs-note-unknown-layer = { $kind ->
     [track] Track
     [arc] Arc
@@ -257,8 +263,12 @@ fab-outputs-note-unknown-layer = { $kind ->
     [zone] Zone
     [string] String
     [footprint-drawing] Footprint drawing
+    [footprint] Footprint
    *[drawing] Drawing
-} { $id } names the layer "{ $layer }", which this build does not know, so nothing is written on it.
+} { $id } names the layer "{ $layer }", which this build does not know, { $kind ->
+    [footprint] so it is placed on the top side.
+   *[other] so nothing is written on it.
+}
 # What the STEP model leaves out (#2489): holes that meet a hole cut
 # before them, and cutouts that cross the board outline (#3320).
 fab-outputs-note-holes = { $count ->

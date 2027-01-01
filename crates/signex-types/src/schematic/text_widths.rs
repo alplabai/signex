@@ -14,6 +14,8 @@ use std::sync::{Arc, Mutex};
 
 use uuid::Uuid;
 
+use crate::font::FaceStyle;
+
 /// Which text of an item a width belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TextField {
@@ -29,14 +31,19 @@ pub struct MeasuredText {
     pub text: String,
     /// The resolved face (`None` is the bundled default).
     pub family: Option<String>,
+    /// The cut of that face (#4394): bold and italic have other advances.
+    pub style: FaceStyle,
     /// The cap height the width was measured at, mm.
     pub size_mm: f64,
     pub width_mm: f64,
 }
 
 impl MeasuredText {
-    fn matches(&self, text: &str, family: Option<&str>, size_mm: f64) -> bool {
-        self.size_mm == size_mm && self.family.as_deref() == family && self.text == text
+    fn matches(&self, text: &str, face: (Option<&str>, FaceStyle), size_mm: f64) -> bool {
+        self.size_mm == size_mm
+            && self.family.as_deref() == face.0
+            && self.style == face.1
+            && self.text == text
     }
 }
 
@@ -60,22 +67,23 @@ impl std::fmt::Debug for TextWidths {
 
 impl TextWidths {
     /// The width of `text` for item `id`'s `field`: the stored one when it
-    /// was measured from these inputs, else `measure()`, stored. `measure`
-    /// says whether its answer is final; a stand-in (the shaper was not ready)
-    /// is returned but not stored, so it is measured again later.
+    /// was measured from these inputs, else `measure()`, stored. `face` is
+    /// the resolved family (`None` the bundled default) and its cut.
+    /// `measure` says whether its answer is final; a stand-in (the shaper was
+    /// not ready) is returned but not stored, so it is measured again later.
     pub fn width_mm(
         &self,
-        id: Uuid,
-        field: TextField,
+        (id, field): (Uuid, TextField),
         text: &str,
-        family: Option<&str>,
+        face: (Option<&str>, FaceStyle),
         size_mm: f64,
         measure: impl FnOnce() -> (f64, bool),
     ) -> f64 {
+        let (family, style) = face;
         let mut table = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(hit) = table
             .get(&(id, field))
-            .filter(|hit| hit.matches(text, family, size_mm))
+            .filter(|hit| hit.matches(text, face, size_mm))
         {
             return hit.width_mm;
         }
@@ -91,6 +99,7 @@ impl TextWidths {
             MeasuredText {
                 text: text.to_string(),
                 family: family.map(str::to_string),
+                style,
                 size_mm,
                 width_mm,
             },
@@ -117,19 +126,25 @@ mod tests {
         let widths = TextWidths::default();
         let id = Uuid::now_v7();
         let calls = Cell::new(0);
-        let get = |text: &str, family: Option<&str>, size: f64| {
-            widths.width_mm(id, TextField::Note, text, family, size, || {
+        let bold = FaceStyle {
+            bold: true,
+            italic: false,
+        };
+        let get = |text: &str, family: Option<&str>, style: FaceStyle, size: f64| {
+            widths.width_mm((id, TextField::Note), text, (family, style), size, || {
                 calls.set(calls.get() + 1);
                 (text.len() as f64, true)
             })
         };
-        assert_eq!(get("abc", None, 1.27), 3.0);
-        assert_eq!(get("abc", None, 1.27), 3.0);
+        let plain = FaceStyle::REGULAR;
+        assert_eq!(get("abc", None, plain, 1.27), 3.0);
+        assert_eq!(get("abc", None, plain, 1.27), 3.0);
         assert_eq!(calls.get(), 1, "second read is stored");
-        get("abcd", None, 1.27);
-        get("abcd", Some("Roboto"), 1.27);
-        get("abcd", Some("Roboto"), 2.0);
-        assert_eq!(calls.get(), 4, "text, face and size each re-measure");
+        get("abcd", None, plain, 1.27);
+        get("abcd", Some("Roboto"), plain, 1.27);
+        get("abcd", Some("Roboto"), plain, 2.0);
+        get("abcd", Some("Roboto"), bold, 2.0);
+        assert_eq!(calls.get(), 5, "text, face, size and cut each re-measure");
     }
 
     /// A width measured before the shaper exists is a stand-in: it is not
@@ -138,10 +153,12 @@ mod tests {
     fn a_stand_in_width_is_not_stored() {
         let widths = TextWidths::default();
         let id = Uuid::now_v7();
-        let before = widths.width_mm(id, TextField::Note, "abc", None, 1.0, || (1.0, false));
+        let key = (id, TextField::Note);
+        let face = (None, FaceStyle::REGULAR);
+        let before = widths.width_mm(key, "abc", face, 1.0, || (1.0, false));
         assert_eq!(before, 1.0);
         assert!(widths.is_empty(), "nothing stored for a stand-in");
-        let after = widths.width_mm(id, TextField::Note, "abc", None, 1.0, || (2.0, true));
+        let after = widths.width_mm(key, "abc", face, 1.0, || (2.0, true));
         assert_eq!(after, 2.0, "measured again once final");
         assert_eq!(widths.len(), 1);
     }
@@ -150,14 +167,15 @@ mod tests {
     fn clones_share_entries_and_each_field_has_its_own() {
         let widths = TextWidths::default();
         let id = Uuid::now_v7();
-        widths.width_mm(id, TextField::Label, "x", None, 1.0, || (5.0, true));
+        let face = (None, FaceStyle::REGULAR);
+        widths.width_mm((id, TextField::Label), "x", face, 1.0, || (5.0, true));
         let clone = widths.clone();
         assert_eq!(
-            clone.width_mm(id, TextField::Label, "x", None, 1.0, || (9.0, true)),
+            clone.width_mm((id, TextField::Label), "x", face, 1.0, || (9.0, true)),
             5.0
         );
         assert_eq!(
-            clone.width_mm(id, TextField::Note, "x", None, 1.0, || (9.0, true)),
+            clone.width_mm((id, TextField::Note), "x", face, 1.0, || (9.0, true)),
             9.0
         );
     }

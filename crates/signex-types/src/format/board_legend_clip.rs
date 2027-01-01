@@ -2,7 +2,7 @@
 //! board's legend clip at the mask openings (`signex_types::pcb_legend_clip`).
 //! `clip = true` cuts the legend; `clearance` is the cut's growth in whole
 //! nm, left out at 0. Written only when the clip is not off with no
-//! clearance; such a board writes `snxpcb/1.28`.
+//! clearance; such a board writes `snxpcb/1.29`.
 
 use serde::{Deserialize, Serialize};
 

@@ -428,9 +428,12 @@ fn sheet_symbol() -> ChildSheet {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 
@@ -583,6 +586,7 @@ fn a_text_note_drags() {
         rotation: 0.0,
         font_size: 2.54,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         locked: false,

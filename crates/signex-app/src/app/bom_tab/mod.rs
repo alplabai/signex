@@ -22,6 +22,7 @@ mod update;
 mod view;
 
 pub(crate) use checkout::bom_studio_during_checkout;
+pub(crate) use export::refuse_owed_of_closed;
 pub use export::{ExportEvent, opens_by_name};
 pub use msg::{BomStudioMsg, TabEvent};
 pub use state::BomStudioTab;

@@ -1,7 +1,7 @@
 //! The sheet looks of #4423: a rich note's sticky frame, an image border's
 //! own width and colour, and a Net Blanket's own colour, fill and line
 //! style. Each is written only while set, round-trips, and writes
-//! `snxsch/1.18`; a sheet that sets none saves as it did before.
+//! `snxsch/1.21`; a sheet that sets none saves as it did before.
 
 use super::tests::empty_sheet;
 use super::*;
@@ -20,6 +20,7 @@ fn rich_note(frame: NoteFrame) -> TextNote {
         rotation: 0.0,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Top,
         locked: false,
@@ -174,18 +175,38 @@ fn clearing_the_last_look_lowers_the_token() {
     assert_ne!(snxsch_token(&sheet), SNXSCH_FORMAT_SCH_LOOKS);
 }
 
-/// The looks take the minor right after 1.17, and a build that reads up to
-/// 1.17 drops a blanket's look keys on save, so it must see this token as a
-/// newer minor.
+/// The looks take the minor right after 1.20 (#4394, #4400 and #4401 took
+/// 1.18 to 1.20), and a build that reads up to 1.20 drops a blanket's look
+/// keys on save, so it must see this token as a newer minor.
 #[test]
-fn a_1_17_build_opens_the_looks_read_only() {
-    assert_eq!(SNXSCH_FORMAT_SCH_LOOKS, "snxsch/1.18");
+fn a_1_20_build_opens_the_looks_read_only() {
+    assert_eq!(SNXSCH_FORMAT_SCH_LOOKS, "snxsch/1.21");
     let older = FormatVersion {
-        current: SNXSCH_FORMAT_NOTE_STYLE,
-        readable: &["snxsch/1", SNXSCH_FORMAT_V1, SNXSCH_FORMAT_NOTE_STYLE],
+        current: SNXSCH_FORMAT_BODY_TEXT_FAMILY,
+        readable: &["snxsch/1", SNXSCH_FORMAT_V1, SNXSCH_FORMAT_BODY_TEXT_FAMILY],
         ..SNXSCH_VERSION
     };
     assert!(older.is_newer_minor(SNXSCH_FORMAT_SCH_LOOKS));
     assert!(older.refuse_save(SNXSCH_FORMAT_SCH_LOOKS).is_err());
     assert!(!SNXSCH_VERSION.is_newer_minor(SNXSCH_FORMAT_SCH_LOOKS));
+}
+
+/// The looks outrank a bold note (#4394, 1.18): a sheet with both writes
+/// the looks token, and taking only the sticky frame off gives back the
+/// text style token.
+#[test]
+fn the_looks_outrank_a_text_style() {
+    let mut sheet = empty_sheet();
+    let mut note = rich_note(NoteFrame::Sticky);
+    note.style.bold = true;
+    sheet.text_notes.push(note);
+    let text = save(&sheet);
+    assert!(starts_with_token(&text, SNXSCH_FORMAT_SCH_LOOKS), "{text}");
+    let mut back = load(&text);
+    back.text_notes[0].rich.frame = NoteFrame::Filled;
+    let lower = save(&back);
+    assert!(
+        starts_with_token(&lower, SNXSCH_FORMAT_TEXT_STYLE),
+        "{lower}"
+    );
 }

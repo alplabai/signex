@@ -105,6 +105,8 @@ fn is_property_edit(command: &Command) -> bool {
             | Command::UpdateSchDrawing { .. }
             | Command::UpdateChildSheetStyle { .. }
             | Command::SetTextFontFamily { .. }
+            | Command::SetTextStyle { .. }
+            | Command::SetSheetTextSize { .. }
             | Command::SetDrawingPlacement { .. }
             | Command::UpdateDirective { .. }
             | Command::SetNoErcRules { .. }
@@ -248,6 +250,17 @@ impl Signex {
         let inputs = self.ui_state.command_replay.capturing.take();
         (inputs.unwrap_or_default().iter())
             .filter(|input| matches!(input, ReplayInput::Board { .. }))
+            .count()
+    }
+
+    /// [`Self::board_edits_recorded_in_test`] for the sheet edits.
+    #[cfg(test)]
+    pub(crate) fn sheet_edits_recorded_in_test(&mut self, run: impl FnOnce(&mut Self)) -> usize {
+        self.begin_replay_capture();
+        run(self);
+        let inputs = self.ui_state.command_replay.capturing.take();
+        (inputs.unwrap_or_default().iter())
+            .filter(|input| matches!(input, ReplayInput::Sheet { .. }))
             .count()
     }
 

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use signex_commands::admission::{Subject, unrestricted};
 use signex_io::{
@@ -90,6 +90,7 @@ impl<F: Fn() + Send + Sync> RecoveryStore for LostRecovery<F> {
         &self,
         _: &EffectScope,
         _: Duration,
+        _: SystemTime,
         reply: Reply<RecoveryNoted<SweptTempFiles>>,
     ) {
         self.lose(reply);

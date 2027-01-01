@@ -507,6 +507,7 @@ mod tests {
                 justify_v: VAlign::Top,
                 hidden: false,
                 font_family: None,
+                style: Default::default(),
             }),
             position: Point::new(x, y),
             ..Symbol::default()

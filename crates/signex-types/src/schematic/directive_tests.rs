@@ -237,7 +237,7 @@ fn exclusions_are_split_trimmed_and_kept_once() {
 }
 
 /// #4423: a Net Blanket's own colour, fill and line style are read and set
-/// through the look accessors and need `snxsch/1.18`, not the flag look's
+/// through the look accessors and need `snxsch/1.21`, not the flag look's
 /// 1.15; a Compile Mask has none and stays dotted.
 #[test]
 fn a_blanket_has_a_look_of_its_own_and_a_mask_has_none() {

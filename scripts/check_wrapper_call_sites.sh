@@ -7,8 +7,10 @@
 # and lowers this count in the same change.
 #
 # Two groups, two baselines, two totals that are never added:
-#   - the slice 6 count, scripts/wrapper-call-sites-baseline.txt: the nine
-#     edit-tail wrappers of scripts/sheet-change-wrappers.txt and the four load
+#   - the slice 6 count, scripts/wrapper-call-sites-baseline.txt: the
+#     edit-tail wrappers of scripts/sheet-change-wrappers.txt, with
+#     `apply_engine_commands_reporting`, which only tests name now, and
+#     `apply_engine_command_recording`, which is gone: their counts stay 0. And the four load
 #     wrappers of scripts/document-load-wrappers.txt that end in slice 6
 #     (`apply_loaded_schematic`, `attach_parked_schematic_tab`,
 #     `sync_visible_document_from_active_tab`, `clear_schematic_ui_state`);

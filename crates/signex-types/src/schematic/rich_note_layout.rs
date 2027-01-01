@@ -17,7 +17,7 @@ pub enum NoteFrame {
     Filled,
     /// A sticky note (#4423): Filled, with its lower-right corner cut and
     /// turned up, over a soft shadow. Written as `sticky`; needs
-    /// `snxsch/1.18`.
+    /// `snxsch/1.21`.
     Sticky,
 }
 

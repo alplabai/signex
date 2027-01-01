@@ -97,8 +97,10 @@ impl KeepoutArea {
             areas,
             bounds,
             layers,
-            tracks: forbids.no_routing || forbids.no_copper,
-            vias: forbids.no_vias || forbids.no_copper,
+            // One rule per kind, shared with the design rule check and the
+            // obstacle list (#4355).
+            tracks: forbids.forbids_track(),
+            vias: forbids.forbids_via(),
             drilling: forbids.no_drilling,
         })
     }

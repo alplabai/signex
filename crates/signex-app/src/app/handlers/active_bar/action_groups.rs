@@ -88,6 +88,7 @@ fn handle_active_bar_action(
                     justify_h: signex_types::schematic::HAlign::Left,
                     justify_v: signex_types::schematic::VAlign::default(),
                     font_family: None,
+                    style: Default::default(),
                     locked: false,
                     format: Default::default(),
                     rich: Default::default(),

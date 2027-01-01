@@ -248,12 +248,23 @@ pub struct DrcReport {
     pub unknown_layers: Vec<UnknownLayerItem>,
 }
 
-/// A keepout whose boundary did not convert, so nothing was checked
-/// against it (#2300).
+/// A keepout the run did not check in full, and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SkippedKeepout {
     pub keepout: Uuid,
-    pub error: GeomError,
+    pub reason: KeepoutGap,
+}
+
+/// Why a keepout was not checked in full.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeepoutGap {
+    /// Its boundary did not convert, so nothing was checked against it
+    /// (#2300).
+    Geometry(GeomError),
+    /// It forbids no kind, as a file can hold it (every flag off): it keeps
+    /// nothing out, so nothing was checked against it, and the run says so
+    /// as for a keepout with no area (#4355).
+    KeepsNothing,
 }
 
 impl DrcReport {
@@ -338,6 +349,8 @@ mod grown_sweep_tests;
 #[cfg(test)]
 mod keepout_area_tests;
 #[cfg(test)]
+mod keepout_kinds_tests;
+#[cfg(test)]
 mod keepout_tests;
 #[cfg(test)]
 mod net_tie_tests;
@@ -365,6 +378,8 @@ mod run_after_tests;
 mod self_crossing_zone_tests;
 #[cfg(test)]
 mod severity_tests;
+#[cfg(test)]
+mod silk_string_tests;
 #[cfg(test)]
 mod slot_hole_tests;
 #[cfg(test)]

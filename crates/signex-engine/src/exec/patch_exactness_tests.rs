@@ -99,6 +99,7 @@ fn text_prop(n: u128, y: f64) -> TextProp {
         rotation: 0.0,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         hidden: false,
@@ -142,6 +143,7 @@ fn text_note(n: u128) -> TextNote {
         rotation: 0.0,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         locked: false,
@@ -174,9 +176,12 @@ fn child_sheet(n: u128) -> ChildSheet {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 
@@ -474,7 +479,7 @@ fn assert_covers(
     );
 }
 
-const ALL_KINDS: [CommandKind; 86] = [
+const ALL_KINDS: [CommandKind; 88] = [
     CommandKind::SetRunEnd,
     CommandKind::UpdateTextNoteProps,
     CommandKind::ReplaceDocument,
@@ -539,6 +544,8 @@ const ALL_KINDS: [CommandKind; 86] = [
     CommandKind::SetTitleBlockField,
     CommandKind::SetSheetVariable,
     CommandKind::SetTextFontFamily,
+    CommandKind::SetTextStyle,
+    CommandKind::SetSheetTextSize,
     CommandKind::SetSymbolDesignatorIn,
     CommandKind::SetDocumentFontFamily,
     CommandKind::SetNetColors,
@@ -632,6 +639,8 @@ fn every_kind_is_listed(kind: CommandKind) {
         | CommandKind::SetTitleBlockField
         | CommandKind::SetSheetVariable
         | CommandKind::SetTextFontFamily
+        | CommandKind::SetTextStyle
+        | CommandKind::SetSheetTextSize
         | CommandKind::SetSymbolDesignatorIn
         | CommandKind::SetDocumentFontFamily
         | CommandKind::SetNetColors
@@ -1110,6 +1119,7 @@ fn samples() -> Vec<(String, Command)> {
                 rotation: 180.0,
                 auto_generated: false,
                 user_moved: false,
+                font: Default::default(),
             },
         },
     );
@@ -1339,6 +1349,23 @@ fn samples() -> Vec<(String, Command)> {
         Command::SetTextFontFamily {
             target: crate::TextTarget::Label(uid(LABEL, 1)),
             font_family: Some("Fira Mono".into()),
+        },
+    );
+    add(
+        "SetSheetTextSize",
+        Command::SetSheetTextSize {
+            target: crate::TextTarget::SheetName(uid(CHILD, 1)),
+            size: Some(2.0),
+        },
+    );
+    add(
+        "SetTextStyle",
+        Command::SetTextStyle {
+            target: crate::TextTarget::Label(uid(LABEL, 1)),
+            style: signex_types::schematic::TextStyle {
+                bold: true,
+                italic: false,
+            },
         },
     );
     add(

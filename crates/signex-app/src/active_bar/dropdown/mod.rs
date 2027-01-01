@@ -146,7 +146,7 @@ fn dd_row(
 /// (Filter chip grid, Net Color swatches).
 fn menu_table(menu: ActiveBarMenu) -> Option<&'static [EntrySpec]> {
     Some(match menu {
-        ActiveBarMenu::Filter | ActiveBarMenu::NetColor => return None,
+        ActiveBarMenu::Filter | ActiveBarMenu::NetColor | ActiveBarMenu::More(_) => return None,
         ActiveBarMenu::SelectMode => SELECT_MODE,
         ActiveBarMenu::Select => SELECT,
         ActiveBarMenu::Align => ALIGN,
@@ -217,6 +217,8 @@ fn dropdown_entries_with(
         (ActiveBarMenu::Filter, None) => {
             vec![filter_entry(i18n, s.tokens, s.filter)]
         }
+        // Built from the bar's hidden slots (`overflow_entries`).
+        (ActiveBarMenu::More(_), None) => Vec::new(),
         (_, None) => net_color_entries(i18n, s.tid, s.sel, s.nc),
     }
 }
@@ -259,6 +261,8 @@ fn dropdown_min_width(menu: ActiveBarMenu) -> Option<f32> {
         ActiveBarMenu::Shapes => 180.0,
         // "Clear All Net Colors" (20), as drawn.
         ActiveBarMenu::NetColor => 212.0,
+        // Sized by its rows (`overflow_entries`).
+        ActiveBarMenu::More(_) => return None,
     })
 }
 

@@ -244,6 +244,19 @@ output-job-viewer-close = Close
 # changes.
 output-job-auto-unreadable = Export Job { $job } was not read, so its profiles did not run on save: { $reason }
 
+# Why a run did not start (#4445): the job has one that waits until its project
+# is of one state after a branch switch.
+output-job-run-waits = a run of this job is waiting to start; wait for it
+# Why a profile set to run before its project closes did not: the project
+# closes at once, and the job file may be the one of another branch.
+output-job-not-read-since-switch = the job file was not read again since the last branch switch, so the profile { $profile } did not run before the project closed
+# Which run nobody asked for did not start, and why. $trigger is the name of
+# what started it in the job file, such as on_save.
+output-job-profile-did-not-run = the profile { $profile } did not run by itself ({ $trigger }): { $why }
+# The $why above when the job file, read again (after a branch switch, for
+# example), has no such trigger any more.
+output-job-trigger-gone = the job file as it is now no longer starts it
+
 # Why a run's Package step, or its start, wrote nothing (#3247). A job file
 # arrives with a cloned project, so every name and folder it gives is
 # checked; `$folder`, `$file`, `$real` and `$name` are paths or names.

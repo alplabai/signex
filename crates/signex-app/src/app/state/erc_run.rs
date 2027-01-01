@@ -11,10 +11,13 @@ use crate::app::core::project_id::ProjectId;
 
 impl DocumentState {
     /// [`ErcRun::begin`](crate::app::core::checks::erc::ErcRun::begin) on
-    /// the sheets as they are now, for the active document's project, with
-    /// `main_view` the project the main window shows.
-    pub(crate) fn begin_erc_run(&mut self, main_view: Option<ProjectId>) -> u64 {
-        let project = self.active_document_project().map(|p| p.id);
+    /// the sheets as they are now, for `project`, the one the run reads, with
+    /// `main_view` the project the main window shows. The caller names both.
+    pub(crate) fn begin_erc_run(
+        &mut self,
+        project: Option<ProjectId>,
+        main_view: Option<ProjectId>,
+    ) -> u64 {
         self.erc.begin(self.sheet_edit_epoch, project, main_view)
     }
 
@@ -24,10 +27,9 @@ impl DocumentState {
     }
 
     /// [`ErcRun::lands_in`](crate::app::core::checks::erc::ErcRun::lands_in)
-    /// the open projects, with the active document's project in view (the
-    /// main window's: a run's result lands on the main window).
-    pub(crate) fn erc_run_lands_here(&self) -> bool {
-        let in_view = self.active_document_project().map(|p| p.id);
+    /// the open projects, with `in_view` the project the caller names as the
+    /// one in view (the main window's: a run's result lands there).
+    pub(crate) fn erc_run_lands_here(&self, in_view: Option<ProjectId>) -> bool {
         self.erc
             .lands_in(|id| self.project_by_id(id).is_some(), in_view)
     }

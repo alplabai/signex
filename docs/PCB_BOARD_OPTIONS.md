@@ -293,7 +293,7 @@ The teardrop rule is `[board_options.teardrops]`, written only when it is not th
 
 The pad solder mask and paste expansion rule is `[board_options.mask_expansion]` (#3228), `solder` and `paste` keys each a length in whole nm (`"50000"`) or a percentage of the pad (`"-40%"`), written only when not none (`snxpcb/1.17`). No panel or command changes it yet. See [PCB_TOOLS.md](PCB_TOOLS.md), "Pad mask and paste expansion".
 
-The legend clip (#4426) is `[board_options.legend_clip]`: `clip = true` cuts each legend Gerber image at its side's solder mask openings, and `clearance` (whole nm, 0 to 10 mm, left out at 0) grows each cut. Written only while the clip is on or the clearance is not 0 (`snxpcb/1.28`); off by default. File ▸ Fabrication Outputs writes with it, and an Export Job's Gerber output takes it for each part it leaves unset. No panel or command changes it yet. See [OUTPUT_JOBS.md](OUTPUT_JOBS.md), "Gerber settings".
+The legend clip (#4426) is `[board_options.legend_clip]`: `clip = true` cuts each legend Gerber image at its side's solder mask openings, and `clearance` (whole nm, 0 to 10 mm, left out at 0) grows each cut. Written only while the clip is on or the clearance is not 0 (`snxpcb/1.29`); off by default. File ▸ Fabrication Outputs writes with it, and an Export Job's Gerber output takes it for each part it leaves unset. No panel or command changes it yet. See [OUTPUT_JOBS.md](OUTPUT_JOBS.md), "Gerber settings".
 
 The layout plan (#2942) is `[board_options.layout_plan]`, written only when it
 sets anything (the board then writes `snxpcb/1.12`); `layout_plan_set` changes

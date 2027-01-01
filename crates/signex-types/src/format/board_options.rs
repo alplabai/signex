@@ -78,7 +78,7 @@ pub(in crate::format) struct BoardOptionsRaw {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mask_expansion: Option<super::board_mask_expansion::MaskExpansionRaw>,
     /// The legend clip at the mask openings (#4426, only in
-    /// `snxpcb/1.28`), `format::board_legend_clip`.
+    /// `snxpcb/1.29`), `format::board_legend_clip`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     legend_clip: Option<super::board_legend_clip::LegendClipRaw>,
 }

@@ -736,6 +736,7 @@ place_board_fill net text optional
 place_board_fill start point required
 place_board_keepout corners text required
 place_board_keepout document document required
+place_board_keepout forbids text optional
 place_board_keepout layer text required
 place_board_multi_route corner text optional
 place_board_multi_route document document required
@@ -1443,9 +1444,13 @@ set_object_rotation id text required
 set_object_rotation keep_wires bool optional
 set_object_rotation rotation angle required
 set_object_text allow_merge bool optional
+set_object_text bold bool optional
 set_object_text document document optional
 set_object_text field text required
+set_object_text font text optional
+set_object_text font_size length optional
 set_object_text id text required
+set_object_text italic bool optional
 set_object_text value text optional
 set_object_transparency document document required
 set_object_transparency kind text required
@@ -1467,10 +1472,12 @@ set_pad_thermal_relief ids targets required
 set_pad_thermal_relief spoke_width text optional
 set_pad_thermal_relief spokes text optional
 set_part_text at point optional
+set_part_text bold bool optional
 set_part_text document document optional
 set_part_text font text optional
 set_part_text font_size length optional
 set_part_text id text required
+set_part_text italic bool optional
 set_part_text justify_h text optional
 set_part_text justify_v text optional
 set_part_text rotation angle optional

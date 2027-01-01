@@ -43,6 +43,7 @@ fn pour(edge_clearance: Option<f64>) -> Zone {
         hatch_width: 0.0,
         hatch_gap: 0.0,
         blanket: None,
+        keepout_forbids: None,
         unknown: Default::default(),
         locked: false,
     }
@@ -118,8 +119,8 @@ fn an_older_build_opens_a_1_26_board_read_only() {
     assert!(older.read(Some(token)).is_ok());
     assert!(older.is_newer_minor(token));
     assert!(older.refuse_save(SNXPCB_FORMAT_V1_26).is_err());
-    // 1.27 (#4383) and 1.28 (#4426) came after it: this build reads 1.26 as
-    // its own.
+    // 1.27 (#4383), the keepout token (#4355) and the legend clip (#4426)
+    // came after it: this build reads 1.26 as its own.
     assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_LEGEND_CLIP);
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_V1_26));
 }

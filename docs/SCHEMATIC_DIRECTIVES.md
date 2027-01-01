@@ -471,7 +471,7 @@ drawings, pictures and note boxes placed behind the circuit, which print
 over it; a black and white page prints no fill. The canvas and the page read
 the outline's line from one rule, `SchDirective::region_line_style`. Each
 pick is one undo step. Picking Dashed stores no style, as Dashed is what an
-unset one draws, so the sheet keeps its older token. A sheet with any of the three writes `snxsch/1.18`
+unset one draws, so the sheet keeps its older token. A sheet with any of the three writes `snxsch/1.21`
 ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)); a blanket colour does not claim
 the flag look's 1.15. The blanket commands take no look operands yet.
 

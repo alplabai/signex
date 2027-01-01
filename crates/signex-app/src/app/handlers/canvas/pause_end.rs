@@ -54,7 +54,7 @@ fn sheet_of_window(app: &Signex, window: Option<iced::window::Id>) -> Option<Pat
             _ => None,
         },
         None if app.interaction_state.acting_window.is_none() => {
-            app.document_state.active_path.clone()
+            app.sheet_in_view().map(std::path::Path::to_path_buf)
         }
         None => None,
     }

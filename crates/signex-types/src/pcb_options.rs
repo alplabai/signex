@@ -109,7 +109,7 @@ pub struct BoardOptions {
     #[serde(default, skip_serializing_if = "MechanicalPairs::is_empty")]
     pub mechanical_pairs: MechanicalPairs,
     /// The legend clip at the mask openings, a fabrication output setting
-    /// (#4426). Saved as `[board_options.legend_clip]` (`snxpcb/1.28`) when
+    /// (#4426). Saved as `[board_options.legend_clip]` (`snxpcb/1.29`) when
     /// not off with no clearance.
     #[serde(default, skip_serializing_if = "LegendClip::is_default")]
     pub legend_clip: LegendClip,

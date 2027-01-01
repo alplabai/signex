@@ -40,6 +40,7 @@ mod pockets;
 mod roles;
 mod text;
 mod unknown_layers;
+mod via_mask;
 
 #[cfg(test)]
 mod build_tests;
@@ -472,7 +473,7 @@ pub fn generate(
         (false, _) => 0,
     };
     let mut notes = tally.notes(zones_not_filled);
-    notes.extend(unknown_layers::notes(&unknown, options));
+    notes.extend(unknown_layers::notes(&unknown));
     Ok(FabSet { files, notes })
 }
 

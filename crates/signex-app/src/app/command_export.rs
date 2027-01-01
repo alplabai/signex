@@ -9,12 +9,14 @@ use std::path::{Path, PathBuf};
 
 use signex_i18n::{MessageId, RenderTranslatable as _, Translatable, ids};
 use signex_io::{
-    ArtifactWrite, Failure, FileByPathWrite, FileNotWritten, PlaceKind, Placement, StoreKey,
+    ArtifactWrite, Failure, FileByPathWrite, FileNotWritten, Listed, PlaceKind, Placement, StoreKey,
 };
 
 use super::agent::WaitingCommand;
 use super::export_stamp::{ExportStamp, answered_else};
 use super::folder_export::{FolderFile, FolderGrant, FolderRefusal, artifact_of, named_key};
+use super::library_folder_check::LibraryFolderCheck;
+use super::notebook_project::target_exists;
 use super::picked_file::ports_of;
 use super::root_binding::{HOST_SEPARATORS, folder_key};
 use super::running_exports::ExportHold;
@@ -52,6 +54,10 @@ pub(crate) struct ProjectExport {
     root: StoreKey,
     /// The folder every file of the export lies under.
     folder: StoreKey,
+    /// [`CommandArgs::agreed_before_switch`] of its command.
+    ///
+    /// [`CommandArgs::agreed_before_switch`]: super::command::CommandArgs::agreed_before_switch
+    agreed_before_switch: bool,
 }
 
 /// Why a command's file was not written.
@@ -79,6 +85,11 @@ impl FileRefusal {
     /// `place` lies outside the folder an agent may write in.
     fn outside(place: &Path) -> Self {
         Self::Outside(outside_confine(place))
+    }
+
+    /// A file is at `path` that the command may not replace.
+    fn exists(agreed_before_switch: bool, path: &Path) -> Self {
+        Self::Said(target_exists(agreed_before_switch, path).render_en_us())
     }
 
     /// The sentence `id` about `path`.
@@ -185,6 +196,7 @@ fn route_of(
             project: project.dir().to_path_buf(),
             root,
             folder,
+            agreed_before_switch: waiting.args.agreed_before_switch(),
         })
     });
     CommandRoute::Project(export.map_err(|refused| refused.to_string()))
@@ -224,7 +236,11 @@ fn grant_outside(
         )
         .map_err(|refused| FileRefusal::Because(refused.to_string()))?;
     let stamp = ExportStamp::new(app, ports, admitted);
-    Ok(Box::new(FolderGrant { stamp, key }))
+    Ok(Box::new(FolderGrant {
+        stamp,
+        key,
+        agreed_before_switch: waiting.args.agreed_before_switch(),
+    }))
 }
 
 /// An agent's place outside the folder it may write in.
@@ -300,9 +316,7 @@ async fn write_outside(
         )
     };
     written.map_err(|refused| match refused {
-        FileNotWritten::AlreadyThere => {
-            FileRefusal::about(ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS, path)
-        }
+        FileNotWritten::AlreadyThere => FileRefusal::exists(grant.agreed_before_switch, path),
         FileNotWritten::NotAFile => FileRefusal::about(ids::NOTEBOOK_TAB_CMD_TARGET_NOT_FILE, path),
         FileNotWritten::FolderNotMade(failure) => FileRefusal::FolderNotMade(said(&failure)),
         FileNotWritten::Failed(Failure::RefusedReference) => FileRefusal::outside(path),
@@ -337,10 +351,7 @@ impl ProjectExport {
                 ));
             }
             PlaceKind::File if !replace => {
-                return Err(FileRefusal::about(
-                    ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS,
-                    path,
-                ));
+                return Err(FileRefusal::exists(self.agreed_before_switch, path));
             }
             PlaceKind::File | PlaceKind::Nothing => {}
         }
@@ -363,13 +374,18 @@ impl ProjectExport {
         &self,
         folder: &Path,
         files: &[FolderFile],
+        check: &LibraryFolderCheck,
     ) -> Result<(), FolderRefusal> {
         let refused = |why: String| FolderRefusal::nothing_landed(folder, why);
         let writes = files
             .iter()
             .map(|file| artifact_of(folder, &self.folder, file))
             .collect::<Result<Vec<_>, _>>()?;
-        self.probe(self.folder.clone()).await.map_err(refused)?;
+        let placed = self.probe(self.folder.clone()).await.map_err(refused)?;
+        // A library's folder the project does not list is found on the
+        // disk (#4306), where the folder really lies (#4348).
+        let listed = self.list_folder().await;
+        check.judge(&placed, listed).map_err(refused)?;
         for write in &writes {
             self.refuse_link_on_way(folder, &write.key).await?;
         }
@@ -412,6 +428,20 @@ impl ProjectExport {
         match self.stamp.ask(effect).await? {
             EffectResult::ArtifactWritten(answer) => answer.map_err(|why| self.said(&why)),
             other => Err(answered_else(&other)),
+        }
+    }
+
+    /// What the export's folder holds, one level; a missing answer is said
+    /// as a failure the check refuses.
+    async fn list_folder(&self) -> Result<Vec<Listed>, Failure> {
+        match self
+            .stamp
+            .ask(Effect::ListFolder(self.folder.clone()))
+            .await
+        {
+            Ok(EffectResult::FolderListed(listed)) => listed,
+            Ok(other) => Err(Failure::Io(answered_else(&other))),
+            Err(why) => Err(Failure::Io(why)),
         }
     }
 

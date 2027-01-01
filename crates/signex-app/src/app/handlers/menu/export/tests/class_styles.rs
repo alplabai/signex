@@ -23,6 +23,7 @@ fn parent_and_child() -> (SchematicSheet, SchematicSheet, Uuid, Uuid) {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     });
     let mut child = sheet_with_net("R_CHILD", "VIN", &[]);
     child.labels[0].label_type = LabelType::Hierarchical;

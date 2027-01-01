@@ -12,7 +12,8 @@ use signex_types::schematic::{
 };
 use uuid::Uuid;
 
-use super::{CommandArgs, CommandOutcome, core_to_message};
+use super::bridge::core_to_message;
+use super::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{EditMsg, Message, PlacementExtrasMsg, Signex};
 use crate::keymap::AppCommandId;
@@ -81,6 +82,7 @@ fn write_block(dir: &Path) -> PathBuf {
         rotation: 0.0,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         locked: false,
@@ -192,6 +194,7 @@ fn field(x: f64, y: f64) -> TextProp {
         rotation: 0.0,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         hidden: false,

@@ -602,6 +602,7 @@ fn harness_context(kind: RuleKind) -> ErcContext {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     };
     sheet.harness.entry_types.insert(pin.uuid, "SPI_BUS".into());
     sheet
@@ -620,6 +621,8 @@ fn harness_context(kind: RuleKind) -> ErcContext {
             pins: vec![pin],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
     sheet.harness.connectors.push(a);
     // The child's port SPI_BUS runs to a connector expecting CS_ADC.

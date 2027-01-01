@@ -214,7 +214,7 @@ The border's own look (#4423) is the exception: `border_width_mm` (above
 (`#rrggbbaa` on write, `#RRGGBB` or `#RRGGBBAA` on read, as a bus colour
 is) draw the border line in that width and colour instead of the sheet's
 line width and the theme's drawing colour. An older build draws the default
-line, so a sheet with either writes `snxsch/1.18`, which such a build opens
+line, so a sheet with either writes `snxsch/1.21`, which such a build opens
 read-only (`docs/FORMAT_VERSIONS.md`).
 
 ## Editing an image

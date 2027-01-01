@@ -53,6 +53,7 @@ use crate::app::state::commands::CORE_COMMANDS;
 use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS};
 use crate::app::state::reads::READING_QUERIES;
 use crate::app::{Message, Signex};
+use crate::command::catalog::{InstalledCatalog, names_its_objects_or_none};
 use crate::keymap::AppCommandId;
 
 pub(crate) use super::operand_reasons::needs_operands_reason;
@@ -515,11 +516,11 @@ pub(super) fn operand_route(commands: &AppCommands, command: &AppCommandId) -> O
     }
 }
 
-/// The built-in commands as the app registers them: the window's own, the
-/// shell's, the core's commands, queries and reports, the shell's queries,
-/// then every handler of the table above.
+/// The built-in commands as the app registers them, over the built-in catalog
+/// rows: the window's own, the shell's, the core's commands, queries and
+/// reports, the shell's queries, then every handler of the table above.
 pub(crate) fn built_in_commands() -> Result<AppCommands, DuplicateCommand> {
-    CommandRegistryBuilder::new()
+    CommandRegistryBuilder::new(InstalledCatalog::built_in()?)
         .gui_only(GUI_ONLY.iter().copied().flatten().copied())
         .shell(SHELL_COMMANDS.iter().copied())
         .core(CORE_COMMANDS.iter().copied())
@@ -581,9 +582,9 @@ pub(super) fn handled_ids() -> impl Iterator<Item = &'static str> {
 /// `document`, or because a call that gives any operand must give it
 /// (`names_its_objects_or_none`)?
 /// A placement takes an optional one and keeps the active tab's gate without it.
-pub(crate) fn names_its_document(command: &AppCommandId) -> bool {
-    crate::command::catalog::metadata_for(command).is_some_and(|meta| {
-        crate::command::catalog::names_its_objects_or_none(meta.id)
+pub(crate) fn names_its_document(catalog: &InstalledCatalog, command: &AppCommandId) -> bool {
+    catalog.row(command.as_str()).is_some_and(|meta| {
+        names_its_objects_or_none(meta.id)
             || (meta.operands.iter()).any(|op| op.name == "document" && op.required)
     })
 }
@@ -594,8 +595,8 @@ pub(crate) fn names_its_document(command: &AppCommandId) -> bool {
 /// (#2470) takes the active project's board, or the one project's when none
 /// is active, and refuses with the boards to name otherwise (Caner,
 /// 2026-11-25).
-pub(crate) fn picks_its_own_project(command: &AppCommandId) -> bool {
-    crate::command::catalog::metadata_for(command).is_some_and(|meta| meta.picks_own_project)
+pub(crate) fn picks_its_own_project(catalog: &InstalledCatalog, command: &AppCommandId) -> bool {
+    (catalog.row(command.as_str())).is_some_and(|meta| meta.picks_own_project)
 }
 
 impl Signex {
@@ -616,13 +617,16 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     let Some(route) = operand_route(&app.commands, command) else {
         return refused(NOT_RUN);
     };
-    if names_its_document(command) || args.operand("document").is_some() {
+    let catalog = app.commands.catalog();
+    if names_its_document(catalog, command) || args.operand("document").is_some() {
         app.reconcile_document_ids();
-    } else if picks_its_own_project(command) {
+    } else if picks_its_own_project(catalog, command) {
         if let Some(refusal) = app.surface_refusal(command, None) {
             return (refusal, Task::none());
         }
-    } else if let Some(reason) = enablement::disabled_reason(command, &app.command_context(None)) {
+    } else if let Some(reason) =
+        enablement::disabled_reason(catalog, command, &app.command_context(None))
+    {
         let outcome = CommandOutcome::Disabled {
             reason: reason.into(),
         };

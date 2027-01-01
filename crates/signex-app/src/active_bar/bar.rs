@@ -428,17 +428,28 @@ pub(crate) fn drawn_trigger_centres_sized(
 }
 
 /// Window-space centre x of every dropdown trigger of `items`, drawn under
-/// `m` and placed in `span`.
+/// `m` and placed in `span`: fitted to the canvas by the widget's own
+/// split, the more button last (#4183).
 #[cfg(test)]
 fn trigger_centres(
     items: &[ActiveBarItem<ActiveBarMsg>],
     span: super::BarSpan,
     m: &Metrics,
 ) -> Vec<(ActiveBarMenu, f32)> {
-    use signex_widgets::active_bar::slot_offsets;
-    let (offsets, total) = slot_offsets(items, m);
+    use signex_widgets::active_bar::{offsets_for_widths, overflow};
+    let kept = overflow::kept_slots(items, span.max_bar_width(), m);
+    let shown = &items[..kept.unwrap_or(items.len())];
+    let mut widths: Vec<f32> = shown.iter().map(|item| item.width(m)).collect();
+    if kept.is_some() {
+        widths.push(m.btn);
+    }
+    let (offsets, total) = offsets_for_widths(&widths, m);
     let bar_left = span.bar_left(total);
-    items
+    let more = kept.map(|kept| {
+        let left = offsets[offsets.len() - 1];
+        (ActiveBarMenu::More(kept), bar_left + left + m.btn / 2.0)
+    });
+    shown
         .iter()
         .zip(offsets)
         .filter_map(|(item, left)| match item {
@@ -450,6 +461,7 @@ fn trigger_centres(
             },
             _ => None,
         })
+        .chain(more)
         .collect()
 }
 

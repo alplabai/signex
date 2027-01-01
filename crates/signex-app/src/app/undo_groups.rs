@@ -122,7 +122,9 @@ impl Signex {
                 return false;
             }
         };
-        let steps = (self.document_state).step_mixed_sheets(&plan.sheets, group, undo);
+        let in_view = self.document_state.active_path.clone();
+        let steps =
+            (self.document_state).step_mixed_sheets(in_view.as_deref(), &plan.sheets, group, undo);
         for error in steps.errors {
             crate::diagnostics::log_error("Engine group step failed", &anyhow::Error::new(error));
         }

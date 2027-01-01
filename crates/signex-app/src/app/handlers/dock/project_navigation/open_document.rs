@@ -133,9 +133,9 @@ fn open_project_tree_document(
     // For `.snxlib` we resolve through `project.data.libraries`
     // by matching the entry's filename, then ask
     // `ProjectData::resolve_library_path` which returns the
-    // canonical absolute path (project-local entries are joined
-    // against `project.dir`; shared / global entries are passed
-    // through). Other extensions still use the filename-relative
+    // canonical absolute path (a relative entry of any kind is joined
+    // against `project.dir`; an absolute one is passed through,
+    // #4217). Other extensions still use the filename-relative
     // path because schematics / pcbs / primitives have always
     // lived inside the project directory.
     let file_path: std::path::PathBuf = if filename.ends_with(".snxlib") {

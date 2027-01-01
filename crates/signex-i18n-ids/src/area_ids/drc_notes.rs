@@ -10,6 +10,7 @@ define_ids! {
     DRC_NOTE_DEFAULT_CLEARANCE = "drc-note-default-clearance";
     DRC_NOTE_DEFAULT_CLEARANCE_WRITTEN = "drc-note-default-clearance-written";
     DRC_NOTE_KEEPOUT_NOT_CHECKED = "drc-note-keepout-not-checked";
+    DRC_NOTE_KEEPOUT_KEEPS_NOTHING = "drc-note-keepout-keeps-nothing";
     DRC_NOTE_ITEM_NOT_CHECKED = "drc-note-item-not-checked";
     DRC_NOTE_EDGE_NOT_CHECKED = "drc-note-edge-not-checked";
     DRC_NOTE_SUMMARY_EDGE_NOT_CHECKED = "drc-note-summary-edge-not-checked";
@@ -38,4 +39,5 @@ define_ids! {
     DRC_NOTE_UNKNOWN_LAYER = "drc-note-unknown-layer";
     DRC_NOTE_UNKNOWN_LAYER_KIND = "drc-note-unknown-layer-kind";
     DRC_NOTE_UNKNOWN_LAYER_KIND_THEN = "drc-note-unknown-layer-kind-then";
+    DRC_NOTE_UNKNOWN_LAYER_FOOTPRINT = "drc-note-unknown-layer-footprint";
 }

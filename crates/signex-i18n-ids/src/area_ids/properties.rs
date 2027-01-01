@@ -32,6 +32,7 @@ define_ids! {
     PROPERTIES_WIDTH_MM = "properties-width-mm";
     PROPERTIES_NET_CLASS = "properties-net-class";
     PROPERTIES_STYLE = "properties-style";
+    PROPERTIES_TEXT_STYLE = "properties-text-style";
     PROPERTIES_LOCKED = "properties-locked";
     PROPERTIES_MIRROR_X = "properties-mirror-x";
     PROPERTIES_MIRROR_Y = "properties-mirror-y";

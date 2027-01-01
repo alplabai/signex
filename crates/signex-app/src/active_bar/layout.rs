@@ -83,18 +83,20 @@ pub(crate) fn bar_slots(tool: Tool) -> Vec<BarSlot> {
     slots
 }
 
-/// Total drawn width of the bar while `tool` is active. The single
-/// width the view, the right-click hit-test and the dropdown anchor
-/// all centre with.
+/// Total width of the whole bar while `tool` is active, every slot on it.
+/// On a canvas too narrow for it the bar is drawn fitted
+/// ([`super::overflow::bar_width_in`]).
+#[cfg(test)]
 pub(crate) fn bar_width_for(tool: Tool, m: &Metrics) -> f32 {
     let widths: Vec<f32> = bar_slots(tool).into_iter().map(|s| s.width(m)).collect();
     offsets_for_widths(&widths, m).1
 }
 
-/// Window-space x of the bar's left edge: centred on the canvas `span`
-/// covers and kept inside the window (#2854).
+/// Window-space x of the bar's left edge: the bar fitted to the canvas
+/// `span` covers (#4183), centred on it (#2854). The view, the right-click
+/// hit-test and the dropdown anchor all place the bar here.
 pub(crate) fn bar_left_in(tool: Tool, span: super::BarSpan, m: &Metrics) -> f32 {
-    span.bar_left(bar_width_for(tool, m))
+    span.bar_left(super::overflow::bar_width_in(tool, span, m))
 }
 
 /// Bar height under `m`: one button row plus the container padding
@@ -161,7 +163,9 @@ pub(crate) fn trigger_left(menu: ActiveBarMenu, m: &Metrics) -> f32 {
 
 /// Menu whose trigger button is drawn under `x` (bar-relative) while
 /// `tool` is active, if any. Gaps, separators, the pill and the bar
-/// padding hit nothing.
+/// padding hit nothing. The whole bar; the fitted one answers through
+/// [`super::overflow::menu_at_in`].
+#[cfg(test)]
 pub(crate) fn menu_at(tool: Tool, x: f32, m: &Metrics) -> Option<ActiveBarMenu> {
     bar_slots(tool)
         .into_iter()

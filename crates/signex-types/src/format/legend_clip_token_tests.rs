@@ -1,5 +1,5 @@
 //! #4426: the board's legend clip rides `[board_options.legend_clip]`,
-//! written only while set, and needs `snxpcb/1.28`, which an older build
+//! written only while set, and needs `snxpcb/1.29`, which an older build
 //! opens read-only. A board with the clip off and no clearance keeps its
 //! lower token, byte for byte. Policy: `docs/FORMAT_VERSIONS.md`.
 
@@ -31,10 +31,10 @@ fn clipped(clip: bool, clearance_mm: f64) -> PcbBoard {
     board
 }
 
-/// The clip and its clearance write the table and 1.28 and read back the
+/// The clip and its clearance write the table and 1.29 and read back the
 /// same; a re-save is byte-identical. A clearance alone is kept too.
 #[test]
-fn the_legend_clip_round_trips_on_1_28() {
+fn the_legend_clip_round_trips_on_1_29() {
     for (clip, clearance_mm) in [(true, 0.0), (true, 0.05), (false, 0.1)] {
         let board = clipped(clip, clearance_mm);
         let text = save(&board);
@@ -81,13 +81,14 @@ fn a_clearance_out_of_range_is_refused() {
     assert!(refused.is_err(), "a negative clearance is not saved");
 }
 
-/// A build that reads up to the token before opens a 1.28 board read-only
-/// and refuses its save, so the table is never dropped.
+/// A build that reads up to the token before (the keepout token, 1.28)
+/// opens a 1.29 board read-only and refuses its save, so the table is never
+/// dropped.
 #[test]
-fn an_older_build_opens_a_1_28_board_read_only() {
+fn an_older_build_opens_a_1_29_board_read_only() {
     let text = save(&clipped(true, 0.0));
     let older = FormatVersion {
-        current: SNXPCB_FORMAT_V1_27,
+        current: SNXPCB_FORMAT_KEEPOUT_KINDS,
         readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 1],
         ..SNXPCB_VERSION
     };
