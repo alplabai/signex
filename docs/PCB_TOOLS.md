@@ -1320,14 +1320,46 @@ and follows the stack rules of the reader's version, ttf-parser 0.25.1
   those of the glyph's font dictionary;
 - 11 returns to the caller, and 14 ends the glyph; a 14 with four
   operands, or five before a width, builds the glyph from two others
-  (`seac`), and such a glyph is refused, not drawn.
+  (`seac`, an accented letter), and such a glyph is refused, not drawn,
+  with its own reason: "the font builds an accented glyph from two
+  others, which is not drawn yet".
 
 Where the reader stops with an error, the count stops there too or goes
-on, so it never counts less than the reader walks. A face whose CFF
-table the count cannot read is refused as having no outlines. Bumping
-ttf-parser means checking these rules against its new version. A face
-with CFF2 outlines (variable `.otf` fonts) is refused, with its own
-reason, until the same count covers them.
+on, so it never counts less than the reader walks. The string is then
+refused ("a glyph's outline in the font does not read to its end"), so
+the part of an outline drawn before the error never reaches copper; an
+empty glyph, such as a space, is no error. A face whose CFF table the
+count cannot read is refused as having no outlines. ttf-parser is pinned
+to 0.25.1 in the workspace `Cargo.toml`; bumping it means checking these
+rules against its new version. A face with CFF2 outlines (variable
+`.otf` fonts) is refused, with its own reason, until the same count
+covers them.
+
+The reader also reads a CFF table's dictionaries (DICTs), outside any
+glyph: the Top DICT and a name-keyed face's Private DICT each time the
+face is read (once per string), and, for a CID-keyed face, the glyph's
+FDSelect entry and its Font and Private DICT each time a glyph calls its
+first local subroutine. So these are bounded, and what is read per glyph
+is charged:
+
+- a Top, Font or Private DICT is at most 1024 bytes (real ones are a few
+  hundred), and a format 3 FDSelect at most 4096 ranges; a face past
+  either is refused, "the font's CFF tables are larger than board text
+  reads";
+- where each Font DICT's local subroutines are (at most 256 Font DICTs,
+  the ones FDSelect can name) is read once, when the face is read, with
+  every DICT; the count reads no DICT for a string or a glyph;
+- a CID-keyed glyph's count adds, at its first local call, the FDSelect
+  entries the reader reads for it (1 for format 0, the ranges read for
+  format 3) and the bytes of its Font and Private DICT, so the string's
+  and the board's budgets pay for the reader's look-up.
+
+The cap height of a face that states none is the top of its "H", worked
+out once when the face is read, with the "H" walked only when the count
+says it may be; a string then walks only its own glyphs, so a string
+refused before its glyphs are walked (a character the font lacks) has
+cost nothing to charge. A face refused when it is read is not read again
+for its strings.
 
 A blank string draws nothing, inverted or not, in every output and on
 copper. A string whose shape cannot be worked out (an inverted margin out
