@@ -21,9 +21,10 @@ pub(crate) fn source_fill_line(path: &std::path::Path, board: &PcbBoard) -> Opti
     ))
 }
 
-/// Tell the user, once per open or reload, about [`source_fill_line`].
+/// Tell the user, once per open or reload, about [`source_fill_line`],
+/// kept whole: the path can carry the advice past a log record's cut.
 pub(crate) fn report_source_fills(path: &std::path::Path, board: &PcbBoard) {
     if let Some(line) = source_fill_line(path, board) {
-        crate::diagnostics::log_info(line);
+        crate::diagnostics::log_worded_info(line);
     }
 }
