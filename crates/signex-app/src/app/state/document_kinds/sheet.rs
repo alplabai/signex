@@ -41,11 +41,7 @@ impl OpenDocumentKind for SheetKind {
     }
 
     fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxsch", "standard_sch"]
-    }
-
-    fn changes_erc_results(&self) -> bool {
-        true
+        &["snxsch"]
     }
 
     fn reloads(&self, tab: &TabKind) -> bool {

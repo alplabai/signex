@@ -13,7 +13,6 @@ use crate::app::path_ops::{
     FileRenameDone, FileRenameKind, FileRenameRequest, PathOpKind, ReferencePlan, RenameIoError,
 };
 use crate::app::state::ProjectId;
-use crate::app::state::document_kinds::is_sheet_file;
 use crate::app::{Message, RenameDialogState, RenameMsg, Signex};
 
 /// A registered rename and the files its worker reads or writes.
@@ -58,7 +57,7 @@ pub(super) fn start_file_rename(
     // Every page the worker scans and the project file it rewrites are
     // registered, so opening or saving one meanwhile is refused instead of
     // racing the rewrite: a saved reference may exist only on disk (#1849).
-    let parent_candidates = app.disk_parent_candidates(Some(owner), plan, &from, is_sheet_file);
+    let parent_candidates = app.disk_parent_candidates(Some(owner), plan, &from);
     let mut dependents = parent_candidates.clone();
     dependents.push(project_file.clone());
     let fold = app.document_state.fold_for_project(owner);

@@ -652,8 +652,8 @@ fn ensure_sheet_open_and_active(app: &mut Signex, path: &std::path::Path) -> boo
         return true;
     }
 
-    // A closed `.standard_sch` sheet is refused, as before (#2326).
-    if !crate::app::file_extension::is_snxsch(path) {
+    let is_schematic = crate::app::file_extension::has_extension(path, "snxsch");
+    if !is_schematic {
         crate::diagnostics::log_warning(format!(
             "Not a schematic sheet, cannot open: {}",
             path.display()

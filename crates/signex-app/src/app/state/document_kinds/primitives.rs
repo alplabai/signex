@@ -44,10 +44,6 @@ impl OpenDocumentKind for SymbolKind {
         &["snxsym"]
     }
 
-    fn changes_erc_results(&self) -> bool {
-        false
-    }
-
     /// The symbol's own tab; its Pin table follows it.
     fn reloads(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::SymbolEditor(_))
@@ -364,10 +360,6 @@ impl OpenDocumentKind for FootprintKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxfpt"]
-    }
-
-    fn changes_erc_results(&self) -> bool {
-        false
     }
 
     fn reloads(&self, tab: &TabKind) -> bool {

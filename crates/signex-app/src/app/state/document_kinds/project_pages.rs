@@ -37,10 +37,6 @@ impl OpenDocumentKind for NotebookKind {
         &[NOTEBOOK_EXTENSION]
     }
 
-    fn changes_erc_results(&self) -> bool {
-        false
-    }
-
     /// Not here: a notebook reads its file back itself
     /// (`reload_notebook_at`).
     fn reloads(&self, _tab: &TabKind) -> bool {
@@ -225,10 +221,6 @@ impl OpenDocumentKind for DesignReportKind {
     /// Claimed by the notebook too.
     fn file_extensions(&self) -> &'static [&'static str] {
         &[NOTEBOOK_EXTENSION]
-    }
-
-    fn changes_erc_results(&self) -> bool {
-        false
     }
 
     fn reloads(&self, _tab: &TabKind) -> bool {

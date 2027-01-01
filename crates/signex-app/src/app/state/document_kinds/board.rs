@@ -44,11 +44,7 @@ impl OpenDocumentKind for BoardKind {
     }
 
     fn file_extensions(&self) -> &'static [&'static str] {
-        &["snxpcb", "standard_pcb"]
-    }
-
-    fn changes_erc_results(&self) -> bool {
-        false
+        &["snxpcb"]
     }
 
     /// The board's own tab; a page follows its board.

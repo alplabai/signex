@@ -193,7 +193,6 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::autosave::RestoredDocument;
 
     struct Fixture {
         _tmp: tempfile::TempDir,
@@ -317,42 +316,6 @@ mod tests {
             load_document(&f.rec, &f.doc),
             Err(LoadError::Missing(_))
         ));
-    }
-
-    /// A copy is read as the kind that opens its file, whichever of the
-    /// kind's two extensions the file has.
-    #[test]
-    fn a_copy_of_a_sheet_or_a_project_is_read_as_its_kind_under_either_extension() {
-        let tmp = tempfile::tempdir().unwrap();
-        let sheet = signex_types::schematic::SchematicSheet {
-            uuid: uuid::Uuid::now_v7(),
-            paper_size: "A4".into(),
-            ..Default::default()
-        };
-        let sheet = signex_types::format::SnxSchematic::new(sheet)
-            .write_string()
-            .unwrap();
-        let project = tmp.path().join("p.snxprj");
-        std::fs::write(&project, b"").unwrap();
-        let data = signex_types::project::parse_project(&project).unwrap();
-        signex_types::project::write_project(&project, &data).unwrap();
-        let project = std::fs::read(&project).unwrap();
-
-        let rec = tmp.path().join("recovery");
-        let read = |name: &str, copy: &[u8]| {
-            let doc = tmp.path().join(name);
-            sidecar::write(&rec, &doc, copy).unwrap();
-            load_document(&rec, &doc)
-        };
-
-        for name in ["p.snxsch", "p.standard_sch"] {
-            let read = read(name, sheet.as_bytes());
-            assert!(matches!(read, Ok(RestoredDocument::Schematic(_))), "{name}");
-        }
-        for name in ["p.snxprj", "p.standard_pro"] {
-            let read = read(name, &project);
-            assert!(matches!(read, Ok(RestoredDocument::Project(_))), "{name}");
-        }
     }
 
     #[test]

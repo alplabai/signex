@@ -128,7 +128,7 @@ impl Signex {
     /// Append a `LoadedProject` for `project_path` to the workspace if
     /// it isn't already loaded, then make it active. De-dupes by path
     /// so re-opening the same project just switches activity. Used by
-    /// both `open_project_file` (direct .standard_pro open) and the
+    /// both `open_project_file` (direct `.snxprj` open) and the
     /// companion-project path inside `open_schematic_file` /
     /// `open_pcb_file`.
     ///
@@ -585,9 +585,9 @@ pub(super) fn open_document_as(
         // it leaves every library recorded as pending and never
         // spawned, so the project opens with no libraries mounted and
         // nothing logs a failure.
-        "standard_pro" | "snxprj" => app.open_project_file(path)?,
-        "standard_sch" | "snxsch" => app.open_schematic_file(path, asked_by)?,
-        "standard_pcb" | "snxpcb" => app.open_pcb_file(path, asked_by)?,
+        "snxprj" => app.open_project_file(path)?,
+        "snxsch" => app.open_schematic_file(path, asked_by)?,
+        "snxpcb" => app.open_pcb_file(path, asked_by)?,
         "snxsym" | "snxfpt" => match app.gate_open(path, asked_by) {
             OpenGate::Proceed { path, probe } => {
                 let open = app.handle_open_primitive_from(path, false, asked_by);
@@ -605,7 +605,10 @@ pub(super) fn open_document_as(
         "snxblk" => app.open_block_diagram_file(path),
         // A BOM Studio snapshot opens read-only (#2793, mockup row 113).
         "snxbom" => app.open_bom_snapshot_file(path),
-        _ => anyhow::bail!("unsupported file type: .{ext}"),
+        _ => anyhow::bail!(
+            "unsupported file type: .{ext}; Signex opens .snxprj, .snxsch, .snxpcb, .snxsym, \
+             .snxfpt, .snxlib, .snxblk and .snxbom"
+        ),
     };
 
     Ok(task)

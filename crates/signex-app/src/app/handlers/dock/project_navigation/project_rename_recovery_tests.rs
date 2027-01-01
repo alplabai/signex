@@ -31,18 +31,13 @@ struct Moved {
 }
 
 fn moved(root: &Path) -> Moved {
-    moved_with(root, "b.snxsch")
-}
-
-/// [`moved`] with the sheet's file named `name`.
-fn moved_with(root: &Path, name: &str) -> Moved {
     let (old_dir, new_dir) = (root.join("Foo"), root.join("Bar"));
-    let new_doc = new_dir.join("sub").join(name);
+    let new_doc = new_dir.join("sub").join("b.snxsch");
     std::fs::create_dir_all(new_doc.parent().expect("sub")).expect("sub");
     std::fs::write(&new_doc, b"saved sheet").expect("sheet");
     Moved {
         recovery: root.join("recovery"),
-        old_doc: old_dir.join("sub").join(name),
+        old_doc: old_dir.join("sub").join("b.snxsch"),
         new_doc,
         old_dir,
         new_dir,
@@ -63,26 +58,6 @@ fn carry(m: &Moved, fold: CaseFold) {
 /// on the new key, which a rename onto it cannot replace.
 fn fail_move(m: &Moved) {
     sidecar::rename(&m.recovery, &m.old_doc, &m.new_doc).expect_err("the move fails");
-}
-
-/// A crash copy of a closed sheet follows its renamed project folder under
-/// either sheet extension.
-#[test]
-fn the_copy_of_a_closed_sheet_follows_its_folder_under_either_extension() {
-    for name in ["b.snxsch", "b.standard_sch", "B.STANDARD_SCH"] {
-        let root = tempfile::tempdir().expect("tempdir");
-        let m = moved_with(root.path(), name);
-        sidecar::write(&m.recovery, &m.old_doc, b"crash edits").expect("copy");
-
-        carry(&m, CaseFold::PRESERVE);
-
-        assert!(offered_after_restart(&m.recovery, &m.new_doc), "{name}");
-        let copy = sidecar::sidecar_path(&m.recovery, &m.new_doc);
-        let kept = std::fs::read(&copy).expect("the copy");
-        assert_eq!(kept, b"crash edits", "{name}");
-        let saved = std::fs::read(&m.new_doc).expect("the sheet");
-        assert_eq!(saved, b"saved sheet", "{name}: the file is not touched");
-    }
 }
 
 #[test]

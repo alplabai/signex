@@ -308,7 +308,7 @@ mod tests {
 
     fn empty_sheet_snapshot() -> SheetSnapshot {
         SheetSnapshot {
-            path: PathBuf::from("test.standard_sch"),
+            path: PathBuf::from("test.snxsch"),
             schematic: SchematicSheet {
                 paper_size: "A4".to_string(),
                 ..Default::default()

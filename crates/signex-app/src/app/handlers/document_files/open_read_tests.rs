@@ -101,27 +101,6 @@ fn a_tree_schematic_opens_only_when_its_read_completes() {
     assert!(app.document_view.error_notice.is_none());
 }
 
-/// #2326: the tree opens every file the sheet kind claims, in any letter
-/// case, as File > Open does.
-#[test]
-fn a_tree_row_opens_a_sheet_by_each_extension_of_a_sheet() {
-    for name in ["child.standard_sch", "CHILD.SNXSCH"] {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(name);
-        write_schematic(&path);
-        let mut app = workspace(dir.path());
-
-        let task = open_from_tree(&mut app, name);
-        run_task(&mut app, task);
-
-        assert_eq!(tabs_for(&app, &path), 1, "{name}");
-        let tab = &app.document_state.tabs[app.document_state.active_tab];
-        assert!(matches!(tab.kind, TabKind::Schematic), "{name}");
-        assert!(app.document_state.engines.contains_key(&path), "{name}");
-        assert!(!app.document_state.is_document_dirty(&path), "{name}");
-    }
-}
-
 #[test]
 fn a_tree_pcb_opens_only_when_its_read_completes() {
     let dir = tempfile::tempdir().expect("tempdir");

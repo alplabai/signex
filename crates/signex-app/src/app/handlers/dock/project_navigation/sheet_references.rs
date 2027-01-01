@@ -141,17 +141,14 @@ impl Signex {
     /// plan rewrites plus every page of the owning project, since a symbol
     /// deleted in memory but not yet saved still names the file on disk. A
     /// parent another move or delete holds, or whose open is in flight, is left
-    /// out; its reference follows in memory (dirty) instead. `is_sheet` says
-    /// which of `from` and the listed pages count as sheets: a rename takes
-    /// every file the sheet kind claims, a Save As `.snxsch` alone (#2326).
+    /// out; its reference follows in memory (dirty) instead.
     pub(crate) fn disk_parent_candidates(
         &self,
         owner: Option<crate::app::state::ProjectId>,
         plan: &ReferencePlan,
         from: &Path,
-        is_sheet: fn(&Path) -> bool,
     ) -> Vec<PathBuf> {
-        disk_parent_candidates(self, owner, plan, from, is_sheet)
+        disk_parent_candidates(self, owner, plan, from)
     }
 
     /// Commit every parent the disk job rewrote to the project's git history,
@@ -388,8 +385,8 @@ fn disk_parent_candidates(
     owner: Option<crate::app::state::ProjectId>,
     plan: &ReferencePlan,
     from: &Path,
-    is_sheet: fn(&Path) -> bool,
 ) -> Vec<PathBuf> {
+    let is_sheet = |path: &Path| crate::app::file_extension::has_extension(path, "snxsch");
     // Only a renamed sheet can be placed by a sheet symbol.
     if !is_sheet(from) {
         return Vec::new();

@@ -129,15 +129,15 @@ fn row() -> Sample {
     }
 }
 
-/// Every document a copy is kept for, by each spelling of its file.
+/// Every document a copy is kept for, by each spelling of its file. No kind
+/// claims `.txt`: a sheet symbol may name its sheet so.
 fn samples() -> Vec<Sample> {
     vec![
         sheet("a.snxsch"),
         sheet("A.SNXSCH"),
-        sheet("a.standard_sch"),
+        sheet("a.txt"),
         board("b.snxpcb"),
         board("B.SnxPcb"),
-        board("b.standard_pcb"),
         symbol(),
         footprint(),
         project(),

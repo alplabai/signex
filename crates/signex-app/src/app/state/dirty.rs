@@ -335,14 +335,11 @@ impl DocumentState {
     }
 }
 
-/// Whether a change to the document at `path` can change an ERC finding, by
-/// the kind that claims the file. An edit of a `.standard_sch` or
-/// `.standard_pro` file still does not count here (#2326).
+/// Whether a change to the document at `path` can change an ERC finding. A
+/// project file may (rules, the sheet list, a rename), so it counts; when in
+/// doubt a path counts.
 fn can_change_erc_results(path: &Path) -> bool {
-    use crate::app::file_extension::has_extension;
-    let is_passed_over = ["standard_sch", "standard_pro"]
-        .iter()
-        .any(|extension| has_extension(path, extension));
-    !is_passed_over
-        && super::document_kinds::kinds_claiming(path).any(|kind| kind.changes_erc_results())
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("snxsch") || e.eq_ignore_ascii_case("snxprj"))
 }

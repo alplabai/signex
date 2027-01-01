@@ -5,7 +5,6 @@ use anyhow::{Context, Result};
 use iced::Task;
 
 use crate::app::document_read::ReadJob;
-use crate::app::state::document_kinds::is_sheet_file;
 
 /// The registered library whose resolved `.snxlib` path is `key` (a library
 /// row's tree key). Never falls back to the file name: two libraries may
@@ -192,7 +191,7 @@ fn open_project_tree_document(
 
     // The file read + parse of a schematic / PCB runs on a worker; the
     // tab is installed by `handle_document_read_finished` (#859).
-    if is_sheet_file(&file_path) {
+    if filename.ends_with(".snxsch") {
         let title = Signex::document_title(&file_path);
         // If we parked an engine for this file (closed while dirty),
         // restore it instead of reparsing, so reopening shows the unsaved
@@ -297,6 +296,38 @@ mod tests {
         let result: anyhow::Result<iced::Task<Message>> =
             app.open_project_tree_document(&[0], "Comp.snxsym".to_string());
         assert!(result.is_ok(), "expected Ok(Task), got {result:?}");
+    }
+
+    /// A project that lists a sheet with a development-time file name opens
+    /// and is written with the entry; the sheet's row says why it stays shut.
+    #[test]
+    fn a_listed_sheet_with_a_development_time_name_stays_listed_and_is_refused() {
+        use signex_types::project::{ProjectData, parse_project, write_project};
+        let (mut app, _bootstrap_task) = Signex::new();
+        let dir = tempfile::tempdir().unwrap();
+        let project_path = dir.path().join("proj.snxprj");
+        let listed = serde_json::json!({
+            "name": "proj", "dir": "", "schematic_root": null, "pcb_file": null,
+            "sheets": [{ "name": "Power", "filename": "Power.standard_sch" }],
+        });
+        let data: ProjectData = serde_json::from_value(listed).unwrap();
+        write_project(&project_path, &data).unwrap();
+        let sheet = dir.path().join("Power.standard_sch");
+        std::fs::write(&sheet, b"kept").unwrap();
+
+        let _opened_task: iced::Task<Message> =
+            app.handle_document_file_opened(Some(project_path.clone()));
+        let result = app.open_project_tree_document(&[0], "Power.standard_sch".to_string());
+
+        let why = result.expect_err("the row is refused").to_string();
+        assert!(why.contains("Power.standard_sch"), "{why}");
+        assert!(app.document_state.tabs.is_empty());
+        assert_eq!(std::fs::read(&sheet).unwrap(), b"kept");
+
+        write_project(&project_path, &app.document_state.projects[0].data).unwrap();
+        let written = parse_project(&project_path).unwrap();
+        let names: Vec<_> = written.sheets.iter().map(|s| s.filename.as_str()).collect();
+        assert_eq!(names, ["Power.standard_sch"]);
     }
 
     /// #1149 — the project tree resolves `dir/Top.snxsch`; a tab that holds

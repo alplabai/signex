@@ -399,6 +399,9 @@ mod open_format_integrity;
 #[path = "regression/startup_open.rs"]
 mod startup_open;
 
+#[path = "regression/unsupported_file_names.rs"]
+mod unsupported_file_names;
+
 #[path = "regression/history_load_failure.rs"]
 mod history_load_failure;
 
@@ -460,10 +463,6 @@ mod pcb_room_unknown_key;
 
 #[path = "regression/rename_preserves_references.rs"]
 mod rename_preserves_references;
-
-// `.standard_sch` and `.standard_pro` through open, recovery and save.
-#[path = "regression/standard_extensions.rs"]
-mod standard_extensions;
 
 #[path = "regression/save_as_pending_open.rs"]
 mod save_as_pending_open;

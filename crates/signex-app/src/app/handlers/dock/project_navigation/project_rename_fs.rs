@@ -287,22 +287,19 @@ mod copied_file_tests {
 
     #[test]
     fn the_closed_files_whose_copies_move_are_those_autosave_copies() {
-        let copied = [
-            "a.snxsch",
-            "a.standard_sch",
-            "A.STANDARD_SCH",
-            "a.standard_pro",
-            "A.SNXPCB",
-            "a.standard_pcb",
-            "a.snxsym",
-            "A.SnxFpt",
-            "a.snxprj",
-        ];
+        let copied = ["a.snxsch", "A.SNXPCB", "a.snxsym", "A.SnxFpt", "a.snxprj"];
         for name in copied {
             assert!(is_autosaved_document(Path::new(name)), "{name}");
         }
         let others = [
-            "a.snxblk", "a.snxout", "a.snxnbk", "a.snxlib", "a.txt", "snxsch",
+            "a.snxblk",
+            "a.snxout",
+            "a.snxnbk",
+            "a.snxlib",
+            "a.standard_sch",
+            "a.standard_pcb",
+            "a.txt",
+            "snxsch",
         ];
         for name in others {
             assert!(!is_autosaved_document(Path::new(name)), "{name}");
