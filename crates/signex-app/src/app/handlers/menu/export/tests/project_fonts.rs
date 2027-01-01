@@ -357,8 +357,8 @@ fn an_export_before_the_font_read_says_the_fonts_are_not_read_yet() {
 #[test]
 fn an_export_while_the_fonts_are_read_again_says_they_are_not_read_yet() {
     use signex_types::output_job::OutputKind;
-    const DIR: &str = "/w/export_project_font_reread";
-    let (mut app, registered) = project_at(DIR);
+    const REREAD_DIR: &str = "/w/export_project_font_reread";
+    let (mut app, registered) = project_at(REREAD_DIR);
     let plan = [planned("PDF", OutputKind::SchematicPdf, "top.pdf")];
     let dir = registered.0.clone();
     let id = app.document_state.projects[0].id;
@@ -372,7 +372,7 @@ fn an_export_while_the_fonts_are_read_again_says_they_are_not_read_yet() {
     let listed = listed_now(&app);
     (app.document_state).note_board_fonts_read_for(&dir, id, listed);
     app.document_state.note_board_font_lists();
-    let read = run_job(&app, DIR, &plan);
+    let read = run_job(&app, REREAD_DIR, &plan);
     assert!(latin1(&read[0].0[0].bytes).contains("+DejaVuSansMono"));
     assert!(read[0].1.is_empty(), "control: {:?}", read[0].1);
 
@@ -383,7 +383,7 @@ fn an_export_while_the_fonts_are_read_again_says_they_are_not_read_yet() {
     ]);
     (app.document_state.projects[0].data).restore_project_fonts_raw(Some(list));
     app.document_state.note_board_font_lists();
-    let rereading = run_job(&app, DIR, &plan);
+    let rereading = run_job(&app, REREAD_DIR, &plan);
     let (files, warnings) = &rereading[0];
     let unread: Vec<&String> = (warnings.iter())
         .filter(|line| line.contains("were not read yet"))
@@ -394,7 +394,7 @@ fn an_export_while_the_fonts_are_read_again_says_they_are_not_read_yet() {
     // The read of the new list landed.
     let listed = listed_now(&app);
     (app.document_state).note_board_fonts_read_for(&dir, id, listed);
-    let read = run_job(&app, DIR, &plan);
+    let read = run_job(&app, REREAD_DIR, &plan);
     assert!(latin1(&read[0].0[0].bytes).contains("+DejaVuSansMono"));
     assert!(read[0].1.is_empty(), "{:?}", read[0].1);
 }
