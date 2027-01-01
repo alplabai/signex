@@ -6,7 +6,7 @@
 
 use uuid::Uuid;
 
-use super::{SNXPCB_FORMAT_KEEPOUT_KINDS, SNXPCB_FORMAT_SOURCE_FILLS};
+use super::{SNXPCB_FORMAT_KEEPOUT_KINDS, SNXPCB_FORMAT_LEGEND_CLIP, SNXPCB_FORMAT_SOURCE_FILLS};
 use crate::format::tests::empty_board;
 use crate::format::*;
 use crate::format_version::FormatVersion;
@@ -170,6 +170,23 @@ fn the_source_fill_outranks_the_keepout_token_and_leaves_it_behind() {
     assert_eq!(snxpcb_token(&board), SNXPCB_FORMAT_KEEPOUT_KINDS);
 }
 
+/// The source fill (1.30) outranks the legend clip (1.29), the token just
+/// below it; dropping the fill gives back 1.29.
+#[test]
+fn the_source_fill_outranks_the_legend_clip_and_leaves_it_behind() {
+    let mut board = empty_board();
+    board.options.legend_clip = crate::pcb_legend_clip::LegendClip {
+        clip: true,
+        clearance_mm: 0.0,
+    };
+    let mut marked = pour(1);
+    marked.source_fill = Some(stored_fill());
+    board.zones = vec![marked];
+    assert_eq!(token_of(&save(&board)), SNXPCB_FORMAT_SOURCE_FILLS);
+    board.zones[0].source_fill = None;
+    assert_eq!(token_of(&save(&board)), SNXPCB_FORMAT_LEGEND_CLIP);
+}
+
 #[test]
 fn this_build_writes_and_reads_the_source_fill_token_as_its_newest() {
     assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_SOURCE_FILLS);
@@ -185,18 +202,19 @@ fn this_build_writes_and_reads_the_source_fill_token_as_its_newest() {
     );
 }
 
-/// A build that knows only 1.28 sees a board with a source fill as newer:
-/// it opens it read-only and refuses its save, rather than pour the copper
-/// itself and write the stale stored copper back.
+/// The build before it, which knows up to the legend clip (1.29), sees a
+/// board with a source fill as newer: it opens it read-only and refuses its
+/// save, rather than pour the copper itself and write the stale stored
+/// copper back.
 #[test]
-fn a_source_fill_opens_read_only_in_a_build_that_knows_only_1_28() {
+fn a_source_fill_opens_read_only_in_a_build_that_knows_only_1_29() {
     let mut board = empty_board();
     let mut marked = pour(1);
     marked.source_fill = Some(stored_fill());
     board.zones = vec![marked];
     let text = save(&board);
     let older = FormatVersion {
-        current: SNXPCB_FORMAT_KEEPOUT_KINDS,
+        current: SNXPCB_FORMAT_LEGEND_CLIP,
         readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 1],
         ..SNXPCB_VERSION
     };
