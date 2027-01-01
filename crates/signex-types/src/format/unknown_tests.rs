@@ -170,6 +170,7 @@ fn unknown_tables_survive_adding_a_text_note() {
         rotation: 0.0,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: crate::schematic::HAlign::Left,
         justify_v: crate::schematic::VAlign::Bottom,
         locked: false,
@@ -241,6 +242,7 @@ pub(super) fn plain_board() -> PcbBoard {
     };
     let footprint = Footprint {
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),
@@ -463,6 +465,7 @@ fn unknown_zone_keys_survive_a_round_trip() {
         hatch_width: 0.0,
         hatch_gap: 0.0,
         blanket: None,
+        keepout_forbids: None,
         unknown: Default::default(),
         locked: false,
     });

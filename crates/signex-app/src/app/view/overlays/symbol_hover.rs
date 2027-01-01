@@ -331,6 +331,7 @@ mod tests {
             rotation: 0.0,
             font_size: 0.0,
             font_family: Some("Iosevka".to_string()),
+            style: Default::default(),
             justify_h: Default::default(),
             justify_v: Default::default(),
             hidden: false,

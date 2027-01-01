@@ -352,9 +352,9 @@ mod tests {
     use super::*;
     use signex_i18n::{ids, t};
 
-    /// Decision of 2026-11-24 (mockup rows 41 and 45): no text style is
-    /// stored, so a press on B, I, U or T sends nothing, and the row's
-    /// tooltip says the style is not stored yet.
+    /// Decision of 2026-11-24 (mockup rows 41 and 45): a press on B, I, U or
+    /// T sends nothing. Since #4394 bold and italic are set from the Style
+    /// row, so the tooltip names only underline and strikethrough.
     #[test]
     fn the_text_style_buttons_are_disabled_until_the_style_is_stored() {
         let en = signex_i18n::I18n::en_us();
@@ -366,7 +366,7 @@ mod tests {
         }
         assert_eq!(
             t!(en, ids::PROPERTIES_TEXT_STYLE_NOT_STORED).to_string(),
-            "Bold, italic, underline and strikethrough are not stored yet."
+            "Underline and strikethrough are not stored yet."
         );
     }
 

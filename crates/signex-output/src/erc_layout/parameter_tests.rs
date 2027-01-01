@@ -17,6 +17,7 @@ fn prop(at: Point, font_size: f64, hidden: bool) -> TextProp {
         rotation: 0.0,
         font_size,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         hidden,

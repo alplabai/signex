@@ -256,6 +256,7 @@ mod tests {
             hatch_width: 0.0,
             hatch_gap: 0.0,
             blanket: None,
+            keepout_forbids: None,
             unknown: Default::default(),
             locked: false,
         }

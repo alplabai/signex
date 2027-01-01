@@ -217,6 +217,7 @@ fn reference_field_draws_and_hit_tests_at_stored_text_prop() {
         justify_v: VAlign::Top,
         hidden: false,
         font_family: None,
+        style: Default::default(),
     };
     let symbol = field_symbol(Some(prop));
 
@@ -260,6 +261,7 @@ fn drawn_style(
         justify_v: VAlign::Top,
         hidden: false,
         font_family: None,
+        style: Default::default(),
     };
     let mut symbol = field_symbol(Some(prop));
     symbol.rotation = sym_rot;
@@ -303,6 +305,7 @@ fn dragged_reference_field_draw_and_hit_test_follow_new_position() {
         justify_v: VAlign::Center,
         hidden: false,
         font_family: None,
+        style: Default::default(),
     };
     let mut symbol = field_symbol(Some(prop));
     symbol.rotation = 0.0;
@@ -372,6 +375,7 @@ fn field_without_text_prop_keeps_default_offset_and_hidden_field_is_skipped() {
         justify_v: VAlign::Center,
         hidden: true,
         font_family: None,
+        style: Default::default(),
     };
     assert!(
         snapshot::field_text_input(
@@ -406,6 +410,7 @@ fn ref_field_hit(rotation: f64, h: HAlign, v: VAlign, hidden: bool, x: f64, y: f
         justify_v: v,
         hidden,
         font_family: None,
+        style: Default::default(),
     };
     let mut symbol = field_symbol(Some(prop));
     symbol.rotation = 0.0;
@@ -554,7 +559,7 @@ fn a_flag_box_holds_its_drawn_text() {
                 let text = drawn_text_aabb(
                     None,
                     &label.text,
-                    None,
+                    (None, FaceStyle::REGULAR),
                     label.font_size,
                     anchor,
                     text_rotation,
@@ -773,6 +778,7 @@ fn a_drawn_designator_is_hit_across_its_drawn_width() {
         rotation: 0.0,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: signex_types::schematic::HAlign::Left,
         justify_v: signex_types::schematic::VAlign::Bottom,
         hidden: false,

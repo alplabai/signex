@@ -20,10 +20,9 @@ mod test_package;
 mod validate;
 mod written;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
 
 use iced::Task;
 use signex_commands::admission::Subject;
@@ -33,7 +32,9 @@ use signex_types::output_job::{OnErrors, OnWarnings, OutputGroup, OutputKind, Ru
 pub use package::Packaged;
 pub use package_steps::PackageStep;
 pub use signex_types::output_job::ValidateOutcome;
+pub(crate) use start::JobFrom;
 pub use start::StartRun;
+pub(super) use start::{go_on_with_job, why_did_not_run};
 #[cfg(test)]
 pub(crate) use test_package::package_for_parity;
 pub(crate) use validate::ChecksJob;
@@ -43,10 +44,12 @@ use package_work::PackageWork;
 
 use super::write::JobReport;
 use crate::app::agent::WaitingCommand;
+use crate::app::command::queries::ReadHold;
 use crate::app::handlers::menu::export::job_outputs::{JobFile, JobWork};
 use crate::app::output_job::file::RecordWrite;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
+use crate::io_ports::Stopwatch;
 use crate::persist::ContentHash;
 
 /// Where a node of the run flow is.
@@ -134,7 +137,7 @@ pub struct JobRun {
     pub on_warnings: OnWarnings,
     /// Local time the run started, `YYYY-MM-DD HH:MM:SS`.
     pub started: String,
-    pub started_at: Instant,
+    pub(crate) started_at: Stopwatch,
     /// How long the run took, once it ended.
     pub seconds: u32,
     pub report: JobReport,
@@ -154,6 +157,10 @@ pub struct JobRun {
     /// The package's admission: made when the run comes to package, or when
     /// its project closes before that (`closing.rs`).
     pub(crate) package_work: Option<Result<PackageWork, Translatable>>,
+    /// What was asked, to start again when the project changed since.
+    start: StartRun,
+    /// The state of the project the run is made from.
+    hold: ReadHold,
 }
 
 impl JobRun {
@@ -198,6 +205,9 @@ impl JobRun {
 pub struct RunBook {
     next: u64,
     runs: BTreeMap<u64, JobRun>,
+    /// The jobs with a run that has not started yet: it waits until its
+    /// project is of one state, or for its job file.
+    starting: BTreeSet<PathBuf>,
     /// Closed projects' folders, released when their last run ended.
     held: Vec<HeldRelease>,
 }
@@ -224,6 +234,26 @@ impl RunBook {
     /// The run of `job` going now.
     pub fn running(&self, job: &Path) -> Option<&JobRun> {
         self.latest(job).filter(|run| run.is_running())
+    }
+
+    /// Whether a run of `job` goes or is about to start.
+    pub(crate) fn is_busy(&self, job: &Path) -> bool {
+        self.starting.contains(job) || self.running(job).is_some()
+    }
+
+    /// Note that a run of `job` is about to start.
+    fn begin_start(&mut self, job: &Path) {
+        self.starting.insert(job.to_path_buf());
+    }
+
+    /// The run [`Self::begin_start`] noted starts, or will not.
+    pub(super) fn end_start(&mut self, job: &Path) {
+        self.starting.remove(job);
+    }
+
+    /// Take `run` out of the book: it goes on as a new one.
+    fn take(&mut self, run: u64) -> Option<JobRun> {
+        self.runs.remove(&run)
     }
 
     /// Keep `run` and forget the ended runs of its job before it.

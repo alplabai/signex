@@ -210,6 +210,8 @@ bom-studio-snapshot-open = Open .snxbom…
 bom-studio-snapshot-page = BOM (snapshot)
 # $why is the reason in words.
 bom-studio-export-not-made = The BOM was not exported: { $why }
+# A branch switch closed and opened the project while the file was on its way.
+bom-studio-export-tab-closed = The BOM was not exported, because its project was closed or opened again; open BOM Studio and export it again.
 bom-studio-snapshot-not-saved = The BOM snapshot was not saved: { $why }
 # $file is the full path, $why the typed reason.
 bom-studio-snapshot-not-opened = The BOM snapshot { $file } was not opened: { $why }

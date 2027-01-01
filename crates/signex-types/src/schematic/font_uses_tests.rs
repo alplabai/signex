@@ -3,8 +3,8 @@
 use uuid::Uuid;
 
 use super::{
-    FontUses, HAlign, Label, LabelType, Point, SchematicSheet, Symbol, SymbolFieldText, TextNote,
-    TextProp, VAlign,
+    FontUses, Graphic, HAlign, Label, LabelType, LibGraphic, LibSymbol, Point, SchematicSheet,
+    Symbol, SymbolFieldText, TextNote, TextProp, VAlign,
 };
 
 fn label(n: u128, family: Option<&str>) -> Label {
@@ -17,6 +17,7 @@ fn label(n: u128, family: Option<&str>) -> Label {
         shape: String::new(),
         font_size: 1.27,
         font_family: family.map(str::to_string),
+        style: Default::default(),
         justify: HAlign::Left,
         justify_v: VAlign::Bottom,
         unknown_columns: Default::default(),
@@ -30,6 +31,7 @@ fn prop(family: Option<&str>) -> TextProp {
         rotation: 0.0,
         font_size: 1.27,
         font_family: family.map(str::to_string),
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         hidden: false,
@@ -44,6 +46,7 @@ fn note(family: Option<&str>) -> TextNote {
         rotation: 0.0,
         font_size: 1.27,
         font_family: family.map(str::to_string),
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         locked: false,
@@ -86,6 +89,54 @@ fn each_text_counts_for_the_family_it_is_drawn_in() {
 
     uses.add_sheet(&sheet);
     assert_eq!(uses.texts_in("Carrier Sans"), 6, "sheets add up");
+}
+
+/// A body text naming a family counts once per part that draws it; one
+/// naming none does not, and neither does a body no part places.
+#[test]
+fn a_body_text_naming_a_family_counts_for_each_placed_part() {
+    let mut lib: LibSymbol =
+        serde_json::from_value(serde_json::json!({ "id": "lib:note" })).expect("lib symbol");
+    lib.graphics = [Some("Ghost Grotesk"), None]
+        .into_iter()
+        .map(|family| LibGraphic {
+            unit: 0,
+            body_style: 1,
+            graphic: Graphic::Text {
+                text: "VREF".into(),
+                position: Point { x: 0.0, y: 0.0 },
+                rotation: 0.0,
+                font_size: 1.27,
+                bold: false,
+                italic: false,
+                font_family: family.map(str::to_string),
+                justify_h: HAlign::Left,
+                justify_v: VAlign::Bottom,
+            },
+            authored_fill: None,
+        })
+        .collect();
+    let mut sheet = SchematicSheet {
+        font_family: Some("Libertinus Sans".into()),
+        ..Default::default()
+    };
+    sheet.lib_symbols.insert("lib:note".into(), lib);
+    let mut unplaced = FontUses::default();
+    unplaced.add_sheet(&sheet);
+    assert_eq!(unplaced.texts_in("Ghost Grotesk"), 0);
+
+    sheet.symbols = [3, 4]
+        .map(|n| Symbol {
+            uuid: Uuid::from_u128(n),
+            lib_id: "lib:note".into(),
+            unit: 1,
+            ..Default::default()
+        })
+        .to_vec();
+    let mut uses = FontUses::default();
+    uses.add_sheet(&sheet);
+    assert_eq!(uses.texts_in("Ghost Grotesk"), 2);
+    assert_eq!(uses.texts_in("Libertinus Sans"), 0);
 }
 
 /// A shown parameter text counts for its family; a hidden one, or one of a

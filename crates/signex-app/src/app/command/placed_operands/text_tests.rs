@@ -59,6 +59,7 @@ fn sheet() -> SchematicSheet {
             rotation: 0.0,
             font_size: 1.27,
             font_family: None,
+            style: Default::default(),
             justify_h: HAlign::Left,
             justify_v: VAlign::Bottom,
             locked: false,
@@ -291,6 +292,138 @@ fn a_rename_to_a_fresh_name_runs_without_allow_merge() {
     let answer = answered(run(&mut app, &rename(LABEL_R3_2, "text", "Y", false)));
     assert_eq!(label_text(&app, LABEL_R3_2), "Y");
     assert!(answer.get("regrouped").is_none(), "{answer}");
+}
+
+/// #4394: `bold` and `italic` with no `value` set only the style of a label
+/// or a note, one undo step each, and keep the text.
+#[test]
+fn bold_and_italic_alone_set_only_the_style() {
+    use signex_types::schematic::TextStyle;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), sheet());
+    let of = |n: u128| format!("id={}", id(n));
+
+    let label = answered(run(
+        &mut app,
+        &[of(LABEL), "field=text".into(), "bold=true".into()],
+    ));
+    assert_eq!(label["text"]["field"], "text");
+    assert_eq!(
+        label["text"]["style"],
+        serde_json::json!({ "bold": true, "italic": false })
+    );
+    let note = answered(run(
+        &mut app,
+        &[of(NOTE), "field=text".into(), "italic=true".into()],
+    ));
+    assert_eq!(note["text"]["style"]["italic"], true);
+    // Italic only: the label keeps its bold.
+    answered(run(
+        &mut app,
+        &[of(LABEL), "field=text".into(), "italic=true".into()],
+    ));
+    let sheet = doc(&app);
+    assert_eq!(
+        sheet.labels[0].style,
+        TextStyle {
+            bold: true,
+            italic: true
+        }
+    );
+    assert_eq!(sheet.labels[0].text, "NET", "the name is kept");
+    assert_eq!(sheet.text_notes[0].text, "note", "the text is kept");
+
+    for _ in 0..3 {
+        undo(&mut app);
+    }
+    let sheet = doc(&app);
+    assert_eq!(sheet.labels[0].style, TextStyle::default());
+    assert_eq!(sheet.text_notes[0].style, TextStyle::default());
+}
+
+/// A `value` with `bold` sets both in one undo step.
+#[test]
+fn a_value_and_a_style_go_in_one_undo_step() {
+    use signex_types::schematic::TextStyle;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), sheet());
+    let answer = answered(run(
+        &mut app,
+        &[
+            format!("id={}", id(NOTE)),
+            "field=text".into(),
+            "value=Keep it short".into(),
+            "bold=true".into(),
+        ],
+    ));
+    assert_eq!(answer["text"]["value"], "Keep it short");
+    assert_eq!(answer["text"]["style"]["bold"], true);
+    assert!(doc(&app).text_notes[0].style.bold);
+    undo(&mut app);
+    let note = &doc(&app).text_notes[0];
+    assert_eq!(
+        (note.text.as_str(), note.style),
+        ("note", TextStyle::default())
+    );
+}
+
+/// #4403 review: bold on a rich (Typst) note is stored, but the answer says
+/// it is not drawn, since the note draws its own markup. A plain note's
+/// answer says nothing of the kind.
+#[test]
+fn bold_on_a_rich_note_is_answered_as_not_drawn() {
+    use signex_types::schematic::TextNoteFormat;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut rich = sheet();
+    rich.text_notes[0].format = TextNoteFormat::Typst;
+    let mut app = app_with(dir.path(), rich);
+    let note = format!("id={}", id(NOTE));
+    let answer = answered(run(
+        &mut app,
+        &[note.clone(), "field=text".into(), "bold=true".into()],
+    ));
+    assert!(doc(&app).text_notes[0].style.bold, "stored");
+    assert_eq!(answer["text"]["style_drawn"], false, "{answer}");
+    assert!(answer["text"]["style_why"].is_string(), "{answer}");
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), sheet());
+    let answer = answered(run(
+        &mut app,
+        &[note, "field=text".into(), "bold=true".into()],
+    ));
+    assert!(answer["text"].get("style_drawn").is_none(), "{answer}");
+}
+
+/// A part whose designator has no stored text of its own has nowhere to keep
+/// a style: refused with the reason, nothing changed. A locked label still
+/// takes one, as it takes a font family.
+#[test]
+fn a_style_without_a_stored_text_is_refused_and_a_lock_leaves_it_open() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut locked = sheet();
+    locked.labels[0].locked = true;
+    let mut app = app_with(dir.path(), locked);
+    let reason = refusal(run(
+        &mut app,
+        &[
+            format!("id={}", id(PART)),
+            "field=designator".into(),
+            "bold=true".into(),
+        ],
+    ));
+    assert!(reason.contains("no stored `designator` text"), "{reason}");
+    assert!(doc(&app).symbols[0].ref_text.is_none());
+
+    answered(run(
+        &mut app,
+        &[
+            format!("id={}", id(LABEL)),
+            "field=text".into(),
+            "bold=true".into(),
+        ],
+    ));
+    assert!(doc(&app).labels[0].style.bold);
 }
 
 /// Without operands (palette, key) the command says where to edit.
