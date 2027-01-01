@@ -491,7 +491,8 @@ fn output_job_loaded(
     match result {
         Ok((job, hash)) => {
             ui.read_error = None;
-            app.output_jobs_mut().auto.remember(&path, &job);
+            let found_at = app.document_state.read_revision();
+            (app.output_jobs_mut().auto).remember(&path, &job, found_at);
             // A draft held meanwhile keeps its own baseline.
             if !app.document_state.output_jobs.contains_key(&path) {
                 app.document_state.install_read_output_job(path, job, hash);
@@ -591,7 +592,8 @@ fn output_job_written(
         // this save now knows the file holds.
         app.document_view.drop_disk_cards(&path);
         app.document_state.set_save_baseline(path.clone(), hash);
-        app.output_jobs_mut().auto.remember(&path, &saved);
+        let found_at = app.document_state.read_revision();
+        (app.output_jobs_mut().auto).remember(&path, &saved, found_at);
         let unchanged = app.document_state.output_jobs.get(&path) == Some(&saved);
         if unchanged {
             app.document_state.mark_document_clean(&path);

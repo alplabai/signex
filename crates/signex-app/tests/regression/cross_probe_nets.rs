@@ -104,9 +104,12 @@ fn netted_sheet(sheet_pin: bool) -> SchematicSheet {
                 rotation: 0.0,
                 auto_generated: false,
                 user_moved: false,
+                font: Default::default(),
             }],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
     }
     sheet
@@ -174,6 +177,7 @@ fn netted_zone() -> Zone {
         hatch_width: 0.0,
         hatch_gap: 0.0,
         blanket: None,
+        keepout_forbids: None,
         unknown: Default::default(),
         locked: false,
     }
@@ -221,6 +225,7 @@ fn netted_board() -> PcbBoard {
         graphics: Vec::new(),
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: Some(SymbolLink::new(InstancePath::root(), [R1])),
         library_ref: None,
         component: Default::default(),

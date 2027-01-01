@@ -404,6 +404,50 @@ fn only_a_writable_zone_count_makes_its_sheet_unsaved() {
     assert_eq!(app.unsaved_documents(&a, fold), vec![a.clone()]);
 }
 
+/// What the Delete card warns of when the Remove dialog is on `sheet`.
+fn delete_warnings(app: &Signex, sheet: &Path) -> Vec<String> {
+    let dialog = crate::app::RemoveDialogState {
+        target_path: sheet.to_path_buf(),
+        tree_path: vec![0],
+        project_id: None,
+        display_name: "a.snxsch".to_string(),
+        is_outside_project: false,
+        unsaved_prompt: false,
+        is_directory_package: false,
+        choice: None,
+    };
+    let content = app.remove_content(&dialog, signex_i18n::I18n::en_us_ref());
+    content.delete_warnings()
+}
+
+/// The Delete card counts zone text as the Exclude prompt does: on a clean
+/// sheet, text that is not a count is nothing to lose.
+#[test]
+fn the_delete_card_counts_only_a_writable_zone_count() {
+    let (_dir, mut app, a, _b) = two_sheets();
+    type_zone(&mut app, "3x");
+    assert!(!app.document_state.is_document_dirty(&a), "a clean sheet");
+    assert_eq!(app.zone_draft_sheets(), vec![a.clone()], "still typed");
+    assert!(delete_warnings(&app, &a).is_empty());
+    type_zone(&mut app, &TYPED.to_string());
+    assert_eq!(delete_warnings(&app, &a).len(), 1);
+}
+
+/// Text typed in an undocked window's Properties counts for its own sheet.
+#[test]
+fn the_delete_card_names_a_sheet_with_a_count_typed_in_its_window() {
+    let (_dir, app, a, _window) = typed_in_undocked_window(&TYPED.to_string());
+    assert!(!app.document_state.is_document_dirty(&a), "only typed");
+    let said = delete_warnings(&app, &a);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].starts_with("a.snxsch has unsaved edits."),
+        "{said:?}"
+    );
+    let other = a.with_file_name("b.snxsch");
+    assert!(delete_warnings(&app, &other).is_empty(), "not the other's");
+}
+
 /// A discard of the sheet drops the count typed in its undocked window's
 /// Properties too, and leaves another sheet's alone (#3301).
 #[test]

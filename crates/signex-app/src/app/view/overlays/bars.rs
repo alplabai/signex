@@ -642,6 +642,7 @@ mod tests {
             variants: Vec::new(),
             quality: crate::app::state::PdfQuality::Draft72,
             raster_generation: 0,
+            listed_from: None,
             source_path: None,
             export_status: None,
             unfinished_notes_said: None,

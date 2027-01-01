@@ -15,6 +15,9 @@ signex-types.workspace = true
 # Glyph outlines of a board string's TrueType face (#4383), from bytes the
 # caller passes in; no file is read here.
 ttf-parser = { workspace = true }
+# Mac Roman name records of a project font, decoded as the font system's
+# font database decodes them (#4393).
+encoding_rs = "0.8"
 uuid.workspace = true
 
 [lints]

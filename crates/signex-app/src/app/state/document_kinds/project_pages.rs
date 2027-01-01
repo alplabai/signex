@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT};
+use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT, notebook_path};
 use signex_types::format_version::FormatVersion;
 
 use super::{
@@ -19,7 +19,7 @@ use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and
 use crate::app::notebook_generate::ReportTabMsg;
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
-use crate::app::state::{DocumentState, QuitWaitUnsaved};
+use crate::app::state::{DocumentState, ProjectId, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
 
 pub(super) struct NotebookKind;
@@ -295,7 +295,17 @@ impl OpenDocumentKind for NotebookKind {
         Vec::new()
     }
 
-    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
+    /// By the path it was opened at, or where its project puts it now.
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        let gone: Vec<ProjectId> = (docs.notebooks.iter())
+            .filter(|(id, doc)| {
+                let project = docs.project_by_id(**id);
+                is_gone(&doc.path) || project.is_some_and(|p| is_gone(&notebook_path(p.dir())))
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        docs.notebooks.retain(|id, _| !gone.contains(id));
+    }
 
     fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
         false
@@ -566,7 +576,15 @@ impl OpenDocumentKind for DesignReportKind {
         Vec::new()
     }
 
-    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        let gone: Vec<ProjectId> = (docs.generated_reports.iter())
+            .filter(|(id, report)| {
+                (docs.project_by_id(**id)).is_some_and(|p| is_gone(&p.dir().join(&report.path)))
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        docs.generated_reports.retain(|id, _| !gone.contains(id));
+    }
 
     fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
         false

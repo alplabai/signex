@@ -6,8 +6,53 @@ use std::path::PathBuf;
 use signex_output::template::{Template, TemplateId};
 use signex_types::schematic::{Point, SchematicSheet};
 
-use super::zone_of;
+use super::{canvas_marks, zone_of};
 use crate::app::sheet_templates::{TemplateOrigin, TemplateSet, UserTemplate};
+use crate::schematic_runtime::label::canvas_flag;
+
+/// #4403 review: on the canvas the mark is placed past the flag the canvas
+/// draws, not past the printed one. A port in a family the export prints in
+/// another face (here one the canvas boxes at its stored 40 mm width) has a
+/// far longer canvas flag than printed flag; the mark clears the canvas one.
+#[test]
+fn a_canvas_mark_clears_the_flag_the_canvas_draws() {
+    use signex_output::cross_ref::{CrossRefTarget, PageCrossRefs, lower_cross_refs};
+    use signex_types::schematic::{InstancePath, Label, LabelType, TextExtents};
+
+    crate::fonts::measure::install_hermetic();
+    let mut sheet = SchematicSheet::default();
+    let mut label = Label::new("MWMW", Point::new(100.0, 50.0), LabelType::Global);
+    label.font_family = Some("Arial".into());
+    let uuid = label.uuid;
+    sheet.labels.push(label);
+    sheet.text_extents = TextExtents::default().refreshed(&sheet, |_| Some(40.0));
+    let target = CrossRefTarget {
+        page: 2,
+        zone: None,
+        x_mm: 12.0,
+        y_mm: 34.0,
+    };
+    let page = PageCrossRefs {
+        path: PathBuf::from("/p/a.snxsch"),
+        placement: InstancePath::root(),
+        labels: vec![(uuid, vec![target])],
+    };
+
+    let label = &sheet.labels[0];
+    let flag_end = (canvas_flag(&sheet, label).world_outline(label).iter())
+        .map(|p| p.0)
+        .fold(f64::MIN, f64::max);
+    assert!(flag_end > label.position.x + 40.0, "{flag_end}");
+    let canvas = &canvas_marks(&sheet, &page)[0];
+    assert!(
+        canvas.x > flag_end,
+        "mark at {} inside {flag_end}",
+        canvas.x
+    );
+    // The printed flag is far shorter: an export's mark stays beside it.
+    let printed = &lower_cross_refs(&sheet, &page)[0];
+    assert!(printed.x < flag_end, "{}", printed.x);
+}
 
 #[test]
 fn a_zone_is_read_on_the_sheets_own_paper_and_zone_counts() {

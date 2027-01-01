@@ -200,6 +200,17 @@ pub struct PcbComponentFacts {
     pub drawing: Option<ComponentDrawing>,
     /// The field or callout under the pointer, linking the two.
     pub illustration_hover: IllustrationHover,
+    /// The part's own keepouts (#4357), read only; empty unless exactly one
+    /// component is selected.
+    pub keepouts: Vec<OwnedKeepoutFacts>,
+}
+
+/// A part's own keepout as its Properties lists it (#4357).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OwnedKeepoutFacts {
+    /// Its layers as the board reads them, on the part's side.
+    pub layers: Vec<signex_types::pcb_layer::PcbLayer>,
+    pub kinds: signex_types::sketch::attr::KeepoutKinds,
 }
 
 impl PcbComponentFacts {

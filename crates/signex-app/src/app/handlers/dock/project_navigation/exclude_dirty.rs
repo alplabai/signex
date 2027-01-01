@@ -7,9 +7,10 @@
 //! project still uses the target, because engines and editors are keyed by
 //! path alone and a discard would wipe that project's edits too.
 
+use super::unsaved_names::UnsavedNames;
 use super::*;
 use crate::app::RemoveDialogState;
-use crate::app::state::document_kinds::document_kinds;
+use crate::app::state::document_kinds::{PathTest, document_kinds};
 use crate::app::state::scope::{CaseFold, KeyMap, path_is_under, path_key_with};
 
 /// Why the unsaved-edits prompt withholds Discard.
@@ -51,9 +52,6 @@ impl DiscardBlock {
         }
     }
 }
-
-/// How many document names the prompt lists before saying "and N more".
-const PROMPT_NAMES_SHOWN: usize = 3;
 
 impl Signex {
     /// Dirty documents at or under `target`, sorted.
@@ -309,29 +307,16 @@ fn exclude_dirty_prompt(app: &Signex, state: &RemoveDialogState) -> (String, boo
     let state = &state;
     let docs = app.unsaved_documents(&state.target_path, app.dialog_fold(state));
     let name = &state.display_name;
-    let mut body = if docs.len() <= 1 {
-        format!("\"{name}\" has unsaved edits.")
-    } else {
-        let names: Vec<String> = docs
-            .iter()
-            .take(PROMPT_NAMES_SHOWN)
-            .map(|p| {
-                p.file_name()
-                    .map(|f| f.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| p.display().to_string())
-            })
-            .collect();
-        let more = docs.len().saturating_sub(PROMPT_NAMES_SHOWN);
-        let tail = if more > 0 {
-            format!(" and {more} more")
-        } else {
-            String::new()
-        };
-        format!(
-            "\"{name}\" holds {} documents with unsaved edits: {}{tail}.",
-            docs.len(),
-            names.join(", ")
-        )
+    let mut body = match UnsavedNames::of_documents(&docs).filter(|docs| docs.count > 1) {
+        None => format!("\"{name}\" has unsaved edits."),
+        Some(UnsavedNames { count, shown, more }) => {
+            let tail = if more > 0 {
+                format!(" and {more} more")
+            } else {
+                String::new()
+            };
+            format!("\"{name}\" holds {count} documents with unsaved edits: {shown}{tail}.")
+        }
     };
     let block = app.discard_block(state);
     match block {
@@ -486,13 +471,29 @@ fn discard_unsaved_edits(
     let keys: std::collections::HashSet<String> =
         docs.iter().map(|p| path_key_with(p, fold)).collect();
     let is_discarded = |p: &std::path::Path| keys.contains(&path_key_with(p, fold));
-    let doc = &mut app.document_state;
-    for kind in document_kinds() {
-        kind.drop_gone(doc, &is_discarded);
-    }
-    doc.discard_documents_where(is_discarded);
+    drop_gone_documents(app, &is_discarded);
+    app.document_state.discard_documents_where(is_discarded);
     crate::diagnostics::log_warning(format!(
         "Excluded {display_name} from the project: discarded {} unsaved document(s)",
         docs.len()
     ));
+}
+
+/// Drop what every kind holds for the files `is_gone` names, once they were
+/// deleted, or excluded with their edits discarded, and their tabs closed.
+/// The caller clears the dirty marks.
+pub(super) fn drop_gone_documents(app: &mut Signex, is_gone: PathTest<'_>) {
+    let notebooks: Vec<_> = app.document_state.notebooks.keys().copied().collect();
+    let doc = &mut app.document_state;
+    for kind in document_kinds() {
+        kind.drop_gone(doc, is_gone);
+    }
+    // The tab's side of a diagram or notebook holds discarded text too: a
+    // Properties value still being typed, the last compiled pages.
+    app.document_view.block_diagrams.retain(|p, _| !is_gone(p));
+    for id in notebooks {
+        if !app.document_state.notebooks.contains_key(&id) {
+            app.ui_state.notebook_tabs.remove(&id);
+        }
+    }
 }

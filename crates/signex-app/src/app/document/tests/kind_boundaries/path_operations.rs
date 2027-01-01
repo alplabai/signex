@@ -172,7 +172,16 @@ fn path_of_tab(world: &World, doc: Doc) -> PathBuf {
     world.app.document_state.tabs[idx].path.clone()
 }
 
-const DROPPED_PARKED: [Doc; 4] = [Doc::Sheet, Doc::Board, Doc::Symbol, Doc::Footprint];
+const DROPPED_PARKED: [Doc; 8] = [
+    Doc::Sheet,
+    Doc::Board,
+    Doc::Symbol,
+    Doc::Footprint,
+    Doc::Diagram,
+    Doc::Notebook,
+    Doc::Report,
+    Doc::Job,
+];
 
 /// The tree offers no Remove on a diagram, a notebook, a report or a job.
 #[test]
@@ -192,7 +201,10 @@ fn a_deleted_file_takes_the_document_and_its_unsaved_mark() {
             Doc::Board,
             Doc::Symbol,
             Doc::Footprint,
+            Doc::Diagram,
             Doc::Row,
+            Doc::Notebook,
+            Doc::Report,
             Doc::Job,
         ];
         let want: &[Doc] = if is_parked {

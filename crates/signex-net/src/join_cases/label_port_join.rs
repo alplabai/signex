@@ -250,6 +250,8 @@ pub fn place_child(
         pins,
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
 }
 
@@ -290,6 +292,7 @@ pub fn sheet_entry_project() -> Project {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     };
     place_child(&mut top, id(0x61), CHILD, 60.0, vec![entry]);
     let mut child = child();

@@ -309,6 +309,7 @@ impl OpenDocumentKind for ProjectKind {
         Vec::new()
     }
 
+    /// Nothing: the Projects tree removes no project file.
     fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
 
     fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {

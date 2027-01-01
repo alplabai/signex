@@ -32,6 +32,7 @@ define_ids! {
     PROPERTIES_WIDTH_MM = "properties-width-mm";
     PROPERTIES_NET_CLASS = "properties-net-class";
     PROPERTIES_STYLE = "properties-style";
+    PROPERTIES_TEXT_STYLE = "properties-text-style";
     PROPERTIES_LOCKED = "properties-locked";
     PROPERTIES_MIRROR_X = "properties-mirror-x";
     PROPERTIES_MIRROR_Y = "properties-mirror-y";
@@ -657,4 +658,7 @@ define_ids! {
     PROPERTIES_FONT_ADD_INSTALLED = "properties-font-add-installed";
     // #3401 Q13
     PROPERTIES_FONT_ADD_INSTALLED_FONT = "properties-font-add-installed-font";
+    // #4436
+    PROPERTIES_FONT_EXPORT_ONLY = "properties-font-export-only";
+    PROPERTIES_FONT_NOT_DRAWN = "properties-font-not-drawn";
 }

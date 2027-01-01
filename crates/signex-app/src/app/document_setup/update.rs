@@ -87,8 +87,8 @@ impl Signex {
             let path = named
                 .clone()
                 .unwrap_or_else(|| crate::app::update_pcb::new_board_path(&loaded.path));
-            if self.document_state.holds_pcb(&path) || self.is_board_opening(&path) {
-                self.refuse_new_pcb_taken(&path, named.is_some());
+            if let Some(held) = crate::app::update_pcb::board_holding(self, &path) {
+                self.refuse_new_pcb_taken(&held, named.is_some());
                 return Task::none();
             }
         }

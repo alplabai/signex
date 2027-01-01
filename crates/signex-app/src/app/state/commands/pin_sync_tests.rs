@@ -32,6 +32,7 @@ fn parent(height: f64, names: &[&str]) -> SchematicSheet {
             rotation: 0.0,
             auto_generated: true,
             user_moved: false,
+            font: Default::default(),
         })
         .collect();
     SchematicSheet {
