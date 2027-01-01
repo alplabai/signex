@@ -120,12 +120,6 @@ impl Signex {
         notebook_page_landed(self, id, text, result)
     }
 
-    /// Why the last save of the notebook at `path` failed, while it has not
-    /// saved since: Save All names it (#3082).
-    pub(crate) fn notebook_save_error_at(&self, path: &Path) -> Option<String> {
-        notebook_save_error_at(self, path)
-    }
-
     /// Discard All: the notebook's unsaved text goes, and its tab with it.
     pub(crate) fn discard_notebook_at(&mut self, path: &Path) -> Task<Message> {
         discard_notebook_at(self, path)
@@ -337,11 +331,6 @@ fn notebook_saved(
     } else {
         app.document_state.clear_saved_document_dirty(&path);
     }
-}
-
-fn notebook_save_error_at(app: &Signex, path: &Path) -> Option<String> {
-    let id = app.notebook_at_path(path)?;
-    app.document_state.notebooks.get(&id)?.save_error.clone()
 }
 
 fn discard_notebook_at(app: &mut Signex, path: &Path) -> Task<Message> {

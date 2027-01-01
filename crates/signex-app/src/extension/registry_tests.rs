@@ -263,7 +263,12 @@ fn late_warnings(after: Option<u64>) -> usize {
 fn an_app_that_has_served_anything_takes_no_extensions() {
     let serve: [fn(&mut Signex); 3] = [
         |app| drop(headless(app, "list_documents", &[])),
-        |app| drop(headless(app, "undo", &["document=/none/a.snxsch"])),
+        |app| {
+            // No file is there; the path is absolute on every OS.
+            let sheet = std::env::temp_dir().join("signex-no-such-sheet.snxsch");
+            let document = format!("document={}", sheet.display());
+            drop(headless(app, "undo", &[&document]));
+        },
         |app| drop(app.dispatch_command(&id("undo"), CommandArgs::none(), None)),
     ];
     for (case, serve) in serve.into_iter().enumerate() {

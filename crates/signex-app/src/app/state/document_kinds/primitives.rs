@@ -5,23 +5,25 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_library::{FootprintFile, SymbolFile};
+use signex_library::{FOOTPRINT_FILE_VERSION, FootprintFile, SYMBOL_FILE_VERSION, SymbolFile};
+use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, InstalledCopy, OpenDocumentKind, PathTest, RecoveryCopies,
-    SettleFor, StepHistory, not_stepped_by_command,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, InstalledCopy, OpenDocumentKind,
+    OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins,
+    StepHistory, WaitingSave, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
-    drop_unread_primitive, install_footprint, install_symbol, overwrite_primitive_at,
-    refuse_tab_save,
+    drop_unread_primitive, install_footprint, install_symbol, open_primitive_file,
+    overwrite_primitive_at, refuse_tab_save, spawn_save_as_for_primitive,
 };
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
@@ -35,6 +37,13 @@ impl OpenDocumentKind for SymbolKind {
         matches!(key, Some(DocumentKey::Symbol(_)))
     }
 
+    /// Read-only while its file was repaired as it was read and not saved.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        let is_read_only = docs.symbol_editors.get(path)?.draft.is_read_only();
+        let key = DocumentKey::Symbol(path.to_path_buf());
+        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
+    }
+
     /// The Pin table tab is a page of its symbol.
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::SymbolEditor(_) | TabKind::PinTable)
@@ -42,6 +51,10 @@ impl OpenDocumentKind for SymbolKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxsym"]
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&SYMBOL_FILE_VERSION)
     }
 
     /// The symbol's own tab; its Pin table follows it.
@@ -90,6 +103,12 @@ impl OpenDocumentKind for SymbolKind {
         Ok(())
     }
 
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -118,6 +137,22 @@ impl OpenDocumentKind for SymbolKind {
         begin_draft_tab_save(app, path, tab.as_symbol_editor(), asked_by)
     }
 
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        None
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>> {
+        ask_draft_save_as(app, tab, path)
+    }
+
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         self.holds(app, path)
             .then(|| overwrite_primitive_at(app, path))
@@ -127,17 +162,25 @@ impl OpenDocumentKind for SymbolKind {
         Some(&SymbolKind)
     }
 
+    fn opens(&self) -> Option<OpenFile> {
+        Some(open_primitive_file)
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        None
+    }
+
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
         None
     }
 
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
-        None
-    }
-
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         docs.symbol_editors.keys().cloned().collect()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     fn unsaved_drafts(&self, docs: &DocumentState) -> Vec<PathBuf> {
@@ -148,6 +191,14 @@ impl OpenDocumentKind for SymbolKind {
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
         UnsavedDocuments::default()
+    }
+
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
     }
 
     /// The Pin table closes by itself and leaves its symbol as it is.
@@ -168,6 +219,12 @@ impl OpenDocumentKind for SymbolKind {
         };
         release_editor(app, symbol, park_dirty);
         app.drop_pin_table_tab_of(symbol);
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
@@ -354,12 +411,23 @@ impl OpenDocumentKind for FootprintKind {
         matches!(key, Some(DocumentKey::Footprint(_)))
     }
 
+    /// Never read-only: a footprint draft takes edits however it was read.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        docs.footprint_editors.get(path)?;
+        let key = DocumentKey::Footprint(path.to_path_buf());
+        Some(DocumentStatus::of_held(docs, &key, path, false))
+    }
+
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::FootprintEditor(_))
     }
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxfpt"]
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&FOOTPRINT_FILE_VERSION)
     }
 
     fn reloads(&self, tab: &TabKind) -> bool {
@@ -406,6 +474,12 @@ impl OpenDocumentKind for FootprintKind {
         Ok(())
     }
 
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -434,6 +508,22 @@ impl OpenDocumentKind for FootprintKind {
         begin_draft_tab_save(app, path, tab.as_footprint_editor(), asked_by)
     }
 
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        None
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>> {
+        ask_draft_save_as(app, tab, path)
+    }
+
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         self.holds(app, path)
             .then(|| overwrite_primitive_at(app, path))
@@ -443,17 +533,25 @@ impl OpenDocumentKind for FootprintKind {
         Some(&FootprintKind)
     }
 
+    fn opens(&self) -> Option<OpenFile> {
+        Some(open_primitive_file)
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        None
+    }
+
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
         None
     }
 
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
-        None
-    }
-
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         docs.footprint_editors.keys().cloned().collect()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     fn unsaved_drafts(&self, docs: &DocumentState) -> Vec<PathBuf> {
@@ -464,6 +562,14 @@ impl OpenDocumentKind for FootprintKind {
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
         UnsavedDocuments::default()
+    }
+
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
     }
 
     fn close_tab(
@@ -480,6 +586,12 @@ impl OpenDocumentKind for FootprintKind {
         if let Some(footprint) = tab.as_footprint_editor() {
             release_editor(app, footprint, park_dirty);
         }
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
@@ -716,6 +828,20 @@ fn begin_draft_tab_save(
     refuse_tab_save(app, tab_path)?;
     let path = editor.map_or(tab_path, PathBuf::as_path).to_path_buf();
     Ok(app.save_primitive_document(path, asked_by))
+}
+
+/// The dialog of the draft's own editor tab, or of a Pin table's symbol.
+fn ask_draft_save_as(app: &Signex, tab: &TabKind, path: &Path) -> Option<Task<Message>> {
+    let draft = match tab {
+        TabKind::SymbolEditor(path) | TabKind::FootprintEditor(path) => path.clone(),
+        _ => path.to_path_buf(),
+    };
+    let picker = app.ui_state.io.picker.clone();
+    Some(spawn_save_as_for_primitive(
+        picker,
+        &app.ui_state.i18n,
+        draft,
+    ))
 }
 
 /// Drop the editor of the closing tab at `path`, unless the user asked to

@@ -6,26 +6,54 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_notebook::{NOTEBOOK_EXTENSION, notebook_path};
+use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT, notebook_path};
+use signex_types::format_version::FormatVersion;
 
 use super::{
-    AgentSteps, FileReader, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory,
-    not_saved_by_path,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, OpenFile, PathTest,
+    RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins,
+    StepHistory, WaitingSave, not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
-use crate::app::handlers::document_files::save_sheet_and_project;
+use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and_project};
 use crate::app::notebook_generate::ReportTabMsg;
+use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
-use crate::app::state::{DocumentState, ProjectId};
+use crate::app::state::{DocumentState, ProjectId, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
 
 pub(super) struct NotebookKind;
 
 pub(super) struct DesignReportKind;
 
+/// Both pages': which of the two is held at `path` is asked now.
+fn begin_waiting_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    _queued_before: Option<PathOpId>,
+) -> anyhow::Result<Task<Message>> {
+    begin_page_save_asked(app, path, asked_by)
+}
+
 impl OpenDocumentKind for NotebookKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         app.notebook_at_path(path).is_some()
+    }
+
+    /// #3082: a notebook keeps its own save state, beside the records.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        let notebook = docs.notebooks.get(&docs.notebook_at_path(path)?)?;
+        let recorded = SaveStatus::recorded(docs, path);
+        let own_failure = || notebook.save_error.clone();
+        Some(DocumentStatus {
+            is_unsaved: docs.is_document_dirty(path),
+            save: SaveStatus {
+                is_running: recorded.is_running || notebook.saving,
+                last_failure: recorded.last_failure.or_else(own_failure),
+            },
+            is_read_only: notebook.is_read_only(),
+        })
     }
 
     fn shows(&self, tab: &TabKind) -> bool {
@@ -35,6 +63,10 @@ impl OpenDocumentKind for NotebookKind {
     /// Claimed by the design report too.
     fn file_extensions(&self) -> &'static [&'static str] {
         &[NOTEBOOK_EXTENSION]
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&NOTEBOOK_FORMAT)
     }
 
     /// Not here: a notebook reads its file back itself
@@ -89,6 +121,12 @@ impl OpenDocumentKind for NotebookKind {
         Ok(())
     }
 
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -120,6 +158,22 @@ impl OpenDocumentKind for NotebookKind {
         save_sheet_and_project(app, path, None, asked_by)
     }
 
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         app.overwrite_notebook_at(path)
     }
@@ -130,19 +184,26 @@ impl OpenDocumentKind for NotebookKind {
         None
     }
 
+    fn opens(&self) -> Option<OpenFile> {
+        None
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        None
+    }
+
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
         None
     }
 
-    /// #3082: a notebook keeps its own save error.
-    fn save_error(&self, app: &Signex, path: &Path) -> Option<String> {
-        app.notebook_save_error_at(path)
-    }
-
     /// Not guarded: its path follows its project's folder.
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
@@ -151,6 +212,14 @@ impl OpenDocumentKind for NotebookKind {
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
         UnsavedDocuments::default()
+    }
+
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
     }
 
     /// The text stays with its project however the tab is closed.
@@ -171,6 +240,12 @@ impl OpenDocumentKind for NotebookKind {
         _tab: &TabKind,
         _park_dirty: bool,
     ) {
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     /// The unsaved text goes, and its tab with it.
@@ -214,6 +289,16 @@ impl OpenDocumentKind for DesignReportKind {
         app.generated_report_at(path).is_some()
     }
 
+    /// Never read-only: it is made here, not read from a file.
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        docs.generated_report_at(path)?;
+        Some(DocumentStatus {
+            is_unsaved: docs.is_document_dirty(path),
+            save: SaveStatus::recorded(docs, path),
+            is_read_only: false,
+        })
+    }
+
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::DesignReport(_))
     }
@@ -221,6 +306,11 @@ impl OpenDocumentKind for DesignReportKind {
     /// Claimed by the notebook too.
     fn file_extensions(&self) -> &'static [&'static str] {
         &[NOTEBOOK_EXTENSION]
+    }
+
+    /// The notebook's: a report is saved as one.
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&NOTEBOOK_FORMAT)
     }
 
     fn reloads(&self, _tab: &TabKind) -> bool {
@@ -270,6 +360,12 @@ impl OpenDocumentKind for DesignReportKind {
         Ok(())
     }
 
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -305,6 +401,22 @@ impl OpenDocumentKind for DesignReportKind {
         Ok(Task::done(save.into()))
     }
 
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     /// None: a report's own save raises no such card.
     fn begin_overwrite(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
         None
@@ -315,12 +427,16 @@ impl OpenDocumentKind for DesignReportKind {
         None
     }
 
-    /// None: `revert` acts on a sheet or a board.
-    fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+    fn opens(&self) -> Option<OpenFile> {
         None
     }
 
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        None
+    }
+
+    /// None: `revert` acts on a sheet or a board.
+    fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
         None
     }
 
@@ -329,12 +445,24 @@ impl OpenDocumentKind for DesignReportKind {
         Vec::new()
     }
 
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
+    }
+
     fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
         UnsavedDocuments::default()
+    }
+
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
     }
 
     /// A held report stays with its project however the tab is closed (#2978).
@@ -355,6 +483,12 @@ impl OpenDocumentKind for DesignReportKind {
         _tab: &TabKind,
         _park_dirty: bool,
     ) {
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     /// The held report goes; its tab stays open.

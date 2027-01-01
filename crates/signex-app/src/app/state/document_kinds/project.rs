@@ -4,29 +4,57 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_types::format_version::FormatVersion;
+use signex_types::project::SNXPRJ_VERSION;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, CopiedDocument, FileReader, InstalledCopy, OpenDocumentKind, PathTest, ReadRefusal,
-    RecoveryCopies, SettleFor, StepHistory,
+    AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
+    OpenDocumentKind, OpenFile, PathTest, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, WaitingSave,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
-    overwrite_project_at, refuse_tab_save, save_sheet_and_project,
+    open_project_file, overwrite_project_at, refuse_tab_save, save_sheet_and_project,
 };
+use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
 use crate::app::rules_tab::TEXT_UNAPPLIED;
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
 pub(super) struct ProjectKind;
 
+fn begin_waiting_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    _queued_before: Option<PathOpId>,
+) -> anyhow::Result<Task<Message>> {
+    app.begin_project_save_at(path, asked_by)
+}
+
+fn open_project(
+    app: &mut Signex,
+    path: PathBuf,
+    _asked_by: &Subject,
+) -> anyhow::Result<Task<Message>> {
+    open_project_file(app, path)
+}
+
 impl OpenDocumentKind for ProjectKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
         let key = app.document_state.document_key_for_path(path);
         matches!(key, Some(DocumentKey::Project(_)))
+    }
+
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        let project = docs.projects.iter().find(|held| held.path == path)?;
+        let is_read_only = project.data.is_from_newer_minor();
+        let key = DocumentKey::Project(project.id);
+        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
     }
 
     /// The project tab and every page that edits the project file.
@@ -43,6 +71,10 @@ impl OpenDocumentKind for ProjectKind {
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxprj"]
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&SNXPRJ_VERSION)
     }
 
     /// Never: the project is closed and opened again instead.
@@ -99,6 +131,12 @@ impl OpenDocumentKind for ProjectKind {
         Ok(())
     }
 
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -136,6 +174,22 @@ impl OpenDocumentKind for ProjectKind {
         app.begin_project_save_asked(*id, asked_by)
     }
 
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         super::claims(self, path).then(|| overwrite_project_at(app, path))
     }
@@ -144,17 +198,25 @@ impl OpenDocumentKind for ProjectKind {
         Some(&ProjectKind)
     }
 
+    fn opens(&self) -> Option<OpenFile> {
+        Some(open_project)
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        None
+    }
+
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
         None
     }
 
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
-        None
-    }
-
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         docs.projects.iter().map(|p| p.path.clone()).collect()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
@@ -163,6 +225,14 @@ impl OpenDocumentKind for ProjectKind {
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
         UnsavedDocuments::default()
+    }
+
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
     }
 
     fn close_tab(
@@ -183,6 +253,12 @@ impl OpenDocumentKind for ProjectKind {
         _tab: &TabKind,
         _park_dirty: bool,
     ) {
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     /// Nothing: the project's own close unloads it.
