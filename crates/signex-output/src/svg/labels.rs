@@ -11,6 +11,7 @@ use super::*;
 use crate::pdf::PdfScale;
 use crate::pdf::layout::PageTransform;
 use crate::pdf::palette::SchematicPalette;
+use signex_types::font::FaceStyle;
 use signex_types::schematic::{
     HAlign, Label, LabelType, PortFlag, SCHEMATIC_LABEL_MARKER_STROKE_MM, VAlign, port_flag_em_mm,
     port_flag_glyph_mm, port_flag_text_turn, port_flag_tint, port_flag_to_world,
@@ -76,10 +77,22 @@ pub(super) fn schematic_text_offset_net(spin: SpinStyle) -> (f64, f64) {
 /// How wide a port's flag text is: `(shown text, glyph height in mm)` to mm.
 pub(super) type FlagWidth<'a> = &'a dyn Fn(&str, f64) -> f64;
 
-/// The page's flag measure: the text's width in `family`, as the canvas sizes
-/// the flag body.
-pub(super) fn family_flag_width(family: Option<&str>) -> impl Fn(&str, f64) -> f64 + '_ {
-    move |shown, unit| signex_types::font::family_width_mm(shown, family, unit)
+/// The page's flag measure: the text's width in `family` and its `cut`
+/// (#4394), as the canvas sizes the flag body.
+pub(super) fn family_flag_width(
+    family: Option<&str>,
+    cut: FaceStyle,
+) -> impl Fn(&str, f64) -> f64 + '_ {
+    move |shown, unit| signex_types::font::styled_width_mm_checked(shown, family, unit, cut).0
+}
+
+/// The page's flag measure for a label exported in `alias`: in `family` and
+/// the cut the alias is.
+pub(super) fn alias_flag_width<'a>(
+    family: Option<&'a str>,
+    alias: &str,
+) -> impl Fn(&str, f64) -> f64 + 'a {
+    family_flag_width(family, super::family::alias_style(alias))
 }
 
 /// The text a label prints, without its markup: what its flag is sized to.
@@ -100,6 +113,20 @@ pub(super) fn label_port_flag(
     PortFlag::of_label(label, text_mm, port_flag_em_mm(label, family))
 }
 
+/// `label`'s port flag as the page prints it: measured in the face the
+/// export draws the label in, bold or italic cut included. The flag box and
+/// the cross-reference mark (#4403 review) are both placed from it.
+pub(crate) fn printed_port_flag(label: &Label, document_family: Option<&str>) -> PortFlag {
+    let (alias, family) = super::family::export_face(
+        label.font_family.as_deref(),
+        document_family,
+        "F3",
+        label.style.face(),
+    );
+    let flag_width = alias_flag_width(family, alias);
+    label_port_flag(label, family, &flag_width)
+}
+
 /// The sheet-space box round a port's printed flag (#4060), measured in the
 /// face the page prints it in; the name sits inside the flag. `None` for a
 /// net or power label, which prints no flag.
@@ -113,9 +140,7 @@ pub(crate) fn port_flag_area(
     ) {
         return None;
     }
-    let (_, family) =
-        super::family::export_face(label.font_family.as_deref(), document_family, "F3");
-    let outline = label_port_flag(label, family, &family_flag_width(family)).world_outline(label);
+    let outline = printed_port_flag(label, document_family).world_outline(label);
     let (&(x0, y0), rest) = outline.split_first()?;
     let (min_x, min_y, max_x, max_y) =
         rest.iter()
@@ -273,7 +298,7 @@ mod tests {
     #[test]
     fn label_offsets_scale_with_the_label_size_and_keep_the_default() {
         const DEFAULT: f64 = signex_types::schematic::SCHEMATIC_TEXT_MM;
-        let page = family_flag_width(None);
+        let page = family_flag_width(None, FaceStyle::REGULAR);
         let start = |label: &Label| label_text_place(label, None, &page).0;
         let em = DEFAULT / f64::from(signex_types::font::mm_per_em(None));
         for label_type in [LabelType::Global, LabelType::Hierarchical] {
@@ -295,7 +320,7 @@ mod tests {
     fn a_port_prints_its_flag_with_the_wire_end_on_the_anchor() {
         let xform = IDENTITY;
         let palette = SchematicPalette::classic();
-        let page = family_flag_width(None);
+        let page = family_flag_width(None, FaceStyle::REGULAR);
         for shape in [
             "input",
             "output",
@@ -347,7 +372,7 @@ mod tests {
     fn a_net_label_prints_no_flag() {
         let xform = IDENTITY;
         let palette = SchematicPalette::classic();
-        let page = family_flag_width(None);
+        let page = family_flag_width(None, FaceStyle::REGULAR);
         for label_type in [LabelType::Net, LabelType::Power] {
             let label = port(label_type, "input", 1.27, 0.0);
             assert!(port_flag_element(&label, None, &page, &xform, &palette).is_none());
@@ -445,9 +470,9 @@ mod tests {
             ..port(LabelType::Hierarchical, "output", 1.27, 0.0)
         };
         let resolved = signex_types::font::resolve_family(Some("No Such Face 9f2"), None);
-        let missing_face = family_flag_width(resolved.as_deref());
+        let missing_face = family_flag_width(resolved.as_deref(), FaceStyle::REGULAR);
         let missing = label_port_flag(&label, resolved.as_deref(), &missing_face);
-        let default_face = family_flag_width(None);
+        let default_face = family_flag_width(None, FaceStyle::REGULAR);
         let default = label_port_flag(&label, None, &default_face);
         assert_eq!(missing, default);
         assert_eq!(

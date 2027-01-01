@@ -16,6 +16,7 @@ pub use crate::schematic::Point;
 pub use room::{Room, RoomBounds, RoomLayer, RoomOutline, RoomShape, RoomSource};
 
 mod footprint_cutouts;
+mod footprint_keepouts;
 pub mod room;
 
 // ---------------------------------------------------------------------------
@@ -367,6 +368,13 @@ pub struct Footprint {
     /// `snxpcb/1.16`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cutouts: Vec<crate::pcb_sketch::PcbCutout>,
+    /// The part's own keepouts (#4355), their outlines in the footprint's
+    /// frame like its pads and their layers as the board reads them, so
+    /// they move and turn with it and a flip swaps their layers as it swaps
+    /// the pad layers. The board form is [`Footprint::placed_keepouts`]. A
+    /// board with any writes the keepout token (`snxpcb/1.28`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keepouts: Vec<crate::pcb_sketch::PcbKeepout>,
     #[serde(default)]
     pub properties: Vec<PcbProperty>,
     /// The schematic symbol this footprint is the board side of; `None` for
@@ -629,6 +637,11 @@ pub struct Zone {
         skip_serializing_if = "Option::is_none"
     )]
     pub blanket: Option<crate::zone_blanket::BlanketPourLink>,
+    /// What a keepout zone keeps out (#4355); `None` is all copper, as
+    /// every keepout zone was before. Read only on a keepout zone; not
+    /// written when `None`, so such a zone saves as it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keepout_forbids: Option<crate::sketch::attr::KeepoutKinds>,
     /// A locked area refuses a move, a delete and an edit until it is
     /// unlocked (#2582); a Repour still fills it. Not written when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

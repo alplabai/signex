@@ -10,8 +10,8 @@ use signex_types::project::SNXPRJ_VERSION;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
-    OpenDocumentKind, OpenFile, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
-    SettleScope, SpellingTwins, StepHistory, WaitingSave,
+    OpenDocumentKind, OpenFile, PathTest, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, WaitingSave,
 };
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -271,6 +271,9 @@ impl OpenDocumentKind for ProjectKind {
     fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
         Task::none()
     }
+
+    /// Nothing: the Projects tree removes no project file.
+    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
 
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&ProjectKind)

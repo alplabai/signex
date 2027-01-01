@@ -9,9 +9,9 @@ use signex_types::format_version::FormatVersion;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, SNXOUT_VERSION};
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, OpenFile, RecoveryCopies,
-    SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins, StepHistory,
-    WaitingSave,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, OpenFile, PathTest,
+    RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins,
+    StepHistory, WaitingSave,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::path_ops::PathOpId;
@@ -235,6 +235,10 @@ impl OpenDocumentKind for OutputJobKind {
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
         app.discard_parked_output_job(path);
         Task::none()
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.output_jobs.retain(|path, _| !is_gone(path));
     }
 
     /// None today: a crash loses the unsaved draft.

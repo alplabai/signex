@@ -1,9 +1,9 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
 //! "Stage C", slice 6). Open, status, settle, save, a save that waited, a
 //! write that landed, two spellings of one file, Save As, close, a quit that
-//! waits, discard, recovery copies, re-key, undo, the undo of a group,
-//! `revert`, the extensions and the format token a kind claims, which tabs a
-//! reload, the folder probe, the bind of a loose folder, the History panel and
+//! waits, discard, Delete and Exclude with Discard, recovery copies, re-key,
+//! undo, the undo of a group, `revert`, the extensions and the format token a
+//! kind claims, which tabs a reload, the folder probe, the bind of a loose folder, the History panel and
 //! a restore act on, the parser of a file read back and its install, the
 //! parser of a recovery copy and its install, the route a restore writes by,
 //! Overwrite of a file changed on disk, the disk poll and a branch switch ask
@@ -71,6 +71,9 @@ pub(crate) use steps::{
 
 /// Open the document in the file at a path, for who asked.
 pub(crate) type OpenFile = fn(&mut Signex, PathBuf, &Subject) -> anyhow::Result<Task<Message>>;
+
+/// Which files a path operation reaches.
+pub(crate) type PathTest<'a> = &'a dyn Fn(&Path) -> bool;
 
 /// One kind of document, at each boundary.
 pub(crate) trait OpenDocumentKind: Sync {
@@ -280,6 +283,12 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// Discard All dropped the save records, the engine and the dirty mark
     /// of `path`: drop what this kind still holds there.
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message>;
+
+    /// The files `is_gone` names were deleted, or excluded with their edits
+    /// discarded, and their tabs are closed: drop what is still held for
+    /// them, so the next open reads the file. The caller clears the dirty
+    /// marks, and a parked board goes with its mark.
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>);
 
     /// The recovery copies autosave keeps of this kind; `None` for a kind
     /// that keeps none, whose unsaved work a crash loses.

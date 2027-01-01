@@ -8,7 +8,7 @@ use std::sync::Arc;
 use iced::Size;
 use signex_types::output_job::RunTrigger;
 
-use super::pipeline::{RunMsg, StartRun, ValidateOutcome};
+use super::pipeline::{JobFrom, RunMsg, StartRun, ValidateOutcome};
 use super::pipeline_tests::{profile_job, write_job};
 use super::run::RunAsk;
 use super::tab::{JobTabMsg, TabPage};
@@ -120,6 +120,7 @@ fn the_flow_of_a_stopped_run_and_the_summary_of_a_complete_one() {
     let _first_step = app.start_job_run(StartRun {
         job_path: job.clone(),
         job: content,
+        from: JobFrom::file_now(&app, &job),
         ask: RunAsk {
             trigger: Some(RunTrigger::Manual),
             ..RunAsk::default()

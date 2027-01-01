@@ -1,7 +1,7 @@
 //! The Label tool's commit as a plain-value method (#1930). A command from
 //! operands plans the same label in the core (`state/commands/placements.rs`).
 
-use signex_types::schematic::{LabelType, Point};
+use signex_types::schematic::{LabelType, Point, TextStyle};
 
 use super::super::super::*;
 use crate::app::command::RunShown;
@@ -49,10 +49,22 @@ fn label_spec_from_form(app: &Signex) -> LabelSpec {
             justify_h: pp.justify_h,
             justify_v: pp.justify_v,
             font_family: app.document_state.placed_font_family_from_form(&pp.font),
+            style: ghost_style(app),
             ..spec
         },
-        None => spec,
+        None => LabelSpec {
+            style: ghost_style(app),
+            ..spec
+        },
     }
+}
+
+/// Copy Attributes leaves the copied label's bold and italic on the cursor
+/// ghost, as its look; the Label tool's own ghost is plain (decision of
+/// 2026-11-16, #1667: armed "with its text, shape and text style").
+fn ghost_style(app: &Signex) -> TextStyle {
+    let ghost = app.interaction_state.active_canvas().ghost_label.as_ref();
+    ghost.map(|label| label.style).unwrap_or_default()
 }
 
 fn place_label_at(app: &mut Signex, at: Point, spec: LabelSpec) -> bool {

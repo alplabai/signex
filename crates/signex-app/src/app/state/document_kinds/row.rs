@@ -10,8 +10,8 @@ use signex_types::format_version::FormatVersion;
 use super::steps::refuse_no_step;
 use super::{
     AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
-    OpenDocumentKind, OpenFile, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
-    SettleScope, SpellingTwins, StepHistory, WaitingSave, not_saved_automatically,
+    OpenDocumentKind, OpenFile, PathTest, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, WaitingSave, not_saved_automatically,
     not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
@@ -241,6 +241,9 @@ impl OpenDocumentKind for RowKind {
     fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
         Task::none()
     }
+
+    /// Nothing: a row has no file of its own.
+    fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
 
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&RowKind)

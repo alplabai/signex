@@ -9,6 +9,7 @@
 mod dialog;
 mod jobs;
 mod operands;
+mod settled;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -25,6 +26,7 @@ pub(crate) use jobs::{build, make, make_reported, save_results};
 pub(crate) use operands::export_notebook_pdf;
 
 use crate::app::agent::WaitingCommand;
+use crate::app::command::queries::ReadHold;
 use crate::app::contracts::{ExportMsg, ExportWriteOutcome};
 use crate::app::{Message, ProjectId};
 
@@ -247,6 +249,9 @@ pub struct BuildRequest {
     pub generation: Option<u64>,
     /// The command waiting for the answer; `None` for the dialog.
     pub waiting: Option<WaitingCommand>,
+    /// The state of the project the dialog's export read; `None` for the
+    /// command, whose own wait keeps it.
+    pub hold: Option<ReadHold>,
     /// The notebook tab's timing drawings, when the tab is held: a block
     /// whose source does not read prints its last good drawing greyed
     /// (#3522, Q-N7). `None` draws every block afresh.

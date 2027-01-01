@@ -15,14 +15,24 @@
 //! The row of the query says what it reads (`ShellQuery::reads`), and
 //! `run_query` and the landing of its work go through here, so its handler
 //! has nothing to check.
+//!
+//! The export of a command reads the same way and goes through [`export`].
+//! It is refused in its own words. One that writes in a later step than it
+//! reads in asks [`Signex::read_again_if_changed`] before its first file; the
+//! checkout holds the landing of its work, so it always waits for that.
 
 use iced::Task;
 
-use super::read_wait::{ParkedQuery, ReadWait, may_read, project_closed, still_changing};
+use super::read_wait::{
+    ParkedQuery, ReadWait, may_export, may_read, not_exported_in_time, project_closed,
+    still_changing,
+};
 use super::reading::{query_answered, wait_ended_message};
 use super::shell_queries::ShellQueryHandler;
 use crate::app::agent::WaitingCommand;
+use crate::app::command::operand_handlers::OperandHandler;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, Ran};
+use crate::app::notebook_project::{because, refusal};
 use crate::app::state::DocumentState;
 use crate::app::state::command_registry::ShellQuery;
 use crate::app::state::reads::{ProjectReads, ReadRevision, ReadScope, WholeRead};
@@ -30,12 +40,33 @@ use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use signex_i18n_ids::Translatable;
 
+/// When an export writes the files it made from its project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Writes {
+    /// It takes all it reads in the step it starts in, and nothing it takes
+    /// later is of the project.
+    AtOnce,
+    /// Once its work landed; the step that lands it asks
+    /// [`Signex::read_again_if_changed`] first.
+    Later,
+}
+
+/// What a run is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asks {
+    Answer,
+    Files(Writes),
+}
+
 /// Such a query between its request and its answer.
 pub(crate) struct WholeRun {
+    asks: Asks,
     waiting: WaitingCommand,
     /// Whether an agent's request was being served when it was asked.
     serving: bool,
     read: WholeRead,
+    /// The state its caller asked in, kept over every new start.
+    asked_at: ReadRevision,
     /// The state its work started in.
     revision: ReadRevision,
     /// Whether work it started has not landed.
@@ -64,19 +95,87 @@ pub(super) fn ask(
     let Some(read) = read else {
         return (query.answer)(app, command, args);
     };
-    match may_start(&app.document_state, &read) {
+    ask_over(app, (command, args), read, Asks::Answer, |app| {
+        (query.answer)(app, command, args)
+    })
+}
+
+/// Run the export `run` of the command `id`, waiting first while the project
+/// of the document `args` names changes. `reads` are the open documents it
+/// joins with files.
+pub(crate) fn export(
+    app: &mut Signex,
+    id: &str,
+    args: &CommandArgs,
+    (reads, writes): (ProjectReads, Writes),
+    run: OperandHandler,
+) -> Ran {
+    run_over(app, id, args, (reads, Asks::Files(writes)), run)
+}
+
+/// Answer the command `id`, no query of the shell, by `run`, which reads its
+/// project as one does.
+pub(crate) fn answer(
+    app: &mut Signex,
+    id: &str,
+    args: &CommandArgs,
+    reads: ProjectReads,
+    run: OperandHandler,
+) -> Ran {
+    run_over(app, id, args, (reads, Asks::Answer), run)
+}
+
+fn run_over(
+    app: &mut Signex,
+    id: &str,
+    args: &CommandArgs,
+    (reads, asks): (ProjectReads, Asks),
+    run: OperandHandler,
+) -> Ran {
+    let Some(read) = read_named(app, args, reads) else {
+        return run(app, args);
+    };
+    let command = match AppCommandId::new(id) {
+        Ok(command) => command,
+        Err(reason) => return refusal(because(reason)),
+    };
+    // The run is kept with the operands as given, for its next start.
+    let lapsed = (matches!(asks, Asks::Files(_)) && branch_changed_since_asked(app))
+        .then(|| args.without_replacing());
+    ask_over(app, (&command, args), read, asks, |app| {
+        run(app, lapsed.as_ref().unwrap_or(args))
+    })
+}
+
+/// Whether the command running now waited, and a switch changed files since its
+/// caller asked: what the caller agreed to replace may be another file.
+fn branch_changed_since_asked(app: &Signex) -> bool {
+    let asked_at = app.agent.rerun_asked_at;
+    asked_at.is_some_and(|asked_at| app.document_state.branch_changed_since(asked_at))
+}
+
+fn ask_over(
+    app: &mut Signex,
+    (command, args): (&AppCommandId, &CommandArgs),
+    read: WholeRead,
+    asks: Asks,
+    run_now: impl FnOnce(&mut Signex) -> Ran,
+) -> Ran {
+    match may_start(&app.document_state, &read, asks) {
         Ok(true) => {}
         Ok(false) => {
-            let run = new_run(app, command, args, read);
+            let run = new_run(app, (command, args), read, asks);
             let ticket = run.waiting.ticket;
             return (CommandOutcome::Deferred { ticket }, go_on(app, run));
         }
         Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
     }
-    let (outcome, task) = (query.answer)(app, command, args);
+    let (outcome, task) = run_now(app);
     // An answer given at once was read in this one step: nothing landed in it.
-    if let CommandOutcome::Deferred { ticket } = &outcome {
-        let mut run = new_run(app, command, args, read);
+    if asks != Asks::Files(Writes::AtOnce)
+        && let CommandOutcome::Deferred { ticket } = &outcome
+    {
+        let mut run = new_run(app, (command, args), read, asks);
         run.waiting.ticket = *ticket;
         run.is_working = true;
         park(app, run);
@@ -101,24 +200,38 @@ fn read_named(app: &Signex, args: &CommandArgs, reads: ProjectReads) -> Option<W
     Some(WholeRead { scope, reads })
 }
 
-fn may_start(docs: &DocumentState, read: &WholeRead) -> Result<bool, Translatable> {
+fn may_start(docs: &DocumentState, read: &WholeRead, asks: Asks) -> Result<bool, Translatable> {
+    if asks != Asks::Answer {
+        return may_export(docs, read);
+    }
     let settled = docs.whole_read_settled(read).ok_or_else(project_closed)?;
     may_read(settled, read.folder())
+}
+
+/// The refusal of `run` when its time to wait or start again is over.
+fn too_late(docs: &DocumentState, run: &WholeRun) -> Translatable {
+    match run.asks {
+        Asks::Answer => still_changing(),
+        Asks::Files(_) => not_exported_in_time(docs, &run.read),
+    }
 }
 
 /// A run of the state the project is in now, on a ticket of its own and for
 /// the caller of this step.
 fn new_run(
     app: &mut Signex,
-    command: &AppCommandId,
-    args: &CommandArgs,
+    (command, args): (&AppCommandId, &CommandArgs),
     read: WholeRead,
+    asks: Asks,
 ) -> Box<WholeRun> {
+    let revision = app.document_state.read_revision();
     Box::new(WholeRun {
+        asks,
         waiting: app.wait_for_command(command, args),
         serving: app.call_context(()).project_documents_only,
         read,
-        revision: app.document_state.read_revision(),
+        asked_at: app.agent.rerun_asked_at.unwrap_or(revision),
+        revision,
         is_working: false,
         wait: ReadWait::default(),
     })
@@ -132,14 +245,19 @@ fn park(app: &mut Signex, run: Box<WholeRun>) {
 fn read_again_if_changed(app: &mut Signex, ticket: u64) -> Option<Task<Message>> {
     let mut run = match app.agent.readings.remove(&ticket)? {
         ParkedQuery::Whole(run) => run,
-        reading @ ParkedQuery::Reading(_) => {
-            app.agent.readings.insert(ticket, reading);
+        parked @ (ParkedQuery::Reading(_) | ParkedQuery::Work(_)) => {
+            app.agent.readings.insert(ticket, parked);
             return None;
         }
         // The query went on without it.
         ParkedQuery::LateWork => return Some(Task::none()),
     };
-    if app.document_state.accepts(&run.read, run.revision) {
+    let docs = &app.document_state;
+    let counts = match run.asks {
+        Asks::Answer => docs.accepts(&run.read, run.revision),
+        Asks::Files(_) => docs.still_holds(&run.read, run.revision),
+    };
+    if counts {
         return None;
     }
     run.is_working = false;
@@ -150,7 +268,8 @@ fn read_again_if_changed(app: &mut Signex, ticket: u64) -> Option<Task<Message>>
 pub(super) fn start_again(app: &mut Signex, mut run: Box<WholeRun>) -> Task<Message> {
     run.wait.end();
     if run.wait.left(app.agent.read_wait).is_zero() {
-        return refused(app, *run, still_changing());
+        let why = too_late(&app.document_state, &run);
+        return refused(app, *run, why);
     }
     go_on(app, run)
 }
@@ -166,19 +285,21 @@ pub(super) fn wait_ended(app: &mut Signex, mut run: Box<WholeRun>) -> Task<Messa
 }
 
 /// Whether `run` does not wait for the work it started: a branch switch
-/// passed over it.
+/// passed over it. The work of an export lands after the checkout, and until
+/// then it may hold the one place such exports have.
 pub(super) fn goes_on_without_its_work(docs: &DocumentState, run: &WholeRun) -> bool {
-    run.is_working && docs.switched_since(run.revision)
+    run.is_working && run.asks == Asks::Answer && docs.switched_since(run.revision)
 }
 
 /// Run the query of `run` again once it may read, or wait until then.
 fn go_on(app: &mut Signex, mut run: Box<WholeRun>) -> Task<Message> {
-    match may_start(&app.document_state, &run.read) {
+    match may_start(&app.document_state, &run.read, run.asks) {
         Ok(true) => ask_again(app, *run),
         Ok(false) => {
             let ended = wait_ended_message(run.waiting.ticket);
             let Some(timer) = run.wait.start(app.agent.read_wait, ended) else {
-                return refused(app, *run, still_changing());
+                let why = too_late(&app.document_state, &run);
+                return refused(app, *run, why);
             };
             park(app, run);
             timer
@@ -194,12 +315,15 @@ fn ask_again(app: &mut Signex, run: WholeRun) -> Task<Message> {
         waiting,
         serving,
         read,
+        asked_at,
         is_working,
         wait,
         ..
     } = run;
     let ticket = waiting.ticket;
+    let outer = app.agent.rerun_asked_at.replace(asked_at);
     let (task, next) = app.rerun_waiting(waiting, read.file(), serving);
+    app.agent.rerun_asked_at = outer;
     if is_working {
         app.agent.readings.insert(ticket, ParkedQuery::LateWork);
     }

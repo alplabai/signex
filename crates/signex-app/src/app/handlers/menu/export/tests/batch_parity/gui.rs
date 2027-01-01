@@ -203,6 +203,7 @@ pub(super) fn pdf(app: &mut Signex, variant: Option<&str>) -> Vec<u8> {
         options,
         files: preview.selected_files.clone(),
         descended_placement: None,
+        listed: None,
     });
     let dir = tempfile::tempdir().expect("a temp dir");
     let out = dir.path().join("out.pdf");

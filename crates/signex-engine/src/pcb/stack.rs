@@ -22,7 +22,7 @@ use signex_types::pcb_stack::{
 use uuid::Uuid;
 
 use super::command::{Applied, BoardCommand, BoardPatch, BoardPatchKind};
-use super::error::BoardCommandError;
+use super::error::{BoardCommandError, KeepoutOwner};
 use super::primitive_edit::RingSet;
 use super::primitive_edit::rings;
 
@@ -293,10 +293,15 @@ fn plan(board: &PcbBoard, stack: &mut LayerStack) -> Result<Plan, BoardCommandEr
     for gone in &removed {
         check_empty(board, gone)?;
     }
+    // A part's own keepouts follow their copper in `rename_layers`, as its
+    // pads do; a sketch keepout's layers come from the sketch, so it refuses.
     let moved: Vec<&String> = renames.iter().map(|(old, _)| old).collect();
     for old in moved {
-        if keepout_names(board, old) {
-            return Err(BoardCommandError::KeepoutOnLayer(old.clone()));
+        if sketch_keepout_on(board, old) {
+            return Err(BoardCommandError::KeepoutOnLayer {
+                layer: old.clone(),
+                owner: KeepoutOwner::Sketch,
+            });
         }
     }
     Ok(Plan {
@@ -330,8 +335,11 @@ pub(super) fn holds_sizes_on(board: &PcbBoard, removed: &[String]) -> bool {
 
 /// Refuse to drop `layer` while anything is on it.
 fn check_empty(board: &PcbBoard, layer: &str) -> Result<(), BoardCommandError> {
-    if keepout_names(board, layer) {
-        return Err(BoardCommandError::KeepoutOnLayer(layer.to_string()));
+    if let Some(owner) = keepout_owner_on(board, layer) {
+        return Err(BoardCommandError::KeepoutOnLayer {
+            layer: layer.to_string(),
+            owner,
+        });
     }
     let items = items_on_layer(board, layer);
     if items > 0 {
@@ -344,8 +352,9 @@ fn check_empty(board: &PcbBoard, layer: &str) -> Result<(), BoardCommandError> {
 }
 
 /// How many items sit on the board layer `layer`: tracks, vias and pads
-/// listing it, pours, texts, graphics, footprints and free primitives. The
-/// count Remove refuses on and the Layer Stack's Items column shows.
+/// listing it, pours, texts, graphics, footprints with what they own
+/// (keepouts included) and free primitives. The count Remove refuses on and
+/// the Layer Stack's Items column shows.
 pub fn items_on_layer(board: &PcbBoard, layer: &str) -> usize {
     let on = |name: &String| name == layer;
     let mut items = board.segments.iter().filter(|s| on(&s.layer)).count();
@@ -361,6 +370,9 @@ pub fn items_on_layer(board: &PcbBoard, layer: &str) -> usize {
         items += usize::from(on(&fp.layer));
         items += fp.pads.iter().filter(|p| p.layers.iter().any(on)).count();
         items += fp.graphics.iter().filter(|g| on(&g.layer)).count();
+        items += (fp.keepouts.iter())
+            .filter(|k| k.layers.iter().any(|l| pcb_layer_token(*l) == layer))
+            .count();
     }
     let free = &board.free;
     items += free.arcs.iter().filter(|a| on(&a.layer)).count();
@@ -370,7 +382,7 @@ pub fn items_on_layer(board: &PcbBoard, layer: &str) -> usize {
 }
 
 /// Whether a board-sketch keepout covers the copper layer `layer`.
-fn keepout_names(board: &PcbBoard, layer: &str) -> bool {
+fn sketch_keepout_on(board: &PcbBoard, layer: &str) -> bool {
     let Some(copper) = parse_pcb_layer(layer) else {
         return false;
     };
@@ -378,6 +390,20 @@ fn keepout_names(board: &PcbBoard, layer: &str) -> bool {
         .sketch
         .as_ref()
         .is_some_and(|s| s.keepouts.iter().any(|k| k.layers.contains(&copper)))
+}
+
+/// Whose keepout covers the copper layer `layer`: the board sketch's first,
+/// else the first part that owns one there (#4355).
+fn keepout_owner_on(board: &PcbBoard, layer: &str) -> Option<KeepoutOwner> {
+    if sketch_keepout_on(board, layer) {
+        return Some(KeepoutOwner::Sketch);
+    }
+    let copper = parse_pcb_layer(layer)?;
+    board
+        .footprints
+        .iter()
+        .find(|fp| fp.keepouts.iter().any(|k| k.layers.contains(&copper)))
+        .map(|fp| KeepoutOwner::Part(fp.reference.clone()))
 }
 
 /// The layer list with its copper entries following `stack`, top to
@@ -583,6 +609,16 @@ fn rename_layers(board: &mut PcbBoard, renames: &[(String, String)]) {
             *name = (*to).to_string();
         }
     };
+    // A part's keepouts list their layers as layers, not tokens.
+    let layer_map: HashMap<PcbLayer, PcbLayer> = renames
+        .iter()
+        .filter_map(|(from, to)| Some((parse_pcb_layer(from)?, parse_pcb_layer(to)?)))
+        .collect();
+    let swap_layer = |layer: &mut PcbLayer| {
+        if let Some(to) = layer_map.get(layer) {
+            *layer = *to;
+        }
+    };
     for s in &mut board.segments {
         swap(&mut s.layer);
     }
@@ -606,6 +642,9 @@ fn rename_layers(board: &mut PcbBoard, renames: &[(String, String)]) {
         swap(&mut fp.layer);
         for g in &mut fp.graphics {
             swap(&mut g.layer);
+        }
+        for k in &mut fp.keepouts {
+            k.layers.iter_mut().for_each(swap_layer);
         }
         for p in &mut fp.pads {
             p.layers.iter_mut().for_each(swap);

@@ -27,6 +27,7 @@ pub(crate) fn rev4381_global_port_through_a_carry(
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     };
     let mut io = SchematicSheet::default();
     io.harness.wires.push(HarnessWire {
@@ -51,6 +52,8 @@ pub(crate) fn rev4381_global_port_through_a_carry(
         pins: vec![pin],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     let mut project = flat_project(vec![("main.snxsch", main), ("io.snxsch", io)]);
     let key = SheetKey::new("conn.snxsch");
@@ -152,6 +155,8 @@ pub(crate) fn child_placed_twice(child: SchematicSheet) -> OwnedProject {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     };
     let mut top = SchematicSheet::default();
     top.child_sheets.push(symbol("one", 10.0));

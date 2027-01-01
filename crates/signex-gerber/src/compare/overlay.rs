@@ -17,6 +17,11 @@ pub(super) struct Keepout {
     /// What it keeps copper out of (`pcb_geom::board_keepouts`): a keep-out
     /// zone's area with its holes open (#4349).
     pub areas: Vec<Polygon>,
+    /// Whether it forbids every kind of copper (tracks, vias, both kinds of
+    /// pad and pours). A file's copper does not say which kind it is, so
+    /// only such a keep-out marks extra copper as inside it (#4355); one
+    /// that forbids some kinds is still drawn.
+    pub every_copper: bool,
 }
 
 /// The board outline then each cut-out, the board sketch's and the placed
@@ -57,10 +62,17 @@ pub(super) fn keepouts(board: &PcbBoard) -> Vec<Keepout> {
                     )
                 })
                 .collect();
+            let kinds = keepout.forbids;
+            let every_copper = kinds.forbids_track()
+                && kinds.forbids_via()
+                && kinds.forbids_pad(false)
+                && kinds.forbids_pad(true)
+                && kinds.forbids_pour();
             Some(Keepout {
                 layers,
                 ring,
                 areas,
+                every_copper,
             })
         })
         .collect()
@@ -69,7 +81,7 @@ pub(super) fn keepouts(board: &PcbBoard) -> Vec<Keepout> {
 /// The keep-out areas that apply to `board_layer` on a board of `copper`
 /// copper layers: Top is L1, Bottom is Ln, an inner keep-out applies to
 /// every inner layer (the file numbers inner layers by position, the board
-/// by name).
+/// by name). Only keep-outs that forbid every kind of copper (#4355).
 pub(super) fn keepouts_on(
     keepouts: &[Keepout],
     board_layer: &FileFunction,
@@ -80,6 +92,7 @@ pub(super) fn keepouts_on(
     };
     keepouts
         .iter()
+        .filter(|keepout| keepout.every_copper)
         .filter(|keepout| {
             keepout.layers.iter().any(|layer| match layer {
                 CopperLayer::Top => number == 1,

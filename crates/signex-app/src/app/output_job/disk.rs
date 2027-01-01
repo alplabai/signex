@@ -226,7 +226,8 @@ fn output_job_reloaded(
     app.document_state
         .set_save_baseline_from_read(path.clone(), hash);
     app.document_view.drop_disk_cards(&path);
-    app.output_jobs_mut().auto.remember(&path, &job);
+    let found_at = app.document_state.read_revision();
+    (app.output_jobs_mut().auto).remember(&path, &job, found_at);
     app.document_state.mark_document_clean(&path);
     // The edits it drops are a change of the job (ADR-0008 D7).
     app.document_state.note_document_changed(&path);

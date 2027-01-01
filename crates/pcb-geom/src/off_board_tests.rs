@@ -45,6 +45,7 @@ fn part(n: u128, x: f64, y: f64) -> Footprint {
         graphics: vec![courtyard()],
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

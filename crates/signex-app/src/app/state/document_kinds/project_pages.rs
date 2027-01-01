@@ -6,20 +6,20 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT};
+use signex_notebook::{NOTEBOOK_EXTENSION, NOTEBOOK_FORMAT, notebook_path};
 use signex_types::format_version::FormatVersion;
 
 use super::{
-    AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, OpenFile, RecoveryCopies,
-    SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins, StepHistory,
-    WaitingSave, not_saved_by_path,
+    AgentSteps, DocumentStatus, FileReader, GroupSteps, OpenDocumentKind, OpenFile, PathTest,
+    RecoveryCopies, SaveAs, SaveLanded, SaveStatus, SettleFor, SettleScope, SpellingTwins,
+    StepHistory, WaitingSave, not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::{begin_page_save_asked, save_sheet_and_project};
 use crate::app::notebook_generate::ReportTabMsg;
 use crate::app::path_ops::PathOpId;
 use crate::app::restore_job::RestoreKind;
-use crate::app::state::{DocumentState, QuitWaitUnsaved};
+use crate::app::state::{DocumentState, ProjectId, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
 
 pub(super) struct NotebookKind;
@@ -257,6 +257,18 @@ impl OpenDocumentKind for NotebookKind {
         app.discard_notebook_at(path)
     }
 
+    /// By the path it was opened at, or where its project puts it now.
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        let gone: Vec<ProjectId> = (docs.notebooks.iter())
+            .filter(|(id, doc)| {
+                let project = docs.project_by_id(**id);
+                is_gone(&doc.path) || project.is_some_and(|p| is_gone(&notebook_path(p.dir())))
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        docs.notebooks.retain(|id, _| !gone.contains(id));
+    }
+
     /// None today: a crash loses the unsaved text.
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         None
@@ -491,6 +503,16 @@ impl OpenDocumentKind for DesignReportKind {
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
         app.discard_generated_report_at(path);
         Task::none()
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        let gone: Vec<ProjectId> = (docs.generated_reports.iter())
+            .filter(|(id, report)| {
+                (docs.project_by_id(**id)).is_some_and(|p| is_gone(&p.dir().join(&report.path)))
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        docs.generated_reports.retain(|id, _| !gone.contains(id));
     }
 
     /// None: a report is generated again.

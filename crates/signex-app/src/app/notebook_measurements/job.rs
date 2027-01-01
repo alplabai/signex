@@ -9,7 +9,7 @@
 //! of a chapter is refused.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -160,6 +160,33 @@ pub struct NotebookRead {
     pub(crate) project: PathBuf,
     pub(crate) project_id: ProjectId,
     pub(crate) answer: Arc<Result<Done, Translatable>>,
+    /// The file an export made and has not written.
+    pub(crate) unwritten: UnwrittenExport,
+    /// Whether that file is written, which is reported also after the session
+    /// ended.
+    pub(crate) is_exported: bool,
+}
+
+/// The file of an export and how it lands, taken once by the step that writes
+/// it.
+#[derive(Clone, Default)]
+pub(crate) struct UnwrittenExport(Arc<Mutex<Option<(ExportFile, CommandRoute)>>>);
+
+impl UnwrittenExport {
+    pub(crate) fn new(file: Option<(ExportFile, CommandRoute)>) -> Self {
+        Self(Arc::new(Mutex::new(file)))
+    }
+
+    pub(crate) fn take(&self) -> Option<(ExportFile, CommandRoute)> {
+        let mut file = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        file.take()
+    }
+}
+
+impl std::fmt::Debug for UnwrittenExport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UnwrittenExport").finish_non_exhaustive()
+    }
 }
 
 /// Do `job`: the command's answer and the file its export writes before the

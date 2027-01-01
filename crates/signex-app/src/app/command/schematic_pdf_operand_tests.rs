@@ -157,6 +157,7 @@ fn in_a_window_it_opens_print_preview_and_its_export_writes_the_links() {
         options: Default::default(),
         files: preview.selected_files.clone(),
         descended_placement: None,
+        listed: None,
     };
     let file = dir.path().join("gui.pdf");
     let task = app.update(Message::Export(ExportMsg::PdfFinished {

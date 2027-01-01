@@ -200,7 +200,8 @@ fn a_forced_discard_all_is_refused_and_nothing_is_discarded() {
 }
 
 /// Exit's discard drops only the read-only project's settings: the sheet
-/// stays unsaved and is prompted for again.
+/// is prompted for again. Until Signex exits both stay unsaved: a Cancel
+/// there keeps the settings in memory (`read_only_project_discard_tests`).
 #[test]
 fn the_exit_discard_drops_only_the_read_only_projects_settings() {
     let (mut app, _, path) = read_only_workspace();
@@ -214,7 +215,7 @@ fn the_exit_discard_drops_only_the_read_only_projects_settings() {
 
     let _ = app.handle_app_quit_choice(ProjectCloseChoice::DiscardReadOnly);
 
-    assert!(!app.document_state.is_document_dirty(&path));
+    assert!(app.document_state.is_document_dirty(&path));
     assert!(app.document_state.is_document_dirty(&sheet));
     let prompt = app.ui_state.app_quit_confirm.as_ref().expect("asked again");
     assert_eq!(prompt.dirty_paths, [sheet]);
