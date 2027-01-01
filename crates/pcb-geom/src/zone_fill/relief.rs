@@ -1,7 +1,9 @@
 //! Thermal relief spokes (#2580, #2593): a pour with Thermal Relief on keeps
 //! each pad of its net on its layer clear by an air gap and joins it through
 //! spokes, the pad's own values winning over the pour's
-//! (`Zone::pour_relief`). Rules: `docs/PCB_TOOLS.md`, "Thermal relief".
+//! (`Zone::pour_relief`). A plated pad is relieved only on the layers
+//! where it has a land (#4518). Rules: `docs/PCB_TOOLS.md`, "Thermal
+//! relief".
 
 use std::collections::HashMap;
 
@@ -9,6 +11,7 @@ use signex_types::pad_thermal::{PadThermal, Relief};
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Zone};
 use signex_types::pcb_free::free_pad_frame;
 
+use crate::bare_hole::landless_layers;
 use crate::copper::{pad_pieces, pieces_on};
 use crate::rect::RectNm;
 use crate::region::{Polygon, intersection, union};
@@ -46,8 +49,13 @@ pub(super) fn reliefs(board: &PcbBoard, zone: &Zone, layers: u32, reach: RectNm)
         if net != zone.net || pad.pad_type == PadType::NpThru {
             continue;
         }
-        if let Some(relief) = zone.pour_relief(&pad.thermal) {
-            relieve(footprint, pad, relief, layers, reach, &mut out);
+        // Where the pad has no land its drill is cleared instead
+        // (`obstacles`), so no spoke reaches into the hole.
+        let landed = layers & !landless_layers(footprint, pad);
+        if landed != 0
+            && let Some(relief) = zone.pour_relief(&pad.thermal)
+        {
+            relieve(footprint, pad, relief, landed, reach, &mut out);
         }
     }
     out

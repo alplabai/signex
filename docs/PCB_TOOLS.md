@@ -881,6 +881,11 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   wider than its pad is cleared by the drill. The copper an unplated pad
   lists is cleared on those layers as other copper is, as before; a plated
   sketch hole is unchanged;
+- less the drill of a plated pad, grown by the clearance, on each layer
+  where the pad has no land, for every net, the pour's own included
+  (#4518): a pad of no size there, or one whose ring Remove Unused Pad
+  Shapes took off there. The pour neither joins nor relieves the pad on
+  that layer; where the pad has a land nothing changes;
 - inside the board outline less its through cutouts, when the board has an
   outline. With a board outline clearance for the pour's net (the `on edge
   require clearance` rule, #4299), the fill keeps that gap inside the
@@ -997,8 +1002,8 @@ layer clear by an air gap and bridges the gap with spokes
 (`pcb_geom` `zone_fill::relief`):
 
 - the air gap is the pad's copper on that layer grown by the gap; a
-  through-hole pad gets one on every layer the pour is on, a non-plated hole
-  none;
+  through-hole pad gets one on every layer the pour is on where it has a
+  land (#4518), a non-plated hole none;
 - each spoke runs from the pad's centre across the gap and one spoke width
   into the fill, along the pad's own axes (the footprint's and the pad's turn
   composed): four spokes at 0°, 90°, 180° and 270°, two at 0° and 180°, one

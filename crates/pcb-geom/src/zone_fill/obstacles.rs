@@ -5,7 +5,8 @@
 //! drawn (#2871), the fills of other nets' pours filled before it, the
 //! pockets that cut into its layer (#3206), and the drill of every unplated
 //! hole, pads and the board sketch's mounting holes alike, on every layer
-//! and for every net (#4416).
+//! and for every net (#4416), and of every plated pad on the layers where
+//! it has no land (#4518).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -18,7 +19,7 @@ use signex_types::pcb_layer::PcbLayer;
 
 use super::splice::rings;
 use super::{ZoneFill, ring_nm, zone_area, zone_area_pieces};
-use crate::bare_hole::is_unplated;
+use crate::bare_hole::{is_unplated, landless_layers};
 use crate::copper::{layer_mask, pad_pieces, pieces_on, via_pieces};
 use crate::drawn_copper::drawn_copper;
 use crate::drill_slot::pad_hole_shape;
@@ -239,8 +240,10 @@ impl Obstacles<'_> {
             // #4416: the pour clears an unplated pad's hole (as the drill
             // file cuts it) on every layer and for every net, its own too,
             // whatever copper the pad lists; its copper is handled below as
-            // any pad's.
-            if is_unplated(pad) {
+            // any pad's. #4518: so is a plated pad's hole on a layer of the
+            // pour where the pad has no land (no size, or its ring removed):
+            // the pour does not join it there.
+            if is_unplated(pad) || landless_layers(footprint, pad) & self.layers != 0 {
                 let hole = pad_hole_shape(footprint, pad).ok().flatten();
                 out.extend(hole.and_then(|s| self.grown(s)));
             }
@@ -421,3 +424,7 @@ mod clearance_tests;
 #[cfg(test)]
 #[path = "bare_hole_tests.rs"]
 mod bare_hole_tests;
+
+#[cfg(test)]
+#[path = "landless_tests.rs"]
+mod landless_tests;

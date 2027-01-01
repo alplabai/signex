@@ -9,6 +9,7 @@ use signex_types::pcb_free::free_pad_frame;
 
 use super::zone_area;
 use crate::area_touch::{areas_meet, shape_meets_area};
+use crate::bare_hole::landless_layers;
 use crate::copper::{layer_mask, pad_pieces, pieces_on, via_pieces};
 use crate::free::arc_shapes;
 use crate::index::track_shape;
@@ -69,9 +70,11 @@ impl NetCopper {
             .flat_map(|fp| fp.pads.iter().map(move |pad| (fp, pad)))
             .chain(board.free.pads.iter().map(|pad| (&frame, pad)));
         for (footprint, pad) in pads {
+            // A plated pad joins no pour where it has no land (#4518).
             if pad.net.as_ref().is_some_and(|n| n.number == net) {
                 let pieces = pad_pieces(footprint, pad).unwrap_or_default();
-                shapes.extend(pieces_on(pieces, layers));
+                let landed = layers & !landless_layers(footprint, pad);
+                shapes.extend(pieces_on(pieces, landed));
             }
         }
         let on_layer = |name: &str| layer_mask(std::iter::once(name)) & layers != 0;
