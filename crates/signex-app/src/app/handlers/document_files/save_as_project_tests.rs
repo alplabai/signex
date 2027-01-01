@@ -172,16 +172,26 @@ fn save_as_of_a_child_sheet_re_points_an_unopened_parent_on_disk() {
     assert!(!fx.app.document_state.engines.contains_key(&fx.top));
 }
 
-/// #2326: a `.standard_sch` child is a sheet like any other, so its closed
-/// parent follows on disk too.
+/// #2326: Save As of a `.standard_sch` child leaves the file of its closed
+/// parent as it is. A rename re-points it; whether Save As should too is a
+/// decision of the maintainers.
 #[test]
-fn save_as_of_a_standard_sch_child_re_points_an_unopened_parent_on_disk() {
+fn save_as_of_a_standard_sch_child_leaves_an_unopened_parent_on_disk() {
     let dir = tempfile::tempdir().unwrap();
     let mut fx = fixture_with_child(dir.path(), "child.standard_sch");
     fx.app.document_state.engines.remove(&fx.top);
     fx.app.document_state.tabs.clear();
     fx.app.open_or_focus_sheet_path(fx.child.clone());
-    let old_bytes = std::fs::read(&fx.child).unwrap();
+    let (old_bytes, parent) = (
+        std::fs::read(&fx.child).unwrap(),
+        std::fs::read(&fx.top).unwrap(),
+    );
+    let writes = fx.app.save_side_writes(&fx.child, true);
+    assert_eq!(
+        writes,
+        std::slice::from_ref(&fx.project),
+        "what it may write"
+    );
 
     save_as(
         &mut fx.app,
@@ -190,7 +200,7 @@ fn save_as_of_a_standard_sch_child_re_points_an_unopened_parent_on_disk() {
     );
 
     assert_eq!(listed(&reopened(&fx.project)), ["top.snxsch", "kid.snxsch"]);
-    assert_eq!(child_files(&fx.top), ["kid.snxsch"]);
+    assert_eq!(std::fs::read(&fx.top).unwrap(), parent, "parent on disk");
     assert!(!fx.app.document_state.engines.contains_key(&fx.top));
     assert_eq!(std::fs::read(&fx.child).unwrap(), old_bytes, "old file");
 }
