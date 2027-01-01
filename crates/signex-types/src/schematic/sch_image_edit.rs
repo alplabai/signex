@@ -24,6 +24,10 @@ pub enum ImageEdit {
     /// Percent, 0 to 100.
     Opacity(u8),
     Border(bool),
+    /// The border line's own width in mm, `None` for the default (#4423).
+    BorderWidth(Option<f64>),
+    /// The border line's own colour, `None` for the theme's (#4423).
+    BorderColor(Option<crate::theme::Color>),
     /// The whole box, from a handle drag: its top-left corner and size.
     Bounds {
         position: Point,
@@ -44,6 +48,8 @@ pub enum ImageEditRefusal {
     NoFileSize,
     #[error("a position must be a finite point")]
     BadPosition,
+    #[error("a border width must be a length above 0 mm, at most 10 mm")]
+    BadBorderWidth,
 }
 
 /// Whether `mm` is an edge an image takes.
@@ -108,6 +114,13 @@ impl SchImage {
                 next.opacity = *percent;
             }
             ImageEdit::Border(on) => next.border = *on,
+            ImageEdit::BorderWidth(width) => {
+                if width.is_some_and(|mm| !super::border_width_holds(mm)) {
+                    return Err(ImageEditRefusal::BadBorderWidth);
+                }
+                next.border_width_mm = *width;
+            }
+            ImageEdit::BorderColor(color) => next.border_color = *color,
             ImageEdit::Bounds { position, size } => {
                 if !(position.x.is_finite() && position.y.is_finite()) {
                     return Err(ImageEditRefusal::BadPosition);

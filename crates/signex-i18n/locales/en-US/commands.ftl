@@ -858,6 +858,7 @@ cmd-set-job-gerber-format = Set the number format of an Export Job's Gerber outp
 cmd-set-job-gerber-zeros = Set which zeros an Export Job's Gerber output leaves out
 cmd-set-job-gerber-layers = Set the layers an Export Job's Gerber output writes
 cmd-set-job-gerber-apertures = Set how an Export Job's Gerber output defines its apertures
+cmd-set-job-gerber-legend-clip = Set whether an Export Job's Gerber output clips its legend at mask openings
 cmd-export-block-diagram = Export a block diagram as an SVG or PDF file
 cmd-select-board-net = Select every track, via and pad of a board net
 cmd-menu-select-board-net = Select Net

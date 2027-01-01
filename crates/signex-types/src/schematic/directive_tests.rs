@@ -16,6 +16,9 @@ fn blanket(exclusions: &[&str]) -> SchDirective {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 
@@ -231,4 +234,46 @@ fn exclusions_are_split_trimmed_and_kept_once() {
         vec!["builtin::a".to_string(), "builtin::b".to_string()]
     );
     assert!(parse_erc_exclusions("").is_empty());
+}
+
+/// #4423: a Net Blanket's own colour, fill and line style are read and set
+/// through the look accessors and need `snxsch/1.21`, not the flag look's
+/// 1.15; a Compile Mask has none and stays dotted.
+#[test]
+fn a_blanket_has_a_look_of_its_own_and_a_mask_has_none() {
+    use crate::net_class::NetLineStyle;
+    use crate::theme::Color;
+    let mut b = blanket(&[]);
+    assert_eq!(b.region_line_style(), NetLineStyle::Dashed);
+    assert!(b.color().is_none() && b.region_fill().is_none());
+    assert!(!b.needs_blanket_look_format());
+    let red = Color::new(255, 0, 0, 255);
+    b.set_color(Some(red));
+    assert_eq!(b.color(), Some(red));
+    assert!(b.needs_blanket_look_format());
+    assert!(
+        !b.needs_look_format(),
+        "a blanket colour is not a flag look"
+    );
+    b.set_color(None);
+    b.set_region_fill(Some(red));
+    assert_eq!(b.region_fill(), Some(red));
+    assert_eq!(b.region_fill_shown().map(|c| c.a), Some(125), "see-through");
+    assert!(b.needs_blanket_look_format());
+    b.set_region_fill(None);
+    b.set_region_line_style(Some(NetLineStyle::Solid));
+    assert_eq!(b.region_line_style(), NetLineStyle::Solid);
+    assert!(b.needs_blanket_look_format());
+
+    let mut mask = SchDirective::CompileMask {
+        uuid: Uuid::from_u128(4),
+        start: Point::new(0.0, 0.0),
+        end: Point::new(1.0, 1.0),
+    };
+    mask.set_color(Some(red));
+    mask.set_region_fill(Some(red));
+    mask.set_region_line_style(Some(NetLineStyle::Solid));
+    assert!(mask.color().is_none() && mask.region_fill().is_none());
+    assert_eq!(mask.region_line_style(), NetLineStyle::Dotted);
+    assert!(!mask.needs_blanket_look_format());
 }

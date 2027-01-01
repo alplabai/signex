@@ -111,6 +111,8 @@ output-job-form-gerber-layers-note = An inner copper layer alone is named copper
 output-job-form-gerber-apertures = Apertures
 output-job-form-gerber-apertures-standard = Standard
 output-job-form-gerber-apertures-macros = Macros only
+# A tick, off by default (#4426): the legend is cut where the solder mask opens.
+output-job-form-gerber-legend-clip = Clip legend at mask openings
 output-job-form-drill-fixed = Excellon drill files, plated and non-plated apart, as File ▸ Fabrication Outputs writes them.
 output-job-form-bom-format = CSV, HTML or XLSX, by the file's extension.
 output-job-form-pages-fixed = Every page in print order, on the first page's paper, in the print colors.

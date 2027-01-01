@@ -13,6 +13,7 @@ mod dash;
 mod draw;
 mod place;
 mod shape;
+mod sticky;
 mod svg_drawing;
 
 #[cfg(test)]
@@ -30,6 +31,7 @@ use typst_layout::PagedDocument;
 pub use bound::{MAX_RUNNING_NOTE_COMPILES, NOTE_COMPILE_TIME_LIMIT, NoteCompiler};
 pub use place::PlacedNote;
 pub use shape::{NoteDrawing, NoteLink, NotePaint, NotePathOp, NoteShape, NoteShapeKind};
+pub use sticky::{STICKY_CORNER_MM, STICKY_SHADOW_ALPHA, STICKY_SHADOW_MM, StickyTints};
 pub use svg_drawing::{SvgDrawError, TIMING_FONT_FAMILY, svg_drawing};
 
 use crate::compile::{Diagnostic, DiagnosticSeverity};

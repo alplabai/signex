@@ -49,6 +49,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::format::UnknownFields;
 use crate::format_version::{FormatVersion, FormatVersionError, MissingToken, NewerMinor};
+use crate::pcb_legend_clip::is_legend_clearance_nm;
 
 /// The extension of an Export Job file.
 pub const OUTPUT_JOB_EXTENSION: &str = "snxout";
@@ -131,6 +132,14 @@ pub struct JobOutput {
     pub gerber_layers: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gerber_apertures: Option<GerberApertures>,
+    /// The legend cut at the mask openings (#4426), on or off; the board's
+    /// own setting when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gerber_clip_legend: Option<bool>,
+    /// How far past each opening the cut reaches, in whole nm, 0 to 10 mm;
+    /// the board's own clearance when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gerber_legend_clearance: Option<i64>,
     #[serde(default, flatten, skip_serializing_if = "UnknownFields::is_empty")]
     pub unknown: UnknownFields,
 }
@@ -150,6 +159,8 @@ impl JobOutput {
             gerber_zeros: None,
             gerber_layers: None,
             gerber_apertures: None,
+            gerber_clip_legend: None,
+            gerber_legend_clearance: None,
             unknown: UnknownFields::default(),
         }
     }
@@ -168,6 +179,8 @@ impl JobOutput {
             zeros: self.gerber_zeros.unwrap_or_default(),
             layers: self.gerber_layers.clone(),
             apertures: self.gerber_apertures.unwrap_or_default(),
+            clip_legend: self.gerber_clip_legend,
+            legend_clearance_nm: self.gerber_legend_clearance,
         }
     }
 }
@@ -225,6 +238,8 @@ pub enum OutputJobFault {
     BadDpi { name: String, dpi: u32 },
     #[error("output {name:?}: {layers:?} is not a list of Gerber layer ids")]
     BadGerberLayers { name: String, layers: String },
+    #[error("output {name:?}: a legend clearance of {nm} nm is outside 0 to 10 mm")]
+    BadLegendClearance { name: String, nm: i64 },
     #[error("a profile needs a name")]
     NoProfileName,
     #[error("two profiles are named {0:?}")]
@@ -378,6 +393,14 @@ impl OutputJob {
                 return Some(OutputJobFault::BadGerberLayers {
                     name: name.to_string(),
                     layers: layers.join(","),
+                });
+            }
+            if let Some(nm) = output.gerber_legend_clearance
+                && !is_legend_clearance_nm(nm)
+            {
+                return Some(OutputJobFault::BadLegendClearance {
+                    name: name.to_string(),
+                    nm,
                 });
             }
         }

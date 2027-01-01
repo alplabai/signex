@@ -110,11 +110,17 @@ refused.
 
 ## Gerber settings
 
-A Gerber output takes five settings (#1299). Each one left out of the file
-is the Fabrication Outputs writer's own, and the defaults write the bytes
-that writer writes, so a job saved before the settings existed writes the
-same files. The Export Job tab's form of a Gerber output shows a field for
-each; picking a default stores the setting as left out.
+A Gerber output takes seven settings (#1299, #4426). Each one left out of the
+file is the Fabrication Outputs writer's own, and the defaults write the
+bytes that writer writes, so a job saved before the settings existed writes
+the same files. The legend clip's two are the exception: left out, each is
+the board's own (`[board_options.legend_clip]`, `docs/PCB_BOARD_OPTIONS.md`),
+off with no clearance unless the board sets it, so File ▸ Fabrication
+Outputs and an Export Job write the same cut. The Export Job tab's form of a
+Gerber output shows a field for each but the clearance; picking a default
+stores the setting as left out. The clip's tick stores on or off, either
+of which wins over the board's; a job never ticked keeps the board's. The
+tick shows the job's own value, unticked while it is the board's.
 
 | Key | Values | Default |
 |---|---|---|
@@ -123,6 +129,24 @@ each; picking a default stores the setting as left out.
 | `gerber_zeros` | `leading` (leading zeros left out, a plain integer), `trailing` (`%FST`, trailing zeros left out, every integer digit written), `none` (every digit written) | `leading` |
 | `gerber_layers` | a list of layer ids; left out, every layer | every layer |
 | `gerber_apertures` | `standard` (a standard circle, rectangle or obround where a pad has one, a macro for the rest), `macros` (every aperture a macro) | `standard` |
+| `gerber_clip_legend` | `true`: each legend image is cut at its own side's solder mask openings (the form's "Clip legend at mask openings"); `false`: not, whatever the board sets | the board's (off) |
+| `gerber_legend_clearance` | how far past each opening the cut reaches, whole nm, 0 to 10 mm (`10000000`); outside that the job is refused | the board's (0) |
+
+With the clip on, a legend image ends with its side's solder mask
+image written again in clear polarity (`%LPC*%`, then `%LPD*%`), so no ink
+is printed where the mask opens: a pad's opening, a hole's opening, a mask
+region. The cuts are plain legend graphics: they carry no net, pin or pad
+opening attribute. A mask region with holes is cut in pieces around the
+mask kept in its holes; one that cannot be split (a degenerate or
+self-touching outline) is cut whole, holes included, rather than not at
+all. The legend's own marks are written as without the setting, and the
+other images are not changed. With a clearance, each cut is grown by it on
+every side: a round opening is cut that much wider in radius, a rectangle
+becomes a rectangle with corners rounded to the clearance, a region or a
+polygon pad's opening is offset outward. A region or polygon whose offset
+gives nothing (a degenerate outline) is cut at its own size, with no
+clearance, rather than not at all. The setting is the Gerber output's
+only: the ODB++, IPC-2581 and PDF outputs keep the whole legend.
 
 A layer id is the file's suffix without the copper layer's number:
 `copper-top`, `copper-bottom`, `copper-inner2` (and on), `legend-top`,
@@ -425,16 +449,19 @@ nothing, so it has none to view.
 | `set_job_gerber_zeros` | — | `path= name= zeros=<leading, trailing or none>` |
 | `set_job_gerber_layers` | — | `path= name= layers=<all, or ids comma separated>` |
 | `set_job_gerber_apertures` | — | `path= name= apertures=<standard or macros>` |
+| `set_job_gerber_legend_clip` | — | `path= name= clip=<true or false> [clearance=<mm, 0 to 10, or board>]`: stores the clip, on or off, and the clearance when given; `clearance=board` makes it the board's again |
 | `export_sheet_png` | picks a folder for the pages of the schematic in view, at 300 dpi | `document=<sheet> path=<folder> [dpi=<n>]` |
 
 The edits of a job open in a tab change its draft and answer `saved: false`;
 any other job file is read, changed and written, and answered `saved: true`.
 `run_output_job` and `export_sheet_png` need `--allow export`; the commands
 that write the job file (`new_output_job`, `add_job_output`,
-`set_job_output`, `set_job_profile`, `set_job_triggers` and the five
+`set_job_output`, `set_job_profile`, `set_job_triggers` and the six
 `set_job_gerber_*`) need `--save`. A `set_job_gerber_*` command answers with
-the output's five settings (`output`, `units`, `format`, `zeros`, `layers`,
-`apertures`) and is refused for an output that is not a Gerber output.
+the output and its seven settings (`output`, `units`, `format`, `zeros`,
+`layers`, `apertures`, `legend_clip`, `legend_clearance_mm`; the last two
+`null` while the board's) and is refused for an output that is not a Gerber
+output.
 `run_output_job` and `export_sheet_png` commit the project's pending
 Properties drafts first, as `export_schematic_pdf` does (#3247).
 `export_sheet_png` refuses a `path` inside a `.git` folder or a folder whose

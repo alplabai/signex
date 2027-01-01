@@ -308,7 +308,7 @@ mod render_view_kinds_tests;
 #[cfg(test)]
 mod render_view_tests;
 #[cfg(test)]
-pub(super) mod schema_check;
+pub(crate) mod schema_check;
 #[cfg(test)]
 mod typed_reply_tests;
 #[cfg(test)]

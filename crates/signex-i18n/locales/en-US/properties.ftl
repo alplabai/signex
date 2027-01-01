@@ -952,6 +952,8 @@ properties-note-frame = Frame
 properties-note-frame-none = None
 properties-note-frame-border = Border
 properties-note-frame-filled = Filled
+# A filled frame with its lower-right corner turned up over a soft shadow.
+properties-note-frame-sticky = Sticky
 # The outline width; Auto draws at the sheet's line width.
 properties-note-border = Border
 properties-note-border-auto = Auto

@@ -831,6 +831,7 @@ define_ids! {
         CMD_SET_JOB_GERBER_ZEROS = "cmd-set-job-gerber-zeros";
         CMD_SET_JOB_GERBER_LAYERS = "cmd-set-job-gerber-layers";
         CMD_SET_JOB_GERBER_APERTURES = "cmd-set-job-gerber-apertures";
+        CMD_SET_JOB_GERBER_LEGEND_CLIP = "cmd-set-job-gerber-legend-clip";
         CMD_EXPORT_BLOCK_DIAGRAM = "cmd-export-block-diagram";
         CMD_SELECT_BOARD_NET = "cmd-select-board-net";
         CMD_MENU_SELECT_BOARD_NET = "cmd-menu-select-board-net";

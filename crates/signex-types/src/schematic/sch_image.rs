@@ -23,6 +23,16 @@ pub const IMAGE_FIRST_SIZE_MIN_MM: f64 = 10.16;
 /// Smallest edge an image is sized to.
 pub const IMAGE_MIN_EDGE_MM: f64 = 0.1;
 
+/// Widest border line an image takes (#4423).
+pub const IMAGE_MAX_BORDER_MM: f64 = 10.0;
+
+/// Whether `mm` is a border width an image takes: finite, above zero and at
+/// most [`IMAGE_MAX_BORDER_MM`].
+#[must_use]
+pub fn border_width_holds(mm: f64) -> bool {
+    mm.is_finite() && mm > 0.0 && mm <= IMAGE_MAX_BORDER_MM
+}
+
 fn yes() -> bool {
     true
 }
@@ -68,6 +78,19 @@ pub struct SchImage {
     /// A line drawn around the image.
     #[serde(default, skip_serializing_if = "is_false")]
     pub border: bool,
+    /// The border line's own width in mm (#4423); `None` draws the default
+    /// shape stroke. A width that is not finite and above zero reads as
+    /// unset. Needs `snxsch/1.21`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_width_mm: Option<f64>,
+    /// The border line's own colour (#4423); `None` draws the theme's.
+    /// Needs `snxsch/1.21`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "super::bus_style::color"
+    )]
+    pub border_color: Option<crate::theme::Color>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub locked: bool,
     /// Keys of the image's row this build does not know, written back.
@@ -89,9 +112,26 @@ impl SchImage {
             keep_aspect: true,
             opacity: 100,
             border: false,
+            border_width_mm: None,
+            border_color: None,
             locked: false,
             unknown: UnknownFields::default(),
         }
+    }
+
+    /// Whether the image has a border look of its own: a width or a
+    /// colour (#4423).
+    #[must_use]
+    pub fn has_own_border_look(&self) -> bool {
+        self.border_width_mm.is_some() || self.border_color.is_some()
+    }
+
+    /// The width the border line is drawn at: its own, else `default_mm`.
+    #[must_use]
+    pub fn border_width_or(&self, default_mm: f64) -> f64 {
+        self.border_width_mm
+            .filter(|mm| border_width_holds(*mm))
+            .unwrap_or(default_mm)
     }
 
     /// Top-left and bottom-right corners.

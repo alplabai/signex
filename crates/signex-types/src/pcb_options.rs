@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::pcb::Point;
 use crate::pcb_layer::{PcbLayer, TechnicalLayer};
 use crate::pcb_layout_plan::LayoutPlan;
+use crate::pcb_legend_clip::LegendClip;
 use crate::pcb_mechanical_pairs::MechanicalPairs;
 pub use crate::pcb_origin::BoardOrigin;
 use crate::pcb_pad_mask::MaskExpansionRule;
@@ -107,6 +108,11 @@ pub struct BoardOptions {
     /// when there is one, with no new format token.
     #[serde(default, skip_serializing_if = "MechanicalPairs::is_empty")]
     pub mechanical_pairs: MechanicalPairs,
+    /// The legend clip at the mask openings, a fabrication output setting
+    /// (#4426). Saved as `[board_options.legend_clip]` (`snxpcb/1.29`) when
+    /// not off with no clearance.
+    #[serde(default, skip_serializing_if = "LegendClip::is_default")]
+    pub legend_clip: LegendClip,
 }
 
 /// The board angle step (#3672): a typed footprint rotation, and

@@ -384,11 +384,12 @@ fn a_sheet_and_a_board_keep_their_uuid_across_write_and_parse() {
 /// diagrams, #3522), 1.13 (device sheet links, #3511), 1.14 (parameter
 /// texts, #4070), 1.15 (directive flag look, #4358), 1.16 (symbol pictures,
 /// #4367), 1.17 (note colours and author, #4368), 1.18 (text styles, #4394),
-/// 1.19 (sheet symbol text fonts, #4400) and 1.20 (body text families,
-/// #4401) are this build's own tokens.
+/// 1.19 (sheet symbol text fonts, #4400), 1.20 (body text families, #4401)
+/// and 1.21 (note, image and blanket looks, #4423) are this build's own
+/// tokens.
 #[test]
 fn snxsch_1_3_is_read_and_a_newer_minor_opens_read_only() {
-    assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_BODY_TEXT_FAMILY);
+    assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_SCH_LOOKS);
     for own in [
         SNXSCH_FORMAT_CURVES,
         SNXSCH_FORMAT_PROJECT_BODIES,
@@ -406,6 +407,7 @@ fn snxsch_1_3_is_read_and_a_newer_minor_opens_read_only() {
         SNXSCH_FORMAT_TEXT_STYLE,
         SNXSCH_FORMAT_SHEET_FONTS,
         SNXSCH_FORMAT_BODY_TEXT_FAMILY,
+        SNXSCH_FORMAT_SCH_LOOKS,
     ] {
         assert!(SNXSCH_VERSION.readable.contains(&own), "{own}");
     }

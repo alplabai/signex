@@ -1344,6 +1344,10 @@ set_job_gerber_format path path required
 set_job_gerber_layers layers text required
 set_job_gerber_layers name text required
 set_job_gerber_layers path path required
+set_job_gerber_legend_clip clearance text optional
+set_job_gerber_legend_clip clip bool required
+set_job_gerber_legend_clip name text required
+set_job_gerber_legend_clip path path required
 set_job_gerber_units name text required
 set_job_gerber_units path path required
 set_job_gerber_units units text required

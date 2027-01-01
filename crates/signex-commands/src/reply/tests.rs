@@ -80,6 +80,32 @@ fn the_schema_of_list_documents_requires_every_key_of_a_document() {
     assert_eq!(row["properties"]["id"]["type"], json!(["string", "null"]));
 }
 
+/// #4426: a job edit names its fault only for a draft, so `fault` alone may
+/// be left out; every Gerber setting is always written.
+#[test]
+fn the_schema_of_the_legend_clip_leaves_out_only_the_fault() {
+    let schema = output_schema("set_job_gerber_legend_clip").expect("typed");
+    assert_eq!(
+        names(&schema["properties"]),
+        BTreeSet::from(["job", "saved", "fault", "result"])
+    );
+    assert_eq!(
+        listed(&schema["required"]),
+        BTreeSet::from(["job", "saved", "result"])
+    );
+    let fault = &schema["properties"]["fault"]["type"];
+    assert_eq!(fault, &json!(["string", "null"]));
+    let settings = &schema["$defs"]["JobGerberSettings"];
+    assert_eq!(
+        listed(&settings["required"]),
+        names(&settings["properties"])
+    );
+    let legend_clip = &settings["properties"]["legend_clip"]["type"];
+    assert_eq!(legend_clip, &json!(["boolean", "null"]));
+    let clearance = &settings["properties"]["legend_clearance_mm"]["type"];
+    assert_eq!(clearance, &json!(["number", "null"]));
+}
+
 /// The serde attributes of the report hold in its schema: a field not in the
 /// JSON is not in it, and one that may be left out is not required.
 #[test]

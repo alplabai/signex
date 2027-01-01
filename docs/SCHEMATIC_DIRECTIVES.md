@@ -431,8 +431,9 @@ their own (#4358), picked in the Color row of their Display section on the
 shared colour field and saved as `color` (`r`, `g`, `b`, `a`). The canvas,
 SVG, PDF and print draw every mark of the directive in it, strokes, plates
 and text, instead of the directive colour; Theme (no colour, left out of the
-file) draws in the directive colour as before. A Net Blanket and a Compile
-Mask have no colour of their own. On paper the strokes take the colour's
+file) draws in the directive colour as before. A Net Blanket has a look of
+its own ([Blanket look](#blanket-look)); a Compile Mask has no colour of
+its own. On paper the strokes take the colour's
 alpha but the text is drawn opaque: a page text element has no fill alpha.
 
 A Net Parameters directive's Box flag can point up (the default, left out
@@ -448,6 +449,31 @@ the sheet keeps its token.
 The pick area follows the drawn flag. Each pick is one undo step. A sheet
 with a colour or a direction writes `snxsch/1.15`
 ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)).
+
+### Blanket look {#blanket-look}
+
+A Net Blanket can carry a look of its own (#4423), picked in the Color, Fill
+and Line style rows of its Directive section and saved with it, each left
+out of the file while unset:
+
+| Key | Value | Unset draws |
+|---|---|---|
+| `color` | `r`, `g`, `b`, `a`, as a flag's colour | the outline and the class label in the directive colour |
+| `fill` | `r`, `g`, `b`, `a` | no fill |
+| `line_style` | `solid`, `dashed` or `dotted` | a dashed outline |
+
+The colour draws the outline and the class label, as a flag's colour draws
+a flag. The fill covers the region under the circuit, see-through: it is
+drawn at 125 of 255 of its own opacity, so what the blanket covers still
+shows (`SchDirective::region_fill_shown`). A page has no opacity, so the SVG,
+PDF and print lay it over the paper at the back of the page, under the
+drawings, pictures and note boxes placed behind the circuit, which print
+over it; a black and white page prints no fill. The canvas and the page read
+the outline's line from one rule, `SchDirective::region_line_style`. Each
+pick is one undo step. Picking Dashed stores no style, as Dashed is what an
+unset one draws, so the sheet keeps its older token. A sheet with any of the three writes `snxsch/1.21`
+([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)); a blanket colour does not claim
+the flag look's 1.15. The blanket commands take no look operands yet.
 
 ## No-ERC rule list
 

@@ -29,6 +29,9 @@ fn blanket(class: Option<&str>) -> SchDirective {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 
@@ -117,6 +120,92 @@ fn a_classed_blanket_prints_its_outline_and_its_flag_in_the_directive_colour() {
     }
     // A dashed outline: more marks than its four edges, plus the flag box.
     assert!(strokes(&out) > 8, "{}", strokes(&out));
+}
+
+/// #4423: a blanket with its own look prints its outline solid in its
+/// colour, and its fill at the back mixed into the paper; black and white
+/// prints no fill.
+#[test]
+fn a_blanket_look_prints_its_colour_solid_line_and_mixed_fill() {
+    use signex_types::net_class::NetLineStyle::Solid;
+    let mut directive = blanket(None);
+    directive.set_color(Some(signex_types::theme::Color::new(255, 0, 0, 255)));
+    directive.set_region_fill(Some(signex_types::theme::Color::new(0, 0, 255, 255)));
+    directive.set_region_line_style(Some(Solid));
+    let s = sheet(vec![directive]);
+    let out = drawn(&s, &PdfOptions::default());
+    assert_eq!(strokes(&out), 4, "a solid outline is its four edges");
+    let SvgElement::Path { style, .. } = &out[0] else {
+        panic!("the outline is a path");
+    };
+    assert_eq!(style.stroke_rgb, Some((1.0, 0.0, 0.0)));
+
+    let palette = SchematicPalette::classic();
+    let mut fills = Vec::new();
+    push_blanket_fills(&mut fills, &s, &xform(), &palette, &PdfOptions::default());
+    assert_eq!(fills.len(), 1);
+    let SvgElement::Path { style, .. } = &fills[0] else {
+        panic!("the fill is a path");
+    };
+    let fill = style.fill_rgb.expect("filled");
+    let alpha = 125.0 / 255.0;
+    let want = palette.paper.2 * (1.0 - alpha) + alpha;
+    assert!((fill.2 - want).abs() < 1e-4, "{fill:?}");
+    assert_eq!(style.stroke_rgb, None);
+
+    let mono = PdfOptions {
+        colour_mode: crate::pdf::ColourMode::BlackAndWhite,
+        ..PdfOptions::default()
+    };
+    let mut fills = Vec::new();
+    push_blanket_fills(&mut fills, &s, &xform(), &palette, &mono);
+    assert!(fills.is_empty());
+}
+
+/// How many pixels of a line, placed behind the circuit by default, show
+/// on the page inside a blanket filled in `fill`. A line prints in the
+/// palette's drawing ink, not its own colour, so the count looks for that.
+fn line_pixels_in_a_blanket(fill: Option<signex_types::theme::Color>) -> usize {
+    use signex_types::schematic::SchDrawing;
+
+    let mut directive = blanket(None);
+    directive.set_region_fill(fill);
+    let mut ctx = crate::pdf::tests::sample_ctx(1);
+    let snapshot = &mut ctx.sheets[0];
+    snapshot.schematic = sheet(vec![directive]);
+    snapshot.schematic.drawings.push(SchDrawing::Line {
+        uuid: Uuid::from_u128(9),
+        start: Point::new(30.0, 30.0),
+        end: Point::new(50.0, 30.0),
+        width: 0.5,
+        stroke_color: None,
+        locked: false,
+    });
+    let opts = PdfOptions::default();
+    let (w_mm, h_mm) = opts.page_size.dimensions_mm(opts.orientation);
+    let scale = 4.0;
+    let page = crate::svg::SvgRenderContext::from_sheet(snapshot, &opts, w_mm, h_mm, scale, None);
+    let xform = PageTransform::new(snapshot, w_mm, h_mm, &opts, scale);
+    let (w, h) = (page.width.ceil() as usize, page.height.ceil() as usize);
+    let rgba = page.rasterize_rgba(w as u32, h as u32).expect("a raster");
+    let columns = xform.x(31.0) as usize..xform.x(49.0) as usize;
+    let rows = xform.px_y(29.0) as usize..xform.px_y(31.0) as usize;
+    let ink = opts.palette.symbol_stroke;
+    let ink = [ink.0, ink.1, ink.2].map(|c| (c * 255.0).round() as i16);
+    rows.flat_map(|y| columns.clone().map(move |x| (y * w + x) * 4))
+        .filter(|&at| (0..3).all(|c| (i16::from(rgba[at + c]) - ink[c]).abs() <= 8))
+        .count()
+}
+
+/// #4423 review: a blanket's fill goes under the drawings placed behind
+/// the circuit, so a line inside a filled blanket still prints.
+#[test]
+fn a_drawing_behind_the_circuit_prints_over_a_filled_blanket() {
+    let bare = line_pixels_in_a_blanket(None);
+    assert!(bare > 0, "control: the line shows with no fill");
+    let yellow = signex_types::theme::Color::new(255, 255, 0, 255);
+    let filled = line_pixels_in_a_blanket(Some(yellow));
+    assert!(filled > 0, "line pixels: no fill {bare}, filled {filled}");
 }
 
 /// #4358: a flag with its own colour prints in it, strokes and text alike.

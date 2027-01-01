@@ -41,6 +41,9 @@ fn blanket(display: DirectiveDisplay, class: Option<&str>) -> SchDirective {
         include_edge_nets: false,
         board_pour: None,
         display,
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 
@@ -192,7 +195,7 @@ fn a_flag_points_its_stem_and_box_its_own_way() {
 }
 
 /// #4358: a drawing carries its directive's own colour, `None` for the
-/// theme's.
+/// theme's. Since #4423 a blanket is drawn in its own colour too.
 #[test]
 fn a_drawing_carries_its_directives_own_colour() {
     let teal = crate::theme::Color::new(0x16, 0xA0, 0x85, 0xFF);
@@ -206,5 +209,5 @@ fn a_drawing_carries_its_directives_own_colour() {
     }
     let mut region = blanket(DirectiveDisplay::Box, Some("PWR"));
     region.set_color(Some(teal));
-    assert_eq!(directive_drawing(&region, None, 1.0).color, None);
+    assert_eq!(directive_drawing(&region, None, 1.0).color, Some(teal));
 }

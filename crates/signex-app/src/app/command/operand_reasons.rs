@@ -68,6 +68,7 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         | "set_job_gerber_zeros"
         | "set_job_gerber_layers"
         | "set_job_gerber_apertures"
+        | "set_job_gerber_legend_clip"
         | "stop_output_job"
         | "view_output_job_run" => Some(
             "this command needs the operand `path` and the job's settings — \

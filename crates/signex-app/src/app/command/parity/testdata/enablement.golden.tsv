@@ -555,6 +555,7 @@ set_image	-	4e7c417219dca1bf
 set_job_gerber_apertures	-	f2929686b07ef725
 set_job_gerber_format	-	f2929686b07ef725
 set_job_gerber_layers	-	f2929686b07ef725
+set_job_gerber_legend_clip	-	f2929686b07ef725
 set_job_gerber_units	-	f2929686b07ef725
 set_job_gerber_zeros	-	f2929686b07ef725
 set_job_output	-	f2929686b07ef725

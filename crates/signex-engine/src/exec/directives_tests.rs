@@ -22,6 +22,9 @@ fn blanket(class: Option<&str>) -> SchDirective {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 
@@ -196,6 +199,9 @@ fn the_properties_rows_name_the_directive_and_its_parameters() {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     });
     let details = engine
         .describe_single_selection(&[item()])

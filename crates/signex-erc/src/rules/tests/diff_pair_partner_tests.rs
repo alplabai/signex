@@ -188,6 +188,9 @@ fn a_blanket_that_excludes_the_rule_silences_it() {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     });
     assert!(found(&s).is_empty());
 }

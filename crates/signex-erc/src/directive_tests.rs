@@ -35,6 +35,9 @@ fn blanket(exclusions: &[&str]) -> SchDirective {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     }
 }
 
@@ -74,6 +77,9 @@ fn a_blanket_keeps_other_rules_and_findings_outside_it() {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     });
     assert_eq!(orphans(&outside), 1);
 }

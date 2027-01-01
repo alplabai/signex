@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::{Value, json};
+use signex_commands::reply::JobEditReply;
 use signex_types::output_job::{OutputJob, encode_output_job};
 
 use super::JobDocMsg;
@@ -99,13 +100,10 @@ pub(super) fn edit_job_by_command(
             .get(&job)
             .and_then(OutputJob::fault)
             .map(|fault| fault.to_string());
-        let answer = json!({
-            "job": job.display().to_string(),
-            "saved": false,
-            "fault": fault,
-            "result": added,
-        });
-        return (CommandOutcome::Answered(answer), Task::none());
+        return match edit_answer(&job, false, Some(fault), added) {
+            Ok(answer) => (CommandOutcome::Answered(answer), Task::none()),
+            Err(why) => refused(&job, why),
+        };
     }
     let Ok(id) = AppCommandId::new(command) else {
         return refused(&job, "not a catalog command");
@@ -135,9 +133,9 @@ fn edit_job_file(
             Ok(bytes)
         })),
         done: Box::new(move |end| {
-            let result = end.landed().map(|()| {
+            let result = end.landed().and_then(|()| {
                 let added = added.try_recv().unwrap_or(Value::Null);
-                json!({"job": job.display().to_string(), "saved": true, "result": added})
+                edit_answer(&job, true, None, added)
             });
             command_done(job, waiting, result)
         }),
@@ -146,6 +144,23 @@ fn edit_job_file(
         CommandOutcome::Deferred { ticket },
         app.begin_file_write(write),
     )
+}
+
+/// What a job edit answers: the job, whether it was saved, a draft's fault
+/// and what the edit added. `set_job_gerber_legend_clip` serves its schema.
+fn edit_answer(
+    job: &Path,
+    saved: bool,
+    fault: Option<Option<String>>,
+    result: Value,
+) -> Result<Value, String> {
+    let reply = JobEditReply {
+        job: job.display().to_string(),
+        saved,
+        fault,
+        result,
+    };
+    serde_json::to_value(reply).map_err(|error| format!("the answer could not be written: {error}"))
 }
 
 fn command_done(

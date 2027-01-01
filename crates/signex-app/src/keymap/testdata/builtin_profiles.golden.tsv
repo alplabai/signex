@@ -180,6 +180,7 @@ signex_standard	hint	-	-	set_job_gerber_format
 signex_standard	hint	-	-	set_job_gerber_zeros
 signex_standard	hint	-	-	set_job_gerber_layers
 signex_standard	hint	-	-	set_job_gerber_apertures
+signex_standard	hint	-	-	set_job_gerber_legend_clip
 signex_standard	hint	-	-	export_block_diagram
 signex_standard	hint	-	-	project_settings
 signex_standard	hint	-	-	project_move_sheet
@@ -992,6 +993,7 @@ classic	hint	-	-	set_job_gerber_format
 classic	hint	-	-	set_job_gerber_zeros
 classic	hint	-	-	set_job_gerber_layers
 classic	hint	-	-	set_job_gerber_apertures
+classic	hint	-	-	set_job_gerber_legend_clip
 classic	hint	-	-	export_block_diagram
 classic	hint	-	-	project_settings
 classic	hint	-	-	project_move_sheet

@@ -5,7 +5,7 @@ use serde_json::Value;
 
 /// Why `value` does not match `schema`, or `Ok`. A key an object schema
 /// lists `properties` but not that key is a mismatch too.
-pub(in crate::app::command) fn matches(schema: &Value, value: &Value) -> Result<(), String> {
+pub(crate) fn matches(schema: &Value, value: &Value) -> Result<(), String> {
     check(schema, schema, value, "$")
 }
 

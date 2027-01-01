@@ -15,6 +15,7 @@ mod board_string;
 mod describe;
 mod documents;
 mod input_schema;
+mod job_gerber;
 mod length_tuning;
 mod mechanical_pairs;
 mod rule_sets;
@@ -28,6 +29,7 @@ pub use board_objects::{
 pub use board_string::{BoardStringFace, BoardStringReply};
 pub use describe::{DescribeReply, describe};
 pub use documents::{DocumentList, DocumentProject, DocumentRow};
+pub use job_gerber::{JobEditReply, JobGerberReply, JobGerberSettings};
 pub use length_tuning::{LengthTuningReply, TunedNet, UntunedNet};
 pub use mechanical_pairs::{MechanicalPairPart, MechanicalPairRow, MechanicalPairsReply};
 pub use rule_sets::{RuleSetReply, RuleSetRow, RuleSetUseRow};
@@ -82,6 +84,10 @@ impl CommandReply for MechanicalPairsReply {
     const COMMANDS: &'static [&'static str] = &["set_mechanical_pair"];
 }
 
+impl CommandReply for JobGerberReply {
+    const COMMANDS: &'static [&'static str] = &["set_job_gerber_legend_clip"];
+}
+
 impl CommandReply for SheetObjectsReply {
     const COMMANDS: &'static [&'static str] = &[
         "add_bus_entry",
@@ -113,6 +119,7 @@ const TYPED: &[TypedReply] = &[
     typed::<LengthTuningReply>(),
     typed::<RuleSetReply>(),
     typed::<MechanicalPairsReply>(),
+    typed::<JobGerberReply>(),
     typed::<SheetObjectsReply>(),
 ];
 

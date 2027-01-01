@@ -161,6 +161,9 @@ fn a_blanket_lists_caught_and_edge_nets_but_never_a_power_net() {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     });
     let p = panel(&s);
     let names: Vec<&str> = p.nets.iter().map(|n| n.name.as_str()).collect();
@@ -248,6 +251,9 @@ fn a_blanket_panel_runs_outline_directive_nets_then_suppressed_rules() {
         include_edge_nets: false,
         board_pour: None,
         display: Default::default(),
+        color: None,
+        fill: None,
+        line_style: None,
     });
     let (app, _boot) = crate::app::Signex::new();
     let mut ctx = app.document_view.panel_ctx.clone();

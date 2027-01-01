@@ -8,8 +8,9 @@
 use super::sch_token::{
     SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_DEVICE_SHEETS, SNXSCH_FORMAT_DIRECTIVE_DISPLAY,
     SNXSCH_FORMAT_DIRECTIVE_LOOK, SNXSCH_FORMAT_FIELD_TEXTS, SNXSCH_FORMAT_NET_PARAMETERS,
-    SNXSCH_FORMAT_NOTE_STYLE, SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_SHEET_FONTS,
-    SNXSCH_FORMAT_TEXT_STYLE, SNXSCH_FORMAT_TIMING_DIAGRAMS, SNXSCH_VERSION, snxsch_token_for,
+    SNXSCH_FORMAT_NOTE_STYLE, SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_SCH_LOOKS,
+    SNXSCH_FORMAT_SHEET_FONTS, SNXSCH_FORMAT_TEXT_STYLE, SNXSCH_FORMAT_TIMING_DIAGRAMS,
+    SNXSCH_VERSION, snxsch_token_for,
 };
 use super::{FormatError, SheetExtras, SymbolExtras, UnknownFields};
 use crate::project::ProjectLibSymbols;
@@ -157,10 +158,11 @@ impl BodyWrite<'_> {
 /// diagram, #3522), a `snxsch/1.13` one (a device sheet link, #3511), a
 /// `snxsch/1.14` one (a parameter text, #4070), a `snxsch/1.15` one (a
 /// directive flag look, #4358), a `snxsch/1.17` one (a note colour or
-/// author, #4368), a `snxsch/1.18` one (a bold or italic text, #4394) and a
-/// `snxsch/1.19` one (a sheet symbol text font, #4400). A refs-only save
-/// never writes 1.16 or 1.20: those carry body content, which the project's
-/// table holds.
+/// author, #4368), a `snxsch/1.18` one (a bold or italic text, #4394), a
+/// `snxsch/1.19` one (a sheet symbol text font, #4400) and a `snxsch/1.21`
+/// one (a note, image or blanket look, #4423). A refs-only save never
+/// writes 1.16 or 1.20: those carry body content, which the project's table
+/// holds.
 pub(super) fn on_read(sheet: &mut SchematicSheet, format: &str, body_table: Option<String>) {
     let names_its_holder = [
         SNXSCH_FORMAT_BLANKET_POURS,
@@ -173,6 +175,7 @@ pub(super) fn on_read(sheet: &mut SchematicSheet, format: &str, body_table: Opti
         SNXSCH_FORMAT_NOTE_STYLE,
         SNXSCH_FORMAT_TEXT_STYLE,
         SNXSCH_FORMAT_SHEET_FONTS,
+        SNXSCH_FORMAT_SCH_LOOKS,
     ]
     .contains(&format);
     let own_refs =

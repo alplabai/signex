@@ -1423,6 +1423,11 @@ panels-blanket-track-width = Track width
 panels-blanket-pour = Pour on nets
 panels-blanket-pour-normal = Normal
 panels-blanket-pour-keep-short = Keep short
+# The blanket's own look (#4423): a see-through fill of its region (None
+# draws no fill) and the line its outline is drawn in.
+panels-blanket-fill = Fill
+panels-blanket-fill-none = None
+panels-blanket-line-style = Line style
 # Section title with the number of nets the blanket catches.
 panels-blanket-nets = Nets under the blanket · { $count }
 # A net row whose wires only cross the outline, left out.

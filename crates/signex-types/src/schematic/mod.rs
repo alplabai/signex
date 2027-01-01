@@ -1035,7 +1035,9 @@ pub use sch_table::{
 #[cfg(test)]
 mod drawing_kinds_tests;
 mod sch_image;
-pub use sch_image::{SchImage, first_size_mm, free_area_mm};
+pub use sch_image::{
+    IMAGE_MAX_BORDER_MM, SchImage, border_width_holds, first_size_mm, free_area_mm,
+};
 mod symbol_image;
 pub use symbol_image::{PlacedSymbolImage, picture_frame, symbol_images};
 mod sch_timing;

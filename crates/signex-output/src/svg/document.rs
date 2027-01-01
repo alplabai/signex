@@ -117,6 +117,15 @@ impl SvgRenderContext {
             },
         ));
 
+        // A blanket's fill is opaque, so it goes under everything placed
+        // behind the circuit, which still prints over it.
+        super::directives::push_blanket_fills(
+            &mut elements,
+            &sheet.schematic,
+            &xform,
+            palette,
+            opts,
+        );
         push_placed_drawings(
             &mut elements,
             &sheet.schematic,

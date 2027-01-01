@@ -28,6 +28,7 @@ mod ipc2581;
 mod ipc356;
 mod job;
 mod layers;
+mod legend_clip;
 mod marks;
 mod messages;
 mod naming;
@@ -549,6 +550,8 @@ fn gerber_files(
             images.entry(layer).or_default();
         }
     }
+    // The output's legend clip, each part it leaves unset the board's.
+    let legend_cut = settings.legend_cut_nm(&board.options.legend_clip);
     for (layer, marks) in &images {
         // An Export Job may write only some layers (#1299).
         if !settings.writes_layer(&layer_id(*layer), layer.is_copper()) {
@@ -561,13 +564,16 @@ fn gerber_files(
             }
             continue;
         }
+        let cuts = legend_cut.map_or_else(Vec::new, |clearance| {
+            legend_clip::cuts(&images, *layer, clearance)
+        });
         files.push(FabFile {
             name: format!("{name}-{}.gbr", file_suffix(*layer, stack)),
             kind: FabFileKind::Gerber {
                 function: file_function(*layer, stack),
                 polarity: file_polarity(*layer),
             },
-            contents: gerber::write_image(*layer, marks, stack, settings)?,
+            contents: gerber::write_image(*layer, marks, &cuts, stack, settings)?,
         });
     }
     Ok(())

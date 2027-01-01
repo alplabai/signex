@@ -108,6 +108,14 @@ pub enum DirectivePanelMsg {
     ColorPickerCancelled,
     /// A way was picked for a Net Parameters directive's flag (#4358).
     DirectionPicked(uuid::Uuid, signex_types::schematic::FlagDirection),
+    /// A fill was picked for a Net Blanket, `None` for no fill (#4423).
+    FillPicked(uuid::Uuid, Option<[u8; 4]>),
+    /// The fill swatch was pressed: the preset palette opened or closed.
+    FillPaletteToggled,
+    /// The fill palette's Custom button opened the HSV / RGB picker.
+    FillAdvancedOpened,
+    /// A line style was picked for a Net Blanket's outline (#4423).
+    LineStylePicked(uuid::Uuid, signex_types::net_class::NetLineStyle),
 }
 
 /// How a Net Blanket holds a listed net.
@@ -162,6 +170,9 @@ pub struct DirectivePanel {
     /// The colour picker while open: `Some(true)` with the HSV / RGB
     /// picker up, `Some(false)` with the preset palette.
     pub color_picker: Option<bool>,
+    /// A Net Blanket's fill picker, as `color_picker`; at most one of the
+    /// two is open (#4423).
+    pub fill_picker: Option<bool>,
 }
 
 /// How many pins a net row lists before it cuts.
@@ -235,6 +246,7 @@ impl DirectivePanel {
             hover: IllustrationHover::default(),
             hovered_net: None,
             color_picker: None,
+            fill_picker: None,
         })
     }
 

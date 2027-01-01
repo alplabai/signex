@@ -586,6 +586,7 @@ define_ids! {
     PROPERTIES_NOTE_FRAME_NONE = "properties-note-frame-none";
     PROPERTIES_NOTE_FRAME_BORDER = "properties-note-frame-border";
     PROPERTIES_NOTE_FRAME_FILLED = "properties-note-frame-filled";
+    PROPERTIES_NOTE_FRAME_STICKY = "properties-note-frame-sticky";
     PROPERTIES_NOTE_BORDER = "properties-note-border";
     PROPERTIES_NOTE_BORDER_AUTO = "properties-note-border-auto";
     PROPERTIES_NOTE_PADDING = "properties-note-padding";

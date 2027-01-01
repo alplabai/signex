@@ -2780,6 +2780,11 @@
     "category": "design"
   },
   {
+    "id": "set_job_gerber_legend_clip",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "set_job_gerber_units",
     "group": "General",
     "category": "design"

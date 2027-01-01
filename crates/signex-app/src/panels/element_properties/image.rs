@@ -1,9 +1,9 @@
 //! Properties ▸ Image (#1116, mockup row 204): the file (mono, with Replace…,
 //! Show in folder, Relink… when it is missing) and its source facts; Size
 //! (Keep aspect ratio, Scale, W / H, Reset to file size); Appearance
-//! (Opacity, Placement, Border). A missing file adds a banner with Relink…
-//! and Remove image. Every row sends `AnnotationPanelMsg::Image`; the
-//! handlers are `app/images/panel.rs`.
+//! (Opacity, Placement, Border, Border width, Border color; #4423). A
+//! missing file adds a banner with Relink... and Remove image. Every edit
+//! sends `AnnotationPanelMsg::Image`; the handlers are `app/images/panel.rs`.
 
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, container, row};
@@ -24,6 +24,8 @@ pub enum ImagePanelField {
     Width,
     Height,
     Opacity,
+    /// The border's own width in mm; empty sends it back to the sheet's.
+    BorderWidth,
 }
 
 /// What Properties ▸ Image shows besides the image itself.
@@ -361,7 +363,50 @@ fn appearance_rows<'a>(rows: &Rows<'a>, image: &SchImage) -> Vec<Element<'a, Pan
                 ],
             ),
         ),
+        rows.field(
+            rows.t(ids::IMAGES_PANEL_BORDER_WIDTH),
+            labelled_input(
+                rows,
+                None,
+                ImagePanelField::BorderWidth,
+                image
+                    .border_width_mm
+                    .map_or_else(String::new, |w| w.to_string()),
+                Some(ids::IMAGES_PANEL_MM),
+            ),
+        ),
+        border_color_row(rows, image),
     ]
+}
+
+/// The border's own colour (#4423) on the shared colour field; Default
+/// draws it in the theme's drawing colour. The image's border is its
+/// stroke, so the row keeps the drawing stroke row's picker and hex draft.
+fn border_color_row<'a>(rows: &Rows<'a>, image: &SchImage) -> Element<'a, PanelMsg> {
+    use crate::panels::wire_style_rows::{PopoverColorRow, color_to_rgba, popover_color_row};
+    let ctx = rows.ctx;
+    let current = image.border_color.map(color_to_rgba);
+    let on_pick: std::rc::Rc<dyn Fn([u8; 4]) -> PanelMsg + 'static> =
+        std::rc::Rc::new(|rgba| msg(ImagePanelMsg::BorderColorPicked(Some(rgba))));
+    popover_color_row(
+        PopoverColorRow {
+            label: rows.t(ids::IMAGES_PANEL_BORDER_COLOR),
+            current,
+            picker: ctx.wire_color_picker,
+            hex: crate::panels::HexEntry::of(
+                crate::panels::ColorRowKey::DrawingStroke(image.uuid),
+                ctx.color_hex_draft.as_ref(),
+            ),
+            on_toggle: PanelMsg::ToggleWireColorPicker,
+            on_advanced: PanelMsg::OpenWireColorAdvancedPicker,
+            on_cancel: PanelMsg::CancelWireColorPicker,
+            on_pick,
+            on_clear: current
+                .is_some()
+                .then(|| msg(ImagePanelMsg::BorderColorPicked(None))),
+        },
+        &ctx.i18n,
+    )
 }
 
 /// Properties of the selected image.

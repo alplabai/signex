@@ -62,7 +62,12 @@ pub(super) fn push_sch_drawing_path(
         // `push_placed_drawings` put down (docs/SCHEMATIC_IMAGES.md, "Export").
         SchDrawing::Image(i) => {
             if i.border {
-                out.push(box_outline(i.bounds(), xform, defaults, ink));
+                // Its own colour and width where it set them (#4423).
+                let border = i.border_color.map_or((ink, 1.0), |c| {
+                    (super::wire_style::rgb(c), f32::from(c.a) / 255.0)
+                });
+                let width_mm = i.border_width_or(defaults.shape_stroke_mm(0.0));
+                out.push(box_outline(i.bounds(), xform, width_mm, border));
             }
         }
         SchDrawing::Curve(c) => out.push(curve_path(c, xform, palette, defaults)),
@@ -218,21 +223,20 @@ pub(super) fn stroke_rgb(color: Option<StrokeColor>, fallback: (f32, f32, f32)) 
     })
 }
 
-/// The unfilled outline of the box `(lo, hi)` in the default shape stroke:
-/// an image's border (#1116, docs/SCHEMATIC_IMAGES.md, "Export").
+/// The unfilled outline of the box `(lo, hi)`, `w_mm` wide in `rgb` at
+/// `alpha`: an image's border (#1116, docs/SCHEMATIC_IMAGES.md, "Export").
 fn box_outline(
     (lo, hi): (Point, Point),
     xform: &PageTransform,
-    defaults: &SchematicDefaults,
-    rgb: (f32, f32, f32),
+    w_mm: f64,
+    (rgb, alpha): ((f32, f32, f32), f32),
 ) -> SvgElement {
-    let w_mm = defaults.shape_stroke_mm(0.0);
     let x1 = xform.x(lo.x).min(xform.x(hi.x));
     let y1 = xform.px_y(lo.y).min(xform.px_y(hi.y));
     let x2 = xform.x(lo.x).max(xform.x(hi.x));
     let y2 = xform.px_y(lo.y).max(xform.px_y(hi.y));
     let style = SvgStyle {
-        stroke_alpha: 1.0,
+        stroke_alpha: alpha,
         stroke_rgb: Some(rgb),
         fill_rgb: None,
         stroke_width: (w_mm * xform.mm_to_unit) as f32,
