@@ -57,10 +57,10 @@ impl FaceBytes {
     /// one this build draws from. The bytes are shared, not copied.
     pub fn checked(file: &str, bytes: Arc<Vec<u8>>, index: u32) -> Result<Self, GlyphFault> {
         let face = Self::read(file, bytes, index)?;
-        match &face.outlines {
-            Err(fault) => Err(fault.clone()),
-            Ok(_) => Ok(face),
+        if let Err(fault) = &face.outlines {
+            return Err(fault.clone());
         }
+        Ok(face)
     }
 
     /// The face at `index` of `bytes`, with outlines it is drawn from or
