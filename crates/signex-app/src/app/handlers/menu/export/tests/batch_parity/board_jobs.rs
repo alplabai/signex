@@ -12,14 +12,52 @@
 //! from the library the project declares, and both find the same parts too
 //! tall and stop the same way.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use signex_batch::{ExitStatus, ProjectFiles};
 use signex_i18n::RenderTranslatable;
 
 use super::Fixture;
-use super::outjob::{app_runs, assert_same_job, batch_runs};
+use super::outjob::{app_runs, assert_same_job, batch_runs, tree_on_disk};
 use crate::app::command::CommandOutcome;
+
+/// The `board` project file, which stores no rules.
+const BOARD_PROJECT: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../signex-batch/tests/fixtures/board/board.snxprj"
+));
+
+/// The project file's last key; the rules section goes after it.
+const LAST: &str = "  \"enable_git\": false\n}";
+
+/// A rules section with no DRC rule: the check applies the built-in rules,
+/// stated as the project's own on both sides.
+const RULES: &str = "  \"enable_git\": false,\n  \"rules\": {\n    \"schema\": 1\n  }\n}";
+
+/// The `board` project with an empty rules section stored (`BoardRules`).
+pub(super) fn rules_project() -> &'static [u8] {
+    static FILE: OnceLock<Vec<u8>> = OnceLock::new();
+    FILE.get_or_init(|| {
+        let text = String::from_utf8(BOARD_PROJECT.to_vec()).expect("the project is UTF-8");
+        assert!(text.contains(LAST), "the board project changed");
+        text.replacen(LAST, RULES, 1).into_bytes()
+    })
+}
+
+/// The rules source the Gerber job file of `tree` states (#4259).
+fn stated_rules(tree: &BTreeMap<String, Vec<u8>>) -> String {
+    let (name, bytes) = tree
+        .iter()
+        .find(|(name, _)| name.ends_with("-gerber-job.gbrjob"))
+        .expect("a Gerber job file");
+    let job: serde_json::Value = serde_json::from_slice(bytes).expect("the job file is JSON");
+    job["DesignRuleCheck"]["Rules"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{name} states no rules source: {job}"))
+        .to_string()
+}
 
 /// The Export Job over the `board` fixture: the six board kinds and the BOM,
 /// Validate on (ERC and DRC), group folders, a release folder and a zip.
@@ -105,13 +143,16 @@ fn a_body_rule_measures_the_library_model_and_stops_the_same_in_the_app_and_the_
     assert!(!files.has_entry(&out), "the batch made a folder");
 }
 
+/// The project stores rules, so both sides state the same source (#4259)
+/// and every file, the zip too, is the same bytes.
 #[test]
 fn board_outputs_and_the_bom_are_the_same_files_and_summary_in_the_app_and_the_batch() {
     let files = assert_same_job(
-        Fixture::Board,
+        Fixture::BoardRules,
         BOARD_JOB,
         &[".gbr", ".drl", ".ipc", ".xml", ".tar", ".csv", ".zip"],
     );
+    assert_eq!(stated_rules(&files), "Project");
 
     // R1 is a mechanical part on the board, so neither side lists it (the
     // app read the open board, the batch the saved file); C1 stays.
@@ -123,6 +164,27 @@ fn board_outputs_and_the_bom_are_the_same_files_and_summary_in_the_app_and_the_b
         .expect("the BOM csv");
     assert!(bom.contains("100n"), "{bom}");
     assert!(!bom.contains("10k"), "{bom}");
+}
+
+/// #4259, `docs/FABRICATION_OUTPUTS.md`: with a project that stores no
+/// rules the app checks against this machine's rule profile and the batch,
+/// a headless run, against the built-in rules, and each job file says which.
+/// The one place the two sides' board job files differ on purpose.
+#[test]
+fn with_no_stored_rules_the_app_states_its_profile_and_the_batch_the_built_in_rules() {
+    let project = tempfile::tempdir().expect("a project folder");
+    let root = project.path();
+    match app_runs(Fixture::Board, BOARD_JOB, root) {
+        CommandOutcome::Answered(_) => {}
+        other => panic!("the app did not answer with a report: {other:?}"),
+    }
+    let from_app = tree_on_disk(&root.join("out"));
+    let (outcome, files) = batch_runs(Fixture::Board, BOARD_JOB);
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    let from_batch = files.tree(&format!("{}/out", Fixture::DIR));
+
+    assert_eq!(stated_rules(&from_app), "MachineProfile");
+    assert_eq!(stated_rules(&from_batch), "BuiltIn");
 }
 
 #[test]

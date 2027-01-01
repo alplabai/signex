@@ -81,7 +81,7 @@ pub(super) fn batch_runs(fixture: Fixture, job: &[u8]) -> (Outcome, MemFiles) {
 }
 
 /// Every file under `folder`, by its path below it with `/`.
-fn tree_on_disk(folder: &Path) -> BTreeMap<String, Vec<u8>> {
+pub(super) fn tree_on_disk(folder: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut found = BTreeMap::new();
     let mut folders = vec![(folder.to_path_buf(), Vec::<String>::new())];
     while let Some((dir, names)) = folders.pop() {
