@@ -4,6 +4,7 @@
 
 use super::snapshot::{ArcStroke, push_arc};
 use super::*;
+use signex_types::font::BUNDLED_DEFAULT_FAMILY;
 use signex_types::schematic::{
     BodyFillShape, LibSymbol, PinLabelKind, PinMark, SCHEMATIC_TEXT_MM, SchematicDefaults,
     SymbolPrimitive, arc_polyline, lower_pin_labels, lower_placed_symbol, primitives_bounds,
@@ -53,7 +54,21 @@ pub(super) fn symbol_geometry_of(
 ) -> (Vec<SymbolPrimitive>, Aabb) {
     #[cfg(test)]
     LOWERINGS.with(|n| n.set(n.get() + 1));
-    let primitives = lower_placed_symbol(lib, symbol, defaults);
+    let mut primitives = lower_placed_symbol(lib, symbol, defaults);
+    // A text's own family is measured in the face it draws in (#4401): one
+    // not installed draws in the bundled default, so it is measured in that
+    // too (#4436).
+    for primitive in &mut primitives {
+        if let SymbolPrimitive::Text {
+            family: Some(own), ..
+        } = primitive
+        {
+            *own = resolve_family(Some(own.as_str()), family).map_or_else(
+                || BUNDLED_DEFAULT_FAMILY.to_string(),
+                |drawn| drawn.to_string(),
+            );
+        }
+    }
     match primitives_bounds_in(&primitives, family) {
         Some(bbox) => (primitives, bbox),
         None => (Vec::new(), fallback_box(symbol)),
@@ -409,14 +424,19 @@ pub(super) fn push_primitives(
                 size,
                 h_align,
                 v_align,
+                style: face,
+                family,
             } => sink.texts.push(TextInput {
                 content: text.clone(),
                 position: [position.x as f32, position.y as f32],
                 size_mm: *size as f32,
                 color: stroke,
-                bold: false,
-                italic: false,
-                family: style.family.clone(),
+                bold: face.bold,
+                italic: face.italic,
+                family: match family {
+                    Some(own) => resolve_family(Some(own.as_str()), style.family.as_deref()),
+                    None => style.family.clone(),
+                },
                 rotation_rad: rotation_deg.to_radians() as f32,
                 h_align: *h_align,
                 v_align: *v_align,
@@ -462,3 +482,7 @@ mod tests;
 #[cfg(test)]
 #[path = "pin_mark_tests.rs"]
 mod pin_mark_tests;
+
+#[cfg(test)]
+#[path = "symbol_style_tests.rs"]
+mod symbol_style_tests;

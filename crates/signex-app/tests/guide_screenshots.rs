@@ -307,6 +307,7 @@ fn field_text(position: Point) -> signex_types::schematic::TextProp {
         rotation: 0.0,
         font_size: 1.7,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Center,
         hidden: false,

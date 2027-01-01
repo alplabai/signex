@@ -35,6 +35,20 @@ pub mod info_keys {
     /// Prefix of a parameter whose text is shown on the sheet,
     /// `Param Shown: <name>` (#4070); absent while it is not.
     pub const PARAM_SHOWN_PREFIX: &str = "Param Shown: ";
+    /// A text's stored bold and italic (#4394), as its TSV cell writes them
+    /// (`bold`, `italic`, `bold italic`); absent on a plain text.
+    pub const TEXT_STYLE: &str = "Text Style";
+}
+
+/// The [`info_keys::TEXT_STYLE`] row of a text in `style`, pushed only when
+/// it is not plain.
+pub(crate) fn push_text_style(
+    info: &mut Vec<(String, String)>,
+    style: signex_types::schematic::TextStyle,
+) {
+    if !style.is_plain() {
+        info.push((info_keys::TEXT_STYLE.into(), style.cell().into()));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -300,6 +314,7 @@ impl Engine {
                 if let Some(family) = &label.font_family {
                     info.push(("Font Family".into(), family.clone()));
                 }
+                push_text_style(&mut info, label.style);
                 info.push((
                     info_keys::JUSTIFY_H.into(),
                     h_align_label(label.justify).into(),
@@ -377,6 +392,7 @@ impl Engine {
                 if let Some(family) = &text_note.font_family {
                     info.push(("Font Family".into(), family.clone()));
                 }
+                push_text_style(&mut info, text_note.style);
                 info.push((
                     info_keys::JUSTIFY_H.into(),
                     h_align_label(text_note.justify_h).into(),
@@ -425,6 +441,10 @@ impl Engine {
                 info.push(("Sheet File".into(), sheet_file));
                 info.push(("Name".into(), sheet_pin.name.clone()));
                 info.push(("Direction".into(), sheet_pin.direction.clone()));
+                // A harness-typed entry draws its type, not its name (#4436).
+                if let Some(harness) = self.document.harness.entry_type(sheet_pin.uuid) {
+                    info.push(("Harness Type".into(), harness.to_string()));
+                }
                 info.push((
                     "Position".into(),
                     format!(
@@ -433,6 +453,14 @@ impl Engine {
                         self.document.page_y(sheet_pin.position.y)
                     ),
                 ));
+                // The entry's font (#4400), each row only when it is set.
+                if let Some(size) = sheet_pin.font.size {
+                    info.push(("Text Size".into(), text_size_pt(size)));
+                }
+                if let Some(family) = &sheet_pin.font.family {
+                    info.push(("Font Family".into(), family.clone()));
+                }
+                push_text_style(&mut info, sheet_pin.font.style);
             }
             SelectedKind::Bus => {
                 let bus = self.document.buses.iter().find(|b| b.uuid == item.uuid)?;
@@ -619,6 +647,7 @@ impl Engine {
                 if let Some(family) = &ref_text.font_family {
                     info.push(("Font Family".into(), family.clone()));
                 }
+                push_text_style(&mut info, ref_text.style);
                 info.push((
                     info_keys::JUSTIFY_H.into(),
                     h_align_label(ref_text.justify_h).into(),
@@ -667,6 +696,7 @@ impl Engine {
                 if let Some(family) = &value_text.font_family {
                     info.push(("Font Family".into(), family.clone()));
                 }
+                push_text_style(&mut info, value_text.style);
                 info.push((
                     info_keys::JUSTIFY_H.into(),
                     h_align_label(value_text.justify_h).into(),
@@ -741,6 +771,10 @@ fn push_power_port_text_rows(symbol: &Symbol, info: &mut Vec<(String, String)>) 
     info.push(("Text Size".into(), text_size_pt(size_mm)));
     if let Some(family) = value_text.and_then(|t| t.font_family.as_ref()) {
         info.push(("Font Family".into(), family.clone()));
+    }
+    // The name's bold and italic, for the port's Style row (#4394).
+    if let Some(text) = value_text {
+        push_text_style(info, text.style);
     }
 }
 
@@ -1051,22 +1085,37 @@ mod tests {
                     rotation: 0.0,
                     auto_generated: false,
                     user_moved: false,
+                    font: Default::default(),
                 }],
                 instances: Vec::new(),
                 library_sheet: None,
+                name_font: Default::default(),
+                filename_font: Default::default(),
             }],
             ..Default::default()
         };
+        let mut typed = sheet.clone();
         let engine = Engine::new(sheet).expect("engine");
         let details = engine
             .describe_single_selection(&[SelectedItem::new(pin_uuid, SelectedKind::SheetPin)])
             .expect("details");
-        let direction = details
-            .info
-            .iter()
-            .find(|(k, _)| k == "Direction")
-            .map(|(_, v)| v.as_str());
-        assert_eq!(direction, Some("input"));
+        let row = |info: &[(String, String)], key: &str| {
+            (info.iter().find(|(k, _)| k == key)).map(|(_, v)| v.clone())
+        };
+        assert_eq!(row(&details.info, "Direction").as_deref(), Some("input"));
+        assert_eq!(row(&details.info, "Harness Type"), None);
+
+        // #4436: a harness-typed entry names its type, which Properties
+        // reads to say the entry's font is not drawn on the canvas.
+        typed.harness.entry_types.insert(pin_uuid, "SPI_BUS".into());
+        let engine = Engine::new(typed).expect("engine");
+        let details = engine
+            .describe_single_selection(&[SelectedItem::new(pin_uuid, SelectedKind::SheetPin)])
+            .expect("details");
+        assert_eq!(
+            row(&details.info, "Harness Type").as_deref(),
+            Some("SPI_BUS")
+        );
     }
 
     /// #3145: a part says whether it is a net tie; a power port never does.
@@ -1117,6 +1166,7 @@ mod tests {
             rotation: 0.0,
             font_size: 1.27,
             font_family: None,
+            style: Default::default(),
             justify_h: HAlign::Left,
             justify_v: VAlign::Top,
             locked: false,
@@ -1144,6 +1194,37 @@ mod tests {
         };
         assert_eq!(get(info_keys::JUSTIFY_H), Some("Left"));
         assert_eq!(get(info_keys::JUSTIFY_V), Some("Top"));
+    }
+
+    /// #4394 - a styled text names its style under the shared key, as its
+    /// TSV cell writes it; a plain one has no such row.
+    #[test]
+    fn a_styled_text_names_its_style_and_a_plain_one_none() {
+        use signex_types::schematic::{Label, LabelType, Point, SchematicSheet, TextStyle};
+        let (plain, styled) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+        let mut bold = Label::with_id(styled, "B", Point::new(10.0, 0.0), LabelType::Net);
+        bold.style = TextStyle {
+            bold: true,
+            italic: true,
+        };
+        let engine = Engine::new(SchematicSheet {
+            labels: vec![
+                Label::with_id(plain, "A", Point::new(0.0, 0.0), LabelType::Net),
+                bold,
+            ],
+            ..Default::default()
+        })
+        .expect("engine");
+        let style_row = |id| {
+            let details = engine
+                .describe_single_selection(&[SelectedItem::new(id, SelectedKind::Label)])
+                .expect("details");
+            (details.info.into_iter())
+                .find(|(k, _)| k == info_keys::TEXT_STYLE)
+                .map(|(_, v)| v)
+        };
+        assert_eq!(style_row(styled).as_deref(), Some("bold italic"));
+        assert_eq!(style_row(plain), None);
     }
 
     fn power_port_rows(
@@ -1179,6 +1260,7 @@ mod tests {
             rotation: 0.0,
             font_size: 14.0 * SCHEMATIC_PT_TO_MM,
             font_family: Some("Iosevka".into()),
+            style: Default::default(),
             justify_h: HAlign::Center,
             justify_v: VAlign::Bottom,
             hidden: false,

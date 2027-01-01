@@ -64,6 +64,41 @@ pub(super) fn push_sections<'a>(
     col
 }
 
+/// One read-only row per keepout the part owns (#4357): its layers, then
+/// the kinds it keeps out, by the labels the Keeps Out boxes use.
+fn keepout_rows<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Vec<Element<'a, PanelMsg>> {
+    let i18n: &signex_i18n::I18n = &form.ctx.i18n;
+    let mut rows = Vec::new();
+    for (index, keepout) in facts.keepouts.iter().enumerate() {
+        let n = (index + 1).to_string();
+        let label = t!(i18n, ids::PCB_COMPONENT_KEEPOUT, "n" => n.as_str()).into_string();
+        if !form.shows(&label) {
+            continue;
+        }
+        let layers: Vec<String> = (keepout.layers.iter())
+            .map(|&layer| {
+                crate::pcb_canvas::layer_style::layer_name(i18n, &facts.copper, layer).into_string()
+            })
+            .collect();
+        let layers = layers.join(", ");
+        // A file can hold a keepout that forbids no kind (#4355): say so.
+        let kinds = if keepout.kinds.is_empty() {
+            t!(i18n, ids::PCB_COMPONENT_KEEPOUT_NOTHING).into_string()
+        } else {
+            crate::panels::keepout_kinds::keepout_kinds_text(i18n, keepout.kinds)
+        };
+        let shown = t!(
+            i18n,
+            ids::PCB_COMPONENT_KEEPOUT_VALUE,
+            "layers" => layers.as_str(),
+            "kinds" => kinds.as_str()
+        )
+        .into_string();
+        rows.push(rows::row(form, label, rows::read_only(form, shown)));
+    }
+    rows
+}
+
 /// The text of a shared optional value: the value, `missing` when every
 /// component lacks it, blank when they differ.
 fn optional_text(form: &Form<'_>, value: &Shared<Option<String>>, missing: MessageId) -> String {
@@ -99,6 +134,7 @@ fn footprint<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Vec<Element<'
         };
         rows.push(rows::row(form, label, rows::read_only(form, library)));
     }
+    rows.extend(keepout_rows(form, facts));
     rows.extend(super::settings::footprint_rows(form, facts));
     rows.extend(super::settings::typed_row(
         form,

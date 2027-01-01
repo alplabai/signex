@@ -35,6 +35,8 @@ pub(crate) fn place_as_repeat(app: &mut Signex, child: &Path) -> PathBuf {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     };
     let sheet = SchematicSheet {
         child_sheets: vec![placement],

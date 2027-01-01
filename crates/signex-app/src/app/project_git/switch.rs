@@ -734,6 +734,7 @@ fn land_branch_switch(app: &mut Signex, done: SwitchDone) -> Task<Message> {
     // result checked against the epoch is stale and reads again (#4079).
     if !done.changed.is_empty() {
         app.document_state.note_documents_changed();
+        app.document_state.note_sheet_files_changed();
         app.net_index_files_changed(&done.root);
     }
     let git = &mut app.ui_state.project_git;

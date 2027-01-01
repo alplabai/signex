@@ -76,6 +76,8 @@ fn sheet(part_locked: bool) -> SchematicSheet {
             pins: Vec::new(),
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         }],
         ..Default::default()
     }
@@ -251,6 +253,7 @@ fn wire_port_note_sheet() -> SchematicSheet {
             rotation: 0.0,
             font_size: 1.27,
             font_family: None,
+            style: Default::default(),
             justify_h: HAlign::Left,
             justify_v: VAlign::Top,
             locked: false,

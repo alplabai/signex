@@ -174,6 +174,9 @@ fab-outputs-panel = Whole panel: { $columns } × { $rows } copies with rails, ma
 fab-outputs-panel-refused = The panel cannot be laid out: { $why }
 fab-outputs-assembly-refused = The assembly drawing cannot be drawn: { $why }
 fab-outputs-step-refused = The STEP model cannot be made: { $why }
+# The project changed under a branch switch. $why is a whole sentence that says
+# nothing was written.
+fab-outputs-not-one-state = Generate did not start. { $why }
 # What the files leave out, said under the result.
 fab-outputs-note-zones = { $count ->
     [one] One copper zone is not filled and is left out of the copper.

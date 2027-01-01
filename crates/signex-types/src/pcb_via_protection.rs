@@ -225,6 +225,16 @@ impl Ipc4761 {
 }
 
 impl ViaProtection {
+    /// The protection of a via with no settings (#4469): no fill, plug or
+    /// cap, the mask covering both sides. `Default` is the open preset.
+    pub const COVERED: Self = Self {
+        fill: ViaFill::None,
+        plug_from: PlugSide::Top,
+        capped: false,
+        tented_top: true,
+        tented_bottom: true,
+    };
+
     /// The protection `via` stores: tenting per side, fill, plug side and
     /// cap.
     pub fn of_via(via: &Via) -> Self {

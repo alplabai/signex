@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::format::parse_pcb_layer;
 use crate::pcb::{LayerSizes, Pad, PadShape, PadType, PcbBoard, Point};
 use crate::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
+use crate::pcb_route_attrs::ViaMaskSide;
 
 /// The smallest percentage: an opening of no size.
 pub const MIN_PERCENT: f64 = -100.0;
@@ -229,6 +230,17 @@ impl PcbBoard {
     /// else the board's rule. The one resolver every output reads.
     pub fn pad_mask_value(&self, pad: &Pad, kind: MaskKind) -> MaskValue {
         resolve(&self.options.mask_expansion, &pad.mask, kind)
+    }
+
+    /// The solder mask expansion of one side of a via (#4469): its own
+    /// manual length, else the board's rule, read through [`resolve`] as a
+    /// pad's is.
+    pub fn via_mask_value(&self, side: ViaMaskSide) -> MaskValue {
+        let own = PadMask {
+            solder: (side.expansion.manual_mm()).map(|mm| MaskValue::Length { mm }),
+            paste: None,
+        };
+        resolve(&self.options.mask_expansion, &own, MaskKind::Solder)
     }
 
     /// `pad` sized as its `kind` opening on the outer copper `face`: every

@@ -89,12 +89,31 @@ pub(super) fn canvas_font(text: &TextItem) -> iced::Font {
         crate::fonts::iced_font_for_family(family)
     };
     if text.bold {
-        font.weight = iced::font::Weight::Bold;
+        // The weight the family holds nearest bold, as the GPU pipeline asks
+        // for it (`held_attrs`), so a family with no bold face stays itself.
+        font.weight = crate::fonts::measure::held_bold_weight(family, text.italic)
+            .map_or(iced::font::Weight::Bold, iced_weight);
     }
     if text.italic {
         font.style = iced::font::Style::Italic;
     }
     font
+}
+
+/// The iced weight nearest the OpenType `weight` (100 to 900).
+fn iced_weight(weight: u16) -> iced::font::Weight {
+    use iced::font::Weight;
+    match weight.saturating_add(50) / 100 {
+        0 | 1 => Weight::Thin,
+        2 => Weight::ExtraLight,
+        3 => Weight::Light,
+        4 => Weight::Normal,
+        5 => Weight::Medium,
+        6 => Weight::Semibold,
+        7 => Weight::Bold,
+        8 => Weight::ExtraBold,
+        _ => Weight::Black,
+    }
 }
 
 /// Translate-then-rotate placement for a rotated label: the text is drawn at

@@ -41,6 +41,8 @@ fn symbol(id: u128, filename: &str) -> ChildSheet {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     }
 }
 

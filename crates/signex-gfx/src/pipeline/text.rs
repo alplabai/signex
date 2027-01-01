@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use super::held_weight::WeightRanges;
 use super::text_cache::{ShapedBufferCache, ShapedKey, quantise_px};
 use crate::primitive::text::{
     LINE_HEIGHT_EM, TextHAlign, TextItem, TextSizePolicy, TextVAlign, text_px_in,
@@ -322,6 +323,7 @@ struct GlyphonPreparedText {
 )]
 fn stage_text(
     shaped: &mut ShapedBufferCache,
+    weights: &mut WeightRanges,
     font_system: &mut cryoglyph::FontSystem,
     text: &TextItem,
     scale_px_per_mm: f32,
@@ -343,9 +345,11 @@ fn stage_text(
         return None;
     }
     let metrics = cryoglyph::Metrics::new(font_px, line_height_px);
-    let attrs = attrs_for_item(text, family);
     let key = ShapedKey::new(text, family, font_px, line_height_px, SHEET_TEXT_WRAP_PX);
+    // The held weight is looked up on a cache miss only: the cache is
+    // cleared whenever the font database gains a face.
     let buffer = shaped.get_or_shape(font_system, key, |font_system| {
+        let attrs = super::held_weight::held_attrs(font_system.db(), weights, text, family);
         shaped_sheet_text(font_system, text, metrics, &attrs)
     });
 
@@ -378,6 +382,8 @@ pub struct GlyphonTextPipeline {
     text_renderer: cryoglyph::TextRenderer,
     buffers: Vec<Arc<cryoglyph::Buffer>>,
     shaped: ShapedBufferCache,
+    /// The weight span of each face a bold text asked for, read once.
+    weights: WeightRanges,
     prepared_texts: Vec<GlyphonPreparedText>,
     text_count: u32,
     viewport_size_px: [u32; 2],
@@ -407,6 +413,7 @@ impl GlyphonTextPipeline {
             text_renderer,
             buffers: Vec::new(),
             shaped: ShapedBufferCache::new(),
+            weights: WeightRanges::default(),
             prepared_texts: Vec::new(),
             text_count: 0,
             viewport_size_px: [0, 0],
@@ -463,6 +470,7 @@ impl GlyphonTextPipeline {
         for text in texts {
             let staged = stage_text(
                 &mut self.shaped,
+                &mut self.weights,
                 font_system,
                 text,
                 scale_px_per_mm,
@@ -593,6 +601,7 @@ mod tests {
         let mut shaped = ShapedBufferCache::new();
         let (_, buffer) = stage_text(
             &mut shaped,
+            &mut super::WeightRanges::default(),
             &mut fs,
             &item,
             12.0,

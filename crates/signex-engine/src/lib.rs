@@ -175,6 +175,8 @@ pub use exec::change_component::{
 pub use exec::change_component_pins::{PinChoice, PinMapRow, net_dropped, pin_choices, pin_table};
 pub use exec::net_parameters::TextMark;
 pub use exec::pin_changes::{SwitchBlockers, switch_blockers};
+pub use exec::sheet_text::stored_sheet_font;
+pub use exec::text_style::stored_text_style;
 pub use find::{
     DesignatorScope, FindHit, FindKind, FindQuery, MatchOptions, PatternError, designator_commands,
     replace_all_ci, replace_commands, scan_sheet, stored_text, value_part_name,
@@ -925,6 +927,8 @@ impl Engine {
             | Command::SetSymbolFieldText { .. }
             | Command::UpdateSymbolFields { .. }
             | Command::SetTextFontFamily { .. }
+            | Command::SetTextStyle { .. }
+            | Command::SetSheetTextSize { .. }
             | Command::SetSymbolDesignatorIn { .. }
             | Command::SetSymbolTextProp { .. }
             | Command::RenameSymbolField { .. } => self.exec_edits(before, cmd),
@@ -1291,6 +1295,7 @@ mod tests {
                     rotation: 0.0,
                     auto_generated: true,
                     user_moved: false,
+                    font: Default::default(),
                 },
                 SheetPin {
                     uuid: uuid::Uuid::now_v7(),
@@ -1300,10 +1305,13 @@ mod tests {
                     rotation: 0.0,
                     auto_generated: false,
                     user_moved: false,
+                    font: Default::default(),
                 },
             ],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -1364,9 +1372,12 @@ mod tests {
                 rotation: 90.0,
                 auto_generated: true,
                 user_moved: true,
+                font: Default::default(),
             }],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -1416,9 +1427,12 @@ mod tests {
                 rotation: 0.0,
                 auto_generated: true,
                 user_moved: false,
+                font: Default::default(),
             }],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -1454,6 +1468,7 @@ mod tests {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }
     }
 
@@ -1472,6 +1487,8 @@ mod tests {
             pins,
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         }
     }
 
@@ -2194,6 +2211,8 @@ mod tests {
             pins: Vec::new(),
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -2243,9 +2262,12 @@ mod tests {
                 rotation: 0.0,
                 auto_generated: false,
                 user_moved: false,
+                font: Default::default(),
             }],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -2295,9 +2317,12 @@ mod tests {
                 rotation: 0.0,
                 auto_generated: false,
                 user_moved: false,
+                font: Default::default(),
             }],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         }
     }
 

@@ -300,6 +300,7 @@ impl OpenDocumentKind for RowKind {
         Vec::new()
     }
 
+    /// Nothing: a row has no file of its own.
     fn drop_gone(&self, _docs: &mut DocumentState, _is_gone: PathTest<'_>) {}
 
     fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {

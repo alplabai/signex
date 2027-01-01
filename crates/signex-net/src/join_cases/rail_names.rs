@@ -35,6 +35,7 @@ fn sheet_pin(uuid: Uuid, name: &str, position: Point) -> SheetPin {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     }
 }
 

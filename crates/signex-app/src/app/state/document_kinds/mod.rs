@@ -367,8 +367,8 @@ pub(crate) trait OpenDocumentKind: Sync {
 
     /// The files `is_gone` names were deleted, or excluded with their edits
     /// discarded, and their tabs are closed: drop what is still held for
-    /// them. The caller clears the dirty marks, and a parked board goes with
-    /// its mark. The tree removes no file of a kind that drops nothing here.
+    /// them, so the next open reads the file. The caller clears the dirty
+    /// marks, and a parked board goes with its mark.
     fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>);
 
     /// In a library folder's rename: does [`Self::rekey`] have to move `tab`,

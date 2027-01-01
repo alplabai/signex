@@ -22,6 +22,7 @@ mod claims;
 mod closes;
 mod copy_landing;
 mod copy_reads;
+mod discarded_documents;
 mod disk_changes;
 mod edit_stamps;
 mod finished_opens;

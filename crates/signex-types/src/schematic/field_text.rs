@@ -150,6 +150,7 @@ impl Symbol {
                 rotation: like.map_or(0.0, |t| t.rotation),
                 font_size,
                 font_family: like.and_then(|t| t.font_family.clone()),
+                style: like.map_or_else(Default::default, |t| t.style),
                 justify_h: like.map_or(HAlign::Left, |t| t.justify_h),
                 justify_v: like.map_or(VAlign::Center, |t| t.justify_v),
                 hidden: false,

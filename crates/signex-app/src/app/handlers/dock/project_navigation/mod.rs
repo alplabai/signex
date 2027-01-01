@@ -85,6 +85,7 @@ mod tree_history_tests;
 mod tree_key_tests;
 #[cfg(test)]
 mod tree_open_tests;
+pub(crate) mod unsaved_names;
 mod version_control;
 
 impl Signex {

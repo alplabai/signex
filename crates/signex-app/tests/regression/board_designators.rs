@@ -78,6 +78,7 @@ fn footprint(uuid: Uuid, reference: &str, (x, y): (f64, f64), locked: bool) -> F
         layer: "TopCopper".into(),
         locked,
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: Some(SymbolLink::new(
             InstancePath::root(),
             [Uuid::from_u128(n + 0x1000)],

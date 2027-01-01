@@ -481,6 +481,7 @@ fn apply_edit(editor: &mut crate::app::SymbolDocument, msg: SymbolEditorMsg) {
                     position: [x, y],
                     content: "Text".to_string(),
                     size: 1.27,
+                    font_family: None,
                 },
                 0.0,
             );

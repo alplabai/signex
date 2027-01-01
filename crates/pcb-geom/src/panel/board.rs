@@ -190,6 +190,9 @@ impl PlacedCopy {
             for cutout in &mut footprint.cutouts {
                 cutout.uuid = self.uuid(cutout.uuid);
             }
+            for keepout in &mut footprint.keepouts {
+                keepout.uuid = self.uuid(keepout.uuid);
+            }
             for pad in &mut footprint.pads {
                 pad.uuid = self.uuid(pad.uuid);
                 if let Some(net) = pad.net.as_mut()
@@ -399,6 +402,7 @@ fn fiducial(index: usize, at: Point, diameter: f64) -> Footprint {
         graphics: Vec::new(),
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Box::new(ComponentAttributes {
