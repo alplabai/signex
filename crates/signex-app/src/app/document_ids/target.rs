@@ -66,6 +66,7 @@ fn call_context<Target>(app: &Signex, target: Target) -> CallContext<Target> {
     });
     CallContext {
         target,
+        implied_sheet: None,
         project_documents_only: app.agent.serving,
         in_own_window: shown.collect(),
         person_busy: None,

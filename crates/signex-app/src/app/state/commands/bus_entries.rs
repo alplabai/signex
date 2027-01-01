@@ -23,13 +23,13 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
-            let at = self.coordinate_on_grid("at", coordinate(operands, "at")?)?;
+        plan_on_edit_sheet(call, operands, |sheet| {
+            let at = self.coordinate_on_grid(sheet, "at", coordinate(operands, "at")?)?;
             let size = entry_size(operands)?;
             let engine =
                 (self.engines.get(sheet)).ok_or_else(|| "no schematic is open".to_string())?;
             let id = (&call.ids).next_id();
-            let reach = self.edit_sheet_grid_mm();
+            let reach = self.sheet_grid_mm(sheet);
             let command = bus_entry_command(id, &engine.document().buses, at, size, reach);
             let added = Added::one("bus_entry", id);
             added_plan(sheet, vec![command], RunShown::PLACED, added)

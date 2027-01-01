@@ -90,6 +90,7 @@ pub(super) fn run_core(
         .map(str::to_string);
     let call = CallContext {
         person_busy,
+        implied_sheet: implied_sheet(app, args),
         ..app.call_context(target)
     };
     let ran = plan_and_run(app, command, handler, &call, args, own_step);
@@ -97,6 +98,15 @@ pub(super) fn run_core(
         app.document_state.end_typing_run_on(sheet);
     }
     ran
+}
+
+/// The sheet edits go to when the call names no `document`. The shell picks
+/// it, so the call the core plans for says it.
+fn implied_sheet(app: &Signex, args: &CommandArgs) -> Option<PathBuf> {
+    if args.operand("document").is_some() {
+        return None;
+    }
+    app.document_state.edit_path().map(Path::to_path_buf)
 }
 
 /// The sheet a command acts on: the one its `document` names, or without one
@@ -107,7 +117,7 @@ fn command_sheet(
     target: &Result<DocumentEntry, String>,
 ) -> Option<PathBuf> {
     if args.operand("document").is_none() {
-        return app.document_state.edit_path().map(Path::to_path_buf);
+        return implied_sheet(app, args);
     }
     let entry = target.as_ref().ok()?;
     match &entry.key {
@@ -124,14 +134,7 @@ fn plan_and_run(
     args: &CommandArgs,
     own_step: Option<(StepOrigin, String)>,
 ) -> Ran {
-    let values = &args.operands.values;
-    // The shared checks read the sheet edits go to.
-    let named_sheet =
-        (args.operand("document")).and_then(|_| command_sheet(app, args, &call.target));
-    let planned = match &named_sheet {
-        Some(sheet) => app.on_edit_target(sheet, |app| handler(&app.document_state, call, values)),
-        None => handler(&app.document_state, call, values),
-    };
+    let planned = handler(&app.document_state, call, &args.operands.values);
     if matches!(planned, Err(PlanRefusal::DiagramNotOpen(_)))
         && let Some(waiting) = app.open_diagram_first(command.as_str(), args)
     {
@@ -261,12 +264,12 @@ fn run_sheet(
     } = plan;
     let has_commands = !commands.is_empty();
     let step = own_step.map(|(transport, label)| {
-        OwnStep::Request(CallStep {
+        OwnStep::Request(Box::new(CallStep {
             call: app.call_context(sheet.clone()),
             transport,
             label,
             notices: std::mem::take(&mut notices),
-        })
+        }))
     });
     let work = work(commands, step);
     let landed = match asked {

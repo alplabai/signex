@@ -163,16 +163,13 @@ fn a_wire_between_two_pin_references_equals_two_clicks_on_the_tips() {
         // Two clicks on the same tips, which a wire click pulls onto.
         let mut clicked = app_with(two_parts());
         clicked.ui_state.snap_hotspots = true;
-        let (a, b) = (
-            clicked
-                .document_state
-                .pin_ref_tip(&clicked.call_context(()), "R1", "2")
-                .unwrap(),
-            clicked
-                .document_state
-                .pin_ref_tip(&clicked.call_context(()), "C1", "1")
-                .unwrap(),
-        );
+        let tip = |designator: &str, pin: &str| {
+            let docs = &clicked.document_state;
+            let sheet = docs.active_path.as_deref().expect("a sheet in view");
+            docs.pin_ref_tip(&clicked.call_context(()), sheet, designator, pin)
+                .unwrap()
+        };
+        let (a, b) = (tip("R1", "2"), tip("C1", "1"));
         let _ = clicked.dispatch_command_reporting(
             &AppCommandId::new(id).unwrap(),
             CommandArgs::none(),

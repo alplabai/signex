@@ -43,20 +43,23 @@ pub(super) fn place_component(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// kept.
 pub(super) fn place_from_payload<T>(
     app: &mut Signex,
-    plan: impl FnOnce(&mut Signex) -> Result<(Vec<Command>, T), String>,
+    plan: impl FnOnce(&mut Signex, &Path) -> Result<(Vec<Command>, T), String>,
 ) -> Result<(HashSet<Uuid>, T), String> {
-    let (placed, kept) = run_placement(app, RunShown::PLACED_BATCH, NO_PART_PLACED, |app| {
-        let (commands, kept) = plan(app)?;
-        let kept = (placed_symbols(&commands), kept);
-        Ok(Planned {
-            commands,
-            kept,
-            step: None,
-        })
-    })?;
-    warn_of_placed_versions(app, &placed);
+    let (placed, sheet, kept) =
+        run_placement(app, RunShown::PLACED_BATCH, NO_PART_PLACED, |app| {
+            let sheet = app.document_state.edit_path();
+            let sheet = sheet.ok_or("no schematic is open")?.to_path_buf();
+            let (commands, kept) = plan(app, &sheet)?;
+            let kept = (placed_symbols(&commands), sheet, kept);
+            Ok(Planned {
+                commands,
+                kept,
+                step: None,
+            })
+        })?;
+    warn_of_placed_versions(app, &sheet, &placed);
     // A text of the placed part may name a font this machine lacks (#4435).
-    app.report_missing_fonts_for_active_document();
+    app.report_missing_fonts(&sheet);
     Ok((placed, kept))
 }
 
@@ -276,25 +279,22 @@ fn place_component_from_operands(
 ) -> Result<CommandOutcome, String> {
     // The pictures are taken with the plan, so a failure refuses the edit
     // before anything is placed.
-    let (placed, (part, pictures)) = place_from_payload(app, |app| {
-        let commands = component_commands(app, args)?;
-        Ok((commands, part_pictures(app, args)?))
+    let (placed, (sheet, part, pictures)) = place_from_payload(app, |app, sheet| {
+        let commands = component_commands(app, sheet, args)?;
+        let (part, pictures) = part_pictures(app, args)?;
+        Ok((commands, (sheet.to_path_buf(), part, pictures)))
     })?;
     // The symbol's pictures wait to be copied into the project (#4367).
-    if let Some(sheet) = app.document_state.edit_path().map(Path::to_path_buf) {
-        app.note_library_pictures(&sheet, &part, &pictures);
-    }
-    let sheet = app
-        .document_state
-        .edit_engine()
+    app.note_library_pictures(&sheet, &part, &pictures);
+    let document = (app.document_state.engines.get(&sheet))
         .ok_or("no schematic is open")?
         .document();
-    let symbol = sheet
+    let symbol = document
         .symbols
         .iter()
         .find(|s| placed.contains(&s.uuid))
         .ok_or("the part was placed but is not on the sheet")?;
-    Ok(CommandOutcome::Answered(placed_answer(sheet, symbol)))
+    Ok(CommandOutcome::Answered(placed_answer(document, symbol)))
 }
 
 /// The part number and the library pictures of the part `args` name, as the
@@ -311,25 +311,24 @@ fn part_pictures(
     Ok((resolved.internal_pn, resolved.pictures))
 }
 
-/// The commands that place the part `args` name, refused when it would touch
-/// what is on the sheet.
-fn component_commands(app: &Signex, args: &CommandArgs) -> Result<Vec<Command>, String> {
+/// The commands that place the part `args` name on `sheet`, refused when it
+/// would touch what is there.
+fn component_commands(
+    app: &Signex,
+    sheet: &Path,
+    args: &CommandArgs,
+) -> Result<Vec<Command>, String> {
     if let Some(OperandValue::PinRef { .. }) = args.operand("at") {
         return Err("`at` of a part is a coordinate, not a pin reference".to_string());
     }
-    let at: Point = app.grid_point(args, "at")?;
-    let sheet = app
-        .document_state
-        .edit_path()
-        .map(Path::to_path_buf)
-        .ok_or("no schematic is open")?;
+    let at: Point = app.grid_point(sheet, args, "at")?;
     let library = app.open_library_scoped(&text(args, "library")?, args)?;
     let (table, row_id) = library_row(library, &text(args, "part")?)?;
     let resolved = app
         .document_state
         .prefetched_part(&(library.root.clone(), table, row_id))?;
     let unit = unit_of(args, &resolved)?;
-    let reference = app.part_designator(&sheet, args, &resolved, unit)?;
+    let reference = app.part_designator(sheet, args, &resolved, unit)?;
     let value = text(args, "value").ok();
     let mut payload = part_payload(resolved, reference).map_symbols(|s| {
         s.unit = unit;
@@ -346,6 +345,7 @@ fn component_commands(app: &Signex, args: &CommandArgs) -> Result<Vec<Command>, 
     let commands = payload
         .place_commands(at, &mut app_ids())
         .map_err(|e| e.to_string())?;
-    app.document_state.refuse_contacts(&commands, "part")?;
+    app.document_state
+        .refuse_contacts(sheet, &commands, "part")?;
     Ok(commands)
 }

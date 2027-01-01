@@ -123,7 +123,7 @@ impl DocumentState {
         operands: &OperandValues,
         edit: impl FnOnce(&SchematicSheet, SelectedItem) -> Result<ObjectEdit, String>,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
+        plan_on_edit_sheet(call, operands, |sheet| {
             let (command, answer) = object_edit(self.engines.get(sheet), operands, edit)?;
             Ok(SheetPlan {
                 sheet: sheet.to_path_buf(),

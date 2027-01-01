@@ -114,7 +114,7 @@ pub(crate) struct Planned<T> {
 pub(crate) enum OwnStep {
     /// A request's. Only the router of the core's commands says so
     /// (`core_route.rs`).
-    Request(CallStep),
+    Request(Box<CallStep>),
     /// A batch's, also when the list holds one command: a locked object is
     /// skipped and named, not refused, and a typed value joins no typing run.
     Batch,
@@ -242,9 +242,9 @@ pub(crate) fn run_on_target<T>(
     let asked_nothing = commands.is_empty();
     let failure = shown.failure;
     let (run, end) = match &step {
-        Some(OwnStep::Request(CallStep {
-            call, transport, ..
-        })) => (app.document_state).run_call_commands(call, *transport, commands, failure),
+        Some(OwnStep::Request(step)) => {
+            (app.document_state).run_call_commands(&step.call, step.transport, commands, failure)
+        }
         shell_step => {
             let one = match shell_step {
                 Some(OwnStep::Batch) => OneCommand::Batch,
@@ -314,13 +314,18 @@ pub(super) fn text(args: &CommandArgs, name: &str) -> Result<String, String> {
 }
 
 impl Signex {
-    /// The point operand `name`, refused when off the edited sheet's grid.
-    pub(super) fn grid_point(&self, args: &CommandArgs, name: &str) -> Result<Point, String> {
-        grid_point(self, args, name)
+    /// The point operand `name`, refused when off the grid of `sheet`.
+    pub(super) fn grid_point(
+        &self,
+        sheet: &Path,
+        args: &CommandArgs,
+        name: &str,
+    ) -> Result<Point, String> {
+        grid_point(self, sheet, args, name)
     }
 }
 
-fn grid_point(app: &Signex, args: &CommandArgs, name: &str) -> Result<Point, String> {
-    app.document_state
-        .grid_point(&app.call_context(()), &args.operands.values, name)
+fn grid_point(app: &Signex, sheet: &Path, args: &CommandArgs, name: &str) -> Result<Point, String> {
+    let docs = &app.document_state;
+    docs.grid_point(&app.call_context(()), sheet, &args.operands.values, name)
 }

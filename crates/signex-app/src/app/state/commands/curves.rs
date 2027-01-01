@@ -24,9 +24,9 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        self.plan_curve(call, operands, || {
+        self.plan_curve(call, operands, |sheet| {
             Ok(CurveShape::Ellipse {
-                center: self.grid_point(call, operands, "center")?,
+                center: self.grid_point(call, sheet, operands, "center")?,
                 radius_x: length(operands, "radius_x")?,
                 radius_y: length(operands, "radius_y")?,
             })
@@ -39,9 +39,9 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        self.plan_curve(call, operands, || {
+        self.plan_curve(call, operands, |sheet| {
             Ok(CurveShape::EllipticalArc {
-                center: self.grid_point(call, operands, "center")?,
+                center: self.grid_point(call, sheet, operands, "center")?,
                 radius_x: length(operands, "radius_x")?,
                 radius_y: length(operands, "radius_y")?,
                 start_deg: angle(operands, "start_angle")?,
@@ -55,9 +55,9 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        self.plan_curve(call, operands, || {
-            let start = self.grid_point(call, operands, "start")?;
-            let end = self.grid_point(call, operands, "end")?;
+        self.plan_curve(call, operands, |sheet| {
+            let start = self.grid_point(call, sheet, operands, "start")?;
+            let end = self.grid_point(call, sheet, operands, "end")?;
             let mut shape = CurveShape::round_rect(start, end);
             if let Some(OperandValue::Length(asked)) = operands.get("corner_radius") {
                 if let CurveShape::RoundRect { corner_radius, .. } = &mut shape {
@@ -76,10 +76,10 @@ impl DocumentState {
         &self,
         call: &CommandCall,
         operands: &OperandValues,
-        shape: impl FnOnce() -> Result<CurveShape, String>,
+        shape: impl FnOnce(&Path) -> Result<CurveShape, String>,
     ) -> Result<CommandPlan, PlanRefusal> {
-        plan_on_edit_sheet(self, call, operands, |sheet| {
-            let shape = shape()?;
+        plan_on_edit_sheet(call, operands, |sheet| {
+            let shape = shape(sheet)?;
             if shape.is_degenerate() {
                 return Err(PlanRefusal::Text(format!(
                     "the {} has no visible size or sweeps no angle",
