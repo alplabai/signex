@@ -23,258 +23,32 @@
 //! the file, on the read that cuts them and on every later one that keeps
 //! them.
 
-use std::collections::{HashMap, HashSet};
+mod listing;
+mod read;
+mod verdict;
+
 use std::path::Path;
 use std::sync::Arc;
 
 use signex_i18n::{Translatable, ids};
-use signex_types::font::BUNDLED_DEFAULT_FAMILY;
-use signex_types::pcb_text_face::FaceRef;
-use signex_types::project::{
-    MAX_PROJECT_FONT_BYTES, MAX_PROJECT_FONT_FILES, MAX_PROJECT_FONT_TOTAL_BYTES,
-    ProjectFontFamily, is_project_font_asset_path,
-};
+use signex_types::project::{MAX_PROJECT_FONT_BYTES, is_project_font_asset_path};
 
-use crate::app::core::board_faces::{ListedRead, Listing};
 use crate::app::state::untrusted_file::read_regular_file;
-use crate::fonts::catalog::FontCatalog;
-use crate::fonts::project_fonts::{LoadedContent, LoadedFace};
 
 use super::collection::{
     self, lacks_listed_face, listed_cut_bytes, listed_face_names, names_listed, registered_families,
 };
 
-/// One font file read from the project's folder and accepted.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReadFontFile {
-    /// Relative to the project folder, as the font list stores it.
-    pub path: String,
-    pub bytes: Arc<Vec<u8>>,
-    /// Every family name the font database registers for it.
-    pub families: Vec<String>,
-    /// The size of the file on disk, the whole collection when `bytes` is
-    /// one face of it: what counts toward the caps.
-    pub file_bytes: u64,
-    /// The face's index in the file; 0 for a file handed over whole.
-    pub index: usize,
-    /// The size of `bytes` when they were cut out of a collection, which
-    /// counts toward the byte cap too; 0 for a file handed over whole.
-    pub cut_bytes: u64,
-}
+#[cfg(test)]
+pub(super) use listing::present_families;
+pub(super) use listing::{
+    board_listing, family_file_missing, is_reserved_family, listed_paths, present_sources,
+};
+pub(super) use read::ReadPlan;
+pub use read::{ProjectFontRead, ReadFontFile, RefusedFont};
 
-impl ReadFontFile {
-    /// What the process-wide record keeps once this face is in the font
-    /// system: a later read keeps the file and charges what this one did.
-    pub fn loaded_content(&self) -> LoadedContent {
-        LoadedContent {
-            bytes: self.file_bytes,
-            families: self.families.clone(),
-            faces: vec![LoadedFace {
-                index: self.index,
-                families: self.families.clone(),
-                cut_bytes: self.cut_bytes,
-            }],
-        }
-    }
-}
-
-/// A file this read refused, and why, for the Messages line.
-#[derive(Debug, Clone)]
-pub struct RefusedFont {
-    pub path: String,
-    pub why: Translatable,
-}
-
-/// What reading the listed font files found.
-#[derive(Debug, Clone, Default)]
-pub struct ProjectFontRead {
-    /// Files read and accepted now: not loaded into the font system yet.
-    pub files: Vec<ReadFontFile>,
-    /// Files already in the font system and still on disk; not read again.
-    pub kept: Vec<String>,
-    /// Listed paths with no file to read: gone, not a regular file, or not a
-    /// path this build reads. A file too large or unreadable is a warning.
-    pub missing: Vec<String>,
-    /// Files refused now or by an earlier read; never loaded.
-    pub refused: Vec<String>,
-    /// The files refused by this read, for the Messages lines.
-    pub warnings: Vec<RefusedFont>,
-    /// Per accepted or kept path, the family names the file contains: only
-    /// these can be registered for it.
-    pub names: HashMap<String, Vec<String>>,
-    /// The faces board strings can be drawn in (#4383), per file read now:
-    /// every file named by its hash, a file the fonts tab refuses for a
-    /// reserved or held name too, since a board string draws from the
-    /// project's own file (maintainer decision of 2026-12-28).
-    pub(crate) board_faces: Vec<(String, Vec<pcb_geom::ProjectFace>)>,
-    /// What a schematic export may embed of each face of `board_faces`
-    /// (#4410), checked here, off the UI thread, by file and face.
-    pub(crate) export_checks: Vec<(FaceRef, signex_output::FaceCheck)>,
-    /// Files read now that give board strings no face (not named by their
-    /// hash, or no font this build draws from): left out of the project's
-    /// board listing, so it never borrows the faces another project's file
-    /// under the same name gave.
-    pub(crate) board_faceless: Vec<String>,
-    /// The font list the read was started for (#4408): until a read of the
-    /// project's list as it is now lands, its boards wait.
-    pub(crate) read_for: crate::app::core::board_faces::ListedFonts,
-}
-
-impl ProjectFontRead {
-    /// Every listed path that is on disk and loaded or about to be.
-    pub fn loaded_paths(&self) -> HashSet<String> {
-        self.files
-            .iter()
-            .map(|file| file.path.clone())
-            .chain(self.kept.iter().cloned())
-            .collect()
-    }
-}
-
-/// What to read, and what is already decided.
-pub(super) struct ReadPlan<'a> {
-    pub fonts: &'a [ProjectFontFamily],
-    /// Paths an earlier read of this tab refused: named by their hash, so
-    /// the verdict holds and they are not read or warned about again.
-    pub rejected: &'a HashSet<String>,
-    /// The content already in the font system under a path (process-wide).
-    pub loaded: &'a dyn Fn(&str) -> Option<LoadedContent>,
-    /// Whether another open project registered a family (first argument)
-    /// from different content than the file named by the second (`None`: a
-    /// file not loaded yet).
-    pub held_elsewhere: &'a dyn Fn(&str, Option<&str>) -> bool,
-    /// Whether this project's own read already found the file under a path
-    /// good for its board strings (#4383). A loaded path it did not is read
-    /// again, so a file under another project's hash name is checked for
-    /// this project too.
-    pub board_verified: &'a dyn Fn(&str) -> bool,
-    pub max_files: usize,
-    pub max_total_bytes: u64,
-}
-
-fn never_held(_: &str, _: Option<&str>) -> bool {
-    false
-}
-
-fn all_verified(_: &str) -> bool {
-    true
-}
-
-impl<'a> ReadPlan<'a> {
-    pub(super) fn new(
-        fonts: &'a [ProjectFontFamily],
-        rejected: &'a HashSet<String>,
-        loaded: &'a dyn Fn(&str) -> Option<LoadedContent>,
-    ) -> Self {
-        Self {
-            fonts,
-            rejected,
-            loaded,
-            held_elsewhere: &never_held,
-            board_verified: &all_verified,
-            max_files: MAX_PROJECT_FONT_FILES,
-            max_total_bytes: MAX_PROJECT_FONT_TOTAL_BYTES,
-        }
-    }
-}
-
-/// Per listed font file this read did not find gone, the families
-/// (trimmed, lower case) the project lists it under and how this read saw
-/// it: what the board faces need to tell which files board strings may
-/// draw from (#4383).
-pub(super) fn board_listing(fonts: &[ProjectFontFamily], read: &ProjectFontRead) -> Listing {
-    (listed_paths(fonts).into_iter())
-        .filter(|path| !read.missing.contains(path))
-        .map(|path| {
-            let listed = (families_listing(fonts, &path).into_iter())
-                .map(pcb_geom::listed_family)
-                .collect();
-            // A file read in this pass is judged by that read, even when the
-            // fonts tab also keeps it (a loaded file read again for this
-            // project), so it is verified once and then trusted.
-            let seen = if read.board_faces.iter().any(|(file, _)| *file == path) {
-                ListedRead::Verified
-            } else if read.board_faceless.contains(&path) {
-                ListedRead::Faceless
-            } else if read.kept.contains(&path) {
-                ListedRead::Kept
-            } else {
-                ListedRead::Unread
-            };
-            (path, (listed, seen))
-        })
-        .collect()
-}
-
-/// Every file the list names, each once, in list order.
-pub(super) fn listed_paths(fonts: &[ProjectFontFamily]) -> Vec<String> {
-    let mut seen = HashSet::new();
-    fonts
-        .iter()
-        .flat_map(|family| family.files.iter())
-        .filter(|file| seen.insert(file.path.clone()))
-        .map(|file| file.path.clone())
-        .collect()
-}
-
-/// Whether a project font may not take `family`: it is the bundled default or
-/// a family the machine has.
-pub(super) fn is_reserved_family(catalog: &FontCatalog, family: &str) -> bool {
-    family.trim().eq_ignore_ascii_case(BUNDLED_DEFAULT_FAMILY) || catalog.has(family)
-}
-
-/// The families the list gives `path`.
-fn families_listing<'a>(fonts: &'a [ProjectFontFamily], path: &str) -> Vec<&'a str> {
-    fonts
-        .iter()
-        .filter(|family| family.files.iter().any(|file| file.path == path))
-        .map(|family| family.family.as_str())
-        .collect()
-}
-
-/// Why a font whose faces register `faces` may not load for a file the
-/// project lists under `listed`, if it may not. Any reserved name refuses it,
-/// wherever in the name table it sits, in every face. At least one face must
-/// name a family the project lists (a face may carry a style-qualified name
-/// besides its family): a single-face file must name one, and a collection
-/// listed under some of its families loads for those faces only, the others
-/// skipped ([`listed_face_names`]; Caner, 2026-12-02, #3401 Q12).
-fn judge(
-    faces: &[Vec<String>],
-    listed: &[&str],
-    is_reserved: &dyn Fn(&str) -> bool,
-) -> Option<Translatable> {
-    if faces.is_empty() {
-        return Some(Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_UNREADABLE));
-    }
-    if let Some(name) = faces.iter().flatten().find(|name| is_reserved(name)) {
-        return Some(
-            Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_RESERVED)
-                .arg("family", name.trim().to_string()),
-        );
-    }
-    if faces.iter().any(|face| names_listed(face, listed)) {
-        return None;
-    }
-    Some(
-        Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_WRONG_FAMILY)
-            .arg("found", faces[0].first().cloned().unwrap_or_default()),
-    )
-}
-
-/// Why a file whose family name records go past the bounds is refused: the
-/// font system would register names the read never saw (#4393).
-fn names_cut_refusal() -> Translatable {
-    Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_NAMES_CUT)
-        .arg("names", pcb_geom::MAX_FAMILY_NAMES)
-        .arg("records", pcb_geom::MAX_NAME_RECORDS)
-        .arg("bytes", pcb_geom::MAX_NAME_RECORD_BYTES)
-}
-
-/// Whether the file name of `path` is the SHA-256 of `bytes`.
-fn is_named_by_hash(path: &str, bytes: &[u8]) -> bool {
-    signex_types::project::is_named_by_content_hash(path, bytes)
-}
+use listing::families_listing;
+use verdict::{is_named_by_hash, judge, names_cut_refusal};
 
 /// Read the listed files under `project_dir`. Blocking. A path that is not a
 /// font file of `assets/fonts/` is never opened. A file already in the font
@@ -489,55 +263,17 @@ fn warn_absent_families(read: &mut ProjectFontRead, path: &str, listed: &[&str],
     }
 }
 
-/// The listed families with at least one accepted file on disk that really
-/// contains that family name: the ones that can draw. A listed name the file
-/// does not hold is left out. Each once, as the list spells it.
-#[cfg(test)]
-pub(super) fn present_families(fonts: &[ProjectFontFamily], read: &ProjectFontRead) -> Vec<String> {
-    present_sources(fonts, read)
-        .into_iter()
-        .map(|(family, _)| family)
-        .collect()
-}
-
-/// [`present_families`], each with the accepted files it is registered from.
-pub(super) fn present_sources(
-    fonts: &[ProjectFontFamily],
-    read: &ProjectFontRead,
-) -> Vec<(String, Vec<String>)> {
-    let present = read.loaded_paths();
-    let holds = |path: &str, family: &str| {
-        read.names.get(path).is_some_and(|names| {
-            names
-                .iter()
-                .any(|name| name.trim().eq_ignore_ascii_case(family.trim()))
-        })
-    };
-    fonts
-        .iter()
-        .filter_map(|family| {
-            let files: Vec<String> = family
-                .files
-                .iter()
-                .filter(|file| present.contains(&file.path) && holds(&file.path, &family.family))
-                .map(|file| file.path.clone())
-                .collect();
-            (!files.is_empty()).then(|| (family.family.clone(), files))
-        })
-        .collect()
-}
-
-/// Whether the family has a listed file that is gone from disk.
-pub(super) fn family_file_missing(family: &ProjectFontFamily, missing: &[String]) -> bool {
-    family.files.iter().any(|file| missing.contains(&file.path))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
     use signex_i18n::RenderTranslatable;
-    use signex_types::project::{FontEmbedding, ProjectFontFile};
+    use signex_types::project::{FontEmbedding, ProjectFontFamily, ProjectFontFile};
+    use std::collections::{HashMap, HashSet};
+
+    use crate::app::core::board_faces::ListedRead;
+    use crate::fonts::catalog::FontCatalog;
+    use crate::fonts::project_fonts::LoadedContent;
 
     const ROBOTO: &[u8] = include_bytes!("../../../../assets/fonts/Roboto-Regular.ttf");
 
