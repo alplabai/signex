@@ -62,8 +62,14 @@ fn stated_rules(tree: &BTreeMap<String, Vec<u8>>) -> String {
 /// The rules source each job file of `tree` states, one entry per source
 /// (#4259: every board output writes its own job file, and each says it).
 fn rules_of_every_job_file(tree: &BTreeMap<String, Vec<u8>>) -> BTreeSet<String> {
-    let jobs: Vec<_> = tree.iter().filter(|(name, _)| name.ends_with(".gbrjob")).collect();
-    assert!(jobs.len() > 1, "the board kinds write their job files: {jobs:?}");
+    let jobs: Vec<_> = tree
+        .iter()
+        .filter(|(name, _)| name.ends_with(".gbrjob"))
+        .collect();
+    assert!(
+        jobs.len() > 1,
+        "the board kinds write their job files: {jobs:?}"
+    );
     jobs.into_iter()
         .map(|(name, bytes)| {
             let job: serde_json::Value =

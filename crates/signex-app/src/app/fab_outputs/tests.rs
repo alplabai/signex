@@ -281,7 +281,13 @@ fn the_design_rule_check_status_is_said_and_warns_unless_it_passed() {
     let (line, is_warning) = super::written_message(&failing, &i18n);
     assert!(is_warning, "{line}");
     let line = plain(line);
-    for said in ["failed", "3 error", "1 warning", "2 item", "4 finding(s) waived"] {
+    for said in [
+        "failed",
+        "3 error",
+        "1 warning",
+        "2 item",
+        "4 finding(s) waived",
+    ] {
         assert!(line.contains(said), "{said}: {line}");
     }
     let notes = super::outcome_notes(&failing, &i18n);

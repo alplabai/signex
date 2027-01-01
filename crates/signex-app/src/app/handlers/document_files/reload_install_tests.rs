@@ -498,7 +498,11 @@ fn a_board_read_back_with_a_via_covered_without_tenting_names_it() {
         let notes = note::notes_about(&open.path);
         assert_eq!(notes.len(), round, "read {round}: {notes:?}");
         assert!(notes[0].contains("1 via has"), "{}", notes[0]);
-        assert!(notes[0].ends_with("Either way this note stops."), "{}", notes[0]);
+        assert!(
+            notes[0].ends_with("Either way this note stops."),
+            "{}",
+            notes[0]
+        );
     }
 }
 
