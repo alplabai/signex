@@ -1,6 +1,7 @@
 use iced::Task;
 
 use super::super::*;
+use crate::app::handlers::document_files::pcb_open_finished;
 
 impl Signex {
     /// Edit-command message handler (namespaced family, ADR-0001 D3).
@@ -328,58 +329,7 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
             title,
             result,
             disk,
-        } => {
-            // #478 review — same in-flight guard clear as above.
-            let behind = app.document_state.pending_opens.is_behind(&path);
-            let quiet = app.document_state.pending_opens.is_quiet(&path);
-            app.document_state.pending_opens.remove_untracked(&path);
-            let reopened_stack = app.ui_state.project_git.take_reopened_stack(&path);
-            if app.is_open_result_superseded(&path, &result) {
-                // Behind the person's tab, a parked board's tab is added
-                // without taking the front (#3044).
-                if result.is_ok() && behind {
-                    if !app.has_tab_for(&path) {
-                        app.attach_parked_pcb_tab_behind(path.clone(), title);
-                    }
-                } else if result.is_ok() {
-                    app.attach_parked_tab_for_superseded_open(&path, title);
-                }
-                if !behind {
-                    app.activate_tab_for_path(&path);
-                }
-                app.resume_tree_room(&path);
-                return app.finish_update();
-            }
-            match result {
-                Ok(_) if app.has_tab_for(&path) => Signex::log_duplicate_open(&path),
-                Ok(board) => {
-                    if let Some(disk) = &disk
-                        && app.alias_if_open(&path, disk, !behind)
-                    {
-                        app.resume_tree_room(&path);
-                        return app.finish_update();
-                    }
-                    if behind {
-                        app.open_pcb_tab_behind(path.clone(), title, *board);
-                    } else {
-                        app.open_pcb_tab(path.clone(), title, *board);
-                    }
-                    if let Some(disk) = disk {
-                        app.record_disk_read(&path, disk);
-                    }
-                    if let Some(takes_focus) = reopened_stack {
-                        app.restore_layer_stack_tab(path.clone(), takes_focus);
-                    }
-                }
-                Err(message) => {
-                    app.note_command_refusal(&path, &message);
-                    app.report_open_failure_of(message, quiet);
-                }
-            }
-            // A room row clicked while the board was closed (#3381).
-            app.resume_tree_room(&path);
-            app.finish_update()
-        }
+        } => pcb_open_finished(app, path, title, result, disk),
     }
 }
 

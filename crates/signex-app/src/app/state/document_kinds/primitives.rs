@@ -2,34 +2,89 @@
 //! which outlive a tab closed dirty.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_engine::{StepMark, StepProvenance};
 use signex_library::{FOOTPRINT_FILE_VERSION, FootprintFile, SYMBOL_FILE_VERSION, SymbolFile};
 use signex_types::format_version::FormatVersion;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, InstalledCopy, OpenDocumentKind,
-    OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SettleFor, SettleScope, SpellingTwins,
-    StepHistory, WaitingSave, not_stepped_by_command,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupSteps, HeldState, InstallLoaded,
+    InstalledCopy, KeptRevisions, LibraryDrafts, NewPath, OpenDocumentKind, OpenFile, PathTest,
+    RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope, SpellingTwins,
+    StepHistory, TrackedStates, WaitingSave, not_stepped_by_command,
 };
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
+use crate::app::document_read::LoadedDocument;
+use crate::app::handlers::dock::project_navigation::open_primitive_row;
 use crate::app::handlers::document_files::{
-    drop_unread_primitive, install_footprint, install_symbol, open_primitive_file,
-    overwrite_primitive_at, refuse_tab_save, spawn_save_as_for_primitive,
+    drop_unread_primitive, install_footprint, install_loaded_footprint, install_loaded_symbol,
+    install_symbol, open_primitive_file, overwrite_primitive_at, refuse_tab_save,
+    spawn_save_as_for_primitive,
 };
-use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
+use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
+use crate::app::state::sheet_stamp::stamp_of;
 use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::RestoredDocument;
 
 pub(super) struct SymbolKind;
 
+impl LibraryDrafts for SymbolKind {
+    fn held(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.symbol_editors.keys().cloned().collect()
+    }
+
+    fn has_edits(&self, docs: &DocumentState, path: &Path) -> bool {
+        (docs.symbol_editors.get(path)).is_some_and(|editor| editor.is_dirty())
+    }
+
+    fn mark_edited(&self, docs: &mut DocumentState, path: &Path) -> bool {
+        let editor = docs.symbol_editors.get_mut(path);
+        editor.map(|editor| editor.mark_dirty()).is_some()
+    }
+}
+
 pub(super) struct FootprintKind;
+
+impl LibraryDrafts for FootprintKind {
+    fn held(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.footprint_editors.keys().cloned().collect()
+    }
+
+    fn has_edits(&self, docs: &DocumentState, path: &Path) -> bool {
+        (docs.footprint_editors.get(path)).is_some_and(|editor| editor.is_dirty())
+    }
+
+    fn mark_edited(&self, docs: &mut DocumentState, path: &Path) -> bool {
+        let editor = docs.footprint_editors.get_mut(path);
+        editor.map(|editor| editor.mark_dirty()).is_some()
+    }
+}
+
+/// A new draft starts at a revision no draft had, so it needs no instance.
+impl TrackedStates for SymbolKind {
+    fn states<'a>(
+        &self,
+        docs: &'a DocumentState,
+    ) -> Box<dyn Iterator<Item = (&'a PathBuf, HeldState)> + 'a> {
+        Box::new(
+            (docs.symbol_editors.iter()).map(|(path, held)| (path, (0, held.draft.revision()))),
+        )
+    }
+
+    fn state(&self, docs: &DocumentState, path: &Path) -> Option<HeldState> {
+        docs.symbol_editors
+            .get(path)
+            .map(|held| (0, held.draft.revision()))
+    }
+}
 
 impl OpenDocumentKind for SymbolKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
@@ -166,6 +221,23 @@ impl OpenDocumentKind for SymbolKind {
         Some(open_primitive_file)
     }
 
+    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
+        name.ends_with(".snxsym")
+            .then_some(open_primitive_row as OpenFile)
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        Some(install_loaded_symbol)
+    }
+
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
+        false
+    }
+
+    fn superseded_title<'a>(&self, _read: &'a LoadedDocument) -> Option<&'a str> {
+        None
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         None
     }
@@ -173,6 +245,10 @@ impl OpenDocumentKind for SymbolKind {
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
         None
+    }
+
+    fn kept_revisions(&self) -> Option<&'static dyn KeptRevisions> {
+        Some(&SymbolKind)
     }
 
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
@@ -183,10 +259,16 @@ impl OpenDocumentKind for SymbolKind {
         None
     }
 
-    fn unsaved_drafts(&self, docs: &DocumentState) -> Vec<PathBuf> {
-        docs.dirty_primitive_paths()
-            .filter(|path| docs.symbol_editors.contains_key(path))
-            .collect()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        Some(&SymbolKind)
+    }
+
+    fn saved_marks(&self) -> Option<&'static dyn SavedMarks> {
+        Some(&SymbolKind)
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
+        Some(&SymbolKind)
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -233,10 +315,6 @@ impl OpenDocumentKind for SymbolKind {
         close_draft_tab(app, path, |tab| matches!(tab, TabKind::SymbolEditor(_)))
     }
 
-    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
-        docs.symbol_editors.retain(|path, _| !is_gone(path));
-    }
-
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&SymbolKind)
     }
@@ -260,6 +338,32 @@ impl OpenDocumentKind for SymbolKind {
             }
         }
     }
+
+    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        self.held(&app.document_state)
+    }
+
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        self.held(docs)
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.symbol_editors.retain(|path, _| !is_gone(path));
+    }
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
 impl FileReader for SymbolKind {
@@ -301,6 +405,11 @@ impl FileReader for SymbolKind {
         drop_unread_primitive(app, path, card);
         Task::none()
     }
+
+    fn edit_stamp(&self, docs: &DocumentState, path: &Path) -> Option<EditStamp> {
+        let draft = &docs.symbol_editors.get(path)?.draft;
+        Some(stamp_of(&draft.file, draft.history.undo_len()))
+    }
 }
 
 impl FileReader for FootprintKind {
@@ -341,6 +450,11 @@ impl FileReader for FootprintKind {
     ) -> Task<Message> {
         drop_unread_primitive(app, path, card);
         Task::none()
+    }
+
+    fn edit_stamp(&self, docs: &DocumentState, path: &Path) -> Option<EditStamp> {
+        let draft = &docs.footprint_editors.get(path)?.draft;
+        Some(stamp_of(&draft.file, draft.history.undo_len()))
     }
 }
 
@@ -389,6 +503,22 @@ impl RecoveryCopies for SymbolKind {
         true
     }
 
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::Symbol(_)) && docs.symbol_editors.contains_key(path)
+    }
+
+    fn waits_for_its_save(&self, docs: &DocumentState, path: &Path) -> bool {
+        docs.symbol_editors.contains_key(path)
+    }
+
+    fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {
+        if let RestoredDocument::Symbol(file) = copy
+            && let Some(live) = docs.symbol_editors.get(path)
+        {
+            file.file_uuid = live.draft.file.file_uuid;
+        }
+    }
+
     fn install_copy(
         &self,
         app: &mut Signex,
@@ -402,6 +532,24 @@ impl RecoveryCopies for SymbolKind {
             }
             other => Err(other),
         }
+    }
+}
+
+/// A new draft starts at a revision no draft had, so it needs no instance.
+impl TrackedStates for FootprintKind {
+    fn states<'a>(
+        &self,
+        docs: &'a DocumentState,
+    ) -> Box<dyn Iterator<Item = (&'a PathBuf, HeldState)> + 'a> {
+        Box::new(
+            (docs.footprint_editors.iter()).map(|(path, held)| (path, (0, held.draft.revision()))),
+        )
+    }
+
+    fn state(&self, docs: &DocumentState, path: &Path) -> Option<HeldState> {
+        docs.footprint_editors
+            .get(path)
+            .map(|held| (0, held.draft.revision()))
     }
 }
 
@@ -537,6 +685,23 @@ impl OpenDocumentKind for FootprintKind {
         Some(open_primitive_file)
     }
 
+    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
+        name.ends_with(".snxfpt")
+            .then_some(open_primitive_row as OpenFile)
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        Some(install_loaded_footprint)
+    }
+
+    fn show_parked(&self, _app: &mut Signex, _path: &Path, _title: &str, _front: bool) -> bool {
+        false
+    }
+
+    fn superseded_title<'a>(&self, _read: &'a LoadedDocument) -> Option<&'a str> {
+        None
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         None
     }
@@ -544,6 +709,10 @@ impl OpenDocumentKind for FootprintKind {
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
         None
+    }
+
+    fn kept_revisions(&self) -> Option<&'static dyn KeptRevisions> {
+        Some(&FootprintKind)
     }
 
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
@@ -554,10 +723,16 @@ impl OpenDocumentKind for FootprintKind {
         None
     }
 
-    fn unsaved_drafts(&self, docs: &DocumentState) -> Vec<PathBuf> {
-        docs.dirty_primitive_paths()
-            .filter(|path| docs.footprint_editors.contains_key(path))
-            .collect()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        Some(&FootprintKind)
+    }
+
+    fn saved_marks(&self) -> Option<&'static dyn SavedMarks> {
+        Some(&FootprintKind)
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
+        Some(&FootprintKind)
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -600,10 +775,6 @@ impl OpenDocumentKind for FootprintKind {
         close_draft_tab(app, path, |tab| matches!(tab, TabKind::FootprintEditor(_)))
     }
 
-    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
-        docs.footprint_editors.retain(|path, _| !is_gone(path));
-    }
-
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&FootprintKind)
     }
@@ -628,6 +799,32 @@ impl OpenDocumentKind for FootprintKind {
             }
         }
     }
+
+    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        self.held(&app.document_state)
+    }
+
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        self.held(docs)
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.footprint_editors.retain(|path, _| !is_gone(path));
+    }
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, _docs: &mut DocumentState, _closes: PathTest<'_>) {}
 }
 
 impl DocumentState {
@@ -698,6 +895,22 @@ impl RecoveryCopies for FootprintKind {
 
     fn shows_restored_copy(&self) -> bool {
         true
+    }
+
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::Footprint(_)) && docs.footprint_editors.contains_key(path)
+    }
+
+    fn waits_for_its_save(&self, docs: &DocumentState, path: &Path) -> bool {
+        docs.footprint_editors.contains_key(path)
+    }
+
+    fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {
+        if let RestoredDocument::Footprint(file) = copy
+            && let Some(live) = docs.footprint_editors.get(path)
+        {
+            file.file_uuid = live.draft.file.file_uuid;
+        }
     }
 
     fn install_copy(
@@ -772,6 +985,31 @@ impl StepHistory for SymbolKind {
             nothing_to_step(undo)
         })
     }
+
+    fn stamp_steps_after(
+        &self,
+        docs: &mut DocumentState,
+        mark: StepMark,
+        provenance: &Arc<StepProvenance>,
+    ) {
+        for editor in docs.symbol_editors.values_mut() {
+            editor.stamp_steps_after(mark, provenance);
+        }
+    }
+
+    fn end_typing_runs(&self, docs: &mut DocumentState) {
+        for editor in docs.symbol_editors.values_mut() {
+            editor.draft.last_edit_key = None;
+        }
+    }
+
+    fn has_undone_step(&self, app: &Signex, key: &DocumentKey) -> bool {
+        let DocumentKey::Symbol(path) = key else {
+            return false;
+        };
+        (app.document_state.symbol_editors.get(path))
+            .is_some_and(|editor| editor.draft.history.can_redo())
+    }
 }
 
 /// No step either way while the Import DXF card holds the sketch, as on a
@@ -814,6 +1052,32 @@ impl StepHistory for FootprintKind {
     ) -> Option<Ran> {
         let refusal = refuse_no_step(self.availability(app, key)?, undo);
         Some(refusal.unwrap_or_else(|| not_stepped_by_command(key, name)))
+    }
+
+    fn stamp_steps_after(
+        &self,
+        docs: &mut DocumentState,
+        mark: StepMark,
+        provenance: &Arc<StepProvenance>,
+    ) {
+        for editor in docs.footprint_editors.values_mut() {
+            editor.stamp_steps_after(mark, provenance);
+        }
+    }
+
+    fn end_typing_runs(&self, docs: &mut DocumentState) {
+        for editor in docs.footprint_editors.values_mut() {
+            editor.clear_edit_coalescing();
+        }
+    }
+
+    /// Also while the Import DXF card holds the sketch.
+    fn has_undone_step(&self, app: &Signex, key: &DocumentKey) -> bool {
+        let DocumentKey::Footprint(path) = key else {
+            return false;
+        };
+        (app.document_state.footprint_editors.get(path))
+            .is_some_and(|editor| editor.draft.history.can_redo())
     }
 }
 

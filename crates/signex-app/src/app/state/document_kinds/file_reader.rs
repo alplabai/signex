@@ -8,6 +8,7 @@ use iced::Task;
 
 use super::document_kinds;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
+use crate::app::state::DocumentState;
 use crate::app::{Message, Signex};
 use crate::persist::ContentHash;
 
@@ -39,6 +40,12 @@ pub(crate) trait FileReader: Sync {
     /// it, and raise the error card, which says `card`.
     fn drop_unread(&self, app: &mut Signex, tab: usize, path: &Path, card: String)
     -> Task<Message>;
+
+    /// The hash of everything an edit to the open document at `path` can
+    /// change, for a read to compare before it replaces it (#859); dirty
+    /// marks are left out, a save is no edit. `None` when this kind holds
+    /// nothing there a read could replace: no edit is lost then.
+    fn edit_stamp(&self, docs: &DocumentState, path: &Path) -> Option<EditStamp>;
 }
 
 /// Where a document read back goes.

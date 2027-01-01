@@ -1,10 +1,11 @@
 //! A schematic sheet: held by its engine, which outlives a tab closed dirty.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_engine::UndoGroupId;
+use signex_engine::{Engine, StepMark, StepProvenance, UndoGroupId};
 use signex_i18n::ids;
 use signex_types::format::{SNXSCH_VERSION, SnxSchematic};
 use signex_types::format_version::FormatVersion;
@@ -13,23 +14,27 @@ use signex_types::schematic::SchematicSheet;
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
 use super::{
-    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy, MemberPlace,
-    OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
-    SettleScope, SpellingTwins, StepHistory, SteppedMembers, WaitingSave,
+    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, HeldState, InstallLoaded,
+    InstalledCopy, KeptRevisions, LibraryDrafts, MemberPlace, NewPath, OpenDocumentKind, OpenFile,
+    PathTest, RecoveryCopies, SaveAs, SaveLanded, SavedMarks, SettleFor, SettleScope,
+    SpellingTwins, StepHistory, SteppedMembers, TrackedStates, WaitingSave,
 };
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
 };
 use crate::app::core::undo_groups::UndoGroupSheets;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
+use crate::app::document_read::LoadedDocument;
+use crate::app::handlers::dock::project_navigation::open_sheet_row;
 use crate::app::handlers::document_files::{
     apply_sheet_saved_as, begin_schematic_save_checked, begin_sheet_path_save, drop_unread_sheet,
-    install_sheet, open_schematic_file, overwrite_sheet_at, save_sheet_and_project,
+    install_loaded_sheet, install_sheet, open_schematic_file, overwrite_sheet_at,
+    save_sheet_and_project,
 };
 use crate::app::handlers::menu::save_as_dialog;
 use crate::app::path_ops::PathOpId;
 use crate::app::project_git::drop_parked_sheet;
-use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
+use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::sheet_repairs::take_and_log;
 use crate::app::state::{DocumentState, QuitWaitUnsaved};
 use crate::app::undo_groups::step_group_sheets;
@@ -59,6 +64,23 @@ pub(super) static SHEET_SAVE_AS: SaveAs = SaveAs {
     begin: begin_schematic_save_checked,
     landed: apply_sheet_saved_as,
 };
+
+impl TrackedStates for SheetKind {
+    fn states<'a>(
+        &self,
+        docs: &'a DocumentState,
+    ) -> Box<dyn Iterator<Item = (&'a PathBuf, HeldState)> + 'a> {
+        Box::new(
+            (docs.engines.iter()).map(|(path, held)| (path, (held.instance_id(), held.revision()))),
+        )
+    }
+
+    fn state(&self, docs: &DocumentState, path: &Path) -> Option<HeldState> {
+        docs.engines
+            .get(path)
+            .map(|held| (held.instance_id(), held.revision()))
+    }
+}
 
 impl OpenDocumentKind for SheetKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
@@ -208,12 +230,47 @@ impl OpenDocumentKind for SheetKind {
         Some(open_schematic_file)
     }
 
+    fn opens_tree_row(&self, name: &str) -> Option<OpenFile> {
+        name.ends_with(".snxsch")
+            .then_some(open_sheet_row as OpenFile)
+    }
+
+    fn installs_loaded(&self) -> Option<InstallLoaded> {
+        Some(install_loaded_sheet)
+    }
+
+    /// Only with unsaved edits: a clean one is read from its file.
+    fn show_parked(&self, app: &mut Signex, path: &Path, title: &str, front: bool) -> bool {
+        let docs = &app.document_state;
+        if !(docs.engines.contains_key(path) && docs.is_document_dirty(path)) {
+            return false;
+        }
+        let (path, title) = (path.to_path_buf(), title.to_string());
+        if front {
+            app.attach_parked_schematic_tab(path, title);
+        } else {
+            app.attach_parked_schematic_tab_behind(path, title);
+        }
+        true
+    }
+
+    fn superseded_title<'a>(&self, read: &'a LoadedDocument) -> Option<&'a str> {
+        match read {
+            LoadedDocument::Schematic { title, .. } => Some(title),
+            _ => None,
+        }
+    }
+
     fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
         Some(&SheetKind)
     }
 
     fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps> {
         (app.document_state.engines.get(path)).map(|_| &SheetKind as &dyn AgentSteps)
+    }
+
+    fn kept_revisions(&self) -> Option<&'static dyn KeptRevisions> {
+        None
     }
 
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
@@ -224,8 +281,16 @@ impl OpenDocumentKind for SheetKind {
         Some(&SheetKind)
     }
 
-    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
-        Vec::new()
+    fn library_drafts(&self) -> Option<&'static dyn LibraryDrafts> {
+        None
+    }
+
+    fn saved_marks(&self) -> Option<&'static dyn SavedMarks> {
+        Some(&SheetKind)
+    }
+
+    fn tracked_states(&self) -> Option<&'static dyn TrackedStates> {
+        Some(&SheetKind)
     }
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
@@ -275,11 +340,6 @@ impl OpenDocumentKind for SheetKind {
         Task::none()
     }
 
-    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
-        docs.engines.retain(|path, _| !is_gone(path));
-        docs.forget_previews_where(is_gone);
-    }
-
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&SheetKind)
     }
@@ -319,6 +379,56 @@ impl OpenDocumentKind for SheetKind {
             app.document_state.insert_engine(new.to_path_buf(), engine);
         }
     }
+
+    fn keyed_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        app.document_state.engines.keys().cloned().collect()
+    }
+
+    fn folder_rename_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.engines.keys().cloned().collect()
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.engines.retain(|path, _| !is_gone(path));
+        docs.forget_previews_where(is_gone);
+    }
+
+    fn rekey_moves_tab(&self, _tab: &TabKind) -> bool {
+        false
+    }
+
+    fn stays_behind(
+        &self,
+        _docs: &DocumentState,
+        _new_path: NewPath<'_>,
+    ) -> Vec<(PathBuf, &'static str)> {
+        Vec::new()
+    }
+
+    fn sweep_with_project(&self, docs: &mut DocumentState, closes: PathTest<'_>) {
+        let sweep: Vec<PathBuf> = (docs.engines.keys())
+            .filter(|path| closes(path))
+            .cloned()
+            .collect();
+        for path in sweep {
+            docs.remove_engine(&path);
+            docs.document_saves.forget_disk_records(&path);
+        }
+    }
+}
+
+impl SavedMarks for SheetKind {
+    fn is_at_save_point(&self, docs: &DocumentState, path: &Path) -> Option<bool> {
+        (docs.engines.get(path)).map(|engine| engine.is_at_save_point())
+    }
+
+    fn mark_saved(&self, docs: &mut DocumentState, path: &Path) {
+        if let Some(engine) = docs.engines.get_mut(path) {
+            engine.mark_saved();
+        }
+    }
+
+    fn clear_marks(&self, _docs: &mut DocumentState, _path: &Path) {}
 }
 
 impl FileReader for SheetKind {
@@ -355,6 +465,10 @@ impl FileReader for SheetKind {
     ) -> Task<Message> {
         drop_unread_sheet(app, tab, path, card);
         Task::none()
+    }
+
+    fn edit_stamp(&self, docs: &DocumentState, path: &Path) -> Option<EditStamp> {
+        (docs.engines.contains_key(path)).then(|| docs.sheet_stamp(path))
     }
 }
 
@@ -409,6 +523,30 @@ impl StepHistory for SheetKind {
             Err(reason) => refused(reason),
         })
     }
+
+    fn stamp_steps_after(
+        &self,
+        docs: &mut DocumentState,
+        mark: StepMark,
+        provenance: &Arc<StepProvenance>,
+    ) {
+        for engine in docs.engines.values_mut() {
+            engine.stamp_steps_after(mark, provenance);
+        }
+    }
+
+    fn end_typing_runs(&self, docs: &mut DocumentState) {
+        for engine in docs.engines.values_mut() {
+            engine.end_field_edit_run();
+        }
+    }
+
+    fn has_undone_step(&self, app: &Signex, key: &DocumentKey) -> bool {
+        let DocumentKey::Schematic(path) = key else {
+            return false;
+        };
+        (app.document_state.engines.get(path)).is_some_and(Engine::can_redo)
+    }
 }
 
 impl GroupSteps for SheetKind {
@@ -418,6 +556,34 @@ impl GroupSteps for SheetKind {
 
     fn members<'a>(&self, recorded: &'a UndoGroupSheets) -> &'a [PathBuf] {
         &recorded.live
+    }
+
+    fn members_mut<'a>(&self, recorded: &'a mut UndoGroupSheets) -> &'a mut Vec<PathBuf> {
+        &mut recorded.live
+    }
+
+    fn group_after(
+        &self,
+        docs: &mut DocumentState,
+        mark: StepMark,
+        group: UndoGroupId,
+    ) -> Vec<PathBuf> {
+        (docs.engines.iter_mut())
+            .filter_map(|(path, engine)| {
+                (engine.group_steps_after(mark, group) > 0).then(|| path.clone())
+            })
+            .collect()
+    }
+
+    fn holders(&self, docs: &DocumentState, group: UndoGroupId) -> Vec<PathBuf> {
+        (docs.engines.iter())
+            .filter(|(_, engine)| engine.has_undo_group(group))
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+
+    fn history_holds(&self, docs: &DocumentState, group: UndoGroupId) -> bool {
+        (docs.engines.values()).any(|engine| engine.holds_group(group))
     }
 
     fn steps_alone(&self) -> bool {
@@ -506,6 +672,22 @@ impl RecoveryCopies for SheetKind {
 
     fn shows_restored_copy(&self) -> bool {
         true
+    }
+
+    fn holds_as(&self, docs: &DocumentState, path: &Path, copy: &RestoredDocument) -> bool {
+        matches!(copy, RestoredDocument::Schematic(_)) && docs.engines.contains_key(path)
+    }
+
+    fn waits_for_its_save(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
+    }
+
+    fn keep_live_id(&self, docs: &DocumentState, path: &Path, copy: &mut RestoredDocument) {
+        if let RestoredDocument::Schematic(sheet) = copy
+            && let Some(live) = docs.engines.get(path)
+        {
+            sheet.uuid = live.document().uuid;
+        }
     }
 
     fn install_copy(

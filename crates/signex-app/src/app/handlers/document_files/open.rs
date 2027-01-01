@@ -8,7 +8,7 @@ use signex_commands::admission::Subject;
 
 use super::super::super::*;
 use crate::app::document_read::{Loaded, load_board, load_sheet};
-use crate::app::state::document_kinds::kinds_claiming;
+use crate::app::state::document_kinds::{kinds_claiming, show_parked_document};
 use crate::io_ports::is_nothing_at;
 
 use super::new_project::{
@@ -764,12 +764,7 @@ fn attach_parked_tab_for_superseded_open(app: &mut Signex, path: &std::path::Pat
     if app.document_state.tabs.iter().any(|tab| tab.path == path) {
         return;
     }
-    if app.attach_parked_pcb_tab(path.to_path_buf(), title.clone()) {
-        return;
-    }
-    if app.document_state.engines.contains_key(path) {
-        app.attach_parked_schematic_tab(path.to_path_buf(), title);
-    }
+    show_parked_document(app, path, &title, true);
 }
 
 fn is_open_result_superseded<T, E>(

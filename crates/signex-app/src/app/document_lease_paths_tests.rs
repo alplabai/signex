@@ -10,6 +10,7 @@ use super::tests::{LeaseBook, hold, holder_host};
 use crate::app::Signex;
 use crate::app::agent::tests::app_at_work;
 use crate::app::command::queries::tests::{path, uid};
+use crate::app::core::undo_groups::{BOARDS_TURN, OtherMembers};
 use crate::extension::EditKind;
 
 type Book = std::sync::Arc<std::sync::Mutex<LeaseBook>>;
@@ -92,7 +93,7 @@ fn a_board_group_step_with_a_held_board_is_refused_before_anything_moves() {
     let board = path("board.snxpcb");
     let group = signex_engine::UndoGroupId::new(9_000);
     let recorded = crate::app::UndoGroupSheets {
-        boards: vec![board.clone()],
+        others: OtherMembers::of(BOARDS_TURN, vec![board.clone()]),
         ..Default::default()
     };
     app.document_state.undo_groups.insert(group, recorded);

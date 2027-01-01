@@ -6,9 +6,11 @@ use std::path::Path;
 use signex_types::block_diagram::parse_block_diagram;
 
 use crate::app::Signex;
+use crate::app::document_read::LoadedDocument;
 use crate::app::handlers::document_files::save_async_tests::empty_board;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
 use crate::app::state::document_kinds::{ReadTarget, document_kinds};
+use crate::persist::DiskRead;
 
 const DCDC: &str =
     include_str!("../../../../../../signex-types/tests/corpus/block_diagram/dcdc-buck.snxblk");
@@ -40,6 +42,53 @@ fn every_document() -> [(RestoreKind, RestoreJobDocument); 6] {
             RestoreJobDocument::BlockDiagram(Box::new(diagram)),
         ),
         (RestoreKind::Library, RestoreJobDocument::Library),
+    ]
+}
+
+/// The first load of a document is taken by one kind too, which gives it a
+/// tab it shows.
+#[test]
+fn a_document_just_read_opens_in_a_tab_of_one_kind() {
+    for loaded in every_loaded_document() {
+        let mut takers = 0;
+        for kind in document_kinds() {
+            let Some(install) = kind.installs_loaded() else {
+                continue;
+            };
+            let (mut app, _task) = Signex::new();
+            let path = Path::new("/w/just-read");
+            if install(&mut app, path, Box::new(loaded.clone())).is_ok() {
+                takers += 1;
+                let tabs = &app.document_state.tabs;
+                let tab = tabs.iter().find(|tab| tab.path == path);
+                assert!(kind.shows(&tab.expect("its tab").kind), "{loaded:?}");
+            }
+        }
+        assert_eq!(takers, 1, "{loaded:?}");
+    }
+}
+
+pub(super) fn every_loaded_document() -> [LoadedDocument; 4] {
+    use signex_library::{Footprint, FootprintFile, Symbol, SymbolFile};
+    let disk = || DiskRead::of_bytes(b"");
+    [
+        LoadedDocument::Schematic {
+            title: "a".into(),
+            sheet: Box::default(),
+            disk: disk(),
+        },
+        LoadedDocument::Pcb {
+            title: "b".into(),
+            board: Box::new(empty_board()),
+            disk: disk(),
+        },
+        LoadedDocument::Symbol {
+            file: Box::new(SymbolFile::from_symbol(Symbol::empty("s"))),
+            repairs: Vec::new(),
+        },
+        LoadedDocument::Footprint(Box::new(FootprintFile::from_footprint(Footprint::empty(
+            "f",
+        )))),
     ]
 }
 

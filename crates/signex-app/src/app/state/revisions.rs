@@ -18,6 +18,7 @@
 use std::path::{Path, PathBuf};
 
 use super::DocumentState;
+use super::document_kinds::{HeldState, tracked_kinds};
 use crate::app::core::ports::admission::FootprintRevision;
 
 impl DocumentState {
@@ -80,49 +81,27 @@ impl DocumentState {
     /// the end of every update and before a consent ticket's hash.
     pub(crate) fn track_document_revisions(&mut self) {
         let seen = &self.dirty_docs.seen;
-        let changed: Vec<(PathBuf, (u64, u64))> = (self.held_states())
+        let changed: Vec<(PathBuf, HeldState)> = (tracked_kinds())
+            .flat_map(|kind| kind.states(self))
             .filter(|(path, state)| seen.get(*path) != Some(state))
             .map(|(path, state)| (path.clone(), state))
             .collect();
-        let (engines, footprints, symbols) =
-            (&self.engines, &self.footprint_editors, &self.symbol_editors);
-        self.dirty_docs.seen.retain(|path, _| {
-            engines.contains_key(path)
-                || footprints.contains_key(path)
-                || symbols.contains_key(path)
-        });
+        let closed: Vec<PathBuf> = (seen.keys())
+            .filter(|path| !self.holds_document(path))
+            .cloned()
+            .collect();
+        for path in closed {
+            self.dirty_docs.seen.remove(&path);
+        }
         for (path, state) in changed {
             self.dirty_docs.seen.insert(path.clone(), state);
             self.note_document_changed(&path);
         }
     }
 
-    /// What the tracker compares of each held document: a sheet's engine
-    /// instance and revision, a draft's revision (instance `0`; a draft
-    /// starts at a value no draft had, so a new draft is a new state).
-    fn held_states(&self) -> impl Iterator<Item = (&PathBuf, (u64, u64))> {
-        let sheets = (self.engines.iter()).map(|(p, e)| (p, (e.instance_id(), e.revision())));
-        let footprints = (self.footprint_editors.iter()).map(|(p, e)| (p, (0, e.draft.revision())));
-        let symbols = (self.symbol_editors.iter()).map(|(p, e)| (p, (0, e.draft.revision())));
-        sheets.chain(footprints).chain(symbols)
-    }
-
-    fn held_state(&self, path: &Path) -> Option<(u64, u64)> {
-        let sheet = self
-            .engines
-            .get(path)
-            .map(|e| (e.instance_id(), e.revision()));
-        let footprint = || {
-            self.footprint_editors
-                .get(path)
-                .map(|e| (0, e.draft.revision()))
-        };
-        let symbol = || {
-            self.symbol_editors
-                .get(path)
-                .map(|e| (0, e.draft.revision()))
-        };
-        sheet.or_else(footprint).or_else(symbol)
+    /// What the tracker compares of the document held at `path`.
+    fn held_state(&self, path: &Path) -> Option<HeldState> {
+        tracked_kinds().find_map(|kind| kind.state(self, path))
     }
 
     /// A read of the document at `path` started; `over_held` when it drops

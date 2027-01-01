@@ -450,26 +450,17 @@ fn execute_close_project(
         tasks.push(app.close_tab_now(idx));
     }
 
-    // Drop the project's parked engines too — without this, an
-    // engine that was kept alive by its dirty mark would leak
-    // through project close. Save All / Discard All have already
-    // pruned the dirty marks for the project, so this loop just
-    // sweeps the engine map for paths directly in this project's
-    // directory or reached through its sheet hierarchy.
+    // Drop what the project's files still hold with no tab too: a sheet
+    // kept alive by its dirty mark would leak through project close. Save
+    // All / Discard All have already pruned the dirty marks for the
+    // project, so each kind just sweeps the paths directly in this
+    // project's directory or reached through its sheet hierarchy.
     if let Some(project) = app.document_state.projects.get(project_idx) {
         let dir = project.dir().to_path_buf();
         let reach = app.document_state.reach_sets(sheet_refs);
-        let sweep: Vec<std::path::PathBuf> = app
-            .document_state
-            .engines
-            .keys()
-            .filter(|p| closes_with_project(&reach, project_idx, &dir, kept, p))
-            .cloned()
-            .collect();
-        for path in sweep {
-            app.document_state.remove_engine(&path);
-            app.document_state.document_saves.forget_disk_records(&path);
-        }
+        let closes =
+            |path: &std::path::Path| closes_with_project(&reach, project_idx, &dir, kept, path);
+        app.document_state.sweep_with_project(&closes);
         app.cancel_placement_session_if_sheet_gone();
     }
     // A parked engine swept above takes its typed drafts and waiting rail

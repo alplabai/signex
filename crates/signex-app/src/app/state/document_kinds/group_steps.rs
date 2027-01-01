@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_engine::{DocumentPatch, UndoGroupId};
+use signex_engine::{DocumentPatch, StepMark, UndoGroupId};
 
 use super::document_kinds;
 use crate::app::Signex;
@@ -28,6 +28,25 @@ pub(crate) trait GroupSteps: Sync {
 
     /// The members of this kind `recorded` names, in its order.
     fn members<'a>(&self, recorded: &'a UndoGroupSheets) -> &'a [PathBuf];
+
+    /// The list [`Self::members`] reads, to record more of them.
+    fn members_mut<'a>(&self, recorded: &'a mut UndoGroupSheets) -> &'a mut Vec<PathBuf>;
+
+    /// Put the plain steps the open documents of this kind recorded after
+    /// `mark` into `group`; the documents that had one.
+    fn group_after(
+        &self,
+        docs: &mut DocumentState,
+        mark: StepMark,
+        group: UndoGroupId,
+    ) -> Vec<PathBuf>;
+
+    /// The open documents of this kind an undo of `group` could reach.
+    fn holders(&self, docs: &DocumentState, group: UndoGroupId) -> Vec<PathBuf>;
+
+    /// Does a history of this kind, open or parked, hold `group` on its undo
+    /// or its redo side?
+    fn history_holds(&self, docs: &DocumentState, group: UndoGroupId) -> bool;
 
     /// Does a group of members of this kind alone step on a route of its
     /// own (`state/sheet_change/group.rs`)?
@@ -82,4 +101,12 @@ pub(crate) fn group_steppers() -> Vec<&'static dyn GroupSteps> {
     let mut steppers: Vec<_> = kinds.filter_map(|kind| kind.group_steps()).collect();
     steppers.sort_by_key(|stepper| stepper.turn());
     steppers
+}
+
+/// Every member `recorded` names, of whichever kind, by the kinds' turns.
+pub(crate) fn recorded_members(recorded: &UndoGroupSheets) -> Vec<PathBuf> {
+    (group_steppers().into_iter())
+        .flat_map(|stepper| stepper.members(recorded))
+        .cloned()
+        .collect()
 }
