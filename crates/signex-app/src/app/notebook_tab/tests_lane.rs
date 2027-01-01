@@ -123,6 +123,8 @@ fn a_failed_timeline_export_is_a_warning() {
     // A file where the CSV's folder should be: the write fails.
     let blocker = dir.path().join("blocker-3748-timeline");
     std::fs::write(&blocker, "a file").unwrap();
+    // The write's answer is mapped by `send`'s driver, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     send(
         &mut app,
         NotebookMsg::TimelineExportChosen {
@@ -132,7 +134,8 @@ fn a_failed_timeline_export_is_a_warning() {
             )),
         },
     );
-    let said: Vec<_> = crate::diagnostics::recent_entries()
+    let said: Vec<_> = caught
+        .lines()
         .into_iter()
         .filter(|entry| entry.message.contains("blocker-3748-timeline"))
         .map(|entry| entry.level)

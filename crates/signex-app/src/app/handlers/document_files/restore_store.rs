@@ -215,5 +215,7 @@ pub(super) fn store_restore_ended(
     }
     let finished =
         super::history::restore_finished(app, request, &sha, edit_stamp, result, asked_by);
-    Task::batch([finished, run_queued(app, &path, after)])
+    let queued = run_queued(app, &path, after);
+    // A generated diagram may have waited for this write of its file (#4509).
+    Task::batch([finished, queued, app.run_waiting_file_writes()])
 }

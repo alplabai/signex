@@ -17,8 +17,8 @@ use crate::app::command::queries::tests::{app_with, path};
 use crate::app::compiled_design::channel_view_tests::place_as_repeat;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
-use crate::diagnostics::logged_count;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 const LOCK: &str = "is locked";
 const CHANNEL: &str = "is a compiled view";
@@ -196,16 +196,17 @@ fn a_refused_rotation_pick_says_one_line() {
     for (name, reference, bars, line) in cases {
         let file = format!("{name}.snxsch");
         let (mut app, part) = barred(&file, reference, bars);
-        let all = || logged_count(&file) + logged_count(reference);
-        let (said, lines) = (logged_count(line), all());
+        // The pick is handled in `update`, on this thread.
+        let caught = OwnLines::begin();
+        let all = || caught.count(&file) + caught.count(reference);
 
         pick_rotation(&mut app, part);
 
-        assert_eq!(logged_count(line), said + 1, "{name}");
-        assert_eq!(all(), lines + 1, "{name}: no other line");
+        assert_eq!(caught.count(line), 1, "{name}");
+        assert_eq!(all(), 1, "{name}: no other line");
         if name == "only-ro" {
             pick_rotation(&mut app, part);
-            assert_eq!(all(), lines + 1, "said once for an opened sheet");
+            assert_eq!(all(), 1, "said once for an opened sheet");
         }
     }
 }
@@ -268,7 +269,8 @@ fn a_move_on_a_named_sheet_answers_its_fallbacks_and_is_one_undo_step() {
     fixture::activate(&mut app, &path("seen.snxsch"));
     let before = document(&app, "named.snxsch");
     let seen = document(&app, "seen.snxsch");
-    let said = logged_count("R27048 pin 1");
+    // The command runs with the app, on this thread.
+    let caught = OwnLines::begin();
 
     let document_operand = format!("document={}", path("named.snxsch").display());
     let id = format!("id={part}");
@@ -286,7 +288,7 @@ fn a_move_on_a_named_sheet_answers_its_fallbacks_and_is_one_undo_step() {
     assert_eq!(fallbacks.len(), 1, "{answer}");
     assert_eq!(fallbacks[0]["kind"], "pins_not_kept");
     assert_eq!(fallbacks[0]["names"], serde_json::json!(["R27048 pin 1"]));
-    assert_eq!(logged_count("R27048 pin 1"), said + 1, "said once");
+    assert_eq!(caught.count("R27048 pin 1"), 1, "said once");
     assert_eq!(document(&app, "seen.snxsch"), seen);
     assert!(app.document_state.is_document_dirty(&path("named.snxsch")));
     assert!(app.document_state.agent_edits.target.is_none());

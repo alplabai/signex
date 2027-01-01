@@ -9,6 +9,7 @@ use signex_types::schematic::{InstancePath, SelectedItem, SelectedKind};
 use super::fixture::*;
 use crate::app::state::net_nav::hover::DWELL;
 use crate::app::{EditMsg, Message, NetNavMsg};
+use crate::test_scope::OwnLines;
 
 fn delete_selected(p: &mut Project) {
     let _task = p.app.update(Message::Edit(EditMsg::DeleteSelected));
@@ -141,6 +142,8 @@ fn hover_and_partners_follow_the_placement_the_tab_was_entered_through() {
 
 #[test]
 fn an_unreadable_page_is_reported_once_however_often_the_index_rebuilds() {
+    // Each build's outcome is applied on this thread.
+    let caught = OwnLines::begin();
     let mut p = project_with_broken_page();
     p.select(ROOT_VCC, SelectedKind::Label);
     p.send_settled(NetNavMsg::RelatedNetHighlightRequested);
@@ -149,13 +152,15 @@ fn an_unreadable_page_is_reported_once_however_often_the_index_rebuilds() {
     delete_selected(&mut p);
     p.app.settle_net_index_blocking();
 
-    assert_eq!(crate::diagnostics::logged_count(BROKEN), 1);
+    assert_eq!(caught.count(BROKEN), 1);
 }
 
 #[test]
 fn a_page_that_breaks_after_a_clean_class_run_is_reported_once() {
     use signex_types::net_class::NetClass;
     use signex_types::project::SheetEntry;
+    // Both jobs run inline and are applied on this thread.
+    let caught = OwnLines::begin();
     let mut p = project();
     let dir = p.root.parent().expect("dir").to_path_buf();
     // A valid listed page and a class table: the class job runs clean.
@@ -184,21 +189,17 @@ fn a_page_that_breaks_after_a_clean_class_run_is_reported_once() {
         unknown: Default::default(),
     });
     p.app.settle_net_class_styles_blocking();
-    assert_eq!(
-        crate::diagnostics::logged_count(LATE_PAGE),
-        0,
-        "clean so far"
-    );
+    assert_eq!(caught.count(LATE_PAGE), 0, "clean so far");
 
     // The page breaks on disk; only the index build sees it.
     std::fs::write(&page, "not a schematic").expect("break page");
     p.select(ROOT_VCC, SelectedKind::Label);
     p.send_settled(NetNavMsg::RelatedNetHighlightRequested);
-    assert_eq!(crate::diagnostics::logged_count(LATE_PAGE), 1);
+    assert_eq!(caught.count(LATE_PAGE), 1);
 
     // The class job meeting the same page later adds nothing.
     p.app.settle_net_class_styles_blocking();
-    assert_eq!(crate::diagnostics::logged_count(LATE_PAGE), 1);
+    assert_eq!(caught.count(LATE_PAGE), 1);
 }
 
 #[test]
@@ -309,6 +310,8 @@ fn selecting_another_port_starts_a_new_lap() {
 #[test]
 fn class_less_project_warnings_survive_the_class_job_and_edits_in_it() {
     use signex_types::net_class::NetClass;
+    // Both jobs run inline and are applied on this thread.
+    let caught = OwnLines::begin();
     let mut p = project();
     let a = p.app.document_state.projects[0].id;
     p.app
@@ -324,7 +327,7 @@ fn class_less_project_warnings_survive_the_class_job_and_edits_in_it() {
     assert_eq!(p.active(), Some(b_sheet));
     p.select_uuid(b_label, SelectedKind::Label);
     p.send_settled(NetNavMsg::RelatedNetHighlightRequested);
-    assert_eq!(crate::diagnostics::logged_count(PAGE_B), 1);
+    assert_eq!(caught.count(PAGE_B), 1);
 
     for item in [
         (B_WIRE, SelectedKind::Wire),
@@ -335,17 +338,15 @@ fn class_less_project_warnings_survive_the_class_job_and_edits_in_it() {
         p.app.settle_net_class_styles_blocking();
         p.app.settle_net_index_blocking();
     }
-    assert_eq!(
-        crate::diagnostics::logged_count(PAGE_B),
-        1,
-        "still one line"
-    );
+    assert_eq!(caught.count(PAGE_B), 1, "still one line");
 }
 
 #[test]
 fn a_page_the_class_job_met_first_is_not_reported_again_by_the_index() {
     use signex_types::net_class::NetClass;
     use signex_types::project::SheetEntry;
+    // Both jobs run inline and are applied on this thread.
+    let caught = OwnLines::begin();
     let mut p = project();
     let dir = p.root.parent().expect("dir").to_path_buf();
     std::fs::write(dir.join(CLASS_FIRST_PAGE), "not a schematic").expect("write page");
@@ -368,19 +369,11 @@ fn a_page_the_class_job_met_first_is_not_reported_again_by_the_index() {
         unknown: Default::default(),
     });
     p.app.settle_net_class_styles_blocking();
-    assert_eq!(
-        crate::diagnostics::logged_count(CLASS_FIRST_PAGE),
-        1,
-        "the class job said it"
-    );
+    assert_eq!(caught.count(CLASS_FIRST_PAGE), 1, "the class job said it");
 
     p.select(ROOT_VCC, SelectedKind::Label);
     p.send_settled(NetNavMsg::RelatedNetHighlightRequested);
-    assert_eq!(
-        crate::diagnostics::logged_count(CLASS_FIRST_PAGE),
-        1,
-        "the index stays quiet"
-    );
+    assert_eq!(caught.count(CLASS_FIRST_PAGE), 1, "the index stays quiet");
 }
 
 fn empty_outcome(

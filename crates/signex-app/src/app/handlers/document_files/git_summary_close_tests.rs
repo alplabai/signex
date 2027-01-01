@@ -16,7 +16,7 @@ use signex_io_native::{
 };
 
 use super::git_summary_tests::{
-    edit_line, messages, queue_save, refusals_since, said_since, write_journal,
+    edit_line, messages, queue_save, refusals_in, said_since, write_journal,
 };
 use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::core::ports::effect::PortSet;
@@ -24,6 +24,7 @@ use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, ProjectId, Signex};
 use crate::ignore::IgnoreResult as _;
+use crate::test_scope::OwnLines;
 
 /// What the reader does with a read.
 #[derive(Clone, Copy)]
@@ -128,8 +129,8 @@ pub(super) fn close(app: &mut Signex, project: ProjectId) -> Task<Message> {
 
 /// The commit of the project in `dir` was refused, once, for want of its
 /// folder, and no repository was made there.
-fn assert_unreachable(before: Option<u64>, dir: &std::path::Path) {
-    let said = refusals_since(before, dir);
+fn assert_unreachable(caught: &OwnLines, dir: &std::path::Path) {
+    let said = refusals_in(caught, dir);
     assert_eq!(
         said,
         ["the project folder cannot be reached until the project is closed and opened again"]
@@ -231,14 +232,14 @@ fn a_rebind_never_issued_refuses_the_commit_without_reading_the_old_folder() {
     let open = &mut s.app.document_state.projects[0];
     open.data.dir = new.display().to_string();
     open.path = new.join("ProjectA.snxprj");
-    let before = logging();
+    let caught = OwnLines::begin();
 
     queue_save(&mut s.app, &new, "a.snxsch", "Save A", "a");
     assert!(s.app.agent.journal_binds_running.is_empty());
     let commits = s.app.drain_pending_git_commits();
     settle(&mut s.app, commits);
 
-    assert_unreachable(before, &new);
+    assert_unreachable(&caught, &new);
     assert_eq!(
         s.reads.load(Ordering::SeqCst),
         0,
@@ -260,13 +261,13 @@ fn a_refused_rebind_refuses_the_commit_without_reading_the_old_folder() {
     open.data.dir = new.display().to_string();
     open.path = new.join("ProjectA.snxprj");
     queue_save(&mut s.app, &new, "a.snxsch", "Save A", "a");
-    let before = logging();
+    let caught = OwnLines::begin();
 
     let release = s.app.release_project_root(s.project).expect("a bound root");
     let commits = s.app.drain_pending_git_commits();
     settle(&mut s.app, Task::batch([release, commits]));
 
-    assert_unreachable(before, &new);
+    assert_unreachable(&caught, &new);
     assert_eq!(
         s.reads.load(Ordering::SeqCst),
         0,
@@ -325,13 +326,13 @@ fn with_no_bind_the_commit_is_refused_and_said_whether_or_not_it_wants_a_summary
         (s.app.document_state.projects[0].data.agent_journal).summarise_in_commit = on;
         let d = s.dir.path().to_path_buf();
         write_journal(&d, &[edit_line(&d, "a.snxsch", "color_net")]);
-        let before = logging();
+        let caught = OwnLines::begin();
 
         queue_save(&mut s.app, &d, "a.snxsch", "Save A", "a");
         let commits = s.app.drain_pending_git_commits();
         settle(&mut s.app, commits);
 
-        assert_unreachable(before, &d);
+        assert_unreachable(&caught, &d);
         assert_eq!(s.reads.load(Ordering::SeqCst), 0);
     }
 }

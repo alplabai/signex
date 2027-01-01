@@ -562,7 +562,8 @@ fn save_as_into_a_held_project_leaves_the_project_file_as_it_is() {
     hold(&book, &fx.project);
     let to = dir.path().join("HeldCopy.snxsch");
     let warning = "held, so the project was not re-pointed: HeldCopy.snxsch";
-    let before = crate::diagnostics::logged_count(warning);
+    // The save is followed by an app handler, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     save_as(&mut app, &fx.top.clone(), to.clone());
 
@@ -573,5 +574,5 @@ fn save_as_into_a_held_project_leaves_the_project_file_as_it_is() {
         ["top.snxsch", "child.snxsch"]
     );
     assert!(!app.document_state.is_document_dirty(&fx.project));
-    assert_eq!(crate::diagnostics::logged_count(warning), before + 1);
+    assert_eq!(caught.count(warning), 1);
 }

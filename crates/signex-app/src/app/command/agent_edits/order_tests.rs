@@ -16,8 +16,8 @@ use super::revert::take_back_on_sheet;
 use crate::app::Signex;
 use crate::app::command::agent_edit_cross_sheet_tests::{kid, run, top, two_sheets};
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
-use crate::diagnostics::recent_entries;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 const READ_ONLY: &str = "is read-only";
 const STALE: &str = "the document changed since revision";
@@ -101,19 +101,6 @@ fn refusal(outcome: CommandOutcome) -> String {
     }
 }
 
-/// The Messages lines since the entry `last`. Every line counts, so it needs
-/// the process of its own that nextest gives a test.
-fn lines_since(last: Option<u64>) -> Vec<String> {
-    (recent_entries().into_iter())
-        .filter(|entry| last.is_none_or(|last| entry.id > last))
-        .map(|entry| entry.message)
-        .collect()
-}
-
-fn newest_line() -> Option<u64> {
-    recent_entries().last().map(|entry| entry.id)
-}
-
 /// Sheet by sheet, the call's own first whatever the edits' order: read-only,
 /// the lease, then the revision. A refused list opens no transaction, changes
 /// no sheet and lands nothing the person was typing.
@@ -133,14 +120,15 @@ fn a_list_names_read_only_the_lease_then_the_revision_of_its_own_sheet_first() {
         let (top, kid) = (top(&dir), kid(&dir));
         let at = |app: &Signex| [&top, &kid].map(|s| app.document_state.engines[s].revision());
         let before = at(&app);
-        let last = newest_line();
+        // Every line this thread logs counts; other tests' lines do not.
+        let caught = OwnLines::begin();
 
         let outcome = apply(&mut app, &dir, bars, &[junction(&kid), junction(&top)]);
 
         let reason = refusal(outcome);
         assert!(reason.contains(expected), "{bars:?}: {reason}");
         assert!(reason.contains(names), "{bars:?}: {reason}");
-        let lines = lines_since(last);
+        let lines = caught.messages();
         assert_eq!(lines.len(), said, "{bars:?}: {lines:?}");
         assert_eq!(at(&app), before, "{bars:?}");
         for sheet in [&top, &kid] {
@@ -264,7 +252,7 @@ fn a_revert_says_the_typed_value_it_drops_then_the_step() {
     };
     end.x += 10.16;
     assert!(sheet.preview_drawing(typed).expect("shown").changed);
-    let last = newest_line();
+    let caught = OwnLines::begin();
 
     let operands = [
         format!("document={}", top.display()),
@@ -291,5 +279,5 @@ fn a_revert_says_the_typed_value_it_drops_then_the_step() {
         "Reverted Command client: draw_rectangle on top.snxsch (undo group {})",
         group.get()
     );
-    assert_eq!(lines_since(last), [dropped, named]);
+    assert_eq!(caught.messages(), [dropped, named]);
 }

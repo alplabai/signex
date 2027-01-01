@@ -388,17 +388,20 @@ fn sheet_delete(
     selection: &[SelectedItem],
     translated: bool,
 ) -> (String, Vec<SelectedItem>, usize, usize) {
+    // #4135: counts only this thread's lines; the sibling delete tests name
+    // the same locked part at the same time.
+    let scope = crate::test_scope::TestScope::begin();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _, b) = two_sheets(dir.path());
     app.interaction_state.active_canvas_mut().selected = selection.to_vec();
-    let named = crate::diagnostics::logged_count(LOCKED_REF);
+    let named = scope.count(LOCKED_REF);
     if translated {
         let _ = app.update(Message::Edit(EditMsg::DeleteSelected));
         assert!(translator::ran("delete_selection"));
     } else {
         app.handle_selection_delete_requested();
     }
-    let said = crate::diagnostics::logged_count(LOCKED_REF) - named;
+    let said = scope.count(LOCKED_REF) - named;
     let left = serde_json::to_string(sheet_at(&app, &b)).unwrap();
     let selected = app.interaction_state.active_canvas().selected.clone();
     let steps = app.document_state.engines[&b].undo_position();
@@ -547,15 +550,12 @@ fn the_menu_delete_of_a_locked_part_says_why_once() {
     let (mut app, path) = app_with_board(dir.path());
     let before = live(&app, &path);
     app.select_pcb_items(&[ItemRef::Footprint(id(2))]);
-    let said = crate::diagnostics::logged_count(LOCKED_FOOTPRINT);
+    // The delete is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = app.update(Message::Edit(EditMsg::DeleteSelected));
-    assert_eq!(crate::diagnostics::logged_count(LOCKED_FOOTPRINT), said + 1);
+    assert_eq!(caught.count(LOCKED_FOOTPRINT), 1);
     let line = format!("Delete: {LOCKED_FOOTPRINT}");
-    assert_eq!(
-        crate::diagnostics::logged_count(&line),
-        1,
-        "the menu's words"
-    );
+    assert_eq!(caught.count(&line), 1, "the menu's words");
     assert_eq!(live(&app, &path), before);
 }
 

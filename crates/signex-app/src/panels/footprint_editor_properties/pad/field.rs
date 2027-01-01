@@ -317,10 +317,11 @@ mod tests {
     #[test]
     fn a_refused_infinity_logs_nothing() {
         let text = "+InFiNiTy";
-        let before = crate::diagnostics::logged_count(text);
+        // Both are direct calls, so they would log on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         assert_eq!(Refusal::of(text, true, |_| true), Some(Refusal::NotANumber));
         assert_eq!(Refusal::of_non_negative(text), Some(Refusal::NotANumber));
-        assert_eq!(crate::diagnostics::logged_count(text), before);
+        assert_eq!(caught.count(text), 0);
     }
 
     #[test]
