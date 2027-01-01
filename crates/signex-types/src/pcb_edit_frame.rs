@@ -59,6 +59,7 @@ pub fn board_in_edit_frame(board: &PcbBoard) -> PcbBoard {
     for zone in &mut out.zones {
         zone.outline.iter_mut().for_each(to);
         zone.holes.iter_mut().flatten().for_each(to);
+        zone.source_fill_points_mut().for_each(to);
     }
     for graphic in &mut out.graphics {
         for p in [&mut graphic.start, &mut graphic.end, &mut graphic.center] {

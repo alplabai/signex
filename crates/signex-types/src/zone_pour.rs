@@ -3,7 +3,9 @@
 //! `pcb_geom::zone_fills` computes, clear of other nets' copper by the
 //! pour's clearance. The fill is not stored: see `docs/PCB_TOOLS.md`,
 //! "Polygon Pour". A shelved pour (`Zone::shelved`) has no fill at all, and
-//! an unfilled one (`Zone::unfilled`) none until the next Repour.
+//! an unfilled one (`Zone::unfilled`) none until the next Repour. An
+//! imported pour may keep its source file's fill until it fills here
+//! (`Zone::source_fill`, `crate::zone_source_fill`).
 
 use crate::pcb::{PcbBoard, Zone};
 

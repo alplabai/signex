@@ -1175,7 +1175,8 @@ joins pads through the piece they touch, so pads on two pieces of one pour get
 a ratsnest line.
 
 The fill is not saved: the file keeps the outline and the settings, and the
-fill is recomputed from them. The app recomputes a board's fills with its
+fill is recomputed from them (an imported pour's source fill is the one
+exception, see "Fill from the source file" below). The app recomputes a board's fills with its
 ratsnest, once per board revision (`PcbRatsnest::refresh`), and the canvas
 draws each piece as copper and strokes the outline, on the GPU and the CPU
 paths alike. A pour shown before its fill is computed (a preview on the
@@ -1218,6 +1219,46 @@ unchanged items in another order. Otherwise `zones_affected_by` takes:
 
 A pour the geometry cannot place is always taken. Unchanged items keep
 their board order, so a kept pour's inputs are the same, in the same order.
+
+#### Fill from the source file
+
+A board imported from another tool can keep each pour's fill as the
+source file stored it (#4540; maintainer decisions 2027-01-01). The
+importer writes the stored copper into the pour's `source_fill` key
+(`Zone::source_fill`, `zone_source_fill::SourceFillPiece`: pieces, each an
+outline and its holes, board mm, in the pour's `[[zones]]` table, written
+only while set; a board with one writes `snxpcb/1.29`). Signex only reads
+and keeps it:
+
+- While a pour holds it (`Zone::has_source_fill`) and fills (neither
+  shelved nor unfilled), `pcb_geom::zone_fills` takes the stored copper as
+  the pour's fill as it is: not cut by other copper, no island dropped, no
+  hatch or corners applied. A piece with fewer than three corners holds
+  nothing; a self-crossing ring reads as all it encloses; each ring is
+  wound as a computed fill is. The canvas, Gerber, IPC-2581, ODB++, PDF,
+  3D and the copper checks all read those fills, and the stored copper
+  clears the pours filled after it as any fill does. A stored point the
+  geometry cannot hold fails the fill (`Unfilled::Outline`).
+  `ZoneFills::source_fills` lists the pours filled this way.
+- Nothing pours them at open. The open or reload says in Messages how
+  many pours hold their source file's fill and that Repour replaces it;
+  Run DRC names each one as a caution (`DrcReport::source_fills`, the run
+  stays clean), and Fabrication Outputs notes how many pours it wrote with
+  the stored fill, after the zones not filled.
+- Repour (Selected or All) drops the stored copper of the pours it acts
+  on, with `unfilled`, as one undo step (`pour_edit::refill_pours`), a
+  locked pour too; a shelved pour keeps it.
+- An edit that reaches a marked pour drops its stored copper in the
+  edit's own undo step (`BoardEngine::execute_batch`, then
+  `pcb_geom::source_fills_touched`), so the pour fills as usual. Reaches:
+  copper that changed near the pour or a pad of its net (rules (a) to (c)
+  above), a change to the pour itself or to a zone whose outline meets
+  it, and any change the fill reads across the board (the outline, a
+  rule, the stack, the sketch, the board options), which reaches every
+  marked pour. A lock, the stored copper itself, the Net Blanket link and
+  keys this build does not know reach nothing. Every other marked pour
+  keeps its stored copper. One Undo puts the edit and the stored copper
+  back together.
 
 ## String
 

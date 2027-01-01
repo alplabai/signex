@@ -28,6 +28,7 @@ define_ids! {
     DRC_NOTE_SUMMARY_LENGTHS_NOT_MEASURED = "drc-note-summary-lengths-not-measured";
     DRC_NOTE_STALE_STOCK_LAND = "drc-note-stale-stock-land";
     DRC_NOTE_STALE_STOCK_LAND_DETAIL = "drc-note-stale-stock-land-detail";
+    DRC_NOTE_SOURCE_FILL = "drc-note-source-fill";
     DRC_NOTE_LIBRARY_SKIPPED = "drc-note-library-skipped";
     DRC_NOTE_NO_CLASS = "drc-note-no-class";
     DRC_NOTE_CLASS_WITHOUT_NETS = "drc-note-class-without-nets";

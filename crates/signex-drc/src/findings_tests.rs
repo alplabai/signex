@@ -350,6 +350,7 @@ fn findings_that_name_no_item_are_keyed_by_their_message() {
         pending_strings: 0,
         mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     let empty = board(vec![], vec![], vec![]);

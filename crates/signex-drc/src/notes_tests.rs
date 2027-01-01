@@ -269,6 +269,7 @@ fn a_check_report_renders_its_notes_with_the_renderer_it_is_given() {
         pending_strings: 0,
         mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     let b = board(vec![], vec![], vec![]);

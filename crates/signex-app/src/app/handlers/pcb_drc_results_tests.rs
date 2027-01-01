@@ -294,6 +294,7 @@ fn an_unchecked_board_edge_is_said_and_never_shown_clean() {
         pending_strings: 0,
         mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     assert!(!report.is_clean());
@@ -346,6 +347,7 @@ fn a_failed_fill_is_an_item_not_checked_and_never_shown_clean() {
         pending_strings: 0,
         mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     assert!(!report.is_clean());
@@ -402,6 +404,7 @@ fn an_old_mirrored_stock_land_is_a_notice_and_never_shown_clean() {
             designator: "Q1".into(),
             land: "SOT-23",
         }],
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     assert!(report.is_clean());
@@ -458,6 +461,7 @@ fn a_rule_note_not_checked_is_a_notice_and_never_shown_clean() {
         pending_strings: 0,
         mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     assert!(drc.finish(
@@ -514,6 +518,7 @@ fn one_skipped_rule_is_one_gap_and_one_notice() {
         pending_strings: 0,
         mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     assert!(drc.finish(
@@ -563,6 +568,7 @@ fn a_run_without_rule_gaps_is_still_shown_clean() {
         pending_strings: 0,
         mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     assert!(drc.finish(

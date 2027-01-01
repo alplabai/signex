@@ -128,8 +128,12 @@ impl BoardEngine {
         // touches comes back in this step.
         // #3915: a whole board put back is a state the history held, as it
         // was; nothing follows it.
+        // #4540: a pour the edit reaches drops its source file's fill.
         let whole = (commands.iter()).any(|c| matches!(c, BoardCommand::ReplaceBoard { .. }));
         let marks = super::dimension_follow::follow_marks(&self.board);
+        let before = (!whole)
+            .then(|| super::source_fill::board_before(&self.board))
+            .flatten();
         let (inverses, patches) = apply_all(&mut self.board, commands)
             .and_then(|(inverses, patches)| {
                 if whole {
@@ -138,6 +142,15 @@ impl BoardEngine {
                 super::dimension_refit::refit_after(&mut self.board, &marks, inverses, patches)
                     .and_then(|(inverses, patches)| {
                         restore_touched_rings(&mut self.board, inverses, patches)
+                    })
+                    .and_then(|(inverses, patches)| {
+                        let before = before.as_ref();
+                        super::source_fill::release_touched(
+                            &mut self.board,
+                            before,
+                            inverses,
+                            patches,
+                        )
                     })
             })
             .inspect_err(|error| self.note_failure(error))?;

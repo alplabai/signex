@@ -213,6 +213,7 @@ fn the_summary_says_an_unchecked_board_edge_from_the_catalog() {
         pending_strings: 0,
         mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     let tail = signex_drc::notes::summary_edge_not_checked().render_en_us();
@@ -253,6 +254,7 @@ fn a_landed_report_is_kept_without_a_copy() {
         pending_strings: 0,
         mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     let landed = report.violations.as_ptr();

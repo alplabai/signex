@@ -81,6 +81,7 @@ define_ids! {
     FAB_OUTPUTS_STEP_REFUSED = "fab-outputs-step-refused";
     FAB_OUTPUTS_NOT_ONE_STATE = "fab-outputs-not-one-state";
     FAB_OUTPUTS_NOTE_ZONES = "fab-outputs-note-zones";
+    FAB_OUTPUTS_NOTE_SOURCE_FILLS = "fab-outputs-note-source-fills";
     FAB_OUTPUTS_NOTE_SKIPPED = "fab-outputs-note-skipped";
     FAB_OUTPUTS_NOTE_DRAWN_COPPER = "fab-outputs-note-drawn-copper";
     FAB_OUTPUTS_NOTE_FOOTPRINT_COPPER = "fab-outputs-note-footprint-copper";

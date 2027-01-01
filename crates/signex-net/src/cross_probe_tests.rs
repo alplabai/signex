@@ -243,6 +243,7 @@ fn zone(n: u128, net: u32, fill: &str) -> signex_types::pcb::Zone {
         hatch_gap: 0.0,
         blanket: None,
         keepout_forbids: None,
+        source_fill: None,
         unknown: Default::default(),
         locked: false,
     }

@@ -292,6 +292,7 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
         pending_strings: 0,
         mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     };
     let landed = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
@@ -372,6 +373,7 @@ fn empty_drc_report() -> signex_drc::DrcReport {
         pending_strings: 0,
         mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     }
 }

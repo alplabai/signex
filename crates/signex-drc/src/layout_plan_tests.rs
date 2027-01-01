@@ -109,6 +109,7 @@ fn pour(n: u128, shelved: bool, unfilled: bool) -> Zone {
         hatch_gap: 0.0,
         blanket: None,
         keepout_forbids: None,
+        source_fill: None,
         unknown: Default::default(),
         locked: false,
     }
@@ -192,6 +193,7 @@ fn report(violations: Vec<Violation>) -> DrcReport {
         pending_strings: 0,
         mask_strings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        source_fills: Vec::new(),
         unknown_layers: Vec::new(),
     }
 }

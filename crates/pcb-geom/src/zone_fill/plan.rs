@@ -199,6 +199,10 @@ impl<'a> FillPlan<'a> {
         }
         fills.sort_by_key(|fill| fill.index);
         unfilled.sort_by_key(|(index, _, _)| *index);
+        let source_fills = (fills.iter())
+            .filter(|fill| self.board.zones[fill.index].fills_from_source())
+            .map(|fill| fill.zone)
+            .collect();
         let unresolved_pockets = if fills.is_empty() || !self.pockets {
             Vec::new()
         } else {
@@ -207,6 +211,7 @@ impl<'a> FillPlan<'a> {
         ZoneFills {
             fills,
             unfilled,
+            source_fills,
             unresolved_pockets,
             grown: GrownByLayer::new(grown),
         }
@@ -235,6 +240,9 @@ impl FillChain<'_> {
             let result = kept(index).unwrap_or_else(|| {
                 if zone.is_unfilled_pour() {
                     return Err(Unfilled::UntilRepour);
+                }
+                if let Some(pieces) = zone.source_fill.as_deref() {
+                    return super::source::stored_fill(index, zone, pieces);
                 }
                 let run = PourRun {
                     board,

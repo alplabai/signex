@@ -466,6 +466,7 @@ fn unknown_zone_keys_survive_a_round_trip() {
         hatch_gap: 0.0,
         blanket: None,
         keepout_forbids: None,
+        source_fill: None,
         unknown: Default::default(),
         locked: false,
     });

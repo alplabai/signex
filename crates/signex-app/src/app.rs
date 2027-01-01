@@ -181,8 +181,10 @@ pub(crate) mod sheet_swap;
 pub(crate) mod sheet_sync;
 // #3510: the frame templates Page Options picks from.
 pub(crate) mod sheet_templates;
+// #4540: the open note on pours that hold their source file's fill.
 pub(crate) mod sheet_write;
 pub mod snippets_panel;
+pub(crate) mod source_fill_notes;
 // #3739: the stand-in font texts the canvas marks, worked out in `update`.
 pub(crate) mod stand_in_texts;
 pub(crate) mod symbol_repairs;

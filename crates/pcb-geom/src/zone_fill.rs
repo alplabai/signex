@@ -15,7 +15,8 @@
 //! an unfilled one (`Zone::is_unfilled_pour`, #2506) neither, and is listed
 //! as [`Unfilled::UntilRepour`]. A pour's corners (#2578) shape its outline
 //! before the cut-outs, and a hatched pour (#2579) is hatched before its
-//! islands are dropped (`shape`).
+//! islands are dropped (`shape`). A pour that holds its source file's fill
+//! (`Zone::source_fill`, #4540) fills with that copper as it is (`source`).
 //! Rules and what is not modelled: `docs/PCB_TOOLS.md`, "Polygon Pour".
 
 mod affected;
@@ -29,6 +30,7 @@ mod plan;
 mod refill;
 mod relief;
 mod shape;
+mod source;
 mod splice;
 
 pub use affected::zones_affected_by;
@@ -39,6 +41,7 @@ pub use refill::{
     zone_fills_after_on,
 };
 pub use shape::shaped_outline_mm;
+pub use source::source_fills_touched;
 
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
@@ -133,6 +136,9 @@ pub struct ZoneFills {
     fills: Vec<ZoneFill>,
     /// `(index in PcbBoard::zones, zone, why)`, in board order.
     unfilled: Vec<(usize, Uuid, Unfilled)>,
+    /// The pours whose fill is the copper their source file stored (#4540),
+    /// in board order.
+    source_fills: Vec<Uuid>,
     /// The pockets whose depth the stack cannot place (#3206), which took
     /// the copper of every layer; empty on a board with no pour to fill.
     unresolved_pockets: Vec<Uuid>,
@@ -154,6 +160,12 @@ impl ZoneFills {
             .iter()
             .find(|(at, _, _)| *at == index)
             .map(|(_, _, why)| *why)
+    }
+
+    /// The pours whose fill is the copper their source file stored, not
+    /// poured here (#4540, `Zone::source_fill`), in board order.
+    pub fn source_fills(&self) -> &[Uuid] {
+        &self.source_fills
     }
 
     /// Every pour with no fill: its index, id and why.

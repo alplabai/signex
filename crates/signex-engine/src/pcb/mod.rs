@@ -73,6 +73,7 @@ pub mod snap;
 mod snap_curves;
 mod snap_placed;
 mod snap_points;
+mod source_fill;
 mod stack;
 pub mod stack_edit;
 pub mod via_type_store;

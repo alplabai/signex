@@ -102,8 +102,9 @@ pub fn locked_names(board: &PcbBoard, items: impl IntoIterator<Item = BoardItemI
 
 /// A locked arc, string, dimension, drawing or copper area takes only its
 /// unlock (#2582), as a track or via does (`replace::check_segment`). A
-/// pour's `unfilled` is its fill state, not a setting, so Repour and Unfill
-/// still reach a locked pour. `index` is the item's place in its list.
+/// pour's `unfilled` and its source file's stored fill (#4540) are its fill
+/// state, not settings, so Repour and Unfill still reach a locked pour.
+/// `index` is the item's place in its list.
 pub(super) fn check_unlock_only(
     board: &PcbBoard,
     index: usize,
@@ -115,6 +116,7 @@ pub(super) fn check_unlock_only(
             let kept = Zone {
                 locked: true,
                 unfilled: old.unfilled,
+                source_fill: old.source_fill.clone(),
                 ..new.clone()
             };
             old.locked && kept != *old

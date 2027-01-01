@@ -661,6 +661,9 @@ fn log_report(
             findings::stale_stock_land_caution(stale).render_en_us(),
         );
     }
+    for pour in &report.source_fills {
+        crate::diagnostics::log_worded_info(findings::source_fill_caution(pour).render_en_us());
+    }
     // Rules not applied, and what else the rules ask that was not checked
     // (#4303), make the summary a warning, as Validate fails such a run.
     let unapplied = findings::rule_gaps(&report.rules) > 0;

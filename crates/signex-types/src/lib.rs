@@ -92,4 +92,5 @@ pub mod zone_holes;
 pub mod zone_keepout;
 pub mod zone_pour;
 pub mod zone_pour_shape;
+pub mod zone_source_fill;
 pub mod zone_teardrop;

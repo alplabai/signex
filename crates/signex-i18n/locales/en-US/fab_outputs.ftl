@@ -182,6 +182,11 @@ fab-outputs-note-zones = { $count ->
     [one] One copper zone is not filled and is left out of the copper.
    *[other] { $count } copper zones are not filled and are left out of the copper.
 }
+# Pours written with the fill their source file stored (#4540).
+fab-outputs-note-source-fills = { $count ->
+    [one] One pour is written with the fill its source file stored, not poured here. Repour replaces it.
+   *[other] { $count } pours are written with the fill their source file stored, not poured here. Repour replaces it.
+}
 fab-outputs-note-skipped = { $count ->
     [one] One item with a size or position out of range was left out.
    *[other] { $count } items with a size or position out of range were left out.

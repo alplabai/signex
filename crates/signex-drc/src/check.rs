@@ -338,6 +338,7 @@ fn check_parts(
         pending_strings: super::pending_strings::count(board),
         mask_strings: super::mask_strings::unchecked(board),
         stale_stock_lands: super::stale_stock_lands(board),
+        source_fills: fills.source_fills().to_vec(),
         unknown_layers: super::unknown_layer_items(board),
     }
 }

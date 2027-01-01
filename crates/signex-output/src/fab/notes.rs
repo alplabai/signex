@@ -19,6 +19,9 @@ pub enum FabNote {
     /// outline is never written in place of a fill: it would short every
     /// other net it crosses.
     ZonesNotFilled { count: usize },
+    /// Pours written with the fill their source file stored, not poured
+    /// here (#4540, `Zone::source_fill`): a Repour replaces it.
+    SourceFills { count: usize },
     /// Placed parts the BOM lists that have no designator, so the
     /// pick-and-place file has no row for them.
     PartsWithoutDesignator { count: usize },
@@ -142,10 +145,16 @@ impl Tally {
     /// The notes, in a fixed order, leaving out every zero count; the
     /// drawn copper left out follows, one note per item, then the pockets
     /// left out, then the pocket images the Gerber layer list leaves out.
-    pub(crate) fn notes(&self, zones_not_filled: usize) -> Vec<FabNote> {
+    /// `zones` is the zones not filled, then the pours written with their
+    /// source file's fill.
+    pub(crate) fn notes(&self, zones: (usize, usize)) -> Vec<FabNote> {
+        let (zones_not_filled, source_fills) = zones;
         [
             FabNote::ZonesNotFilled {
                 count: zones_not_filled,
+            },
+            FabNote::SourceFills {
+                count: source_fills,
             },
             FabNote::PartsWithoutDesignator {
                 count: self.unnamed_parts,
@@ -244,6 +253,7 @@ impl FabNote {
     pub fn count(&self) -> usize {
         match *self {
             FabNote::ZonesNotFilled { count }
+            | FabNote::SourceFills { count }
             | FabNote::PartsWithoutDesignator { count }
             | FabNote::ItemsSkipped { count } => count,
             FabNote::DrawnCopperSkipped { .. }

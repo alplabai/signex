@@ -214,8 +214,9 @@ pub use via_opening::{ViaMaskOpening, via_mask_opening};
 pub use workers::{OneWorker, Workers, both_on, results_on};
 pub use zone_fill::{
     EdgeGaps, FailedFill, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills, pour_fill_order,
-    shaped_outline_mm, zone_area, zone_area_pieces, zone_fills, zone_fills_after,
-    zone_fills_after_keeping_edges, zone_fills_after_keeping_edges_on, zone_fills_after_on,
-    zone_fills_for_output, zone_fills_for_output_keeping_edges, zone_fills_keeping_edges,
-    zone_fills_of_nets, zone_fills_of_nets_keeping_edges, zones_affected_by,
+    shaped_outline_mm, source_fills_touched, zone_area, zone_area_pieces, zone_fills,
+    zone_fills_after, zone_fills_after_keeping_edges, zone_fills_after_keeping_edges_on,
+    zone_fills_after_on, zone_fills_for_output, zone_fills_for_output_keeping_edges,
+    zone_fills_keeping_edges, zone_fills_of_nets, zone_fills_of_nets_keeping_edges,
+    zones_affected_by,
 };

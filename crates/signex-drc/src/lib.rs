@@ -248,6 +248,10 @@ pub struct DrcReport {
     /// Footprints that still have a stock land drawn mirrored before 0.0.2
     /// (#4244), in board order: a caution, so the run stays clean.
     pub stale_stock_lands: Vec<StaleStockLand>,
+    /// Pours whose copper is the fill their source file stored, not poured
+    /// here (#4540), in board order: checked as stored, a caution, so the
+    /// run stays clean. A Repour replaces the fill.
+    pub source_fills: Vec<Uuid>,
     /// Items on a layer name this build does not know whose copper the
     /// check left out (#4341): not checked, so the run is not clean.
     pub unknown_layers: Vec<UnknownLayerItem>,
@@ -398,6 +402,8 @@ mod slot_hole_tests;
 mod solid_zone_rule_tests;
 #[cfg(test)]
 mod solid_zone_tests;
+#[cfg(test)]
+mod source_fills_tests;
 #[cfg(test)]
 mod stale_stock_lands_tests;
 #[cfg(test)]
