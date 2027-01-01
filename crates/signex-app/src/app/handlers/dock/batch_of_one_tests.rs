@@ -19,9 +19,9 @@ use crate::app::document_lease::tests::HELD_REASON;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, ParameterManagerMsg, Signex};
-use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::find_replace::FindReplaceMsg;
 use crate::panels::{HarnessPanelMsg, MultiEditMsg, PanelMsg};
+use crate::test_scope::OwnLines;
 
 const ADDED_KEY: &str = "Rating";
 
@@ -97,12 +97,10 @@ fn steps(app: &Signex, file: &Path) -> usize {
     app.document_state.engines[file].undo_position()
 }
 
-/// The lines Messages took after `mark` that hold one of `wanted`.
-fn lines_with(mark: Option<u64>, wanted: &[&str]) -> Vec<String> {
-    entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
+/// The lines `caught` holds that hold one of `wanted`. The edits log them
+/// on this thread.
+fn lines_with(caught: &OwnLines, wanted: &[&str]) -> Vec<String> {
+    (caught.messages().into_iter())
         .filter(|line| wanted.iter().any(|part| line.contains(part)))
         .collect()
 }
@@ -111,11 +109,11 @@ fn lines_with(mark: Option<u64>, wanted: &[&str]) -> Vec<String> {
 fn assert_skipped(app: &mut Signex, file: &Path, name: &str, edit: impl FnOnce(&mut Signex)) {
     let before = document(app, file);
     let at = steps(app, file);
-    let mark = newest_entry_id();
+    let caught = OwnLines::begin();
 
     edit(app);
 
-    let said = lines_with(mark, &[name]);
+    let said = lines_with(&caught, &[name]);
     assert_eq!(said.len(), 1, "{name}: {said:?}");
     assert!(said[0].contains("Skipped 1 locked object(s)"), "{said:?}");
     assert_eq!(document(app, file), before, "{name}");
@@ -191,11 +189,14 @@ fn a_batch_of_one_names_the_channel_then_the_lease_then_read_only() {
         for (name, edit) in edits {
             let mut app = barred(&file, bars);
             let before = document(&app, &file);
-            let mark = newest_entry_id();
+            let caught = OwnLines::begin();
 
             edit(&mut app);
 
-            let said = lines_with(mark, &[CHANNEL, HELD_REASON, READ_ONLY, "Engine command"]);
+            let said = lines_with(
+                &caught,
+                &[CHANNEL, HELD_REASON, READ_ONLY, "Engine command"],
+            );
             assert_eq!(said.len(), 1, "{name} {bars:?}: {said:?}");
             assert!(said[0].contains(expected), "{name} {bars:?}: {said:?}");
             assert_eq!(document(&app, &file), before, "{name} {bars:?}");

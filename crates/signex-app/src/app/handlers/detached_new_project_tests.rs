@@ -147,7 +147,8 @@ fn a_window_close_or_esc_while_create_writes_is_refused_and_logged_once() {
         let window = app.detached_window_of(ModalId::NewProject).expect("window");
         app.ui_state.new_project.as_mut().expect("draft").creating = Some("/p/x.snxprj".into());
         let needle = "New Project: cancel ignored";
-        let before = crate::diagnostics::logged_count(needle);
+        // The close and Esc are handled in `update`, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let _ = app.update(if via_esc {
             Message::Input(InputMsg::EscapePressed {
                 window: Some(window),
@@ -161,8 +162,8 @@ fn a_window_close_or_esc_while_create_writes_is_refused_and_logged_once() {
         assert_eq!(app.detached_window_of(ModalId::NewProject), Some(window));
         assert_eq!(app.ui_state.windows.len(), 1, "no second window");
         assert_eq!(
-            crate::diagnostics::logged_count(needle),
-            before + 1,
+            caught.count(needle),
+            1,
             "the refusal is logged, esc: {via_esc}"
         );
     }

@@ -575,7 +575,8 @@ fn a_new_parameter_named_pi_is_refused_with_a_messages_line() {
     add_variable(&mut app, id, "VIN", "12V");
     let before_add = parameters(&app).clone();
     let said = "Parameter pi was not added: pi is a constant in expressions";
-    let logged = crate::diagnostics::logged_count(said);
+    // The add is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     send(
         &mut app,
         ProjectTabMsg::NewParameterNameEdited {
@@ -585,17 +586,18 @@ fn a_new_parameter_named_pi_is_refused_with_a_messages_line() {
     );
     send(&mut app, ProjectTabMsg::ParameterAdded { project_id: id });
     assert_eq!(parameters(&app), &before_add);
-    assert_eq!(crate::diagnostics::logged_count(said), logged + 1);
+    assert_eq!(caught.count(said), 1);
     assert_eq!(app.document_view.project_tabs[&id].new_parameter_name, "pi");
 
     let check = |text: &str| checked_rename(&before_add, "VIN", text);
     assert_eq!(check("pi"), Err(ParameterNameProblem::Reserved));
     assert_eq!(check("PI"), Ok(Some("PI".to_string())), "only `pi` itself");
     let said = "pi is a constant in expressions, so no expression would read this parameter";
-    let logged = crate::diagnostics::logged_count(said);
+    // The rename is handled in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     rename(&mut app, id, "VIN", "pi");
     assert_eq!(parameters(&app), &before_add);
-    assert_eq!(crate::diagnostics::logged_count(said), logged + 1);
+    assert_eq!(caught.count(said), 1);
     let tab = &app.document_view.project_tabs[&id];
     assert!(
         tab.parameter_rename_refused,

@@ -10,6 +10,7 @@ use super::restore_commit_tests::collect_messages;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{FileMsg, Message, OverlayMsg, Signex};
 use crate::persist::{ContentHash, DiskDrift};
+use crate::test_scope::OwnLines;
 
 /// The wire only the file on disk holds.
 const ON_DISK: u128 = 0xD15C;
@@ -107,7 +108,8 @@ fn open(app: &mut Signex, path: &Path, id: u128) {
 
 #[test]
 fn reloading_the_active_sheet_installs_the_file_and_leaves_it_saved() {
-    let _ = crate::diagnostics::init_logging();
+    // The reload's end is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let path: PathBuf = dir.path().join("reload_active.snxsch");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
@@ -132,7 +134,7 @@ fn reloading_the_active_sheet_installs_the_file_and_leaves_it_saved() {
     );
     assert!(app.document_view.error_notice.is_none(), "the card is gone");
     let told = "[reload] Reloaded reload_active.snxsch from disk";
-    assert_eq!(crate::diagnostics::logged_count(told), 1);
+    assert_eq!(caught.count(told), 1);
     assert_disk_poll_resumes(&mut app);
 }
 
@@ -175,7 +177,7 @@ fn reloading_a_background_sheet_replaces_only_its_engine() {
 /// engine, its edits and the failed save.
 #[test]
 fn a_reload_that_cannot_read_the_file_keeps_the_sheet_and_its_edits() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("reload_unreadable.snxsch");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
@@ -193,13 +195,13 @@ fn a_reload_that_cannot_read_the_file_keeps_the_sheet_and_its_edits() {
     let told = format!(
         "[reload] reload_unreadable.snxsch could not be read: {why}; the document keeps its edits"
     );
-    assert_eq!(crate::diagnostics::logged_count(&told), 1);
+    assert_eq!(caught.count(&told), 1);
 }
 
 /// The file holds something that is not a schematic any more.
 #[test]
 fn a_reload_that_cannot_parse_the_file_says_so_and_keeps_the_edits() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("reload_unparsed.snxsch");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
@@ -212,7 +214,7 @@ fn a_reload_that_cannot_parse_the_file_says_so_and_keeps_the_edits() {
 
     // Only the start: Messages cuts a line, and the parser's words are long.
     let told = "[reload] reload_unparsed.snxsch could not be parsed: ";
-    assert_eq!(crate::diagnostics::logged_count(told), 1);
+    assert_eq!(caught.count(told), 1);
     assert_eq!(
         wire_ids(&app, &path),
         vec![uuid::Uuid::from_u128(IN_MEMORY)]
@@ -225,7 +227,7 @@ fn a_reload_that_cannot_parse_the_file_says_so_and_keeps_the_edits() {
 /// reloaded, and the unsaved edits stay parked as after any other close.
 #[test]
 fn a_reload_whose_tab_closed_meanwhile_says_so_and_keeps_the_parked_edits() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("reload_tab_closed.snxsch");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
@@ -243,7 +245,7 @@ fn a_reload_whose_tab_closed_meanwhile_says_so_and_keeps_the_parked_edits() {
     deliver(&mut app, messages);
 
     let told = "[reload] reload_tab_closed.snxsch is no longer open; nothing was reloaded";
-    assert_eq!(crate::diagnostics::logged_count(told), 1);
+    assert_eq!(caught.count(told), 1);
     assert!(app.document_state.tabs.is_empty(), "no tab comes back");
     assert_eq!(
         wire_ids(&app, &path),
@@ -427,7 +429,7 @@ fn a_repaired_reload_behind_a_tab_stays_modified() {
 
 #[test]
 fn an_edit_made_while_the_file_is_read_refuses_the_reload_and_survives() {
-    let _ = crate::diagnostics::init_logging();
+    let caught = OwnLines::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("reload_edited_meanwhile.snxsch");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
@@ -436,7 +438,6 @@ fn an_edit_made_while_the_file_is_read_refuses_the_reload_and_survives() {
     save_found_drift(&mut app, &path);
     let needle = "[reload] reload_edited_meanwhile.snxsch was edited while it reloaded; the \
                   edits were kept, nothing was reloaded";
-    let before = crate::diagnostics::logged_count(needle);
 
     let messages = click_reload(&mut app);
     // The user draws a wire after the read started.
@@ -448,7 +449,7 @@ fn an_edit_made_while_the_file_is_read_refuses_the_reload_and_survives() {
     ));
     deliver(&mut app, messages);
 
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
     assert_eq!(
         wire_ids(&app, &path),
         vec![uuid::Uuid::from_u128(IN_MEMORY), edit.uuid],

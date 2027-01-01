@@ -9,6 +9,7 @@ use crate::app::compiled_design::channel_view_tests::place_as_repeat;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::{Message, Signex};
 use crate::diagnostics::{entries_since, newest_entry_id};
+use crate::test_scope::OwnLines;
 
 const FILE: &str = "fragment-target.snxsch";
 const READ_ONLY: &str = "is read-only";
@@ -30,6 +31,13 @@ fn said_since(mark: Option<u64>) -> Vec<String> {
         .map(|entry| entry.message)
         .filter(|line| line.contains(FILE))
         .collect()
+}
+
+/// The lines `caught` holds that name the sheet.
+fn said_by(caught: &OwnLines) -> Vec<String> {
+    let mut lines = caught.messages();
+    lines.retain(|line| line.contains(FILE));
+    lines
 }
 
 /// The sheet in view, read-only or held as asked.
@@ -59,20 +67,22 @@ fn a_barred_sheet_opens_no_dialog_and_says_why_in_two_lines() {
             (false, true, HELD_REASON),
         ] {
             let mut app = sheet_in_view(read_only, leased);
-            let mark = newest_entry_id();
+            // The refusal is decided in the call, on this thread.
+            let caught = OwnLines::begin();
 
             assert_eq!(dialog(&mut app).units(), 0, "{what}: no dialog");
 
-            let said = said_since(mark);
+            let said = said_by(&caught);
             assert_eq!(said.len(), 2, "{what}: {said:?}");
             assert!(said[0].starts_with("Not changed: "), "{said:?}");
             let own = format!("{what}: Not changed: ");
             assert!(said[1].starts_with(&own), "{said:?}");
             assert!(said.iter().all(|line| line.contains(expected)), "{said:?}");
 
-            let mark = newest_entry_id();
+            // The second ask is on this thread too.
+            let caught = OwnLines::begin();
             assert_eq!(dialog(&mut app).units(), 0, "{what}: asked again");
-            assert_eq!(said_since(mark), said[1..], "{what}: asked again");
+            assert_eq!(said_by(&caught), said[1..], "{what}: asked again");
         }
     }
 }

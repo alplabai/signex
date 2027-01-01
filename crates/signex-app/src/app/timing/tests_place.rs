@@ -123,7 +123,7 @@ fn place_puts_the_skeleton_on_the_cursor_and_one_click_places_it() {
 fn place_on_a_barred_sheet_puts_nothing_on_the_cursor() {
     use crate::app::compiled_design::channel_view_tests::place_as_repeat;
     use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
-    use crate::diagnostics::{entries_since, newest_entry_id};
+    use crate::test_scope::OwnLines;
     let _ = crate::diagnostics::init_logging();
     let read_only_words = "is read-only";
     for (read_only, leased, expected) in [
@@ -144,14 +144,14 @@ fn place_on_a_barred_sheet_puts_nothing_on_the_cursor() {
         if leased {
             hold(&book, &path);
         }
-        let mark = newest_entry_id();
+        // The refusal is said in `update`, on this thread.
+        let caught = OwnLines::begin();
         let _ = app.update(Message::from(TimingMsg::PlaceRequested));
 
         assert!(app.interaction_state.placement.is_none(), "{expected}");
-        let said: Vec<String> = entries_since(mark)
-            .entries
+        let said: Vec<String> = caught
+            .messages()
             .into_iter()
-            .map(|entry| entry.message)
             .filter(|line| line.starts_with("Not changed: main.snxsch "))
             .collect();
         assert_eq!(said.len(), 2, "{said:?}");

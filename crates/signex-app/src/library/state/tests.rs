@@ -332,7 +332,6 @@ fn refresh_components_keeps_the_caches_when_the_listings_fail() {
 /// reach the Messages panel.
 #[test]
 fn a_failed_listing_reaches_the_messages_panel() {
-    let _ = crate::diagnostics::init_logging();
     let library_id = Uuid::now_v7();
     let mut lib = library_with_cached_primitives(Path::new("/tmp/failing-log.snxlib"), library_id);
     // Unique display name — the diagnostics ring is global and every
@@ -341,9 +340,12 @@ fn a_failed_listing_reaches_the_messages_panel() {
     lib.display_name = marker.clone();
     let adapter = FailingListingAdapter::new(library_id);
 
+    // The reload is a direct call, so it logs on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     lib.reload_primitives(&adapter);
 
-    let records: Vec<_> = crate::diagnostics::recent_entries()
+    let records: Vec<_> = caught
+        .lines()
         .into_iter()
         .filter(|entry| entry.message.contains(&marker))
         .collect();

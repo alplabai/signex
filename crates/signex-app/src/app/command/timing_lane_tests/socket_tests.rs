@@ -29,21 +29,17 @@ fn barred_in_project(sheet: SchematicSheet, bars: Bars) -> Signex {
     app
 }
 
-/// What `act` answers on the socket, and the Messages lines it adds. Every
-/// line counts, as in [`lines_of`].
+/// What `act` answers on the socket, and the Messages lines it adds on this
+/// thread, where it runs. Every line counts, as in [`lines_of`].
 fn on_socket(
     app: &mut Signex,
     act: impl FnOnce(&mut Signex) -> CommandOutcome,
 ) -> (CommandOutcome, Vec<String>) {
-    let last = recent_entries().last().map(|entry| entry.id);
+    let caught = OwnLines::begin();
     app.agent.serving = true;
     let outcome = act(app);
     app.agent.serving = false;
-    let lines = (recent_entries().into_iter())
-        .filter(|entry| last.is_none_or(|last| entry.id > last))
-        .map(|entry| entry.message)
-        .collect();
-    (outcome, lines)
+    (outcome, caught.messages())
 }
 
 fn bind_lane(app: &mut Signex, lane: &str, net: &str) -> CommandOutcome {

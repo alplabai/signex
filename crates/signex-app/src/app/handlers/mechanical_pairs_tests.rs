@@ -232,12 +232,9 @@ fn the_answer_names_a_bottom_part_left_on_the_new_pair() {
 }
 
 /// Review of #4369: the bottom parts left alone are named in one Messages
-/// line too, with the repair, not only in the command's answer. The ring is
-/// shared by tests running at the same time, so only lines naming this test's
-/// part count.
+/// line too, with the repair, not only in the command's answer.
 #[test]
 fn rev4369_the_bottom_parts_left_are_named_in_one_messages_line() {
-    let _ = crate::diagnostics::init_logging();
     let (mut app, path, _dir) = app_with_part("U4369");
     let document = format!("document={}", path.display());
     let side = format!("id={}", Uuid::from_u128(0x10));
@@ -246,14 +243,14 @@ fn rev4369_the_bottom_parts_left_are_named_in_one_messages_line() {
         "set_footprint_side",
         &[&document, &side, "side=bottom"],
     );
-    let since = crate::diagnostics::newest_entry_id();
+    // The headless command runs on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = headless(
         &mut app,
         "set_mechanical_pair",
         &[&document, "layer=13", "partner=14"],
     );
-    let lines: Vec<String> = (crate::diagnostics::entries_since(since).entries.iter())
-        .map(|entry| entry.message.clone())
+    let lines: Vec<String> = (caught.messages().into_iter())
         .filter(|line| line.contains("Mechanical layer pairs changed"))
         .filter(|line| line.contains("U4369"))
         .collect();

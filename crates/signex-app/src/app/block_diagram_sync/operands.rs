@@ -13,11 +13,12 @@ use super::job::{SyncJob, SyncMode, not_run};
 use super::{BlockDiagramSyncMsg, SyncDerived, SyncLanded, TabMerge};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
+use crate::app::handlers::document_files::FileRead;
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::runtime::net_class_styles::plan_projects;
 use crate::app::state::LoadedProject;
 use crate::app::state::project_case::fold_of;
-use crate::app::state::scope::{CaseFold, path_key_with};
+use crate::app::state::scope::CaseFold;
 use crate::app::{Message, ProjectMsg, Signex};
 use crate::keymap::AppCommandId;
 
@@ -70,9 +71,19 @@ fn start(app: &mut Signex, args: &CommandArgs, id: &str, mode: SyncMode) -> Ran 
     // for it, and it waits for a rename already moving the folder.
     let writes_file = base.is_none() && mode.writes();
     let written_to = writes_file.then(|| job.target.clone());
+    let asked_by = app.command_subject();
+    let mut replaced = None;
     if let Some(target) = &written_to {
         if let Err(why) = app.refuse_while_project_moves(target, "write") {
             return refused(crate::app::state::untranslated(why.to_string()));
+        }
+        // The overwrite holds for the file as it is now (#4508): its version
+        // is read first on the worker, through the store.
+        if mode == (SyncMode::Generate { overwrite: true }) {
+            match app.admit_file_read(target, &asked_by) {
+                Ok(read) => replaced = Some(read),
+                Err(why) => return refused(job.not_written(format!("{why:#}"))),
+            }
         }
         app.begin_project_write(target);
     }
@@ -86,13 +97,19 @@ fn start(app: &mut Signex, args: &CommandArgs, id: &str, mode: SyncMode) -> Ran 
     // operands waits on its ticket.
     let waiting = (!args.context.from_view).then(|| app.wait_for_command(&command, args));
     let ticket = waiting.as_ref().map(|w| w.ticket);
-    let asked_by = app.command_subject();
     let task = Task::perform(
         crate::app::path_op_jobs::run_blocking(move || match base {
             Some(base) => job
                 .run_merge(&base)
                 .map(|(answer, merged)| (answer, Some(merged), None)),
-            None => job.derive_write().map(|run| (run.answer, None, run.write)),
+            None => {
+                let at_start = match replaced.map(FileRead::version) {
+                    Some(read) => read.map_err(|why| job.not_written(why))?,
+                    None => None,
+                };
+                let job = SyncJob { at_start, ..job };
+                job.derive_write().map(|run| (run.answer, None, run.write))
+            }
         }),
         move |ran| {
             let ran = ran.map_err(not_run).and_then(|ran| ran);
@@ -163,17 +180,14 @@ impl Signex {
         // A run that writes never writes under a diagram open in a tab: the
         // tab's next save would put back what the run wrote over. The tab's
         // own Re-sync merges into the open diagram instead, as an undo step.
-        let target_key = path_key_with(&target, fold);
-        let held = (self.document_state.block_diagrams.editors.iter())
-            .find(|(open, _)| path_key_with(open, fold) == target_key);
-        let (target, base) = match held {
+        // Asked again when its write begins (`FileContent::Derived`).
+        let (target, base) = match self.document_state.open_diagram_at(&target, fold) {
             Some((open, editor)) if mode.writes() => {
                 let resync = args.context.from_view
                     && mode == (SyncMode::Regenerate { apply: true })
                     && !editor.is_read_only();
                 if !resync {
-                    return Err(Translatable::new(ids::PROJECT_BLOCK_DIAGRAM_OPEN_IN_TAB)
-                        .arg("path", target.display().to_string()));
+                    return Err(open_in_tab(&target));
                 }
                 (open.clone(), Some(editor.diagram.clone()))
             }
@@ -200,6 +214,7 @@ impl Signex {
             fold,
             naming: project.data.schematic_design.channel_naming.clone(),
             unlink,
+            at_start: None,
         };
         Ok(Planned {
             job,
@@ -254,8 +269,15 @@ impl Signex {
             fold,
             naming: project.data.schematic_design.channel_naming.clone(),
             unlink: true,
+            at_start: None,
         })
     }
+}
+
+/// The refusal of a run that would write under the open diagram at `target`.
+pub(super) fn open_in_tab(target: &Path) -> Translatable {
+    Translatable::new(ids::PROJECT_BLOCK_DIAGRAM_OPEN_IN_TAB)
+        .arg("path", target.display().to_string())
 }
 
 /// The `.snxblk` the `path` operand names, read against the project folder;

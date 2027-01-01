@@ -108,12 +108,13 @@ mod tests {
     fn a_click_off_every_wire_does_nothing_and_says_so() {
         let (mut app, _) = app_with_wire();
         let needle = "Break Wire: click on a wire";
-        let before = logged(needle);
+        // The click is called directly, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
 
         app.break_wire_click(8.0, 4330.0);
 
         assert_eq!(wire_count(&app), 1);
-        assert_eq!(logged(needle), before + 1);
+        assert_eq!(caught.count(needle), 1);
     }
 
     fn painted_wires(app: &Signex) -> usize {

@@ -4,9 +4,16 @@
 
 use std::path::{Path, PathBuf};
 
+use iced::Task;
+use signex_i18n::RenderTranslatable as _;
+
 use super::restore_commit_tests::{commit_revision, restore};
+use crate::app::block_diagram_sync::tests::{app_on, write_hierarchy};
+use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Signex, TabKind};
+use crate::keymap::AppCommandId;
+use crate::persist::run_task::outputs;
 use crate::task_driver::TaskDriver;
 
 const DCDC: &str =
@@ -105,4 +112,84 @@ fn restoring_over_unsaved_edits_asks_first_and_then_replaces_them() {
     assert_eq!(std::fs::read_to_string(&path).expect("read"), DCDC);
     assert!(has_block(&app, &path, "Power In"));
     assert!(!app.document_state.block_diagrams.editors[&path].is_dirty());
+}
+
+/// A regenerate lands while History restores its diagram: its write waits for
+/// the restore and is answered when that ends, here refused over the restored
+/// version (#4509).
+#[test]
+fn a_write_that_waited_for_a_restore_is_answered_when_it_ends() {
+    let regenerate = ("regenerate_block_diagram", "apply=true");
+    write_behind_a_restore(regenerate, false, "was not written");
+}
+
+/// The same for an overwrite: the restored file is not the one it was given
+/// for (#4508).
+#[test]
+fn an_overwrite_that_waited_for_a_restore_leaves_the_restored_file() {
+    let overwrite = ("generate_block_diagram", "overwrite=true");
+    write_behind_a_restore(overwrite, false, "after the run started");
+}
+
+/// The diagram opened again while the write waits for the restore: the open
+/// tab is what the refusal names (#4508).
+#[test]
+fn a_write_that_waited_for_a_restore_never_writes_under_a_diagram_opened_meanwhile() {
+    for run in [
+        ("regenerate_block_diagram", "apply=true"),
+        ("generate_block_diagram", "overwrite=true"),
+    ] {
+        write_behind_a_restore(run, true, "open in a tab");
+    }
+}
+
+/// Run the command `id` up to its landing behind a restore of its diagram,
+/// opened again meanwhile with `reopens`: refused once with `expected`, the
+/// restored file kept.
+fn write_behind_a_restore((id, operand): (&str, &str), reopens: bool, expected: &str) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_hierarchy(dir.path(), &[("Alpha", "a.snxsch")]);
+    let (sha, path) = two_revisions(dir.path(), DCDC, &renamed());
+    let mut app = app_on(dir.path());
+    app.document_state.projects[0].data.enable_git = true;
+
+    let command = AppCommandId::new(id).expect("catalog id");
+    let project = format!("document={}", dir.path().join("ProjectA.snxprj").display());
+    let target = format!("path={}", path.display());
+    let operands = [project.as_str(), target.as_str(), operand];
+    let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
+    let (outcome, run) = app.run_operands(&command, &args);
+    let CommandOutcome::Deferred { ticket } = outcome else {
+        panic!("{outcome:?}");
+    };
+    let derived = outputs(run);
+
+    let opened = app.open_block_diagram_file(path.clone());
+    TaskDriver::new().settle(&mut app, opened).expect("settles");
+    let restoring = app.click_restore_on_listed_history(&sha);
+    // The run never writes under an open tab; the restore goes on without it.
+    let tab = app.block_diagram_tab(&path).expect("its tab");
+    let closed = app.close_tab_now(tab);
+    let landed: Vec<Task<_>> = (derived.into_iter())
+        .map(|message| app.update(message))
+        .collect();
+    assert_eq!(app.ui_state.waiting_file_writes.len(), 1, "it waits");
+    if reopens {
+        let opened = app.open_block_diagram_file(path.clone());
+        TaskDriver::new().settle(&mut app, opened).expect("settles");
+        assert!(app.block_diagram_tab(&path).is_some(), "the tab is open");
+    }
+
+    let rest = Task::batch(landed.into_iter().chain([restoring, closed]));
+    let (outcome, _) = app.settle_deferred(ticket, rest);
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("{outcome:?}");
+    };
+    let why = reason.render_en_us();
+    assert!(why.contains(expected), "{id}: {why}");
+    assert!(app.take_finished_edit(ticket).is_none(), "answered once");
+    assert!(app.ui_state.waiting_file_writes.is_empty());
+    let held = &app.document_state.project_writes;
+    assert!(held.is_empty(), "a folder rename may run again");
+    assert_eq!(std::fs::read_to_string(&path).expect("read"), DCDC);
 }
