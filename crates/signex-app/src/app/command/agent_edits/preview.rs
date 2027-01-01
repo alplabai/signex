@@ -33,24 +33,13 @@ fn run_on_copy(
     path: &std::path::Path,
     edits: &[Prepared],
 ) -> Result<(Engine, Vec<Value>, super::item_nets::ListNets), String> {
-    let Some(real) = app.document_state.take_engine(path) else {
-        return Err(format!("{} is not loaded", path.display()));
-    };
-    let copy = Engine::new_with_path(real.document().clone(), real.path().map(Into::into));
-    let copy = match copy {
-        Ok(copy) => copy,
-        Err(error) => {
-            app.document_state.swap_engine(path, real);
-            return Err(error.to_string());
-        }
-    };
-    app.document_state.swap_engine(path, copy);
+    let run = app.document_state.start_copy_run(path)?;
     // A timing edit lands the typed Source drafts of its sheet first; here
     // that sheet is the copy, so the drafts stay out of the run.
     let timing = app.set_timing_panels_aside();
     let ran = run_uncommitted(app, &[path.to_path_buf()], edits);
     app.put_timing_panels_back(timing);
-    let copy = (app.document_state.swap_engine(path, real))
+    let copy = (app.document_state.finish_copy_run(run))
         .ok_or("the sheet's engine was lost during the preview")?;
     ran.map(|(results, nets)| (copy, results, nets))
 }
