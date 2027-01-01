@@ -10,7 +10,7 @@
 //! Layout: the TrueType "glyf" table, composite glyph description.
 
 use ttf_parser::loca;
-use ttf_parser::{Face, GlyphId, OutlineBuilder, Tag};
+use ttf_parser::{CFFError, Face, GlyphId, OutlineBuilder, Tag};
 
 use crate::cff_tables::{Cff, CffLayout};
 use crate::truetype_glyphs::GlyphFault;
@@ -137,16 +137,26 @@ impl<'a> Glyphs<'a> {
         }
     }
 
-    /// `id`'s outline into `builder`. An empty glyph draws nothing, and the
-    /// reader then gives no box: that is not a fault.
-    pub(crate) fn outline(&self, id: GlyphId, builder: &mut dyn OutlineBuilder) {
+    /// `id`'s outline into `builder`. An empty glyph (a space) draws
+    /// nothing, and the reader then gives no box: that is not a fault. A
+    /// CFF glyph the reader stops in with an error may have drawn part of
+    /// its outline: [`GlyphFault::MalformedOutline`], so the string is not
+    /// drawn from it. The TrueType reader gives no box for an empty glyph
+    /// and for one it cannot read alike, so there no fault is told apart.
+    pub(crate) fn outline(
+        &self,
+        id: GlyphId,
+        builder: &mut dyn OutlineBuilder,
+    ) -> Result<(), GlyphFault> {
         match self {
             Glyphs::TrueType(glyphs) => {
                 glyphs.table.outline(id, builder);
+                Ok(())
             }
-            Glyphs::Cff(cff) => {
-                let _drawn = cff.table.outline(id, builder);
-            }
+            Glyphs::Cff(cff) => match cff.table.outline(id, builder) {
+                Ok(_) | Err(CFFError::ZeroBBox) => Ok(()),
+                Err(_) => Err(GlyphFault::MalformedOutline),
+            },
         }
     }
 

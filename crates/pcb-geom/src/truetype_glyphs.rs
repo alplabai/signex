@@ -59,6 +59,9 @@ pub enum GlyphFault {
     /// A glyph of the string is built from two others (a CFF `seac`, an
     /// accented letter), which board strings are not drawn from yet.
     AccentedGlyph,
+    /// The face reader stopped in a glyph of the string with an error, so
+    /// its outline may be cut short (a CFF glyph; #4497).
+    MalformedOutline,
     /// The text, at its size, does not fit the board's geometry.
     Unrepresentable(GeomError),
     /// The string is longer, or its glyphs have more outline points, than
@@ -83,6 +86,9 @@ impl fmt::Display for GlyphFault {
             GlyphFault::AccentedGlyph => f.write_str(
                 "the font builds an accented glyph from two others, which is not drawn yet",
             ),
+            GlyphFault::MalformedOutline => {
+                f.write_str("a glyph's outline in the font does not read to its end")
+            }
             GlyphFault::Unrepresentable(e) => write!(f, "{e}"),
             GlyphFault::TooComplex => f.write_str("the string or its glyphs are too large to draw"),
             GlyphFault::MissingCharacters(chars) => {
@@ -165,7 +171,7 @@ fn draw_in(
     for glyph in source.content.chars() {
         let id = face.glyph_index(glyph).unwrap_or(GlyphId(0));
         charged += glyphs.cost(id, max_points - charged)?;
-        glyphs.outline(id, &mut rings);
+        glyphs.outline(id, &mut rings)?;
         rings.end_glyph(f64::from(face.glyph_hor_advance(id).unwrap_or(0)));
         if rings.points > max_points {
             return Err(GlyphFault::TooComplex);

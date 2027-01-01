@@ -375,6 +375,32 @@ fn a_glyph_built_from_two_is_refused() {
     );
 }
 
+/// The reader draws the lines of this glyph and then stops at a number cut
+/// short, with an error: what it drew never reaches copper, the string is
+/// refused.
+#[test]
+fn a_glyph_the_reader_stops_in_is_refused() {
+    let glyph = [op(&[100, 0], 21), h_lines(), vec![28, 0]].concat();
+    let bytes = cff_face(cff(&[op(&[], 14), glyph], &[], &[]), 2);
+    let face = Face::parse(&bytes, 0).expect("the built face parses");
+    let mut steps = Steps(0);
+    let table = face.tables().cff.expect("the reader's CFF table");
+    assert!(table.outline(GlyphId(1), &mut steps).is_err());
+    assert!(steps.0 > 0, "the reader drew part of it");
+    let drawn = draw_glyphs(&bytes, 0, source(1.0));
+    assert_eq!(drawn.err(), Some(GlyphFault::MalformedOutline));
+}
+
+/// An empty glyph (a space) gives the reader no box: it draws nothing,
+/// and that is no fault.
+#[test]
+fn an_empty_glyph_draws_nothing_and_is_no_fault() {
+    let bytes = cff_face(cff(&[op(&[], 14), vec![14]], &[], &[]), 2);
+    let drawn = draw_glyphs(&bytes, 0, source(1.0)).expect("the CFF face draws");
+    assert!(drawn.miss.is_none(), "{drawn:?}");
+    assert!(drawn.regions.is_empty(), "{drawn:?}");
+}
+
 /// A CharStrings INDEX with a five-byte offset size does not read: the
 /// reader finds no CFF outlines and neither does this one.
 #[test]
