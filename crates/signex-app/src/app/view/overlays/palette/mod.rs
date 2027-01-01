@@ -9,7 +9,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, raw, rich_text, span, text};
 
 use crate::app::command_palette::{CommandAction, CommandEntry, CommandSource};
-use crate::command::catalog::metadata_for;
+use crate::command::catalog::InstalledCatalog;
 use crate::styles::{self, Radii, Spacing, TypeScale, chrome_px, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -23,10 +23,16 @@ fn mono() -> iced::Font {
 }
 
 /// Path subtitle of a command row: its catalog category ("Place",
-/// "Modify", ...). Rows of other sources carry their own detail line.
-pub(super) fn path_subtitle(i18n: &I18n, entry: &CommandEntry) -> Option<String> {
+/// "Modify", ...) by the `installed` rows. An extension's command shows none.
+/// Rows of other sources carry their own detail line.
+pub(super) fn path_subtitle(
+    i18n: &I18n,
+    installed: &InstalledCatalog,
+    entry: &CommandEntry,
+) -> Option<String> {
     let category = match &entry.action {
-        CommandAction::Command(id) => metadata_for(id)?.category,
+        CommandAction::Command(id) if id.is_extension() => return None,
+        CommandAction::Command(id) => installed.row(id.as_str())?.category,
         CommandAction::Panel(_) => "panels",
         _ => return None,
     };
@@ -245,8 +251,12 @@ pub(super) fn row_label_text(entry: &CommandEntry) -> String {
 /// The right-aligned context of a row: a command's category, else the row's
 /// own detail (terminal count, sheet, project). A command's detail is its
 /// binding, drawn as key caps instead.
-pub(super) fn row_context_text(i18n: &I18n, entry: &CommandEntry) -> Option<String> {
-    let context = path_subtitle(i18n, entry).or_else(|| {
+pub(super) fn row_context_text(
+    i18n: &I18n,
+    installed: &InstalledCatalog,
+    entry: &CommandEntry,
+) -> Option<String> {
+    let context = path_subtitle(i18n, installed, entry).or_else(|| {
         (entry.source != CommandSource::Command && !entry.detail.is_empty())
             .then(|| entry.detail.clone())
     })?;
@@ -326,6 +336,7 @@ fn row_context<'a, M: 'a>(
 /// the key caps of a bound command.
 pub(super) fn result_row<'a, M: Clone + 'a>(
     i18n: &I18n,
+    installed: &InstalledCatalog,
     theme_tokens: &ThemeTokens,
     entry: &CommandEntry,
     query: &str,
@@ -338,7 +349,7 @@ pub(super) fn result_row<'a, M: Clone + 'a>(
     } else {
         ti(theme_tokens.text)
     };
-    let context = row_context_text(i18n, entry);
+    let context = row_context_text(i18n, installed, entry);
     let budget = label_budget(context.as_ref().map_or(0, |c| c.chars().count()));
     let shown = ellipsize(&row_label_text(entry), budget);
     let mut line: Row<Element<'a, M>> = Row::new()
@@ -437,6 +448,8 @@ pub(super) fn hint_footer<'a, M: 'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::command::catalog::{CommandMetadata, built_in_rows};
+    use crate::keymap::AppCommandId;
 
     #[test]
     fn shortcut_label_splits_into_keys() {
@@ -494,7 +507,7 @@ mod tests {
         let shown = row_label_text(&entry);
         assert_eq!(shown, "D3 \u{b7} VBUS clamp");
         assert_eq!(
-            row_context_text(&i18n, &entry).as_deref(),
+            row_context_text(&i18n, built_in_rows(), &entry).as_deref(),
             Some("usb-c.snxsch")
         );
         let hits: String = label_runs(&shown, "vbu")
@@ -510,7 +523,35 @@ mod tests {
     fn a_command_binding_is_not_context() {
         let i18n = I18n::en_us();
         let entry = row(CommandSource::Command, "Save", "", "Ctrl+S");
-        assert_eq!(row_context_text(&i18n, &entry), None);
+        assert_eq!(row_context_text(&i18n, built_in_rows(), &entry), None);
+    }
+
+    /// The category is the installed row's. An extension's row shows none,
+    /// even when its command has an installed row.
+    #[test]
+    fn a_command_row_shows_the_category_of_its_installed_row() {
+        static SAVE: CommandMetadata = CommandMetadata {
+            id: "save_document",
+            category: "outside",
+            ..CommandMetadata::DEFAULT
+        };
+        static HELLO: CommandMetadata = CommandMetadata {
+            id: "ext.sample.say_hello",
+            category: "sample",
+            ..CommandMetadata::DEFAULT
+        };
+        let i18n = I18n::en_us();
+        let installed = InstalledCatalog::new([&SAVE, &HELLO]).expect("each id once");
+        let shown = |catalog: &InstalledCatalog, id: &str| {
+            let entry = CommandEntry {
+                action: CommandAction::Command(AppCommandId::new(id).expect("a valid id")),
+                ..row(CommandSource::Command, "Save", "", "")
+            };
+            row_context_text(&i18n, catalog, &entry)
+        };
+        assert_eq!(shown(built_in_rows(), SAVE.id).as_deref(), Some("File"));
+        assert_eq!(shown(&installed, SAVE.id).as_deref(), Some("Outside"));
+        assert_eq!(shown(&installed, HELLO.id), None);
     }
 
     /// A long context is cut and leaves the label its minimum.
@@ -519,7 +560,7 @@ mod tests {
         let i18n = I18n::en_us();
         let long = "x".repeat(CONTEXT_BUDGET * 2);
         let entry = row(CommandSource::File, "a.snxsch", "", &long);
-        let context = row_context_text(&i18n, &entry).unwrap();
+        let context = row_context_text(&i18n, built_in_rows(), &entry).unwrap();
         assert_eq!(context.chars().count(), CONTEXT_BUDGET);
         assert!(context.ends_with('\u{2026}'));
         assert_eq!(label_budget(0), LABEL_BUDGET);

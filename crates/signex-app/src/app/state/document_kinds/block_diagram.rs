@@ -8,7 +8,7 @@ use signex_commands::admission::Subject;
 use signex_types::block_diagram::BLOCK_DIAGRAM_EXTENSION;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{AgentSteps, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
@@ -160,6 +160,10 @@ impl OpenDocumentKind for BlockDiagramKind {
     /// Nothing today: only the dirty mark goes, the editor stays held.
     fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
         Task::none()
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        (docs.block_diagrams.editors).retain(|path, _| !is_gone(path));
     }
 
     /// None: nothing writes or reads a copy of a diagram.

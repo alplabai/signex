@@ -240,8 +240,31 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::command::catalog::built_in_rows;
+    use crate::command::catalog::{
+        CommandFlags, CommandMetadata, Operand, OperandKind, built_in_rows,
+    };
     use crate::panels::command_log::model::{CommandLog, LogOutcome, RECORDED_TARGETS};
+
+    /// Rows only a test's catalog holds.
+    static SHOWS: CommandMetadata = CommandMetadata {
+        id: "show_from_outside",
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    };
+    static EDITS: CommandMetadata = CommandMetadata {
+        id: "edit_from_outside",
+        flags: CommandFlags::MUTATES,
+        operands: &[Operand {
+            name: "document",
+            kind: OperandKind::Text,
+            required: false,
+        }],
+        ..CommandMetadata::DEFAULT
+    };
+
+    fn installed() -> InstalledCatalog {
+        InstalledCatalog::new([&SHOWS, &EDITS]).expect("each id once")
+    }
 
     /// The script by the built-in rows.
     fn script_of(rows: &[&LogRow]) -> Script {
@@ -382,6 +405,14 @@ mod tests {
             assert_eq!(lines(&script), expected);
             assert!(!script.text.contains("revision"), "{}", script.text);
         }
+        // Whether a command takes a document, its installed row says.
+        let edits = json!([{"id": EDITS.id, "args": {}}]);
+        let call = row(1, "apply_edits", agent(), json!({ "edits": edits }));
+        let script = super::script_of(&installed(), &[&call]);
+        assert_eq!(
+            commands(&script)[0]["args"],
+            json!({"document": "sheets/a.snxsch"})
+        );
     }
 
     /// A failed, undone, undo-step, window-only or extension row changes
@@ -438,6 +469,10 @@ mod tests {
             commands(&script),
             [json!({"id": "place_junction", "args": {"at": [1, 2]}})]
         );
+        // So does an installed row that is no built-in one.
+        let outside = row(3, SHOWS.id, agent(), json!({}));
+        let script = super::script_of(&installed(), &[&outside]);
+        assert_eq!(script.left_out, [(3, LeftOut::Window)]);
     }
 
     /// An edit picked with the undo that took it back: both are left out, so

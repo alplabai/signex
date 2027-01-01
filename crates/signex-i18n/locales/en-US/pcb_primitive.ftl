@@ -186,8 +186,10 @@ pcb-prim-clearance = Clearance
 pcb-prim-edge-clearance = Edge Clearance
 pcb-prim-min-thickness = Minimum Width
 pcb-prim-keepout-kinds = Keeps Out
-pcb-prim-keepout-all-copper = All copper
-pcb-prim-keepout-kinds-unsupported = A board keepout keeps out all copper; other kinds are not stored yet.
+# The two pad kinds a keepout may forbid alone (#4355), beside the six of
+# the footprint editor's keepout form (editors-role-keepout-no-*).
+pcb-prim-keepout-no-smd-pads = No SMD pads
+pcb-prim-keepout-no-th-pads = No through-hole pads
 # A pour's fill rules (#2216): a higher priority fills first and the others
 # keep clear of it; islands below the area (mm²) are dropped, and with Remove
 # Dead Copper those touching no copper of the pour's net.

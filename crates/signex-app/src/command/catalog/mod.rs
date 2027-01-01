@@ -25,13 +25,13 @@ pub(crate) use operand_convention::{
 mod operand_convention;
 
 /// The built-in rows as the app installs them, for a test's own registry.
-#[cfg(test)]
+#[cfg(any(test, feature = "__internal_tests"))]
 pub(crate) fn built_in_catalog() -> InstalledCatalog {
     InstalledCatalog::built_in().expect("each built-in id has one row")
 }
 
 /// [`built_in_catalog`] made once, for a test with no app to ask.
-#[cfg(test)]
+#[cfg(any(test, feature = "__internal_tests"))]
 pub(crate) fn built_in_rows() -> &'static InstalledCatalog {
     static ROWS: std::sync::LazyLock<InstalledCatalog> = std::sync::LazyLock::new(built_in_catalog);
     &ROWS

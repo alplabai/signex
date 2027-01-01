@@ -85,7 +85,7 @@ unsaved state flips; a component row, which has no file of its own, is
 never listed ([CLI.md](CLI.md), the `changed` row, #4285). `id` is `null` until the token has
 proved the request is from a client that holds it. The statuses and the reading
 of a command's outcome are `signex_commands::agent::Status` and
-`signex_app::headless::outcome_verdict`, shared with `signex-cli`: one mapping,
+`signex_app::headless::RequestOutcome`, shared with `signex-cli`: one mapping,
 never a fake `ran`.
 
 **Versions** (ADR-0006, "Compatibility"). The wire has a version of its own,

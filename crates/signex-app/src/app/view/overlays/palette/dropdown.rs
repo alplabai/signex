@@ -72,6 +72,7 @@ fn view_command_palette_dropdown(app: &Signex) -> Element<'_, Message> {
         }
         rows.push(super::result_row(
             i18n,
+            app.commands.catalog(),
             tokens,
             entry,
             &palette.query,

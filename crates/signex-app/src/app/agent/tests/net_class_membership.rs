@@ -20,6 +20,7 @@ use crate::app::command::queries::tests::uid;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 const LONELY: &str = "LONELY";
 const CHILD_WIRE: u128 = 900;
@@ -280,18 +281,16 @@ fn the_membership_check_logs_no_refused_child_reference() {
     fixture::add_sheet_with(&mut app, &child, child_sheet());
     app.document_state.mark_document_clean(&child);
     fixture::activate(&mut app, &person);
-    let mark = crate::diagnostics::newest_entry_id();
+    // The check runs here, on this thread; a background job's line is not
+    // the check's.
+    let caught = OwnLines::begin();
 
     let has = app
         .document_state
         .project_has_net(&dir.path().join("a.snxsch"), LONELY);
 
     assert_eq!(has, Ok(true));
-    let logged = crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .filter(|entry| entry.message.contains(&reference))
-        .count();
+    let logged = caught.count(&reference);
     assert_eq!(logged, 0, "the check logged the refused reference");
 }
 

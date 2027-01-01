@@ -177,7 +177,8 @@ fn remove_and_rename_are_not_offered_on_a_missing_symbol_row() {
     );
     settle(&mut app, false);
     let key = key(&app, &["top.snxsch", "ghost-1618b.snxsch"]);
-    let before = crate::diagnostics::logged_count("the sheet does not exist yet");
+    // The refusals are logged in the handlers, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     open_remove(&mut app, &key);
     let renaming = app.handle_project_tree_action(ProjectTreeAction::OpenRenameDialog(key));
@@ -186,8 +187,8 @@ fn remove_and_rename_are_not_offered_on_a_missing_symbol_row() {
     assert!(app.ui_state.remove_dialog.is_none());
     assert!(app.ui_state.rename_dialog.is_none());
     assert_eq!(
-        crate::diagnostics::logged_count("the sheet does not exist yet"),
-        before + 2,
+        caught.count("the sheet does not exist yet"),
+        2,
         "each refusal says why"
     );
 }
@@ -199,17 +200,14 @@ fn a_key_that_no_longer_resolves_is_reported_not_dropped_silently() {
         (app, ())
     };
     settle(&mut app, false);
-    let before = crate::diagnostics::logged_count("Project tree action dropped");
+    let caught = crate::test_scope::OwnLines::begin();
     let gone = key(&app, &["top.snxsch", "not-a-row.snxsch"]);
 
     let task = app.handle_project_tree_action(ProjectTreeAction::OpenRenameDialog(gone));
 
     assert_eq!(task.units(), 0);
     assert!(app.ui_state.rename_dialog.is_none());
-    assert_eq!(
-        crate::diagnostics::logged_count("Project tree action dropped"),
-        before + 1
-    );
+    assert_eq!(caught.count("Project tree action dropped"), 1);
 }
 
 #[test]

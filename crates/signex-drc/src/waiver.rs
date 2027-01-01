@@ -246,12 +246,19 @@ fn placement(fp: &Footprint) -> Value {
         "layer": fp.layer})
 }
 
+/// A sketch keepout as stored; a footprint's own keepout (#4355) as stored
+/// with where its footprint sits, so a move of the part is a new geometry.
+/// A keepout zone keeps the text it had, so its waivers stay.
 fn keepout_geometry(board: &PcbBoard, id: Uuid) -> Value {
-    board
-        .sketch
-        .as_ref()
-        .and_then(|s| s.keepouts.iter().find(|k| k.uuid == id))
-        .map_or_else(|| json!(format!("missing:keepout:{id}")), |k| json!(k))
+    let sketch = (board.sketch.as_ref()).and_then(|s| s.keepouts.iter().find(|k| k.uuid == id));
+    if let Some(keepout) = sketch {
+        return json!(keepout);
+    }
+    let owned = board.keepout_owner(id).and_then(|fp| {
+        let keepout = fp.keepouts.iter().find(|k| k.uuid == id)?;
+        Some(json!({"keepout": keepout, "owner": placement(fp)}))
+    });
+    owned.unwrap_or_else(|| json!(format!("missing:keepout:{id}")))
 }
 
 /// `item` with its `net` number replaced by the net's name.

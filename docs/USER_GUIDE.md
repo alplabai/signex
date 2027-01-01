@@ -1773,7 +1773,12 @@ repository) and only takes it off the project's list; **Delete file** also
 moves it to the Recycle Bin (Windows) or the Trash (macOS, Linux), and
 Messages says where it went. Signex never deletes a file permanently: where
 there is no bin (a network share) or the move fails, Delete refuses and the
-file stays. Exclude is selected when the dialog opens;
+file stays. When the file has unsaved edits, or a folder holds files that do,
+the Delete card names them (the first three, then how many more), also when
+their tabs are closed: Delete does not save them, so they are lost. **Cancel**
+keeps everything. A library is not deleted while its parts, symbols or
+footprints have unsaved edits; its card says which to save or close first.
+Exclude is selected when the dialog opens;
 `Enter` does nothing here, only the button acts. A choice that does not apply (the file
 is placed by another sheet, it is a shared library, or it is not a page of the
 project) is not shown, and a note says why.

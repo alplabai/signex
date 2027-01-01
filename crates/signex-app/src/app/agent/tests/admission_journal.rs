@@ -12,6 +12,7 @@ use crate::app::command::{CommandArgs, CommandRequest, RequestOutcome, RequestSu
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 pub(super) struct Fixture {
     pub(super) dir: tempfile::TempDir,
@@ -112,12 +113,12 @@ fn a_request_naming_a_document_of_one_project_writes_to_that_project_only() {
     assert!(!q.path().join(".signex").exists());
 }
 
-/// The "Agent journal:" lines Messages got since `mark` for `f`'s project.
-/// The diagnostics ring is shared by every test thread (#2227): only this
-/// project's folder, a temporary name of its own, counts.
-fn journal_warnings(f: &Fixture, mark: Option<u64>) -> usize {
+/// The "Agent journal:" lines `caught` holds for `f`'s project. They are
+/// logged in `update`, on this thread; only this project's folder, a
+/// temporary name of its own, counts.
+fn journal_warnings(f: &Fixture, caught: &OwnLines) -> usize {
     let folder = f.dir.path().file_name().unwrap().to_string_lossy();
-    (crate::diagnostics::entries_since(mark).entries.iter())
+    (caught.lines().iter())
         .filter(|e| e.message.starts_with("Agent journal:") && e.message.contains(&*folder))
         .count()
 }
@@ -132,13 +133,13 @@ fn an_unwritable_admission_journal_is_said_once_until_it_writes_again() {
     std::fs::write(&signex, "in the way").unwrap();
     let doc = f.doc("b.snxsch");
 
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     f.ask("read_document", json!({"document": doc}));
-    assert_eq!(journal_warnings(&f, mark), 1, "the failure is said once");
+    assert_eq!(journal_warnings(&f, &caught), 1, "the failure is said once");
     for _ in 0..4 {
         f.ask("read_document", json!({"document": doc}));
     }
-    let more = journal_warnings(&f, mark);
+    let more = journal_warnings(&f, &caught);
     assert_eq!(more, 1, "four more reads said it again");
 
     std::fs::remove_file(&signex).unwrap();
@@ -146,10 +147,10 @@ fn an_unwritable_admission_journal_is_said_once_until_it_writes_again() {
     assert!(f.admission().entries.len() >= 2, "it writes again");
     std::fs::remove_dir_all(&signex).unwrap();
     std::fs::write(&signex, "in the way").unwrap();
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     f.ask("read_document", json!({"document": doc}));
     f.ask("read_document", json!({"document": doc}));
-    let again = journal_warnings(&f, mark);
+    let again = journal_warnings(&f, &caught);
     assert_eq!(again, 1, "said again, once, after it wrote");
 }
 
@@ -160,13 +161,17 @@ fn an_unwritable_access_journal_is_said_at_every_write() {
     let mut f = fixture();
     std::fs::write(f.dir.path().join(".signex"), "in the way").unwrap();
 
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     for pid in [4301, 4302] {
         let task = f.app.update(refused(pid));
         f.driver.settle(&mut f.app, task).unwrap();
     }
 
-    assert_eq!(journal_warnings(&f, mark), 2, "two access lines, two said");
+    assert_eq!(
+        journal_warnings(&f, &caught),
+        2,
+        "two access lines, two said"
+    );
 }
 
 /// Two access lines of one write that fail alike are two Messages lines: the
@@ -176,7 +181,7 @@ fn an_access_journal_says_each_failed_line_of_one_write() {
     let mut f = fixture();
     std::fs::write(f.dir.path().join(".signex"), "in the way").unwrap();
 
-    let mark = crate::diagnostics::newest_entry_id();
+    let caught = OwnLines::begin();
     // The first line's write is held, so the next two wait and go in one.
     let first = f.app.update(refused(4301));
     for pid in [4302, 4303] {
@@ -185,7 +190,7 @@ fn an_access_journal_says_each_failed_line_of_one_write() {
     }
     f.driver.settle(&mut f.app, first).unwrap();
 
-    let said = journal_warnings(&f, mark);
+    let said = journal_warnings(&f, &caught);
     assert_eq!(said, 3, "a write of two lines said one");
 }
 

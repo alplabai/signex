@@ -53,6 +53,7 @@ fn board_with_pads(locked: &[bool]) -> PcbBoard {
         graphics: Vec::new(),
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

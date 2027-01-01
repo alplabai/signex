@@ -14,7 +14,7 @@ use super::inputs::Input;
 use crate::app::document::{DocumentKey, UndoTarget};
 use crate::app::state::ProjectId;
 use crate::app::{Message, PcbMsg};
-use crate::command::catalog::{CatalogTextExt, metadata_for};
+use crate::command::catalog::CatalogTextExt;
 use crate::keymap::AppCommandId;
 use crate::toolbar::ToolMessage;
 
@@ -222,7 +222,7 @@ pub(super) fn routes_of(commands: &AppCommands, command: &AppCommandId) -> Vec<(
     }
     routes.extend(window_routes(command));
     routes.extend(refusal_routes(command));
-    routes.extend(headless_routes(command));
+    routes.extend(headless_routes(commands, command));
     if crate::app::agent::is_window_layout(command) {
         routes.push((Form::AgentWindowLayout, "run_agent_window_layout".into()));
     }
@@ -367,15 +367,16 @@ fn refusal_routes(command: &AppCommandId) -> Vec<(Form, String)> {
 }
 
 /// The headless path's own refusals and routes.
-fn headless_routes(command: &AppCommandId) -> Vec<(Form, String)> {
+fn headless_routes(commands: &AppCommands, command: &AppCommandId) -> Vec<(Form, String)> {
     let mut routes = Vec::new();
-    if metadata_for(command)
+    if commands
+        .row(command.as_str())
         .and_then(|meta| meta.headless_refusal())
         .is_some()
     {
         routes.push((Form::HeadlessRefusal, "headless_refusal".into()));
     }
-    if let Some(name) = operands::missing_headless_operand(command) {
+    if let Some(name) = operands::missing_headless_operand(commands.catalog(), command) {
         routes.push((Form::HeadlessMissingOperand, format!("needs `{name}`")));
     }
     if operand_handlers::runs_headless_without_operands(command) {

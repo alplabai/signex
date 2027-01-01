@@ -29,6 +29,8 @@ run_case() {
 APP=crates/signex-app/src
 run_case run_in_handler fail "$APP/app/handlers/log.rs" 'fn f() { app.run_operands(c, &a); }'
 run_case parse_in_handler fail "$APP/app/handlers/log.rs" 'fn f() { CommandArgs::parse_operands(c, r); }'
+run_case parse_by_app_in_handler fail "$APP/app/handlers/log.rs" 'fn f() { app.parse_operands(c, r); }'
+run_case parse_in_catalog_in_handler fail "$APP/app/handlers/log.rs" 'fn f() { CommandArgs::parse_operands_in(k, c, r); }'
 run_case run_in_headless fail "$APP/headless.rs" 'fn f() { app.run_operands(c, &a); }'
 run_case after_code_comment fail "$APP/app/menu.rs" 'fn f() { app.run_operands(c, &a); } // why'
 run_case in_command pass "$APP/app/command/replay.rs" 'fn f() { app.run_operands(c, &a); }'

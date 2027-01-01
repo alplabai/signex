@@ -23,8 +23,8 @@ use crate::app::edit_tail_seam_tests::messages::{
 };
 use crate::app::handlers::editing_commands::net_color_driver as colours;
 use crate::app::state::command_registry::CommandRoute;
-use crate::diagnostics::logged_count;
 use crate::keymap::AppCommandId;
+use crate::test_scope::OwnLines;
 
 fn command() -> AppCommandId {
     AppCommandId::new("place_junction").expect("a valid id")
@@ -275,20 +275,17 @@ fn a_landed_step_reports_the_engines_warnings_once_and_logs_its_label() {
     let warning =
         format!("could not keep {reference} pin 1 connected without crossing another net");
     let label = format!("place_junction on {file} (undo group");
-    let (warned, named, labelled) = (
-        logged_count(&warning),
-        logged_count(&reference),
-        logged_count(&label),
-    );
+    // The step runs with the app, on this thread.
+    let caught = OwnLines::begin();
 
     let ran = one_step(&mut app, &sheet, moves_the_part);
 
     assert!(matches!(ran.0, CommandOutcome::Ran), "{:?}", ran.0);
-    assert_eq!(logged_count(&warning), warned + 1, "the legacy warning");
+    assert_eq!(caught.count(&warning), 1, "the legacy warning");
     assert_eq!(
-        logged_count(&reference),
-        named + 2,
+        caught.count(&reference),
+        2,
         "the warning and the typed notice both name the pin"
     );
-    assert_eq!(logged_count(&label), labelled + 1, "the step's own line");
+    assert_eq!(caught.count(&label), 1, "the step's own line");
 }

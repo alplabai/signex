@@ -11,7 +11,7 @@ use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem};
 use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem};
 
 use super::{bar_message, dimension_icon, run, tool_icon};
-use crate::app::command::{CommandContext, is_enabled};
+use crate::app::command::CommandGate;
 use crate::app::pcb_bar_groups::{PcbBarGroup, PcbBarLastTools, PcbBarRow};
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::{Message, PcbBarMenu, PcbBarMsg};
@@ -82,12 +82,12 @@ pub(super) fn group_button(
 /// The dropdown of `group` (mockup row 108): a heading with the group's name, then
 /// its rows, the commands (Repour, Change Footprint) below a separator
 /// after the tools. The row the button shows (`last`) is drawn current. A
-/// row runs its command, greyed as its menu row is in `ctx`.
+/// row runs its command, greyed as its menu row is, by `gate`.
 pub(super) fn entries(
     group: PcbBarGroup,
     i18n: &I18n,
     tid: ThemeId,
-    ctx: &CommandContext,
+    gate: CommandGate<'_>,
     last: &PcbBarLastTools,
 ) -> Vec<DropdownEntry<Message>> {
     let name = t!(i18n, ids::PCB_BAR_GROUP, "group" => group.key()).into_string();
@@ -100,7 +100,7 @@ pub(super) fn entries(
             entries.push(DropdownEntry::Separator);
         }
         after_tool = is_tool;
-        let item = row_item(row, i18n, ctx).selected(row == current);
+        let item = row_item(row, i18n, gate).selected(row == current);
         entries.push(DropdownEntry::Item(item.icon(menu_icon(row, tid))));
     }
     entries
@@ -112,7 +112,7 @@ pub(super) fn entries(
 pub(super) fn extension_entries<'r>(
     rows: impl Iterator<Item = &'r crate::extension::points::ActiveBarRow>,
     i18n: &I18n,
-    ctx: &CommandContext,
+    gate: CommandGate<'_>,
 ) -> Vec<DropdownEntry<Message>> {
     let mut rows = rows.peekable();
     if rows.peek().is_none() {
@@ -121,22 +121,22 @@ pub(super) fn extension_entries<'r>(
     let items = rows.map(|row| {
         let label = t!(i18n, row.label).into_string();
         let pick = bar_message(PcbBarMsg::CommandPicked(row.command.clone()));
-        DropdownEntry::Item(DropdownItem::new(label, pick).disabled(!is_enabled(&row.command, ctx)))
+        DropdownEntry::Item(DropdownItem::new(label, pick).disabled(!gate.allows(&row.command)))
     });
     std::iter::once(DropdownEntry::Separator)
         .chain(items)
         .collect()
 }
 
-/// The dropdown row of `row`, gated by `ctx`; greyed for an id that is not
+/// The dropdown row of `row`, greyed by `gate` and for an id that is not
 /// in the catalog.
-fn row_item(row: PcbBarRow, i18n: &I18n, ctx: &CommandContext) -> DropdownItem<Message> {
+fn row_item(row: PcbBarRow, i18n: &I18n, gate: CommandGate<'_>) -> DropdownItem<Message> {
     let label = row_label(row, i18n);
     let id = row.command();
     let Ok(command) = AppCommandId::new(id) else {
         return DropdownItem::passive(label).disabled(true);
     };
-    let enabled = is_enabled(&command, ctx);
+    let enabled = gate.allows(&command);
     DropdownItem::new(label, bar_message(PcbBarMsg::CommandPicked(command)))
         .command(id)
         .disabled(!enabled)

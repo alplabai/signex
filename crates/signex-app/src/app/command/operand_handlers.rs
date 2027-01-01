@@ -1,5 +1,5 @@
 //! The commands that run their operands (#1934, #2155): a command acts on the
-//! operands a caller parsed ([`CommandArgs::parse_operands`]) only if it has
+//! operands a caller parsed ([`Signex::parse_operands`]) only if it has
 //! a handler here or in the shell's own table (`shell_commands.rs`), or a
 //! handler or a query in the core (`state/commands/`, `state/queries/`). One
 //! that declares operands and has none is refused
@@ -66,6 +66,9 @@ pub(crate) type OperandHandler = fn(&mut Signex, &CommandArgs) -> Ran;
 
 /// The registry the app holds, with the handlers of this shell.
 pub(crate) type AppCommands = CommandRegistry<OperandHandler, ShellQueryHandler>;
+
+/// [`AppCommands`] being filled.
+pub(crate) type AppCommandsBuilder = CommandRegistryBuilder<OperandHandler, ShellQueryHandler>;
 
 /// How a command registered in [`AppCommands`] runs.
 pub(crate) type AppRoute = CommandRoute<OperandHandler, ShellQueryHandler>;
@@ -513,10 +516,16 @@ pub(super) fn operand_route(commands: &AppCommands, command: &AppCommandId) -> O
 }
 
 /// The built-in commands as the app registers them, over the built-in catalog
-/// rows: the window's own, the shell's, the core's commands, queries and
-/// reports, the shell's queries, then every handler of the table above.
+/// rows.
 pub(crate) fn built_in_commands() -> Result<AppCommands, DuplicateCommand> {
-    CommandRegistryBuilder::new(InstalledCatalog::built_in()?)
+    with_built_in_routes(InstalledCatalog::built_in()?).build()
+}
+
+/// A builder over the rows of `catalog` with every built-in route: the
+/// window's own commands, the shell's, the core's commands, queries and
+/// reports, the shell's queries, then every handler of the table above.
+pub(crate) fn with_built_in_routes(catalog: InstalledCatalog) -> AppCommandsBuilder {
+    CommandRegistryBuilder::new(catalog)
         .gui_only(GUI_ONLY.iter().copied().flatten().copied())
         .shell(SHELL_COMMANDS.iter().copied())
         .core(CORE_COMMANDS.iter().copied())
@@ -525,7 +534,6 @@ pub(crate) fn built_in_commands() -> Result<AppCommands, DuplicateCommand> {
         .reports(CORE_REPORTS.iter().copied())
         .shell_queries(SHELL_QUERIES.iter().copied())
         .handlers(HANDLERS.iter().copied())
-        .build()
 }
 
 /// Commands a headless run hands to their handler even with no operands:

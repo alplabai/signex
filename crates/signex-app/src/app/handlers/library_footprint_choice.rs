@@ -327,7 +327,6 @@ mod tests {
     /// part, so its Messages row shows the sheet and offers Show.
     #[test]
     fn a_refused_switch_names_its_sheet_and_part() {
-        let _ = crate::diagnostics::init_logging();
         let reference = format!("FP{}", Uuid::now_v7().simple());
         let part = Symbol {
             uuid: Uuid::now_v7(),
@@ -346,9 +345,10 @@ mod tests {
         );
         app.document_state.active_path = Some(path.clone());
         let binding = format!("{}:{}", Uuid::now_v7(), Uuid::now_v7());
+        // The switch is called directly, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let _ = app.handle_switch_footprint_choice(part.uuid, &binding);
-        let found: Vec<_> = crate::diagnostics::recent_entries()
-            .into_iter()
+        let found: Vec<_> = (caught.lines().into_iter())
             .filter(|e| {
                 e.message
                     .starts_with(&format!("Could not switch {reference} "))

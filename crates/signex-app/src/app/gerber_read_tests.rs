@@ -5,7 +5,8 @@ use signex_gerber::{ProblemKind, ReadProblem, Severity, SourceLine};
 use signex_i18n::I18n;
 
 use super::{TARGET, level_of, problem_text, report_read_problems};
-use crate::diagnostics::{DiagnosticLevel, diagnostic_code_from_target, recent_entries};
+use crate::diagnostics::{DiagnosticLevel, diagnostic_code_from_target};
+use crate::test_scope::OwnLines;
 
 /// One of every kind. [`kind_number`] has no wildcard, so a new kind does
 /// not compile until it is added here and worded in the catalog.
@@ -179,6 +180,8 @@ fn each_problem_is_one_messages_row_at_its_level_under_the_viewer_source() {
         1,
         ProblemKind::NotAFabricationFile,
     );
+    // The report is a direct call, on this thread.
+    let caught = OwnLines::begin();
     report_read_problems(&[&error, &warning, &info], &i18n);
     assert_eq!(
         crate::diagnostics::said_on_this_thread() - said,
@@ -187,7 +190,7 @@ fn each_problem_is_one_messages_row_at_its_level_under_the_viewer_source() {
     );
     let code = diagnostic_code_from_target(TARGET);
     assert_eq!(code, "SIGNEX-GERBER_VIEWER");
-    let entries = recent_entries();
+    let entries = caught.lines();
     for (file, level) in [
         ("gerber-read-row-error.gbr", DiagnosticLevel::Error),
         ("gerber-read-row-warning.gbr", DiagnosticLevel::Warning),

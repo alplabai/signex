@@ -336,7 +336,7 @@ new board".
 
 An argument is a string, a number, a boolean, or `[x, y]` for a point (mm).
 The names, kinds and units of a command's arguments are in
-`signex-cli commands --json`; the same checks as `CommandArgs::parse_operands`
+`signex-cli commands --json`; the same checks as `Signex::parse_operands`
 apply. Each entry there also gives its `capability`, `headless` (`runnable`
 or `gui_only`, with the `reason`) and `writes_user_config` (`true` for a row
 that writes the person's own config, which a run needs `save` for; #3686,
@@ -511,8 +511,9 @@ the same headless, attached and on the agent socket:
 | `input_schema` | the schema of `args`: each operand, which are required, and the JSON forms it takes |
 | `output_schema` | the schema of the answer's `data`, `null` while `typed` is `false` |
 
-An id the catalog does not have is refused with the nearest id. That includes
-a command an extension adds.
+An id the catalog does not have is refused with the nearest id. A client of
+the agent socket, an attached run too, is answered that way about every `ext.`
+id, installed or not, and no `ext.` id is offered to it.
 
 - The output schema is derived from the Rust type the answer is written from
   (`crates/signex-commands/src/reply/`), so the two cannot part. Typed today:
@@ -3847,7 +3848,7 @@ them afterwards. A read-only board, or one that is not open, is refused.
 place_board_fill document=<board> layer=<copper> start=x,y end=x,y [net=<name>]
 place_board_region document=<board> layer=<copper> corners=x,y;x,y;x,y.. [net=<name>]
 place_board_polygon_pour document=<board> layer=<copper> corners=.. [net=<name>]
-place_board_keepout document=<board> layer=<copper or keep-out> corners=..
+place_board_keepout document=<board> layer=<copper or keep-out> corners=.. [forbids=<kinds>]
 place_board_pour_cutout document=<board> layer=<copper> corners=..
 ```
 
@@ -3863,9 +3864,18 @@ place_board_pour_cutout document=<board> layer=<copper> corners=..
   the area takes the net of the copper under its corners, as a click does.
   A net the board does not have is refused. A keepout and a cutout have no
   net.
+- `forbids` (a keepout only, #4355) names what the keepout keeps out, kind
+  names separated by commas: `routing` (tracks), `vias`, `copper` (tracks,
+  vias and pads), `pours`, `smd_pads` (surface pads), `th_pads` (drilled
+  pads), `drilling` (vias and drilled pads on every layer) and
+  `components` (part bodies). Left out, the keepout keeps out all copper,
+  as before; `routing,vias,copper,pours` is that same all copper and is
+  stored as Properties stores it, as no set (#4357). An unknown name, an
+  empty list, or `forbids` on another area is refused.
 - The answer is `{"document", "id", "kind", "layer", "net", "net_name",
   "revision", "zone"}`: `kind` is `fill`, `region`, `pour`, `keepout` or
-  `pour_cutout`, and `zone` the area as stored. A pour's answer also has
+  `pour_cutout`, and `zone` the area as stored. A keepout's answer also
+  has `forbids`, the kinds it keeps out by name. A pour's answer also has
   `fill`, its copper as `repour_all` reports each pour (`zone`, `filled`,
   `pieces`, `area_mm2`, `islands_removed`, ...).
 

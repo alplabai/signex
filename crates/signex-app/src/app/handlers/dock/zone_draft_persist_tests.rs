@@ -16,6 +16,7 @@ use crate::dock::DockMessage;
 use crate::menu_bar::MenuMessage;
 use crate::panels::{DocumentOptionsMsg, PanelMsg, ZoneAxis};
 use crate::test_adapter::{DocumentWrites, record_saves};
+use crate::test_scope::OwnLines;
 
 /// What is typed into the top/bottom zone count; no fixture sheet has it.
 const TYPED: u8 = 3;
@@ -404,6 +405,50 @@ fn only_a_writable_zone_count_makes_its_sheet_unsaved() {
     assert_eq!(app.unsaved_documents(&a, fold), vec![a.clone()]);
 }
 
+/// What the Delete card warns of when the Remove dialog is on `sheet`.
+fn delete_warnings(app: &Signex, sheet: &Path) -> Vec<String> {
+    let dialog = crate::app::RemoveDialogState {
+        target_path: sheet.to_path_buf(),
+        tree_path: vec![0],
+        project_id: None,
+        display_name: "a.snxsch".to_string(),
+        is_outside_project: false,
+        unsaved_prompt: false,
+        is_directory_package: false,
+        choice: None,
+    };
+    let content = app.remove_content(&dialog, signex_i18n::I18n::en_us_ref());
+    content.delete_warnings()
+}
+
+/// The Delete card counts zone text as the Exclude prompt does: on a clean
+/// sheet, text that is not a count is nothing to lose.
+#[test]
+fn the_delete_card_counts_only_a_writable_zone_count() {
+    let (_dir, mut app, a, _b) = two_sheets();
+    type_zone(&mut app, "3x");
+    assert!(!app.document_state.is_document_dirty(&a), "a clean sheet");
+    assert_eq!(app.zone_draft_sheets(), vec![a.clone()], "still typed");
+    assert!(delete_warnings(&app, &a).is_empty());
+    type_zone(&mut app, &TYPED.to_string());
+    assert_eq!(delete_warnings(&app, &a).len(), 1);
+}
+
+/// Text typed in an undocked window's Properties counts for its own sheet.
+#[test]
+fn the_delete_card_names_a_sheet_with_a_count_typed_in_its_window() {
+    let (_dir, app, a, _window) = typed_in_undocked_window(&TYPED.to_string());
+    assert!(!app.document_state.is_document_dirty(&a), "only typed");
+    let said = delete_warnings(&app, &a);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].starts_with("a.snxsch has unsaved edits."),
+        "{said:?}"
+    );
+    let other = a.with_file_name("b.snxsch");
+    assert!(delete_warnings(&app, &other).is_empty(), "not the other's");
+}
+
 /// A discard of the sheet drops the count typed in its undocked window's
 /// Properties too, and leaves another sheet's alone (#3301).
 #[test]
@@ -501,11 +546,9 @@ fn seed_note_and_rail_named(app: &mut Signex, sheet: &Path, old: &str, new: &str
 
 /// How many Messages lines say the rename `old` → `new` on `sheet` was
 /// dropped, read without the bidi isolation marks around the arguments.
-fn dropped_lines(old: &str, new: &str, sheet: &str) -> usize {
-    let _ = crate::diagnostics::init_logging();
+fn dropped_lines(caught: &OwnLines, old: &str, new: &str, sheet: &str) -> usize {
     let line = format!("Rail rename {old} → {new} on {sheet} was dropped: the sheet closed");
-    crate::diagnostics::recent_entries()
-        .iter()
+    (caught.lines().iter())
         .filter(|e| e.message.replace(['\u{2068}', '\u{2069}'], "") == line)
         .count()
 }
@@ -544,15 +587,16 @@ fn closing_the_tab_drops_the_sheets_note_box_and_rail_rename() {
 #[test]
 fn closing_the_tab_of_a_dirty_sheet_keeps_its_note_box_and_rail_rename() {
     let (_dir, mut app, a, _b) = two_sheets();
-    let before = dropped_lines("+3V3_KEPT", "+5V_KEPT", "a.snxsch");
+    // A dropped rename is said in the close, on this thread.
+    let caught = OwnLines::begin();
     seed_note_and_rail_named(&mut app, &a, "+3V3_KEPT", "+5V_KEPT");
     app.document_state.mark_document_dirty(&a);
     let _close = app.close_tab_now(0);
     assert!(app.document_state.engines.contains_key(&a), "parked");
     assert_note_and_rail_kept(&app, &a);
     assert_eq!(
-        dropped_lines("+3V3_KEPT", "+5V_KEPT", "a.snxsch"),
-        before,
+        dropped_lines(&caught, "+3V3_KEPT", "+5V_KEPT", "a.snxsch"),
+        0,
         "nothing was dropped, so nothing is said"
     );
 }
@@ -562,15 +606,16 @@ fn closing_the_tab_of_a_dirty_sheet_keeps_its_note_box_and_rail_rename() {
 #[test]
 fn a_rail_rename_dropped_with_its_sheet_says_so_once() {
     let (_dir, mut app, a, _b) = two_sheets();
-    let before = dropped_lines("+3V3_GONE", "+5V_GONE", "a.snxsch");
+    // A dropped rename is said in the close, on this thread.
+    let caught = OwnLines::begin();
     seed_note_and_rail_named(&mut app, &a, "+3V3_GONE", "+5V_GONE");
     let _close = app.close_tab_now(0);
     assert!(!app.document_state.engines.contains_key(&a), "closed clean");
     // A later pass finds nothing left to drop, so says nothing more.
     app.drop_drafts_of_closed_sheets();
     assert_eq!(
-        dropped_lines("+3V3_GONE", "+5V_GONE", "a.snxsch"),
-        before + 1
+        dropped_lines(&caught, "+3V3_GONE", "+5V_GONE", "a.snxsch"),
+        1
     );
 }
 
