@@ -806,13 +806,12 @@ fn a_face_with_no_cap_height_and_no_h_takes_the_canvas_fallback() {
     );
 }
 
-/// The outline points `text` costs in DejaVu Sans Mono, glyph by glyph as
-/// the preview charges a page (#4480).
+/// The outline points `text` costs in DejaVu Sans Mono, character by
+/// character through the rule the preview charges a page by (#4480).
 fn dejavu_cost(text: &str) -> usize {
     let face = ttf_parser::Face::parse(DEJAVU, 0).expect("DejaVu parses");
     (text.chars())
-        .filter_map(|ch| face.glyph_index(ch))
-        .filter_map(|id| pcb_geom::glyph_cost_within_bounds(&face, id))
+        .map(|ch| crate::svg::preview_char_cost(&face, ch))
         .sum()
 }
 

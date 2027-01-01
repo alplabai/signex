@@ -84,12 +84,18 @@ fn glyph_costs<'a>(face: &'a Face<'a>, shown: &'a ShownText) -> impl Iterator<It
     (shown.runs.iter())
         .flat_map(|run| shown.run_text(run).chars())
         .filter(|ch| *ch != '\n' && *ch != '\r')
-        .map(|ch| match face.glyph_index(ch) {
-            Some(id) => pcb_geom::glyph_cost_within_bounds(face, id)
-                .unwrap_or(pcb_geom::MAX_GLYPH_POINTS)
-                .max(1),
-            None => 1,
-        })
+        .map(|ch| preview_char_cost(face, ch))
+}
+
+/// What character `ch` costs a print preview page in the project face
+/// `face`, by the rule of [`glyph_costs`].
+pub(crate) fn preview_char_cost(face: &Face<'_>, ch: char) -> usize {
+    match face.glyph_index(ch) {
+        Some(id) => pcb_geom::glyph_cost_within_bounds(face, id)
+            .unwrap_or(pcb_geom::MAX_GLYPH_POINTS)
+            .max(1),
+        None => 1,
+    }
 }
 
 /// The bundled default's cut of the weight and slant of `face`: what a
