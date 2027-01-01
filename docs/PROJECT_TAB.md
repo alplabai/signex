@@ -560,6 +560,19 @@ prints in the face nearest bold, as the canvas draws it, said. Text is
 sized by the face's cap height, else the top of its `H`, the rule the
 canvas sizes it by (`signex_types::font::cap_height_per_em`).
 
+The print preview bounds the outline work of each page as well as of each
+glyph (#4480). A page walks at most 400 000 outline points from project
+faces (`signex_output::MAX_PREVIEW_PAGE_POINTS`), the budget one board
+glyph pass keeps to (`pcb_geom::MAX_BOARD_GLYPH_POINTS`), so both bound a
+project font's work by one number. Each text is charged the cost of its
+glyphs, as `pcb_geom::glyph_cost_within_bounds` counts them (parts plus
+points), before any glyph is walked. The first text past what is left,
+and every later text in a project face on that page, draws in the bundled
+cut of its weight and slant. Messages says so once per layout, with the
+count the drawn pages hold; the PDF, and a PNG export, still draw every
+text in its font. Text in a bundled face is not charged, so a page without
+project text draws as before.
+
 Not built yet: installed fonts in a schematic export (the command line PDF
 draws the project's fonts, #4480), variable font instances other than the default in an export, SVG
 export in a project font (not checked here), silkscreen outlines, and
