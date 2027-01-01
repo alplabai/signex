@@ -25,9 +25,9 @@ impl Signex {
 }
 
 fn refresh_erc_views(app: &mut Signex) {
-    // The main slot draws `active_path`: the main window's sheet, or inside
-    // a window's swap that window's.
-    let in_slot = app.document_state.active_path.clone();
+    // The main slot draws the sheet in view: the main window's, or inside a
+    // window's swap that window's.
+    let in_slot = app.sheet_in_view().map(Path::to_path_buf);
     app.refresh_active_erc_from_cache(in_slot.as_ref());
     let windows: Vec<(iced::window::Id, PathBuf)> = (app.ui_state.windows.iter())
         .filter_map(|(id, kind)| match kind {

@@ -9,6 +9,8 @@
 use iced::Task;
 
 use super::super::super::*;
+use super::rules_edit::stored_rules_in_view;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::panels::{
     ErcSeverityLite, ErcViolationWaiverEntry, ErcWaiveDraft, ErcWaiverMsg, ErcWaiverStatus,
 };
@@ -81,11 +83,7 @@ impl Signex {
 }
 
 fn erc_violation_waiver_entries(app: &Signex) -> Vec<ErcViolationWaiverEntry> {
-    let Some(rules) = app
-        .document_state
-        .active_document_project()
-        .and_then(|p| p.data.rules.as_ref())
-    else {
+    let Some(rules) = project_of_sheet_in_view(app).and_then(|p| p.data.rules.as_ref()) else {
         return Vec::new();
     };
     rules
@@ -222,11 +220,11 @@ fn confirm_erc_waiver(app: &mut Signex) -> Task<Message> {
             return Task::none();
         }
     };
-    let Some(mut rules) = app.rules_for_waiver_edit() else {
+    let Some((project, mut rules)) = app.rules_for_waiver_edit() else {
         return Task::none();
     };
     rules.erc_waivers = signex_erc::waivers::violation::with_waiver(&rules.erc_waivers, waiver);
-    if let Err(line) = app.replace_project_rules(Some(rules), true) {
+    if let Err(line) = app.replace_rules_of(project, Some(rules), true) {
         if let Some(d) = app.ui_state.erc_waive_draft.as_mut() {
             d.error = Some(line);
         }
@@ -298,11 +296,7 @@ fn waived_object(
 }
 
 fn remove_erc_waiver(app: &mut Signex, rule_id: &str, objects: &[String]) -> Task<Message> {
-    let Some(mut rules) = app
-        .document_state
-        .active_document_project()
-        .and_then(|p| p.data.rules.clone())
-    else {
+    let Some((project, mut rules)) = stored_rules_in_view(app) else {
         return Task::none();
     };
     let kept = signex_erc::waivers::violation::without_waiver(&rules.erc_waivers, rule_id, objects);
@@ -310,7 +304,7 @@ fn remove_erc_waiver(app: &mut Signex, rule_id: &str, objects: &[String]) -> Tas
         return Task::none();
     }
     rules.erc_waivers = kept;
-    if app.replace_project_rules(Some(rules), true).is_err() {
+    if app.replace_rules_of(project, Some(rules), true).is_err() {
         return Task::none();
     }
     app.handle_run_erc()

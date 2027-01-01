@@ -1,7 +1,7 @@
 //! What a save of a Design Notebook file through the document store
 //! (`handlers/document_files/page_save.rs`) leaves in the document state.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use signex_notebook::NotebookFileError;
@@ -10,6 +10,35 @@ use super::{DocumentState, ProjectId};
 use crate::persist::{ContentHash, DocumentSaveJob, QueuedAfter, SeenVersion};
 
 impl DocumentState {
+    /// The notebook file of project `id`.
+    pub(crate) fn notebook_path_of(&self, id: ProjectId) -> Option<PathBuf> {
+        let project = self.project_by_id(id)?;
+        Some(signex_notebook::notebook_path(project.dir()))
+    }
+
+    /// The project whose notebook file is `path`, if its notebook is held:
+    /// the path it was opened at, or where its project puts it now.
+    pub(crate) fn notebook_at_path(&self, path: &Path) -> Option<ProjectId> {
+        let is_at = |id| self.notebook_path_of(id).is_some_and(|now| now == path);
+        let mut held = self.notebooks.iter();
+        held.find(|(id, notebook)| notebook.path == path || is_at(**id))
+            .map(|(id, _)| *id)
+    }
+
+    /// Where `id`'s held report is written.
+    pub(crate) fn generated_report_path(&self, id: ProjectId) -> Option<PathBuf> {
+        let report = self.generated_reports.get(&id)?;
+        let project = self.project_by_id(id)?;
+        Some(project.dir().join(&report.path))
+    }
+
+    /// The project whose held report is written at `path`.
+    pub(crate) fn generated_report_at(&self, path: &Path) -> Option<ProjectId> {
+        let is_at = |id| (self.generated_report_path(id)).is_some_and(|at| at == path);
+        let mut held = self.generated_reports.keys().copied();
+        held.find(|id| is_at(*id))
+    }
+
     /// Begin the store write of `bytes` to `path`, made from the file as
     /// `recorded`.
     pub(crate) fn begin_page_write(

@@ -18,8 +18,9 @@ use signex_types::project::ProjectData;
 use super::annotate_placements::per_unit;
 use crate::app::Signex;
 use crate::app::project_sheets::sheet_key_with;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
+use crate::app::state::LoadedProject;
 use crate::app::state::scope::CaseFold;
-use crate::app::state::{DocumentState, LoadedProject};
 
 /// The key a sheet file's custom prefix is stored under: the project's own
 /// sheet key from its folder under its `CaseFold`. `None` for a file outside
@@ -55,11 +56,9 @@ fn stored_prefix_in(data: &ProjectData, dir: &Path, fold: CaseFold, path: &Path)
         .unwrap_or_default()
 }
 
-/// The active document's project when it numbers by sheet prefix.
-fn sheet_prefix_project(documents: &DocumentState) -> Option<&LoadedProject> {
-    documents
-        .active_document_project()
-        .filter(|project| project.data.annotate_numbering() == NumberingScheme::SheetPrefix)
+/// `project`, when it numbers by sheet prefix.
+fn sheet_prefix_project(project: Option<&LoadedProject>) -> Option<&LoadedProject> {
+    project.filter(|project| project.data.annotate_numbering() == NumberingScheme::SheetPrefix)
 }
 
 /// The active project's usable sheet prefixes (#3458) when it numbers by
@@ -74,8 +73,8 @@ pub(crate) struct StoredSheetPrefixes {
 
 impl StoredSheetPrefixes {
     /// `None` with no project or under another scheme.
-    pub(crate) fn of(documents: &DocumentState) -> Option<Self> {
-        let project = sheet_prefix_project(documents)?;
+    pub(crate) fn of(project: Option<&LoadedProject>) -> Option<Self> {
+        let project = sheet_prefix_project(project)?;
         let (dir, fold) = (project.dir().to_path_buf(), project.case_fold);
         let by_key = project
             .data
@@ -120,10 +119,10 @@ impl StoredSheetPrefixes {
     }
 }
 
-/// Hash what the stored sheet prefixes of the active project are, in place
+/// Hash what the stored sheet prefixes of `project` are, in place
 /// (no copy), for the Annotate preview's fingerprint.
-pub(super) fn hash_sheet_prefixes(documents: &DocumentState, h: &mut impl Hasher) {
-    let stored = sheet_prefix_project(documents)
+pub(super) fn hash_sheet_prefixes(project: Option<&LoadedProject>, h: &mut impl Hasher) {
+    let stored = sheet_prefix_project(project)
         .and_then(|project| project.data.annotation.as_ref())
         .map(|settings| &settings.sheet_prefixes);
     stored.hash(h);
@@ -211,7 +210,7 @@ fn handle_annotate_sheet_prefix_submitted(app: &mut Signex, path: PathBuf) {
         return;
     };
     let typed = typed.clone();
-    let Some(project) = sheet_prefix_project(&app.document_state) else {
+    let Some(project) = sheet_prefix_project(project_of_sheet_in_view(app)) else {
         return;
     };
     let project_id = project.id;
@@ -245,7 +244,7 @@ fn annotate_prefix_drafts_pending(app: &Signex) -> bool {
     if session.prefix_drafts.is_empty() {
         return false;
     }
-    let Some(project) = sheet_prefix_project(&app.document_state) else {
+    let Some(project) = sheet_prefix_project(project_of_sheet_in_view(app)) else {
         return false;
     };
     let (dir, fold) = (project.dir(), project.case_fold);

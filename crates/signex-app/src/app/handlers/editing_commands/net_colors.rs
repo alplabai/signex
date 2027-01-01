@@ -29,7 +29,8 @@ impl Signex {
         elements: &[uuid::Uuid],
         color: Color,
     ) -> (MutationOutcome, Option<String>) {
-        let Some(engine) = self.document_state.active_engine() else {
+        let in_view = self.sheet_in_view();
+        let Some(engine) = in_view.and_then(|sheet| self.document_state.engines.get(sheet)) else {
             return (MutationOutcome::Failed, None);
         };
         let colors = net_colors_with(engine.document(), elements, color);
@@ -106,7 +107,7 @@ impl Signex {
         for path in paths {
             if self.document_state.engines[&path].document().is_read_only() {
                 cleared.kept_read_only += 1;
-            } else if self.document_state.active_path.as_deref() == Some(path.as_path()) {
+            } else if self.sheet_in_view() == Some(path.as_path()) {
                 let command = signex_engine::Command::SetNetColors {
                     colors: Default::default(),
                 };

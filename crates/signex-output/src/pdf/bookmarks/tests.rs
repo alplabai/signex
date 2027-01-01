@@ -26,7 +26,7 @@ fn ctx_with_one_sheet() -> ExportContext {
     });
     ExportContext {
         sheets: vec![SheetSnapshot {
-            path: std::path::PathBuf::from("a.standard_sch"),
+            path: std::path::PathBuf::from("a.snxsch"),
             schematic: sheet,
             sheet_name: "Power".to_string(),
             sheet_number: 1,
@@ -221,7 +221,7 @@ fn pin_bookmarks_skipped_when_subtoggle_off() {
 
     let ctx = ExportContext {
         sheets: vec![SheetSnapshot {
-            path: std::path::PathBuf::from("a.standard_sch"),
+            path: std::path::PathBuf::from("a.snxsch"),
             schematic: sheet,
             sheet_name: "Sheet1".to_string(),
             sheet_number: 1,
@@ -273,7 +273,7 @@ fn multi_sheet_bookmarks_have_independent_groups() {
                 ..Default::default()
             });
             sheets.push(SheetSnapshot {
-                path: std::path::PathBuf::from(format!("sheet_{i}.standard_sch")),
+                path: std::path::PathBuf::from(format!("sheet_{i}.snxsch")),
                 schematic: sheet,
                 sheet_name: format!("Sheet{}", i + 1),
                 sheet_number: i + 1,
@@ -337,7 +337,7 @@ fn pin_bookmarks_are_sorted_and_skip_power_symbols() {
     sheet.symbols.push(pwr);
     let ctx = ExportContext {
         sheets: vec![SheetSnapshot {
-            path: std::path::PathBuf::from("a.standard_sch"),
+            path: std::path::PathBuf::from("a.snxsch"),
             schematic: sheet,
             sheet_name: "Sheet1".to_string(),
             sheet_number: 1,
@@ -393,7 +393,7 @@ fn ctx_with_parts(pages: &[&[&str]]) -> ExportContext {
                 });
             }
             SheetSnapshot {
-                path: std::path::PathBuf::from(format!("sheet_{i}.standard_sch")),
+                path: std::path::PathBuf::from(format!("sheet_{i}.snxsch")),
                 schematic: sheet,
                 sheet_name: format!("Sheet{}", i + 1),
                 sheet_number: i + 1,

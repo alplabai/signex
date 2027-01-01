@@ -5,23 +5,60 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
+use signex_i18n::ids;
+use signex_types::format::{SNXSCH_VERSION, SnxSchematic};
+use signex_types::format_version::FormatVersion;
+use signex_types::schematic::SchematicSheet;
 
 use super::file_reader::{FileReader, LandedRead, ReadRefusal, ReadTarget, text_of};
 use super::steps::{nothing_to_step, refuse_no_step};
-use super::{AgentSteps, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory};
+use super::{
+    AgentSteps, CopiedDocument, DocumentStatus, GroupMove, GroupSteps, InstalledCopy, MemberPlace,
+    OpenDocumentKind, OpenFile, PathTest, RecoveryCopies, SaveAs, SaveLanded, SettleFor,
+    SettleScope, SpellingTwins, StepHistory, SteppedMembers, WaitingSave,
+};
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
 };
+use crate::app::core::undo_groups::UndoGroupSheets;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{
-    begin_sheet_path_save, drop_unread_sheet, install_sheet, overwrite_sheet_at,
-    save_sheet_and_project,
+    apply_sheet_saved_as, begin_schematic_save_checked, begin_sheet_path_save, drop_unread_sheet,
+    install_sheet, open_schematic_file, overwrite_sheet_at, save_sheet_and_project,
 };
+use crate::app::handlers::menu::save_as_dialog;
+use crate::app::path_ops::PathOpId;
+use crate::app::project_git::drop_parked_sheet;
 use crate::app::restore_job::{RestoreJobDocument, RestoreKind};
-use crate::app::state::DocumentState;
+use crate::app::sheet_repairs::take_and_log;
+use crate::app::state::{DocumentState, QuitWaitUnsaved};
+use crate::app::undo_groups::step_group_sheets;
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 
 pub(super) struct SheetKind;
+
+impl SpellingTwins for SheetKind {
+    fn revision(&self, docs: &DocumentState, path: &Path) -> Option<u64> {
+        docs.engines.get(path).map(|engine| engine.revision())
+    }
+
+    fn text(&self, docs: &DocumentState, path: &Path) -> Option<String> {
+        let sheet = docs.engines.get(path)?.document().clone();
+        SnxSchematic::new(sheet).write_string().ok()
+    }
+}
+
+pub(super) static SHEET_SAVE_AS: SaveAs = SaveAs {
+    noun: "schematic",
+    extension: "snxsch",
+    dialog_title: ids::FILE_DIALOG_SAVE_SCHEMATIC_AS,
+    dialog_filter: ids::FILE_FILTER_SCHEMATIC,
+    key: DocumentKey::Schematic,
+    sets_active_path: true,
+    begin: begin_schematic_save_checked,
+    landed: apply_sheet_saved_as,
+};
 
 impl OpenDocumentKind for SheetKind {
     fn holds(&self, app: &Signex, path: &Path) -> bool {
@@ -29,14 +66,23 @@ impl OpenDocumentKind for SheetKind {
         matches!(key, Some(DocumentKey::Schematic(_)))
     }
 
+    fn status(&self, docs: &DocumentState, path: &Path) -> Option<DocumentStatus> {
+        let sheet = docs.engines.get(path)?.document();
+        let key = DocumentKey::Schematic(path.to_path_buf());
+        let is_read_only = sheet.is_read_only();
+        Some(DocumentStatus::of_held(docs, &key, path, is_read_only))
+    }
+
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::Schematic)
     }
 
-    /// Not `standard_sch`, which Open takes as a sheet too: the recovery copy
-    /// of a closed one does not move with a renamed project today.
     fn file_extensions(&self) -> &'static [&'static str] {
         &["snxsch"]
+    }
+
+    fn format(&self) -> Option<&'static FormatVersion> {
+        Some(&SNXSCH_VERSION)
     }
 
     fn reloads(&self, tab: &TabKind) -> bool {
@@ -45,6 +91,23 @@ impl OpenDocumentKind for SheetKind {
 
     fn probes_folder(&self, tab: &TabKind) -> bool {
         self.shows(tab)
+    }
+
+    fn follows_disk(&self) -> bool {
+        true
+    }
+
+    fn held_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn leased_over_switch(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.engines.keys().cloned().collect()
+    }
+
+    /// A clean sheet without a tab is dropped: the next open reads its file.
+    fn reread_after_switch(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+        drop_parked_sheet(app, path).then(Task::none)
     }
 
     fn grants_loose_folder(&self, tab: &TabKind) -> bool {
@@ -77,6 +140,17 @@ impl OpenDocumentKind for SheetKind {
         Ok(())
     }
 
+    fn settle_drafts(&self, app: &mut Signex, scope: SettleScope) {
+        match scope {
+            SettleScope::All => app.commit_pending_title_block_drafts(),
+            SettleScope::Project(id) => app.commit_drafts_of_project(id),
+        }
+    }
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -106,6 +180,22 @@ impl OpenDocumentKind for SheetKind {
         save_sheet_and_project(app, path, None, asked_by)
     }
 
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        Some(begin_waiting_save)
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        Some(DocumentState::sheet_save_landed)
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        Some(&SHEET_SAVE_AS)
+    }
+
+    fn ask_save_as(&self, app: &Signex, _tab: &TabKind, path: &Path) -> Option<Task<Message>> {
+        Some(save_as_dialog(app, path.to_path_buf()))
+    }
+
     fn begin_overwrite(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         super::claims(self, path).then(|| overwrite_sheet_at(app, path))
     }
@@ -114,16 +204,24 @@ impl OpenDocumentKind for SheetKind {
         Some(&SheetKind)
     }
 
+    fn opens(&self) -> Option<OpenFile> {
+        Some(open_schematic_file)
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        Some(&SheetKind)
+    }
+
     fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps> {
         (app.document_state.engines.get(path)).map(|_| &SheetKind as &dyn AgentSteps)
     }
 
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
-        None
-    }
-
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         docs.engines.keys().cloned().collect()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        Some(&SheetKind)
     }
 
     fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
@@ -132,6 +230,14 @@ impl OpenDocumentKind for SheetKind {
 
     fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
         UnsavedDocuments::default()
+    }
+
+    fn mark_unsaved(
+        &self,
+        _app: &Signex,
+        _unsaved: &UnsavedDocuments,
+        _mark: &mut QuitWaitUnsaved,
+    ) {
     }
 
     fn close_tab(
@@ -152,6 +258,15 @@ impl OpenDocumentKind for SheetKind {
         _tab: &TabKind,
         _park_dirty: bool,
     ) {
+    }
+
+    fn release_closed(&self, docs: &mut DocumentState, path: &Path) {
+        docs.release_closed_sheet(path);
+    }
+
+    /// A parked draft keeps its baseline (#1865).
+    fn keeps_disk_records(&self, docs: &DocumentState, path: &Path) -> bool {
+        docs.engines.contains_key(path)
     }
 
     /// What was typed while the prompt was up goes with the edits.
@@ -216,9 +331,7 @@ impl FileReader for SheetKind {
     }
 
     fn read(&self, bytes: &[u8]) -> Result<RestoreJobDocument, ReadRefusal> {
-        let parsed = signex_types::format::SnxSchematic::parse(text_of(bytes)?)
-            .map_err(ReadRefusal::malformed)?;
-        Ok(RestoreJobDocument::Schematic(Box::new(parsed.sheet)))
+        parse_sheet(bytes).map(RestoreJobDocument::Schematic)
     }
 
     fn install(
@@ -298,6 +411,28 @@ impl StepHistory for SheetKind {
     }
 }
 
+impl GroupSteps for SheetKind {
+    fn turn(&self) -> u8 {
+        0
+    }
+
+    fn members<'a>(&self, recorded: &'a UndoGroupSheets) -> &'a [PathBuf] {
+        &recorded.live
+    }
+
+    fn steps_alone(&self) -> bool {
+        true
+    }
+
+    fn place(&self, docs: &DocumentState, path: &Path, step: GroupMove, owed: bool) -> MemberPlace {
+        docs.sheet_place(path, step, owed)
+    }
+
+    fn step(&self, app: &mut Signex, members: &[PathBuf], step: GroupMove) -> SteppedMembers {
+        step_group_sheets(app, members, step)
+    }
+}
+
 impl AgentSteps for SheetKind {
     fn refusal(&self, app: &Signex, path: &Path, group: UndoGroupId) -> Option<String> {
         sheet_step_refusal(app, path, group)
@@ -313,6 +448,10 @@ impl AgentSteps for SheetKind {
     /// and several together (#3918).
     fn takes_back_as_new_step(&self) -> bool {
         true
+    }
+
+    fn noun(&self) -> &'static str {
+        "sheet"
     }
 
     fn take_back(
@@ -344,4 +483,66 @@ impl RecoveryCopies for SheetKind {
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         app.autosave_snapshot_task(path)
     }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        super::claims(self, path)
+    }
+
+    fn copy_name(&self) -> &'static str {
+        "schematic"
+    }
+
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        _document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        parse_sheet(bytes).map(RestoredDocument::Schematic)
+    }
+
+    fn leased_path(&self, _app: &Signex, path: &Path) -> Option<PathBuf> {
+        Some(path.to_path_buf())
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn install_copy(
+        &self,
+        _app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Schematic(mut sheet) => {
+                take_and_log(path, &mut sheet);
+                Ok(InstalledCopy::SheetInView(sheet))
+            }
+            other => Err(other),
+        }
+    }
+}
+
+/// Also the save of a name no kind claims.
+pub(super) fn begin_waiting_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    queued_before: Option<PathOpId>,
+) -> anyhow::Result<Task<Message>> {
+    let target = path.to_path_buf();
+    match queued_before {
+        // Closed, and saved by the write it waited for: nothing to write.
+        Some(_) if !app.document_state.engines.contains_key(path) => Ok(Task::none()),
+        Some(before) => app.begin_schematic_save_queued(target, asked_by, before),
+        None => app.begin_schematic_save_asked(target, asked_by),
+    }
+}
+
+/// The sheet in `bytes`, a file's or a recovery copy's.
+fn parse_sheet(bytes: &[u8]) -> Result<Box<SchematicSheet>, ReadRefusal> {
+    let parsed = signex_types::format::SnxSchematic::parse(text_of(bytes)?)
+        .map_err(ReadRefusal::malformed)?;
+    Ok(Box::new(parsed.sheet))
 }

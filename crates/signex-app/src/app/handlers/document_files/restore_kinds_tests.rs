@@ -270,18 +270,14 @@ fn a_library_draft_version_that_does_not_parse_is_written_and_said() {
     }
 }
 
-/// The files the document store restores.
-const STORED: [&str; 4] = [
-    "flow.snxsch",
-    "flow.standard_sch",
-    "flow.snxpcb",
-    "flow.snxblk",
-];
+/// The files the document store restores. No kind claims `.txt`: a sheet
+/// symbol may name its sheet so.
+const STORED: [&str; 4] = ["flow.snxsch", "flow.txt", "flow.snxpcb", "flow.snxblk"];
 
 /// A version of the file `name` its reader takes.
 fn stored_text(s: &Scene, name: &str) -> String {
     match name {
-        "flow.snxsch" | "flow.standard_sch" => String::from_utf8(s.on_disk()).expect("text"),
+        "flow.snxsch" | "flow.txt" => String::from_utf8(s.on_disk()).expect("text"),
         "flow.snxpcb" => {
             let board = signex_types::format::SnxPcb::new(empty_board());
             board.write_string().expect("encode")
@@ -295,7 +291,7 @@ fn stored_text(s: &Scene, name: &str) -> String {
 fn stored_file(s: &mut Scene, name: &str, first: &str, second: &str) -> (String, PathBuf) {
     let (sha, path) = two_versions(s, name, first, second);
     match name {
-        "flow.snxsch" | "flow.standard_sch" => {
+        "flow.snxsch" | "flow.txt" => {
             open_sheet(&mut s.app, &path);
             with_tab(&mut s.app, &path);
         }

@@ -65,31 +65,31 @@ impl Signex {
         refuse_child_sheet_edit(self, detail)
     }
 
-    /// The existing name that `name` would collide with in another open
-    /// sheet of the active project, if any. The engine only sees its own
-    /// document, so project-wide uniqueness is checked here.
+    /// The existing name that `name` of the symbol `id` on `sheet` would
+    /// collide with in another open sheet of its project, if any. The engine
+    /// only sees its own document, so project-wide uniqueness is checked here.
     pub(crate) fn name_used_by_another_open_sheet(
         &self,
+        sheet: &std::path::Path,
         id: uuid::Uuid,
         name: &str,
     ) -> Option<String> {
-        name_used_by_another_open_sheet(self, id, name)
+        name_used_by_another_open_sheet(self, sheet, id, name)
     }
 
-    /// Whether `filename` (typed against the active sheet's folder) resolves
-    /// to the active sheet itself, the one the edited symbol sits on.
-    fn is_the_sheet_the_symbol_sits_on(&self, filename: &str) -> bool {
-        is_the_sheet_the_symbol_sits_on(self, filename)
-    }
-
-    /// The reference of another open sheet symbol in the active project that
-    /// resolves to the same file as `filename` (typed against the active
-    /// sheet's folder). Each reference is resolved against the folder of the
+    /// The reference of another open sheet symbol in the project of `sheet`
+    /// that resolves to the same file as `filename` (typed against the folder
+    /// of `sheet`). Each reference is resolved against the folder of the
     /// sheet that carries it, so `a/x.snxsch` and `x.snxsch` held by sheets
     /// in different folders are told apart. The engine only sees its own
     /// document; the same-document clash is its to refuse.
-    fn file_used_by_another_open_sheet(&self, id: uuid::Uuid, filename: &str) -> Option<String> {
-        file_used_by_another_open_sheet(self, id, filename)
+    fn file_used_by_another_open_sheet(
+        &self,
+        sheet: &std::path::Path,
+        id: uuid::Uuid,
+        filename: &str,
+    ) -> Option<String> {
+        file_used_by_another_open_sheet(self, sheet, id, filename)
     }
 }
 
@@ -105,7 +105,10 @@ fn commit_child_sheet_name(app: &mut Signex, id: uuid::Uuid) {
     let Some(name) = take_buffer(&mut app.document_view.panel_ctx.child_sheet_name_buf, id) else {
         return;
     };
-    if let Some(taken) = app.name_used_by_another_open_sheet(id, name.trim()) {
+    let taken = app
+        .sheet_in_view()
+        .and_then(|sheet| app.name_used_by_another_open_sheet(sheet, id, name.trim()));
+    if let Some(taken) = taken {
         app.refuse_child_sheet_edit(
             Translatable::new(ids::NOTICE_SHEET_NAME_TAKEN).arg("name", taken),
         );
@@ -129,15 +132,17 @@ fn commit_child_sheet_file(app: &mut Signex, id: uuid::Uuid) {
         );
         return;
     }
+    let sheet = app.sheet_in_view().map(std::path::Path::to_path_buf);
     // Browse… or typed, a symbol may not hold the sheet it sits on
     // (#2640): `file_used_by_another_open_sheet` skips that sheet.
-    if app.is_the_sheet_the_symbol_sits_on(trimmed) {
+    if (sheet.as_deref()).is_some_and(|sheet| resolves_to_sheet(sheet, trimmed)) {
         app.refuse_child_sheet_edit(
             Translatable::new(ids::NOTICE_SHEET_FILE_SELF).arg("file", trimmed),
         );
         return;
     }
-    if let Some(taken) = app.file_used_by_another_open_sheet(id, trimmed) {
+    let taken = sheet.and_then(|sheet| app.file_used_by_another_open_sheet(&sheet, id, trimmed));
+    if let Some(taken) = taken {
         app.refuse_child_sheet_edit(
             Translatable::new(ids::NOTICE_SHEET_FILE_TAKEN).arg("file", taken),
         );
@@ -147,8 +152,8 @@ fn commit_child_sheet_file(app: &mut Signex, id: uuid::Uuid) {
 }
 
 fn browse_child_sheet_file(app: &mut Signex, id: uuid::Uuid) -> iced::Task<Message> {
-    let dir = (app.document_state.active_path.as_deref())
-        .and_then(|path| path.parent().map(std::path::Path::to_path_buf));
+    let dir =
+        (app.sheet_in_view()).and_then(|path| path.parent().map(std::path::Path::to_path_buf));
     let window = app.interaction_state.acting_window;
     let picker = app.ui_state.io.picker.clone();
     let i18n = app.ui_state.i18n.clone();
@@ -179,7 +184,7 @@ fn child_sheet_file_browsed(app: &mut Signex, id: uuid::Uuid, picked: Option<&st
     let Some(picked) = picked else {
         return;
     };
-    let reference = (app.document_state.active_path.as_deref())
+    let reference = (app.sheet_in_view())
         .and_then(|path| path.parent().map(std::path::Path::to_path_buf))
         .and_then(|dir| {
             picked
@@ -214,33 +219,41 @@ fn refuse_child_sheet_edit(app: &mut Signex, detail: Translatable) {
     app.document_view.error_notice = Some(ErrorNotice::sheet_edit(detail));
 }
 
-fn name_used_by_another_open_sheet(app: &Signex, id: uuid::Uuid, name: &str) -> Option<String> {
+fn name_used_by_another_open_sheet(
+    app: &Signex,
+    sheet: &std::path::Path,
+    id: uuid::Uuid,
+    name: &str,
+) -> Option<String> {
     app.document_state
-        .engines_in_active_document_project()
+        .engine_entries_in_project_of(sheet)
         .into_iter()
-        .flat_map(|engine| engine.document().child_sheets.iter())
+        .flat_map(|(_, engine)| engine.document().child_sheets.iter())
         .find(|c| c.uuid != id && c.name.trim().eq_ignore_ascii_case(name))
         .map(|c| c.name.clone())
 }
 
-fn is_the_sheet_the_symbol_sits_on(app: &Signex, filename: &str) -> bool {
-    let Some(active) = app.document_state.active_path.as_deref() else {
-        return false;
-    };
-    let target = active
+/// Whether `filename`, typed against the folder of `sheet`, resolves to
+/// `sheet` itself, the one the edited symbol sits on.
+fn resolves_to_sheet(sheet: &std::path::Path, filename: &str) -> bool {
+    let target = sheet
         .parent()
         .and_then(|dir| ownership_reference(dir, filename));
-    let own = crate::app::project_sheets::normalize_clamped(active);
+    let own = crate::app::project_sheets::normalize_clamped(sheet);
     target.is_some_and(|target| file_identity(&target) == file_identity(&own))
 }
 
-fn file_used_by_another_open_sheet(app: &Signex, id: uuid::Uuid, filename: &str) -> Option<String> {
-    let active = app.document_state.active_path.as_ref()?;
-    let target = file_identity(&ownership_reference(active.parent()?, filename)?);
+fn file_used_by_another_open_sheet(
+    app: &Signex,
+    sheet: &std::path::Path,
+    id: uuid::Uuid,
+    filename: &str,
+) -> Option<String> {
+    let target = file_identity(&ownership_reference(sheet.parent()?, filename)?);
     app.document_state
-        .engine_entries_in_active_document_project()
+        .engine_entries_in_project_of(sheet)
         .into_iter()
-        .filter(|(path, _)| *path != active)
+        .filter(|(path, _)| path.as_path() != sheet)
         .find_map(|(path, engine)| {
             let dir = path.parent()?;
             engine

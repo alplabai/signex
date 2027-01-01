@@ -10,6 +10,7 @@ use signex_types::designator::{
 };
 
 use crate::app::Signex;
+use crate::app::sheet_in_view::project_of_sheet_in_view;
 use crate::paste_prefs::PasteDesignators;
 
 /// The numbering of one paste, or of several copies pasted in a row: the
@@ -173,7 +174,7 @@ impl Signex {
     /// The stored sheet prefixes of the active project when it numbers by
     /// sheet prefix (#3458); `None` otherwise, which pastes as before.
     fn paste_sheet_prefixes(&self) -> Option<SheetPrefixes> {
-        crate::app::handlers::erc::StoredSheetPrefixes::of(&self.document_state)
+        crate::app::handlers::erc::StoredSheetPrefixes::of(project_of_sheet_in_view(self))
             .map(|stored| stored.known())
     }
 

@@ -20,6 +20,7 @@ use super::{
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::command::catalog::all_metadata;
+use crate::headless::InstalledCommands;
 use crate::keymap::AppCommandId;
 use crate::panels::command_log::{LogRow, LogSource};
 
@@ -157,8 +158,24 @@ fn what_an_extension_adds_joins_the_built_in_rows() {
         let found = app.command_metadata(&id(row.id)).expect("a row");
         assert!(std::ptr::eq(found, row), "{}", row.id);
         let is_query = [&ASK, &COUNT].iter().any(|query| query.id == row.id);
-        assert_eq!(app.commands.is_query(row.id), is_query, "{}", row.id);
+        assert_eq!(app.is_query_command(&id(row.id)), is_query, "{}", row.id);
     }
+}
+
+/// `signex-cli` asks its app, which has no extension: each built-in id has
+/// there the row and the kind the built-in commands give it.
+#[test]
+fn an_app_without_extensions_answers_by_the_built_in_commands() {
+    let app = Signex::new().0;
+    let built_in = InstalledCommands::built_in().expect("each id once");
+    for row in all_metadata() {
+        let command = id(row.id);
+        assert_eq!(app.command_metadata(&command), Some(row));
+        let is_query = built_in.is_query(&command);
+        assert_eq!(app.is_query_command(&command), is_query, "{}", row.id);
+    }
+    assert_eq!(app.command_metadata(&id(ASK.id)), None);
+    assert!(!app.is_query_command(&id(ASK.id)));
 }
 
 #[test]
@@ -246,7 +263,12 @@ fn late_warnings(after: Option<u64>) -> usize {
 fn an_app_that_has_served_anything_takes_no_extensions() {
     let serve: [fn(&mut Signex); 3] = [
         |app| drop(headless(app, "list_documents", &[])),
-        |app| drop(headless(app, "undo", &["document=/none/a.snxsch"])),
+        |app| {
+            // No file is there; the path is absolute on every OS.
+            let sheet = std::env::temp_dir().join("signex-no-such-sheet.snxsch");
+            let document = format!("document={}", sheet.display());
+            drop(headless(app, "undo", &[&document]));
+        },
         |app| drop(app.dispatch_command(&id("undo"), CommandArgs::none(), None)),
     ];
     for (case, serve) in serve.into_iter().enumerate() {

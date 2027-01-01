@@ -1,9 +1,9 @@
-//! The undo and redo of a group that holds board steps as well as sheet
-//! steps (#2366), as core operations of [`DocumentState`]: the plan, which
-//! writes nothing, then the steps of the sheets, then the record. The shell
-//! half, which steps the boards and repaints, is `app/undo_groups.rs`; its
-//! module docs hold the rules. A group of sheets alone is
-//! `state/sheet_change/group.rs`.
+//! The undo and redo of a group that holds more than sheet steps (#2366), as
+//! core operations of [`DocumentState`]: the plan, which writes nothing, then
+//! the record. Each kind says where its members stand and steps them
+//! (`document_kinds/group_steps.rs`); the sheets' step is here, the boards'
+//! in the shell half, `app/undo_groups.rs`, whose module docs hold the rules.
+//! A group of sheets alone is `state/sheet_change/group.rs`.
 
 use std::path::{Path, PathBuf};
 
@@ -11,14 +11,14 @@ use signex_engine::{DocumentPatch, EngineError, UndoGroupId};
 use signex_i18n_ids::Translatable;
 
 use super::DocumentState;
-use crate::app::UndoGroupSheets;
+use super::document_kinds::{GroupMove, GroupSteps, MemberPlace, group_steppers};
 use crate::app::undo_groups::{StepDirection, step_sheet_run};
 
 /// The members of a mixed group a step moves, all of them or none.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct MixedGroupPlan {
-    pub(crate) sheets: Vec<PathBuf>,
-    pub(crate) boards: Vec<PathBuf>,
+    /// By kind, in the order they step.
+    pub(crate) members: Vec<(&'static dyn GroupSteps, Vec<PathBuf>)>,
 }
 
 /// Why a mixed group does not step. Nothing moved.
@@ -48,57 +48,30 @@ pub(crate) struct MixedSheetSteps {
     pub(crate) errors: Vec<EngineError>,
 }
 
-/// What a step does with one member.
-enum Place {
-    Moves,
-    Blocks,
-    OutOfReach,
-    /// A redo owes nothing to a member the undo did not revert.
-    OwesNothing,
-}
-
-impl Place {
-    fn of(moves: bool, blocks: bool, owed: bool) -> Self {
-        if moves {
-            Self::Moves
-        } else if blocks {
-            Self::Blocks
-        } else if owed {
-            Self::OutOfReach
-        } else {
-            Self::OwesNothing
-        }
-    }
-}
-
 impl DocumentState {
-    /// Which members of `group` an undo (`undo`) or a redo moves, or why it
-    /// moves none: a later step on any member, then a member out of reach.
+    /// Which members of the group `step` moves, or why it moves none: a later
+    /// step on any member, then a member out of reach.
     pub(crate) fn plan_mixed_group(
         &self,
-        group: UndoGroupId,
-        undo: bool,
+        step: GroupMove,
     ) -> Result<MixedGroupPlan, MixedGroupRefusal> {
-        let Some(recorded) = self.undo_groups.get(&group) else {
+        let Some(recorded) = self.undo_groups.get(&step.group) else {
             return Err(MixedGroupRefusal::NothingToStep);
         };
         let mut plan = MixedGroupPlan::default();
         let (mut blocked, mut out_of_reach) = (Vec::new(), Vec::new());
-        for path in &recorded.live {
-            match self.sheet_place(path, group, undo, recorded) {
-                Place::Moves => plan.sheets.push(path.clone()),
-                Place::Blocks => blocked.push(path.clone()),
-                Place::OutOfReach => out_of_reach.push(path.clone()),
-                Place::OwesNothing => {}
+        for stepper in group_steppers() {
+            let mut moves = Vec::new();
+            for path in stepper.members(recorded) {
+                let owed = step.undo || recorded.undone.contains(path);
+                match stepper.place(self, path, step, owed) {
+                    MemberPlace::Moves => moves.push(path.clone()),
+                    MemberPlace::Blocks => blocked.push(path.clone()),
+                    MemberPlace::OutOfReach => out_of_reach.push(path.clone()),
+                    MemberPlace::OwesNothing => {}
+                }
             }
-        }
-        for path in &recorded.boards {
-            match self.board_place(path, group, undo, recorded) {
-                Place::Moves => plan.boards.push(path.clone()),
-                Place::Blocks => blocked.push(path.clone()),
-                Place::OutOfReach => out_of_reach.push(path.clone()),
-                Place::OwesNothing => {}
-            }
+            plan.members.push((stepper, moves));
         }
         if !blocked.is_empty() {
             return Err(MixedGroupRefusal::Blocked {
@@ -107,10 +80,10 @@ impl DocumentState {
             });
         }
         if !out_of_reach.is_empty() {
-            let line = recorded.out_of_reach(undo, &out_of_reach);
+            let line = recorded.out_of_reach(step.undo, &out_of_reach);
             return Err(MixedGroupRefusal::OutOfReach(line));
         }
-        if plan.sheets.is_empty() && plan.boards.is_empty() {
+        if plan.members.iter().all(|(_, moves)| moves.is_empty()) {
             return Err(MixedGroupRefusal::NothingToStep);
         }
         Ok(plan)
@@ -120,16 +93,10 @@ impl DocumentState {
     /// which move; a later step between them blocks like one on top. A
     /// net-class pick on top blocks too, dead or not, unlike in a group of
     /// sheets alone.
-    fn sheet_place(
-        &self,
-        path: &Path,
-        group: UndoGroupId,
-        undo: bool,
-        recorded: &UndoGroupSheets,
-    ) -> Place {
-        let owed = undo || was_undone(recorded, path);
+    pub(crate) fn sheet_place(&self, path: &Path, step: GroupMove, owed: bool) -> MemberPlace {
+        let GroupMove { group, undo } = step;
         let Some(engine) = self.engines.get(path) else {
-            return Place::of(false, false, owed);
+            return MemberPlace::of(false, false, owed);
         };
         let split = undo && engine.undo_group_top_len(group) < engine.undo_group_len(group);
         let moves = direction(undo).top(engine) == Some(group) && !split;
@@ -139,20 +106,14 @@ impl DocumentState {
             // A redo with no history at all: reopened, not edited.
             owed && (engine.can_undo() || engine.can_redo())
         };
-        Place::of(moves, blocks, owed)
+        MemberPlace::of(moves, blocks, owed)
     }
 
     /// [`Self::sheet_place`] of the board at `path`.
-    fn board_place(
-        &self,
-        path: &Path,
-        group: UndoGroupId,
-        undo: bool,
-        recorded: &UndoGroupSheets,
-    ) -> Place {
-        let owed = undo || was_undone(recorded, path);
+    pub(crate) fn board_place(&self, path: &Path, step: GroupMove, owed: bool) -> MemberPlace {
+        let GroupMove { group, undo } = step;
         let Some(engine) = self.board_engine(path) else {
-            return Place::of(false, false, owed);
+            return MemberPlace::of(false, false, owed);
         };
         let split = undo && engine.undo_group_top_len(group) < engine.undo_group_len(group);
         let (top, blocks) = if undo {
@@ -160,7 +121,7 @@ impl DocumentState {
         } else {
             (engine.next_redo_group(), owed)
         };
-        Place::of(top == Some(group) && !split, blocks, owed)
+        MemberPlace::of(top == Some(group) && !split, blocks, owed)
     }
 
     /// Step the `sheets` of a plan; the patch of `in_view`, the sheet the
@@ -170,15 +131,14 @@ impl DocumentState {
         &mut self,
         in_view: Option<&Path>,
         sheets: &[PathBuf],
-        group: UndoGroupId,
-        undo: bool,
+        step: GroupMove,
     ) -> MixedSheetSteps {
         let mut steps = MixedSheetSteps::default();
         for path in sheets {
             let Some(engine) = self.engines.get_mut(path) else {
                 continue;
             };
-            match step_sheet_run(engine, group, direction(undo)) {
+            match step_sheet_run(engine, step.group, direction(step.undo)) {
                 Ok(Some(patch)) => {
                     steps.moved.push(path.clone());
                     if in_view == Some(path.as_path()) {
@@ -195,8 +155,8 @@ impl DocumentState {
         steps
     }
 
-    /// The sheets and boards of `moved` took the step: a redo of `group`
-    /// owes exactly what an undo reverted.
+    /// The members of `moved` took the step: a redo of `group` owes exactly
+    /// what an undo reverted.
     pub(crate) fn finish_mixed_group(
         &mut self,
         group: UndoGroupId,
@@ -216,8 +176,4 @@ fn direction(undo: bool) -> StepDirection {
     } else {
         StepDirection::Redo
     }
-}
-
-fn was_undone(recorded: &UndoGroupSheets, path: &Path) -> bool {
-    recorded.undone.iter().any(|undone| undone == path)
 }

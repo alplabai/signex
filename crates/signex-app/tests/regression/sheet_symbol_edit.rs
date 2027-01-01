@@ -311,4 +311,10 @@ fn a_file_another_sheet_of_the_project_references_is_refused() {
     type_and_commit_file(&mut app, id, "free.snxsch");
     assert!(app.document_view.error_notice.is_none());
     assert_eq!(identity(&app).1, "free.snxsch");
+
+    // A name the root sheet's symbol holds is refused in any case.
+    type_and_commit_name(&mut app, id, "SHEET1");
+    let notice = app.document_view.error_notice.as_ref();
+    assert!(notice.is_some(), "a name used by another sheet is refused");
+    assert_eq!(identity(&app).0, before.0);
 }

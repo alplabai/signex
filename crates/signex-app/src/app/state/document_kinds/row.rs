@@ -5,18 +5,22 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_types::format_version::FormatVersion;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, FileReader, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory,
-    not_saved_automatically, not_saved_by_path, not_stepped_by_command,
+    AgentSteps, CopiedDocument, DocumentStatus, FileReader, GroupSteps, InstalledCopy,
+    OpenDocumentKind, OpenFile, PathTest, ReadRefusal, RecoveryCopies, SaveAs, SaveLanded,
+    SettleFor, SettleScope, SpellingTwins, StepHistory, WaitingSave, not_saved_automatically,
+    not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::restore_job::RestoreKind;
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, QuitWaitUnsaved, RowWork};
 use crate::app::{Message, Signex, TabKind};
+use crate::autosave::RestoredDocument;
 use crate::library::state::EditorAddress;
 
 pub(super) struct RowKind;
@@ -27,12 +31,22 @@ impl OpenDocumentKind for RowKind {
         false
     }
 
+    /// Not held by a path: its draft answers under its address.
+    fn status(&self, _docs: &DocumentState, _path: &Path) -> Option<DocumentStatus> {
+        None
+    }
+
     fn shows(&self, tab: &TabKind) -> bool {
         matches!(tab, TabKind::ComponentEditor(_))
     }
 
     fn file_extensions(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    /// None: the row is saved in its library's table.
+    fn format(&self) -> Option<&'static FormatVersion> {
+        None
     }
 
     /// Never: the tab's path is made up, no file is at it.
@@ -42,6 +56,22 @@ impl OpenDocumentKind for RowKind {
 
     fn probes_folder(&self, _tab: &TabKind) -> bool {
         false
+    }
+
+    fn follows_disk(&self) -> bool {
+        false
+    }
+
+    fn held_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn leased_over_switch(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn reread_after_switch(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
+        None
     }
 
     fn grants_loose_folder(&self, _tab: &TabKind) -> bool {
@@ -65,6 +95,12 @@ impl OpenDocumentKind for RowKind {
 
     fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
+    }
+
+    fn settle_drafts(&self, _app: &mut Signex, _scope: SettleScope) {}
+
+    fn settle_mode(&self, _app: &mut Signex, _scope: SettleScope) -> bool {
+        true
     }
 
     /// Refused: Save All writes the rows it is given by address, apart from
@@ -99,6 +135,22 @@ impl OpenDocumentKind for RowKind {
         save_sheet_and_project(app, path, None, asked_by)
     }
 
+    fn waiting_save(&self) -> Option<WaitingSave> {
+        None
+    }
+
+    fn save_landed(&self) -> Option<SaveLanded> {
+        None
+    }
+
+    fn save_as(&self) -> Option<&'static SaveAs> {
+        None
+    }
+
+    fn ask_save_as(&self, _app: &Signex, _tab: &TabKind, _path: &Path) -> Option<Task<Message>> {
+        None
+    }
+
     /// None: no file is a row.
     fn begin_overwrite(&self, _app: &mut Signex, _path: &Path) -> Option<Task<Message>> {
         None
@@ -108,17 +160,25 @@ impl OpenDocumentKind for RowKind {
         Some(&RowKind)
     }
 
+    fn opens(&self) -> Option<OpenFile> {
+        None
+    }
+
+    fn group_steps(&self) -> Option<&'static dyn GroupSteps> {
+        None
+    }
+
     /// None: `revert` acts on a sheet or a board.
     fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
         None
     }
 
-    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
-        None
-    }
-
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    fn spelling_twins(&self) -> Option<&'static dyn SpellingTwins> {
+        None
     }
 
     /// No file is a row; see [`Self::unsaved_elsewhere`].
@@ -132,6 +192,13 @@ impl OpenDocumentKind for RowKind {
             files: Vec::new(),
             rows: app.library.dirty_editors(&app.document_state.row_drafts),
         }
+    }
+
+    /// Each row with its edit count, its working copy and its typed text.
+    fn mark_unsaved(&self, app: &Signex, unsaved: &UnsavedDocuments, mark: &mut QuitWaitUnsaved) {
+        mark.rows = (unsaved.rows.iter())
+            .filter_map(|at| Some((at.clone(), row_work(app, at)?)))
+            .collect();
     }
 
     fn close_tab(
@@ -157,6 +224,12 @@ impl OpenDocumentKind for RowKind {
         }
         app.close_row_editor(&address);
         app.library.alternate_generations.remove(&address);
+    }
+
+    fn release_closed(&self, _docs: &mut DocumentState, _path: &Path) {}
+
+    fn keeps_disk_records(&self, _docs: &DocumentState, _path: &Path) -> bool {
+        false
     }
 
     /// Nothing: the prompts discard their rows by address
@@ -213,6 +286,20 @@ impl StepHistory for RowKind {
     }
 }
 
+/// The unsaved work of the row at `at`; `None` when no draft is held.
+fn row_work(app: &Signex, at: &EditorAddress) -> Option<RowWork> {
+    let draft = app.document_state.row_drafts.get(at)?;
+    let typed = (app.library.editors.get(at))
+        .map(|view| view.params_edit_buf.clone())
+        .unwrap_or_default();
+    Some(RowWork {
+        edit_epoch: draft.edit_epoch,
+        row: draft.row.clone(),
+        sim: draft.sim.clone(),
+        typed,
+    })
+}
+
 /// A row's copy is keyed by the made-up path of its tab.
 impl RecoveryCopies for RowKind {
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
@@ -236,5 +323,47 @@ impl RecoveryCopies for RowKind {
     fn begin_copy(&self, app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         let bytes = app.row_autosave_bytes(path)?;
         app.autosave_bytes_task(path, bytes)
+    }
+
+    fn reads_copy_of(&self, path: &Path) -> bool {
+        EditorAddress::is_synthetic_tab_path(path)
+    }
+
+    fn copy_name(&self) -> &'static str {
+        "component row"
+    }
+
+    fn read_copy(
+        &self,
+        bytes: &[u8],
+        _document: CopiedDocument<'_>,
+    ) -> Result<RestoredDocument, ReadRefusal> {
+        serde_json::from_slice(bytes)
+            .map(RestoredDocument::Row)
+            .map_err(ReadRefusal::malformed)
+    }
+
+    /// A row lives in its library, so a lease on the library holds it.
+    fn leased_path(&self, app: &Signex, path: &Path) -> Option<PathBuf> {
+        app.row_library_at(path)
+    }
+
+    fn shows_restored_copy(&self) -> bool {
+        true
+    }
+
+    fn install_copy(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        copy: RestoredDocument,
+    ) -> Result<InstalledCopy, RestoredDocument> {
+        match copy {
+            RestoredDocument::Row(row) => {
+                app.restore_row_copy(path, *row);
+                Ok(InstalledCopy::Done)
+            }
+            other => Err(other),
+        }
     }
 }
