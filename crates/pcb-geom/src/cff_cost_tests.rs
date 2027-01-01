@@ -540,3 +540,102 @@ fn an_oversized_private_dict_is_refused() {
     let past = cid_cff(&glyphs, vec![0, 0, 0], &subrs, MAX_DICT_BYTES - 4);
     assert_refused_as_too_large(&cff_face(past, 2));
 }
+
+/// Glyph 1 of a face of `glyph` and the local and global subroutines
+/// `subrs` and `gsubrs`: what the count gives for it, with the reader
+/// stopping in it with an error and the string drawn from it refused.
+fn counted_where_the_reader_stops(glyph: Vec<u8>, gsubrs: &[Vec<u8>], subrs: &[Vec<u8>]) -> usize {
+    let bytes = cff_face(cff(&[op(&[], 14), glyph], gsubrs, subrs), 2);
+    let face = Face::parse(&bytes, 0).expect("the built face parses");
+    let table = face.tables().cff.expect("the reader's CFF table");
+    assert!(table.outline(GlyphId(1), &mut Steps(0)).is_err());
+    let drawn = draw_glyphs(&bytes, 0, source(1.0));
+    assert_eq!(drawn.err(), Some(GlyphFault::MalformedOutline));
+    cost_of(&bytes, 1, usize::MAX).expect("counted")
+}
+
+/// A number cut short ends the walk where it ends the reader's: the move
+/// 3, the cut number 1.
+#[test]
+fn a_number_cut_short_ends_the_walk() {
+    for cut in [vec![28, 0], vec![255, 0, 0, 0], vec![247]] {
+        let glyph = [op(&[100, 0], 21), cut.clone()].concat();
+        let counted = counted_where_the_reader_stops(glyph, &[], &[]);
+        assert_eq!(counted, 4, "{cut:?}");
+    }
+}
+
+/// A call to a subroutine past the last, or below the first, ends the
+/// walk, local or global: the move 3, the operand 1, the call 1.
+#[test]
+fn a_subroutine_that_is_not_there_ends_the_walk() {
+    let (gsubrs, subrs) = ([h_subr()], [h_subr()]);
+    // One subroutine, biased by 107: 5 is past it, -108 gives -1.
+    for (n, call) in [(5 - 107, 29), (-108, 29), (5 - 107, 10), (-108, 10)] {
+        let glyph = [op(&[100, 0], 21), op(&[n], call), vec![14]].concat();
+        let counted = counted_where_the_reader_stops(glyph, &gsubrs, &subrs);
+        assert_eq!(counted, 5, "operand {n}, operator {call}");
+    }
+}
+
+/// 48 operands are read; a 49th ends the walk, as it ends the reader's.
+#[test]
+fn a_49th_operand_ends_the_walk() {
+    let glyph = [op(&[100, 0], 21), op(&[10; 48], 5), vec![14]].concat();
+    let bytes = cff_face(cff(&[op(&[], 14), glyph], &[], &[]), 2);
+    // The move 3, the operands 48 and the line 1, the end 1.
+    assert_eq!(cost_of(&bytes, 1, usize::MAX), Ok(53));
+    assert!(draw_glyphs(&bytes, 0, source(1.0)).is_ok());
+    let glyph = [op(&[100, 0], 21), op(&[10; 49], 5), vec![14]].concat();
+    // The move 3, the operands 48 and the 49th 1.
+    assert_eq!(counted_where_the_reader_stops(glyph, &[], &[]), 52);
+}
+
+/// `levels` global subroutines, each calling the next; the last draws the
+/// "H"'s lines.
+fn nested(levels: i32) -> Vec<Vec<u8>> {
+    let call = |level: i32| [op(&[level + 1 - 107], 29), vec![11]].concat();
+    let last = levels - 1;
+    (0..last).map(call).chain([h_subr()]).collect()
+}
+
+/// Calls nest ten deep, as the reader follows them: a glyph whose lines
+/// are ten calls down is drawn and counted whole, one eleven down ends the
+/// walk at the eleventh call.
+#[test]
+fn calls_nest_ten_deep_and_no_deeper() {
+    let glyph = [op(&[100, 0], 21), op(&[-107], 29), vec![14]].concat();
+    let bytes = cff_face(cff(&[op(&[], 14), glyph.clone()], &nested(10), &[]), 2);
+    // The glyph 6, nine calling subroutines 3 each, the last 24.
+    assert_eq!(cost_of(&bytes, 1, usize::MAX), Ok(57));
+    assert_h_drawn(&bytes);
+    // The glyph's move and call 5, ten subroutines' operand and call 2
+    // each: the tenth's call is the eleventh level.
+    assert_eq!(counted_where_the_reader_stops(glyph, &nested(11), &[]), 25);
+}
+
+/// A hint mask whose bytes run past the glyph's end ends the walk there,
+/// read no further: the stem 3, the mask 1.
+#[test]
+fn a_hint_mask_past_the_end_ends_the_walk() {
+    let glyph = [op(&[0, 700], 18), vec![19]].concat();
+    assert_eq!(counted_where_the_reader_stops(glyph, &[], &[]), 4);
+}
+
+/// An "H" over the count's bound is not walked for the cap height, though
+/// the reader would draw it 7000 high: the height is then the em's share
+/// (0.7 of 1000), not the "H"'s top.
+#[test]
+fn the_cap_height_walks_no_h_the_count_refuses() {
+    let climb = op(&[0, 1], 5).repeat(7_000);
+    let glyph = [op(&[100, 0], 21), climb, vec![14]].concat();
+    let bytes = cff_face(cff(&[op(&[], 14), glyph], &[], &[]), 2);
+    let face = Face::parse(&bytes, 0).expect("the built face parses");
+    let table = face.tables().cff.expect("the reader's CFF table");
+    let top = table.outline(GlyphId(1), &mut Steps(0)).map(|r| r.y_max);
+    assert_eq!(top, Ok(7_000), "the reader draws it");
+    let too_complex = Err(GlyphFault::TooComplex);
+    assert_eq!(cost_of(&bytes, 1, usize::MAX), too_complex);
+    let outlines = FaceOutlines::read(&face).expect("CFF outlines");
+    assert!((outlines.cap_height - 700.0).abs() < 1e-9, "{outlines:?}");
+}
