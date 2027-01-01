@@ -9,6 +9,7 @@ use signex_commands::admission::Subject;
 
 use super::save::file_label;
 use crate::app::contracts::SaveAsProjectPatched;
+use crate::app::file_extension::is_snxsch;
 use crate::app::path_op_jobs::{ListedAs, RetargetJob, Retargeted, run_blocking};
 use crate::app::path_ops::{PathOpKind, ReferencePlan, RenameIoError};
 use crate::app::state::ProjectId;
@@ -45,7 +46,8 @@ impl SaveAsRetarget {
         // run, so a save, a rename or an Add New of one started meanwhile is
         // refused. A parent a move or delete is still working on is no
         // candidate: it follows in memory.
-        let candidates = app.disk_parent_candidates(Some(self.project_id), &self.plan, &self.from);
+        let candidates =
+            app.disk_parent_candidates(Some(self.project_id), &self.plan, &self.from, is_snxsch);
         let mut dependents = candidates.clone();
         dependents.push(self.project_file.clone());
         let fold = app.document_state.fold_for_project(self.project_id);
