@@ -8,6 +8,12 @@ use std::sync::Arc;
 use pcb_geom::{FaceLookup, FaceWanted};
 
 use super::{BoardFaces, ListedRead, Listing};
+use crate::app::core::project_id::ProjectId;
+
+/// The project the single-project tests list fonts for.
+const P: ProjectId = ProjectId::test_id(1);
+/// A second project in the same folder.
+const Q: ProjectId = ProjectId::test_id(2);
 
 const ROBOTO: &[u8] = include_bytes!("../../../../assets/fonts/Roboto-Regular.ttf");
 
@@ -199,8 +205,8 @@ fn a_family_just_added_waits_for_the_read_of_the_new_list() {
     let dir = Path::new("/p");
     let mut faces = faces_with_roboto(dir);
     let roboto: ListedFonts = [("roboto".to_string(), roboto_file())].into();
-    faces.note_read_for(dir, roboto.clone());
-    faces.note_listed(dir, roboto.clone());
+    faces.note_read_for(dir, P, roboto.clone());
+    faces.note_listed(dir, P, roboto.clone());
     assert!(matches!(
         faces.lookup(Some(dir), &wanted("house", false)),
         FaceLookup::Missing
@@ -209,7 +215,7 @@ fn a_family_just_added_waits_for_the_read_of_the_new_list() {
 
     let mut added = roboto.clone();
     added.insert(("house".to_string(), "assets/fonts/house.ttf".to_string()));
-    faces.note_listed(dir, added.clone());
+    faces.note_listed(dir, P, added.clone());
     assert!(
         faces.is_due(Path::new("/p/b.snxpcb"), 1),
         "boards are due again"
@@ -231,7 +237,7 @@ fn a_family_just_added_waits_for_the_read_of_the_new_list() {
         &[],
         listing(&roboto_file(), "Roboto", ListedRead::Kept),
     );
-    faces.note_read_for(dir, added);
+    faces.note_read_for(dir, P, added);
     assert!(matches!(
         faces.lookup(Some(dir), &wanted("house", false)),
         FaceLookup::Missing
@@ -253,9 +259,9 @@ fn an_emptied_list_waits_only_while_its_boards_draw_from_a_file() {
     let gone: ListedFonts = [("house".to_string(), "assets/fonts/x.ttf".to_string())].into();
     let mut faces = BoardFaces::default();
     faces.keep_read(dir, &[], Listing::new());
-    faces.note_read_for(dir, gone.clone());
-    faces.note_listed(dir, gone.clone());
-    faces.note_listed(dir, ListedFonts::new());
+    faces.note_read_for(dir, P, gone.clone());
+    faces.note_listed(dir, P, gone.clone());
+    faces.note_listed(dir, P, ListedFonts::new());
     assert!(matches!(
         faces.lookup(Some(dir), &wanted("house", false)),
         FaceLookup::Missing
@@ -263,9 +269,9 @@ fn an_emptied_list_waits_only_while_its_boards_draw_from_a_file() {
 
     let mut drawing = faces_with_roboto(dir);
     let roboto: ListedFonts = [("roboto".to_string(), roboto_file())].into();
-    drawing.note_read_for(dir, roboto.clone());
-    drawing.note_listed(dir, roboto);
-    drawing.note_listed(dir, ListedFonts::new());
+    drawing.note_read_for(dir, P, roboto.clone());
+    drawing.note_listed(dir, P, roboto);
+    drawing.note_listed(dir, P, ListedFonts::new());
     assert!(matches!(
         drawing.lookup(Some(dir), &wanted("roboto", false)),
         FaceLookup::Unknown
@@ -278,9 +284,93 @@ fn an_emptied_list_waits_only_while_its_boards_draw_from_a_file() {
 fn a_list_with_no_read_recorded_does_not_wait() {
     let dir = Path::new("/p");
     let mut faces = faces_with_roboto(dir);
-    faces.note_listed(dir, [("house".to_string(), "x".to_string())].into());
+    faces.note_listed(dir, P, [("house".to_string(), "x".to_string())].into());
     assert!(matches!(
         faces.lookup(Some(dir), &wanted("roboto", false)),
         FaceLookup::Ready(_)
     ));
+}
+
+/// #4491 review: two projects in one folder keep lists of their own. A
+/// read of the first project's list is measured against that list, not
+/// against the second project's; a change to either project's own list
+/// still waits for the read of it.
+#[test]
+fn each_project_in_a_folder_waits_only_for_the_read_of_its_own_list() {
+    use super::ListedFonts;
+    let dir = Path::new("/p");
+    let mut faces = faces_with_roboto(dir);
+    let roboto: ListedFonts = [("roboto".to_string(), roboto_file())].into();
+    faces.note_listed(dir, P, roboto.clone());
+    faces.note_listed(dir, Q, ListedFonts::new());
+    faces.note_read_for(dir, P, roboto.clone());
+    assert!(
+        matches!(
+            faces.lookup(Some(dir), &wanted("roboto", false)),
+            FaceLookup::Ready(_)
+        ),
+        "the second project's empty list does not hold the first's read"
+    );
+    assert!(faces.is_read_for_current_list(dir, P, &roboto));
+
+    // The first project's own list moves: it waits for its own read.
+    let mut added = roboto.clone();
+    added.insert(("house".to_string(), "assets/fonts/house.ttf".to_string()));
+    faces.note_listed(dir, P, added.clone());
+    assert!(matches!(
+        faces.lookup(Some(dir), &wanted("roboto", false)),
+        FaceLookup::Unknown
+    ));
+    assert!(!faces.is_read_for_current_list(dir, P, &added));
+    faces.note_read_for(dir, P, added.clone());
+    assert!(matches!(
+        faces.lookup(Some(dir), &wanted("roboto", false)),
+        FaceLookup::Ready(_)
+    ));
+    assert!(faces.is_read_for_current_list(dir, P, &added));
+
+    // The second project's list moves past its own read: the folder's
+    // faces are shared, so the first project's strings wait for it too.
+    faces.note_read_for(dir, Q, ListedFonts::new());
+    faces.note_listed(dir, Q, roboto.clone());
+    assert!(matches!(
+        faces.lookup(Some(dir), &wanted("roboto", false)),
+        FaceLookup::Unknown
+    ));
+    assert!(!faces.is_read_for_current_list(dir, P, &added));
+    faces.note_read_for(dir, Q, roboto);
+    assert!(faces.is_read_for_current_list(dir, P, &added));
+}
+
+/// #4491 review: the query an export waits on. A project whose fonts were
+/// never read, or whose list changed since its last read, is not read for
+/// its current list, even before an update records the new list.
+#[test]
+fn fonts_are_read_for_the_current_list_only_once_its_read_lands() {
+    use super::ListedFonts;
+    let dir = Path::new("/p");
+    let roboto: ListedFonts = [("roboto".to_string(), roboto_file())].into();
+    let mut faces = BoardFaces::default();
+    assert!(
+        !faces.is_read_for_current_list(dir, P, &roboto),
+        "no read yet"
+    );
+    faces.keep_read(
+        dir,
+        &[],
+        listing(&roboto_file(), "Roboto", ListedRead::Kept),
+    );
+    assert!(
+        !faces.is_read_for_current_list(dir, P, &roboto),
+        "a read landed, but not one started for this project's list"
+    );
+    faces.note_read_for(dir, P, roboto.clone());
+    assert!(faces.is_read_for_current_list(dir, P, &roboto));
+    let mut added = roboto;
+    added.insert(("house".to_string(), "assets/fonts/house.ttf".to_string()));
+    assert!(
+        !faces.is_read_for_current_list(dir, P, &added),
+        "the list just changed: the read of it is still out"
+    );
+    assert!(faces.fonts_read(dir), "control: the older query says read");
 }

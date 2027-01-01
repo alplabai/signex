@@ -117,6 +117,84 @@ fn a_read_that_lands_on_an_emptied_list_owes_nothing_and_settles() {
 }
 
 #[test]
+fn a_second_project_in_the_folder_does_not_hold_the_first_ones_strings() {
+    let (mut app, board, dir) = app();
+    let mut second = app.document_state.projects[0].clone();
+    second.id = app.document_state.mint_project_id();
+    second.path = dir.path().join("second.snxprj");
+    second.data.pcb_file = None;
+    app.document_state.projects.push(second);
+    let listed = json!([{
+        "family": FAMILY,
+        "files": [{"path": font_file(dir.path()), "embedding": "installable"}]
+    }]);
+    let added = copy_with(&app, Some(listed));
+    restore(&mut app, added);
+    let (is_drawn, why) = (drawn(&app, &board), miss(&app, &board));
+    let pending = pending_after_drc(&mut app, &board);
+    crate::fonts::project_fonts::forget(dir.path());
+    assert!(
+        is_drawn,
+        "not drawn: {why:?}, DRC pending strings: {pending}"
+    );
+    assert_eq!(pending, 0);
+}
+
+/// #4491 review, the other direction: with a second project open in the
+/// folder, a project whose own list changed still waits for the read of
+/// it, and its fonts count as read for its current list (what an export
+/// waits on) only once that read lands.
+#[test]
+fn a_project_whose_own_list_changed_waits_for_its_own_read_beside_another() {
+    let (mut app, board, dir) = app();
+    let mut second = app.document_state.projects[0].clone();
+    second.id = app.document_state.mint_project_id();
+    second.path = dir.path().join("second.snxprj");
+    second.data.pcb_file = None;
+    app.document_state.projects.push(second);
+    let read_now = |app: &Signex| {
+        let project = &app.document_state.projects[0];
+        app.document_state
+            .project_fonts_read_for_current_list(project)
+    };
+    assert!(
+        read_now(&app),
+        "control: a project listing no fonts is read"
+    );
+    let file = font_file(dir.path());
+    let listed = json!([{
+        "family": FAMILY,
+        "files": [{"path": file, "embedding": "installable"}]
+    }]);
+    restore(&mut app, copy_with(&app, Some(listed)));
+    assert!(drawn(&app, &board), "control: {:?}", miss(&app, &board));
+    assert!(read_now(&app), "control: the first list is read");
+
+    // A second family joins the first project's list.
+    let more = json!([
+        {"family": FAMILY, "files": [{"path": file, "embedding": "installable"}]},
+        {"family": "Other Sans", "files": [{"path": "assets/fonts/other.ttf", "embedding": "installable"}]}
+    ]);
+    let changed = copy_with(&app, Some(more));
+    let path = app.document_state.projects[0].path.clone();
+    assert!(app.restore_project_copy(&path, changed));
+    // The read of the new list is started and held.
+    let held = app.update(Message::noop());
+    assert_eq!(listed_families(&app), 2, "control: the family is listed");
+    assert!(!read_now(&app), "the read of the new list is still out");
+    assert!(!drawn(&app, &board), "the string waits for the read");
+    assert_eq!(miss(&app, &board), Some(GlyphMiss::FontsLoading));
+
+    settle_task(&mut app, held);
+    let _task = app.update(Message::noop());
+    let (is_drawn, why) = (drawn(&app, &board), miss(&app, &board));
+    let is_read = read_now(&app);
+    crate::fonts::project_fonts::forget(dir.path());
+    assert!(is_drawn, "not drawn: {why:?}");
+    assert!(is_read, "the read of the current list landed");
+}
+
+#[test]
 fn a_check_before_the_read_of_an_added_font_lands_is_not_complete() {
     let (mut app, board, dir) = app();
     let outside = tempfile::tempdir().expect("a folder");

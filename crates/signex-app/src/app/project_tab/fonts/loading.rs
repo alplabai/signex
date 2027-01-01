@@ -141,14 +141,14 @@ fn finish_project_fonts_read(
     // from every listed file on disk, refused by the fonts tab or not.
     let present = load::board_listing(&fonts, &read);
     (app.document_state).keep_board_faces(&dir, &read.board_faces, present);
-    (app.document_state).note_board_fonts_read_for(&dir, read.read_for.clone());
+    (app.document_state).note_board_fonts_read_for(&dir, project_id, read.read_for.clone());
     // A read started for an older list (one that landed after a later
     // read, #4408) owes another, so the boards settle on the list as it is.
     // An empty list its boards draw nothing from starts no read: it is read.
     let now = crate::app::core::board_faces::listed_fonts(&fonts);
     if now != read.read_for {
         if now.is_empty() && !app.document_state.has_board_faces(&dir) {
-            (app.document_state).note_board_fonts_read_for(&dir, now);
+            (app.document_state).note_board_fonts_read_for(&dir, project_id, now);
         } else {
             app.document_state.owe_font_read(project_id);
         }

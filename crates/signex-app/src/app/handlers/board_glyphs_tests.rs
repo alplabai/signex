@@ -425,9 +425,10 @@ fn a_wait_for_the_fonts_does_not_say_the_nearest_face_again() {
     app.open_pcb_tab(path.clone(), "board".into(), board);
     carry_font(&mut app, "ROBOTO");
     let listed: ListedFonts = [(pcb_geom::listed_family("ROBOTO"), font_file())].into();
+    let id = app.document_state.projects[0].id;
     app.document_state
         .board_faces
-        .note_read_for(&dir, listed.clone());
+        .note_read_for(&dir, id, listed.clone());
     let _task = app.update(Message::noop());
     let _task = app.update(Message::noop());
     let said = || {
@@ -442,10 +443,10 @@ fn a_wait_for_the_fonts_does_not_say_the_nearest_face_again() {
     assert_eq!(said(), 1, "control");
 
     let faces = &mut app.document_state.board_faces;
-    faces.note_listed(&dir, [("other".to_string(), "x".to_string())].into());
+    faces.note_listed(&dir, id, [("other".to_string(), "x".to_string())].into());
     let _task = app.update(Message::noop());
     assert!(!glyphs_drawn(&app, &path), "control: the string waits");
-    app.document_state.board_faces.note_listed(&dir, listed);
+    app.document_state.board_faces.note_listed(&dir, id, listed);
     let _task = app.update(Message::noop());
     assert!(glyphs_drawn(&app, &path), "control: drawn again");
     assert_eq!(said(), 1);

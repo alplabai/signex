@@ -9,7 +9,7 @@
 //! operations of `app/state/board_faces.rs`. Rules: `docs/PCB_TOOLS.md`,
 //! "Fonts and inverted strings".
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use pcb_geom::{FaceLookup, FaceWanted, ListedFile, ProjectFace};
@@ -114,16 +114,39 @@ pub(crate) struct BoardFaces {
     /// Projects whose font list or folder changed with no read started
     /// yet; the end of the update starts them.
     reads_owed: Vec<ProjectId>,
-    /// Per project folder, the font list its last landed read was started
-    /// for (#4408).
-    read_for: BTreeMap<PathBuf, ListedFonts>,
-    /// Per project folder, its font list as the last update left it. While
-    /// it differs from [`Self::read_for`], a read of the new list is on its
-    /// way: its boards' families are not known yet, not missing.
-    listed_now: BTreeMap<PathBuf, ListedFonts>,
-    /// Per project folder, the stored font list [`Self::listed_now`] was
-    /// taken from, so an update that left it alone reads nothing again.
-    listed_raw: BTreeMap<PathBuf, Option<serde_json::Value>>,
+    /// Per project folder, each open project's font lists (#4408). Kept per
+    /// project: two projects in one folder list fonts of their own, and a
+    /// read is measured only against the list it was started for.
+    lists: BTreeMap<PathBuf, HashMap<ProjectId, ProjectLists>>,
+}
+
+/// One project's font lists as its reads and updates left them (#4408).
+#[derive(Debug, Default)]
+struct ProjectLists {
+    /// The font list its last landed read was started for.
+    read_for: Option<ListedFonts>,
+    /// Its font list as the last update left it. While it differs from
+    /// `read_for`, a read of the new list is on its way: the folder's
+    /// families are not known yet, not missing.
+    listed_now: Option<ListedFonts>,
+    /// The stored font list `listed_now` was taken from (outer `None`: not
+    /// taken yet), so an update that left it alone reads nothing again.
+    listed_raw: Option<Option<serde_json::Value>>,
+}
+
+impl ProjectLists {
+    /// Whether this project lists other fonts than its last landed read was
+    /// for. An empty list whose folder draws from no file may start no read
+    /// at all, so it is never behind, or its strings would wait for good. It
+    /// is a rule here, not a read noted for the empty list, so a later read
+    /// is not measured against a list it was never started for.
+    fn is_read_behind(&self, draws_from_files: bool) -> bool {
+        match (&self.read_for, &self.listed_now) {
+            (_, Some(now)) if now.is_empty() && !draws_from_files => false,
+            (Some(read), Some(now)) => read != now,
+            _ => false,
+        }
+    }
 }
 
 impl BoardFaces {
@@ -179,9 +202,7 @@ impl BoardFaces {
     pub(crate) fn forget_project(&mut self, project_dir: &Path) {
         self.present.remove(project_dir);
         self.verified.remove(project_dir);
-        self.read_for.remove(project_dir);
-        self.listed_now.remove(project_dir);
-        self.listed_raw.remove(project_dir);
+        self.lists.remove(project_dir);
         self.said_missing
             .retain(|(board, _)| !board.starts_with(project_dir));
         self.generation += 1;
@@ -196,13 +217,8 @@ impl BoardFaces {
         if let Some(verified) = self.verified.remove(from) {
             self.verified.insert(to.to_path_buf(), verified);
         }
-        for lists in [&mut self.read_for, &mut self.listed_now] {
-            if let Some(listed) = lists.remove(from) {
-                lists.insert(to.to_path_buf(), listed);
-            }
-        }
-        if let Some(raw) = self.listed_raw.remove(from) {
-            self.listed_raw.insert(to.to_path_buf(), raw);
+        if let Some(lists) = self.lists.remove(from) {
+            self.lists.insert(to.to_path_buf(), lists);
         }
         self.said_missing = std::mem::take(&mut self.said_missing)
             .into_iter()
@@ -222,55 +238,77 @@ impl BoardFaces {
             .is_some_and(|files| !files.is_empty())
     }
 
-    /// The read of the project at `project_dir` that just landed was
+    fn lists_mut(&mut self, project_dir: &Path, id: ProjectId) -> &mut ProjectLists {
+        let folder = self.lists.entry(project_dir.to_path_buf()).or_default();
+        folder.entry(id).or_default()
+    }
+
+    /// The read of the project `id` at `project_dir` that just landed was
     /// started for the font list `listed`.
-    pub(crate) fn note_read_for(&mut self, project_dir: &Path, listed: ListedFonts) {
-        self.read_for.insert(project_dir.to_path_buf(), listed);
+    pub(crate) fn note_read_for(&mut self, project_dir: &Path, id: ProjectId, listed: ListedFonts) {
+        self.lists_mut(project_dir, id).read_for = Some(listed);
         self.generation += 1;
     }
 
-    /// The project at `project_dir` lists `listed` now. A change makes
+    /// The project `id` at `project_dir` lists `listed` now. A change makes
     /// every board due again, so a string in a family just added reads as
     /// not read yet until the read of the new list lands.
-    pub(crate) fn note_listed(&mut self, project_dir: &Path, listed: ListedFonts) {
-        if self.listed_now.get(project_dir) == Some(&listed) {
+    pub(crate) fn note_listed(&mut self, project_dir: &Path, id: ProjectId, listed: ListedFonts) {
+        let lists = self.lists_mut(project_dir, id);
+        if lists.listed_now.as_ref() == Some(&listed) {
             return;
         }
-        self.listed_now.insert(project_dir.to_path_buf(), listed);
+        lists.listed_now = Some(listed);
         self.generation += 1;
     }
 
-    /// Whether the stored font list of the project at `project_dir` is
+    /// Whether the stored font list of the project `id` at `project_dir` is
     /// `raw`, as the last [`Self::note_listed_raw`] kept it.
     pub(crate) fn is_list_unchanged(
         &self,
         project_dir: &Path,
+        id: ProjectId,
         raw: Option<&serde_json::Value>,
     ) -> bool {
-        (self.listed_raw.get(project_dir)).is_some_and(|kept| kept.as_ref() == raw)
+        (self.lists.get(project_dir))
+            .and_then(|folder| folder.get(&id)?.listed_raw.as_ref())
+            .is_some_and(|kept| kept.as_ref() == raw)
     }
 
     /// The stored font list [`Self::note_listed`] was just given for the
-    /// project at `project_dir`.
-    pub(crate) fn note_listed_raw(&mut self, project_dir: &Path, raw: Option<serde_json::Value>) {
-        self.listed_raw.insert(project_dir.to_path_buf(), raw);
+    /// project `id` at `project_dir`.
+    pub(crate) fn note_listed_raw(
+        &mut self,
+        project_dir: &Path,
+        id: ProjectId,
+        raw: Option<serde_json::Value>,
+    ) {
+        self.lists_mut(project_dir, id).listed_raw = Some(raw);
     }
 
-    /// Whether the project at `project_dir` lists other fonts than its last
-    /// landed read was for: a read of the new list has not landed yet. An
-    /// empty list whose boards draw from no file may start no read at all,
-    /// so it is never behind, or its strings would wait for good. It is
-    /// a rule here, not a read noted for the empty list, so a later read
-    /// is not measured against a list it was never started for.
+    /// Whether a project at `project_dir` lists other fonts than its own
+    /// last landed read was for: a read of its new list has not landed yet.
+    /// The folder's faces are shared by its projects, so all its boards
+    /// wait for it.
     fn is_read_behind(&self, project_dir: &Path) -> bool {
-        match (
-            self.read_for.get(project_dir),
-            self.listed_now.get(project_dir),
-        ) {
-            (_, Some(now)) if now.is_empty() && !self.draws_from_files(project_dir) => false,
-            (Some(read), Some(now)) => read != now,
-            _ => false,
-        }
+        let draws = self.draws_from_files(project_dir);
+        (self.lists.get(project_dir))
+            .is_some_and(|folder| folder.values().any(|lists| lists.is_read_behind(draws)))
+    }
+
+    /// Whether the fonts of the project `id` at `project_dir` are read for
+    /// `listed`, its font list as it is now, and the folder's strings wait
+    /// for no other read: what its boards draw with is what it lists. A
+    /// list just changed, with the read of it still out, is not read.
+    pub(crate) fn is_read_for_current_list(
+        &self,
+        project_dir: &Path,
+        id: ProjectId,
+        listed: &ListedFonts,
+    ) -> bool {
+        let own =
+            (self.lists.get(project_dir)).and_then(|folder| folder.get(&id)?.read_for.as_ref());
+        self.fonts_read(project_dir) && own == Some(listed) && !self.is_read_behind(project_dir)
     }
 
     /// Whether the fonts of the project at `project_dir` were read since it
