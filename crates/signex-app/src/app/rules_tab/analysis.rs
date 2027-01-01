@@ -257,8 +257,16 @@ fn rules_checked(app: &Signex, id: ProjectId) -> Checked {
     let Some(done) = app.document_state.pcb_drc.done_for(&path) else {
         return Checked::NotRun;
     };
+    let revision = app
+        .document_state
+        .pcb_revisions
+        .get(&path)
+        .copied()
+        .unwrap_or(0);
+    // A rules edit is judged rule by rule against `used` (`Frame::result`),
+    // so only the board and its net classes make the whole run stale here.
     Checked::Ran {
-        stale: app.document_state.is_drc_stale(done),
+        stale: done.is_board_stale(revision, app.board_net_classes(&path)),
         results: done.report.rule_results(),
         used: done
             .report

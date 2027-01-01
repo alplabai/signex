@@ -50,9 +50,15 @@ impl DrcDone {
     /// Whether the board (now at `revision`), its project's net classes or
     /// the rules a check of it applies (now `rules`) changed since the run.
     pub fn is_stale(&self, revision: u64, net_classes: &[NetClass], rules: &CheckedRules) -> bool {
-        self.revision != revision
-            || self.net_classes.as_slice() != net_classes
+        self.is_board_stale(revision, net_classes)
             || self.rules.as_ref().is_some_and(|ran| ran != rules)
+    }
+
+    /// Whether the board (now at `revision`) or its project's net classes
+    /// changed since the run, leaving the rules out: for a reader that
+    /// judges a rules edit rule by rule, as the Rules tab does.
+    pub fn is_board_stale(&self, revision: u64, net_classes: &[NetClass]) -> bool {
+        self.revision != revision || self.net_classes.as_slice() != net_classes
     }
 
     /// How many edits the board at `revision` had since the run. A board
