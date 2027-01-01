@@ -63,6 +63,7 @@ pub fn free_pad_frame() -> Footprint {
         graphics: Vec::new(),
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Box::new(ComponentAttributes::default()),
