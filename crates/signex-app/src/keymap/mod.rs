@@ -42,6 +42,7 @@ pub use editor::{
     BindingSlot, KeymapEditorModel, KeymapEditorProfile, KeymapEditorRow, KeymapEditorSource,
     default_context,
 };
+pub(crate) use extension_names::installed_label;
 pub use extension_names::{ExtensionCommandName, ExtensionCommandNames};
 pub use mod_migration::{
     ModMigration, ModMove, migrate_active_to_mod, offers_mod_migration, standard_ctrl_rows,

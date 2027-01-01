@@ -33,7 +33,7 @@ static SAY_HELLO_ROW: super::CommandMetadata = super::CommandMetadata {
     ..super::CommandMetadata::DEFAULT
 };
 
-/// What the sample's command handler sends; the sample ignores it.
+/// What the sample's command handler sends; the sample counts it.
 #[derive(Debug, Clone, PartialEq)]
 struct HelloSaid;
 /// Its one preference.
@@ -66,6 +66,8 @@ pub(crate) struct Pinged(pub u32);
 pub(crate) struct Seen {
     /// `Pinged` values the extension's own `update` received.
     pub extension: Vec<u32>,
+    /// How often its command [`SAY_HELLO`] reached the extension.
+    pub hellos: usize,
     /// `Pinged` values the panel's `update` received.
     pub panel: Vec<u32>,
     /// `Pinged` values the section's `update` received.
@@ -163,6 +165,9 @@ impl Extension for Sample {
     fn update(&mut self, message: ExtensionMsg) -> Task<Message> {
         if let Some(Pinged(n)) = message.payload::<Pinged>() {
             self.seen.lock().expect("seen").extension.push(*n);
+        }
+        if message.payload::<HelloSaid>().is_some() {
+            self.seen.lock().expect("seen").hellos += 1;
         }
         Task::none()
     }

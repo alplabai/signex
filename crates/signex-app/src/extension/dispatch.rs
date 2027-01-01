@@ -11,14 +11,18 @@ use crate::keymap::AppCommandId;
 impl Signex {
     /// Run the installed extension command `command`: its handler, then its
     /// owner's `update` with the message the handler made. `None` for an id
-    /// no installed extension added, which then takes the path of any id the
-    /// catalog does not have.
+    /// the app's registry does not route to an extension's command: one no
+    /// installed extension added, which takes the path of any id the catalog
+    /// does not have, or an extension's query, which is asked as every query.
     pub(crate) fn dispatch_extension_command(
         &mut self,
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> Option<(CommandOutcome, Task<Message>)> {
-        let handled = self.extensions.command(command.as_str())?.handle(args);
+        let handled = self
+            .commands
+            .outside_command(command.as_str())?
+            .handle(args);
         // The message carries who ran the command, so what the extension
         // does with it later keeps that requester's permissions (#4045).
         let requester = super::requester::of_command(self, command);

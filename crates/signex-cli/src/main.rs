@@ -19,7 +19,10 @@ fn main() -> ExitCode {
     match cli::parse(std::env::args().skip(1)) {
         Ok(Invocation::Help) => print_line(USAGE),
         Ok(Invocation::Version) => print_line(&format!("signex-cli {}", env!("CARGO_PKG_VERSION"))),
-        Ok(Invocation::Commands) => print_line(&catalog::catalog_json().to_string()),
+        Ok(Invocation::Commands) => match catalog::catalog_json() {
+            Ok(catalog) => print_line(&catalog.to_string()),
+            Err(error) => fail(&error),
+        },
         Ok(Invocation::Run(options)) => {
             let spawned = std::thread::Builder::new()
                 .name("signex-cli-run".into())

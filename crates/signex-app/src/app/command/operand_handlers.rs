@@ -54,6 +54,7 @@ use crate::app::state::queries::{CORE_QUERIES, CORE_REPORTS};
 use crate::app::state::reads::READING_QUERIES;
 use crate::app::{Message, Signex};
 use crate::command::catalog::{InstalledCatalog, names_its_objects_or_none};
+use crate::extension::{ExtensionCommand, ExtensionQuery};
 use crate::keymap::AppCommandId;
 
 pub(crate) use super::operand_reasons::needs_operands_reason;
@@ -64,14 +65,18 @@ use super::Ran;
 /// Runs one command from its parsed operands.
 pub(crate) type OperandHandler = fn(&mut Signex, &CommandArgs) -> Ran;
 
-/// The registry the app holds, with the handlers of this shell.
-pub(crate) type AppCommands = CommandRegistry<OperandHandler, ShellQueryHandler>;
+/// The registry the app holds, with the handlers of this shell and what the
+/// installed extensions added.
+pub(crate) type AppCommands =
+    CommandRegistry<OperandHandler, ShellQueryHandler, ExtensionCommand, ExtensionQuery>;
 
 /// [`AppCommands`] being filled.
-pub(crate) type AppCommandsBuilder = CommandRegistryBuilder<OperandHandler, ShellQueryHandler>;
+pub(crate) type AppCommandsBuilder =
+    CommandRegistryBuilder<OperandHandler, ShellQueryHandler, ExtensionCommand, ExtensionQuery>;
 
 /// How a command registered in [`AppCommands`] runs.
-pub(crate) type AppRoute = CommandRoute<OperandHandler, ShellQueryHandler>;
+pub(crate) type AppRoute =
+    CommandRoute<OperandHandler, ShellQueryHandler, ExtensionCommand, ExtensionQuery>;
 
 /// The commands that run their operands and have not moved to the core or to
 /// the shell's own table, by id. Each needs a click-equivalence
@@ -507,11 +512,15 @@ fn board_net_request(
 }
 
 /// How `command`, registered in `commands`, runs its operands, if it does. A
-/// query does not: it is asked through `run_query`.
+/// query does not: it is asked through `run_query`. Nor does an extension's
+/// command, which takes none.
 pub(super) fn operand_route(commands: &AppCommands, command: &AppCommandId) -> Option<AppRoute> {
     match commands.route(command.as_str())? {
-        CommandRoute::GuiOnly | CommandRoute::Shell(None) | CommandRoute::Query(_) => None,
-        route => Some(*route),
+        CommandRoute::GuiOnly
+        | CommandRoute::Shell(None)
+        | CommandRoute::Query(_)
+        | CommandRoute::Outside(_) => None,
+        route => Some(route.clone()),
     }
 }
 

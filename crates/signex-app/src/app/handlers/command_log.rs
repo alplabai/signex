@@ -16,7 +16,8 @@ use signex_types::schematic::{SelectedItem, SelectedKind};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::document_ids::DocumentTarget;
 use crate::app::{Message, Signex};
-use crate::keymap::AppCommandId;
+use crate::command::catalog::CommandMetadata;
+use crate::keymap::{AppCommandId, installed_label};
 use crate::panels::PanelMsg;
 use crate::panels::command_log::RecordedTargets;
 use crate::panels::command_log::{
@@ -581,6 +582,16 @@ fn named_document(app: &Signex, operands: &Map<String, Value>) -> Option<PathBuf
     app.resolve_document_target(&target).ok()?.path
 }
 
+/// What a row calls the command `row` is of, in the UI language: an
+/// extension's by the extension's name too, as the palette does.
+fn label_of(app: &Signex, row: &CommandMetadata) -> String {
+    let id = AppCommandId::new(row.id).ok();
+    match id.as_ref().and_then(AppCommandId::extension_name) {
+        Some(extension) => installed_label(&app.ui_state.i18n, extension, row.label),
+        None => t!(app.ui_state.i18n, row.label).into_string(),
+    }
+}
+
 fn record_command(
     app: &mut Signex,
     command: &str,
@@ -591,10 +602,7 @@ fn record_command(
     document: Option<PathBuf>,
 ) -> Option<u64> {
     let meta = app.commands.row(command);
-    let label = meta.map_or_else(
-        || command.to_string(),
-        |meta| t!(app.ui_state.i18n, meta.label).into_string(),
-    );
+    let label = meta.map_or_else(|| command.to_string(), |meta| label_of(app, meta));
     let undoable = meta.is_some_and(|meta| meta.flags.undoable);
     let view_only = meta
         .is_some_and(|meta| matches!(meta.category, "view" | "select") && !meta.flags.mutates_doc);

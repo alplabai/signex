@@ -146,6 +146,13 @@ notice-child-sheet-no-folder = Sheet '{ $name }' has no file yet, and its parent
 notice-paste-read-only = The sheet { $path } was written by a newer { -brand-name } and is read-only in this build; nothing was pasted.
 # $file is the document's file name; $reason is the sentence an installed extension gave for refusing the edit (#3076).
 notice-edit-lease-refused = Not changed: { $file } cannot be edited now. { $reason }
+# The Messages line when a program hands over extensions once the running
+# application has its own set. $count is how many, $extensions their names.
+notice-extensions-came-late =
+    { $count ->
+        [0] Extensions are set once, while { -brand-name } starts. A later set, with no extension in it, changed nothing.
+       *[other] Extensions are set once, while { -brand-name } starts. These came later and are not installed: { $extensions }. Nothing changed.
+    }
 
 ## Project tree: exclude, delete, quit
 
