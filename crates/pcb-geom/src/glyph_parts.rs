@@ -78,6 +78,11 @@ impl FaceOutlines {
         Ok(outlines)
     }
 
+    /// Whether these are TrueType outlines (not CFF ones).
+    pub(crate) fn is_truetype(&self) -> bool {
+        matches!(self.kind, OutlineKind::TrueType)
+    }
+
     /// The glyph data of `face`, the face these were read from; nothing is
     /// read again but the reader's own per-face tables.
     pub(crate) fn glyphs<'a>(&'a self, face: &Face<'a>) -> Option<Glyphs<'a>> {
@@ -300,7 +305,9 @@ pub fn glyph_within_bounds(face: &Face<'_>, id: GlyphId) -> bool {
 /// The face's glyph data, when glyph `id` of it is within the bounds.
 fn bounded_glyphs<'a>(face: &Face<'a>, id: GlyphId) -> Option<Glyphs<'a>> {
     let max = crate::truetype_glyphs::MAX_GLYPH_POINTS;
-    Glyphs::of(face).filter(|glyphs| glyphs.cost(id, max).is_some())
+    TrueType::of(face)
+        .filter(|glyphs| glyphs.cost(id, max).is_some())
+        .map(Glyphs::TrueType)
 }
 
 /// The points a simple glyph of `contours` contours declares: its last

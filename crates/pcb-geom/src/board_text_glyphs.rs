@@ -101,9 +101,10 @@ impl FaceBytes {
         self.italic
     }
 
-    /// Whether it has TrueType outlines, the only ones drawn from.
+    /// Whether it has TrueType outlines, the only ones a schematic export
+    /// embeds (#4410); board strings also draw from CFF ones (#4497).
     pub fn is_truetype(&self) -> bool {
-        self.truetype
+        self.outlines.as_ref().is_ok_and(FaceOutlines::is_truetype)
     }
 
     /// The bytes of the whole font file, shared; the face is at
