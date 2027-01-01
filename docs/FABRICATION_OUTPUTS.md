@@ -175,8 +175,20 @@ a pad's flash on a mask or paste image is `Other,PadOpening`.
   expansion (#3228); a custom pad's opening is its outline offset by it,
   each piece flashed when it shrinks apart, none when it vanishes (#4311,
   `pcb_geom::pad_openings_on`; rules in `docs/PCB_TOOLS.md`, "Pad mask
-  and paste expansion"). Vias are tented. A panel fiducial lists the
-  top mask, so it opens the mask and takes no paste.
+  and paste expansion"). A panel fiducial lists the top mask, so it opens
+  the mask and takes no paste.
+- Via mask openings (#4469): a via is covered on both sides unless a side
+  is marked open, so a via with no mask settings opens nothing and its
+  mask images are what they always were. A side marked open, on an outer
+  copper layer the via reaches (a blind or buried via does not reach both),
+  flashes a round opening (`Other,ViaOpening`) of the via's diameter on that
+  layer, or of its drill with From Hole Edge or where its ring was removed
+  (#3499), grown on every edge by the side's expansion: its own, else the
+  board's mask rule, as a pad's (`PcbBoard::via_mask_value`). An expansion
+  that shrinks it to nothing opens nothing. The test netlist marks the via
+  uncovered on exactly the faces the mask images open. The design rule
+  check, its mask sliver fix and the 3D view read the same opening
+  (`pcb_geom::via_mask_opening`).
 - Tracks are drawn with a round aperture of their width; vias flashed on
   every copper layer they span, at their diameter there (#2401).
 - Board and footprint graphics on a fabrication layer are drawn: lines,
@@ -309,6 +321,23 @@ board cannot make) carries it in each output that has a place for it. Open
 vias, vias that are only tented (I-a, I-b from tenting alone) and Custom
 settings carry nothing, and a board with only those writes what it wrote
 before, byte for byte (Caner, 2026-11-29).
+
+A via with no tenting cells is covered on both sides (#4469), so the drill
+file, the drill table, IPC-2581 and ODB++ change for an existing filled,
+plugged or capped via (Caner, 2026-12-31, "Accept all"; pinned by
+`fab::tests::via_protection_covered`):
+
+| Before #4469 | Now | Drill file X2 word |
+|---|---|---|
+| V (filled) | VI-b | `V` to `VI` |
+| III-a, III-b (plugged) | IV-b | `IIIa`, `IIIb` to `IVb` |
+| IV-a (plugged, tented on top) | IV-b | `IVa` to `IVb` |
+| VI-a (filled, tented on top) | VI-b | `VI` stays; the table, IPC-2581 and ODB++ name VI-b |
+| I-a (tented on top) | I-b | none: tenting alone writes no type |
+| Custom (plugged from the bottom, tented on top) | IV-b | none to `IVb` |
+
+VII (filled and capped) stays VII. A via with no settings and no fill,
+plug or cap writes these files as before, byte for byte.
 
 - **Drill file.** Vias of one drill but different types take different
   tools. A protected tool is preceded by `; #@! TA.AperFunction,ViaDrill,<type>`
@@ -554,8 +583,10 @@ An item on a layer name this build does not know (#4216; a board edited by
 hand or written by another tool, `Top Copper` or `Inner01Copper`) is in no
 image. An item whose copper the name could carry is refused: a track, arc
 or copper zone, a blind or micro via (its span is read from known names
-only), a non-plated hole's pad, and a surface pad with no known copper
-name (it falls back to its footprint's side). A set that asks for Gerber
+only), a non-plated hole's pad, a surface pad with no known copper
+name (it falls back to its footprint's side), and a footprint whose own
+layer is such a name (#4385: it is placed on the top, which may be the
+wrong side for its copper). A set that asks for Gerber
 (when its list names any copper layer of the stack, inner layers the
 board's items use included), IPC-2581 or ODB++ writes nothing, drill files
 included, and names each item by kind, id and layer name
@@ -566,11 +597,13 @@ whatever its list holds), a surface pad with a known copper name, and a
 board drawing, string or footprint drawing are named in a note
 (`FabNote::UnknownLayer`): nothing is written on that name, at most a mask
 or paste opening, or the drawing, is lost. A refusing item in a set that
-writes images but no copper is named in a note too. The Gerber Viewer's
+writes no copper (images without copper, or only drill, placement or
+test-netlist files) is named in a note too; a footprint's note says it is
+placed on the top side. The Gerber Viewer's
 Compare with board refuses such a board the same way. An item on a layer this
 build knows that has no image (a mechanical layer) is no such item and
-gets no note, and an empty layer name is no layer. A footprint's own
-layer and its property texts are not checked. The design rule check reads
+gets no note, and an empty layer name is no layer. A footprint's
+property texts are not checked. The design rule check reads
 no copper layer from such a name and checks nothing of the item.
 
 A pad whose shape cannot be built (#4288, `FabError::PadsUnbuildable`): a

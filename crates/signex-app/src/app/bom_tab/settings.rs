@@ -12,7 +12,7 @@ use iced::Task;
 use signex_engine::ProjectBomCommand;
 use signex_i18n::{MessageId, ids, t};
 use signex_output::bom::studio::Overage;
-use signex_types::project::ProjectData;
+use signex_types::project::{BomAlternateProblem, ProjectData};
 
 use super::state::BomStudioTab;
 use crate::app::state::ProjectId;
@@ -136,6 +136,8 @@ fn bom_project_edit(
 ) -> Option<bool> {
     match app.apply_bom_alternate(id, command) {
         Ok(changed) => Some(changed),
+        // The hold is in Messages already.
+        Err(BomAlternateProblem::Held(_)) => Some(false),
         Err(problem) => {
             let words = t!(app.ui_state.i18n, refused, "why" => problem.to_string());
             crate::diagnostics::log_error_line(words.into_string());

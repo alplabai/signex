@@ -445,6 +445,7 @@ fn board_footprint(
         graphics: Vec::new(),
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: link.map(|unit| SymbolLink::new(InstancePath::root(), [unit])),
         library_ref: None,
         component: Default::default(),

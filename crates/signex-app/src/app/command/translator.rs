@@ -79,6 +79,8 @@ pub(crate) const TRANSLATED: &[&str] = &[
     "swap_pins",
     "swap_schematic_gates",
     "swap_schematic_pins",
+    "tune_diff_pair",
+    "tune_net_length",
 ];
 
 /// The translated ids a headless run without operands still runs on the
@@ -184,6 +186,7 @@ pub(crate) fn run(
                     values,
                     texts: BTreeMap::new(),
                 },
+                ..CommandArgs::none()
             };
             app.run_operands(&command, &args)
         }

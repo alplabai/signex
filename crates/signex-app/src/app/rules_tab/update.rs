@@ -314,6 +314,7 @@ fn add_rule_row(app: &mut Signex, id: ProjectId, kind: RuleKind) {
         RuleKind::Paste => "0mm",
         RuleKind::Courtyard => "0mm",
         RuleKind::Component => "6mm",
+        RuleKind::MatchedLength => "0.25mm",
     };
     if draft.set_values(first).is_err() {
         return;

@@ -22,6 +22,9 @@ pub enum FileMsg {
         result: Result<PathBuf, String>,
         /// How each queued rule-profile write the worker ran first ended.
         profile_writes: Option<crate::app::rule_profile_ui::EndedWrites>,
+        /// The profile the project copied its rules from, if it copied one
+        /// (#4268): a failed write of it is missing from the project.
+        rules_from: Option<String>,
     },
     /// Completion of the off-thread sample-project unpack kicked off by
     /// Help > Open Sample Project. Carries the directory the sample

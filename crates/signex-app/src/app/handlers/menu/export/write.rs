@@ -465,7 +465,8 @@ fn report_export_failure(app: &mut Signex, detail: impl Into<Translatable>) {
 
 fn refuse_export(app: &mut Signex, reason: impl Into<Translatable>) {
     let reason = reason.into();
-    crate::diagnostics::log_warning(reason.render_en_us());
+    // Kept whole: the document a refusal names comes at the end of its line.
+    crate::diagnostics::log_worded_warning(reason.render_en_us());
     app.document_view.error_notice = Some(ErrorNotice::export(reason));
 }
 

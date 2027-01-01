@@ -4,7 +4,8 @@
 //! revision line carries. The runtime layer reads it; `view` and the core
 //! read the stamp it left in state. A test pins it with [`Clock::Fixed`],
 //! which also ends every [`Clock::sleep`] at once (#3619). Also the
-//! monotonic [`TimeLimit`] a bounded wait counts down on.
+//! monotonic [`TimeLimit`] a bounded wait counts down on, and the
+//! [`Stopwatch`] that measures a run.
 
 use std::time::{Duration, Instant};
 
@@ -30,6 +31,23 @@ impl TimeLimit {
     /// against its own clock is given (a journal append's cutoff).
     pub(crate) fn ends_at(&self) -> Instant {
         self.0
+    }
+}
+
+/// How long something has been running, on the monotonic clock: setting the
+/// wall clock does not change it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Stopwatch(Instant);
+
+impl Stopwatch {
+    /// Started now.
+    pub(crate) fn start() -> Self {
+        Self(Instant::now())
+    }
+
+    /// The time since the start.
+    pub(crate) fn elapsed(&self) -> Duration {
+        self.0.elapsed()
     }
 }
 

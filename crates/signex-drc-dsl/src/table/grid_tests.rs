@@ -85,6 +85,7 @@ fn each_limit_sits_in_its_domain_and_group() {
         (F::MinCourtyardSpacing, D::Placement, "component_clearance"),
         (F::MinBodyClearance, D::Placement, "component_clearance"),
         (F::MaxHeight, D::Placement, "height"),
+        (F::MaxSkew, D::HighSpeed, "matched_length"),
     ];
     assert_eq!(cases.len(), LimitField::ALL.len());
     for (field, domain, id) in cases {
@@ -382,6 +383,22 @@ fn an_own_cell_rewrites_only_its_rule() {
         back.ends_with(&KEEP[KEEP.find("rule keep_b").unwrap()..]),
         "{back}"
     );
+}
+
+/// #4388: a skew cell takes a class row but no layer row; the class cell
+/// writes a matched length rule.
+#[test]
+fn a_skew_cell_takes_a_class_row_and_no_layer_row() {
+    let rows = table(KEEP);
+    let outer = GridScope::Layer("outer".into());
+    assert!(set_cell(KEEP, &rows, &outer, LimitField::MaxSkew, "0.25mm").is_err());
+    let set = set_cell(KEEP, &rows, &class("DDR"), LimitField::MaxSkew, "0.25mm").unwrap();
+    let added = &set[KEEP.len()..];
+    assert!(
+        added.contains("on matched_length when class == \"DDR\" require skew <= 0.25mm"),
+        "{added}"
+    );
+    assert!(compile(&set).diagnostics.is_empty(), "{set}");
 }
 
 #[test]

@@ -104,10 +104,13 @@ pub(crate) fn write_ipc356(
         let at = PointNm::from_mm(via.position, "via.position");
         let (access, size) = via_access(via);
         let drill = mm_to_nm(via.drill, "via.drill");
-        let (Ok(at), Ok(size), Ok(drill)) = (at, size, drill) else {
+        // Uncovered on a face only where the mask image opens it (#4469).
+        let openings = super::via_mask::via_mask_openings(board, via);
+        let (Ok(at), Ok(size), Ok(drill), Ok(openings)) = (at, size, drill, openings) else {
             *skipped += 1;
             continue;
         };
+        let opens = |face: Face| openings.iter().any(|(f, _)| *f == face);
         records.push(Record {
             code: "317",
             net: names.get(via.net).unwrap_or_else(not_connected),
@@ -118,7 +121,7 @@ pub(crate) fn write_ipc356(
             at: frame.point(at),
             size: (size.abs(), size.abs()),
             udeg: 0,
-            covered: (true, true),
+            covered: (!opens(Face::Top), !opens(Face::Bottom)),
         });
     }
     let aliases = aliases(&records);

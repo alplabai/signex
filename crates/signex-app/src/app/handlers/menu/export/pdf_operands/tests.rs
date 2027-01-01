@@ -65,6 +65,7 @@ fn export_from_dialog(app: &mut Signex, file: &Path) {
         options: preview.output_options(),
         files: preview.selected_files.clone(),
         descended_placement: None,
+        listed: None,
     };
     let task = app.update(Message::Export(ExportMsg::PdfFinished {
         request: Box::new(request),

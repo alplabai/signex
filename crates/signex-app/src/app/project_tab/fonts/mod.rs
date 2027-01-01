@@ -24,6 +24,8 @@ mod collection_tests;
 #[cfg(test)]
 mod export_check_tests;
 #[cfg(test)]
+mod face_names_tests;
+#[cfg(test)]
 mod late_work_tests;
 #[cfg(test)]
 mod read_errors_tests;

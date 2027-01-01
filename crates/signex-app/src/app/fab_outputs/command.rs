@@ -6,21 +6,27 @@
 //! `docs/FABRICATION_OUTPUTS.md`, "From the command line".
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::{Value, json};
 use signex_i18n::{Translatable, ids};
+use signex_types::pcb::PcbBoard;
+use uuid::Uuid;
 
 use super::notes::problem_reason;
+use super::settled::drawn_marks;
 use super::write::{FileFacts, GenerateInto, run_generate_listed};
 use super::{
     FabOutput, FabOutputKinds, FabOutputsMsg, FabOutputsState, FabProblem, FabWritten, Listed,
     NoteSeverity, outcome_notes,
 };
 use crate::app::agent::WaitingCommand;
-use crate::app::board_output::output_board;
+use crate::app::board_output::{MarksRead, PrintedMarks, output_board, read_marks};
+use crate::app::command::queries::{Writes, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -60,7 +66,38 @@ fn refused(reason: Translatable) -> Ran {
 /// in memory, into `path`. Without `kinds`, the kinds the dialog has ticked
 /// for the board (its project's); without `name`, the board's file name;
 /// a board with a panel writes the whole panel unless `whole_panel=false`.
+/// While the project changes under a branch switch it waits first (#4445).
 pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reads = (ProjectReads::SheetsAndBoards, writes_of(app, args));
+    export_settled(app, "fabrication_outputs", args, reads, outputs_of)
+}
+
+/// When the files `args` ask for are written: later than they are asked for
+/// while the assembly drawings among them wait for closed sheets.
+fn writes_of(app: &Signex, args: &CommandArgs) -> Writes {
+    let Ok(board) = output_board(app, args) else {
+        return Writes::AtOnce;
+    };
+    let state = FabOutputsState::new(board, String::new());
+    match named_kinds(app, args, &state) {
+        Ok(kinds) => drawn_marks(app, &state.board, &kinds).writes(),
+        Err(_) => Writes::AtOnce,
+    }
+}
+
+/// The `kinds` operand; without it, the kinds ticked for the board of `state`.
+fn named_kinds(
+    app: &Signex,
+    args: &CommandArgs,
+    state: &FabOutputsState,
+) -> Result<FabOutputKinds, Translatable> {
+    match args.operand("kinds") {
+        Some(OperandValue::Text(list)) => parse_kinds(list),
+        _ => Ok(app.fab_output_kinds(state)),
+    }
+}
+
+fn outputs_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match output_board(app, args) {
         Ok(board) => board,
         Err(outcome) => return (outcome, Task::none()),
@@ -75,12 +112,9 @@ pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
         return refused(reason);
     }
     let mut state = FabOutputsState::new(board.clone(), board_title(app, &board));
-    let kinds = match args.operand("kinds") {
-        Some(OperandValue::Text(list)) => match parse_kinds(list) {
-            Ok(kinds) => kinds,
-            Err(reason) => return refused(reason),
-        },
-        _ => app.fab_output_kinds(&state),
+    let kinds = match named_kinds(app, args, &state) {
+        Ok(kinds) => kinds,
+        Err(reason) => return refused(reason),
     };
     if let Some(OperandValue::Text(name)) = args.operand("name") {
         state.name = name.clone();
@@ -100,30 +134,78 @@ pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
     else {
         return refused(Translatable::new(ids::FAB_OUTPUTS_BOARD_GONE));
     };
-    let job = app.generate_job(&state, kinds, copy);
-    // An agent's files stay in its project's folder (#2470).
-    let confine = app.agent_write_root(&board);
     let command = AppCommandId::new("fabrication_outputs").expect("a catalog id is valid");
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let into = GenerateInto {
-        listing: app.admit_command_folder_listing(&waiting, &folder, confine.as_deref()),
-        target: app.admit_command_folder(&waiting, folder, confine.as_deref()),
+    let files = CommandFiles {
+        confine: app.agent_write_root(&board),
+        run: FabCommandRun {
+            waiting,
+            board,
+            name: state.name.trim().to_string(),
+            kinds,
+            whole_panel: state.whole_panel,
+        },
+        state,
+        copy,
+        folder,
     };
-    let run = FabCommandRun {
-        waiting,
-        board,
-        name: state.name.trim().to_string(),
-        kinds,
-        whole_panel: state.whole_panel,
+    let task = match drawn_marks(app, &files.run.board, &kinds) {
+        PrintedMarks::Known(marks) => files.write(app, marks),
+        PrintedMarks::Closed(closed) => {
+            read_marks(app, *closed, move |app, marks| files.land(app, marks))
+        }
     };
-    let task = Task::perform(run_generate_listed(job, into), move |result| {
-        Message::from(FabOutputsMsg::CommandWritten {
-            run: Box::new(run),
-            result,
-        })
-    });
     (CommandOutcome::Deferred { ticket }, task)
+}
+
+/// The files `fabrication_outputs` was asked for.
+struct CommandFiles {
+    run: FabCommandRun,
+    state: FabOutputsState,
+    copy: PcbBoard,
+    folder: PathBuf,
+    /// The folder the files must stay in (#2470), taken with the request:
+    /// once its closed sheets are read, the app no longer knows who asked.
+    confine: Option<PathBuf>,
+}
+
+impl CommandFiles {
+    /// The sheets that are not open were read: the project may have changed
+    /// and the mode closed meanwhile.
+    fn land(self, app: &mut Signex, marks: MarksRead) -> Task<Message> {
+        if let Some(goes_on) = app.read_again_if_changed(self.run.waiting.ticket) {
+            return goes_on;
+        }
+        if let Some(turned_away) = app.turn_away_owed_change(&self.run.waiting, &self.run.board) {
+            return turned_away;
+        }
+        match marks {
+            Ok(marks) => self.write(app, marks),
+            Err(why) => app.fab_command_written(self.run, Err(FabProblem::AssemblyRefused(why))),
+        }
+    }
+
+    fn write(self, app: &mut Signex, marks: HashSet<Uuid>) -> Task<Message> {
+        let Self {
+            run,
+            state,
+            copy,
+            folder,
+            confine,
+        } = self;
+        let job = app.generate_job(&state, run.kinds, (copy, marks));
+        let into = GenerateInto {
+            listing: app.admit_command_folder_listing(&run.waiting, &folder, confine.as_deref()),
+            target: app.admit_command_folder(&run.waiting, folder, confine.as_deref()),
+        };
+        Task::perform(run_generate_listed(job, into), move |result| {
+            Message::from(FabOutputsMsg::CommandWritten {
+                run: Box::new(run),
+                result,
+            })
+        })
+    }
 }
 
 impl Signex {

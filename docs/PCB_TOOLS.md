@@ -721,9 +721,13 @@ The PCB Active Bar's **Tune** group runs the same accordion on nets:
   length (`tune_pair`).
 
 Each is one undo step, and Messages says what was tuned or why nothing
-was. An agent or the CLI names the board (`document`), the net (`net`;
-else the selection, on the board in view only) and for Length Tuning the
-target in mm (`value`); the answer lists each tuned net and its length.
+was. An agent or the CLI names the board (`document`), the net (`net`) or
+its tracks by uuid (`ids`; every one must be on a net, and for a pair all
+of them of that pair), and for Length Tuning the target in mm (`value`).
+With neither `net` nor `ids` the selection is used, on the board in view
+only. The answer lists each tuned net and its length, and in `skipped`
+each net left as it was with the reason; `long_enough` marks one that has
+the target length already.
 Coupled (both nets at once) pair meanders are not done yet.
 
 What a set of nets must reach is a length-matching group
@@ -782,12 +786,35 @@ active layer when it is a copper layer or a keep-out layer (Top or Bottom
 Keep-Out Layer); on any other layer the tool says so and draws nothing.
 
 It is stored as a zone with `fill_type = "keepout"` and no net, on the layer
-it was drawn on, and drawn as a rule area. It keeps all copper (tracks, vias,
-pads, pours) off one copper layer: the layer itself for a copper layer, the
-side's outer copper for a keep-out layer (`zone_keepout::keepout_copper`).
-The design rule check reads it through `Zone::as_keepout` exactly as it reads
-a board-sketch keepout forbidding all copper, so a violation names the
-keepout zone's id.
+it was drawn on, and drawn as a rule area. It keeps copper off one copper
+layer: the layer itself for a copper layer, the side's outer copper for a
+keep-out layer (`zone_keepout::keepout_copper`). By default it keeps all
+copper out (tracks, vias, pads, pours). Its Keeps Out boxes in Properties,
+or `forbids` on `place_board_keepout`, narrow it to some kinds (#4355):
+tracks (`routing`), vias, all copper (`copper`), pours, SMD pads, through-hole
+pads, drilling and component bodies; a keepout must keep at least one kind
+out. The set is stored as `keepout_forbids` only when it is not all copper,
+and needs `snxpcb/1.28` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)). The
+design rule check reads it through `Zone::as_keepout` as it reads a
+board-sketch keepout with the same set, so a violation names the keepout
+zone's id; the router and stitching honour the same set, and the zone cuts a
+pour only when it forbids pours or copper.
+
+A placed footprint may own keepouts (#4355, from an import; a library
+footprint holds none yet). They move, turn and flip with the part, keep out
+what their set names, including the part's own pads, and stay with the part
+through an update from the library. The canvas draws them as board keepouts
+are drawn, where the part puts them (the View Options Keepouts row hides
+them too); a click inside one picks its part, while a box select still takes
+the part by its body; and the part's Properties lists each one, read only,
+with its layers and what it keeps out (#4357). A layer stack edit renames
+their copper with the part's pads, and refuses to remove a copper layer one
+of them is on, naming the part ([PCB_LAYER_STACK.md](PCB_LAYER_STACK.md)).
+
+With several keepouts selected, each Keeps Out box shows its own kind:
+ticked when every one keeps it out, cleared when none or only some do (a
+click then sets it on all). While every one keeps all copper out, the
+tracks, vias, pours and both pad boxes show ticked and take no click.
 
 ## Room
 
@@ -1226,7 +1253,11 @@ or held by another open project, where the fonts tab refuses the file
 for schematic text. A file is used when it is named by its content hash,
 as Add font file names it; each face of a collection is read at its
 own index, and a face is picked only for a family the project lists for
-that file and the face itself registers. The app and `signex-batch`
+that file and the face itself registers. A face registers the names the
+project fonts tab lists for it (#4473): its typographic family names, or
+its family names when it has none, a Mac Roman one only without a US
+English one; a face the tab lists no name for, or refuses for names past
+the bounds, gives board strings none. The app and `signex-batch`
 apply this one rule. Each project's own copy of a file is checked once
 in a run, even when another open project already loaded a file under
 that name; a project whose copy fails the check, or whose copy it never
@@ -1293,9 +1324,11 @@ out of it, the stroke text's own strokes or the glyph outlines. The box
 covers the line and the ink, grown by the margin. On a copper layer the
 whole box is copper of no net, so the design rule check measures the
 box, not only the text (Behaviour changes, #4383). On a silkscreen layer
-the silkscreen checks and their fix measure the same printed ink of a
-TrueType or inverted string; a plain stroke string is still measured by
-the box its glyphs fill, and a string that draws nothing is not measured.
+the silkscreen checks and their fix measure the same printed ink: the
+filled outlines of a TrueType or inverted string, and the pen strokes of
+a plain stroke string, the pen's width included (#4409), as the Gerber
+writes them. A TrueType string drawn in the stroke font is measured by its
+strokes. A string that draws nothing is not measured.
 
 ## Arc
 
@@ -2495,7 +2528,8 @@ leave pads or vias out. It is
 a zone with `fill_type = "teardrop"` on the track's net and layer, solid
 copper like a Solid Region. A track as wide as the pad gets none. A teardrop
 that would come closer than the clearance to another net's copper, or meet a
-keepout that forbids routing, is left out and counted in Messages. Adding
+keepout that forbids routing, or pours or copper (as the design rule check
+reads a solid copper zone, #4357), is left out and counted in Messages. Adding
 removes the old teardrops of the same nets first, so running it twice leaves
 the same board. `remove_teardrops` removes them. From the menu both act on
 the nets of the selection, or every net with nothing selected; with operands
@@ -2560,7 +2594,14 @@ its per-axis movement nearest zero over the pad's size on each outer face
 it has copper on, #4335: a pad with no copper token on its footprint's
 side, a drilled pad on both). A pad that follows the rule has no value of
 its own to check. A grown pad keeps
-its shape.
+its shape. A rounded rectangle's corner radius grows by the same edge
+movement (#4429): the copper radius plus the expansion (`edge_mm`, so a
+percentage its movement nearest zero), as the outline offset by it would
+be, clamped to 0 (a shrink past the radius opens sharp corners) and to
+half the opening's short edge. The radius is set from the pad's size on
+the face the opening is drawn on. Before #4429 the corner ratio was kept,
+so the radius scaled with the grown box (0.4008 mm in place of 0.4516 mm
+for a 1.4 x 2.6 mm pad at ratio 0.25 grown by 0.1016 mm).
 
 A custom pad's opening is its outline offset by the expansion, on each
 face (#4311): a positive value grows it outward, a negative one shrinks

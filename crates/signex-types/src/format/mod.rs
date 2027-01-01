@@ -176,6 +176,8 @@ mod pcb_pad_mask_tests;
 #[cfg(test)]
 mod pcb_pad_shape_tests;
 #[cfg(test)]
+mod pcb_pad_size_tests;
+#[cfg(test)]
 mod pcb_pad_thermal_tests;
 #[cfg(test)]
 mod pcb_rooms_tests;
@@ -255,14 +257,14 @@ pub use pcb_rows::{
     PcbFootprintRow, PcbPadRow, PcbTrackRow, PcbViaRow, parse_pcb_layer, pcb_layer_token,
 };
 pub use pcb_token::{
-    SNXPCB_FORMAT_BOARD_SKETCH_TARGETS, SNXPCB_FORMAT_LAYER_COLORS, SNXPCB_FORMAT_POCKETS,
-    SNXPCB_FORMAT_POUR_NECKS, SNXPCB_FORMAT_ROOMS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8,
-    SNXPCB_FORMAT_V1_9, SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12,
-    SNXPCB_FORMAT_V1_13, SNXPCB_FORMAT_V1_15, SNXPCB_FORMAT_V1_16, SNXPCB_FORMAT_V1_17,
-    SNXPCB_FORMAT_V1_18, SNXPCB_FORMAT_V1_19, SNXPCB_FORMAT_V1_20, SNXPCB_FORMAT_V1_21,
-    SNXPCB_FORMAT_V1_22, SNXPCB_FORMAT_V1_23, SNXPCB_FORMAT_V1_24, SNXPCB_FORMAT_V1_26,
-    SNXPCB_FORMAT_V1_27, SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save,
-    snxpcb_token,
+    SNXPCB_FORMAT_BOARD_SKETCH_TARGETS, SNXPCB_FORMAT_KEEPOUT_KINDS, SNXPCB_FORMAT_LAYER_COLORS,
+    SNXPCB_FORMAT_POCKETS, SNXPCB_FORMAT_POUR_NECKS, SNXPCB_FORMAT_ROOMS, SNXPCB_FORMAT_V1,
+    SNXPCB_FORMAT_V1_8, SNXPCB_FORMAT_V1_9, SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11,
+    SNXPCB_FORMAT_V1_12, SNXPCB_FORMAT_V1_13, SNXPCB_FORMAT_V1_15, SNXPCB_FORMAT_V1_16,
+    SNXPCB_FORMAT_V1_17, SNXPCB_FORMAT_V1_18, SNXPCB_FORMAT_V1_19, SNXPCB_FORMAT_V1_20,
+    SNXPCB_FORMAT_V1_21, SNXPCB_FORMAT_V1_22, SNXPCB_FORMAT_V1_23, SNXPCB_FORMAT_V1_24,
+    SNXPCB_FORMAT_V1_26, SNXPCB_FORMAT_V1_27, SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read,
+    snxpcb_refuse_save, snxpcb_token,
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
@@ -915,6 +917,7 @@ impl SnxPcb {
         let mut pad_rows: Vec<PcbPadRow> = Vec::new();
         for fp in &self.board.footprints {
             for pad in &fp.pads {
+                pad_shape_cells::refuse_negative_pad_size(pad, "pads", pad_rows.len())?;
                 let row = pad_to_row(pad, &fp.uuid.to_string())
                     .map_err(|e| non_finite_error("pads", pad_rows.len(), e))?;
                 pad_rows.push(row);

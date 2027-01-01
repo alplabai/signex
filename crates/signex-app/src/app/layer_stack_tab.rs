@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use iced::{Element, Widget as _};
+use iced::{Element, Task, Widget as _};
 use signex_i18n::MessageId;
 
 use crate::app::state::{ProjectId, WindowKind};
@@ -182,9 +182,19 @@ impl Signex {
         }
     }
 
-    /// Close a document page tab (a board page or a Pin table). The board or
-    /// symbol, its window and its unsaved work are not touched.
-    pub(crate) fn close_document_page_tab(&mut self, idx: usize, keep_session: bool) {
+    /// Close the tab at `idx` when `is_page` finds it a document page (a board
+    /// page or a Pin table); `None` for any other tab. The board or symbol,
+    /// its window and its unsaved work are not touched.
+    pub(crate) fn close_document_page_tab(
+        &mut self,
+        idx: usize,
+        is_page: fn(&TabKind) -> bool,
+        keep_session: bool,
+    ) -> Option<Task<Message>> {
+        let tab = self.document_state.tabs.get(idx)?;
+        if !is_page(&tab.kind) {
+            return None;
+        }
         self.document_state.tabs.remove(idx);
         let len = self.document_state.tabs.len();
         let active = self.document_state.active_tab;
@@ -197,6 +207,7 @@ impl Signex {
             self.sync_active_tab();
         }
         self.refresh_panel_ctx();
+        Some(Task::none())
     }
 
     /// Drop `board`'s page tabs while its PCB tab closes. The pages sit after

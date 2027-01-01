@@ -51,6 +51,12 @@ chrome-active-bar-net-color = Net Color
 # A button whose tool is planned but not built yet; $name is the button's
 # hover text from above; the note after the dash is menu-planned-tooltip.
 chrome-active-bar-planned-tooltip = { $name } — { menu-planned-tooltip }
+# The button at the end of a bar too wide for its canvas; it opens the menu
+# of the tools that do not fit.
+chrome-active-bar-more = More Tools
+# The same button while the armed tool is in its menu; $name is that tool's
+# hover text.
+chrome-active-bar-more-armed = More Tools — { $name }
 
 ## The corner-mode pill shown while drawing a wire or a bus
 

@@ -198,7 +198,8 @@ impl Signex {
         notes_edit: bool,
     ) {
         let docs = &self.document_state;
-        let (active, run) = docs.end_sheet_group(run, recorded, notes_edit);
+        let in_view = docs.active_path.as_deref();
+        let (active, run) = docs.end_sheet_group(in_view, run, recorded, notes_edit);
         self.finish_schematic_mutation(active, Some(run), true, true);
     }
 }

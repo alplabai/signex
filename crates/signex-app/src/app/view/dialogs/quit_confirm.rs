@@ -17,7 +17,7 @@ use signex_widgets::text;
 
 use super::graphite_list::{LIST_ROW_H, group_header, kind_cap, kind_code, list_box, list_row};
 use crate::app::read_only_project;
-use crate::app::state::ModalId;
+use crate::app::state::{ModalId, NotSavedAtQuit, QuitProfileWrite};
 use crate::library::modal_chrome::{UnsavedBody, unsaved_body, unsaved_footer_actions};
 use crate::library::state::EditorAddress;
 use crate::styles::{DialogIcon, chrome_px};
@@ -346,7 +346,37 @@ fn app_quit_entries(app: &Signex, st: &crate::app::AppQuitConfirmState) -> Vec<Q
             library: None,
         });
     }
+    entries.extend(profile_write_entries(app));
     entries
+}
+
+/// The rule-profile writes a quit waited for that did not save, while the
+/// Exit confirm asks about them (#4269): one row per write, under
+/// Preferences, saying whether it failed or was still running.
+fn profile_write_entries(app: &Signex) -> Vec<QuitEntry> {
+    let writes = app.ui_state.quit_profile_writes.as_deref();
+    let Some(writes) = writes.filter(|writes| writes.is_asking()) else {
+        return Vec::new();
+    };
+    let i18n = app.ui_state.i18n.as_ref();
+    let row = |(write, how): &(QuitProfileWrite, NotSavedAtQuit)| {
+        let name = match write.profile_name() {
+            Some(name) => t!(i18n, ids::DIALOG_QUIT_RULE_PROFILE_ROW, "name" => name),
+            None => t!(i18n, ids::DIALOG_QUIT_MACHINE_RULES_ROW),
+        };
+        let meta = match how {
+            NotSavedAtQuit::Failed => ids::DIALOG_QUIT_KEYMAP_DRAFT_META,
+            NotSavedAtQuit::StillRunning => ids::DIALOG_QUIT_PROFILE_WRITE_TIMED_OUT_META,
+        };
+        QuitEntry {
+            group: QuitGroupKey::Preferences,
+            kind: None,
+            name: name.into_string(),
+            meta: t!(i18n, meta).into_string(),
+            library: None,
+        }
+    };
+    writes.rows.iter().map(row).collect()
 }
 
 fn quit_list_shape(app: &Signex, st: &crate::app::AppQuitConfirmState) -> (usize, usize) {
@@ -475,7 +505,8 @@ fn app_quit_confirm_parts(
 
     // A kept keyboard shortcuts draft is an item, not a document.
     let groups = group_entries(app.app_quit_entries(st));
-    let items = st.dirty_rows.len() + usize::from(st.keymap_draft);
+    let items =
+        st.dirty_rows.len() + usize::from(st.keymap_draft) + profile_write_entries(app).len();
     let summary = QuitSummary::of(&groups, items);
 
     // The list changed since the user last saw it: say so above it.
@@ -532,8 +563,9 @@ fn app_quit_confirm_parts(
         super::sizes::APP_QUIT_CONFIRM,
     );
     let mut actions = read_only_project::unsaved_actions(i18n, read_only.as_ref(), true, choose);
-    // Save All cannot write a kept keyboard shortcuts draft (#3325): not
-    // offered when that is all that is unsaved.
+    // Save All cannot write a kept keyboard shortcuts draft (#3325) or a
+    // rule-profile change (#4269): not offered when that is all that is
+    // unsaved.
     if st.dirty_paths.is_empty() && st.dirty_rows.is_empty() {
         actions.save_all = None;
     }

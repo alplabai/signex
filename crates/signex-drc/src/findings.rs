@@ -400,9 +400,9 @@ pub fn messages_line(
     pcb: Option<&PcbBoard>,
     net_names: &BTreeMap<u32, String>,
 ) -> String {
-    let rule = v
-        .rule
-        .as_ref()
+    // A length finding names its skew's source itself, "(rule <name>)".
+    let rule = (v.rule.as_ref())
+        .filter(|_| v.length_group.is_none())
         .map_or_else(String::new, |id| format!(" ({id})"));
     let origin = pcb.map_or_else(BoardOrigin::default, |pcb| pcb.options.origin);
     let (x, y) = edit_frame_nm(v.at, origin);
@@ -678,10 +678,16 @@ pub fn default_clearance_note(rules: &DrcRules) -> Option<Translatable> {
     ))
 }
 
-/// A keepout whose boundary did not convert (#2300); shared with Run DRC's
-/// Messages.
+/// A keepout the run did not check: its boundary did not convert (#2300),
+/// or it keeps nothing out (#4355); shared with Run DRC's Messages.
 pub fn skipped_keepout_warning(skipped: &SkippedKeepout) -> Translatable {
-    notes::keepout_not_checked(&skipped.keepout.to_string(), &skipped.error.to_string())
+    let keepout = skipped.keepout.to_string();
+    match skipped.reason {
+        crate::KeepoutGap::Geometry(error) => {
+            notes::keepout_not_checked(&keepout, &error.to_string())
+        }
+        crate::KeepoutGap::KeepsNothing => notes::keepout_keeps_nothing(&keepout),
+    }
 }
 
 /// An item (a track, via, pad or footprint body) that did not convert;

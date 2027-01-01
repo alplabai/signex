@@ -75,6 +75,7 @@ fn the_netlist_incomplete_prompt_paints_with_no_editor_tab_active() {
             file: "two.snxsch".to_owned(),
             reason: crate::app::state::OmittedReason::FileMissing { placed_by: None },
         }],
+        taken: None,
     });
 
     let texts = main_window_texts(&app, window);

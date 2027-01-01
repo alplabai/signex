@@ -16,7 +16,7 @@
 //! `project_checklist` (#1291, with the last run of the checklist's checks),
 //! `list_snippets` and `list_templates` (#1283, `app::design_reuse`),
 //! `query_net_ties` (#1277), the BOM's `bom_lines` (#1988), the project's
-//! differential pairs `list_diff_pairs` (#2952, `app::diff_pair_classes`),
+//! differential pairs `list_diff_pairs` (#2952, `app::state::reads`),
 //! `query_footprint_assignments` (#2937, `footprint_assign_operands`),
 //! `check_board_against_schematic` (#2462, `app::compare_board`),
 //! `board_status` (#2460), `query_rail_budget` (#2943), the BOM and part
@@ -33,9 +33,12 @@
 //! the library): no active tab (but the one `render_view` draws when it names
 //! no document), window, selection or panel is looked at, and
 //! none is changed. What it cannot answer yet it refuses with the reason; it
-//! never guesses. The queries that moved into the core (`app::state::queries`)
-//! are looked up in the registry the app holds (`Signex::commands`), asked
-//! first.
+//! never guesses. An id is a query when the registry the app holds
+//! (`Signex::commands`) routes it as one: to the core (`app::state::queries`,
+//! or `app::state::reads` for one that may need files, which `reading` runs)
+//! or, for one that has not moved, to its row in `shell_queries`. One whose
+//! row says that it reads its whole project waits, and reads again, until it
+//! can answer from one state of it (`whole_read`).
 //!
 //! Which ids the commands print, and where each kind stores one, is in
 //! `docs/DOCUMENT_IDS.md`; the answer shapes are in `docs/COMMANDS.md`.
@@ -65,10 +68,23 @@ pub(in crate::app::command) use crate::app::state::queries::pins::pin_id;
 mod power_tree;
 mod rail_budget;
 mod read;
+mod read_wait;
+pub(crate) use read_wait::ParkedQuery;
+mod reading;
+pub use reading::ReadingLanded;
+mod reading_files;
 mod render_raster;
 mod render_view;
+mod settled_work;
+pub use settled_work::ReadHold;
+pub(crate) use settled_work::SettledWork;
+mod shell_queries;
+pub(super) use shell_queries::SHELL_QUERIES;
+pub(crate) use shell_queries::ShellQueryHandler;
 mod transient;
 mod unrouted;
+mod whole_read;
+pub(crate) use whole_read::{Writes, answer as answer_settled, export as export_settled};
 
 use iced::Task;
 use serde_json::Value;
@@ -76,102 +92,19 @@ use signex_i18n::RenderTranslatable;
 
 use super::footprint_ids::with_typed_ids;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::state::command_registry::QueryRoute;
 #[cfg(test)]
 use crate::app::state::queries::sheet_view;
 use crate::app::state::queries::{CoreQuery, QueryData, QueryRefusal};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
-/// The ids of the query commands. `find` stays the Find dialog (Ctrl+F);
-/// `find_items` is the query.
-const QUERY_IDS: &[&str] = &[
-    // #2326: a command's operands and answer, as JSON schemas.
-    "describe",
-    "list_documents",
-    "document_info",
-    "resolve",
-    "find_items",
-    "read_document",
-    "query_pins",
-    "query_cross_references",
-    "query_net_ties",
-    "check_erc",
-    "check_drc",
-    "check_requirements",
-    "rules_list",
-    "rules_get",
-    "rules_effective",
-    "rules_explain",
-    "rules_conflicts",
-    "measure_board",
-    "query_board_nets",
-    "query_unrouted_connections",
-    "find_similar_items",
-    "rules_matrix_get",
-    "rules_preset_diff",
-    "board_panel",
-    "project_settings",
-    "project_checklist",
-    "project_checklist_link_choices",
-    // #2796: a block diagram's blocks, ports, connections and groups.
-    "query_block_diagram",
-    "query_power_tree",
-    // #1283: the snippets and templates of the project in view and the
-    // library, answered once their folders are read.
-    "list_snippets",
-    "list_templates",
-    "bom_lines",
-    // #2949: the Variant Manager's Compare variants and Open in BOM Studio.
-    "compare_variants",
-    "variant_bom",
-    "list_diff_pairs",
-    "list_annotations",
-    // #1116: the project's image assets, read off the UI thread.
-    "list_image_assets",
-    // #3522: a sheet's timing diagrams and the net of each lane.
-    "query_timing_diagrams",
-    // #2937: every part's footprint (`footprint_assign_operands`).
-    "query_footprint_assignments",
-    "check_board_against_schematic",
-    "board_status",
-    "layout_plan_get",
-    "layout_plan_status",
-    "query_rail_budget",
-    "query_bom",
-    "search_parts",
-    // #2944: the rows of an open library.
-    "query_library",
-    // #3075: a sheet or a board drawn to a PNG the answer carries.
-    "render_view",
-    // #3067: the applied undo steps since a revision and who made them.
-    "query_provenance",
-    // #4147: whether a document is editable here, and what holds it.
-    "query_document_holders",
-    // #3666: the project's layout rules and modules.
-    "get_schematic_layout_rules",
-    "list_modules",
-];
-
-/// The queries that run a check (`check_run`): each says nothing in
-/// Messages; its report names what it did not read.
-const CHECK_IDS: &[&str] = &["check_erc", "check_drc", "check_requirements"];
-
-/// Is `command` one of the checks?
-pub fn is_check(command: &AppCommandId) -> bool {
-    CHECK_IDS.contains(&command.as_str())
-}
-
-/// Every query command id: these and the notebook's measurement reads.
+/// Every id the built-in commands register as a query.
+#[cfg(test)]
 pub(crate) fn query_command_ids() -> impl Iterator<Item = &'static str> {
-    QUERY_IDS
-        .iter()
-        .copied()
-        .chain(crate::app::notebook_measurements::QUERY_IDS)
-}
-
-/// Is `command` one of the query commands?
-pub fn is_query(command: &AppCommandId) -> bool {
-    query_command_ids().any(|query| query == command.as_str())
+    let commands = super::built_in_commands().expect("no built-in id is registered twice");
+    let ids: Vec<&'static str> = commands.query_ids().collect();
+    ids.into_iter()
 }
 
 /// What running a query did: the answer or the reason it was refused.
@@ -218,9 +151,7 @@ fn run_query(
     args: &CommandArgs,
 ) -> Option<(CommandOutcome, Task<Message>)> {
     let id = command.as_str();
-    if !query_command_ids().any(|query| query == id) {
-        return None;
-    }
+    let route = *app.commands.query(id)?;
     if let Some(missing) = missing_required(command, args) {
         return Some(refused(format!("`{id}` needs the operand `{missing}`")));
     }
@@ -228,89 +159,14 @@ fn run_query(
     app.read_clock();
     // Ids are made unique before anything is listed or addressed.
     app.reconcile_document_ids();
-    // A query that moved into the core has no arm below.
-    if let Some(query) = app.commands.query(id) {
-        let args = with_typed_ids(command, args);
-        return Some(run_core_query(app, command, query, &args));
-    }
-    match id {
-        "check_erc" => return Some(app.check_erc(command, args)),
-        "check_drc" => return Some(app.check_drc(command, args)),
-        "check_requirements" => return Some(app.check_requirements(command, args)),
-        // Waits for the project's net index when it is not current.
-        "query_cross_references" => return Some(app.query_cross_references(command, args)),
-        // The project's power tree, stitched off the UI thread (#1313).
-        "query_power_tree" => return Some(app.query_power_tree(command, args)),
-        // The project's notebook files are read first (mockup row 198).
-        "list_annotations" => return Some(app.list_annotations(command, args)),
-        // The notebook's measurement reads wait for the notebook's files.
-        "notebook_measurements" | "notebook_timeline" | "notebook_attachments" => {
-            return Some(crate::app::notebook_measurements::query(app, command, args));
+    Some(match route {
+        QueryRoute::Core(query) => {
+            let args = with_typed_ids(command, args);
+            run_core_query(app, command, query, &args)
         }
-        // Compare Board with Schematic as a query (#2462) and the board
-        // counters with it (#2460), answered once the reads land.
-        "check_board_against_schematic" => {
-            return Some(app.check_board_against_schematic(command, args));
-        }
-        "board_status" => return Some(app.board_status_query(command, args)),
-        // Waits for the board job when its counts are not kept yet.
-        "query_unrouted_connections" => {
-            return Some(app.query_unrouted_connections(command, args));
-        }
-        // The project's rails against its parts, read off the UI thread.
-        "query_rail_budget" => return Some(app.query_rail_budget(command, args)),
-        // A sheet or a board drawn off the UI thread (#3075).
-        "render_view" => return Some(app.render_view(command, args)),
-        // The project's differential pairs (#2952), answered once its sheets
-        // that are not open are read (#4112).
-        "list_diff_pairs" => return Some(app.list_diff_pairs(command, args)),
-        // The Project tab's sections (#1689-#1693).
-        "project_settings" | "compare_variants" | "variant_bom" => {
-            let answer = match id {
-                "compare_variants" => app.compare_variants(args),
-                "variant_bom" => app.variant_bom(args),
-                _ => app.project_settings(args),
-            };
-            let outcome = match answer {
-                Ok(value) => CommandOutcome::Answered(value),
-                Err(reason) => CommandOutcome::disabled(reason),
-            };
-            return Some((outcome, Task::none()));
-        }
-        // The Design Checklist tab (#1291).
-        "project_checklist" => {
-            let outcome = match app.project_checklist(args) {
-                Ok(value) => CommandOutcome::Answered(value),
-                Err(reason) => CommandOutcome::Disabled { reason },
-            };
-            return Some((outcome, Task::none()));
-        }
-        // A profile preset may need the profile library read first.
-        "rules_preset_diff" => return Some(app.rules_preset_diff(args)),
-        // #1116: answered once the scan of the folder lands.
-        "list_image_assets" => {
-            return Some(match app.image_assets_sheet(args) {
-                Ok(sheet) => app.list_image_assets(command, args, sheet),
-                Err(reason) => refused(reason),
-            });
-        }
-        "list_snippets" => return Some(app.list_snippets(command, args)),
-        "list_templates" => return Some(app.list_templates(command, args)),
-        // #2938: answered once the BOM, built off the UI thread, lands.
-        "query_bom" => return Some(app.query_bom(command, args)),
-        _ => {}
-    }
-    let answer = match id {
-        "document_info" => app.document_info(args),
-        "bom_lines" => app.bom_lines(args),
-        "query_footprint_assignments" => app.query_footprint_assignments(args),
-        "search_parts" => app.search_parts_query(args),
-        "query_library" => app.query_library(args),
-        "query_provenance" => app.query_provenance(args),
-        "query_document_holders" => app.query_document_holders(args),
-        _ => app.read_document(args),
-    };
-    Some(answered(app, answer))
+        QueryRoute::Reads(query) => reading::start_reading(app, command, args, query),
+        QueryRoute::Shell(query) => whole_read::ask(app, command, args, query),
+    })
 }
 
 /// Ask `query` of the core for `command`, and put its answer or its refusal
@@ -367,6 +223,15 @@ fn answered(app: &Signex, answer: Answer) -> (CommandOutcome, Task<Message>) {
     }
 }
 
+/// `answer` as an outcome that starts no work.
+fn settled(answer: Answer) -> (CommandOutcome, Task<Message>) {
+    let outcome = match answer {
+        Ok(value) => CommandOutcome::Answered(value),
+        Err(reason) => CommandOutcome::disabled(reason),
+    };
+    (outcome, Task::none())
+}
+
 pub(super) fn refused(reason: String) -> (CommandOutcome, Task<Message>) {
     (CommandOutcome::disabled(reason), Task::none())
 }
@@ -415,11 +280,17 @@ mod core_queries_tests;
 #[cfg(test)]
 mod library_tests;
 #[cfg(test)]
+mod one_branch_tests;
+#[cfg(test)]
 mod path_keys_tests;
 #[cfg(test)]
 pub(crate) mod power_tree_tests;
 #[cfg(test)]
+mod query_ids_tests;
+#[cfg(test)]
 mod rail_budget_tests;
+#[cfg(test)]
+mod reading_tests;
 #[cfg(test)]
 mod render_view_board_tests;
 #[cfg(test)]

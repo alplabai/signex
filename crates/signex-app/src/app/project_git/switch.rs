@@ -289,7 +289,7 @@ impl Signex {
         };
         let (project_files, held) = self.switch_job_paths(&root);
         let projects = self.projects_by_file_under(&root);
-        self.document_state.branch_switch = Some(root.clone());
+        self.document_state.begin_branch_switch(root.clone());
         let (BranchTarget::Local(branch) | BranchTarget::Remote(branch)) = &target;
         self.begin_checkout(branch.clone());
         self.document_view.history.ui.switch_block = None;
@@ -331,8 +331,8 @@ impl Signex {
         finish_branch_switch(self, surface, result)
     }
 
-    /// Release the guard and say why, where the user asked. Nothing moved,
-    /// unless the refusal is `NotRestored`, which names what did.
+    /// Release the guard and say why, where the user asked. The files are as
+    /// they were, unless the refusal is `NotRestored`, which names the others.
     fn report_switch_refusal(
         &mut self,
         surface: SwitchSurface,
@@ -714,7 +714,7 @@ fn finish_branch_switch(
             Task::batch([ended, app.land_branch_switch(done)])
         }
     };
-    Task::batch([reported, held])
+    Task::batch([reported, held, app.reads_after_wait()])
 }
 
 fn report_switch_refusal(
@@ -723,30 +723,7 @@ fn report_switch_refusal(
     refusal: SwitchRefusal,
 ) -> Task<Message> {
     app.log_leased_switch_refusal(&refusal);
-    // A failed rollback may leave the other branch's bytes in the files
-    // it names: an open project whose file is among them is behind it,
-    // by the same default-deny rule as a landing (#3076). A lost sheet
-    // marks its project too, and the clean open documents among the lost
-    // files are read again (#4082).
-    let mut unrestored = None;
-    if let (SwitchRefusal::NotRestored(lost), Some(root)) =
-        (&refusal, app.document_state.branch_switch.clone())
-    {
-        let done = SwitchDone {
-            root,
-            branch: String::new(),
-            changed: lost.iter().map(PathBuf::from).collect(),
-            reopen: Vec::new(),
-            projects: Vec::new(),
-        };
-        app.mark_projects_behind_switch(&done);
-        unrestored = Some(done);
-    }
-    app.document_state.branch_switch = None;
-    let reloads = match unrestored {
-        Some(done) => app.settle_unrestored(&done.root, &done.changed),
-        None => Task::none(),
-    };
+    let reloads = app.settle_refused_switch(&refusal);
     crate::diagnostics::log_warning(format!("[git] branch switch: {refusal:?}"));
     match surface {
         SwitchSurface::ProjectTab(id) => {
@@ -769,10 +746,15 @@ fn report_switch_refusal(
 
 fn land_branch_switch(app: &mut Signex, done: SwitchDone) -> Task<Message> {
     app.mark_projects_behind_switch(&done);
+    // Now, not when they are read again: until a changed project reopened,
+    // they can be edited, and an edited one is not read again.
+    (app.document_state).note_documents_behind_switch(&done.root, &done.changed);
     // The files moved under every read started before the switch: a held
     // result checked against the epoch is stale and reads again (#4079).
     if !done.changed.is_empty() {
         app.document_state.note_documents_changed();
+        app.document_state.note_sheet_files_changed();
+        app.net_index_files_changed(&done.root);
     }
     let git = &mut app.ui_state.project_git;
     git.switcher = None;

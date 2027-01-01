@@ -259,6 +259,15 @@ fn judge(
     )
 }
 
+/// Why a file whose family name records go past the bounds is refused: the
+/// font system would register names the read never saw (#4393).
+fn names_cut_refusal() -> Translatable {
+    Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_NAMES_CUT)
+        .arg("names", pcb_geom::MAX_FAMILY_NAMES)
+        .arg("records", pcb_geom::MAX_NAME_RECORDS)
+        .arg("bytes", pcb_geom::MAX_NAME_RECORD_BYTES)
+}
+
 /// Whether the file name of `path` is the SHA-256 of `bytes`.
 fn is_named_by_hash(path: &str, bytes: &[u8]) -> bool {
     signex_types::project::is_named_by_content_hash(path, bytes)
@@ -364,7 +373,11 @@ pub(super) fn read_font_files(
             // What was read is spent, accepted or not.
             count += 1;
             total = total.saturating_add(bytes.len() as u64);
-            let faces = registered_families(&bytes);
+            // A name walk that met a bound refuses the file below (#4393).
+            let (faces, names_cut) = match registered_families(&bytes) {
+                Ok(faces) => (faces, false),
+                Err(pcb_geom::NamesCut) => (Vec::new(), true),
+            };
             // Board strings read the whole file, each face at its index,
             // whatever the fonts tab decides for it below (#4383).
             let board = pcb_geom::project_faces(&path, Arc::new(bytes.clone()));
@@ -391,13 +404,15 @@ pub(super) fn read_font_files(
                 .filter(|face| names_listed(face, &listed))
                 .cloned()
                 .collect();
-            let why = if is_named_by_hash(&path, &bytes) {
+            let why = if !is_named_by_hash(&path, &bytes) {
+                Some(Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_NOT_HASHED))
+            } else if names_cut {
+                Some(names_cut_refusal())
+            } else {
                 let judged = if judged.is_empty() { &names } else { &judged };
                 judge(judged, &listed, &|name| {
                     is_reserved(name) || (plan.held_elsewhere)(name, content)
                 })
-            } else {
-                Some(Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_NOT_HASHED))
             };
             let file_bytes = bytes.len() as u64;
             let prior_faces = prior.map(|prior| prior.faces).unwrap_or_default();

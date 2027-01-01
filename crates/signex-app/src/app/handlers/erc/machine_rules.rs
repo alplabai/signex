@@ -7,7 +7,8 @@
 //! queues a write of the profile. File IO
 //! runs in a `Task`, one write at a time (`DocumentState::profile_writes`
 //! holds their order), and the
-//! quit path waits for the queue (`wait_for_profile_writes_then`).
+//! quit path waits for the queue, at most `PROFILE_WRITE_QUIT_LIMIT`
+//! (`profile_quit_wait.rs`, #4269).
 
 use std::sync::Arc;
 
@@ -17,7 +18,7 @@ use signex_i18n::RenderTranslatable;
 use signex_types::project::RuleProfile;
 
 use super::super::super::state::rule_profile_ui::{
-    Dispatch, FailedWrites, MachineRulesIssue, QueuedWrite, WriteOutcome, drain,
+    Dispatch, FailedWrites, MachineRulesIssue, QueuedWrite, WriteOutcome,
 };
 use super::super::super::*;
 use super::rule_profiles::blocking;
@@ -60,7 +61,7 @@ impl Signex {
 
     /// Queue a write of the in-memory machine rules to the `User Default`
     /// profile, and show them in an open Preferences profile list.
-    fn persist_machine_rules(&mut self) -> Task<Message> {
+    pub(crate) fn persist_machine_rules(&mut self) -> Task<Message> {
         persist_machine_rules(self)
     }
 
@@ -93,9 +94,10 @@ impl Signex {
         handle_profile_write_finished(self, result)
     }
 
-    /// Run every queued profile write, in order, before `next`. The quit path
-    /// calls this: a snapshot still waiting behind the running write must not
-    /// be lost when the process exits.
+    /// Run every queued profile write, in order, before `next`, waiting for
+    /// them at most the quit's limit (#4269). The quit's flush calls this: a
+    /// snapshot still waiting behind the running write must not be lost when
+    /// the process exits, and a stuck one must not keep it from exiting.
     pub(crate) fn wait_for_profile_writes_then(&mut self, next: Task<Message>) -> Task<Message> {
         wait_for_profile_writes_then(self, next)
     }
@@ -116,14 +118,9 @@ impl Signex {
     ) -> Task<Message> {
         if let Err(failed) = result {
             for write in &failed.0 {
-                // Logged once, by whichever runner met the failure first. The
-                // reason comes first, so the 160-byte cut keeps it.
-                if self.profile_write_gate.claim_log(write.seq) {
-                    crate::diagnostics::log_warning(format!(
-                        "{} (profile {:?}, at quit)",
-                        write.why, write.key
-                    ));
-                }
+                // Logged once, by whichever runner met the failure first.
+                let profile = format!("{:?}", write.key);
+                super::profile_quit_wait::log_failed_at_quit(self, write, &profile);
             }
             self.end_failed_profile_writes(failed);
         }
@@ -357,25 +354,14 @@ fn wait_for_profile_writes_then(app: &mut Signex, next: Task<Message>) -> Task<M
     let Some(dir) = rule_profiles::profiles_dir().filter(|_| !pending.is_empty()) else {
         return next;
     };
-    let ran = pending.clone();
-    blocking(
-        move || drain(&dir, &pending),
-        move |joined| {
-            let flushed = quit_flush_result(joined, &ran);
-            Message::Erc(ErcMsg::ProfileWritesFlushed(Arc::new(flushed)))
-        },
+    // At most the quit's limit (#4269): a stuck write no longer keeps the
+    // app from exiting.
+    super::profile_quit_wait::flush_then(
+        dir,
+        pending,
+        super::profile_quit_wait::PROFILE_WRITE_QUIT_LIMIT,
+        next,
     )
-    .chain(next)
-}
-
-/// What the quit's flush reports: the worker's own result, or every write it
-/// held as failed when the worker died, since each write's end is unknown and
-/// so each counts as not saved.
-fn quit_flush_result(
-    joined: Result<Result<(), FailedWrites>, String>,
-    ran: &[Dispatch],
-) -> Result<(), FailedWrites> {
-    joined.unwrap_or_else(|why| Err(FailedWrites::all(ran, &why)))
 }
 
 fn pending_profile_writes(app: &Signex) -> Vec<Dispatch> {

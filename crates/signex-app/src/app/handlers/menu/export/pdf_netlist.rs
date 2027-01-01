@@ -6,6 +6,7 @@ use iced::Task;
 use signex_output::{Exporter, NetlistExporter, NetlistOptions};
 
 use super::super::super::super::*;
+use crate::app::state::reads::ProjectReads;
 
 impl Signex {
     /// The options the user did not pick in the dialog, taken from the scope
@@ -114,21 +115,49 @@ fn handle_export_pdf_finished(
     request: Box<crate::app::state::PdfExportRequest>,
     result: Result<crate::io_ports::SavePick, String>,
 ) -> Task<Message> {
-    let save_path = match result {
-        Ok(p) => p,
+    match result {
+        Ok(pick) => super::settled::PdfFile { request, pick }.start_settled(app),
         Err(e) => {
             log::info!("PDF export not written: {e}");
-            return Task::none();
+            Task::none()
         }
-    };
-    match pdf_job(app, *request) {
+    }
+}
+
+/// Write the pages `request` prints to `save_path`. Their project is of one
+/// state now (`settled::PdfFile`).
+pub(super) fn write_pdf(
+    app: &mut Signex,
+    request: crate::app::state::PdfExportRequest,
+    save_path: crate::io_ports::SavePick,
+) -> Task<Message> {
+    let docs = &app.document_state;
+    let is_listed_before = (request.listed.as_ref()).is_some_and(|it| !it.taken.still_holds(docs));
+    match pdf_job(app, request) {
         // Building the PDF and writing it both run off the UI thread.
         Ok(job) => app.export_pdf(job, save_path),
         Err(reason) => {
             app.refuse_export(reason);
-            Task::none()
+            match is_listed_before {
+                // The dialog lists the pages as they are now.
+                true => app.rerasterize_print_preview(),
+                false => Task::none(),
+            }
         }
     }
+}
+
+/// Whether `ctx` has other pages than were `listed`, the project read again
+/// since.
+fn has_other_pages(
+    app: &Signex,
+    listed: &crate::app::state::ListedPages,
+    ctx: &signex_output::ExportContext,
+) -> bool {
+    let pages = (ctx.sheets.iter())
+        .map(|sheet| (sheet.path.clone(), sheet.placement.clone()))
+        .collect();
+    listed.is_replaced_by(&pages, &app.document_state)
 }
 
 /// The pages and options `request` prints, from its document as it is now,
@@ -142,6 +171,7 @@ pub(super) fn pdf_job(
         mut options,
         files,
         descended_placement,
+        listed,
     } = request;
 
     // The pages print the date of this export (`read_clock`).
@@ -156,6 +186,12 @@ pub(super) fn pdf_job(
         )?;
     if issues.channel_naming_unreadable {
         return Err(signex_i18n::ids::DIALOG_SCHEMATIC_DESIGN_UNREADABLE.into());
+    }
+    if listed.is_some_and(|listed| has_other_pages(app, &listed, &ctx)) {
+        return Err(
+            signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_PDF_PAGES_CHANGED)
+                .arg("path", source.display().to_string()),
+        );
     }
     app.finish_pdf_options(&mut options, &source, &ctx, &issues);
     // Human-consumed deliverable: a partial PDF beats a refusal — the
@@ -243,14 +279,23 @@ fn handle_export_netlist_finished(
     source: PathBuf,
     result: Result<crate::io_ports::SavePick, String>,
 ) -> Task<Message> {
-    let save_path = match result {
-        Ok(p) => p,
+    match result {
+        Ok(pick) => super::settled::NetlistFile { source, pick }.start_settled(app),
         Err(e) => {
             log::info!("Netlist export cancelled: {e}");
-            return Task::none();
+            Task::none()
         }
-    };
+    }
+}
 
+/// Write the netlist of the sheets `source` belongs to, to `save_path`, or
+/// ask first when it is incomplete. Their project is of one state now
+/// (`settled::NetlistFile`).
+pub(super) fn write_netlist(
+    app: &mut Signex,
+    source: PathBuf,
+    save_path: crate::io_ports::SavePick,
+) -> Task<Message> {
     app.read_clock();
     let templates = app.ui_state.sheet_templates.set().clone();
     let (ctx, issues) =
@@ -290,6 +335,8 @@ fn handle_export_netlist_finished(
     // the file itself stays clean). See
     // `handle_netlist_export_anyway`.
     if issues.netlist_is_incomplete() {
+        let docs = &app.document_state;
+        let taken = docs.project_taken(docs.whole_read_of(&source, ProjectReads::Sheets));
         // Snapshot the export scope alongside the omitted-page messages, so
         // "Export anyway" writes from exactly this derivation. The bytes and
         // the omitted-page warning then always describe the same project
@@ -301,6 +348,7 @@ fn handle_export_netlist_finished(
                 messages: issues.messages(),
                 ctx,
                 omitted: issues.omitted_pages(),
+                taken: Some((source, taken)),
             });
         return Task::none();
     }
@@ -337,6 +385,14 @@ fn handle_netlist_export_anyway(app: &mut Signex) -> Task<Message> {
         return Task::none();
     };
     let save_path = prompt.save_path;
+    // The branch the prompt was raised for is gone: the netlist is taken
+    // again, and asked about again when it is still incomplete (#4445).
+    if let Some((source, taken)) = prompt.taken
+        && !taken.still_holds(&app.document_state)
+    {
+        let pick = save_path;
+        return super::settled::NetlistFile { source, pick }.start_settled(app);
+    }
 
     // Write from the scope SNAPSHOTTED when the prompt was raised, never a
     // fresh re-derivation (#431 review, CRITICAL): the warning names the

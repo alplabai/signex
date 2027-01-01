@@ -14,6 +14,9 @@ drc-note-default-clearance-written = DRC: No clearance rule set on this board; {
 # An object the run could not check, and why; $item is its kind and id
 # (`track <id>`).
 drc-note-keepout-not-checked = DRC: keepout { $keepout } could not be checked: { $error }
+# A keepout the file saves with no kind forbidden (#4355): it keeps nothing
+# out, so nothing was checked against it.
+drc-note-keepout-keeps-nothing = DRC: keepout { $keepout } keeps nothing out and was not checked
 drc-note-item-not-checked = DRC: { $item } could not be checked: { $error }
 # A board outline point that did not convert, so the edge check was skipped.
 drc-note-edge-not-checked = DRC: board-edge clearance was not checked, a board outline point could not be read: { $error }
@@ -128,3 +131,7 @@ drc-note-unknown-layer-kind = { $count ->
 }
 # A message reference, not a term: it reads this message's $count and $kind.
 drc-note-unknown-layer-kind-then ={ drc-note-unknown-layer-kind }, { $rest }
+# A footprint whose own layer is a name this build does not know (#4431):
+# $id is the footprint's id, $layer the name as the board file has it. Its
+# pads are checked, on the top side the name falls back to.
+drc-note-unknown-layer-footprint = DRC: footprint { $id } is on layer "{ $layer }", a name this build does not know, so it was checked as placed on the top side, which may not be its side

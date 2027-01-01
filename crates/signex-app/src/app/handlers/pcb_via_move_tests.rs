@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use iced::keyboard::Modifiers;
 use iced::widget::canvas;
 use iced::{Event, Rectangle, mouse};
+use pcb_geom::ItemRef;
 use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
@@ -539,6 +540,74 @@ fn a_via_just_outside_a_part_drags_itself_and_the_part_stays() {
     let via = rig.via(ON_PAD).position;
     assert!(close(via, 13.0, 11.0), "{via:?}");
     assert!(close(rig.u1_at(), 10.0, 10.0), "the part stays");
+}
+
+/// The board with U1 owning a keepout that lets vias in, over its local
+/// (2, -2)..(6, 2): (12, 8)..(16, 12) on the board, off U1's body.
+fn board_with_owned_keepout() -> PcbBoard {
+    use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+    let mut board = board();
+    board.footprints[0].keepouts = vec![signex_types::pcb_sketch::PcbKeepout {
+        uuid: Uuid::from_u128(0x60),
+        boundary: [(2.0, -2.0), (6.0, -2.0), (6.0, 2.0), (2.0, 2.0)]
+            .iter()
+            .map(|&(x, y)| Point::new(x, y))
+            .collect(),
+        layers: vec![PcbLayer::Copper(CopperLayer::Top)],
+        forbids: signex_types::sketch::attr::KeepoutKinds {
+            no_routing: true,
+            ..Default::default()
+        },
+    }];
+    board
+}
+
+/// #4357: a via inside U1's own keepout (one that lets vias in), off U1's
+/// body, is not on the part: the press drags the via and U1 stays.
+#[test]
+fn a_via_inside_a_parts_own_keepout_drags_itself_and_the_part_stays() {
+    let mut board = board_with_owned_keepout();
+    let mut inside = board.vias[0].clone();
+    inside.uuid = ON_PAD;
+    inside.position = Point::new(14.0, 10.0);
+    board.vias.push(inside);
+    let mut rig = rig_on(board);
+    rig.drag(Point::new(14.0, 10.0), Point::new(16.0, 11.0));
+    let via = rig.via(ON_PAD).position;
+    assert!(!close(via, 14.0, 10.0), "the via moved: {via:?}");
+    assert!(close(rig.u1_at(), 10.0, 10.0), "the part stays");
+}
+
+/// What a click at `at` picks, and what Measure would measure to there.
+fn picked_and_measured(rig: &mut Rig, at: Point) -> (Option<ItemRef>, Option<ItemRef>) {
+    let picked = (rig.app)
+        .with_pcb_selection(|sel, board| sel.item_at(board, at, 0.0))
+        .flatten();
+    let measured = (rig.app)
+        .with_pcb_selection(|sel, board| sel.part_body_at(board, at, 0.0))
+        .flatten();
+    (picked, measured)
+}
+
+/// A click inside U1's own keepout, off its body, picks U1; Measure does
+/// not measure to it there. With Keepouts hidden in the View Options the
+/// keepout is not drawn, and the click picks nothing.
+#[test]
+fn a_hidden_or_measured_owned_keepout_does_not_take_its_part() {
+    let mut rig = rig_on(board_with_owned_keepout());
+    let inside = Point::new(14.0, 10.5);
+    assert_eq!(
+        picked_and_measured(&mut rig, inside),
+        (Some(ItemRef::Footprint(U1)), None)
+    );
+    let hide = crate::app::PcbViewMsg::ObjectVisibilitySet {
+        kind: Some(signex_renderer::pcb::BoardObject::Keepouts),
+        visible: false,
+    };
+    let path = rig.path.clone();
+    assert!(rig.app.apply_pcb_view_event_at(&path, hide));
+    rig.app.refresh_pcb_highlight();
+    assert_eq!(picked_and_measured(&mut rig, inside), (None, None));
 }
 
 /// The drag of the via at (20, 10) with `board_with_arc`'s 4 mm chord to

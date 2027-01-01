@@ -102,21 +102,27 @@ the key.
   check reads against the sheets as they are at the Clear, so it brings no
   finding of an edit made before it. Another project coming into view and a
   project close drop them too (`LiveErc::restart_owed`, as Hakan asked on
-  #4198); the edit is then owed a new check after a new wait. The project
-  of the newest edit and its sheet are noted (`LiveErc::edited_in`), and the
-  owed check reads that project's rules, waivers, pages and root from the
-  core, whichever project is in view (`owed_live_erc_inputs`, #4363); the
-  core stays their one source, nothing is copied. When that project has
-  closed by the time the check would start, or that loose sheet's tab, the
-  check is dropped unrun, unless another open sheet still differs from its
-  live baseline (an older edit): then it runs with the project in view. The
-  note goes when nothing is owed any more (the check lands with no newer
-  wait, a Run ERC drops the check out with no wait owed, a Clear). A check
-  with no edit noted (a template change) reads the project in view. Open
-  point: edits in two projects before one check are judged by the newer
-  edit's project, and an edit is placed in the project of the document in
-  view when it is noted (`active_document_project`), not by the sheets it
-  changed.
+  #4198); the edit is then owed a new check after a new wait. An edit is
+  noted at each sheet it changed (the sheets whose engine revision moved),
+  in that sheet's own project, whichever window showed it and whichever
+  project is in view (`LiveErc::edited_in`, #4370); an edit that changed
+  no sheet (a project edit) is noted at the document in view. Edits of
+  several projects before one check are each noted. The owed check is one
+  check per project: each project an edit was noted in, and each project of
+  an open sheet that differs from its live baseline. Each reads its own
+  project's rules, waivers, pages and root from the core and judges only
+  that project's open tabs (`owed_live_erc_inputs`, #4363, #4370); a loose
+  sheet is a check of its own. The open sheets are snapshot once for all
+  of them; each run's copy is made in the worker. A sheet not open gets
+  the changed net names as its scope only when it is a page of a project
+  checked (or a sheet the check filed): another project's findings on a
+  net of the same name stay. The core stays their one source, nothing is
+  copied. A note whose project, or loose sheet's tab, has closed by the
+  time the check would start is dropped; with no check left, the check is
+  dropped unrun. The notes go when nothing is owed any more (the check lands
+  with no newer wait, a Run ERC drops the check out with no wait owed, a
+  Clear). A template change notes nothing and forgets every baseline, so
+  every open sheet is checked, each by its own project.
 - Closing a project drops the findings and page frames of the sheets that
   close with it, decided as its engine sweep decides
   (`closes_with_project` in `close_project/mod.rs`; `ErcRun::forget_sheets`).

@@ -267,6 +267,9 @@ impl BoardClipboard {
             for cutout in &mut fp.cutouts {
                 cutout.uuid = new_id();
             }
+            for keepout in &mut fp.keepouts {
+                keepout.uuid = new_id();
+            }
             for pad in &mut fp.pads {
                 let source = pad.uuid;
                 pad.uuid = new_id();

@@ -253,6 +253,17 @@ impl Signex {
             .count()
     }
 
+    /// [`Self::board_edits_recorded_in_test`] for the sheet edits.
+    #[cfg(test)]
+    pub(crate) fn sheet_edits_recorded_in_test(&mut self, run: impl FnOnce(&mut Self)) -> usize {
+        self.begin_replay_capture();
+        run(self);
+        let inputs = self.ui_state.command_replay.capturing.take();
+        (inputs.unwrap_or_default().iter())
+            .filter(|input| matches!(input, ReplayInput::Sheet { .. }))
+            .count()
+    }
+
     /// Drop a waiting row whose dialog or tool closed without an edit. Runs
     /// after the outermost message, so an Apply that closes its dialog and
     /// edits in one message has already handed over its input.

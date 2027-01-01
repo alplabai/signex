@@ -2043,6 +2043,81 @@ Without operands, in a window, `place_snippet` opens a file dialog on the
 snippets folder and puts the picked snippet on the cursor; `save_snippet`
 saves the selection to the project, named after its parts' designators.
 
+## Answers of one state {#one-state}
+
+A query over a whole project reads the open documents as they are in memory
+and the closed ones from disk. A branch switch changes the files at once and
+the open documents when they are read again, so in between the two are of
+different branches. These queries never answer from both (#4445):
+`board_status`, `bom_lines`, `check_board_against_schematic`, `check_erc`,
+`check_requirements`, `compare_variants`, `list_annotations`,
+`list_image_assets`, `notebook_attachments`, `notebook_measurements`,
+`notebook_timeline`, `query_bom`, `query_cross_references`,
+`query_footprint_assignments`, `query_power_tree`, `query_rail_budget` and
+`variant_bom`.
+
+- While a branch switch over the project folder has not finished, or an open
+  document of the project is being reloaded, the query waits.
+- When a document was opened, reloaded, saved, moved or closed, or a branch
+  switch landed, while it was reading, it reads again. A check run that is
+  dropped this way gets no run number. An edit does not start it again.
+- All waits and new starts of one query take at most 30 seconds together.
+  After that it is refused with "The project is still being read again".
+- When files changed in a branch switch and the project stayed open as it was,
+  the query is refused: close the project and open it again.
+- When an open sheet was not read again after the switch (its file is gone, or
+  it was edited meanwhile), the refusal names it, until it is reloaded, saved
+  or closed. The queries that read the board too (`board_status`, `bom_lines`,
+  `check_board_against_schematic`, `check_requirements`, `query_bom`,
+  `query_rail_budget`, `variant_bom`) say the same of an open board.
+  `list_annotations` reads files only and is not refused for either reason.
+
+With no switch and no reload under way a query answers without a wait. Unsaved
+edits, and a file another program changed, do not refuse it: the open document
+counts as it is.
+
+Known limits:
+
+- `find_items` and `project_checklist_link_choices` are not among these
+  queries. Between the reloads of two open sheets they can list items of both
+  branches.
+- Every opened, reloaded, saved or closed document counts, also one of another
+  project. So a query that already had to read again once, and whose next read
+  takes longer than 30 seconds, is refused when any document is opened or
+  saved during that read.
+
+The commands that write files made from the project follow the same rule:
+`export_schematic_pdf`, `export_sheet_png`, `fabrication_outputs`,
+`export_board_pdf`, `export_assembly_svg`, `export_board_glb`,
+`export_notebook_pdf`, `export_notebook_timeline`, `notebook_timing_svg` with
+`path`, `generate_design_notebook` and `run_output_job`. So does
+`board_assembly_drawing`, which writes no file.
+
+- They wait for a branch switch or a reload, at most 30 seconds in all. One
+  that is refused begins with "Nothing was written" and names the document.
+- When a switch started, or a document of the project was read again, after the
+  command read the project and before its first file, it starts again within
+  the same 30 seconds or is refused. `run_output_job` checks the whole package
+  this way, so its files are never of two branches.
+- `overwrite=true`, or `update=true` of `generate_design_notebook`, does not
+  hold for the file of another branch. When a branch switch changed files after
+  the command was sent, it writes to a free name and leaves a file that is
+  there; look at that file and send the command again. After a reload with no
+  switch it replaces the file as asked.
+- A document that is only opened, edited, saved or closed meanwhile does not
+  start them again.
+- `run_output_job` that waited or starts again reads its job file again. It is
+  refused when the file is gone or no longer has the profile named.
+- The board drawings (`export_board_pdf`, `export_assembly_svg`,
+  `board_assembly_drawing`, `fabrication_outputs` with an assembly document)
+  mark parts not fitted as the sheets say. When neither an open sheet nor the
+  variant settings of the project decide it for a footprint, the closed sheets
+  are read at that moment, and the command is refused when one cannot be read.
+  A footprint without a part of the schematic, such as a mounting hole, is one
+  of those. An assembly drawing asks this for the side it draws only.
+- `export_board_report` and `export_board_step` read the open board and nothing
+  else, so they do not wait: they write the board as it is in memory.
+
 ## Checks on demand
 
 ```text
@@ -2899,7 +2974,9 @@ or `remove=true` takes the rail out. It is one undo step of the project's
 history (the Project tab's Undo takes it back), marks the project unsaved and
 writes nothing until it is saved. It needs the `edit` capability. It answers
 `{"rails": <the rails as stored>, "unreadable": null or why, "changed":
-true|false}`; a refused value changes nothing and says why.
+true|false}`; a refused value changes nothing and says why. On a project an
+extension holds it is refused with the reason; `changed` false only says the
+rail already was as asked.
 
 `query_rail_budget` changes nothing and needs only `read`. The parts are read
 off the UI thread (closed sheets from disk, within the folders a headless run
@@ -3217,27 +3294,55 @@ query_net_ties document=<sheet or board>
 
 `list_diff_pairs document=<project or one of its documents>` lists every
 differential pair of the project's sheets (#2952), so they can be checked
-before Update PCB. A sheet that is not open is read from disk for the answer
-(#4112), off the UI thread, inside the project folder in a headless run or for
-a command client; an open sheet counts with its unsaved edits, so the list is
-the same whichever sheets are open. There, an open sheet outside the project
-folder is not taken: it is refused as the file on disk is. It is a query: it
-answers with data, changes nothing, and is on the agent channel. A pair is
+before Update PCB. A sheet that is not open is read for the answer (#4112),
+through the bound project folder (#2326); an open sheet counts with its unsaved
+edits, so the list is the same whichever sheets are open. In a headless run or
+for a command client an open sheet outside the project folder is not taken: it
+is refused as the file on disk is. It is a query: it answers with data, changes
+nothing, and is on the agent channel. A pair is
 found by a Differential Pair directive (or a Net Parameters directive naming a
 diff-pair class) or by name alone (`X_P` / `X_N`, `XDP` / `XDN` or `XDM`, `X+`
 / `X-` on one sheet); a pair found by name is listed once, and not at all when
 a directive lists the same two nets. The answer is `{"project", "count",
-"unread_sheets", "pairs"}`; each pair is `{"name", "positive", "negative",
+"incomplete", "unread_sheets", "pairs"}`; each pair is `{"name", "positive", "negative",
 "class", "found_by", "directive", "sheet"}`, with `found_by` `directive` (and
 the directive's uuid) or `suffix`, and a missing half `null`. `unread_sheets`
 lists the sheets that could not be read, so their pairs are not listed
 (#4122): each is `{"path", "reason"}`, sorted by path, with `reason` `missing`
 (not on disk: a page the project declares, or a file a sheet symbol places),
 `outside_project` (a sheet symbol's file leaves its sheet's folder), `refused`
-(a headless run or a command client may not read it: outside the project
-folder, not a regular file, or too large), `too_large`, `not_a_file`,
-`read_failed`, `newer_format` (written by a newer Signex) or `not_a_sheet`.
-It is `[]` when every sheet was read.
+(outside the project folder, not a regular file, or too large), `read_failed`,
+`newer_format` (written by a newer Signex), `not_a_sheet` or
+`symbol_bodies_missing` (the symbols of the sheet are neither in the open
+project nor in the project file the sheet names). It is `[]` when every sheet
+was read. `incomplete` is `true` when it is not empty; the exit code is 0
+either way. A page the project declares counts as inside the project when its
+path, as written, lies in the project folder.
+
+A sheet that is not open can only be read when the project folder is bound
+(#2326). While the folder is being bound or moved the command waits, at most
+30 seconds, and then says so. It is refused when the folder could not be bound,
+for example on a USB or network volume without a stable identity; the refusal
+names the sheet, the folder and the reason. Open the sheets first with
+`open_document`, or copy the project to a local drive and open the copy. It is
+also refused when the project folder was removed, or replaced since the project
+was opened. When every sheet is open nothing is read, and the command answers
+in a project that is not bound too.
+
+A change under way does not get into an answer (#2326). While a branch switch over
+the project folder has not finished, or an open document of the project is
+being reloaded, the command waits, and it starts again when the documents or
+files Signex opened, reloaded, saved or moved changed while it was reading. An
+edit does not start it again: the answer has the open sheets as they are when
+it is made. All of its waits and new starts together take at most 30 seconds;
+after that it is refused with "The project is still being read again", also
+when every sheet is open. When files changed in a branch switch and the project
+stayed open as it was, it is refused, and the refusal says to close the project
+and open it again. When only an open sheet was not read again after the
+switch (its file is gone, or it was edited meanwhile), the refusal names that
+sheet, until it is reloaded, saved or closed. Unsaved edits, and a file another
+program changed, do not refuse the command: the open sheet counts as it is
+(#4445).
 
 ## Length matching groups
 
@@ -3742,7 +3847,7 @@ them afterwards. A read-only board, or one that is not open, is refused.
 place_board_fill document=<board> layer=<copper> start=x,y end=x,y [net=<name>]
 place_board_region document=<board> layer=<copper> corners=x,y;x,y;x,y.. [net=<name>]
 place_board_polygon_pour document=<board> layer=<copper> corners=.. [net=<name>]
-place_board_keepout document=<board> layer=<copper or keep-out> corners=..
+place_board_keepout document=<board> layer=<copper or keep-out> corners=.. [forbids=<kinds>]
 place_board_pour_cutout document=<board> layer=<copper> corners=..
 ```
 
@@ -3758,9 +3863,18 @@ place_board_pour_cutout document=<board> layer=<copper> corners=..
   the area takes the net of the copper under its corners, as a click does.
   A net the board does not have is refused. A keepout and a cutout have no
   net.
+- `forbids` (a keepout only, #4355) names what the keepout keeps out, kind
+  names separated by commas: `routing` (tracks), `vias`, `copper` (tracks,
+  vias and pads), `pours`, `smd_pads` (surface pads), `th_pads` (drilled
+  pads), `drilling` (vias and drilled pads on every layer) and
+  `components` (part bodies). Left out, the keepout keeps out all copper,
+  as before; `routing,vias,copper,pours` is that same all copper and is
+  stored as Properties stores it, as no set (#4357). An unknown name, an
+  empty list, or `forbids` on another area is refused.
 - The answer is `{"document", "id", "kind", "layer", "net", "net_name",
   "revision", "zone"}`: `kind` is `fill`, `region`, `pour`, `keepout` or
-  `pour_cutout`, and `zone` the area as stored. A pour's answer also has
+  `pour_cutout`, and `zone` the area as stored. A keepout's answer also
+  has `forbids`, the kinds it keeps out by name. A pour's answer also has
   `fill`, its copper as `repour_all` reports each pour (`zone`, `filled`,
   `pieces`, `area_mm2`, `islands_removed`, ...).
 
@@ -4443,8 +4557,11 @@ unsaved, and answers `{line, alternates, changed}`. `line` is the `key`
 does, or, for a library that is not open, by the library id and the row id.
 `position` is 1 for the most preferred. An alternate already listed, the
 line's own part, an alternate not listed and a position past the list are
-refused with the reason. The BOM export's Alternates column (off by default)
-lists a line's alternates.
+refused with the reason. On a project file an extension's lease hook holds
+([EXTENSION_API.md](EXTENSION_API.md), "Document lease hook") every edit is
+refused with the reason, also one that would change nothing; `changed: false`
+only says there was nothing to change. The BOM export's Alternates column (off
+by default) lists a line's alternates.
 
 ### `search_parts`
 
@@ -5181,13 +5298,12 @@ in the middle of continues.
   is inside. The `libraries` of `document_info` and `project_settings`
   (#4054) are judged by each library's `path`. `project_settings` answers
   the path as stored and leaves it so; the CLI judges where the app
-  resolves it: an absolute one as it is, a relative `project_local` one
-  read from the project file's folder as `document_info` reads it. A
-  relative project-local library inside the folder is shown; one whose
-  `../` leaves the folder, an absolute one outside, a relative `shared` or
-  `global` one (the app reads it from its working folder) and one that does
-  not resolve (no or an empty `path`, or no project folder to read a
-  relative one from) are not.
+  resolves it: an absolute one as it is, a relative one of any kind
+  (`project_local`, `shared` or `global`) read from the project file's
+  folder as `document_info` reads it (#4217). A relative library inside the
+  folder is shown; one whose `../` leaves the folder, an absolute one
+  outside, and one that does not resolve (no or an empty `path`, or no
+  project folder to read a relative one from) are not.
   The `sheets` of `document_info` and `project_settings` on a project list
   the project's sheets: each is kept when its `path` is inside the run's
   folders, headless and attached, though the call named only the project

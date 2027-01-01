@@ -10,8 +10,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::format::parse_pcb_layer;
-use crate::pcb::{LayerSizes, Pad, PadType, PcbBoard, Point};
+use crate::pcb::{LayerSizes, Pad, PadShape, PadType, PcbBoard, Point};
 use crate::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
+use crate::pcb_route_attrs::ViaMaskSide;
 
 /// The smallest percentage: an opening of no size.
 pub const MIN_PERCENT: f64 = -100.0;
@@ -231,8 +232,20 @@ impl PcbBoard {
         resolve(&self.options.mask_expansion, &pad.mask, kind)
     }
 
+    /// The solder mask expansion of one side of a via (#4469): its own
+    /// manual length, else the board's rule, read through [`resolve`] as a
+    /// pad's is.
+    pub fn via_mask_value(&self, side: ViaMaskSide) -> MaskValue {
+        let own = PadMask {
+            solder: (side.expansion.manual_mm()).map(|mm| MaskValue::Length { mm }),
+            paste: None,
+        };
+        resolve(&self.options.mask_expansion, &own, MaskKind::Solder)
+    }
+
     /// `pad` sized as its `kind` opening on the outer copper `face`: every
-    /// copper size, its box, grown by the resolved expansion. A custom pad
+    /// copper size, its box, grown by the resolved expansion, and a rounded
+    /// rectangle's corner radius with it (#4429, `grown_ratio`). A custom pad
     /// keeps its outline here; outputs read `pcb_geom::pad_openings_on`,
     /// which offsets it (#4311). `None` when the expansion shrinks the
     /// pad's size on `face` to nothing ([`MaskValue::opens`]), as the mask
@@ -261,8 +274,33 @@ impl PcbBoard {
             }
             None => {}
         }
+        opening.roundrect_ratio = grown_ratio(pad, &opening, value, face);
         Some(opening)
     }
+}
+
+/// The corner ratio of `opening`, `pad` grown by `value` on `face`: a
+/// rounded rectangle's corner radius grows by the edge movement
+/// ([`MaskValue::edge_mm`]), as the copper outline offset by it would
+/// (#4429), clamped to 0 and to half the grown short edge. The ratio is
+/// set from the sizes on `face`, the face the opening is drawn on. Any
+/// other shape, or no movement, keeps the pad's ratio.
+fn grown_ratio(pad: &Pad, opening: &Pad, value: MaskValue, face: CopperLayer) -> f64 {
+    let copper = pad.size_on(face);
+    let edge = value.edge_mm(copper);
+    let sized = opening.size_on(face);
+    let grown = sized.x.min(sized.y);
+    if pad.shape != PadShape::RoundRect || edge == 0.0 || grown.is_nan() || grown <= 0.0 {
+        return pad.roundrect_ratio;
+    }
+    let short = copper.x.min(copper.y);
+    // A board file may hold a negative or non-finite size: `clamp` panics
+    // on such a bound, so that copper keeps its ratio.
+    if short.is_nan() || short <= 0.0 {
+        return pad.roundrect_ratio;
+    }
+    let radius = (pad.roundrect_ratio * short).clamp(0.0, short / 2.0);
+    (radius + edge).clamp(0.0, grown / 2.0) / grown
 }
 
 /// Whether `board` stores any pad expansion: a rule other than none, or a

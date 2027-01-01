@@ -35,6 +35,7 @@ pub(crate) mod pdf_operands;
 pub(crate) mod placements;
 mod print_preview;
 mod raster_job;
+mod settled;
 mod sheet_numbers;
 pub(crate) mod write;
 #[cfg(test)]

@@ -294,29 +294,23 @@ fn schematic_active_bar_overlay(
     app.document_state
         .engine_for_window(window_id, &app.ui_state)?;
     let ui = &app.ui_state;
-    let document = &app.document_view;
     let interaction = &app.interaction_state;
     let y_offset: f32 = app.active_bar_canvas_top(window_id);
-    let bar_has_selection = !interaction.canvas_for_window(window_id).selected.is_empty();
-    let bar_has_net_colors = !ui.net_colors.is_empty();
-    let bar = crate::active_bar::view_bar(
-        interaction.current_tool,
-        interaction.corner_rule.mode,
-        &interaction.last_tool,
-        &document.panel_ctx.tokens,
-        app.ui_state.effective_theme_id(),
-        bar_has_selection,
-        bar_has_net_colors,
+    let span = app.active_bar_span(window_id);
+    let bar = crate::active_bar::view_bar_in(
+        &app.schematic_bar_facts(window_id),
+        &app.document_view.panel_ctx.tokens,
         &ui.i18n,
-        ui.active_bar_size,
+        span,
     )
     .map(Message::ActiveBar)
     .boxed();
-    // Centred on the canvas between the docks; the dropdown anchor and
-    // the canvas right-click hit-test place it through the same span.
+    // Fitted to the canvas between the docks and centred on it; the
+    // dropdown anchor and the canvas right-click hit-test place it through
+    // the same span.
     let left = crate::active_bar::bar_left_in(
         interaction.current_tool,
-        app.active_bar_span(window_id),
+        span,
         &ui.active_bar_size.metrics(),
     );
     let top = y_offset + crate::active_bar::bar_top_margin();
@@ -516,15 +510,19 @@ fn symbol_editor_active_bar_overlay(
     let i18n = &app.ui_state.i18n;
     let size = app.ui_state.active_bar_size;
     let metrics = size.metrics();
-    let bar_items = crate::library::editor::symbol::active_bar::bar_items(editor, theme_id, i18n);
     let span = app.active_bar_span(window_id);
+    // Fitted to the canvas, the tools that do not fit in its overflow menu
+    // (#4183).
+    let (bar_items, _) = crate::library::editor::symbol::active_bar::fitted_bar_items(
+        editor, theme_id, i18n, span, &metrics,
+    );
     let (_, bar_width) = signex_widgets::active_bar::slot_offsets(&bar_items, &metrics);
     let left = span.bar_left(bar_width);
     let bar = signex_widgets::active_bar::view(bar_items, tokens, &metrics)
         .map(Message::Library)
         .boxed();
-    // Translated, not centred in a `Fill` row, so a bar wider than the
-    // canvas stays whole (#2854).
+    // Translated, not centred in a `Fill` row, so the bar sits on the
+    // canvas it was fitted to (#2854).
     out.push(
         signex_widgets::Translate::new(super::scroll_guard(bar), (left, y_offset + bar_margin))
             .boxed(),
@@ -644,6 +642,7 @@ mod tests {
             variants: Vec::new(),
             quality: crate::app::state::PdfQuality::Draft72,
             raster_generation: 0,
+            listed_from: None,
             source_path: None,
             export_status: None,
             unfinished_notes_said: None,

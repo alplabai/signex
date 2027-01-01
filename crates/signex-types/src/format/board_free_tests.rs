@@ -25,7 +25,7 @@ fn arc() -> TrackArc {
     }
 }
 
-fn pad() -> Pad {
+pub(super) fn pad() -> Pad {
     Pad {
         uuid: Uuid::from_u128(12),
         number: "MH \"1\"".into(),

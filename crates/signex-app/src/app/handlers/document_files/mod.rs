@@ -55,6 +55,13 @@ mod open_behind;
 mod open_read;
 #[cfg(test)]
 mod open_read_tests;
+mod overwrite;
+pub(crate) use overwrite::{
+    log_overwriting, overwrite_board_at, overwrite_primitive_at, overwrite_project_at,
+    overwrite_sheet_at,
+};
+#[cfg(test)]
+mod overwrite_tests;
 mod page_save;
 pub(crate) use page_save::{
     PageExpect, PageFile, PageLanded, PageRefused, PageRoute, begin_command_writes, begin_page_save,
@@ -73,6 +80,13 @@ mod project_store_save_tests;
 #[cfg(test)]
 mod read_back_tests;
 mod recent;
+mod reload_install;
+pub(crate) use reload_install::{
+    drop_unread_block_diagram, drop_unread_board, drop_unread_primitive, drop_unread_sheet,
+    install_board, install_footprint, install_sheet, install_symbol,
+};
+#[cfg(test)]
+mod reload_install_tests;
 mod reload_pause;
 mod reload_sheet;
 #[cfg(test)]

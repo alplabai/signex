@@ -16,25 +16,22 @@ use signex_notebook::edit::StaleTarget;
 use signex_notebook::{BlockId, Reference};
 
 use super::design::DesignInputs;
-use super::job::{Ask, Job, NotebookRead, TabEdit, run};
+use super::job::{Ask, ExportFile, Job, NotebookRead, TabEdit, UnwrittenExport, run};
 use crate::app::agent::{AgentMsg, WaitingCommand};
+use crate::app::command::queries::{Writes, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::command_export::CommandRoute;
 use crate::app::handlers::document_files::{PageLanded, PageRefused, begin_command_writes};
-use crate::app::notebook_project::{because, export_target, needs_operand, overwrite, refusal};
+use crate::app::notebook_project::{
+    because, export_target, needs_operand, overwrite, refusal, target_refusal,
+};
 use crate::app::project_sheets::open_sheets_snapshot;
 use crate::app::state::ProjectId;
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
 type Ran = (CommandOutcome, Task<Message>);
-
-/// The read commands, answered by [`query`].
-pub(crate) const QUERY_IDS: [&str; 3] = [
-    "notebook_measurements",
-    "notebook_timeline",
-    "notebook_attachments",
-];
 
 fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
     match args.operand(name) {
@@ -103,6 +100,11 @@ pub(crate) fn query(app: &mut Signex, command: &AppCommandId, args: &CommandArgs
 /// `export_notebook_timeline document=<project> (net=|part=|pin=)
 /// [quantity=] path=<file.csv>`.
 pub(crate) fn export_notebook_timeline(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reads = (ProjectReads::Sheets, Writes::Later);
+    export_settled(app, "export_notebook_timeline", args, reads, start_timeline)
+}
+
+fn start_timeline(app: &mut Signex, args: &CommandArgs) -> Ran {
     let id = "export_notebook_timeline";
     let ask = timeline_of(args, id).and_then(|(reference, quantity)| {
         Ok(Ask::ExportTimeline {
@@ -118,6 +120,14 @@ pub(crate) fn export_notebook_timeline(app: &mut Signex, args: &CommandArgs) -> 
 /// `notebook_timing_svg document=<project> label=<block> [path=<file.svg>]`
 /// (#3522): the timing block's SVG in the answer, or written to `path`.
 pub(crate) fn notebook_timing_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
+    if args.operand("path").is_none() {
+        return start_timing_svg(app, args);
+    }
+    let reads = (ProjectReads::Sheets, Writes::Later);
+    export_settled(app, "notebook_timing_svg", args, reads, start_timing_svg)
+}
+
+fn start_timing_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
     let id = "notebook_timing_svg";
     let ask = match text(args, "label") {
         Some(label) => Ok(Ask::TimingSvg {
@@ -188,7 +198,7 @@ fn start(
     let waiting = app.wait_for_command(command, args);
     let (project, project_id, job, route) = match app.notebook_job(&waiting, args, ask) {
         Ok(found) => found,
-        Err(reason) => return refusal(reason),
+        Err(reason) => return refusal(target_refusal(args, reason)),
     };
     let ticket = waiting.ticket;
     let task = Task::perform(
@@ -203,22 +213,52 @@ fn start(
                     })
                     .and_then(|done| done)
             };
-            let (done, export) = read.await?;
-            if let Some((export, route)) = export.zip(route) {
-                export.write(route).await?;
+            match read.await {
+                Ok((done, export)) => (Ok(done), export.zip(route)),
+                Err(reason) => (Err(reason), None),
             }
-            Ok::<_, Translatable>(done)
         },
-        move |answer| {
+        move |(answer, export)| {
             Message::Agent(AgentMsg::NotebookRead(Box::new(NotebookRead {
                 waiting,
                 project,
                 project_id,
                 answer: Arc::new(answer),
+                unwritten: UnwrittenExport::new(export),
+                is_exported: false,
             })))
         },
     );
     (CommandOutcome::Deferred { ticket }, task)
+}
+
+/// Write the `export` that `read` made, or make it again when the project
+/// changed since (#4445); `read` lands once more when it is written.
+fn write_export(
+    app: &mut Signex,
+    read: NotebookRead,
+    (export, route): (ExportFile, CommandRoute),
+) -> Task<Message> {
+    if let Some(goes_on) = app.read_again_if_changed(read.waiting.ticket) {
+        return goes_on;
+    }
+    // The mode may have changed while the file was made (#3703).
+    if let Some(turned_away) = app.turn_away_owed_change(&read.waiting, &read.project) {
+        return turned_away;
+    }
+    Task::perform(export.write(route), move |written| {
+        let read = match written {
+            Ok(()) => NotebookRead {
+                is_exported: true,
+                ..read
+            },
+            Err(reason) => NotebookRead {
+                answer: Arc::new(Err(reason)),
+                ..read
+            },
+        };
+        Message::Agent(AgentMsg::NotebookRead(Box::new(read)))
+    })
 }
 
 impl Signex {
@@ -292,6 +332,9 @@ impl Signex {
 }
 
 fn handle_notebook_read(app: &mut Signex, read: NotebookRead) -> Task<Message> {
+    if let Some(export) = read.unwritten.take() {
+        return write_export(app, read, export);
+    }
     // What is changed before the answer meets the mode again (#3703).
     let edits = read.answer.as_ref().as_ref().ok().map(|done| &done.edits);
     let changes = edits.is_some_and(|edits| edits.tab.is_some() || !edits.writes.is_empty());
@@ -300,7 +343,8 @@ fn handle_notebook_read(app: &mut Signex, read: NotebookRead) -> Task<Message> {
     }
     let files = edits.map_or_else(Vec::new, |edits| edits.writes.clone());
     if files.is_empty() {
-        return answer_notebook_read(app, read, false);
+        let is_written = read.is_exported;
+        return answer_notebook_read(app, read, is_written);
     }
     let asked_by = app.subject_of(&read.waiting.origin);
     let landed = PageLanded::Command(Box::new(read.clone()));
@@ -350,6 +394,7 @@ fn answer_notebook_read(app: &mut Signex, read: NotebookRead, is_written: bool) 
         project,
         project_id,
         answer,
+        ..
     } = read;
     let mut edited = Task::none();
     let outcome = match answer.as_ref() {

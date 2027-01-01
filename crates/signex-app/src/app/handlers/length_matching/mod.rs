@@ -14,8 +14,9 @@ mod tests;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_drc::DrcRules;
 use signex_drc_dsl::table::RuleTable;
-use signex_engine::pcb::length_match::{self, GroupEdit, LengthGroupRefusal};
+use signex_engine::pcb::length_match::{self, AppliedSkew, GroupEdit, LengthGroupRefusal};
 use signex_engine::pcb::route::{diff_pair_of, pair_name};
 use signex_i18n::{ids, t};
 use signex_types::net_class::NetClass;
@@ -32,37 +33,21 @@ use crate::panels::length_matching::{
 };
 
 /// The rows of `board`'s groups, each member with the pair it is half of;
-/// `rules` is the project's rule table, for which group rules it writes.
+/// `rules` is the project's rule table, for which group rules it writes,
+/// and `checked` the rules a check of the board applies, for the skew a
+/// written rule holds a group to (#4454).
 fn facts_of(
     board: &PcbBoard,
     classes: &[NetClass],
     rules: Option<&RuleTable>,
+    checked: Option<&DrcRules>,
     path: PathBuf,
 ) -> LengthMatchingFacts {
     let groups = length_match::report(board)
         .into_iter()
-        .map(|report| LengthGroupRow {
-            spread: report.skew(),
-            spread_mm: report.spread_mm(),
-            skew_mm: report.group.skew_mm,
-            uuid: report.group.uuid,
-            has_rule: rules.is_some_and(|t| t.row(&report.group.rule_name()).is_some()),
-            rule: report.group.rule_name(),
-            name: report.group.name,
-            target_mm: report.group.target_mm,
-            tolerance_mm: report.group.tolerance_mm,
-            topology: report.group.topology,
-            members: report
-                .members
-                .into_iter()
-                .map(|m| LengthMemberRow {
-                    pair: pair_of_net(board, classes, &m.net),
-                    net: m.net,
-                    length_mm: m.length_mm,
-                    delta_mm: m.delta_mm,
-                    status: m.status,
-                })
-                .collect(),
+        .map(|report| {
+            let applied = length_match::applied_skew(board, &report.group, checked);
+            group_row(board, classes, rules, report, applied)
         })
         .collect();
     let mut nets: Vec<String> = board
@@ -79,6 +64,44 @@ fn facts_of(
         groups,
         nets,
         routing: Vec::new(),
+    }
+}
+
+/// One group's row: its members, and its spread against the skew `applied`
+/// holds it to, the check's pick (#4454).
+fn group_row(
+    board: &PcbBoard,
+    classes: &[NetClass],
+    rules: Option<&RuleTable>,
+    report: length_match::GroupReport,
+    applied: Option<AppliedSkew>,
+) -> LengthGroupRow {
+    LengthGroupRow {
+        spread: (applied.as_ref()).and_then(|a| report.skew_against(a.skew_mm)),
+        spread_mm: report.spread_mm(),
+        skew_mm: report.group.skew_mm,
+        applied_skew_mm: applied.as_ref().map(|a| a.skew_mm),
+        skew_rule: (applied.as_ref())
+            .and_then(|a| a.source.rule_name())
+            .map(str::to_string),
+        uuid: report.group.uuid,
+        has_rule: rules.is_some_and(|t| t.row(&report.group.rule_name()).is_some()),
+        rule: report.group.rule_name(),
+        name: report.group.name,
+        target_mm: report.group.target_mm,
+        tolerance_mm: report.group.tolerance_mm,
+        topology: report.group.topology,
+        members: report
+            .members
+            .into_iter()
+            .map(|m| LengthMemberRow {
+                pair: pair_of_net(board, classes, &m.net),
+                net: m.net,
+                length_mm: m.length_mm,
+                delta_mm: m.delta_mm,
+                status: m.status,
+            })
+            .collect(),
     }
 }
 
@@ -235,10 +258,17 @@ impl Signex {
         let rules = (!board.options.length_groups.is_empty())
             .then(|| self.length_rules_table())
             .flatten();
+        // The rules a check applies, for a group a written rule holds to a
+        // skew (#4454); only a group with no skew of its own reads them.
+        let checked = (board.options.length_groups.iter())
+            .any(|g| g.skew_mm.is_none())
+            .then(|| docs.board_design_rules(&tab.path, board).ok())
+            .flatten();
         let mut facts = facts_of(
             board,
             self.board_net_classes(&tab.path),
             rules.as_ref(),
+            checked.as_ref().map(|(rules, _)| rules),
             tab.path.clone(),
         );
         facts.routing = self

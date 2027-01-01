@@ -21,6 +21,8 @@ use crate::keymap::{AppCommandId, KeyStroke, ShortcutBindingAction, ShortcutCont
 use crate::panels::{NetInspectorMsg, PanelKind, PanelMsg};
 use crate::pcb_canvas::{PcbCanvasMsg, SnapScope};
 
+mod locked_replace;
+
 const R1: Uuid = Uuid::from_u128(0x10);
 const R2: Uuid = Uuid::from_u128(0x20);
 const C1: Uuid = Uuid::from_u128(0x30);
@@ -613,8 +615,8 @@ fn every_board_context_binding_resolves_to_a_command_enabled_on_a_board() {
             let ShortcutBindingAction::Command(id) = &binding.action else {
                 continue;
             };
-            let needs_the_3d_view = crate::app::command::enablement::disabled_reason(id, &ctx)
-                == Some(signex_i18n::ids::COMMAND_NEEDS_BOARD_3D_VIEW);
+            let why = crate::app::command::disabled_reason(app.commands.catalog(), id, &ctx);
+            let needs_the_3d_view = why == Some(signex_i18n::ids::COMMAND_NEEDS_BOARD_3D_VIEW);
             assert!(
                 is_enabled(id, &ctx) || needs_the_3d_view,
                 "{} binds {id} on a board, where it is greyed",
