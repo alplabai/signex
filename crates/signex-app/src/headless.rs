@@ -582,7 +582,8 @@ impl Signex {
             return Vec::new();
         };
         let plan = self.plan_reference_rewrites(idx, path, "");
-        let mut writes = self.disk_parent_candidates(Some(project.id), &plan, path);
+        let is_sheet = crate::app::file_extension::is_snxsch;
+        let mut writes = self.disk_parent_candidates(Some(project.id), &plan, path, is_sheet);
         writes.push(project.path.clone());
         writes
     }
