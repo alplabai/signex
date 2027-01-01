@@ -67,6 +67,7 @@ mod shape_cut;
 mod shape_gap;
 mod shape_overlap;
 mod shape_polygon;
+mod simple_region;
 mod staging;
 mod stats;
 mod stitch;
