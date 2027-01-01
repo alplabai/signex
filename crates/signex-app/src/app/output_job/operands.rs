@@ -9,9 +9,11 @@ use iced::Task;
 use signex_i18n::{Translatable, ids};
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, RunTrigger};
 
+use crate::app::command::queries::{Writes, export_settled};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::state::commands::job_edits::parse_dpi;
+use crate::app::state::reads::ProjectReads;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -89,8 +91,8 @@ pub(crate) fn run_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
         profile: text_operand(args, "profile").map(str::to_string),
         only: text_operand(args, "name").map(str::to_string),
         selected: matches!(args.operand("selected"), Some(OperandValue::Bool(true))),
-        among: None,
         trigger: Some(RunTrigger::Command),
+        ..super::run::RunAsk::default()
     };
     // What the canvas shows is what is written: the project's pending
     // drafts are committed first, as `export_schematic_pdf` does (#3247).
@@ -99,7 +101,14 @@ pub(crate) fn run_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
     }
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let task = super::run::read_job(job, ask, app.command_subject(), Some(waiting));
+    let task = super::run::read_job(super::run::JobAsked {
+        from: super::pipeline::JobFrom::file_now(app, &job),
+        job,
+        ask,
+        asked_by: app.command_subject(),
+        waiting: Some(waiting),
+        hold: None,
+    });
     (CommandOutcome::Deferred { ticket }, task)
 }
 
@@ -108,8 +117,14 @@ pub(crate) fn run_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// folder, drawn and written off the UI thread, then answered with the
 /// files ([`CommandOutcome::Deferred`]). A folder no export writes into
 /// ([`Signex::refuse_command_export_folder`]) is refused before anything is
-/// made.
+/// made. While the project changes under a branch switch it waits first
+/// (#4445).
 pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reads = (ProjectReads::Sheets, Writes::AtOnce);
+    export_settled(app, "export_sheet_png", args, reads, sheet_png_of)
+}
+
+fn sheet_png_of(app: &mut Signex, args: &CommandArgs) -> Ran {
     let refused = |reason: String| (png_refusal(reason), Task::none());
     let source = match app.named_png_sheet(args) {
         Ok(source) => source,
