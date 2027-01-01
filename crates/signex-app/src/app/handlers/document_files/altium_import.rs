@@ -133,7 +133,8 @@ mod tests {
     #[test]
     fn a_failed_import_shows_the_card_and_reaches_messages() {
         let reason = "altium-1097-failure-unique";
-        let before = logged(reason);
+        // The result is handled in `update`, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let (mut app, _boot) = Signex::new();
         app.document_state.altium_import_running = Some(run_of("/d/B.PrjPcb"));
 
@@ -143,14 +144,15 @@ mod tests {
 
         let card = app.document_view.error_notice.as_ref().expect("card");
         assert!(card.detail.render_en_us().contains(reason));
-        assert_eq!(logged(reason), before + 1);
+        assert_eq!(caught.count(reason), 1);
         assert!(app.document_state.altium_import_running.is_none());
     }
 
     #[test]
     fn import_warnings_reach_messages_and_the_document_opens() {
         let warning = "altium-1097-arc-flattened-unique";
-        let before = logged(warning);
+        // The result is handled in `update`, on this thread.
+        let caught = crate::test_scope::OwnLines::begin();
         let (mut app, _boot) = Signex::new();
         let open = PathBuf::from("/d/B-signex/A.snxsch");
 
@@ -161,7 +163,7 @@ mod tests {
             },
         ))));
 
-        assert_eq!(logged(warning), before + 1, "every warning is logged");
+        assert_eq!(caught.count(warning), 1, "every warning is logged");
         let card = app.document_view.error_notice.as_ref().expect("advisory");
         assert!(card.detail.render_en_us().contains(warning));
         assert!(

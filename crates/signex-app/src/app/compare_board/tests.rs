@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use super::{CompareBoardMsg, CompareBoardState};
 use crate::app::update_pcb::Phase;
 use crate::app::{Message, Signex};
+use crate::test_scope::OwnLines;
 
 fn app_with_state(job: u64) -> Signex {
     let (mut app, _t) = Signex::new();
@@ -33,7 +34,8 @@ fn read_failed(job: u64, why: &str) -> Message {
 #[test]
 fn a_read_error_reaches_messages_and_the_dialog() {
     let needle = "compare-board-test: the root sheet could not be read";
-    let before = crate::diagnostics::logged_count(needle);
+    // Both results are handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     let mut app = app_with_state(2);
     let _ = app.update(read_failed(1, "an older job"));
     let state = app.ui_state.compare_board.as_ref().expect("still open");
@@ -45,11 +47,7 @@ fn a_read_error_reaches_messages_and_the_dialog() {
     let state = app.ui_state.compare_board.as_ref().expect("still open");
     assert_eq!(state.failure(), Some(needle));
     assert!(state.report().is_none());
-    assert_eq!(
-        crate::diagnostics::logged_count(needle),
-        before + 1,
-        "Messages says why"
-    );
+    assert_eq!(caught.count(needle), 1, "Messages says why");
 }
 
 /// Update schematic on a footprint row: when Assign Footprints cannot open,
@@ -57,25 +55,27 @@ fn a_read_error_reaches_messages_and_the_dialog() {
 #[test]
 fn compare_stays_open_when_assign_footprints_is_already_open() {
     let needle = "ZZ-assign-open-1";
-    let before = crate::diagnostics::logged_count(needle);
+    // The hand-over is called directly, on this thread.
+    let caught = OwnLines::begin();
     let mut app = app_with_state(1);
     app.ui_state.assign_footprints = Some(Box::new(
         crate::app::assign_footprints::AssignFootprintsState::reading(1, 0),
     ));
     let _ = app.hand_designator_to_assign(needle.to_string());
     assert!(app.ui_state.compare_board.is_some(), "Compare stays");
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
 }
 
 #[test]
 fn compare_stays_open_when_the_compared_project_has_no_schematic_to_open() {
     let needle = "ZZ-assign-none-1";
-    let before = crate::diagnostics::logged_count(needle);
+    // The hand-over is called directly, on this thread.
+    let caught = OwnLines::begin();
     let mut app = app_with_state(1);
     let _ = app.hand_designator_to_assign(needle.to_string());
     assert!(app.ui_state.compare_board.is_some(), "Compare stays");
     assert!(app.ui_state.assign_footprints.is_none(), "nothing opened");
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(caught.count(needle), 1);
 }
 
 #[test]

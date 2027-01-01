@@ -458,10 +458,10 @@ fn a_superseded_wait_starts_nothing_and_a_run_in_flight_waits_again() {
 fn a_failed_worker_is_said_once_and_changes_nothing() {
     let (mut app, path, _old) = app_with_a_dangling_wire();
     let line = "Live ERC worker failed: probe";
-    let before = crate::diagnostics::logged_count(line);
+    let caught = crate::test_scope::OwnLines::begin();
     let generation = app.ui_state.live_erc.begin();
     assert!(!app.apply_live_erc_result(generation, &Err(line.to_string())));
-    assert_eq!(crate::diagnostics::logged_count(line), before + 1);
+    assert_eq!(caught.count(line), 1);
     assert!(
         !app.document_state
             .erc

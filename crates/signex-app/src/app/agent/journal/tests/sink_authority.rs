@@ -19,6 +19,7 @@ use crate::app::core::ports::effect::{Effect, EffectResult, Issued};
 use crate::app::handlers::menu::export::settle;
 use crate::app::root_binding::{folder_key, run_effect};
 use crate::app::{ProjectId, Signex};
+use crate::test_scope::OwnLines;
 
 fn new_app() -> Signex {
     let _ = crate::diagnostics::init_logging();
@@ -193,11 +194,11 @@ fn a_line_that_fails_at_close_is_said_in_messages() {
     std::fs::write(dir.path().join(".signex"), "a file, not a folder").unwrap();
     let needle = dir.path().join(".signex").join("agent-edits.jsonl");
     let needle = needle.display().to_string();
-    let before = crate::diagnostics::logged_count(&needle);
+    let caught = OwnLines::begin();
 
     close(&mut app, a);
 
-    assert_eq!(crate::diagnostics::logged_count(&needle) - before, 1);
+    assert_eq!(caught.count(&needle), 1);
 }
 
 #[test]
@@ -209,14 +210,14 @@ fn a_line_for_a_project_with_no_bind_is_said_and_never_written() {
     let project = loaded(&mut app, &file);
     let needle = dir.path().join(".signex").join("agent-edits.jsonl");
     let needle = needle.display().to_string();
-    let before = crate::diagnostics::logged_count(&needle);
+    let caught = OwnLines::begin();
 
     let said = queue_line_for(&mut app, project, Journal::Edits, edit_line("lost"));
     settle(&mut app, said);
     // A later bind of the project does not write it either.
     super::super::tests_support::bind(&mut app, project, dir.path());
 
-    assert_eq!(crate::diagnostics::logged_count(&needle) - before, 1);
+    assert_eq!(caught.count(&needle), 1);
     assert!(lines(dir.path(), Journal::Edits).is_empty());
 }
 

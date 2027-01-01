@@ -80,7 +80,8 @@ fn a_symbol_picture_whose_name_is_taken_is_refused_and_stays_owed() {
     let (mut app, sheet) = app_in(project.path(), sheet_with_part(&image, false));
     app.note_library_pictures(&sheet, "LOGO-4367", &given(&image, Ok(bytes.into())));
     let needle = "could not be copied into the project: the name is taken";
-    let before = crate::diagnostics::logged_count(needle);
+    // The copy results are landed by direct calls, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let copies = app.image_copies_for_save(&sheet, &sheet);
     let results = write_image_copies_keeping(copies, &app.body_pictures());
@@ -90,7 +91,7 @@ fn a_symbol_picture_whose_name_is_taken_is_refused_and_stays_owed() {
     );
     app.image_copies_written(&save_of(&sheet), results);
 
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1, "said");
+    assert_eq!(caught.count(needle), 1, "said");
     assert_eq!(app.document_state.image_copies.len(), 1, "still owed");
     assert!(app.sheet_owes_image_copy(&sheet));
     assert!(app.document_state.is_document_dirty(&sheet), "kept unsaved");
@@ -109,7 +110,7 @@ fn a_symbol_picture_whose_name_is_taken_is_refused_and_stays_owed() {
     let results = vec![(copy, Ok(CopyLanded::Renamed(renamed)))];
     app.image_copies_written(&save_of(&sheet), results);
 
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 2);
+    assert_eq!(caught.count(needle), 2);
     assert_eq!(app.document_state.image_copies.len(), 1, "still owed");
     assert_eq!(body_picture(&app, &sheet), image, "the body is unchanged");
 }
@@ -123,7 +124,8 @@ fn a_mirrored_picture_that_does_not_decode_is_said_as_such_not_missing() {
     let (mut app, sheet) = app_in(project.path(), sheet_with_part(&image, true));
     app.note_library_pictures(&sheet, "LOGO-4367", &given(&image, Ok(bytes.into())));
     let needle = "could not be decoded";
-    let before = crate::diagnostics::logged_count(needle);
+    // The load's result is landed in `update`, on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
 
     let task = app.request_image_loads();
     land_image_messages(&mut app, task);
@@ -133,7 +135,7 @@ fn a_mirrored_picture_that_does_not_decode_is_said_as_such_not_missing() {
         cache.entry(&ImageKey::shown(&image, true)),
         Some(ImageEntry::Missing)
     ));
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1, "said");
+    assert_eq!(caught.count(needle), 1, "said");
     assert!(!cache.has_warned(&sheet), "never said as a missing file");
 }
 

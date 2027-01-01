@@ -83,18 +83,22 @@ fn claim_first_report(dir: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_scope::OwnLines;
 
-    /// Unique directory name so the shared diagnostics ring can be
-    /// asserted on while other tests write to it. Kept short: the panel
+    /// Unique directory name, as a directory is reported once per process
+    /// (`claim_first_report`). Kept short: the panel
     /// compacts a record to 160 characters and the path has to survive.
     fn unique_dir(tag: &str) -> PathBuf {
         let id = signex_types::object_id::short_id(&uuid::Uuid::now_v7());
         std::env::temp_dir().join(format!("snx-{tag}-{id}"))
     }
 
-    fn records_mentioning(marker: &str) -> Vec<crate::diagnostics::DiagnosticEntry> {
-        let _ = crate::diagnostics::init_logging();
-        crate::diagnostics::recent_entries()
+    fn records_mentioning(
+        caught: &OwnLines,
+        marker: &str,
+    ) -> Vec<crate::diagnostics::DiagnosticEntry> {
+        caught
+            .lines()
             .into_iter()
             .filter(|entry| entry.message.contains(marker))
             .collect()
@@ -106,13 +110,14 @@ mod tests {
         // the right answer and a message here would be noise.
         let dir = unique_dir("absent");
         let marker = dir.file_name().unwrap().to_string_lossy().to_string();
-        let _ = crate::diagnostics::init_logging();
+        // The listing is a direct call, on this thread.
+        let caught = OwnLines::begin();
 
         let paths = list_dir_or_report(&dir, "test: absent directory");
 
         assert!(paths.is_empty(), "a missing directory has no children");
         assert!(
-            records_mentioning(&marker).is_empty(),
+            records_mentioning(&caught, &marker).is_empty(),
             "NotFound is the normal first-run state and must stay silent"
         );
     }
@@ -125,12 +130,13 @@ mod tests {
         let file = unique_dir("unreadable");
         let marker = file.file_name().unwrap().to_string_lossy().to_string();
         std::fs::write(&file, b"not a directory").expect("write probe file");
-        let _ = crate::diagnostics::init_logging();
+        // The listing is a direct call, on this thread.
+        let caught = OwnLines::begin();
 
         let paths = list_dir_or_report(&file, "test: unreadable directory");
 
         assert!(paths.is_empty(), "an unreadable directory reads as empty");
-        let records = records_mentioning(&marker);
+        let records = records_mentioning(&caught, &marker);
         assert_eq!(
             records.len(),
             1,
@@ -152,7 +158,8 @@ mod tests {
         let file = unique_dir("flood");
         let marker = file.file_name().unwrap().to_string_lossy().to_string();
         std::fs::write(&file, b"not a directory").expect("write probe file");
-        let _ = crate::diagnostics::init_logging();
+        // Every listing is a direct call, on this thread.
+        let caught = OwnLines::begin();
 
         for _ in 0..25 {
             let paths = list_dir_or_report(&file, "test: repeated listing");
@@ -160,7 +167,7 @@ mod tests {
         }
 
         assert_eq!(
-            records_mentioning(&marker).len(),
+            records_mentioning(&caught, &marker).len(),
             1,
             "a standing failure is reported once, not once per rebuild"
         );

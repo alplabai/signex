@@ -15,13 +15,13 @@ use signex_notebook::Template;
 use crate::app::block_diagram::BlockDiagramMsg;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, NotebookMsg, ProjectId, Signex, TabKind};
-use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::dock::DockMessage;
 use crate::io_ports::HeadlessAnswers;
 use crate::panels::annotations::{AnnotationRow, ListStatus, NotebookReach, RowKey};
 use crate::panels::{AnnotationsMsg, FrontTab, PanelMsg};
 use crate::tab_bar::TabMessage;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::OwnLines;
 
 /// A notebook file with a header, a section and one Decision block on
 /// file line 6.
@@ -333,17 +333,14 @@ fn import_over_an_unsaved_template_runs_nothing_and_says_why() {
     );
     // Were the picker to open, it would import this file.
     answers.set("paths", typ.to_string_lossy());
-    let mark = newest_entry_id();
+    // The press is handled in `update`, on this thread.
+    let caught = OwnLines::begin();
     panel(&mut app, AnnotationsMsg::ImportPressed);
     assert_eq!(body(&app, id), before, "the template is kept as it is");
     assert!(!before.contains("= Lab notes"));
     let file = notebook_file(dir.path()).display().to_string();
-    let said: Vec<String> = entries_since(mark)
-        .entries
-        .into_iter()
-        .map(|entry| entry.message)
-        .filter(|line| line.contains(&file) && line.contains("Import .typ"))
-        .collect();
+    let mut said = caught.messages();
+    said.retain(|line| line.contains(&file) && line.contains("Import .typ"));
     assert_eq!(said.len(), 1, "one Messages line: {said:?}");
     assert!(said[0].contains("already holds a notebook"), "{}", said[0]);
     assert!(!notebook_file(dir.path()).exists(), "nothing written");

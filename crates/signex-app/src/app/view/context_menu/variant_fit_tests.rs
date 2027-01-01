@@ -369,8 +369,8 @@ fn an_undocked_repeated_sheet_greys_the_rows_and_the_key_changes_nothing() {
         assert!(greyed.disabled && greyed.on_press.is_none(), "{label}");
         assert_eq!(greyed.tooltip.as_deref(), Some(reason.as_str()), "{label}");
     }
-    let _ = crate::diagnostics::init_logging();
-    let mark = crate::diagnostics::newest_entry_id();
+    // Both are direct calls, so each says why on this thread.
+    let caught = crate::test_scope::OwnLines::begin();
     let _ = app.toggle_selected_parts_fit(Some(window));
     let _ = app.fit_selected_part(false, Some(window));
     assert!(
@@ -380,11 +380,7 @@ fn an_undocked_repeated_sheet_greys_the_rows_and_the_key_changes_nothing() {
             .is_empty(),
         "neither the key nor a plain row sets the part"
     );
-    let said = crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
-        .filter(|entry| entry.message.contains(reason.as_str()))
-        .count();
+    let said = caught.count(reason.as_str());
     assert_eq!(said, 2, "the key and the row each say why in Messages");
 }
 

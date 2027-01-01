@@ -19,6 +19,7 @@ use super::tests_commands::{answered, run};
 use super::{NoteOutcome, RichNoteMsg, Wrap};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{InputMsg, Message, Signex};
+use crate::test_scope::OwnLines;
 
 /// A loop that ends a moment after it starts: with a zero limit its compile
 /// is always stopped, and no test leaves a core spinning (#3248 review).
@@ -91,9 +92,9 @@ fn a_looping_note_is_stopped_and_a_headless_session_ends() {
 
 /// How many Messages lines say a note of a sheet under `dir` is not drawn
 /// for want of a compile slot (#3275).
-fn busy_lines(dir: &std::path::Path) -> usize {
-    let _ = crate::diagnostics::logged_count("");
-    crate::diagnostics::recent_entries()
+fn busy_lines(caught: &OwnLines, dir: &std::path::Path) -> usize {
+    caught
+        .lines()
         .iter()
         .filter(|entry| {
             entry
@@ -116,6 +117,8 @@ fn a_note_refused_while_loops_hold_every_slot_draws_once_they_end() {
     let compiler = NoteCompiler::new(Duration::from_secs(60), 2);
     app.ui_state.rich_notes.compiler = compiler.clone();
     let releases = hold_every_slot(&compiler);
+    // The busy refusal is said in `update`, on this thread.
+    let caught = OwnLines::begin();
     send(&mut app, Message::noop());
     let key = note_key(&NoteInput::of(&rich_note("*fine*")));
     let rich = &app.ui_state.rich_notes;
@@ -131,7 +134,7 @@ fn a_note_refused_while_loops_hold_every_slot_draws_once_they_end() {
     );
     assert_eq!(rich.compiles, 1);
     assert_eq!(
-        busy_lines(dir.path()),
+        busy_lines(&caught, dir.path()),
         1,
         "the busy refusal is said in Messages"
     );
@@ -140,14 +143,18 @@ fn a_note_refused_while_loops_hold_every_slot_draws_once_they_end() {
         app.ui_state.rich_notes.compiles, 1,
         "no new compile while no slot frees"
     );
-    assert_eq!(busy_lines(dir.path()), 1, "said once per note key");
+    assert_eq!(busy_lines(&caught, dir.path()), 1, "said once per note key");
     drop(releases);
     wait_until_ended(&compiler);
     send(&mut app, Message::noop());
     let shown = (app.ui_state.rich_notes.renders.get(note_id())).expect("shown");
     assert!(shown.drawing.is_some() && !shown.failed, "it draws");
     assert_eq!(app.ui_state.rich_notes.compiles, 2);
-    assert_eq!(busy_lines(dir.path()), 1, "nothing more once it draws");
+    assert_eq!(
+        busy_lines(&caught, dir.path()),
+        1,
+        "nothing more once it draws"
+    );
 }
 
 /// #3275 review: two notes with the same text on two sheets compile as one
@@ -173,11 +180,14 @@ fn notes_with_the_same_text_on_two_sheets_each_say_they_are_busy() {
     let compiler = NoteCompiler::new(Duration::from_secs(60), 2);
     app.ui_state.rich_notes.compiler = compiler.clone();
     let releases = hold_every_slot(&compiler);
+    // The busy refusals are said in `update`, on this thread.
+    let caught = OwnLines::begin();
     send(&mut app, Message::noop());
-    assert_eq!(busy_lines(dir.path()), 2, "one line per note");
+    assert_eq!(busy_lines(&caught, dir.path()), 2, "one line per note");
     for (name, _) in sheets {
         let sheet = dir.path().join(name);
-        let on_sheet = crate::diagnostics::recent_entries()
+        let on_sheet = caught
+            .lines()
             .iter()
             .filter(|entry| entry.document.as_deref() == Some(sheet.as_path()))
             .filter(|entry| entry.message.contains("is not drawn yet"))
@@ -185,7 +195,7 @@ fn notes_with_the_same_text_on_two_sheets_each_say_they_are_busy() {
         assert_eq!(on_sheet, 1, "{name} says its own note");
     }
     send(&mut app, Message::noop());
-    assert_eq!(busy_lines(dir.path()), 2, "said once per note");
+    assert_eq!(busy_lines(&caught, dir.path()), 2, "said once per note");
     drop(releases);
     wait_until_ended(&compiler);
 }
