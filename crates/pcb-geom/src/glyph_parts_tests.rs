@@ -206,9 +206,12 @@ fn a_glyph_is_charged_its_declared_points_before_it_is_walked() {
     let face = Face::parse(&bytes, 0).expect("the built face parses");
     let outlines = FaceOutlines::read(&face).expect("TrueType outlines");
     let glyphs = outlines.glyphs(&face).expect("its glyph data");
-    assert_eq!(glyphs.cost(GlyphId(1), usize::MAX), Some(60_001));
-    assert_eq!(glyphs.cost(GlyphId(0), usize::MAX), Some(120_003));
-    assert_eq!(glyphs.cost(GlyphId(0), 120_002), None);
+    assert_eq!(glyphs.cost(GlyphId(1), usize::MAX), Ok(60_001));
+    assert_eq!(glyphs.cost(GlyphId(0), usize::MAX), Ok(120_003));
+    assert_eq!(
+        glyphs.cost(GlyphId(0), 120_002),
+        Err(GlyphFault::TooComplex)
+    );
     let drawn = draw_glyphs(&bytes, 0, source("A"));
     assert_eq!(drawn.err(), Some(GlyphFault::TooComplex));
 }

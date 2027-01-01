@@ -15,6 +15,7 @@
 use ttf_parser::GlyphId;
 
 use crate::cff_tables::{Bytes, Cff, Index};
+use crate::truetype_glyphs::GlyphFault;
 
 /// The most operators and operands one glyph's walk may take.
 pub(crate) const MAX_GLYPH_OPS: usize = 20_000;
@@ -25,12 +26,13 @@ const MAX_DEPTH: u8 = 10;
 /// The operand stack's size, as the reader's.
 const MAX_OPERANDS: usize = 48;
 
-/// What walking `glyph` costs, or `None` when that is over `budget` (and
-/// never more than [`MAX_GLYPH_OPS`]) or the glyph is built from two.
-pub(crate) fn cost(cff: &Cff<'_>, glyph: GlyphId, budget: usize) -> Option<usize> {
+/// What walking `glyph` costs: [`GlyphFault::TooComplex`] when that is
+/// over `budget` (and never more than [`MAX_GLYPH_OPS`]),
+/// [`GlyphFault::AccentedGlyph`] when the glyph is built from two.
+pub(crate) fn cost(cff: &Cff<'_>, glyph: GlyphId, budget: usize) -> Result<usize, GlyphFault> {
     // No charstring: the reader walks nothing.
     let Some(data) = cff.char_strings.get(u32::from(glyph.0)) else {
-        return Some(1);
+        return Ok(1);
     };
     let mut walk = Walk {
         cff,
@@ -43,8 +45,8 @@ pub(crate) fn cost(cff: &Cff<'_>, glyph: GlyphId, budget: usize) -> Option<usize
         budget: budget.min(MAX_GLYPH_OPS),
     };
     match walk.run(data, 0) {
-        Flow::Refused => None,
-        Flow::Next | Flow::Stop => Some(walk.ops.max(1)),
+        Flow::Refused(fault) => Err(fault),
+        Flow::Next | Flow::Stop => Ok(walk.ops.max(1)),
     }
 }
 
@@ -55,7 +57,7 @@ enum Flow {
     /// The reader stops here, at the glyph's end or an error.
     Stop,
     /// Over the bound, or a glyph built from two.
-    Refused,
+    Refused(GlyphFault),
 }
 
 struct Walk<'c, 'a> {
@@ -86,7 +88,7 @@ impl Walk<'_, '_> {
         while !s.at_end() {
             self.ops += 1;
             if self.ops > self.budget {
-                return Flow::Refused;
+                return Flow::Refused(GlyphFault::TooComplex);
             }
             let Some(op) = s.u8() else {
                 return Flow::Stop;
@@ -194,7 +196,7 @@ impl Walk<'_, '_> {
                     let (local, read) = self.cff.local_subrs(self.glyph);
                     self.ops = self.ops.saturating_add(read);
                     if self.ops > self.budget {
-                        return Flow::Refused;
+                        return Flow::Refused(GlyphFault::TooComplex);
                     }
                     self.local = Some(local);
                 }
@@ -217,7 +219,7 @@ impl Walk<'_, '_> {
     fn end_char(&mut self) -> Flow {
         let len = self.stack.len();
         if len == 4 || (!self.width && len == 5) {
-            return Flow::Refused;
+            return Flow::Refused(GlyphFault::AccentedGlyph);
         }
         Flow::Stop
     }

@@ -123,14 +123,16 @@ pub(crate) struct CffGlyphs<'a> {
 impl<'a> Glyphs<'a> {
     /// Whether `id` may be walked within the per-glyph bounds.
     pub(crate) fn walkable(&self, id: GlyphId) -> bool {
-        self.cost(id, usize::MAX).is_some()
+        self.cost(id, usize::MAX).is_ok()
     }
 
-    /// What walking `id` costs, or `None` when that is over `budget` or
-    /// the glyph's own bounds ([`TrueType::cost`], [`crate::cff_cost`]).
-    pub(crate) fn cost(&self, id: GlyphId, budget: usize) -> Option<usize> {
+    /// What walking `id` costs: [`GlyphFault::TooComplex`] when that is
+    /// over `budget` or the glyph's own bounds ([`TrueType::cost`],
+    /// [`crate::cff_cost`]), [`GlyphFault::AccentedGlyph`] for a CFF
+    /// glyph built from two.
+    pub(crate) fn cost(&self, id: GlyphId, budget: usize) -> Result<usize, GlyphFault> {
         match self {
-            Glyphs::TrueType(glyphs) => glyphs.cost(id, budget),
+            Glyphs::TrueType(glyphs) => glyphs.cost(id, budget).ok_or(GlyphFault::TooComplex),
             Glyphs::Cff(cff) => crate::cff_cost::cost(&cff.parts, id, budget),
         }
     }

@@ -263,7 +263,7 @@ fn view<'a>(face: &Face<'a>, layout: &'a CffLayout) -> Cff<'a> {
 }
 
 /// What walking glyph `id` of the face of `bytes` costs within `budget`.
-fn cost_of(bytes: &[u8], id: u16, budget: usize) -> Option<usize> {
+fn cost_of(bytes: &[u8], id: u16, budget: usize) -> Result<usize, GlyphFault> {
     let (face, layout) = parts(bytes);
     cost(&view(&face, &layout), GlyphId(id), budget)
 }
@@ -289,8 +289,8 @@ fn every_step_of_a_glyph_is_counted() {
     let bytes = cff_face(cff(&[op(&[], 14), h_glyph()], &[], &[]), 2);
     let (face, layout) = parts(&bytes);
     let cff = view(&face, &layout);
-    assert_eq!(cost(&cff, GlyphId(1), usize::MAX), Some(27));
-    assert_eq!(cost(&cff, GlyphId(1), 26), None);
+    assert_eq!(cost(&cff, GlyphId(1), usize::MAX), Ok(27));
+    assert_eq!(cost(&cff, GlyphId(1), 26), Err(GlyphFault::TooComplex));
 }
 
 /// A glyph drawn through a local and a global subroutine: the calls'
@@ -305,7 +305,7 @@ fn a_subroutine_is_counted_where_it_is_called() {
     let (face, layout) = parts(&bytes);
     let cff = view(&face, &layout);
     // Glyph 3 + 2 + 2 + 1, the local subroutine 7 + 1, the global 3 + 1.
-    assert_eq!(cost(&cff, GlyphId(1), usize::MAX), Some(20));
+    assert_eq!(cost(&cff, GlyphId(1), usize::MAX), Ok(20));
     let mut steps = Steps(0);
     assert!(
         face.tables()
@@ -337,7 +337,8 @@ fn subroutines_that_fan_out_are_refused() {
     let bytes = cff_face(cff(&[op(&[], 14), glyph], &gsubrs, &[]), 2);
     let (face, layout) = parts(&bytes);
     let cff = view(&face, &layout);
-    assert_eq!(cost(&cff, GlyphId(1), usize::MAX), None);
+    let too_complex = Err(GlyphFault::TooComplex);
+    assert_eq!(cost(&cff, GlyphId(1), usize::MAX), too_complex);
     let drawn = draw_glyphs(&bytes, 0, source(1.0));
     assert_eq!(drawn.err(), Some(GlyphFault::TooComplex));
 }
@@ -351,19 +352,27 @@ fn a_hint_masks_bytes_are_skipped() {
     let (face, layout) = parts(&bytes);
     let cff = view(&face, &layout);
     // The stem 3, the mask 1, the "H" 27.
-    assert_eq!(cost(&cff, GlyphId(1), usize::MAX), Some(31));
+    assert_eq!(cost(&cff, GlyphId(1), usize::MAX), Ok(31));
     let drawn = draw_glyphs(&bytes, 0, source(1.0)).expect("the CFF face draws");
     assert_eq!(drawn.regions.len(), 1);
 }
 
-/// A glyph built from two others (`seac`) is refused, not costed.
+/// A glyph built from two others (`seac`) is refused, not costed, with
+/// its own reason: it is not too large, it is not drawn yet.
 #[test]
 fn a_glyph_built_from_two_is_refused() {
     let glyph = op(&[0, 0, 65, 66], 14);
     let bytes = cff_face(cff(&[op(&[], 14), glyph], &[], &[]), 2);
     let (face, layout) = parts(&bytes);
     let cff = view(&face, &layout);
-    assert_eq!(cost(&cff, GlyphId(1), usize::MAX), None);
+    let accented = Err(GlyphFault::AccentedGlyph);
+    assert_eq!(cost(&cff, GlyphId(1), usize::MAX), accented);
+    let drawn = draw_glyphs(&bytes, 0, source(1.0));
+    assert_eq!(drawn.err(), Some(GlyphFault::AccentedGlyph));
+    assert_eq!(
+        GlyphFault::AccentedGlyph.to_string(),
+        "the font builds an accented glyph from two others, which is not drawn yet"
+    );
 }
 
 /// A CharStrings INDEX with a five-byte offset size does not read: the
@@ -427,7 +436,7 @@ fn a_real_faces_glyphs_are_counted_at_least_step_for_step() {
         }
         let counted = cost(&cff, GlyphId(id), usize::MAX);
         assert!(
-            counted.is_some_and(|n| n >= steps.0),
+            counted.as_ref().is_ok_and(|n| *n >= steps.0),
             "glyph {id}: {counted:?} < {}",
             steps.0
         );
@@ -457,8 +466,8 @@ fn a_cid_keyed_face_with_fd_select_0_is_drawn_and_counted() {
     let glyphs = [op(&[], 14), h_by_subr()];
     let bytes = cff_face(cid_cff(&glyphs, vec![0, 0, 0], &[vec![h_subr()]], 0), 2);
     // The glyph 6, the subroutine 24, the look-up 1 + 11 + 6.
-    assert_eq!(cost_of(&bytes, 1, usize::MAX), Some(48));
-    assert_eq!(cost_of(&bytes, 1, 47), None);
+    assert_eq!(cost_of(&bytes, 1, usize::MAX), Ok(48));
+    assert_eq!(cost_of(&bytes, 1, 47), Err(GlyphFault::TooComplex));
     assert_h_drawn(&bytes);
 }
 
@@ -470,7 +479,7 @@ fn a_cid_keyed_face_with_fd_select_3_is_drawn_and_counted() {
     let fd_select = vec![3, 0, 2, 0, 0, 0, 0, 1, 1, 0, 2];
     let bytes = cff_face(cid_cff(&glyphs, fd_select, &[vec![], vec![h_subr()]], 0), 2);
     // The glyph 6, the subroutine 24, the look-up 3 + 11 + 6.
-    assert_eq!(cost_of(&bytes, 1, usize::MAX), Some(50));
+    assert_eq!(cost_of(&bytes, 1, usize::MAX), Ok(50));
     assert_h_drawn(&bytes);
 }
 
@@ -483,7 +492,7 @@ fn fd_select_ranges_past_the_bound_are_refused() {
     let subrs = [vec![h_subr()]];
     let at_bound = cff_face(cid_cff(&glyphs, fd_select_3(MAX_FD_RANGES), &subrs, 0), 2);
     // The glyph 6, the subroutine 24, the ranges 4 097, the DICTs 17.
-    assert_eq!(cost_of(&at_bound, 1, usize::MAX), Some(4_144));
+    assert_eq!(cost_of(&at_bound, 1, usize::MAX), Ok(4_144));
     assert_h_drawn(&at_bound);
     let past = cid_cff(&glyphs, fd_select_3(MAX_FD_RANGES + 1), &subrs, 0);
     assert_refused_as_too_large(&cff_face(past, 2));
