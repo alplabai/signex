@@ -62,20 +62,20 @@ pub(crate) struct SyncJob {
     /// A regenerate marks unlinked a block whose sheet left the project
     /// (`unlink=apply`); with `false` it is listed as skipped instead.
     pub(crate) unlink: bool,
+    /// The version a generate with `overwrite` may replace: the one its file
+    /// held when the run started, `None` when nothing was there. The run's
+    /// worker reads it first.
+    pub(crate) at_start: Option<ContentHash>,
 }
 
 impl SyncJob {
     /// Read the hierarchy, then generate or regenerate. Blocking, and writes
-    /// nothing: the caller writes what the run gives. `at_start` is the
-    /// version a generate with `overwrite` may replace: the one its file held
-    /// when the run started. `Err` says why there is nothing to write.
-    pub(crate) fn derive_write(
-        self,
-        at_start: Option<ContentHash>,
-    ) -> Result<SyncRun, Translatable> {
+    /// nothing: the caller writes what the run gives. `Err` says why there
+    /// is nothing to write.
+    pub(crate) fn derive_write(self) -> Result<SyncRun, Translatable> {
         let derived = self.derive()?;
         match self.mode {
-            SyncMode::Generate { overwrite } => self.generate(&derived, overwrite, at_start),
+            SyncMode::Generate { overwrite } => self.generate(&derived, overwrite),
             SyncMode::Regenerate { apply } => self.regenerate(&derived, apply),
         }
     }
@@ -160,12 +160,7 @@ impl SyncJob {
         Ok(derived)
     }
 
-    fn generate(
-        &self,
-        derived: &DerivedDiagram,
-        overwrite: bool,
-        at_start: Option<ContentHash>,
-    ) -> Result<SyncRun, Translatable> {
+    fn generate(&self, derived: &DerivedDiagram, overwrite: bool) -> Result<SyncRun, Translatable> {
         if !overwrite && self.target.exists() {
             return Err(self.about(ids::PROJECT_BLOCK_DIAGRAM_EXISTS));
         }
@@ -177,7 +172,7 @@ impl SyncJob {
         let expect = match overwrite {
             // The caller asked for the file there, as the run found it, to
             // go (#4508): no later version, and none that came since.
-            true => SaveExpect::Seen(at_start),
+            true => SaveExpect::Seen(self.at_start),
             false => SaveExpect::Seen(None),
         };
         let answer = json!({

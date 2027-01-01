@@ -107,8 +107,8 @@ fn start(app: &mut Signex, args: &CommandArgs, id: &str, mode: SyncMode) -> Ran 
                     Some(read) => read.map_err(|why| job.not_written(why))?,
                     None => None,
                 };
-                job.derive_write(at_start)
-                    .map(|run| (run.answer, None, run.write))
+                let job = SyncJob { at_start, ..job };
+                job.derive_write().map(|run| (run.answer, None, run.write))
             }
         }),
         move |ran| {
@@ -214,6 +214,7 @@ impl Signex {
             fold,
             naming: project.data.schematic_design.channel_naming.clone(),
             unlink,
+            at_start: None,
         };
         Ok(Planned {
             job,
@@ -268,6 +269,7 @@ impl Signex {
             fold,
             naming: project.data.schematic_design.channel_naming.clone(),
             unlink: true,
+            at_start: None,
         })
     }
 }

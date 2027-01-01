@@ -82,6 +82,7 @@ pub(super) fn job(dir: &Path, mode: SyncMode) -> SyncJob {
         fold: Default::default(),
         naming: Default::default(),
         unlink: true,
+        at_start: None,
     }
 }
 
@@ -89,7 +90,7 @@ impl SyncJob {
     /// The run, and what it gives to write put on disk; the write through
     /// the document store is tested in `store_tests`.
     pub(super) fn run(self) -> Result<Value, Translatable> {
-        let run = self.derive_write(None)?;
+        let run = self.derive_write()?;
         if let Some(write) = run.write {
             std::fs::write(&write.target, &write.bytes).expect("the diagram file");
         }
