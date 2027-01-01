@@ -99,7 +99,8 @@ fn handle_project_close_confirm(
         .position(|p| p.id == state.project_id)
     {
         let scan = app.current_close_scan_with(idx, &state.sheet_refs, &reach);
-        if scan.mine != state.dirty_paths
+        let target = CloseTarget::Project(state.project_id);
+        if agreed_discards::still_asked(app, target, scan.mine) != state.dirty_paths
             || scan.kept != state.kept_paths
             || scan.mine_rows != state.dirty_rows
         {
