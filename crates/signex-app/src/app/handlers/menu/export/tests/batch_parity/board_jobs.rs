@@ -185,6 +185,24 @@ fn with_no_stored_rules_the_app_states_its_profile_and_the_batch_the_built_in_ru
 
     assert_eq!(stated_rules(&from_app), "MachineProfile");
     assert_eq!(stated_rules(&from_batch), "BuiltIn");
+
+    // #4536 review: every other file is the same bytes. The zip holds the
+    // job file, so it differs with it and is left out too.
+    let names = |tree: &BTreeMap<String, Vec<u8>>| tree.keys().cloned().collect::<Vec<_>>();
+    assert_eq!(names(&from_app), names(&from_batch), "the same files");
+    let differs_on_purpose =
+        |name: &str| name.ends_with("-gerber-job.gbrjob") || name.ends_with(".zip");
+    let compared: Vec<&String> = (from_app.keys())
+        .filter(|name| !differs_on_purpose(name))
+        .collect();
+    assert!(
+        compared.iter().any(|name| name.ends_with(".gbr")),
+        "{compared:?}"
+    );
+    let differing: Vec<&&String> = (compared.iter())
+        .filter(|name| from_app[name.as_str()] != from_batch[name.as_str()])
+        .collect();
+    assert!(differing.is_empty(), "files that differ: {differing:?}");
 }
 
 #[test]

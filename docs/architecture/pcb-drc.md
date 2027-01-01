@@ -609,8 +609,10 @@ Decision: https://github.com/alplabai/signex/pull/2455#issuecomment-6955039336
   lapses once and is waived again. The fingerprint is only computed for a finding some waiver
   names.
 - **Waiving needs current results.** Waive and `waive_drc_violation` are
-  refused when the board or its net classes changed since the last run
-  ("run DRC again before waiving"), so a waiver never fingerprints geometry
+  refused when the board, its net classes or the rules the check applies
+  (the project's stored rules, else this machine's profile, #4259) changed
+  since the last run ("run DRC again before waiving"), so a waiver never
+  fingerprints geometry
   the run did not check. A `check_drc` of the open board is such a run
   (#4093): it lands in the same last-run slot as Run DRC (`PcbDrc`, begun
   and finished with a generation, so the newer of the two is kept). A Run
