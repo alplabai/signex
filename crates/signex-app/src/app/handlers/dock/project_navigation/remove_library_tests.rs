@@ -665,6 +665,39 @@ fn a_delete_that_found_nothing_on_disk_still_says_the_editor_was_dropped() {
     );
 }
 
+/// The bin took one file of a library folder and refused the other: the
+/// unsaved diagram of the one left keeps its edits, its mark and its view.
+#[test]
+fn a_diagram_whose_file_the_delete_left_keeps_its_edits_and_its_view() {
+    use crate::app::core::block_diagram_editor::BlockDiagramEditor;
+    use crate::app::state::scope::CaseFold;
+    use signex_types::block_diagram::BlockDiagram;
+    use signex_types::document_id::DocumentId;
+
+    let mut f = fixture();
+    let [gone, left] = ["gone.snxblk", "left.snxblk"].map(|n| f.dir.join("symbols").join(n));
+    for path in [&gone, &left] {
+        let editor = BlockDiagramEditor::created(BlockDiagram::with_id(DocumentId::new()));
+        let docs = &mut f.app.document_state;
+        docs.block_diagrams.editors.insert(path.clone(), editor);
+        docs.mark_document_dirty(path);
+        crate::app::block_diagram::view_of(&mut f.app.document_view.block_diagrams, path);
+    }
+
+    let stayed = [left.clone()];
+    let _ = (f.app).forget_deleted_library_folders(&f.dir, &stayed, CaseFold::PRESERVE);
+
+    let docs = &f.app.document_state;
+    let views = &f.app.document_view.block_diagrams;
+    for (path, is_kept) in [(&gone, false), (&left, true)] {
+        let name = path.display();
+        let is_held = docs.block_diagrams.editors.contains_key(path);
+        assert_eq!(is_held, is_kept, "{name}: held");
+        assert_eq!(docs.is_document_dirty(path), is_kept, "{name}: unsaved");
+        assert_eq!(views.contains_key(path), is_kept, "{name}: view");
+    }
+}
+
 /// Open the Remove dialog for `f`'s library and confirm Delete; the worker
 /// task is returned unrun.
 fn start_delete(f: &mut Fixture) -> iced::Task<Message> {

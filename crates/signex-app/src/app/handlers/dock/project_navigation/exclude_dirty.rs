@@ -9,6 +9,7 @@
 
 use super::*;
 use crate::app::RemoveDialogState;
+use crate::app::state::document_kinds::{PathTest, document_kinds};
 use crate::app::state::scope::{CaseFold, KeyMap, path_is_under, path_key_with};
 
 /// Why the unsaved-edits prompt withholds Discard.
@@ -485,14 +486,29 @@ fn discard_unsaved_edits(
     let keys: std::collections::HashSet<String> =
         docs.iter().map(|p| path_key_with(p, fold)).collect();
     let is_discarded = |p: &std::path::Path| keys.contains(&path_key_with(p, fold));
-    let doc = &mut app.document_state;
-    doc.engines.retain(|p, _| !is_discarded(p));
-    doc.forget_previews_where(is_discarded);
-    doc.symbol_editors.retain(|p, _| !is_discarded(p));
-    doc.footprint_editors.retain(|p, _| !is_discarded(p));
-    doc.discard_documents_where(is_discarded);
+    drop_gone_documents(app, &is_discarded);
+    app.document_state.discard_documents_where(is_discarded);
     crate::diagnostics::log_warning(format!(
         "Excluded {display_name} from the project: discarded {} unsaved document(s)",
         docs.len()
     ));
+}
+
+/// Drop what every kind holds for the files `is_gone` names, once they were
+/// deleted, or excluded with their edits discarded, and their tabs closed.
+/// The caller clears the dirty marks.
+pub(super) fn drop_gone_documents(app: &mut Signex, is_gone: PathTest<'_>) {
+    let notebooks: Vec<_> = app.document_state.notebooks.keys().copied().collect();
+    let doc = &mut app.document_state;
+    for kind in document_kinds() {
+        kind.drop_gone(doc, is_gone);
+    }
+    // The tab's side of a diagram or notebook holds discarded text too: a
+    // Properties value still being typed, the last compiled pages.
+    app.document_view.block_diagrams.retain(|p, _| !is_gone(p));
+    for id in notebooks {
+        if !app.document_state.notebooks.contains_key(&id) {
+            app.ui_state.notebook_tabs.remove(&id);
+        }
+    }
 }

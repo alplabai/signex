@@ -91,6 +91,34 @@ fn a_body_text_family_is_drawn_and_none_follows_the_sheet() {
     );
 }
 
+/// #4436: a body text in a family the machine lacks draws in the bundled
+/// default, so its box is measured in that face, not under the missing name.
+#[test]
+fn a_body_text_in_a_missing_family_is_measured_in_the_face_it_draws_in() {
+    crate::fonts::measure::install_hermetic();
+    let in_family = |own: &str| {
+        let (mut lib, symbol) = text_symbol(false, false);
+        if let Graphic::Text { font_family, .. } = &mut lib.graphics[0].graphic {
+            *font_family = Some(own.into());
+        }
+        let (_, bbox) = symbol_geometry_of(
+            Some(&lib),
+            &symbol,
+            Some("Roboto"),
+            &SchematicDefaults::BUILT_IN,
+        );
+        let drawn = drawn_texts(&lib, &symbol)[0].family.clone();
+        ([bbox.min_x, bbox.min_y, bbox.max_x, bbox.max_y], drawn)
+    };
+    let (missing, drawn_missing) = in_family("Ghost Sans 4436");
+    let (bundled, drawn_bundled) = in_family(signex_types::font::BUNDLED_DEFAULT_FAMILY);
+    assert_eq!(
+        drawn_missing, drawn_bundled,
+        "both draw in the bundled default"
+    );
+    assert_eq!(missing, bundled, "the box of the face it draws in");
+}
+
 /// Bold Roboto is wider than regular: the hit box covers the bold glyphs.
 #[test]
 fn a_bold_body_text_box_is_measured_in_the_bold_cut() {

@@ -405,7 +405,7 @@ place_board_via	place	Place a via on the board	Via	PCB	-	-	RequiresDocument(Pcb)
 place_board_track	place	Route a track on the active copper layer	Track	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,through:text?,layer:text?,width:text?,net:text?,corner:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,gloss_route:text?,gloss_pushed:text?,dry_run:bool?	edit
 place_board_fill	place	Place a rectangle of solid copper on the active copper layer	Fill	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,start:point/mm,end:point/mm,net:text?	edit
 place_board_region	place	Place a polygon of solid copper on the active copper layer	Solid Region	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text,net:text?	edit
-place_board_keepout	place	Draw a keepout that keeps copper off a layer	Keepout	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text	edit
+place_board_keepout	place	Draw a keepout that keeps copper off a layer	Keepout	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text,forbids:text?	edit
 board_sketch	design	Enter or leave the board sketch	Board Sketch	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 place_board_polygon_pour	place	Place a polygon pour on the active copper layer, filled clear of other nets	Polygon Pour	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text,net:text?	edit
 place_board_pour_cutout	place	Place a cutout region the polygon pours on the active copper layer leave empty	Pour Cutout	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text	edit

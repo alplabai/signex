@@ -172,7 +172,7 @@ pub use region::{
 pub use route_rats::{RouteRats, route_rats};
 pub use selection::{
     ClickMode, LayerOrder, LayerPlace, Selection, marquee_mode, marquee_select, pick,
-    pick_filtered, pick_stack, pick_under_texts,
+    pick_filtered, pick_stack, pick_under_texts, pick_under_texts_bodies,
 };
 pub use shape::Shape;
 pub use shape_cut::CutShape;
