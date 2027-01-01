@@ -78,8 +78,8 @@ pub struct ListedFile<'a> {
 
 /// The face a `wanted` string is drawn in from the project's `files`: a
 /// face the project lists for its family that registers the family itself,
-/// as [`pick_face`] chooses by slant and weight, between equals the first
-/// by file and index. Missing when no file has one.
+/// as [`pick_face`] chooses by slant and weight, between equals a TrueType
+/// face, then the first by file and index. Missing when no file has one.
 pub fn project_face_lookup<'a>(
     files: impl IntoIterator<Item = ListedFile<'a>>,
     wanted: &FaceWanted,

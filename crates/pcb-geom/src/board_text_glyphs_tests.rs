@@ -424,3 +424,30 @@ fn a_pass_parses_each_face_once_for_its_strings() {
     assert!(work.faults.is_empty(), "{:?}", work.faults);
     assert_eq!(parsed.parsed(), 2);
 }
+
+/// #4497 review: between a TrueType face and a CFF one of the same slant
+/// and weight (both upright, 400), the TrueType one is picked, in either
+/// order, as it was before CFF outlines were drawn; a CFF face alone is
+/// still picked.
+#[test]
+fn a_truetype_face_is_picked_before_a_cff_one_of_its_slant_and_weight() {
+    let (truetype, cff) = (
+        face_in("assets/fonts/b.ttf"),
+        cff_face_in("assets/fonts/a.otf"),
+    );
+    assert!(truetype.is_truetype() && !cff.is_truetype());
+    assert_eq!((truetype.weight, cff.weight), (400, 400));
+    for bold in [false, true] {
+        let wanted = FaceWanted {
+            family: "f".into(),
+            bold,
+            italic: false,
+        };
+        for faces in [[&cff, &truetype], [&truetype, &cff]] {
+            let picked = pick_face(&faces, &wanted).expect("a face");
+            assert_eq!(picked.id(), truetype.id(), "bold {bold}");
+        }
+        let alone = pick_face(&[&cff], &wanted).expect("a face");
+        assert_eq!(alone.id(), cff.id());
+    }
+}

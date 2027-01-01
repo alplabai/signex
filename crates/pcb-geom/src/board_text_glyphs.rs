@@ -322,7 +322,8 @@ fn draw_within<'a>(
 /// of its slant, else an
 /// upright one; then the weight nearest 400, or 700 for bold. Between two
 /// as near, the lighter for plain and the heavier for bold; between faces
-/// of one weight, the first of `faces`.
+/// of one weight, a TrueType one before a CFF one, as before CFF outlines
+/// were drawn (#4497 review), then the first of `faces`.
 pub fn pick_face<'a>(faces: &[&'a FaceBytes], wanted: &FaceWanted) -> Option<&'a FaceBytes> {
     let target: u16 = if wanted.bold { 700 } else { 400 };
     (faces.iter().copied()).min_by_key(|face| {
@@ -341,6 +342,7 @@ pub fn pick_face<'a>(faces: &[&'a FaceBytes], wanted: &FaceWanted) -> Option<&'a
             slant,
             face.weight.abs_diff(target),
             side,
+            !face.is_truetype(),
         )
     })
 }

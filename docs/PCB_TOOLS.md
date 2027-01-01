@@ -1282,8 +1282,11 @@ that name; a project whose copy fails the check, or whose copy it never
 read, draws its strings in the stroke font. Of the family's faces, one of
 the string's slant is picked (else an upright one), with the OS/2 weight
 nearest 400, or 700 for bold; between two as near, the lighter for plain
-and the heavier for bold; between faces of one weight, the first by file
-and index. A face with outlines board strings are drawn from (TrueType
+and the heavier for bold; between faces of one weight, a TrueType one
+before a CFF one, then the first by file and index. So a family of
+TrueType and CFF faces draws as before CFF outlines were drawn unless a
+CFF face is nearer in slant or weight: a bold string then takes
+`Bold.otf` over `Regular.ttf`. A face with outlines board strings are drawn from (TrueType
 or CFF ones, as in an `.otf` file, #4497) comes before any without. A
 variable font is drawn in its default instance; its other weights and
 slants are not used. The characters of a line are laid out left to right
