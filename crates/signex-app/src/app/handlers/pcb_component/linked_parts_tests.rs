@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use super::SwapRefusal;
 use super::part_swap_tests::{FP, UNIT_A, app_with, board, sheet};
+use crate::app::core::undo_groups::BOARDS_TURN;
 use crate::app::document_lease::tests::{hold, holder_host};
 use crate::app::handlers::menu::export::tests::open_with;
 use crate::app::{Signex, UndoGroupKind};
@@ -143,7 +144,7 @@ fn a_sheet_that_refuses_is_named_and_the_others_change_with_the_board() {
     };
     assert_eq!(group.kind, UndoGroupKind::FootprintSwap);
     assert_eq!(group.live, [rig.first.clone()]);
-    assert_eq!(group.boards, [rig.board.clone()]);
+    assert_eq!(group.others.at(BOARDS_TURN), [rig.board.clone()]);
     assert!(group.parked.is_empty() && group.clean_before.is_empty());
 
     assert!(rig.app.step_board_history(&rig.board, true));

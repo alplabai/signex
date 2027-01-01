@@ -1,6 +1,9 @@
 //! What one project-wide undo group touched and how its messages name it;
 //! `app/undo_groups.rs` moves the sheets and explains the rules.
 
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
 use signex_i18n_ids::{MessageId, Translatable, ids};
 
 /// The sheets one undo group touched.
@@ -23,8 +26,33 @@ pub struct UndoGroupSheets {
     /// Parked sheets an undo took back to disk state and dropped. Their
     /// history is gone, so the group can no longer be redone as a whole.
     pub dropped: Vec<std::path::PathBuf>,
-    /// Boards whose step carries the group, moved with its sheets (#2366).
-    pub boards: Vec<std::path::PathBuf>,
+    /// Members of any other kind whose step carries the group, moved with
+    /// its sheets (#2366).
+    pub others: OtherMembers,
+}
+
+/// The turn boards step on, after the sheets. A kind's own turn
+/// (`document_kinds/group_steps.rs`) is the key its members are kept under.
+pub const BOARDS_TURN: u8 = 1;
+
+/// The members of a group that are no sheets, by the turn of their kind: a
+/// new kind keeps its members here under its own turn.
+#[derive(Debug, Clone, Default)]
+pub struct OtherMembers(BTreeMap<u8, Vec<PathBuf>>);
+
+impl OtherMembers {
+    /// `members` of the kind that steps on `turn`, and no other.
+    pub(crate) fn of(turn: u8, members: Vec<PathBuf>) -> Self {
+        Self(BTreeMap::from([(turn, members)]))
+    }
+
+    pub(crate) fn at(&self, turn: u8) -> &[PathBuf] {
+        self.0.get(&turn).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn at_mut(&mut self, turn: u8) -> &mut Vec<PathBuf> {
+        self.0.entry(turn).or_default()
+    }
 }
 
 /// Which run stamped an undo group.
@@ -69,6 +97,47 @@ pub enum UndoGroupKind {
 }
 
 impl UndoGroupSheets {
+    /// Every document the group names, in whichever of its lists. The lists
+    /// are taken apart by name here and in [`Self::rekey`], so that a new one
+    /// does not compile until both move it.
+    pub(crate) fn paths(&self) -> impl Iterator<Item = &std::path::PathBuf> {
+        let Self {
+            live,
+            undone,
+            kind: _,
+            parked,
+            clean_before,
+            dropped,
+            others: OtherMembers(others),
+        } = self;
+        [live, undone, parked, clean_before, dropped]
+            .into_iter()
+            .chain(others.values())
+            .flatten()
+    }
+
+    /// The document at `old` moved to `new`.
+    pub(crate) fn rekey(&mut self, old: &std::path::Path, new: &std::path::Path) {
+        let Self {
+            live,
+            undone,
+            kind: _,
+            parked,
+            clean_before,
+            dropped,
+            others: OtherMembers(others),
+        } = self;
+        let lists = [live, undone, parked, clean_before, dropped];
+        for path in lists
+            .into_iter()
+            .chain(others.values_mut())
+            .flatten()
+            .filter(|path| path.as_path() == old)
+        {
+            *path = new.to_path_buf();
+        }
+    }
+
     pub(crate) fn noun(&self) -> &'static str {
         match self.kind {
             UndoGroupKind::Annotate => "annotate",

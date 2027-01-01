@@ -74,10 +74,11 @@ refuse_if_read_only_at 3
 # principle: removed in slice 6.
 apply_loaded_schematic 0
 
-# what: calls of attach_parked_schematic_tab (6) and of its behind form (2).
-# evidence: 8 on trunk e33264217 (inventory 1.2).
+# what: calls of attach_parked_schematic_tab (6) and of its behind form (1).
+# evidence: 8 on trunk e33264217 (inventory 1.2); 7 once a finished open
+# asks the document kinds which one shows a parked document.
 # principle: removed in slice 6.
-attach_parked_schematic_tab 8
+attach_parked_schematic_tab 7
 
 # what: calls of sync_visible_document_from_active_tab.
 # evidence: 1 on trunk e33264217 (inventory 1.2): runtime/mod.rs, sync_active_tab.

@@ -10,6 +10,7 @@ use signex_library::PrimitiveRef;
 use signex_types::pcb::SymbolLink;
 use uuid::Uuid;
 
+use crate::app::core::undo_groups::{BOARDS_TURN, OtherMembers};
 use crate::app::state::sheet_group::{GroupRules, OnRefusal, SheetGroupRun};
 use crate::app::{Signex, UndoGroupKind, UndoGroupSheets};
 use crate::extension::EditKind;
@@ -186,7 +187,7 @@ fn land_linked_footprints(
 ) {
     let recorded = UndoGroupSheets {
         kind,
-        boards: vec![board],
+        others: OtherMembers::of(BOARDS_TURN, vec![board]),
         ..Default::default()
     };
     app.land_group(run, recorded, true);

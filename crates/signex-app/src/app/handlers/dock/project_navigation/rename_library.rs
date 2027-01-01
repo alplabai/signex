@@ -9,7 +9,9 @@ use crate::app::path_ops::{
     LibraryRenameDone, LibraryRenameRequest, LibraryRollbackDone, PathOpKind, RenameIoError,
 };
 use crate::app::project_entry_disk::EntryPatch;
+use crate::app::state::document_kinds::{document_kind_shown, document_kinds, draft_kinds};
 use crate::app::state::{ErrorNotice, ProjectId};
+use crate::app::undo_groups::UndoGroupSheets;
 use crate::library::access::library_parts;
 use crate::library::state::rebase_path;
 use crate::persist::ContentHash;
@@ -224,7 +226,7 @@ impl Signex {
     /// dirty marks, save revisions and records, undo groups, board
     /// sessions, autosave keys, undocked windows). Nothing here can fail,
     /// so once the mount has followed the move is whole (#2970).
-    fn rekey_library_documents(
+    pub(crate) fn rekey_library_documents(
         &mut self,
         old_path: &Path,
         new_path: &Path,
@@ -776,12 +778,9 @@ fn library_draft_paths(
     root: &Path,
     fold: crate::app::state::CaseFold,
 ) -> impl Iterator<Item = PathBuf> {
-    let d = &app.document_state;
-    d.symbol_editors
-        .keys()
-        .chain(d.footprint_editors.keys())
+    draft_kinds()
+        .flat_map(|drafts| drafts.held(&app.document_state))
         .filter(|p| crate::app::state::scope::path_is_under(p, root, fold))
-        .cloned()
         .collect::<Vec<_>>()
         .into_iter()
 }
@@ -792,45 +791,22 @@ fn library_keyed_paths(
     fold: crate::app::state::CaseFold,
 ) -> Vec<PathBuf> {
     let d = &app.document_state;
-    let undo_sheets = d.undo_groups.values().flat_map(|s| {
-        s.live
-            .iter()
-            .chain(&s.undone)
-            .chain(&s.parked)
-            .chain(&s.clean_before)
-            .chain(&s.dropped)
-            .chain(&s.boards)
-    });
+    let held: Vec<PathBuf> = (document_kinds().into_iter())
+        .flat_map(|kind| kind.keyed_paths(app))
+        .collect();
     let windows = app.ui_state.windows.values().filter_map(|kind| match kind {
         crate::app::state::WindowKind::UndockedTab { path, .. } => Some(path),
         _ => None,
     });
-    let sessions = [
-        app.interaction_state
-            .board_sketch
-            .as_ref()
-            .map(|s| &s.board_path),
-        app.interaction_state
-            .board_3d
-            .as_ref()
-            .map(|s| &s.board_path),
-    ];
     let dirty: Vec<PathBuf> = d.dirty_document_paths().into_iter().collect();
     let mut under: Vec<PathBuf> = d
         .tabs
         .iter()
         .map(|t| &t.path)
-        .chain(d.engines.keys())
-        .chain(d.symbol_editors.keys())
-        .chain(d.footprint_editors.keys())
-        .chain(d.boards.keys())
-        .chain(d.parked_pcb_boards.keys())
-        .chain(d.pcb_revisions.keys())
-        .chain(d.output_jobs.keys())
+        .chain(&held)
         .chain(d.active_path.iter())
-        .chain(undo_sheets)
+        .chain(d.undo_groups.values().flat_map(UndoGroupSheets::paths))
         .chain(windows)
-        .chain(sessions.into_iter().flatten())
         .chain(&dirty)
         .map(PathBuf::as_path)
         .chain(d.document_saves.record_paths())
@@ -872,10 +848,11 @@ fn rekey_library_documents(
     // stays whole at its old path, tabs and dirty mark included (#2971).
     let stays = app.boards_clashing_under(old_path, new_path);
     for tab in app.document_state.tabs.iter_mut() {
-        // A board's tab is left to `rekey_document` below, which moves
-        // it with its board: moved here first, it would read as another
-        // board already at the new path, and the board would stay behind.
-        if stays.contains(&tab.path) || matches!(tab.kind, crate::app::TabKind::Pcb) {
+        // Some tabs are left to `rekey_document` below, which moves them
+        // with their document.
+        let moves_with_document =
+            document_kind_shown(&tab.kind).is_some_and(|kind| kind.rekey_moves_tab(&tab.kind));
+        if stays.contains(&tab.path) || moves_with_document {
             continue;
         }
         if let Some(moved) = rebase_path(&tab.path, old_path, new_path) {
@@ -917,21 +894,17 @@ fn rekey_library_documents(
 
 fn boards_clashing_under(app: &Signex, old_path: &Path, new_path: &Path) -> Vec<PathBuf> {
     let docs = &app.document_state;
-    let clashing: Vec<PathBuf> = docs
-        .boards
-        .keys()
-        .filter(|from| {
-            rebase_path(from, old_path, new_path).is_some_and(|to| docs.pcb_path_clash(from, &to))
-        })
-        .cloned()
+    let moved = |path: &Path| rebase_path(path, old_path, new_path);
+    let clashing: Vec<(PathBuf, &str)> = (document_kinds().into_iter())
+        .flat_map(|kind| kind.stays_behind(docs, &moved))
         .collect();
-    for from in &clashing {
+    for (from, reason) in &clashing {
         crate::diagnostics::log_warning(format!(
-            "{} was not moved with its library: a board is already open at its new path",
+            "{} was not moved with its library: {reason}",
             from.display()
         ));
     }
-    clashing
+    clashing.into_iter().map(|(from, _)| from).collect()
 }
 
 #[cfg(test)]

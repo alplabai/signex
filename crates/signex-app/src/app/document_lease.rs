@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use signex_i18n::{Translatable, ids};
 
 use crate::app::Signex;
+use crate::app::state::document_kinds::recorded_members;
 use crate::extension::{EditKind, EditRequest};
 
 impl Signex {
@@ -173,7 +174,7 @@ impl Signex {
     }
 
     /// The ask of a grouped undo or redo (`undo`) of `group`: the active
-    /// sheet and every sheet and board the group moves.
+    /// sheet and every member the group moves.
     pub(crate) fn refuse_if_group_leased(
         &mut self,
         group: signex_engine::UndoGroupId,
@@ -184,7 +185,7 @@ impl Signex {
         }
         let mut paths: Vec<PathBuf> = self.document_state.active_path.iter().cloned().collect();
         if let Some(recorded) = self.document_state.undo_groups.get(&group) {
-            paths.extend(recorded.live.iter().chain(&recorded.boards).cloned());
+            paths.extend(recorded_members(recorded));
         }
         self.refuse_if_any_leased(&paths, step_kind(undo))
     }
