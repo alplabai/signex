@@ -291,8 +291,7 @@ pub fn outline_glyph_within_bounds(
     let Some(glyphs) = bounded_glyphs(face, id) else {
         return false;
     };
-    glyphs.outline(id, builder);
-    true
+    glyphs.outline(id, builder).is_ok()
 }
 
 /// Whether [`outline_glyph_within_bounds`] outlines glyph `id` of `face`.
