@@ -5,8 +5,11 @@
 //! project_font_check`), and each face drawn as its export check says. A
 //! headless run has no installed fonts and no other project open, so only
 //! the bundled families are reserved. What the app says in Messages of a
-//! file it does not load is said here once per run, and a family the export
-//! could not draw is warned of in the app's words. Rules:
+//! file it does not load is said here once per run, and so is a listed file
+//! that is not there (the fonts tab marks it missing) or that is reached
+//! through a link out of the project folder (not read here; the app follows
+//! it). A family the export could not draw is warned of in the app's words.
+//! Rules:
 //! `docs/PROJECT_TAB.md`, "Fonts".
 
 use std::collections::BTreeMap;
@@ -15,10 +18,10 @@ use std::sync::Arc;
 
 use pcb_geom::ProjectFace;
 use signex_i18n::{RenderTranslatable as _, Translatable, ids};
-use signex_output::project_font_check::collection::is_collection;
+use signex_output::project_font_check::collection::{is_collection, is_listed};
 use signex_output::project_font_check::{
-    FileToJudge, FileVerdict, absent_families, families_listing, judge_font_file, listed_paths,
-    not_loaded,
+    CapStop, FileToJudge, FileVerdict, ListedSize, absent_families, cap_step, families_listing,
+    judge_font_file, listed_paths, not_loaded,
 };
 use signex_output::{FaceChecks, ProjectFaces, UndrawnFont, check_export_face};
 use signex_types::font::is_bundled_family;
@@ -94,22 +97,29 @@ pub(crate) fn read_export_fonts(files: &dyn ProjectFiles, project: &Project) -> 
     for path in listed_paths(&fonts) {
         let target = project.dir.join(&path);
         // A file outside the project through a link is not read, as the
-        // board strings' read leaves it: the family is then missing.
-        if !is_project_font_asset_path(&path)
-            || files.escapes_through_symlink(&project.dir, &target)
+        // board strings' read leaves it; the app follows the link.
+        if is_project_font_asset_path(&path) && files.escapes_through_symlink(&project.dir, &target)
         {
+            let why = Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_LINK_OUT);
+            say(&mut said, not_loaded(&path, why));
             continue;
         }
         let bytes = match read_listed(files, &target, &path, count, total) {
             Listed::Bytes(bytes) => bytes,
-            Listed::Missing => continue,
+            // The fonts tab marks such a file missing.
+            Listed::Missing => {
+                let why = Translatable::new(ids::PROJECT_FONTS_FILE_MISSING);
+                say(&mut said, not_loaded(&path, why));
+                continue;
+            }
             Listed::Refused(why) => {
                 say(&mut said, not_loaded(&path, why));
                 continue;
             }
             // The port does not give the size first, so the bytes it read
             // to learn the file is too large count toward both caps: a
-            // project cannot make a run read without bound.
+            // project cannot make a run read without bound. The app, which
+            // knows the size unread, charges nothing here.
             Listed::TooLarge(why) => {
                 say(&mut said, not_loaded(&path, why));
                 count += 1;
@@ -145,8 +155,8 @@ pub(crate) fn read_export_fonts(files: &dyn ProjectFiles, project: &Project) -> 
 /// What reading one listed file gave.
 enum Listed {
     Bytes(Vec<u8>),
-    /// Gone, or a folder in its place: the fonts tab marks it, and neither
-    /// export says it.
+    /// Not a font asset path, gone, or a folder in its place: the fonts tab
+    /// marks it missing.
     Missing,
     /// Not read, for this reason.
     Refused(Translatable),
@@ -158,7 +168,9 @@ enum Listed {
 }
 
 /// Read the listed file `path` at `target`, `count` files and `total`
-/// bytes having been read, within the caps the app's read keeps.
+/// bytes having been read, within the caps the app's read keeps
+/// ([`cap_step`]: asked before the read with the size not known, then with
+/// what the read found).
 fn read_listed(
     files: &dyn ProjectFiles,
     target: &Path,
@@ -167,35 +179,31 @@ fn read_listed(
     total: u64,
 ) -> Listed {
     let is_file = || files.has_entry(target) && !files.is_folder(target);
-    if count >= MAX_PROJECT_FONT_FILES {
-        if !is_file() {
-            return Listed::Missing;
-        }
-        return Listed::Capped(
-            Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_TOO_MANY)
-                .arg("max", MAX_PROJECT_FONT_FILES),
-        );
+    if !is_project_font_asset_path(path) || !is_file() {
+        return Listed::Missing;
     }
-    let over_total = |bytes: u64| total.saturating_add(bytes) > MAX_PROJECT_FONT_TOTAL_BYTES;
+    let (max_files, max_total) = (MAX_PROJECT_FONT_FILES, MAX_PROJECT_FONT_TOTAL_BYTES);
+    let step = |size| match cap_step(path, size, count, total, max_files, max_total)? {
+        CapStop::Capped(why) => Some(Listed::Capped(why)),
+        CapStop::TooLarge(why) => Some(Listed::TooLarge(why)),
+    };
+    if let Some(stop) = step(ListedSize::NotRead) {
+        return stop;
+    }
     match files.read_capped(target, MAX_PROJECT_FONT_BYTES) {
-        Ok(bytes) if over_total(bytes.len() as u64) => Listed::Capped(too_much()),
-        Ok(bytes) => Listed::Bytes(bytes),
+        Ok(bytes) => step(ListedSize::Bytes(bytes.len() as u64)).unwrap_or(Listed::Bytes(bytes)),
         Err(FileError::NotFound) => Listed::Missing,
         Err(_) if !is_file() => Listed::Missing,
-        // Larger than a file may be: past the project's total too when even
-        // the cap would be.
-        Err(FileError::TooLarge { .. }) if over_total(MAX_PROJECT_FONT_BYTES + 1) => {
-            Listed::Capped(too_much())
+        Err(FileError::TooLarge { .. }) => {
+            step(ListedSize::PastFileCap).unwrap_or(Listed::Refused(unread(path)))
         }
-        Err(FileError::TooLarge { .. }) => Listed::TooLarge(
-            Translatable::new(ids::PROJECT_FONTS_TOO_LARGE)
-                .arg("file", path.to_string())
-                .arg("mib", MAX_PROJECT_FONT_BYTES / (1024 * 1024)),
-        ),
-        Err(_) => Listed::Refused(
-            Translatable::new(ids::PROJECT_FONTS_UNREAD).arg("file", path.to_string()),
-        ),
+        Err(_) => Listed::Refused(unread(path)),
     }
+}
+
+/// Why a listed file that is there was not read.
+fn unread(path: &str) -> Translatable {
+    Translatable::new(ids::PROJECT_FONTS_UNREAD).arg("file", path.to_string())
 }
 
 /// The faces of the file at `path` listed under `listed` and the family
@@ -234,10 +242,9 @@ fn keep_file(
     listed: &[&str],
     families: &[String],
 ) {
+    let names: Vec<&str> = families.iter().map(String::as_str).collect();
     let accepted: Vec<String> = (listed.iter())
-        .filter(|family| {
-            (families.iter()).any(|name| name.trim().eq_ignore_ascii_case(family.trim()))
-        })
+        .filter(|family| is_listed(&names, family))
         .map(|family| pcb_geom::listed_family(family))
         .collect();
     if faces.is_empty() || accepted.is_empty() {
@@ -247,12 +254,6 @@ fn keep_file(
         (read.checks).insert(face.face.id().clone(), check_export_face(&face.face));
     }
     read.files.insert(path, (faces, accepted));
-}
-
-/// The refusal of the first file past the project's byte cap.
-fn too_much() -> Translatable {
-    Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_TOO_BIG)
-        .arg("mib", MAX_PROJECT_FONT_TOTAL_BYTES / (1024 * 1024))
 }
 
 /// Say `line` unless it was said already.

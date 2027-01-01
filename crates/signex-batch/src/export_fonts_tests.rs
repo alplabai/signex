@@ -1,8 +1,11 @@
 //! #4480: a batch schematic export reads the project's fonts as the app's
 //! fonts tab does, through the in-memory port: the same verdict per file,
-//! the same caps, and the app's Messages words for a file it does not load.
-//! The fonts are ones the repository already holds; none is added for the
-//! tests.
+//! the same caps in the same order (`cap_step`), and the app's Messages
+//! words for a file it does not load. Two differences are pinned here: a
+//! file found too large is charged to the caps, as the port reads past the
+//! file cap to find so, and a file through a link out of the folder is not
+//! read. The fonts are ones the repository already holds; none is added for
+//! the tests.
 
 use std::path::Path;
 
@@ -123,17 +126,45 @@ fn a_file_not_named_by_its_hash_is_refused() {
     );
 }
 
-/// A file gone from the folder is marked by the fonts tab only: neither
-/// export says it.
+/// A file gone from the folder draws nothing, and the run says it once, as
+/// the fonts tab marks it: missing.
 #[test]
-fn a_missing_file_draws_nothing_and_says_nothing() {
+fn a_missing_file_draws_nothing_and_is_said_once() {
     let file = hashed(DEJAVU);
-    let (files, project) = project(listed(FAMILY, &file), &[]);
+    let list = json!([
+        {"family": FAMILY, "files": [{"path": file, "embedding": "installable"}]},
+        {"family": "House Mono", "files": [{"path": file, "embedding": "installable"}]}
+    ]);
+    let (files, project) = project(list, &[]);
 
     let read = read_export_fonts(&files, &project);
 
-    assert!(read.notes.is_empty(), "{:?}", read.notes);
     assert!(read.faces([&sheet_in(FAMILY)]).is_empty());
+    assert_eq!(read.notes.len(), 1, "{:?}", read.notes);
+    for part in [file.as_str(), "was not loaded as a project font", "missing"] {
+        assert!(read.notes[0].contains(part), "{part} in {}", read.notes[0]);
+    }
+}
+
+/// A file reached through a link out of the project folder is not read,
+/// and the run says so once; the app follows the link.
+#[test]
+fn a_file_through_a_link_out_of_the_folder_is_not_read_and_is_said() {
+    let file = hashed(DEJAVU);
+    let (files, project) = project(listed(FAMILY, &file), &[(&file, DEJAVU)]);
+    let files = files.escaping("/work/p/assets/fonts");
+
+    let read = read_export_fonts(&files, &project);
+
+    assert!(read.faces([&sheet_in(FAMILY)]).is_empty());
+    let fonts_read = (files.asked_to_read().iter())
+        .filter(|path| path.to_string_lossy().contains("fonts"))
+        .count();
+    assert_eq!(fonts_read, 0, "{:?}", files.asked_to_read());
+    assert_eq!(read.notes.len(), 1, "{:?}", read.notes);
+    for part in [file.as_str(), "a link that leaves the project folder"] {
+        assert!(read.notes[0].contains(part), "{part} in {}", read.notes[0]);
+    }
 }
 
 /// A family the file does not hold is said, and the file still draws the

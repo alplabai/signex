@@ -9,7 +9,7 @@ pub mod collection;
 use std::collections::HashSet;
 
 use signex_i18n_ids::{Translatable, ids};
-use signex_types::project::ProjectFontFamily;
+use signex_types::project::{MAX_PROJECT_FONT_BYTES, ProjectFontFamily};
 
 use collection::{
     FaceFile, faces_to_load, is_listed, listed_face_names, names_listed, registered_families,
@@ -55,6 +55,70 @@ pub fn not_loaded(path: &str, why: Translatable) -> Translatable {
     Translatable::new(ids::PROJECT_FONTS_NOT_LOADED)
         .arg("file", path.to_string())
         .arg("why", why)
+}
+
+/// What a read knows of a listed file's size when it asks [`cap_step`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListedSize {
+    /// Not known yet: only the file cap is asked. `signex-batch` asks so
+    /// before it reads, as its file port gives no size without reading.
+    NotRead,
+    /// The file's size in bytes.
+    Bytes(u64),
+    /// Over [`MAX_PROJECT_FONT_BYTES`], by how much not known: the batch's
+    /// port stops reading one byte past it.
+    PastFileCap,
+}
+
+/// Why [`cap_step`] stops a file.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CapStop {
+    /// Past the project's file or byte cap: it is said, and no later file
+    /// is read.
+    Capped(Translatable),
+    /// Larger than one project font may be: it is refused, and reading
+    /// goes on.
+    TooLarge(Translatable),
+}
+
+/// The caps one project font read keeps, asked for the listed file at
+/// `path` of `size` when `count` files and `total` bytes are spent: first
+/// the file cap (`max_files`), then the byte cap (`max_total`), then the
+/// size of one file ([`MAX_PROJECT_FONT_BYTES`]). The app's read and
+/// `signex-batch` ask in this order (#4480). A file past the file cap when
+/// its size is not known is past the byte cap when even the file cap plus
+/// one byte would be.
+pub fn cap_step(
+    path: &str,
+    size: ListedSize,
+    count: usize,
+    total: u64,
+    max_files: usize,
+    max_total: u64,
+) -> Option<CapStop> {
+    if count >= max_files {
+        return Some(CapStop::Capped(
+            Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_TOO_MANY).arg("max", max_files),
+        ));
+    }
+    let least = match size {
+        ListedSize::NotRead => return None,
+        ListedSize::Bytes(bytes) => bytes,
+        ListedSize::PastFileCap => MAX_PROJECT_FONT_BYTES.saturating_add(1),
+    };
+    if total.saturating_add(least) > max_total {
+        return Some(CapStop::Capped(
+            Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_TOO_BIG)
+                .arg("mib", max_total / (1024 * 1024)),
+        ));
+    }
+    (least > MAX_PROJECT_FONT_BYTES).then(|| {
+        CapStop::TooLarge(
+            Translatable::new(ids::PROJECT_FONTS_TOO_LARGE)
+                .arg("file", path.to_string())
+                .arg("mib", MAX_PROJECT_FONT_BYTES / (1024 * 1024)),
+        )
+    })
 }
 
 /// Why a font whose faces register `faces` may not load for a file the
@@ -168,4 +232,53 @@ pub fn judge_font_file(file: FileToJudge<'_>) -> Result<FileVerdict, Translatabl
         cut,
         families: listed_face_names(names, listed),
     })
+}
+
+#[cfg(test)]
+mod cap_step_tests {
+    use super::*;
+
+    const MIB: u64 = 1024 * 1024;
+
+    fn step(size: ListedSize, count: usize, total: u64) -> Option<CapStop> {
+        cap_step("assets/fonts/a.ttf", size, count, total, 2, 64 * MIB)
+    }
+
+    fn id_of(stop: Option<CapStop>) -> Option<&'static str> {
+        match stop? {
+            CapStop::Capped(why) | CapStop::TooLarge(why) => Some(why.id()?.as_str()),
+        }
+    }
+
+    #[test]
+    fn the_file_cap_comes_first_then_the_byte_cap_then_the_file_size() {
+        let too_many = Some(ids::PROJECT_FONTS_NOT_LOADED_TOO_MANY.as_str());
+        let too_big = Some(ids::PROJECT_FONTS_NOT_LOADED_TOO_BIG.as_str());
+        let too_large = Some(ids::PROJECT_FONTS_TOO_LARGE.as_str());
+        assert_eq!(
+            id_of(step(ListedSize::Bytes(40 * MIB), 2, 30 * MIB)),
+            too_many
+        );
+        assert_eq!(
+            id_of(step(ListedSize::Bytes(40 * MIB), 1, 30 * MIB)),
+            too_big
+        );
+        assert_eq!(id_of(step(ListedSize::Bytes(40 * MIB), 0, 0)), too_large);
+        assert_eq!(step(ListedSize::Bytes(MIB), 1, 30 * MIB), None);
+    }
+
+    #[test]
+    fn a_size_not_known_asks_the_file_cap_only() {
+        let too_many = Some(ids::PROJECT_FONTS_NOT_LOADED_TOO_MANY.as_str());
+        assert_eq!(id_of(step(ListedSize::NotRead, 2, 0)), too_many);
+        assert_eq!(step(ListedSize::NotRead, 1, 64 * MIB), None);
+    }
+
+    #[test]
+    fn a_file_past_the_file_cap_is_past_the_byte_cap_only_when_the_cap_would_be() {
+        let too_big = Some(ids::PROJECT_FONTS_NOT_LOADED_TOO_BIG.as_str());
+        let too_large = Some(ids::PROJECT_FONTS_TOO_LARGE.as_str());
+        assert_eq!(id_of(step(ListedSize::PastFileCap, 0, 32 * MIB)), too_big);
+        assert_eq!(id_of(step(ListedSize::PastFileCap, 0, 31 * MIB)), too_large);
+    }
 }

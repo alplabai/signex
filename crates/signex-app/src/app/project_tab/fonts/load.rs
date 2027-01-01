@@ -36,7 +36,7 @@ use signex_i18n::{Translatable, ids};
 #[cfg(test)]
 use signex_output::project_font_check::judge;
 use signex_output::project_font_check::{
-    FileToJudge, FileVerdict, absent_families, judge_font_file,
+    CapStop, FileToJudge, FileVerdict, ListedSize, absent_families, cap_step, judge_font_file,
 };
 use signex_types::project::{MAX_PROJECT_FONT_BYTES, is_project_font_asset_path};
 
@@ -120,32 +120,21 @@ pub(super) fn read_font_files(
                     continue;
                 }
             };
-            let over = if count >= plan.max_files {
-                Some(
-                    Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_TOO_MANY)
-                        .arg("max", plan.max_files),
-                )
-            } else if total.saturating_add(size) > plan.max_total_bytes {
-                Some(
-                    Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_TOO_BIG)
-                        .arg("mib", plan.max_total_bytes / (1024 * 1024)),
-                )
-            } else {
-                None
-            };
-            if let Some(why) = over {
-                capped = true;
-                read.warnings.push(RefusedFont { path, why });
-                continue;
-            }
-            // Over the cap: refused for good, not missing.
-            if size > MAX_PROJECT_FONT_BYTES {
-                let why = Translatable::new(ids::PROJECT_FONTS_TOO_LARGE)
-                    .arg("file", path.clone())
-                    .arg("mib", MAX_PROJECT_FONT_BYTES / (1024 * 1024));
-                read.refused.push(path.clone());
-                read.warnings.push(RefusedFont { path, why });
-                continue;
+            let (max_files, max_total) = (plan.max_files, plan.max_total_bytes);
+            let size = ListedSize::Bytes(size);
+            match cap_step(&path, size, count, total, max_files, max_total) {
+                Some(CapStop::Capped(why)) => {
+                    capped = true;
+                    read.warnings.push(RefusedFont { path, why });
+                    continue;
+                }
+                // Over the file cap: refused for good, not missing.
+                Some(CapStop::TooLarge(why)) => {
+                    read.refused.push(path.clone());
+                    read.warnings.push(RefusedFont { path, why });
+                    continue;
+                }
+                None => {}
             }
             let Ok(bytes) = read_regular_file(&target, MAX_PROJECT_FONT_BYTES) else {
                 // Listed, a regular file a moment ago, and not readable now:
