@@ -2,7 +2,9 @@
 //! Properties fields and the commands share.
 
 use signex_i18n_ids::{Translatable, ids};
+use signex_types::coord::Unit;
 use signex_types::format::mm_as_stored_nm;
+use signex_types::measure::mm_per;
 use signex_types::pcb::Point;
 
 /// A typed length in mm or angle in degrees: a number, optionally followed
@@ -21,6 +23,32 @@ pub(crate) fn parse_typed_number(text: &str) -> Option<f64> {
         .unwrap_or(trimmed)
         .trim();
     bare.parse::<f64>().ok()
+}
+
+/// A length typed with its own unit, in mm: a number ending in `mm`,
+/// `mil` (or `mils`), `in` or `um`. `None` when `text` names no unit or
+/// the rest is not a finite number. The one reading of a unit suffix the
+/// length fields share (#3716).
+pub(crate) fn length_with_unit_mm(text: &str) -> Option<f64> {
+    let text = text.trim();
+    // `2mils` reads as `2mil`.
+    let text = (text.strip_suffix('s'))
+        .filter(|rest| rest.ends_with("mil"))
+        .unwrap_or(text);
+    [Unit::Mm, Unit::Mil, Unit::Inch, Unit::Micrometer]
+        .into_iter()
+        .find_map(|unit| {
+            let number = text.strip_suffix(unit.to_string().as_str())?;
+            Some(
+                number
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite())
+                    .map(|v| v * mm_per(unit)),
+            )
+        })
+        .flatten()
 }
 
 /// A list of points `<x>,<y>;<x>,<y>;..` in mm, as typed (blank entries,

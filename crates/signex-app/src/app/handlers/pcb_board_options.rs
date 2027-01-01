@@ -1,19 +1,23 @@
 //! The board Properties panel's board options (#2374): guides, extra snap
-//! grids, the sheet and the naming options. Each edit is one
+//! grids, the sheet, the naming options and the board's solder mask and
+//! paste expansion (#3716). Each edit is one
 //! `BoardCommand::SetBoardOptions` undo step on the board in view; the
 //! Axis Snap Range is an editor setting for the session (`UiState`).
 
 use signex_engine::pcb::BoardCommand;
 use signex_engine::pcb::placement::grid_step_mm;
 use signex_i18n::{ids, t};
-use signex_types::measure::parse_length_field_mm;
+use signex_types::coord::Unit;
+use signex_types::measure::{parse_engineering_number, parse_length_field_mm};
 use signex_types::pcb::Point;
 use signex_types::pcb_options::{
     BoardGrid, BoardGuide, BoardOptions, GridUse, GuideKind, MARK_COLORS, next_mark_color,
 };
+use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
 use uuid::Uuid;
 
 use crate::app::Signex;
+use crate::app::core::typed_mm::length_with_unit_mm;
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::panels::{BoardField, GridCard, pcb_board_properties};
 
@@ -203,6 +207,10 @@ fn submit_pcb_board_field(app: &mut Signex, field: BoardField) {
         }
         return;
     }
+    if let Some(kind) = field.mask_kind() {
+        submit_mask_expansion(app, kind, &text);
+        return;
+    }
     let Some(mm) = app.typed_length(&text) else {
         return;
     };
@@ -264,7 +272,65 @@ fn submit_pcb_board_field(app: &mut Signex, field: BoardField) {
         BoardField::SheetHeight => {
             app.edit_pcb_board_options(|o| set(&mut o.sheet.height, mm));
         }
-        BoardField::GridName(_) | BoardField::Panel(_) => {}
+        BoardField::GridName(_)
+        | BoardField::Panel(_)
+        | BoardField::SolderMaskExpansion
+        | BoardField::PasteMaskExpansion => {}
+    }
+}
+
+/// The board's solder mask or paste expansion typed as `text` (#3716):
+/// a length with its own unit (`0.05mm`, `2mil`) a length; `-40%` a
+/// percentage; a bare number a percentage while the field shows one, else a
+/// length in the panel's unit. Set as one undo step; text that is no value
+/// the file can store is refused.
+fn submit_mask_expansion(app: &mut Signex, kind: MaskKind, text: &str) {
+    let current = app.active_pcb().map_or(MaskValue::ZERO, |b| {
+        pcb_board_properties::shown_mask_value(&b.options.mask_expansion, kind)
+    });
+    let value = typed_mask_expansion(
+        text,
+        current,
+        pcb_board_properties::shown_unit(app.ui_state.unit),
+    )
+    .filter(|value| value.is_valid());
+    let Some(value) = value else {
+        let why = t!(app.ui_state.i18n, ids::PCB_BOARD_MASK_EXPANSION_INVALID).into_string();
+        app.say_pcb_options_refused(why);
+        return;
+    };
+    // A zero in either kind is no expansion: stored as the default, so a
+    // board that sets none still writes no table.
+    let value = match value {
+        // A float pattern compares with ==, so -0.0 is a zero too.
+        MaskValue::Length { mm: 0.0 } | MaskValue::Percent { pct: 0.0 } => MaskValue::ZERO,
+        other => other,
+    };
+    app.edit_pcb_board_options(|o| match kind {
+        MaskKind::Solder => set(&mut o.mask_expansion.solder, value),
+        MaskKind::Paste => set(&mut o.mask_expansion.paste, value),
+    });
+}
+
+/// [`submit_mask_expansion`]'s reading of `text` against the `current`
+/// value, lengths without a unit in `unit`.
+fn typed_mask_expansion(text: &str, current: MaskValue, unit: Unit) -> Option<MaskValue> {
+    let text = text.trim();
+    if let Some(mm) = length_with_unit_mm(text) {
+        return Some(MaskValue::Length { mm });
+    }
+    let percent = |text: &str| {
+        let pct = parse_engineering_number(text).ok()?;
+        Some(MaskValue::Percent { pct })
+    };
+    if let Some(pct) = text.strip_suffix('%') {
+        return percent(pct);
+    }
+    match current {
+        MaskValue::Percent { .. } => percent(text),
+        MaskValue::Length { .. } => {
+            parse_length_field_mm(text, unit).map(|mm| MaskValue::Length { mm })
+        }
     }
 }
 
