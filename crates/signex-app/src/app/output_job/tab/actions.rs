@@ -11,7 +11,7 @@ use signex_types::output_job::{OutputJob, RunResult, RunTrigger};
 
 use super::JobTabMsg;
 use crate::app::gerber_viewer::RunOrigin;
-use crate::app::output_job::pipeline::StartRun;
+use crate::app::output_job::pipeline::{JobFrom, StartRun};
 use crate::app::output_job::run::RunAsk;
 use crate::app::{Message, Signex};
 use crate::menu_bar::MenuMessage;
@@ -152,6 +152,7 @@ fn start_tab_run(app: &mut Signex, job: &Path, selected: bool) -> Task<Message> 
     app.start_job_run(StartRun {
         job_path: job.to_path_buf(),
         job: draft,
+        from: JobFrom::tab_now(app, job),
         ask,
         asked_by: app.window_subject(),
         trigger,

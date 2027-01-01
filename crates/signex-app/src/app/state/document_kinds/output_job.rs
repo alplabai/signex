@@ -7,7 +7,9 @@ use iced::Task;
 use signex_commands::admission::Subject;
 use signex_types::output_job::OUTPUT_JOB_EXTENSION;
 
-use super::{AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use super::{
+    AgentSteps, FileReader, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory,
+};
 use crate::app::document::UnsavedDocuments;
 use crate::app::restore_job::RestoreKind;
 use crate::app::state::DocumentState;
@@ -159,6 +161,10 @@ impl OpenDocumentKind for OutputJobKind {
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
         app.discard_parked_output_job(path);
         Task::none()
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        docs.output_jobs.retain(|path, _| !is_gone(path));
     }
 
     /// None today: a crash loses the unsaved draft.

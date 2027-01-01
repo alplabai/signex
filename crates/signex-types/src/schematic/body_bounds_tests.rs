@@ -31,6 +31,7 @@ fn body_lib() -> LibSymbol {
                 justify_v: VAlign::Bottom,
                 bold: false,
                 italic: false,
+                font_family: None,
             },
             authored_fill: None,
         },

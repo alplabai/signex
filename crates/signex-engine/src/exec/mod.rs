@@ -26,9 +26,11 @@ mod ownership;
 pub(crate) mod pin_changes;
 mod place;
 mod replace_lib_symbol;
+pub(crate) mod sheet_text;
 mod structure;
 mod symbol_body;
 mod text_note_props;
+pub(crate) mod text_style;
 pub(crate) mod transaction;
 mod unions;
 mod wire_end;
@@ -83,5 +85,7 @@ mod sheet_variable_tests;
 mod symbol_body_tests;
 #[cfg(test)]
 mod text_prop_tests;
+#[cfg(test)]
+mod text_style_tests;
 #[cfg(test)]
 mod unions_tests;

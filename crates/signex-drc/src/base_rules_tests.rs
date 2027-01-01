@@ -2,6 +2,7 @@
 //! (mask expansions, unplated holes, explanations) and the fab floor.
 
 use signex_types::pcb::{DrillDef, PadType, PcbBoard};
+use signex_types::pcb_pad_mask::MaskValue;
 use signex_types::pcb_route_attrs::MaskExpansion;
 use signex_types::violation::Severity;
 
@@ -28,6 +29,9 @@ fn report(b: &PcbBoard, user: Vec<UserRule>) -> DrcReport {
 #[test]
 fn a_manual_via_mask_expansion_outside_the_range_is_a_finding_once() {
     let mut v = via(1, (5.0, 5.0), 1);
+    // Both sides marked open: a via is covered unless they are (#4469).
+    v.attributes.top.tented = false;
+    v.attributes.bottom.tented = false;
     v.attributes.top.expansion = MaskExpansion::Manual { mm: 0.2 };
     v.attributes.bottom.expansion = MaskExpansion::Manual { mm: 0.2 };
     let b = board(vec![], vec![], vec![v.clone()]);
@@ -107,6 +111,69 @@ fn an_unplated_hole_has_no_annular_ring_but_has_a_size() {
     let size = rule("size", vec![Limit::MinHoleSize(1_000_000)]);
     let found = report(&b, vec![size]);
     assert_eq!(found.count(ViolationKind::HoleSize), 1);
+}
+
+/// #4469: the mask sliver between two vias is measured between the
+/// openings the mask image cuts: none while they are covered, and an open
+/// side grown by the board's rule as well as by its own expansion.
+#[test]
+fn a_via_sliver_reads_the_opening_the_mask_image_cuts() {
+    let sliver = || rule("sliver", vec![Limit::MinMaskSliver(300_000)]);
+    let pair = |open: bool| {
+        let mut vias = vec![via(1, (5.0, 5.0), 1), via(2, (6.0, 5.0), 2)];
+        for v in &mut vias {
+            v.attributes.top.tented = !open;
+        }
+        board(vec![], vec![], vias)
+    };
+    let slivers = |b: &PcbBoard| {
+        let found = report(b, vec![sliver()]);
+        let widths: Vec<i64> = (found.violations.iter())
+            .filter(|v| v.kind == ViolationKind::MaskSliver)
+            .map(|v| v.measured_nm)
+            .collect();
+        widths
+    };
+    assert!(
+        slivers(&pair(false)).is_empty(),
+        "covered vias open nothing"
+    );
+    // 0.6 mm vias 1 mm apart leave a 0.4 mm strip, over the minimum.
+    assert!(slivers(&pair(true)).is_empty());
+    let mut grown = pair(true);
+    grown.options.mask_expansion.solder = MaskValue::Length { mm: 0.1 };
+    assert_eq!(slivers(&grown), [200_000], "the rule grows each edge 0.1");
+    grown.vias[0].attributes.top.expansion = MaskExpansion::Manual { mm: 0.05 };
+    assert_eq!(slivers(&grown), [250_000], "its own 0.05 beats the rule");
+}
+
+/// #4469: a via's opening is its copper on that face: a per-layer size
+/// there, or the bare barrel where the ring was removed.
+#[test]
+fn a_via_sliver_reads_the_vias_size_on_its_face() {
+    let sliver = || rule("sliver", vec![Limit::MinMaskSliver(300_000)]);
+    let mut a = via(1, (5.0, 5.0), 1);
+    a.attributes.top.tented = false;
+    let mut b = via(2, (6.0, 5.0), 2);
+    b.attributes.top.tented = false;
+    let widths = |vias: Vec<signex_types::pcb::Via>| {
+        let found = report(&board(vec![], vec![], vias), vec![sliver()]);
+        (found.violations.iter())
+            .filter(|v| v.kind == ViolationKind::MaskSliver)
+            .map(|v| v.measured_nm)
+            .collect::<Vec<i64>>()
+    };
+    let mut sized = a.clone();
+    sized.layer_sizes = Some(signex_types::pcb::LayerSizes::TopMiddleBottom {
+        top: 1.0,
+        middle: 0.6,
+        bottom: 0.6,
+    });
+    // 0.5 + 0.3 of 1 mm between the centres leaves 0.2.
+    assert_eq!(widths(vec![sized.clone(), b.clone()]), [200_000]);
+    sized.removed_rings = vec!["TopCopper".into()];
+    // The bare 0.3 mm barrel: 0.15 + 0.3 leaves 0.55, over the minimum.
+    assert!(widths(vec![sized, b]).is_empty());
 }
 
 #[test]

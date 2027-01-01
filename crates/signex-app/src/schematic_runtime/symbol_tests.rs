@@ -134,6 +134,7 @@ fn symbol_fields_are_still_found_without_symbol_bodies() {
         justify_v: VAlign::Top,
         hidden: false,
         font_family: None,
+        style: Default::default(),
     });
     let item = SelectedItem::new(sym.uuid, SelectedKind::SymbolRefField);
     assert!(item_aabb(&sheet, &item).is_some());
@@ -324,6 +325,7 @@ fn value_prop() -> signex_types::schematic::TextProp {
         rotation: 0.0,
         font_size: 1.27,
         font_family: None,
+        style: Default::default(),
         justify_h: Default::default(),
         justify_v: Default::default(),
         hidden: false,

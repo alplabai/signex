@@ -6,17 +6,17 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_notebook::NOTEBOOK_EXTENSION;
+use signex_notebook::{NOTEBOOK_EXTENSION, notebook_path};
 
 use super::{
-    AgentSteps, FileReader, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory,
+    AgentSteps, FileReader, OpenDocumentKind, PathTest, RecoveryCopies, SettleFor, StepHistory,
     not_saved_by_path,
 };
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::notebook_generate::ReportTabMsg;
 use crate::app::restore_job::RestoreKind;
-use crate::app::state::DocumentState;
+use crate::app::state::{DocumentState, ProjectId};
 use crate::app::{Message, Signex, TabKind};
 
 pub(super) struct NotebookKind;
@@ -176,6 +176,18 @@ impl OpenDocumentKind for NotebookKind {
     /// The unsaved text goes, and its tab with it.
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
         app.discard_notebook_at(path)
+    }
+
+    /// By the path it was opened at, or where its project puts it now.
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        let gone: Vec<ProjectId> = (docs.notebooks.iter())
+            .filter(|(id, doc)| {
+                let project = docs.project_by_id(**id);
+                is_gone(&doc.path) || project.is_some_and(|p| is_gone(&notebook_path(p.dir())))
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        docs.notebooks.retain(|id, _| !gone.contains(id));
     }
 
     /// None today: a crash loses the unsaved text.
@@ -349,6 +361,16 @@ impl OpenDocumentKind for DesignReportKind {
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
         app.discard_generated_report_at(path);
         Task::none()
+    }
+
+    fn drop_gone(&self, docs: &mut DocumentState, is_gone: PathTest<'_>) {
+        let gone: Vec<ProjectId> = (docs.generated_reports.iter())
+            .filter(|(id, report)| {
+                (docs.project_by_id(**id)).is_some_and(|p| is_gone(&p.dir().join(&report.path)))
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        docs.generated_reports.retain(|id, _| !gone.contains(id));
     }
 
     /// None: a report is generated again.

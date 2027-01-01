@@ -122,7 +122,7 @@ fn the_step_vias_box_is_unticked_and_sets_include_vias() {
         serde_json::from_value(serde_json::json!({ "uuid": uuid::Uuid::nil() })).expect("a board");
     let job_vias = |app: &Signex| {
         let state = shown(app);
-        let job = app.generate_job(state, state.kinds, board.clone());
+        let job = app.generate_job(state, state.kinds, (board.clone(), Default::default()));
         job.documents.step.expect("a STEP model").includes_vias()
     };
     assert!(!shown(&app).step_with_vias, "unticked by default");

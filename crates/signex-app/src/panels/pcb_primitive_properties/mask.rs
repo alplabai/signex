@@ -246,7 +246,9 @@ pub(super) fn via_mask_section<'a>(
     ];
     let mut any_open = false;
     for (side, field, facts, reaches) in sides {
-        let open = reaches && facts.tented != Some(true);
+        // Only vias all marked open show the opening; a mixed selection
+        // reads as covered, as a via with no settings (#4469).
+        let open = reaches && facts.tented == Some(false);
         any_open |= open;
         s.push(common, side, subhead(look, side));
         source_rows(look, common, field, facts.expansion, open, &mut s);

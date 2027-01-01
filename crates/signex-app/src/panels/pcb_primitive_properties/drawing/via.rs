@@ -91,7 +91,8 @@ impl Shape {
             // While the rule decides the drawing shows an opening, not a value.
             expansion: manual(side.expansion).unwrap_or(RULE_OPENING_MM).max(0.0),
             hole_edge: f.from_hole_edge == Some(true),
-            protection: f.protection.unwrap_or_default(),
+            // Vias that differ draw as ones with no settings: covered (#4469).
+            protection: f.protection.unwrap_or(ViaProtection::COVERED),
         }
     }
 

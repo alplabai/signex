@@ -154,6 +154,23 @@ fn a_keepout_and_the_board_edge_keep_vias_out() {
     }
 }
 
+/// #4355: a keepout that forbids only tracks lets stitching vias stand in
+/// it; the same square as an all-copper keepout keeps them out (above).
+#[test]
+fn a_tracks_only_keepout_lets_stitching_vias_in() {
+    let mut board = board();
+    let mut tracks_only = zone(11, 0, KEEPOUT_FILL, (0.0, 0.0, 5.0, 5.0));
+    tracks_only.keepout_forbids = Some(signex_types::sketch::attr::KeepoutKinds {
+        no_routing: true,
+        ..Default::default()
+    });
+    board.zones.push(tracks_only);
+    let points = stitch_points(&board, &area(&board), spec(), clearance);
+    let inside =
+        |p: &&PointNm| p.x >= DIAMETER && p.y >= DIAMETER && p.x <= 4 * MM && p.y <= 4 * MM;
+    assert!(points.iter().any(|p| inside(&p)), "{points:?}");
+}
+
 #[test]
 fn a_pitch_under_the_via_size_or_no_net_places_nothing() {
     let board = board();

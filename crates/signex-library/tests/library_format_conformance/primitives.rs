@@ -169,6 +169,7 @@ pub(crate) fn nand_symbol() -> Symbol {
             position: [0.0, 0.0],
             content: "&".into(),
             size: 1.27,
+            font_family: None,
         },
         0,
         0,

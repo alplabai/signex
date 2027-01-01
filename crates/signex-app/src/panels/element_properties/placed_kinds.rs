@@ -7,14 +7,16 @@
 //! from them.
 
 use super::super::*;
+use super::font_row::{info_text_style, sheet_font_rows};
 use super::illustrations::{RunShape, run, show};
 use super::placed_rows::{
     RowLook, push_location_section, push_lock_note, push_position_rows, push_run_end_row,
 };
-use super::rows::{PanelStyle, labelled_row, sunken_value};
+use super::rows::{PanelStyle, info_row, labelled_row, sunken_value};
 use crate::panels::{NetInspectorMsg, RunNet};
 use crate::styles::{Spacing, TypeScale};
 use iced::Widget;
+use signex_engine::TextTarget;
 use signex_i18n::{MessageId, ids, t};
 use signex_types::measure::length_field_text;
 use signex_types::schematic::SelectedKind;
@@ -61,6 +63,8 @@ pub(super) fn push_placed_kind_sections<'a>(
         return push_run_sections(col, ctx, look, border_c);
     }
     col = push_location_section(col, ctx, look);
+    // A sheet entry's Font rows (#4400), read from its selection rows.
+    let entry = (ctx.selected_uuid).filter(|_| ctx.selected_kind == Some(SelectedKind::SheetPin));
     let facts: Vec<(MessageId, String)> = facts_of(ctx.selected_kind)
         .iter()
         .filter_map(|(key, label)| {
@@ -82,11 +86,44 @@ pub(super) fn push_placed_kind_sections<'a>(
                 for (label, value) in &facts {
                     c = c.push(prop_kv_row(t!(i18n, *label), value, muted, primary));
                 }
-                c
+                match entry {
+                    Some(pin) => c.push(entry_font_rows(ctx, pin, muted)),
+                    None => c,
+                }
             },
         )
         .boxed(),
     )
+}
+
+fn entry_font_rows<'a>(
+    ctx: &'a PanelContext,
+    pin: uuid::Uuid,
+    muted: Color,
+) -> Element<'a, PanelMsg> {
+    let info = &ctx.selection_info;
+    let family = Some(info_row(info, "Font Family")).filter(|family| !family.is_empty());
+    let rows = sheet_font_rows(
+        &ctx.i18n,
+        muted,
+        TextTarget::SheetEntry(pin),
+        (family.as_deref(), info_row(info, "Text Size").parse().ok()),
+        info_text_style(info),
+    );
+    // A harness-typed entry draws its type, not its name, on the canvas
+    // and in export (#4436).
+    if info_row(info, "Harness Type").is_empty() {
+        return rows;
+    }
+    let i18n: &signex_i18n::I18n = &ctx.i18n;
+    let caption = t!(i18n, ids::PROPERTIES_FONT_NOT_DRAWN);
+    Column::new()
+        .width(Length::Fill)
+        .push(rows)
+        .push(crate::panels::multi_selection::inset_caption(
+            caption, muted,
+        ))
+        .boxed()
 }
 
 /// A wire or bus: the caption, the illustration, then Location with the

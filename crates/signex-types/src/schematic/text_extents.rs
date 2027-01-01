@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::{SchematicSheet, TextField, text_height_mm};
-use crate::font::{BUNDLED_DEFAULT_FAMILY, requested_family};
+use crate::font::{BUNDLED_DEFAULT_FAMILY, FaceStyle, requested_family};
 use crate::format::mm_as_stored_nm;
 
 impl TextField {
@@ -72,9 +72,20 @@ pub fn text_hash(text: &str) -> String {
 
 /// The hash a record of `text` carries: of what is measured, the text as the
 /// canvas shows it with its overbar sigils removed (#4317). Text without `_~`
-/// hashes as written.
-fn measured_hash(text: &str) -> String {
-    text_hash(&crate::markup::runs::overbars_only_text(text))
+/// hashes as written. A bold or italic text (#4394) hashes its cut after a
+/// NUL, which no text holds, so a record measured in another cut is stale; a
+/// plain text hashes as it always has.
+fn measured_hash(text: &str, style: FaceStyle) -> String {
+    let shown = crate::markup::runs::overbars_only_text(text);
+    if style == FaceStyle::REGULAR {
+        return text_hash(&shown);
+    }
+    let cut = match (style.bold, style.italic) {
+        (true, true) => "bold italic",
+        (true, false) => "bold",
+        _ => "italic",
+    };
+    text_hash(&format!("{shown}\0{cut}"))
 }
 
 /// What a text is measured from; the inputs a record is checked against.
@@ -85,6 +96,8 @@ pub struct TextProbe<'a> {
     pub text: &'a str,
     /// The family the item asks for (own, else the sheet default).
     pub requested: Option<&'a str>,
+    /// The cut of that family the text is drawn in (#4394).
+    pub style: FaceStyle,
     pub size_mm: f64,
 }
 
@@ -115,9 +128,10 @@ impl TextExtents {
     /// The record of `id`'s `field` if it was measured from these inputs.
     pub fn matching(&self, probe: &TextProbe<'_>) -> Option<&StoredTextExtent> {
         let size_nm = mm_as_stored_nm(probe.size_mm)?;
-        self.0
-            .get(&(probe.id, probe.field))
-            .filter(|rec| rec.matches(probe.requested, size_nm, &measured_hash(probe.text)))
+        self.0.get(&(probe.id, probe.field)).filter(|rec| {
+            let hash = measured_hash(probe.text, probe.style);
+            rec.matches(probe.requested, size_nm, &hash)
+        })
     }
 
     /// The records still valid for `sheet`, with `measure`'s fresh widths
@@ -142,7 +156,7 @@ impl TextExtents {
                     width_nm,
                     size_nm,
                     family: probe.requested.map(str::to_string),
-                    text_hash: measured_hash(probe.text),
+                    text_hash: measured_hash(probe.text, probe.style),
                 });
             if let Some(record) = fresh.or_else(|| self.matching(&probe).cloned()) {
                 out.insert((probe.id, probe.field), record);
@@ -167,6 +181,7 @@ pub fn probes(sheet: &SchematicSheet) -> Vec<TextProbe<'_>> {
             field: TextField::Label,
             text: &label.text,
             requested: requested_family(label.font_family.as_deref(), document),
+            style: label.style.face(),
             size_mm: text_height_mm(label.font_size),
         });
     }
@@ -176,6 +191,7 @@ pub fn probes(sheet: &SchematicSheet) -> Vec<TextProbe<'_>> {
             field: TextField::Note,
             text: &note.text,
             requested: requested_family(note.font_family.as_deref(), document),
+            style: note.style.face(),
             size_mm: text_height_mm(note.font_size),
         });
     }
@@ -204,6 +220,7 @@ pub fn probes(sheet: &SchematicSheet) -> Vec<TextProbe<'_>> {
                 field,
                 text,
                 requested: requested_family(prop.font_family.as_deref(), document),
+                style: prop.style.face(),
                 size_mm: text_height_mm(prop.font_size),
             });
         }

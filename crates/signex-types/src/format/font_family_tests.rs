@@ -16,6 +16,7 @@ fn label(n: u128, family: Option<&str>) -> Label {
     Label {
         uuid: Uuid::from_u128(n),
         font_family: family.map(str::to_string),
+        style: Default::default(),
         ..Label::new(
             format!("NET{n}"),
             SchPoint { x: 1.0, y: 2.0 },
@@ -32,6 +33,7 @@ fn note(n: u128, family: Option<&str>) -> TextNote {
         rotation: 0.0,
         font_size: 1.27,
         font_family: family.map(str::to_string),
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         locked: false,
@@ -50,6 +52,7 @@ fn prop(family: Option<&str>) -> TextProp {
         rotation: 0.0,
         font_size: 1.27,
         font_family: family.map(str::to_string),
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         hidden: false,

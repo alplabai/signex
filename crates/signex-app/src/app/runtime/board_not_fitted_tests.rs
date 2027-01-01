@@ -343,6 +343,39 @@ fn a_part_on_a_closed_sheet_is_crossed_out_once_the_parts_read_lands() {
     );
 }
 
+/// #4445: a branch switch that changed files drops the kept parts read, also
+/// when only sheets that are not open changed; one that changed none keeps it.
+#[test]
+fn a_switch_that_changed_files_drops_what_closed_sheets_said() {
+    use crate::app::project_git::{SwitchDone, SwitchSurface};
+
+    for changed in [Vec::new(), vec![PathBuf::from("closed.snxsch")]] {
+        let (mut app, path, board, dir) = app();
+        set_active(&mut app, Some("Lite"));
+        parts_read_with_r2_left_out_of_lite(&mut app);
+        let r2 = board.footprints[1].uuid;
+        assert!(app.board_not_fitted(&path, &board).contains(&r2));
+        let is_kept = changed.is_empty();
+        let project = app.document_state.projects[0].id;
+        app.document_state.branch_switch = Some(dir.path().to_path_buf());
+        let done = SwitchDone {
+            root: dir.path().to_path_buf(),
+            branch: "other".into(),
+            changed,
+            reopen: Vec::new(),
+            projects: Vec::new(),
+        };
+
+        let _ = app.finish_branch_switch(SwitchSurface::ProjectTab(project), Ok(done));
+
+        assert_eq!(
+            app.board_not_fitted(&path, &board).contains(&r2),
+            is_kept,
+            "decided by the read of before the switch"
+        );
+    }
+}
+
 /// #3377: the project's settings decide over what the closed sheet says,
 /// as they do over an open sheet.
 #[test]

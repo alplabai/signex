@@ -9,9 +9,11 @@
 
 mod assembly;
 mod glb;
+mod marks;
 mod operands;
 mod print;
 mod reports;
+mod settled;
 mod step;
 
 use std::path::PathBuf;
@@ -24,6 +26,10 @@ use signex_output::{
 use signex_types::pcb_layer::BoardSide;
 
 pub use glb::{BoardGlbBuilt, GlbFailure, GlbRun};
+pub use marks::MarkReads;
+pub(crate) use marks::{
+    BOTH_SIDES, ClosedMarks, MarksRead, PrintedMarks, printed_marks, read_marks,
+};
 pub(crate) use print::{print_text, set_label};
 pub use reports::{ReportSort, shown_rows};
 pub use step::{BoardStepBuilt, StepExportRun};
@@ -128,6 +134,12 @@ pub enum BoardOutputMsg {
         board: PathBuf,
         path: PathBuf,
         built: Result<Arc<BoardGlbBuilt>, GlbFailure>,
+    },
+    /// The closed sheets of the output `number` were read: the footprints it
+    /// marks not fitted, or why they are unknown.
+    MarksRead {
+        number: u64,
+        marks: MarksRead,
     },
 }
 
@@ -237,6 +249,8 @@ pub struct BoardOutputState {
     pub step_export: Option<StepExportRun>,
     /// The board glTF export in flight, one at a time.
     pub glb_export: Option<Box<GlbRun>>,
+    /// The outputs waiting for which of their parts are fitted.
+    pub mark_reads: MarkReads,
 }
 
 impl crate::app::Signex {
@@ -282,14 +296,29 @@ impl crate::app::Signex {
                 board,
                 options,
                 path,
-            } => return self.write_board_pdf(&board, &options, path),
+            } => {
+                let file = settled::BoardPdfFile {
+                    board,
+                    options,
+                    path,
+                };
+                return file.start_settled(self);
+            }
             M::SvgExportRequested => return self.request_assembly_svg(),
             M::SvgFolderChosen {
                 board,
                 options,
                 folder,
                 replaced,
-            } => return self.write_assembly_svgs(&board, &options, folder, &replaced),
+            } => {
+                let files = settled::AssemblySvgFiles {
+                    board,
+                    options,
+                    folder,
+                    replaced,
+                };
+                return files.start_settled(self);
+            }
             M::Closed => self.ui_state.board_output.dialog = None,
             M::StepExportRequested => return self.request_board_step(),
             M::StepPathChosen { board, path } => {
@@ -303,6 +332,7 @@ impl crate::app::Signex {
             M::GlbBuilt { board, path, built } => {
                 return self.write_board_glb(&board, &path, built);
             }
+            M::MarksRead { number, marks } => return marks::marks_read(self, number, marks),
         }
         iced::Task::none()
     }
@@ -344,6 +374,8 @@ mod tests_dialogs;
 mod tests_glb;
 #[cfg(test)]
 mod tests_glb_limits;
+#[cfg(test)]
+mod tests_marks;
 #[cfg(test)]
 mod tests_not_fitted;
 #[cfg(test)]
