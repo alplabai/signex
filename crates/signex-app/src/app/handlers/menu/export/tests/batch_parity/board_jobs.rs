@@ -12,7 +12,7 @@
 //! from the library the project declares, and both find the same parts too
 //! tall and stop the same way.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -57,6 +57,23 @@ fn stated_rules(tree: &BTreeMap<String, Vec<u8>>) -> String {
         .as_str()
         .unwrap_or_else(|| panic!("{name} states no rules source: {job}"))
         .to_string()
+}
+
+/// The rules source each job file of `tree` states, one entry per source
+/// (#4259: every board output writes its own job file, and each says it).
+fn rules_of_every_job_file(tree: &BTreeMap<String, Vec<u8>>) -> BTreeSet<String> {
+    let jobs: Vec<_> = tree.iter().filter(|(name, _)| name.ends_with(".gbrjob")).collect();
+    assert!(jobs.len() > 1, "the board kinds write their job files: {jobs:?}");
+    jobs.into_iter()
+        .map(|(name, bytes)| {
+            let job: serde_json::Value =
+                serde_json::from_slice(bytes).expect("the job file is JSON");
+            job["DesignRuleCheck"]["Rules"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{name} states no rules source: {job}"))
+                .to_string()
+        })
+        .collect()
 }
 
 /// The Export Job over the `board` fixture: the six board kinds and the BOM,
@@ -185,13 +202,16 @@ fn with_no_stored_rules_the_app_states_its_profile_and_the_batch_the_built_in_ru
 
     assert_eq!(stated_rules(&from_app), "MachineProfile");
     assert_eq!(stated_rules(&from_batch), "BuiltIn");
+    let only = |source: &str| BTreeSet::from([source.to_owned()]);
+    assert_eq!(rules_of_every_job_file(&from_app), only("MachineProfile"));
+    assert_eq!(rules_of_every_job_file(&from_batch), only("BuiltIn"));
 
-    // #4536 review: every other file is the same bytes. The zip holds the
-    // job file, so it differs with it and is left out too.
+    // #4536 review: every other file is the same bytes. Each board kind's
+    // job file states the rules, so every job file differs; the zip holds
+    // the job file, so it differs with it and is left out too.
     let names = |tree: &BTreeMap<String, Vec<u8>>| tree.keys().cloned().collect::<Vec<_>>();
     assert_eq!(names(&from_app), names(&from_batch), "the same files");
-    let differs_on_purpose =
-        |name: &str| name.ends_with("-gerber-job.gbrjob") || name.ends_with(".zip");
+    let differs_on_purpose = |name: &str| name.ends_with(".gbrjob") || name.ends_with(".zip");
     let compared: Vec<&String> = (from_app.keys())
         .filter(|name| !differs_on_purpose(name))
         .collect();
