@@ -43,6 +43,13 @@ const SAVED_WIDTH: f64 = 20.0;
 /// Project `ProjectA` with its one sheet open and saved, a rectangle of
 /// width 20 selected, "45" typed into its Width box and not left: a preview.
 fn typing_in_project() -> (Signex, PathBuf, ProjectId, Arc<Recorder>) {
+    typing_in_project_after(|_| {})
+}
+
+/// As [`typing_in_project`], with `prepare` run before the value is typed.
+fn typing_in_project_after(
+    prepare: impl FnOnce(&mut Signex),
+) -> (Signex, PathBuf, ProjectId, Arc<Recorder>) {
     use crate::app::handlers::menu::export::tests as fx;
     let mut app = fx::app_workspace("/w/p", &["top.snxsch"]);
     app.ui_state.first_run_tour_open = false;
@@ -83,6 +90,7 @@ fn typing_in_project() -> (Signex, PathBuf, ProjectId, Arc<Recorder>) {
     app.interaction_state.active_canvas_mut().selected =
         vec![SelectedItem::new(rect_id, SelectedKind::Drawing)];
     app.update_selection_info();
+    prepare(&mut app);
     type_width(&mut app, "45");
     assert_eq!(width_in_engine(&app, &sheet), 45.0, "the preview is shown");
     assert!(!app.document_state.is_document_dirty(&sheet));
@@ -325,9 +333,10 @@ fn the_quit_prompt_counts_a_preview_only_sheet() {
 /// for that sheet.
 #[test]
 fn the_delete_card_names_a_preview_only_sheet() {
-    let (mut app, sheet, _id, _recorder) = typing_in_project();
-    // The sheets are read, so Delete is offered.
-    crate::app::runtime::sheet_tree_tests::settle(&mut app, true);
+    // The sheets are read before the value is typed, so Delete is offered.
+    let (app, sheet, _id, _recorder) = typing_in_project_after(|app| {
+        crate::app::runtime::sheet_tree_tests::settle(app, true);
+    });
     let is_typing = app.document_view.live_drawing_edit.is_some();
     assert!(is_typing && !app.document_state.is_document_dirty(&sheet));
     let warnings_on = |target: PathBuf| {
